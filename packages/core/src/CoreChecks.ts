@@ -7,6 +7,7 @@ import { Diagnostic } from "./Diagnostic.js";
 import { Facts } from "./Facts.js";
 import { Graph } from "./Graph.js";
 import {
+	actorEmailConfigFindings,
 	actorEmailFindings,
 	actorPrefixUnknownFindings,
 	generatedMissingFindings,
@@ -20,8 +21,11 @@ import {
 	selfAnchorFindings,
 } from "./internal/checks/brokenLinks.js";
 import { computationMissingFindings } from "./internal/checks/computation.js";
+import { configOkfVersionStaleFindings, configUnknownKeyFindings } from "./internal/checks/config.js";
 import { footnoteSourceUnknownFindings, footnoteUndefinedFindings } from "./internal/checks/footnotes.js";
+import { LOAD_DOCUMENT_CODES, LOAD_WALK_CODES, loadFindings } from "./internal/checks/load.js";
 import type { Located } from "./internal/checks/located.js";
+import { missingIndexFindings } from "./internal/checks/missingIndex.js";
 import { nonConceptUnlistedFindings } from "./internal/checks/nonConcept.js";
 import { supersededByOrphanFindings, supersededByUnresolvedFindings } from "./internal/checks/supersession.js";
 import {
@@ -37,6 +41,9 @@ import {
 	verifiedBeforeChangeFindings,
 } from "./internal/checks/verification.js";
 import { OkfVersion } from "./OkfVersion.js";
+
+const WALK_CODES: ReadonlySet<string> = new Set(LOAD_WALK_CODES);
+const DOCUMENT_CODES: ReadonlySet<string> = new Set(LOAD_DOCUMENT_CODES);
 
 /** A finding as a check gives it: an `error`, which the runner re-severities by code. */
 const found = (file: string, code: LintCode, message: string, range: DiagnosticRange | undefined): Diagnostic =>
@@ -71,6 +78,30 @@ const conceptCheck = <T extends CheckReads>(
 							found(concept.path, code, entry.message, entry.range),
 						);
 			}),
+	});
+
+/**
+ * A memoized, bundle-scope check of one lint code that reads facts of the bundle and not a document: `body` is the
+ * function the lint rule of the same code calls. Its findings name no file (the config's own) unless `body` gives one.
+ */
+const bundleCheck = <T extends CheckReads>(
+	code: LintCode,
+	reads: T,
+	body: (values: ReadValues<T>) => ReadonlyArray<Located & { readonly file?: string }>,
+	id: string = code,
+) =>
+	Check.make({
+		id,
+		codes: [code],
+		source: "core.lint",
+		scope: "bundle",
+		status: "implemented",
+		kind: "memoized",
+		reads,
+		run: ({ values }) =>
+			Effect.sync(() =>
+				body(values as ReadValues<T>).map((entry) => found(entry.file ?? "", code, entry.message, entry.range)),
+			),
 	});
 
 /**
@@ -140,12 +171,63 @@ export const CoreChecks = {
 	),
 	/** `actor-prefix-unknown` for one document: an actor with a prefix the spec does not define. */
 	actorPrefixUnknown: conceptCheck("actor-prefix-unknown", {}, (concept) => actorPrefixUnknownFindings(concept)),
-	/**
-	 * The concept half of `actor-email` (id `actor-email-document`): an actor of the document that holds an `@`. The
-	 * config half, `actors.humans` entries, has no check yet, so this one is not in the engine's registry: a code that is
-	 * registered leaves the coarse step whole.
-	 */
+	/** The concept half of `actor-email` (id `actor-email-document`): an actor of the document that holds an `@`. */
 	actorEmailDocument: conceptCheck("actor-email", {}, (concept) => actorEmailFindings(concept), "actor-email-document"),
+	/**
+	 * The config half of `actor-email` (id `actor-email-config`): an `actors.humans` entry that holds an `@`. Reads
+	 * `Facts.Actors`; its findings name no file.
+	 */
+	actorEmailConfig: bundleCheck(
+		"actor-email",
+		{ actors: Facts.Actors },
+		({ actors }) => actorEmailConfigFindings(actors),
+		"actor-email-config",
+	),
+	/** `config-unknown-key`: a top-level key of the config okfit did not recognise. Reads `Facts.ConfigFile`. */
+	configUnknownKey: bundleCheck("config-unknown-key", { configFile: Facts.ConfigFile }, ({ configFile }) =>
+		configUnknownKeyFindings(configFile.extensionKeys),
+	),
+	/**
+	 * `config-okf-version-stale`: the config's `okf_version` disagrees with the root index's declaration. Reads
+	 * `Facts.ConfigFile` (the stated version and the config's path, which the message names) and `Facts.DeclaredVersion`.
+	 */
+	configOkfVersionStale: bundleCheck(
+		"config-okf-version-stale",
+		{ configFile: Facts.ConfigFile, declared: Facts.DeclaredVersion },
+		({ configFile, declared }) => configOkfVersionStaleFindings(configFile.okfVersion, declared, configFile.path),
+	),
+	/** `missing-index`: a directory that owes an `index.md` and has none. Reads `Facts.Layout`. */
+	missingIndex: bundleCheck("missing-index", { layout: Facts.Layout }, ({ layout }) => missingIndexFindings(layout)),
+	/**
+	 * The walk's own findings and the refused reads (`walk-unreadable`, `symlink-escape`, `read-changed`), as the load
+	 * gave them. Reads `Facts.Walk`. Conformance-coded entries are not this check's (R4).
+	 */
+	loadWalk: Check.make({
+		id: "load-walk",
+		codes: LOAD_WALK_CODES,
+		source: "core.lint",
+		scope: "bundle",
+		status: "implemented",
+		kind: "memoized",
+		reads: { walk: Facts.Walk },
+		run: ({ values: { walk } }) => Effect.sync(() => loadFindings(walk, (code) => WALK_CODES.has(code))),
+	}),
+	/**
+	 * The lint-coded findings one document's parse gave, in the order the load gave them: a concept's frontmatter
+	 * families and values, a reserved file's metadata. Reads `Facts.Document`. Conformance-coded entries are not this
+	 * check's (R4).
+	 */
+	loadDocument: Check.make({
+		id: "load-document",
+		codes: LOAD_DOCUMENT_CODES,
+		source: "core.lint",
+		scope: "document",
+		status: "implemented",
+		kind: "memoized",
+		reads: { document: Facts.Document },
+		run: ({ values: { document } }) =>
+			Effect.sync(() => loadFindings(document.diagnostics, (code) => DOCUMENT_CODES.has(code))),
+	}),
 	/** `verified-actor-unknown` for one document: a human verifier no `actors.humans` entry lists. Reads `Facts.Actors`. */
 	verifiedActorUnknown: conceptCheck("verified-actor-unknown", { actors: Facts.Actors }, (concept, { actors }) =>
 		verifiedActorUnknownFindings(concept, actors),

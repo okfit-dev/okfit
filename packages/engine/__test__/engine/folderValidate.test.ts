@@ -354,7 +354,7 @@ describe("the engine validates a folder's bundles", () => {
 					const after = yield* heldNodes(engine);
 					// Nothing the engine holds names the root the folder reached alone, the folder, or a config file it read.
 					assert.deepStrictEqual(
-						after.filter((node) => node.includes(infra) || /^(folder|setFindings|config|rejection)/.test(node)),
+						after.filter((node) => node.includes(infra) || /^(folder|setFindings|config:|rejection)/.test(node)),
 						[],
 					);
 					// The pinned root keeps its inputs, its result and what derives from it.

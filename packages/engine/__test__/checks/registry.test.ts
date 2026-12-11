@@ -4,7 +4,7 @@ import type { Diagnostic } from "@okfit/core";
 import { Bundle, CoreChecks, LINT_CODE_ORDER, LintCode, OkfitConfig, isLintCode, loadTimeLint } from "@okfit/core";
 import { Provenance } from "@okfit/profiles";
 import { Effect, Layer, Path } from "effect";
-import { BUILTIN_CHECKS, PRODUCER_ORDER, loadTimeCount, placeByProducer, rankOf } from "../../src/checks/registry.js";
+import { BUILTIN_CHECKS, PRODUCER_ORDER, placeByProducer, rankOf } from "../../src/checks/registry.js";
 import {
 	BUNDLE_TREE,
 	INTERLEAVED_TREE,
@@ -15,8 +15,12 @@ import {
 import { finding } from "../utils/checks.js";
 
 describe("the registry", () => {
-	it("registers core's per-document checks in lint code order, then provenance's two checks; every code they list is a lint code the producer order places", () => {
+	it("registers the load-time checks, then core's checks in lint code order, then provenance's two checks; every code they list is a lint code the producer order places", () => {
 		assert.deepStrictEqual(BUILTIN_CHECKS, [
+			CoreChecks.loadWalk,
+			CoreChecks.loadDocument,
+			CoreChecks.configUnknownKey,
+			CoreChecks.configOkfVersionStale,
 			CoreChecks.unknownType,
 			CoreChecks.requiredKeyMissing,
 			CoreChecks.fieldValueUnknown,
@@ -28,12 +32,15 @@ describe("the registry", () => {
 			CoreChecks.computationMissing,
 			CoreChecks.generatedAtFuture,
 			CoreChecks.actorPrefixUnknown,
+			CoreChecks.actorEmailConfig,
+			CoreChecks.actorEmailDocument,
 			CoreChecks.verifiedActorUnknown,
 			CoreChecks.footnoteSourceUnknown,
 			CoreChecks.footnoteUndefined,
 			CoreChecks.brokenLinks,
 			CoreChecks.supersededByOrphan,
 			CoreChecks.supersededByUnresolved,
+			CoreChecks.missingIndex,
 			CoreChecks.stale,
 			Provenance.bodyCheck,
 			Provenance.gitCheck,
@@ -41,6 +48,9 @@ describe("the registry", () => {
 		for (const check of BUILTIN_CHECKS) {
 			for (const code of check.codes) assert.isBelow(rankOf(code), PRODUCER_ORDER.length, code);
 		}
+		// Every code a core rule reports is a code of a registered check, so the coarse step holds none of them.
+		const registered = new Set(BUILTIN_CHECKS.flatMap((check) => check.codes));
+		for (const code of LINT_CODE_ORDER) assert.isTrue(registered.has(code), code);
 		// The registered checks follow the producer order of their codes.
 		const ranks = BUILTIN_CHECKS.flatMap((check) => check.codes.map(rankOf));
 		assert.deepStrictEqual(
@@ -66,7 +76,7 @@ describe("the registry", () => {
 		assert.strictEqual(rankOf("stale"), LINT_CODE_ORDER.length - 1);
 	});
 
-	describe("loadTimeCount", () => {
+	describe("the load-time group", () => {
 		// The bundle of each parity project (`okf/` of the fixture tree), loaded from memory.
 		const trees = { BUNDLE_TREE, STATE_TREE, PUBLICATIONS_TREE, REFERENCES_TREE, INTERLEAVED_TREE };
 		const loaded = (tree: Readonly<Record<string, string>>) => {
@@ -79,34 +89,39 @@ describe("the registry", () => {
 				Effect.provide(Layer.mergeAll(MemoryFileSystem.layerWith(seed), Path.layer)),
 			);
 		};
-		const configs = [
-			OkfitConfig.DEFAULTS,
-			{ ...OkfitConfig.DEFAULTS, lint: { frontmatter_missing: "off", legacy_timestamp: "error" } } as OkfitConfig,
-		];
+		const loadCodes = new Set<string>([...CoreChecks.loadWalk.codes, ...CoreChecks.loadDocument.codes]);
+
+		it("ranks every load-time code ahead of every producer, all alike, so a file's load findings keep the load's order", () => {
+			for (const code of loadCodes) assert.isBelow(rankOf(code), 0, code);
+			assert.strictEqual(new Set([...loadCodes].map(rankOf)).size, 1);
+			assert.isBelow(rankOf("walk-unreadable"), rankOf(PRODUCER_ORDER[0] as string));
+			// A code of no producer still goes last.
+			assert.strictEqual(rankOf("reference-missing"), PRODUCER_ORDER.length);
+		});
 
 		it.effect(
-			"equals the length of loadTimeLint, and of the load-coded entries not turned off, on every parity project",
+			"every lint-coded load diagnostic of every parity project is a code of a load-time check, and the coarse step can leave them all out",
 			() =>
 				Effect.gen(function* () {
 					let total = 0;
+					const registered = new Set(BUILTIN_CHECKS.flatMap((check) => check.codes));
 					for (const [name, project] of Object.entries(trees)) {
 						const bundle = yield* loaded(project.committed);
-						for (const config of configs) {
-							const severity = (code: LintCode) => OkfitConfig.severityFor(config, code);
-							const count = loadTimeCount(bundle, config);
-							assert.strictEqual(count, loadTimeLint(bundle, severity).length, name);
-							assert.strictEqual(
-								count,
-								bundle.diagnostics.filter((entry) => isLintCode(entry.code) && severity(entry.code) !== "off").length,
-								name,
-							);
-							total += count;
-						}
+						const everything = loadTimeLint(bundle, (code: LintCode) =>
+							OkfitConfig.severityFor(OkfitConfig.DEFAULTS, code),
+						);
+						for (const entry of everything) assert.isTrue(loadCodes.has(entry.code), `${name} ${entry.code}`);
+						// The group the coarse step would give with every registered code left out is empty.
+						const skip = new Set([...registered].filter((code): code is LintCode => isLintCode(code)));
+						assert.deepStrictEqual(
+							loadTimeLint(bundle, () => "warning", skip),
+							[],
+							name,
+						);
+						total += everything.length;
 					}
-					// Non-vacuity: the fixtures do carry load-time findings, and turning codes off does drop some.
+					// Non-vacuity: the fixtures do carry load-time findings.
 					assert.isAbove(total, 0);
-					const bundle = yield* loaded(BUNDLE_TREE.committed);
-					assert.isBelow(loadTimeCount(bundle, configs[1] as OkfitConfig), loadTimeCount(bundle, OkfitConfig.DEFAULTS));
 				}),
 		);
 	});
@@ -145,7 +160,7 @@ describe("the registry", () => {
 			assert.strictEqual(placeByProducer(coarse, []), coarse);
 		});
 
-		it("places them after the leading load-time findings, whatever else the lint holds", () => {
+		it("places them after the load-time findings a lint still holds (a registry without the load-time checks), whatever else it holds", () => {
 			const coarse = [
 				at("value-malformed"),
 				at("frontmatter-missing"),
@@ -153,7 +168,7 @@ describe("the registry", () => {
 				at("verified-drift"),
 			];
 			// Nothing listed comes before them: they still follow the two findings the load gave.
-			assert.deepStrictEqual(codes(placeByProducer(coarse, [at("broken-links")], 2)), [
+			assert.deepStrictEqual(codes(placeByProducer(coarse, [at("broken-links")])), [
 				"value-malformed",
 				"frontmatter-missing",
 				"broken-links",
@@ -162,17 +177,14 @@ describe("the registry", () => {
 			]);
 			// A lint of load-time findings and later producers only: they go before the later producers.
 			const later = [at("value-malformed"), at("verified-drift")];
-			assert.deepStrictEqual(codes(placeByProducer(later, [at("broken-links")], 1)), [
+			assert.deepStrictEqual(codes(placeByProducer(later, [at("broken-links")])), [
 				"value-malformed",
 				"broken-links",
 				"verified-drift",
 			]);
 			// A lint that is all load-time findings.
 			const only = [at("value-malformed")];
-			assert.deepStrictEqual(codes(placeByProducer(only, [at("broken-links")], 1)), [
-				"value-malformed",
-				"broken-links",
-			]);
+			assert.deepStrictEqual(codes(placeByProducer(only, [at("broken-links")])), ["value-malformed", "broken-links"]);
 		});
 
 		it("keeps the findings of one slot in the order given, and lets a code that is not listed go last", () => {

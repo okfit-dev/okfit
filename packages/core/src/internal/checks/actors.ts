@@ -104,11 +104,17 @@ const actorsOf = (concept: LoadedConcept): ReadonlyArray<{ readonly by: Actor; r
 /** What `actor-email` says about an address, at the concept and in the config alike. */
 export const EMAIL_HINT = "okfit never stores email addresses; use a human:<id> without the domain";
 
-/** The concept half of `actor-email`: each actor of the concept that holds an `@`. The config half is the rule's. */
+/** The concept half of `actor-email`: each actor of the concept that holds an `@`. The config half is {@link actorEmailConfigFindings}. */
 export const actorEmailFindings = (concept: LoadedConcept): ReadonlyArray<Located> =>
 	actorsOf(concept)
 		.filter((candidate) => candidate.by.includes("@"))
 		.map((candidate) => atPath(concept, `Actor "${candidate.by}" contains "@"; ${EMAIL_HINT}`, candidate.path));
+
+/** The config half of `actor-email`: each `actors.humans` entry that holds an `@`. The finding names no file. */
+export const actorEmailConfigFindings = (actors: OkfitConfig["actors"]): ReadonlyArray<Located> =>
+	(actors?.humans ?? [])
+		.filter((entry) => entry.includes("@"))
+		.map((entry) => ({ message: `actors.humans entry "${entry}" contains "@"; ${EMAIL_HINT}`, range: undefined }));
 
 export const verifiedActorUnknownFindings = (
 	concept: LoadedConcept,

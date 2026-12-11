@@ -1,8 +1,9 @@
 import type { DateTime } from "effect";
 import type { LoadedBundle } from "./Bundle.js";
 import type { DiagnosticSeverity, LintCode } from "./Diagnostic.js";
-import { Diagnostic, isLintCode } from "./Diagnostic.js";
+import { Diagnostic } from "./Diagnostic.js";
 import { Graph } from "./Graph.js";
+import { loadFindings } from "./internal/checks/load.js";
 import type { LintContext } from "./internal/lintRules.js";
 import { LINT_RULES } from "./internal/lintRules.js";
 import { OkfitConfig } from "./OkfitConfig.js";
@@ -57,20 +58,19 @@ export const LINT_CODE_ORDER: ReadonlyArray<LintCode> = [
 
 /**
  * The lint-coded diagnostics a load gave (`bundle.diagnostics`), in load order, each at the severity `severity` names
- * for its code (`off` drops it). The first step of {@link Validate.lint}, ahead of every rule's output.
+ * for its code (`off` drops it), leaving out the codes in `skip`: the ones the engine runs as checks (`load-walk` and
+ * `load-document`). The first step of {@link Validate.lint}, ahead of every rule's output.
  *
  * @public
  */
 export const loadTimeLint = (
 	bundle: LoadedBundle,
 	severity: (code: LintCode) => DiagnosticSeverity | "off",
+	skip: ReadonlySet<LintCode> = NO_SKIP,
 ): ReadonlyArray<Diagnostic> => {
 	const loadTime: Array<Diagnostic> = [];
-	for (const entry of bundle.diagnostics) {
-		if (!isLintCode(entry.code)) {
-			continue;
-		}
-		const resolved = severity(entry.code);
+	for (const entry of loadFindings(bundle.diagnostics, (code) => !skip.has(code))) {
+		const resolved = severity(entry.code as LintCode);
 		if (resolved === "off") {
 			continue;
 		}
@@ -104,7 +104,7 @@ export class Validate {
 			severity,
 		};
 		return [
-			...loadTimeLint(bundle, severity),
+			...loadTimeLint(bundle, severity, skip),
 			...LINT_RULES.flatMap((rule) => (skip.has(rule.code) ? [] : rule(context))),
 		];
 	};

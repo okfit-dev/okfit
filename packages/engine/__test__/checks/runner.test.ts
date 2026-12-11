@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { SpanCapture } from "@effected/plugin/testing";
-import type { Actor, FactKey, OkfitConfig } from "@okfit/core";
-import { Check, CoreChecks, Facts } from "@okfit/core";
+import type { Actor, AnyCheck, Diagnostic, FactKey, LintCode, OkfitConfig } from "@okfit/core";
+import { Bundle, Check, CoreChecks, Facts, OkfitConfig as OkfitConfigNS, loadTimeLint } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Context, DateTime, Effect, Logger, Option } from "effect";
 import { makeRunner } from "../../src/checks/runner.js";
@@ -10,6 +10,7 @@ import type { EngineExtra, EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { BundleInputs, EventOutcome } from "../../src/engine/events.js";
 import { make as makeFactGraph } from "../../src/facts/FactGraph.js";
+import { INTERLEAVED_TREE } from "../fixtures/engine/codes.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
 import {
@@ -876,6 +877,143 @@ describe("the check runner", () => {
 				yield* started({ checks: [reader.check] });
 				assert.deepStrictEqual(values, [Option.none()]);
 			}).pipe(Effect.provide(enginePlatform(SEED))),
+		);
+	});
+
+	describe("Walk", () => {
+		it("is the walk's findings, then the finding of each refused read, in load order", () => {
+			const facts = makeFactGraph();
+			const documents = makeDocuments(facts);
+			const unreadable = finding("locked", "walk-unreadable", "could not be read");
+			const escaped = finding("leak.md", "symlink-escape", "leaves the bundle");
+			const changed = finding("b.md", "read-changed", "changed while it was read");
+			facts.commit(
+				documents.commitRead(ROOT, {
+					root: ROOT,
+					files: ["a.md", "b.md", "c.md"],
+					walk: [unreadable, escaped],
+					entries: [
+						{ file: "a.md", text: moduleConcept("A") },
+						{ file: "b.md", refused: changed },
+						{ file: "c.md", text: moduleConcept("C") },
+					],
+				}),
+			);
+			const read = facts.get(documents.walkFindings(ROOT));
+			assert.isTrue(read._tag === "Success");
+			assert.deepStrictEqual(read._tag === "Success" ? read.success : undefined, [unreadable, escaped, changed]);
+		});
+
+		it.effect("moves with the walk and the reads that were refused, and not with a keystroke", () =>
+			Effect.gen(function* () {
+				const seen: Array<ReadonlyArray<Diagnostic>> = [];
+				const reader = probe({
+					id: "walk",
+					code: "walk-unreadable",
+					scope: "bundle",
+					reads: { value: Facts.Walk },
+					give: ({ values }) => {
+						seen.push(values.value as ReadonlyArray<Diagnostic>);
+						return [];
+					},
+				});
+				const engine = yield* started({ checks: [reader.check] });
+				assert.deepStrictEqual(seen, [[]]);
+				const typed = yield* validateRoot(engine, "edit", [
+					{ _tag: "DocumentOpened", path: A, text: moduleConcept("A", "See [B](b.md#intro). Typed.") },
+				]);
+				assert.deepStrictEqual(ran(typed), []);
+			}).pipe(Effect.provide(enginePlatform(SEED))),
+		);
+	});
+
+	describe("the load-time checks", () => {
+		const TREE = Object.fromEntries(
+			Object.entries(INTERLEAVED_TREE.committed)
+				.filter(([path]) => path.startsWith("okf/"))
+				.map(([path, text]) => [`/repo/${path}`, text]),
+		);
+		const WITHOUT_BOTH = { ...sessionConfig(), lint: {} } satisfies OkfitConfig;
+
+		/** The runner alone over `checks`: the bundle read from memory, every check run, the diagnostics it stored. */
+		const reportOf = (checks: ReadonlyArray<AnyCheck>, config: OkfitConfig) =>
+			Effect.gen(function* () {
+				const read = yield* Bundle.read({ root: ROOT });
+				const facts = makeFactGraph();
+				const documents = makeDocuments(facts);
+				const inputs = facts.source("inputs", Option.some(inputsAt(ROOT, { config })));
+				const runner = makeRunner({
+					facts,
+					documents,
+					checks,
+					context: Context.empty() as never,
+					inputsOf: () => inputs,
+				});
+				facts.commit(documents.commitRead(ROOT, read));
+				const files = [...(documents.files(ROOT) ?? [])];
+				const owed = runner.due(ROOT, "full", files, { now: NOW, refresh: false });
+				facts.commit(yield* runner.run(owed, NOW));
+				const bundle = Bundle.assemble(read, new Map());
+				return { bundle, stored: runner.diagnosticsOf(ROOT, "full") };
+			});
+		const byFile = (list: ReadonlyArray<Diagnostic>) => {
+			const groups = new Map<string, Array<string>>();
+			for (const entry of list)
+				groups.set(entry.file, [...(groups.get(entry.file) ?? []), `${entry.code}:${entry.severity}:${entry.message}`]);
+			return Object.fromEntries(groups);
+		};
+
+		it.effect(
+			"the checks alone give the load-time group of the interleaved bundle: each file's findings in the load's order, at the configured severity",
+			() =>
+				Effect.gen(function* () {
+					const config = { ...WITHOUT_BOTH, lint: { legacy_timestamp: "error" } } satisfies OkfitConfig;
+					const { bundle, stored } = yield* reportOf([CoreChecks.loadWalk, CoreChecks.loadDocument], config);
+					const expected = loadTimeLint(bundle, (code: LintCode) => OkfitConfigNS.severityFor(config, code));
+					// Non-vacuity: the fixture has load-time findings of two codes in three files, one at the severity it was moved to.
+					assert.deepStrictEqual(expected.map(({ file, code }) => `${file}:${code}`).sort(), [
+						"a-b.md:value-unknown",
+						"a.b.md:legacy-timestamp",
+						"a.md:value-unknown",
+					]);
+					assert.strictEqual(expected.find(({ code }) => code === "legacy-timestamp")?.severity, "error");
+					// Cross-file order is not binding; the order inside a file is.
+					assert.deepStrictEqual(byFile(stored), byFile(expected));
+				}).pipe(Effect.provide(enginePlatform(TREE))),
+		);
+
+		it.effect("a code set off drops its findings and leaves the other codes of load-document in place", () =>
+			Effect.gen(function* () {
+				const config = { ...WITHOUT_BOTH, lint: { value_unknown: "off" } } satisfies OkfitConfig;
+				const { stored } = yield* reportOf([CoreChecks.loadWalk, CoreChecks.loadDocument], config);
+				assert.deepStrictEqual(
+					stored.map(({ file, code }) => `${file}:${code}`),
+					["a.b.md:legacy-timestamp"],
+				);
+				// Every code of a check off stops it altogether.
+				const none = yield* reportOf([CoreChecks.loadWalk, CoreChecks.loadDocument], {
+					...WITHOUT_BOTH,
+					lint: { value_unknown: "off", legacy_timestamp: "off" },
+				} satisfies OkfitConfig);
+				assert.deepStrictEqual(none.stored, []);
+			}).pipe(Effect.provide(enginePlatform(TREE))),
+		);
+
+		it.effect(
+			"the engine's own report carries the group once: the coarse step leaves out the codes the checks run",
+			() =>
+				Effect.gen(function* () {
+					const engine = yield* started({ checks: [CoreChecks.loadWalk, CoreChecks.loadDocument] });
+					const files = yield* engine.bundleDiagnostics(ROOT);
+					const load = [...files.values()]
+						.flat()
+						.filter(({ code }) => code === "value-unknown" || code === "legacy-timestamp");
+					assert.deepStrictEqual(load.map(({ file, code }) => `${file}:${code}`).sort(), [
+						"a-b.md:value-unknown",
+						"a.b.md:legacy-timestamp",
+						"a.md:value-unknown",
+					]);
+				}).pipe(Effect.provide(enginePlatform(TREE))),
 		);
 	});
 

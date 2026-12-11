@@ -1,5 +1,4 @@
 import type { DateTime } from "effect";
-import { Option } from "effect";
 import type { LoadedBundle, LoadedConcept } from "../Bundle.js";
 import { Derive } from "../Derive.js";
 import type { DiagnosticSeverity, LintCode } from "../Diagnostic.js";
@@ -9,7 +8,7 @@ import { Graph } from "../Graph.js";
 import type { OkfitConfig } from "../OkfitConfig.js";
 import { OkfVersion } from "../OkfVersion.js";
 import {
-	EMAIL_HINT,
+	actorEmailConfigFindings,
 	actorEmailFindings,
 	actorPrefixUnknownFindings,
 	generatedMissingFindings,
@@ -23,8 +22,10 @@ import {
 	selfAnchorFindings,
 } from "./checks/brokenLinks.js";
 import { computationMissingFindings } from "./checks/computation.js";
+import { configOkfVersionStaleFindings, configUnknownKeyFindings } from "./checks/config.js";
 import { footnoteSourceUnknownFindings, footnoteUndefinedFindings } from "./checks/footnotes.js";
 import type { Located } from "./checks/located.js";
+import { missingIndexFindings } from "./checks/missingIndex.js";
 import { nonConceptUnlistedFindings } from "./checks/nonConcept.js";
 import { supersededByOrphanFindings, supersededByUnresolvedFindings } from "./checks/supersession.js";
 import {
@@ -93,32 +94,20 @@ const perConcept = (
 		),
 	);
 
-export const configUnknownKey: LintRule = rule("config-unknown-key", (context, severity) =>
-	Object.keys(context.config.extensions).map((key) =>
-		diagnostic("", "config-unknown-key", severity, `Unknown config key "${key}"`, undefined),
-	),
+/** A rule that yields findings that name no file (the config's own), each at the severity of its code. */
+const configRule = (code: LintCode, body: (context: LintContext) => ReadonlyArray<Located>): LintRule =>
+	rule(code, (context, severity) =>
+		body(context).map((found) => diagnostic("", code, severity, found.message, found.range)),
+	);
+
+export const configUnknownKey: LintRule = configRule("config-unknown-key", (context) =>
+	configUnknownKeyFindings(Object.keys(context.config.extensions)),
 );
 
-/**
- * The config's `okf_version` only fills a root index that declares none; once the index declares a different
- * version the config value is stale. Both sides compare through `OkfVersion` when they parse, as raw strings otherwise.
- */
-export const configOkfVersionStale: LintRule = rule("config-okf-version-stale", (context, severity) => {
-	const configured = context.config.okf_version;
-	const declared = OkfVersion.declared(context.bundle);
-	if (configured === undefined || Option.isNone(declared)) return [];
-	const same = Option.match(Option.all([OkfVersion.parse(configured), OkfVersion.parse(declared.value)]), {
-		onNone: () => configured === declared.value,
-		onSome: ([a, b]) => OkfVersion.compare(a, b) === 0,
-	});
-	if (same) return [];
-	const where = context.configPath === undefined ? "in the config" : `in ${context.configPath}`;
-	const head = `okf_version ${where} is "${configured}", but the bundle-root index.md declares "${declared.value}"`;
-	const message = Option.isSome(OkfVersion.parse(declared.value))
-		? `${head}; okfit reads the bundle as "${declared.value}" and uses the config value only for a root index that declares none. Set okf_version = "${declared.value}" ${where}, or remove it`
-		: `${head}, which is not a <major>.<minor> version; correct the declaration in index.md, then set okf_version ${where} to the same value, or remove it`;
-	return [diagnostic("", "config-okf-version-stale", severity, message, undefined)];
-});
+export const configOkfVersionStale: LintRule = configRule("config-okf-version-stale", (context) =>
+	configOkfVersionStaleFindings(context.config.okf_version, OkfVersion.declared(context.bundle), context.configPath),
+);
+
 export const generatedAtFuture: LintRule = perConcept("generated-at-future", (concept, context) =>
 	generatedAtFutureFindings(concept, context.now),
 );
@@ -166,11 +155,9 @@ export const actorPrefixUnknown: LintRule = perConcept("actor-prefix-unknown", (
 );
 
 export const actorEmail: LintRule = rule("actor-email", (context, severity) => [
-	...(context.config.actors?.humans ?? [])
-		.filter((entry) => entry.includes("@"))
-		.map((entry) =>
-			diagnostic("", "actor-email", severity, `actors.humans entry "${entry}" contains "@"; ${EMAIL_HINT}`, undefined),
-		),
+	...actorEmailConfigFindings(context.config.actors).map((found) =>
+		diagnostic("", "actor-email", severity, found.message, found.range),
+	),
 	...[...context.bundle.concepts.values()].flatMap((concept) =>
 		actorEmailFindings(concept).map((found) =>
 			diagnostic(concept.path, "actor-email", severity, found.message, found.range),
@@ -235,23 +222,9 @@ export const supersededByUnresolved: LintRule = perConcept("superseded-by-unreso
 );
 
 export const missingIndex: LintRule = rule("missing-index", (context, severity) =>
-	Derive.indexDirectories(context.bundle)
-		.filter((dir) => !context.bundle.indexes.has(dir))
-		// An index.md that is in the bundle but did not load (unclosed or unparseable frontmatter) is not missing:
-		// its own error reports it, and a second "has no index.md" would be false (#512).
-		.filter((dir) => !context.bundle.files.includes(dir === "" ? "index.md" : `${dir}/index.md`))
-		// One that changed under the read was refused (`read-changed`) and left out of the load: transient, and that
-		// diagnostic is the only report; "has no index.md" would be false.
-		.filter(
-			(dir) =>
-				!context.bundle.diagnostics.some(
-					(entry) => entry.code === "read-changed" && entry.file === (dir === "" ? "index.md" : `${dir}/index.md`),
-				),
-		)
-		.map((dir) => {
-			const message = `Directory "${dir === "" ? "." : dir}" has no index.md`;
-			return diagnostic(dir === "" ? "index.md" : `${dir}/index.md`, "missing-index", severity, message, undefined);
-		}),
+	missingIndexFindings(Derive.layout(context.bundle)).map((found) =>
+		diagnostic(found.file, "missing-index", severity, found.message, undefined),
+	),
 );
 
 /** Fixed rule order (task-group decision 9). */

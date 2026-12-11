@@ -23,7 +23,7 @@ src/
   Concept.ts (Concept, EntryPaths, Concept.entryPath: a kept entry's YAML path, Concept.isAbsent: the OKF 0.3 §11.2 rule 1 absent test)
   ConceptId.ts Diagnostic.ts (isLintCode: the one lint-code guard) IndexDocument.ts LogDocument.ts Derive.ts
   Validate.ts (Validate.lint/conformance/all; LINT_CODE_ORDER: the code order of the lint rules; loadTimeLint: lint's first step,
-    the load-coded diagnostics at the severity asked for)
+    the load-coded diagnostics at the severity asked for, leaving out the codes of `skip`: the ones the engine runs as checks)
   Bundle.ts (Bundle.load is the split loader run in order: Bundle.read, Bundle.parseFile on each text, Bundle.assemble;
     Bundle.read: the walk, the link checks and one confined read per Markdown file, nothing parsed (BundleRead, BundleReadEntry);
     Bundle.readFile: one such read, for one file;
@@ -40,17 +40,22 @@ src/
     `input.now` does not compile: it reads `Facts.Now`)
   Facts.ts (FactKey and the Facts keys: handles a check reads, never values. Document / LinkTargets / Bundle; Now (set scope: the
     engine's clock); the narrow config projections TypeRules, Actors, ConfigFile, NonConcepts (with TypeRules, ConfigFileFacts);
-    Layout (BundleLayout, what missing-index reads) and DeclaredVersion (the root index's okf_version))
+    Layout (BundleLayout, what missing-index reads; `Derive.layout(bundle)` builds it) and DeclaredVersion (the root index's okf_version);
+    Walk (bundle scope: the walk's findings and the refused reads, what `load-walk` reads))
   OutsideFacts.ts (GitFacts, DiskFacts: the outside-state services a check declares with `requires: ["git" | "disk"]`; a memoized
     check whose `run` needs one without declaring it does not compile; EngineFactServices = Digest | GitFacts | DiskFacts)
-  CoreChecks.ts (@internal; the per-document checks, one memoized document-scope check per lint code (id = code): CoreChecks.brokenLinks,
+  CoreChecks.ts (@internal; the per-document checks, one memoized document-scope check per lint code (id = code), and the bundle-scope ones: CoreChecks.brokenLinks,
     unknownType, requiredKeyMissing, fieldValueUnknown, requireVerifiedUnmet (read `Facts.TypeRules`), verifiedBeforeChange, statusMissing,
     actorPrefixUnknown, footnoteSourceUnknown, footnoteUndefined, supersededByOrphan (no fact beside the document), generatedMissing,
     verifiedActorUnknown (`Actors`), generatedAtFuture, stale (`Now`), supersededByUnresolved (`LinkTargets`, through `Graph.resolveIn`),
     computationMissing (`DeclaredVersion`: the bundle's OKF reading words the message), nonConceptUnlisted (a document that is not a concept:
-    its own load findings and `NonConcepts`) and actorEmailDocument (id `actor-email-document`, the concept half of `actor-email`; the config
-    half has no check yet, so it is not in the engine's registry). Each lint rule in internal/lintRules.ts calls the same `*Findings` function
-    as its check, from internal/checks/*.ts (brokenLinks, typeRules, verification, actors, computation, footnotes, supersession, nonConcept;
+    its own load findings and `NonConcepts`) and actorEmailDocument (id `actor-email-document`, the concept half of `actor-email`). The bundle-scope checks:
+    configUnknownKey (`ConfigFile`), configOkfVersionStale (`ConfigFile`, `DeclaredVersion`), actorEmailConfig (id `actor-email-config`, the config half of
+    `actor-email`; `Actors`), missingIndex (`Layout`), loadWalk (id `load-walk`: `walk-unreadable`, `symlink-escape`, `read-changed`; `Walk`) and, document scope,
+    loadDocument (id `load-document`: the lint-coded findings of one file's parse, `family-invalid` ... `entry-ignored`; `Document`). The conformance-coded
+    load findings are no check's (the conformance tier stays `Validate.conformance`). Each lint rule in internal/lintRules.ts calls the same `*Findings` function
+    as its check, from internal/checks/*.ts (brokenLinks, typeRules, verification, actors, computation, footnotes, supersession, nonConcept, config, missingIndex,
+    load (LOAD_WALK_CODES, LOAD_DOCUMENT_CODES, `loadFindings`: what `loadTimeLint` and the two load checks share);
     located.ts: `Located`, `atPath`), so the two cannot drift)
   OkfVersion.ts (OkfVersion.parse/compare/declared/legacyFallbacks: the one declared-version gate)
   GeneratedAtFuture.ts (GENERATED_AT_TOLERANCE and its text GENERATED_AT_TOLERANCE_TEXT, generatedAtIsFuture, verificationBlockingRestamp)

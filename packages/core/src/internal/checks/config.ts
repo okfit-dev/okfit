@@ -1,0 +1,36 @@
+import { Option } from "effect";
+import { OkfVersion } from "../../OkfVersion.js";
+import type { Located } from "./located.js";
+
+/**
+ * The bodies of the two lints about the config file itself, shared by the lint rules and the bundle-scope checks, so the
+ * two cannot drift. A finding names no file (its file is `""`) and has no range.
+ */
+
+/** `config-unknown-key`: one finding per top-level key of the config that okfit did not recognise, in file order. */
+export const configUnknownKeyFindings = (extensionKeys: ReadonlyArray<string>): ReadonlyArray<Located> =>
+	extensionKeys.map((key) => ({ message: `Unknown config key "${key}"`, range: undefined }));
+
+/**
+ * `config-okf-version-stale`: the config's `okf_version` only fills a root index that declares none; once the index
+ * declares a different version the config value is stale. Both sides compare through `OkfVersion` when they parse, as raw
+ * strings otherwise. `configPath` names the file in the message, `undefined` when none is known.
+ */
+export const configOkfVersionStaleFindings = (
+	configured: string | undefined,
+	declared: Option.Option<string>,
+	configPath: string | undefined,
+): ReadonlyArray<Located> => {
+	if (configured === undefined || Option.isNone(declared)) return [];
+	const same = Option.match(Option.all([OkfVersion.parse(configured), OkfVersion.parse(declared.value)]), {
+		onNone: () => configured === declared.value,
+		onSome: ([a, b]) => OkfVersion.compare(a, b) === 0,
+	});
+	if (same) return [];
+	const where = configPath === undefined ? "in the config" : `in ${configPath}`;
+	const head = `okf_version ${where} is "${configured}", but the bundle-root index.md declares "${declared.value}"`;
+	const message = Option.isSome(OkfVersion.parse(declared.value))
+		? `${head}; okfit reads the bundle as "${declared.value}" and uses the config value only for a root index that declares none. Set okf_version = "${declared.value}" ${where}, or remove it`
+		: `${head}, which is not a <major>.<minor> version; correct the declaration in index.md, then set okf_version ${where} to the same value, or remove it`;
+	return [{ message, range: undefined }];
+};

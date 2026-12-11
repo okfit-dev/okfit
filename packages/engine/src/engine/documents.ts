@@ -48,9 +48,6 @@ const sameLayout = (a: BundleLayout, b: BundleLayout): boolean =>
 	sameSet(a.indexDirs, b.indexDirs) &&
 	sameSet(a.readChangedIndexes, b.readChangedIndexes);
 
-/** Whether a bundle-relative path is a directory's `index.md`. */
-const isIndexPath = (file: string): boolean => file === ROOT_INDEX || file.endsWith(`/${ROOT_INDEX}`);
-
 /** Two reads of one file are the same when they hold the same text, or the same refusal. */
 const sameEntry = (a: BundleReadEntry, b: BundleReadEntry): boolean => {
 	if (a.file !== b.file) return false;
@@ -98,6 +95,11 @@ export interface Documents {
 	 * and no directory leaves it.
 	 */
 	readonly layout: (root: string) => Fact<BundleLayout>;
+	/**
+	 * What the walk and the reads found (`Facts.Walk`): the walk's findings, then the finding of each file whose read was
+	 * refused, in load order. Two values are equal when their findings are, so an edit that refuses nothing leaves it.
+	 */
+	readonly walkFindings: (root: string) => Fact<ReadonlyArray<Diagnostic>>;
 	/**
 	 * Removes the members of the files not in `keep` and their facts; with no `keep`, every member of the root, the
 	 * walk and the root's own facts. Call it after the commit that stopped the bundle reading them: a source a fact still
@@ -187,19 +189,25 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 
 	const layoutFamily = facts.family<BundleLayout>(
 		"layout",
-		(root) => (read) => {
-			const bundle = read(bundleFamily.get(root));
-			return {
-				files: bundle.files,
-				indexDirs: new Set(Derive.indexDirectories(bundle)),
-				readChangedIndexes: new Set(
-					bundle.diagnostics
-						.filter((entry) => entry.code === "read-changed" && isIndexPath(entry.file))
-						.map((entry) => entry.file),
-				),
-			};
+		(root) => (read) => Derive.layout(read(bundleFamily.get(root))),
+		{
+			equals: sameLayout,
 		},
-		{ equals: sameLayout },
+	);
+
+	const walkFindingsFamily = facts.family<ReadonlyArray<Diagnostic>>(
+		"walkFindings",
+		(root) => (read) => {
+			const walked = read(walks.get(root));
+			const refused: Array<Diagnostic> = [];
+			for (const file of walked.files) {
+				if (!file.endsWith(".md")) continue;
+				const entry = read(texts.get(keyOf(root, file)));
+				if ("refused" in entry) refused.push(entry.refused);
+			}
+			return [...walked.walk, ...refused];
+		},
+		{ equals: (a, b) => sameList(a, b, (x, y) => Equal.equals(x, y)) },
 	);
 
 	const entryChanges = (root: string, entries: ReadonlyArray<BundleReadEntry>): Array<Change> =>
@@ -217,11 +225,13 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		rootFallback: (root) => rootFallbackFamily.get(root),
 		declaredVersion: (root) => declaredVersionFamily.get(root),
 		layout: (root) => layoutFamily.get(root),
+		walkFindings: (root) => walkFindingsFamily.get(root),
 		release: (root, keep) => {
 			// A fact first, then the source it reads: a source a fact still reads is refused. The root's own facts read the
 			// walk and every file, so they go before any of them.
 			if (keep === undefined) {
 				layoutFamily.remove(root);
+				walkFindingsFamily.remove(root);
 				linkTargetsFamily.remove(root);
 				bundleFamily.remove(root);
 				rootFallbackFamily.remove(root);

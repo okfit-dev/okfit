@@ -42,6 +42,12 @@ const PORTED = [
 	"stale",
 ];
 
+/** The checks of the load-time and bundle-level ports that run for every document: the load findings and `actor-email`'s concept half. */
+const ALSO_PER_DOCUMENT = ["load-document", "actor-email-document"];
+
+/** The ones that run once for the bundle: the walk's findings, the config's two and `actor-email`'s config half. `missing-index` is off in the session config. */
+const PER_BUNDLE = ["load-walk", "config-unknown-key", "config-okf-version-stale", "actor-email-config"];
+
 /** Every code on, so no check is left out of a run for want of a severity. */
 const config = (over: Partial<OkfitConfig> = {}): OkfitConfig => ({
 	...sessionConfig({ stale: "warn", status_missing: "warn", generated_missing: "warn" }),
@@ -80,8 +86,15 @@ describe("the per-document core checks, as the engine runs them", () => {
 			assert.strictEqual(found[0]?.scope, "document", id);
 			assert.deepStrictEqual(found[0]?.codes, [id]);
 		}
-		// `actor-email` is registered when its config half has a check too.
-		assert.isFalse(BUILTIN_CHECKS.some((check) => check.codes.includes("actor-email")));
+		// `actor-email` is registered with both halves, so the coarse rule is gone: the document's and the config's.
+		const halves = BUILTIN_CHECKS.filter((check) => check.codes.includes("actor-email"));
+		assert.deepStrictEqual(
+			halves.map((check) => [check.id, check.scope]),
+			[
+				["actor-email-config", "bundle"],
+				["actor-email-document", "document"],
+			],
+		);
 	});
 
 	it.effect("the first full event runs every ported check once for every document", () =>
@@ -90,7 +103,10 @@ describe("the per-document core checks, as the engine runs them", () => {
 			const ran = runs(first);
 			assert.deepStrictEqual(
 				ran.filter((entry) => !entry.startsWith("broken-links\0")),
-				expectedRuns(PORTED, ["a.md", "b.md"]),
+				[
+					...expectedRuns([...PORTED, ...ALSO_PER_DOCUMENT], ["a.md", "b.md"]),
+					...expectedRuns(PER_BUNDLE, [""]),
+				].sort(),
 			);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
@@ -101,12 +117,12 @@ describe("the per-document core checks, as the engine runs them", () => {
 			const outcome = yield* at(engine, "edit", [
 				{ _tag: "DocumentOpened", path: A, text: SEED[A].replace("See [B]", "More prose. See [B]") },
 			]);
-			assert.deepStrictEqual(runs(outcome), expectedRuns([...PORTED, "broken-links"], ["a.md"]));
+			assert.deepStrictEqual(runs(outcome), expectedRuns([...PORTED, ...ALSO_PER_DOCUMENT, "broken-links"], ["a.md"]));
 			// Control: the same event on the other document runs its checks and not the first's.
 			const other = yield* at(engine, "edit", [
 				{ _tag: "DocumentOpened", path: B, text: moduleConcept("B", "Other prose.") },
 			]);
-			assert.deepStrictEqual(runs(other), expectedRuns([...PORTED, "broken-links"], ["b.md"]));
+			assert.deepStrictEqual(runs(other), expectedRuns([...PORTED, ...ALSO_PER_DOCUMENT, "broken-links"], ["b.md"]));
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
@@ -123,9 +139,14 @@ describe("the per-document core checks, as the engine runs them", () => {
 			);
 			// A key none of them read reruns none of them.
 			const unrelated = yield* at(engine, "edit", [
-				withConfig({ types: { Module: { required: ["title"] } }, okf_version: "0.3" }),
+				withConfig({ types: { Module: { required: ["title"] } }, bundle: { path: "elsewhere" } }),
 			]);
 			assert.deepStrictEqual(runs(unrelated), []);
+			// The stated `okf_version` is read by the two checks of the config file, and by no other.
+			const stated = yield* at(engine, "edit", [
+				withConfig({ types: { Module: { required: ["title"] } }, bundle: { path: "elsewhere" }, okf_version: "0.3" }),
+			]);
+			assert.deepStrictEqual(runs(stated), expectedRuns(["config-unknown-key", "config-okf-version-stale"], [""]));
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
@@ -137,7 +158,10 @@ describe("the per-document core checks, as the engine runs them", () => {
 			]);
 			assert.deepStrictEqual(
 				runs(outcome),
-				expectedRuns(["generated-missing", "verified-actor-unknown"], ["a.md", "b.md"]),
+				[
+					...expectedRuns(["generated-missing", "verified-actor-unknown"], ["a.md", "b.md"]),
+					...expectedRuns(["actor-email-config"], [""]),
+				].sort(),
 			);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);

@@ -1,6 +1,7 @@
 import type { DateTime, Option } from "effect";
 import type { LoadedBundle, ParsedFile } from "./Bundle.js";
 import type { CheckScope } from "./Check.js";
+import type { Diagnostic } from "./Diagnostic.js";
 import type { LinkTargets } from "./Graph.js";
 import type { OkfitConfig } from "./OkfitConfig.js";
 
@@ -89,4 +90,10 @@ export const Facts = {
 	Layout: key<BundleLayout>("Layout", "bundle"),
 	/** The `okf_version` the bundle-root `index.md` declares, as written (`OkfVersion.declared`). */
 	DeclaredVersion: key<Option.Option<string>>("DeclaredVersion", "bundle"),
+	/**
+	 * What the walk and the reads of the bundle's files found, in load order: the walk's own findings (`walk-unreadable`,
+	 * `symlink-escape`), then the finding of each read that was refused (`read-changed`, `symlink-escape`). The findings a
+	 * file's parse gives are the document's (`Facts.Document`).
+	 */
+	Walk: key<ReadonlyArray<Diagnostic>>("Walk", "bundle"),
 } as const;

@@ -191,7 +191,7 @@ const refusalOf = (cause: Cause.Cause<unknown>): RepositoryConfigRefusedError | 
 /**
  * Builds the runner over one fact graph. A check's `reads` keys resolve by identity to the documents' facts
  * (`Facts.Document` to the document's parse, `Facts.LinkTargets` to the bundle's link targets, `Facts.Bundle` to the
- * assembled bundle, `Facts.Layout` and `Facts.DeclaredVersion` to its projections), to the config projections over the
+ * assembled bundle, `Facts.Layout`, `Facts.DeclaredVersion` and `Facts.Walk` to its projections), to the config projections over the
  * bundle's inputs (`TypeRules`, `Actors`, `ConfigFile`, `NonConcepts`) and to the engine's clock (`Facts.Now`); a key it
  * cannot resolve, a set-scope check that is implemented, or two checks with one id is a defect here, not a check that
  * silently never runs.
@@ -225,6 +225,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		[Facts.NonConcepts, (root) => configFacts.nonConcepts(root)],
 		[Facts.Layout, (root) => documents.layout(root)],
 		[Facts.DeclaredVersion, (root) => documents.declaredVersion(root)],
+		[Facts.Walk, (root) => documents.walkFindings(root)],
 	]);
 
 	const ids = new Set<string>();

@@ -128,7 +128,7 @@ src/
                                 sources (`walk[root]`, `text[root\0file]`), each parse is a fact (`parsed`, which also reads
                                 `rootFallback[root]`, the root index's declared version), the bundle a step validates is the
                                 `bundle[root]` fact assembled from them, and `linkTargets[root]`, `layout[root]` (what `missing-index`
-                                reads) and `declaredVersion[root]` project it. A `full` step
+                                reads), `walkFindings[root]` (what `load-walk` reads: the walk's findings, then each refused read's) and `declaredVersion[root]` project it. A `full` step
                                 reads the whole bundle (`Bundle.read`); an `edit` step re-reads only the files touched since the
                                 root was last read (`Bundle.readFile`) and reads the whole bundle when it has nothing to go on.
                                 Reads go through the overlay file system
@@ -149,10 +149,12 @@ src/
                                 `submoduleStatus`, `show` of a movable ref) are also kept per `diskRevision`, which every `full` event
                                 moves, as are disk answers and `locate`; the runner stores the git revision a run's first answer was
                                 made at beside its result (`service:disk` is a recorded revision), and a `git` check is never owed on `edit`),
-                                registry.ts (BUILTIN_CHECKS: core's per-document checks in `LINT_CODE_ORDER` (`broken-links` and the per-document lints
-                                of Engine 2b task 4; `actor-email` waits for its config half) and profiles' two `generated-at-drift`
-                                checks, `Provenance.bodyCheck` and `Provenance.gitCheck`; PRODUCER_ORDER: core's LINT_CODE_ORDER then
-                                `generated-at-drift`, the coarse step's report order; loadTimeCount: `loadTimeLint`'s length; placeByProducer: puts a check's findings in the coarse lint where
+                                registry.ts (BUILTIN_CHECKS: the two load-time checks (`load-walk`, `load-document`), then core's checks in `LINT_CODE_ORDER` (`broken-links`, the
+                                per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, both halves of `actor-email`,
+                                `missing-index`) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`;
+                                every code a core rule reports is a check's, so the coarse step runs none; PRODUCER_ORDER: core's LINT_CODE_ORDER then
+                                `generated-at-drift`, the coarse step's report order; rankOf: the load-time codes all rank -1, ahead of every producer,
+                                so a file's load findings lead it in the load's order; placeByProducer: puts a check's findings in the coarse lint where
                                 the step had them),
                                 configFacts.ts (makeConfigFacts: `Facts.TypeRules`, `Actors`, `ConfigFile` and `NonConcepts`, each a
                                 family fact over the root's inputs source holding only its part of the config, under structural

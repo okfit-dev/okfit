@@ -6,7 +6,7 @@ import type { ConceptSignal, GitHistory } from "@okfit/profiles";
 import type { DateTime, Graph as EffectGraph, PlatformError, Scope } from "effect";
 import { Context, Effect, FileSystem, Option, Path, Result, Semaphore, Tracer } from "effect";
 import type { Digest } from "effect/crypto";
-import { BUILTIN_CHECKS, loadTimeCount, placeByProducer } from "../checks/registry.js";
+import { BUILTIN_CHECKS, placeByProducer } from "../checks/registry.js";
 import { makeRunner } from "../checks/runner.js";
 import { repositoryTrustFor } from "../config/repositoryTrust.js";
 import type { BundleEntry } from "../config/set.js";
@@ -563,7 +563,6 @@ const build = (
 			checkRuns: Array<CheckRun>,
 		): Effect.Effect<StepOutcome> =>
 			Effect.gen(function* () {
-				const { config } = inputs;
 				const known = documentFacts.files(root);
 				const files = known === undefined ? [] : [...known].filter((file) => file.endsWith(".md"));
 				runner.prune(root, files);
@@ -587,7 +586,7 @@ const build = (
 				recomputed.push(...facts.takeLog());
 				if (diagnostics.length === 0) return step;
 				const { run } = step.step;
-				const lint = placeByProducer(run.report.lint, diagnostics, loadTimeCount(run.bundle, config));
+				const lint = placeByProducer(run.report.lint, diagnostics);
 				return { _tag: "Stepped", step: { ...step.step, run: { ...run, report: { ...run.report, lint } } } };
 			});
 
