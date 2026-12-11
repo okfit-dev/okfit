@@ -2,10 +2,11 @@ import { chmodSync, mkdirSync, realpathSync, renameSync, symlinkSync, unlinkSync
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { SpanCapture } from "@effected/plugin/testing";
 import { Effect, Fiber } from "effect";
+import { vi } from "vitest";
 import type { ApplyWorkspaceEditParams, ApplyWorkspaceEditResult } from "../../src/protocol/types.js";
 import { loadedContentDigest, withBinding } from "../utils/digest.js";
+import { fullRefreshFlags, seen } from "../utils/engineEvents.js";
 import type { ServeHarness } from "../utils/harness.js";
 import { makeServeHarness, request } from "../utils/harness.js";
 import {
@@ -15,6 +16,12 @@ import {
 	testPlatformWithReadHook,
 } from "../utils/platform.js";
 import { applyDocumentEdits, applyTextEdit, documentVersion, singleDocumentEdit } from "../utils/textEdits.js";
+
+// The engine records the events it is dispatched: no built-in check is opaque, so `okfit.lsp.refresh` is read at the event it
+// dispatches, not at a check it reruns.
+vi.mock("@okfit/engine", async (importOriginal) =>
+	(await import("../utils/engineEvents.js")).recordingEngine(await importOriginal<typeof import("@okfit/engine")>()),
+);
 
 /**
  * `registerCommands`, task 4 of the LSP-actions plan. Against a full
@@ -461,14 +468,6 @@ describe("registerCommands", () => {
 });
 
 describe("okfit.lsp.refresh", () => {
-	/** The `Check.run` spans of the opaque git-tier check (`generated-at-drift-git`), as whether each was a refresh. */
-	const gitRuns = (
-		spans: ReadonlyArray<{ readonly name: string; readonly attributes: ReadonlyMap<string, unknown> }>,
-	) =>
-		spans
-			.filter((span) => span.name === "Check.run" && span.attributes.get("okfit.check.id") === "generated-at-drift-git")
-			.map((span) => span.attributes.get("okfit.check.refresh"));
-
 	it.live("the refresh command dispatches a refresh event, and revalidate does not", () =>
 		Effect.gen(function* () {
 			// The fixture keeps the provenance lint off so no test runs git; here it is on, over a platform that is no repository.
@@ -480,21 +479,22 @@ describe("okfit.lsp.refresh", () => {
 					"utf8",
 				),
 			);
-			const capture = yield* SpanCapture;
 			yield* Effect.promise(() => writeFile(join(h.root, "okf", "modules", "stable.md"), STABLE_SOURCE, "utf8"));
 			yield* h.initialize;
 			yield* h.open("okf/modules/stable.md");
 			yield* h.nextPublish();
 			yield* h.nextNotification((notification) => notification.method === "okfit/bundleChanged");
-			// The open's own full revalidate ran the opaque check once, with nothing asking for it: the control that the
-			// check runs and that its span is read.
-			assert.deepStrictEqual(gitRuns(yield* capture.spans), [false]);
+			// The open's own full revalidate ran with nothing asking for a refresh: the control that the events are read.
+			assert.isAbove(fullRefreshFlags().length, 0);
+			assert.isFalse(fullRefreshFlags().includes(true));
 
-			// A plain revalidate runs it again (it has no policy) and is no refresh.
+			// A plain revalidate is one full event and no refresh.
+			const beforeRevalidate = seen.length;
 			yield* executeCommand(h.client, "okfit.lsp.revalidate", []);
 			yield* h.nextNotification((notification) => notification.method === "okfit/bundleChanged");
-			assert.deepStrictEqual(gitRuns(yield* capture.spans), [false, false]);
+			assert.deepStrictEqual(fullRefreshFlags(beforeRevalidate), [false]);
 
+			const beforeRefresh = seen.length;
 			const result = yield* executeCommand<{ readonly roots: ReadonlyArray<string> }>(
 				h.client,
 				"okfit.lsp.refresh",
@@ -502,13 +502,14 @@ describe("okfit.lsp.refresh", () => {
 			);
 			assert.deepStrictEqual(result.roots, [h.uriOf("okf")]);
 			yield* h.nextNotification((notification) => notification.method === "okfit/bundleChanged");
-			assert.deepStrictEqual(gitRuns(yield* capture.spans), [false, false, true]);
+			assert.deepStrictEqual(fullRefreshFlags(beforeRefresh), [true]);
 
 			// The request is for one revalidate: the next one is no refresh again.
+			const beforeNext = seen.length;
 			yield* executeCommand(h.client, "okfit.lsp.revalidate", []);
 			yield* h.nextNotification((notification) => notification.method === "okfit/bundleChanged");
-			assert.deepStrictEqual(gitRuns(yield* capture.spans), [false, false, true, false]);
-		}).pipe(Effect.scoped, Effect.provide(SpanCapture.layer)),
+			assert.deepStrictEqual(fullRefreshFlags(beforeNext), [false]);
+		}).pipe(Effect.scoped),
 	);
 
 	it.live(

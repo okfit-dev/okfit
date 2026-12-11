@@ -2,15 +2,22 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
-import { SpanCapture } from "@effected/plugin/testing";
 import { OkfitConfig } from "@okfit/core";
 import type { FolderState } from "@okfit/engine";
 import { Deferred, Effect, Fiber, Option, Scheduler } from "effect";
+import { vi } from "vitest";
 import type { RootOutcome } from "../../src/session/window.js";
 import { makeWindowEngine } from "../../src/session/window.js";
+import { fullRefreshFlags, seen } from "../utils/engineEvents.js";
 import { testPlatformOutsideRepository } from "../utils/platform.js";
 import { copyMountedSet } from "../utils/sets.js";
 import { NOW, platformWithHeldRead, validatedOf } from "../utils/windowEngine.js";
+
+// The engine records the events it is dispatched: no built-in check is opaque, so the window's refresh request is read at the
+// event it dispatches, not at a check it reruns.
+vi.mock("@okfit/engine", async (importOriginal) =>
+	(await import("../utils/engineEvents.js")).recordingEngine(await importOriginal<typeof import("@okfit/engine")>()),
+);
 
 const platform = testPlatformOutsideRepository();
 
@@ -104,16 +111,6 @@ describe("WindowEngine", () => {
 	);
 
 	describe("a refresh request", () => {
-		/** Whether each run of the opaque git-tier check in `spans` was a refresh. */
-		const gitRuns = (
-			spans: ReadonlyArray<{ readonly name: string; readonly attributes: ReadonlyMap<string, unknown> }>,
-		) =>
-			spans
-				.filter(
-					(span) => span.name === "Check.run" && span.attributes.get("okfit.check.id") === "generated-at-drift-git",
-				)
-				.map((span) => span.attributes.get("okfit.check.refresh"));
-
 		it.effect("is taken by the root's next full revalidate, and not by an edit one", () =>
 			Effect.gen(function* () {
 				const { root } = yield* copyMountedSet();
@@ -122,13 +119,18 @@ describe("WindowEngine", () => {
 				yield* window.resolve(root);
 				yield* window.revalidate(okf, "full", NOW);
 				yield* window.session(okf, OkfitConfig.DEFAULTS).requestRefresh();
-				const edit = yield* SpanCapture.run(window.revalidate(okf, "edit", NOW));
-				assert.deepStrictEqual(gitRuns(edit.spans), []);
-				const full = yield* SpanCapture.run(window.revalidate(okf, "full", NOW));
-				// Control: the opaque check runs on this event, and the request marks it.
-				assert.deepStrictEqual(gitRuns(full.spans), [true]);
-				const next = yield* SpanCapture.run(window.revalidate(okf, "full", NOW));
-				assert.deepStrictEqual(gitRuns(next.spans), [false]);
+				const mark = seen.length;
+				yield* window.revalidate(okf, "edit", NOW);
+				// The edit revalidate is dispatched, and it leaves the request alone.
+				assert.isAbove(seen.length, mark);
+				assert.isFalse(seen.slice(mark).some((event) => event.refresh));
+				const afterEdit = seen.length;
+				yield* window.revalidate(okf, "full", NOW);
+				// Control: the full revalidate is the one event that carries the request.
+				assert.deepStrictEqual(fullRefreshFlags(afterEdit), [true]);
+				const afterFull = seen.length;
+				yield* window.revalidate(okf, "full", NOW);
+				assert.deepStrictEqual(fullRefreshFlags(afterFull), [false]);
 			}).pipe(Effect.scoped, Effect.provide(platform)),
 		);
 
@@ -142,8 +144,9 @@ describe("WindowEngine", () => {
 				yield* window.session(okf, OkfitConfig.DEFAULTS).requestRefresh();
 				yield* window.remove(root);
 				yield* window.resolve(root);
-				const back = yield* SpanCapture.run(window.revalidate(okf, "full", NOW));
-				assert.deepStrictEqual(gitRuns(back.spans), [false]);
+				const mark = seen.length;
+				yield* window.revalidate(okf, "full", NOW);
+				assert.deepStrictEqual(fullRefreshFlags(mark), [false]);
 			}).pipe(Effect.scoped, Effect.provide(platform)),
 		);
 	});
