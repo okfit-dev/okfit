@@ -37,15 +37,24 @@ export type ReadValues<T extends CheckReads> = {
 };
 
 /**
- * What a check's `run` receives. `file` is the bundle-relative path of the document a document-scope check
- * runs for, and `undefined` for any other scope.
+ * What a memoized check's `run` receives. `file` is the bundle-relative path of the document a document-scope check
+ * runs for, and `undefined` for any other scope. There is no clock: a memoized check reruns only when a fact it read
+ * changed, so a clock it read would be no recorded read. A check that needs the time reads `Facts.Now`.
  *
  * @public
  */
-export interface CheckInput<T extends CheckReads> {
+export interface MemoizedInput<T extends CheckReads> {
 	readonly root: string;
 	readonly file: string | undefined;
 	readonly values: ReadValues<T>;
+}
+
+/**
+ * What an opaque check's `run` receives: a {@link MemoizedInput} and `now`, the clock of the event that owes the run.
+ *
+ * @public
+ */
+export interface OpaqueInput<T extends CheckReads> extends MemoizedInput<T> {
 	readonly now: DateTime.Utc;
 }
 
@@ -84,7 +93,7 @@ export type RefreshPolicy =
  *
  * @public
  */
-export interface CheckDeclaration<T extends CheckReads, R> {
+export interface CheckDeclaration<T extends CheckReads, R, I extends MemoizedInput<T> = OpaqueInput<T>> {
 	readonly id: string;
 	/** The codes it may emit; severity is per code. */
 	readonly codes: ReadonlyArray<string>;
@@ -93,16 +102,15 @@ export interface CheckDeclaration<T extends CheckReads, R> {
 	readonly status: CheckStatus;
 	readonly reads: T;
 	// A method, not a property: its parameter is then bivariant, so a `Check<{ ... }, R>` is an `AnyCheck`.
-	run(input: CheckInput<T>): Effect.Effect<ReadonlyArray<Diagnostic>, unknown, R>;
+	run(input: I): Effect.Effect<ReadonlyArray<Diagnostic>, unknown, R>;
 }
 
 /**
  * One check: the diagnostics it may emit, the facts it reads and how it runs. `memoized` runs again only when a
  * fact it read changed; `opaque` reads what the engine cannot see (`FileSystem`, `Git`) and follows `refresh`. The
  * kind is declared: `Check.make` types a memoized check's requirements down to the services the facts stand for (today
- * `Digest`), so a memoized check cannot require `FileSystem` or `Git`. A memoized check must not read `CheckInput.now`:
- * the engine hands it the clock of the event, which is no recorded read, so its result would be reused with a stale
- * clock until the clock is a fact.
+ * `Digest`), so a memoized check cannot require `FileSystem` or `Git`. A memoized check's `run` takes a
+ * {@link MemoizedInput}, which has no `now`: it reads the clock as the fact `Facts.Now` and reruns when the clock moves.
  *
  * @public
  */
@@ -153,7 +161,8 @@ export const Check = {
 	 * `ConformanceCode` (a namespaced code cannot be emitted until `Diagnostic.code` admits one, #598), a memoized
 	 * check declares `refresh`, or a bundle- or set-scope check reads a document-scope fact (a document-scope check
 	 * may read a fact of any scope, and a set-scope check may read bundle- and set-scope facts). A memoized check's
-	 * requirements are limited to the engine services core can name (today `Digest.Digest`) at the type level.
+	 * requirements are limited to the engine services core can name (today `Digest.Digest`) at the type level, and its
+	 * `run` receives no clock (read `Facts.Now`).
 	 */
 	make: ((
 		spec: CheckDeclaration<CheckReads, unknown> & {
@@ -165,7 +174,7 @@ export const Check = {
 		return spec;
 	}) as {
 		<T extends CheckReads, R extends Digest.Digest>(
-			spec: CheckDeclaration<T, R> & { readonly kind: "memoized"; readonly refresh?: never },
+			spec: CheckDeclaration<T, R, MemoizedInput<T>> & { readonly kind: "memoized"; readonly refresh?: never },
 		): Check<T, R>;
 		<T extends CheckReads, R>(
 			spec: CheckDeclaration<T, R> & { readonly kind: "opaque"; readonly refresh?: RefreshPolicy },

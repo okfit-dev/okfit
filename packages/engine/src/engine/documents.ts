@@ -1,8 +1,16 @@
-import type { BundleLoadError, BundleRead, BundleReadEntry, Diagnostic, LoadedBundle, ParsedFile } from "@okfit/core";
-import { Bundle, Graph, LinkTargets, LoadedConcept, OkfVersion } from "@okfit/core";
+import type {
+	BundleLayout,
+	BundleLoadError,
+	BundleRead,
+	BundleReadEntry,
+	Diagnostic,
+	LoadedBundle,
+	ParsedFile,
+} from "@okfit/core";
+import { Bundle, Derive, Graph, LinkTargets, LoadedConcept, OkfVersion } from "@okfit/core";
 import type { Context, FileSystem, Path } from "effect";
 import { Effect, Equal, Option, Result } from "effect";
-import type { Change, Fact, FactGraph, Recomputed } from "../facts/FactGraph.js";
+import type { Change, Fact, FactGraph, Read, Recomputed } from "../facts/FactGraph.js";
 import { set } from "../facts/FactGraph.js";
 import type { RevalidateTier } from "../session/tier.js";
 import { relativeInside } from "../targets/inside.js";
@@ -24,6 +32,9 @@ interface WalkState {
 
 const EMPTY_FILES: ReadonlySet<string> = new Set();
 
+const sameSet = <A>(a: ReadonlySet<A>, b: ReadonlySet<A>): boolean =>
+	a.size === b.size && [...a].every((value) => b.has(value));
+
 const sameList = <A>(a: ReadonlyArray<A>, b: ReadonlyArray<A>, same: (x: A, y: A) => boolean): boolean =>
 	a.length === b.length && a.every((value, at) => same(value, b[at] as A));
 
@@ -31,6 +42,14 @@ const sameWalk = (a: WalkState, b: WalkState): boolean =>
 	a.root === b.root &&
 	sameList(a.files, b.files, (x, y) => x === y) &&
 	sameList(a.walk, b.walk, (x, y) => Equal.equals(x, y));
+
+const sameLayout = (a: BundleLayout, b: BundleLayout): boolean =>
+	sameList(a.files, b.files, (x, y) => x === y) &&
+	sameSet(a.indexDirs, b.indexDirs) &&
+	sameSet(a.readChangedIndexes, b.readChangedIndexes);
+
+/** Whether a bundle-relative path is a directory's `index.md`. */
+const isIndexPath = (file: string): boolean => file === ROOT_INDEX || file.endsWith(`/${ROOT_INDEX}`);
 
 /** Two reads of one file are the same when they hold the same text, or the same refusal. */
 const sameEntry = (a: BundleReadEntry, b: BundleReadEntry): boolean => {
@@ -71,6 +90,14 @@ export interface Documents {
 	readonly linkTargets: (root: string) => Fact<LinkTargets>;
 	/** `OkfVersion.legacyFallbacks` of the bundle, read from the root index's parse alone. */
 	readonly rootFallback: (root: string) => Fact<boolean>;
+	/** `OkfVersion.declared` of the bundle, read from the root index's parse alone; equal while the version is. */
+	readonly declaredVersion: (root: string) => Fact<Option.Option<string>>;
+	/**
+	 * What `missing-index` reads of the bundle: its files, the directories that owe an `index.md` and the index files a
+	 * read refused as `read-changed`. Two values are equal when none of the three differs, so an edit that moves no file
+	 * and no directory leaves it.
+	 */
+	readonly layout: (root: string) => Fact<BundleLayout>;
 	/**
 	 * Removes the members of the files not in `keep` and their facts; with no `keep`, every member of the root, the
 	 * walk and the root's own facts. Call it after the commit that stopped the bundle reading them: a source a fact still
@@ -115,12 +142,23 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		{ equals: identical },
 	);
 
-	const rootFallbackFamily = facts.family<boolean>("rootFallback", (root) => (read) => {
+	/** What the root index's parse declares as `okf_version`, as written; `None` without a root index or a declaration. */
+	const declaredIn = (read: Read, root: string): Option.Option<string> => {
 		const walked = read(walks.get(root));
-		if (!walked.fileSet.has(ROOT_INDEX)) return true;
+		if (!walked.fileSet.has(ROOT_INDEX)) return Option.none();
 		const index = read(parsedFamily.get(keyOf(root, ROOT_INDEX)));
-		return OkfVersion.allowsLegacyFallbacks(Option.fromNullishOr(index?.index?.okfVersion));
-	});
+		return Option.fromNullishOr(index?.index?.okfVersion);
+	};
+
+	const rootFallbackFamily = facts.family<boolean>(
+		"rootFallback",
+		(root) => (read) => OkfVersion.allowsLegacyFallbacks(declaredIn(read, root)),
+	);
+
+	const declaredVersionFamily = facts.family<Option.Option<string>>(
+		"declaredVersion",
+		(root) => (read) => declaredIn(read, root),
+	);
 
 	const bundleFamily = facts.family<LoadedBundle>(
 		"bundle",
@@ -147,6 +185,23 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		{ equals: LinkTargets.equals },
 	);
 
+	const layoutFamily = facts.family<BundleLayout>(
+		"layout",
+		(root) => (read) => {
+			const bundle = read(bundleFamily.get(root));
+			return {
+				files: bundle.files,
+				indexDirs: new Set(Derive.indexDirectories(bundle)),
+				readChangedIndexes: new Set(
+					bundle.diagnostics
+						.filter((entry) => entry.code === "read-changed" && isIndexPath(entry.file))
+						.map((entry) => entry.file),
+				),
+			};
+		},
+		{ equals: sameLayout },
+	);
+
 	const entryChanges = (root: string, entries: ReadonlyArray<BundleReadEntry>): Array<Change> =>
 		entries.map((entry) => set(texts.get(keyOf(root, entry.file)), entry));
 
@@ -160,13 +215,17 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		bundle: (root) => bundleFamily.get(root),
 		linkTargets: (root) => linkTargetsFamily.get(root),
 		rootFallback: (root) => rootFallbackFamily.get(root),
+		declaredVersion: (root) => declaredVersionFamily.get(root),
+		layout: (root) => layoutFamily.get(root),
 		release: (root, keep) => {
 			// A fact first, then the source it reads: a source a fact still reads is refused. The root's own facts read the
 			// walk and every file, so they go before any of them.
 			if (keep === undefined) {
+				layoutFamily.remove(root);
 				linkTargetsFamily.remove(root);
 				bundleFamily.remove(root);
 				rootFallbackFamily.remove(root);
+				declaredVersionFamily.remove(root);
 			}
 			const prefix = `${root}\0`;
 			// Every parse before any text: a parse still held reads the root index through `rootFallback`, so the index's text

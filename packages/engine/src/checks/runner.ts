@@ -1,8 +1,18 @@
-import type { AnyCheck, DiagnosticSeverity, FactKey, RefreshAnswer, RefreshPolicy } from "@okfit/core";
-import { Diagnostic, Facts, LintCode, OkfitConfig } from "@okfit/core";
+import type {
+	AnyCheck,
+	CheckReads,
+	DiagnosticSeverity,
+	FactKey,
+	LintCode,
+	MemoizedInput,
+	OpaqueInput,
+	RefreshAnswer,
+	RefreshPolicy,
+} from "@okfit/core";
+import { Diagnostic, Facts, OkfitConfig, isLintCode } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import type { Context } from "effect";
-import { Cause, DateTime, Duration, Effect, Option, Result, Schema } from "effect";
+import { Cause, DateTime, Duration, Effect, Option, Result } from "effect";
 import type { Documents } from "../engine/documents.js";
 import type { EngineServices } from "../engine/Engine.js";
 import type { BundleInputs } from "../engine/events.js";
@@ -10,6 +20,7 @@ import { identical } from "../engine/same.js";
 import type { Change, Fact, FactGraph, Source } from "../facts/FactGraph.js";
 import { set } from "../facts/FactGraph.js";
 import type { RevalidateTier } from "../session/tier.js";
+import { makeConfigFacts } from "./configFacts.js";
 import { rankOf } from "./registry.js";
 
 /**
@@ -50,6 +61,12 @@ export interface RunnerEnv {
  * @internal
  */
 export interface Runner {
+	/**
+	 * The engine's clock, the source `Facts.Now` reads. The engine sets it in an event's commit: on every `full` event,
+	 * and on the first event it sees, whatever its tier. A memoized check that reads `Facts.Now` is owed a run when it
+	 * moves and by no other event, so a keystroke leaves a result made at the last `full` event's clock.
+	 */
+	readonly clock: Source<DateTime.Utc>;
 	/**
 	 * The runs owed for a root: every implemented check with a code that is not `off`, for each scope key (each document of
 	 * `files` that holds a parse, for a document-scope check; the root, for a bundle-scope one), whose stored revisions
@@ -123,7 +140,8 @@ const OWED: Verdict = { refresh: false, reason: undefined };
 /** How many runs go at once. Memoized checks are cheap and synchronous in practice; an opaque one waits on I/O. */
 const CONCURRENCY = 16;
 
-const isLintCode = Schema.is(LintCode);
+/** The clock before the engine commits one: an event commits it before any check runs, so no run reads this. */
+const EPOCH = DateTime.makeUnsafe(0);
 
 const resultKey = (id: string, root: string, file: string | undefined): string => `${id}\0${root}\0${file ?? ""}`;
 
@@ -154,15 +172,23 @@ const refusalOf = (cause: Cause.Cause<unknown>): RepositoryConfigRefusedError | 
 /**
  * Builds the runner over one fact graph. A check's `reads` keys resolve by identity to the documents' facts
  * (`Facts.Document` to the document's parse, `Facts.LinkTargets` to the bundle's link targets, `Facts.Bundle` to the
- * assembled bundle); a key it cannot resolve, a set-scope check that is implemented, or two checks with one id is a
- * defect here, not a check that silently never runs.
+ * assembled bundle, `Facts.Layout` and `Facts.DeclaredVersion` to its projections), to the config projections over the
+ * bundle's inputs (`TypeRules`, `Actors`, `ConfigFile`, `NonConcepts`) and to the engine's clock (`Facts.Now`); a key it
+ * cannot resolve, a set-scope check that is implemented, or two checks with one id is a defect here, not a check that
+ * silently never runs.
  *
  * @internal
  */
 export const makeRunner = (env: RunnerEnv): Runner => {
 	const { facts, documents } = env;
 
-	const resolvers = new Map<FactKey<unknown>, (root: string, file: string | undefined) => Fact<unknown>>([
+	const clock = facts.source<DateTime.Utc>("now", EPOCH);
+	const configFacts = makeConfigFacts(facts, env.inputsOf);
+
+	const resolvers = new Map<
+		FactKey<unknown>,
+		(root: string, file: string | undefined) => Fact<unknown> | Source<unknown>
+	>([
 		[
 			Facts.Document,
 			(root, file) => {
@@ -172,6 +198,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		],
 		[Facts.LinkTargets, (root) => documents.linkTargets(root)],
 		[Facts.Bundle, (root) => documents.bundle(root)],
+		[Facts.Now, () => clock],
+		[Facts.TypeRules, (root) => configFacts.typeRules(root)],
+		[Facts.Actors, (root) => configFacts.actors(root)],
+		[Facts.ConfigFile, (root) => configFacts.configFile(root)],
+		[Facts.NonConcepts, (root) => configFacts.nonConcepts(root)],
+		[Facts.Layout, (root) => documents.layout(root)],
+		[Facts.DeclaredVersion, (root) => documents.declaredVersion(root)],
 	]);
 
 	const ids = new Set<string>();
@@ -214,8 +247,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			});
 	});
 
-	const valueIn = <A>(fact: Fact<A>): A => {
-		const read = facts.get(fact);
+	const valueIn = <A>(node: Fact<A> | Source<A>): A => {
+		if (node.kind === "source") return facts.current(node);
+		const read = facts.get(node);
 		// A compute that threw is a bug in the engine, not a result.
 		if (Result.isFailure(read)) throw read.failure;
 		return read.success;
@@ -240,9 +274,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			? files.filter((file) => file.endsWith(".md") && valueIn(documents.parsed(root, file)) !== undefined)
 			: [undefined];
 
-	/** The fact a key reads for one scope key (every key was checked to resolve when the runner was built). */
-	const factOf = (key: FactKey<unknown>, root: string, file: string | undefined): Fact<unknown> =>
-		(resolvers.get(key) as (root: string, file: string | undefined) => Fact<unknown>)(root, file);
+	/** The fact (or source, for the clock) a key reads for one scope key (every key was checked to resolve when the runner was built). */
+	const factOf = (key: FactKey<unknown>, root: string, file: string | undefined): Fact<unknown> | Source<unknown> =>
+		(resolvers.get(key) as (root: string, file: string | undefined) => Fact<unknown> | Source<unknown>)(root, file);
 
 	/** The values of `reads` for one scope key. */
 	const valuesOf = (reads: Readonly<Record<string, FactKey<unknown>>>, root: string, file: string | undefined) => {
@@ -401,15 +435,22 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		return revisions;
 	};
 
+	/**
+	 * What `check.run` receives. A memoized check's input has no `now` at the type level, and none at run time either: its
+	 * result is reused until a fact it read moves, so a clock it took from the event would go stale. An opaque check
+	 * gets the clock of the event that owes the run.
+	 */
+	const inputOf = (check: AnyCheck, input: MemoizedInput<CheckReads>, now: DateTime.Utc): OpaqueInput<CheckReads> =>
+		check.kind === "opaque" ? { ...input, now } : (input as OpaqueInput<CheckReads>);
+
 	const execute = (owed: DueRun, now: DateTime.Utc): Effect.Effect<Change, RepositoryConfigRefusedError> =>
 		Effect.gen(function* () {
 			const { check, root, file, reason, failure } = owed;
 			const { values, revisions } = inputsOfRun(check, root, file);
 			// A check's requirements are `any` in a registry; the engine's context serves what a check may require.
-			const running = check.run({ root, file, values, now }).pipe(Effect.provideContext(env.context)) as Effect.Effect<
-				ReadonlyArray<Diagnostic>,
-				unknown
-			>;
+			const running = check
+				.run(inputOf(check, { root, file, values }, now))
+				.pipe(Effect.provideContext(env.context)) as Effect.Effect<ReadonlyArray<Diagnostic>, unknown>;
 			// The span ends with the run's own exit, so a typed failure and a defect read as such to a trace, and the cause is
 			// logged: the result below keeps only a message. A trust refusal or an interruption is neither a bug in a check.
 			const attempt = running.pipe(
@@ -466,6 +507,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const order = new Map(env.checks.map((check, at) => [check.id, at] as const));
 
 	return {
+		clock,
 		due,
 		run: (runs, now) => Effect.forEach(runs, (owed) => execute(owed, now), { concurrency: CONCURRENCY }),
 		diagnosticsOf: (root, tier) => {
@@ -501,6 +543,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		},
 		release: (root) => {
 			for (const key of results.keys()) if (partsOfKey(key).root === root) results.remove(key);
+			configFacts.release(root);
 			for (const check of env.checks) for (const code of lintCodesOf(check)) severities.remove(severityKey(root, code));
 		},
 	};

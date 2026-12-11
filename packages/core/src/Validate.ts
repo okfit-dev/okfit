@@ -1,7 +1,7 @@
 import type { DateTime } from "effect";
-import { Schema } from "effect";
 import type { LoadedBundle } from "./Bundle.js";
-import { Diagnostic, LintCode } from "./Diagnostic.js";
+import type { DiagnosticSeverity, LintCode } from "./Diagnostic.js";
+import { Diagnostic, isLintCode } from "./Diagnostic.js";
 import { Graph } from "./Graph.js";
 import type { LintContext } from "./internal/lintRules.js";
 import { LINT_RULES } from "./internal/lintRules.js";
@@ -22,8 +22,62 @@ export interface ValidationReport {
 	readonly lint: ReadonlyArray<Diagnostic>;
 }
 
-const isLintCode = Schema.is(LintCode);
 const NO_SKIP: ReadonlySet<LintCode> = new Set();
+
+/**
+ * The codes of {@link Validate.lint}'s rules, in the order the rules run (and so the order their findings come in).
+ * `generated-at-drift` is not a rule of core and is not listed.
+ *
+ * @public
+ */
+export const LINT_CODE_ORDER: ReadonlyArray<LintCode> = [
+	"config-unknown-key",
+	"config-okf-version-stale",
+	"unknown-type",
+	"required-key-missing",
+	"field-value-unknown",
+	"require-verified-unmet",
+	"verified-before-change",
+	"status-missing",
+	"non-concept-unlisted",
+	"generated-missing",
+	"computation-missing",
+	"generated-at-future",
+	"actor-prefix-unknown",
+	"actor-email",
+	"verified-actor-unknown",
+	"footnote-source-unknown",
+	"footnote-undefined",
+	"broken-links",
+	"superseded-by-orphan",
+	"superseded-by-unresolved",
+	"missing-index",
+	"stale",
+];
+
+/**
+ * The lint-coded diagnostics a load gave (`bundle.diagnostics`), in load order, each at the severity `severity` names
+ * for its code (`off` drops it). The first step of {@link Validate.lint}, ahead of every rule's output.
+ *
+ * @public
+ */
+export const loadTimeLint = (
+	bundle: LoadedBundle,
+	severity: (code: LintCode) => DiagnosticSeverity | "off",
+): ReadonlyArray<Diagnostic> => {
+	const loadTime: Array<Diagnostic> = [];
+	for (const entry of bundle.diagnostics) {
+		if (!isLintCode(entry.code)) {
+			continue;
+		}
+		const resolved = severity(entry.code);
+		if (resolved === "off") {
+			continue;
+		}
+		loadTime.push(resolved === entry.severity ? entry : Diagnostic.make({ ...entry, severity: resolved }));
+	}
+	return loadTime;
+};
 
 /** Conformance and lint tiers over a {@link LoadedBundle}; pure (D-35). @public */
 export class Validate {
@@ -40,17 +94,6 @@ export class Validate {
 		options: ValidateOptions = {},
 	): ReadonlyArray<Diagnostic> => {
 		const severity = (code: LintCode) => OkfitConfig.severityFor(config, code);
-		const loadTime: Array<Diagnostic> = [];
-		for (const entry of bundle.diagnostics) {
-			if (!isLintCode(entry.code)) {
-				continue;
-			}
-			const resolved = severity(entry.code);
-			if (resolved === "off") {
-				continue;
-			}
-			loadTime.push(resolved === entry.severity ? entry : Diagnostic.make({ ...entry, severity: resolved }));
-		}
 		const skip = options.skip ?? NO_SKIP;
 		const context: LintContext = {
 			bundle,
@@ -60,7 +103,10 @@ export class Validate {
 			configPath: options.configPath,
 			severity,
 		};
-		return [...loadTime, ...LINT_RULES.flatMap((rule) => (skip.has(rule.code) ? [] : rule(context)))];
+		return [
+			...loadTimeLint(bundle, severity),
+			...LINT_RULES.flatMap((rule) => (skip.has(rule.code) ? [] : rule(context))),
+		];
 	};
 
 	/** Runs both tiers (D-35). */

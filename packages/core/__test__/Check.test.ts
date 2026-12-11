@@ -1,8 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { DateTime, Duration, Effect, FileSystem } from "effect";
 import { Digest } from "effect/crypto";
-import type { AnyCheck, CheckInput, CheckReads, Check as CheckType } from "../src/Check.js";
+import type { AnyCheck, CheckReads, Check as CheckType, MemoizedInput, OpaqueInput } from "../src/Check.js";
 import { Check } from "../src/Check.js";
+import { isLintCode } from "../src/Diagnostic.js";
 import { Facts } from "../src/Facts.js";
 
 const base = {
@@ -186,12 +187,89 @@ describe("Facts", () => {
 	});
 
 	it("keeps now a DateTime.Utc in a check's input", () => {
-		const input: CheckInput<CheckReads> = {
+		const input: OpaqueInput<CheckReads> = {
 			root: "/r",
 			file: undefined,
 			values: {},
 			now: DateTime.makeUnsafe("2026-12-10T00:00:00Z"),
 		};
 		assert.strictEqual(input.root, "/r");
+	});
+});
+
+describe("the clock and the narrow config facts", () => {
+	it("names the seven new keys with their scopes: the clock is set scope, the rest bundle scope", () => {
+		assert.deepStrictEqual(
+			[
+				Facts.Now,
+				Facts.TypeRules,
+				Facts.Actors,
+				Facts.ConfigFile,
+				Facts.NonConcepts,
+				Facts.Layout,
+				Facts.DeclaredVersion,
+			].map((key) => [key._tag, key.name, key.scope]),
+			[
+				["FactKey", "Now", "set"],
+				["FactKey", "TypeRules", "bundle"],
+				["FactKey", "Actors", "bundle"],
+				["FactKey", "ConfigFile", "bundle"],
+				["FactKey", "NonConcepts", "bundle"],
+				["FactKey", "Layout", "bundle"],
+				["FactKey", "DeclaredVersion", "bundle"],
+			],
+		);
+	});
+
+	it("Facts.Now is readable by a bundle-scope check and a document-scope one, and a set-scope one", () => {
+		for (const scope of ["document", "bundle", "set"] as const) {
+			const made = Check.make({
+				...base,
+				scope,
+				codes: ["generated-at-future"],
+				kind: "memoized",
+				reads: { now: Facts.Now },
+				run: ({ values }) => Effect.succeed(DateTime.toEpochMillis(values.now) < 0 ? [] : []),
+			});
+			assert.strictEqual(made.scope, scope);
+		}
+	});
+
+	it("a memoized check's run input has no clock; an opaque one keeps it", () => {
+		const declare = () =>
+			Check.make({
+				...base,
+				codes: ["generated-at-future"],
+				kind: "memoized",
+				// @ts-expect-error a memoized check reruns only when a fact it read changed: it reads the clock as Facts.Now
+				run: ({ now }) => Effect.succeed(DateTime.toEpochMillis(now) < 0 ? [] : []),
+			});
+		assert.isFunction(declare);
+		const opaque = Check.make({
+			...base,
+			codes: ["generated-at-future"],
+			kind: "opaque",
+			run: ({ now }) => Effect.succeed(DateTime.toEpochMillis(now) < 0 ? [] : []),
+		});
+		assert.strictEqual(opaque.kind, "opaque");
+		// An opaque input is a memoized one and more, so the runner's input serves either kind of check.
+		const given: OpaqueInput<CheckReads> = {
+			root: "/r",
+			file: undefined,
+			values: {},
+			now: DateTime.makeUnsafe("2026-12-10T00:00:00Z"),
+		};
+		const memoized: MemoizedInput<CheckReads> = given;
+		assert.strictEqual(memoized.root, "/r");
+	});
+});
+
+describe("isLintCode", () => {
+	it("is true for a lint code and false for a conformance code, a namespaced one and a non-string", () => {
+		assert.isTrue(isLintCode("broken-links"));
+		assert.isFalse(isLintCode("frontmatter-unclosed"));
+		assert.isFalse(isLintCode("software-project/example"));
+		assert.isFalse(isLintCode(undefined));
+		assert.isFalse(isLintCode(3));
 	});
 });

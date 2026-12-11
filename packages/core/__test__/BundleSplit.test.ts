@@ -166,4 +166,19 @@ describe("Bundle.assemble", () => {
 			assert.deepStrictEqual(bundle.concepts.get("h2" as ConceptId)?.computationBody, Option.none());
 		}).pipe(Effect.provide(platform({ [`${MOUNT}/h2.md`]: seed[`${MOUNT}/h2.md`] }))),
 	);
+
+	it.effect("assemble parses an entry it has no parse for", () =>
+		Effect.gen(function* () {
+			const read = yield* Bundle.read({ root: MOUNT });
+			const loaded = yield* Bundle.load({ root: MOUNT });
+			// Control: the partial map really leaves a file out.
+			const kept = parseEntries(read);
+			const partial = new Map([...kept].filter(([file]) => file === "index.md"));
+			assert.isAbove(kept.size, partial.size);
+			// `h2.md` has no parse in `partial`: assemble parses it, and the bundle is what `load` gave for the same read.
+			assert.deepStrictEqual(bundleSnapshot(Bundle.assemble(read, partial)), bundleSnapshot(loaded));
+			assert.deepStrictEqual(bundleSnapshot(Bundle.assemble(read, new Map())), bundleSnapshot(loaded));
+			assert.isTrue(Bundle.assemble(read, new Map()).concepts.has("h2" as ConceptId));
+		}).pipe(Effect.provide(platform(seed))),
+	);
 });

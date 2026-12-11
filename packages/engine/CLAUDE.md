@@ -127,7 +127,8 @@ src/
     documents.ts            -- makeDocuments, makeDocumentReads (internal): each bundle's walk and each Markdown file's text are
                                 sources (`walk[root]`, `text[root\0file]`), each parse is a fact (`parsed`, which also reads
                                 `rootFallback[root]`, the root index's declared version), the bundle a step validates is the
-                                `bundle[root]` fact assembled from them, and `linkTargets[root]` projects it. A `full` step
+                                `bundle[root]` fact assembled from them, and `linkTargets[root]`, `layout[root]` (what `missing-index`
+                                reads) and `declaredVersion[root]` project it. A `full` step
                                 reads the whole bundle (`Bundle.read`); an `edit` step re-reads only the files touched since the
                                 root was last read (`Bundle.readFile`) and reads the whole bundle when it has nothing to go on.
                                 Reads go through the overlay file system
@@ -141,11 +142,16 @@ src/
     same.ts                 -- sameOption, identical: the equality a source uses
   checks/                   -- the check runner over the fact graph (internal):
                                 registry.ts (BUILTIN_CHECKS: core's `broken-links` and profiles' two `generated-at-drift`
-                                checks, `Provenance.bodyCheck` and `Provenance.gitCheck`; PRODUCER_ORDER: the codes in the
-                                coarse step's report order; placeByProducer: puts a check's findings in the coarse lint where
+                                checks, `Provenance.bodyCheck` and `Provenance.gitCheck`; PRODUCER_ORDER: core's LINT_CODE_ORDER then
+                                `generated-at-drift`, the coarse step's report order; loadTimeCount: `loadTimeLint`'s length; placeByProducer: puts a check's findings in the coarse lint where
                                 the step had them),
+                                configFacts.ts (makeConfigFacts: `Facts.TypeRules`, `Actors`, `ConfigFile` and `NonConcepts`, each a
+                                family fact over the root's inputs source holding only its part of the config, under structural
+                                equality, so another key's change does not move it),
                                 runner.ts (makeRunner: `due` the runs a check owes a root, `run` them, `diagnosticsOf`,
-                                `prune` and `release`):
+                                `prune` and `release`; `clock`, the one `now` source behind `Facts.Now`, which the engine sets in
+                                `apply` on every `full` event and on the first event of either tier; a memoized check's `run`
+                                input carries no `now`):
                                 - owed: a check whose read facts' revisions, or whose codes' `severity[<root>\0<code>]`
                                   facts, moved, or with no stored result; a check whose codes are all `off` is not run
                                 - an opaque check never runs on an `edit` event; on a `full` one it runs when

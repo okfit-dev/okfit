@@ -77,6 +77,16 @@ export const LintCode = Schema.Literals([
 /** @public */
 export type LintCode = typeof LintCode.Type;
 
+const LINT_CODES: ReadonlySet<string> = new Set(LintCode.literals);
+
+/**
+ * Whether `value` is a {@link LintCode}: a code with a configurable severity, as opposed to a
+ * {@link ConformanceCode}, which is always an error.
+ *
+ * @public
+ */
+export const isLintCode = (value: unknown): value is LintCode => typeof value === "string" && LINT_CODES.has(value);
+
 /** @public */
 export const DiagnosticCode = Schema.Union([ConformanceCode, LintCode]);
 /** @public */

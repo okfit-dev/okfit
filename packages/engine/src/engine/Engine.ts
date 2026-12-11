@@ -331,6 +331,8 @@ const build = (
 		const linkGraphs = new WeakMap<LoadedBundle, LinkGraph>();
 		let documentCounter = 0;
 		let sequence = 0;
+		/** Whether any event has committed the clock yet. */
+		let clockCommitted = false;
 
 		/** The roots a `BundlePinned` owns the inputs of. A folder never replaces or clears the inputs of one. */
 		const pinSet = new Set<string>();
@@ -471,6 +473,13 @@ const build = (
 							}),
 						);
 						unpinned.push(...folderCommit.retired);
+					}
+					// The clock is a fact (`Facts.Now`): a `full` event moves it, and a lone `edit` run (no `full` event before it)
+					// still gets one, so a check that reads it has a time to run with. A keystroke after that leaves it alone.
+					// Last, so the revisions of the event's own changes are numbered as they were before the clock was a source.
+					if (event.tier === "full" || !clockCommitted) {
+						changes.push(set(runner.clock, event.now));
+						clockCommitted = true;
 					}
 					const committed = changes.length === 0 ? { changed: [], recomputed: [] } : facts.commit(changes);
 					folderCommit?.afterCommit();

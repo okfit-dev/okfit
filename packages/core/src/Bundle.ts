@@ -549,7 +549,9 @@ export class Bundle {
 	/**
 	 * Pure. Gather a {@link BundleRead} and the parse of each of its text entries (`parsed`, keyed by file) into a
 	 * {@link LoadedBundle}. Diagnostics are the walk's findings, then, per entry in order, its refused finding or its
-	 * parsed findings; a refused file drops out of `files`. An entry with no parse is left out. A bundle whose root
+	 * parsed findings; a refused file drops out of `files`. An entry with no parse in `parsed` is parsed here with
+	 * {@link Bundle.parseFile}, so `parsed` may hold only the files a caller has kept current and the result is still
+	 * what {@link Bundle.load} gives for the same read. A bundle whose root
 	 * index declares OKF 0.3 gets the current computation reading for every concept (the root index is known only
 	 * once every file is parsed).
 	 *
@@ -568,8 +570,7 @@ export class Bundle {
 				diagnostics.push(entry.refused);
 				continue;
 			}
-			const outcome = parsed.get(entry.file);
-			if (outcome === undefined) continue;
+			const outcome = parsed.get(entry.file) ?? Bundle.parseFile(entry.file, entry.text);
 			diagnostics.push(...outcome.diagnostics);
 			if (outcome.concept !== undefined) {
 				concepts.set(outcome.concept.id, outcome.concept);

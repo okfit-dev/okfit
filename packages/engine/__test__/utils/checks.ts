@@ -21,8 +21,11 @@ export interface ProbeOptions {
 	readonly kind?: "memoized" | "opaque";
 	/** The refresh policy of an opaque check. */
 	readonly refresh?: RefreshPolicy;
-	/** The diagnostics a run gives; the default is none. */
-	readonly give?: (input: { readonly file: string | undefined }) => ReadonlyArray<Diagnostic>;
+	/** The diagnostics a run gives, from the file it runs for and the values of the facts it reads; the default is none. */
+	readonly give?: (input: {
+		readonly file: string | undefined;
+		readonly values: Readonly<Record<string, unknown>>;
+	}) => ReadonlyArray<Diagnostic>;
 	/** Replaces the whole run: a failure, a defect. */
 	readonly effect?: Effect.Effect<ReadonlyArray<Diagnostic>, unknown>;
 }
@@ -37,10 +40,16 @@ export const probe = (options: ProbeOptions): Probe => {
 		scope: options.scope,
 		status: options.status ?? "implemented",
 		reads: options.reads,
-		run: ({ file }: { readonly file: string | undefined }) =>
+		run: ({
+			file,
+			values,
+		}: {
+			readonly file: string | undefined;
+			readonly values: Readonly<Record<string, unknown>>;
+		}) =>
 			Effect.suspend(() => {
 				runs.push(file ?? "");
-				return options.effect ?? Effect.succeed(options.give?.({ file }) ?? []);
+				return options.effect ?? Effect.succeed(options.give?.({ file, values }) ?? []);
 			}),
 	} as const;
 	const check =

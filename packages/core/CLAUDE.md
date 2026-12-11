@@ -21,7 +21,9 @@ src/
   index.ts          -- public barrel; never exports from internal/
   Actor.ts (Actor, ActorPattern, Actor.matches/allowed/isPattern) Timestamp.ts Source.ts Generated.ts Verification.ts Status.ts (Status, DerivedStatus) AttestedComputation.ts
   Concept.ts (Concept, EntryPaths, Concept.entryPath: a kept entry's YAML path, Concept.isAbsent: the OKF 0.3 §11.2 rule 1 absent test)
-  ConceptId.ts Diagnostic.ts IndexDocument.ts LogDocument.ts Derive.ts Validate.ts
+  ConceptId.ts Diagnostic.ts (isLintCode: the one lint-code guard) IndexDocument.ts LogDocument.ts Derive.ts
+  Validate.ts (Validate.lint/conformance/all; LINT_CODE_ORDER: the code order of the lint rules; loadTimeLint: lint's first step,
+    the load-coded diagnostics at the severity asked for)
   Bundle.ts (Bundle.load is the split loader run in order: Bundle.read, Bundle.parseFile on each text, Bundle.assemble;
     Bundle.read: the walk, the link checks and one confined read per Markdown file, nothing parsed (BundleRead, BundleReadEntry);
     Bundle.readFile: one such read, for one file;
@@ -33,8 +35,12 @@ src/
     Graph.documentEdges: one document's edges (DocumentLink: a GraphLink plus the target's kind) over those targets)
   ConfinedRead.ts (ConfinementError, readConfinedBytes, readConfinedString: open, confineReal, compare the open file's dev/ino with lstat of the real path; a read is confined at the moment of reading (a file that changed under the read is `read-changed`), a write stays a check then writeAtomic; Bundle.load, sync, MCP use it)
   Check.ts (the check contract: Check.make validates codes, scope reads and refresh; Check.refresh and Check.reuse build a policy's answer;
-    CheckScope, CheckStatus, CheckReads, CheckInput, RefreshPolicy, RefreshAnswer; AnyCheck for registries)
-  Facts.ts (FactKey and the Facts.Document / Facts.LinkTargets / Facts.Bundle keys: handles a check reads, never values)
+    CheckScope, CheckStatus, CheckReads, MemoizedInput (root, file, values: no clock) and OpaqueInput (adds `now`),
+    RefreshPolicy, RefreshAnswer; AnyCheck for registries; a memoized check's `run` takes a MemoizedInput, so one that reads
+    `input.now` does not compile: it reads `Facts.Now`)
+  Facts.ts (FactKey and the Facts keys: handles a check reads, never values. Document / LinkTargets / Bundle; Now (set scope: the
+    engine's clock); the narrow config projections TypeRules, Actors, ConfigFile, NonConcepts (with TypeRules, ConfigFileFacts);
+    Layout (BundleLayout, what missing-index reads) and DeclaredVersion (the root index's okf_version))
   CoreChecks.ts (@internal; CoreChecks.brokenLinks, the per-document check; its messages live in internal/checks/brokenLinks.ts,
     shared with the lint rule)
   OkfVersion.ts (OkfVersion.parse/compare/declared/legacyFallbacks: the one declared-version gate)

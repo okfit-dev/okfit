@@ -5,8 +5,9 @@ import type { Actor } from "../src/Actor.js";
 import { Bundle, LoadedBundle } from "../src/Bundle.js";
 import { Diagnostic } from "../src/Diagnostic.js";
 import { frontmatterPathRange } from "../src/internal/frontmatter.js";
+import { LINT_RULES } from "../src/internal/lintRules.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
-import { Validate } from "../src/Validate.js";
+import { LINT_CODE_ORDER, Validate, loadTimeLint } from "../src/Validate.js";
 import { platformFor } from "./utils/lintFixtures.js";
 import { swapPlatform } from "./utils/swapPlatform.js";
 
@@ -61,6 +62,37 @@ const emptyBundle = (diagnostics: ReadonlyArray<Diagnostic>): LoadedBundle =>
 		logs: new Map(),
 		diagnostics,
 	});
+
+describe("LINT_CODE_ORDER and loadTimeLint", () => {
+	it("LINT_CODE_ORDER is the code order of the lint rules, which run in that order", () => {
+		assert.deepStrictEqual(
+			LINT_CODE_ORDER,
+			LINT_RULES.map((rule) => rule.code),
+		);
+		assert.strictEqual(new Set(LINT_CODE_ORDER).size, LINT_CODE_ORDER.length);
+	});
+
+	it("loadTimeLint is the load-coded entries at the severity asked for, in load order, and what Validate.lint leads with", () => {
+		const bundle = emptyBundle([
+			Diagnostic.make({ file: "a.md", code: "frontmatter-unclosed", severity: "error", message: "m" }),
+			Diagnostic.make({ file: "n.md", code: "frontmatter-missing", severity: "warning", message: "m" }),
+			Diagnostic.make({ file: "b.md", code: "legacy-timestamp", severity: "info", message: "m" }),
+			Diagnostic.make({ file: "c/log.md", code: "log-frontmatter", severity: "warning", message: "m" }),
+		]);
+		const raised = OkfitConfig.merge(OkfitConfig.DEFAULTS, {
+			lint: { legacy_timestamp: "error", log_frontmatter: "off" },
+			extensions: {},
+		});
+		const loaded = loadTimeLint(bundle, (code) => OkfitConfig.severityFor(raised, code));
+		assert.deepStrictEqual(summary(loaded), [
+			["frontmatter-missing", "n.md", "warning"],
+			["legacy-timestamp", "b.md", "error"],
+		]);
+		// An entry whose severity already matches is the very entry, not a copy.
+		assert.strictEqual(loaded[0], bundle.diagnostics[1]);
+		assert.deepStrictEqual(Validate.lint(bundle, raised), [...loaded]);
+	});
+});
 
 describe("Validate", () => {
 	it.effect("conformance keeps conformance codes; lint re-severities load-time lint codes and drops off", () =>

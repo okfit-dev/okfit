@@ -1,6 +1,6 @@
 import type { Git, GitCommandError, UnknownRefError } from "@effected/git";
 import type { BundleLoadError, LoadedBundle, OkfitConfig, ValidationReport } from "@okfit/core";
-import { Bundle, LintCode, OkfitConfig as OkfitConfigNS, Validate } from "@okfit/core";
+import { Bundle, OkfitConfig as OkfitConfigNS, Validate, isLintCode } from "@okfit/core";
 import type {
 	ConceptOutsideRepositoryError,
 	ConceptSignal,
@@ -12,7 +12,7 @@ import type {
 } from "@okfit/profiles";
 import { Provenance, Publications, Trust } from "@okfit/profiles";
 import type { DateTime, FileSystem, Path, PlatformError } from "effect";
-import { Context, Effect, Option, Schema } from "effect";
+import { Context, Effect, Option } from "effect";
 import type { Digest } from "effect/crypto";
 import type { MigrationFinding } from "../migrate/findings.js";
 import { migrationFindings } from "../migrate/findings.js";
@@ -126,8 +126,6 @@ export interface RunResult {
 	 */
 	readonly legacyKeys: ReadonlyArray<string>;
 }
-
-const isLintCode = Schema.is(LintCode);
 
 /** The `Validate.run` span's name attribute: a bundle name is an id, never a path, and a run without one records none. */
 const bundleNameAttribute = (name: string | undefined): Record<string, string> =>

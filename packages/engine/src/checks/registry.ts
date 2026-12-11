@@ -1,7 +1,6 @@
 import type { AnyCheck, Diagnostic, LoadedBundle } from "@okfit/core";
-import { CoreChecks, LintCode, OkfitConfig } from "@okfit/core";
+import { CoreChecks, LINT_CODE_ORDER, OkfitConfig, loadTimeLint } from "@okfit/core";
 import { Provenance } from "@okfit/profiles";
-import { Schema } from "effect";
 
 /**
  * The checks every engine runs, in registration order. In Engine 2a: core's `broken-links`, then provenance's two
@@ -16,38 +15,14 @@ export const BUILTIN_CHECKS: ReadonlyArray<AnyCheck> = [
 ];
 
 /**
- * The codes of a report in the order the coarse step gives them: core's `LINT_RULES` order, then `generated-at-drift`.
+ * The codes of a report in the order the coarse step gives them: core's `LINT_CODE_ORDER`, then `generated-at-drift`.
  * A check's diagnostics are placed in the coarse lint by this order, so the stable sort of `render/sort.ts` sees them
  * where the step used to put them. A code that is not listed (a load-time code, a namespaced one) has no place of its
  * own.
  *
  * @internal
  */
-export const PRODUCER_ORDER: ReadonlyArray<string> = [
-	"config-unknown-key",
-	"config-okf-version-stale",
-	"unknown-type",
-	"required-key-missing",
-	"field-value-unknown",
-	"require-verified-unmet",
-	"verified-before-change",
-	"status-missing",
-	"non-concept-unlisted",
-	"generated-missing",
-	"computation-missing",
-	"generated-at-future",
-	"actor-prefix-unknown",
-	"actor-email",
-	"verified-actor-unknown",
-	"footnote-source-unknown",
-	"footnote-undefined",
-	"broken-links",
-	"superseded-by-orphan",
-	"superseded-by-unresolved",
-	"missing-index",
-	"stale",
-	"generated-at-drift",
-];
+export const PRODUCER_ORDER: ReadonlyArray<string> = [...LINT_CODE_ORDER, "generated-at-drift"];
 
 /**
  * The position of a code in {@link PRODUCER_ORDER}; past the end for a code that is not listed.
@@ -59,17 +34,15 @@ export const rankOf = (code: string): number => {
 	return at < 0 ? PRODUCER_ORDER.length : at;
 };
 
-const isLintCode = Schema.is(LintCode);
-
 /**
  * How many findings lead the coarse lint as the load gave them: the bundle's own lint-coded diagnostics at a severity
- * that is not `off`, which `Validate.lint` puts ahead of every rule's output. Mirrors that function's first loop.
+ * that is not `off`, which `Validate.lint` puts ahead of every rule's output. The length of `loadTimeLint`, the function
+ * that lint calls first.
  *
  * @internal
  */
 export const loadTimeCount = (bundle: LoadedBundle, config: OkfitConfig): number =>
-	bundle.diagnostics.filter((entry) => isLintCode(entry.code) && OkfitConfig.severityFor(config, entry.code) !== "off")
-		.length;
+	loadTimeLint(bundle, (code) => OkfitConfig.severityFor(config, code)).length;
 
 /**
  * Places the diagnostics checks produced in the coarse lint: each goes after the last coarse finding past the first

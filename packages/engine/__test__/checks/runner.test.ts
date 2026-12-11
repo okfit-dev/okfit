@@ -1,14 +1,14 @@
 import { assert, describe, it } from "@effect/vitest";
 import { SpanCapture } from "@effected/plugin/testing";
-import type { FactKey } from "@okfit/core";
-import { Facts } from "@okfit/core";
+import type { Actor, FactKey, OkfitConfig } from "@okfit/core";
+import { Check, Facts } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Context, DateTime, Effect, Logger, Option } from "effect";
 import { makeRunner } from "../../src/checks/runner.js";
 import { makeDocuments } from "../../src/engine/documents.js";
 import type { EngineExtra, EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
-import type { EventOutcome } from "../../src/engine/events.js";
+import type { BundleInputs, EventOutcome } from "../../src/engine/events.js";
 import { make as makeFactGraph } from "../../src/facts/FactGraph.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
@@ -41,10 +41,10 @@ const validateRoot = (engine: EngineShape, tier: "edit" | "full", changes: Param
 	engine.dispatch(eventOf(changes, { validate: [ROOT], tier }));
 
 /** An engine over `checks` with the shared root pinned and validated once on the `full` tier. */
-const started = (extra: EngineExtra, config = sessionConfig()) =>
+const started = (extra: EngineExtra, config = sessionConfig(), inputs: Partial<BundleInputs> = {}) =>
 	Effect.gen(function* () {
 		const engine = yield* makePinned({ untracked: false }, extra);
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config }))]);
+		yield* committing(engine, [pinned(inputsAt(ROOT, { config, ...inputs }))]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return engine;
 	});
@@ -431,6 +431,451 @@ describe("the check runner", () => {
 			);
 		}),
 	);
+
+	describe("the clock", () => {
+		const LATER = DateTime.makeUnsafe("2026-10-02T00:00:00Z");
+		const LATEST = DateTime.makeUnsafe("2026-10-03T00:00:00Z");
+		const millis = (now: DateTime.Utc) => DateTime.toEpochMillis(now);
+
+		/** One event on the pinned root at `now`. */
+		const at = (
+			engine: EngineShape,
+			now: DateTime.Utc,
+			tier: "edit" | "full",
+			changes: Parameters<typeof eventOf>[0] = [],
+		) => engine.dispatch({ ...eventOf(changes, { validate: [ROOT], tier }), now });
+
+		/** A memoized check that reads the clock and records the instant it was run at. */
+		const clocked = () => {
+			const seen: Array<number> = [];
+			const made = probe({
+				id: "clocked",
+				code: "generated-at-future",
+				scope: "bundle",
+				reads: { now: Facts.Now },
+				give: ({ values }) => {
+					seen.push(millis(values.now as DateTime.Utc));
+					return [];
+				},
+			});
+			return { ...made, seen };
+		};
+
+		it.effect("a memoized check reruns when a full event moves the clock, and on no other event", () =>
+			Effect.gen(function* () {
+				const reader = clocked();
+				const engine = yield* started({ checks: [reader.check] });
+				assert.deepStrictEqual(reader.seen, [millis(NOW)]);
+				// A keystroke with a later clock leaves the clock where the last full event put it.
+				const typed = yield* at(engine, LATER, "edit", [
+					{ _tag: "DocumentOpened", path: A, text: moduleConcept("A", "See [B](b.md#intro). Typed.") },
+				]);
+				assert.deepStrictEqual(ran(typed), []);
+				// A full event at the clock it already has moves nothing.
+				assert.deepStrictEqual(ran(yield* at(engine, NOW, "full")), []);
+				assert.deepStrictEqual(reader.seen, [millis(NOW)]);
+				// Control: a full event at a later clock does move it, and the check runs with that clock.
+				const moved = yield* at(engine, LATER, "full");
+				assert.deepStrictEqual(ran(moved), ["clocked:"]);
+				assert.deepStrictEqual(reader.seen, [millis(NOW), millis(LATER)]);
+				assert.deepStrictEqual(ran(yield* at(engine, LATEST, "edit")), []);
+				assert.deepStrictEqual(reader.seen, [millis(NOW), millis(LATER)]);
+			}).pipe(Effect.provide(enginePlatform(SEED))),
+		);
+
+		it.effect("the first event an engine sees commits a clock whatever its tier, so a lone edit run has one", () =>
+			Effect.gen(function* () {
+				const reader = clocked();
+				const engine = yield* makePinned({ untracked: false }, { checks: [reader.check] });
+				const first = yield* engine.dispatch(
+					eventOf([pinned(inputsAt(ROOT, { config: sessionConfig() }))], { validate: [ROOT], tier: "edit" }),
+				);
+				assert.deepStrictEqual(ran(first), ["clocked:"]);
+				// The clock is the event's, never the epoch the source starts at.
+				assert.deepStrictEqual(reader.seen, [millis(NOW)]);
+				// Only the first event commits on the edit tier: a later keystroke does not move it.
+				assert.deepStrictEqual(ran(yield* at(engine, LATER, "edit")), []);
+				assert.deepStrictEqual(reader.seen, [millis(NOW)]);
+				assert.deepStrictEqual(ran(yield* at(engine, LATER, "full")), ["clocked:"]);
+				assert.deepStrictEqual(reader.seen, [millis(NOW), millis(LATER)]);
+			}).pipe(Effect.provide(enginePlatform(SEED))),
+		);
+
+		it.effect("only an opaque check's input carries the event's clock", () =>
+			Effect.gen(function* () {
+				const keys: Record<string, ReadonlyArray<string>> = {};
+				let opaqueNow: DateTime.Utc | undefined;
+				const base = {
+					codes: ["generated-at-future"],
+					source: "core.lint",
+					scope: "bundle",
+					status: "implemented",
+					reads: {},
+				} as const;
+				const memoized = Check.make({
+					...base,
+					id: "memoized-input",
+					kind: "memoized",
+					run: (input) =>
+						Effect.sync(() => {
+							keys.memoized = Object.keys(input).sort();
+							return [];
+						}),
+				});
+				const opaque = Check.make({
+					...base,
+					id: "opaque-input",
+					kind: "opaque",
+					run: (input) =>
+						Effect.sync(() => {
+							keys.opaque = Object.keys(input).sort();
+							opaqueNow = input.now;
+							return [];
+						}),
+				});
+				yield* started({ checks: [memoized, opaque] });
+				// A memoized result is kept until a fact it read moves, so a clock in its input would go stale unseen.
+				assert.deepStrictEqual(keys.memoized, ["file", "root", "values"]);
+				assert.deepStrictEqual(keys.opaque, ["file", "now", "root", "values"]);
+				assert.strictEqual(opaqueNow === undefined ? undefined : millis(opaqueNow), millis(NOW));
+			}).pipe(Effect.provide(enginePlatform(SEED))),
+		);
+	});
+
+	describe("the narrow config facts", () => {
+		interface Case {
+			readonly name: string;
+			readonly key: FactKey<unknown>;
+			readonly base: OkfitConfig;
+			readonly inputs?: Partial<BundleInputs>;
+			readonly expected: unknown;
+			/** Changes to the config that this fact does not hold. */
+			readonly unrelated: ReadonlyArray<{ readonly config: OkfitConfig; readonly inputs?: Partial<BundleInputs> }>;
+			/** Changes to what it holds, each with the value it then reads. */
+			readonly moved: ReadonlyArray<{
+				readonly config: OkfitConfig;
+				readonly inputs?: Partial<BundleInputs>;
+				readonly expected: unknown;
+			}>;
+		}
+
+		const withLint = (config: OkfitConfig, lint: OkfitConfig["lint"]): OkfitConfig => ({
+			...config,
+			lint: { ...config.lint, ...lint },
+		});
+		const agent = "agent:claude" as Actor;
+		const typesBase: OkfitConfig = { ...sessionConfig(), concepts: { required: ["title"] } };
+		const actorsBase: OkfitConfig = { ...sessionConfig(), actors: { agent, humans: [] } };
+		const fileBase: OkfitConfig = { ...sessionConfig(), okf_version: "0.3", extensions: { alpha: 1, beta: 2 } };
+		const globsBase: OkfitConfig = { ...sessionConfig(), bundle: { non_concepts: ["**/README.md"] } };
+
+		const cases: ReadonlyArray<Case> = [
+			{
+				name: "TypeRules",
+				key: Facts.TypeRules,
+				base: typesBase,
+				expected: { types: { Module: {} }, concepts: { required: ["title"] } },
+				unrelated: [
+					{ config: withLint(typesBase, { stale: "error" }) },
+					{ config: { ...typesBase, bundle: { path: "elsewhere" } } },
+					{ config: { ...typesBase, actors: { agent, humans: [] } } },
+				],
+				moved: [
+					{
+						config: { ...typesBase, types: { Module: { required: ["resource"] } } },
+						expected: { types: { Module: { required: ["resource"] } }, concepts: { required: ["title"] } },
+					},
+					{
+						config: { ...typesBase, concepts: { required: ["title", "owner"] } },
+						expected: { types: { Module: {} }, concepts: { required: ["title", "owner"] } },
+					},
+				],
+			},
+			{
+				name: "Actors",
+				key: Facts.Actors,
+				base: actorsBase,
+				expected: { agent, humans: [] },
+				unrelated: [
+					{ config: withLint(actorsBase, { stale: "error" }) },
+					{ config: { ...actorsBase, types: { Module: { required: ["resource"] } } } },
+					// The same table, built again: equal by what it holds, not by being the same object.
+					{ config: { ...actorsBase, actors: { agent, humans: [] } } },
+				],
+				moved: [
+					{
+						config: { ...actorsBase, actors: { agent: "agent:other" as Actor, humans: [] } },
+						expected: { agent: "agent:other", humans: [] },
+					},
+				],
+			},
+			{
+				name: "ConfigFile",
+				key: Facts.ConfigFile,
+				base: fileBase,
+				inputs: { configPath: "/repo/okfit.toml" },
+				expected: { extensionKeys: ["alpha", "beta"], okfVersion: "0.3", path: "/repo/okfit.toml" },
+				unrelated: [
+					{ config: withLint(fileBase, { stale: "error" }), inputs: { configPath: "/repo/okfit.toml" } },
+					{
+						config: { ...fileBase, types: { Module: { required: ["resource"] } } },
+						inputs: { configPath: "/repo/okfit.toml" },
+					},
+					// A value of an unknown key is not a key: only the names count.
+					{ config: { ...fileBase, extensions: { alpha: 9, beta: 8 } }, inputs: { configPath: "/repo/okfit.toml" } },
+				],
+				moved: [
+					{
+						config: { ...fileBase, extensions: { alpha: 1, beta: 2, gamma: 3 } },
+						inputs: { configPath: "/repo/okfit.toml" },
+						expected: { extensionKeys: ["alpha", "beta", "gamma"], okfVersion: "0.3", path: "/repo/okfit.toml" },
+					},
+					{
+						config: { ...fileBase, okf_version: "0.2" },
+						inputs: { configPath: "/repo/okfit.toml" },
+						expected: { extensionKeys: ["alpha", "beta"], okfVersion: "0.2", path: "/repo/okfit.toml" },
+					},
+					{
+						config: fileBase,
+						inputs: { configPath: "/repo/.config/okfit.toml" },
+						expected: { extensionKeys: ["alpha", "beta"], okfVersion: "0.3", path: "/repo/.config/okfit.toml" },
+					},
+				],
+			},
+			{
+				name: "NonConcepts",
+				key: Facts.NonConcepts,
+				base: globsBase,
+				expected: ["**/README.md"],
+				unrelated: [
+					{ config: withLint(globsBase, { stale: "error" }) },
+					{ config: { ...globsBase, bundle: { path: "elsewhere", non_concepts: ["**/README.md"] } } },
+				],
+				moved: [
+					{
+						config: { ...globsBase, bundle: { non_concepts: ["**/README.md", "**/AGENTS.md"] } },
+						expected: ["**/README.md", "**/AGENTS.md"],
+					},
+					{ config: sessionConfig(), expected: undefined },
+				],
+			},
+		];
+
+		for (const { name, key, base, inputs, expected, unrelated, moved } of cases) {
+			it.effect(`${name} moves with what it holds and with nothing else in the config`, () =>
+				Effect.gen(function* () {
+					const seen: Array<unknown> = [];
+					const reader = probe({
+						id: "reader",
+						code: "footnote-undefined",
+						scope: "bundle",
+						reads: { value: key },
+						give: ({ values }) => {
+							seen.push(values.value);
+							return [];
+						},
+					});
+					const engine = yield* started({ checks: [reader.check] }, base, inputs);
+					assert.deepStrictEqual(seen, [expected]);
+					const send = (config: OkfitConfig, more: Partial<BundleInputs> = {}) =>
+						validateRoot(engine, "edit", [pinned(inputsAt(ROOT, { config, ...more }))]);
+					for (const change of unrelated) {
+						const before = yield* engine.configRevision(ROOT);
+						const outcome = yield* send(change.config, change.inputs);
+						// Control: the inputs did move, so the check was spared by the fact's equality and not by an unmoved source.
+						assert.isAbove(yield* engine.configRevision(ROOT), before);
+						assert.deepStrictEqual(ran(outcome), []);
+					}
+					assert.deepStrictEqual(seen, [expected]);
+					// Back to the base, then each change of what it holds.
+					assert.deepStrictEqual(ran(yield* send(base, inputs)), []);
+					for (const change of moved) {
+						const outcome = yield* send(change.config, change.inputs);
+						assert.deepStrictEqual(ran(outcome), ["reader:"]);
+						assert.deepStrictEqual(seen.at(-1), change.expected);
+						assert.deepStrictEqual(ran(yield* send(base, inputs)), ["reader:"]);
+						assert.deepStrictEqual(seen.at(-1), expected);
+					}
+				}).pipe(Effect.provide(enginePlatform(SEED))),
+			);
+		}
+
+		it.effect("a root with no inputs reads each of them as empty", () =>
+			Effect.gen(function* () {
+				const facts = makeFactGraph();
+				const documents = makeDocuments(facts);
+				const reads = {
+					typeRules: Facts.TypeRules,
+					actors: Facts.Actors,
+					configFile: Facts.ConfigFile,
+					nonConcepts: Facts.NonConcepts,
+				};
+				const seen: Array<Record<string, unknown>> = [];
+				const reader = probe({
+					id: "reader",
+					code: "footnote-undefined",
+					scope: "bundle",
+					reads,
+					give: ({ values }) => {
+						seen.push(values);
+						return [];
+					},
+				});
+				const inputs = facts.source("inputs", Option.none<BundleInputs>());
+				const runner = makeRunner({
+					facts,
+					documents,
+					checks: [reader.check],
+					context: Context.empty() as never,
+					inputsOf: () => inputs,
+				});
+				facts.commit(documents.commitRead(ROOT, { root: ROOT, files: [], walk: [], entries: [] }));
+				// A run is owed only for a root whose severities are not off, which a root with no inputs never has: run it directly.
+				const owed = [
+					{ check: reader.check, root: ROOT, file: undefined, refresh: false, reason: undefined, failure: undefined },
+				];
+				yield* runner.run(owed, DateTime.nowUnsafe());
+				assert.deepStrictEqual(seen, [
+					{
+						typeRules: { types: undefined, concepts: undefined },
+						actors: undefined,
+						configFile: { extensionKeys: [], okfVersion: undefined, path: undefined },
+						nonConcepts: undefined,
+					},
+				]);
+			}),
+		);
+	});
+
+	describe("the layout and the declared version", () => {
+		const INDEX = `${ROOT}/index.md`;
+		const rootIndex = (version: string, body = "") => `---\nokf_version: "${version}"\n---\n\n# Index\n\n${body}\n`;
+		const seen = <A>() => {
+			const values: Array<A> = [];
+			return {
+				values,
+				give: ({ values: read }: { readonly values: Readonly<Record<string, unknown>> }) => {
+					values.push(read.value as A);
+					return [];
+				},
+			};
+		};
+
+		it.effect("Layout moves with the files and the directories that owe an index, and not with a keystroke", () =>
+			Effect.gen(function* () {
+				const { values, give } = seen<{
+					files: ReadonlyArray<string>;
+					indexDirs: ReadonlySet<string>;
+					readChangedIndexes: ReadonlySet<string>;
+				}>();
+				const reader = probe({
+					id: "layout",
+					code: "footnote-undefined",
+					scope: "bundle",
+					reads: { value: Facts.Layout },
+					give,
+				});
+				const engine = yield* started({ checks: [reader.check] });
+				// The root holds concepts, and so do `deep/er` and, by being its ancestor, `deep`.
+				assert.deepStrictEqual(values, [
+					{
+						files: ["a.md", "b.md", "deep/er/x.md"],
+						indexDirs: new Set(["", "deep", "deep/er"]),
+						readChangedIndexes: new Set<string>(),
+					},
+				]);
+				// Prose moves no file and no directory.
+				assert.deepStrictEqual(
+					ran(
+						yield* validateRoot(engine, "edit", [
+							{ _tag: "DocumentOpened", path: A, text: moduleConcept("A", "See [B](b.md#intro). Typed.") },
+						]),
+					),
+					[],
+				);
+				// A new file moves the file list.
+				const added = yield* validateRoot(engine, "edit", [
+					{ _tag: "DocumentOpened", path: `${ROOT}/deep/er/c.md`, text: moduleConcept("C") },
+				]);
+				assert.deepStrictEqual(ran(added), ["layout:"]);
+				assert.deepStrictEqual(values.at(-1)?.files, ["a.md", "b.md", "deep/er/c.md", "deep/er/x.md"]);
+				// A file that leaves it moves the list back.
+				const closed = yield* validateRoot(engine, "edit", [{ _tag: "DocumentClosed", path: `${ROOT}/deep/er/c.md` }]);
+				assert.deepStrictEqual(ran(closed), ["layout:"]);
+				assert.deepStrictEqual(values.at(-1)?.files, ["a.md", "b.md", "deep/er/x.md"]);
+			}).pipe(Effect.provide(enginePlatform({ ...SEED, [`${ROOT}/deep/er/x.md`]: moduleConcept("X") }))),
+		);
+
+		it("Layout names the index files a read refused as read-changed", () => {
+			const facts = makeFactGraph();
+			const documents = makeDocuments(facts);
+			const changed = finding("index.md", "read-changed", "changed while it was read");
+			const elsewhere = finding("a.md", "read-changed", "changed while it was read");
+			facts.commit(
+				documents.commitRead(ROOT, {
+					root: ROOT,
+					files: ["a.md", "index.md"],
+					walk: [],
+					entries: [
+						{ file: "a.md", refused: elsewhere },
+						{ file: "index.md", refused: changed },
+					],
+				}),
+			);
+			const read = facts.get(documents.layout(ROOT));
+			assert.isTrue(read._tag === "Success");
+			// A refused file leaves `files`; only an index counts as a refused index.
+			assert.deepStrictEqual(read._tag === "Success" ? read.success : undefined, {
+				files: [],
+				indexDirs: new Set<string>(),
+				readChangedIndexes: new Set(["index.md"]),
+			});
+		});
+
+		it.effect("DeclaredVersion is what the root index declares, and moves only when that does", () =>
+			Effect.gen(function* () {
+				const { values, give } = seen<Option.Option<string>>();
+				const reader = probe({
+					id: "declared",
+					code: "config-okf-version-stale",
+					scope: "bundle",
+					reads: { value: Facts.DeclaredVersion },
+					give,
+				});
+				const engine = yield* started({ checks: [reader.check] });
+				assert.deepStrictEqual(values, [Option.some("0.2")]);
+				// The index text moves and the version does not.
+				assert.deepStrictEqual(
+					ran(
+						yield* validateRoot(engine, "edit", [
+							{ _tag: "DocumentChanged", path: INDEX, text: rootIndex("0.2", "More.") },
+						]),
+					),
+					[],
+				);
+				const raised = yield* validateRoot(engine, "edit", [
+					{ _tag: "DocumentChanged", path: INDEX, text: rootIndex("0.3") },
+				]);
+				assert.deepStrictEqual(ran(raised), ["declared:"]);
+				assert.deepStrictEqual(values.at(-1), Option.some("0.3"));
+			}).pipe(Effect.provide(enginePlatform({ ...SEED, [INDEX]: rootIndex("0.2") }))),
+		);
+
+		it.effect("DeclaredVersion is None for a bundle with no root index", () =>
+			Effect.gen(function* () {
+				const { values, give } = seen<Option.Option<string>>();
+				const reader = probe({
+					id: "declared",
+					code: "config-okf-version-stale",
+					scope: "bundle",
+					reads: { value: Facts.DeclaredVersion },
+					give,
+				});
+				yield* started({ checks: [reader.check] });
+				assert.deepStrictEqual(values, [Option.none()]);
+			}).pipe(Effect.provide(enginePlatform(SEED))),
+		);
+	});
 
 	describe("a registry the engine cannot run is refused when the runner is made", () => {
 		const build = (checks: Parameters<typeof makeRunner>[0]["checks"]) => {
