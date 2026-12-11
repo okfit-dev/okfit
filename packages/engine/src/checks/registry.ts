@@ -4,7 +4,7 @@ import { Provenance } from "@okfit/profiles";
 
 /**
  * The checks every engine runs, in registration order. In Engine 2a: core's `broken-links`, then provenance's two
- * `generated-at-drift` checks (the body digest per document, then git history for the bundle).
+ * `generated-at-drift` checks (the body digest per document, then git history per document, served by `GitFacts`).
  *
  * @internal
  */

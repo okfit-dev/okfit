@@ -9,10 +9,12 @@ The root `vitest.config.ts` lists this package as a Vitest project. Tests live h
 __test__/
   checks/              # checks/refresh.test.ts: an opaque check's `refresh` policy (`maxAge`, a `check` function), the refresh request
                         # (`EngineEvent.refresh`) and the `Check.run` span, with the clock moved through `event.now`;
+                        # checks/outside.test.ts: `GitFacts` and `DiskFacts` (one git spawn per question per revision, the git revision read, disk answers per
+                        # disk revision; utils/outside.ts: the revision-answering Git double and a git-requiring probe check);
                         # checks/{runner,brokenLinks,provenance,registry}.test.ts: which checks an event reran (`EventOutcome.checkRuns`, over fixture
                         # checks from utils/checks.ts), a code set to `off`, a failed run, a planned check, and `broken-links` as a check
                         # at parity with `runSet` and with the coarse rule; provenance.test.ts: the two `generated-at-drift` checks (a keystroke
-                        # skips the git one and keeps its result for the files it did not edit and withholds it for the edited one; outside git tier 1 still reports), over utils/provenance.ts's committed-tree doubles
+                        # skips the git one, which requires git, and keeps its result for the files it did not edit and withholds it for the edited one; outside git tier 1 still reports), over utils/provenance.ts's committed-tree doubles
   config/              # config/anchor.ts, config/layer.ts, config/resolve.ts
   context/             # context/run.ts
   engine/              # engine/{configFiles,bundleLayer,bundleStep,folders,folderStaging,folderValidate,render,run}.test.ts

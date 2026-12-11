@@ -106,7 +106,10 @@ export const directDiagnostics = (inputs: BundleInputs, tier: RevalidateTier) =>
 		),
 	);
 
-/** The platform an engine needs, over a memfs volume: `Git` and `GitHistory` die on any call unless a layer stands in. */
+/**
+ * The platform an engine needs, over a memfs volume: `Git` answers only that a directory is in no work tree (a `full` event
+ * reads the git revision of a bundle) and `GitHistory` dies on any call, unless a layer stands in.
+ */
 export const enginePlatform = (
 	seed: MemoryFileSystemSeed,
 	options: {
@@ -119,7 +122,7 @@ export const enginePlatform = (
 		MemoryFileSystem.layerWith(seed, { faults: options.faults }),
 		Path.layer,
 		NodeCrypto.layerDigest,
-		options.git ?? Git.layerTest({}),
+		options.git ?? Git.layerTest({ treeIdentity: () => Effect.succeed(Option.none()) }),
 		options.history ?? GitHistory.layerTest({}),
 	);
 

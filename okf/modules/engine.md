@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-11T06:23:34Z
+  at: 2026-12-11T19:03:59Z
 x-okfit-integrity:
   generated:
-    body: 706d338797d8cf0a
+    body: 209d3cfa81042aee
   verified:
     by: human:spencer
     at: 2026-12-11T05:46:11Z
@@ -886,8 +886,8 @@ bundle the engine's documents give it (`readBundle`, see [Checks and
 documents](#checks-and-documents)) rather than a `Bundle.load` of its own. The codes the
 engine runs as registered checks (`broken-links` and `generated-at-drift`) are
 left out of that coarse run (`RunOptions.moved`) and added from the checks' results. The
-`edit` tier skips the git tier of the provenance lint, which is the opaque
-`generated-at-drift-git` check that an `edit` event never runs, and the
+`edit` tier skips the git tier of the provenance lint, which is the
+`generated-at-drift-git` check (memoized, `requires: ["git"]`) that an `edit` event never owes, and the
 untracked-resource lint; the comparison of the recorded body digest is the memoized
 `generated-at-drift-body` check and still runs, so `generated-at-drift` is still
 reported. The `full` tier runs both, the
@@ -964,7 +964,7 @@ runs it:
 - `registry.ts` lists the built-in checks: core's `broken-links` (memoized, per
   document, over the document and the link targets) and profiles'
   `generated-at-drift-body` (memoized, per document) and `generated-at-drift-git`
-  (opaque, per bundle). It also holds the producer order, the codes in the order
+  (memoized, per document, `requires: ["git"]`). It also holds the producer order, the codes in the order
   the coarse step reported them, which keeps the merged report, and so the
   stored parity reports, as they were.
 - `runner.ts` decides what is due after a step's bundle is read. A check is owed

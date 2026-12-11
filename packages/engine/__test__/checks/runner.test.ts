@@ -16,6 +16,7 @@ import {
 	BROKEN_SEED,
 	NOW,
 	committing,
+	countingGit,
 	enginePlatform,
 	eventOf,
 	inputsAt,
@@ -23,6 +24,7 @@ import {
 	validatedOf,
 } from "../utils/engine.js";
 import { macrotask, snapshotLabel, snapshotNodes } from "../utils/factGraph.js";
+import { gitProbe, revisionGit } from "../utils/outside.js";
 
 // The check runner, driven through `dispatch` over memfs trees: which checks an event reran (`checkRuns`), what a code set
 // to `off` does, what a failed run stores and what a planned check leaves. The checks are fixtures registered through the
@@ -875,6 +877,80 @@ describe("the check runner", () => {
 				assert.deepStrictEqual(values, [Option.none()]);
 			}).pipe(Effect.provide(enginePlatform(SEED))),
 		);
+	});
+
+	describe("a check that requires git", () => {
+		it.effect("an edit event on a fresh engine runs no git command and does not run the check", () => {
+			const dying = countingGit();
+			const runs: Array<string> = [];
+			return Effect.gen(function* () {
+				const engine = yield* makePinned({ untracked: false }, { checks: [gitProbe(runs)] });
+				yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
+				// The first event the engine sees is an edit (`--skip-provenance`, or a keystroke before any `full` event).
+				const outcome = yield* validateRoot(engine, "edit");
+				assert.strictEqual(validatedOf(outcome.bundles.get(ROOT)).bundle.concepts.size, 2);
+				assert.deepStrictEqual(ran(outcome), []);
+				assert.deepStrictEqual(runs, []);
+				assert.strictEqual(dying.calls(), 0);
+			}).pipe(Effect.provide(enginePlatform(SEED, { git: dying.git, history: dying.history })));
+		});
+
+		it.effect("a full event reads the git revision and runs it (the control for the edit event above)", () => {
+			const working = revisionGit();
+			const runs: Array<string> = [];
+			return Effect.gen(function* () {
+				yield* started({ checks: [gitProbe(runs)] });
+				assert.deepStrictEqual(runs, ["a.md", "b.md"]);
+				assert.isTrue(working.recorder.called("treeIdentity"));
+				assert.isTrue(working.recorder.called("revParse"));
+			}).pipe(Effect.provide(enginePlatform(SEED, { git: working.layer })));
+		});
+
+		it.effect("a full event with an unchanged git revision reuses its result; a moved HEAD runs it again", () => {
+			const working = revisionGit();
+			const runs: Array<string> = [];
+			return Effect.gen(function* () {
+				const engine = yield* started({ checks: [gitProbe(runs)] });
+				assert.deepStrictEqual(runs, ["a.md", "b.md"]);
+				const unchanged = yield* validateRoot(engine, "full");
+				assert.deepStrictEqual(ran(unchanged), []);
+				assert.lengthOf(runs, 2);
+				// Control: the revision is what held it back, not a check that cannot run again.
+				working.head.value = "bbbb";
+				const moved = yield* validateRoot(engine, "full");
+				assert.deepStrictEqual(ran(moved), ["git-probe:a.md", "git-probe:b.md"]);
+				assert.lengthOf(runs, 4);
+			}).pipe(Effect.provide(enginePlatform(SEED, { git: working.layer })));
+		});
+
+		it.effect("a keystroke after a full event does not read git and keeps the result", () => {
+			const working = revisionGit();
+			const runs: Array<string> = [];
+			return Effect.gen(function* () {
+				const engine = yield* started({ checks: [gitProbe(runs)] });
+				working.recorder.clear();
+				working.head.value = "bbbb";
+				const keystroke = yield* validateRoot(engine, "edit", [
+					{ _tag: "DocumentOpened", path: A, text: moduleConcept("A", "See [B](b.md#intro). More prose.") },
+				]);
+				// The document the check read moved, but a git check is owed on a `full` event only.
+				assert.deepStrictEqual(ran(keystroke), []);
+				assert.deepStrictEqual(working.recorder.calls, []);
+				// The save reads the new revision and runs the check for the document whose text moved and for the rest.
+				const save = yield* validateRoot(engine, "full");
+				assert.deepStrictEqual(ran(save), ["git-probe:a.md", "git-probe:b.md"]);
+			}).pipe(Effect.provide(enginePlatform(SEED, { git: working.layer })));
+		});
+
+		it.effect("a check that declares git is not owed when every code it gives is off", () => {
+			const working = revisionGit();
+			const runs: Array<string> = [];
+			return Effect.gen(function* () {
+				yield* started({ checks: [gitProbe(runs)] }, sessionConfig({ footnote_undefined: "off" }));
+				assert.deepStrictEqual(runs, []);
+				assert.isFalse(working.recorder.called("treeIdentity"));
+			}).pipe(Effect.provide(enginePlatform(SEED, { git: working.layer })));
+		});
 	});
 
 	describe("a registry the engine cannot run is refused when the runner is made", () => {

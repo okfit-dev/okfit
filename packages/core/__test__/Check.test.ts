@@ -5,6 +5,7 @@ import type { AnyCheck, CheckReads, Check as CheckType, MemoizedInput, OpaqueInp
 import { Check } from "../src/Check.js";
 import { isLintCode } from "../src/Diagnostic.js";
 import { Facts } from "../src/Facts.js";
+import { DiskFacts, GitFacts } from "../src/OutsideFacts.js";
 
 const base = {
 	id: "x",
@@ -83,6 +84,87 @@ describe("Check.make", () => {
 					}),
 			});
 		assert.isFunction(declare);
+	});
+
+	describe("requires", () => {
+		it("a memoized check that declares git or disk may use GitFacts or DiskFacts", () => {
+			const git = Check.make({
+				...base,
+				codes: ["broken-links"],
+				kind: "memoized",
+				requires: ["git"],
+				run: () =>
+					Effect.gen(function* () {
+						yield* GitFacts;
+						return [];
+					}),
+			});
+			assert.deepStrictEqual(git.requires, ["git"]);
+			const both = Check.make({
+				...base,
+				codes: ["broken-links"],
+				kind: "memoized",
+				requires: ["git", "disk"],
+				run: () =>
+					Effect.gen(function* () {
+						yield* GitFacts;
+						yield* DiskFacts;
+						yield* Digest.Digest;
+						return [];
+					}),
+			});
+			assert.deepStrictEqual(both.requires, ["git", "disk"]);
+			// Declaring more than it uses is allowed: the declaration is what the runner records, not a proof of use.
+			const idle = Check.make({ ...base, codes: ["broken-links"], kind: "memoized", requires: ["disk"] });
+			assert.deepStrictEqual(idle.requires, ["disk"]);
+			assert.isUndefined(Check.make({ ...base, codes: ["broken-links"], kind: "memoized" }).requires);
+		});
+
+		it("a memoized check that uses GitFacts or DiskFacts without declaring it does not compile", () => {
+			const undeclared = () =>
+				Check.make({
+					...base,
+					codes: ["broken-links"],
+					// @ts-expect-error GitFacts is outside state: a check that reads it declares `requires: ["git"]`
+					kind: "memoized",
+					run: () =>
+						Effect.gen(function* () {
+							yield* GitFacts;
+							return [];
+						}),
+				});
+			assert.isFunction(undeclared);
+			const wrongOne = () =>
+				Check.make({
+					...base,
+					codes: ["broken-links"],
+					// @ts-expect-error DiskFacts needs `requires: ["disk"]`, and only "git" is declared
+					kind: "memoized",
+					// @ts-expect-error the overload for a memoized check refused it above, so `requires` is checked against the opaque one
+					requires: ["git"],
+					run: () =>
+						Effect.gen(function* () {
+							yield* DiskFacts;
+							return [];
+						}),
+				});
+			assert.isFunction(wrongOne);
+		});
+
+		it("an opaque check declares no requires, and an unknown state is refused", () => {
+			assert.throws(
+				() =>
+					// @ts-expect-error an opaque check reads what the engine cannot see, so it declares nothing
+					Check.make({ ...base, codes: ["broken-links"], kind: "opaque", requires: ["git"] }),
+				/opaque/,
+			);
+			assert.throws(
+				() =>
+					// @ts-expect-error "net" is not outside state the engine serves
+					Check.make({ ...base, codes: ["broken-links"], kind: "memoized", requires: ["net"] }),
+				/net/,
+			);
+		});
 	});
 
 	it("a memoized check cannot declare refresh", () => {

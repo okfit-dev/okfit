@@ -97,6 +97,17 @@ export {
 } from "./OkfitConfig.js";
 export type { OkfVersionNumber } from "./OkfVersion.js";
 export { OkfVersion } from "./OkfVersion.js";
+export type {
+	DiskFactsShape,
+	DiskMatchOptions,
+	EngineFactServices,
+	GitFactsMember,
+	GitFactsShape,
+	OutsideService,
+	OutsideState,
+	RepositoryLocation,
+} from "./OutsideFacts.js";
+export { DiskFacts, GitFacts } from "./OutsideFacts.js";
 export type { NamedReference } from "./Reference.js";
 export { Reference } from "./Reference.js";
 export { RepoIdentity } from "./RepoIdentity.js";

@@ -13,7 +13,7 @@ sources:
   - resource: ../../packages/core/src/CoreChecks.ts
     title: broken-links as the first memoized, per-document check.
   - resource: ../../packages/profiles/src/Provenance.ts
-    title: bodyCheck (memoized) and gitCheck (opaque), the two checks of generated-at-drift.
+    title: bodyCheck and gitCheck (both memoized), the two checks of generated-at-drift.
   - resource: ../../packages/engine/src/checks/runner.ts
     title: What is due, how a run is stored, how a failure and a throwing refresh policy become diagnostics.
   - resource: ../../packages/engine/src/checks/registry.ts
@@ -28,11 +28,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-11T06:23:34Z
+  at: 2026-12-11T19:03:59Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 58bf60cf5511bdde
+    body: 645a0b6758686909
 ---
 
 # A check is declared in core as data with an Effect run, and the engine reruns it by what it read
@@ -133,7 +133,7 @@ the walk) and facts over them.
 - **Two checks of one code get distinct ids.** An id is the check's own name
   and equals its code only when it emits one. `generated-at-drift` is two
   checks, `generated-at-drift-body` (tier 1, per document, memoized) and
-  `generated-at-drift-git` (tier 2, per bundle, opaque with no policy). The
+  `generated-at-drift-git` (tier 2, per document, memoized, `requires: ["git"]`). The
   runner refuses two checks of one id.
 - **Outside git, tier-1 provenance findings are reported (Spencer).** This is
   the one named exception to "no lint changes what it reports", and it reaches

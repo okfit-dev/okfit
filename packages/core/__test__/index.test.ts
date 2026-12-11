@@ -57,6 +57,8 @@ const VALUES = [
 	"LinkTargets",
 	"Check",
 	"Facts",
+	"GitFacts",
+	"DiskFacts",
 	"CoreChecks",
 	"Derive",
 	"DerivedStatus",

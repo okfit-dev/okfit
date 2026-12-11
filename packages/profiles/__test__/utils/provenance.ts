@@ -1,12 +1,14 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import { Git } from "@effected/git";
+import type { CommitLogEntry } from "@effected/git";
+import { Git, TreeIdentity, UnknownRefError } from "@effected/git";
 import { MarkdownDocument } from "@effected/markdown";
-import type { Generated, Integrity, ParsedFile } from "@okfit/core";
-import { Concept, ConceptId, LoadedBundle, LoadedConcept } from "@okfit/core";
-import { DateTime, FileSystem, Layer, Option, Path, Result } from "effect";
+import type { Generated, GitFactsShape, Integrity, ParsedFile } from "@okfit/core";
+import { Concept, ConceptId, GitFacts, LoadedBundle, LoadedConcept } from "@okfit/core";
+import { DateTime, Effect, FileSystem, Layer, Option, Path, Result } from "effect";
 import type { Digest } from "effect/crypto";
 import { GitHistory } from "../../src/GitHistory.js";
-import { ROOT } from "./derivation.js";
+import type { WorldOptions } from "./derivation.js";
+import { FILE, REL, ROOT } from "./derivation.js";
 
 const emptyDocument = Result.getOrThrow(MarkdownDocument.parseResult(""));
 
@@ -66,3 +68,59 @@ export const noGit: Layer.Layer<Git | GitHistory | FileSystem.FileSystem | Path.
 	Path.layer,
 	NodeCrypto.layerDigest,
 );
+
+/**
+ * The `GitFacts` a document's git tier is asked, scripted the way {@link world} scripts the raw services: the work tree
+ * is `options.root`, `HEAD` and the older blobs answer `show`, and `history` answers the path log (`log`) newest first.
+ * Any member the derivation does not use dies, so a test proves it asks for nothing else.
+ */
+export const factsWorld = (options: WorldOptions): Layer.Layer<GitFacts | Digest.Digest> => {
+	const root = options.root ?? ROOT;
+	const rel = options.rel ?? REL;
+	const blobs = options.blobs ?? {};
+	const realRoot = options.realPaths?.[root] ?? root;
+	const git = Git.makeTest({
+		repoRoot: () => Effect.succeed(root),
+		treeIdentity: () => Effect.succeed(Option.some(TreeIdentity.make({ toplevel: root, commonDir: `${root}/.git` }))),
+		show: (_cwd, ref, path): Effect.Effect<Option.Option<string>, UnknownRefError> => {
+			if (ref === "HEAD") {
+				return options.head === "unborn"
+					? Effect.fail(new UnknownRefError({ ref: "HEAD", cwd: root }))
+					: Effect.succeed(options.head);
+			}
+			const text = blobs[`${ref}:${path}`];
+			return Effect.succeed(text === undefined ? Option.none<string>() : Option.some(text));
+		},
+		log: () =>
+			options.history === undefined
+				? Effect.die(new Error("git.log was reached but no history was scripted"))
+				: Effect.succeed(
+						options.history.map((entry) => ({
+							sha: entry.sha,
+							authoredAt: entry.authoredAt,
+							committedAt: entry.committedAt,
+							authorName: entry.authorName,
+							authorEmail: entry.authorEmail,
+							paths: [rel],
+						})) as unknown as ReadonlyArray<CommitLogEntry>,
+					),
+	});
+	const facts: GitFactsShape = {
+		...git,
+		locate: (_base, file) =>
+			Effect.succeed({ root: realRoot, path: file === (options.file ?? FILE) ? Option.some(rel) : Option.none() }),
+	};
+	return Layer.mergeAll(Layer.succeed(GitFacts, facts), NodeCrypto.layerDigest);
+};
+
+/** `GitFacts` for a bundle outside git: no work tree, and nothing else is reachable. */
+export const outsideFacts: Layer.Layer<GitFacts> = Layer.succeed(GitFacts, {
+	...Git.makeTest({ treeIdentity: () => Effect.succeed(Option.none()) }),
+	locate: () => Effect.die(new Error("locate was reached outside git")),
+});
+
+/** `GitFacts` that dies on any call: a scenario that provides it touches none of git. */
+export const noFacts: Layer.Layer<GitFacts> = Layer.succeed(GitFacts, {
+	...Git.makeTest({}),
+	locate: () => Effect.die(new Error("locate was reached")),
+});

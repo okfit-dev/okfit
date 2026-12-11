@@ -58,6 +58,8 @@ const askingGit = (tracked: boolean, remote?: string) => {
 	const recorder = GitFixture.recorder();
 	const layer = recorder.layerTest({
 		remoteUrl: () => Effect.succeed(remote === undefined ? Option.none() : Option.some(remote)),
+		// A `full` event reads the git revision of a bundle; these directories are in no work tree.
+		treeIdentity: () => Effect.succeed(Option.none()),
 		lsFiles: () =>
 			Effect.succeed(
 				tracked ? [LsFilesEntry.make({ mode: "100644", oid: "0".repeat(40), stage: 0, path: "okfit.local.toml" })] : [],

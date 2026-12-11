@@ -481,6 +481,8 @@ const build = (
 						changes.push(set(runner.clock, event.now));
 						clockCommitted = true;
 					}
+					// The disk is read again on a `full` event, and by no other: a check that requires `disk` reruns then.
+					if (event.tier === "full") changes.push(set(runner.diskRevision, number));
 					const committed = changes.length === 0 ? { changed: [], recomputed: [] } : facts.commit(changes);
 					folderCommit?.afterCommit();
 					// A bundle pinned again in the same event is still pinned: only the ones left unpinned lose their facts.
@@ -565,15 +567,17 @@ const build = (
 				const known = documentFacts.files(root);
 				const files = known === undefined ? [] : [...known].filter((file) => file.endsWith(".md"));
 				runner.prune(root, files);
-				const owed = runner.due(root, event.tier, files, { now: event.now, refresh: event.refresh === true });
 				// The checks read git as the step did: under the trust of the repository the bundle sits in.
-				const ran = yield* runner
-					.run(owed, event.now)
-					.pipe(
-						repositoryTrustFor(inputs.checkout === undefined ? undefined : { checkout: inputs.checkout }),
-						Effect.result,
-					);
+				const underTrust = repositoryTrustFor(
+					inputs.checkout === undefined ? undefined : { checkout: inputs.checkout },
+				);
+				// A `full` event reads the git revision a git check is owed under, and records it before anything is asked.
+				const revisions = yield* runner.refreshServices(root, event.tier).pipe(underTrust, Effect.result);
 				// A refused repository config fails the bundle, or refuses its declared checkout, as it did the step.
+				if (Result.isFailure(revisions)) return steps.failed(prepared.get(root), revisions.failure);
+				if (revisions.success.length > 0) recomputed.push(...facts.commit(revisions.success).recomputed);
+				const owed = runner.due(root, event.tier, files, { now: event.now, refresh: event.refresh === true });
+				const ran = yield* runner.run(owed, event.now).pipe(underTrust, Effect.result);
 				if (Result.isFailure(ran)) return steps.failed(prepared.get(root), ran.failure);
 				const stored = ran.success;
 				for (const { check, file, refresh, reason } of owed)

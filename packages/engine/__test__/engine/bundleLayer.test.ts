@@ -338,8 +338,8 @@ describe("the engine's bundle layer", () => {
 				);
 				assert.isAbove(counting.calls(), 0);
 				// The double dies at its first call. The git tier is a check now, so that is a finding naming it, not the
-				// dispatch's failure ...
-				const found = (yield* engine.bundleDiagnostics(ROOT)).get("") ?? [];
+				// dispatch's failure (one document is on the tier, so the finding is its own) ...
+				const found = (yield* engine.bundleDiagnostics(ROOT)).get("legacy.md") ?? [];
 				assert.isTrue(found.some(({ message }) => message.includes('check "generated-at-drift-git" failed')));
 				// ... and the defect is not lost: the check's span ends as a defect, where a body check that ran well ends well.
 				const outcomes = spans

@@ -1,4 +1,5 @@
-import { Git } from "@effected/git";
+import type { CommitLogEntry } from "@effected/git";
+import { Git, TreeIdentity } from "@effected/git";
 import { GitHistory } from "@okfit/profiles";
 import { DateTime, Effect, Layer, Option } from "effect";
 
@@ -18,9 +19,20 @@ export interface HistoryCalls {
 	count: number;
 }
 
+/** The one commit every path of {@link committedTree} has. */
+const COMMIT = {
+	sha: "0123456789abcdef0123456789abcdef01234567",
+	authoredAt: DateTime.makeUnsafe(COMMITTED_AT),
+	committedAt: DateTime.makeUnsafe(COMMITTED_AT),
+	authorName: "Author",
+	authorEmail: "author@example.com",
+};
+
 /**
  * `Git` and `GitHistory` doubles over a committed tree: the repository is `/repo`, HEAD holds the text `seed` holds
- * at each path, and every path has one commit at {@link COMMITTED_AT}. `calls.count` counts the history reads.
+ * at each path, and every path has one commit at {@link COMMITTED_AT}. `calls.count` counts the history reads the git tier
+ * makes of `Git.log` (the engine's check asks `GitFacts`, which is the kit's `Git`), and `GitHistory` answers the same
+ * log for the coarse path (`Provenance.lint` over the raw services).
  */
 export const committedTree = (
 	seed: Readonly<Record<string, string>>,
@@ -28,22 +40,18 @@ export const committedTree = (
 ): { readonly git: Layer.Layer<Git>; readonly history: Layer.Layer<GitHistory> } => ({
 	git: Git.layerTest({
 		repoRoot: () => Effect.succeed("/repo"),
+		// Both the revision read and the git tier ask: the repository is `/repo`, `HEAD` never moves, and there is no index file.
+		treeIdentity: () => Effect.succeed(Option.some(TreeIdentity.make({ toplevel: "/repo", commonDir: "/repo/.git" }))),
+		revParse: () => Effect.succeed(COMMIT.sha),
+		gitDir: () => Effect.succeed("/repo/.git"),
 		show: (_cwd: string, _ref: string, file: string) => Effect.succeed(Option.fromNullishOr(seed[`/repo/${file}`])),
-	}),
-	history: Layer.succeed(GitHistory, {
-		pathLog: (_root: string, file: string) =>
+		log: (_cwd, options) =>
 			Effect.sync(() => {
 				calls.count += 1;
-				return [
-					{
-						sha: "0123456789abcdef0123456789abcdef01234567",
-						path: file,
-						authoredAt: DateTime.makeUnsafe(COMMITTED_AT),
-						committedAt: DateTime.makeUnsafe(COMMITTED_AT),
-						authorName: "Author",
-						authorEmail: "author@example.com",
-					},
-				];
+				return [{ ...COMMIT, paths: options?.paths ?? [] }] as unknown as ReadonlyArray<CommitLogEntry>;
 			}),
+	}),
+	history: Layer.succeed(GitHistory, {
+		pathLog: (_root: string, file: string) => Effect.succeed([{ ...COMMIT, path: file }]),
 	} as unknown as GitHistory["Service"]),
 });

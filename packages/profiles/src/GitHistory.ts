@@ -79,12 +79,13 @@ const toGitHistoryError = (cwd: string, error: GitCommandError): GitHistoryError
 		...(error.detail === undefined ? {} : { detail: error.detail }),
 	});
 
-// The live shape. `git` is resolved once by `layer`, so every member's R is never (GIT/index.d.ts:2055 precedent).
+// The live shape. `git` is resolved once by `layer`, so every member's R is never (GIT/index.d.ts:2055 precedent). It asks
+// the kit for `log` alone, so it is also built over any service that answers `log` (the engine's `GitFacts`).
 // Exported (but not from the package's barrel, `src/index.ts`) so `GitHistory.test.ts` can unit-test the
 // `Git.log` -> `GitHistoryShape` mapping directly over `Git.layerTest`/`Git.makeTest` overrides (G-4),
 // the same "internal, not barrel-exported" posture `internal/pathLog.ts` had before this module started
 // delegating to `Git.log`.
-export const make = (git: Git["Service"]): GitHistoryShape => ({
+export const make = (git: Pick<Git["Service"], "log">): GitHistoryShape => ({
 	pathLog: (cwd, path, options) =>
 		Effect.gen(function* () {
 			const entries = yield* git

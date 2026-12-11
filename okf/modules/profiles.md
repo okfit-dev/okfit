@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-11T06:23:34Z
+  at: 2026-12-11T19:03:59Z
 x-okfit-integrity:
   generated:
-    body: 3ce3faed6253fdbf
+    body: eb8e7fa712497812
 ---
 
 # Profiles
@@ -90,9 +90,9 @@ it by what it read](../decisions/engine-check-contract.md)). `Provenance.bodyChe
 (`generated-at-drift-body`, `@internal`) is tier 1: memoized, per document, reading
 `Facts.Document` and needing only `Digest`, so a keystroke reruns it for the edited
 document alone. `Provenance.gitCheck` (`generated-at-drift-git`, `@internal`) is
-tier 2: opaque, per bundle, reading `Facts.Bundle` and requiring `Git | GitHistory |
-FileSystem | Path`, with no refresh policy, so it runs on every full event and keeps
-its last result through a keystroke. The two ids differ because they share one code,
+tier 2: memoized, per document, reading `Facts.Document` and declaring
+`requires: ["git"]`, so it asks the engine's `GitFacts` (kept per git revision) instead of
+the raw services, runs on a full event only and keeps its last result through a keystroke. The two ids differ because they share one code,
 `generated-at-drift`, which `[lint]` still keys. `Provenance.lint` is the two in
 sequence for callers that do not go through the engine (`okfit lint`, `okfit init`'s
 self-validate): tier 1 for every concept, then tier 2. Outside git the first

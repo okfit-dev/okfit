@@ -1,0 +1,139 @@
+import type { Git } from "@effected/git";
+import type { GlobPattern } from "@effected/glob";
+import type { DescendError } from "@effected/walker";
+import type { Effect, FileSystem, Option, PlatformError } from "effect";
+import { Context } from "effect";
+import type { Digest } from "effect/crypto";
+
+/**
+ * The state outside the fact graph a memoized check may declare it reads: `git` (the repository the bundle sits in) and
+ * `disk` (the files under the project). A check names the ones it uses in `requires`.
+ *
+ * @public
+ */
+export type OutsideState = "git" | "disk";
+
+/**
+ * The members of the kit's `Git` service a check can ask {@link GitFacts} for: what provenance's derivation
+ * (`repoRoot`, `show`, `log`) and the untracked-resource classification (`submoduleStatus`, `lsFiles`, `checkIgnore`)
+ * call, `treeIdentity` for "is this bundle in git", and the untracked and ignored sets (`untrackedFiles`,
+ * `ignoredFiles`).
+ *
+ * @public
+ */
+export type GitFactsMember =
+	| "repoRoot"
+	| "show"
+	| "log"
+	| "treeIdentity"
+	| "lsFiles"
+	| "checkIgnore"
+	| "submoduleStatus"
+	| "untrackedFiles"
+	| "ignoredFiles";
+
+/**
+ * Where a file sits in a repository: `root` is the real path of the directory the repository's top level was asked as,
+ * `path` the posix path of the file under it when the file lies inside it physically, and `None` when it does not or
+ * that cannot be proved.
+ *
+ * @public
+ */
+export interface RepositoryLocation {
+	readonly root: string;
+	readonly path: Option.Option<string>;
+}
+
+/**
+ * What {@link GitFacts} answers: the kit's own signatures for {@link GitFactsMember}, read-only, and `locate`. An answer
+ * is cached per revision of the repository (its `HEAD` and index stamp), so two calls of one member with the same
+ * arguments at one revision spawn git once. A repository whose own config okfit will not run git under fails a call as
+ * `RepositoryConfigRefusedError`, in place of the kit's refusal.
+ *
+ * `locate(root, file)` is the one member that is not git's: whether `file` is physically inside the repository whose top
+ * level is `root` (the kit's `relativeWithin`, `missing: "refuse"`, over the real path of `root`), which a derivation from
+ * git history needs so that a link leaving the repository is never dated by a path git would guess. It is read from the
+ * file system and kept with the git answers, so a link retargeted with no change to `HEAD` or the index is not seen until
+ * they move.
+ *
+ * @public
+ */
+export type GitFactsShape = Pick<Git["Service"], GitFactsMember> & {
+	readonly locate: (root: string, file: string) => Effect.Effect<RepositoryLocation, PlatformError.PlatformError>;
+};
+
+/**
+ * Git state, on demand and cached per git revision. A memoized check that requires it declares `requires: ["git"]`: the
+ * runner then records the revision its answers were read at and reruns the check only when it moves, and never runs it
+ * on a keystroke (`edit`) event. Nothing in it can be asked for a path that is not under the repository's own
+ * revision: a nested repository's changes are not part of the stamp.
+ *
+ * @public
+ */
+export class GitFacts extends Context.Service<GitFacts, GitFactsShape>()("@okfit/core/GitFacts") {}
+
+/**
+ * The options of {@link DiskFactsShape.matches}: where to look and which entries match, as `descend` takes them.
+ *
+ * @public
+ */
+export interface DiskMatchOptions {
+	/** The absolute directory the pattern is resolved against. */
+	readonly cwd: string;
+	/** Which entry kinds match; `"file"` by default. */
+	readonly match?: "file" | "directory" | "any";
+	/** Directory names never entered. */
+	readonly prune?: ReadonlyArray<string>;
+	/** What an unreadable directory does: `"skip"` (the default here) or `"fail"`. */
+	readonly onUnreadable?: "fail" | "skip";
+}
+
+/**
+ * What {@link DiskFacts} answers: the file system reads a check makes (through the engine's overlay, so an open
+ * buffer shadows the file on disk).
+ *
+ * @public
+ */
+export interface DiskFactsShape {
+	/** Whether the path exists. */
+	readonly exists: (path: string) => Effect.Effect<boolean, PlatformError.PlatformError>;
+	/** The path's information, a link followed. */
+	readonly stat: (path: string) => Effect.Effect<FileSystem.File.Info, PlatformError.PlatformError>;
+	/** The path with every link resolved. */
+	readonly realPath: (path: string) => Effect.Effect<string, PlatformError.PlatformError>;
+	/**
+	 * The posix, base-relative path of `absolute` when it lies inside `base` physically, else `None` (the kit's
+	 * `relativeWithin` with `missing: "refuse"`).
+	 */
+	readonly relativeWithin: (base: string, absolute: string) => Effect.Effect<Option.Option<string>>;
+	/** The paths under `options.cwd` that a compiled glob matches (the kit's `descend`), as the walk gave them. */
+	readonly matches: (
+		pattern: GlobPattern,
+		options: DiskMatchOptions,
+	) => Effect.Effect<ReadonlyArray<string>, DescendError>;
+}
+
+/**
+ * The file system, on demand and cached per disk revision, which moves on every `full` event. A memoized check that
+ * requires it declares `requires: ["disk"]`.
+ *
+ * @public
+ */
+export class DiskFacts extends Context.Service<DiskFacts, DiskFactsShape>()("@okfit/core/DiskFacts") {}
+
+/**
+ * The services a memoized check's `run` may require: `Digest` and the two outside-state services (a check that uses one
+ * declares it in `requires`).
+ *
+ * @public
+ */
+export type EngineFactServices = Digest.Digest | GitFacts | DiskFacts;
+
+/**
+ * The service a declared outside state stands for: `GitFacts` for `git`, `DiskFacts` for `disk`.
+ *
+ * @public
+ */
+export type OutsideService<Q extends OutsideState> =
+	| ("git" extends Q ? GitFacts : never)
+	| ("disk" extends Q ? DiskFacts : never);

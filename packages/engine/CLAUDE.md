@@ -141,6 +141,11 @@ src/
     render.ts               -- renderDiagnostics, rejectionDiagnostics (a rejection's text is untrusted)
     same.ts                 -- sameOption, identical: the equality a source uses
   checks/                   -- the check runner over the fact graph (internal):
+                                outside.ts (makeOutside: `GitFacts` and `DiskFacts` for a check that declares `requires: ["git"|"disk"]`;
+                                git answers are kept per (root, git revision, trust), the revision (`gitRevision[root]`: work tree
+                                identity, `HEAD`, the index file's stamp) read by the runner's `refreshServices` on a `full` event only;
+                                disk answers are kept per `diskRevision`, which every `full` event moves; the runner records
+                                `service:git` / `service:disk` beside a result, and a `git` check is never owed on `edit`),
                                 registry.ts (BUILTIN_CHECKS: core's `broken-links` and profiles' two `generated-at-drift`
                                 checks, `Provenance.bodyCheck` and `Provenance.gitCheck`; PRODUCER_ORDER: core's LINT_CODE_ORDER then
                                 `generated-at-drift`, the coarse step's report order; loadTimeCount: `loadTimeLint`'s length; placeByProducer: puts a check's findings in the coarse lint where

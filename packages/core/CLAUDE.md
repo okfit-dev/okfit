@@ -41,6 +41,8 @@ src/
   Facts.ts (FactKey and the Facts keys: handles a check reads, never values. Document / LinkTargets / Bundle; Now (set scope: the
     engine's clock); the narrow config projections TypeRules, Actors, ConfigFile, NonConcepts (with TypeRules, ConfigFileFacts);
     Layout (BundleLayout, what missing-index reads) and DeclaredVersion (the root index's okf_version))
+  OutsideFacts.ts (GitFacts, DiskFacts: the outside-state services a check declares with `requires: ["git" | "disk"]`; a memoized
+    check whose `run` needs one without declaring it does not compile; EngineFactServices = Digest | GitFacts | DiskFacts)
   CoreChecks.ts (@internal; CoreChecks.brokenLinks, the per-document check; its messages live in internal/checks/brokenLinks.ts,
     shared with the lint rule)
   OkfVersion.ts (OkfVersion.parse/compare/declared/legacyFallbacks: the one declared-version gate)
