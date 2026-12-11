@@ -1,11 +1,11 @@
 import type { Git } from "@effected/git";
+import type { GlobPattern } from "@effected/glob";
 import { descend, relativeWithin } from "@effected/walker";
 import type { DiskFactsShape, DiskMatchOptions, GitFactsShape } from "@okfit/core";
 import type { RepositoryTrustValue } from "@okfit/profiles";
 import { RepositoryConfigRefusedError, RepositoryTrust, inBundleRepository } from "@okfit/profiles";
 import { Cause, Deferred, Effect, Exit, FileSystem, Option, Path } from "effect";
-import type { Change, FactGraph, Source } from "../facts/FactGraph.js";
-import { set } from "../facts/FactGraph.js";
+import type { FactGraph, Source } from "../facts/FactGraph.js";
 
 /** The revision of a root that is in no git work tree: every read of it answers the same. */
 const OUTSIDE = "outside";
@@ -22,6 +22,31 @@ const GIT_MEMBERS = [
 	"untrackedFiles",
 	"ignoredFiles",
 ] as const;
+
+/**
+ * The members whose answer depends on the work tree beyond `HEAD` and the index: what is untracked or ignored (a new file, a
+ * `.gitignore` or `info/exclude` edit, a nested repository) changes with neither moving. They are kept per git revision AND
+ * disk revision, so a `full` event asks git again. `lsFiles` reads the index, whose stamp is in the git revision, and
+ * `show` and `log` read history, which only `HEAD` moving changes; `show` of any other ref (a branch, a tag) is
+ * worktree-dependent too, since a ref can move with neither.
+ */
+const WORKTREE_MEMBERS: ReadonlySet<string> = new Set([
+	"untrackedFiles",
+	"ignoredFiles",
+	"checkIgnore",
+	"submoduleStatus",
+]);
+
+/** A full commit id: a ref that names one object forever, so an answer read at it needs no revision beyond the git one. */
+const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
+
+/** Whether a call of `member` with `args` is answered from the work tree, beyond what the git revision holds. */
+const dependsOnWorktree = (member: string, args: ReadonlyArray<unknown>): boolean => {
+	if (WORKTREE_MEMBERS.has(member)) return true;
+	if (member !== "show") return false;
+	const ref = args[1];
+	return !(ref === "HEAD" || (typeof ref === "string" && FULL_SHA.test(ref)));
+};
 
 /** Reads that locate the repository from the directory alone, as `Derivation.generatedAt` does first. */
 const CLEAN = { ignoreRepositoryEnv: true } as const;
@@ -66,26 +91,41 @@ export interface OutsideEnv {
 }
 
 /**
+ * What one run of a check read from git: the git revision its first answer was made at, `undefined` while it has asked
+ * for nothing. A check that never asks (a document no tier of it concerns) is owed again only when its own reads move.
+ *
+ * @internal
+ */
+export interface GitUsage {
+	revision: string | undefined;
+}
+
+/**
  * The outside-state services of one engine.
  *
  * @internal
  */
 export interface Outside {
-	/** The source holding a root's git revision: what `GitFacts` answers are kept under, and what a `git` check records. */
-	readonly revisionOf: (root: string) => Source<string>;
-	/** `GitFacts` for a root: the kit's members, each cached per (root, git revision, trust). */
-	readonly gitFor: (root: string) => GitFactsShape;
+	/** `GitFacts` for a root: the kit's members, each cached per (root, git revision, trust); `usage` notes the revision. */
+	readonly gitFor: (root: string, usage: GitUsage) => GitFactsShape;
 	/** `DiskFacts`: file reads through the overlay, cached per disk revision. */
 	readonly disk: DiskFactsShape;
 	/**
-	 * Reads the git revision of the repository a root sits in, with the kit: the work tree's physical identity, `HEAD`
+	 * A new `full` event for a root: the git revision is read afresh at the next {@link Outside.revisionNow} (and by no
+	 * other call), so a bundle nothing asks git about never spawns it.
+	 */
+	readonly begin: (root: string) => void;
+	/**
+	 * The git revision of the repository a root sits in, read once per event: the work tree's physical identity, `HEAD`
 	 * and the index file's stamp. `outside` for a root in no work tree. A git that cannot answer (not a refusal) gives a
 	 * revision no other read gives, so the next `full` event asks again. A refusal of the repository's own config fails.
-	 * Spawns git: the caller runs it on a `full` event only.
+	 * Spawns git, on the first ask of an event.
 	 */
+	readonly revisionNow: (root: string) => Effect.Effect<string, RepositoryConfigRefusedError>;
+	/** The revision {@link Outside.revisionNow} gave this event, `undefined` when git has not been asked. */
+	readonly peek: (root: string) => string | undefined;
+	/** Reads the git revision with the kit, with no cache: what {@link Outside.revisionNow} keeps for the event. */
 	readonly readGitRevision: (root: string) => Effect.Effect<string, RepositoryConfigRefusedError>;
-	/** The change that records a revision read for a root. */
-	readonly record: (root: string, revision: string) => Change;
 	/** Drops everything kept for a root. */
 	readonly release: (root: string) => void;
 }
@@ -100,17 +140,27 @@ export interface Outside {
  */
 export const makeOutside = (env: OutsideEnv): Outside => {
 	const { facts, git, fileSystem, path, diskRevision } = env;
-	const revisions = facts.sourceFamily<string>("gitRevision", () => "");
 	/** Every revision an unanswerable git was given: each is new, so nothing is reused after one. */
 	let unavailable = 0;
 
+	/** The revision of each root's repository as this event read it, and the reads in flight. */
+	const read = new Map<string, string>();
+	const reading: Table = new Map();
+
+	/** The answers kept for a root and a scope (git alone, or git and disk): reset when the key under which they were made moves. */
 	const kept = new Map<string, { readonly key: string; readonly table: Table }>();
-	const tableOf = (root: string, trust: RepositoryTrustValue): Table => {
-		const key = `${facts.current(revisions.get(root))}\0${trust.consumer ? "consumer" : "checkout"}${trust.sealed ? "\0sealed" : ""}`;
-		const held = kept.get(root);
+	const tableOf = (root: string, trust: RepositoryTrustValue, revision: string, worktree: boolean): Table => {
+		const key = [
+			revision,
+			trust.consumer ? "consumer" : "checkout",
+			trust.sealed ? "sealed" : "",
+			worktree ? facts.current(diskRevision) : "",
+		].join("\0");
+		const slot = `${root}\0${worktree ? "worktree" : "git"}`;
+		const held = kept.get(slot);
 		if (held !== undefined && held.key === key) return held.table;
 		const table: Table = new Map();
-		kept.set(root, { key, table });
+		kept.set(slot, { key, table });
 		return table;
 	};
 
@@ -125,23 +175,28 @@ export const makeOutside = (env: OutsideEnv): Outside => {
 			return { root: realRoot, path: inside };
 		});
 
-	const gitFor = (root: string): GitFactsShape => {
-		const asked = (key: string, effect: Effect.Effect<unknown, unknown>) =>
+	const gitFor = (root: string, usage: GitUsage): GitFactsShape => {
+		const asked = (key: string, worktree: boolean, effect: Effect.Effect<unknown, unknown>) =>
 			Effect.gen(function* () {
 				const trust = yield* RepositoryTrust;
-				return yield* memoIn(tableOf(root, trust), key)(effect);
+				const revision = yield* revisionNow(root);
+				usage.revision ??= revision;
+				return yield* memoIn(tableOf(root, trust, revision, worktree), key)(effect);
 			});
 		const members: Record<string, unknown> = {};
 		for (const member of GIT_MEMBERS) {
 			members[member] = (...args: ReadonlyArray<unknown>) =>
 				asked(
 					`${member}\0${JSON.stringify(args)}`,
+					dependsOnWorktree(member, args),
 					inBundleRepository(
 						Effect.suspend(() => Reflect.apply(git[member], git, args) as Effect.Effect<unknown, unknown>),
 					),
 				);
 		}
-		members.locate = (base: string, file: string) => asked(`locate\0${base}\0${file}`, locate(base, file));
+		// The containment proof reads the file system, so it is kept per disk revision with the disk answers: asking it needs
+		// no git, and a link retargeted since the last `full` event is seen by this one.
+		members.locate = (base: string, file: string) => onDisk(`locate\0${base}\0${file}`, locate(base, file));
 		// Each member has the kit's own signature (and a `locate` of ours): the loop above is the one place that cannot say so.
 		return members as unknown as GitFactsShape;
 	};
@@ -152,6 +207,16 @@ export const makeOutside = (env: OutsideEnv): Outside => {
 		if (diskKept !== undefined && diskKept.revision === revision) return diskKept.table;
 		diskKept = { revision, table: new Map() };
 		return diskKept.table;
+	};
+	/** A pattern is its source and options, and the options are private to it: two patterns are the same only when they are the one value. */
+	const patternIds = new WeakMap<object, number>();
+	let patternCount = 0;
+	const idOf = (pattern: GlobPattern): number => {
+		const held = patternIds.get(pattern);
+		if (held !== undefined) return held;
+		patternCount += 1;
+		patternIds.set(pattern, patternCount);
+		return patternCount;
 	};
 	const onDisk = <A, E>(key: string, effect: Effect.Effect<A, E>): Effect.Effect<A, E> =>
 		Effect.suspend(() => memoIn(diskTable(), key)(effect));
@@ -170,7 +235,7 @@ export const makeOutside = (env: OutsideEnv): Outside => {
 			),
 		matches: (pattern, options: DiskMatchOptions) =>
 			onDisk(
-				`matches\0${JSON.stringify(pattern)}\0${JSON.stringify(options)}`,
+				`matches\0${idOf(pattern)}\0${JSON.stringify(options)}`,
 				descend(pattern, { ...options, onUnreadable: options.onUnreadable === "fail" ? "fail" : "skip" }).pipe(
 					Effect.provideService(FileSystem.FileSystem, fileSystem),
 					Effect.provideService(Path.Path, path),
@@ -217,15 +282,35 @@ export const makeOutside = (env: OutsideEnv): Outside => {
 			}),
 		);
 
+	const revisionNow = (root: string): Effect.Effect<string, RepositoryConfigRefusedError> =>
+		memoIn(
+			reading,
+			root,
+		)(
+			readGitRevision(root).pipe(
+				Effect.tap((revision) =>
+					Effect.sync(() => {
+						read.set(root, revision);
+					}),
+				),
+			),
+		);
+
 	return {
-		revisionOf: (root) => revisions.get(root),
 		gitFor,
 		disk,
+		begin: (root) => {
+			reading.delete(root);
+			read.delete(root);
+		},
+		revisionNow,
+		peek: (root) => read.get(root),
 		readGitRevision,
-		record: (root, revision) => set(revisions.get(root), revision),
 		release: (root) => {
-			kept.delete(root);
-			revisions.remove(root);
+			reading.delete(root);
+			read.delete(root);
+			kept.delete(`${root}\0git`);
+			kept.delete(`${root}\0worktree`);
 		},
 	};
 };

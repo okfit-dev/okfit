@@ -142,10 +142,13 @@ src/
     same.ts                 -- sameOption, identical: the equality a source uses
   checks/                   -- the check runner over the fact graph (internal):
                                 outside.ts (makeOutside: `GitFacts` and `DiskFacts` for a check that declares `requires: ["git"|"disk"]`;
-                                git answers are kept per (root, git revision, trust), the revision (`gitRevision[root]`: work tree
-                                identity, `HEAD`, the index file's stamp) read by the runner's `refreshServices` on a `full` event only;
-                                disk answers are kept per `diskRevision`, which every `full` event moves; the runner records
-                                `service:git` / `service:disk` beside a result, and a `git` check is never owed on `edit`),
+                                git answers are kept per (root, git revision, trust), the revision (work tree identity, `HEAD`, the
+                                index file's stamp) read lazily, once per `full` event, by the first thing that asks git (or by
+                                `refreshServices` when a stored git result needs it to be compared), so a bundle no check asks git
+                                about spawns none; the work-tree members (`untrackedFiles`, `ignoredFiles`, `checkIgnore`,
+                                `submoduleStatus`, `show` of a movable ref) are also kept per `diskRevision`, which every `full` event
+                                moves, as are disk answers and `locate`; the runner stores the git revision a run's first answer was
+                                made at beside its result (`service:disk` is a recorded revision), and a `git` check is never owed on `edit`),
                                 registry.ts (BUILTIN_CHECKS: core's `broken-links` and profiles' two `generated-at-drift`
                                 checks, `Provenance.bodyCheck` and `Provenance.gitCheck`; PRODUCER_ORDER: core's LINT_CODE_ORDER then
                                 `generated-at-drift`, the coarse step's report order; loadTimeCount: `loadTimeLint`'s length; placeByProducer: puts a check's findings in the coarse lint where

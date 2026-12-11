@@ -24,7 +24,7 @@ import {
 	validatedOf,
 } from "../utils/engine.js";
 import { macrotask, snapshotLabel, snapshotNodes } from "../utils/factGraph.js";
-import { gitProbe, revisionGit } from "../utils/outside.js";
+import { gitProbe, revisionGit, worktreeProbe } from "../utils/outside.js";
 
 // The check runner, driven through `dispatch` over memfs trees: which checks an event reran (`checkRuns`), what a code set
 // to `off` does, what a failed run stores and what a planned check leaves. The checks are fixtures registered through the
@@ -939,6 +939,59 @@ describe("the check runner", () => {
 				// The save reads the new revision and runs the check for the document whose text moved and for the rest.
 				const save = yield* validateRoot(engine, "full");
 				assert.deepStrictEqual(ran(save), ["git-probe:a.md", "git-probe:b.md"]);
+			}).pipe(Effect.provide(enginePlatform(SEED, { git: working.layer })));
+		});
+
+		it.effect("a full event over a bundle no check asks git about spawns no git at all", () => {
+			const dying = countingGit();
+			const runs: Array<string> = [];
+			return Effect.gen(function* () {
+				const engine = yield* started({ checks: [gitProbe(runs, "git-probe", () => false)] });
+				// The check ran for both documents and asked git nothing; the git revision was never read, so a bundle that
+				// needs no git cannot be refused by the repository's config either.
+				assert.deepStrictEqual(runs, ["a.md", "b.md"]);
+				assert.strictEqual(dying.calls(), 0);
+				const again = yield* validateRoot(engine, "full");
+				assert.deepStrictEqual(ran(again), []);
+				assert.strictEqual(dying.calls(), 0);
+				const files = yield* engine.bundleDiagnostics(ROOT);
+				assert.isFalse([...files.values()].flat().some(({ message }) => message.includes("git-probe")));
+			}).pipe(Effect.provide(enginePlatform(SEED, { git: dying.git, history: dying.history })));
+		});
+
+		it.effect(
+			"only a document that asked git is owed again when the revision moves, and git is read once an event",
+			() => {
+				const working = revisionGit();
+				const runs: Array<string> = [];
+				return Effect.gen(function* () {
+					const engine = yield* started({ checks: [gitProbe(runs, "git-probe", (file) => file === "a.md")] });
+					assert.lengthOf(working.recorder.callsTo("revParse"), 1);
+					// Nothing moved: the revision is read (a result made at one is held), and nothing reruns.
+					const unchanged = yield* validateRoot(engine, "full");
+					assert.deepStrictEqual(ran(unchanged), []);
+					assert.lengthOf(working.recorder.callsTo("revParse"), 2);
+					working.head.value = "bbbb";
+					const moved = yield* validateRoot(engine, "full");
+					assert.deepStrictEqual(ran(moved), ["git-probe:a.md"]);
+					assert.lengthOf(working.recorder.callsTo("revParse"), 3);
+				}).pipe(Effect.provide(enginePlatform(SEED, { git: working.layer })));
+			},
+		);
+
+		it.effect("a file created with HEAD and the index unchanged is seen by the next full event", () => {
+			const working = revisionGit();
+			const seen: Array<ReadonlyArray<string>> = [];
+			return Effect.gen(function* () {
+				const engine = yield* started({ checks: [worktreeProbe(seen)] });
+				assert.deepStrictEqual(seen, [[], []]);
+				working.untracked.push("okf/new.md");
+				const revParses = working.recorder.callsTo("revParse").length;
+				const later = yield* validateRoot(engine, "full");
+				// The git revision did not move, yet the check that reads the work tree runs again and sees the new file.
+				assert.deepStrictEqual(ran(later), ["worktree-probe:a.md", "worktree-probe:b.md"]);
+				assert.deepStrictEqual(seen.slice(2), [["okf/new.md"], ["okf/new.md"]]);
+				assert.lengthOf(working.recorder.callsTo("revParse"), revParses + 1);
 			}).pipe(Effect.provide(enginePlatform(SEED, { git: working.layer })));
 		});
 

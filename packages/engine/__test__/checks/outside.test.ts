@@ -1,9 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Git, GitCommandError, TreeIdentity, UnknownRefError } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
+import { GlobPattern, GlobPatternOptions } from "@effected/glob";
 import { MemoryFileSystem } from "@effected/memfs";
 import { RepositoryConfigRefusedError, asConsumerRepository } from "@okfit/profiles";
 import { Effect, FileSystem, Layer, Option, Path } from "effect";
+import type { GitUsage } from "../../src/checks/outside.js";
 import { makeOutside } from "../../src/checks/outside.js";
 import { make as makeFactGraph, set } from "../../src/facts/FactGraph.js";
 
@@ -37,67 +39,104 @@ const outsideOver = Effect.gen(function* () {
 	const facts = makeFactGraph();
 	yield* Effect.addFinalizer(() => Effect.sync(() => facts.dispose()));
 	const diskRevision = facts.source<number>("diskRevision", 0);
-	return { facts, diskRevision, outside: makeOutside({ facts, git, fileSystem, path, diskRevision }) };
+	const outside = makeOutside({ facts, git, fileSystem, path, diskRevision });
+	/** The next `full` event: the git revision is read afresh at the next ask. */
+	const nextEvent = (root: string) => outside.begin(root);
+	return { facts, diskRevision, outside, nextEvent, usage: (): GitUsage => ({ revision: undefined }) };
 });
+
+/** Git doubles beside a memfs: what a counting test of the cached members needs, with the revision answers the read asks. */
+const revisionAnswers = {
+	treeIdentity: () => Effect.succeed(Option.some(TREE)),
+	revParse: () => Effect.succeed(head.value),
+	gitDir: () => Effect.succeed("/repo/.git"),
+};
 
 describe("GitFacts", () => {
 	it.effect("two calls of one member at one revision spawn git once, and a moved revision asks again", () =>
 		Effect.gen(function* () {
 			recorder.clear();
-			const { facts, outside } = yield* outsideOver;
-			facts.commit([set(outside.revisionOf(ROOT), "r1")]);
-			const git = outside.gitFor(ROOT);
+			head.value = "aaaa";
+			const { outside, nextEvent, usage } = yield* outsideOver;
+			const git = outside.gitFor(ROOT, usage());
 			assert.deepStrictEqual(Option.getOrThrow(yield* git.show(ROOT, "HEAD", "a.md")), "HEAD:a.md");
 			yield* git.show(ROOT, "HEAD", "a.md");
 			assert.lengthOf(recorder.callsTo("show"), 1);
 			// Control: the cache is keyed by the arguments, so another path asks again.
 			yield* git.show(ROOT, "HEAD", "b.md");
 			assert.lengthOf(recorder.callsTo("show"), 2);
-			// The git revision moved (HEAD or the index): everything is asked again.
-			facts.commit([set(outside.revisionOf(ROOT), "r2")]);
+			// A later event whose revision is the same keeps the answers, and the revision is read once per event.
+			nextEvent(ROOT);
+			yield* git.show(ROOT, "HEAD", "a.md");
+			assert.lengthOf(recorder.callsTo("show"), 2);
+			// HEAD moved: everything is asked again.
+			head.value = "bbbb";
+			nextEvent(ROOT);
 			yield* git.show(ROOT, "HEAD", "a.md");
 			assert.lengthOf(recorder.callsTo("show"), 3);
 			yield* git.show(ROOT, "HEAD", "a.md");
 			assert.lengthOf(recorder.callsTo("show"), 3);
-		}).pipe(Effect.provide(platform())),
+		}).pipe(Effect.provide(platform({ "/repo/.git/index": "i" }))),
+	);
+
+	it.effect("the revision is read when git is first asked, once per event, and not before", () =>
+		Effect.gen(function* () {
+			recorder.clear();
+			head.value = "aaaa";
+			const { outside, nextEvent } = yield* outsideOver;
+			// Starting an event spawns nothing: a bundle nothing asks git about costs none.
+			nextEvent(ROOT);
+			assert.lengthOf(recorder.calls, 0);
+			assert.isUndefined(outside.peek(ROOT));
+			const noted: GitUsage = { revision: undefined };
+			const git = outside.gitFor(ROOT, noted);
+			yield* git.show(ROOT, "HEAD", "a.md");
+			yield* git.show(ROOT, "HEAD", "b.md");
+			assert.lengthOf(recorder.callsTo("revParse"), 1);
+			assert.isDefined(noted.revision);
+			assert.strictEqual(outside.peek(ROOT), noted.revision);
+		}).pipe(Effect.provide(platform({ "/repo/.git/index": "i" }))),
 	);
 
 	it.effect("calls made at once share one spawn", () =>
 		Effect.gen(function* () {
 			recorder.clear();
-			const { facts, outside } = yield* outsideOver;
-			facts.commit([set(outside.revisionOf(ROOT), "r1")]);
-			const git = outside.gitFor(ROOT);
+			head.value = "aaaa";
+			const { outside, usage } = yield* outsideOver;
+			const git = outside.gitFor(ROOT, usage());
 			const all = yield* Effect.all(
 				Array.from({ length: 8 }, () => git.show(ROOT, "HEAD", "a.md")),
 				{ concurrency: "unbounded" },
 			);
 			assert.lengthOf(all, 8);
 			assert.lengthOf(recorder.callsTo("show"), 1);
+			assert.lengthOf(recorder.callsTo("revParse"), 1);
 		}).pipe(Effect.provide(platform())),
 	);
 
 	it.effect("each root has its own cache", () =>
 		Effect.gen(function* () {
 			recorder.clear();
-			const { facts, outside } = yield* outsideOver;
-			facts.commit([set(outside.revisionOf(ROOT), "r1"), set(outside.revisionOf(OTHER), "r1")]);
-			yield* outside.gitFor(ROOT).show(ROOT, "HEAD", "a.md");
-			yield* outside.gitFor(OTHER).show(ROOT, "HEAD", "a.md");
+			head.value = "aaaa";
+			const { outside, nextEvent, usage } = yield* outsideOver;
+			yield* outside.gitFor(ROOT, usage()).show(ROOT, "HEAD", "a.md");
+			yield* outside.gitFor(OTHER, usage()).show(ROOT, "HEAD", "a.md");
 			assert.lengthOf(recorder.callsTo("show"), 2);
-			// Moving one root's revision leaves the other's answers.
-			facts.commit([set(outside.revisionOf(ROOT), "r2")]);
-			yield* outside.gitFor(OTHER).show(ROOT, "HEAD", "a.md");
+			// A new event and a moved HEAD for one root only: the other has not read its revision again.
+			head.value = "bbbb";
+			nextEvent(ROOT);
+			yield* outside.gitFor(OTHER, usage()).show(ROOT, "HEAD", "a.md");
 			assert.lengthOf(recorder.callsTo("show"), 2);
+			yield* outside.gitFor(ROOT, usage()).show(ROOT, "HEAD", "a.md");
+			assert.lengthOf(recorder.callsTo("show"), 3);
 		}).pipe(Effect.provide(platform())),
 	);
 
 	it.effect("a failure is not kept, so a retry asks again", () =>
 		Effect.gen(function* () {
 			recorder.clear();
-			const { facts, outside } = yield* outsideOver;
-			facts.commit([set(outside.revisionOf(ROOT), "r1")]);
-			const git = outside.gitFor(ROOT);
+			const { outside, usage } = yield* outsideOver;
+			const git = outside.gitFor(ROOT, usage());
 			const failing = yield* Effect.flip(git.show(ROOT, "HEAD", "missing.md"));
 			assert.instanceOf(failing, UnknownRefError);
 			yield* Effect.flip(git.show(ROOT, "HEAD", "missing.md"));
@@ -108,6 +147,7 @@ describe("GitFacts", () => {
 					MemoryFileSystem.layerWith({}),
 					Path.layer,
 					recorder.layerTest({
+						...revisionAnswers,
 						show: () => Effect.fail(new UnknownRefError({ ref: "HEAD", cwd: ROOT })),
 					}),
 				),
@@ -118,9 +158,9 @@ describe("GitFacts", () => {
 	it.effect("the trust a scope runs under is part of the key", () =>
 		Effect.gen(function* () {
 			recorder.clear();
-			const { facts, outside } = yield* outsideOver;
-			facts.commit([set(outside.revisionOf(ROOT), "r1")]);
-			const git = outside.gitFor(ROOT);
+			head.value = "aaaa";
+			const { outside, usage } = yield* outsideOver;
+			const git = outside.gitFor(ROOT, usage());
 			yield* git.show(ROOT, "HEAD", "a.md");
 			// The consumer's own repository reads in the kit's pin form: an answer made under the strict form is not reused.
 			yield* asConsumerRepository(git.show(ROOT, "HEAD", "a.md"));
@@ -130,15 +170,104 @@ describe("GitFacts", () => {
 		}).pipe(Effect.provide(platform())),
 	);
 
+	describe("what the work tree holds is kept per disk revision too", () => {
+		/** The untracked paths the double answers now: a test adds one the way a file is created, with HEAD and the index as they were. */
+		const untracked: Array<string> = [];
+		const worktreeGit = recorder.layerTest({
+			...revisionAnswers,
+			untrackedFiles: () => Effect.sync(() => [...untracked]),
+			ignoredFiles: () => Effect.succeed([]),
+			checkIgnore: () => Effect.succeed([]),
+			submoduleStatus: () => Effect.succeed([]),
+			lsFiles: () => Effect.succeed([]),
+			show: (_cwd, ref, path) => Effect.succeed(Option.some(`${ref}:${path}`)),
+		});
+		const worktreePlatform = Layer.mergeAll(
+			MemoryFileSystem.layerWith({ "/repo/.git/index": "i" }),
+			Path.layer,
+			worktreeGit,
+		);
+
+		it.effect("a file created with HEAD and the index unchanged is seen by the next full event, not before", () =>
+			Effect.gen(function* () {
+				recorder.clear();
+				untracked.length = 0;
+				head.value = "aaaa";
+				const { facts, diskRevision, outside, nextEvent, usage } = yield* outsideOver;
+				const git = outside.gitFor(ROOT, usage());
+				assert.deepStrictEqual(yield* git.untrackedFiles(ROOT), []);
+				untracked.push("okf/new.md");
+				// Same event: the answer made before the file was created stands.
+				assert.deepStrictEqual(yield* git.untrackedFiles(ROOT), []);
+				assert.lengthOf(recorder.callsTo("untrackedFiles"), 1);
+				// A `full` event moves the disk revision and starts a new event; the git revision is what it was.
+				facts.commit([set(diskRevision, 1)]);
+				nextEvent(ROOT);
+				assert.deepStrictEqual(yield* git.untrackedFiles(ROOT), ["okf/new.md"]);
+				assert.lengthOf(recorder.callsTo("untrackedFiles"), 2);
+				assert.lengthOf(recorder.callsTo("revParse"), 2);
+			}).pipe(Effect.provide(worktreePlatform)),
+		);
+
+		it.effect(
+			"every member that reads the work tree asks again, and the ones that read history or the index do not",
+			() =>
+				Effect.gen(function* () {
+					recorder.clear();
+					head.value = "aaaa";
+					const sha = "0123456789abcdef0123456789abcdef01234567";
+					const { facts, diskRevision, outside, nextEvent, usage } = yield* outsideOver;
+					const git = outside.gitFor(ROOT, usage());
+					const ask = () =>
+						Effect.all([
+							git.untrackedFiles(ROOT),
+							git.ignoredFiles(ROOT),
+							git.checkIgnore(ROOT, ["a"]),
+							git.submoduleStatus(ROOT),
+							git.show(ROOT, "main", "a.md"),
+							git.lsFiles(ROOT),
+							git.show(ROOT, "HEAD", "a.md"),
+							git.show(ROOT, sha, "a.md"),
+						]);
+					yield* ask();
+					facts.commit([set(diskRevision, 1)]);
+					nextEvent(ROOT);
+					yield* ask();
+					for (const member of ["untrackedFiles", "ignoredFiles", "checkIgnore", "submoduleStatus"] as const)
+						assert.lengthOf(recorder.callsTo(member), 2, member);
+					// `show` is asked twice for the branch, and once each for HEAD and the commit id.
+					assert.lengthOf(recorder.callsTo("show"), 2 + 1 + 1);
+					assert.lengthOf(recorder.callsTo("lsFiles"), 1);
+				}).pipe(Effect.provide(worktreePlatform)),
+		);
+	});
+
 	it.effect("locates a file in the repository by its physical path, and refuses one it cannot prove inside", () =>
 		Effect.gen(function* () {
-			const { outside } = yield* outsideOver;
-			const git = outside.gitFor(ROOT);
+			const { outside, usage } = yield* outsideOver;
+			const git = outside.gitFor(ROOT, usage());
 			const inside = yield* git.locate("/repo", "/repo/okf/a.md");
 			assert.deepStrictEqual(inside, { root: "/repo", path: Option.some("okf/a.md") });
 			// A file that is not there cannot be proved inside: containment that cannot be proved is never assumed.
 			const missing = yield* git.locate("/repo", "/repo/okf/missing.md");
 			assert.deepStrictEqual(missing, { root: "/repo", path: Option.none() });
+		}).pipe(Effect.provide(platform({ "/repo/okf/a.md": "a" }))),
+	);
+
+	it.effect("the containment proof is a file system fact: kept per disk revision, and asks no git", () =>
+		Effect.gen(function* () {
+			recorder.clear();
+			const { facts, diskRevision, outside, usage } = yield* outsideOver;
+			const fileSystem = yield* FileSystem.FileSystem;
+			const noted = usage();
+			const git = outside.gitFor(ROOT, noted);
+			assert.deepStrictEqual((yield* git.locate("/repo", "/repo/okf/new.md")).path, Option.none());
+			yield* fileSystem.writeFileString("/repo/okf/new.md", "n");
+			assert.deepStrictEqual((yield* git.locate("/repo", "/repo/okf/new.md")).path, Option.none());
+			facts.commit([set(diskRevision, 1)]);
+			assert.deepStrictEqual((yield* git.locate("/repo", "/repo/okf/new.md")).path, Option.some("okf/new.md"));
+			assert.lengthOf(recorder.calls, 0);
+			assert.isUndefined(noted.revision);
 		}).pipe(Effect.provide(platform({ "/repo/okf/a.md": "a" }))),
 	);
 });
@@ -306,5 +435,20 @@ describe("DiskFacts", () => {
 			facts.commit([set(diskRevision, 1)]);
 			assert.isTrue(yield* outside.disk.exists("/repo/okf/new.md"));
 		}).pipe(Effect.provide(platform(SEED))),
+	);
+
+	it.effect("a pattern is kept with its options: the same source with and without dot are two questions", () =>
+		Effect.gen(function* () {
+			const { outside } = yield* outsideOver;
+			const plain = GlobPattern.compileResult("*.md");
+			const dotted = GlobPattern.compileResult("*.md", GlobPatternOptions.make({ dot: true }));
+			if (plain._tag !== "Success" || dotted._tag !== "Success") return assert.fail("the patterns compile");
+			const options = { cwd: "/repo/okf" };
+			// Asked in this order, so a cache keyed on the source alone would answer the second from the first.
+			assert.deepStrictEqual([...(yield* outside.disk.matches(plain.success, options))].sort(), ["a.md"]);
+			assert.deepStrictEqual([...(yield* outside.disk.matches(dotted.success, options))].sort(), [".x.md", "a.md"]);
+			// Control: the same pattern again is the same answer.
+			assert.deepStrictEqual([...(yield* outside.disk.matches(plain.success, options))].sort(), ["a.md"]);
+		}).pipe(Effect.provide(platform({ "/repo/okf/a.md": "a", "/repo/okf/.x.md": "x" }))),
 	);
 });

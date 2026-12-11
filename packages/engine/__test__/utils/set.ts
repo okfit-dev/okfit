@@ -45,15 +45,9 @@ export const tryResolvedAt = (projectRoot: string) => {
 export const resolvedAt = (projectRoot: string): Effect.Effect<ResolvedProjectConfig> =>
 	Effect.orDie(tryResolvedAt(projectRoot));
 
-/**
- * A `Git` double whose `remoteUrl` answers `url` (or none) and whose directories are in no work tree: a `full` event reads
- * the git revision of a bundle (`treeIdentity`) beside what the test asks, and a bundle outside git has the one revision.
- */
+/** A `Git` double whose `remoteUrl` answers `url` (or none). */
 export const gitAnswering = (url: string | undefined): Layer.Layer<Git> =>
-	Git.layerTest({
-		remoteUrl: () => Effect.succeed(url === undefined ? Option.none() : Option.some(url)),
-		treeIdentity: () => Effect.succeed(Option.none()),
-	});
+	Git.layerTest({ remoteUrl: () => Effect.succeed(url === undefined ? Option.none() : Option.some(url)) });
 
 /** Resolves the bundle set of the project at `projectRoot`, over the live platform and the given `Git`. */
 export const setAt = (projectRoot: string, git: Layer.Layer<Git> = gitAnswering(undefined)) =>

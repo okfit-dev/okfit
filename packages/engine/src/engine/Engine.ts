@@ -571,11 +571,10 @@ const build = (
 				const underTrust = repositoryTrustFor(
 					inputs.checkout === undefined ? undefined : { checkout: inputs.checkout },
 				);
-				// A `full` event reads the git revision a git check is owed under, and records it before anything is asked.
-				const revisions = yield* runner.refreshServices(root, event.tier).pipe(underTrust, Effect.result);
+				// A `full` event reads the git revision a git result was made at, when there is one, before asking what is owed.
+				const refreshed = yield* runner.refreshServices(root, event.tier).pipe(underTrust, Effect.result);
 				// A refused repository config fails the bundle, or refuses its declared checkout, as it did the step.
-				if (Result.isFailure(revisions)) return steps.failed(prepared.get(root), revisions.failure);
-				if (revisions.success.length > 0) recomputed.push(...facts.commit(revisions.success).recomputed);
+				if (Result.isFailure(refreshed)) return steps.failed(prepared.get(root), refreshed.failure);
 				const owed = runner.due(root, event.tier, files, { now: event.now, refresh: event.refresh === true });
 				const ran = yield* runner.run(owed, event.now).pipe(underTrust, Effect.result);
 				if (Result.isFailure(ran)) return steps.failed(prepared.get(root), ran.failure);

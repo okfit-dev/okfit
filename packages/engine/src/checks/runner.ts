@@ -21,7 +21,7 @@ import type { Change, Fact, FactGraph, Source } from "../facts/FactGraph.js";
 import { set } from "../facts/FactGraph.js";
 import type { RevalidateTier } from "../session/tier.js";
 import { makeConfigFacts } from "./configFacts.js";
-import type { Outside } from "./outside.js";
+import type { GitUsage, Outside } from "./outside.js";
 import { makeOutside } from "./outside.js";
 import { rankOf } from "./registry.js";
 
@@ -75,16 +75,14 @@ export interface Runner {
 	 */
 	readonly diskRevision: Source<number>;
 	/**
-	 * Reads the services' revisions a `full` event owes for a root: the git revision of the repository the root sits in,
-	 * when a check that requires `git` can run for it. Spawns git; answers the changes that record it, which the caller
-	 * commits before asking {@link Runner.due}. Never reads anything on an `edit` event, whatever came before: a check
-	 * that requires git is not owed there, so a keystroke (or `--skip-provenance`) never spawns git, even first. A trust
-	 * refusal of the repository's config fails the call.
+	 * Starts a `full` event for a root as far as the outside state goes: the git revision is read afresh the next time
+	 * anything asks for it. It is read here, spawning git, only when a stored result of a check that requires `git` made an
+	 * answer of git (it is owed again if the revision moved); a bundle no such result concerns spawns no git, and cannot
+	 * be refused. Does nothing on an `edit` event, whatever came before: a check that requires git is not owed there, so
+	 * a keystroke (or `--skip-provenance`) never spawns git, even first. A trust refusal of the repository's config fails
+	 * the call.
 	 */
-	readonly refreshServices: (
-		root: string,
-		tier: RevalidateTier,
-	) => Effect.Effect<ReadonlyArray<Change>, RepositoryConfigRefusedError>;
+	readonly refreshServices: (root: string, tier: RevalidateTier) => Effect.Effect<void, RepositoryConfigRefusedError>;
 	/**
 	 * The runs owed for a root: every implemented check with a code that is not `off`, for each scope key (each document of
 	 * `files` that holds a parse, for a document-scope check; the root, for a bundle-scope one), whose stored revisions
@@ -136,6 +134,8 @@ interface StoredResult {
 	readonly diagnostics: ReadonlyArray<Diagnostic>;
 	readonly revisions: ReadonlyMap<string, number>;
 	readonly ranAt: DateTime.Utc;
+	/** The git revision the run's first answer of git was made at; `undefined` when it asked git nothing. */
+	readonly gitRevision: string | undefined;
 	/** The reason of the refresh request or the policy's answer that owed the run; no report shows it yet. */
 	readonly reason: string | undefined;
 	/** Whether the run's refresh policy threw: the result then carries a diagnostic naming it, and the next full event reruns. */
@@ -336,8 +336,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			valueIn(fact);
 			revisions.set(`severity:${code}`, facts.revision(fact));
 		}
-		// The outside state the check declared: the answers it read are as old as these revisions.
-		if (requiresOf(check, "git")) revisions.set("service:git", facts.revision(outside().revisionOf(root)));
+		// The disk the check declared: the answers it read are as old as this revision. Git's revision is the run's to note,
+		// since a run that asks git nothing depends on none.
 		if (requiresOf(check, "disk")) revisions.set("service:disk", facts.revision(diskRevision));
 		return { values, revisions };
 	};
@@ -391,6 +391,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		if (check.kind === "opaque" && event.refresh) return { refresh: true, reason: "refresh requested" };
 		const stored = facts.current(results.get(resultKey(check.id, root, file)));
 		if (stored === undefined || !sameRevisions(stored.revisions, inputsOfRun(check, root, file).revisions)) return OWED;
+		// What the run asked of git was made at a revision: it is owed again when the repository's has moved (or was not read).
+		if (stored.gitRevision !== undefined && stored.gitRevision !== outsideHeld?.peek(root)) return OWED;
 		if (check.kind === "memoized") return undefined;
 		// An opaque check with no policy runs on every `full` event.
 		const answer = check.refresh === undefined ? OWED : ask(check.refresh, root, file, stored, event.now);
@@ -489,14 +491,15 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		Effect.gen(function* () {
 			const { check, root, file, reason, failure } = owed;
 			const { values, revisions } = inputsOfRun(check, root, file);
+			const usage: GitUsage = { revision: undefined };
 			// A check's requirements are `any` in a registry; the engine's context serves what a check may require.
-			// The outside state is served per root, and only to a check that declared it, so every answer a check reads has a
-			// revision recorded beside its result.
+			// The outside state is served per root, and only to a check that declared it; the revision of git's answers is noted
+			// in `usage` and stored beside the result.
 			const served = check
 				.run(inputOf(check, { root, file, values }, now))
 				.pipe(Effect.provideContext(env.context)) as Effect.Effect<ReadonlyArray<Diagnostic>, unknown>;
 			const withGit = requiresOf(check, "git")
-				? Effect.provideService(served, GitFacts, outside().gitFor(root))
+				? Effect.provideService(served, GitFacts, outside().gitFor(root, usage))
 				: served;
 			const running = requiresOf(check, "disk") ? Effect.provideService(withGit, DiskFacts, outside().disk) : withGit;
 			// The span ends with the run's own exit, so a typed failure and a defect read as such to a trace, and the cause is
@@ -535,6 +538,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				diagnostics,
 				revisions,
 				ranAt: now,
+				gitRevision: usage.revision,
 				reason,
 				policyFailed: failure !== undefined,
 				fileRevisions: keptOnEdit(check) ? parsesOf(root, diagnostics) : new Map(),
@@ -554,17 +558,32 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	/** A check's place in the registry: the last tie-break of the diagnostics of one code and one scope key. */
 	const order = new Map(env.checks.map((check, at) => [check.id, at] as const));
 
-	/** Whether a check that requires git can run for the root, so its revision is worth reading. */
+	/** Whether a check that requires git can run for the root. */
 	const needsGit = (root: string): boolean =>
 		active.some((check) => requiresOf(check, "git") && !disabled(root, check));
+
+	/** Whether a result stored for the root holds an answer of git, so the revision it was made at is worth reading now. */
+	const askedGit = (root: string): boolean => {
+		for (const key of results.keys()) {
+			const parts = partsOfKey(key);
+			if (parts.root !== root) continue;
+			const check = active.find((candidate) => candidate.id === parts.id);
+			if (check === undefined || !requiresOf(check, "git") || disabled(root, check)) continue;
+			if (facts.current(results.get(key))?.gitRevision !== undefined) return true;
+		}
+		return false;
+	};
 
 	return {
 		clock,
 		diskRevision,
 		refreshServices: (root, tier) =>
-			tier !== "full" || !needsGit(root)
-				? Effect.succeed([])
-				: Effect.map(outside().readGitRevision(root), (revision) => [outside().record(root, revision)]),
+			Effect.suspend(() => {
+				if (tier !== "full" || !needsGit(root)) return Effect.void;
+				const services = outside();
+				services.begin(root);
+				return askedGit(root) ? Effect.asVoid(services.revisionNow(root)) : Effect.void;
+			}),
 		due,
 		run: (runs, now) => Effect.forEach(runs, (owed) => execute(owed, now), { concurrency: CONCURRENCY }),
 		diagnosticsOf: (root, tier) => {

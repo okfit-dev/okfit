@@ -50,11 +50,18 @@ export interface RepositoryLocation {
  * arguments at one revision spawn git once. A repository whose own config okfit will not run git under fails a call as
  * `RepositoryConfigRefusedError`, in place of the kit's refusal.
  *
+ * What the work tree holds is not in that revision: `untrackedFiles`, `ignoredFiles`, `checkIgnore`, `submoduleStatus`
+ * and `show` of a ref that is neither `HEAD` nor a full commit id change with `HEAD` and the index still, so they are
+ * kept per git revision AND disk revision, which moves on every `full` event. A check that reads one of them declares
+ * `requires: ["git", "disk"]`, so that the runner records the disk revision too and runs the check again when it moves.
+ * (`lsFiles` reads the index and `log` and `show` of `HEAD` or a commit id read history: the git revision is all they
+ * depend on.)
+ *
  * `locate(root, file)` is the one member that is not git's: whether `file` is physically inside the repository whose top
  * level is `root` (the kit's `relativeWithin`, `missing: "refuse"`, over the real path of `root`), which a derivation from
- * git history needs so that a link leaving the repository is never dated by a path git would guess. It is read from the
- * file system and kept with the git answers, so a link retargeted with no change to `HEAD` or the index is not seen until
- * they move.
+ * git history needs so that a link leaving the repository is never dated by a path git would guess. It is a file system
+ * fact, kept per disk revision like the disk answers (and needing no git), so a link retargeted since the last `full`
+ * event is seen by this one. A check that must rerun when that changes declares `disk` as well.
  *
  * @public
  */
@@ -64,9 +71,10 @@ export type GitFactsShape = Pick<Git["Service"], GitFactsMember> & {
 
 /**
  * Git state, on demand and cached per git revision. A memoized check that requires it declares `requires: ["git"]`: the
- * runner then records the revision its answers were read at and reruns the check only when it moves, and never runs it
- * on a keystroke (`edit`) event. Nothing in it can be asked for a path that is not under the repository's own
- * revision: a nested repository's changes are not part of the stamp.
+ * runner then stores the revision its first answer was read at and reruns the check when it moves (a run that asks git
+ * nothing depends on none, and the revision is not even read for it), and never runs it on a keystroke (`edit`) event.
+ * A nested repository's changes are not part of the stamp. See {@link GitFactsShape} for the members that also need
+ * `disk`.
  *
  * @public
  */
@@ -106,7 +114,11 @@ export interface DiskFactsShape {
 	 * `relativeWithin` with `missing: "refuse"`).
 	 */
 	readonly relativeWithin: (base: string, absolute: string) => Effect.Effect<Option.Option<string>>;
-	/** The paths under `options.cwd` that a compiled glob matches (the kit's `descend`), as the walk gave them. */
+	/**
+	 * The paths under `options.cwd` that a compiled glob matches (the kit's `descend`), as the walk gave them. A compiled
+	 * pattern keeps its matching options to itself, so an answer is kept per pattern value: build a pattern once and
+	 * reuse it to share the answer.
+	 */
 	readonly matches: (
 		pattern: GlobPattern,
 		options: DiskMatchOptions,

@@ -80,7 +80,7 @@ export const sessionPlatform = (
 		MemoryFileSystem.layerWith(seed, { faults }),
 		Path.layer,
 		NodeCrypto.layerDigest,
-		Git.layerTest({ treeIdentity: () => Effect.succeed(Option.none()) }),
+		Git.layerTest({}),
 		GitHistory.layerTest({}),
 	);
 
