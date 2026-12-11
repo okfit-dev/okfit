@@ -1,0 +1,386 @@
+{
+	"report": {
+		"schema": 1,
+		"engine_version": "0.0.0",
+		"okf_version": "0.3",
+		"root": "<root>/okf",
+		"profile": null,
+		"bundles": [
+			{
+				"name": "okf",
+				"path": "okf",
+				"access": "read-write",
+				"state": "present",
+				"declared_in": "project",
+				"concepts": 3,
+				"okf_version": "0.3",
+				"profile": null
+			}
+		],
+		"config_sources": [
+			{
+				"path": "<root>/okfit.toml",
+				"tier": "project"
+			}
+		],
+		"exit_code": 1,
+		"summary": {
+			"conformance_errors": 0,
+			"lint_errors": 12,
+			"lint_warnings": 2,
+			"lint_info": 1,
+			"profile_errors": 0,
+			"migration_findings": 0,
+			"concepts": 3
+		},
+		"diagnostics": [
+			{
+				"source": "core.lint",
+				"file": "a-b.md",
+				"code": "required-key-missing",
+				"severity": "error",
+				"message": "Required key \"owner\" is missing",
+				"range": {
+					"offset": 0,
+					"length": 65,
+					"line": 0,
+					"character": 0
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "a-b.md",
+				"code": "required-key-missing",
+				"severity": "error",
+				"message": "Required key \"team\" is missing",
+				"range": {
+					"offset": 0,
+					"length": 65,
+					"line": 0,
+					"character": 0
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "a-b.md",
+				"code": "value-unknown",
+				"severity": "warning",
+				"message": "expected draft, stable or deprecated",
+				"range": {
+					"offset": 56,
+					"length": 5,
+					"line": 4,
+					"character": 8
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "a-b.md",
+				"code": "broken-links",
+				"severity": "error",
+				"message": "Link target \"missing-one.md\" does not exist in the bundle",
+				"range": {
+					"offset": 79,
+					"length": 21,
+					"line": 9,
+					"character": 4
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "a-b.md",
+				"code": "broken-links",
+				"severity": "error",
+				"message": "Link target \"missing-two.md\" does not exist in the bundle",
+				"range": {
+					"offset": 105,
+					"length": 21,
+					"line": 9,
+					"character": 30
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "a.b.md",
+				"code": "required-key-missing",
+				"severity": "error",
+				"message": "Required key \"owner\" is missing",
+				"range": {
+					"offset": 0,
+					"length": 98,
+					"line": 0,
+					"character": 0
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "a.b.md",
+				"code": "required-key-missing",
+				"severity": "error",
+				"message": "Required key \"team\" is missing",
+				"range": {
+					"offset": 0,
+					"length": 98,
+					"line": 0,
+					"character": 0
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "a.b.md",
+				"code": "legacy-timestamp",
+				"severity": "info",
+				"message": "legacy `timestamp` used as `generated.at`",
+				"range": {
+					"offset": 74,
+					"length": 20,
+					"line": 5,
+					"character": 11
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "a.b.md",
+				"code": "broken-links",
+				"severity": "error",
+				"message": "Link target \"missing-one.md\" does not exist in the bundle",
+				"range": {
+					"offset": 112,
+					"length": 21,
+					"line": 10,
+					"character": 4
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "a.b.md",
+				"code": "broken-links",
+				"severity": "error",
+				"message": "Link target \"missing-two.md\" does not exist in the bundle",
+				"range": {
+					"offset": 138,
+					"length": 21,
+					"line": 10,
+					"character": 30
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "a.md",
+				"code": "required-key-missing",
+				"severity": "error",
+				"message": "Required key \"owner\" is missing",
+				"range": {
+					"offset": 0,
+					"length": 65,
+					"line": 0,
+					"character": 0
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "a.md",
+				"code": "required-key-missing",
+				"severity": "error",
+				"message": "Required key \"team\" is missing",
+				"range": {
+					"offset": 0,
+					"length": 65,
+					"line": 0,
+					"character": 0
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "a.md",
+				"code": "value-unknown",
+				"severity": "warning",
+				"message": "expected draft, stable or deprecated",
+				"range": {
+					"offset": 56,
+					"length": 5,
+					"line": 4,
+					"character": 8
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "a.md",
+				"code": "broken-links",
+				"severity": "error",
+				"message": "Link target \"missing-one.md\" does not exist in the bundle",
+				"range": {
+					"offset": 79,
+					"length": 21,
+					"line": 9,
+					"character": 4
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "a.md",
+				"code": "broken-links",
+				"severity": "error",
+				"message": "Link target \"missing-two.md\" does not exist in the bundle",
+				"range": {
+					"offset": 105,
+					"length": 21,
+					"line": 9,
+					"character": 30
+				},
+				"bundle": "okf"
+			}
+		]
+	},
+	"order": [
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "a-b.md",
+			"code": "value-unknown",
+			"severity": "warning",
+			"offset": 56,
+			"message": "expected draft, stable or deprecated"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "a.b.md",
+			"code": "legacy-timestamp",
+			"severity": "info",
+			"offset": 74,
+			"message": "legacy `timestamp` used as `generated.at`"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "a.md",
+			"code": "value-unknown",
+			"severity": "warning",
+			"offset": 56,
+			"message": "expected draft, stable or deprecated"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "a-b.md",
+			"code": "required-key-missing",
+			"severity": "error",
+			"offset": 0,
+			"message": "Required key \"owner\" is missing"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "a-b.md",
+			"code": "required-key-missing",
+			"severity": "error",
+			"offset": 0,
+			"message": "Required key \"team\" is missing"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "a.b.md",
+			"code": "required-key-missing",
+			"severity": "error",
+			"offset": 0,
+			"message": "Required key \"owner\" is missing"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "a.b.md",
+			"code": "required-key-missing",
+			"severity": "error",
+			"offset": 0,
+			"message": "Required key \"team\" is missing"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "a.md",
+			"code": "required-key-missing",
+			"severity": "error",
+			"offset": 0,
+			"message": "Required key \"owner\" is missing"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "a.md",
+			"code": "required-key-missing",
+			"severity": "error",
+			"offset": 0,
+			"message": "Required key \"team\" is missing"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "a-b.md",
+			"code": "broken-links",
+			"severity": "error",
+			"offset": 79,
+			"message": "Link target \"missing-one.md\" does not exist in the bundle"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "a-b.md",
+			"code": "broken-links",
+			"severity": "error",
+			"offset": 105,
+			"message": "Link target \"missing-two.md\" does not exist in the bundle"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "a.b.md",
+			"code": "broken-links",
+			"severity": "error",
+			"offset": 112,
+			"message": "Link target \"missing-one.md\" does not exist in the bundle"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "a.b.md",
+			"code": "broken-links",
+			"severity": "error",
+			"offset": 138,
+			"message": "Link target \"missing-two.md\" does not exist in the bundle"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "a.md",
+			"code": "broken-links",
+			"severity": "error",
+			"offset": 79,
+			"message": "Link target \"missing-one.md\" does not exist in the bundle"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "a.md",
+			"code": "broken-links",
+			"severity": "error",
+			"offset": 105,
+			"message": "Link target \"missing-two.md\" does not exist in the bundle"
+		}
+	]
+}

@@ -16,16 +16,36 @@
 // The stored reports are `fixtures/json/engine-parity-{single,set}.json`. `OKFIT_WRITE_SNAPSHOT=1` rewrites them from
 // the engine's current report; never do that to make a failing run pass.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
+import { LintCode } from "@okfit/core";
 import { Effect } from "effect";
+import type { CodesProject } from "../fixtures/engine/codes.js";
+import {
+	BUNDLE_TREE,
+	INTERLEAVED_TREE,
+	PUBLICATIONS_TREE,
+	REFERENCES_TREE,
+	STATE_TREE,
+	UNCOVERED_CODES,
+} from "../fixtures/engine/codes.js";
 import { PARITY_SET_FILES, PARITY_SET_LOCAL_FILE } from "../fixtures/engine/set.js";
 import { CLEAN_TREE, SINGLE_TREE } from "../fixtures/engine/single.js";
 import { BROKEN, COLLIDING, COLLIDING_TREE } from "../fixtures/folders.js";
 import { realGitPlatform } from "../utils/folderValidate.js";
 import { withDir } from "../utils/git.js";
-import { engineReport, failureOf, referenceReport, seedRepo, withoutRoot } from "../utils/parity.js";
+import {
+	engineReport,
+	engineRun,
+	failureOf,
+	referenceReport,
+	referenceRun,
+	seedLinks,
+	seedRepo,
+	unsortedFindings,
+	withoutRoot,
+} from "../utils/parity.js";
 import { writeTree } from "../utils/set.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "..", "..", "..", "..");
@@ -35,6 +55,9 @@ const FIXTURE_TIMEOUT = 60_000;
 const WRITE = process.env.OKFIT_WRITE_SNAPSHOT === "1";
 const STORED_SINGLE = join(import.meta.dirname, "..", "fixtures", "json", "engine-parity-single.json");
 const STORED_SET = join(import.meta.dirname, "..", "fixtures", "json", "engine-parity-set.json");
+const STORED_DIR = join(import.meta.dirname, "..", "fixtures", "json");
+const STORED_CODES = join(STORED_DIR, "engine-parity-codes.json");
+const STORED_INTERLEAVED = join(STORED_DIR, "engine-parity-interleaved.json");
 
 /** The stored report at `path`, or `undefined` while the stored files are being written. */
 const storedAt = (path: string): unknown => (WRITE ? undefined : JSON.parse(readFileSync(path, "utf8")));
@@ -42,6 +65,21 @@ const storedAt = (path: string): unknown => (WRITE ? undefined : JSON.parse(read
 /** Writes `report` to `path` when the stored files are being rewritten; otherwise nothing. */
 const rewrite = (path: string, report: unknown): void => {
 	if (WRITE) writeFileSync(path, `${JSON.stringify(report, null, "\t")}\n`);
+};
+
+/** The stored reports of {@link STORED_CODES}, by project name: read when comparing, written key by key when rewriting. */
+const storedCode = (name: string): unknown => {
+	const all: unknown = JSON.parse(readFileSync(STORED_CODES, "utf8"));
+	if (typeof all !== "object" || all === null || !Object.hasOwn(all, name)) throw new Error(`no stored report ${name}`);
+	return Reflect.get(all, name);
+};
+
+/** Sets `name` in {@link STORED_CODES} to `report` when the stored files are being rewritten; otherwise nothing. */
+const rewriteCode = (name: string, report: unknown): void => {
+	if (!WRITE) return;
+	const found: unknown = existsSync(STORED_CODES) ? JSON.parse(readFileSync(STORED_CODES, "utf8")) : {};
+	const all = typeof found === "object" && found !== null ? Object.fromEntries(Object.entries(found)) : {};
+	writeFileSync(STORED_CODES, `${JSON.stringify({ ...all, [name]: report }, null, "\t")}\n`);
 };
 
 /** The `summary` of `report`, as a record; throws when the report has none. */
@@ -244,4 +282,149 @@ describe("the engine's validate report equals runSet's", () => {
 			).pipe(Effect.provide(realGitPlatform)),
 		FIXTURE_TIMEOUT,
 	);
+});
+
+/** The `code` of every diagnostic in a stored report, however many reports the file holds. */
+const codesIn = (value: unknown): ReadonlyArray<string> => {
+	if (Array.isArray(value)) return value.flatMap(codesIn);
+	if (typeof value !== "object" || value === null) return [];
+	return Object.entries(value).flatMap(([key, item]) =>
+		key === "diagnostics" && Array.isArray(item)
+			? item.flatMap((entry) => {
+					const code = typeof entry === "object" && entry !== null ? Reflect.get(entry, "code") : undefined;
+					return typeof code === "string" ? [code] : [];
+				})
+			: codesIn(item),
+	);
+};
+
+/** The tree of the stored set report: its local file is tracked. */
+const SET_TRACKED_LOCAL: CodesProject = { committed: { ...PARITY_SET_FILES, ...PARITY_SET_LOCAL_FILE } };
+
+/** Seeds `project` as a repository at `dir`: committed, then the untracked files and the links. */
+const seedProject = (dir: string, project: CodesProject) =>
+	Effect.gen(function* () {
+		yield* seedRepo(dir, project.committed, project.uncommitted);
+		yield* seedLinks(dir, project.links ?? {});
+	});
+
+describe("the engine's validate report equals runSet's for every code", () => {
+	/** One project: both paths agree, and the engine's report is the stored one under `name`. */
+	const stored = (name: string, project: CodesProject, options: Omit<Parameters<typeof engineReport>[1], "now"> = {}) =>
+		it.effect(
+			`${name}: equal, and equal to the stored report`,
+			() =>
+				withDir(`okfit-parity-${name}-`, (dir) =>
+					Effect.gen(function* () {
+						yield* seedProject(dir, project);
+						const report = withoutRoot(yield* bothFor(dir, { now: NOW, ...options }), dir);
+						rewriteCode(name, report);
+						if (!WRITE) assert.deepStrictEqual(report, storedCode(name));
+					}),
+				).pipe(Effect.provide(realGitPlatform)),
+			FIXTURE_TIMEOUT,
+		);
+
+	stored("bundle", BUNDLE_TREE);
+	stored("state", STATE_TREE);
+	stored("state-edit", STATE_TREE, { skipProvenance: true });
+	stored("publications", PUBLICATIONS_TREE);
+	stored("references", REFERENCES_TREE);
+	// The existing set's tracked local file: the full tier reports `config-local-tracked`, the edit tier does not.
+	stored("set-edit", SET_TRACKED_LOCAL, { skipProvenance: true });
+
+	it.effect(
+		"the projects without git-backed codes report the same on the edit tier",
+		() =>
+			Effect.gen(function* () {
+				for (const [name, project] of [
+					["bundle", BUNDLE_TREE],
+					["publications", PUBLICATIONS_TREE],
+					["references", REFERENCES_TREE],
+				] as const) {
+					yield* withDir(`okfit-parity-edit-${name}-`, (dir) =>
+						Effect.gen(function* () {
+							yield* seedProject(dir, project);
+							const full = yield* bothFor(dir, { now: NOW });
+							const edit = yield* bothFor(dir, { now: NOW, skipProvenance: true });
+							assert.deepStrictEqual(edit, full);
+						}),
+					);
+				}
+			}).pipe(Effect.provide(realGitPlatform)),
+		FIXTURE_TIMEOUT,
+	);
+
+	it("the edit tier leaves out what needs git, and the tracked-local finding", () => {
+		// Stored reports are written in order, so a rewrite run has no edit report to read yet.
+		if (WRITE) return;
+		const has = (name: string, code: string) => codesIn(storedCode(name)).includes(code);
+		for (const code of ["resource-ignored", "resource-untracked"]) {
+			assert.isTrue(has("state", code), `the full tier raises ${code}`);
+			assert.isFalse(has("state-edit", code), `the edit tier does not raise ${code}`);
+		}
+		const drift = (name: string) => codesIn(storedCode(name)).filter((code) => code === "generated-at-drift").length;
+		// Tier 1 (the recorded digest) stays on the edit tier; tier 2 (the git date) goes.
+		assert.strictEqual(drift("state"), 5);
+		assert.strictEqual(drift("state-edit"), 1);
+		assert.isTrue(has("set-edit", "reference-missing"));
+		assert.isFalse(has("set-edit", "config-local-tracked"));
+	});
+
+	it.effect(
+		"interleaved load-time findings: equal in the order the run produced them, and equal to the stored report",
+		() =>
+			withDir("okfit-parity-interleaved-", (dir) =>
+				Effect.gen(function* () {
+					yield* seedProject(dir, INTERLEAVED_TREE);
+					const options = { now: NOW } as const;
+					const mine = yield* engineRun(dir, options);
+					const theirs = yield* referenceRun(dir, options);
+					const order = unsortedFindings(theirs);
+					assert.deepStrictEqual(unsortedFindings(mine), order);
+					const report = withoutRoot(yield* bothFor(dir, options), dir);
+					const both = withoutRoot({ report, order }, dir);
+					if (WRITE) writeFileSync(STORED_INTERLEAVED, `${JSON.stringify(both, null, "\t")}\n`);
+					else assert.deepStrictEqual(both, JSON.parse(readFileSync(STORED_INTERLEAVED, "utf8")));
+					// Non-vacuity: two codes of load-time findings alternate along the walk, and a rule's two findings tie in each file.
+					const loadTime = order.filter((entry) => entry.code === "value-unknown" || entry.code === "legacy-timestamp");
+					assert.deepStrictEqual(
+						loadTime.map((entry) => entry.code),
+						["value-unknown", "legacy-timestamp", "value-unknown"],
+					);
+					assert.deepStrictEqual(
+						order.filter((entry) => entry.code === "required-key-missing").map((entry) => entry.file),
+						["a-b.md", "a-b.md", "a.b.md", "a.b.md", "a.md", "a.md"],
+					);
+				}),
+			).pipe(Effect.provide(realGitPlatform)),
+		FIXTURE_TIMEOUT,
+	);
+});
+
+describe("the stored reports cover the lint codes", () => {
+	it("the stored reports raise every lint code", () => {
+		const raised = new Set(
+			readdirSync(STORED_DIR)
+				.filter((name) => /^engine-parity-.*\.json$/.test(name))
+				.flatMap((name) => codesIn(JSON.parse(readFileSync(join(STORED_DIR, name), "utf8")))),
+		);
+		const uncovered = new Set<string>(UNCOVERED_CODES.map((entry) => entry.code));
+		const expected = LintCode.literals.filter((code) => !uncovered.has(code));
+		assert.deepStrictEqual(
+			expected.filter((code) => !raised.has(code)),
+			[],
+			"codes no stored report raises",
+		);
+		// The list stays honest: a code in it is one no report raises, and each is pinned by a test file that is there.
+		assert.deepStrictEqual(
+			UNCOVERED_CODES.map((entry) => entry.code).filter((code) => raised.has(code)),
+			[],
+			"codes listed as uncovered that a report raises",
+		);
+		for (const entry of UNCOVERED_CODES) {
+			assert.isTrue(existsSync(join(REPO_ROOT, entry.test)), `${entry.test} pins ${entry.code}`);
+			assert.include(readFileSync(join(REPO_ROOT, entry.test), "utf8"), entry.code);
+		}
+	});
 });
