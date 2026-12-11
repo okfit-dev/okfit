@@ -13,8 +13,10 @@
 // Git runs isolated from the machine's configuration (`GitFixture.layerIsolated`), so the untracked and tracked-local findings of the
 // stored reports do not depend on a global ignore file.
 //
-// The stored reports are `fixtures/json/engine-parity-{single,set}.json`. `OKFIT_WRITE_SNAPSHOT=1` rewrites them from
-// the engine's current report; never do that to make a failing run pass.
+// The stored reports are `fixtures/json/engine-parity-{single,set}.json` (one report each), `engine-parity-codes.json`
+// (the reports of the every-code projects of `fixtures/engine/codes.ts`, each by name, and beside each the findings in the
+// order the producers ran in, as `<name>-order`) and `engine-parity-interleaved.json` (a report and its unsorted order).
+// `OKFIT_WRITE_SNAPSHOT=1` rewrites all of them from the engine's current report; never do that to make a failing run pass.
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -308,6 +310,16 @@ const seedProject = (dir: string, project: CodesProject) =>
 		yield* seedLinks(dir, project.links ?? {});
 	});
 
+/**
+ * The projects whose unsorted findings the engine orders differently from `runSet` today, so the stored order is
+ * `runSet`'s (the coarse lint, which a ported check has to reproduce) and the engine is held to the same findings only.
+ * `bundle`: `broken-links` is a check that runs per document (each file's missing targets, then its anchors), where the
+ * coarse rule lists every file's missing targets and then every file's anchors. `state`: the `generated-at-drift` body
+ * check's findings come after the git check's, where the coarse lint lists the body tier first. The envelope's sort hides
+ * both. Remove an entry when the engine matches `runSet`'s order.
+ */
+const ORDER_DIVERGES: ReadonlySet<string> = new Set(["bundle", "state"]);
+
 describe("the engine's validate report equals runSet's for every code", () => {
 	/** One project: both paths agree, and the engine's report is the stored one under `name`. */
 	const stored = (name: string, project: CodesProject, options: Omit<Parameters<typeof engineReport>[1], "now"> = {}) =>
@@ -317,9 +329,26 @@ describe("the engine's validate report equals runSet's for every code", () => {
 				withDir(`okfit-parity-${name}-`, (dir) =>
 					Effect.gen(function* () {
 						yield* seedProject(dir, project);
-						const report = withoutRoot(yield* bothFor(dir, { now: NOW, ...options }), dir);
+						const run = { now: NOW, ...options };
+						const report = withoutRoot(yield* bothFor(dir, run), dir);
 						rewriteCode(name, report);
 						if (!WRITE) assert.deepStrictEqual(report, storedCode(name));
+						// The envelope sorts by file, range and code, which hides the order the producers ran in (load time, the core
+						// rules, provenance, trust, resources, untracked, publications, surfaces, references): pin it unsorted.
+						const mine = unsortedFindings(yield* engineRun(dir, run));
+						const theirs = unsortedFindings(yield* referenceRun(dir, run));
+						if (ORDER_DIVERGES.has(name)) {
+							// Today's engine puts the same findings in another order (see ORDER_DIVERGES): the same set, not the same sequence,
+							// and a sequence that is not the stored one, so the entry has to go when the engine is made to match.
+							const key = (list: ReadonlyArray<unknown>) => list.map((entry) => JSON.stringify(entry)).toSorted();
+							assert.deepStrictEqual(key(mine), key(theirs));
+							assert.notDeepEqual(mine, theirs);
+						} else {
+							assert.deepStrictEqual(mine, theirs);
+						}
+						const order = withoutRoot(theirs, dir);
+						rewriteCode(`${name}-order`, order);
+						if (!WRITE) assert.deepStrictEqual(order, storedCode(`${name}-order`));
 					}),
 				).pipe(Effect.provide(realGitPlatform)),
 			FIXTURE_TIMEOUT,

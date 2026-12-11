@@ -1756,5 +1756,1007 @@
 				"bundle": "okf"
 			}
 		]
-	}
+	},
+	"state-edit-order": [
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "missing-generated-b.md",
+			"code": "entry-ignored",
+			"severity": "warning",
+			"offset": 77,
+			"message": "`by` is required"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "missing-generated-a.md",
+			"code": "generated-missing",
+			"severity": "warning",
+			"offset": 0,
+			"message": "Concept has no generated block; okfit sync will create it from actors.agent (claude/4) once the body is committed, or set generated.by by hand"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "missing-generated-b.md",
+			"code": "generated-missing",
+			"severity": "warning",
+			"offset": 77,
+			"message": "Concept's generated block has no readable generated.by, so it reads as absent (OKF 0.3 §5.2), and okfit sync cannot fill in a block that is written; set generated.by by hand"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "future-a.md",
+			"code": "generated-at-future",
+			"severity": "warning",
+			"offset": 96,
+			"message": "generated.at 2026-12-01T00:00:00Z is more than 5 minutes later than now (2026-10-01T00:00:00Z), so no verification can count yet (OKF 0.3 §5.3) and okfit verify refuses this concept; run okfit sync, which re-stamps it to now (commit any edits to it first)"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "future-b.md",
+			"code": "generated-at-future",
+			"severity": "warning",
+			"offset": 96,
+			"message": "generated.at 2026-12-02T00:00:00Z is more than 5 minutes later than now (2026-10-01T00:00:00Z), so no verification can count yet (OKF 0.3 §5.3) and okfit verify refuses this concept; run okfit sync, which re-stamps it to now (commit any edits to it first)"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "stale-a.md",
+			"code": "stale",
+			"severity": "info",
+			"offset": 130,
+			"message": "Concept is stale since 2026-06-01T00:00:00.000Z"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "stale-b.md",
+			"code": "stale",
+			"severity": "info",
+			"offset": 130,
+			"message": "Concept is stale since 2026-07-01T00:00:00.000Z"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "body-drift.md",
+			"code": "generated-at-drift",
+			"severity": "error",
+			"offset": 96,
+			"message": "the body has changed since generated.at was last stamped: x-okfit-integrity.generated.body is 0123456789abcdef, the current body hashes to 7e0520d217cc5e1b"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "unbound-a.md",
+			"code": "verified-drift",
+			"severity": "warning",
+			"offset": 130,
+			"message": "verified by human:ada at 2026-09-02T00:00:00Z, but no x-okfit-integrity.verified binding records what was verified; re-run okfit verify"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "unbound-b.md",
+			"code": "verified-drift",
+			"severity": "warning",
+			"offset": 130,
+			"message": "verified by human:ada at 2026-09-02T00:00:00Z, but no x-okfit-integrity.verified binding records what was verified; re-run okfit verify"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "resources-a.md",
+			"code": "source-resource-missing",
+			"severity": "error",
+			"offset": 127,
+			"message": "Resource \"../gone.txt\" does not exist relative to resources-a.md"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "resources-a.md",
+			"code": "resource-outside-project",
+			"severity": "info",
+			"offset": 162,
+			"message": "Resource \"../../../outside.txt\" resolves outside the project root; okfit does not read it"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "resources-b.md",
+			"code": "source-resource-missing",
+			"severity": "error",
+			"offset": 127,
+			"message": "Resource \"../gone-too.txt\" does not exist relative to resources-b.md"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "resources-b.md",
+			"code": "resource-outside-project",
+			"severity": "info",
+			"offset": 166,
+			"message": "Resource \"../../../outside-too.txt\" resolves outside the project root; okfit does not read it"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "surface-a.md",
+			"code": "surface-unmatched",
+			"severity": "error",
+			"offset": 135,
+			"message": "Surface resource \"../src/**/*.ts\" matches nothing under ../src"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "surface-b.md",
+			"code": "surface-unmatched",
+			"severity": "error",
+			"offset": 135,
+			"message": "Surface resource \"../docs/**/*.md\" matches nothing under ../docs"
+		}
+	],
+	"publications-order": [
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "publications/drift.md",
+			"code": "publication-drift",
+			"severity": "info",
+			"offset": 168,
+			"message": "Rendered page ../../README.md is stale against: conventions/a (changed), conventions/b (never stamped); re-render it, then run okfit sync --publication publications/drift"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "publications/orphan-a.md",
+			"code": "publication-orphan",
+			"severity": "error",
+			"offset": 127,
+			"message": "x-okfit-surface \"../surfaces/gone.md\" does not resolve to a concept in the bundle"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "publications/orphan-a.md",
+			"code": "publication-orphan",
+			"severity": "error",
+			"offset": 174,
+			"message": "x-okfit-renders[0].path \"../conventions/nowhere.md\" does not resolve to a concept in the bundle"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "publications/orphan-b.md",
+			"code": "publication-orphan",
+			"severity": "error",
+			"offset": 127,
+			"message": "x-okfit-surface \"../conventions/a.md\" resolves to a concept of type \"Convention\", not Surface"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "publications/orphan-b.md",
+			"code": "publication-orphan",
+			"severity": "error",
+			"offset": 164,
+			"message": "x-okfit-renders must be a list of { path, body } entries"
+		}
+	],
+	"references-order": [
+		{
+			"bundle": "aa",
+			"tier": "lint",
+			"file": "idea-a.md",
+			"code": "reference-local-only",
+			"severity": "error",
+			"offset": 74,
+			"message": "Reference \"pvt:decisions/x.md\" names bundle \"pv\", which only your local config declares; a committed bundle that names it leaks it"
+		},
+		{
+			"bundle": "aa",
+			"tier": "lint",
+			"file": "idea-a.md",
+			"code": "reference-not-mounted",
+			"severity": "warning",
+			"offset": 116,
+			"message": "Reference \"kit:src/a.ts\" was not checked: \"kit\" (github.com/x/kit) is not present here"
+		},
+		{
+			"bundle": "aa",
+			"tier": "lint",
+			"file": "idea-a.md",
+			"code": "reference-undeclared",
+			"severity": "warning",
+			"offset": 143,
+			"message": "Reference \"nope:file.md\" names \"nope\", which is not declared under [references]; declare it or write the value as a plain path"
+		},
+		{
+			"bundle": "aa",
+			"tier": "lint",
+			"file": "idea-a.md",
+			"code": "reference-missing",
+			"severity": "warning",
+			"offset": 170,
+			"message": "Reference \"pvt:decisions/gone.md\" does not exist under \"pvt\" (github.com/o/n, pv)"
+		},
+		{
+			"bundle": "aa",
+			"tier": "lint",
+			"file": "idea-b.md",
+			"code": "reference-local-only",
+			"severity": "error",
+			"offset": 74,
+			"message": "Reference \"pvt:decisions/x.md\" names bundle \"pv\", which only your local config declares; a committed bundle that names it leaks it"
+		},
+		{
+			"bundle": "aa",
+			"tier": "lint",
+			"file": "idea-b.md",
+			"code": "reference-not-mounted",
+			"severity": "warning",
+			"offset": 116,
+			"message": "Reference \"kit:src/b.ts\" was not checked: \"kit\" (github.com/x/kit) is not present here"
+		},
+		{
+			"bundle": "aa",
+			"tier": "lint",
+			"file": "idea-b.md",
+			"code": "reference-undeclared",
+			"severity": "warning",
+			"offset": 143,
+			"message": "Reference \"nope:other.md\" names \"nope\", which is not declared under [references]; declare it or write the value as a plain path"
+		},
+		{
+			"bundle": "aa",
+			"tier": "lint",
+			"file": "idea-b.md",
+			"code": "reference-missing",
+			"severity": "warning",
+			"offset": 171,
+			"message": "Reference \"pvt:decisions/gone-too.md\" does not exist under \"pvt\" (github.com/o/n, pv)"
+		}
+	],
+	"set-edit-order": [
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "idea.md",
+			"code": "broken-links",
+			"severity": "warning",
+			"offset": 81,
+			"message": "Link target \"missing.md\" does not exist in the bundle"
+		},
+		{
+			"bundle": "aa",
+			"tier": "lint",
+			"file": "idea.md",
+			"code": "reference-missing",
+			"severity": "warning",
+			"offset": 111,
+			"message": "Reference \"bb:ideas/gone.md\" does not exist under \"bb\" (github.com/o/n, bb)"
+		},
+		{
+			"bundle": "bb",
+			"tier": "lint",
+			"file": "ideas/index.md",
+			"code": "missing-index",
+			"severity": "warning",
+			"offset": null,
+			"message": "Directory \"ideas\" has no index.md"
+		},
+		{
+			"bundle": "bb",
+			"tier": "lint",
+			"file": "<root>/cc/bb/okfit.toml",
+			"code": "config-misplaced-key",
+			"severity": "warning",
+			"offset": null,
+			"message": "\"repo\" in <root>/cc/bb/okfit.toml is ignored; it belongs in the consumer's config (the project's okfit.toml)"
+		}
+	],
+	"bundle-order": [
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "leak.md",
+			"code": "symlink-escape",
+			"severity": "warning",
+			"offset": null,
+			"message": "symbolic link resolves outside the bundle root; it is not read and not part of the bundle"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "dangling.md",
+			"code": "symlink-escape",
+			"severity": "warning",
+			"offset": null,
+			"message": "symbolic link could not be resolved, so it cannot be shown to stay inside the bundle root; it is not read and not part of the bundle"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "README.md",
+			"code": "frontmatter-missing",
+			"severity": "warning",
+			"offset": null,
+			"message": "no frontmatter, so this file is not a concept and is skipped"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "computation.md",
+			"code": "computation-runtime-missing",
+			"severity": "error",
+			"offset": 0,
+			"message": "`runtime` is required on an Attested Computation"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "entry.md",
+			"code": "entry-ignored",
+			"severity": "warning",
+			"offset": 76,
+			"message": "`resource` is required"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "family.md",
+			"code": "family-invalid",
+			"severity": "error",
+			"offset": 83,
+			"message": "Expected object"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "gated-b.md",
+			"code": "value-unknown",
+			"severity": "warning",
+			"offset": 59,
+			"message": "expected draft, stable or deprecated"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "index.md",
+			"code": "index-metadata-invalid",
+			"severity": "warning",
+			"offset": 30,
+			"message": "title must be a string"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "legacy.md",
+			"code": "legacy-timestamp",
+			"severity": "warning",
+			"offset": 75,
+			"message": "legacy `timestamp` used as `generated.at`"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "log.md",
+			"code": "log-frontmatter",
+			"severity": "warning",
+			"offset": 0,
+			"message": "log.md carries frontmatter; the spec defines none"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "malformed.md",
+			"code": "value-malformed",
+			"severity": "warning",
+			"offset": 83,
+			"message": "expected a string"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "nofront.md",
+			"code": "frontmatter-missing",
+			"severity": "warning",
+			"offset": null,
+			"message": "no frontmatter, so this file is not a concept and is skipped"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "notype.md",
+			"code": "type-missing",
+			"severity": "warning",
+			"offset": null,
+			"message": "`type` must be a non-empty string"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "",
+			"code": "config-unknown-key",
+			"severity": "warning",
+			"offset": null,
+			"message": "Unknown config key \"mystery_key\""
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "",
+			"code": "config-okf-version-stale",
+			"severity": "warning",
+			"offset": null,
+			"message": "okf_version in <root>/okfit.toml is \"0.2\", but the bundle-root index.md declares \"0.3\"; okfit reads the bundle as \"0.3\" and uses the config value only for a root index that declares none. Set okf_version = \"0.3\" in <root>/okfit.toml, or remove it"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "computation.md",
+			"code": "unknown-type",
+			"severity": "error",
+			"offset": 10,
+			"message": "Type \"Attested Computation\" is not declared in [types]"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "mystery.md",
+			"code": "unknown-type",
+			"severity": "error",
+			"offset": 10,
+			"message": "Type \"Mystery\" is not declared in [types]"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "strict-a.md",
+			"code": "required-key-missing",
+			"severity": "error",
+			"offset": 0,
+			"message": "Required key \"owner\" is missing"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "strict-b.md",
+			"code": "required-key-missing",
+			"severity": "error",
+			"offset": 76,
+			"message": "Required key \"owner\" is empty"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "strict-a.md",
+			"code": "field-value-unknown",
+			"severity": "error",
+			"offset": 75,
+			"message": "Value \"gamma\" for \"kind\" is not one of: alpha, beta"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "strict-b.md",
+			"code": "field-value-unknown",
+			"severity": "error",
+			"offset": 85,
+			"message": "Value \"delta\" for \"kind\" is not one of: alpha, beta"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "gated-a.md",
+			"code": "require-verified-unmet",
+			"severity": "error",
+			"offset": 59,
+			"message": "Type \"Gated\" requires a verified entry"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "gated-b.md",
+			"code": "require-verified-unmet",
+			"severity": "error",
+			"offset": 59,
+			"message": "Type \"Gated\" requires a verified entry; status \"bogus\" is not draft, stable or deprecated, so set it first or verify with okfit verify --stable or --draft"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "before-change.md",
+			"code": "verified-before-change",
+			"severity": "warning",
+			"offset": 131,
+			"message": "Verified by human:ada at 2026-08-01T00:00:00Z, before the last change at 2026-09-02T00:00:00Z; the trust tier is now unverified (OKF 0.3 §5.3); re-run okfit verify"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "no-status-a.md",
+			"code": "status-missing",
+			"severity": "info",
+			"offset": 0,
+			"message": "Concept has no status and no verified entry, so it reads as stable; set status: draft or stable explicitly"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "no-status-b.md",
+			"code": "status-missing",
+			"severity": "info",
+			"offset": 0,
+			"message": "Concept has no status and no verified entry, so it reads as stable; set status: draft or stable explicitly"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "nofront.md",
+			"code": "non-concept-unlisted",
+			"severity": "warning",
+			"offset": null,
+			"message": "nofront.md is not a concept (no frontmatter) and matches no [bundle] non_concepts glob (README.md); add frontmatter with a type, move it out of the bundle, or list it in non_concepts"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "notype.md",
+			"code": "non-concept-unlisted",
+			"severity": "warning",
+			"offset": null,
+			"message": "notype.md is not a concept (no type) and matches no [bundle] non_concepts glob (README.md); add frontmatter with a type, move it out of the bundle, or list it in non_concepts"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "computation.md",
+			"code": "computation-missing",
+			"severity": "warning",
+			"offset": 0,
+			"message": "This Attested Computation has no computation: it has no Computation section and no computation key, so it is not attestable; add a Computation section with the computation in one fenced block, or set computation to a file"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "prefix-a.md",
+			"code": "actor-prefix-unknown",
+			"severity": "warning",
+			"offset": 81,
+			"message": "Actor \"bot:ci\" uses an unknown prefix; expected human:<id>, team:<id>, process:<id>, or <producer>/<version>"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "prefix-b.md",
+			"code": "actor-prefix-unknown",
+			"severity": "warning",
+			"offset": 81,
+			"message": "Actor \"robot:r2\" uses an unknown prefix; expected human:<id>, team:<id>, process:<id>, or <producer>/<version>"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "",
+			"code": "actor-email",
+			"severity": "warning",
+			"offset": null,
+			"message": "actors.humans entry \"human:eve@example.com\" contains \"@\"; okfit never stores email addresses; use a human:<id> without the domain"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "email.md",
+			"code": "actor-email",
+			"severity": "warning",
+			"offset": 81,
+			"message": "Actor \"human:ada@example.com\" contains \"@\"; okfit never stores email addresses; use a human:<id> without the domain"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "email.md",
+			"code": "actor-email",
+			"severity": "warning",
+			"offset": 148,
+			"message": "Actor \"human:bob@example.com\" contains \"@\"; okfit never stores email addresses; use a human:<id> without the domain"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "email.md",
+			"code": "verified-actor-unknown",
+			"severity": "warning",
+			"offset": 148,
+			"message": "Verifier \"human:bob@example.com\" matches no entry of actors.humans; add it there, or have a listed human re-verify"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "unknown-verifier.md",
+			"code": "verified-actor-unknown",
+			"severity": "warning",
+			"offset": 136,
+			"message": "Verifier \"human:bob\" matches no entry of actors.humans; add it there, or have a listed human re-verify"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "footnotes.md",
+			"code": "footnote-source-unknown",
+			"severity": "warning",
+			"offset": 161,
+			"message": "Footnote label \"other\" must equal a sources[].id exactly (declared: known)"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "footnotes.md",
+			"code": "footnote-source-unknown",
+			"severity": "warning",
+			"offset": 178,
+			"message": "Footnote label \"unwritten\" must equal a sources[].id exactly (declared: known)"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "footnotes-b.md",
+			"code": "footnote-undefined",
+			"severity": "warning",
+			"offset": 85,
+			"message": "Footnote \"lonely\" is referenced but has no [^lonely]: definition"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "footnotes.md",
+			"code": "footnote-undefined",
+			"severity": "warning",
+			"offset": 178,
+			"message": "Footnote \"unwritten\" is referenced but has no [^unwritten]: definition"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "broken-a.md",
+			"code": "broken-links",
+			"severity": "error",
+			"offset": 81,
+			"message": "Link target \"missing.md\" does not exist in the bundle"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "broken-b.md",
+			"code": "broken-links",
+			"severity": "error",
+			"offset": 81,
+			"message": "Link target \"also-missing.md\" does not exist in the bundle"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "broken-a.md",
+			"code": "broken-links",
+			"severity": "error",
+			"offset": 104,
+			"message": "Link target \"clean.md#nowhere\" exists but has no heading \"#nowhere\"; its headings: #idea"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "orphan-a.md",
+			"code": "superseded-by-orphan",
+			"severity": "warning",
+			"offset": 79,
+			"message": "superseded_by is set but status is not deprecated; it has a meaning only with status: deprecated"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "orphan-b.md",
+			"code": "superseded-by-orphan",
+			"severity": "warning",
+			"offset": 79,
+			"message": "superseded_by is set but status is not deprecated; it has a meaning only with status: deprecated"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "unresolved-a.md",
+			"code": "superseded-by-unresolved",
+			"severity": "warning",
+			"offset": 82,
+			"message": "superseded_by \"README.md\" resolves to a file that is not a concept, not a replacement concept"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "unresolved-b.md",
+			"code": "superseded-by-unresolved",
+			"severity": "warning",
+			"offset": 82,
+			"message": "superseded_by \"unresolved-b.md\" resolves to the concept itself, not a replacement concept"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "deep/index.md",
+			"code": "missing-index",
+			"severity": "info",
+			"offset": null,
+			"message": "Directory \"deep\" has no index.md"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "deep/inner/index.md",
+			"code": "missing-index",
+			"severity": "info",
+			"offset": null,
+			"message": "Directory \"deep/inner\" has no index.md"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "loose/index.md",
+			"code": "missing-index",
+			"severity": "info",
+			"offset": null,
+			"message": "Directory \"loose\" has no index.md"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "before-change.md",
+			"code": "verified-drift",
+			"severity": "warning",
+			"offset": 131,
+			"message": "verified by human:ada at 2026-08-01T00:00:00Z, but no x-okfit-integrity.verified binding records what was verified; re-run okfit verify"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "email.md",
+			"code": "verified-drift",
+			"severity": "warning",
+			"offset": 143,
+			"message": "verified by human:bob@example.com at 2026-09-02T00:00:00Z, but no x-okfit-integrity.verified binding records what was verified; re-run okfit verify"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "unknown-verifier.md",
+			"code": "verified-drift",
+			"severity": "warning",
+			"offset": 131,
+			"message": "verified by human:bob at 2026-09-02T00:00:00Z, but no x-okfit-integrity.verified binding records what was verified; re-run okfit verify"
+		}
+	],
+	"state-order": [
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "missing-generated-b.md",
+			"code": "entry-ignored",
+			"severity": "warning",
+			"offset": 77,
+			"message": "`by` is required"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "missing-generated-a.md",
+			"code": "generated-missing",
+			"severity": "warning",
+			"offset": 0,
+			"message": "Concept has no generated block; okfit sync will create it from actors.agent (claude/4) once the body is committed, or set generated.by by hand"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "missing-generated-b.md",
+			"code": "generated-missing",
+			"severity": "warning",
+			"offset": 77,
+			"message": "Concept's generated block has no readable generated.by, so it reads as absent (OKF 0.3 §5.2), and okfit sync cannot fill in a block that is written; set generated.by by hand"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "future-a.md",
+			"code": "generated-at-future",
+			"severity": "warning",
+			"offset": 96,
+			"message": "generated.at 2026-12-01T00:00:00Z is more than 5 minutes later than now (2026-10-01T00:00:00Z), so no verification can count yet (OKF 0.3 §5.3) and okfit verify refuses this concept; run okfit sync, which re-stamps it to now (commit any edits to it first)"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "future-b.md",
+			"code": "generated-at-future",
+			"severity": "warning",
+			"offset": 96,
+			"message": "generated.at 2026-12-02T00:00:00Z is more than 5 minutes later than now (2026-10-01T00:00:00Z), so no verification can count yet (OKF 0.3 §5.3) and okfit verify refuses this concept; run okfit sync, which re-stamps it to now (commit any edits to it first)"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "stale-a.md",
+			"code": "stale",
+			"severity": "info",
+			"offset": 130,
+			"message": "Concept is stale since 2026-06-01T00:00:00.000Z"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "stale-b.md",
+			"code": "stale",
+			"severity": "info",
+			"offset": 130,
+			"message": "Concept is stale since 2026-07-01T00:00:00.000Z"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "body-drift.md",
+			"code": "generated-at-drift",
+			"severity": "error",
+			"offset": 96,
+			"message": "the body has changed since generated.at was last stamped: x-okfit-integrity.generated.body is 0123456789abcdef, the current body hashes to 7e0520d217cc5e1b"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "future-a.md",
+			"code": "generated-at-drift",
+			"severity": "error",
+			"offset": 96,
+			"message": "generated.at is 2026-12-01T00:00:00Z; the last body change was 2026-09-02T00:00:00Z (1013359)"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "future-b.md",
+			"code": "generated-at-drift",
+			"severity": "error",
+			"offset": 96,
+			"message": "generated.at is 2026-12-02T00:00:00Z; the last body change was 2026-09-02T00:00:00Z (1013359)"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "git-drift-a.md",
+			"code": "generated-at-drift",
+			"severity": "error",
+			"offset": 96,
+			"message": "generated.at is 2020-01-01T00:00:00Z; the last body change was 2026-09-02T00:00:00Z (1013359)"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "git-drift-b.md",
+			"code": "generated-at-drift",
+			"severity": "error",
+			"offset": 96,
+			"message": "generated.at is 2020-02-02T00:00:00Z; the last body change was 2026-09-02T00:00:00Z (1013359)"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "unbound-a.md",
+			"code": "verified-drift",
+			"severity": "warning",
+			"offset": 130,
+			"message": "verified by human:ada at 2026-09-02T00:00:00Z, but no x-okfit-integrity.verified binding records what was verified; re-run okfit verify"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "unbound-b.md",
+			"code": "verified-drift",
+			"severity": "warning",
+			"offset": 130,
+			"message": "verified by human:ada at 2026-09-02T00:00:00Z, but no x-okfit-integrity.verified binding records what was verified; re-run okfit verify"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "resources-a.md",
+			"code": "source-resource-missing",
+			"severity": "error",
+			"offset": 127,
+			"message": "Resource \"../gone.txt\" does not exist relative to resources-a.md"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "resources-a.md",
+			"code": "resource-outside-project",
+			"severity": "info",
+			"offset": 162,
+			"message": "Resource \"../../../outside.txt\" resolves outside the project root; okfit does not read it"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "resources-b.md",
+			"code": "source-resource-missing",
+			"severity": "error",
+			"offset": 127,
+			"message": "Resource \"../gone-too.txt\" does not exist relative to resources-b.md"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "resources-b.md",
+			"code": "resource-outside-project",
+			"severity": "info",
+			"offset": 166,
+			"message": "Resource \"../../../outside-too.txt\" resolves outside the project root; okfit does not read it"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "resources-a.md",
+			"code": "resource-ignored",
+			"severity": "error",
+			"offset": 197,
+			"message": "Resource \"../ignored.txt\" exists locally but is gitignored, so other checkouts will not have it; restate the reasoning in the concept instead of citing it"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "resources-a.md",
+			"code": "resource-untracked",
+			"severity": "info",
+			"offset": 226,
+			"message": "Resource \"../untracked.txt\" exists locally but is not tracked by git yet; add it to the index or stop citing it"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "resources-b.md",
+			"code": "resource-ignored",
+			"severity": "error",
+			"offset": 205,
+			"message": "Resource \"../ignored.txt\" exists locally but is gitignored, so other checkouts will not have it; restate the reasoning in the concept instead of citing it"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "resources-b.md",
+			"code": "resource-untracked",
+			"severity": "info",
+			"offset": 234,
+			"message": "Resource \"../untracked.txt\" exists locally but is not tracked by git yet; add it to the index or stop citing it"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "surface-a.md",
+			"code": "surface-unmatched",
+			"severity": "error",
+			"offset": 135,
+			"message": "Surface resource \"../src/**/*.ts\" matches nothing under ../src"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "surface-b.md",
+			"code": "surface-unmatched",
+			"severity": "error",
+			"offset": 135,
+			"message": "Surface resource \"../docs/**/*.md\" matches nothing under ../docs"
+		}
+	]
 }
