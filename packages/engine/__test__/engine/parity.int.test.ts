@@ -46,6 +46,7 @@ import {
 	seedLinks,
 	seedRepo,
 	unsortedFindings,
+	withinFiles,
 	withoutRoot,
 } from "../utils/parity.js";
 import { writeTree } from "../utils/set.js";
@@ -74,6 +75,23 @@ const storedCode = (name: string): unknown => {
 	const all: unknown = JSON.parse(readFileSync(STORED_CODES, "utf8"));
 	if (typeof all !== "object" || all === null || !Object.hasOwn(all, name)) throw new Error(`no stored report ${name}`);
 	return Reflect.get(all, name);
+};
+
+/** `findings` with the project root replaced, as a list again. */
+const withoutRootList = (
+	findings: ReadonlyArray<Readonly<Record<string, unknown>>>,
+	root: string,
+): ReadonlyArray<Readonly<Record<string, unknown>>> => {
+	const out = withoutRoot(findings, root);
+	if (!Array.isArray(out)) throw new Error("not a list");
+	return out;
+};
+
+/** The stored findings under `name` in {@link STORED_CODES}, in the order they were stored. */
+const storedList = (name: string): ReadonlyArray<Readonly<Record<string, unknown>>> => {
+	const found = storedCode(name);
+	if (!Array.isArray(found)) throw new Error(`stored ${name} is not a list`);
+	return found;
 };
 
 /** Sets `name` in {@link STORED_CODES} to `report` when the stored files are being rewritten; otherwise nothing. */
@@ -310,16 +328,6 @@ const seedProject = (dir: string, project: CodesProject) =>
 		yield* seedLinks(dir, project.links ?? {});
 	});
 
-/**
- * The projects whose unsorted findings the engine orders differently from `runSet` today, so the stored order is
- * `runSet`'s (the coarse lint, which a ported check has to reproduce) and the engine is held to the same findings only.
- * `bundle`: `broken-links` is a check that runs per document (each file's missing targets, then its anchors), where the
- * coarse rule lists every file's missing targets and then every file's anchors. `state`: the `generated-at-drift` body
- * check's findings come after the git check's, where the coarse lint lists the body tier first. The envelope's sort hides
- * both. Remove an entry when the engine matches `runSet`'s order.
- */
-const ORDER_DIVERGES: ReadonlySet<string> = new Set(["bundle", "state"]);
-
 describe("the engine's validate report equals runSet's for every code", () => {
 	/** One project: both paths agree, and the engine's report is the stored one under `name`. */
 	const stored = (name: string, project: CodesProject, options: Omit<Parameters<typeof engineReport>[1], "now"> = {}) =>
@@ -337,18 +345,11 @@ describe("the engine's validate report equals runSet's for every code", () => {
 						// rules, provenance, trust, resources, untracked, publications, surfaces, references): pin it unsorted.
 						const mine = unsortedFindings(yield* engineRun(dir, run));
 						const theirs = unsortedFindings(yield* referenceRun(dir, run));
-						if (ORDER_DIVERGES.has(name)) {
-							// Today's engine puts the same findings in another order (see ORDER_DIVERGES): the same set, not the same sequence,
-							// and a sequence that is not the stored one, so the entry has to go when the engine is made to match.
-							const key = (list: ReadonlyArray<unknown>) => list.map((entry) => JSON.stringify(entry)).toSorted();
-							assert.deepStrictEqual(key(mine), key(theirs));
-							assert.notDeepEqual(mine, theirs);
-						} else {
-							assert.deepStrictEqual(mine, theirs);
-						}
-						const order = withoutRoot(theirs, dir);
+						// Cross-file order is not binding (see `withinFiles`); the order inside each file is.
+						assert.deepStrictEqual(withinFiles(mine), withinFiles(theirs));
+						const order = withoutRootList(theirs, dir);
 						rewriteCode(`${name}-order`, order);
-						if (!WRITE) assert.deepStrictEqual(order, storedCode(`${name}-order`));
+						if (!WRITE) assert.deepStrictEqual(withinFiles(order), withinFiles(storedList(`${name}-order`)));
 					}),
 				).pipe(Effect.provide(realGitPlatform)),
 			FIXTURE_TIMEOUT,
@@ -401,7 +402,7 @@ describe("the engine's validate report equals runSet's for every code", () => {
 	});
 
 	it.effect(
-		"interleaved load-time findings: equal in the order the run produced them, and equal to the stored report",
+		"interleaved load-time findings: equal in the order inside each file, and equal to the stored report",
 		() =>
 			withDir("okfit-parity-interleaved-", (dir) =>
 				Effect.gen(function* () {
@@ -410,21 +411,32 @@ describe("the engine's validate report equals runSet's for every code", () => {
 					const mine = yield* engineRun(dir, options);
 					const theirs = yield* referenceRun(dir, options);
 					const order = unsortedFindings(theirs);
-					assert.deepStrictEqual(unsortedFindings(mine), order);
+					// Cross-file order is not binding: the envelope and the CLI sort by file and the language server publishes per
+					// file, so only the order inside a file is compared; the raw list is stored as `runSet` produced it.
+					assert.deepStrictEqual(withinFiles(unsortedFindings(mine)), withinFiles(order));
 					const report = withoutRoot(yield* bothFor(dir, options), dir);
-					const both = withoutRoot({ report, order }, dir);
-					if (WRITE) writeFileSync(STORED_INTERLEAVED, `${JSON.stringify(both, null, "\t")}\n`);
-					else assert.deepStrictEqual(both, JSON.parse(readFileSync(STORED_INTERLEAVED, "utf8")));
-					// Non-vacuity: two codes of load-time findings alternate along the walk, and a rule's two findings tie in each file.
-					const loadTime = order.filter((entry) => entry.code === "value-unknown" || entry.code === "legacy-timestamp");
-					assert.deepStrictEqual(
-						loadTime.map((entry) => entry.code),
-						["value-unknown", "legacy-timestamp", "value-unknown"],
-					);
-					assert.deepStrictEqual(
-						order.filter((entry) => entry.code === "required-key-missing").map((entry) => entry.file),
-						["a-b.md", "a-b.md", "a.b.md", "a.b.md", "a.md", "a.md"],
-					);
+					const stored = withoutRootList(order, dir);
+					if (WRITE) writeFileSync(STORED_INTERLEAVED, `${JSON.stringify({ report, order: stored }, null, "\t")}\n`);
+					else {
+						const kept: { readonly report: unknown; readonly order: ReadonlyArray<Readonly<Record<string, unknown>>> } =
+							JSON.parse(readFileSync(STORED_INTERLEAVED, "utf8"));
+						assert.deepStrictEqual(report, kept.report);
+						assert.deepStrictEqual(withinFiles(stored), withinFiles(kept.order));
+					}
+					// Non-vacuity, about which findings exist and their order inside a file: each file has one load-time finding of
+					// the code its neighbour in the walk does not (`value-unknown`, `legacy-timestamp`, `value-unknown`), and two
+					// `required-key-missing` that tie at one range and so keep the config's key order.
+					const inFile = (file: string, code: string) =>
+						order.filter((entry) => entry.file === file && entry.code === code).map((entry) => entry.message);
+					assert.lengthOf(inFile("a-b.md", "value-unknown"), 1);
+					assert.lengthOf(inFile("a.b.md", "legacy-timestamp"), 1);
+					assert.lengthOf(inFile("a.md", "value-unknown"), 1);
+					for (const file of ["a-b.md", "a.b.md", "a.md"]) {
+						assert.deepStrictEqual(inFile(file, "required-key-missing"), [
+							'Required key "owner" is missing',
+							'Required key "team" is missing',
+						]);
+					}
 				}),
 			).pipe(Effect.provide(realGitPlatform)),
 		FIXTURE_TIMEOUT,

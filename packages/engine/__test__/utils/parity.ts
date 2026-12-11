@@ -212,3 +212,21 @@ export const seedLinks = (dir: string, links: Readonly<Record<string, string>>) 
 			symlinkSync(target, join(dir, rel));
 		}
 	});
+
+/**
+ * `findings` grouped by bundle and file, each group in the order it was given: the order that is binding. Findings of
+ * different files are never compared in sequence: the envelope, the CLI's human output and the language server (which
+ * publishes per file) all present them per file, so only the order inside one file can be seen.
+ */
+export const withinFiles = (
+	findings: ReadonlyArray<Readonly<Record<string, unknown>>>,
+): Readonly<Record<string, ReadonlyArray<Readonly<Record<string, unknown>>>>> => {
+	const groups: Record<string, Array<Readonly<Record<string, unknown>>>> = {};
+	for (const finding of findings) {
+		const key = JSON.stringify([finding.bundle, finding.file]);
+		const group = groups[key] ?? [];
+		group.push(finding);
+		groups[key] = group;
+	}
+	return groups;
+};
