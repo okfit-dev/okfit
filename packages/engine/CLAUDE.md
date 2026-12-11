@@ -149,7 +149,8 @@ src/
                                 `submoduleStatus`, `show` of a movable ref) are also kept per `diskRevision`, which every `full` event
                                 moves, as are disk answers and `locate`; the runner stores the git revision a run's first answer was
                                 made at beside its result (`service:disk` is a recorded revision), and a `git` check is never owed on `edit`),
-                                registry.ts (BUILTIN_CHECKS: core's `broken-links` and profiles' two `generated-at-drift`
+                                registry.ts (BUILTIN_CHECKS: core's per-document checks in `LINT_CODE_ORDER` (`broken-links` and the per-document lints
+                                of Engine 2b task 4; `actor-email` waits for its config half) and profiles' two `generated-at-drift`
                                 checks, `Provenance.bodyCheck` and `Provenance.gitCheck`; PRODUCER_ORDER: core's LINT_CODE_ORDER then
                                 `generated-at-drift`, the coarse step's report order; loadTimeCount: `loadTimeLint`'s length; placeByProducer: puts a check's findings in the coarse lint where
                                 the step had them),

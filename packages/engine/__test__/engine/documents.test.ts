@@ -244,11 +244,14 @@ describe("documents in the engine's graph", () => {
 			const engine = yield* started;
 			const mine = (labels: ReadonlyArray<string>) => labels.filter((label) => label.includes("b.md"));
 			// Positive control: before the deletion the file's members are in the graph, the stored result of its check among them.
-			assert.deepStrictEqual(mine(yield* labelsOf(engine)).sort(), [
+			const before = mine(yield* labelsOf(engine));
+			assert.includeMembers(before, [
 				`parsed[${keyOf("b.md")}]`,
 				`result[broken-links\0${keyOf("b.md")}]`,
 				`text[${keyOf("b.md")}]`,
 			]);
+			// Every other member is the stored result of another document-scope check.
+			assert.isTrue(before.every((label) => /^(parsed|text|result)\[/.test(label)));
 			// An editor holds a buffer on another file, one that is not on disk as it reads there, while b.md is deleted.
 			const buffered = moduleConcept("A", "See [B](b.md). Only in the buffer.");
 			yield* committing(engine, [opened(A, buffered)]);

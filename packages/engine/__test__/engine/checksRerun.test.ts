@@ -1,0 +1,178 @@
+import { assert, describe, it } from "@effect/vitest";
+import type { OkfitConfig } from "@okfit/core";
+import { ActorPattern } from "@okfit/core";
+import { DateTime, Effect, Option, Schema } from "effect";
+import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
+import type { EngineShape } from "../../src/engine/Engine.js";
+import { make as makePinned } from "../../src/engine/Engine.js";
+import type { EventOutcome } from "../../src/engine/events.js";
+import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
+import { NOW, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+
+// The per-document core checks as the engine runs them: what each kind of change reruns, as exact `id\0file` sets.
+
+const A = `${ROOT}/a.md`;
+const B = `${ROOT}/b.md`;
+const NEVER = "2026-09-01T00:00:00Z";
+
+/** `a.md` is due stale in October; `b.md` has no `stale_after`. */
+const SEED = {
+	[A]: `---\ntype: Module\ntitle: A\nstale_after: 2026-10-02T00:00:00Z\n---\n\n# A\n\nSee [B](b.md).\n`,
+	[B]: moduleConcept("B"),
+};
+
+/** Every per-document core check registered, but `broken-links`, with its code on: the ports of this task. */
+const PORTED = [
+	"unknown-type",
+	"required-key-missing",
+	"field-value-unknown",
+	"require-verified-unmet",
+	"verified-before-change",
+	"status-missing",
+	"non-concept-unlisted",
+	"generated-missing",
+	"computation-missing",
+	"generated-at-future",
+	"actor-prefix-unknown",
+	"verified-actor-unknown",
+	"footnote-source-unknown",
+	"footnote-undefined",
+	"superseded-by-orphan",
+	"superseded-by-unresolved",
+	"stale",
+];
+
+/** Every code on, so no check is left out of a run for want of a severity. */
+const config = (over: Partial<OkfitConfig> = {}): OkfitConfig => ({
+	...sessionConfig({ stale: "warn", status_missing: "warn", generated_missing: "warn" }),
+	...over,
+});
+
+const runs = (outcome: EventOutcome): ReadonlyArray<string> =>
+	outcome.checkRuns.map(({ id, file }) => `${id}\0${file ?? ""}`).sort();
+
+const expectedRuns = (ids: ReadonlyArray<string>, files: ReadonlyArray<string>): ReadonlyArray<string> =>
+	ids.flatMap((id) => files.map((file) => `${id}\0${file}`)).sort();
+
+const at = (
+	engine: EngineShape,
+	tier: "edit" | "full",
+	changes: Parameters<typeof eventOf>[0] = [],
+	now: DateTime.Utc = NOW,
+) => engine.dispatch({ ...eventOf(changes, { validate: [ROOT], tier }), now });
+
+const started = () =>
+	Effect.gen(function* () {
+		const engine = yield* makePinned({ untracked: false });
+		yield* committing(engine, [pinned(inputsAt(ROOT, { config: config() }))]);
+		const first = yield* at(engine, "full");
+		return { engine, first };
+	});
+
+const withConfig = (over: Partial<OkfitConfig>) => pinned(inputsAt(ROOT, { config: config(over) }));
+
+describe("the per-document core checks, as the engine runs them", () => {
+	it("registers every port of this task, each once, as a memoized document-scope check", () => {
+		for (const id of PORTED) {
+			const found = BUILTIN_CHECKS.filter((check) => check.id === id);
+			assert.strictEqual(found.length, 1, id);
+			assert.strictEqual(found[0]?.kind, "memoized", id);
+			assert.strictEqual(found[0]?.scope, "document", id);
+			assert.deepStrictEqual(found[0]?.codes, [id]);
+		}
+		// `actor-email` is registered when its config half has a check too.
+		assert.isFalse(BUILTIN_CHECKS.some((check) => check.codes.includes("actor-email")));
+	});
+
+	it.effect("the first full event runs every ported check once for every document", () =>
+		Effect.gen(function* () {
+			const { first } = yield* started();
+			const ran = runs(first);
+			assert.deepStrictEqual(
+				ran.filter((entry) => !entry.startsWith("broken-links\0")),
+				expectedRuns(PORTED, ["a.md", "b.md"]),
+			);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	it.effect("a prose-only edit to one concept reruns that document's checks and no other document's", () =>
+		Effect.gen(function* () {
+			const { engine } = yield* started();
+			const outcome = yield* at(engine, "edit", [
+				{ _tag: "DocumentOpened", path: A, text: SEED[A].replace("See [B]", "More prose. See [B]") },
+			]);
+			assert.deepStrictEqual(runs(outcome), expectedRuns([...PORTED, "broken-links"], ["a.md"]));
+			// Control: the same event on the other document runs its checks and not the first's.
+			const other = yield* at(engine, "edit", [
+				{ _tag: "DocumentOpened", path: B, text: moduleConcept("B", "Other prose.") },
+			]);
+			assert.deepStrictEqual(runs(other), expectedRuns([...PORTED, "broken-links"], ["b.md"]));
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	it.effect("an edit to a types entry reruns the checks that read TypeRules, for every document, and no others", () =>
+		Effect.gen(function* () {
+			const { engine } = yield* started();
+			const outcome = yield* at(engine, "edit", [withConfig({ types: { Module: { required: ["title"] } } })]);
+			assert.deepStrictEqual(
+				runs(outcome),
+				expectedRuns(
+					["unknown-type", "required-key-missing", "field-value-unknown", "require-verified-unmet"],
+					["a.md", "b.md"],
+				),
+			);
+			// A key none of them read reruns none of them.
+			const unrelated = yield* at(engine, "edit", [
+				withConfig({ types: { Module: { required: ["title"] } }, okf_version: "0.3" }),
+			]);
+			assert.deepStrictEqual(runs(unrelated), []);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	it.effect("an edit to the actors table reruns the checks that read Actors, for every document", () =>
+		Effect.gen(function* () {
+			const { engine } = yield* started();
+			const outcome = yield* at(engine, "edit", [
+				withConfig({ actors: { humans: [Schema.decodeSync(ActorPattern)("human:alice")] } }),
+			]);
+			assert.deepStrictEqual(
+				runs(outcome),
+				expectedRuns(["generated-missing", "verified-actor-unknown"], ["a.md", "b.md"]),
+			);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	it.effect("the clock: a keystroke does not rerun stale and generated-at-future, a later full event does", () =>
+		Effect.gen(function* () {
+			const { engine, first } = yield* started();
+			const stale = (outcome: EventOutcome) =>
+				Option.fromNullishOr(outcome.bundles.get(ROOT)).pipe(
+					Option.flatMap((bundle) => (bundle._tag === "Validated" ? Option.some(bundle.current) : Option.none())),
+					Option.map((byFile) => (byFile.get("a.md") ?? []).filter(({ code }) => code === "stale")),
+				);
+			assert.deepStrictEqual(Option.getOrThrow(stale(first)), []);
+			const later = DateTime.makeUnsafe("2026-10-05T00:00:00Z");
+			// A keystroke at a later clock: the clock is the last full event's, so nothing reads it again.
+			const typed = yield* at(engine, "edit", [], later);
+			assert.deepStrictEqual(runs(typed), []);
+			// A full event that moves the clock reruns the two checks that read it, for every document, and no others.
+			const moved = yield* at(engine, "full", [], later);
+			assert.deepStrictEqual(runs(moved), expectedRuns(["stale", "generated-at-future"], ["a.md", "b.md"]));
+			const files = yield* engine.bundleDiagnostics(ROOT);
+			assert.deepStrictEqual(
+				(files.get("a.md") ?? []).map(({ code }) => code),
+				["status-missing", "stale"],
+			);
+			assert.deepStrictEqual(
+				(files.get("b.md") ?? []).map(({ code }) => code),
+				["status-missing"],
+			);
+			// And a keystroke after it keeps the finding.
+			assert.deepStrictEqual(runs(yield* at(engine, "edit", [], DateTime.makeUnsafe(NEVER))), []);
+			assert.deepStrictEqual(
+				((yield* engine.bundleDiagnostics(ROOT)).get("a.md") ?? []).map(({ code }) => code),
+				["status-missing", "stale"],
+			);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+});

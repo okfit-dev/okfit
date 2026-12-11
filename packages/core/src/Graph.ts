@@ -287,6 +287,16 @@ export class Graph {
 	};
 
 	/**
+	 * Pure. {@link Graph.resolve} over the bundle's {@link LinkTargets} instead of the loaded bundle: resolve `raw`,
+	 * written in the file at bundle-relative `from`, against what every document's links resolve against (the walked
+	 * files, the concept ids and the version-gated root fallback `targets` carries). It answers what `resolve` answers
+	 * for the bundle the targets were taken from with the `"declared"` rule, so a check that reads only the link
+	 * targets resolves as the bundle-wide rule does. `field` applies the path-field rules.
+	 */
+	static readonly resolveIn = (targets: LinkTargets, from: string, raw: string, field?: PathField): LinkResolution =>
+		field === undefined ? resolveTarget(from, raw, targets) : resolvePathField(from, field, raw, targets);
+
+	/**
 	 * Pure. The concept that replaces a deprecated concept (OKF 0.3 section 5.4): follow `superseded_by` from `id`
 	 * through deprecated concepts to the first concept whose derived status is neither `deprecated` nor `unknown`
 	 * (a `draft` or `stable` concept is current knowledge). `None` when `id` is not a deprecated concept, a link

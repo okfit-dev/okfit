@@ -15,11 +15,38 @@ import {
 import { finding } from "../utils/checks.js";
 
 describe("the registry", () => {
-	it("registers broken-links first, then provenance's two checks; every code they list is a lint code the producer order places", () => {
-		assert.deepStrictEqual(BUILTIN_CHECKS, [CoreChecks.brokenLinks, Provenance.bodyCheck, Provenance.gitCheck]);
+	it("registers core's per-document checks in lint code order, then provenance's two checks; every code they list is a lint code the producer order places", () => {
+		assert.deepStrictEqual(BUILTIN_CHECKS, [
+			CoreChecks.unknownType,
+			CoreChecks.requiredKeyMissing,
+			CoreChecks.fieldValueUnknown,
+			CoreChecks.requireVerifiedUnmet,
+			CoreChecks.verifiedBeforeChange,
+			CoreChecks.statusMissing,
+			CoreChecks.nonConceptUnlisted,
+			CoreChecks.generatedMissing,
+			CoreChecks.computationMissing,
+			CoreChecks.generatedAtFuture,
+			CoreChecks.actorPrefixUnknown,
+			CoreChecks.verifiedActorUnknown,
+			CoreChecks.footnoteSourceUnknown,
+			CoreChecks.footnoteUndefined,
+			CoreChecks.brokenLinks,
+			CoreChecks.supersededByOrphan,
+			CoreChecks.supersededByUnresolved,
+			CoreChecks.stale,
+			Provenance.bodyCheck,
+			Provenance.gitCheck,
+		]);
 		for (const check of BUILTIN_CHECKS) {
 			for (const code of check.codes) assert.isBelow(rankOf(code), PRODUCER_ORDER.length, code);
 		}
+		// The registered checks follow the producer order of their codes.
+		const ranks = BUILTIN_CHECKS.flatMap((check) => check.codes.map(rankOf));
+		assert.deepStrictEqual(
+			ranks,
+			[...ranks].sort((a, b) => a - b),
+		);
 	});
 
 	it("the producer order lists each code once, and every one is a lint code", () => {

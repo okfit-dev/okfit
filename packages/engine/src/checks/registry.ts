@@ -3,13 +3,32 @@ import { CoreChecks, LINT_CODE_ORDER, OkfitConfig, loadTimeLint } from "@okfit/c
 import { Provenance } from "@okfit/profiles";
 
 /**
- * The checks every engine runs, in registration order. In Engine 2a: core's `broken-links`, then provenance's two
- * `generated-at-drift` checks (the body digest per document, then git history per document, served by `GitFacts`).
+ * The checks every engine runs, in registration order: core's per-document checks in `LINT_CODE_ORDER` (with
+ * `broken-links` among them), then provenance's two `generated-at-drift` checks (the body digest per document, then git
+ * history per document, served by `GitFacts`). `actor-email` is not here: its concept half is a check
+ * (`CoreChecks.actorEmailDocument`) and its config half is not yet, and a registered code leaves the coarse step whole.
  *
  * @internal
  */
 export const BUILTIN_CHECKS: ReadonlyArray<AnyCheck> = [
+	CoreChecks.unknownType,
+	CoreChecks.requiredKeyMissing,
+	CoreChecks.fieldValueUnknown,
+	CoreChecks.requireVerifiedUnmet,
+	CoreChecks.verifiedBeforeChange,
+	CoreChecks.statusMissing,
+	CoreChecks.nonConceptUnlisted,
+	CoreChecks.generatedMissing,
+	CoreChecks.computationMissing,
+	CoreChecks.generatedAtFuture,
+	CoreChecks.actorPrefixUnknown,
+	CoreChecks.verifiedActorUnknown,
+	CoreChecks.footnoteSourceUnknown,
+	CoreChecks.footnoteUndefined,
 	CoreChecks.brokenLinks,
+	CoreChecks.supersededByOrphan,
+	CoreChecks.supersededByUnresolved,
+	CoreChecks.stale,
 	Provenance.bodyCheck,
 	Provenance.gitCheck,
 ];

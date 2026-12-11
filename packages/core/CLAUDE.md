@@ -31,7 +31,7 @@ src/
     Bundle.assemble: a BundleRead and its parses to a LoadedBundle, pure, and applies the current computation reading when the root index declares 0.3;
     Bundle.parseDocument: the one parse every bundle file goes through; Bundle.inlineComputation: the computation under a stated reading, legacy or current)
   Graph.ts (Graph.fromBundle, Graph.resolve with an optional FallbackRule, Graph.replacement, LinkResolution;
-    Graph.linkTargets and LinkTargets (with LinkTargets.equals): what every document's links resolve against;
+    Graph.linkTargets and LinkTargets (with LinkTargets.equals): what every document's links resolve against; Graph.resolveIn: Graph.resolve over those targets, equal to it;
     Graph.documentEdges: one document's edges (DocumentLink: a GraphLink plus the target's kind) over those targets)
   ConfinedRead.ts (ConfinementError, readConfinedBytes, readConfinedString: open, confineReal, compare the open file's dev/ino with lstat of the real path; a read is confined at the moment of reading (a file that changed under the read is `read-changed`), a write stays a check then writeAtomic; Bundle.load, sync, MCP use it)
   Check.ts (the check contract: Check.make validates codes, scope reads and refresh; Check.refresh and Check.reuse build a policy's answer;
@@ -43,8 +43,15 @@ src/
     Layout (BundleLayout, what missing-index reads) and DeclaredVersion (the root index's okf_version))
   OutsideFacts.ts (GitFacts, DiskFacts: the outside-state services a check declares with `requires: ["git" | "disk"]`; a memoized
     check whose `run` needs one without declaring it does not compile; EngineFactServices = Digest | GitFacts | DiskFacts)
-  CoreChecks.ts (@internal; CoreChecks.brokenLinks, the per-document check; its messages live in internal/checks/brokenLinks.ts,
-    shared with the lint rule)
+  CoreChecks.ts (@internal; the per-document checks, one memoized document-scope check per lint code (id = code): CoreChecks.brokenLinks,
+    unknownType, requiredKeyMissing, fieldValueUnknown, requireVerifiedUnmet (read `Facts.TypeRules`), verifiedBeforeChange, statusMissing,
+    actorPrefixUnknown, footnoteSourceUnknown, footnoteUndefined, supersededByOrphan (no fact beside the document), generatedMissing,
+    verifiedActorUnknown (`Actors`), generatedAtFuture, stale (`Now`), supersededByUnresolved (`LinkTargets`, through `Graph.resolveIn`),
+    computationMissing (`DeclaredVersion`: the bundle's OKF reading words the message), nonConceptUnlisted (a document that is not a concept:
+    its own load findings and `NonConcepts`) and actorEmailDocument (id `actor-email-document`, the concept half of `actor-email`; the config
+    half has no check yet, so it is not in the engine's registry). Each lint rule in internal/lintRules.ts calls the same `*Findings` function
+    as its check, from internal/checks/*.ts (brokenLinks, typeRules, verification, actors, computation, footnotes, supersession, nonConcept;
+    located.ts: `Located`, `atPath`), so the two cannot drift)
   OkfVersion.ts (OkfVersion.parse/compare/declared/legacyFallbacks: the one declared-version gate)
   GeneratedAtFuture.ts (GENERATED_AT_TOLERANCE and its text GENERATED_AT_TOLERANCE_TEXT, generatedAtIsFuture, verificationBlockingRestamp)
   OkfitConfig.ts    -- spec 4.2 struct, DEFAULTS, merge, severityFor, read, OkfitConfigFile tag

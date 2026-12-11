@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { SpanCapture } from "@effected/plugin/testing";
 import type { Actor, FactKey, OkfitConfig } from "@okfit/core";
-import { Check, Facts } from "@okfit/core";
+import { Check, CoreChecks, Facts } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Context, DateTime, Effect, Logger, Option } from "effect";
 import { makeRunner } from "../../src/checks/runner.js";
@@ -86,7 +86,7 @@ describe("the check runner", () => {
 			"a prose-only keystroke reruns it for that document only, and a heading keystroke for every document",
 			() =>
 				Effect.gen(function* () {
-					const engine = yield* started({});
+					const engine = yield* started({ checks: [CoreChecks.brokenLinks] });
 					const first = yield* validateRoot(engine, "edit");
 					assert.deepStrictEqual(ran(first), []);
 					const prose = yield* validateRoot(engine, "edit", [
@@ -116,7 +116,7 @@ describe("the check runner", () => {
 
 		it.effect("changing another code's severity reruns nothing", () =>
 			Effect.gen(function* () {
-				const engine = yield* started({});
+				const engine = yield* started({ checks: [CoreChecks.brokenLinks] });
 				const at = (lint: Parameters<typeof sessionConfig>[0]) =>
 					validateRoot(engine, "edit", [pinned(inputsAt(ROOT, { config: sessionConfig(lint) }))]);
 				// Control: a code the check reports does rerun it.
@@ -134,7 +134,7 @@ describe("the check runner", () => {
 
 		it.effect("a code set to off stops its check and drops its diagnostics; set back, it runs", () =>
 			Effect.gen(function* () {
-				const engine = yield* started({});
+				const engine = yield* started({ checks: [CoreChecks.brokenLinks] });
 				const at = (lint: Parameters<typeof sessionConfig>[0]) =>
 					validateRoot(engine, "edit", [pinned(inputsAt(ROOT, { config: sessionConfig(lint) }))]);
 				const codesOf = (outcome: EventOutcome) =>
