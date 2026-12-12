@@ -224,6 +224,32 @@ describe("the per-document core checks, as the engine runs them", () => {
 	);
 
 	it.effect(
+		"an event that validates nothing leaves the clock to the first event that does (the language server's first event)",
+		() =>
+			Effect.gen(function* () {
+				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+				// The window engine's first event: an `edit`-tier commit that validates nothing, at the epoch it has no time for.
+				yield* engine.dispatch({
+					...eventOf([pinned(inputsAt(ROOT, { config: config() }))], { validate: "none", tier: "edit" }),
+					now: DateTime.makeUnsafe(0),
+				});
+				// The first validation is an edit, before any full event: it runs at the real time.
+				const later = DateTime.makeUnsafe("2026-10-05T00:00:00Z");
+				yield* at(engine, "edit", [], later);
+				const codes = ((yield* engine.bundleDiagnostics(ROOT)).get("a.md") ?? []).map(({ code }) => code);
+				assert.include(codes, "stale");
+				assert.notInclude(codes, "generated-at-future");
+			}).pipe(
+				Effect.provide(
+					enginePlatform({
+						...SEED,
+						[A]: SEED[A].replace("---\n\n", "generated:\n  by: claude/4\n  at: 2026-09-30T00:00:00Z\n---\n\n"),
+					}),
+				),
+			),
+	);
+
+	it.effect(
 		"a keystroke in a language-server session reruns the document's checks and the bundle checks that read Facts.Bundle, and nothing else",
 		() =>
 			Effect.gen(function* () {

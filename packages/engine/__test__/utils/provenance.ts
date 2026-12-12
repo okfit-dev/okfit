@@ -1,5 +1,5 @@
 import type { CommitLogEntry } from "@effected/git";
-import { Git, TreeIdentity } from "@effected/git";
+import { Git, GitCommandError, TreeIdentity } from "@effected/git";
 import { GitHistory } from "@okfit/profiles";
 import { DateTime, Effect, Layer, Option } from "effect";
 
@@ -17,6 +17,8 @@ export const digestDriftedConcept = (title: string): string =>
 /** How often the scripted git history was asked for a path's log. */
 export interface HistoryCalls {
 	count: number;
+	/** How many of the first `Git.log` calls fail (a transient `index.lock`, a timeout); counted in `count` too. */
+	failFirst?: number;
 }
 
 /** The one commit every path of {@link committedTree} has. */
@@ -46,9 +48,19 @@ export const committedTree = (
 		gitDir: () => Effect.succeed("/repo/.git"),
 		show: (_cwd: string, _ref: string, file: string) => Effect.succeed(Option.fromNullishOr(seed[`/repo/${file}`])),
 		log: (_cwd, options) =>
-			Effect.sync(() => {
+			Effect.suspend(() => {
 				calls.count += 1;
-				return [{ ...COMMIT, paths: options?.paths ?? [] }] as unknown as ReadonlyArray<CommitLogEntry>;
+				if (calls.count <= (calls.failFirst ?? 0))
+					return Effect.fail(
+						new GitCommandError({
+							kind: "failed",
+							args: ["log"],
+							cwd: "/repo",
+							stderr: "fatal: Unable to create index.lock\n",
+							detail: "fatal: Unable to create index.lock\n",
+						}),
+					);
+				return Effect.succeed([{ ...COMMIT, paths: options?.paths ?? [] }] as unknown as ReadonlyArray<CommitLogEntry>);
 			}),
 	}),
 	history: Layer.succeed(GitHistory, {

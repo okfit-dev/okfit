@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T18:52:23Z
+  at: 2026-12-12T19:19:19Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 597e12aed53e64ba
+    body: b5a975cf6d8fc133
 ---
 
 # A check is declared in core as data with an Effect run, and the engine reruns it by what it read
@@ -104,9 +104,11 @@ the walk) and facts over them.
   `refresh`, a check with no code, a namespaced code, and a bundle- or set-scope
   check that reads a document-scope fact. No built-in check is opaque any more.
 - **The clock is a fact (Spencer).** `Facts.Now` (set scope) is a source the
-  engine commits on every `full` event and on the first event a root ever sees,
-  whatever its tier, so a lone `edit` run (`--skip-provenance`) has a clock and a
-  keystroke never moves it. A memoized check's `run` input carries no `now`
+  engine commits on every `full` event and on the first event that validates
+  something, whatever its tier, so a lone `edit` run (`--skip-provenance`) has a
+  clock and a keystroke never moves it. An event that validates nothing (the
+  language server's first, which only adds its folders at an epoch it has no time
+  for) commits none. A memoized check's `run` input carries no `now`
   (`MemoizedInput`: root, file and the read values); it reads `Facts.Now` and
   reruns when the clock moves, which is how `stale` and `generated-at-future`
   report against `OKFIT_NOW` in a CLI run and are not rerun by a keystroke in a
@@ -148,7 +150,9 @@ the walk) and facts over them.
   with no policy runs on every full event. The reason is stored with the result.
   A policy that throws reruns the check and adds one diagnostic naming the
   failure, and the result that carries it is owed again on the next full event,
-  whatever the policy then answers. A clock behind the result's `ranAt` makes the
+  whatever the policy then answers. So is a result of a run that failed (a typed
+  failure or a defect, such as a transient `git log` failure): the next `full`
+  event runs the check again, and an `edit` event does not. A clock behind the result's `ranAt` makes the
   check due, and the policy is not asked.
 - **Results stay in memory (Spencer).** Each result is a member of the
   `result` source family, keyed by check id, root and file, and holds the

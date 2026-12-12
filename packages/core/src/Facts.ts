@@ -74,7 +74,7 @@ export const Facts = {
 	/** The assembled bundle. */
 	Bundle: key<LoadedBundle>("Bundle", "bundle"),
 	/**
-	 * The engine's clock: committed on every `full` event and on the first event the engine sees, whatever its tier. A
+	 * The engine's clock: committed on every `full` event and on the first event that validates something, whatever its tier. A
 	 * check that reads it reruns when a `full` event moves the clock and not on an `edit` event.
 	 */
 	Now: key<DateTime.Utc>("Now", "set"),

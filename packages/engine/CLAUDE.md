@@ -186,7 +186,7 @@ src/
                                 equality, so another key's change does not move it),
                                 runner.ts (makeRunner: `due` the runs a check owes a root, `run` them, `diagnosticsOf`,
                                 `prune` and `release`; `clock`, the one `now` source behind `Facts.Now`, which the engine sets in
-                                `apply` on every `full` event and on the first event of either tier; a memoized check's `run`
+                                `apply` on every `full` event and on the first event of either tier that validates something; a memoized check's `run`
                                 input carries no `now`):
                                 - owed: a check whose read facts' revisions, or whose codes' `severity[<root>\0<code>]`
                                   facts, moved, or with no stored result; a check whose codes are all `off` is not run
@@ -198,7 +198,8 @@ src/
                                   and drops what `GitFacts`/`DiskFacts` kept for the root, so each asks afresh
                                 - a result stamped after the event's `now` is owed without asking the policy; a `check`
                                   that throws reruns the check and adds one diagnostic naming the failure, and the result
-                                  that carries it is owed again on the next `full` event
+                                  that carries it is owed again on the next `full` event,
+                                  and so is a result whose run failed (not on `edit`)
                                 - the answer's reason is stored on the result; each run opens a `Check.run` span, ids and
                                   roles only
                                 - results go in the `result[<id>\0<root>\0<file>]` source family; a failed run (a typed

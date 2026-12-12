@@ -492,10 +492,12 @@ const build = (
 						);
 						unpinned.push(...folderCommit.retired);
 					}
-					// The clock is a fact (`Facts.Now`): a `full` event moves it, and a lone `edit` run (no `full` event before it)
-					// still gets one, so a check that reads it has a time to run with. A keystroke after that leaves it alone.
+					// The clock is a fact (`Facts.Now`): a `full` event moves it, and the first event that validates something
+					// still gets one at any tier, so a check that reads it has a time to run with. An event that validates nothing
+					// (the language server's first, which commits its folders at an epoch it has no time for) leaves it alone, and so
+					// does a keystroke after that.
 					// Last, so the revisions of the event's own changes are numbered as they were before the clock was a source.
-					if (event.tier === "full" || !clockCommitted) {
+					if (event.tier === "full" || (!clockCommitted && event.validate !== "none")) {
 						changes.push(set(runner.clock, event.now));
 						clockCommitted = true;
 					}

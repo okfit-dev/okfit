@@ -141,6 +141,48 @@ describe("provenance as checks", () => {
 			);
 		});
 
+		describe("a git run that failed", () => {
+			const ONE = { [A]: unmigratedConcept("A") };
+			const failing: HistoryCalls = { count: 0, failFirst: 1 };
+			const flaky = enginePlatform(ONE, committedTree(ONE, failing));
+			const failureOf = (engine: EngineShape) =>
+				Effect.map(engine.bundleDiagnostics(ROOT), (byFile) =>
+					(byFile.get("a.md") ?? []).filter(({ message }) => message.includes(`check "${GIT}" failed`)),
+				);
+
+			it.effect("is owed again on the next full event, and on no edit event", () =>
+				Effect.gen(function* () {
+					failing.count = 0;
+					const { engine, first } = yield* started;
+					assert.deepStrictEqual(ran(first), [`${BODY}:a.md`, `${GIT}:a.md`]);
+					assert.lengthOf(yield* failureOf(engine), 1);
+					// A keystroke asks no git check, and the failure is kept for the file it did not edit.
+					const keystroke = yield* engine.dispatch(
+						eventOf([{ _tag: "DocumentOpened", path: B, text: unmigratedConcept("B") }], {
+							validate: [ROOT],
+							tier: "edit",
+						}),
+					);
+					assert.deepStrictEqual(
+						ran(keystroke).filter((entry) => entry.startsWith(GIT)),
+						[],
+					);
+					assert.lengthOf(yield* failureOf(engine), 1);
+					// The next full event runs it again, with nothing edited and git's revision unmoved: git answers, the failure goes.
+					const save = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
+					assert.deepStrictEqual(
+						ran(save).filter((entry) => entry.startsWith(GIT)),
+						[`${GIT}:a.md`, `${GIT}:b.md`],
+					);
+					assert.deepStrictEqual(yield* failureOf(engine), []);
+					assert.isAbove(failing.count, 1);
+					// A result that succeeded is kept again.
+					const again = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
+					assert.deepStrictEqual(ran(again), []);
+				}).pipe(Effect.provide(flaky)),
+			);
+		});
+
 		it.effect("the engine's report equals what `run` gives, per file", () =>
 			Effect.gen(function* () {
 				const { engine } = yield* started;

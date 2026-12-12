@@ -69,7 +69,7 @@ export interface RunnerEnv {
 export interface Runner {
 	/**
 	 * The engine's clock, the source `Facts.Now` reads. The engine sets it in an event's commit: on every `full` event,
-	 * and on the first event it sees, whatever its tier. A memoized check that reads `Facts.Now` is owed a run when it
+	 * and on the first event that validates something, whatever its tier. A memoized check that reads `Facts.Now` is owed a run when it
 	 * moves and by no other event, so a keystroke leaves a result made at the last `full` event's clock.
 	 */
 	readonly clock: Source<DateTime.Utc>;
@@ -162,6 +162,11 @@ interface StoredResult {
 	readonly reason: string | undefined;
 	/** Whether the run's refresh policy threw: the result then carries a diagnostic naming it, and the next full event reruns. */
 	readonly policyFailed: boolean;
+	/**
+	 * Whether the run itself failed (a typed failure or a defect): the result then carries one diagnostic naming the check,
+	 * and the next `full` event runs it again, so a failure that was transient (an `index.lock`, a timeout) does not outlive it.
+	 */
+	readonly failed: boolean;
 	/**
 	 * Opaque results only: the revision of each file's parse, for each file a diagnostic names, when the check ran. A file
 	 * whose parse has moved since is one the check's diagnostics may no longer be right about.
@@ -455,7 +460,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		check: AnyCheck,
 		root: string,
 		file: string | undefined,
-		event: { readonly now: DateTime.Utc; readonly refresh: boolean },
+		event: { readonly now: DateTime.Utc; readonly refresh: boolean; readonly full: boolean },
 	): Verdict | undefined => {
 		// A refresh request asks what a check cannot see again: an opaque check, and a memoized one that reads the outside state.
 		if (event.refresh && (check.kind === "opaque" || askedOutside(check)))
@@ -464,6 +469,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		if (stored === undefined || !sameRevisions(stored.revisions, inputsOfRun(check, root, file).revisions)) return OWED;
 		// What the run asked of git was made at a revision: it is owed again when the repository's has moved (or was not read).
 		if (stored.gitRevision !== undefined && stored.gitRevision !== outsideHeld?.peek(root)) return OWED;
+		// A failed run is not one worth keeping past the event that made it: the next `full` event asks again, a keystroke does not.
+		if (stored.failed && event.full) return OWED;
 		if (check.kind === "memoized") return undefined;
 		// An opaque check with no policy runs on every `full` event.
 		const answer = check.refresh === undefined ? OWED : ask(check.refresh, root, file, stored, event.now);
@@ -473,7 +480,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 
 	const due: Runner["due"] = (root, tier, files, request) => {
 		// A refresh request is for a `full` event: an `edit` event asks the outside state of no check, and runs no opaque one.
-		const event = request.refresh && tier !== "full" ? { ...request, refresh: false } : request;
+		const event = { ...request, refresh: request.refresh && tier === "full", full: tier === "full" };
 		const owed: Array<DueRun> = [];
 		for (const check of activeFor(root)) {
 			if (keptOnEdit(check) && tier === "edit") continue;
@@ -594,6 +601,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			);
 			const exit = yield* Effect.exit(attempt);
 			let diagnostics: ReadonlyArray<Diagnostic>;
+			let failed = false;
 			if (exit._tag === "Success") {
 				diagnostics = admit(check, root, file, exit.value);
 			} else if (Cause.hasInterruptsOnly(exit.cause)) {
@@ -603,6 +611,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				const refusal = refusalOf(exit.cause);
 				if (refusal !== undefined) return yield* Effect.fail(refusal);
 				diagnostics = [aboutCheck(check, root, file, `failed: ${describeCause(exit.cause)}`)];
+				failed = true;
 			}
 			// The check ran all the same; its result says its policy could not be asked, after the run's own findings.
 			if (failure !== undefined)
@@ -614,6 +623,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				gitRevision: usage.revision,
 				reason,
 				policyFailed: failure !== undefined,
+				failed,
 				fileRevisions: keptOnEdit(check) ? parsesOf(root, diagnostics) : new Map(),
 			});
 		});

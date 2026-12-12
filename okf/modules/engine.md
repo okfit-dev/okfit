@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T18:32:25Z
+  at: 2026-12-12T19:19:19Z
 x-okfit-integrity:
   generated:
-    body: 8fe40b0ced5995ea
+    body: 2de9b758e732b6f4
   verified:
     by: human:spencer
     at: 2026-12-11T05:46:11Z
@@ -1032,7 +1032,9 @@ runs it:
   ends the `Check.run` span as a failure or a defect, so a bug in a check shows in
   a trace. A typed git failure in the git check is such a diagnostic. A diagnostic
   of a code the check did not declare is dropped and replaced by one such
-  diagnostic. A refusal of the repository's git config is no finding: it fails the
+  diagnostic. A result that carries such a failure is owed again on the next `full`
+  event (a transient git failure does not outlive it) and on no `edit` event. A
+  refusal of the repository's git config is no finding: it fails the
   bundle or refuses the declared checkout.
 - Each result is stored in one commit as a member of the `result` source family
   (key: the check id, the root and the file), and the step's report is built
