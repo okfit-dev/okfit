@@ -122,10 +122,9 @@ describe("the registry", () => {
 							OkfitConfig.severityFor(OkfitConfig.DEFAULTS, code),
 						);
 						for (const entry of everything) assert.isTrue(loadCodes.has(entry.code), `${name} ${entry.code}`);
-						// The group the coarse step would give with every registered code left out is empty.
-						const skip = new Set([...registered].filter((code): code is LintCode => isLintCode(code)));
+						// Every code the load gave is one a registered check declares, so no finding is left to the load alone.
 						assert.deepStrictEqual(
-							loadTimeLint(bundle, () => "warning", skip),
+							loadTimeLint(bundle, () => "warning").filter((entry) => !registered.has(entry.code)),
 							[],
 							name,
 						);

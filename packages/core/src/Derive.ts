@@ -256,6 +256,8 @@ export class Derive {
 	/**
 	 * What `missing-index` reads of a bundle: its files, the directories that owe an `index.md` ({@link Derive.indexDirectories})
 	 * and the `index.md` paths a read refused as `read-changed`.
+	 *
+	 * @internal
 	 */
 	static readonly layout = (bundle: LoadedBundle): BundleLayout => ({
 		files: bundle.files,

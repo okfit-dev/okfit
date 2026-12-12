@@ -9,8 +9,6 @@ export interface ValidationReport {
 	readonly lint: ReadonlyArray<Diagnostic>;
 }
 
-const NO_SKIP: ReadonlySet<LintCode> = new Set();
-
 /**
  * The codes of core's lint checks (`CoreChecks`), in the order a report lists a file's findings. `generated-at-drift` is not
  * a check of core and is not listed.
@@ -44,18 +42,18 @@ export const LINT_CODE_ORDER: ReadonlyArray<LintCode> = [
 
 /**
  * The lint-coded diagnostics a load gave (`bundle.diagnostics`), in load order, each at the severity `severity` names
- * for its code (`off` drops it), leaving out the codes in `skip`: the ones the engine runs as checks (`load-walk` and
- * `load-document`). The engine's `load-walk` and `load-document` checks give these; a report lists them ahead of every check's findings.
+ * for its code (`off` drops it). These are the findings the engine's `load-walk` and `load-document` checks give, for a
+ * caller that holds a loaded bundle and wants them without running a check; a report lists them ahead of every check's
+ * findings.
  *
  * @public
  */
 export const loadTimeLint = (
 	bundle: LoadedBundle,
 	severity: (code: LintCode) => DiagnosticSeverity | "off",
-	skip: ReadonlySet<LintCode> = NO_SKIP,
 ): ReadonlyArray<Diagnostic> => {
 	const loadTime: Array<Diagnostic> = [];
-	for (const entry of loadFindings(bundle.diagnostics, (code) => !skip.has(code))) {
+	for (const entry of loadFindings(bundle.diagnostics, () => true)) {
 		const resolved = severity(entry.code as LintCode);
 		if (resolved === "off") {
 			continue;

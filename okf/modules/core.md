@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T18:52:23Z
+  at: 2026-12-12T19:24:54Z
 x-okfit-integrity:
   generated:
-    body: 5e21739e033bd561
+    body: 45e98a90f4da2824
 ---
 
 # Core
@@ -311,7 +311,7 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   Each body is a `*Findings` function in `internal/checks/` that the check calls,
   and `LINT_CODE_ORDER` is the order the codes report in. Core exports no
   function that runs every lint; `Validate.conformance` is the conformance tier
-  (conformance is not a check), `loadTimeLint` still answers the load-time findings for a caller with a
+  (conformance is not a check), `loadTimeLint` answers the load-time findings for a caller with a
   bundle in hand, and `isLintCode` is the one guard for a lint code.
   `Derive.layout(bundle)` builds the layout `missing-index` reads.
 - **`Bundle.load` is split.** `Bundle.read` does the walk, the link checks and

@@ -23,7 +23,7 @@ src/
   Concept.ts (Concept, EntryPaths, Concept.entryPath: a kept entry's YAML path, Concept.isAbsent: the OKF 0.3 §11.2 rule 1 absent test)
   ConceptId.ts Diagnostic.ts (isLintCode: the one lint-code guard) IndexDocument.ts LogDocument.ts Derive.ts
   Validate.ts (Validate.conformance, ValidationReport; LINT_CODE_ORDER: the code order of core's lint checks; loadTimeLint: the
-    load-coded diagnostics at the severity asked for, leaving out the codes of `skip`: the ones the engine runs as checks.
+    load-coded diagnostics at the severity asked for: what the engine's two load-time checks give, for a caller with a bundle.
     The lint tier is `CoreChecks`, run by the engine; there is no `Validate.lint`)
   Bundle.ts (Bundle.load is the split loader run in order: Bundle.read, Bundle.parseFile on each text, Bundle.assemble;
     Bundle.read: the walk, the link checks and one confined read per Markdown file, nothing parsed (BundleRead, BundleReadEntry);

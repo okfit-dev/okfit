@@ -36,8 +36,8 @@ A check is declared in `@okfit/core` as data plus an Effect: its `id`, the `code
 `CoreChecks` holds a check for each lint core reports: `broken-links`, the per-document lints, the bundle-level lints (`config-unknown-key`, `config-okf-version-stale`, both halves of `actor-email`, `missing-index`) and the load-time findings (`load-walk` and `load-document`). The conformance tier stays `Validate.conformance`.
 
 * `isLintCode` is the one guard for a lint code.
-* `loadTimeLint(bundle, severity)` still answers the load-time findings for a caller that holds a bundle.
-* `Derive.layout(bundle)` builds the layout that `missing-index` reads.
+* `loadTimeLint(bundle, severity)` answers the load-time findings, the ones the two load-time checks give, for a caller that holds a bundle.
+* `Derive.layout(bundle)` builds the layout that `missing-index` reads; it is `@internal`, public only so the engine shares it.
 
 ### A loader that can be driven in pieces
 

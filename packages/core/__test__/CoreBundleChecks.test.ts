@@ -310,15 +310,4 @@ describe("the load-time checks", () => {
 			assert.deepStrictEqual(yield* runBundle(CoreChecks.loadWalk, bundle, CONFIG, [conformance]), []);
 		}),
 	);
-
-	it.effect("loadTimeLint leaves out the codes it is told to skip", () =>
-		Effect.gen(function* () {
-			const bundle = yield* load(SOURCES);
-			const all = loadTimeLint(bundle, () => "warning");
-			assert.isAbove(all.length, 3);
-			const skip = new Set<LintCode>(["value-unknown", "type-missing"]);
-			const left = loadTimeLint(bundle, () => "warning", skip);
-			assert.deepStrictEqual(left.map(shown), all.filter((entry) => !skip.has(entry.code as LintCode)).map(shown));
-		}),
-	);
 });
