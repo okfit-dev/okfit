@@ -2,7 +2,22 @@
 "@okfit/engine": minor
 ---
 
+## Breaking Changes
+
+Every lint now runs as a check, and the coarse validate step is gone. `okfit validate`, `okfit lint`, the MCP server and the language server report the same findings in the same order as before, with one change noted below.
+
+* `lintResources`, `lintSurfaces`, `lintUntrackedResources` and `lintReferences` are removed. The lints are the engine's `resources`, `surfaces`, `untracked` and `references` checks.
+* `EngineOptions.untracked` is replaced by `disabledChecks`, a set of check ids that are `unavailable` for the engine: not run and reporting nothing. The language server passes `untracked` and `config-local-tracked`. `untracked: false` becomes those two ids, and `untracked: true` becomes no option.
+* `RunOptions.bundle`, `skipProvenance`, `skipUntracked` and `moved` are removed, and so are the skip flags of `SetRunOptions`. `RunOptions` and `SetRunOptions` take `tier` (`full` by default; `edit` is what `--skip-provenance` asks for: no git command runs). `skipUntracked` becomes a `disabledChecks` set holding `untracked`.
+* `untracked` no longer judges a file behind a named reference. `okfit validate` never judged one, because it passed no reference context, so no report changes.
+
+**Migration:** pass `tier: "edit"` where you passed `skipProvenance: true`, and `disabledChecks: new Set(["untracked"])` where you passed `skipUntracked: true`. A caller that loaded a bundle itself and passed it as `RunOptions.bundle` lets the engine read the bundle.
+
 ## Features
+
+### Check status
+
+`describeChecks` lists the checks a profile runs with each one's id, source, scope, codes, kind, severity, `requires` and status (`implemented`, `planned`, `unavailable`, `disabled-by-config` or `disabled-by-front-end`), and `describeConfigStates` lists each config file as `committed` or `rejected` with its reason. `ContextEnvelope` gains `checks` and `config_states`, which `contextEnvelope` takes as optional inputs. `Engine.checkStatus(root)` adds the age and reason of each check's last run. The types `CheckStatusEntry`, `CheckLastRun`, `ConfigSourceState` and `DescribeChecksInput` are exported, and so are `EngineServices` (what `run` and `runSet` need) and `BundleInputs.name`.
 
 ### Edits reparse one file
 
@@ -10,14 +25,16 @@ The engine now keeps each bundle's documents as sources and facts: one source pe
 
 ### Checks rerun by what they read
 
-A check runner reruns a check only when what it read changed. A memoized check runs again when the revision of a fact it read moved, or the severity of one of its codes. A reparse that gives an equal link graph does not rerun `broken-links`. `broken-links` and the two halves of `generated-at-drift` (the recorded-digest tier and the git tier) now run as checks. The report is unchanged: results are merged into the lint in the order the coarse step produced them.
+A check runner reruns a check only when what it read changed. A memoized check runs again when the revision of a fact it read moved, or the severity of one of its codes. A reparse that gives an equal link graph does not rerun `broken-links`, and a config edit reruns only the checks that read the part of the config it touched. The clock is a fact: a keystroke does not rerun `stale` or `generated-at-future`, and the next full event does.
 
-### Refresh policies for checks that do I/O
+### Git and disk state is served per revision
 
-* An opaque check, one that reads the file system or git, never runs on an `edit` event (a keystroke) and keeps its last result through it.
-* On a `full` event (open, save, watched files, every CLI and MCP call) it runs when a refresh request asks, when it has no result, and otherwise as its refresh policy says: a `maxAge` or a `check` function. A check with no policy runs on every full event.
-* The git provenance tier therefore no longer runs on a keystroke. Its last result is kept, but hidden in a file being edited until that file is saved, so a finding never sits at a range read from older text.
-* `EngineEvent` takes a `refresh` field that runs every opaque check again for that one event.
+A check that declares `requires: ["git"]` or `["disk"]` is given the engine's `GitFacts` or `DiskFacts`, kept per work-tree revision, so the checks that read git or the disk share one answer per event. The revision is read lazily, so an `edit` event (a keystroke) and a bundle no check asks git about spawn no git command. The revision stamps the git index file by its mtime, size and inode, which is a heuristic: an index change that keeps all three is not seen until a refresh request.
+
+### Refresh requests
+
+* A check that requires git or disk never runs on an `edit` event and keeps its last result through it.
+* `EngineEvent.refresh` runs every opaque check, and every check that requires git or disk, again for that one event, against fresh git and disk answers.
 
 ### A failed check is one diagnostic
 
@@ -25,7 +42,7 @@ A check whose run fails, by a typed failure or a defect, is stored as one diagno
 
 ### Telemetry
 
-Each check run is a `Check.run` span carrying the check's id, scope and whether a refresh asked for it. It carries no project paths.
+Each check run is a `Check.run` span carrying the check's id, scope and whether a refresh asked for it. It carries no project paths. The `Validate.run` span now ends after the bundle's checks have run, so it may end after `Engine.bundleStep`, and its `okfit.diagnostics.count` counts the diagnostics the bundle reports, check findings included.
 
 ## Bug Fixes
 
