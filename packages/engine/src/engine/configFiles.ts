@@ -112,7 +112,11 @@ export interface SourceState {
 	readonly kind: "config" | "documents";
 	/** The absolute file path; `""` for `documents`. */
 	readonly path: string;
-	/** Moves on every accepted change. A file that was never accepted is at 0. */
+	/**
+	 * Moves on every accepted change. A file that was never accepted is at 0. It is this file's own count, one more on each
+	 * accepted change, and is not a value of the fact graph's one counter that `Engine.configRevision` and every other
+	 * node's revision draw from: compare it with the same file's earlier value, never with another node's revision.
+	 */
 	readonly revision: number;
 	readonly rejection: Option.Option<Rejection>;
 }

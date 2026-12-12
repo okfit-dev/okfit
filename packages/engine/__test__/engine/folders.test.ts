@@ -902,15 +902,19 @@ describe("the engine's folders", () => {
 				const engine = yield* build();
 				const a = join(dir, "a");
 				const b = join(dir, "b");
-				yield* send(engine, [added(folderAt(a)), added(folderAt(b))]);
+				yield* send(engine, [added(folderAt(a))]);
+				const first = yield* engine.configRevision(join(dir, "kb"));
+				assert.isAbove(first, 0);
+				yield* send(engine, [added(folderAt(b))]);
 				const listed = yield* engine.bundles();
 				assert.strictEqual(listed.length, 1);
 				assert.strictEqual(listed[0]?.root, join(dir, "kb"));
 				assert.deepStrictEqual(listed[0]?.folders, [a, b]);
 				assert.strictEqual(listed[0]?.access, "read");
 				assert.isTrue(Option.isSome(listed[0]?.entry ?? Option.none()));
-				// One set of inputs, written once.
-				assert.isAbove(yield* engine.configRevision(join(dir, "kb")), 0);
+				// One set of inputs, written once: the second folder reaching the root does not write them again. The number is a
+				// value of the graph's one counter (every node draws from it), so what is pinned is that it did not move.
+				assert.strictEqual(yield* engine.configRevision(join(dir, "kb")), first);
 			}),
 		).pipe(Effect.provide(foldersPlatform)),
 	);
