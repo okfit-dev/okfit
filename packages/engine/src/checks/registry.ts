@@ -12,7 +12,7 @@ import { ENGINE_CHECKS } from "./engineChecks.js";
  * checks (the body digest per document, then git history per document, served by `GitFacts`), then profiles'
  * `verified-drift` (`Trust.check`, one per document, under every profile), then the engine's own lints: `resources`,
  * `untracked`, `surfaces` and `references`. Every code a core rule reports, and every code of the engine's four lints,
- * is a code of a check here, so the coarse step runs none of them. The conformance tier is not a check. A profile adds
+ * is a code of a check here, so no rule runs outside the registry. The conformance tier is not a check. A profile adds
  * its own checks for the roots it governs (`Profile.checks`: software-project's `publications`); they are not listed here.
  *
  * @internal

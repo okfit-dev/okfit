@@ -11,7 +11,7 @@ import { atPath } from "./located.js";
  */
 
 /** OKF 0.3 §11.2 rule 1: a key holding null, the empty string or the empty list is absent. */
-export const present = (raw: Record<string, unknown>, key: string): boolean =>
+const present = (raw: Record<string, unknown>, key: string): boolean =>
 	Object.hasOwn(raw, key) && !Concept.isAbsent(raw[key]);
 
 /** The declaration of concept type `type`, an own entry of `types` only (a type named `constructor` is not `Object`). */

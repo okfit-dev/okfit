@@ -14,7 +14,8 @@ const COMPILED_CAP = 512;
 
 /**
  * `GlobPattern.compileResult(rest)`, kept by its source: `DiskFacts.matches` keeps an answer per pattern value, so a
- * pattern compiled once per call would be asked afresh every time. The cache is bounded (a source comes from document text).
+ * pattern compiled once per call would be asked afresh every time. The cache is bounded, as a source comes from
+ * document text.
  */
 const compiledOnce = (rest: string) => {
 	const held = compiled.get(rest);
@@ -42,7 +43,8 @@ export interface SurfaceSeverities {
 }
 
 /**
- * The `surface-unmatched` and `resource-outside-project` findings of one concept: the body of the `surfaces` check. Nothing but a Surface whose `resource` is a glob reports.
+ * The `surface-unmatched` and `resource-outside-project` findings of one concept: the body of the `surfaces` check.
+ * Nothing but a Surface whose `resource` is a glob reports.
  *
  * @internal
  */

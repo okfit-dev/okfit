@@ -156,8 +156,8 @@ export const EngineChecks = {
 } as const;
 
 /**
- * The checks of this file, in registration order: the order of the lints in the coarse step (resources, untracked, then
- * surfaces and references), which breaks a tie between findings of one code and file.
+ * The checks of this file, in registration order: resources, untracked, then surfaces and references, which breaks a tie
+ * between findings of one code and file.
  *
  * @internal
  */

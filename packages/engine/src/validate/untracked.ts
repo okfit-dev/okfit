@@ -65,9 +65,18 @@ const classify = (
 			for (const rel of own) result.set(rel, "tracked");
 			return result;
 		}
-		const indexed = entries.value.map((entry) => entry.path);
-		const notTracked = own.filter((rel) => !indexed.some((p) => p === rel || p.startsWith(`${rel}/`)));
-		for (const rel of own) if (!notTracked.includes(rel)) result.set(rel, "tracked");
+		// A path is tracked when the index lists it, or a file under it (a directory): the listed paths and their parent
+		// directories are built once, so each `rel` costs a lookup.
+		const tracked = new Set<string>();
+		for (const { path } of entries.value) {
+			tracked.add(path);
+			for (let at = path.lastIndexOf("/"); at > 0; at = path.lastIndexOf("/", at - 1)) tracked.add(path.slice(0, at));
+		}
+		const notTracked: Array<string> = [];
+		for (const rel of own) {
+			if (tracked.has(rel)) result.set(rel, "tracked");
+			else notTracked.push(rel);
+		}
 		if (notTracked.length === 0) return result;
 		const ignored = yield* git.checkIgnore(repoRoot, notTracked).pipe(Effect.option);
 		const ignoredSet = new Set(ignored._tag === "Some" ? ignored.value : []);

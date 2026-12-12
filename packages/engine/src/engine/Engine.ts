@@ -68,7 +68,7 @@ export interface EngineOptions {
 }
 
 /**
- * What the engine captures once, when it is built: the services a `run` (and a `make`) needs in its environment.
+ * What the engine captures once, when it is built: the services its checks and document reads need in their environment.
  *
  * @public
  */
@@ -285,8 +285,7 @@ const build = (
 ): Effect.Effect<EngineShape, never, EngineServices | Scope.Scope> =>
 	Effect.gen(function* () {
 		// A front end that switches a check off (the language server leaves the git-backed one to a save-time `okfit
-		// validate`) leaves it unavailable: it never runs. Its codes still count as the check's, so the coarse step leaves
-		// them out too.
+		// validate`) leaves it unavailable: it never runs, and its codes still count as the check's, so nothing else reports them.
 		const checks = withoutDisabled(allChecks, options.disabledChecks);
 		const path = yield* Path.Path;
 		const underlying = yield* FileSystem.FileSystem;
@@ -569,10 +568,9 @@ const build = (
 
 		/**
 		 * Runs the checks a step's event owes for the root, stores their results and answers the step with their
-		 * diagnostics as its lint. The results are committed here, and the answer is
-		 * built from them in the same synchronous run. The step is published after `withChecks` returns, which is an
-		 * interruption point: an event interrupted between the two leaves results one step ahead of what was published, and
-		 * the next event reuses them and publishes.
+		 * diagnostics as its lint. The results are committed here, and the answer is built from them in the same synchronous
+		 * run. The step is published after `withChecks` returns, which is an interruption point: an event interrupted between
+		 * the two leaves results one step ahead of what was published, and the next event reuses them and publishes.
 		 */
 		const withChecks = (
 			root: string,

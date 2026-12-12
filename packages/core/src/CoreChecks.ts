@@ -71,12 +71,12 @@ const conceptCheck = <T extends CheckReads>(
 		reads: { ...reads, document: Facts.Document },
 		run: ({ values }) =>
 			Effect.sync(() => {
-				const concept = (values as { readonly document: ParsedFile }).document.concept;
+				// `T` is open, so the type cannot see the `document` read added above.
+				const read = values as ReadValues<T> & { readonly document: ParsedFile };
+				const { concept } = read.document;
 				return concept === undefined
 					? []
-					: body(concept, values as unknown as ReadValues<T>).map((entry) =>
-							found(concept.path, code, entry.message, entry.range),
-						);
+					: body(concept, read).map((entry) => found(concept.path, code, entry.message, entry.range));
 			}),
 	});
 

@@ -129,10 +129,10 @@ export interface Runner {
 		now: DateTime.Utc,
 	) => Effect.Effect<ReadonlyArray<Change>, RepositoryConfigRefusedError>;
 	/**
-	 * Every result stored for the root, as diagnostics in {@link PRODUCER_ORDER} by code (and, for the trailing checks, by check) and then by scope key. On the
-	 * `edit` tier the kept result of an opaque check, or of one that requires `git`, withholds the diagnostics of any file
-	 * whose parse moved since the result was made: they were read from the text of an earlier keystroke, and their ranges no longer hold. They come back
-	 * with the next `full` run of the check.
+	 * Every result stored for the root, as diagnostics in {@link PRODUCER_ORDER} by code (and, for the trailing checks, by
+	 * check) and then by scope key. On the `edit` tier the kept result of an opaque check, or of one that requires `git`,
+	 * withholds the diagnostics of any file whose parse moved since the result was made: they were read from the text of an
+	 * earlier keystroke, and their ranges no longer hold. They come back with the next `full` run of the check.
 	 */
 	readonly diagnosticsOf: (root: string, tier: RevalidateTier) => ReadonlyArray<Diagnostic>;
 	/**
@@ -291,10 +291,15 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	interface RootChecks {
 		readonly all: ReadonlyArray<AnyCheck>;
 		readonly active: ReadonlyArray<AnyCheck>;
+		/** The place of each check id in `all`: the last tie-break of the diagnostics of one code and one scope key. */
+		readonly order: ReadonlyMap<string, number>;
 	}
-	const implemented = (checks: ReadonlyArray<AnyCheck>): ReadonlyArray<AnyCheck> =>
-		checks.filter((check) => check.status === "implemented");
-	const builtin: RootChecks = { all: env.checks, active: implemented(env.checks) };
+	const rootChecks = (all: ReadonlyArray<AnyCheck>): RootChecks => ({
+		all,
+		active: all.filter((check) => check.status === "implemented"),
+		order: new Map(all.map((check, at) => [check.id, at] as const)),
+	});
+	const builtin = rootChecks(env.checks);
 	/** One registry per list of profile checks (a profile's list is a constant), validated when it is first seen. */
 	const registries = new WeakMap<ReadonlyArray<AnyCheck>, RootChecks>();
 	/** Every check the runner has run for any root: `release` drops the severity facts of each. */
@@ -310,7 +315,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		// An id both lists hold, or a read the engine cannot supply, is a defect of the profile that lists the check.
 		validateRegistry(all);
 		for (const check of ownActive) seen.add(check);
-		const made: RootChecks = { all, active: implemented(all) };
+		const made = rootChecks(all);
 		registries.set(own, made);
 		return made;
 	};
@@ -664,8 +669,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				readonly check: number;
 				readonly id: string;
 			}> = [];
-			// A check's place in the root's registry is the last tie-break of the diagnostics of one code and one scope key.
-			const order = new Map(checksOf(root).all.map((check, at) => [check.id, at] as const));
+			const { order } = checksOf(root);
 			for (const key of results.keys()) {
 				const parts = partsOfKey(key);
 				if (parts.root !== root) continue;
@@ -674,11 +678,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				if (place === undefined) continue;
 				const stored = facts.current(results.get(key));
 				if (stored === undefined) continue;
-				const { file } = parts;
-				const check = place;
 				for (const diagnostic of stored.diagnostics) {
 					if (tier === "edit" && movedSince(root, stored, diagnostic.file)) continue;
-					entries.push({ diagnostic, file, check, id: parts.id });
+					entries.push({ diagnostic, file: parts.file, check: place, id: parts.id });
 				}
 			}
 			return entries
