@@ -1,15 +1,19 @@
 import type { AnyCheck, Diagnostic } from "@okfit/core";
 import { CoreChecks, LINT_CODE_ORDER } from "@okfit/core";
-import { Provenance } from "@okfit/profiles";
+import type { Profile } from "@okfit/profiles";
+import { Provenance, Trust } from "@okfit/profiles";
+import { Option } from "effect";
 import { ENGINE_CHECKS } from "./engineChecks.js";
 
 /**
  * The checks every engine runs, in registration order: the two load-time checks (the walk's findings, then each
  * document's parse findings), core's checks in `LINT_CODE_ORDER` (the per-document lints, `broken-links`, the bundle
  * ones: the config's two, `actor-email`'s two halves and `missing-index`), then provenance's two `generated-at-drift`
- * checks (the body digest per document, then git history per document, served by `GitFacts`), then the engine's own
- * lints: `resources`, `untracked`, `surfaces` and `references`. Every code a core rule reports, and every code of the
- * engine's four lints, is a code of a check here, so the coarse step runs none of them. The conformance tier is not a check.
+ * checks (the body digest per document, then git history per document, served by `GitFacts`), then profiles'
+ * `verified-drift` (`Trust.check`, one per document, under every profile), then the engine's own lints: `resources`,
+ * `untracked`, `surfaces` and `references`. Every code a core rule reports, and every code of the engine's four lints,
+ * is a code of a check here, so the coarse step runs none of them. The conformance tier is not a check. A profile adds
+ * its own checks for the roots it governs (`Profile.checks`: software-project's `publications`); they are not listed here.
  *
  * @internal
  */
@@ -41,8 +45,20 @@ export const BUILTIN_CHECKS: ReadonlyArray<AnyCheck> = [
 	CoreChecks.stale,
 	Provenance.bodyCheck,
 	Provenance.gitCheck,
+	Trust.check,
 	...ENGINE_CHECKS,
 ];
+
+const NONE: ReadonlyArray<AnyCheck> = [];
+
+/**
+ * The checks a profile adds to the built-in ones for the bundles it governs: its own list, which is a constant, so one
+ * profile is one list; none for a bundle with no profile or a profile that lists none.
+ *
+ * @internal
+ */
+export const profileChecksOf = (profile: Option.Option<Profile>): ReadonlyArray<AnyCheck> =>
+	Option.getOrUndefined(profile)?.checks ?? NONE;
 
 /**
  * The codes of a report in the order the coarse step gives them: core's `LINT_CODE_ORDER`, then `generated-at-drift`.

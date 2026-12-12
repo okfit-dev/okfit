@@ -6,7 +6,7 @@ import type { ConceptSignal, GitHistory } from "@okfit/profiles";
 import type { DateTime, Graph as EffectGraph, PlatformError, Scope } from "effect";
 import { Context, Effect, FileSystem, Option, Path, Result, Semaphore, Tracer } from "effect";
 import type { Digest } from "effect/crypto";
-import { BUILTIN_CHECKS, placeByProducer } from "../checks/registry.js";
+import { BUILTIN_CHECKS, placeByProducer, profileChecksOf } from "../checks/registry.js";
 import { makeRunner } from "../checks/runner.js";
 import { repositoryTrustFor } from "../config/repositoryTrust.js";
 import type { BundleEntry } from "../config/set.js";
@@ -369,10 +369,21 @@ const build = (
 		};
 		/** Every root with inputs that encloses the file, in the order the roots were first seen. */
 		const ownersOf = (file: string): ReadonlyArray<string> => rootsWithInputs().filter((root) => owns(root, file));
-		// The codes the engine runs as checks: the coarse step leaves them out, and the runner puts them back.
-		const moved: ReadonlySet<string> = new Set(
-			checks.filter((check) => check.status === "implemented").flatMap((check) => check.codes),
-		);
+		// The codes the engine runs as checks for a bundle: the built-in ones and its profile's. The coarse step leaves them
+		// out, and the runner puts them back.
+		const codesOf = (list: ReadonlyArray<AnyCheck>): ReadonlyArray<string> =>
+			list.filter((check) => check.status === "implemented").flatMap((check) => check.codes);
+		const movedBuiltin: ReadonlySet<string> = new Set(codesOf(checks));
+		const movedByProfile = new WeakMap<ReadonlyArray<AnyCheck>, ReadonlySet<string>>();
+		const moved = (inputs: BundleInputs): ReadonlySet<string> => {
+			const own = profileChecksOf(inputs.profile);
+			if (own.length === 0) return movedBuiltin;
+			const held = movedByProfile.get(own);
+			if (held !== undefined) return held;
+			const made: ReadonlySet<string> = new Set([...movedBuiltin, ...codesOf(own)]);
+			movedByProfile.set(own, made);
+			return made;
+		};
 		const runner = makeRunner({
 			facts,
 			documents: documentFacts,

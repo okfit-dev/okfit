@@ -66,8 +66,8 @@ export interface SetStepEnv {
 	readonly fileSystem: FileSystem.FileSystem;
 	readonly context: Context.Context<EngineServices>;
 	readonly options: EngineOptions;
-	/** The codes the engine runs as registered checks: a step's coarse run leaves them out. */
-	readonly moved: ReadonlySet<string>;
+	/** The codes the engine runs as registered checks for a bundle (the built-in ones and its profile's): a step's coarse run leaves them out. */
+	readonly moved: (inputs: BundleInputs) => ReadonlySet<string>;
 	readonly isPinned: (root: string) => boolean;
 	readonly owners: () => ReadonlyMap<string, FolderOwner>;
 	readonly stateOf: (folder: string) => Option.Option<FolderState>;
@@ -346,7 +346,7 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 					now: event.now,
 					tier: event.tier,
 					untracked: env.options.untracked,
-					moved: env.moved,
+					moved: env.moved(inputs),
 					references: context,
 					// A bundle the set load read in this event is the one its documents hold: it is validated, not read again.
 					readBundle:

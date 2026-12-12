@@ -204,7 +204,7 @@ export const run = (
 				? []
 				: yield* Provenance.lint(bundle, options.config, { skipGitTier: options.skipProvenance === true });
 		const signals = yield* Trust.signals(bundle, options.config, options.now);
-		const drift = yield* Trust.lint(bundle, options.config, options.now, signals);
+		const drift = yield* lintUnlessMoved(["verified-drift"], Trust.lint(bundle, options.config, options.now, signals));
 		const resources = yield* lintUnlessMoved(
 			["source-resource-missing", "resource-outside-project"],
 			lintResources(bundle, options.config, options.projectRoot),
@@ -220,7 +220,7 @@ export const run = (
 		// Publication lints are software-project's; any other profile (or none)
 		// may declare its own `Publication` type with different semantics.
 		const publications = Option.exists(options.profile, (profile) => profile.name === "software-project")
-			? yield* Publications.lint(bundle, options.config)
+			? yield* lintUnlessMoved(["publication-drift", "publication-orphan"], Publications.lint(bundle, options.config))
 			: [];
 		const surfaces = yield* lintUnlessMoved(
 			["surface-unmatched", "resource-outside-project"],

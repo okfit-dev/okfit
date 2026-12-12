@@ -1,8 +1,9 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
-import { Concept, ConceptId, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
-import { Effect, Layer, Option, Result } from "effect";
+import type { Diagnostic } from "@okfit/core";
+import { Concept, ConceptId, Facts, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
+import { DateTime, Effect, Layer, Option, Result } from "effect";
 import { Digest } from "effect/crypto";
 import { Derivation } from "../src/Derivation.js";
 import { Publications } from "../src/Publications.js";
@@ -413,6 +414,91 @@ describe("Publications.lint", () => {
 				"---\ntype: Module\nx-okfit-renders: x\nsurface: ../nope.md\n---\n\n# M\n",
 			);
 			assert.deepStrictEqual(yield* run(bundleOf(module)), []);
+		}),
+	);
+});
+
+describe("Publications.check", () => {
+	/** What a finding says apart from its severity, which the runner puts back by code. */
+	const said = (found: ReadonlyArray<Diagnostic>) =>
+		found.map(({ file, code, message, range }) => ({ file, code, message, range }));
+
+	const run = (bundle: LoadedBundle) =>
+		Publications.lint(bundle, OkfitConfig.DEFAULTS).pipe(Effect.provide(NodeCrypto.layerDigest));
+
+	const runCheck = (bundle: LoadedBundle) =>
+		Publications.check
+			.run({ root: bundle.root, file: undefined, values: { bundle }, now: DateTime.makeUnsafe(0) })
+			.pipe(Effect.provide(NodeCrypto.layerDigest));
+
+	it("is one memoized bundle check of the two publication codes that reads the bundle, and needs no outside state", () => {
+		const { check } = Publications;
+		assert.deepStrictEqual(
+			[check.id, check.kind, check.scope, check.codes, check.status, check.refresh, check.requires],
+			[
+				"publications",
+				"memoized",
+				"bundle",
+				["publication-drift", "publication-orphan"],
+				"implemented",
+				undefined,
+				undefined,
+			],
+		);
+		assert.deepStrictEqual(check.reads, { bundle: Facts.Bundle });
+	});
+
+	it.effect("equals the lint over a bundle with a stale source, an orphan surface and a clean publication", () =>
+		Effect.gen(function* () {
+			const a = yield* digestOf(sourceA);
+			const stale = conceptAt(
+				"publications/stale.md",
+				"Publication",
+				{
+					type: "Publication",
+					"x-okfit-surface": "../surfaces/readme.md",
+					"x-okfit-renders": [{ path: "../interfaces/a.md", body: STALE }],
+				},
+				`---\ntype: Publication\nx-okfit-surface: ../surfaces/readme.md\nx-okfit-renders:\n  - path: ../interfaces/a.md\n    body: ${STALE}\n---\n\n# S\n`,
+			);
+			const orphan = conceptAt(
+				"publications/orphan.md",
+				"Publication",
+				{
+					type: "Publication",
+					"x-okfit-surface": "../surfaces/missing.md",
+					"x-okfit-renders": [{ path: "../interfaces/gone.md", body: a }],
+				},
+				`---\ntype: Publication\nx-okfit-surface: ../surfaces/missing.md\nx-okfit-renders:\n  - path: ../interfaces/gone.md\n    body: ${a}\n---\n\n# O\n`,
+			);
+			const clean = conceptAt(
+				"publications/clean.md",
+				"Publication",
+				{
+					type: "Publication",
+					"x-okfit-surface": "../surfaces/readme.md",
+					"x-okfit-renders": [{ path: "../interfaces/a.md", body: a }],
+				},
+				`---\ntype: Publication\nx-okfit-surface: ../surfaces/readme.md\nx-okfit-renders:\n  - path: ../interfaces/a.md\n    body: ${a}\n---\n\n# C\n`,
+			);
+			const bundle = bundleOf(sourceA, surface, stale, orphan, clean);
+			const expected = yield* run(bundle);
+			// control: the fixtures report both codes, and only the clean one is silent
+			assert.deepStrictEqual(
+				expected.map(({ file, code }) => `${file}:${code}`),
+				[
+					"publications/orphan.md:publication-orphan",
+					"publications/orphan.md:publication-orphan",
+					"publications/stale.md:publication-drift",
+				],
+			);
+			assert.deepStrictEqual(said(yield* runCheck(bundle)), said(expected));
+		}),
+	);
+
+	it.effect("says nothing of a bundle with no Publication", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* runCheck(bundleOf(sourceA, surface)), []);
 		}),
 	);
 });

@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
-import type { Diagnostic } from "@okfit/core";
+import type { AnyCheck, Diagnostic } from "@okfit/core";
 import { Bundle, CoreChecks, LINT_CODE_ORDER, LintCode, OkfitConfig, isLintCode, loadTimeLint } from "@okfit/core";
-import { Provenance } from "@okfit/profiles";
+import { Provenance, Trust } from "@okfit/profiles";
 import { Effect, Layer, Path } from "effect";
 import { ENGINE_CHECKS, EngineChecks } from "../../src/checks/engineChecks.js";
 import { BUILTIN_CHECKS, PRODUCER_ORDER, placeByProducer, rankOf } from "../../src/checks/registry.js";
@@ -16,7 +16,7 @@ import {
 import { finding } from "../utils/checks.js";
 
 describe("the registry", () => {
-	it("registers the load-time checks, then core's checks in lint code order, then provenance's two checks, then the engine's four; every code of the first ones is a lint code the producer order places", () => {
+	it("registers the load-time checks, then core's checks in lint code order, then provenance's two checks, then `verified-drift`, then the engine's four; every code of the first ones is a lint code the producer order places", () => {
 		assert.deepStrictEqual(BUILTIN_CHECKS, [
 			CoreChecks.loadWalk,
 			CoreChecks.loadDocument,
@@ -45,14 +45,15 @@ describe("the registry", () => {
 			CoreChecks.stale,
 			Provenance.bodyCheck,
 			Provenance.gitCheck,
+			Trust.check,
 			EngineChecks.resources,
 			EngineChecks.untracked,
 			EngineChecks.surfaces,
 			EngineChecks.references,
 		]);
-		// The engine's four are listed by no producer order: their codes share the last rank, so a check's findings keep the
-		// order it gave them in and the checks follow in registration order, as the coarse step ran the lints.
-		const engineOwn = new Set(ENGINE_CHECKS);
+		// The engine's four and `verified-drift` are listed by no producer order: their codes share the last rank, so a check's
+		// findings keep the order it gave them in and the checks follow in registration order, as the coarse step ran the lints.
+		const engineOwn = new Set<AnyCheck>([Trust.check, ...ENGINE_CHECKS]);
 		for (const check of BUILTIN_CHECKS) {
 			for (const code of check.codes) {
 				if (engineOwn.has(check)) assert.strictEqual(rankOf(code), PRODUCER_ORDER.length, code);

@@ -42,8 +42,11 @@ const PORTED = [
 	"stale",
 ];
 
-/** The checks of the load-time and bundle-level ports that run for every document: the load findings and `actor-email`'s concept half. */
-const ALSO_PER_DOCUMENT = ["load-document", "actor-email-document"];
+/**
+ * The checks of the load-time and bundle-level ports that run for every document: the load findings, `actor-email`'s
+ * concept half and profiles' `verified-drift`.
+ */
+const ALSO_PER_DOCUMENT = ["load-document", "actor-email-document", "verified-drift"];
 
 /**
  * The engine's own lints that run for every document: `untracked` is left out (these engines switch it off, as the language
@@ -172,7 +175,7 @@ describe("the per-document core checks, as the engine runs them", () => {
 			assert.deepStrictEqual(
 				runs(outcome),
 				[
-					...expectedRuns(["generated-missing", "verified-actor-unknown"], ["a.md", "b.md"]),
+					...expectedRuns(["generated-missing", "verified-actor-unknown", "verified-drift"], ["a.md", "b.md"]),
 					...expectedRuns(["actor-email-config"], [""]),
 				].sort(),
 			);

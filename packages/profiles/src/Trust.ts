@@ -1,10 +1,20 @@
-import type { Actor, LoadedBundle, LoadedConcept, Staleness, TrustTier, Verification } from "@okfit/core";
+import type {
+	Actor,
+	DiagnosticSeverity,
+	LoadedBundle,
+	LoadedConcept,
+	Staleness,
+	TrustTier,
+	Verification,
+} from "@okfit/core";
 import {
 	Actor as ActorNS,
+	Check,
 	Concept,
 	Derive,
 	Diagnostic,
 	DiagnosticRange,
+	Facts,
 	INTEGRITY_KEY,
 	OkfitConfig,
 	Timestamp,
@@ -100,12 +110,15 @@ export interface EvaluateInput {
 	readonly humans: ReadonlyArray<string>;
 }
 
-const inputOf = (concept: LoadedConcept, config: OkfitConfig): EvaluateInput => ({
+/** The {@link EvaluateInput} of a concept under an `[actors]` table: the one thing of the config the integrity decision reads. */
+const inputWith = (concept: LoadedConcept, actors: OkfitConfig["actors"]): EvaluateInput => ({
 	verified: concept.frontmatter.verified ?? [],
 	binding: concept.frontmatter.integrity?.verified,
 	generated: concept.frontmatter.generated,
-	humans: config.actors?.humans ?? [],
+	humans: actors?.humans ?? [],
 });
+
+const inputOf = (concept: LoadedConcept, config: OkfitConfig): EvaluateInput => inputWith(concept, config.actors);
 
 /** What the bound-entry rule reads: the `verified` entries and the binding; no allow-list, no `generated`. */
 type BoundInput = Pick<EvaluateInput, "verified" | "binding">;
@@ -150,24 +163,37 @@ const evaluate = (
 	return { integrity: "drifted", drift: { reason: "content-changed" } };
 };
 
+/**
+ * The integrity decision for one concept, hashing only when a human entry is bound by an allowed actor. It reads no
+ * clock and no more of the config than `[actors].humans`, which is why `verified-drift` is a check of the document and
+ * the actors alone.
+ */
+const integrityOf = (
+	input: EvaluateInput,
+	concept: LoadedConcept,
+): Effect.Effect<
+	{ readonly integrity: IntegrityState; readonly drift?: NonNullable<ConceptSignal["drift"]> },
+	never,
+	Digest.Digest
+> =>
+	Effect.gen(function* () {
+		if (!needsDigest(input)) return evaluate(input, undefined);
+		const content = yield* Effect.result(Derivation.contentDigest(concept.frontmatter.raw, concept.document.source));
+		if (Result.isFailure(content)) {
+			const { detail, path } = content.failure;
+			return {
+				integrity: "drifted",
+				drift: { reason: "content-unhashable", unhashable: { detail, path } },
+			} as const;
+		}
+		return evaluate(input, content.success);
+	});
+
 const signal = Effect.fn("Trust.signal")(function* (concept: LoadedConcept, config: OkfitConfig, now: DateTime.Utc) {
 	const tier = Derive.trustTier(concept.frontmatter);
 	const staleness = Derive.staleness(concept.frontmatter, now);
 	const stale = staleness === "stale";
-	const input = inputOf(concept, config);
-	if (!needsDigest(input)) return { tier, stale, staleness, ...evaluate(input, undefined) } satisfies ConceptSignal;
-	const content = yield* Effect.result(Derivation.contentDigest(concept.frontmatter.raw, concept.document.source));
-	if (Result.isFailure(content)) {
-		const { detail, path } = content.failure;
-		return {
-			tier,
-			stale,
-			staleness,
-			integrity: "drifted",
-			drift: { reason: "content-unhashable", unhashable: { detail, path } },
-		} satisfies ConceptSignal;
-	}
-	return { tier, stale, staleness, ...evaluate(input, content.success) } satisfies ConceptSignal;
+	return { tier, stale, staleness, ...(yield* integrityOf(inputOf(concept, config), concept)) } satisfies ConceptSignal;
 });
 
 const signals = Effect.fn("Trust.signals")(function* (bundle: LoadedBundle, config: OkfitConfig, now: DateTime.Utc) {
@@ -222,6 +248,33 @@ const rangePath = (
 	return index >= 0 ? Concept.entryPath(concept.frontmatter, "verified", index) : ["verified"];
 };
 
+/**
+ * `okfit verify` refuses drafts, deprecated concepts and an unknown status, so a warning on one could never be cleared
+ * (`value-unknown` already warns about the last).
+ */
+const exempt = (concept: LoadedConcept): boolean => {
+	const status = Derive.status(concept.frontmatter);
+	return status === "draft" || status === "deprecated" || status === "unknown";
+};
+
+/** The `verified-drift` finding for a concept whose integrity decision is `drift`; none for a held binding, and none for `verified-before-change`. */
+const driftFinding = (
+	concept: LoadedConcept,
+	drift: ConceptSignal["drift"],
+	severity: DiagnosticSeverity,
+): Diagnostic | undefined => {
+	// core's `verified-before-change` lint is the one reporter of that defect (R31)
+	if (drift === undefined || drift.reason === "verified-before-change") return undefined;
+	const range = DiagnosticRange.forFrontmatterPath(concept.document, rangePath(concept, drift));
+	return Diagnostic.make({
+		file: concept.path,
+		code: "verified-drift",
+		severity,
+		message: messageFor(concept, drift),
+		...(range === undefined ? {} : { range }),
+	});
+};
+
 const lint = Effect.fn("Trust.lint")(function* (
 	bundle: LoadedBundle,
 	config: OkfitConfig,
@@ -232,23 +285,10 @@ const lint = Effect.fn("Trust.lint")(function* (
 	if (severity === "off") return [];
 	const diagnostics: Array<Diagnostic> = [];
 	for (const [id, concept] of bundle.concepts) {
-		// `okfit verify` refuses drafts, deprecated concepts and an unknown status, so a warning on one could never
-		// be cleared (`value-unknown` already warns about the last).
-		const status = Derive.status(concept.frontmatter);
-		if (status === "draft" || status === "deprecated" || status === "unknown") continue;
+		if (exempt(concept)) continue;
 		const result = given?.get(id) ?? (yield* signal(concept, config, now));
-		// core's `verified-before-change` lint is the one reporter of that defect (R31)
-		if (result.drift === undefined || result.drift.reason === "verified-before-change") continue;
-		const range = DiagnosticRange.forFrontmatterPath(concept.document, rangePath(concept, result.drift));
-		diagnostics.push(
-			Diagnostic.make({
-				file: concept.path,
-				code: "verified-drift",
-				severity,
-				message: messageFor(concept, result.drift),
-				...(range === undefined ? {} : { range }),
-			}),
-		);
+		const found = driftFinding(concept, result.drift, severity);
+		if (found !== undefined) diagnostics.push(found);
 	}
 	return diagnostics;
 });
@@ -291,6 +331,31 @@ export class Trust {
 	 */
 	static readonly boundEntry: (input: Pick<EvaluateInput, "verified" | "binding">) => EvaluateInput["binding"] =
 		boundEntry;
+	/**
+	 * `verified-drift` as a check: one document, judged by `x-okfit-integrity.verified` and the `[actors].humans` allow-list alone, hashing
+	 * only when a human entry is bound by an allowed actor. Memoized and document-scope, so a keystroke reruns it for the edited
+	 * document and a change to another key of the config reruns nothing. It reads no clock: the decision never depended on one.
+	 * The runner gives each finding its configured severity and drops an `off` one.
+	 *
+	 * @internal
+	 */
+	static readonly check = Check.make({
+		id: "verified-drift",
+		codes: ["verified-drift"],
+		source: "profile",
+		scope: "document",
+		status: "implemented",
+		kind: "memoized",
+		reads: { document: Facts.Document, actors: Facts.Actors },
+		run: ({ values: { document, actors } }) =>
+			Effect.gen(function* () {
+				const concept = document.concept;
+				if (concept === undefined || exempt(concept)) return [];
+				const { drift } = yield* integrityOf(inputWith(concept, actors), concept);
+				const found = driftFinding(concept, drift, "warning");
+				return found === undefined ? [] : [found];
+			}),
+	});
 	/** The {@link EvaluateInput} of a loaded concept. */
 	static readonly inputOf: (concept: LoadedConcept, config: OkfitConfig) => EvaluateInput = inputOf;
 	/**

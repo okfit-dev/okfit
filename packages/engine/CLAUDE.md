@@ -158,7 +158,7 @@ src/
                                 reference context per bundle, a source family compared structurally by `sameReferenceContext`),
                                 registry.ts (BUILTIN_CHECKS: the two load-time checks (`load-walk`, `load-document`), then core's checks in `LINT_CODE_ORDER` (`broken-links`, the
                                 per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, both halves of `actor-email`,
-                                `missing-index`) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then engineChecks.ts's four (see below);
+                                `missing-index`) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below); a root's checks are these plus its profile's `Profile.checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
                                 every code a core rule reports is a check's, so the coarse step runs none; PRODUCER_ORDER: core's LINT_CODE_ORDER then
                                 `generated-at-drift`, the coarse step's report order; rankOf: the load-time codes all rank -1, ahead of every producer,
                                 so a file's load findings lead it in the load's order; placeByProducer: puts a check's findings in the coarse lint where

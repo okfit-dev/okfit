@@ -11,6 +11,12 @@ opinion-free; everything that says what a bundle *should* contain lives here.
 src/
   index.ts            -- public barrel; never exports from internal/
   Profile.ts          -- PROFILE_NAMES, ProfileName, Layout, LayoutDirectory, ProfileDiagnosticCode, ProfileDiagnostic, Profile
+                         (`Profile.checks` is an @internal list of engine checks the profile adds for its bundles; software-project lists `Publications.check`)
+  Trust.ts            -- Trust facade: signal/signals, evaluate, the `verified-drift` lint; `Trust.check` (@internal; memoized, document scope, reads
+                         Facts.Document and Facts.Actors, needs Digest; built in under every profile, no clock read) shares `integrityOf` and
+                         `driftFinding` with `Trust.lint`
+  Publications.ts     -- Publications facade: the publication lints; `Publications.check` (@internal; id `publications`, memoized, bundle scope, reads
+                         Facts.Bundle, needs Digest and no disk: every source it hashes is in the bundle) shares `publicationFindings` with `Publications.lint`
   SoftwareProject.ts  -- the software-project literal, layout, and check; NOT re-exported (reachable only via Profiles.softwareProject)
   Profiles.ts         -- Profiles facade: get(name), softwareProject
   GitHistory.ts       -- PathHistoryEntry, GitHistoryError, PathLogOptions, GitHistoryShape, GitHistory service (layer, makeTest, layerTest);

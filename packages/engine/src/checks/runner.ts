@@ -25,7 +25,7 @@ import { makeConfigFacts } from "./configFacts.js";
 import { EngineFacts, sameReferenceContext } from "./engineFacts.js";
 import type { GitUsage, Outside } from "./outside.js";
 import { makeOutside } from "./outside.js";
-import { rankOf } from "./registry.js";
+import { profileChecksOf, rankOf } from "./registry.js";
 
 /**
  * One run the engine owes: a check for a scope key. `file` is the bundle-relative path of the document of a
@@ -246,32 +246,65 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		[EngineFacts.References, (root) => references.get(root)],
 	]);
 
-	const ids = new Set<string>();
-	for (const check of env.checks) {
-		if (ids.has(check.id)) throw new Error(`Two checks are registered under the id "${check.id}"`);
-		ids.add(check.id);
-		if (check.status !== "implemented") continue;
-		if (check.scope === "set")
-			throw new Error(`Check "${check.id}" has scope "set", which the engine does not run yet`);
-		for (const [name, key] of Object.entries(check.reads)) {
-			if (!resolvers.has(key))
-				throw new Error(`Check "${check.id}" reads "${name}" (${key.name}), which the engine cannot supply`);
+	/**
+	 * Refuses a registry the runner cannot run: two checks under one id, a set-scope check that is implemented, or a read
+	 * (a check's own or its refresh policy's) the engine cannot supply.
+	 */
+	const validateRegistry = (checks: ReadonlyArray<AnyCheck>): void => {
+		const ids = new Set<string>();
+		for (const check of checks) {
+			if (ids.has(check.id)) throw new Error(`Two checks are registered under the id "${check.id}"`);
+			ids.add(check.id);
+			if (check.status !== "implemented") continue;
+			if (check.scope === "set")
+				throw new Error(`Check "${check.id}" has scope "set", which the engine does not run yet`);
+			for (const [name, key] of Object.entries(check.reads)) {
+				if (!resolvers.has(key))
+					throw new Error(`Check "${check.id}" reads "${name}" (${key.name}), which the engine cannot supply`);
+			}
+			for (const [name, key] of Object.entries(
+				check.refresh !== undefined && "reads" in check.refresh ? check.refresh.reads : {},
+			)) {
+				if (!resolvers.has(key))
+					throw new Error(
+						`Check "${check.id}" reads "${name}" (${key.name}) in its refresh policy, which the engine cannot supply`,
+					);
+				if (key.scope === "document" && check.scope !== "document")
+					throw new Error(
+						`Check "${check.id}" has scope "${check.scope}" and cannot read "${name}" (${key.name}), a document-scope fact, in its refresh policy`,
+					);
+			}
 		}
-		for (const [name, key] of Object.entries(
-			check.refresh !== undefined && "reads" in check.refresh ? check.refresh.reads : {},
-		)) {
-			if (!resolvers.has(key))
-				throw new Error(
-					`Check "${check.id}" reads "${name}" (${key.name}) in its refresh policy, which the engine cannot supply`,
-				);
-			if (key.scope === "document" && check.scope !== "document")
-				throw new Error(
-					`Check "${check.id}" has scope "${check.scope}" and cannot read "${name}" (${key.name}), a document-scope fact, in its refresh policy`,
-				);
-		}
+	};
+	validateRegistry(env.checks);
+
+	/** The checks a root runs: the built-in ones and its profile's, and of those the implemented ones. */
+	interface RootChecks {
+		readonly all: ReadonlyArray<AnyCheck>;
+		readonly active: ReadonlyArray<AnyCheck>;
 	}
-	/** Only an implemented check ever runs or stores anything: a planned or unavailable one has no scope key. */
-	const active = env.checks.filter((check) => check.status === "implemented");
+	const implemented = (checks: ReadonlyArray<AnyCheck>): ReadonlyArray<AnyCheck> =>
+		checks.filter((check) => check.status === "implemented");
+	const builtin: RootChecks = { all: env.checks, active: implemented(env.checks) };
+	/** One registry per list of profile checks (a profile's list is a constant), validated when it is first seen. */
+	const registries = new WeakMap<ReadonlyArray<AnyCheck>, RootChecks>();
+	/** Every check the runner has run for any root: `release` drops the severity facts of each. */
+	const seen = new Set<AnyCheck>(env.checks);
+	const checksOf = (root: string): RootChecks => {
+		const inputs = facts.current(env.inputsOf(root));
+		const own = Option.isSome(inputs) ? profileChecksOf(inputs.value.profile) : [];
+		if (own.length === 0) return builtin;
+		const held = registries.get(own);
+		if (held !== undefined) return held;
+		const all = [...env.checks, ...own];
+		// An id both lists hold, or a read the engine cannot supply, is a defect of the profile that lists the check.
+		validateRegistry(all);
+		for (const check of own) seen.add(check);
+		const made: RootChecks = { all, active: implemented(all) };
+		registries.set(own, made);
+		return made;
+	};
+	const activeFor = (root: string): ReadonlyArray<AnyCheck> => checksOf(root).active;
 
 	/**
 	 * The outside-state services, built on first use: they need the engine's own `Git`, file system and `Path`, which a
@@ -427,7 +460,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		// A refresh request is for a `full` event: an `edit` event asks the outside state of no check, and runs no opaque one.
 		const event = request.refresh && tier !== "full" ? { ...request, refresh: false } : request;
 		const owed: Array<DueRun> = [];
-		for (const check of active) {
+		for (const check of activeFor(root)) {
 			if (keptOnEdit(check) && tier === "edit") continue;
 			if (disabled(root, check)) continue;
 			for (const file of scopeFiles(check, root, files)) {
@@ -580,19 +613,17 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		return documents.files(root)?.has(file) !== true || parseRevision(root, file) !== at;
 	};
 
-	/** A check's place in the registry: the last tie-break of the diagnostics of one code and one scope key. */
-	const order = new Map(env.checks.map((check, at) => [check.id, at] as const));
-
 	/** Whether a check that requires git can run for the root. */
 	const needsGit = (root: string): boolean =>
-		active.some((check) => requiresOf(check, "git") && !disabled(root, check));
+		activeFor(root).some((check) => requiresOf(check, "git") && !disabled(root, check));
 
 	/** Whether a result stored for the root holds an answer of git, so the revision it was made at is worth reading now. */
 	const askedGit = (root: string): boolean => {
+		const checks = activeFor(root);
 		for (const key of results.keys()) {
 			const parts = partsOfKey(key);
 			if (parts.root !== root) continue;
-			const check = active.find((candidate) => candidate.id === parts.id);
+			const check = checks.find((candidate) => candidate.id === parts.id);
 			if (check === undefined || !requiresOf(check, "git") || disabled(root, check)) continue;
 			if (facts.current(results.get(key))?.gitRevision !== undefined) return true;
 		}
@@ -607,7 +638,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			Effect.suspend(() => {
 				if (tier !== "full") return Effect.void;
 				// A refresh request forgets what the outside state answered, for every check of the root that asks it.
-				if (refresh && active.some((check) => askedOutside(check) && !disabled(root, check))) outside().drop(root);
+				if (refresh && activeFor(root).some((check) => askedOutside(check) && !disabled(root, check)))
+					outside().drop(root);
 				if (!needsGit(root)) return Effect.void;
 				const services = outside();
 				services.begin(root);
@@ -617,13 +649,18 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		run: (runs, now) => Effect.forEach(runs, (owed) => execute(owed, now), { concurrency: CONCURRENCY }),
 		diagnosticsOf: (root, tier) => {
 			const entries: Array<{ readonly diagnostic: Diagnostic; readonly file: string; readonly check: number }> = [];
+			// A check's place in the root's registry is the last tie-break of the diagnostics of one code and one scope key.
+			const order = new Map(checksOf(root).all.map((check, at) => [check.id, at] as const));
 			for (const key of results.keys()) {
 				const parts = partsOfKey(key);
 				if (parts.root !== root) continue;
+				// A result of a check the root no longer runs (its profile changed) is not the root's to report.
+				const place = order.get(parts.id);
+				if (place === undefined) continue;
 				const stored = facts.current(results.get(key));
 				if (stored === undefined) continue;
 				const { file } = parts;
-				const check = order.get(parts.id) ?? 0;
+				const check = place;
 				for (const diagnostic of stored.diagnostics) {
 					if (tier === "edit" && movedSince(root, stored, diagnostic.file)) continue;
 					entries.push({ diagnostic, file, check });
@@ -640,7 +677,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		},
 		prune: (root, files) => {
 			const live = new Set<string>();
-			for (const check of active) {
+			for (const check of activeFor(root)) {
 				if (disabled(root, check)) continue;
 				for (const file of scopeFiles(check, root, files)) live.add(resultKey(check.id, root, file));
 			}
@@ -651,7 +688,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			configFacts.release(root);
 			outsideHeld?.release(root);
 			references.remove(root);
-			for (const check of env.checks) for (const code of lintCodesOf(check)) severities.remove(severityKey(root, code));
+			for (const check of seen) for (const code of lintCodesOf(check)) severities.remove(severityKey(root, code));
 		},
 	};
 };
