@@ -1,19 +1,23 @@
 import type { BundleLoadError, LoadedBundle } from "@okfit/core";
+import { Validate } from "@okfit/core";
+import { Trust } from "@okfit/profiles";
 import type { DateTime, Tracer } from "effect";
-import { Clock, Effect, Exit } from "effect";
-import { repositoryTrustFor } from "../config/repositoryTrust.js";
+import { Clock, Effect, Exit, Result } from "effect";
+import type { Change, Fact, FactGraph, Recomputed } from "../facts/FactGraph.js";
+import { set } from "../facts/FactGraph.js";
 import type { MigrationFinding } from "../migrate/findings.js";
 import { migrationFindings, readsOlderThan } from "../migrate/findings.js";
 import { readMarkdownSources } from "../move/sources.js";
 import type { RevalidateError, RevalidateTier } from "../session/tier.js";
-import { coarseRun } from "../validate/coarse.js";
-import type { ReferenceContext } from "../validate/references.js";
 import type { RunResult } from "../validate/run.js";
 import type { EngineServices } from "./Engine.js";
 import type { BundleInputs } from "./events.js";
+import type { ReportFacts } from "./reportFacts.js";
+import { migrationKey } from "./reportFacts.js";
 
 /**
- * What one validation of a bundle came to: the run as `run` returned it, and the session-style migration findings.
+ * What one validation of a bundle came to before the checks ran: the run as `run` returns it, with no lint findings yet
+ * (the engine adds what its checks report), and the session-style migration findings.
  *
  * @internal
  */
@@ -57,6 +61,13 @@ export const endValidateSpan = (
 				}),
 			);
 
+/** A fact's value; a compute that threw is a bug in the engine, not a result. */
+const factValue = <A>(facts: FactGraph, fact: Fact<A>): A => {
+	const read = facts.get(fact);
+	if (Result.isFailure(read)) throw read.failure;
+	return read.success;
+};
+
 /**
  * What one step needs besides the bundle's inputs.
  *
@@ -66,9 +77,6 @@ export interface StepRequest {
 	readonly inputs: BundleInputs;
 	readonly now: DateTime.Utc;
 	readonly tier: RevalidateTier;
-	/** The codes the engine runs as registered checks: the coarse run leaves them out. */
-	readonly moved: ReadonlySet<string>;
-	readonly references?: ReferenceContext | undefined;
 	/**
 	 * How the step gets the bundle of `inputs.root`: the engine's documents, brought up to date through the overlay file
 	 * system. It runs inside the step's span and fails as `Bundle.load` does.
@@ -76,12 +84,18 @@ export interface StepRequest {
 	readonly readBundle: Effect.Effect<LoadedBundle, BundleLoadError>;
 	/** `validate --target`: `RunResult.migration` lists what reads differently under it. */
 	readonly target?: string | undefined;
+	/** The graph the report facts live in, the facts themselves, and where the step appends what its commit recomputed. */
+	readonly facts: FactGraph;
+	readonly report: ReportFacts;
+	readonly recomputed: Array<Recomputed>;
 }
 
 /**
  * Validates one bundle from its inputs, on whatever `FileSystem` the caller provides (the engine provides the overlay
- * one). It runs outside the fact graph: the caller commits the result as a source. A typed failure is the caller's to
- * turn into a value.
+ * one). It runs outside the fact graph's commit turn: the caller commits the result as a source. The report is assembled
+ * from the bundle fact, the conformance tier (`Validate.conformance`, not a check) and the report facts (profile
+ * diagnostics, legacy keys, signals, migration); the lint findings are the checks', which the engine adds after. A typed
+ * failure is the caller's to turn into a value.
  *
  * @internal
  */
@@ -89,7 +103,7 @@ export const bundleStep = Effect.fn("Engine.bundleStep")(function* (
 	request: StepRequest,
 ): Effect.fn.Return<StepResult, RevalidateError, EngineServices> {
 	yield* Effect.annotateCurrentSpan("okfit.tier", request.tier);
-	const { inputs } = request;
+	const { inputs, facts, report } = request;
 	const bundle = yield* request.readBundle;
 	// The span is opened here and ended by the engine after its checks ran (see `StepResult.span`), so it stays a child of
 	// this step while its count is final. A failure of the step itself ends it here.
@@ -100,34 +114,35 @@ export const bundleStep = Effect.fn("Engine.bundleStep")(function* (
 		},
 	});
 	return yield* Effect.gen(function* () {
-		const result = yield* coarseRun({
-			root: inputs.root,
-			projectRoot: inputs.projectRoot,
-			config: inputs.config,
-			profile: inputs.profile,
-			...(inputs.configPath === undefined ? {} : { configPath: inputs.configPath }),
-			now: request.now,
-			skipProvenance: request.tier === "edit",
-			skipUntracked: request.tier === "edit",
-			moved: request.moved,
-			bundle,
-			...(request.references === undefined ? {} : { references: request.references }),
-			...(request.target === undefined ? {} : { target: request.target }),
-		}).pipe(
-			repositoryTrustFor(inputs.checkout === undefined ? undefined : { checkout: inputs.checkout }),
-			Effect.withParentSpan(span),
-		);
+		const root = inputs.root;
+		// What reads differently under a target: the Markdown that is not a concept is read for it.
+		const findingsUnder = Effect.fnUntraced(function* (target: string) {
+			const markdown = yield* readMarkdownSources(bundle, { reserved: true });
+			return migrationFindings(bundle, inputs.config, target, markdown.sources, markdown.escaped);
+		});
+		// The run's own work stays a child of `Validate.run`; the session's migration report is the step's.
+		const signals = yield* Trust.signals(bundle, inputs.config, request.now).pipe(Effect.withParentSpan(span));
+		const runMigration =
+			request.target === undefined ? undefined : yield* findingsUnder(request.target).pipe(Effect.withParentSpan(span));
 		const target = inputs.migrationTarget;
 		// Recomputed from the bundle just loaded, so a buffer edit to the root index flips the report on or off.
-		const markdown =
-			target !== undefined && readsOlderThan(result.bundle, target)
-				? yield* readMarkdownSources(result.bundle, { reserved: true })
-				: undefined;
-		const migration =
-			target !== undefined && markdown !== undefined
-				? migrationFindings(result.bundle, inputs.config, target, markdown.sources, markdown.escaped)
-				: [];
-		return { run: result, migration, span };
+		const migration = target !== undefined && readsOlderThan(bundle, target) ? yield* findingsUnder(target) : [];
+		// What the step worked out is stored as sources, then the report is read back from the graph with the facts.
+		const stored: Array<Change> = [set(report.signals.get(root), signals)];
+		if (request.target !== undefined && runMigration !== undefined) {
+			stored.push(set(report.migration.get(migrationKey(root, request.target)), runMigration));
+		}
+		request.recomputed.push(...facts.commit(stored).recomputed);
+		const run: RunResult = {
+			bundle,
+			report: { conformance: Validate.conformance(bundle), lint: [] },
+			profileDiagnostics: factValue(facts, report.profileDiagnostics(root)),
+			signals: facts.current(report.signals.get(root)),
+			migration:
+				request.target === undefined ? [] : facts.current(report.migration.get(migrationKey(root, request.target))),
+			legacyKeys: factValue(facts, report.legacyKeys(root)),
+		};
+		return { run, migration, span };
 	}).pipe(
 		Effect.onExit((exit) =>
 			Exit.isSuccess(exit)

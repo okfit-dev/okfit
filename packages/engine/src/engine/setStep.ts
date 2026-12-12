@@ -18,6 +18,7 @@ import type { DocumentReads } from "./documents.js";
 import type { BundleSources, EngineOptions, EngineServices } from "./Engine.js";
 import type { BundleInputs, EngineEvent, FolderState } from "./events.js";
 import type { FolderOwner } from "./folders.js";
+import type { ReportFacts } from "./reportFacts.js";
 import { identical, sameOption } from "./same.js";
 
 /**
@@ -66,8 +67,8 @@ export interface SetStepEnv {
 	readonly fileSystem: FileSystem.FileSystem;
 	readonly context: Context.Context<EngineServices>;
 	readonly options: EngineOptions;
-	/** The codes the engine runs as registered checks for a bundle (the built-in ones and its profile's): a step's coarse run leaves them out. */
-	readonly moved: (inputs: BundleInputs) => ReadonlySet<string>;
+	/** The facts a step's report is assembled from. */
+	readonly report: ReportFacts;
 	readonly isPinned: (root: string) => boolean;
 	readonly owners: () => ReadonlyMap<string, FolderOwner>;
 	readonly stateOf: (folder: string) => Option.Option<FolderState>;
@@ -348,14 +349,15 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 					inputs,
 					now: event.now,
 					tier: event.tier,
-					moved: env.moved(inputs),
-					references: context,
 					// A bundle the set load read in this event is the one its documents hold: it is validated, not read again.
 					readBundle:
 						prep?.bundle === undefined
 							? env.reads.refresh({ root, tier: event.tier, recomputed })
 							: Effect.succeed(prep.bundle),
 					target: event.target,
+					facts,
+					report: env.report,
+					recomputed,
 				}).pipe(Effect.provideService(FileSystem.FileSystem, env.fileSystem), Effect.provideContext(env.context)),
 			);
 			if (Result.isSuccess(step)) return { _tag: "Stepped", step: step.success } as const;

@@ -143,7 +143,7 @@ describe("the engine's own lints as checks", () => {
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
-	describe("a run with only one of the lints that report resource-outside-project registered", () => {
+	describe("the two lints that report resource-outside-project each report their own finding, once", () => {
 		const OUTSIDE = "---\ntype: Module\ntitle: A\nresource: ../../outside.txt\n---\n\n# A\n\nBody.\n";
 		const OUTSIDE_SURFACE = "---\ntype: Surface\ntitle: S\nresource: ../../outside/**/*.ts\n---\n\n# S\n\nBody.\n";
 		const only = (check: (typeof ENGINE_CHECKS)[number], seed: Record<string, string>, file: string) =>
@@ -154,15 +154,27 @@ describe("the engine's own lints as checks", () => {
 				return yield* codesOf(engine, file);
 			}).pipe(Effect.provide(enginePlatform(seed)));
 
-		it.effect("still reports the resources lint's finding when only surfaces is registered", () =>
+		it.effect("resources reports a value that leaves the project, and surfaces does not report it", () =>
 			Effect.gen(function* () {
-				assert.include(yield* only(EngineChecks.surfaces, { [A]: OUTSIDE }, "a.md"), "resource-outside-project");
+				assert.deepStrictEqual(
+					(yield* only(EngineChecks.resources, { [A]: OUTSIDE }, "a.md")).filter(
+						(code) => code === "resource-outside-project",
+					),
+					["resource-outside-project"],
+				);
+				assert.notInclude(yield* only(EngineChecks.surfaces, { [A]: OUTSIDE }, "a.md"), "resource-outside-project");
 			}),
 		);
 
-		it.effect("still reports the surfaces lint's finding when only resources is registered", () =>
+		it.effect("surfaces reports a glob that leaves the project, and resources does not report it", () =>
 			Effect.gen(function* () {
-				assert.include(
+				assert.deepStrictEqual(
+					(yield* only(EngineChecks.surfaces, { [A]: OUTSIDE_SURFACE }, "a.md")).filter(
+						(code) => code === "resource-outside-project",
+					),
+					["resource-outside-project"],
+				);
+				assert.notInclude(
 					yield* only(EngineChecks.resources, { [A]: OUTSIDE_SURFACE }, "a.md"),
 					"resource-outside-project",
 				);

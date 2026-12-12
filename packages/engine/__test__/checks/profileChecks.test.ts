@@ -14,6 +14,7 @@ import { macrotask } from "../utils/factGraph.js";
 import { added, changed, folderAt } from "../utils/folders.js";
 import { heldNodes, platformOver } from "../utils/folderValidate.js";
 import { withDir } from "../utils/git.js";
+import { contextOf, rootOf } from "../utils/references.js";
 import { writeTree } from "../utils/set.js";
 
 // The profiles' lints as registered checks: `verified-drift` is built in under every profile, and `publications` is
@@ -236,6 +237,41 @@ describe("the profiles' lints as checks", () => {
 					assert.deepStrictEqual(yield* publication(), ["publication-drift", "publication-orphan"]);
 				}),
 			).pipe(Effect.provide(platformOver())),
+		);
+	});
+
+	describe("the order of one file's findings", () => {
+		// A Publication whose renders drift, one of them an orphan, whose resource is not there and which cites a reference no
+		// one declared. The report gave a file's resource findings, then its publication findings, then its reference
+		// findings. `publications` runs once for the bundle (its scope key is no file), so a sort by scope key alone would
+		// put its findings ahead of every document's.
+		const CITING = PUBLISHED_TREE[`${ROOT}/publications/page.md`].replace(
+			"---\n\n# Page",
+			"sources:\n  - resource: nope:file.md\n---\n\n# Page",
+		);
+
+		it.effect("keeps a Publication's resource findings, then publication findings, then reference findings", () =>
+			Effect.gen(function* () {
+				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+				yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), profile: PUBLISHING }))]);
+				yield* engine.dispatch(
+					eventOf([], {
+						validate: [ROOT],
+						tier: "full",
+						references: new Map([[ROOT, contextOf([rootOf("kit", undefined)])]]),
+					}),
+				);
+				const lint = Option.getOrThrow(yield* engine.result(ROOT)).report.lint;
+				const own = lint.filter(({ file }) => file === PUBLICATION_FILE).map(({ code }) => code);
+				// Non-vacuity: both kinds are reported in the file, so the order says something.
+				assert.deepStrictEqual(
+					own.filter(
+						(code) =>
+							code.startsWith("source-resource-") || code.startsWith("publication-") || code.startsWith("reference-"),
+					),
+					["source-resource-missing", "publication-drift", "publication-orphan", "reference-undeclared"],
+				);
+			}).pipe(Effect.provide(enginePlatform({ ...PUBLISHED_TREE, [`${ROOT}/publications/page.md`]: CITING }))),
 		);
 	});
 });

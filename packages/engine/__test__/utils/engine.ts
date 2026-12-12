@@ -3,7 +3,6 @@ import { Git } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Bundle } from "@okfit/core";
 import { GitHistory } from "@okfit/profiles";
 import type { FileSystem } from "effect";
 import { DateTime, Effect, Layer, Option, Path } from "effect";
@@ -15,8 +14,6 @@ import type { DiagnosticsByFile } from "../../src/session/diff.js";
 import { groupByFile } from "../../src/session/diff.js";
 import { withFallbackRange } from "../../src/session/range.js";
 import type { RevalidateTier } from "../../src/session/tier.js";
-import type { CoarseOptions } from "../../src/validate/coarse.js";
-import { coarseRun } from "../../src/validate/coarse.js";
 import { run } from "../../src/validate/run.js";
 import { ROOT, moduleConcept, sessionConfig } from "./bundle.js";
 
@@ -88,13 +85,6 @@ export const TWO_BROKEN_SEED: MemoryFileSystemSeed = {
 	[`${ROOT}/a.md`]: moduleConcept("A", "See [C](c.md)."),
 	[`${ROOT}/b.md`]: moduleConcept("B", "See [Z](z.md)."),
 };
-
-/**
- * The coarse step over the bundle it loads from disk: what a validation was before its lints became checks. The oracle
- * a check is compared with until the coarse step is gone.
- */
-export const coarseOf = (options: Omit<CoarseOptions, "bundle">) =>
-	Effect.flatMap(Bundle.load({ root: options.root }), (bundle) => coarseRun({ ...options, bundle }));
 
 /**
  * What `run` gives for `inputs`, rendered the way the session renders it, written out by hand: the expectation a

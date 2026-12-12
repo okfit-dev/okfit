@@ -6,7 +6,7 @@ import type { ConceptSignal, GitHistory } from "@okfit/profiles";
 import type { DateTime, Graph as EffectGraph, PlatformError, Scope } from "effect";
 import { Context, Effect, Exit, FileSystem, Option, Path, Result, Semaphore, Tracer } from "effect";
 import type { Digest } from "effect/crypto";
-import { BUILTIN_CHECKS, placeByProducer, profileChecksOf, withoutDisabled } from "../checks/registry.js";
+import { BUILTIN_CHECKS, withoutDisabled } from "../checks/registry.js";
 import { makeRunner } from "../checks/runner.js";
 import { repositoryTrustFor } from "../config/repositoryTrust.js";
 import type { BundleEntry } from "../config/set.js";
@@ -43,6 +43,7 @@ import type {
 import type { FolderPlan, FoldersShape } from "./folders.js";
 import { NO_PLAN, isFolderChange, makeFolders } from "./folders.js";
 import { renderDiagnostics } from "./render.js";
+import { makeReportFacts } from "./reportFacts.js";
 import { identical, sameOption } from "./same.js";
 import type { RootPrep, StepOutcome } from "./setStep.js";
 import { makeSetSteps } from "./setStep.js";
@@ -373,21 +374,6 @@ const build = (
 		};
 		/** Every root with inputs that encloses the file, in the order the roots were first seen. */
 		const ownersOf = (file: string): ReadonlyArray<string> => rootsWithInputs().filter((root) => owns(root, file));
-		// The codes the engine runs as checks for a bundle: the built-in ones and its profile's. The coarse step leaves them
-		// out, and the runner puts them back.
-		const codesOf = (list: ReadonlyArray<AnyCheck>): ReadonlyArray<string> =>
-			list.filter((check) => check.status === "implemented").flatMap((check) => check.codes);
-		const movedBuiltin: ReadonlySet<string> = new Set(codesOf(allChecks));
-		const movedByProfile = new WeakMap<ReadonlyArray<AnyCheck>, ReadonlySet<string>>();
-		const moved = (inputs: BundleInputs): ReadonlySet<string> => {
-			const own = profileChecksOf(inputs.profile);
-			if (own.length === 0) return movedBuiltin;
-			const held = movedByProfile.get(own);
-			if (held !== undefined) return held;
-			const made: ReadonlySet<string> = new Set([...movedBuiltin, ...codesOf(own)]);
-			movedByProfile.set(own, made);
-			return made;
-		};
 		const runner = makeRunner({
 			facts,
 			documents: documentFacts,
@@ -396,14 +382,15 @@ const build = (
 			inputsOf: (root) => sourcesOf(root).inputs,
 			disabledChecks: options.disabledChecks,
 		});
+		const report = makeReportFacts(facts, documentFacts, (root) => sourcesOf(root).inputs);
 		const steps = makeSetSteps({
 			facts,
 			reads: documentReads,
+			report,
 			path,
 			fileSystem,
 			context,
 			options,
-			moved,
 			isPinned: (root) => pinSet.has(root),
 			owners: () => folders?.owners() ?? new Map(),
 			references: runner.references,
@@ -520,6 +507,8 @@ const build = (
 						if (held === undefined || pinSet.has(root)) continue;
 						published.delete(root);
 						steps.forget(root);
+						// The report facts read the bundle and the inputs, so they go before either.
+						report.release(root);
 						// Its documents go with its result: the next step reads the bundle afresh.
 						documentReads.forget(root);
 						runner.release(root);
@@ -571,7 +560,7 @@ const build = (
 
 		/**
 		 * Runs the checks a step's event owes for the root, stores their results and answers the step with their
-		 * diagnostics placed in its lint, where the coarse step had them. The results are committed here, and the answer is
+		 * diagnostics as its lint. The results are committed here, and the answer is
 		 * built from them in the same synchronous run. The step is published after `withChecks` returns, which is an
 		 * interruption point: an event interrupted between the two leaves results one step ahead of what was published, and
 		 * the next event reuses them and publishes.
@@ -611,8 +600,10 @@ const build = (
 				recomputed.push(...facts.takeLog());
 				if (diagnostics.length === 0) return step;
 				const { run } = step.step;
-				const lint = placeByProducer(run.report.lint, diagnostics);
-				return { _tag: "Stepped", step: { ...step.step, run: { ...run, report: { ...run.report, lint } } } };
+				return {
+					_tag: "Stepped",
+					step: { ...step.step, run: { ...run, report: { ...run.report, lint: diagnostics } } },
+				};
 			});
 
 		/** Validates one bundle and, when its step succeeds, commits its result. */

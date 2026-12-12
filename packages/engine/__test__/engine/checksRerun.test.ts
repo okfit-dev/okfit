@@ -1,11 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { OkfitConfig } from "@okfit/core";
 import { ActorPattern } from "@okfit/core";
+import { Profiles } from "@okfit/profiles";
 import { DateTime, Effect, Option, Schema } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
+import { PUBLISHED_TREE } from "../fixtures/profileChecks.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { NOW, NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
 
@@ -219,5 +221,35 @@ describe("the per-document core checks, as the engine runs them", () => {
 					["status-missing", "stale"],
 				);
 			}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	it.effect(
+		"a keystroke in a language-server session reruns the document's checks and the bundle checks that read Facts.Bundle, and nothing else",
+		() =>
+			Effect.gen(function* () {
+				// The session as the language server builds it: `disabledChecks` leaves `untracked` and the tracked-local finding to a
+				// save-time validate, and a keystroke is the `edit` tier. software-project adds the bundle-scope `publications`.
+				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+				yield* committing(engine, [
+					pinned(inputsAt(ROOT, { config: config(), profile: Option.some(Profiles.softwareProject) })),
+				]);
+				yield* at(engine, "full");
+				const outcome = yield* at(engine, "edit", [
+					{ _tag: "DocumentOpened", path: A, text: moduleConcept("A", "More prose.") },
+				]);
+				assert.deepStrictEqual(
+					runs(outcome),
+					[
+						...expectedRuns([...PORTED, ...ALSO_PER_DOCUMENT, ...ENGINE_PER_DOCUMENT, "broken-links"], ["a.md"]),
+						...expectedRuns(["publications"], [""]),
+					].sort(),
+				);
+				// Control: no git check ran, the disabled one included, and a bundle check that reads no bundle did not rerun.
+				for (const id of ["untracked", "generated-at-drift-git", "missing-index", "load-walk"])
+					assert.isFalse(
+						runs(outcome).some((entry) => entry.startsWith(`${id}\0`)),
+						id,
+					);
+			}).pipe(Effect.provide(enginePlatform(PUBLISHED_TREE))),
 	);
 });

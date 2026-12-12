@@ -1,4 +1,4 @@
-import type { AnyCheck, Diagnostic } from "@okfit/core";
+import type { AnyCheck } from "@okfit/core";
 import { CoreChecks, LINT_CODE_ORDER } from "@okfit/core";
 import type { Profile } from "@okfit/profiles";
 import { Provenance, Trust } from "@okfit/profiles";
@@ -75,14 +75,28 @@ export const withoutDisabled = (
 		: checks.map((check): AnyCheck => (disabled.has(check.id) ? { ...check, status: "unavailable" } : check));
 
 /**
- * The codes of a report in the order the coarse step gives them: core's `LINT_CODE_ORDER`, then `generated-at-drift`.
- * A check's diagnostics are placed in the coarse lint by this order, so the stable sort of `render/sort.ts` sees them
- * where the step used to put them. The load-time codes are not listed: the load gave them in `bundle.diagnostics` order,
- * ahead of every rule, which {@link rankOf} says with one rank for all of them.
+ * The codes of a report in the order the lint rules gave them: core's `LINT_CODE_ORDER`, then `generated-at-drift`. A
+ * check's diagnostics are sorted by this order, then by file, so the stable sort of `render/sort.ts` sees them where the
+ * rules used to put them. The load-time codes are not listed: the load gave them in `bundle.diagnostics` order, ahead of
+ * every rule, which {@link rankOf} says with one rank for all of them.
  *
  * @internal
  */
 export const PRODUCER_ORDER: ReadonlyArray<string> = [...LINT_CODE_ORDER, "generated-at-drift"];
+
+/**
+ * The checks after those, in the order their lints ran: trust, then the engine's four and the profile's publications,
+ * as the old report gave them (resources, untracked, publications, surfaces, references). They are placed by the id of
+ * the check that reported, not by code, because `resource-outside-project` is reported by two of them, at two places.
+ */
+const TRAILING_ORDER: ReadonlyArray<string> = [
+	"verified-drift",
+	"resources",
+	"untracked",
+	"publications",
+	"surfaces",
+	"references",
+];
 
 /** The lint-coded findings of a load: the codes of the two load-time checks. */
 const LOAD_CODES: ReadonlySet<string> = new Set([...CoreChecks.loadWalk.codes, ...CoreChecks.loadDocument.codes]);
@@ -91,57 +105,16 @@ const LOAD_CODES: ReadonlySet<string> = new Set([...CoreChecks.loadWalk.codes, .
 const LOAD_RANK = -1;
 
 /**
- * The position of a code in the report: {@link LOAD_RANK} for a load-time code, its place in {@link PRODUCER_ORDER}
- * otherwise, and past the end for a code that is not listed.
+ * The position of a finding in the report: {@link LOAD_RANK} for a load-time code, its place in {@link PRODUCER_ORDER}
+ * for a code that is listed, then the place of the check `checkId` among the trailing ones (a check not listed, or no
+ * check named, after them all), and so past the end of {@link PRODUCER_ORDER} for any code that is not listed.
  *
  * @internal
  */
-export const rankOf = (code: string): number => {
+export const rankOf = (code: string, checkId?: string): number => {
 	if (LOAD_CODES.has(code)) return LOAD_RANK;
 	const at = PRODUCER_ORDER.indexOf(code);
-	return at < 0 ? PRODUCER_ORDER.length : at;
-};
-
-/**
- * Places the diagnostics checks produced in the coarse lint: each goes after the last coarse finding whose code is
- * listed (or is a load-time one) and does not rank after its own, or first when there is none. A diagnostic keeps its
- * place among the ones placed with it, and the coarse diagnostics keep theirs. A code that is not listed goes last.
- *
- * @internal
- */
-export const placeByProducer = (
-	coarse: ReadonlyArray<Diagnostic>,
-	fromChecks: ReadonlyArray<Diagnostic>,
-): ReadonlyArray<Diagnostic> => {
-	if (fromChecks.length === 0) return coarse;
-	const slots = new Map<number, Array<Diagnostic>>();
-	const slotOfRank = new Map<number, number>();
-	const slotFor = (rank: number): number => {
-		const held = slotOfRank.get(rank);
-		if (held !== undefined) return held;
-		let slot = rank >= PRODUCER_ORDER.length ? coarse.length : 0;
-		if (rank < PRODUCER_ORDER.length) {
-			for (let at = coarse.length - 1; at >= 0; at--) {
-				const other = rankOf((coarse[at] as Diagnostic).code);
-				if (other <= rank && other < PRODUCER_ORDER.length) {
-					slot = at + 1;
-					break;
-				}
-			}
-		}
-		slotOfRank.set(rank, slot);
-		return slot;
-	};
-	for (const diagnostic of fromChecks) {
-		const slot = slotFor(rankOf(diagnostic.code));
-		const held = slots.get(slot);
-		if (held === undefined) slots.set(slot, [diagnostic]);
-		else held.push(diagnostic);
-	}
-	const placed: Array<Diagnostic> = [];
-	for (let at = 0; at <= coarse.length; at++) {
-		placed.push(...(slots.get(at) ?? []));
-		if (at < coarse.length) placed.push(coarse[at] as Diagnostic);
-	}
-	return placed;
+	if (at >= 0) return at;
+	const trailing = checkId === undefined ? -1 : TRAILING_ORDER.indexOf(checkId);
+	return PRODUCER_ORDER.length + (trailing < 0 ? TRAILING_ORDER.length : trailing);
 };

@@ -1,11 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
-import type { AnyCheck, Diagnostic } from "@okfit/core";
+import type { AnyCheck } from "@okfit/core";
 import { Bundle, CoreChecks, LINT_CODE_ORDER, LintCode, OkfitConfig, isLintCode, loadTimeLint } from "@okfit/core";
 import { Provenance, Trust } from "@okfit/profiles";
 import { Effect, Layer, Path } from "effect";
 import { ENGINE_CHECKS, EngineChecks } from "../../src/checks/engineChecks.js";
-import { BUILTIN_CHECKS, PRODUCER_ORDER, placeByProducer, rankOf } from "../../src/checks/registry.js";
+import { BUILTIN_CHECKS, PRODUCER_ORDER, rankOf } from "../../src/checks/registry.js";
 import {
 	BUNDLE_TREE,
 	INTERLEAVED_TREE,
@@ -13,7 +13,6 @@ import {
 	REFERENCES_TREE,
 	STATE_TREE,
 } from "../fixtures/engine/codes.js";
-import { finding } from "../utils/checks.js";
 
 describe("the registry", () => {
 	it("registers the load-time checks, then core's checks in lint code order, then provenance's two checks, then `verified-drift`, then the engine's four; every code of the first ones is a lint code the producer order places", () => {
@@ -51,20 +50,20 @@ describe("the registry", () => {
 			EngineChecks.surfaces,
 			EngineChecks.references,
 		]);
-		// The engine's four and `verified-drift` are listed by no producer order: their codes share the last rank, so a check's
-		// findings keep the order it gave them in and the checks follow in registration order, as the coarse step ran the lints.
+		// The engine's four and `verified-drift` are listed by no producer order: they follow it, each at the place of its own
+		// check, so a check's findings keep the order it gave them in and the checks follow in registration order.
 		const engineOwn = new Set<AnyCheck>([Trust.check, ...ENGINE_CHECKS]);
 		for (const check of BUILTIN_CHECKS) {
 			for (const code of check.codes) {
-				if (engineOwn.has(check)) assert.strictEqual(rankOf(code), PRODUCER_ORDER.length, code);
-				else assert.isBelow(rankOf(code), PRODUCER_ORDER.length, code);
+				if (engineOwn.has(check)) assert.isAtLeast(rankOf(code, check.id), PRODUCER_ORDER.length, code);
+				else assert.isBelow(rankOf(code, check.id), PRODUCER_ORDER.length, code);
 			}
 		}
-		// Every code a core rule reports is a code of a registered check, so the coarse step holds none of them.
+		// Every code a core rule reports is a code of a registered check.
 		const registered = new Set(BUILTIN_CHECKS.flatMap((check) => check.codes));
 		for (const code of LINT_CODE_ORDER) assert.isTrue(registered.has(code), code);
 		// The registered checks follow the producer order of their codes.
-		const ranks = BUILTIN_CHECKS.flatMap((check) => check.codes.map(rankOf));
+		const ranks = BUILTIN_CHECKS.flatMap((check) => check.codes.map((code) => rankOf(code, check.id)));
 		assert.deepStrictEqual(
 			ranks,
 			[...ranks].sort((a, b) => a - b),
@@ -105,10 +104,10 @@ describe("the registry", () => {
 
 		it("ranks every load-time code ahead of every producer, all alike, so a file's load findings keep the load's order", () => {
 			for (const code of loadCodes) assert.isBelow(rankOf(code), 0, code);
-			assert.strictEqual(new Set([...loadCodes].map(rankOf)).size, 1);
+			assert.strictEqual(new Set([...loadCodes].map((code) => rankOf(code))).size, 1);
 			assert.isBelow(rankOf("walk-unreadable"), rankOf(PRODUCER_ORDER[0] as string));
-			// A code of no producer still goes last.
-			assert.strictEqual(rankOf("reference-missing"), PRODUCER_ORDER.length);
+			// A code of no producer still goes last, after the trailing checks.
+			assert.isAbove(rankOf("reference-missing"), rankOf("reference-missing", "references"));
 		});
 
 		it.effect(
@@ -138,77 +137,27 @@ describe("the registry", () => {
 		);
 	});
 
-	describe("placeByProducer", () => {
-		const at = (code: Diagnostic["code"]) => finding("x.md", code, code);
-		const codes = (list: ReadonlyArray<Diagnostic>) => list.map(({ code }) => code);
-
-		it("puts a check's findings after the last coarse finding that ranks no later, among unlisted ones too", () => {
-			const coarse = [
-				at("frontmatter-missing"),
-				at("unknown-type"),
-				at("footnote-undefined"),
-				at("superseded-by-orphan"),
-				at("resource-ignored"),
+	describe("the trailing checks", () => {
+		it("rank the lints that follow core's in the order the report gave them: trust, resources, untracked, publications, surfaces, references", () => {
+			const ranked = [
+				rankOf("generated-at-drift", "generated-at-drift-git"),
+				rankOf("verified-drift", "verified-drift"),
+				rankOf("source-resource-missing", "resources"),
+				rankOf("resource-ignored", "untracked"),
+				rankOf("publication-drift", "publications"),
+				rankOf("surface-unmatched", "surfaces"),
+				rankOf("reference-missing", "references"),
 			];
-			const placed = placeByProducer(coarse, [at("broken-links"), at("broken-links")]);
-			assert.deepStrictEqual(codes(placed), [
-				"frontmatter-missing",
-				"unknown-type",
-				"footnote-undefined",
-				"broken-links",
-				"broken-links",
-				"superseded-by-orphan",
-				"resource-ignored",
-			]);
+			assert.deepStrictEqual(
+				ranked,
+				[...ranked].sort((a, b) => a - b),
+			);
+			assert.strictEqual(new Set(ranked).size, ranked.length);
 		});
 
-		it("puts them first when nothing ranks before them, and returns the lint itself when there is nothing to place", () => {
-			const coarse = [at("missing-index"), at("stale")];
-			assert.deepStrictEqual(codes(placeByProducer(coarse, [at("broken-links")])), [
-				"broken-links",
-				"missing-index",
-				"stale",
-			]);
-			assert.strictEqual(placeByProducer(coarse, []), coarse);
-		});
-
-		it("places them after the load-time findings a lint still holds (a registry without the load-time checks), whatever else it holds", () => {
-			const coarse = [
-				at("value-malformed"),
-				at("frontmatter-missing"),
-				at("superseded-by-orphan"),
-				at("verified-drift"),
-			];
-			// Nothing listed comes before them: they still follow the two findings the load gave.
-			assert.deepStrictEqual(codes(placeByProducer(coarse, [at("broken-links")])), [
-				"value-malformed",
-				"frontmatter-missing",
-				"broken-links",
-				"superseded-by-orphan",
-				"verified-drift",
-			]);
-			// A lint of load-time findings and later producers only: they go before the later producers.
-			const later = [at("value-malformed"), at("verified-drift")];
-			assert.deepStrictEqual(codes(placeByProducer(later, [at("broken-links")])), [
-				"value-malformed",
-				"broken-links",
-				"verified-drift",
-			]);
-			// A lint that is all load-time findings.
-			const only = [at("value-malformed")];
-			assert.deepStrictEqual(codes(placeByProducer(only, [at("broken-links")])), ["value-malformed", "broken-links"]);
-		});
-
-		it("keeps the findings of one slot in the order given, and lets a code that is not listed go last", () => {
-			const coarse = [at("unknown-type"), at("stale")];
-			const placed = placeByProducer(coarse, [at("verified-drift"), at("actor-email"), at("footnote-undefined")]);
-			assert.deepStrictEqual(codes(placed), [
-				"unknown-type",
-				"actor-email",
-				"footnote-undefined",
-				"stale",
-				"verified-drift",
-			]);
+		it("rank a code two checks report by the check that reported it", () => {
+			assert.isBelow(rankOf("resource-outside-project", "resources"), rankOf("publication-orphan", "publications"));
+			assert.isAbove(rankOf("resource-outside-project", "surfaces"), rankOf("publication-orphan", "publications"));
 		});
 	});
 });

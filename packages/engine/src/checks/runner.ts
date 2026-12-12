@@ -129,7 +129,7 @@ export interface Runner {
 		now: DateTime.Utc,
 	) => Effect.Effect<ReadonlyArray<Change>, RepositoryConfigRefusedError>;
 	/**
-	 * Every result stored for the root, as diagnostics in {@link PRODUCER_ORDER} by code and then by scope key. On the
+	 * Every result stored for the root, as diagnostics in {@link PRODUCER_ORDER} by code (and, for the trailing checks, by check) and then by scope key. On the
 	 * `edit` tier the kept result of an opaque check, or of one that requires `git`, withholds the diagnostics of any file
 	 * whose parse moved since the result was made: they were read from the text of an earlier keystroke, and their ranges no longer hold. They come back
 	 * with the next `full` run of the check.
@@ -651,7 +651,12 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		due,
 		run: (runs, now) => Effect.forEach(runs, (owed) => execute(owed, now), { concurrency: CONCURRENCY }),
 		diagnosticsOf: (root, tier) => {
-			const entries: Array<{ readonly diagnostic: Diagnostic; readonly file: string; readonly check: number }> = [];
+			const entries: Array<{
+				readonly diagnostic: Diagnostic;
+				readonly file: string;
+				readonly check: number;
+				readonly id: string;
+			}> = [];
 			// A check's place in the root's registry is the last tie-break of the diagnostics of one code and one scope key.
 			const order = new Map(checksOf(root).all.map((check, at) => [check.id, at] as const));
 			for (const key of results.keys()) {
@@ -666,13 +671,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				const check = place;
 				for (const diagnostic of stored.diagnostics) {
 					if (tier === "edit" && movedSince(root, stored, diagnostic.file)) continue;
-					entries.push({ diagnostic, file, check });
+					entries.push({ diagnostic, file, check, id: parts.id });
 				}
 			}
 			return entries
 				.toSorted(
 					(a, b) =>
-						rankOf(a.diagnostic.code) - rankOf(b.diagnostic.code) ||
+						rankOf(a.diagnostic.code, a.id) - rankOf(b.diagnostic.code, b.id) ||
 						(a.file === b.file ? 0 : a.file < b.file ? -1 : 1) ||
 						a.check - b.check,
 				)
