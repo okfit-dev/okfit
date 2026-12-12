@@ -6,9 +6,9 @@
 
 Every lint now runs as a check, and the coarse validate step is gone. `okfit validate`, `okfit lint`, the MCP server and the language server report the same findings in the same order as before, with one change noted below.
 
-* `lintResources`, `lintSurfaces`, `lintUntrackedResources` and `lintReferences` are removed. The lints are the engine's `resources`, `surfaces`, `untracked` and `references` checks.
+* `lintReferences` is removed. The lints are the engine's `resources`, `surfaces`, `untracked` and `references` checks.
 * `EngineOptions.untracked` is replaced by `disabledChecks`, a set of check ids that are `unavailable` for the engine: not run and reporting nothing. The language server passes `untracked` and `config-local-tracked`. `untracked: false` becomes those two ids, and `untracked: true` becomes no option.
-* `RunOptions.bundle`, `skipProvenance`, `skipUntracked` and `moved` are removed, and so are the skip flags of `SetRunOptions`. `RunOptions` and `SetRunOptions` take `tier` (`full` by default; `edit` is what `--skip-provenance` asks for: no git command runs). `skipUntracked` becomes a `disabledChecks` set holding `untracked`.
+* `RunOptions.bundle`, `skipProvenance` and `skipUntracked` are removed, and so are the skip flags of `SetRunOptions`. `RunOptions` and `SetRunOptions` take `tier` (`full` by default; `edit` is what `--skip-provenance` asks for: no git command runs). `skipUntracked` becomes a `disabledChecks` set holding `untracked`.
 * `untracked` no longer judges a file behind a named reference. `okfit validate` never judged one, because it passed no reference context, so no report changes.
 
 **Migration:** pass `tier: "edit"` where you passed `skipProvenance: true`, and `disabledChecks: new Set(["untracked"])` where you passed `skipUntracked: true`. A caller that loaded a bundle itself and passed it as `RunOptions.bundle` lets the engine read the bundle.

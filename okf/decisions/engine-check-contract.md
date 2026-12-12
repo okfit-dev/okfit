@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T18:32:25Z
+  at: 2026-12-12T18:52:23Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 9667c4d10eefc438
+    body: 597e12aed53e64ba
 ---
 
 # A check is declared in core as data with an Effect run, and the engine reruns it by what it read
@@ -222,10 +222,10 @@ the walk) and facts over them.
   not run and reports nothing. The language server disables `untracked` and
   `config-local-tracked`. `config-local-tracked` stays a set-step finding (the
   engine runs no set-scope check yet) that reads the same set. `run` and
-  `runSet` are one batch on a fresh engine. The removed public API is
-  `Validate.lint`, `Validate.all`, `LINT_RULES`, `Provenance.lint`, `Trust.lint`
-  and `Publications.lint`, with the engine's `lintResources`, `lintSurfaces`,
-  `lintUntrackedResources` and `lintReferences`. One capability went with them:
+  `runSet` are one batch on a fresh engine. The functions that ran the lints
+  as one step are gone: `Validate.lint`, `Validate.all`, `Provenance.lint`,
+  `Trust.lint` and `Publications.lint` (with `ValidateOptions`), and the
+  engine's `lintReferences`; the other lint functions were internal. One capability went with them:
   `untracked` no longer judges a file behind a named reference, which today's
   `run` never passed a reference context for either, so no report changed.
 - **A check says what state it is in (Spencer).** A planned, disabled or

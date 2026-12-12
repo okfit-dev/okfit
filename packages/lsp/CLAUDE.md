@@ -709,8 +709,8 @@ naming it (`-32601`).
   `okfit.lsp.revalidate`, after `handle.session.requestRefresh()`: the window
   (`session/window.ts`) keeps the roots that asked in a set, and the next `full`
   `revalidate` of the root takes the request (an `edit` one leaves it) and
-  dispatches the event with `refresh: true`, so every opaque check runs again
-  once; a folder operation (`resolve`, `remove`, `configChanged`) forgets the request of a root the engine no longer knows. The request is the window's, not the handle's, so a change of the
+  dispatches the event with `refresh: true`, so every opaque check and every check
+  that requires git or disk runs again once; a folder operation (`resolve`, `remove`, `configChanged`) forgets the request of a root the engine no longer knows. The request is the window's, not the handle's, so a change of the
   root's entry between the command and the revalidate does not lose it. The
   scheduler is not involved: a refresh and a plain `full` that coalesce run one
   revalidate, which refreshes.

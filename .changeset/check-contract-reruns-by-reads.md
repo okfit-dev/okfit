@@ -7,10 +7,10 @@
 Every lint now runs as a check that the engine reruns by what it read, so core no longer exports a function that runs them all. `@okfit/engine` runs the checks, and `okfit validate`, `okfit lint`, the MCP server and the language server report the same findings as before.
 
 * `Validate.lint` and `Validate.all` are removed. `Validate.conformance` and `ValidationReport` stay.
-* `ValidateOptions` is removed, with its `skip` set of lint codes.
-* `LINT_RULES` is removed. `LINT_CODE_ORDER` lists the lint codes in the order they report in.
+* `ValidateOptions` is removed.
+* `LINT_CODE_ORDER` lists the lint codes in the order they report in.
 
-**Migration:** a caller that ran `Validate.lint` over a loaded bundle runs the engine instead (`@okfit/engine`'s `run`, or an engine built with `makeEngine`), whose report carries the same lint findings. A caller that skipped codes passes `disabledChecks` to the engine, or sets the code to `off` in `[lint]`.
+**Migration:** a caller that ran `Validate.lint` over a loaded bundle runs the engine instead (`@okfit/engine`'s `run`, or an engine built with `makeEngine`), whose report carries the same lint findings. A caller that wanted a code left out passes `disabledChecks` to the engine, or sets the code to `off` in `[lint]`.
 
 ## Features
 

@@ -17,6 +17,7 @@
 * Updated Time is an explicit argument, never a Clock service
 * Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
 * Updated okfit-mcp — MCP tool and resource contract
+* Updated A body digest inside generated detects real drift, not a rewritten date
 
 ## 2026-12-11
 

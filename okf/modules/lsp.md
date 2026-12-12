@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T18:32:25Z
+  at: 2026-12-12T18:52:23Z
 x-okfit-integrity:
   generated:
-    body: 1a3044feb9d2d4f1
+    body: 3dcef806a75b8ca8
 ---
 
 # LSP
@@ -149,7 +149,7 @@ status is not `draft`, plus `AlreadyVerified`, `ActorUnresolved` and
 both fail `UnknownStatusCannotBeVerified` on a concept whose status is outside
 the vocabulary, and the editor has no exception like the CLI's `--stable`); `okfit.lsp.revalidate
 [rootUri?]` schedules a `full` revalidate on one named bundle root or every
-live session and answers the root URIs revalidated; `okfit.lsp.refresh [rootUri?]` is the same with a refresh request: the root's `full` revalidate is dispatched with `refresh: true`, so every opaque check and every check that requires git or disk (the provenance git tier, the resource, surface, reference and untracked checks) runs again, and the git and disk answers kept for the root are asked afresh, for that revalidate only. `okfit.lsp.applyMigrationFix
+live session and answers the root URIs revalidated; `okfit.lsp.refresh [rootUri?]` is the same with a refresh request: the root's `full` revalidate is dispatched with `refresh: true`, so every opaque check and every check that requires git or disk (the provenance git tier and the resource, surface and reference checks; the window disables `untracked`) runs again, and the git and disk answers kept for the root are asked afresh, for that revalidate only. `okfit.lsp.applyMigrationFix
 [uri, kind]` is the command behind the migration quick fixes: it revalidates
 and settles, plans one fix kind for that one file over the open buffers
 (`RootSession.planMigration`, one at a time per server), refuses with the engine's own text rather than
