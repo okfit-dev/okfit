@@ -4,9 +4,10 @@ import { GitFixture } from "@effected/git/testing";
 import { GlobPattern, GlobPatternOptions } from "@effected/glob";
 import { MemoryFileSystem } from "@effected/memfs";
 import { RepositoryConfigRefusedError, asConsumerRepository } from "@okfit/profiles";
-import { Effect, FileSystem, Layer, Option, Path } from "effect";
+import type { Deferred } from "effect";
+import { Effect, Exit, Fiber, FileSystem, Layer, Option, Path } from "effect";
 import type { GitUsage } from "../../src/checks/outside.js";
-import { makeOutside } from "../../src/checks/outside.js";
+import { makeOutside, memoIn } from "../../src/checks/outside.js";
 import { make as makeFactGraph, set } from "../../src/facts/FactGraph.js";
 
 // The outside-state services: answers cached per revision of their own source. Git answers per repository root and git
@@ -474,5 +475,46 @@ describe("DiskFacts", () => {
 			// Control: the same pattern again is the same answer.
 			assert.deepStrictEqual([...(yield* outside.disk.matches(plain.success, options))].sort(), ["a.md"]);
 		}).pipe(Effect.provide(platform({ "/repo/okf/a.md": "a", "/repo/okf/.x.md": "x" }))),
+	);
+});
+
+describe("memoIn", () => {
+	/** A table that interrupts the fiber asking the moment the entry is set: the gap an interruption can fall into. */
+	const interruptingTable = () => {
+		const table = new Map<string, Deferred.Deferred<unknown, unknown>>();
+		const set = table.set.bind(table);
+		table.set = (key, value) => {
+			Fiber.getCurrent()?.interruptUnsafe();
+			return set(key, value);
+		};
+		return table;
+	};
+
+	it.effect("an ask interrupted as it registers leaves no entry that later askers would wait on", () =>
+		Effect.gen(function* () {
+			const table = interruptingTable();
+			// The ask runs in a fiber of its own: the table interrupts whichever fiber is asking.
+			const asker = yield* Effect.forkChild(Effect.suspend(() => memoIn(table, "k")(Effect.succeed(1))));
+			const exit = yield* Fiber.await(asker);
+			assert.isTrue(Exit.isFailure(exit) && Exit.hasInterrupts(exit));
+			// A failure is not kept, and neither is an interrupted ask: the next asker runs the question itself.
+			assert.isFalse(table.has("k"));
+			table.set = Map.prototype.set.bind(table);
+			assert.strictEqual(yield* memoIn(table, "k")(Effect.succeed(2)), 2);
+		}),
+	);
+
+	it.effect("a second asker gets the first's answer, and a failure is not kept", () =>
+		Effect.gen(function* () {
+			const table = new Map<string, Deferred.Deferred<unknown, unknown>>();
+			let runs = 0;
+			const ask = memoIn(table, "k")(Effect.sync(() => ++runs));
+			assert.strictEqual(yield* ask, 1);
+			assert.strictEqual(yield* ask, 1);
+			assert.strictEqual(runs, 1);
+			const failing = memoIn(table, "bad")(Effect.fail("no"));
+			assert.strictEqual(yield* Effect.flip(failing), "no");
+			assert.isFalse(table.has("bad"));
+		}),
 	);
 });

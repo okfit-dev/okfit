@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T19:19:19Z
+  at: 2026-12-12T19:25:02Z
 x-okfit-integrity:
   generated:
-    body: 2de9b758e732b6f4
+    body: da2d6eaf5d798951
   verified:
     by: human:spencer
     at: 2026-12-11T05:46:11Z
@@ -1025,7 +1025,9 @@ runs it:
   answers.
 - A run is an Effect under a `Check.run` span (id, scope and refresh only, never
   a path), served from the engine's services and the overlay file system, and
-  under the trust of the repository the bundle sits in. A run that fails, by a
+  under the trust of the repository the bundle sits in, applied inside the engine's
+  captured services so a trust the engine captured when it was built never
+  overrides the bundle's own. A run that fails, by a
   typed failure or a defect, stores one diagnostic naming the check, so the other
   checks still report; it sits under the first of the check's codes that is not
   `off`, at that code's configured severity. The cause is logged as a warning and

@@ -2,7 +2,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { SpanCapture } from "@effected/plugin/testing";
 import type { Actor, AnyCheck, Diagnostic, FactKey, LintCode, OkfitConfig } from "@okfit/core";
 import { Bundle, Check, CoreChecks, Facts, OkfitConfig as OkfitConfigNS, loadTimeLint } from "@okfit/core";
-import { RepositoryConfigRefusedError } from "@okfit/profiles";
+import type { RepositoryTrustValue } from "@okfit/profiles";
+import { RepositoryConfigRefusedError, RepositoryTrust, asDeclaredCheckout } from "@okfit/profiles";
 import { Context, DateTime, Effect, Logger, Option } from "effect";
 import { makeRunner } from "../../src/checks/runner.js";
 import { makeDocuments } from "../../src/engine/documents.js";
@@ -82,6 +83,66 @@ describe("the check runner", () => {
 			assert.deepStrictEqual(outcome.checkRuns[0]?.root, ROOT);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
+
+	describe("the trust a check runs under", () => {
+		const CONSUMER: RepositoryTrustValue = { consumer: true, sealed: false };
+		const SEALED: RepositoryTrustValue = { consumer: false, sealed: true };
+		const STRICT: RepositoryTrustValue = { consumer: false, sealed: false };
+
+		/** A check that notes the trust it ran under. */
+		const noting = () => {
+			const seen: Array<RepositoryTrustValue> = [];
+			const made = probe({
+				id: "noting",
+				code: "footnote-undefined",
+				scope: "bundle",
+				reads: { bundle: Facts.Bundle },
+				effect: Effect.map(RepositoryTrust, (trust) => {
+					seen.push(trust);
+					return [];
+				}),
+			});
+			return { ...made, seen };
+		};
+
+		/** The trust the check ran under in an engine built under `building`, for a bundle with `inputs`. */
+		const trustSeen = (
+			building: <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>,
+			inputs: Partial<BundleInputs>,
+		) =>
+			Effect.gen(function* () {
+				const reader = noting();
+				// The engine is built under `building` and driven outside it: what it captured is all it has of it.
+				const engine = yield* building(makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [reader.check] }));
+				yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), ...inputs }))]);
+				yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
+				return reader.seen;
+			});
+
+		const under = (trust: RepositoryTrustValue) => Effect.provideService(RepositoryTrust, trust);
+
+		it.effect("a declared checkout's seal holds when the engine was built inside the consumer's trust", () =>
+			Effect.gen(function* () {
+				const seen = yield* trustSeen(under(CONSUMER), { checkout: Option.some("shared") });
+				assert.deepStrictEqual(seen, [SEALED]);
+				// Control: the same engine, for a bundle in the consumer's own repository, keeps the consumer's trust.
+				assert.deepStrictEqual(yield* trustSeen(under(CONSUMER), { checkout: Option.none() }), [CONSUMER]);
+			}).pipe(Effect.provide(enginePlatform(SEED))),
+		);
+
+		it.effect(
+			"a bundle placed in no checkout of the consumer's gets the consumer's trust, whatever the engine captured",
+			() =>
+				Effect.gen(function* () {
+					assert.deepStrictEqual(yield* trustSeen((self) => self, { checkout: Option.none() }), [CONSUMER]);
+					assert.deepStrictEqual(yield* trustSeen(under(STRICT), { checkout: Option.none() }), [CONSUMER]);
+					// A bundle whose placement is not known reads under what the caller granted around the engine, as `run` does.
+					assert.deepStrictEqual(yield* trustSeen(asDeclaredCheckout, {}), [SEALED]);
+					assert.deepStrictEqual(yield* trustSeen(under(CONSUMER), {}), [CONSUMER]);
+					assert.deepStrictEqual(yield* trustSeen((self) => self, {}), [STRICT]);
+				}).pipe(Effect.provide(enginePlatform(SEED))),
+		);
+	});
 
 	describe("broken-links", () => {
 		it.effect(

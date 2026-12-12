@@ -79,7 +79,7 @@ export interface RunResult {
 	readonly report: ValidationReport;
 	/** `[]` when `profile` is `None`. */
 	readonly profileDiagnostics: ReadonlyArray<ProfileDiagnostic>;
-	/** The trust signal of every concept, keyed by concept id; computed once and shared with `Trust.lint`. */
+	/** The trust signal of every concept, keyed by concept id; computed once per run by `Trust.signals`. */
 	readonly signals: ReadonlyMap<string, ConceptSignal>;
 	/** What reads differently under `RunOptions.target`; `[]` without a target. Never counted in an exit code (R50). */
 	readonly migration: ReadonlyArray<MigrationFinding>;

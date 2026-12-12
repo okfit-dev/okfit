@@ -122,11 +122,14 @@ export interface Runner {
 	 * codes that is not `off` and at that code's severity; the cause of a failure is logged and ends the `Check.run`
 	 * span, as a failure or a defect. The other runs go on. A run that is refused for the git config of the repository it
 	 * reads (`RepositoryConfigRefusedError`) is no diagnostic: it is a trust refusal, and fails the whole call as it failed
-	 * the step before checks existed. The changes are not committed here.
+	 * the step before checks existed. The changes are not committed here. `under` is the trust of the repository the bundle
+	 * sits in (`repositoryTrustFor`): each check runs inside it, and inside the engine's captured services, so a trust the
+	 * engine captured when it was built never overrides the bundle's own.
 	 */
 	readonly run: (
 		runs: ReadonlyArray<DueRun>,
 		now: DateTime.Utc,
+		under?: UnderTrust,
 	) => Effect.Effect<ReadonlyArray<Change>, RepositoryConfigRefusedError>;
 	/**
 	 * Every result stored for the root, as diagnostics in {@link PRODUCER_ORDER} by code (and, for the trailing checks, by
@@ -150,6 +153,9 @@ export interface Runner {
 		root: string,
 	) => ReadonlyMap<string, { readonly ranAt: DateTime.Utc; readonly reason: string | undefined }>;
 }
+
+/** Runs an effect under the git trust of one bundle's repository: `repositoryTrustFor`'s answer. */
+type UnderTrust = <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
 
 /** What one run leaves: the diagnostics it gave, the revisions of everything it read, when it ran and why it was owed. */
 interface StoredResult {
@@ -567,7 +573,11 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const inputOf = (check: AnyCheck, input: MemoizedInput<CheckReads>, now: DateTime.Utc): OpaqueInput<CheckReads> =>
 		check.kind === "opaque" ? { ...input, now } : (input as OpaqueInput<CheckReads>);
 
-	const execute = (owed: DueRun, now: DateTime.Utc): Effect.Effect<Change, RepositoryConfigRefusedError> =>
+	const execute = (
+		owed: DueRun,
+		now: DateTime.Utc,
+		under: UnderTrust,
+	): Effect.Effect<Change, RepositoryConfigRefusedError> =>
 		Effect.gen(function* () {
 			const { check, root, file, reason, failure } = owed;
 			const { values, revisions } = inputsOfRun(check, root, file);
@@ -575,9 +585,11 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			// A check's requirements are `any` in a registry; the engine's context serves what a check may require.
 			// The outside state is served per root, and only to a check that declared it; the revision of git's answers is noted
 			// in `usage` and stored beside the result.
+			// The bundle's trust is applied inside the captured services: provided context merges, and a trust the engine
+			// captured when it was built would otherwise override the one its repository is granted.
 			const served = check
 				.run(inputOf(check, { root, file, values }, now))
-				.pipe(Effect.provideContext(env.context)) as Effect.Effect<ReadonlyArray<Diagnostic>, unknown>;
+				.pipe(under, Effect.provideContext(env.context)) as Effect.Effect<ReadonlyArray<Diagnostic>, unknown>;
 			const withGit = requiresOf(check, "git")
 				? Effect.provideService(served, GitFacts, outside().gitFor(root, usage))
 				: served;
@@ -671,7 +683,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				return askedGit(root) ? Effect.asVoid(services.revisionNow(root)) : Effect.void;
 			}),
 		due,
-		run: (runs, now) => Effect.forEach(runs, (owed) => execute(owed, now), { concurrency: CONCURRENCY }),
+		run: (runs, now, under = (self) => self) =>
+			Effect.forEach(runs, (owed) => execute(owed, now, under), { concurrency: CONCURRENCY }),
 		diagnosticsOf: (root, tier) => {
 			const entries: Array<{
 				readonly diagnostic: Diagnostic;

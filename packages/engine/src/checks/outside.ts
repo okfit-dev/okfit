@@ -57,23 +57,28 @@ type Table = Map<string, Deferred.Deferred<unknown, unknown>>;
 
 /**
  * Runs `effect` once for `key` in `table` and answers every asker with its outcome. A failure is not kept: it leaves the
- * table, so the next ask runs again.
+ * table, so the next ask runs again. An interruption counts as one: the entry is registered and its clean-up attached
+ * with no interruption point between them, so an ask interrupted as it starts never leaves a deferred nobody completes.
+ *
+ * @internal
  */
-const memoIn =
+export const memoIn =
 	(table: Table, key: string) =>
 	<A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
-		Effect.suspend(() => {
-			const held = table.get(key) as Deferred.Deferred<A, E> | undefined;
-			if (held !== undefined) return Deferred.await(held);
-			const created = Deferred.makeUnsafe<A, E>();
-			table.set(key, created as Deferred.Deferred<unknown, unknown>);
-			return effect.pipe(
-				Effect.onExit((exit) => {
-					if (Exit.isFailure(exit)) table.delete(key);
-					return Deferred.done(created, exit);
-				}),
-			);
-		});
+		Effect.uninterruptibleMask((restore) =>
+			Effect.suspend(() => {
+				const held = table.get(key) as Deferred.Deferred<A, E> | undefined;
+				if (held !== undefined) return restore(Deferred.await(held));
+				const created = Deferred.makeUnsafe<A, E>();
+				table.set(key, created as Deferred.Deferred<unknown, unknown>);
+				return restore(effect).pipe(
+					Effect.onExit((exit) => {
+						if (Exit.isFailure(exit)) table.delete(key);
+						return Deferred.done(created, exit);
+					}),
+				);
+			}),
+		);
 
 /**
  * What the outside-state services need: the fact graph (their revisions are sources in it), the services their answers

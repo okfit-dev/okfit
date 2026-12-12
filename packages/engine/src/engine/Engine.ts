@@ -189,8 +189,8 @@ export interface Engine {
 	 * the folder's run for its entry carries the pin's result, whatever the folder's own config would have said.
 	 *
 	 * The set's findings are those of the last event that ran the set step: an edit-tier event publishes `set.issues`
-	 * alone, so it drops a `config-local-tracked` finding a full-tier event published, as `runSet` does with
-	 * `skipProvenance`.
+	 * alone, so it drops a `config-local-tracked` finding a full-tier event published, as `runSet` does
+	 * on the `edit` tier.
 	 */
 	readonly setRun: (folder: string, entries: ReadonlyArray<BundleEntry>) => Effect.Effect<Option.Option<SetRunResult>>;
 	/**
@@ -598,7 +598,7 @@ const build = (
 				// A refused repository config fails the bundle, or refuses its declared checkout, as it did the step.
 				if (Result.isFailure(refreshed)) return steps.failed(prepared.get(root), refreshed.failure);
 				const owed = runner.due(root, event.tier, files, { now: event.now, refresh: event.refresh === true });
-				const ran = yield* runner.run(owed, event.now).pipe(underTrust, Effect.result);
+				const ran = yield* runner.run(owed, event.now, underTrust).pipe(Effect.result);
 				if (Result.isFailure(ran)) return steps.failed(prepared.get(root), ran.failure);
 				const stored = ran.success;
 				for (const { check, file, refresh, reason } of owed)
