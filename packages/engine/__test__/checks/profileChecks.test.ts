@@ -9,7 +9,7 @@ import { makeForFolders, make as makePinned } from "../../src/engine/Engine.js";
 import type { BundleInputs, EventOutcome } from "../../src/engine/events.js";
 import { PUBLICATION_FILE, PUBLISHED_PROJECT, PUBLISHED_TREE, projectWith } from "../fixtures/profileChecks.js";
 import { ROOT, sessionConfig } from "../utils/bundle.js";
-import { committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
 import { macrotask } from "../utils/factGraph.js";
 import { added, changed, folderAt } from "../utils/folders.js";
 import { heldNodes, platformOver } from "../utils/folderValidate.js";
@@ -43,7 +43,7 @@ const resultsOf = (engine: EngineShape, id: string) =>
 /** An engine with the root pinned under `inputs` and validated once on the full tier. */
 const started = (inputs: Partial<BundleInputs> = {}) =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ untracked: false });
+		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
 		yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), ...inputs }))]);
 		const first = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return { engine, first };
@@ -187,7 +187,7 @@ describe("the profiles' lints as checks", () => {
 					...Profiles.softwareProject,
 					checks: [CoreChecks.stale],
 				};
-				const engine = yield* makePinned({ untracked: false });
+				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
 				yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), profile: Option.some(clash) }))]);
 				const exit = yield* Effect.exit(engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" })));
 				assert.isTrue(Exit.isFailure(exit));
@@ -206,7 +206,7 @@ describe("the profiles' lints as checks", () => {
 					const toml = join(dir, "okfit.toml");
 					const page = join(dir, "okf", PUBLICATION_FILE);
 					yield* writeTree(dir, { "okfit.toml": projectWith("software-project"), ...PUBLISHED_PROJECT });
-					const engine = yield* makeForFolders({ untracked: false });
+					const engine = yield* makeForFolders({ disabledChecks: NO_GIT_CHECKS });
 					yield* committing(engine, [added(folderAt(dir))]);
 					const publication = () =>
 						Effect.map(engine.diagnosticsFor(page), (found) =>

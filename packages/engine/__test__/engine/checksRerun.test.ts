@@ -7,7 +7,7 @@ import type { EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
-import { NOW, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { NOW, NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
 
 // The per-document core checks as the engine runs them: what each kind of change reruns, as exact `id\0file` sets.
 
@@ -79,7 +79,7 @@ const at = (
 
 const started = () =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ untracked: false });
+		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
 		yield* committing(engine, [pinned(inputsAt(ROOT, { config: config() }))]);
 		const first = yield* at(engine, "full");
 		return { engine, first };

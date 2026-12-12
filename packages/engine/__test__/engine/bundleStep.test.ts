@@ -17,6 +17,7 @@ import {
 } from "../utils/bundle.js";
 import {
 	NOW,
+	NO_GIT_CHECKS,
 	closed,
 	committing,
 	edited,
@@ -32,7 +33,7 @@ import { armableGate } from "../utils/folders.js";
 // beyond bundleLayer.test.ts, run through `dispatch`: buffers, disk changes, supersession, interruption, `configPath`
 // and the migration report.
 
-const make = () => makePinned({ untracked: false });
+const make = () => makePinned({ disabledChecks: NO_GIT_CHECKS });
 const A = `${ROOT}/a.md`;
 const B = `${ROOT}/b.md`;
 const codesOf = (changed: ReadonlyMap<string, ReadonlyArray<{ readonly code: string }>>, file: string) =>

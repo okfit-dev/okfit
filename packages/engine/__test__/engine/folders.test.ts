@@ -29,7 +29,7 @@ import {
 	SYNTAX_LINE_1,
 	SYNTAX_LINE_3,
 } from "../fixtures/folders.js";
-import { enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { NO_GIT_CHECKS, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
 import { macrotask } from "../utils/factGraph.js";
 import {
 	added,
@@ -924,7 +924,7 @@ describe("the engine's folders", () => {
 
 	it.effect("a folder change on an engine built by make dies", () =>
 		Effect.gen(function* () {
-			const engine = yield* makeEngine({ untracked: false });
+			const engine = yield* makeEngine({ disabledChecks: NO_GIT_CHECKS });
 			for (const change of [
 				added(folderAt("/repo")),
 				{ _tag: "FolderRemoved", folder: "/repo" } as const,

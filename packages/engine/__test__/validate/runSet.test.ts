@@ -15,7 +15,7 @@ import { getEntry, makeDirs, resolvedAt, resultOf, setAt, writeTree } from "../u
 
 const platform = Layer.mergeAll(Git.layer, GitFixture.layer, GitHistory.layer).pipe(Layer.provideMerge(TestPlatform));
 const now = DateTime.makeUnsafe("2026-09-05T00:00:00Z");
-const SKIP = { skipProvenance: true, skipUntracked: true } as const;
+const SKIP = { tier: "edit" } as const;
 
 const CONCEPT = "---\ntype: Note\ntitle: Idea\ndescription: An idea.\nstatus: stable\n---\n\n# Idea\n\nAn idea.\n";
 const INDEX = "# Index\n";
@@ -242,21 +242,21 @@ describe("runSet", () => {
 			yield* Effect.sync(() => initRepo(dir));
 		});
 
-	it.effect("skipUntracked and skipProvenance reach every bundle's run", () =>
+	it.effect("the tier and the disabled checks reach every bundle's run", () =>
 		withDir("okfit-runset-", (dir) =>
 			Effect.gen(function* () {
 				yield* untrackedFixture(dir);
 				const set = yield* setAt(dir);
 				const bundles = yield* selectBundles(set, Option.none());
 				const codesOf = (out: SetRunResult, name: string) => lintCodes(resultOf(out.runs, name).report.lint);
-				// control: with no skip flag the lint fires in both bundles
+				// control: with the full tier and nothing disabled the lint fires in both bundles
 				const open = yield* runSet({ set, bundles, now });
 				for (const name of ["aa", "bb"]) assert.include(codesOf(open, name), "resource-untracked");
-				const skipUntracked = yield* runSet({ set, bundles, now, skipUntracked: true });
-				const skipProvenance = yield* runSet({ set, bundles, now, skipProvenance: true });
+				const disabled = yield* runSet({ set, bundles, now, disabledChecks: new Set(["untracked"]) });
+				const edit = yield* runSet({ set, bundles, now, tier: "edit" });
 				for (const name of ["aa", "bb"]) {
-					assert.notInclude(codesOf(skipUntracked, name), "resource-untracked");
-					assert.notInclude(codesOf(skipProvenance, name), "resource-untracked");
+					assert.notInclude(codesOf(disabled, name), "resource-untracked");
+					assert.notInclude(codesOf(edit, name), "resource-untracked");
 				}
 			}).pipe(Effect.provide(platform)),
 		),

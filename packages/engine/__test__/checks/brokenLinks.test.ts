@@ -2,12 +2,13 @@ import { assert, describe, it } from "@effect/vitest";
 import type { Diagnostic } from "@okfit/core";
 import { DateTime, Effect, Option } from "effect";
 import { make as makePinned } from "../../src/engine/Engine.js";
-import { run } from "../../src/validate/run.js";
 import { PARITY_SET_FILES, PARITY_SET_LOCAL_FILE } from "../fixtures/engine/set.js";
 import { SINGLE_TREE } from "../fixtures/engine/single.js";
 import { ROOT, moduleConcept } from "../utils/bundle.js";
 import {
 	NOW,
+	NO_GIT_CHECKS,
+	coarseOf,
 	committing,
 	directDiagnostics,
 	enginePlatform,
@@ -102,10 +103,10 @@ describe("broken-links as a check", () => {
 	it.effect("every kind of finding is the rule's, rendered and unrendered, over several documents", () =>
 		Effect.gen(function* () {
 			const inputs = inputsAt();
-			const engine = yield* makePinned({ untracked: false });
+			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
 			yield* committing(engine, [pinned(inputs)]);
 			const outcome = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "edit" }));
-			const direct = yield* run({
+			const direct = yield* coarseOf({
 				...NO_GIT,
 				root: ROOT,
 				config: inputs.config,
@@ -137,10 +138,10 @@ describe("broken-links as a check", () => {
 		() =>
 			Effect.gen(function* () {
 				const inputs = inputsAt();
-				const engine = yield* makePinned({ untracked: false });
+				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
 				yield* committing(engine, [pinned(inputs)]);
 				yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "edit" }));
-				const direct = yield* run({
+				const direct = yield* coarseOf({
 					...NO_GIT,
 					root: ROOT,
 					config: inputs.config,
@@ -169,8 +170,8 @@ describe("broken-links as a check", () => {
 				skipProvenance: true,
 				skipUntracked: true,
 			};
-			const whole = yield* run(base);
-			const moved = yield* run({ ...base, moved: new Set(["broken-links"]) });
+			const whole = yield* coarseOf(base);
+			const moved = yield* coarseOf({ ...base, moved: new Set(["broken-links"]) });
 			assert.isAbove(whole.report.lint.filter(({ code }) => code === "broken-links").length, 0);
 			assert.deepStrictEqual(
 				moved.report.lint.filter(({ code }) => code === "broken-links"),

@@ -25,7 +25,7 @@ import { makeConfigFacts } from "./configFacts.js";
 import { EngineFacts, sameReferenceContext } from "./engineFacts.js";
 import type { GitUsage, Outside } from "./outside.js";
 import { makeOutside } from "./outside.js";
-import { profileChecksOf, rankOf } from "./registry.js";
+import { profileChecksOf, rankOf, withoutDisabled } from "./registry.js";
 
 /**
  * One run the engine owes: a check for a scope key. `file` is the bundle-relative path of the document of a
@@ -57,6 +57,8 @@ export interface RunnerEnv {
 	readonly checks: ReadonlyArray<AnyCheck>;
 	readonly context: Context.Context<EngineServices>;
 	readonly inputsOf: (root: string) => Source<Option.Option<BundleInputs>>;
+	/** The ids of the checks a front end switched off: a profile's check among them is not run either. */
+	readonly disabledChecks?: ReadonlySet<string> | undefined;
 }
 
 /**
@@ -296,10 +298,11 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		if (own.length === 0) return builtin;
 		const held = registries.get(own);
 		if (held !== undefined) return held;
-		const all = [...env.checks, ...own];
+		const ownActive = withoutDisabled(own, env.disabledChecks);
+		const all = [...env.checks, ...ownActive];
 		// An id both lists hold, or a read the engine cannot supply, is a defect of the profile that lists the check.
 		validateRegistry(all);
-		for (const check of own) seen.add(check);
+		for (const check of ownActive) seen.add(check);
 		const made: RootChecks = { all, active: implemented(all) };
 		registries.set(own, made);
 		return made;

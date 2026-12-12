@@ -13,8 +13,8 @@ import { git } from "../utils/git.js";
 import { TestPlatform } from "../utils/platform.js";
 
 // #279 wiring: `run` raises resource-ignored / resource-untracked in a real
-// repository, `skipProvenance` and `skipUntracked` each suppress it, and the
-// language server's engine (built with `untracked: false`) never runs it. The lint itself is covered by
+// repository, the `edit` tier and a disabled `untracked` check each suppress it, and the
+// language server's engine (built with `untracked` disabled) never runs it. The lint itself is covered by
 // untracked.test.ts; this suite proves it is actually connected.
 
 const platform = Layer.mergeAll(Git.layer, GitFixture.layer, GitHistory.layerTest({})).pipe(
@@ -58,7 +58,7 @@ describe("run — untracked resource lint wiring (issue #279)", () => {
 		).pipe(Effect.provide(platform)),
 	);
 
-	it.effect("skipProvenance: true suppresses it", () =>
+	it.effect("the edit tier suppresses it", () =>
 		withRepo((root) =>
 			Effect.gen(function* () {
 				const result = yield* run({
@@ -67,14 +67,14 @@ describe("run — untracked resource lint wiring (issue #279)", () => {
 					config,
 					profile: Option.none(),
 					now,
-					skipProvenance: true,
+					tier: "edit",
 				});
 				assert.deepStrictEqual(codes(result.report.lint), []);
 			}),
 		).pipe(Effect.provide(platform)),
 	);
 
-	it.effect("skipUntracked: true suppresses it", () =>
+	it.effect("a disabled untracked check suppresses it", () =>
 		withRepo((root) =>
 			Effect.gen(function* () {
 				const result = yield* run({
@@ -83,19 +83,19 @@ describe("run — untracked resource lint wiring (issue #279)", () => {
 					config,
 					profile: Option.none(),
 					now,
-					skipUntracked: true,
+					disabledChecks: new Set(["untracked"]),
 				});
 				assert.deepStrictEqual(codes(result.report.lint), []);
 			}),
 		).pipe(Effect.provide(platform)),
 	);
 
-	it.effect("an engine built with untracked: false does not run it, even on a full-tier step", () =>
+	it.effect("an engine built with untracked disabled does not run it, even on a full-tier step", () =>
 		withRepo((root) =>
 			Effect.gen(function* () {
-				const step = (untracked: boolean) =>
+				const step = (disabled: boolean) =>
 					Effect.gen(function* () {
-						const engine = yield* makePinned({ untracked });
+						const engine = yield* makePinned(disabled ? { disabledChecks: new Set(["untracked"]) } : {});
 						const outcome = yield* engine.dispatch({
 							changes: [
 								{ _tag: "BundlePinned", inputs: { root, projectRoot: dirname(root), config, profile: Option.none() } },
@@ -108,9 +108,9 @@ describe("run — untracked resource lint wiring (issue #279)", () => {
 						assert.strictEqual(validated?._tag, "Validated");
 						return validated?._tag === "Validated" ? [...validated.changed.values()].flat().map((d) => d.code) : [];
 					}).pipe(Effect.scoped);
-				assert.deepStrictEqual(yield* step(false), []);
+				assert.deepStrictEqual(yield* step(true), []);
 				// Positive control: the same repo reports through an engine that runs it.
-				assert.deepStrictEqual((yield* step(true)).sort(), ["resource-ignored", "resource-untracked"]);
+				assert.deepStrictEqual((yield* step(false)).sort(), ["resource-ignored", "resource-untracked"]);
 			}),
 		).pipe(Effect.provide(platform)),
 	);

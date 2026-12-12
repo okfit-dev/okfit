@@ -20,7 +20,7 @@ import {
 	note,
 } from "../fixtures/folderValidate.js";
 import { sessionConfig } from "../utils/bundle.js";
-import { NOW, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { NOW, NO_GIT_CHECKS, eventOf, inputsAt, pinned } from "../utils/engine.js";
 import { macrotask } from "../utils/factGraph.js";
 import { added, armableGate, changed, failedOf, folderAt } from "../utils/folders.js";
 import {
@@ -42,7 +42,7 @@ import {
 import { commit, git, initRepo, lsFilesPathspecs, withDir } from "../utils/git.js";
 import { writeTree } from "../utils/set.js";
 
-const build = () => makeForFolders({ untracked: false });
+const build = () => makeForFolders({ disabledChecks: NO_GIT_CHECKS });
 
 /** The run of every entry of the folder's set, as the engine last published it. */
 const setRunOf = (engine: Effect.Success<ReturnType<typeof build>>, dir: string) =>
@@ -87,7 +87,7 @@ describe("the engine validates a folder's bundles", () => {
 				const { outcome } = yield* addAndValidateAll(engine, dir);
 				const set = yield* setOf(engine, dir);
 				const mine = Option.getOrThrow(yield* engine.setRun(dir, set.bundles));
-				const direct = yield* runSet({ set, bundles: set.bundles, now: NOW, skipUntracked: true });
+				const direct = yield* runSet({ set, bundles: set.bundles, now: NOW, disabledChecks: NO_GIT_CHECKS });
 				assert.deepStrictEqual(withoutBundles(mine), withoutBundles(direct));
 				// Non-vacuity: three bundles ran, the own one reports its broken link, and `aa` reports the reference that is
 				// not there beside the one that is.
@@ -520,7 +520,7 @@ describe("the engine validates a folder's bundles", () => {
 				const scenario = (untracked: boolean, tier: "edit" | "full") => {
 					const probe = askingGit(true);
 					return Effect.gen(function* () {
-						const engine = yield* makeForFolders({ untracked });
+						const engine = yield* makeForFolders(untracked ? {} : { disabledChecks: NO_GIT_CHECKS });
 						yield* committing(engine, [added(folderAt(dir))]);
 						const roots = (yield* engine.bundles()).map((bundle) => bundle.root);
 						yield* validating(engine, roots, tier);
@@ -544,7 +544,7 @@ describe("the engine validates a folder's bundles", () => {
 		return withDir("okfit-fv-", (dir) =>
 			Effect.gen(function* () {
 				yield* writeTree(dir, PROJECT_TREE);
-				const engine = yield* makeForFolders({ untracked: true });
+				const engine = yield* makeForFolders({});
 				const kit = join(dir, "bundles/shared/kit");
 				const asked = () => probe.asked.length;
 
@@ -583,7 +583,7 @@ describe("the engine validates a folder's bundles", () => {
 		return withDir("okfit-fv-", (dir) =>
 			Effect.gen(function* () {
 				yield* writeTree(dir, PROJECT_TREE);
-				const engine = yield* makeForFolders({ untracked: true });
+				const engine = yield* makeForFolders({});
 				const { roots } = yield* addAndValidateAll(engine, dir);
 				const findings = `setFindings:${dir}`;
 				assert.deepStrictEqual(
@@ -617,7 +617,13 @@ describe("the engine validates a folder's bundles", () => {
 				const mine = yield* setRunOf(engine, dir);
 				assert.isAbove(bundle(mine).migration.length, 0);
 				const set = yield* setOf(engine, dir);
-				const direct = yield* runSet({ set, bundles: set.bundles, now: NOW, skipUntracked: true, target: "0.3" });
+				const direct = yield* runSet({
+					set,
+					bundles: set.bundles,
+					now: NOW,
+					disabledChecks: NO_GIT_CHECKS,
+					target: "0.3",
+				});
 				assert.deepStrictEqual(withoutBundles(mine), withoutBundles(direct));
 			}),
 		).pipe(Effect.provide(platformOver())),
@@ -906,7 +912,7 @@ describe("the engine validates a folder's bundles", () => {
 		return withDir("okfit-fv-", (dir) =>
 			Effect.gen(function* () {
 				yield* writeTree(dir, LOCAL_REFERENCE_TREE);
-				const engine = yield* makeForFolders({ untracked: true });
+				const engine = yield* makeForFolders({});
 				const aa = join(dir, "aa");
 				yield* committing(engine, [added(folderAt(dir))]);
 				yield* validating(engine, [aa], "edit");
@@ -1063,7 +1069,7 @@ describe("planMigration of a folder bundle", () => {
 			Effect.gen(function* () {
 				yield* writeTree(dir, OLDER_TREE);
 				const okf = join(dir, "okf");
-				const targeted = yield* makeForFolders({ untracked: false, migrationTarget: "0.3" });
+				const targeted = yield* makeForFolders({ disabledChecks: NO_GIT_CHECKS, migrationTarget: "0.3" });
 				yield* addAndValidateAll(targeted, dir);
 				const plan = Option.getOrThrow(yield* targeted.planMigration(okf, { now: NOW }));
 				assert.deepStrictEqual(

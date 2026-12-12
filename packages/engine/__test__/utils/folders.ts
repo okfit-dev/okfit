@@ -9,6 +9,7 @@ import { Effect, Layer, Option, PlatformError } from "effect";
 import type { Digest } from "effect/crypto";
 import { makeForFolders } from "../../src/engine/Engine.js";
 import type { EngineChange, EngineEvent, FolderInput, FolderState } from "../../src/engine/events.js";
+import { NO_GIT_CHECKS } from "../utils/engine.js";
 import { testEnv } from "./configEnv.js";
 import { eventOf } from "./engine.js";
 import { recordedFileSystem } from "./references.js";
@@ -109,7 +110,7 @@ export const failedOf = (state: Option.Option<FolderState> | FolderState | undef
 };
 
 /** An engine over folders that resolve no bundle's references from git. */
-export const build = () => makeForFolders({ untracked: false });
+export const build = () => makeForFolders({ disabledChecks: NO_GIT_CHECKS });
 
 /** The engine {@link build} makes. */
 export type FoldersEngine = Effect.Success<ReturnType<typeof build>>;

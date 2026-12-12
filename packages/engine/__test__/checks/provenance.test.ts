@@ -5,7 +5,15 @@ import type { EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { ROOT, sessionConfig } from "../utils/bundle.js";
-import { committing, directDiagnostics, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import {
+	NO_GIT_CHECKS,
+	committing,
+	directDiagnostics,
+	enginePlatform,
+	eventOf,
+	inputsAt,
+	pinned,
+} from "../utils/engine.js";
 import type { HistoryCalls } from "../utils/provenance.js";
 import { COMMITTED_AT, committedTree, digestDriftedConcept, unmigratedConcept } from "../utils/provenance.js";
 
@@ -34,7 +42,7 @@ const CONFIG = sessionConfig({ generated_at_drift: "warn" });
 
 /** An engine with the root pinned and validated once on the full tier. */
 const started = Effect.gen(function* () {
-	const engine = yield* makePinned({ untracked: false });
+	const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
 	yield* committing(engine, [pinned(inputsAt(ROOT, { config: CONFIG }))]);
 	const first = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 	return { engine, first };

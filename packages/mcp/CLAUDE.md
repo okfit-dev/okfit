@@ -84,7 +84,7 @@ src/
 ```
 
 `validate_bundle` runs on the engine's folder recipe, as `okfit validate` does: one
-`makeEngine({ untracked: true })` per call, built in the call's scope; the folder resolved once
+`makeEngine({})` per call, built in the call's scope; the folder resolved once
 (`resolveServedFolder`), the bundle chosen with `selectEntry`, any `documents` opened as buffers by the engine's
 `openDocuments`, then `runEntries`. A call's spans read `tools/call validate_bundle` > `Engine.dispatch` >
 `Engine.bundleStep` > `Validate.run`. The other tools and the resources (`loadOwnContext`) do not run on the engine yet:

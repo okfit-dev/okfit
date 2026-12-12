@@ -10,6 +10,7 @@ import { ROOT, SEED, moduleConcept, sessionConfig, sourceOf } from "../utils/bun
 import {
 	BROKEN_SEED,
 	NOW,
+	NO_GIT_CHECKS,
 	TWO_BROKEN_SEED,
 	countingGit,
 	directDiagnostics,
@@ -31,7 +32,7 @@ const OTHER = "/repo/other";
  * lookups over three events, not six. The number moves with the bundle's concept count or with the loader's lookups.
  */
 const ROOT_LOOKUPS_PER_VALIDATION = 2;
-const make = () => makeEngine({ untracked: false });
+const make = () => makeEngine({ disabledChecks: NO_GIT_CHECKS });
 const names = (outcome: {
 	readonly recomputed: ReadonlyArray<{ readonly name: string; readonly key?: string | undefined }>;
 }) => outcome.recomputed.map((fact) => (fact.key === undefined ? fact.name : `${fact.name}[${fact.key}]`));

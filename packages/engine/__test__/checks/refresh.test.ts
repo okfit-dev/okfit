@@ -8,7 +8,16 @@ import { make as makePinned } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
-import { NOW, committing, enginePlatform, eventOf, inputsAt, pinned, validatedOf } from "../utils/engine.js";
+import {
+	NOW,
+	NO_GIT_CHECKS,
+	committing,
+	enginePlatform,
+	eventOf,
+	inputsAt,
+	pinned,
+	validatedOf,
+} from "../utils/engine.js";
 
 // The refresh policies of an opaque check and the refresh request, driven through `dispatch`: which opaque checks an event
 // reran (`checkRuns`) with the clock moved through the event's `now`, and the `Check.run` span of each run.
@@ -41,7 +50,7 @@ const validateRoot = (
 /** An engine over `extra` with the shared root pinned and validated once, on the `full` tier, at `NOW`. */
 const started = (extra: EngineExtra) =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ untracked: false }, extra);
+		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, extra);
 		yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return engine;
@@ -315,7 +324,10 @@ describe("the Check.run span", () => {
 				reads: { document: Facts.Document },
 			});
 			const opaque = opaqueAt("opaque", "footnote-source-unknown", { maxAge: Duration.hours(6) });
-			const engine = yield* makePinned({ untracked: false }, { checks: [perDocument.check, opaque.check] });
+			const engine = yield* makePinned(
+				{ disabledChecks: NO_GIT_CHECKS },
+				{ checks: [perDocument.check, opaque.check] },
+			);
 			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
 			const first = yield* SpanCapture.run(engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" })));
 			const runs = first.spans.filter((span) => span.name === "Check.run");

@@ -77,7 +77,7 @@ const counts = Effect.gen(function* () {
 		config: CONFIG,
 		profile: Option.none(),
 		now: NOW,
-		skipProvenance: true,
+		tier: "edit",
 	});
 	const t = tally(collect(result.report.conformance, result.report.lint, result.profileDiagnostics));
 	return {

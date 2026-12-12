@@ -4,14 +4,16 @@ import type { ConceptOutsideRepositoryError, GitHistoryError, RepositoryConfigRe
 import type { PlatformError } from "effect";
 
 /**
- * `edit` skips the git tier of the provenance lint (`skipProvenance: true`); `full` runs every tier.
+ * How much of a validation is owed. `edit` is the edit-time run (`--skip-provenance`, a keystroke): no check that needs
+ * git runs and no git command is made, so the git-derived tier of `generated-at-drift` and the untracked-resource lint
+ * are left out. `full` runs every check.
  *
  * @public
  */
 export type RevalidateTier = "edit" | "full";
 
 /**
- * Exactly `run`'s failure union.
+ * Exactly `run`'s and `runSet`'s failure union.
  *
  * @public
  */

@@ -10,7 +10,7 @@ import type { EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { ROOT, sessionConfig } from "../utils/bundle.js";
-import { committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
 import { COMMITTED_AT, unmigratedConcept } from "../utils/provenance.js";
 
 // The engine's own lints as registered checks: what each is, what an event reruns, and what a refresh request owes them.
@@ -37,7 +37,7 @@ const CONFIG = sessionConfig({ resource_untracked: "warn", resource_ignored: "wa
 
 const started = (untracked: boolean, config = CONFIG) =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ untracked });
+		const engine = yield* makePinned(untracked ? {} : { disabledChecks: NO_GIT_CHECKS });
 		yield* committing(engine, [pinned(inputsAt(ROOT, { config }))]);
 		const first = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return { engine, first };
@@ -148,7 +148,7 @@ describe("the engine's own lints as checks", () => {
 		const OUTSIDE_SURFACE = "---\ntype: Surface\ntitle: S\nresource: ../../outside/**/*.ts\n---\n\n# S\n\nBody.\n";
 		const only = (check: (typeof ENGINE_CHECKS)[number], seed: Record<string, string>, file: string) =>
 			Effect.gen(function* () {
-				const engine = yield* makePinned({ untracked: false }, { checks: [check] });
+				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [check] });
 				yield* committing(engine, [pinned(inputsAt(ROOT, { config: CONFIG }))]);
 				yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 				return yield* codesOf(engine, file);

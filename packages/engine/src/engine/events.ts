@@ -24,6 +24,11 @@ export interface BundleInputs {
 	readonly profile: Option.Option<Profile>;
 	/** The config file the project resolved, named in messages about it; omit when none was found. */
 	readonly configPath?: string | undefined;
+	/**
+	 * The name the bundle goes by, recorded on its validation span (`okfit.bundle.name`); omit for the config's own
+	 * `[bundle].name`, or none when it declares none.
+	 */
+	readonly name?: string | undefined;
 	/** The OKF version whose migration report the bundle adds, only while it reads as older; omit for none. */
 	readonly migrationTarget?: string | undefined;
 	/**

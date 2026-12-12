@@ -16,6 +16,7 @@ import { finding, probe } from "../utils/checks.js";
 import {
 	BROKEN_SEED,
 	NOW,
+	NO_GIT_CHECKS,
 	committing,
 	countingGit,
 	enginePlatform,
@@ -46,7 +47,7 @@ const validateRoot = (engine: EngineShape, tier: "edit" | "full", changes: Param
 /** An engine over `checks` with the shared root pinned and validated once on the `full` tier. */
 const started = (extra: EngineExtra, config = sessionConfig(), inputs: Partial<BundleInputs> = {}) =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ untracked: false }, extra);
+		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, extra);
 		yield* committing(engine, [pinned(inputsAt(ROOT, { config, ...inputs }))]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return engine;
@@ -308,7 +309,7 @@ describe("the check runner", () => {
 				reads: {},
 				effect: Effect.fail(refused),
 			});
-			const engine = yield* makePinned({ untracked: false }, { checks: [refusing.check] });
+			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [refusing.check] });
 			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
 			const outcome = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 			const bundle = outcome.bundles.get(ROOT);
@@ -489,7 +490,7 @@ describe("the check runner", () => {
 		it.effect("the first event an engine sees commits a clock whatever its tier, so a lone edit run has one", () =>
 			Effect.gen(function* () {
 				const reader = clocked();
-				const engine = yield* makePinned({ untracked: false }, { checks: [reader.check] });
+				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [reader.check] });
 				const first = yield* engine.dispatch(
 					eventOf([pinned(inputsAt(ROOT, { config: sessionConfig() }))], { validate: [ROOT], tier: "edit" }),
 				);
@@ -1022,7 +1023,7 @@ describe("the check runner", () => {
 			const dying = countingGit();
 			const runs: Array<string> = [];
 			return Effect.gen(function* () {
-				const engine = yield* makePinned({ untracked: false }, { checks: [gitProbe(runs)] });
+				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [gitProbe(runs)] });
 				yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
 				// The first event the engine sees is an edit (`--skip-provenance`, or a keystroke before any `full` event).
 				const outcome = yield* validateRoot(engine, "edit");

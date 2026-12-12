@@ -95,7 +95,7 @@ export const referenceRun = (
 			set,
 			bundles: selected,
 			now: DateTime.makeUnsafe(options.now),
-			skipProvenance: options.skipProvenance ?? false,
+			tier: options.skipProvenance === true ? "edit" : "full",
 			...(options.target === undefined ? {} : { target: options.target }),
 		});
 		return { set, result };
@@ -120,7 +120,7 @@ export const engineRun = (
 ): Effect.Effect<RunOfSet, unknown, EngineFolderServices> =>
 	Effect.scoped(
 		Effect.gen(function* () {
-			const engine = yield* makeEngine({ untracked: true });
+			const engine = yield* makeEngine({});
 			const now = DateTime.makeUnsafe(options.now);
 			const tier = options.skipProvenance === true ? "edit" : "full";
 			const { set } = yield* resolveFolderSet(engine, folderAt(projectRoot), { now, tier });

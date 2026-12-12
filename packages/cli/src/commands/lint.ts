@@ -83,7 +83,7 @@ export const lintCommand = Command.make(
 					set,
 					bundles: selected,
 					now,
-					skipProvenance: input.skipProvenance,
+					tier: input.skipProvenance ? ("edit" as const) : ("full" as const),
 				}).pipe(Effect.provide(Layer.mergeAll(Git.layer, GitHistory.layer)));
 				yield* targetsAgree(project, input.targets, cwd);
 				const report = yield* reportOf({

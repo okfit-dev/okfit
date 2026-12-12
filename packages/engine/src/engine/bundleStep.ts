@@ -6,9 +6,9 @@ import type { MigrationFinding } from "../migrate/findings.js";
 import { migrationFindings, readsOlderThan } from "../migrate/findings.js";
 import { readMarkdownSources } from "../move/sources.js";
 import type { RevalidateError, RevalidateTier } from "../session/tier.js";
+import { coarseRun } from "../validate/coarse.js";
 import type { ReferenceContext } from "../validate/references.js";
 import type { RunResult } from "../validate/run.js";
-import { run } from "../validate/run.js";
 import type { EngineServices } from "./Engine.js";
 import type { BundleInputs } from "./events.js";
 
@@ -32,8 +32,6 @@ export interface StepRequest {
 	readonly inputs: BundleInputs;
 	readonly now: DateTime.Utc;
 	readonly tier: RevalidateTier;
-	/** Whether the full tier runs the git-backed untracked-resource lint. */
-	readonly untracked: boolean;
 	/** The codes the engine runs as registered checks: the coarse run leaves them out. */
 	readonly moved: ReadonlySet<string>;
 	readonly references?: ReferenceContext | undefined;
@@ -59,15 +57,16 @@ export const bundleStep = Effect.fn("Engine.bundleStep")(function* (
 	yield* Effect.annotateCurrentSpan("okfit.tier", request.tier);
 	const { inputs } = request;
 	const bundle = yield* request.readBundle;
-	const result = yield* run({
+	const result = yield* coarseRun({
 		root: inputs.root,
 		projectRoot: inputs.projectRoot,
 		config: inputs.config,
 		profile: inputs.profile,
 		...(inputs.configPath === undefined ? {} : { configPath: inputs.configPath }),
+		...(inputs.name === undefined ? {} : { bundleName: inputs.name }),
 		now: request.now,
 		skipProvenance: request.tier === "edit",
-		skipUntracked: !request.untracked,
+		skipUntracked: request.tier === "edit",
 		moved: request.moved,
 		bundle,
 		...(request.references === undefined ? {} : { references: request.references }),

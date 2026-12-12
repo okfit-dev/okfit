@@ -114,7 +114,7 @@ export const handleValidateBundle = (projectRoot: string, params: ValidateBundle
 		if (all && params.documents !== undefined) return conflictingInputs(["all", "documents"]);
 		// One engine for the call, built in its scope: it holds no last good value, so a rejected config fails the call as
 		// the CLI's run does. The folder is resolved once; the documents are then handed to the engine as open buffers.
-		const engine = yield* makeEngine({ untracked: true });
+		const engine = yield* makeEngine({});
 		// The instant is read once: the folder is resolved and the run is made at the same time.
 		const now = yield* resolveNow(params.now);
 		const { set } = yield* resolveServedFolder(engine, projectRoot, { now, tier: "full" });

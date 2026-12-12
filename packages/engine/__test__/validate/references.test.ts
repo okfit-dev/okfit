@@ -634,10 +634,10 @@ describe("lintUntrackedResources with references", () => {
 });
 
 describe("run and runSet with references", () => {
-	const SKIP = { skipProvenance: true, skipUntracked: true } as const;
+	const SKIP = { tier: "edit" } as const;
 	const OWN = (extra: string): string => `[bundle]\npath = "."\nprofile = "none"\n${extra}`;
 
-	it.effect("run uses a pre-loaded bundle and behaves as before without references", () =>
+	it.effect("run behaves as before without references", () =>
 		withDir("okfit-ref-", (dir) =>
 			Effect.gen(function* () {
 				yield* writeTree(dir, {
@@ -655,11 +655,7 @@ describe("run and runSet with references", () => {
 					now,
 					...SKIP,
 				};
-				const loaded = yield* Bundle.load({ root: resolved.bundleRoot });
 				const plain = yield* run(base);
-				const given = yield* run({ ...base, bundle: loaded });
-				assert.strictEqual(given.bundle, loaded);
-				assert.deepStrictEqual(given.report, plain.report);
 				assert.notInclude(codesOf(plain.report.lint), "reference-undeclared");
 				// the control: declaring a reference turns the same value into a finding
 				const declared = yield* run({ ...base, references: contextOf([rootOf("kit", undefined)]) });
@@ -844,7 +840,7 @@ describe("a reference root that escapes its checkout", () => {
 
 describe("runSet loads the whole set for references", () => {
 	const OWN = (extra: string): string => `[bundle]\npath = "."\nprofile = "none"\n${extra}`;
-	const SKIP = { skipProvenance: true, skipUntracked: true } as const;
+	const SKIP = { tier: "edit" } as const;
 
 	it.effect("a selected bundle's reference into an unselected bundle is a concept, and local-only is raised", () =>
 		withDir("okfit-ref-", (dir) =>

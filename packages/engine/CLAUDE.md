@@ -153,7 +153,7 @@ src/
                                 `GitFacts`/`DiskFacts`: `resources` and `surfaces` and `references` (`requires: ["disk"]`) and `untracked`
                                 (`requires: ["git", "disk"]`, so never on an `edit` event); the bodies are the lints' own
                                 (`resourceFindings`, `surfaceFindings`, `referenceFindings`, `untrackedFindings`), shared so the two cannot
-                                drift; `EngineOptions.untracked: false` leaves `untracked` unavailable, so neither it nor the coarse lint runs),
+                                drift; `EngineOptions.disabledChecks` (check ids) leaves a check unavailable, so neither it nor the coarse lint for its codes runs),
                                 engineFacts.ts (EngineFacts.ProjectRoot, the bundle's project root; EngineFacts.References, the set step's
                                 reference context per bundle, a source family compared structurally by `sameReferenceContext`),
                                 registry.ts (BUILTIN_CHECKS: the two load-time checks (`load-walk`, `load-document`), then core's checks in `LINT_CODE_ORDER` (`broken-links`, the
@@ -189,7 +189,7 @@ src/
                                   defect; a diagnostic of an undeclared code is dropped for one such diagnostic; on an `edit`
                                   event an opaque result withholds the diagnostics of a file whose parse moved since it ran
                                 The engine runs it after each step and merges the diagnostics into the published
-                                `RunResult.report.lint`; `RunOptions.moved` leaves the codes it runs out of the coarse step
+                                `RunResult.report.lint`; the step's `moved` codes (every implemented check's, a disabled one's included) are left out of the coarse step
   facts/                    -- the fact graph (FactGraph.ts, snapshot.ts, errors.ts): internal, not in the barrel; the only
                                 code that may import `effect/reactivity`; sources, facts, families and source families
                                 (keyed sources, `remove` releases a member), a revision for every node (a fact's moves only
@@ -199,14 +199,21 @@ src/
     ExternalReferences.ts    -- ReferenceState, ReferenceCheck, ExternalReferences.layerNoop
                                  (phase 7 adds layerHttp)
   validate/
-    run.ts                 -- Now (Context.Service), RunOptions (projectRoot required; optional `target`),
-                                RunResult (`migration`), run
+    run.ts                 -- Now (Context.Service), RunOptions (projectRoot required; optional `tier` (`full` by default, `edit` is
+                                `--skip-provenance`: no git command), `target`, `bundleName`, `references`; internal `disabledChecks`),
+                                RunResult (`migration`), run: one batch on a fresh engine (`make`, pins only) that pins the bundle and
+                                validates it at the tier; the engine reads the bundle itself
+    coarse.ts              -- coarseRun, CoarseOptions (internal): what the engine's step still computes itself (conformance, profile
+                                check, signals, legacy keys, migration and the lints that are not checks yet); `bundleStep` is its caller
+    runSet.ts              -- runSet: loads the set, pins each present requested bundle on one fresh engine and validates them in one
+                                event at `tier`; adds each entry's issues and, on the `full` tier unless `config-local-tracked` is in
+                                `disabledChecks`, the set's tracked-local finding
     repository.ts           -- withinRoot, resourceCandidates, locateResource: a repository `resource` is
                                 checked only inside the project root (R1); resource-outside-project
     references.ts           -- ReferenceContext, ReferenceResolution, resolveReference, lintReferences: a named reference
                                 `<name>:<path>` resolved under a reference root (concept in a loaded bundle, file, not-mounted,
                                 missing, undeclared); the path is confined to the root (lexical, then confineReal); runSet
-                                builds each bundle's context, `RunOptions.references`/`bundle` carry it into `run`
+                                builds each bundle's context, `RunOptions.references` carries it into `run`
     resources.ts / untracked.ts / surfaces.ts -- lintResources, lintUntrackedResources, lintSurfaces
                                 (each takes projectRoot)
   query/

@@ -151,6 +151,9 @@ export interface SetSteps {
 	readonly setRun: (folder: string, entries: ReadonlyArray<BundleEntry>) => Option.Option<SetRunResult>;
 }
 
+/** The id the set step's finding that the local config file is tracked goes by in `EngineOptions.disabledChecks`. */
+export const LOCAL_TRACKED = "config-local-tracked";
+
 /** The findings of a folder that has none. */
 const NO_FINDINGS: ReadonlyArray<Diagnostic> = [];
 
@@ -184,11 +187,11 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 	const attempts = new Set<string>();
 	const lastContexts = new Map<string, ReferenceContext>();
 
-	/** Publishes the folder's own findings: `set.issues`, and on the `full` tier with the git lint on, the tracked-local check. */
+	/** Publishes the folder's own findings: `set.issues`, and on the `full` tier unless it is disabled, the tracked-local check. */
 	const publishFindings = (folder: string, bundleSet: BundleSet, event: EngineEvent) =>
 		Effect.gen(function* () {
 			const tracked =
-				event.tier === "full" && env.options.untracked
+				event.tier === "full" && env.options.disabledChecks?.has(LOCAL_TRACKED) !== true
 					? yield* localTrackedFindings(bundleSet).pipe(Effect.provideContext(env.context))
 					: [];
 			facts.commit([set(findingsSource(folder), [...bundleSet.issues, ...tracked])]);
@@ -345,7 +348,6 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 					inputs,
 					now: event.now,
 					tier: event.tier,
-					untracked: env.options.untracked,
 					moved: env.moved(inputs),
 					references: context,
 					// A bundle the set load read in this event is the one its documents hold: it is validated, not read again.

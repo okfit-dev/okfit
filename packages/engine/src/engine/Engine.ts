@@ -6,7 +6,7 @@ import type { ConceptSignal, GitHistory } from "@okfit/profiles";
 import type { DateTime, Graph as EffectGraph, PlatformError, Scope } from "effect";
 import { Context, Effect, FileSystem, Option, Path, Result, Semaphore, Tracer } from "effect";
 import type { Digest } from "effect/crypto";
-import { BUILTIN_CHECKS, placeByProducer, profileChecksOf } from "../checks/registry.js";
+import { BUILTIN_CHECKS, placeByProducer, profileChecksOf, withoutDisabled } from "../checks/registry.js";
 import { makeRunner } from "../checks/runner.js";
 import { repositoryTrustFor } from "../config/repositoryTrust.js";
 import type { BundleEntry } from "../config/set.js";
@@ -52,8 +52,13 @@ import { makeSetSteps } from "./setStep.js";
  * @public
  */
 export interface EngineOptions {
-	/** Run the git-backed untracked-resource lint and the tracked-local-config check on the `full` tier. */
-	readonly untracked: boolean;
+	/**
+	 * The ids of the checks a front end switches off: a disabled check is not run and reports nothing, and its codes are
+	 * not reported by anything else. `config-local-tracked`, the set step's finding that the local config file is tracked
+	 * by git, is read from the same set. The language server passes `untracked` and `config-local-tracked`, leaving both to
+	 * a save-time `okfit validate`. Absent, every check runs.
+	 */
+	readonly disabledChecks?: ReadonlySet<string>;
 	/** The migration target of every folder bundle; a pinned bundle carries its own. */
 	readonly migrationTarget?: string;
 }
@@ -268,12 +273,10 @@ const build = (
 	allChecks: ReadonlyArray<AnyCheck>,
 ): Effect.Effect<EngineShape, never, EngineServices | Scope.Scope> =>
 	Effect.gen(function* () {
-		// A front end that switches a lint off (the language server leaves the git-backed one to a save-time `okfit validate`)
-		// leaves its check unavailable: it never runs, and the coarse step does not run its codes either.
-		const checks = allChecks.map(
-			(check): AnyCheck =>
-				options.untracked || check.id !== "untracked" ? check : { ...check, status: "unavailable" },
-		);
+		// A front end that switches a check off (the language server leaves the git-backed one to a save-time `okfit
+		// validate`) leaves it unavailable: it never runs. Its codes still count as the check's, so the coarse step leaves
+		// them out too.
+		const checks = withoutDisabled(allChecks, options.disabledChecks);
 		const path = yield* Path.Path;
 		const underlying = yield* FileSystem.FileSystem;
 		const context = yield* capturedServices<EngineServices>();
@@ -373,7 +376,7 @@ const build = (
 		// out, and the runner puts them back.
 		const codesOf = (list: ReadonlyArray<AnyCheck>): ReadonlyArray<string> =>
 			list.filter((check) => check.status === "implemented").flatMap((check) => check.codes);
-		const movedBuiltin: ReadonlySet<string> = new Set(codesOf(checks));
+		const movedBuiltin: ReadonlySet<string> = new Set(codesOf(allChecks));
 		const movedByProfile = new WeakMap<ReadonlyArray<AnyCheck>, ReadonlySet<string>>();
 		const moved = (inputs: BundleInputs): ReadonlySet<string> => {
 			const own = profileChecksOf(inputs.profile);
@@ -390,6 +393,7 @@ const build = (
 			checks,
 			context: overlayContext,
 			inputsOf: (root) => sourcesOf(root).inputs,
+			disabledChecks: options.disabledChecks,
 		});
 		const steps = makeSetSteps({
 			facts,

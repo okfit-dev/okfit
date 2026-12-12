@@ -61,6 +61,20 @@ export const profileChecksOf = (profile: Option.Option<Profile>): ReadonlyArray<
 	Option.getOrUndefined(profile)?.checks ?? NONE;
 
 /**
+ * `checks` with each one whose id is in `disabled` marked `unavailable`: a front end switched it off, so the runner does
+ * not run it and its findings are never reported. The list itself is returned when nothing is disabled.
+ *
+ * @internal
+ */
+export const withoutDisabled = (
+	checks: ReadonlyArray<AnyCheck>,
+	disabled: ReadonlySet<string> | undefined,
+): ReadonlyArray<AnyCheck> =>
+	disabled === undefined || disabled.size === 0
+		? checks
+		: checks.map((check): AnyCheck => (disabled.has(check.id) ? { ...check, status: "unavailable" } : check));
+
+/**
  * The codes of a report in the order the coarse step gives them: core's `LINT_CODE_ORDER`, then `generated-at-drift`.
  * A check's diagnostics are placed in the coarse lint by this order, so the stable sort of `render/sort.ts` sees them
  * where the step used to put them. The load-time codes are not listed: the load gave them in `bundle.diagnostics` order,

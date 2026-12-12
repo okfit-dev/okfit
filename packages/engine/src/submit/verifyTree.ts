@@ -99,7 +99,7 @@ export const verifyTree = Effect.fn("Submit.verifyTree")(function* (tree: string
 	}
 
 	const now = yield* DateTime.now;
-	const out = yield* runSet({ set, bundles: present, now, skipProvenance: true, skipUntracked: true });
+	const out = yield* runSet({ set, bundles: present, now, tier: "edit" });
 
 	const blocking: Array<{ bundle: string; diagnostics: ReadonlyArray<TreeFinding> }> = [];
 	// A touched directory the edited tree no longer describes as a bundle was never validated: it blocks, so a

@@ -3,6 +3,7 @@ import { Git } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
+import { Bundle } from "@okfit/core";
 import { GitHistory } from "@okfit/profiles";
 import type { FileSystem } from "effect";
 import { DateTime, Effect, Layer, Option, Path } from "effect";
@@ -14,11 +15,19 @@ import type { DiagnosticsByFile } from "../../src/session/diff.js";
 import { groupByFile } from "../../src/session/diff.js";
 import { withFallbackRange } from "../../src/session/range.js";
 import type { RevalidateTier } from "../../src/session/tier.js";
+import type { CoarseOptions } from "../../src/validate/coarse.js";
+import { coarseRun } from "../../src/validate/coarse.js";
 import { run } from "../../src/validate/run.js";
 import { ROOT, moduleConcept, sessionConfig } from "./bundle.js";
 
 /** The clock every engine test reads: pinned, so no lint depends on the wall clock. */
 export const NOW = DateTime.makeUnsafe("2026-10-01T00:00:00Z");
+
+/**
+ * The checks the language server disables: the git-backed untracked-resource lint and the set's tracked-local-config
+ * finding. Most engine tests run on doubles that answer no git question, so they build their engine with these off.
+ */
+export const NO_GIT_CHECKS: ReadonlySet<string> = new Set(["untracked", "config-local-tracked"]);
 
 /** One bundle's fixed inputs; `root` defaults to the shared test bundle. */
 export const inputsAt = (root = ROOT, overrides: Partial<BundleInputs> = {}): BundleInputs => ({
@@ -81,6 +90,13 @@ export const TWO_BROKEN_SEED: MemoryFileSystemSeed = {
 };
 
 /**
+ * The coarse step over the bundle it loads from disk: what a validation was before its lints became checks. The oracle
+ * a check is compared with until the coarse step is gone.
+ */
+export const coarseOf = (options: Omit<CoarseOptions, "bundle">) =>
+	Effect.flatMap(Bundle.load({ root: options.root }), (bundle) => coarseRun({ ...options, bundle }));
+
+/**
  * What `run` gives for `inputs`, rendered the way the session renders it, written out by hand: the expectation a
  * pinned bundle's diagnostics are compared with.
  */
@@ -91,8 +107,8 @@ export const directDiagnostics = (inputs: BundleInputs, tier: RevalidateTier) =>
 		config: inputs.config,
 		profile: inputs.profile,
 		now: NOW,
-		skipProvenance: tier === "edit",
-		skipUntracked: true,
+		tier,
+		disabledChecks: NO_GIT_CHECKS,
 	}).pipe(
 		Effect.map(
 			(result): DiagnosticsByFile =>

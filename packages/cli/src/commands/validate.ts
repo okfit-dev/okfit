@@ -209,7 +209,7 @@ export const validateCommand = Command.make(
 					discoveryCwd,
 				};
 				// One engine, one resolution of the folder: the set is read from the config on disk, before any document.
-				const engine = yield* makeEngine({ untracked: true });
+				const engine = yield* makeEngine({});
 				const folderSet = yield* resolveFolderSet(engine, folder, { now, tier });
 				const project = yield* selectSet(folderSet.resolved, folderSet.set, { bundle: input.bundle });
 				const { set, selected } = project;
