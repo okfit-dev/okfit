@@ -3,8 +3,9 @@ import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Git, LsFilesEntry } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
+import { SpanCapture } from "@effected/plugin/testing";
 import { Bundle, Diagnostic } from "@okfit/core";
-import { Deferred, Effect, Fiber, Option } from "effect";
+import { Deferred, Effect, Exit, Fiber, Option } from "effect";
 import { makeForFolders } from "../../src/engine/Engine.js";
 import { runSet } from "../../src/validate/runSet.js";
 import { V02_PROJECT } from "../fixtures/bundles.js";
@@ -98,6 +99,43 @@ describe("the engine validates a folder's bundles", () => {
 				assert.deepStrictEqual(lintCodesOf(mine, "okf"), ["broken-links"]);
 				assert.deepStrictEqual(lintCodesOf(mine, "aa"), ["reference-missing"]);
 				assert.isTrue(mine.runs.every((entry) => Option.isSome(entry.result)));
+			}),
+		).pipe(Effect.provide(platformOver())),
+	);
+
+	it.effect("the folder engine ends each Validate.run with the diagnostics its bundle reports, checks included", () =>
+		withDir("okfit-fv-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, SET_TREE);
+				const { exit, spans } = yield* SpanCapture.run(
+					Effect.gen(function* () {
+						const engine = yield* build();
+						yield* addAndValidateAll(engine, dir);
+						const set = yield* setOf(engine, dir);
+						return Option.getOrThrow(yield* engine.setRun(dir, set.bundles));
+					}),
+				);
+				if (!Exit.isSuccess(exit)) return assert.fail("the folder run failed");
+				const runs = spans.filter((span) => span.name === "Validate.run" && span.outcome !== "unended");
+				assert.strictEqual(runs.length, 3);
+				const reported = exit.value.runs.flatMap((entry) =>
+					Option.isSome(entry.result)
+						? [
+								entry.result.value.report.conformance.length +
+									entry.result.value.report.lint.length +
+									entry.result.value.profileDiagnostics.length,
+							]
+						: [],
+				);
+				// Non-vacuity: the findings the checks add (a broken link, a missing reference) are in the totals.
+				assert.deepStrictEqual(lintCodesOf(exit.value, "okf"), ["broken-links"]);
+				assert.deepStrictEqual(lintCodesOf(exit.value, "aa"), ["reference-missing"]);
+				assert.isTrue(reported.some((count) => count > 0));
+				const recorded = runs.map((span) => span.attributes.get("okfit.diagnostics.count") as number);
+				assert.deepStrictEqual(
+					[...recorded].sort((left, right) => left - right),
+					[...reported].sort((left, right) => left - right),
+				);
 			}),
 		).pipe(Effect.provide(platformOver())),
 	);

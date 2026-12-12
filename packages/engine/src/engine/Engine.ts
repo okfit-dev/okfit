@@ -4,7 +4,7 @@ import type { AnyCheck, BundleLoadError, LinkGraph, LoadedBundle } from "@okfit/
 import { Bundle, Graph } from "@okfit/core";
 import type { ConceptSignal, GitHistory } from "@okfit/profiles";
 import type { DateTime, Graph as EffectGraph, PlatformError, Scope } from "effect";
-import { Context, Effect, FileSystem, Option, Path, Result, Semaphore, Tracer } from "effect";
+import { Context, Effect, Exit, FileSystem, Option, Path, Result, Semaphore, Tracer } from "effect";
 import type { Digest } from "effect/crypto";
 import { BUILTIN_CHECKS, placeByProducer, profileChecksOf, withoutDisabled } from "../checks/registry.js";
 import { makeRunner } from "../checks/runner.js";
@@ -26,6 +26,7 @@ import type { ReferenceContext } from "../validate/references.js";
 import type { RunResult } from "../validate/run.js";
 import type { SetRunResult } from "../validate/runSet.js";
 import type { StepResult } from "./bundleStep.js";
+import { endValidateSpan } from "./bundleStep.js";
 import type { ConfigDelta, SourceState } from "./configFiles.js";
 import { makeDocumentReads, makeDocuments } from "./documents.js";
 import type {
@@ -639,9 +640,18 @@ const build = (
 				});
 				// Facts a query computed since the last take are not this event's: drop them, so the log read below is the step's own.
 				facts.takeLog();
+				// The step's `Validate.run` span stays open across the checks and ends with the count of what the bundle reports.
 				const stepped =
 					step._tag === "Stepped"
-						? yield* withChecks(root, event, inputs.value, prepared, step, recomputed, checkRuns)
+						? yield* withChecks(root, event, inputs.value, prepared, step, recomputed, checkRuns).pipe(
+								Effect.onExit((exit) =>
+									endValidateSpan(
+										step.step,
+										Exit.isSuccess(exit) && exit.value._tag === "Stepped" ? exit.value.step.run : step.step.run,
+										Exit.isSuccess(exit) ? Exit.void : exit,
+									),
+								),
+							)
 						: step;
 				const changes = steps.publish(root, held, stepped);
 				if (changes.length > 0) recomputed.push(...facts.commit(changes).recomputed);

@@ -73,10 +73,7 @@ describe("validate spans", () => {
 			const attributes = runs[0]?.attributes;
 			assert.strictEqual(attributes?.get("okfit.bundle.name"), "kit");
 			assert.strictEqual(attributes?.get("okfit.documents.count"), 3);
-			// The span counts what the step itself reported: a check's findings (`broken-links`) are stored after it ends.
-			const fromChecks = result.report.lint.filter(({ code }) => code === "broken-links").length;
-			assert.isAbove(fromChecks, 0);
-			assert.strictEqual(attributes?.get("okfit.diagnostics.count"), diagnostics - fromChecks);
+			assert.strictEqual(attributes?.get("okfit.diagnostics.count"), diagnostics);
 		}),
 	);
 

@@ -27,7 +27,7 @@ import { lintUntrackedResources } from "./untracked.js";
  *
  * @internal
  */
-export interface CoarseOptions extends Omit<RunOptions, "tier" | "disabledChecks"> {
+export interface CoarseOptions extends Omit<RunOptions, "tier" | "disabledChecks" | "bundleName"> {
 	/** The bundle the engine read; the coarse step loads nothing. */
 	readonly bundle: LoadedBundle;
 	/** Skip `Provenance.lint`'s git tier (the `edit` tier). */
@@ -40,10 +40,6 @@ export interface CoarseOptions extends Omit<RunOptions, "tier" | "disabledChecks
 	 */
 	readonly moved?: ReadonlySet<string>;
 }
-
-/** The `Validate.run` span's name attribute: a bundle name is an id, never a path, and a run without one records none. */
-const bundleNameAttribute = (name: string | undefined): Record<string, string> =>
-	name === undefined ? {} : { "okfit.bundle.name": name };
 
 /**
  * What the engine's step still computes itself: the conformance tier, the profile check, the trust signals, the legacy
@@ -161,15 +157,4 @@ export const coarseRun = (
 					? []
 					: migrationFindings(bundle, options.config, options.target, markdown.sources, markdown.escaped),
 		};
-	}).pipe(
-		Effect.tap((result) =>
-			Effect.annotateCurrentSpan({
-				"okfit.documents.count": result.bundle.concepts.size,
-				"okfit.diagnostics.count":
-					result.report.conformance.length + result.report.lint.length + result.profileDiagnostics.length,
-			}),
-		),
-		Effect.withSpan("Validate.run", {
-			attributes: bundleNameAttribute(options.bundleName ?? options.config.bundle?.name),
-		}),
-	);
+	});
