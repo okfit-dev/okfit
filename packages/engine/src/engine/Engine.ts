@@ -66,9 +66,9 @@ export interface EngineOptions {
 }
 
 /**
- * What the engine captures once, when it is built.
+ * What the engine captures once, when it is built: the services a `run` (and a `make`) needs in its environment.
  *
- * @internal
+ * @public
  */
 export type EngineServices = FileSystem.FileSystem | Path.Path | Git | GitHistory | Digest.Digest;
 

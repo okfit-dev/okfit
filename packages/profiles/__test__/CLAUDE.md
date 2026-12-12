@@ -20,7 +20,7 @@ __test__/
   index.test.ts                   # PROFILE_NAMES, Profiles.get, barrel inventory
   Profile.test.ts                 # ProfileDiagnosticCode/ProfileDiagnostic decode and reject, renderer shape
   SoftwareProject.test.ts         # round-trip, README TOML fence, type table, layout/types, guidance style guards
-  SoftwareProject.check.test.ts   # Profiles.softwareProject.check over the fixture bundles
+  SoftwareProject.check.test.ts   # Profiles.softwareProject.check and the conformance tier over the fixture bundles (the lints those bundles raise are asserted in @okfit/engine)
   GitHistory.test.ts              # make() over Git.makeTest overrides (flags, error mapping, empty-paths drop), makeTest/layerTest doubles, GitHistoryError.message
   Derivation.test.ts              # body, generatedAt, humanActorId, generatedBy, staleAfter over doubles
   ProvenanceChecks.test.ts        # Provenance.bodyCheck and gitCheck (declarations, findings, both tiers over a bundle (`provenanceLint`), tier 1 outside git); helpers in utils/provenance.ts

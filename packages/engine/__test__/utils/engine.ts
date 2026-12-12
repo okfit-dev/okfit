@@ -28,6 +28,13 @@ export const NOW = DateTime.makeUnsafe("2026-10-01T00:00:00Z");
  */
 export const NO_GIT_CHECKS: ReadonlySet<string> = new Set(["untracked", "config-local-tracked"]);
 
+/**
+ * The engine's own lints (`ENGINE_CHECKS`): they judge a bundle against the repository around it (its resources, its
+ * surfaces, its references, what git tracks). A test of the lints core defines, over a bundle that sits in no repository
+ * of its own, switches them off with `NO_GIT_CHECKS`.
+ */
+export const ENGINE_LINT_CHECKS: ReadonlySet<string> = new Set(["resources", "untracked", "surfaces", "references"]);
+
 /** One bundle's fixed inputs; `root` defaults to the shared test bundle. */
 export const inputsAt = (root = ROOT, overrides: Partial<BundleInputs> = {}): BundleInputs => ({
 	root,
@@ -161,7 +168,11 @@ export const countingGit = (): {
  * engine at the edit tier (so no git command is asked), the findings in the report's order. A test of one lint rule over a
  * hand-made bundle asks it what core's lint once answered.
  */
-export const lintOfSeed = (seed: ProjectSeed, config: OkfitConfig) =>
+export const lintOfSeed = (
+	seed: ProjectSeed,
+	config: OkfitConfig,
+	disabledChecks: ReadonlySet<string> = NO_GIT_CHECKS,
+) =>
 	run({
 		root: ROOT,
 		projectRoot: "/repo",
@@ -169,7 +180,7 @@ export const lintOfSeed = (seed: ProjectSeed, config: OkfitConfig) =>
 		profile: Option.none(),
 		now: NOW,
 		tier: "edit",
-		disabledChecks: NO_GIT_CHECKS,
+		disabledChecks,
 	}).pipe(
 		Effect.map((result) => result.report.lint),
 		Effect.provide(sessionPlatform(mountProject(seed))),

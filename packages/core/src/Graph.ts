@@ -287,7 +287,7 @@ export class Graph {
 	};
 
 	/**
-	 * Pure. {@link Graph.resolve} over the bundle's {@link LinkTargets} instead of the loaded bundle: resolve `raw`,
+	 * Pure. {@link Graph.resolve} over the bundle's {@link (LinkTargets:interface)} instead of the loaded bundle: resolve `raw`,
 	 * written in the file at bundle-relative `from`, against what every document's links resolve against (the walked
 	 * files, the concept ids and the version-gated root fallback `targets` carries). It answers what `resolve` answers
 	 * for the bundle the targets were taken from with the `"declared"` rule, so a check that reads only the link

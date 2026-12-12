@@ -17,6 +17,9 @@ __test__/
                         # checks from utils/checks.ts), a code set to `off`, a failed run, a planned check, and `broken-links` as a check
                         # at parity with `runSet` and over a bundle of every kind of finding the rule gives; provenance.test.ts: the two `generated-at-drift` checks (a keystroke
                         # skips the git one, which requires git, and keeps its result for the files it did not edit and withholds it for the edited one; outside git tier 1 still reports), over utils/provenance.ts's committed-tree doubles
+                        # checks/softwareProjectFixtures.test.ts and checks/presetsLint.test.ts: the lints core defines over the software-project
+                        # profile's fixture bundles (read in place from packages/profiles/__test__/fixtures, never written; the engine's
+                        # own lints switched off with `ENGINE_LINT_CHECKS`) and over its docs presets; utils/profileFixtures.ts: `runOnDisk`
   config/              # config/anchor.ts, config/layer.ts, config/resolve.ts
   context/             # context/run.ts
   engine/              # engine/{configFiles,bundleLayer,bundleStep,folders,folderStaging,folderValidate,render,run}.test.ts

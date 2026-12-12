@@ -80,8 +80,8 @@ export type LintCode = typeof LintCode.Type;
 const LINT_CODES: ReadonlySet<string> = new Set(LintCode.literals);
 
 /**
- * Whether `value` is a {@link LintCode}: a code with a configurable severity, as opposed to a
- * {@link ConformanceCode}, which is always an error.
+ * Whether `value` is a {@link (LintCode:type)}: a code with a configurable severity, as opposed to a
+ * {@link (ConformanceCode:type)}, which is always an error.
  *
  * @public
  */
