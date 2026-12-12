@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-11T19:03:59Z
+  at: 2026-12-12T18:32:25Z
 x-okfit-integrity:
   generated:
-    body: eb8e7fa712497812
+    body: ad9a7f32187bb0ee
 ---
 
 # Profiles
@@ -74,9 +74,7 @@ imports `@effect/platform-node` or `node:child_process` directly. No
 
 ## Provenance linting
 
-`Provenance.lint(bundle, config)` runs the `generated-at-drift` lint,
-requiring `Git | GitHistory | FileSystem | Path | Digest.Digest`. The lint
-is two-tier: a concept carrying `x-okfit-integrity.generated.body` (or, as a
+`generated-at-drift` is two checks the engine runs. The lint is two-tier: a concept carrying `x-okfit-integrity.generated.body` (or, as a
 migration fallback, the 16-hex prefix of a legacy `generated.body_sha256`)
 is checked by pure content comparison against `Derivation.bodyDigest` of
 its current source, no git call at all; a concept without one falls back to
@@ -93,13 +91,15 @@ document alone. `Provenance.gitCheck` (`generated-at-drift-git`, `@internal`) is
 tier 2: memoized, per document, reading `Facts.Document` and declaring
 `requires: ["git"]`, so it asks the engine's `GitFacts` (kept per git revision) instead of
 the raw services, runs on a full event only and keeps its last result through a keystroke. The two ids differ because they share one code,
-`generated-at-drift`, which `[lint]` still keys. `Provenance.lint` is the two in
-sequence for callers that do not go through the engine (`okfit lint`, `okfit init`'s
-self-validate): tier 1 for every concept, then tier 2. Outside git the first
-`NotARepositoryError` ends tier 2 with nothing, and tier 1's findings are reported.
-A git failure of another kind fails `Provenance.lint` (so `okfit lint`), where the
-engine's validation, the language server and the MCP server report it as a finding
-of `generated-at-drift` naming the check.
+`generated-at-drift`, which `[lint]` still keys. Every caller (`okfit validate`, `okfit
+lint`, `okfit init`'s self-validate, the language server, the MCP server) runs them
+through the engine, tier 1 before tier 2 within a file. Outside git tier 2 answers
+nothing and reports no failure, and tier 1's findings are reported. A git failure
+of another kind is a finding of `generated-at-drift` naming the check. The git
+derivation reads the engine's `GitFacts`, whose revision stamp of the index file is a
+heuristic (see [A check is declared in core as data with an Effect run, and the
+engine reruns it by what it read](../decisions/engine-check-contract.md)), so a rewrite of
+the index that keeps its mtime, size and inode is not seen until the next refresh.
 
 `Derivation.bodyDigest(text)` computes the 16-hex digest of the
 P-6-normalized body through effect's own `Digest` service
@@ -140,9 +140,12 @@ knowledge](../decisions/unknown-status-is-not-current.md)). `content-unhashable`
 concept's content cannot be canonicalized, so its binding cannot be checked;
 its `verified-drift` finding ranges at the offending value, and `okfit
 verify` refuses it (engine's `VerifyContentUnhashableError`). Its
-lint, `verified-drift`, fires on a drifted concept at the configured
-severity (default `warn`) and does no hashing when the level is `off`.
-`Trust.evaluate` and `Trust.needsDigest` are pure and shared: the lint,
+lint, `verified-drift`, is `Trust.check`: a built-in memoized document-scope check
+reading `Facts.Document` and `Facts.Actors` (never the clock, which the drift
+decision does not use), registered under every profile. It fires on a drifted
+concept at the configured severity (default `warn`) and does no hashing when
+the level is `off`.
+`Trust.evaluate` and `Trust.needsDigest` are pure and shared: the check,
 the engine's summaries and the language server's already-verified check all
 call them. Machine entries neither bind nor break a binding. Profiles holds this,
 not core, because binding content to a verification is an okfit opinion
@@ -166,9 +169,10 @@ anchors the same way, at the misplaced Project concept's `type` value;
 
 ## Publication linting
 
-`Publications.lint(bundle, config)` runs the `publication-drift` and
-`publication-orphan` lints over concepts of type `Publication`, requiring
-`Digest.Digest`. A Publication whose `x-okfit-renders` entry carries a
+`Publications.check` (`publications`, `@internal`) runs the `publication-drift` and
+`publication-orphan` lints over concepts of type `Publication`: a memoized
+bundle-scope check reading `Facts.Bundle`, requiring `Digest.Digest` and no
+outside state (a rendered source's body is a concept's own source in the bundle). A Publication whose `x-okfit-renders` entry carries a
 `body` digest (16-hex) that no longer matches `Derivation.bodyDigest` of the rendered
 source concept reports drift. An orphan is reported for an `x-okfit-surface` that
 resolves to no bundle concept or to a concept whose type is not `Surface`
@@ -184,12 +188,13 @@ resolver in three ways, listed in its TSDoc: it does not treat a URL as
 external (a URL yields no concept and is reported as an orphan), it has no v0.2
 root fallback for a bare value, and `/` alone and a climb above the root both
 yield no concept.
-`@okfit/engine`'s `validate/run.ts#run` runs these lints only when the
-resolved profile is `software-project`, so a `profile = "none"` repository
-that declares its own `Publication` type gets none of them. It appends them to
-`report.lint`, as it
-does `lintSurfaces` (`surface-unmatched`, in `validate/surfaces.ts`), which
-warns when a Surface's glob `resource` matches nothing on disk.
+The software-project profile lists this check in its `@internal` `checks` field,
+and the engine registers a root's profile checks beside the built-in ones, so a
+`profile = "none"` repository that declares its own `Publication` type gets none
+of them, and a config change that switches the profile drops the publication
+findings. The engine's `surfaces` check (`surface-unmatched`, in
+`validate/surfaces.ts`) is separate: it warns when a Surface's glob `resource`
+matches nothing on disk.
 
 ## Repository reads
 

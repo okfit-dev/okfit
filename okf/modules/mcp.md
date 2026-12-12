@@ -7,10 +7,10 @@ resource: ../../packages/mcp
 x-okfit-kind: package
 generated:
   by: okfit/claude-code
-  at: 2026-12-11T05:11:58Z
+  at: 2026-12-12T18:32:25Z
 x-okfit-integrity:
   generated:
-    body: 996ef15bf93296e7
+    body: 588e86e8a36e4547
 ---
 
 # MCP
@@ -22,7 +22,8 @@ x-okfit-integrity:
 `stale_report`, `validate_bundle`, `describe_vocabulary` and the write tool `apply_migration_fixes` — see
 `okf/interfaces/okfit-mcp.md` for the exact contract. It gives agents
 structured access to an OKF bundle (`packages/mcp/README.md:3`). `describe_vocabulary` also returns the
-resolved profile's `docs_presets`. For the
+resolved profile's `docs_presets`, the `checks` that profile runs with their status and the
+`config_states` of the config files it read, computed from the registry and the config with no engine. For the
 `generated-at-drift` lint's fallback tier (a concept with no recorded
 `x-okfit-integrity.generated.body` or a legacy `generated.body_sha256`), `validate_bundle` still spawns read-only `git
 log`/`git show` through its `Git`/`GitHistory` dependencies — the server's
@@ -47,7 +48,7 @@ unchanged because a snapshot taken at registration would mislead later.
 `apply_migration_fixes` is the one tool that writes: the two safe OKF 0.3 fixes, inside the bundle, with refused fixes returned as data, calls serialised by one semaphore, and `generated.at`, `verified` and the config never touched. See [The MCP server writes through one tool, and only the two safe migration fixes](../decisions/mcp-writes-only-safe-fixes.md).
 
 `validate_bundle` runs on the engine's folder recipe, as `okfit validate` does: each call builds one
-`makeEngine({ untracked: true })` in its own scope, resolves the project folder once, selects the bundle, hands any
+`makeEngine({})` in its own scope, resolves the project folder once, selects the bundle, hands any
 `documents` to the engine as open buffers (`openDocuments`) and validates through `runEntries`, so the report equals
 the CLI's for the same tree (`__test__/tools/validateEngine.test.ts`). A named bundle that declares no references no
 longer fails because an unrelated mounted bundle cannot be loaded, the same as `okfit validate --bundle`. A call's
@@ -58,8 +59,8 @@ through it would add a whole validation per read for no gain; they move when an 
 whichever file raised it (the engine's folder error does not say); the other tools keep the project-file text.
 
 `validate_bundle` takes an optional `refresh: true`, passed to the engine event as a refresh request: every opaque
-check (one that reads git or the disk behind the engine's back) runs again whatever its refresh policy says. The
-engine is built per call and keeps no check result between calls, so every opaque check already runs on a call and
+check, and every check that requires git or disk, runs again with fresh answers. The
+engine is built per call and keeps no check result between calls, so every such check already runs on a call and
 the flag only marks the run (the `Check.run` span's `okfit.check.refresh`). Results are in memory only, so it
 changes nothing more until they persist ([A check is declared in core as data with an
 Effect run, and the engine reruns it by what it read](../decisions/engine-check-contract.md)).

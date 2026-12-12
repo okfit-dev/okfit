@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-05T23:33:28Z
+  at: 2026-12-12T18:32:25Z
 tags:
   - architecture
 verified:
@@ -67,7 +67,7 @@ verified:
     at: 2026-12-05T23:43:47Z
 x-okfit-integrity:
   generated:
-    body: 95cc79e8c11f1845
+    body: fc62c34494e0f7c4
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:47Z
@@ -382,6 +382,21 @@ config that governs it) and, since it requested no profile, `profile` and `profi
 reads `profile: (none)`); a bundle with its own config, or a mounted checkout's bundle, reports its own file and the
 profile it asked for.
 
+`context` also says which checks it would run and how each config file fared,
+without running any. The JSON envelope's `checks` lists the registry for the bundle's
+profile, in report order: per check `id`, `source` (`core.lint`, `core.conformance` or
+`profile`), `scope`, `codes`, `kind`, `severity` (the code's configured level, or
+`mixed` when its codes differ, `off` when all are off), `status` (`implemented`,
+`planned`, `unavailable`, `disabled-by-config` when every code is `off`) and `requires`
+(`git`, `disk`). `config_states` lists each config file the command read as `{ path, tier,
+state, reason }`, `state` being `committed` or `rejected`; a malformed file stops `context`
+before it can print, so every entry is `committed` today. A set with no bundle of its own,
+or an invalid bundle, answers `checks: []`. The human output prints one line `check <id>: <status>`
+for each check that does not run as implemented (none by default), a `config rejected (<tier>): <path>: <reason>` line per rejected
+source, and `checks: <n> implemented`. The SessionStart hook reads the JSON and picks its fields,
+so it is unaffected. The language server's `untracked` and `config-local-tracked` checks are
+not shown here: `context` lists what the CLI runs.
+
 ## okfit verify
 
 `okfit verify [<target>...] [--root <dir>] [--all] [--type <Type>]... [--stable|--draft]
@@ -674,7 +689,7 @@ restamps Publications. In the JSON envelope the three modes are all
 
 `okfit lint [targets...] [--root <dir>] [--config <file>] [--format human|json]
 [--skip-provenance]` shares `validate`'s whole handler (including its optional targets, which scope the reported diagnostics only, so link lints stay right) — the same config
-resolution, the same engine `run` call (both tiers `Validate.all` produces
+resolution, the same engine `run` (both the conformance and lint tiers
 still run internally, and `--skip-provenance` still means exactly what it
 means for `validate`), the same human and JSON renderers — except the
 CONFORMANCE tier is dropped from what it collects and reports. Only lint

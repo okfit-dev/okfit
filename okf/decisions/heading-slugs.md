@@ -14,13 +14,13 @@ sources:
     author: human:spencer
     last_modified: 2026-11-05T00:00:00Z
   - id: lint-rules
-    resource: ../../packages/core/src/internal/lintRules.ts
+    resource: ../../packages/core/src/internal/checks/brokenLinks.ts
 generated:
   by: okfit/claude-code
-  at: 2026-11-27T20:58:38Z
+  at: 2026-12-12T18:32:25Z
 x-okfit-integrity:
   generated:
-    body: bf23ccf71445035d
+    body: 45c93a558a3dd866
 ---
 
 # Heading anchors match github-slugger, through the kit's slugger
@@ -63,4 +63,4 @@ effected and 1 in vitest-agent; this bundle has none.
 
 [^okfit-361]: <https://github.com/spencerbeggs/okfit/issues/361>
 [^owner-ruling]: conversation with the repository owner
-[^lint-rules]: `packages/core/src/internal/lintRules.ts`
+[^lint-rules]: `packages/core/src/internal/checks/brokenLinks.ts`

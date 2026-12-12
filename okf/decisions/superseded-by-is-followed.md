@@ -7,7 +7,7 @@ tags:
 sources:
   - resource: ../../packages/core/src/Graph.ts
     title: Graph.replacement.
-  - resource: ../../packages/core/src/internal/lintRules.ts
+  - resource: ../../packages/core/src/internal/checks/supersession.ts
     title: The superseded-by-orphan and superseded-by-unresolved rules.
   - resource: ../../packages/engine/src/move/references.ts
     title: The path fields okfit mv rewrites, superseded_by among them.

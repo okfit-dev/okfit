@@ -54,10 +54,10 @@ src/
     configUnknownKey (`ConfigFile`), configOkfVersionStale (`ConfigFile`, `DeclaredVersion`), actorEmailConfig (id `actor-email-config`, the config half of
     `actor-email`; `Actors`), missingIndex (`Layout`), loadWalk (id `load-walk`: `walk-unreadable`, `symlink-escape`, `read-changed`; `Walk`) and, document scope,
     loadDocument (id `load-document`: the lint-coded findings of one file's parse, `family-invalid` ... `entry-ignored`; `Document`). The conformance-coded
-    load findings are no check's (the conformance tier stays `Validate.conformance`). Each lint rule in internal/lintRules.ts calls the same `*Findings` function
-    as its check, from internal/checks/*.ts (brokenLinks, typeRules, verification, actors, computation, footnotes, supersession, nonConcept, config, missingIndex,
+    load findings are no check's (the conformance tier stays `Validate.conformance`). Each check calls a `*Findings` function
+    from internal/checks/*.ts, the one body of its lint (brokenLinks, typeRules, verification, actors, computation, footnotes, supersession, nonConcept, config, missingIndex,
     load (LOAD_WALK_CODES, LOAD_DOCUMENT_CODES, `loadFindings`: what `loadTimeLint` and the two load checks share);
-    located.ts: `Located`, `atPath`), so the two cannot drift)
+    located.ts: `Located`, `atPath`); no lint runs outside a check)
   OkfVersion.ts (OkfVersion.parse/compare/declared/legacyFallbacks: the one declared-version gate)
   GeneratedAtFuture.ts (GENERATED_AT_TOLERANCE and its text GENERATED_AT_TOLERANCE_TEXT, generatedAtIsFuture, verificationBlockingRestamp)
   OkfitConfig.ts    -- spec 4.2 struct, DEFAULTS, merge, severityFor, read, OkfitConfigFile tag

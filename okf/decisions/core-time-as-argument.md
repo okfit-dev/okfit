@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: human:spencer
-  at: 2026-09-06T11:25:53Z
+  at: 2026-12-12T18:32:25Z
 status: stable
 verified:
   - by: human:spencer
@@ -15,7 +15,7 @@ verified:
     at: 2026-10-11T14:21:44Z
 x-okfit-integrity:
   generated:
-    body: 2193725a27cdf278
+    body: 55f10792376ac177
   verified:
     by: human:spencer
     at: 2026-10-11T14:21:44Z
@@ -41,7 +41,8 @@ Time is an argument: `Derive.staleness(concept, now: DateTime.Utc)`, with no
 A `Clock`-based design would make every pure staleness/lint computation
 effectful and require a `TestClock` layer in every unit test for no
 behavioral gain; the lint layer already treats supplying "now" as optional
-per call (`Validate.lint(bundle, config, options?: { now?: DateTime.Utc })`),
+(the engine commits the `now` its caller passes as the `Facts.Now` fact, and
+`stale` and `generated-at-future` read it from there),
 and the `stale` rule "fires only when `now` is supplied"
 (ruling D-34) — a `Clock`
 dependency would not make that any more correct, only more ceremonial.

@@ -44,7 +44,8 @@ src/
     ConceptSummary.ts          -- the one shared concept summary schema
     tools.ts                   -- per-tool Parameters/Success structs
   tools/
-    describeVocabulary.ts      -- Tool.make + handler, one file per tool
+    describeVocabulary.ts      -- Tool.make + handler, one file per tool; also answers `checks` (the engine's `describeChecks` over the
+                                  bundle's config and profile) and `config_states` (`describeConfigStates` over the set's sources)
     applyMigrationFixes.ts     -- the one write tool: plans and writes the two safe fixes
     listBundles.ts             -- list_bundles: the set's bundles as rows (a bundle that is not mounted or fails to load is a row)
     listConcepts.ts

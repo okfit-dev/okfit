@@ -13,7 +13,8 @@ validate/verify/sync/init/context programs live there, not here -- see
 may act on is `okf/decisions/cli-acts-on-every-writable-bundle.md`.
 
 `okfit context` prints the same orientation data (project root, bundle
-root, config path, profile, vocabulary) without loading the bundle — cheap
+root, config path, profile, vocabulary, and the engine's `checks` with each
+one's status and the `config_states`) without loading the bundle — cheap
 enough for a Claude Code hook to call on every session and every in-bundle
 write.
 
@@ -181,7 +182,9 @@ src/
                                     a hint naming the clashing declarations; ProjectGitError is the engine's, exit 1 (its own marker)
   render/
     context.ts                  -- humanContext (human half; the envelope half is
-                                    @okfit/engine's ContextEnvelope/contextEnvelope)
+                                    @okfit/engine's ContextEnvelope/contextEnvelope; prints a `check <id>: <status>`
+                                    line per check that is not implemented, a `config rejected` line per rejected
+                                    source and `checks: <n> implemented`)
     human.ts                     -- Counts, line, human, humanDoc (the Doc form, with
                                     GitHub annotations), annotationDir, summary
     sync.ts                       -- humanSync (human half of @okfit/engine's SyncEnvelope), humanClockWarning (the one stderr line for

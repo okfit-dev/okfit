@@ -7,7 +7,7 @@ tags:
   - config
 sources:
   - resource: ../../packages/engine/src/validate/references.ts
-    title: resolveReference, lintReferences and referenceValues.
+    title: resolveReference, referenceFindings and referenceValues.
   - resource: ../../packages/engine/src/graph/runSet.ts
     title: The cross-bundle edges, including relative sibling links.
   - resource: ../../packages/core/src/Reference.ts

@@ -164,6 +164,15 @@ src/
                                 drift; `EngineOptions.disabledChecks` (check ids) leaves a check unavailable, so it is not run and reports nothing),
                                 engineFacts.ts (EngineFacts.ProjectRoot, the bundle's project root; EngineFacts.References, the set step's
                                 reference context per bundle, a source family compared structurally by `sameReferenceContext`),
+                                status.ts (@public, the exception under checks/: CheckStatusEntry, CheckLastRun, DescribeChecksInput,
+                                describeChecks (pure: the built-in registry plus the profile's `Profile.checks`, each with its severity
+                                (`mixed` when its codes differ) and status: `planned` or `unavailable` as declared, `disabled-by-front-end`
+                                for a `disabledChecks` id, `disabled-by-config` when every code is `off`, else `implemented`;
+                                `config-local-tracked` is a set-step finding and never listed), ConfigSourceState and
+                                describeConfigStates (each config source `committed`, or `rejected` with its reason as one plain line,
+                                from `Engine.sources()`); `describeChecksOver` is the internal form over a registry the caller passes;
+                                `Engine.checkStatus(root)` adds `last_run` (age against the engine clock, the stored refresh reason) from
+                                `Runner.lastRuns(root)`; `okfit context` and `describe_vocabulary` call the pure two),
                                 registry.ts (BUILTIN_CHECKS: the two load-time checks (`load-walk`, `load-document`), then core's checks in `LINT_CODE_ORDER` (`broken-links`, the
                                 per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, both halves of `actor-email`,
                                 `missing-index`) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below); a root's checks are these plus its profile's `Profile.checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
@@ -332,7 +341,8 @@ src/
                                       KNOWLEDGE_REPO_CONFIG, knowledgeRepoTargets (`init --knowledge-repo`)
   render/
     context.ts                     -- ContextEnvelope/ContextType/ContextTag/ContextCheckoutEnvelope, contextEnvelope (envelope half;
-                                    `checkouts` is omitted when none are declared)
+                                    `checkouts` is omitted when none are declared; `checks` and `config_states` are always present,
+                                    `[]` when the caller passes none)
     verify.ts                       -- VerifyEnvelope, verifyEnvelope (envelope half)
     query.ts                         -- ConceptSummary, toConceptSummary, Query{List,Get,Neighbors}Envelope + builders
     set.ts                           -- collectSet, describeBundle (the `bundles` entry of one bundle), setEnvelope (the JSON envelope of a run

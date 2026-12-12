@@ -114,7 +114,9 @@ src/
                        instead and returns
     window.ts       -- makeWindowEngine, WindowEngine, RootSession, RootOutcome:
                        the window's engine, one `Engine` over every workspace
-                       folder (`resolve`, `remove`, `configChanged`, `folder`,
+                       folder, built with `disabledChecks` of `untracked` and
+                       `config-local-tracked` (the two that ask git: a keystroke
+                       and a save leave them to `okfit validate`) (`resolve`, `remove`, `configChanged`, `folder`,
                        `revalidate(root, tier, now)`, `session(root, config)`,
                        `rejections()`). Folder operations (`resolve`, `remove`,
                        `configChanged`) run one at a time under a semaphore
