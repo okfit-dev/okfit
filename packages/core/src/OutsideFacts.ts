@@ -107,8 +107,21 @@ export interface DiskFactsShape {
 	readonly exists: (path: string) => Effect.Effect<boolean, PlatformError.PlatformError>;
 	/** The path's information, a link followed. */
 	readonly stat: (path: string) => Effect.Effect<FileSystem.File.Info, PlatformError.PlatformError>;
+	/** The path's information, a link not followed: what `lstat` answers for a link is the link. */
+	readonly lstat: (path: string) => Effect.Effect<FileSystem.File.Info, PlatformError.PlatformError>;
 	/** The path with every link resolved. */
 	readonly realPath: (path: string) => Effect.Effect<string, PlatformError.PlatformError>;
+	/**
+	 * The real path of `candidate` when it stays inside the real path of `base`, else `None`: outside, a NUL byte, or
+	 * anything that stops the candidate's real path from being resolved (a dangling link, a loop, an unreadable
+	 * directory). A candidate that does not exist yet is contained when its real existing ancestor is, and `base` itself
+	 * must exist (`None` when it does not). Only a failure to read `base` other than its absence fails the call. Nothing
+	 * is read or listed beyond the resolution.
+	 */
+	readonly confinedReal: (
+		base: string,
+		candidate: string,
+	) => Effect.Effect<Option.Option<string>, PlatformError.PlatformError>;
 	/**
 	 * The posix, base-relative path of `absolute` when it lies inside `base` physically, else `None` (the kit's
 	 * `relativeWithin` with `missing: "refuse"`).

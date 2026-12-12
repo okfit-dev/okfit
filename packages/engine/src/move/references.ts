@@ -139,7 +139,10 @@ export interface ReferenceSource {
  *
  * @internal
  */
-export const fieldPaths = (concept: ReferenceSource, config: OkfitConfig): ReadonlyArray<FieldPath> => {
+export const fieldPaths = (
+	concept: ReferenceSource,
+	config: { readonly types?: OkfitConfig["types"] | undefined },
+): ReadonlyArray<FieldPath> => {
 	const raw = concept.frontmatter.raw;
 	const out: Array<FieldPath> = [];
 	for (const [field, core] of Object.entries(CORE_FIELDS) as Array<[PathField, CoreField]>) {

@@ -1,9 +1,18 @@
-import type { BundleLoadError, ConceptId, DiagnosticSeverity, LoadedBundle, OkfitConfig } from "@okfit/core";
+import type {
+	BundleLoadError,
+	ConceptId,
+	DiagnosticSeverity,
+	LinkTargets,
+	LoadedBundle,
+	LoadedConcept,
+	OkfitConfig,
+} from "@okfit/core";
 import { Bundle, Diagnostic, DiagnosticRange, Graph, OkfitConfig as OkfitConfigNS, Reference } from "@okfit/core";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path } from "effect";
 import type { BundleEntry, BundleSet, ReferenceRoot } from "../config/set.js";
 import { fieldPaths, locateDestination } from "../move/references.js";
+import type { PathOps } from "./repository.js";
 import { confinedReal, realOrAbsent, stripSuffix, withinRoot } from "./repository.js";
 
 /**
@@ -52,22 +61,19 @@ export interface ReferenceContext {
  * The loaded roots are bundle roots okfit already reads; resolving their real path touches nothing new.
  */
 const conceptAt = (
+	disk: ReferenceDisk,
+	path: PathOps,
 	context: ReferenceContext,
 	absolute: string,
 	real: string,
-): Effect.Effect<
-	Extract<ReferenceResolution, { _tag: "concept" }> | undefined,
-	PlatformError.PlatformError,
-	FileSystem.FileSystem | Path.Path
-> =>
+): Effect.Effect<Extract<ReferenceResolution, { _tag: "concept" }> | undefined, PlatformError.PlatformError> =>
 	Effect.gen(function* () {
-		const path = yield* Path.Path;
 		for (const [root, { name, bundle }] of context.loaded) {
 			let inside: string | undefined;
 			let from = root;
 			if (withinRoot(root, absolute, path)) inside = absolute;
 			else {
-				const realRoot = yield* realOrAbsent(root);
+				const realRoot = yield* disk.realOrAbsent(root);
 				if (Option.isSome(realRoot) && withinRoot(realRoot.value, real, path)) {
 					inside = real;
 					from = realRoot.value;
@@ -81,6 +87,23 @@ const conceptAt = (
 		}
 		return undefined;
 	});
+
+/**
+ * The file system reads {@link resolveReferenceOn} makes: `FileSystem`'s (with the confinement helpers), or the
+ * engine's `DiskFacts`'.
+ *
+ * @internal
+ */
+export interface ReferenceDisk {
+	/** The real path, or `None` when the path is absent; any other failure propagates. */
+	readonly realOrAbsent: (target: string) => Effect.Effect<Option.Option<string>, PlatformError.PlatformError>;
+	/** The real path of `candidate` when it stays inside `base`'s real path, else `None`. */
+	readonly confinedReal: (
+		base: string,
+		candidate: string,
+	) => Effect.Effect<Option.Option<string>, PlatformError.PlatformError>;
+	readonly exists: (target: string) => Effect.Effect<boolean, PlatformError.PlatformError>;
+}
 
 /**
  * Resolves one written value as a named reference.
@@ -101,6 +124,36 @@ export const resolveReference = (
 	value: string,
 ): Effect.Effect<ReferenceResolution, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		const withServices = <A>(
+			effect: Effect.Effect<A, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path>,
+		): Effect.Effect<A, PlatformError.PlatformError> =>
+			effect.pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.provideService(Path.Path, path));
+		return yield* resolveReferenceOn(
+			{
+				realOrAbsent: (target) => withServices(realOrAbsent(target)),
+				confinedReal: (base, candidate) => withServices(confinedReal(base, candidate)),
+				exists: (target) => fs.exists(target),
+			},
+			path,
+			context,
+			value,
+		);
+	});
+
+/**
+ * {@link resolveReference} over the reads a caller gives it: the one resolution the lint and the registered check share.
+ *
+ * @internal
+ */
+export const resolveReferenceOn = (
+	disk: ReferenceDisk,
+	path: PathOps,
+	context: ReferenceContext,
+	value: string,
+): Effect.Effect<ReferenceResolution, PlatformError.PlatformError> =>
+	Effect.gen(function* () {
 		const text = value.trim();
 		const parsed = Reference.parse(text, new Set(context.references.keys()));
 		if (Option.isNone(parsed)) {
@@ -117,23 +170,21 @@ export const resolveReference = (
 				? ({ _tag: "missing", root, path: stripSuffix(parsed.value.path), rootMissing: true } as const)
 				: ({ _tag: "not-mounted", root } as const);
 		}
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
 		const base = root.local.value;
 		const written = stripSuffix(parsed.value.path).replace(/^\/+/, "");
 		const missing = { _tag: "missing", root, path: written } as const;
 		// The root is the one directory this may stat, and it is where the references of this root start.
-		if (Option.isNone(yield* realOrAbsent(base))) return { _tag: "not-mounted", root } as const;
+		if (Option.isNone(yield* disk.realOrAbsent(base))) return { _tag: "not-mounted", root } as const;
 		const absolute = path.resolve(base, written);
 		if (absolute === base) return { _tag: "file", root, absolute: base } as const;
 		// Lexical first: a path that climbs out of the root never reaches the disk.
 		if (!withinRoot(base, absolute, path)) return missing;
 		// Then the real path decides containment; a link out of the root, or one that cannot be resolved, is missing.
-		const confined = yield* confinedReal(base, absolute);
+		const confined = yield* disk.confinedReal(base, absolute);
 		if (Option.isNone(confined)) return missing;
 		const real = confined.value;
-		if (!(yield* fs.exists(real))) return missing;
-		return (yield* conceptAt(context, absolute, real)) ?? ({ _tag: "file", root, absolute } as const);
+		if (!(yield* disk.exists(real))) return missing;
+		return (yield* conceptAt(disk, path, context, absolute, real)) ?? ({ _tag: "file", root, absolute } as const);
 	});
 
 const CODES = {
@@ -212,6 +263,44 @@ export interface ReferenceValue {
 }
 
 /**
+ * The values of one concept that may be a named reference, in the order {@link referenceValues} gives them: `resource`,
+ * `sources[].resource` and every path field its type declares, then the destination of each body link that is not a
+ * bundle path. `resolvesAs` says what a link destination resolves as (`Graph.resolve`'s tag): the bundle's, or the one
+ * `Graph.resolveIn` gives over its link targets, which is the same answer.
+ *
+ * @internal
+ */
+export const referenceValuesOf = (
+	concept: LoadedConcept,
+	config: { readonly types?: OkfitConfig["types"] | undefined },
+	resolvesAs: (from: string, url: string) => string,
+): ReadonlyArray<ReferenceValue> => {
+	const values: Array<ReferenceValue> = [];
+	for (const field of fieldPaths(concept, config)) {
+		values.push({
+			file: concept.path,
+			value: field.value,
+			range: DiagnosticRange.forFrontmatterPath(concept.document, field.path),
+		});
+	}
+	const source = concept.document.source;
+	for (const link of concept.document.links) {
+		const type = link.node.type;
+		if (link.url === undefined || (type !== "link" && type !== "image" && type !== "definition")) continue;
+		const kind = resolvesAs(concept.path, link.url);
+		if (kind !== "url" && kind !== "external") continue;
+		const { start, end } = link.node.position;
+		const at = locateDestination(source.slice(start.offset, end.offset), link.url, type);
+		const range =
+			at < 0
+				? DiagnosticRange.fromOffset(source, start.offset, end.offset - start.offset)
+				: DiagnosticRange.fromOffset(source, start.offset + at, link.url.length);
+		values.push({ file: concept.path, value: link.url, range });
+	}
+	return values;
+};
+
+/**
  * Every value of `bundle` that may be a named reference, in file order: `resource`, `sources[].resource` and every path
  * field the bundle's type declares (the same enumeration `okfit mv` rewrites), then the destination of each body link
  * that is not a bundle path (a link the graph resolves as `url` or `external`; core classifies `kit:x` as a URL).
@@ -219,33 +308,22 @@ export interface ReferenceValue {
  *
  * @public
  */
-export const referenceValues = (bundle: LoadedBundle, config: OkfitConfig): ReadonlyArray<ReferenceValue> => {
-	const values: Array<ReferenceValue> = [];
-	for (const [, concept] of bundle.concepts) {
-		for (const field of fieldPaths(concept, config)) {
-			values.push({
-				file: concept.path,
-				value: field.value,
-				range: DiagnosticRange.forFrontmatterPath(concept.document, field.path),
-			});
-		}
-		const source = concept.document.source;
-		for (const link of concept.document.links) {
-			const type = link.node.type;
-			if (link.url === undefined || (type !== "link" && type !== "image" && type !== "definition")) continue;
-			const kind = Graph.resolve(bundle, concept.path, link.url)._tag;
-			if (kind !== "url" && kind !== "external") continue;
-			const { start, end } = link.node.position;
-			const at = locateDestination(source.slice(start.offset, end.offset), link.url, type);
-			const range =
-				at < 0
-					? DiagnosticRange.fromOffset(source, start.offset, end.offset - start.offset)
-					: DiagnosticRange.fromOffset(source, start.offset + at, link.url.length);
-			values.push({ file: concept.path, value: link.url, range });
-		}
-	}
-	return values;
-};
+export const referenceValues = (bundle: LoadedBundle, config: OkfitConfig): ReadonlyArray<ReferenceValue> =>
+	[...bundle.concepts.values()].flatMap((concept) =>
+		referenceValuesOf(concept, config, (from, url) => Graph.resolve(bundle, from, url)._tag),
+	);
+
+/**
+ * The same enumeration for one concept over the link targets of its bundle: what the `references` check reads.
+ *
+ * @internal
+ */
+export const referenceValuesIn = (
+	concept: LoadedConcept,
+	config: { readonly types?: OkfitConfig["types"] | undefined },
+	targets: LinkTargets,
+): ReadonlyArray<ReferenceValue> =>
+	referenceValuesOf(concept, config, (from, url) => Graph.resolveIn(targets, from, url)._tag);
 
 /**
  * Every present bundle of a set, loaded: what a reference may land in, selected or not.
@@ -289,6 +367,39 @@ export const referenceContextFor = (entry: BundleEntry, set: LoadedSet): Referen
 	declaredIn: entry.declaredIn,
 });
 
+/** The severities {@link referenceFindings} reports at: the lint's own, or `error` for a check the runner re-severities. */
+export type ReferenceSeverities = Readonly<Record<keyof typeof CODES, DiagnosticSeverity | "off">>;
+
+/**
+ * The reference findings of `values`: the body of {@link lintReferences} for a list of values (one bundle's, or one
+ * concept's) and of the `references` check.
+ *
+ * @internal
+ */
+export const referenceFindings = <R>(
+	values: ReadonlyArray<ReferenceValue>,
+	context: ReferenceContext,
+	severities: ReferenceSeverities,
+	resolve: (value: string) => Effect.Effect<ReferenceResolution, PlatformError.PlatformError, R>,
+): Effect.Effect<ReadonlyArray<Diagnostic>, PlatformError.PlatformError, R> =>
+	Effect.gen(function* () {
+		const diagnostics: Array<Diagnostic> = [];
+		for (const found of values) {
+			const resolution = yield* resolve(found.value);
+			const diagnostic = diagnosticFor(context, severities, found.file, found.value, resolution, found.range);
+			if (diagnostic !== undefined) diagnostics.push(diagnostic);
+		}
+		return diagnostics;
+	});
+
+/** The four reference codes' severities for a config. */
+const severitiesOf = (config: OkfitConfig): ReferenceSeverities => ({
+	undeclared: OkfitConfigNS.severityFor(config, CODES.undeclared),
+	"not-mounted": OkfitConfigNS.severityFor(config, CODES["not-mounted"]),
+	missing: OkfitConfigNS.severityFor(config, CODES.missing),
+	"local-only": OkfitConfigNS.severityFor(config, CODES["local-only"]),
+});
+
 /**
  * The named-reference lints of one bundle: `reference-undeclared`, `reference-not-mounted`, `reference-missing` and
  * `reference-local-only`, each ranged at the value and gated on its own severity.
@@ -305,20 +416,9 @@ export const lintReferences = (
 	context: ReferenceContext,
 ): Effect.Effect<ReadonlyArray<Diagnostic>, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
-		const severities = {
-			undeclared: OkfitConfigNS.severityFor(config, CODES.undeclared),
-			"not-mounted": OkfitConfigNS.severityFor(config, CODES["not-mounted"]),
-			missing: OkfitConfigNS.severityFor(config, CODES.missing),
-			"local-only": OkfitConfigNS.severityFor(config, CODES["local-only"]),
-		};
+		const severities = severitiesOf(config);
 		if (context.references.size === 0 || Object.values(severities).every((severity) => severity === "off")) return [];
-		const diagnostics: Array<Diagnostic> = [];
-		const judge = (file: string, value: string, range: DiagnosticRange | undefined) =>
-			Effect.gen(function* () {
-				const resolution = yield* resolveReference(context, value);
-				const found = diagnosticFor(context, severities, file, value, resolution, range);
-				if (found !== undefined) diagnostics.push(found);
-			});
-		for (const found of referenceValues(bundle, config)) yield* judge(found.file, found.value, found.range);
-		return diagnostics;
+		return yield* referenceFindings(referenceValues(bundle, config), context, severities, (value) =>
+			resolveReference(context, value),
+		);
 	});

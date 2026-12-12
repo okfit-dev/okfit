@@ -149,9 +149,16 @@ src/
                                 `submoduleStatus`, `show` of a movable ref) are also kept per `diskRevision`, which every `full` event
                                 moves, as are disk answers and `locate`; the runner stores the git revision a run's first answer was
                                 made at beside its result (`service:disk` is a recorded revision), and a `git` check is never owed on `edit`),
+                                engineChecks.ts (ENGINE_CHECKS, EngineChecks: the engine's own lints as memoized document-scope checks over
+                                `GitFacts`/`DiskFacts`: `resources` and `surfaces` and `references` (`requires: ["disk"]`) and `untracked`
+                                (`requires: ["git", "disk"]`, so never on an `edit` event); the bodies are the lints' own
+                                (`resourceFindings`, `surfaceFindings`, `referenceFindings`, `untrackedFindings`), shared so the two cannot
+                                drift; `EngineOptions.untracked: false` leaves `untracked` unavailable, so neither it nor the coarse lint runs),
+                                engineFacts.ts (EngineFacts.ProjectRoot, the bundle's project root; EngineFacts.References, the set step's
+                                reference context per bundle, a source family compared structurally by `sameReferenceContext`),
                                 registry.ts (BUILTIN_CHECKS: the two load-time checks (`load-walk`, `load-document`), then core's checks in `LINT_CODE_ORDER` (`broken-links`, the
                                 per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, both halves of `actor-email`,
-                                `missing-index`) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`;
+                                `missing-index`) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then engineChecks.ts's four (see below);
                                 every code a core rule reports is a check's, so the coarse step runs none; PRODUCER_ORDER: core's LINT_CODE_ORDER then
                                 `generated-at-drift`, the coarse step's report order; rankOf: the load-time codes all rank -1, ahead of every producer,
                                 so a file's load findings lead it in the load's order; placeByProducer: puts a check's findings in the coarse lint where
@@ -169,6 +176,8 @@ src/
                                   `EngineEvent.refresh` asks, its reads moved, it has no result, or its `refresh` policy
                                   answers refresh (`maxAge`: age at the event's `now` >= it; `check`: asked on every `full`
                                   event over the facts it lists; no policy: every `full` event)
+                                - a refresh request on a `full` event also owes every memoized check that requires `git` or `disk`,
+                                  and drops what `GitFacts`/`DiskFacts` kept for the root, so each asks afresh
                                 - a result stamped after the event's `now` is owed without asking the policy; a `check`
                                   that throws reruns the check and adds one diagnostic naming the failure, and the result
                                   that carries it is owed again on the next `full` event

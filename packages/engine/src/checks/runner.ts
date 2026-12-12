@@ -17,10 +17,12 @@ import type { Documents } from "../engine/documents.js";
 import type { EngineServices } from "../engine/Engine.js";
 import type { BundleInputs } from "../engine/events.js";
 import { identical } from "../engine/same.js";
-import type { Change, Fact, FactGraph, Source } from "../facts/FactGraph.js";
+import type { Change, Fact, FactGraph, Source, SourceFamily } from "../facts/FactGraph.js";
 import { set } from "../facts/FactGraph.js";
 import type { RevalidateTier } from "../session/tier.js";
+import type { ReferenceContext } from "../validate/references.js";
 import { makeConfigFacts } from "./configFacts.js";
+import { EngineFacts, sameReferenceContext } from "./engineFacts.js";
 import type { GitUsage, Outside } from "./outside.js";
 import { makeOutside } from "./outside.js";
 import { rankOf } from "./registry.js";
@@ -75,14 +77,25 @@ export interface Runner {
 	 */
 	readonly diskRevision: Source<number>;
 	/**
+	 * What each bundle's named references resolve against, the source `EngineFacts.References` reads: one member per root,
+	 * `undefined` until the set step commits a context for it. The set step writes it, under the queue, on every event that
+	 * runs it; two contexts that resolve alike are the same value (`sameReferenceContext`).
+	 */
+	readonly references: SourceFamily<ReferenceContext | undefined>;
+	/**
 	 * Starts a `full` event for a root as far as the outside state goes: the git revision is read afresh the next time
 	 * anything asks for it. It is read here, spawning git, only when a stored result of a check that requires `git` made an
 	 * answer of git (it is owed again if the revision moved); a bundle no such result concerns spawns no git, and cannot
 	 * be refused. Does nothing on an `edit` event, whatever came before: a check that requires git is not owed there, so
 	 * a keystroke (or `--skip-provenance`) never spawns git, even first. A trust refusal of the repository's config fails
-	 * the call.
+	 * the call. `refresh` is a refresh request: every answer kept for the root, and every disk answer, is forgotten, so the
+	 * checks that read them (which {@link Runner.due} owes again for the same request) ask afresh.
 	 */
-	readonly refreshServices: (root: string, tier: RevalidateTier) => Effect.Effect<void, RepositoryConfigRefusedError>;
+	readonly refreshServices: (
+		root: string,
+		tier: RevalidateTier,
+		refresh?: boolean,
+	) => Effect.Effect<void, RepositoryConfigRefusedError>;
 	/**
 	 * The runs owed for a root: every implemented check with a code that is not `off`, for each scope key (each document of
 	 * `files` that holds a parse, for a document-scope check; the root, for a bundle-scope one), whose stored revisions
@@ -191,7 +204,7 @@ const refusalOf = (cause: Cause.Cause<unknown>): RepositoryConfigRefusedError | 
 /**
  * Builds the runner over one fact graph. A check's `reads` keys resolve by identity to the documents' facts
  * (`Facts.Document` to the document's parse, `Facts.LinkTargets` to the bundle's link targets, `Facts.Bundle` to the
- * assembled bundle, `Facts.Layout`, `Facts.DeclaredVersion` and `Facts.Walk` to its projections), to the config projections over the
+ * assembled bundle, `Facts.Layout`, `Facts.DeclaredVersion` and `Facts.Walk` to its projections, `EngineFacts.ProjectRoot` to the bundle's inputs and `EngineFacts.References` to the set step's context), to the config projections over the
  * bundle's inputs (`TypeRules`, `Actors`, `ConfigFile`, `NonConcepts`) and to the engine's clock (`Facts.Now`); a key it
  * cannot resolve, a set-scope check that is implemented, or two checks with one id is a defect here, not a check that
  * silently never runs.
@@ -204,6 +217,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const clock = facts.source<DateTime.Utc>("now", EPOCH);
 	const diskRevision = facts.source<number>("diskRevision", 0);
 	const configFacts = makeConfigFacts(facts, env.inputsOf);
+	const references = facts.sourceFamily<ReferenceContext | undefined>("references", () => undefined, {
+		equals: sameReferenceContext,
+	});
 
 	const resolvers = new Map<
 		FactKey<unknown>,
@@ -226,6 +242,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		[Facts.Layout, (root) => documents.layout(root)],
 		[Facts.DeclaredVersion, (root) => documents.declaredVersion(root)],
 		[Facts.Walk, (root) => documents.walkFindings(root)],
+		[EngineFacts.ProjectRoot, (root) => configFacts.projectRoot(root)],
+		[EngineFacts.References, (root) => references.get(root)],
 	]);
 
 	const ids = new Set<string>();
@@ -271,6 +289,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		return outsideHeld;
 	};
 	const requiresOf = (check: AnyCheck, state: "git" | "disk"): boolean => check.requires?.includes(state) === true;
+	/** Whether a check reads the outside state (git, disk): what a refresh request asks afresh besides an opaque check. */
+	const askedOutside = (check: AnyCheck): boolean => requiresOf(check, "git") || requiresOf(check, "disk");
 	/** A check that does not run on the `edit` tier: it keeps its last result through a keystroke. */
 	const keptOnEdit = (check: AnyCheck): boolean => check.kind === "opaque" || requiresOf(check, "git");
 
@@ -389,7 +409,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		file: string | undefined,
 		event: { readonly now: DateTime.Utc; readonly refresh: boolean },
 	): Verdict | undefined => {
-		if (check.kind === "opaque" && event.refresh) return { refresh: true, reason: "refresh requested" };
+		// A refresh request asks what a check cannot see again: an opaque check, and a memoized one that reads the outside state.
+		if (event.refresh && (check.kind === "opaque" || askedOutside(check)))
+			return { refresh: true, reason: "refresh requested" };
 		const stored = facts.current(results.get(resultKey(check.id, root, file)));
 		if (stored === undefined || !sameRevisions(stored.revisions, inputsOfRun(check, root, file).revisions)) return OWED;
 		// What the run asked of git was made at a revision: it is owed again when the repository's has moved (or was not read).
@@ -401,7 +423,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		return answer === undefined && stored.policyFailed ? OWED : answer;
 	};
 
-	const due: Runner["due"] = (root, tier, files, event) => {
+	const due: Runner["due"] = (root, tier, files, request) => {
+		// A refresh request is for a `full` event: an `edit` event asks the outside state of no check, and runs no opaque one.
+		const event = request.refresh && tier !== "full" ? { ...request, refresh: false } : request;
 		const owed: Array<DueRun> = [];
 		for (const check of active) {
 			if (keptOnEdit(check) && tier === "edit") continue;
@@ -578,9 +602,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	return {
 		clock,
 		diskRevision,
-		refreshServices: (root, tier) =>
+		references,
+		refreshServices: (root, tier, refresh = false) =>
 			Effect.suspend(() => {
-				if (tier !== "full" || !needsGit(root)) return Effect.void;
+				if (tier !== "full") return Effect.void;
+				// A refresh request forgets what the outside state answered, for every check of the root that asks it.
+				if (refresh && active.some((check) => askedOutside(check) && !disabled(root, check))) outside().drop(root);
+				if (!needsGit(root)) return Effect.void;
 				const services = outside();
 				services.begin(root);
 				return askedGit(root) ? Effect.asVoid(services.revisionNow(root)) : Effect.void;
@@ -622,6 +650,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			for (const key of results.keys()) if (partsOfKey(key).root === root) results.remove(key);
 			configFacts.release(root);
 			outsideHeld?.release(root);
+			references.remove(root);
 			for (const check of env.checks) for (const code of lintCodesOf(check)) severities.remove(severityKey(root, code));
 		},
 	};

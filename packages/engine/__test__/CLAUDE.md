@@ -11,6 +11,8 @@ __test__/
                         # (`EngineEvent.refresh`) and the `Check.run` span, with the clock moved through `event.now`;
                         # checks/outside.test.ts: `GitFacts` and `DiskFacts` (one git spawn per question per revision, the git revision read, disk answers per
                         # disk revision; utils/outside.ts: the revision-answering Git double and a git-requiring probe check);
+                        # checks/engineChecks.test.ts: the engine's own lints as checks (the registry's four, a keystroke's reruns, `untracked`
+                        # on a full event only and outside a repository, and a refresh request's rerun of the git and disk checks);
                         # checks/{runner,brokenLinks,provenance,registry}.test.ts: which checks an event reran (`EventOutcome.checkRuns`, over fixture
                         # checks from utils/checks.ts), a code set to `off`, a failed run, a planned check, and `broken-links` as a check
                         # at parity with `runSet` and with the coarse rule; provenance.test.ts: the two `generated-at-drift` checks (a keystroke

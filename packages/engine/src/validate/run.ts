@@ -1,5 +1,5 @@
 import type { Git, GitCommandError, UnknownRefError } from "@effected/git";
-import type { BundleLoadError, LoadedBundle, OkfitConfig, ValidationReport } from "@okfit/core";
+import type { BundleLoadError, Diagnostic, LoadedBundle, OkfitConfig, ValidationReport } from "@okfit/core";
 import { Bundle, OkfitConfig as OkfitConfigNS, Validate, isLintCode } from "@okfit/core";
 import type {
 	ConceptOutsideRepositoryError,
@@ -176,7 +176,22 @@ export const run = (
 > =>
 	Effect.gen(function* () {
 		const bundle = options.bundle ?? (yield* Bundle.load({ root: options.root }));
-		const skip = new Set([...(options.moved ?? [])].filter(isLintCode));
+		const moved = options.moved ?? new Set<string>();
+		const skip = new Set([...moved].filter(isLintCode));
+		/**
+		 * One of the engine's own lints, with what the engine runs as checks left out: not run at all when every code it reports
+		 * is a check's, otherwise run and its moved codes dropped (`resource-outside-project` is both `resources`' and
+		 * `surfaces`', so a run with only one of them registered still reports the other's).
+		 */
+		const lintUnlessMoved = <E, R>(
+			codes: ReadonlyArray<string>,
+			lint: Effect.Effect<ReadonlyArray<Diagnostic>, E, R>,
+		): Effect.Effect<ReadonlyArray<Diagnostic>, E, R> =>
+			codes.every((code) => moved.has(code))
+				? Effect.succeed([])
+				: moved.size === 0
+					? lint
+					: Effect.map(lint, (found) => found.filter((entry) => !moved.has(entry.code)));
 		const report = Validate.all(bundle, options.config, {
 			now: options.now,
 			...(skip.size === 0 ? {} : { skip }),
@@ -193,20 +208,34 @@ export const run = (
 				: yield* Provenance.lint(bundle, options.config, { skipGitTier: options.skipProvenance === true });
 		const signals = yield* Trust.signals(bundle, options.config, options.now);
 		const drift = yield* Trust.lint(bundle, options.config, options.now, signals);
-		const resources = yield* lintResources(bundle, options.config, options.projectRoot);
+		const resources = yield* lintUnlessMoved(
+			["source-resource-missing", "resource-outside-project"],
+			lintResources(bundle, options.config, options.projectRoot),
+		);
 		// #279: git-backed, so --skip-provenance (the edit-time hook path) skips it.
 		const untracked =
 			options.skipProvenance === true || options.skipUntracked === true
 				? []
-				: yield* lintUntrackedResources(bundle, options.config, options.projectRoot);
+				: yield* lintUnlessMoved(
+						["resource-ignored", "resource-untracked"],
+						lintUntrackedResources(bundle, options.config, options.projectRoot),
+					);
 		// Publication lints are software-project's; any other profile (or none)
 		// may declare its own `Publication` type with different semantics.
 		const publications = Option.exists(options.profile, (profile) => profile.name === "software-project")
 			? yield* Publications.lint(bundle, options.config)
 			: [];
-		const surfaces = yield* lintSurfaces(bundle, options.config, options.projectRoot);
+		const surfaces = yield* lintUnlessMoved(
+			["surface-unmatched", "resource-outside-project"],
+			lintSurfaces(bundle, options.config, options.projectRoot),
+		);
 		const references =
-			options.references === undefined ? [] : yield* lintReferences(bundle, options.config, options.references);
+			options.references === undefined
+				? []
+				: yield* lintUnlessMoved(
+						["reference-undeclared", "reference-not-mounted", "reference-missing", "reference-local-only"],
+						lintReferences(bundle, options.config, options.references),
+					);
 		const markdown =
 			options.target === undefined
 				? { sources: [], escaped: [] }

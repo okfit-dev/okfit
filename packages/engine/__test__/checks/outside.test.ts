@@ -437,6 +437,30 @@ describe("DiskFacts", () => {
 		}).pipe(Effect.provide(platform(SEED))),
 	);
 
+	it.effect(
+		"lstat does not follow a link and confinedReal keeps a candidate inside its base, each kept per disk revision",
+		() =>
+			Effect.gen(function* () {
+				const { facts, diskRevision, outside } = yield* outsideOver;
+				const fileSystem = yield* FileSystem.FileSystem;
+				assert.strictEqual((yield* outside.disk.lstat("/repo/okf/a.md")).type, "File");
+				const inside = yield* outside.disk.confinedReal("/repo/okf", "/repo/okf/a.md");
+				assert.deepStrictEqual(inside, Option.some("/repo/okf/a.md"));
+				// Control: a candidate that leaves the base is no answer, and so is a base that does not exist.
+				assert.deepStrictEqual(yield* outside.disk.confinedReal("/repo/okf", "/repo/other.md"), Option.none());
+				assert.deepStrictEqual(yield* outside.disk.confinedReal("/repo/nowhere", "/repo/nowhere/a.md"), Option.none());
+				// A candidate that does not exist yet is contained when its real ancestor is.
+				assert.deepStrictEqual(
+					yield* outside.disk.confinedReal("/repo/okf", "/repo/okf/later.md"),
+					Option.some("/repo/okf/later.md"),
+				);
+				yield* fileSystem.symlink("/repo/other.md", "/repo/okf/link.md");
+				facts.commit([set(diskRevision, 1)]);
+				assert.strictEqual((yield* outside.disk.lstat("/repo/okf/link.md")).type, "SymbolicLink");
+				assert.deepStrictEqual(yield* outside.disk.confinedReal("/repo/okf", "/repo/okf/link.md"), Option.none());
+			}).pipe(Effect.provide(platform({ ...SEED, "/repo/other.md": "o" }))),
+	);
+
 	it.effect("a pattern is kept with its options: the same source with and without dot are two questions", () =>
 		Effect.gen(function* () {
 			const { outside } = yield* outsideOver;

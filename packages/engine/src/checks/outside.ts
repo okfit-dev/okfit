@@ -6,6 +6,7 @@ import type { RepositoryTrustValue } from "@okfit/profiles";
 import { RepositoryConfigRefusedError, RepositoryTrust, inBundleRepository } from "@okfit/profiles";
 import { Cause, Deferred, Effect, Exit, FileSystem, Option, Path } from "effect";
 import type { FactGraph, Source } from "../facts/FactGraph.js";
+import { confinedReal } from "../validate/repository.js";
 
 /** The revision of a root that is in no git work tree: every read of it answers the same. */
 const OUTSIDE = "outside";
@@ -126,6 +127,11 @@ export interface Outside {
 	readonly peek: (root: string) => string | undefined;
 	/** Reads the git revision with the kit, with no cache: what {@link Outside.revisionNow} keeps for the event. */
 	readonly readGitRevision: (root: string) => Effect.Effect<string, RepositoryConfigRefusedError>;
+	/**
+	 * Forgets every answer kept for a root and every disk answer, so the next ask of each is made afresh: what a refresh
+	 * request is for. The git revision is not touched (it is read again at the next event); only the answers go.
+	 */
+	readonly drop: (root: string) => void;
 	/** Drops everything kept for a root. */
 	readonly release: (root: string) => void;
 }
@@ -224,6 +230,15 @@ export const makeOutside = (env: OutsideEnv): Outside => {
 	const disk: DiskFactsShape = {
 		exists: (target) => onDisk(`exists\0${target}`, fileSystem.exists(target)),
 		stat: (target) => onDisk(`stat\0${target}`, fileSystem.stat(target)),
+		lstat: (target) => onDisk(`lstat\0${target}`, fileSystem.lstat(target)),
+		confinedReal: (base, candidate) =>
+			onDisk(
+				`confinedReal\0${base}\0${candidate}`,
+				confinedReal(base, candidate).pipe(
+					Effect.provideService(FileSystem.FileSystem, fileSystem),
+					Effect.provideService(Path.Path, path),
+				),
+			),
 		realPath: (target) => onDisk(`realPath\0${target}`, fileSystem.realPath(target)),
 		relativeWithin: (base, absolute) =>
 			onDisk(
@@ -306,6 +321,11 @@ export const makeOutside = (env: OutsideEnv): Outside => {
 		revisionNow,
 		peek: (root) => read.get(root),
 		readGitRevision,
+		drop: (root) => {
+			kept.delete(`${root}\0git`);
+			kept.delete(`${root}\0worktree`);
+			diskKept = undefined;
+		},
 		release: (root) => {
 			reading.delete(root);
 			read.delete(root);

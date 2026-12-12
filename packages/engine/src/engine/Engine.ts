@@ -265,9 +265,15 @@ const isBufferEdit = (event: EngineEvent): boolean => event.validate === "none" 
 const build = (
 	options: EngineOptions,
 	folderContext: Option.Option<Context.Context<EngineFolderServices>>,
-	checks: ReadonlyArray<AnyCheck>,
+	allChecks: ReadonlyArray<AnyCheck>,
 ): Effect.Effect<EngineShape, never, EngineServices | Scope.Scope> =>
 	Effect.gen(function* () {
+		// A front end that switches a lint off (the language server leaves the git-backed one to a save-time `okfit validate`)
+		// leaves its check unavailable: it never runs, and the coarse step does not run its codes either.
+		const checks = allChecks.map(
+			(check): AnyCheck =>
+				options.untracked || check.id !== "untracked" ? check : { ...check, status: "unavailable" },
+		);
 		const path = yield* Path.Path;
 		const underlying = yield* FileSystem.FileSystem;
 		const context = yield* capturedServices<EngineServices>();
@@ -384,6 +390,7 @@ const build = (
 			moved,
 			isPinned: (root) => pinSet.has(root),
 			owners: () => folders?.owners() ?? new Map(),
+			references: runner.references,
 			stateOf: (folder) => folders?.folder(folder) ?? Option.none(),
 			resultOf,
 		});
@@ -571,7 +578,9 @@ const build = (
 					inputs.checkout === undefined ? undefined : { checkout: inputs.checkout },
 				);
 				// A `full` event reads the git revision a git result was made at, when there is one, before asking what is owed.
-				const refreshed = yield* runner.refreshServices(root, event.tier).pipe(underTrust, Effect.result);
+				const refreshed = yield* runner
+					.refreshServices(root, event.tier, event.refresh === true)
+					.pipe(underTrust, Effect.result);
 				// A refused repository config fails the bundle, or refuses its declared checkout, as it did the step.
 				if (Result.isFailure(refreshed)) return steps.failed(prepared.get(root), refreshed.failure);
 				const owed = runner.due(root, event.tier, files, { now: event.now, refresh: event.refresh === true });
@@ -658,7 +667,7 @@ const build = (
 			const checkRuns: Array<CheckRun> = [];
 			const roots = selectRoots(event, applied.touched, applied.folders.size > 0);
 			// The set step: once per folder that this event resolved or whose bundles it validates, before any of them runs.
-			const prepared = yield* steps.prepare({ event, roots, resolved: applied.folders });
+			const prepared = yield* steps.prepare({ event, roots, resolved: applied.folders, recomputed });
 			for (const root of roots) {
 				outcomes.set(root, yield* validate(root, event, references, prepared, recomputed, checkRuns));
 			}

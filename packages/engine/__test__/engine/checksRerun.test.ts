@@ -45,6 +45,13 @@ const PORTED = [
 /** The checks of the load-time and bundle-level ports that run for every document: the load findings and `actor-email`'s concept half. */
 const ALSO_PER_DOCUMENT = ["load-document", "actor-email-document"];
 
+/**
+ * The engine's own lints that run for every document: `untracked` is left out (these engines switch it off, as the language
+ * server does). `resources` and `surfaces` read the document and ask the disk, which a `full` event reads again; `references`
+ * reads the set's context, which no pinned bundle here has, so it runs and finds nothing.
+ */
+const ENGINE_PER_DOCUMENT = ["resources", "surfaces", "references"];
+
 /** The ones that run once for the bundle: the walk's findings, the config's two and `actor-email`'s config half. `missing-index` is off in the session config. */
 const PER_BUNDLE = ["load-walk", "config-unknown-key", "config-okf-version-stale", "actor-email-config"];
 
@@ -104,7 +111,7 @@ describe("the per-document core checks, as the engine runs them", () => {
 			assert.deepStrictEqual(
 				ran.filter((entry) => !entry.startsWith("broken-links\0")),
 				[
-					...expectedRuns([...PORTED, ...ALSO_PER_DOCUMENT], ["a.md", "b.md"]),
+					...expectedRuns([...PORTED, ...ALSO_PER_DOCUMENT, ...ENGINE_PER_DOCUMENT], ["a.md", "b.md"]),
 					...expectedRuns(PER_BUNDLE, [""]),
 				].sort(),
 			);
@@ -117,12 +124,18 @@ describe("the per-document core checks, as the engine runs them", () => {
 			const outcome = yield* at(engine, "edit", [
 				{ _tag: "DocumentOpened", path: A, text: SEED[A].replace("See [B]", "More prose. See [B]") },
 			]);
-			assert.deepStrictEqual(runs(outcome), expectedRuns([...PORTED, ...ALSO_PER_DOCUMENT, "broken-links"], ["a.md"]));
+			assert.deepStrictEqual(
+				runs(outcome),
+				expectedRuns([...PORTED, ...ALSO_PER_DOCUMENT, ...ENGINE_PER_DOCUMENT, "broken-links"], ["a.md"]),
+			);
 			// Control: the same event on the other document runs its checks and not the first's.
 			const other = yield* at(engine, "edit", [
 				{ _tag: "DocumentOpened", path: B, text: moduleConcept("B", "Other prose.") },
 			]);
-			assert.deepStrictEqual(runs(other), expectedRuns([...PORTED, ...ALSO_PER_DOCUMENT, "broken-links"], ["b.md"]));
+			assert.deepStrictEqual(
+				runs(other),
+				expectedRuns([...PORTED, ...ALSO_PER_DOCUMENT, ...ENGINE_PER_DOCUMENT, "broken-links"], ["b.md"]),
+			);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
@@ -133,7 +146,7 @@ describe("the per-document core checks, as the engine runs them", () => {
 			assert.deepStrictEqual(
 				runs(outcome),
 				expectedRuns(
-					["unknown-type", "required-key-missing", "field-value-unknown", "require-verified-unmet"],
+					["unknown-type", "required-key-missing", "field-value-unknown", "require-verified-unmet", "references"],
 					["a.md", "b.md"],
 				),
 			);
@@ -166,37 +179,42 @@ describe("the per-document core checks, as the engine runs them", () => {
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
-	it.effect("the clock: a keystroke does not rerun stale and generated-at-future, a later full event does", () =>
-		Effect.gen(function* () {
-			const { engine, first } = yield* started();
-			const stale = (outcome: EventOutcome) =>
-				Option.fromNullishOr(outcome.bundles.get(ROOT)).pipe(
-					Option.flatMap((bundle) => (bundle._tag === "Validated" ? Option.some(bundle.current) : Option.none())),
-					Option.map((byFile) => (byFile.get("a.md") ?? []).filter(({ code }) => code === "stale")),
+	it.effect(
+		"the clock: a keystroke does not rerun stale and generated-at-future, a later full event does (and the disk checks)",
+		() =>
+			Effect.gen(function* () {
+				const { engine, first } = yield* started();
+				const stale = (outcome: EventOutcome) =>
+					Option.fromNullishOr(outcome.bundles.get(ROOT)).pipe(
+						Option.flatMap((bundle) => (bundle._tag === "Validated" ? Option.some(bundle.current) : Option.none())),
+						Option.map((byFile) => (byFile.get("a.md") ?? []).filter(({ code }) => code === "stale")),
+					);
+				assert.deepStrictEqual(Option.getOrThrow(stale(first)), []);
+				const later = DateTime.makeUnsafe("2026-10-05T00:00:00Z");
+				// A keystroke at a later clock: the clock is the last full event's, so nothing reads it again.
+				const typed = yield* at(engine, "edit", [], later);
+				assert.deepStrictEqual(runs(typed), []);
+				// A full event that moves the clock reruns the two checks that read it, for every document, and no others.
+				const moved = yield* at(engine, "full", [], later);
+				assert.deepStrictEqual(
+					runs(moved),
+					expectedRuns(["stale", "generated-at-future", ...ENGINE_PER_DOCUMENT], ["a.md", "b.md"]),
 				);
-			assert.deepStrictEqual(Option.getOrThrow(stale(first)), []);
-			const later = DateTime.makeUnsafe("2026-10-05T00:00:00Z");
-			// A keystroke at a later clock: the clock is the last full event's, so nothing reads it again.
-			const typed = yield* at(engine, "edit", [], later);
-			assert.deepStrictEqual(runs(typed), []);
-			// A full event that moves the clock reruns the two checks that read it, for every document, and no others.
-			const moved = yield* at(engine, "full", [], later);
-			assert.deepStrictEqual(runs(moved), expectedRuns(["stale", "generated-at-future"], ["a.md", "b.md"]));
-			const files = yield* engine.bundleDiagnostics(ROOT);
-			assert.deepStrictEqual(
-				(files.get("a.md") ?? []).map(({ code }) => code),
-				["status-missing", "stale"],
-			);
-			assert.deepStrictEqual(
-				(files.get("b.md") ?? []).map(({ code }) => code),
-				["status-missing"],
-			);
-			// And a keystroke after it keeps the finding.
-			assert.deepStrictEqual(runs(yield* at(engine, "edit", [], DateTime.makeUnsafe(NEVER))), []);
-			assert.deepStrictEqual(
-				((yield* engine.bundleDiagnostics(ROOT)).get("a.md") ?? []).map(({ code }) => code),
-				["status-missing", "stale"],
-			);
-		}).pipe(Effect.provide(enginePlatform(SEED))),
+				const files = yield* engine.bundleDiagnostics(ROOT);
+				assert.deepStrictEqual(
+					(files.get("a.md") ?? []).map(({ code }) => code),
+					["status-missing", "stale"],
+				);
+				assert.deepStrictEqual(
+					(files.get("b.md") ?? []).map(({ code }) => code),
+					["status-missing"],
+				);
+				// And a keystroke after it keeps the finding.
+				assert.deepStrictEqual(runs(yield* at(engine, "edit", [], DateTime.makeUnsafe(NEVER))), []);
+				assert.deepStrictEqual(
+					((yield* engine.bundleDiagnostics(ROOT)).get("a.md") ?? []).map(({ code }) => code),
+					["status-missing", "stale"],
+				);
+			}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 });

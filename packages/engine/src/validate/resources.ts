@@ -1,7 +1,8 @@
-import type { LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
+import type { DiagnosticSeverity, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
 import { Concept, Diagnostic, DiagnosticRange, OkfitConfig as OkfitConfigNS } from "@okfit/core";
 import type { FileSystem, Path, PlatformError } from "effect";
 import { Effect } from "effect";
+import type { ResourceLocation } from "./repository.js";
 import { locateResource, outsideProjectDiagnostic } from "./repository.js";
 
 /** A `resource`/`sources[].resource` value that names a URL, not a bundle-relative path (D-24). */
@@ -43,6 +44,49 @@ export const resourceValuesOf = (concept: LoadedConcept): Array<ResourceValue> =
 	return values;
 };
 
+/** The severities {@link resourceFindings} reports at: the lint's own, or `error` for a check the runner re-severities. */
+export interface ResourceSeverities {
+	readonly missing: DiagnosticSeverity | "off";
+	readonly outside: DiagnosticSeverity | "off";
+}
+
+/**
+ * The `source-resource-missing` and `resource-outside-project` findings of one concept: the body of {@link lintResources}
+ * for a concept, and of the `resources` check. `locate` says where a value ended up (see `locateResource`).
+ *
+ * @internal
+ */
+export const resourceFindings = <E, R>(
+	concept: LoadedConcept,
+	severities: ResourceSeverities,
+	locate: (value: string) => Effect.Effect<ResourceLocation, E, R>,
+): Effect.Effect<ReadonlyArray<Diagnostic>, E, R> =>
+	Effect.gen(function* () {
+		const diagnostics: Array<Diagnostic> = [];
+		for (const { value, path: fieldPath } of resourceValuesOf(concept)) {
+			if (isDescriptor(value)) continue;
+			const location = yield* locate(value);
+			if (location._tag === "found") continue;
+			if (location._tag === "outside") {
+				if (severities.outside !== "off")
+					diagnostics.push(outsideProjectDiagnostic(concept, value, fieldPath, severities.outside));
+				continue;
+			}
+			if (severities.missing === "off") continue;
+			const range = DiagnosticRange.forFrontmatterPath(concept.document, fieldPath);
+			diagnostics.push(
+				Diagnostic.make({
+					file: concept.path,
+					code: "source-resource-missing",
+					severity: severities.missing,
+					message: `Resource "${value}" does not exist relative to ${concept.path}`,
+					...(range === undefined ? {} : { range }),
+				}),
+			);
+		}
+		return diagnostics;
+	});
+
 /**
  * D-24's `resource`/`sources[].resource` value resolves to nothing for every
  * non-descriptor value on every concept (issue #106). A `resource` is a
@@ -65,32 +109,18 @@ export const lintResources = (
 	projectRoot: string,
 ): Effect.Effect<ReadonlyArray<Diagnostic>, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
-		const missingSeverity = OkfitConfigNS.severityFor(config, "source-resource-missing");
-		const outsideSeverity = OkfitConfigNS.severityFor(config, "resource-outside-project");
-		if (missingSeverity === "off" && outsideSeverity === "off") return [];
+		const severities = {
+			missing: OkfitConfigNS.severityFor(config, "source-resource-missing"),
+			outside: OkfitConfigNS.severityFor(config, "resource-outside-project"),
+		};
+		if (severities.missing === "off" && severities.outside === "off") return [];
 		const diagnostics: Array<Diagnostic> = [];
 		for (const [, concept] of bundle.concepts) {
-			for (const { value, path: fieldPath } of resourceValuesOf(concept)) {
-				if (isDescriptor(value)) continue;
-				const location = yield* locateResource({ bundle, concept, value, projectRoot });
-				if (location._tag === "found") continue;
-				if (location._tag === "outside") {
-					if (outsideSeverity !== "off")
-						diagnostics.push(outsideProjectDiagnostic(concept, value, fieldPath, outsideSeverity));
-					continue;
-				}
-				if (missingSeverity === "off") continue;
-				const range = DiagnosticRange.forFrontmatterPath(concept.document, fieldPath);
-				diagnostics.push(
-					Diagnostic.make({
-						file: concept.path,
-						code: "source-resource-missing",
-						severity: missingSeverity,
-						message: `Resource "${value}" does not exist relative to ${concept.path}`,
-						...(range === undefined ? {} : { range }),
-					}),
-				);
-			}
+			diagnostics.push(
+				...(yield* resourceFindings(concept, severities, (value) =>
+					locateResource({ bundle, concept, value, projectRoot }),
+				)),
+			);
 		}
 		return diagnostics;
 	});

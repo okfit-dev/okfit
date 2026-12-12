@@ -139,7 +139,9 @@ export interface EngineEvent {
 	readonly target?: string;
 	/**
 	 * A refresh request: on the `full` tier every opaque check runs again, whatever its refresh policy and stored result
-	 * say, for this event only. A memoized check is not affected, and an `edit`-tier event runs no opaque check.
+	 * say, for this event only, and so does every memoized check that requires `git` or `disk`, with the answers `GitFacts`
+	 * and `DiskFacts` kept dropped, so each asks git and the disk afresh. Any other memoized check is not affected, and an
+	 * `edit`-tier event runs no opaque check and takes no refresh.
 	 *
 	 * @internal
 	 */

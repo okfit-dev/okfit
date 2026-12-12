@@ -4,6 +4,7 @@ import type { Diagnostic } from "@okfit/core";
 import { Bundle, CoreChecks, LINT_CODE_ORDER, LintCode, OkfitConfig, isLintCode, loadTimeLint } from "@okfit/core";
 import { Provenance } from "@okfit/profiles";
 import { Effect, Layer, Path } from "effect";
+import { ENGINE_CHECKS, EngineChecks } from "../../src/checks/engineChecks.js";
 import { BUILTIN_CHECKS, PRODUCER_ORDER, placeByProducer, rankOf } from "../../src/checks/registry.js";
 import {
 	BUNDLE_TREE,
@@ -15,7 +16,7 @@ import {
 import { finding } from "../utils/checks.js";
 
 describe("the registry", () => {
-	it("registers the load-time checks, then core's checks in lint code order, then provenance's two checks; every code they list is a lint code the producer order places", () => {
+	it("registers the load-time checks, then core's checks in lint code order, then provenance's two checks, then the engine's four; every code of the first ones is a lint code the producer order places", () => {
 		assert.deepStrictEqual(BUILTIN_CHECKS, [
 			CoreChecks.loadWalk,
 			CoreChecks.loadDocument,
@@ -44,9 +45,19 @@ describe("the registry", () => {
 			CoreChecks.stale,
 			Provenance.bodyCheck,
 			Provenance.gitCheck,
+			EngineChecks.resources,
+			EngineChecks.untracked,
+			EngineChecks.surfaces,
+			EngineChecks.references,
 		]);
+		// The engine's four are listed by no producer order: their codes share the last rank, so a check's findings keep the
+		// order it gave them in and the checks follow in registration order, as the coarse step ran the lints.
+		const engineOwn = new Set(ENGINE_CHECKS);
 		for (const check of BUILTIN_CHECKS) {
-			for (const code of check.codes) assert.isBelow(rankOf(code), PRODUCER_ORDER.length, code);
+			for (const code of check.codes) {
+				if (engineOwn.has(check)) assert.strictEqual(rankOf(code), PRODUCER_ORDER.length, code);
+				else assert.isBelow(rankOf(code), PRODUCER_ORDER.length, code);
+			}
 		}
 		// Every code a core rule reports is a code of a registered check, so the coarse step holds none of them.
 		const registered = new Set(BUILTIN_CHECKS.flatMap((check) => check.codes));

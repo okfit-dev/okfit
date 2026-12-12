@@ -19,6 +19,8 @@ export interface ConfigFacts {
 	readonly configFile: (root: string) => Fact<ConfigFileFacts>;
 	/** `Facts.NonConcepts`: the globs of `[bundle] non_concepts`. */
 	readonly nonConcepts: (root: string) => Fact<ReadonlyArray<string> | undefined>;
+	/** `EngineFacts.ProjectRoot`: the absolute project root; `""` for a root with no inputs. */
+	readonly projectRoot: (root: string) => Fact<string>;
 	/** Drops the root's members of every family. */
 	readonly release: (root: string) => void;
 }
@@ -57,13 +59,16 @@ export const makeConfigFacts = (
 		({ config }) => config.bundle?.non_concepts,
 	);
 
+	const projectRoot = projection<string>("projectRoot", "", (inputs) => inputs.projectRoot);
+
 	return {
+		projectRoot: (root) => projectRoot.get(root),
 		typeRules: (root) => typeRules.get(root),
 		actors: (root) => actors.get(root),
 		configFile: (root) => configFile.get(root),
 		nonConcepts: (root) => nonConcepts.get(root),
 		release: (root) => {
-			for (const family of [typeRules, actors, configFile, nonConcepts]) family.remove(root);
+			for (const family of [typeRules, actors, configFile, nonConcepts, projectRoot]) family.remove(root);
 		},
 	};
 };

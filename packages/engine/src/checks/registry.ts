@@ -1,13 +1,15 @@
 import type { AnyCheck, Diagnostic } from "@okfit/core";
 import { CoreChecks, LINT_CODE_ORDER } from "@okfit/core";
 import { Provenance } from "@okfit/profiles";
+import { ENGINE_CHECKS } from "./engineChecks.js";
 
 /**
  * The checks every engine runs, in registration order: the two load-time checks (the walk's findings, then each
  * document's parse findings), core's checks in `LINT_CODE_ORDER` (the per-document lints, `broken-links`, the bundle
  * ones: the config's two, `actor-email`'s two halves and `missing-index`), then provenance's two `generated-at-drift`
- * checks (the body digest per document, then git history per document, served by `GitFacts`). Every code a core rule
- * reports is a code of a check here, so the coarse step runs none of them. The conformance tier is not a check.
+ * checks (the body digest per document, then git history per document, served by `GitFacts`), then the engine's own
+ * lints: `resources`, `untracked`, `surfaces` and `references`. Every code a core rule reports, and every code of the
+ * engine's four lints, is a code of a check here, so the coarse step runs none of them. The conformance tier is not a check.
  *
  * @internal
  */
@@ -39,6 +41,7 @@ export const BUILTIN_CHECKS: ReadonlyArray<AnyCheck> = [
 	CoreChecks.stale,
 	Provenance.bodyCheck,
 	Provenance.gitCheck,
+	...ENGINE_CHECKS,
 ];
 
 /**
