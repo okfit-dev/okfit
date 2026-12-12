@@ -1,6 +1,7 @@
 import type { Access, OkfitConfig } from "@okfit/core";
 import { CONFIG_SCHEMA_VERSION } from "@okfit/core";
 import { Schema } from "effect";
+import { CheckStatusEntry, ConfigSourceState } from "../checks/status.js";
 import type { ContextBundle, ContextCheckout } from "../config/contextBundles.js";
 import type { BundleState } from "../config/set.js";
 import { JsonConfigSource, SetDiagnosticsField, copyConfigSources } from "./json.js";
@@ -195,6 +196,13 @@ export const ContextEnvelope = Schema.Struct({
 	checkouts: Schema.optionalKey(Schema.Array(ContextCheckoutEnvelope)),
 	/** The config files that were loaded. Present only when the caller read a bundle set. */
 	config_sources: Schema.optionalKey(Schema.Array(JsonConfigSource)),
+	/**
+	 * Every check the described bundle's engine registers, in registry order, with its resolved severity and whether it
+	 * runs. Empty when the envelope describes no loadable bundle (a set with no bundle of its own, or an invalid one).
+	 */
+	checks: Schema.Array(CheckStatusEntry),
+	/** The state of every config source the command read; a source is `rejected` only where the caller tolerates a rejected file. */
+	config_states: Schema.Array(ConfigSourceState),
 });
 /** @public */
 export type ContextEnvelope = typeof ContextEnvelope.Type;
@@ -228,6 +236,10 @@ export const contextEnvelope = (input: {
 	readonly checkouts?: ReadonlyArray<ContextCheckout>;
 	/** `BundleSet.sources`; omitted from the envelope when absent. */
 	readonly configSources?: ReadonlyArray<JsonConfigSource>;
+	/** `describeChecks` for the bundle described; absent becomes `[]`. */
+	readonly checks?: ReadonlyArray<CheckStatusEntry>;
+	/** `describeConfigStates` for the sources read; absent becomes `[]`. */
+	readonly configStates?: ReadonlyArray<ConfigSourceState>;
 }): ContextEnvelope => ({
 	schema: 1,
 	config_schema_version: CONFIG_SCHEMA_VERSION,
@@ -300,4 +312,11 @@ export const contextEnvelope = (input: {
 				})),
 			}),
 	...(input.configSources === undefined ? {} : { config_sources: copyConfigSources(input.configSources) }),
+	checks: (input.checks ?? []).map((check) => ({
+		...check,
+		codes: [...check.codes],
+		requires: [...check.requires],
+		...(check.last_run === undefined ? {} : { last_run: { ...check.last_run } }),
+	})),
+	config_states: (input.configStates ?? []).map((state) => ({ ...state })),
 });

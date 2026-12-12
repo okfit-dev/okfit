@@ -1,6 +1,15 @@
 import { ToolOutcome } from "@effected/mcp-kit";
 import { Access, DerivedStatus, GraphNodeKind, OKF_SPEC_VERSION, Staleness } from "@okfit/core";
-import { ContextTag, ContextType, JsonEnvelope, JsonFixes, StaleEnvelope, TrustDrift } from "@okfit/engine";
+import {
+	CheckStatusEntry,
+	ConfigSourceState,
+	ContextTag,
+	ContextType,
+	JsonEnvelope,
+	JsonFixes,
+	StaleEnvelope,
+	TrustDrift,
+} from "@okfit/engine";
 import { DriftReason, ProfileKeys } from "@okfit/profiles";
 import { Schema } from "effect";
 import { BundleRefusalMembers } from "../internal/bundleRefusal.js";
@@ -68,6 +77,10 @@ export const DescribeVocabularyFound = Schema.Struct({
 	types: Schema.Array(ContextType),
 	tags: Schema.Array(ContextTag),
 	docs_presets: Schema.Array(DocsPreset),
+	/** Every check the bundle's engine registers, in registry order, with its resolved severity and whether it runs. */
+	checks: Schema.Array(CheckStatusEntry),
+	/** The state of each config file the call read: `committed`, or `rejected` with the reason where a rejected file is tolerated. */
+	config_states: Schema.Array(ConfigSourceState),
 });
 /** @public */
 export type DescribeVocabularyFound = typeof DescribeVocabularyFound.Type;

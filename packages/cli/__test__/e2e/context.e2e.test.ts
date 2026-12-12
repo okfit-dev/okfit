@@ -16,9 +16,9 @@ import { dirname, join, resolve } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { CONFIG_SCHEMA_VERSION, OkfitConfig } from "@okfit/core";
-import { contextEnvelope } from "@okfit/engine";
+import { contextEnvelope, describeChecks } from "@okfit/engine";
 import { Profiles } from "@okfit/profiles";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { humanContext } from "../../src/render/context.js";
 import { copyFixtureInto, makeSandbox } from "./utils/fixtures.js";
 import { runOkfit } from "./utils/okfit.js";
@@ -50,6 +50,11 @@ const EXPECTED_VOCABULARY = contextEnvelope({
 	indexExists: false,
 	config: OkfitConfig.merge(OkfitConfig.DEFAULTS, Profiles.softwareProject.config),
 });
+/** The checks the engine registers for the default profile, as `describeChecks` lists them: what the command's `checks` must equal. */
+const SOFTWARE_PROJECT_CHECKS = describeChecks({
+	config: OkfitConfig.merge(OkfitConfig.DEFAULTS, Profiles.softwareProject.config),
+	profile: Option.some(Profiles.softwareProject),
+});
 const SOFTWARE_PROJECT_TYPES = EXPECTED_VOCABULARY.types;
 const SOFTWARE_PROJECT_TAGS = EXPECTED_VOCABULARY.tags;
 /** The human renderer's type block (bullets plus constraint lines), between the `types:` and `tags:` headers. */
@@ -73,6 +78,11 @@ describe("okfit context: human format", () => {
 				"profile: software-project",
 				`index.md: ${join(bundleRoot, "index.md")} (exists)`,
 				"agent: (unset)",
+				// One line per check that does not run as implemented, then how many do.
+				...SOFTWARE_PROJECT_CHECKS.filter((check) => check.status !== "implemented").map(
+					(check) => `check ${check.id}: ${check.status}`,
+				),
+				`checks: ${SOFTWARE_PROJECT_CHECKS.filter((check) => check.status === "implemented").length} implemented`,
 				"",
 				"types:",
 				...HUMAN_TYPE_LINES,
@@ -116,8 +126,41 @@ describe("okfit context --format json", () => {
 					types: SOFTWARE_PROJECT_TYPES,
 					tags: SOFTWARE_PROJECT_TAGS,
 					trust: null,
+					checks: SOFTWARE_PROJECT_CHECKS,
+					// No config file was read: no source to state.
+					config_states: [],
 				});
+				// A control that the list is the registry's, not an empty one: the profile's own check is last.
+				assert.isAbove(SOFTWARE_PROJECT_CHECKS.length, 20);
+				assert.strictEqual(SOFTWARE_PROJECT_CHECKS.at(-1)?.source, "profile");
 			}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
+	it.effect("lists a config file as a committed source and a lint set to off as a check disabled by config", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* Effect.promise(() => makeSandbox());
+			yield* Effect.promise(() => copyFixtureInto(CLEAN_FIXTURE, sandbox.cwd));
+			const config = join(sandbox.cwd, "okfit.toml");
+			yield* Effect.promise(() => writeFileDeep(config, `[bundle]\npath = "okf"\n\n[lint]\nbroken_links = "off"\n`));
+
+			const result = yield* runOkfit(["context", "--format", "json"], sandbox);
+
+			assert.strictEqual(result.exitCode, 0);
+			const envelope = JSON.parse(result.stdout) as {
+				readonly checks: ReadonlyArray<{ readonly id: string; readonly severity: string; readonly status: string }>;
+				readonly config_states: ReadonlyArray<unknown>;
+			};
+			assert.deepStrictEqual(envelope.config_states, [
+				{ path: config, tier: "project", state: "committed", reason: null },
+			]);
+			const links = envelope.checks.find((check) => check.id === "broken-links");
+			assert.deepStrictEqual([links?.severity, links?.status], ["off", "disabled-by-config"]);
+			// Control: the same check is on in the run above, so the entry reads the config.
+			assert.strictEqual(SOFTWARE_PROJECT_CHECKS.find((check) => check.id === "broken-links")?.status, "implemented");
+			// The human block names it.
+			const human = yield* runOkfit(["context"], sandbox);
+			assert.include(human.stdout, "check broken-links: disabled-by-config\n");
+		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 
 	it.effect("index_exists is false in a sandbox with a config but no index.md", () =>

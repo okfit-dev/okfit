@@ -1,13 +1,15 @@
 import type { Git } from "@effected/git";
 import type { AppDirs, Xdg } from "@effected/xdg";
 import type { AnyCheck, BundleLoadError, LinkGraph, LoadedBundle } from "@okfit/core";
-import { Bundle, Graph } from "@okfit/core";
+import { Bundle, Graph, OkfitConfig } from "@okfit/core";
 import type { ConceptSignal, GitHistory } from "@okfit/profiles";
-import type { DateTime, Graph as EffectGraph, PlatformError, Scope } from "effect";
-import { Context, Effect, Exit, FileSystem, Option, Path, Result, Semaphore, Tracer } from "effect";
+import type { Graph as EffectGraph, PlatformError, Scope } from "effect";
+import { Context, DateTime, Effect, Exit, FileSystem, Option, Path, Result, Semaphore, Tracer } from "effect";
 import type { Digest } from "effect/crypto";
 import { BUILTIN_CHECKS, withoutDisabled } from "../checks/registry.js";
 import { makeRunner } from "../checks/runner.js";
+import type { CheckStatusEntry } from "../checks/status.js";
+import { describeChecksOver } from "../checks/status.js";
 import { repositoryTrustFor } from "../config/repositoryTrust.js";
 import type { BundleEntry } from "../config/set.js";
 import type { Change, Recomputed, Source } from "../facts/FactGraph.js";
@@ -132,6 +134,13 @@ export interface Engine {
 	readonly result: (root: string) => Effect.Effect<Option.Option<RunResult>>;
 	/** A number that moves forward each time the bundle's inputs change, `0` for a root never pinned; only ever compared. */
 	readonly configRevision: (root: string) => Effect.Effect<number>;
+	/**
+	 * Every check the engine registers for the bundle (the built-in ones and its profile's) with its resolved severity and
+	 * whether it runs, as `describeChecks` gives for the engine's own registry and `disabledChecks`, plus `last_run` (the
+	 * age of the newest stored result at the engine's clock, and the reason its run was owed) for each check that has
+	 * run for the root. A root nobody pinned is described over the defaults with no profile. Reads committed state.
+	 */
+	readonly checkStatus: (root: string) => Effect.Effect<ReadonlyArray<CheckStatusEntry>>;
 	/**
 	 * Plans the safe migration fixes of one bundle toward its `migrationTarget`, reading the open buffers rather than disk
 	 * and waiting its turn in the event queue. `None` for a root with no inputs, no `migrationTarget` (a pin's own, or the
@@ -750,6 +759,34 @@ const build = (
 				Effect.sync(() => {
 					const held = bundles.get(path.resolve(root));
 					return held === undefined ? 0 : facts.revision(held.inputs);
+				}),
+			checkStatus: (root) =>
+				Effect.sync((): ReadonlyArray<CheckStatusEntry> => {
+					const key = path.resolve(root);
+					const held = bundles.get(key);
+					const inputs = held === undefined ? Option.none() : facts.current(held.inputs);
+					const entries = describeChecksOver(allChecks, {
+						config: Option.match(inputs, { onNone: () => OkfitConfig.DEFAULTS, onSome: (found) => found.config }),
+						profile: Option.flatMap(inputs, (found) => found.profile),
+						disabledChecks: options.disabledChecks,
+					});
+					const ran = runner.lastRuns(key);
+					const now = facts.current(runner.clock);
+					return entries.map((entry): CheckStatusEntry => {
+						const last = ran.get(entry.id);
+						return last === undefined
+							? entry
+							: {
+									...entry,
+									last_run: {
+										age_seconds: Math.max(
+											0,
+											Math.floor((DateTime.toEpochMillis(now) - DateTime.toEpochMillis(last.ranAt)) / 1000),
+										),
+										reason: last.reason ?? null,
+									},
+								};
+					});
 				}),
 			planMigration: (root, plan) =>
 				queue.withPermit(

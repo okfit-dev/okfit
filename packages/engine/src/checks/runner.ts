@@ -142,6 +142,13 @@ export interface Runner {
 	readonly prune: (root: string, files: ReadonlyArray<string>) => void;
 	/** Drops everything stored or derived for the root. */
 	readonly release: (root: string) => void;
+	/**
+	 * When each check last ran for the root: the newest of its stored results (any scope key), by check id, with the reason
+	 * its run was owed for beyond its reads moving. A check that has no stored result is absent.
+	 */
+	readonly lastRuns: (
+		root: string,
+	) => ReadonlyMap<string, { readonly ranAt: DateTime.Utc; readonly reason: string | undefined }>;
 }
 
 /** What one run leaves: the diagnostics it gave, the revisions of everything it read, when it ran and why it was owed. */
@@ -690,6 +697,19 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				for (const file of scopeFiles(check, root, files)) live.add(resultKey(check.id, root, file));
 			}
 			for (const key of results.keys()) if (partsOfKey(key).root === root && !live.has(key)) results.remove(key);
+		},
+		lastRuns: (root) => {
+			const latest = new Map<string, { readonly ranAt: DateTime.Utc; readonly reason: string | undefined }>();
+			for (const key of results.keys()) {
+				const parts = partsOfKey(key);
+				if (parts.root !== root) continue;
+				const stored = facts.current(results.get(key));
+				if (stored === undefined) continue;
+				const held = latest.get(parts.id);
+				if (held === undefined || DateTime.isGreaterThan(stored.ranAt, held.ranAt))
+					latest.set(parts.id, { ranAt: stored.ranAt, reason: stored.reason });
+			}
+			return latest;
 		},
 		release: (root) => {
 			for (const key of results.keys()) if (partsOfKey(key).root === root) results.remove(key);

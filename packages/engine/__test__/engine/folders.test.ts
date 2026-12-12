@@ -9,6 +9,7 @@ import type { GitHistory } from "@okfit/profiles";
 import type { FileSystem, Path } from "effect";
 import { Deferred, Effect, Exit, Fiber, Graph, Option } from "effect";
 import type { Digest } from "effect/crypto";
+import { describeConfigStates } from "../../src/checks/status.js";
 import { provideConfig } from "../../src/config/layer.js";
 import { mergeWithProfile, resolveProjectConfig } from "../../src/config/resolve.js";
 import type { BundleSet } from "../../src/config/set.js";
@@ -532,6 +533,40 @@ describe("the engine's folders", () => {
 				assert.strictEqual((yield* sourceAt(engine, project))?.revision, 2);
 			}),
 		).pipe(Effect.provide(foldersPlatform)),
+	);
+
+	it.effect(
+		"describeConfigStates reports a rejected local override with its reason and the project file committed",
+		() =>
+			withDir("okfit-folders-", (dir) =>
+				Effect.gen(function* () {
+					yield* writeTree(dir, PROJECT_TREE);
+					const engine = yield* build();
+					yield* send(engine, [added(folderAt(dir))]);
+					const project = join(dir, "okfit.toml");
+					const local = join(dir, "okfit.local.toml");
+					const sources = resolvedOf(yield* engine.folder(dir)).set.sources;
+
+					// A control: nothing is rejected yet, so every source is committed.
+					const before = describeConfigStates(sources, yield* engine.sources());
+					assert.isTrue(before.length > 0);
+					assert.isTrue(before.every((state) => state.state === "committed" && state.reason === null));
+
+					yield* writeTree(dir, { "okfit.local.toml": BROKEN });
+					yield* send(engine, [changed(local)]);
+					const states = describeConfigStates(sources, yield* engine.sources());
+					const rejected = states.filter((state) => state.state === "rejected");
+					assert.deepStrictEqual(
+						rejected.map((state) => [state.path, state.tier]),
+						[[local, "local"]],
+					);
+					assert.include(rejected[0]?.reason ?? "", "malformed config");
+					assert.deepStrictEqual(
+						states.find((state) => state.path === project),
+						{ path: project, tier: "project", state: "committed", reason: null },
+					);
+				}),
+			).pipe(Effect.provide(foldersPlatform)),
 	);
 
 	it.effect("a good local edit takes effect while the project config is rejected", () =>

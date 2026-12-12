@@ -8,6 +8,14 @@
 // OkfitPlatform's services, re-exported so a front end's inferred command types
 // can name them through this package (TS 7.1 TS2883).
 export type { AppDirs, Xdg, XdgEnvError } from "@effected/xdg";
+export type { DescribeChecksInput } from "./checks/status.js";
+export {
+	CheckLastRun,
+	CheckStatusEntry,
+	ConfigSourceState,
+	describeChecks,
+	describeConfigStates,
+} from "./checks/status.js";
 export { assertWritable, readOnlySource, writableOf } from "./config/access.js";
 export type { DiscoveredConfig } from "./config/anchor.js";
 export { resolveBundleRoot, resolveProjectRoot } from "./config/anchor.js";
