@@ -3,11 +3,12 @@ import { MemoryFileSystem } from "@effected/memfs";
 import { DateTime, Effect, Layer, Path } from "effect";
 import type { Actor } from "../src/Actor.js";
 import { Bundle, LoadedBundle } from "../src/Bundle.js";
+import type { LintCode } from "../src/Diagnostic.js";
 import { Diagnostic } from "../src/Diagnostic.js";
 import { frontmatterPathRange } from "../src/internal/frontmatter.js";
-import { LINT_RULES } from "../src/internal/lintRules.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
 import { LINT_CODE_ORDER, Validate, loadTimeLint } from "../src/Validate.js";
+import { CORE_LINT_CHECKS, lintOf, reportOf } from "./utils/lintChecks.js";
 import { platformFor } from "./utils/lintFixtures.js";
 import { swapPlatform } from "./utils/swapPlatform.js";
 
@@ -65,14 +66,13 @@ const emptyBundle = (diagnostics: ReadonlyArray<Diagnostic>): LoadedBundle =>
 
 describe("LINT_CODE_ORDER and loadTimeLint", () => {
 	it("LINT_CODE_ORDER is the code order of the lint rules, which run in that order", () => {
-		assert.deepStrictEqual(
-			LINT_CODE_ORDER,
-			LINT_RULES.map((rule) => rule.code),
-		);
+		assert.deepStrictEqual(LINT_CODE_ORDER, [
+			...new Set(CORE_LINT_CHECKS.flatMap((check) => check.codes)),
+		] as Array<LintCode>);
 		assert.strictEqual(new Set(LINT_CODE_ORDER).size, LINT_CODE_ORDER.length);
 	});
 
-	it("loadTimeLint is the load-coded entries at the severity asked for, in load order, and what Validate.lint leads with", () => {
+	it("loadTimeLint is the load-coded entries at the severity asked for, in load order, and what a report leads with", () => {
 		const bundle = emptyBundle([
 			Diagnostic.make({ file: "a.md", code: "frontmatter-unclosed", severity: "error", message: "m" }),
 			Diagnostic.make({ file: "n.md", code: "frontmatter-missing", severity: "warning", message: "m" }),
@@ -90,7 +90,7 @@ describe("LINT_CODE_ORDER and loadTimeLint", () => {
 		]);
 		// An entry whose severity already matches is the very entry, not a copy.
 		assert.strictEqual(loaded[0], bundle.diagnostics[1]);
-		assert.deepStrictEqual(Validate.lint(bundle, raised), [...loaded]);
+		assert.deepStrictEqual(lintOf(bundle, raised), [...loaded]);
 	});
 });
 
@@ -108,11 +108,11 @@ describe("Validate", () => {
 				lint: { legacy_timestamp: "error", log_frontmatter: "off" },
 				extensions: {},
 			});
-			assert.deepStrictEqual(summary(Validate.lint(bundle, raised)), [
+			assert.deepStrictEqual(summary(lintOf(bundle, raised)), [
 				["frontmatter-missing", "n.md", "warning"],
 				["legacy-timestamp", "b.md", "error"],
 			]);
-			assert.deepStrictEqual(summary(Validate.lint(bundle, OkfitConfig.DEFAULTS)), [
+			assert.deepStrictEqual(summary(lintOf(bundle, OkfitConfig.DEFAULTS)), [
 				["frontmatter-missing", "n.md", "warning"],
 				["legacy-timestamp", "b.md", "info"],
 				["log-frontmatter", "c/log.md", "warning"],
@@ -123,7 +123,7 @@ describe("Validate", () => {
 	it.effect("every rule fires on the fixture bundle under the vocab config", () =>
 		Effect.gen(function* () {
 			const bundle = yield* loadBundle;
-			const report = Validate.all(bundle, vocabConfig, { now });
+			const report = reportOf(bundle, vocabConfig, { now });
 			assert.deepStrictEqual(report.conformance, []);
 			assert.deepStrictEqual(summary(report.lint), [
 				["config-unknown-key", "", "warning"],
@@ -206,7 +206,7 @@ describe("Validate", () => {
 	it.effect("stale needs now; unknown-type is off without types; required keys default to none", () =>
 		Effect.gen(function* () {
 			const bundle = yield* loadBundle;
-			assert.deepStrictEqual(summary(Validate.lint(bundle, OkfitConfig.DEFAULTS)), [
+			assert.deepStrictEqual(summary(lintOf(bundle, OkfitConfig.DEFAULTS)), [
 				["actor-prefix-unknown", "decisions/adr-1.md", "info"],
 				["footnote-source-unknown", "decisions/adr-1.md", "warning"],
 				["footnote-undefined", "decisions/adr-1.md", "warning"],
@@ -219,7 +219,7 @@ describe("Validate", () => {
 	it.effect("broken-links does not fire for a resource that escapes the bundle root (F-18)", () =>
 		Effect.gen(function* () {
 			const bundle = yield* loadEscapeBundle;
-			const lint = Validate.lint(bundle, OkfitConfig.DEFAULTS);
+			const lint = lintOf(bundle, OkfitConfig.DEFAULTS);
 			assert.deepStrictEqual(summary(lint), [["broken-links", "modules/gone.md", "warning"]]);
 			assert.match(lint[0]?.message ?? "", /"missing\.md"/);
 		}),
@@ -230,7 +230,7 @@ describe("Validate", () => {
 			const bundle = yield* loadFromSources({
 				"topics/deep/a.md": "---\ntype: Note\ntitle: A\n---\n\n# A\n",
 			});
-			const lint = Validate.lint(bundle, OkfitConfig.DEFAULTS).filter((d) => d.code === "missing-index");
+			const lint = lintOf(bundle, OkfitConfig.DEFAULTS).filter((d) => d.code === "missing-index");
 			assert.deepStrictEqual(
 				lint.map((d) => d.file),
 				["topics/index.md", "topics/deep/index.md"],
@@ -255,7 +255,7 @@ describe("Validate", () => {
 				);
 			const bundle = yield* load({});
 			assert.deepStrictEqual(
-				Validate.lint(bundle, OkfitConfig.DEFAULTS).filter((d) => d.code === "missing-index"),
+				lintOf(bundle, OkfitConfig.DEFAULTS).filter((d) => d.code === "missing-index"),
 				[],
 			);
 			assert.deepStrictEqual(
@@ -268,7 +268,7 @@ describe("Validate", () => {
 			// control: a directory with no index.md file is still missing one
 			const control = yield* load({ [`${mount}/other/b.md`]: concept });
 			assert.deepStrictEqual(
-				Validate.lint(control, OkfitConfig.DEFAULTS)
+				lintOf(control, OkfitConfig.DEFAULTS)
 					.filter((d) => d.code === "missing-index")
 					.map((d) => d.file),
 				["other/index.md"],
@@ -279,7 +279,7 @@ describe("Validate", () => {
 				"/outside/index.md": "# Outside\n",
 			});
 			assert.deepStrictEqual(
-				Validate.lint(escaping, OkfitConfig.DEFAULTS)
+				lintOf(escaping, OkfitConfig.DEFAULTS)
 					.filter((d) => d.code === "missing-index" || d.code === "symlink-escape")
 					.map((d) => [d.code, d.file]),
 				[
@@ -318,7 +318,7 @@ describe("Validate", () => {
 			return Effect.gen(function* () {
 				const bundle = yield* Bundle.load({ root: mount });
 				assert.isTrue(trap.fired(), "the swap must have run");
-				const lint = Validate.lint(bundle, OkfitConfig.DEFAULTS);
+				const lint = lintOf(bundle, OkfitConfig.DEFAULTS);
 				assert.deepStrictEqual(
 					lint.filter((d) => d.code === "missing-index"),
 					[],
@@ -335,7 +335,7 @@ describe("Validate", () => {
 	it.effect("require-verified-unmet skips a draft concept and still fires on a stable one (issue #31)", () =>
 		Effect.gen(function* () {
 			const bundle = yield* loadDraftBundle;
-			assert.deepStrictEqual(summary(Validate.lint(bundle, vocabConfig)), [
+			assert.deepStrictEqual(summary(lintOf(bundle, vocabConfig)), [
 				["config-unknown-key", "", "warning"],
 				["require-verified-unmet", "decisions/settled.md", "error"],
 				["footnote-undefined", "decisions/settled.md", "warning"],
@@ -348,7 +348,7 @@ describe("Validate", () => {
 		() =>
 			Effect.gen(function* () {
 				const bundle = yield* loadDraftBundle;
-				const lint = Validate.lint(bundle, OkfitConfig.DEFAULTS);
+				const lint = lintOf(bundle, OkfitConfig.DEFAULTS);
 				assert.deepStrictEqual(summary(lint), [["footnote-undefined", "decisions/settled.md", "warning"]]);
 				assert.match(lint[0]?.message ?? "", /"spec"/);
 				assert.isDefined(lint[0]?.range);
@@ -360,12 +360,12 @@ describe("Validate", () => {
 		() =>
 			Effect.gen(function* () {
 				const bundle = yield* loadDraftBundle;
-				const lint = Validate.lint(bundle, statusConfig).filter((d) => d.code === "status-missing");
+				const lint = lintOf(bundle, statusConfig).filter((d) => d.code === "status-missing");
 				assert.deepStrictEqual(summary(lint), [["status-missing", "decisions/settled.md", "warning"]]);
 				assert.match(lint[0]?.message ?? "", /reads as stable/);
 				assert.isDefined(lint[0]?.range);
 				assert.deepStrictEqual(
-					Validate.lint(bundle, OkfitConfig.DEFAULTS).filter((d) => d.code === "status-missing"),
+					lintOf(bundle, OkfitConfig.DEFAULTS).filter((d) => d.code === "status-missing"),
 					[],
 				);
 			}),
@@ -378,7 +378,7 @@ describe("Validate", () => {
 			assert.isUndefined(audited?.frontmatter.status);
 			assert.strictEqual(audited?.frontmatter.verified?.length, 1);
 			assert.deepStrictEqual(
-				Validate.lint(bundle, statusConfig).filter((d) => d.code === "status-missing"),
+				lintOf(bundle, statusConfig).filter((d) => d.code === "status-missing"),
 				[],
 			);
 		}),
@@ -392,7 +392,7 @@ describe("Validate", () => {
 					"archived.md": "---\ntype: Note\nstatus: archived\n---\n\n# Archived\n",
 					"bare.md": "---\ntype: Note\n---\n\n# Bare\n",
 				});
-				const lint = Validate.lint(bundle, statusConfig).filter((d) => d.code === "status-missing");
+				const lint = lintOf(bundle, statusConfig).filter((d) => d.code === "status-missing");
 				assert.deepStrictEqual(summary(lint), [["status-missing", "bare.md", "warning"]]);
 			}),
 	);
@@ -407,7 +407,7 @@ describe("Validate", () => {
 				bundle.diagnostics.map((d) => [d.file, d.code, d.severity, d.range?.line, d.range?.character]),
 				[["archived.md", "value-unknown", "warning", 2, 8]],
 			);
-			const unknown = (config: OkfitConfig) => Validate.lint(bundle, config).filter((d) => d.code === "value-unknown");
+			const unknown = (config: OkfitConfig) => lintOf(bundle, config).filter((d) => d.code === "value-unknown");
 			assert.deepStrictEqual(summary(unknown(OkfitConfig.DEFAULTS)), [["value-unknown", "archived.md", "warning"]]);
 			const off = OkfitConfig.merge(OkfitConfig.DEFAULTS, { lint: { value_unknown: "off" }, extensions: {} });
 			assert.deepStrictEqual(unknown(off), []);
@@ -420,7 +420,7 @@ describe("Validate", () => {
 			extensions: {},
 		});
 		const requiredFound = (bundle: LoadedBundle, config: OkfitConfig) =>
-			Validate.lint(bundle, config).filter((d) => d.code === "required-key-missing");
+			lintOf(bundle, config).filter((d) => d.code === "required-key-missing");
 
 		it.effect("required-key-missing: empty keys read as empty, unwritten keys as missing, values pass", () =>
 			Effect.gen(function* () {
@@ -486,7 +486,7 @@ describe("Validate", () => {
 				const both = (kind: string) =>
 					loadFromSources({ "m.md": `---\ntype: Module\nkind: ${kind}\n---\n` }).pipe(
 						Effect.map((bundle) =>
-							Validate.lint(bundle, config)
+							lintOf(bundle, config)
 								.filter((d) => d.code === "required-key-missing" || d.code === "field-value-unknown")
 								.map((d) => [d.code, d.message]),
 						),
@@ -545,7 +545,7 @@ describe("Validate", () => {
 				});
 				const found = (kind: string) =>
 					loadFromSources({ "m.md": `---\ntype: Module\nkind: ${kind}\n---\n` }).pipe(
-						Effect.map((bundle) => Validate.lint(bundle, config).filter((d) => d.code === "field-value-unknown")),
+						Effect.map((bundle) => lintOf(bundle, config).filter((d) => d.code === "field-value-unknown")),
 					);
 				assert.deepStrictEqual(yield* found('""'), []);
 				assert.deepStrictEqual(yield* found("[]"), []);
@@ -562,7 +562,7 @@ describe("Validate", () => {
 				});
 				const hits = (frontmatter: string) =>
 					loadFromSources({ "m.md": `---\ntype: Note\n${frontmatter}\n---\n` }).pipe(
-						Effect.map((bundle) => Validate.lint(bundle, config).filter((d) => d.code === "generated-missing")),
+						Effect.map((bundle) => lintOf(bundle, config).filter((d) => d.code === "generated-missing")),
 					);
 				const missing =
 					/^Concept has no generated block; okfit sync will create it from actors\.agent \(okfit\/claude-code\)/;
@@ -608,7 +608,7 @@ describe("Validate", () => {
 				// never wrote `generated` is still a block sync creates.
 				const flow = (body: string) =>
 					loadFromSources({ "m.md": `---\n${body}\n---\n` }).pipe(
-						Effect.map((bundle) => Validate.lint(bundle, config).filter((d) => d.code === "generated-missing")),
+						Effect.map((bundle) => lintOf(bundle, config).filter((d) => d.code === "generated-missing")),
 					);
 				assert.match((yield* flow("{ type: Note, generated: null }"))[0]?.message ?? "", /set generated\.by by hand$/);
 				assert.match(
@@ -639,7 +639,7 @@ describe("Validate", () => {
 				}
 				// The load diagnostic is still reported beside it.
 				const bundle = yield* loadFromSources({ "m.md": "---\ntype: Note\ngenerated: {}\n---\n" });
-				assert.isTrue(Validate.lint(bundle, config).some((d) => d.code === "entry-ignored"));
+				assert.isTrue(lintOf(bundle, config).some((d) => d.code === "entry-ignored"));
 				// A legacy timestamp alone: sync cannot convert it.
 				const legacy = yield* hits("timestamp: 2026-01-01T00:00:00Z");
 				assert.strictEqual(legacy.length, 1);
@@ -671,7 +671,7 @@ describe("Validate", () => {
 				const bundle = yield* loadFromSources({
 					"modules/core.md": "---\ntype: Module\ntitle: Core\n---\n\n# Core\n",
 				});
-				const diagnostics = Validate.lint(bundle, withAgent);
+				const diagnostics = lintOf(bundle, withAgent);
 				const hit = diagnostics.filter((d) => d.code === "generated-missing");
 				assert.strictEqual(hit.length, 1);
 				assert.strictEqual(hit[0]?.severity, "warning");
@@ -685,14 +685,14 @@ describe("Validate", () => {
 				const bundle = yield* loadFromSources({
 					"modules/core.md": "---\ntype: Module\ntitle: Core\n---\n\n# Core\n",
 				});
-				const diagnostics = Validate.lint(bundle, OkfitConfig.DEFAULTS);
+				const diagnostics = lintOf(bundle, OkfitConfig.DEFAULTS);
 				assert.deepStrictEqual(
 					diagnostics.filter((d) => d.code === "generated-missing"),
 					[],
 				);
 				const written = yield* loadFromSources({ "m.md": "---\ntype: Note\ngenerated: {}\n---\n" });
 				assert.deepStrictEqual(
-					Validate.lint(written, OkfitConfig.DEFAULTS).filter((d) => d.code === "generated-missing"),
+					lintOf(written, OkfitConfig.DEFAULTS).filter((d) => d.code === "generated-missing"),
 					[],
 				);
 			}),
@@ -703,7 +703,7 @@ describe("Validate", () => {
 				const bundle = yield* loadFromSources({
 					"modules/core.md": "---\ntype: Module\ntitle: Core\ngenerated:\n  by: human:ada\n---\n\n# Core\n",
 				});
-				const diagnostics = Validate.lint(bundle, withAgent);
+				const diagnostics = lintOf(bundle, withAgent);
 				assert.deepStrictEqual(
 					diagnostics.filter((d) => d.code === "generated-missing"),
 					[],
@@ -717,7 +717,7 @@ describe("Validate", () => {
 					"modules/core.md": "---\ntype: Module\ntitle: Core\n---\n\n# Core\n",
 				});
 				const config = OkfitConfig.merge(withAgent, { lint: { generated_missing: "off" }, extensions: {} });
-				const diagnostics = Validate.lint(bundle, config);
+				const diagnostics = lintOf(bundle, config);
 				assert.deepStrictEqual(
 					diagnostics.filter((d) => d.code === "generated-missing"),
 					[],
@@ -729,7 +729,7 @@ describe("Validate", () => {
 	it.effect("footnote-undefined ignores footnote-shaped text inside code spans and fences (issue #67)", () =>
 		Effect.gen(function* () {
 			const bundle = yield* loadAnchorsBundle;
-			const lint = Validate.lint(bundle, OkfitConfig.DEFAULTS).filter((d) => d.code === "footnote-undefined");
+			const lint = lintOf(bundle, OkfitConfig.DEFAULTS).filter((d) => d.code === "footnote-undefined");
 			assert.deepStrictEqual(summary(lint), [["footnote-undefined", "modules/web.md", "warning"]]);
 			assert.match(lint[0]?.message ?? "", /"baz"/);
 		}),
@@ -743,7 +743,7 @@ describe("Validate", () => {
 					"notes/a.md":
 						"---\ntype: Note\ntitle: A\n---\n\n# A\n\nSee \\[^esc], [^Upper], [^ind] and [^real].\n\n[^upper]: Defined in lower case.\n\n   [^ind]: Indented definition.\n",
 				});
-				const lint = Validate.lint(bundle, OkfitConfig.DEFAULTS).filter((d) => d.code === "footnote-undefined");
+				const lint = lintOf(bundle, OkfitConfig.DEFAULTS).filter((d) => d.code === "footnote-undefined");
 				assert.deepStrictEqual(summary(lint), [["footnote-undefined", "notes/a.md", "warning"]]);
 				assert.match(lint[0]?.message ?? "", /"real"/);
 				const range = lint[0]?.range;
@@ -754,7 +754,7 @@ describe("Validate", () => {
 	it.effect("broken-links checks a #fragment against the target's heading slugs (issue #69)", () =>
 		Effect.gen(function* () {
 			const bundle = yield* loadAnchorsBundle;
-			const lint = Validate.lint(bundle, OkfitConfig.DEFAULTS).filter((d) => d.code === "broken-links");
+			const lint = lintOf(bundle, OkfitConfig.DEFAULTS).filter((d) => d.code === "broken-links");
 			assert.deepStrictEqual(summary(lint), [
 				["broken-links", "modules/web.md", "warning"],
 				["broken-links", "modules/web.md", "warning"],
@@ -784,7 +784,7 @@ describe("Validate", () => {
 				"typeless.md": "---\ntitle: t\n---\n",
 				"nc.md": "---\ntype: Note\nresource: ./log.md#x\nsources:\n  - resource: ./typeless.md#x\n---\n",
 			});
-			const lint = Validate.lint(bundle, OkfitConfig.DEFAULTS);
+			const lint = lintOf(bundle, OkfitConfig.DEFAULTS);
 			const found = lint
 				.filter((d) => d.code === "broken-links")
 				.map((d) => [d.file, d.message, d.range?.line] as const);
@@ -828,7 +828,7 @@ describe("Validate", () => {
 				"modules/b.md": "---\ntype: Module\n---\n\n# B\n\n## Blessed shims live in src/shims\n\n## Other\n\n## Other\n",
 				"modules/c.md": "---\ntype: Module\n---\n\nNo headings here.\n",
 			});
-			const messages = Validate.lint(bundle, OkfitConfig.DEFAULTS)
+			const messages = lintOf(bundle, OkfitConfig.DEFAULTS)
 				.filter((d) => d.code === "broken-links")
 				.map((d) => d.message);
 			assert.include(
@@ -853,7 +853,7 @@ describe("Validate", () => {
 				"modules/b.md":
 					"---\ntype: Module\n---\n\n# B\n\n## A — B\n\n## foo_bar\n\n## dup\n\n## dup\n\n## dup-1\n\n## dup\n",
 			});
-			const lint = Validate.lint(bundle, OkfitConfig.DEFAULTS).filter((d) => d.code === "broken-links");
+			const lint = lintOf(bundle, OkfitConfig.DEFAULTS).filter((d) => d.code === "broken-links");
 			assert.deepStrictEqual(
 				lint.map((d) => d.message),
 				[],
@@ -867,7 +867,7 @@ describe("Validate", () => {
 				"modules/a.md": "---\ntype: Module\n---\n\n# A\n\n[x](b.md#a-b)\n",
 				"modules/b.md": "---\ntype: Module\n---\n\n# B\n\n## A — B\n",
 			});
-			const messages = Validate.lint(bundle, OkfitConfig.DEFAULTS)
+			const messages = lintOf(bundle, OkfitConfig.DEFAULTS)
 				.filter((d) => d.code === "broken-links")
 				.map((d) => d.message);
 			assert.deepStrictEqual(messages, [
@@ -883,7 +883,7 @@ describe("Validate", () => {
 				"modules/d.md":
 					"---\ntype: Module\n---\n\n# D\n\n## One\n\n## Two\n\n## Three\n\n## Four\n\n## Five\n\n## Six\n",
 			});
-			const messages = Validate.lint(bundle, OkfitConfig.DEFAULTS)
+			const messages = lintOf(bundle, OkfitConfig.DEFAULTS)
 				.filter((d) => d.code === "broken-links")
 				.map((d) => d.message);
 			assert.include(
@@ -912,7 +912,7 @@ describe("Validate", () => {
 				},
 				extensions: {},
 			});
-			assert.deepStrictEqual(Validate.lint(bundle, silent, { now }), []);
+			assert.deepStrictEqual(lintOf(bundle, silent, { now }), []);
 		}),
 	);
 });

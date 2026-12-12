@@ -123,7 +123,7 @@ const siblingConcept = (
  * Like `runSet`, loads every present bundle of the set so a link can land in any of them; `loaded` and `graphs` hold
  * the selected present bundles, and `cross` every edge whose source is in one of them. An edge whose target bundle is
  * not selected is still reported, with that bundle's name. The edges: a `reference` for each value of the bundle's
- * concepts (frontmatter path fields and body links, the enumeration `lintReferences` uses) that resolves to a concept of
+ * concepts (frontmatter path fields and body links, the enumeration the `references` check uses) that resolves to a concept of
  * a different bundle, and a `sibling` for each relative body link the bundle's own graph classes `external` whose target
  * is a concept of another loaded bundle. A target that is absent, not a concept, or in a bundle that is not mounted adds
  * no edge and no diagnostic. A bundle that fails to load fails the whole run.

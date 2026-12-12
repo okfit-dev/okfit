@@ -6,7 +6,6 @@ import { CoreChecks } from "../src/CoreChecks.js";
 import { Diagnostic } from "../src/Diagnostic.js";
 import { Graph } from "../src/Graph.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
-import { Validate } from "../src/Validate.js";
 import { CHECK_NOW, brokenLinksOverConcepts } from "./utils/checkRun.js";
 import { MOUNT, OKF_BUNDLES, badBundleAtRootPlatform, okfBundleAtRootPlatform } from "./utils/fixtures.js";
 import {
@@ -19,6 +18,7 @@ import {
 	REPEAT_ROOT,
 	RepeatPlatform,
 } from "./utils/graphSeeds.js";
+import { lintOf } from "./utils/lintChecks.js";
 import { platformFor } from "./utils/lintFixtures.js";
 
 const config = OkfitConfig.DEFAULTS;
@@ -32,8 +32,7 @@ const order = (diagnostics: ReadonlyArray<Diagnostic>): ReadonlyArray<Diagnostic
 			a.message.localeCompare(b.message),
 	);
 
-const rule = (bundle: LoadedBundle) =>
-	order(Validate.lint(bundle, config).filter((entry) => entry.code === "broken-links"));
+const rule = (bundle: LoadedBundle) => order(lintOf(bundle, config).filter((entry) => entry.code === "broken-links"));
 
 const check = (bundle: LoadedBundle) =>
 	brokenLinksOverConcepts(bundle).pipe(
@@ -133,26 +132,4 @@ describe("the broken-links check", () => {
 		);
 		assert.deepStrictEqual(Object.keys(brokenLinks.reads), ["document", "targets"]);
 	});
-});
-
-describe("Validate.lint skip", () => {
-	it.effect("leaves broken-links out of Validate.lint and nothing else", () =>
-		Effect.gen(function* () {
-			const bundle = yield* Bundle.load({ root: "/repo/anchors-bundle" });
-			const full = Validate.lint(bundle, config);
-			assert.isTrue(full.some((entry) => entry.code === "broken-links"));
-			const skipped = Validate.lint(bundle, config, { skip: new Set(["broken-links"]) });
-			assert.deepStrictEqual(
-				skipped,
-				full.filter((entry) => entry.code !== "broken-links"),
-			);
-		}).pipe(Effect.provide(anchorsPlatform)),
-	);
-
-	it.effect("an empty skip set changes nothing", () =>
-		Effect.gen(function* () {
-			const bundle = yield* Bundle.load({ root: "/repo/anchors-bundle" });
-			assert.deepStrictEqual(Validate.lint(bundle, config, { skip: new Set() }), Validate.lint(bundle, config));
-		}).pipe(Effect.provide(anchorsPlatform)),
-	);
 });

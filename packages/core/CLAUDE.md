@@ -22,8 +22,9 @@ src/
   Actor.ts (Actor, ActorPattern, Actor.matches/allowed/isPattern) Timestamp.ts Source.ts Generated.ts Verification.ts Status.ts (Status, DerivedStatus) AttestedComputation.ts
   Concept.ts (Concept, EntryPaths, Concept.entryPath: a kept entry's YAML path, Concept.isAbsent: the OKF 0.3 §11.2 rule 1 absent test)
   ConceptId.ts Diagnostic.ts (isLintCode: the one lint-code guard) IndexDocument.ts LogDocument.ts Derive.ts
-  Validate.ts (Validate.lint/conformance/all; LINT_CODE_ORDER: the code order of the lint rules; loadTimeLint: lint's first step,
-    the load-coded diagnostics at the severity asked for, leaving out the codes of `skip`: the ones the engine runs as checks)
+  Validate.ts (Validate.conformance, ValidationReport; LINT_CODE_ORDER: the code order of core's lint checks; loadTimeLint: the
+    load-coded diagnostics at the severity asked for, leaving out the codes of `skip`: the ones the engine runs as checks.
+    The lint tier is `CoreChecks`, run by the engine; there is no `Validate.lint`)
   Bundle.ts (Bundle.load is the split loader run in order: Bundle.read, Bundle.parseFile on each text, Bundle.assemble;
     Bundle.read: the walk, the link checks and one confined read per Markdown file, nothing parsed (BundleRead, BundleReadEntry);
     Bundle.readFile: one such read, for one file;
@@ -60,7 +61,7 @@ src/
   OkfVersion.ts (OkfVersion.parse/compare/declared/legacyFallbacks: the one declared-version gate)
   GeneratedAtFuture.ts (GENERATED_AT_TOLERANCE and its text GENERATED_AT_TOLERANCE_TEXT, generatedAtIsFuture, verificationBlockingRestamp)
   OkfitConfig.ts    -- spec 4.2 struct, DEFAULTS, merge, severityFor, read, OkfitConfigFile tag
-  internal/         -- engine: position, fence, yamlPathSpan (YAML path to file span, shared by frontmatter.ts and Diagnostic.ts), frontmatter, reserved, links, lintRules, templates;
+  internal/         -- engine: position, fence, yamlPathSpan (YAML path to file span, shared by frontmatter.ts and Diagnostic.ts), frontmatter, reserved, links, templates;
                        walk.ts is a thin adapter over @effected/walker's descend (record mode for
                        unreadable directories and the `links` it passes over), not a hand-rolled recursive walker.
                        linkScan.ts turns the walker's `links` (directory links not entered, dangling links) into symlink-escape findings; a link to a special file (walker kind `special`) stays silent, as it was before walker 0.32 reported it: a directory link is decided by confineReal on its real path; pruned names are silent for file links and directory links alike (a pruned file link is dropped by Bundle.load, never read), hidden ones only with includeHidden

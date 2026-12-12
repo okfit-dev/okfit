@@ -1,12 +1,12 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
-import type { Diagnostic } from "@okfit/core";
 import {
 	Actor,
 	ActorPattern,
 	Concept,
 	ConceptId,
+	Diagnostic,
 	DiagnosticRange,
 	Facts,
 	LoadedBundle,
@@ -266,13 +266,43 @@ describe("Trust.signals", () => {
 	);
 });
 
-describe("Trust.lint", () => {
+/** The check as the engine runs it: once per document, with the config's actors, the findings in bundle order. */
+const runCheck = (bundle: LoadedBundle, actors: OkfitConfig["actors"] = undefined) =>
+	Effect.gen(function* () {
+		const found: Array<Diagnostic> = [];
+		for (const [, c] of bundle.concepts) {
+			found.push(
+				...(yield* Trust.check.run({
+					root: bundle.root,
+					file: c.path,
+					values: { document: parsedOf(c), actors },
+					now: NOW,
+				})),
+			);
+		}
+		return found as ReadonlyArray<Diagnostic>;
+	});
+
+/**
+ * What `verified-drift` gives over a bundle, as the engine runs it: the check once per document, judged against the
+ * config's actors, each finding at the severity the config gives the code (the runner's re-severity); nothing when that
+ * is `off`. Tests of the lint ask it what `Trust.lint` once answered.
+ */
+const trustLint = (bundle: LoadedBundle, config: OkfitConfig, _now?: DateTime.Utc) =>
+	Effect.gen(function* () {
+		const severity = OkfitConfig.severityFor(config, "verified-drift");
+		if (severity === "off") return [] as Array<Diagnostic>;
+		const found = yield* runCheck(bundle, config.actors);
+		return found.map((entry) => (entry.severity === severity ? entry : Diagnostic.make({ ...entry, severity })));
+	});
+
+describe("verified-drift over a bundle", () => {
 	it.effect("emits verified-drift warning for drifted, nothing for current/none", () =>
 		Effect.gen(function* () {
 			const { concept: current } = yield* bound();
 			const drifted = concept({ type: "Decision", verified: [{ by: "human:spencer", at: AT }] }, BODY, "drifted.md");
 			const none = concept({ type: "Note" }, BODY, "none.md");
-			const diagnostics = yield* Trust.lint(bundleOf(current, drifted, none), OkfitConfig.DEFAULTS, NOW);
+			const diagnostics = yield* trustLint(bundleOf(current, drifted, none), OkfitConfig.DEFAULTS, NOW);
 			assert.strictEqual(diagnostics.length, 1);
 			assert.strictEqual(diagnostics[0]?.code, "verified-drift");
 			assert.strictEqual(diagnostics[0]?.severity, "warning");
@@ -305,7 +335,7 @@ describe("Trust.lint", () => {
 			);
 			const signal = yield* Trust.signal(before, OkfitConfig.DEFAULTS, NOW);
 			assert.strictEqual(signal.drift?.reason, "verified-before-change");
-			const diagnostics = yield* Trust.lint(bundleOf(before, changed), OkfitConfig.DEFAULTS, NOW);
+			const diagnostics = yield* trustLint(bundleOf(before, changed), OkfitConfig.DEFAULTS, NOW);
 			assert.deepStrictEqual(
 				diagnostics.map((d) => [d.code, d.file]),
 				[["verified-drift", "changed.md"]],
@@ -328,7 +358,7 @@ describe("Trust.lint", () => {
 			for (const c of [draft, deprecated]) {
 				assert.strictEqual((yield* Trust.signal(c, OkfitConfig.DEFAULTS, NOW)).integrity, "drifted");
 			}
-			assert.deepStrictEqual(yield* Trust.lint(bundleOf(draft, deprecated), OkfitConfig.DEFAULTS, NOW), []);
+			assert.deepStrictEqual(yield* trustLint(bundleOf(draft, deprecated), OkfitConfig.DEFAULTS, NOW), []);
 		}).pipe(Effect.provide(NodeCrypto.layerDigest)),
 	);
 
@@ -342,8 +372,8 @@ describe("Trust.lint", () => {
 			for (const c of [archived, numeric]) {
 				assert.strictEqual((yield* Trust.signal(c, OkfitConfig.DEFAULTS, NOW)).integrity, "drifted");
 			}
-			assert.deepStrictEqual(yield* Trust.lint(bundleOf(archived, numeric), OkfitConfig.DEFAULTS, NOW), []);
-			const control = yield* Trust.lint(bundleOf(archived, numeric, stable, empty), OkfitConfig.DEFAULTS, NOW);
+			assert.deepStrictEqual(yield* trustLint(bundleOf(archived, numeric), OkfitConfig.DEFAULTS, NOW), []);
+			const control = yield* trustLint(bundleOf(archived, numeric, stable, empty), OkfitConfig.DEFAULTS, NOW);
 			assert.deepStrictEqual(
 				control.map((diagnostic) => diagnostic.file),
 				["stable.md", "empty.md"],
@@ -359,7 +389,7 @@ describe("Trust.lint", () => {
 				"explicit.md",
 			);
 			const absent = concept({ type: "Decision", verified: [{ by: "human:spencer", at: AT }] }, BODY, "absent.md");
-			const diagnostics = yield* Trust.lint(bundleOf(explicit, absent), OkfitConfig.DEFAULTS, NOW);
+			const diagnostics = yield* trustLint(bundleOf(explicit, absent), OkfitConfig.DEFAULTS, NOW);
 			assert.deepStrictEqual(diagnostics.map((d) => d.file).sort(), ["absent.md", "explicit.md"]);
 		}).pipe(Effect.provide(NodeCrypto.layerDigest)),
 	);
@@ -382,7 +412,7 @@ describe("Trust.lint", () => {
 				"big.md",
 				{ ticket: 123456789012345678902n },
 			);
-			const diagnostics = yield* Trust.lint(bundleOf(current, changed), OkfitConfig.DEFAULTS, NOW);
+			const diagnostics = yield* trustLint(bundleOf(current, changed), OkfitConfig.DEFAULTS, NOW);
 			assert.strictEqual(diagnostics.length, 1);
 			assert.include(diagnostics[0]?.message ?? "", "content changed since");
 		}).pipe(Effect.provide(NodeCrypto.layerDigest)),
@@ -407,7 +437,7 @@ describe("Trust.lint", () => {
 				assert.strictEqual(result.integrity, "drifted");
 				assert.strictEqual(result.drift?.reason, "content-unhashable");
 				assert.deepStrictEqual(result.drift?.unhashable?.path, ["title"]);
-				const [diagnostic] = yield* Trust.lint(bundleOf(broken), OkfitConfig.DEFAULTS, NOW);
+				const [diagnostic] = yield* trustLint(bundleOf(broken), OkfitConfig.DEFAULTS, NOW);
 				assert.strictEqual(diagnostic?.code, "verified-drift");
 				assert.include(diagnostic?.message ?? "", "title cannot be hashed");
 				assert.deepStrictEqual(diagnostic?.range, DiagnosticRange.forFrontmatterPath(broken.document, ["title"]));
@@ -424,22 +454,12 @@ describe("Trust.lint", () => {
 					{ by: "process:nightly", at: LATER },
 				],
 			});
-			const [diagnostic] = yield* Trust.lint(bundleOf(c), OkfitConfig.DEFAULTS, NOW);
+			const [diagnostic] = yield* trustLint(bundleOf(c), OkfitConfig.DEFAULTS, NOW);
 			const entry = DiagnosticRange.forFrontmatterPath(c.document, ["verified", 1]);
 			assert.isDefined(entry);
 			assert.deepStrictEqual(diagnostic?.range, entry);
 			assert.notDeepEqual(diagnostic?.range, DiagnosticRange.forFrontmatterPath(c.document, ["verified"]));
 		}).pipe(Effect.provide(NodeCrypto.layerDigest)),
-	);
-
-	it.effect("off severity returns [] without hashing", () =>
-		Effect.gen(function* () {
-			const drifted = concept({ type: "Decision", verified: [{ by: "human:spencer", at: AT }] });
-			const config = OkfitConfig.merge(OkfitConfig.DEFAULTS, { extensions: {}, lint: { verified_drift: "off" } });
-			// A Digest whose every member dies: a hash attempt would defect the test.
-			const diagnostics = yield* Trust.lint(bundleOf(drifted), config, NOW);
-			assert.deepStrictEqual(diagnostics, []);
-		}).pipe(Effect.provide(noHashing)),
 	);
 
 	it.effect("an unlisted binding is verified-drift with an actor-not-allowed message", () =>
@@ -450,7 +470,7 @@ describe("Trust.lint", () => {
 				actors: { humans: [Schema.decodeSync(ActorPattern)("human:ada")] },
 				extensions: {},
 			};
-			const [diagnostic] = yield* Trust.lint(bundleOf(c), config, NOW).pipe(Effect.provide(noHashing));
+			const [diagnostic] = yield* trustLint(bundleOf(c), config, NOW).pipe(Effect.provide(noHashing));
 			assert.strictEqual(diagnostic?.code, "verified-drift");
 			assert.match(diagnostic?.message ?? "", /human:spencer.*not in \[actors\]\.humans/);
 		}),
@@ -467,18 +487,18 @@ describe("Trust.lint", () => {
 				},
 				"\nA different body.\n",
 			);
-			assert.deepStrictEqual(yield* Trust.lint(bundleOf(edited), OkfitConfig.DEFAULTS, NOW), []);
+			assert.deepStrictEqual(yield* trustLint(bundleOf(edited), OkfitConfig.DEFAULTS, NOW), []);
 			// control: the same edit without a later generated is a plain content change
 			const plain = concept(
 				{ ...base, "x-okfit-integrity": { verified: { by: "human:spencer", at: AT, content } } },
 				"\nA different body.\n",
 			);
-			const [changed] = yield* Trust.lint(bundleOf(plain), OkfitConfig.DEFAULTS, NOW);
+			const [changed] = yield* trustLint(bundleOf(plain), OkfitConfig.DEFAULTS, NOW);
 			assert.include(changed?.message ?? "", "content changed since human:spencer verified it at");
 			assert.include(changed?.message ?? "", "re-run okfit verify");
 
 			const legacy = concept({ type: "Decision", verified: [{ by: "human:spencer", at: AT }] });
-			const [unbound] = yield* Trust.lint(bundleOf(legacy), OkfitConfig.DEFAULTS, NOW);
+			const [unbound] = yield* trustLint(bundleOf(legacy), OkfitConfig.DEFAULTS, NOW);
 			assert.include(unbound?.message ?? "", "no x-okfit-integrity.verified binding records what was verified");
 		}).pipe(Effect.provide(NodeCrypto.layerDigest)),
 	);
@@ -638,44 +658,7 @@ describe("Trust.signal parity with evaluate", () => {
 	);
 });
 
-describe("Trust.lint given signals", () => {
-	it.effect("reuses the given signals and never hashes", () =>
-		Effect.gen(function* () {
-			const { concept: current } = yield* bound();
-			const drifted = concept({ type: "Decision", verified: [{ by: "human:spencer", at: AT }] }, BODY, "drifted.md");
-			const bundle = bundleOf(current, drifted);
-			const signals = yield* Trust.signals(bundle, OkfitConfig.DEFAULTS, NOW).pipe(
-				Effect.provide(NodeCrypto.layerDigest),
-			);
-			const diagnostics = yield* Trust.lint(bundle, OkfitConfig.DEFAULTS, NOW, signals).pipe(Effect.provide(noHashing));
-			assert.strictEqual(diagnostics.length, 1);
-			assert.strictEqual(diagnostics[0]?.file, "drifted.md");
-		}).pipe(Effect.provide(NodeCrypto.layerDigest)),
-	);
-});
-
 describe("Trust.check", () => {
-	/** What a finding says apart from its severity, which the runner puts back by code. */
-	const said = (found: ReadonlyArray<Diagnostic>) =>
-		found.map(({ file, code, message, range }) => ({ file, code, message, range }));
-
-	/** The check as the engine runs it: once per document, with the config's actors, the findings in bundle order. */
-	const runCheck = (bundle: LoadedBundle, actors: OkfitConfig["actors"] = undefined) =>
-		Effect.gen(function* () {
-			const found: Array<Diagnostic> = [];
-			for (const [, c] of bundle.concepts) {
-				found.push(
-					...(yield* Trust.check.run({
-						root: bundle.root,
-						file: c.path,
-						values: { document: parsedOf(c), actors },
-						now: NOW,
-					})),
-				);
-			}
-			return found as ReadonlyArray<Diagnostic>;
-		});
-
 	it("is one memoized document check of verified-drift that reads the document and the actors, and needs no outside state", () => {
 		const { check } = Trust;
 		assert.deepStrictEqual(
@@ -685,7 +668,7 @@ describe("Trust.check", () => {
 		assert.deepStrictEqual(check.reads, { document: Facts.Document, actors: Facts.Actors });
 	});
 
-	it.effect("equals the lint over every kind of concept, in the same order", () =>
+	it.effect("reports exactly the drifted concepts of every kind, in bundle order", () =>
 		Effect.gen(function* () {
 			const { concept: current } = yield* bound();
 			const drifted = concept({ type: "Decision", verified: [{ by: "human:spencer", at: AT }] }, BODY, "drifted.md");
@@ -730,17 +713,17 @@ describe("Trust.check", () => {
 				"broken.md",
 			);
 			const bundle = bundleOf(current, drifted, none, draft, unknown, before, changed, broken);
-			const expected = yield* Trust.lint(bundle, OkfitConfig.DEFAULTS, NOW);
-			// control: the fixtures drift, so the comparison is not between two empty lists
+			const found = yield* runCheck(bundle);
+			// control: the fixtures drift, so the list is not empty; a held binding, a concept with no verification, a draft, an
+			// unknown status and a verification before the change are not findings
 			assert.deepStrictEqual(
-				expected.map(({ file }) => file),
+				found.map(({ file }) => file),
 				["drifted.md", "changed.md", "broken.md"],
 			);
-			assert.deepStrictEqual(said(yield* runCheck(bundle)), said(expected));
 		}).pipe(Effect.provide(NodeCrypto.layerDigest)),
 	);
 
-	it.effect("judges a binding against the actors it reads, as the lint judges it against the config's", () =>
+	it.effect("judges a binding against the actors it reads", () =>
 		Effect.gen(function* () {
 			const { concept: c } = yield* bound();
 			const actors: OkfitConfig["actors"] = { humans: [Schema.decodeSync(ActorPattern)("human:ada")] };
@@ -750,10 +733,6 @@ describe("Trust.check", () => {
 			const [found] = yield* runCheck(bundle, actors);
 			assert.strictEqual(found?.code, "verified-drift");
 			assert.match(found?.message ?? "", /human:spencer.*not in \[actors\]\.humans/);
-			assert.deepStrictEqual(
-				said(yield* runCheck(bundle, actors)),
-				said(yield* Trust.lint(bundle, { actors, extensions: {} }, NOW)),
-			);
 		}).pipe(Effect.provide(NodeCrypto.layerDigest)),
 	);
 

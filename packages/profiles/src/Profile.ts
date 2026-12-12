@@ -116,7 +116,7 @@ export interface DocsPreset {
 /**
  * A named profile (P-38): a partial `OkfitConfig` the CLI merges as
  * `DEFAULTS < profile < file`, a scaffolding `Layout`, and a pure `check`
- * over a loaded bundle run after `Validate.all`.
+ * over a loaded bundle, which the engine runs beside core's conformance tier.
  *
  * @public
  */

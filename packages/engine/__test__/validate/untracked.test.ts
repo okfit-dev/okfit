@@ -8,9 +8,10 @@ import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Concept, ConceptId, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
 import { Effect, FileSystem, Layer, Option, Result } from "effect";
-import { lintUntrackedResources } from "../../src/validate/untracked.js";
+
 import { denyAccess, seedPlatform } from "../utils/bundle.js";
 import { git, lsFilesPathspecs } from "../utils/git.js";
+import { lintUntrackedResources } from "../utils/lints.js";
 import { TestPlatform } from "../utils/platform.js";
 import { ConsumerTrust } from "../utils/trust.js";
 
@@ -239,7 +240,8 @@ describe("lintUntrackedResources containment (R1)", () => {
 				assert.deepStrictEqual(touched, []);
 				// control: an in-repo path the double answers as untracked is reported and reaches git
 				assert.deepStrictEqual(summary(yield* run("../link", "../loose.md")), ["resource-untracked:warning"]);
-				assert.deepStrictEqual(lsFilesPathspecs(recorder), [["loose.md"]]);
+				// the check asks for the whole index, one answer per repository shared by every document, so no pathspec
+				assert.deepStrictEqual(lsFilesPathspecs(recorder), [[]]);
 				// a value that leaves the project lexically is silent here too (lintResources reports it)
 				assert.deepStrictEqual(yield* run("../../elsewhere/real"), []);
 				// the guard is armed

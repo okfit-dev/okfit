@@ -32,7 +32,7 @@ const COMMIT = {
  * `Git` and `GitHistory` doubles over a committed tree: the repository is `/repo`, HEAD holds the text `seed` holds
  * at each path, and every path has one commit at {@link COMMITTED_AT}. `calls.count` counts the history reads the git tier
  * makes of `Git.log` (the engine's check asks `GitFacts`, which is the kit's `Git`), and `GitHistory` answers the same
- * log for the coarse path (`Provenance.lint` over the raw services).
+ * log for the callers that read it.
  */
 export const committedTree = (
 	seed: Readonly<Record<string, string>>,

@@ -7,7 +7,7 @@ import type {
 	LoadedConcept,
 	OkfitConfig,
 } from "@okfit/core";
-import { Bundle, Diagnostic, DiagnosticRange, Graph, OkfitConfig as OkfitConfigNS, Reference } from "@okfit/core";
+import { Bundle, Diagnostic, DiagnosticRange, Graph, Reference } from "@okfit/core";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path } from "effect";
 import type { BundleEntry, BundleSet, ReferenceRoot } from "../config/set.js";
@@ -143,7 +143,7 @@ export const resolveReference = (
 	});
 
 /**
- * {@link resolveReference} over the reads a caller gives it: the one resolution the lint and the registered check share.
+ * {@link resolveReference} over the reads a caller gives it: the one resolution the registered check and the cross-bundle graph share.
  *
  * @internal
  */
@@ -304,7 +304,7 @@ export const referenceValuesOf = (
  * Every value of `bundle` that may be a named reference, in file order: `resource`, `sources[].resource` and every path
  * field the bundle's type declares (the same enumeration `okfit mv` rewrites), then the destination of each body link
  * that is not a bundle path (a link the graph resolves as `url` or `external`; core classifies `kit:x` as a URL).
- * The one enumeration behind {@link lintReferences} and the cross-bundle graph.
+ * The one enumeration behind the `references` check and the cross-bundle graph.
  *
  * @public
  */
@@ -367,12 +367,12 @@ export const referenceContextFor = (entry: BundleEntry, set: LoadedSet): Referen
 	declaredIn: entry.declaredIn,
 });
 
-/** The severities {@link referenceFindings} reports at: the lint's own, or `error` for a check the runner re-severities. */
+/** The severities {@link referenceFindings} reports at: the config's, or `error` for a check the runner re-severities. */
 export type ReferenceSeverities = Readonly<Record<keyof typeof CODES, DiagnosticSeverity | "off">>;
 
 /**
- * The reference findings of `values`: the body of {@link lintReferences} for a list of values (one bundle's, or one
- * concept's) and of the `references` check.
+ * The reference findings of `values`: the body of the `references` check, for a list of values (one bundle's, or one
+ * concept's).
  *
  * @internal
  */
@@ -390,35 +390,4 @@ export const referenceFindings = <R>(
 			if (diagnostic !== undefined) diagnostics.push(diagnostic);
 		}
 		return diagnostics;
-	});
-
-/** The four reference codes' severities for a config. */
-const severitiesOf = (config: OkfitConfig): ReferenceSeverities => ({
-	undeclared: OkfitConfigNS.severityFor(config, CODES.undeclared),
-	"not-mounted": OkfitConfigNS.severityFor(config, CODES["not-mounted"]),
-	missing: OkfitConfigNS.severityFor(config, CODES.missing),
-	"local-only": OkfitConfigNS.severityFor(config, CODES["local-only"]),
-});
-
-/**
- * The named-reference lints of one bundle: `reference-undeclared`, `reference-not-mounted`, `reference-missing` and
- * `reference-local-only`, each ranged at the value and gated on its own severity.
- *
- * @remarks
- * Reads the values {@link referenceValues} enumerates. A bundle that declares no references, or whose four codes
- * are all `off`, is skipped without touching the filesystem.
- *
- * @public
- */
-export const lintReferences = (
-	bundle: LoadedBundle,
-	config: OkfitConfig,
-	context: ReferenceContext,
-): Effect.Effect<ReadonlyArray<Diagnostic>, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
-	Effect.gen(function* () {
-		const severities = severitiesOf(config);
-		if (context.references.size === 0 || Object.values(severities).every((severity) => severity === "off")) return [];
-		return yield* referenceFindings(referenceValues(bundle, config), context, severities, (value) =>
-			resolveReference(context, value),
-		);
 	});

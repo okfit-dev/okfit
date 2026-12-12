@@ -123,23 +123,22 @@ export const bundleStep = Effect.fn("Engine.bundleStep")(function* (
 		// The run's own work stays a child of `Validate.run`; the session's migration report is the step's.
 		const signals = yield* Trust.signals(bundle, inputs.config, request.now).pipe(Effect.withParentSpan(span));
 		const runMigration =
-			request.target === undefined ? undefined : yield* findingsUnder(request.target).pipe(Effect.withParentSpan(span));
+			request.target === undefined ? [] : yield* findingsUnder(request.target).pipe(Effect.withParentSpan(span));
 		const target = inputs.migrationTarget;
 		// Recomputed from the bundle just loaded, so a buffer edit to the root index flips the report on or off.
 		const migration = target !== undefined && readsOlderThan(bundle, target) ? yield* findingsUnder(target) : [];
 		// What the step worked out is stored as sources, then the report is read back from the graph with the facts.
+		const runMigrationAt =
+			request.target === undefined ? undefined : report.migration.get(migrationKey(root, request.target));
 		const stored: Array<Change> = [set(report.signals.get(root), signals)];
-		if (request.target !== undefined && runMigration !== undefined) {
-			stored.push(set(report.migration.get(migrationKey(root, request.target)), runMigration));
-		}
+		if (runMigrationAt !== undefined) stored.push(set(runMigrationAt, runMigration));
 		request.recomputed.push(...facts.commit(stored).recomputed);
 		const run: RunResult = {
 			bundle,
 			report: { conformance: Validate.conformance(bundle), lint: [] },
 			profileDiagnostics: factValue(facts, report.profileDiagnostics(root)),
 			signals: facts.current(report.signals.get(root)),
-			migration:
-				request.target === undefined ? [] : facts.current(report.migration.get(migrationKey(root, request.target))),
+			migration: runMigrationAt === undefined ? [] : facts.current(runMigrationAt),
 			legacyKeys: factValue(facts, report.legacyKeys(root)),
 		};
 		return { run, migration, span };

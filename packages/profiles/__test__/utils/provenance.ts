@@ -2,11 +2,13 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import type { CommitLogEntry } from "@effected/git";
 import { Git, TreeIdentity, UnknownRefError } from "@effected/git";
 import { MarkdownDocument } from "@effected/markdown";
+import { relativeWithin } from "@effected/walker";
 import type { Generated, GitFactsShape, Integrity, ParsedFile } from "@okfit/core";
-import { Concept, ConceptId, GitFacts, LoadedBundle, LoadedConcept } from "@okfit/core";
+import { Concept, ConceptId, Diagnostic, GitFacts, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
 import { DateTime, Effect, FileSystem, Layer, Option, Path, Result } from "effect";
 import type { Digest } from "effect/crypto";
 import { GitHistory } from "../../src/GitHistory.js";
+import { Provenance } from "../../src/Provenance.js";
 import type { WorldOptions } from "./derivation.js";
 import { FILE, REL, ROOT } from "./derivation.js";
 
@@ -124,3 +126,54 @@ export const noFacts: Layer.Layer<GitFacts> = Layer.succeed(GitFacts, {
 	...Git.makeTest({}),
 	locate: () => Effect.die(new Error("locate was reached")),
 });
+
+/**
+ * What the two provenance checks give over a bundle, as the engine runs them: `bodyCheck` for every concept, then
+ * `gitCheck` for every concept, each finding at the severity the config gives `generated-at-drift` (the runner's
+ * re-severity), and nothing when that is `off` (the runner does not run a check whose codes are all off). Needs `GitFacts`
+ * and `Digest`. Tests of the two tiers ask it what `Provenance.lint` once answered.
+ */
+export const provenanceLint = (bundle: LoadedBundle, config: OkfitConfig) =>
+	Effect.gen(function* () {
+		const severity = OkfitConfig.severityFor(config, "generated-at-drift");
+		if (severity === "off") return [] as ReadonlyArray<Diagnostic>;
+		const found: Array<Diagnostic> = [];
+		for (const check of [Provenance.bodyCheck, Provenance.gitCheck]) {
+			for (const [, concept] of bundle.concepts) {
+				const entries = yield* check.run({
+					root: bundle.root,
+					file: concept.path,
+					values: { document: parsedOf(concept) },
+					now: NOW,
+				});
+				for (const entry of entries)
+					found.push(entry.severity === severity ? entry : Diagnostic.make({ ...entry, severity }));
+			}
+		}
+		return found as ReadonlyArray<Diagnostic>;
+	});
+
+/**
+ * `GitFacts` over the real `Git` and file system, for an integration test: the kit's own answers, uncached, and `locate`
+ * as the engine's does it (the real path of the root, then `relativeWithin`, refusing a link that leaves it).
+ */
+export const realGitFacts: Layer.Layer<GitFacts, never, Git | FileSystem.FileSystem | Path.Path> = Layer.effect(
+	GitFacts,
+	Effect.gen(function* () {
+		const git = yield* Git;
+		const fileSystem = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		return {
+			...git,
+			locate: (base: string, file: string) =>
+				Effect.gen(function* () {
+					const realRoot = yield* fileSystem.realPath(base);
+					const inside = yield* relativeWithin(realRoot, file, { missing: "refuse" }).pipe(
+						Effect.provideService(FileSystem.FileSystem, fileSystem),
+						Effect.provideService(Path.Path, path),
+					);
+					return { root: realRoot, path: inside };
+				}),
+		} as GitFactsShape;
+	}),
+);

@@ -1,8 +1,6 @@
 import type { DiagnosticSeverity, LoadedBundle, LoadedConcept } from "@okfit/core";
-import { Check, ConceptId, Diagnostic, DiagnosticRange, Facts, OkfitConfig } from "@okfit/core";
-import type { PlatformError } from "effect";
+import { Check, ConceptId, Diagnostic, DiagnosticRange, Facts } from "@okfit/core";
 import { Effect, Option } from "effect";
-import type { Digest } from "effect/crypto";
 import { Derivation } from "./Derivation.js";
 import { ProfileKeys } from "./ProfileKeys.js";
 
@@ -85,9 +83,8 @@ const compare = (a: Diagnostic, b: Diagnostic): number =>
 type Severity = DiagnosticSeverity | "off";
 
 /**
- * Every finding of every Publication in `bundle`, sorted by file then code: the body `Publications.lint` and
- * `Publications.check` share, so the two cannot drift. A code at `off` is not reported, and when drift is `off` no digest is
- * computed.
+ * Every finding of every Publication in `bundle`, sorted by file then code: the body of `Publications.check`. A code at
+ * `off` is not reported, and when drift is `off` no digest is computed.
  */
 const publicationFindings = (bundle: LoadedBundle, driftSeverity: Severity, orphanSeverity: Severity) =>
 	Effect.gen(function* () {
@@ -199,11 +196,10 @@ const publicationFindings = (bundle: LoadedBundle, driftSeverity: Severity, orph
 	});
 
 /**
- * A profiles-owned lint over Publication concepts: `publication-orphan` when a
+ * A profiles-owned check over Publication concepts: `publication-orphan` when a
  * `x-okfit-surface` or `x-okfit-renders[].path` does not resolve to a bundle concept (or
  * `renders` is malformed), and `publication-drift` when a rendered source's
- * body digest no longer matches the stamped `x-okfit-renders[].body`. Total over
- * severity: returns `[]` before any digest work when both codes are `"off"`.
+ * body digest no longer matches the stamped `x-okfit-renders[].body`.
  *
  * @public
  */
@@ -219,19 +215,6 @@ export class Publications {
 
 	/** The `renders` entries of a Publication, or `undefined` when malformed. */
 	static readonly rendersOf: (concept: LoadedConcept) => ReadonlyArray<RendersEntry> | undefined = rendersOf;
-
-	/** Lints every Publication in `bundle`; diagnostics are sorted by file then code. */
-	static readonly lint: (
-		bundle: LoadedBundle,
-		config: OkfitConfig,
-	) => Effect.Effect<ReadonlyArray<Diagnostic>, PlatformError.PlatformError, Digest.Digest> = Effect.fn(
-		"Publications.lint",
-	)(function* (bundle: LoadedBundle, config: OkfitConfig) {
-		const driftSeverity = OkfitConfig.severityFor(config, "publication-drift");
-		const orphanSeverity = OkfitConfig.severityFor(config, "publication-orphan");
-		if (driftSeverity === "off" && orphanSeverity === "off") return [];
-		return yield* publicationFindings(bundle, driftSeverity, orphanSeverity);
-	});
 
 	/**
 	 * `publication-drift` and `publication-orphan` as a check of the whole bundle, listed by the `software-project` profile and by

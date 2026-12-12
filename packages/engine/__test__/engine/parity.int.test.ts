@@ -7,8 +7,9 @@
 // the selected bundles, then `setRun`) must equal the one built from `runSet`. A difference is an engine defect, never a
 // reason to loosen the comparison.
 //
-// The repository tests read this checkout's own `okf/` twice, once through each path, so a concurrent edit to it can fail
-// them; they hold no stored report, because the bundle changes with the repository.
+// The repository tests are smoke tests: the engine's report of this checkout's own `okf/` has no conformance error and at
+// least one concept. They hold no stored report and no second path to compare with, because the bundle changes with the
+// repository and the engine is the only path (`run` and `runSet` both go through it).
 //
 // Git runs isolated from the machine's configuration (`GitFixture.layerIsolated`), so the untracked and tracked-local findings of the
 // stored reports do not depend on a global ignore file.
@@ -128,7 +129,7 @@ describe("the engine's validate report equals runSet's", () => {
 			name,
 			() =>
 				Effect.gen(function* () {
-					const report = yield* bothFor(REPO_ROOT, { now: NOW, ...options });
+					const report = yield* engineReport(REPO_ROOT, { now: NOW, ...options });
 					assert.strictEqual(summaryOf(report).conformance_errors, 0);
 					// Non-vacuity: the report is of a real bundle.
 					assert.isAbove(Number(summaryOf(report).concepts), 0);
@@ -136,7 +137,7 @@ describe("the engine's validate report equals runSet's", () => {
 			120_000,
 		);
 
-	repository("this repository's bundle: the engine's report equals runSet's", {});
+	repository("this repository's bundle: the engine's report has no conformance error", {});
 	repository("this repository's bundle: one bundle named", { bundle: "okf" });
 	repository("this repository's bundle: with the git-backed lints skipped", { skipProvenance: true });
 	repository("this repository's bundle: read against a target", { target: "0.3" });

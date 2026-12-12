@@ -1,9 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Layer, Path } from "effect";
+import type { LoadedBundle } from "../src/Bundle.js";
 import { Bundle } from "../src/Bundle.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
-import { Validate } from "../src/Validate.js";
+import { lintOf } from "./utils/lintChecks.js";
 
 const message = (configured: string, declared: string) =>
 	`okf_version in the config is "${configured}", but the bundle-root index.md declares "${declared}"; okfit reads the bundle as "${declared}" and uses the config value only for a root index that declares none. Set okf_version = "${declared}" in the config, or remove it`;
@@ -25,8 +26,8 @@ const load = (rootIndex: string) => {
 	);
 };
 
-const stale = (bundle: Parameters<typeof Validate.lint>[0], config: OkfitConfig, configPath?: string) =>
-	Validate.lint(bundle, config, configPath === undefined ? {} : { configPath }).filter(
+const stale = (bundle: LoadedBundle, config: OkfitConfig, configPath?: string) =>
+	lintOf(bundle, config, configPath === undefined ? {} : { configPath }).filter(
 		(d) => d.code === "config-okf-version-stale",
 	);
 

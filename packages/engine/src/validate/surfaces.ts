@@ -1,10 +1,9 @@
 import { GlobPattern } from "@effected/glob";
-import { descend } from "@effected/walker";
-import type { DiagnosticSeverity, DiskMatchOptions, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
-import { Diagnostic, DiagnosticRange, OkfitConfig as OkfitConfigNS } from "@okfit/core";
+import type { DiagnosticSeverity, DiskMatchOptions, LoadedConcept } from "@okfit/core";
+import { Diagnostic, DiagnosticRange } from "@okfit/core";
 import { SURFACE_TYPE } from "@okfit/profiles";
 import type { PlatformError } from "effect";
-import { Effect, FileSystem, Path, Result } from "effect";
+import { Effect, Result } from "effect";
 import type { PathOps } from "./repository.js";
 import { outsideProjectDiagnostic, withinRoot } from "./repository.js";
 import { GLOB_RE } from "./resources.js";
@@ -36,15 +35,14 @@ export interface SurfaceDisk {
 	readonly matches: (pattern: GlobPattern, options: DiskMatchOptions) => Effect.Effect<ReadonlyArray<string>, unknown>;
 }
 
-/** The severities {@link surfaceFindings} reports at: the lint's own, or `error` for a check the runner re-severities. */
+/** The severities {@link surfaceFindings} reports at: the config's, or `error` for a check the runner re-severities. */
 export interface SurfaceSeverities {
 	readonly unmatched: DiagnosticSeverity | "off";
 	readonly outside: DiagnosticSeverity | "off";
 }
 
 /**
- * The `surface-unmatched` and `resource-outside-project` findings of one concept: the body of {@link lintSurfaces}
- * for a concept, and of the `surfaces` check. Nothing but a Surface whose `resource` is a glob reports.
+ * The `surface-unmatched` and `resource-outside-project` findings of one concept: the body of the `surfaces` check. Nothing but a Surface whose `resource` is a glob reports.
  *
  * @internal
  */
@@ -110,52 +108,4 @@ export const surfaceFindings = (
 				...(range === undefined ? {} : { range }),
 			}),
 		];
-	});
-
-/**
- * A Surface's `resource` glob matches nothing on disk. Only concepts of type
- * `Surface` whose `resource` contains a glob metacharacter are checked; a
- * literal `resource` is `lintResources`'s concern (`source-resource-missing`).
- * The pattern is split, as written, at its first metacharacter segment into a
- * static `prefix` (resolved against the concept's directory) and a `rest`; the
- * `prefix` directory is walked only as deep as `rest` can match (unbounded with
- * `**`, skipping `node_modules` and dot-directories `rest` does not name) and
- * `rest` is matched against the entries. A missing or unreadable `prefix` (for
- * example a file), an empty match, or a `rest` that fails to compile all count
- * as unmatched, and report a warning (a brand-new monorepo legitimately has no
- * packages yet), ranged at the `["resource"]` frontmatter value. Total over
- * severity (mirrors `lintResources`): returns `[]`, touching neither
- * `FileSystem` nor `Path`, the moment
- * `OkfitConfig.severityFor(config, "surface-unmatched")` is `"off"`.
- *
- * @public
- */
-export const lintSurfaces = (
-	bundle: LoadedBundle,
-	config: OkfitConfig,
-	projectRoot: string,
-): Effect.Effect<ReadonlyArray<Diagnostic>, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
-	Effect.gen(function* () {
-		const severities = {
-			unmatched: OkfitConfigNS.severityFor(config, "surface-unmatched"),
-			outside: OkfitConfigNS.severityFor(config, "resource-outside-project"),
-		};
-		if (severities.unmatched === "off" && severities.outside === "off") return [];
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		const disk: SurfaceDisk = {
-			realPath: (target) => fs.realPath(target),
-			matches: (pattern, options) =>
-				descend(pattern, options).pipe(
-					Effect.provideService(FileSystem.FileSystem, fs),
-					Effect.provideService(Path.Path, path),
-				),
-		};
-		const diagnostics: Array<Diagnostic> = [];
-		for (const [, concept] of bundle.concepts) {
-			diagnostics.push(
-				...(yield* surfaceFindings(concept, { root: bundle.root, projectRoot, path, disk }, severities)),
-			);
-		}
-		return diagnostics;
 	});

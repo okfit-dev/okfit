@@ -141,7 +141,7 @@ describe("provenance as checks", () => {
 			);
 		});
 
-		it.effect("the engine's report equals what Provenance.lint gives through run, per file", () =>
+		it.effect("the engine's report equals what `run` gives, per file", () =>
 			Effect.gen(function* () {
 				const { engine } = yield* started;
 				const direct = yield* directDiagnostics(inputsAt(ROOT, { config: CONFIG }), "full");
@@ -171,7 +171,7 @@ describe("provenance as checks", () => {
 				assert.lengthOf(found, 1);
 				assert.include(found[0] ?? "", "the body has changed since generated.at was last stamped");
 				assert.notInclude(found[0] ?? "", COMMITTED_AT);
-				// The same report as the coarse path's Provenance.lint, which no longer throws tier 1 away.
+				// The same report as `run`'s, which does not throw tier 1 away.
 				const direct = yield* directDiagnostics(inputsAt(ROOT, { config: CONFIG }), "full");
 				assert.deepStrictEqual(
 					(direct.get("b.md") ?? []).filter(({ code }) => code === "generated-at-drift").map(({ message }) => message),

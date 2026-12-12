@@ -1,12 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { LoadedBundle } from "@okfit/core";
-import { Bundle, ConceptId, Graph, OkfVersion, OkfitConfig, Validate } from "@okfit/core";
+import { Bundle, ConceptId, Graph, OkfVersion, OkfitConfig } from "@okfit/core";
 import { Profiles } from "@okfit/profiles";
 import { DateTime, Effect, Option } from "effect";
-import { lintResources } from "../src/validate/resources.js";
 import type { ErrorCase, ProjectSeed } from "./fixtures/bundles.js";
 import { ERROR_PROJECTS, UNDECLARED_PROJECT, V02_PROJECT, V03_PROJECT } from "./fixtures/bundles.js";
 import { ROOT, projectPlatform } from "./utils/bundle.js";
+import { lintOfSeed } from "./utils/engine.js";
+import { lintResources } from "./utils/lints.js";
 
 const load = (seed: ProjectSeed) => Bundle.load({ root: ROOT }).pipe(Effect.provide(projectPlatform(seed)));
 const codes = (bundle: LoadedBundle) => bundle.diagnostics.map((d) => [d.file, d.code]);
@@ -38,8 +39,11 @@ describe("fixture bundles (R1b)", () => {
 });
 
 describe("ERROR_PROJECTS: one defect each", () => {
-	const lintOf = (bundle: LoadedBundle) =>
-		Validate.lint(bundle, OkfitConfig.DEFAULTS).filter((d) => d.code !== "missing-index");
+	const lintOf = (seed: ProjectSeed, config: OkfitConfig = OkfitConfig.DEFAULTS) =>
+		// Core's rules are the subject: the engine also reports the trust lint (`verified-drift`) and the missing indexes.
+		Effect.map(lintOfSeed(seed, config), (found) =>
+			found.filter((d) => d.code !== "missing-index" && d.code !== "verified-drift"),
+		);
 	const loadsClean = (name: ErrorCase) =>
 		Effect.gen(function* () {
 			const bundle = yield* load(ERROR_PROJECTS[name]);
@@ -65,26 +69,27 @@ describe("ERROR_PROJECTS: one defect each", () => {
 			Effect.gen(function* () {
 				const merged = OkfitConfig.merge(OkfitConfig.DEFAULTS, Profiles.softwareProject.config);
 				assert.isTrue(merged.concepts?.required?.includes("title"));
-				const requiredOf = (bundle: LoadedBundle) =>
-					Validate.lint(bundle, merged)
-						.filter((d) => d.code === "required-key-missing")
-						.map((d) => [d.file, d.message]);
-				const { bundle } = yield* loadsClean("empty-required-title");
-				assert.deepStrictEqual(requiredOf(bundle), [["metrics/margin.md", 'Required key "title" is empty']]);
-				const clean = yield* load(V03_PROJECT);
-				assert.deepStrictEqual(requiredOf(clean), []);
+				const requiredOf = (seed: ProjectSeed) =>
+					Effect.map(lintOf(seed, merged), (found) =>
+						found.filter((d) => d.code === "required-key-missing").map((d) => [d.file, d.message]),
+					);
+				assert.deepStrictEqual(yield* requiredOf(ERROR_PROJECTS["empty-required-title"]), [
+					["metrics/margin.md", 'Required key "title" is empty'],
+				]);
+				assert.deepStrictEqual(yield* requiredOf(V03_PROJECT), []);
 			}),
 	);
 	it.effect("non-concept-unlisted follows the software-project list: README.md silent, notes.md fires once", () =>
 		Effect.gen(function* () {
 			const merged = OkfitConfig.merge(OkfitConfig.DEFAULTS, Profiles.softwareProject.config);
-			const unlisted = (bundle: LoadedBundle) =>
-				Validate.lint(bundle, merged)
-					.filter((d) => d.code === "non-concept-unlisted")
-					.map((d) => d.file);
-			assert.deepStrictEqual(unlisted(yield* load(V03_PROJECT)), []);
-			const withNotes = yield* load({ ...V03_PROJECT, "okf/notes.md": "# Notes\n" });
-			assert.deepStrictEqual(unlisted(withNotes), ["notes.md"]);
+			const unlisted = (seed: ProjectSeed) =>
+				Effect.map(lintOf(seed, merged), (found) =>
+					found.filter((d) => d.code === "non-concept-unlisted").map((d) => d.file),
+				);
+			assert.deepStrictEqual(yield* unlisted(V03_PROJECT), []);
+			const notesSeed = { ...V03_PROJECT, "okf/notes.md": "# Notes\n" };
+			const withNotes = yield* load(notesSeed);
+			assert.deepStrictEqual(yield* unlisted(notesSeed), ["notes.md"]);
 			// control: the load diagnostic for the listed README is still there (R46)
 			assert.isTrue(withNotes.diagnostics.some((d) => d.file === "README.md" && d.code === "frontmatter-missing"));
 		}),
@@ -95,8 +100,7 @@ describe("ERROR_PROJECTS: one defect each", () => {
 			const files = ["README.md", "docs/a/README.md", "AGENTS.md", "skills/x/SKILL.md", "CONTRIBUTING.md"];
 			const bad = ["notes.md", "readme.md", "docs/README.markdown.md"];
 			const seed = Object.fromEntries([...files, ...bad].map((f) => [`okf/${f}`, "# Plain\n"]));
-			const bundle = yield* load({ ...V03_PROJECT, ...seed });
-			const fired = Validate.lint(bundle, merged)
+			const fired = (yield* lintOf({ ...V03_PROJECT, ...seed }, merged))
 				.filter((d) => d.code === "non-concept-unlisted")
 				.map((d) => d.file)
 				.sort();
@@ -111,26 +115,25 @@ describe("ERROR_PROJECTS: one defect each", () => {
 	);
 	it.effect("superseded-by-unresolved yields broken-links from lint; the clean seed yields none", () =>
 		Effect.gen(function* () {
-			const { bundle } = yield* loadsClean("superseded-by-unresolved");
+			const found = yield* lintOf(ERROR_PROJECTS["superseded-by-unresolved"]);
 			assert.deepStrictEqual(
-				lintOf(bundle).map((d) => [d.file, d.code]),
+				found.map((d) => [d.file, d.code]),
 				[
 					[README[0], "frontmatter-missing"],
 					["metrics/margin-legacy.md", "broken-links"],
 				],
 			);
 			// one defect, one diagnostic: the missing target is not also superseded-by-unresolved
-			assert.isFalse(lintOf(bundle).some((d) => d.code === "superseded-by-unresolved"));
-			const clean = yield* load(V03_PROJECT);
-			assert.isFalse(lintOf(clean).some((d) => d.code === "broken-links"));
-			assert.isFalse(lintOf(clean).some((d) => d.code.startsWith("superseded-by")));
+			assert.isFalse(found.some((d) => d.code === "superseded-by-unresolved"));
+			const clean = yield* lintOf(V03_PROJECT);
+			assert.isFalse(clean.some((d) => d.code === "broken-links"));
+			assert.isFalse(clean.some((d) => d.code.startsWith("superseded-by")));
 		}),
 	);
 	it.effect("superseded-by-orphan yields superseded-by-orphan on margin-legacy; the clean seed yields none", () =>
 		Effect.gen(function* () {
-			const { bundle } = yield* loadsClean("superseded-by-orphan");
 			assert.deepStrictEqual(
-				lintOf(bundle)
+				(yield* lintOf(ERROR_PROJECTS["superseded-by-orphan"]))
 					.filter((d) => d.code.startsWith("superseded-by"))
 					.map((d) => [d.file, d.code]),
 				[["metrics/margin-legacy.md", "superseded-by-orphan"]],
@@ -154,12 +157,13 @@ describe("ERROR_PROJECTS: one defect each", () => {
 				const clean = yield* load(V03_PROJECT);
 				assert.isUndefined(clean.concepts.get(ConceptId.make("metrics/revenue"))?.frontmatter.generated);
 				// the lint fires once on the seed, at the one concept; the clean seed is the control
-				const found = (b: LoadedBundle) => lintOf(b).filter((d) => d.code === "verified-before-change");
+				const found = (seed: ProjectSeed) =>
+					Effect.map(lintOf(seed), (all) => all.filter((d) => d.code === "verified-before-change"));
 				assert.deepStrictEqual(
-					found(bundle).map((d) => d.file),
+					(yield* found(ERROR_PROJECTS["verified-before-change"])).map((d) => d.file),
 					["metrics/revenue.md"],
 				);
-				assert.deepStrictEqual(found(clean), []);
+				assert.deepStrictEqual(yield* found(V03_PROJECT), []);
 			}),
 	);
 	// Later tasks define the expectation for these; today each loads with only the README note.

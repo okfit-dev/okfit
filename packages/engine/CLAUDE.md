@@ -121,7 +121,15 @@ src/
     run.ts                  -- resolveFolderSet, openDocuments, runEntries: the folder run recipe the CLI and the MCP server
                                 share (add the folder, open the call's documents as buffers, validate the present entries, read
                                 the run); adds no span, `Engine.dispatch` covers it
-    bundleStep.ts           -- bundleStep, StepResult: one bundle's validation over the overlay file system
+    bundleStep.ts           -- bundleStep, StepResult: one bundle's validation over the overlay file system: reads the bundle fact,
+                                computes the signals and the run's migration report (both need `Digest` or a file read, so they are not
+                                fact computes: it commits them as sources), and assembles the `RunResult` from the bundle fact,
+                                `Validate.conformance`, and the report facts (the runner's diagnostics are merged in by `Engine`)
+    reportFacts.ts          -- makeReportFacts, migrationKey (internal): the facts a `RunResult` is assembled from: `profileDiagnostics[root]`
+                                (`profile.check` over the bundle fact) and `legacyKeys[root]` (the ids that still carry a legacy key
+                                name), families over the root's inputs and the bundle; `signals[root]` (`Trust.signals`) and
+                                `migration[root\0target]` (`migrationFindings`) source families the step commits; all compared
+                                structurally, so a prose keystroke moves none of them
     setStep.ts              -- makeSetSteps: the set step (once per folder per event), reference contexts,
                                 refused checkouts, setRun
     documents.ts            -- makeDocuments, makeDocumentReads (internal): each bundle's walk and each Markdown file's text are
@@ -153,16 +161,17 @@ src/
                                 `GitFacts`/`DiskFacts`: `resources` and `surfaces` and `references` (`requires: ["disk"]`) and `untracked`
                                 (`requires: ["git", "disk"]`, so never on an `edit` event); the bodies are the lints' own
                                 (`resourceFindings`, `surfaceFindings`, `referenceFindings`, `untrackedFindings`), shared so the two cannot
-                                drift; `EngineOptions.disabledChecks` (check ids) leaves a check unavailable, so neither it nor the coarse lint for its codes runs),
+                                drift; `EngineOptions.disabledChecks` (check ids) leaves a check unavailable, so it is not run and reports nothing),
                                 engineFacts.ts (EngineFacts.ProjectRoot, the bundle's project root; EngineFacts.References, the set step's
                                 reference context per bundle, a source family compared structurally by `sameReferenceContext`),
                                 registry.ts (BUILTIN_CHECKS: the two load-time checks (`load-walk`, `load-document`), then core's checks in `LINT_CODE_ORDER` (`broken-links`, the
                                 per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, both halves of `actor-email`,
                                 `missing-index`) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below); a root's checks are these plus its profile's `Profile.checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
-                                every code a core rule reports is a check's, so the coarse step runs none; PRODUCER_ORDER: core's LINT_CODE_ORDER then
-                                `generated-at-drift`, the coarse step's report order; rankOf: the load-time codes all rank -1, ahead of every producer,
-                                so a file's load findings lead it in the load's order; placeByProducer: puts a check's findings in the coarse lint where
-                                the step had them),
+                                PRODUCER_ORDER: core's LINT_CODE_ORDER then `generated-at-drift`, the order of a file's findings in a report;
+                                rankOf(code, checkId): the load-time codes all rank -1, ahead of every producer, so a file's load findings lead
+                                it in the load's order; core's codes (and `generated-at-drift`) rank by code; the trailing checks (`verified-drift`,
+                                `resources`, `untracked`, `publications`, `surfaces`, `references`: TRAILING_ORDER) rank by the check that reported,
+                                so `resource-outside-project`, which two checks report, sits in each one's own place),
                                 configFacts.ts (makeConfigFacts: `Facts.TypeRules`, `Actors`, `ConfigFile` and `NonConcepts`, each a
                                 family fact over the root's inputs source holding only its part of the config, under structural
                                 equality, so another key's change does not move it),
@@ -189,7 +198,7 @@ src/
                                   defect; a diagnostic of an undeclared code is dropped for one such diagnostic; on an `edit`
                                   event an opaque result withholds the diagnostics of a file whose parse moved since it ran
                                 The engine runs it after each step and merges the diagnostics into the published
-                                `RunResult.report.lint`; the step's `moved` codes (every implemented check's, a disabled one's included) are left out of the coarse step
+                                `RunResult.report.lint`: a step's lint is the runner's diagnostics and nothing else
   facts/                    -- the fact graph (FactGraph.ts, snapshot.ts, errors.ts): internal, not in the barrel; the only
                                 code that may import `effect/reactivity`; sources, facts, families and source families
                                 (keyed sources, `remove` releases a member), a revision for every node (a fact's moves only
@@ -203,19 +212,18 @@ src/
                                 `--skip-provenance`: no git command), `target`, `bundleName`, `references`; internal `disabledChecks`),
                                 RunResult (`migration`), run: one batch on a fresh engine (`make`, pins only) that pins the bundle and
                                 validates it at the tier; the engine reads the bundle itself
-    coarse.ts              -- coarseRun, CoarseOptions (internal): what the engine's step still computes itself (conformance, profile
-                                check, signals, legacy keys, migration and the lints that are not checks yet); `bundleStep` is its caller
     runSet.ts              -- runSet: loads the set, pins each present requested bundle on one fresh engine and validates them in one
                                 event at `tier`; adds each entry's issues and, on the `full` tier unless `config-local-tracked` is in
                                 `disabledChecks`, the set's tracked-local finding
     repository.ts           -- withinRoot, resourceCandidates, locateResource: a repository `resource` is
                                 checked only inside the project root (R1); resource-outside-project
-    references.ts           -- ReferenceContext, ReferenceResolution, resolveReference, lintReferences: a named reference
+    references.ts           -- ReferenceContext, ReferenceResolution, resolveReference, referenceFindings (the `references` check's body): a named reference
                                 `<name>:<path>` resolved under a reference root (concept in a loaded bundle, file, not-mounted,
                                 missing, undeclared); the path is confined to the root (lexical, then confineReal); runSet
                                 builds each bundle's context, `RunOptions.references` carries it into `run`
-    resources.ts / untracked.ts / surfaces.ts -- lintResources, lintUntrackedResources, lintSurfaces
-                                (each takes projectRoot)
+    resources.ts / untracked.ts / surfaces.ts -- resourceFindings, untrackedFindings, surfaceFindings: the bodies of the
+                                `resources`, `untracked` and `surfaces` checks (each takes the project root); the lints
+                                themselves are checks of the engine (`ENGINE_CHECKS`)
   query/
     ConceptQuery.ts          -- ConceptFilter, ConceptLink, ConceptNeighbor, ConceptQuery.list/get/neighbors
                                 (read-only bundle queries; the MCP tools and `okfit query` share them)

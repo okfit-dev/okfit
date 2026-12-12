@@ -351,9 +351,8 @@ Frontmatter serialisation, the uncommitted policy's enforcement, `now`, layer co
 
 ## Provenance
 
-`Provenance.lint(bundle, config, options?)` is the `generated-at-drift`
-lint (`lint.generated_at_drift`, config default `"warn"`), and it runs in
-two tiers (issue #19).
+The `generated-at-drift` lint (`lint.generated_at_drift`, config default `"warn"`) is two
+engine checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, one per tier (issue #19).
 
 Tier 1 applies to a concept that records `x-okfit-integrity.generated.body`: the
 recorded digest is compared against
@@ -368,8 +367,8 @@ Tier 2 applies to a concept stamped before the digest field existed: the
 original walk, one `Derivation.generatedAt` per concept, reporting when a
 committed body's `generated.at` is missing or is not the derived instant
 (compared as decoded `DateTime.Utc` values, never encoded strings). Tier 2
-is silent for an uncommitted body and returns `[]` the moment it discovers
-the bundle is outside a git repository at all.
+is silent for an uncommitted body and for a document outside a git
+repository (tier 1 still reports there).
 
 A concept with no `generated` block is skipped by both tiers. The lint
 emits no `range` -- tier 1's message carries both digests and tier 2's

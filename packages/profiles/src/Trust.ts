@@ -3,6 +3,7 @@ import type {
 	DiagnosticSeverity,
 	LoadedBundle,
 	LoadedConcept,
+	OkfitConfig,
 	Staleness,
 	TrustTier,
 	Verification,
@@ -16,7 +17,6 @@ import {
 	DiagnosticRange,
 	Facts,
 	INTEGRITY_KEY,
-	OkfitConfig,
 	Timestamp,
 } from "@okfit/core";
 import { DateTime, Effect, Result, Schema } from "effect";
@@ -275,27 +275,9 @@ const driftFinding = (
 	});
 };
 
-const lint = Effect.fn("Trust.lint")(function* (
-	bundle: LoadedBundle,
-	config: OkfitConfig,
-	now: DateTime.Utc,
-	given?: ReadonlyMap<string, ConceptSignal>,
-) {
-	const severity = OkfitConfig.severityFor(config, "verified-drift");
-	if (severity === "off") return [];
-	const diagnostics: Array<Diagnostic> = [];
-	for (const [id, concept] of bundle.concepts) {
-		if (exempt(concept)) continue;
-		const result = given?.get(id) ?? (yield* signal(concept, config, now));
-		const found = driftFinding(concept, result.drift, severity);
-		if (found !== undefined) diagnostics.push(found);
-	}
-	return diagnostics;
-});
-
 /**
  * The integrity trust signal: whether a human verification still binds the
- * content it covered, and the `verified-drift` lint built on it. A signal, not
+ * content it covered, and `verified-drift` (the `Trust.check` check) built on it. A signal, not
  * a tamper seal. Named `Trust` so it does not collide with core's `Integrity`
  * schema.
  *
@@ -358,15 +340,4 @@ export class Trust {
 	});
 	/** The {@link EvaluateInput} of a loaded concept. */
 	static readonly inputOf: (concept: LoadedConcept, config: OkfitConfig) => EvaluateInput = inputOf;
-	/**
-	 * `verified-drift` diagnostics for drifted concepts (drafts and deprecated concepts are exempt: `okfit verify` refuses them); `[]` (no hashing) when the severity is `off`.
-	 * Given `signals` (from {@link Trust.signals}) it reuses each concept's entry and hashes nothing for it;
-	 * a concept absent from `signals` falls back to computing its own signal (hashing if it needs a digest).
-	 */
-	static readonly lint: (
-		bundle: LoadedBundle,
-		config: OkfitConfig,
-		now: DateTime.Utc,
-		signals?: ReadonlyMap<string, ConceptSignal>,
-	) => Effect.Effect<Array<Diagnostic>, never, Digest.Digest> = lint;
 }

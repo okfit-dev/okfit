@@ -12,7 +12,8 @@ import type { FactKey } from "../src/Facts.js";
 import { Facts } from "../src/Facts.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
 import { OkfVersion } from "../src/OkfVersion.js";
-import { Validate, loadTimeLint } from "../src/Validate.js";
+import { loadTimeLint } from "../src/Validate.js";
+import { lintOf } from "./utils/lintChecks.js";
 
 const NOW = DateTime.makeUnsafe("2026-12-10T00:00:00Z");
 const ROOT = "/repo/bundle-level";
@@ -108,7 +109,7 @@ describe("the bundle-level core checks", () => {
 	it.effect("each reports what its lint rule reports: same findings, messages and order", () =>
 		Effect.gen(function* () {
 			const bundle = yield* load(SOURCES);
-			const lint = Validate.lint(bundle, CONFIG, { now: NOW, configPath: CONFIG_PATH });
+			const lint = lintOf(bundle, CONFIG, { now: NOW, configPath: CONFIG_PATH });
 			const cases: ReadonlyArray<readonly [AnyCheck, LintCode, (entry: Diagnostic) => boolean]> = [
 				[CoreChecks.configUnknownKey, "config-unknown-key", () => true],
 				[CoreChecks.configOkfVersionStale, "config-okf-version-stale", () => true],
@@ -310,7 +311,7 @@ describe("the load-time checks", () => {
 		}),
 	);
 
-	it.effect("loadTimeLint leaves out the codes it is told to skip, and Validate.lint passes the skip on", () =>
+	it.effect("loadTimeLint leaves out the codes it is told to skip", () =>
 		Effect.gen(function* () {
 			const bundle = yield* load(SOURCES);
 			const all = loadTimeLint(bundle, () => "warning");
@@ -318,15 +319,6 @@ describe("the load-time checks", () => {
 			const skip = new Set<LintCode>(["value-unknown", "type-missing"]);
 			const left = loadTimeLint(bundle, () => "warning", skip);
 			assert.deepStrictEqual(left.map(shown), all.filter((entry) => !skip.has(entry.code as LintCode)).map(shown));
-			// The rules keep running; only the load-time group shrinks.
-			const lint = Validate.lint(bundle, CONFIG, { skip });
-			assert.isFalse(lint.some((entry) => skip.has(entry.code as LintCode)));
-			assert.isTrue(lint.some((entry) => entry.code === "legacy-timestamp"));
-			// Moving every load-time code leaves the coarse lint with none.
-			const every = new Set<LintCode>([...CoreChecks.loadDocument.codes, ...CoreChecks.loadWalk.codes] as LintCode[]);
-			const bare = Validate.lint(bundle, CONFIG, { skip: every });
-			const loadCodes = new Set<string>(every);
-			assert.isFalse(bare.some((entry) => loadCodes.has(entry.code)));
 		}),
 	);
 });

@@ -2,10 +2,11 @@ import { resolve } from "node:path";
 import { NodeFileSystem, NodePath } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import type { Diagnostic } from "@okfit/core";
-import { Bundle, OkfitConfig, Validate } from "@okfit/core";
+import { Bundle, OkfitConfig } from "@okfit/core";
 import { Effect, Layer } from "effect";
 import type { ProfileDiagnostic } from "../src/Profile.js";
 import { Profiles } from "../src/Profiles.js";
+import { lintOf, reportOf } from "./utils/coreLint.js";
 
 const FIXTURES = resolve(import.meta.dirname, "fixtures");
 /** Real disk, read-only static fixtures (P-49). Module-scoped so the layer is built once. */
@@ -116,7 +117,7 @@ describe("software-project clean fixture", () => {
 					"surfaces",
 				]);
 				assert.strictEqual(bundle.indexes.get("")?.okfVersion, "0.2");
-				const report = Validate.all(bundle, merged);
+				const report = reportOf(bundle, merged);
 				assert.deepStrictEqual(report.conformance, []);
 				assert.deepStrictEqual(codes(report.lint), []);
 				assert.deepStrictEqual(profile.check(bundle), []);
@@ -143,7 +144,7 @@ describe("software-project bad fixtures", () => {
 		it.effect(`bad/${bad.name}: lint ${JSON.stringify(bad.lint)}; check ${JSON.stringify(bad.check)}`, () =>
 			Effect.gen(function* () {
 				const bundle = yield* load(`bad/${bad.name}`);
-				const report = Validate.all(bundle, merged);
+				const report = reportOf(bundle, merged);
 				assert.deepStrictEqual(report.conformance, []);
 				assert.deepStrictEqual(codes(report.lint), bad.lint);
 				assert.isTrue(report.lint.every((d) => d.severity === "error"));
@@ -195,9 +196,9 @@ describe("software-project bad fixtures", () => {
 		Effect.gen(function* () {
 			const lintOnly = yield* load("bad/module-no-kind");
 			assert.deepStrictEqual(profile.check(lintOnly), []);
-			assert.strictEqual(Validate.lint(lintOnly, merged).length, 1);
+			assert.strictEqual(lintOf(lintOnly, merged).length, 1);
 			const checkOnly = yield* load("bad/no-project");
-			assert.deepStrictEqual(Validate.lint(checkOnly, merged), []);
+			assert.deepStrictEqual(lintOf(checkOnly, merged), []);
 			assert.strictEqual(profile.check(checkOnly).length, 1);
 		}),
 	);

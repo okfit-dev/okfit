@@ -7,8 +7,9 @@ import { MarkdownDocument } from "@effected/markdown";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Concept, ConceptId, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
 import { Effect, FileSystem, Layer, Option, Result } from "effect";
-import { lintSurfaces } from "../../src/validate/surfaces.js";
+
 import { denyAccess, seedPlatform } from "../utils/bundle.js";
+import { lintSurfaces } from "../utils/lints.js";
 
 const platform = Layer.mergeAll(NodeFileSystem.layer, NodePath.layer);
 const emptyDocument = Result.getOrThrow(MarkdownDocument.parseResult(""));

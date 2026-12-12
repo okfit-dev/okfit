@@ -33,7 +33,7 @@ const DESCRIPTION =
  * (`toolkit.ts`), so the handler's own requirement channel is `never`.
  *
  * `Git`, `GitHistory` and `Digest` reach the handler the same way: B3
- * widened `run()`'s requirement channel so it can run `Provenance.lint`'s
+ * widened `run()`'s requirement channel so it can run the
  * `generated-at-drift` check (S-8, S-16) and its body-digest tier (issue
  * #19). `server.ts`'s `ServerLayer` builds `Git`/`GitHistory` from the
  * `ChildProcessSpawner` `@okfit/engine`'s `OkfitPlatform` supplies, which

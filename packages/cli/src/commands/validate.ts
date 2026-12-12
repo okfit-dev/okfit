@@ -60,7 +60,7 @@ const targetsArg = Argument.String("targets").pipe(
 	),
 );
 
-/** S-31: skips `Provenance.lint`'s git tier for this invocation, without touching `[lint]`. */
+/** S-31: skips the `generated-at-drift` lint's git tier for this invocation, without touching `[lint]`. */
 const skipProvenanceFlag = Flag.Boolean("skip-provenance").pipe(
 	Flag.withDefault(false),
 	Flag.withDescription(

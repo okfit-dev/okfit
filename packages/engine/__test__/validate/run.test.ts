@@ -30,7 +30,7 @@ const PROFILES_FIXTURES = resolve(import.meta.dirname, "..", "..", "..", "profil
 /**
  * Real disk, read-only static fixtures (precedent: PROFILES/__test__/SoftwareProject.check.test.ts).
  * `run` now also requires `Git | GitHistory` (contract §10.1, S-16) for its
- * `Provenance.lint` call — real layers over `TestPlatform`'s
+ * `generated-at-drift` git tier — real layers over `TestPlatform`'s
  * `ChildProcessSpawner`, since this fixture tree lives inside the real
  * okfit git repository and the drift lint genuinely walks it.
  */
@@ -235,7 +235,7 @@ describe("run — generated-at-drift lint (scripted history)", () => {
 			Effect.gen(function* () {
 				const root = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "okfit-run-skip-provenance-")));
 				try {
-					// deliberately drifted -- if `run` called Provenance.lint despite
+					// deliberately drifted -- if `run` ran the git tier despite
 					// `skipProvenance`, this would append a diagnostic AND the dying
 					// Git/GitHistory doubles below would blow up the effect first.
 					const text = fileText("2020-01-01T00:00:00Z");
@@ -250,7 +250,7 @@ describe("run — generated-at-drift lint (scripted history)", () => {
 					}).pipe(
 						// Every member of Git/GitHistory dies on any call (S-16/S-28's
 						// own "die by default" posture) -- proving this scenario never
-						// reaches Provenance.lint's git walk.
+						// reaches the git tier.
 						Effect.provide(Layer.mergeAll(Git.layerTest({}), GitHistory.layerTest({}))),
 					);
 					assert.deepStrictEqual(result.report.lint, []);

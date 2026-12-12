@@ -19,7 +19,7 @@ import { GitHistory, asConsumerRepository } from "@okfit/profiles";
 import { DateTime, Effect, FileSystem, Layer, Path } from "effect";
 import { runSync } from "../../src/sync/run.js";
 import { committedView } from "../../src/sync/staged.js";
-import { lintUntrackedResources } from "../../src/validate/untracked.js";
+import { lintUntrackedResources } from "../utils/lints.js";
 import { GitFixtureLayer, MODE_KEYS, hookedRepo, isUntrusted, ownSpawns, subcommand } from "../utils/spawns.js";
 
 /** The program and the spawns of everything `Git` ran under it, git's own children left out. */

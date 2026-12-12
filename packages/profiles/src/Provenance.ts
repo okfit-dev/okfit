@@ -1,24 +1,10 @@
-import type { Git, GitCommandError, UnknownRefError } from "@effected/git";
-import type { DiagnosticSeverity, GitFactsShape, LoadedBundle, LoadedConcept } from "@okfit/core";
-import {
-	Check,
-	Diagnostic,
-	DiagnosticRange,
-	Facts,
-	GitFacts,
-	INTEGRITY_KEY,
-	OkfitConfig,
-	Timestamp,
-} from "@okfit/core";
-import type { FileSystem, PlatformError } from "effect";
-import { DateTime, Effect, Option, Path, Schema } from "effect";
+import type { DiagnosticSeverity, GitFactsShape, LoadedConcept } from "@okfit/core";
+import { Check, Diagnostic, DiagnosticRange, Facts, GitFacts, INTEGRITY_KEY, Timestamp } from "@okfit/core";
+import { DateTime, Effect, Option, Schema } from "effect";
 import type { Digest } from "effect/crypto";
 import type { BodyProvenance } from "./BodyProvenance.js";
-import type { ConceptOutsideRepositoryError } from "./Derivation.js";
 import { Derivation } from "./Derivation.js";
-import type { GitHistory, GitHistoryError } from "./GitHistory.js";
 import { make as makeHistory } from "./GitHistory.js";
-import type { RepositoryConfigRefusedError } from "./RepositoryGit.js";
 
 const encodeAt = Schema.encodeSync(Timestamp);
 
@@ -99,30 +85,6 @@ const gitFinding = <E, R>(
 		);
 	});
 
-/** What `lint`'s walk stops at: the first concept git cannot place in a repository. */
-const OUTSIDE_GIT = Symbol("outside-git");
-
-/**
- * Tier 2 for a bundle, with the raw services: every concept on that tier, in order. The first `NotARepositoryError` ends
- * the walk with `[]`: a bundle outside git has nothing to derive for any concept still on this tier (S-8). Tier 1 is not
- * touched by it.
- */
-const gitFindings = (bundle: LoadedBundle, severity: DiagnosticSeverity) =>
-	Effect.gen(function* () {
-		const path = yield* Path.Path;
-		const diagnostics: Array<Diagnostic> = [];
-		for (const [, concept] of bundle.concepts) {
-			if (!onGitTier(concept)) continue;
-			const file = path.join(bundle.root, concept.path);
-			const found = yield* gitFinding(concept, severity, Derivation.generatedAt({ file })).pipe(
-				Effect.catchTag("NotARepositoryError", () => Effect.succeed(OUTSIDE_GIT)),
-			);
-			if (found === OUTSIDE_GIT) return [];
-			if (found !== undefined) diagnostics.push(found);
-		}
-		return diagnostics as ReadonlyArray<Diagnostic>;
-	});
-
 /**
  * The work tree a directory sits in, as the derivation finds its repository: from the directory alone, then as the
  * environment says. `None` outside any work tree.
@@ -134,8 +96,7 @@ const treeOf = (git: GitFactsShape, dir: string) =>
 	});
 
 /**
- * Tier 2 for one document, served `GitFacts`: the same judgement as {@link gitFindings} makes for it, with every git and
- * disk answer asked of the service (which keeps it for the repository's revision). A document outside git answers `[]`,
+ * Tier 2 for one document, served `GitFacts`: every git and disk answer is asked of the service (which keeps it for the repository's revision). A document outside git answers `[]`,
  * and no diagnostic: tier 1 is another check's.
  */
 const gitFindingOf = (root: string, concept: LoadedConcept, severity: DiagnosticSeverity) =>
@@ -187,38 +148,15 @@ const gitFindingOf = (root: string, concept: LoadedConcept, severity: Diagnostic
  * since the digest was introduced. The drift message names the field the
  * recorded value came from, so a legacy concept reads `generated.body_sha256`.
  *
- * The tier-2 walk returns no tier-2 findings the moment a `NotARepositoryError`
- * surfaces: a bundle outside git has nothing to derive for any concept still
- * on tier 2, so the first occurrence short-circuits the whole walk, not just
- * the concept that triggered it (S-8). Tier-1 findings are never lost to it:
- * `lint` is `bodyCheck`'s findings for every concept followed by `gitCheck`'s,
- * so in a bundle outside git the tier-1 findings are still reported (before this
- * split, the short circuit returned `[]` and threw them away). Ranges at the `generated.at` value
- * (phase 4 decision 2) via `DiagnosticRange.forFrontmatterPath`; omitted
- * (`Diagnostic.range` is `Schema.optionalKey`) when the concept's document has
- * no frontmatter block at all.
+ * A document outside git answers no tier-2 finding (a bundle outside git has nothing to derive for any concept still on tier
+ * 2), and tier 1 is never lost to it: the two tiers are two checks, `Provenance.bodyCheck` (memoized, one document, no git)
+ * and `Provenance.gitCheck` (memoized, one document, `requires: ["git"]`), so in a bundle outside git the tier-1 findings are
+ * still reported. Ranges at the `generated.at` value (phase 4 decision 2) via `DiagnosticRange.forFrontmatterPath`; omitted
+ * (`Diagnostic.range` is `Schema.optionalKey`) when the concept's document has no frontmatter block at all.
  *
- * `Provenance.lint` is total over severity (S-28, amending Judge note 3):
- * when `OkfitConfig.severityFor(config, "generated-at-drift")` resolves to
- * `"off"`, it returns `[]` before any per-concept work and before any git
- * call, so it is safe to call at any severity and never needs to cast
- * `"off"` away. `validate/run.ts` (the CLI) still gates on `"off"` before
- * calling at all; the two agree by construction (both skip the walk).
- *
- * A third, optional options argument carries `skipGitTier`: when `true`, a
- * concept that falls through to tier 2 (no body digest recorded) is
- * skipped entirely -- no `Derivation.generatedAt` call, no
- * git spawn at all -- while tier 1 still runs, unaffected, for every
- * concept that DOES carry a digest. This is a runtime skip, not a
- * type-level narrowing: the R channel still lists `Git | GitHistory` even
- * when every call happens to skip them, since the type describes what the
- * function CAN require, not what one particular call ends up using.
- * Defaults to `false`, so every existing caller keeps its current
- * behavior unchanged.
- *
- * The two tiers are also registered as checks of the engine, `Provenance.bodyCheck` (memoized, one
- * document) and `Provenance.gitCheck` (opaque, the whole bundle); `lint` runs the same two for the callers that
- * do not go through the engine.
+ * Both checks carry the default severity; the runner gives each finding the severity `[lint] generated_at_drift` says, and
+ * does not run them when it is `off`. `--skip-provenance` is the engine's `edit` tier, which never runs a check that
+ * requires git, so tier 1 alone runs.
  *
  * @public
  */
@@ -267,36 +205,5 @@ export class Provenance {
 		reads: { document: Facts.Document },
 		run: ({ root, values: { document } }) =>
 			document.concept === undefined ? Effect.succeed([]) : gitFindingOf(root, document.concept, DEFAULT_SEVERITY),
-	});
-
-	static readonly lint: (
-		bundle: LoadedBundle,
-		config: OkfitConfig,
-		options?: { readonly skipGitTier?: boolean },
-	) => Effect.Effect<
-		ReadonlyArray<Diagnostic>,
-		| GitHistoryError
-		| GitCommandError
-		| UnknownRefError
-		| ConceptOutsideRepositoryError
-		| RepositoryConfigRefusedError
-		| PlatformError.PlatformError,
-		Git | GitHistory | FileSystem.FileSystem | Path.Path | Digest.Digest
-	> = Effect.fn("Provenance.lint")(function* (
-		bundle: LoadedBundle,
-		config: OkfitConfig,
-		options?: { readonly skipGitTier?: boolean },
-	) {
-		// S-28: total over severity -- off returns [] before any git call, so
-		// `severity` below is never "off" and needs no cast.
-		const severity = OkfitConfig.severityFor(config, "generated-at-drift");
-		if (severity === "off") return [];
-		const tierOne: Array<Diagnostic> = [];
-		for (const [, concept] of bundle.concepts) {
-			const found = yield* bodyFinding(concept, severity);
-			if (found !== undefined) tierOne.push(found);
-		}
-		if (options?.skipGitTier === true) return tierOne;
-		return [...tierOne, ...(yield* gitFindings(bundle, severity))];
 	});
 }

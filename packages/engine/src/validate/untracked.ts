@@ -1,15 +1,10 @@
 import type { GitCommandError, UnknownRefError } from "@effected/git";
-import { Git } from "@effected/git";
-import type { DiagnosticSeverity, GitFactsShape, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
-import { Diagnostic, DiagnosticRange, OkfitConfig as OkfitConfigNS } from "@okfit/core";
+import type { DiagnosticSeverity, GitFactsShape, LoadedConcept } from "@okfit/core";
+import { Diagnostic, DiagnosticRange } from "@okfit/core";
 import type { RepositoryConfigRefusedError } from "@okfit/profiles";
-import { inBundleRepository } from "@okfit/profiles";
 import type { PlatformError } from "effect";
-import { Effect, FileSystem, Option, Path } from "effect";
-import type { ReferenceContext } from "./references.js";
-import { resolveReference } from "./references.js";
+import { Effect } from "effect";
 import type { PathOps, ResourceLocation } from "./repository.js";
-import { locateResource } from "./repository.js";
 import { isDescriptor, resourceValuesOf } from "./resources.js";
 
 type State = "tracked" | "ignored" | "untracked";
@@ -86,7 +81,7 @@ const repoRelative = (path: PathOps, topReal: string, real: string): string | un
 	return rel === "" || rel.startsWith("..") || path.isAbsolute(rel) ? undefined : rel.split(path.sep).join("/");
 };
 
-/** The severities {@link untrackedFindings} reports at: the lint's own, or `error` for a check the runner re-severities. */
+/** The severities {@link untrackedFindings} reports at: the config's, or `error` for a check the runner re-severities. */
 export interface UntrackedSeverities {
 	readonly ignored: DiagnosticSeverity | "off";
 	readonly untracked: DiagnosticSeverity | "off";
@@ -129,11 +124,10 @@ export interface UntrackedPorts {
 }
 
 /**
- * The `resource-ignored` and `resource-untracked` findings of one concept: the same judgement as
- * {@link lintUntrackedResources} makes for its literal `resource` values, for the `untracked` check. A named reference is
- * a descriptor and is skipped, as it is when the lint is given no references. The classification asks for the whole index
- * (one answer per repository and git revision, shared by every document) where the lint passes the pathspec of its batch.
- * A document with nothing on disk to cite asks git nothing, and one outside a repository answers `[]`.
+ * The `resource-ignored` and `resource-untracked` findings of one concept, for the `untracked` check: its literal `resource`
+ * values that exist on disk. A named reference is a descriptor and is skipped (a file under another repository is judged
+ * there, not here). The classification asks for the whole index (one answer per repository and git revision, shared by
+ * every document). A document with nothing on disk to cite asks git nothing, and one outside a repository answers `[]`.
  *
  * @internal
  */
@@ -176,111 +170,3 @@ export const untrackedFindings = (
 		}
 		return diagnostics;
 	});
-
-/**
- * Issue #279: a `resource` or `sources[].resource` literal path that exists on
- * disk but would not exist in a clean checkout. `resource-ignored` flags a
- * gitignored file; `resource-untracked` flags a file git does not track yet
- * (never raised once the file is staged, since the index lists it). Scope is
- * the literal `resource` / `sources[].resource` values `lintResources` walks:
- * descriptors and globs are skipped, and a missing file stays
- * `source-resource-missing`'s. A bundle outside a git repository is skipped,
- * as is everything when both codes are `off` (no filesystem or git access).
- * The git queries are batched: one `lsFiles` and at most one `checkIgnore` per
- * repository, with submodules resolved against their own index.
- *
- * With a `references` context it also judges a named reference (`kit:src/a.ts`) that resolves to a file under a
- * present root, asking git from the file's own directory because the root is usually another repository. A reference
- * that is absent, missing or leads out of its root never reaches git.
- *
- * Every git query runs in `@effected/git`'s untrusted mode (the bundle, or a referenced file, can sit in a declared
- * checkout whose own `.git/config` is not trusted), with `reuse: "scope"`: the whole lint shares one discovery per
- * repository. A config key the kit cannot pass as `-c` (one holding `=`) is neutralised, so the lint works there too.
- *
- * @public
- */
-export const lintUntrackedResources = (
-	bundle: LoadedBundle,
-	config: OkfitConfig,
-	projectRoot: string,
-	references?: ReferenceContext,
-): Effect.Effect<
-	ReadonlyArray<Diagnostic>,
-	PlatformError.PlatformError | GitCommandError | UnknownRefError | RepositoryConfigRefusedError,
-	FileSystem.FileSystem | Path.Path | Git
-> =>
-	Effect.gen(function* () {
-		const ignoredSeverity = OkfitConfigNS.severityFor(config, "resource-ignored");
-		const untrackedSeverity = OkfitConfigNS.severityFor(config, "resource-untracked");
-		if (ignoredSeverity === "off" && untrackedSeverity === "off") return [];
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		const git = yield* Git;
-
-		// Existing literal targets first: no git spawn unless there is something to check.
-		const targets: Array<{
-			readonly concept: LoadedConcept;
-			readonly value: string;
-			readonly fieldPath: ReadonlyArray<string | number>;
-			readonly real: string;
-			/** The directory git is asked from: the bundle root, or a referenced file's own directory. */
-			readonly anchor: string;
-		}> = [];
-		for (const [, concept] of bundle.concepts) {
-			for (const { value, path: fieldPath } of resourceValuesOf(concept)) {
-				if (isDescriptor(value)) {
-					// A named reference to a file under a present root: judged where that file lives.
-					if (references === undefined) continue;
-					const resolution = yield* resolveReference(references, value);
-					if (
-						resolution._tag !== "file" ||
-						Option.exists(resolution.root.local, (root) => root === resolution.absolute)
-					)
-						continue;
-					const real = yield* fs.realPath(resolution.absolute).pipe(Effect.orElseSucceed(() => undefined));
-					if (real !== undefined) targets.push({ concept, value, fieldPath, real, anchor: path.dirname(real) });
-					continue;
-				}
-				// A value (or a symlink under it) leaving the project root is never stat'ed and never reaches git;
-				// `lintResources` reports it, so this lint stays silent and one value gets one report.
-				const location = yield* locateResource({ bundle, concept, value, projectRoot });
-				if (location._tag === "found")
-					targets.push({ concept, value, fieldPath, real: location.real, anchor: bundle.root });
-			}
-		}
-		if (targets.length === 0) return [];
-
-		// One repository per anchor directory: the bundle's own, and each referenced checkout's.
-		const topOf = new Map<string, string | undefined>();
-		for (const anchor of new Set(targets.map((target) => target.anchor))) {
-			const top = yield* git
-				.repoRoot(yield* fs.realPath(anchor))
-				.pipe(Effect.catchTag("NotARepositoryError", () => Effect.succeed(undefined)));
-			topOf.set(anchor, top === undefined ? undefined : yield* fs.realPath(top));
-		}
-
-		const relOf = (topReal: string, real: string) => repoRelative(path, topReal, real);
-		const statesOf = new Map<string, Map<string, State>>();
-		for (const topReal of new Set([...topOf.values()].flatMap((top) => top ?? []))) {
-			const rels = [
-				...new Set(targets.flatMap((t) => (topOf.get(t.anchor) === topReal ? (relOf(topReal, t.real) ?? []) : []))),
-			];
-			if (rels.length > 0)
-				statesOf.set(topReal, yield* classify(git, topReal, rels, (...parts) => path.join(...parts), false));
-		}
-
-		const diagnostics: Array<Diagnostic> = [];
-		for (const target of targets) {
-			const topReal = topOf.get(target.anchor);
-			if (topReal === undefined) continue;
-			const rel = relOf(topReal, target.real);
-			const state = rel === undefined ? "tracked" : (statesOf.get(topReal)?.get(rel) ?? "tracked");
-			if (state === "tracked") continue;
-			const found = untrackedDiagnostic(target.concept, target.value, target.fieldPath, state, {
-				ignored: ignoredSeverity,
-				untracked: untrackedSeverity,
-			});
-			if (found !== undefined) diagnostics.push(found);
-		}
-		return diagnostics;
-	}).pipe(inBundleRepository);

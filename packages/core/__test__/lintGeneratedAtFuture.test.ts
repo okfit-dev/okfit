@@ -1,10 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { DateTime, Effect, Layer, Path } from "effect";
+import type { LoadedBundle } from "../src/Bundle.js";
 import { Bundle } from "../src/Bundle.js";
 import { verificationBlockingRestamp } from "../src/GeneratedAtFuture.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
-import { Validate } from "../src/Validate.js";
+import { lintOf } from "./utils/lintChecks.js";
 
 const NOW = DateTime.makeUnsafe("2026-11-24T10:00:00Z");
 const MESSAGE =
@@ -23,10 +24,8 @@ const load = (source: string) => {
 	);
 };
 
-const found = (bundle: Parameters<typeof Validate.lint>[0], config: OkfitConfig, now?: DateTime.Utc) =>
-	Validate.lint(bundle, config, now === undefined ? undefined : { now }).filter(
-		(d) => d.code === "generated-at-future",
-	);
+const found = (bundle: LoadedBundle, config: OkfitConfig, now?: DateTime.Utc) =>
+	lintOf(bundle, config, now === undefined ? undefined : { now }).filter((d) => d.code === "generated-at-future");
 
 describe("generated-at-future", () => {
 	it.effect("fires at generated.at when it is later than now", () =>

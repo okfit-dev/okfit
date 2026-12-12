@@ -1,9 +1,8 @@
-import type { DiagnosticSeverity, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
-import { Concept, Diagnostic, DiagnosticRange, OkfitConfig as OkfitConfigNS } from "@okfit/core";
-import type { FileSystem, Path, PlatformError } from "effect";
+import type { DiagnosticSeverity, LoadedConcept } from "@okfit/core";
+import { Concept, Diagnostic, DiagnosticRange } from "@okfit/core";
 import { Effect } from "effect";
 import type { ResourceLocation } from "./repository.js";
-import { locateResource, outsideProjectDiagnostic } from "./repository.js";
+import { outsideProjectDiagnostic } from "./repository.js";
 
 /** A `resource`/`sources[].resource` value that names a URL, not a bundle-relative path (D-24). */
 const SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
@@ -44,15 +43,15 @@ export const resourceValuesOf = (concept: LoadedConcept): Array<ResourceValue> =
 	return values;
 };
 
-/** The severities {@link resourceFindings} reports at: the lint's own, or `error` for a check the runner re-severities. */
+/** The severities {@link resourceFindings} reports at: the config's, or `error` for a check the runner re-severities. */
 export interface ResourceSeverities {
 	readonly missing: DiagnosticSeverity | "off";
 	readonly outside: DiagnosticSeverity | "off";
 }
 
 /**
- * The `source-resource-missing` and `resource-outside-project` findings of one concept: the body of {@link lintResources}
- * for a concept, and of the `resources` check. `locate` says where a value ended up (see `locateResource`).
+ * The `source-resource-missing` and `resource-outside-project` findings of one concept: the body of the `resources`
+ * check. `locate` says where a value ended up (see `locateResource`).
  *
  * @internal
  */
@@ -82,44 +81,6 @@ export const resourceFindings = <E, R>(
 					message: `Resource "${value}" does not exist relative to ${concept.path}`,
 					...(range === undefined ? {} : { range }),
 				}),
-			);
-		}
-		return diagnostics;
-	});
-
-/**
- * D-24's `resource`/`sources[].resource` value resolves to nothing for every
- * non-descriptor value on every concept (issue #106). A `resource` is a
- * descriptor (a URL, a scope description, or a glob pattern) or a literal path
- * resolved in OKF 0.3 §6 order (see `resourceCandidates`). okfit checks a path
- * only inside `projectRoot`: a value that resolves outside it, lexically or
- * through a symlink, is never read, stat'ed or asked about, and is reported
- * as `resource-outside-project` (okfit's repository check,
- * not OKF); a value inside it that exists nowhere stays `source-resource-missing`.
- * Ranges at the offending value via `DiagnosticRange.forFrontmatterPath`, using
- * the `["resource"]` or `["sources", index, "resource"]` path the value came
- * from. Total over severity: returns `[]`, touching neither `FileSystem` nor
- * `Path`, only when both codes are `off`.
- *
- * @public
- */
-export const lintResources = (
-	bundle: LoadedBundle,
-	config: OkfitConfig,
-	projectRoot: string,
-): Effect.Effect<ReadonlyArray<Diagnostic>, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
-	Effect.gen(function* () {
-		const severities = {
-			missing: OkfitConfigNS.severityFor(config, "source-resource-missing"),
-			outside: OkfitConfigNS.severityFor(config, "resource-outside-project"),
-		};
-		if (severities.missing === "off" && severities.outside === "off") return [];
-		const diagnostics: Array<Diagnostic> = [];
-		for (const [, concept] of bundle.concepts) {
-			diagnostics.push(
-				...(yield* resourceFindings(concept, severities, (value) =>
-					locateResource({ bundle, concept, value, projectRoot }),
-				)),
 			);
 		}
 		return diagnostics;

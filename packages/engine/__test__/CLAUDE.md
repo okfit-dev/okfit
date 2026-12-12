@@ -15,19 +15,21 @@ __test__/
                         # on a full event only and outside a repository, and a refresh request's rerun of the git and disk checks);
                         # checks/{runner,brokenLinks,provenance,registry}.test.ts: which checks an event reran (`EventOutcome.checkRuns`, over fixture
                         # checks from utils/checks.ts), a code set to `off`, a failed run, a planned check, and `broken-links` as a check
-                        # at parity with `runSet` and with the coarse rule; provenance.test.ts: the two `generated-at-drift` checks (a keystroke
+                        # at parity with `runSet` and over a bundle of every kind of finding the rule gives; provenance.test.ts: the two `generated-at-drift` checks (a keystroke
                         # skips the git one, which requires git, and keeps its result for the files it did not edit and withholds it for the edited one; outside git tier 1 still reports), over utils/provenance.ts's committed-tree doubles
   config/              # config/anchor.ts, config/layer.ts, config/resolve.ts
   context/             # context/run.ts
   engine/              # engine/{configFiles,bundleLayer,bundleStep,folders,folderStaging,folderValidate,render,run}.test.ts
                         # (bundleStep.test.ts: a pinned bundle driven as a document session, through `dispatch`: buffers, disk changes,
                         # supersession, interruption, `configPath`, and the `migrationTarget` report and `planMigration`)
+                        # (engine/reportFacts.test.ts: the facts a `RunResult` is assembled from, `legacyKeys`, `profileDiagnostics` and
+                        # `signals`, hold after a full event, and a prose keystroke moves none of them);
                         # (folderStaging.test.ts: a resolution stages its config reads and records them only once its outcome
                         # is known);
                         # engine/documents.test.ts pins the documents in the graph (a full event commits every file, an edit-tier
                         # event reparses only the edited one, the root index's okf_version flips computationBody, a refused read
                         # keeps its place and comes back, a deleted file is released);
-                        # engine/parity.int.test.ts pins the engine's validate report to runSet's, with stored reports that raise every lint code
+                        # engine/parity.int.test.ts pins the engine's validate report to runSet's, with stored reports that raise every lint code (and smoke-tests this repository's own bundle: no conformance error, at least one concept)
                         # (fixtures/engine/codes.ts: the trees, and UNCOVERED_CODES for the two a fixture cannot raise; the coverage test
                         # fails when a code is in no stored report; `OKFIT_WRITE_SNAPSHOT=1` rewrites them, only ever once per slice);
                         # engine/run.test.ts
@@ -58,7 +60,9 @@ __test__/
                         # `SpanCapture` (`@effected/plugin/testing`); never hand-write a capturing tracer
   verify/              # verify/{locate,splice}.ts; verify/currency.test.ts pins today's verify-then-sync
                         # sequence (generated.at lands after the verification; Tasks 2, 5, 7 flip marked lines)
-  utils/               # Shared mocks, helpers, and type utilities (testDepth.ts: testDepth(), `sample` or `full` from
+  utils/               # Shared mocks, helpers, and type utilities (lints.ts: lintResources, lintSurfaces, lintUntrackedResources and
+                        # lintReferences, the bodies of the engine's lint checks run over a whole hand-made bundle; engine.ts's lintOfSeed: the
+                        # engine's lint findings for a project seed; testDepth.ts: testDepth(), `sample` or `full` from
                         # `OKFIT_TEST_DEPTH`, which the root vitest config sets from the tier; git.ts: `git(cwd, args)`, raw git
                         # for a test's set-up under the kit's strict `GitFixture.envOver`, initRepo, commit, withDir;
                         # platform.ts: TestPlatform =

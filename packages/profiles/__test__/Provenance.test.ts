@@ -1,6 +1,5 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
-import { Git } from "@effected/git";
 import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
 import {
 	Actor,
@@ -13,13 +12,11 @@ import {
 	OkfitConfig,
 	Timestamp,
 } from "@okfit/core";
-import { DateTime, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
-import type { Digest } from "effect/crypto";
+import { DateTime, Effect, Layer, Option, Result, Schema } from "effect";
 import { Derivation } from "../src/Derivation.js";
-import { GitHistory } from "../src/GitHistory.js";
-import { Provenance } from "../src/Provenance.js";
 import { F4_ENTRIES, F4_LOG_ORDER, F4_TEXTS } from "./fixtures/history.js";
-import { REL, ROOT, blobsOf, entriesOf, world } from "./utils/derivation.js";
+import { REL, ROOT, blobsOf, entriesOf } from "./utils/derivation.js";
+import { factsWorld, noFacts, outsideFacts, provenanceLint } from "./utils/provenance.js";
 
 const actor = Schema.decodeUnknownSync(Actor);
 const HEAD_TEXT = F4_TEXTS.c6; // HEAD = c6: the topic commit is the winning body change (F4_EXPECTED_BODY_COMMIT_AT_HEAD)
@@ -56,30 +53,23 @@ const bundleOf = (concept: LoadedConcept): LoadedBundle =>
 		diagnostics: [],
 	});
 
-// Every member of Git/GitHistory/FileSystem dies on any call, proving a
-// scenario touches none of them (mirrors `notScripted`'s die-by-default
-// posture, GitHistory.ts:117-118).
-const noGit: Layer.Layer<Git | GitHistory | FileSystem.FileSystem | Path.Path | Digest.Digest> = Layer.mergeAll(
-	Git.layerTest({}),
-	GitHistory.layerTest({}),
-	FileSystem.layerNoop({}),
-	Path.layer,
-	NodeCrypto.layerDigest,
-);
+// `GitFacts` dies on any call, proving a scenario touches no git (`noFacts`); `Digest` is the one thing tier 1 needs.
+const noFactsDigest = Layer.mergeAll(noFacts, NodeCrypto.layerDigest);
+const outsideFactsDigest = Layer.mergeAll(outsideFacts, NodeCrypto.layerDigest);
 
-describe("Provenance.lint", () => {
+describe("the provenance checks over a bundle", () => {
 	it.effect("silent when generated.at already matches the derived instant", () =>
 		Effect.gen(function* () {
 			const generated = Generated.make({ by: actor("human:okfit-test"), at: DateTime.makeUnsafe(topic.authoredAt) });
-			const result = yield* Provenance.lint(bundleOf(conceptWith(generated)), OkfitConfig.DEFAULTS);
+			const result = yield* provenanceLint(bundleOf(conceptWith(generated, HEAD_TEXT)), OkfitConfig.DEFAULTS);
 			assert.deepStrictEqual(result, []);
-		}).pipe(Effect.provide(world({ worktree: HEAD_TEXT, head: Option.some(HEAD_TEXT), blobs, history }))),
+		}).pipe(Effect.provide(factsWorld({ worktree: HEAD_TEXT, head: Option.some(HEAD_TEXT), blobs, history }))),
 	);
 
 	it.effect("fires missing when generated is present but at is absent", () =>
 		Effect.gen(function* () {
 			const generated = Generated.make({ by: actor("human:okfit-test") });
-			const result = yield* Provenance.lint(bundleOf(conceptWith(generated)), OkfitConfig.DEFAULTS);
+			const result = yield* provenanceLint(bundleOf(conceptWith(generated, HEAD_TEXT)), OkfitConfig.DEFAULTS);
 			assert.strictEqual(result.length, 1);
 			assert.strictEqual(result[0]?.code, "generated-at-drift");
 			assert.strictEqual(result[0]?.severity, "warning");
@@ -87,7 +77,7 @@ describe("Provenance.lint", () => {
 			assert.isUndefined(result[0]?.range);
 			assert.include(result[0]?.message ?? "", "generated.at is missing");
 			assert.include(result[0]?.message ?? "", topic.sha.slice(0, 7));
-		}).pipe(Effect.provide(world({ worktree: HEAD_TEXT, head: Option.some(HEAD_TEXT), blobs, history }))),
+		}).pipe(Effect.provide(factsWorld({ worktree: HEAD_TEXT, head: Option.some(HEAD_TEXT), blobs, history }))),
 	);
 
 	it.effect("fires drift with the recorded and derived instants and a 7-char sha", () =>
@@ -96,7 +86,7 @@ describe("Provenance.lint", () => {
 				by: actor("human:okfit-test"),
 				at: DateTime.makeUnsafe("2020-01-01T00:00:00Z"),
 			});
-			const result = yield* Provenance.lint(bundleOf(conceptWith(generated)), OkfitConfig.DEFAULTS);
+			const result = yield* provenanceLint(bundleOf(conceptWith(generated, HEAD_TEXT)), OkfitConfig.DEFAULTS);
 			assert.strictEqual(result.length, 1);
 			assert.strictEqual(result[0]?.code, "generated-at-drift");
 			assert.include(
@@ -105,7 +95,7 @@ describe("Provenance.lint", () => {
 			);
 			assert.include(result[0]?.message ?? "", Schema.encodeSync(Timestamp)(DateTime.makeUnsafe(topic.authoredAt)));
 			assert.include(result[0]?.message ?? "", `(${topic.sha.slice(0, 7)})`);
-		}).pipe(Effect.provide(world({ worktree: HEAD_TEXT, head: Option.some(HEAD_TEXT), blobs, history }))),
+		}).pipe(Effect.provide(factsWorld({ worktree: HEAD_TEXT, head: Option.some(HEAD_TEXT), blobs, history }))),
 	);
 
 	it.effect("ranges tier 2's drift at generated.at's own value when the concept has real frontmatter", () =>
@@ -118,14 +108,14 @@ describe("Provenance.lint", () => {
 				...conceptWith(generated),
 				document: Result.getOrThrow(MarkdownDocument.parseResult(HEAD_TEXT, FRONTMATTER_OPTIONS)),
 			});
-			const result = yield* Provenance.lint(bundleOf(concept), OkfitConfig.DEFAULTS);
+			const result = yield* provenanceLint(bundleOf(concept), OkfitConfig.DEFAULTS);
 			assert.strictEqual(result.length, 1);
 			assert.isDefined(result[0]?.range);
 			assert.strictEqual(
 				HEAD_TEXT.slice(result[0]!.range!.offset, result[0]!.range!.offset + result[0]!.range!.length),
 				"2026-03-01T08:00:00Z", // the document's own generated.at value (STAMP_THREE), not the recorded generated block above
 			);
-		}).pipe(Effect.provide(world({ worktree: HEAD_TEXT, head: Option.some(HEAD_TEXT), blobs, history }))),
+		}).pipe(Effect.provide(factsWorld({ worktree: HEAD_TEXT, head: Option.some(HEAD_TEXT), blobs, history }))),
 	);
 
 	describe("tier 1: generated.body_sha256 present (issue #19)", () => {
@@ -143,9 +133,9 @@ describe("Provenance.lint", () => {
 						at: DateTime.makeUnsafe("2020-01-01T00:00:00Z"), // deliberately stale; tier 1 never looks at `at`
 						body_sha256: digest,
 					});
-					const result = yield* Provenance.lint(bundleOf(conceptWith(generated, SOURCE)), OkfitConfig.DEFAULTS);
+					const result = yield* provenanceLint(bundleOf(conceptWith(generated, SOURCE)), OkfitConfig.DEFAULTS);
 					assert.deepStrictEqual(result, []);
-				}).pipe(Effect.provide(noGit)), // dies on any Git/GitHistory/FileSystem call, proving tier 1 never touches them
+				}).pipe(Effect.provide(noFactsDigest)), // dies on any Git/GitHistory/FileSystem call, proving tier 1 never touches them
 		);
 
 		it.effect("reads x-okfit-integrity.generated.body: silent when current, no legacy digest needed", () =>
@@ -153,12 +143,9 @@ describe("Provenance.lint", () => {
 				const digest = yield* digestOf(SOURCE);
 				const generated = Generated.make({ by: actor("human:okfit-test") });
 				const integrity = Integrity.make({ generated: { body: digest } });
-				const result = yield* Provenance.lint(
-					bundleOf(conceptWith(generated, SOURCE, integrity)),
-					OkfitConfig.DEFAULTS,
-				);
+				const result = yield* provenanceLint(bundleOf(conceptWith(generated, SOURCE, integrity)), OkfitConfig.DEFAULTS);
 				assert.deepStrictEqual(result, []);
-			}).pipe(Effect.provide(noGit)),
+			}).pipe(Effect.provide(noFactsDigest)),
 		);
 
 		it.effect("reads a legacy 64-hex generated.body_sha256 by its 16-char prefix", () =>
@@ -166,9 +153,9 @@ describe("Provenance.lint", () => {
 				const full = yield* Effect.provide(Derivation.digestFull(Derivation.body(SOURCE)), NodeCrypto.layerDigest);
 				assert.lengthOf(full, 64);
 				const generated = Generated.make({ by: actor("human:okfit-test"), body_sha256: full });
-				const result = yield* Provenance.lint(bundleOf(conceptWith(generated, SOURCE)), OkfitConfig.DEFAULTS);
+				const result = yield* provenanceLint(bundleOf(conceptWith(generated, SOURCE)), OkfitConfig.DEFAULTS);
 				assert.deepStrictEqual(result, []);
-			}).pipe(Effect.provide(noGit)),
+			}).pipe(Effect.provide(noFactsDigest)),
 		);
 
 		it.effect(
@@ -178,13 +165,13 @@ describe("Provenance.lint", () => {
 					const staleDigest = yield* digestOf(SOURCE);
 					const generated = Generated.make({ by: actor("human:okfit-test") });
 					const integrity = Integrity.make({ generated: { body: staleDigest } });
-					const result = yield* Provenance.lint(
+					const result = yield* provenanceLint(
 						bundleOf(conceptWith(generated, OTHER_SOURCE, integrity)),
 						OkfitConfig.DEFAULTS,
 					);
 					assert.strictEqual(result.length, 1);
 					assert.include(result[0]?.message ?? "", `x-okfit-integrity.generated.body is ${staleDigest}`);
-				}).pipe(Effect.provide(noGit)),
+				}).pipe(Effect.provide(noFactsDigest)),
 		);
 
 		it.effect("reports when the digest no longer matches the current body", () =>
@@ -192,7 +179,7 @@ describe("Provenance.lint", () => {
 				const staleDigest = yield* digestOf(SOURCE);
 				const currentDigest = yield* digestOf(OTHER_SOURCE);
 				const generated = Generated.make({ by: actor("human:okfit-test"), body_sha256: staleDigest });
-				const result = yield* Provenance.lint(bundleOf(conceptWith(generated, OTHER_SOURCE)), OkfitConfig.DEFAULTS);
+				const result = yield* provenanceLint(bundleOf(conceptWith(generated, OTHER_SOURCE)), OkfitConfig.DEFAULTS);
 				assert.strictEqual(result.length, 1);
 				assert.strictEqual(result[0]?.code, "generated-at-drift");
 				assert.include(result[0]?.message ?? "", "the body has changed since generated.at was last stamped");
@@ -201,7 +188,7 @@ describe("Provenance.lint", () => {
 				assert.notInclude(result[0]?.message ?? "", "x-okfit-integrity.generated.body");
 				assert.include(result[0]?.message ?? "", staleDigest);
 				assert.include(result[0]?.message ?? "", currentDigest);
-			}).pipe(Effect.provide(noGit)),
+			}).pipe(Effect.provide(noFactsDigest)),
 		);
 
 		it.effect("is silent even when derived.at would differ from recorded.at (the squash case)", () =>
@@ -215,9 +202,9 @@ describe("Provenance.lint", () => {
 					at: DateTime.makeUnsafe("2020-01-01T00:00:00Z"),
 					body_sha256: digest,
 				});
-				const result = yield* Provenance.lint(bundleOf(conceptWith(generated, SOURCE)), OkfitConfig.DEFAULTS);
+				const result = yield* provenanceLint(bundleOf(conceptWith(generated, SOURCE)), OkfitConfig.DEFAULTS);
 				assert.deepStrictEqual(result, []);
-			}).pipe(Effect.provide(noGit)),
+			}).pipe(Effect.provide(noFactsDigest)),
 		);
 
 		it.effect("reports a changed body immediately, without needing a commit (a dirty worktree)", () =>
@@ -226,10 +213,10 @@ describe("Provenance.lint", () => {
 				// current bytes -- there is no git-committed state to wait for.
 				const stampedAt = yield* digestOf(SOURCE);
 				const generated = Generated.make({ by: actor("human:okfit-test"), body_sha256: stampedAt });
-				const result = yield* Provenance.lint(bundleOf(conceptWith(generated, OTHER_SOURCE)), OkfitConfig.DEFAULTS);
+				const result = yield* provenanceLint(bundleOf(conceptWith(generated, OTHER_SOURCE)), OkfitConfig.DEFAULTS);
 				assert.strictEqual(result.length, 1);
 				assert.strictEqual(result[0]?.code, "generated-at-drift");
-			}).pipe(Effect.provide(noGit)),
+			}).pipe(Effect.provide(noFactsDigest)),
 		);
 
 		it.effect("ranges the drift at generated.at's own value when the concept has real frontmatter", () =>
@@ -242,156 +229,55 @@ describe("Provenance.lint", () => {
 					...conceptWith(generated, OTHER_SOURCE),
 					document: Result.getOrThrow(MarkdownDocument.parseResult(documentSource, FRONTMATTER_OPTIONS)),
 				});
-				const result = yield* Provenance.lint(bundleOf(concept), OkfitConfig.DEFAULTS);
+				const result = yield* provenanceLint(bundleOf(concept), OkfitConfig.DEFAULTS);
 				assert.strictEqual(result.length, 1);
 				assert.isDefined(result[0]?.range);
 				assert.strictEqual(
 					documentSource.slice(result[0]!.range!.offset, result[0]!.range!.offset + result[0]!.range!.length),
 					'"2020-01-01T00:00:00Z"',
 				);
-			}).pipe(Effect.provide(noGit)),
+			}).pipe(Effect.provide(noFactsDigest)),
 		);
 
 		it.effect("stays range-less for a concept with no frontmatter document at all (positive control above)", () =>
 			Effect.gen(function* () {
 				const staleDigest = yield* digestOf(SOURCE);
 				const generated = Generated.make({ by: actor("human:okfit-test"), body_sha256: staleDigest });
-				const result = yield* Provenance.lint(bundleOf(conceptWith(generated, OTHER_SOURCE)), OkfitConfig.DEFAULTS);
+				const result = yield* provenanceLint(bundleOf(conceptWith(generated, OTHER_SOURCE)), OkfitConfig.DEFAULTS);
 				assert.strictEqual(result.length, 1);
 				assert.isUndefined(result[0]?.range);
-			}).pipe(Effect.provide(noGit)),
+			}).pipe(Effect.provide(noFactsDigest)),
 		);
 	});
 
 	it.effect("silent for an uncommitted body", () =>
 		Effect.gen(function* () {
 			const generated = Generated.make({ by: actor("human:okfit-test"), at: DateTime.makeUnsafe(topic.authoredAt) });
-			const result = yield* Provenance.lint(bundleOf(conceptWith(generated)), OkfitConfig.DEFAULTS);
+			// The document holds the working copy, as an open buffer does: HEAD's text and a paragraph nothing committed.
+			const result = yield* provenanceLint(
+				bundleOf(conceptWith(generated, `${HEAD_TEXT}\nAn uncommitted paragraph.\n`)),
+				OkfitConfig.DEFAULTS,
+			);
 			assert.deepStrictEqual(result, []);
 		}).pipe(
-			Effect.provide(world({ worktree: `${HEAD_TEXT}\nAn uncommitted paragraph.\n`, head: Option.some(HEAD_TEXT) })),
+			Effect.provide(
+				factsWorld({ worktree: `${HEAD_TEXT}\nAn uncommitted paragraph.\n`, head: Option.some(HEAD_TEXT) }),
+			),
 		),
 	);
 
 	it.effect("silent for a concept with no generated block", () =>
 		Effect.gen(function* () {
-			const result = yield* Provenance.lint(bundleOf(conceptWith(undefined)), OkfitConfig.DEFAULTS);
+			const result = yield* provenanceLint(bundleOf(conceptWith(undefined)), OkfitConfig.DEFAULTS);
 			assert.deepStrictEqual(result, []);
-		}).pipe(Effect.provide(noGit)),
+		}).pipe(Effect.provide(noFactsDigest)),
 	);
-
-	it.effect("returns [] when off, without spawning git (no generated block)", () =>
-		Effect.gen(function* () {
-			// With no `generated` block there is nothing to derive regardless of
-			// severity, so this alone doesn't distinguish S-28's total-over-off
-			// gate from Judge note 3's old CLI-only gate; see the next case for
-			// that.
-			const config: OkfitConfig = {
-				...OkfitConfig.DEFAULTS,
-				lint: { ...OkfitConfig.DEFAULTS.lint, generated_at_drift: "off" },
-			};
-			const result = yield* Provenance.lint(bundleOf(conceptWith(undefined)), config);
-			assert.deepStrictEqual(result, []);
-		}).pipe(Effect.provide(noGit)),
-	);
-
-	it.effect("returns [] when off, without spawning git, even for a concept that would otherwise drift (S-28)", () =>
-		Effect.gen(function* () {
-			// S-28: Provenance.lint is total over severity -- when the resolved
-			// severity is "off" it returns [] before any per-concept work and
-			// before any git call, even when the concept carries a `generated`
-			// block whose recorded `at` would otherwise drift against a derived
-			// instant. `noGit`'s die-on-any-call doubles prove no git spawn
-			// happens; if the gate were missing, `Derivation.generatedAt` would
-			// call `Git.repoRoot` and this would die instead of returning [].
-			const generated = Generated.make({
-				by: actor("human:okfit-test"),
-				at: DateTime.makeUnsafe("2020-01-01T00:00:00Z"),
-			});
-			const config: OkfitConfig = {
-				...OkfitConfig.DEFAULTS,
-				lint: { ...OkfitConfig.DEFAULTS.lint, generated_at_drift: "off" },
-			};
-			const result = yield* Provenance.lint(bundleOf(conceptWith(generated)), config);
-			assert.deepStrictEqual(result, []);
-		}).pipe(Effect.provide(noGit)),
-	);
-
-	describe("skipGitTier (S-31)", () => {
-		const SOURCE = "---\ntype: Module\ntitle: Digested\n---\n\n# Digested\n\nBody text.\n";
-		const OTHER_SOURCE = "---\ntype: Module\ntitle: Digested\n---\n\n# Digested\n\nA different body.\n";
-		const digestOf = (source: string) => Effect.provide(Derivation.bodyDigest(source), NodeCrypto.layerDigest);
-
-		it.effect(
-			"a concept WITH a digest whose body changed still reports, with no git call at all",
-			() =>
-				Effect.gen(function* () {
-					const staleDigest = yield* digestOf(SOURCE);
-					const generated = Generated.make({ by: actor("human:okfit-test"), body_sha256: staleDigest });
-					const result = yield* Provenance.lint(bundleOf(conceptWith(generated, OTHER_SOURCE)), OkfitConfig.DEFAULTS, {
-						skipGitTier: true,
-					});
-					assert.strictEqual(result.length, 1);
-					assert.strictEqual(result[0]?.code, "generated-at-drift");
-					assert.include(result[0]?.message ?? "", "the body has changed since generated.at was last stamped");
-				}).pipe(Effect.provide(noGit)), // dies on any Git/GitHistory call, proving no git call happens
-		);
-
-		it.effect("a concept WITHOUT a digest is skipped entirely, with no git call at all", () =>
-			Effect.gen(function* () {
-				const generated = Generated.make({
-					by: actor("human:okfit-test"),
-					at: DateTime.makeUnsafe("2020-01-01T00:00:00Z"), // would drift under tier 2 if it ran
-				});
-				const result = yield* Provenance.lint(bundleOf(conceptWith(generated)), OkfitConfig.DEFAULTS, {
-					skipGitTier: true,
-				});
-				assert.deepStrictEqual(result, []);
-			}).pipe(Effect.provide(noGit)),
-		);
-
-		it.effect("flag absent: unchanged behavior -- tier 2 still runs and reports drift", () =>
-			Effect.gen(function* () {
-				const generated = Generated.make({
-					by: actor("human:okfit-test"),
-					at: DateTime.makeUnsafe("2020-01-01T00:00:00Z"),
-				});
-				const result = yield* Provenance.lint(bundleOf(conceptWith(generated)), OkfitConfig.DEFAULTS);
-				assert.strictEqual(result.length, 1);
-				assert.strictEqual(result[0]?.code, "generated-at-drift");
-			}).pipe(Effect.provide(world({ worktree: HEAD_TEXT, head: Option.some(HEAD_TEXT), blobs, history }))),
-		);
-
-		it.effect("flag explicitly false: unchanged behavior -- tier 2 still runs and reports drift", () =>
-			Effect.gen(function* () {
-				const generated = Generated.make({
-					by: actor("human:okfit-test"),
-					at: DateTime.makeUnsafe("2020-01-01T00:00:00Z"),
-				});
-				const result = yield* Provenance.lint(bundleOf(conceptWith(generated)), OkfitConfig.DEFAULTS, {
-					skipGitTier: false,
-				});
-				assert.strictEqual(result.length, 1);
-				assert.strictEqual(result[0]?.code, "generated-at-drift");
-			}).pipe(Effect.provide(world({ worktree: HEAD_TEXT, head: Option.some(HEAD_TEXT), blobs, history }))),
-		);
-	});
 
 	it.effect("returns [] outside a git repository", () =>
 		Effect.gen(function* () {
 			const generated = Generated.make({ by: actor("human:okfit-test"), at: DateTime.makeUnsafe(topic.authoredAt) });
-			const result = yield* Provenance.lint(bundleOf(conceptWith(generated)), OkfitConfig.DEFAULTS);
+			const result = yield* provenanceLint(bundleOf(conceptWith(generated, HEAD_TEXT)), OkfitConfig.DEFAULTS);
 			assert.deepStrictEqual(result, []);
-		}).pipe(
-			Effect.provide(
-				Layer.mergeAll(
-					Git.layerNotARepository(),
-					GitHistory.layerTest({}),
-					FileSystem.layerNoop({}),
-					Path.layer,
-					NodeCrypto.layerDigest,
-				),
-			),
-		),
+		}).pipe(Effect.provide(outsideFactsDigest)),
 	);
 });

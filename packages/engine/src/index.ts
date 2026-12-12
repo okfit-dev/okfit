@@ -339,7 +339,6 @@ export type { ContextTrustOptions } from "./trust/run.js";
 export { runContextTrust } from "./trust/run.js";
 export type { LoadedSet, ReferenceContext, ReferenceResolution, ReferenceValue } from "./validate/references.js";
 export {
-	lintReferences,
 	loadSet,
 	referenceContextFor,
 	referenceValues,

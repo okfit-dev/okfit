@@ -2,13 +2,12 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { Bundle, Validate } from "@okfit/core";
 import { Effect, Option } from "effect";
 import { buildConfigLayer } from "../../src/config/layer.js";
 import { resolveProjectConfig } from "../../src/config/resolve.js";
 import { V03_PROJECT } from "../fixtures/bundles.js";
-import { ROOT, projectPlatform } from "../utils/bundle.js";
 import { testEnv } from "../utils/configEnv.js";
+import { lintOfSeed } from "../utils/engine.js";
 
 const makeTempDir = async (): Promise<string> => mkdtemp(join(tmpdir(), "okfit-cli-resolve-"));
 
@@ -28,10 +27,7 @@ const resolveWith = (toml: string | undefined) =>
 const unlistedUnder = (toml: string | undefined) =>
 	Effect.gen(function* () {
 		const { config } = yield* resolveWith(toml);
-		const bundle = yield* Bundle.load({ root: ROOT }).pipe(
-			Effect.provide(projectPlatform({ ...V03_PROJECT, "okf/notes/x.md": "# X\n" })),
-		);
-		return Validate.lint(bundle, config)
+		return (yield* lintOfSeed({ ...V03_PROJECT, "okf/notes/x.md": "# X\n" }, config))
 			.filter((d) => d.code === "non-concept-unlisted")
 			.map((d) => d.file)
 			.sort();

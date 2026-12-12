@@ -11,7 +11,7 @@ import { Facts } from "../src/Facts.js";
 import { Graph } from "../src/Graph.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
 import { OkfVersion } from "../src/OkfVersion.js";
-import { Validate } from "../src/Validate.js";
+import { lintOf } from "./utils/lintChecks.js";
 
 const NOW = DateTime.makeUnsafe("2026-12-10T00:00:00Z");
 const ROOT = "/repo/per-document";
@@ -131,7 +131,7 @@ describe("the per-document core checks", () => {
 		Effect.gen(function* () {
 			const bundle = yield* load(SOURCES);
 			const documents = documentsOf(bundle, SOURCES);
-			const lint = Validate.lint(bundle, CONFIG, { now: NOW });
+			const lint = lintOf(bundle, CONFIG, { now: NOW });
 			for (const [check, code] of CHECKS) {
 				const expected = lint.filter((entry) => entry.code === code).map(shown);
 				const actual = (yield* reported(check, bundle, documents, CONFIG)).map(shown);
@@ -163,7 +163,7 @@ describe("the per-document core checks", () => {
 			const sources = { "deprecated.md": SOURCES["deprecated.md"] as string };
 			const bundle = yield* load(sources);
 			assert.isTrue(OkfVersion.legacyFallbacks(bundle));
-			const expected = Validate.lint(bundle, CONFIG).filter((entry) => entry.code === "computation-missing");
+			const expected = lintOf(bundle, CONFIG).filter((entry) => entry.code === "computation-missing");
 			assert.strictEqual(expected.length, 1);
 			assert.include(expected[0]?.message ?? "", "top-level Computation section");
 			assert.deepStrictEqual(
@@ -177,7 +177,7 @@ describe("the per-document core checks", () => {
 		Effect.gen(function* () {
 			const bundle = yield* load(SOURCES);
 			const documents = documentsOf(bundle, SOURCES);
-			const lint = Validate.lint(bundle, CONFIG);
+			const lint = lintOf(bundle, CONFIG);
 			assert.deepStrictEqual(
 				lint.filter((entry) => entry.code === "stale" || entry.code === "generated-at-future"),
 				[],

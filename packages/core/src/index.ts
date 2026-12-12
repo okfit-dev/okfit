@@ -114,7 +114,7 @@ export { RepoIdentity } from "./RepoIdentity.js";
 export { Source, UsageWindow } from "./Source.js";
 export { DerivedStatus, Status } from "./Status.js";
 export { Timestamp } from "./Timestamp.js";
-export type { ValidateOptions, ValidationReport } from "./Validate.js";
+export type { ValidationReport } from "./Validate.js";
 export { LINT_CODE_ORDER, Validate, loadTimeLint } from "./Validate.js";
 export { Verification } from "./Verification.js";
 

@@ -6,7 +6,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
 import { Concept, ConceptId, EntryPaths, LoadedBundle, LoadedConcept, OkfitConfig, Source } from "@okfit/core";
 import { Effect, Layer, Option, Result } from "effect";
-import { lintResources, resourceValuesOf } from "../../src/validate/resources.js";
+import { resourceValuesOf } from "../../src/validate/resources.js";
+import { lintResources } from "../utils/lints.js";
 
 const platform = Layer.mergeAll(NodeFileSystem.layer, NodePath.layer);
 const FRONTMATTER_OPTIONS = MarkdownParseOptions.make({ frontmatter: true });
