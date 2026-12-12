@@ -179,19 +179,16 @@ export const run = (
 		const moved = options.moved ?? new Set<string>();
 		const skip = new Set([...moved].filter(isLintCode));
 		/**
-		 * One of the engine's own lints, with what the engine runs as checks left out: not run at all when every code it reports
-		 * is a check's, otherwise run and its moved codes dropped (`resource-outside-project` is both `resources`' and
-		 * `surfaces`', so a run with only one of them registered still reports the other's).
+		 * One of the engine's own lints, not run at all when every code it reports is a check's. A lint whose codes are only
+		 * partly moved runs whole: a code it shares with another lint (`resource-outside-project` is both `resources`' and
+		 * `surfaces`') is a check's only when the lint's own check is registered, and a lint's check always covers all of its
+		 * codes, so what a partly moved lint reports is never a registered check's.
 		 */
 		const lintUnlessMoved = <E, R>(
 			codes: ReadonlyArray<string>,
 			lint: Effect.Effect<ReadonlyArray<Diagnostic>, E, R>,
 		): Effect.Effect<ReadonlyArray<Diagnostic>, E, R> =>
-			codes.every((code) => moved.has(code))
-				? Effect.succeed([])
-				: moved.size === 0
-					? lint
-					: Effect.map(lint, (found) => found.filter((entry) => !moved.has(entry.code)));
+			codes.every((code) => moved.has(code)) ? Effect.succeed([]) : lint;
 		const report = Validate.all(bundle, options.config, {
 			now: options.now,
 			...(skip.size === 0 ? {} : { skip }),

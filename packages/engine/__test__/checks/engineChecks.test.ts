@@ -3,7 +3,7 @@ import type { CommitLogEntry, Git } from "@effected/git";
 import { NotARepositoryError, TreeIdentity } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import type { Layer } from "effect";
-import { DateTime, Effect, Option } from "effect";
+import { DateTime, Effect, FileSystem, Option } from "effect";
 import { ENGINE_CHECKS, EngineChecks } from "../../src/checks/engineChecks.js";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
@@ -123,14 +123,52 @@ describe("the engine's own lints as checks", () => {
 			}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
-	it.effect("a file that appears is found on the next full event, and a keystroke does not look for it", () =>
+	it.effect("a file that appears is found by the next full event, and a keystroke does not look for it", () =>
 		Effect.gen(function* () {
-			const { engine } = yield* started(false);
+			const { engine, first } = yield* started(false);
+			const fileSystem = yield* FileSystem.FileSystem;
+			assert.include(ran(first), "resources:a.md");
 			assert.deepStrictEqual(yield* codesOf(engine, "a.md"), ["source-resource-missing"]);
-			const keystroke = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "edit" }));
-			assert.deepStrictEqual(ran(keystroke), []);
+			// The cited file now exists. A keystroke in the other document reruns nothing for a.md and reads no disk for it.
+			yield* fileSystem.writeFileString("/repo/gone.txt", "now here\n");
+			const keystroke = yield* engine.dispatch(
+				eventOf([{ _tag: "DocumentOpened", path: B, text: `${PLAIN}More.\n` }], { validate: [ROOT], tier: "edit" }),
+			);
+			assert.isFalse(ran(keystroke).includes("resources:a.md"));
+			assert.deepStrictEqual(yield* codesOf(engine, "a.md"), ["source-resource-missing"]);
+			// The next full event reads the disk again: the check ran for a.md and the finding is gone.
+			const save = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
+			assert.include(ran(save), "resources:a.md");
+			assert.deepStrictEqual(yield* codesOf(engine, "a.md"), []);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
+
+	describe("a run with only one of the lints that report resource-outside-project registered", () => {
+		const OUTSIDE = "---\ntype: Module\ntitle: A\nresource: ../../outside.txt\n---\n\n# A\n\nBody.\n";
+		const OUTSIDE_SURFACE = "---\ntype: Surface\ntitle: S\nresource: ../../outside/**/*.ts\n---\n\n# S\n\nBody.\n";
+		const only = (check: (typeof ENGINE_CHECKS)[number], seed: Record<string, string>, file: string) =>
+			Effect.gen(function* () {
+				const engine = yield* makePinned({ untracked: false }, { checks: [check] });
+				yield* committing(engine, [pinned(inputsAt(ROOT, { config: CONFIG }))]);
+				yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
+				return yield* codesOf(engine, file);
+			}).pipe(Effect.provide(enginePlatform(seed)));
+
+		it.effect("still reports the resources lint's finding when only surfaces is registered", () =>
+			Effect.gen(function* () {
+				assert.include(yield* only(EngineChecks.surfaces, { [A]: OUTSIDE }, "a.md"), "resource-outside-project");
+			}),
+		);
+
+		it.effect("still reports the surfaces lint's finding when only resources is registered", () =>
+			Effect.gen(function* () {
+				assert.include(
+					yield* only(EngineChecks.resources, { [A]: OUTSIDE_SURFACE }, "a.md"),
+					"resource-outside-project",
+				);
+			}),
+		);
+	});
 
 	describe("untracked", () => {
 		it.effect(
@@ -162,7 +200,8 @@ describe("the engine's own lints as checks", () => {
 		it.effect("reports a gitignored file as resource-ignored", () => {
 			const repo = repository(["okf/a.md", "okf/b.md"], ["cited.txt"]);
 			return Effect.gen(function* () {
-				const { engine } = yield* started(true);
+				const { engine, first } = yield* started(true);
+				assert.include(ran(first), "untracked:a.md");
 				assert.include(yield* codesOf(engine, "a.md"), "resource-ignored");
 				assert.notInclude(yield* codesOf(engine, "a.md"), "resource-untracked");
 			}).pipe(Effect.provide(enginePlatform(SEED, { git: repo.layer })));
@@ -187,6 +226,8 @@ describe("the engine's own lints as checks", () => {
 			const repo = repository(["okf/a.md", "okf/b.md"]);
 			return Effect.gen(function* () {
 				const { engine, first } = yield* started(false);
+				// Control: the engine's other checks ran, so a bare absence of `untracked` is not an empty registry.
+				assert.include(ran(first), "resources:a.md");
 				assert.isFalse(ran(first).some((entry) => entry.startsWith("untracked:")));
 				assert.deepStrictEqual(yield* codesOf(engine, "a.md"), ["source-resource-missing"]);
 				assert.isFalse(repo.recorder.called("lsFiles"));
