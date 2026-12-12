@@ -18,7 +18,6 @@ import { DescribeVocabularySuccess, DescribeVocabularyParams as Params } from ".
 
 const DESCRIPTION =
 	"Returns one bundle's resolved okfit configuration: project root, bundle root, profile, agent actor, every concept type and tag, docs_presets (the profile's Surface templates), checks (each validation check's severity and status) and config_states. Optional bundle name; default the project's own bundle. Call this first, before filtering or writing any concept.";
-("Returns one bundle's resolved okfit configuration: project root, bundle root, active profile, agent actor, every concept type and tag the config declares, docs_presets, the active profile's Surface templates (empty without a profile), checks, every validation check with its resolved severity and status (implemented, planned, unavailable, disabled-by-config or disabled-by-front-end), and config_states, whether each config file read is committed or rejected. Takes an optional bundle name; default the project's own bundle. Call this first, before filtering or writing any concept, to learn which names exist.");
 
 /**
  * No `dependencies`: since Effect 4.1 a declared dependency becomes a
