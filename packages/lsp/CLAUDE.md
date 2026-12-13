@@ -844,8 +844,9 @@ serving, because every answer is derived from the bundle on disk and the open
 documents and Claude Code does not reliably respawn a server that exits. A
 `load()` that rejects is `startup failed`, exit `1`. The reports carry the kit's
 fixed wording (`okfit-lsp: uncaughtException (<origin>): ...`).
-`OKFIT_LSP_TEST_INJECT_CRASH=<load|connected>:<kind>` is parsed by
-`ProcessGuard.parseInjectCrash` into the guard's `injectCrash`; only `__test__/e2e/crash-guards.e2e.test.ts` sets it. `main.ts`
+`OKFIT_LSP_TEST_INJECT_CRASH=<load|connected|signal>:<kind>` is parsed by
+`ProcessGuard.parseInjectCrash` into the guard's `injectCrash` (`signal` raises the crash on `SIGUSR2`, so a test picks the
+moment; POSIX only); only `__test__/e2e/crash-guards.e2e.test.ts` and `__test__/e2e/telemetry.e2e.test.ts` set it. `main.ts`
 owns everything the package boundary test allows it to: it is the one
 file, besides `bin.ts` and `version.ts`'s build-time constant, that reads
 `process`.

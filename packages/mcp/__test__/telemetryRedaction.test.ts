@@ -4,24 +4,19 @@
 
 // `telemetry.ts` wraps the exporter layer in the kit's `TelemetryRedaction.layer`, so a failed span exports the error's
 // tag where it would export the message. No e2e of this package forces a failing span, so dropping the wrap would keep
-// every other test green. This builds the exported layer against a loopback collector, fails a span whose message holds
+// every other test green. This builds the exported layer against the kit's loopback `OtlpCollector`, fails a span whose message holds
 // a path, and holds what the collector received.
 
+import { NodeHttpServer } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
+import { OtlpCollector } from "@effected/plugin/testing";
 import { Data, Effect } from "effect";
-import { rawSpans, startCollector } from "./e2e/utils/collector.js";
 
 /** The path the failing probe span's message holds. */
 const SECRET_PATH = "/secret/dir/okfit.toml";
 
 /** A failure whose message holds a path, as a real error's message can. */
 class ProbeFailure extends Data.TaggedError("ProbeFailure")<{ readonly message: string }> {}
-
-/** The span as the exporter sent it, narrowed to what the check reads. */
-interface ExportedSpan {
-	readonly name: string;
-	readonly status?: { readonly message?: string };
-}
 
 /** Sets `env` on `process.env` for the scope and puts the earlier values back when it closes. */
 const scopedEnv = (env: Record<string, string>) =>
@@ -46,12 +41,9 @@ describe("the MCP server's exported telemetry", () => {
 	// the path) in the failed span's status.
 	it.live("exports a failed span with the error's tag and no message or path", () =>
 		Effect.gen(function* () {
-			const collector = yield* Effect.acquireRelease(
-				Effect.promise(() => startCollector()),
-				(started) => Effect.promise(() => started.close()),
-			);
+			const collector = yield* OtlpCollector.make;
 			yield* scopedEnv({
-				OTEL_EXPORTER_OTLP_ENDPOINT: collector.url,
+				OTEL_EXPORTER_OTLP_ENDPOINT: collector.endpoint,
 				OTEL_TRACES_EXPORTER: "otlp",
 				OTEL_BSP_SCHEDULE_DELAY: "600000",
 			});
@@ -66,12 +58,10 @@ describe("the MCP server's exported telemetry", () => {
 			);
 
 			// The layer was released when the scope closed, which flushed what it held.
-			const failing = (rawSpans(collector.requests) as ReadonlyArray<ExportedSpan>).find(
-				(candidate) => candidate.name === "Probe.failing",
-			);
+			const failing = (yield* collector.spans).find((candidate) => candidate.name === "Probe.failing");
 			assert.isDefined(failing);
-			assert.strictEqual(failing?.status?.message, "ProbeFailure");
-			assert.notInclude(JSON.stringify(collector.requests), SECRET_PATH);
-		}).pipe(Effect.scoped),
+			assert.strictEqual(failing?.status.message, "ProbeFailure");
+			assert.notInclude(JSON.stringify(yield* collector.requests), SECRET_PATH);
+		}).pipe(Effect.scoped, Effect.provide(NodeHttpServer.layerTest)),
 	);
 });

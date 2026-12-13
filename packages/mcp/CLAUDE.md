@@ -209,9 +209,9 @@ the agent branches on.
 `uncaughtException` and `unhandledRejection`: exit `1` until the server is
 serving, then log to stderr and keep serving (every tool reloads from disk per call and the one write tool writes each file
 atomically, so there is nothing to corrupt, and a dead
-server deregisters all eight tools). `OKFIT_MCP_TEST_INJECT_CRASH=<load|connected>:<kind>`
-feeds the guard's `injectCrash`; only `__test__/e2e/crash-guards.e2e.test.ts`
-sets it.
+server deregisters all eight tools). `OKFIT_MCP_TEST_INJECT_CRASH=<load|connected|signal>:<kind>`
+feeds the guard's `injectCrash` (`signal` raises the crash on `SIGUSR2`, so a test picks the moment; POSIX only);
+only `__test__/e2e/crash-guards.e2e.test.ts` and `__test__/e2e/telemetry.e2e.test.ts` set it.
 
 ## Strict input, every unknown key named at once
 

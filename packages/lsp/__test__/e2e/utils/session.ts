@@ -1,13 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { assert } from "@effect/vitest";
 import { LspUri } from "@effected/lsp";
 import type { LspProcess } from "@effected/lsp/testing";
 import { Effect } from "effect";
 import { URI_OPTIONS } from "../../../src/convert/platform.js";
 import type { Sandbox } from "./sandbox.js";
-
-/** The workspace folder name the client announces; a test that hunts for a leaked name passes its own. */
-const DEFAULT_FOLDER_NAME = "p";
 
 /** The concept the session opens: a document of the fixture project. */
 const OPENED_FILE = ["okf", "modules", "alpha.md"] as const;
@@ -54,17 +52,37 @@ const nextDiagnosticsFor = (server: LspProcess, uri: string, accept: (count: num
 		}
 	}).pipe(Effect.timeoutOrElse({ duration: "10 seconds", orElse: () => Effect.fail("no diagnostics" as const) }));
 
-/** `initialize` params: the sandbox as root and as the one workspace folder. */
-const initializeParams = (cwd: string, folderName: string = DEFAULT_FOLDER_NAME) => ({
+/** `initialize` params that name the sandbox as the one workspace folder, under `folderName`, as VS Code's client does. */
+const initializeParams = (cwd: string, folderName: string) => ({
 	processId: null,
 	rootUri: LspUri.fromPath(cwd, URI_OPTIONS),
 	capabilities: {},
 	workspaceFolders: [{ uri: LspUri.fromPath(cwd, URI_OPTIONS), name: folderName }],
 });
 
-/** `initialize` (answered) and `initialized`. Returns the instant the answer was read, by {@link nowNanos}. */
-export const start = (server: LspProcess, sandbox: Sandbox, folderName: string = DEFAULT_FOLDER_NAME) =>
+/**
+ * The kit's `LspProcess.handshake` over the sandbox as `rootUri`, which the server reads as the one workspace folder.
+ * Answers the `initialize` response, which must not be an error.
+ */
+export const handshakeSandbox = (server: LspProcess, sandbox: Sandbox) =>
 	Effect.gen(function* () {
+		const response = yield* server.handshake({ rootUri: LspUri.fromPath(sandbox.cwd, URI_OPTIONS) });
+		assert.isUndefined(response.error);
+		return response;
+	});
+
+/**
+ * Opens the session (`initialize` answered, then `initialized`) and returns the instant the answer was read, by
+ * {@link nowNanos}. Without a `folderName` the kit's `LspProcess.handshake` does it, naming the sandbox as `rootUri`,
+ * which the server reads as the one folder. A test that hunts for a leaked folder name passes its own, and then the
+ * handshake is sent by hand with a `workspaceFolders` entry, since `handshake` cannot name one.
+ */
+export const start = (server: LspProcess, sandbox: Sandbox, folderName?: string) =>
+	Effect.gen(function* () {
+		if (folderName === undefined) {
+			yield* handshakeSandbox(server, sandbox);
+			return nowNanos();
+		}
 		yield* server.send({
 			jsonrpc: "2.0",
 			id: 1,

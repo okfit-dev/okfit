@@ -3,8 +3,8 @@
  */
 
 // `okfit-lsp` exports its spans over OTLP when the standard `OTEL_*` variables ask for it, and is unchanged otherwise.
-// Each test spawns the built bin against a loopback collector (`utils/collector.ts`) and reads the spans from the
-// bodies the collector recorded.
+// Each test spawns the built bin against the kit's loopback `OtlpCollector` (`@effected/plugin/testing`) and reads the
+// spans it kept; `utils/collector.ts` adds what the kit's span does not carry (the resource, the kind and the times).
 //
 // Every delivery assertion sets `OTEL_BSP_SCHEDULE_DELAY` to ten minutes, so the periodic export cannot have fired: a
 // span that reached the collector was sent by a flush, here the release of the telemetry layer when the session ends
@@ -19,11 +19,12 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
+import type { OtlpExportedSpan } from "@effected/plugin/testing";
+import { OtlpCollector } from "@effected/plugin/testing";
 import { Effect } from "effect";
-import type { CollectedSpan } from "./utils/collector.js";
-import { closedCollectorUrl, collectedSpans, rawSpans, startCollector } from "./utils/collector.js";
+import type { DetailedSpan } from "./utils/collector.js";
+import { TelemetryPlatform, closedCollectorUrl, rawSpans, withDetail } from "./utils/collector.js";
 import { LSP_BIN, spawnLsp } from "./utils/lspBin.js";
 import { makeSandbox } from "./utils/sandbox.js";
 import {
@@ -73,10 +74,7 @@ const otherStderrLines = (stderr: string): ReadonlyArray<string> =>
 	stderr.split("\n").filter((line) => line !== "" && !STARTUP_LINE.test(line));
 
 /** A loopback collector for the test's scope. */
-const collector = Effect.acquireRelease(
-	Effect.promise(() => startCollector()),
-	(started) => Effect.promise(() => started.close()),
-);
+const collector = OtlpCollector.make;
 
 /** A temporary directory for the test's scope. */
 const scopedTempDir = Effect.acquireRelease(
@@ -96,12 +94,12 @@ const exporting = (extra: Record<string, string> = {}) =>
 	Effect.gen(function* () {
 		const started = yield* collector;
 		const sandbox = yield* makeSandbox();
-		const server = yield* spawnLsp({ ...sandbox.env, ...exportTo(started.url), ...extra });
+		const server = yield* spawnLsp({ ...sandbox.env, ...exportTo(started.endpoint), ...extra });
 		return { started, sandbox, server };
 	});
 
 /** The names of the spans in `spans`, in arrival order. */
-const namesOf = (spans: ReadonlyArray<CollectedSpan>): ReadonlyArray<string> => spans.map((span) => span.name);
+const namesOf = (spans: ReadonlyArray<OtlpExportedSpan>): ReadonlyArray<string> => spans.map((span) => span.name);
 
 describe("okfit-lsp telemetry", () => {
 	// Catches: a telemetry layer that is never provided under the server (no spans at all), a wrong service name, and a
@@ -110,7 +108,7 @@ describe("okfit-lsp telemetry", () => {
 		Effect.gen(function* () {
 			const { started, sandbox, server } = yield* exporting();
 			assert.strictEqual(yield* runOneSession(server, sandbox), 0);
-			const spans = collectedSpans(started.requests);
+			const spans = withDetail(yield* started.spans, yield* started.requests);
 			assert.include(namesOf(spans), SESSION_SPAN);
 			assert.include(namesOf(spans), "Validate.run");
 			// The config read is a `Debug` span, sampled at the default level.
@@ -118,7 +116,7 @@ describe("okfit-lsp telemetry", () => {
 			assert.isTrue(spans.every((span) => span.serviceName === "okfit-lsp"));
 			assert.isTrue(spans.every((span) => span.serviceVersion === PACKAGE_VERSION));
 			yield* server.assertOnlyFrames;
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: spans lost when stdin closes with no `exit` frame, the other normal end `LspStdio.teardown` handles.
@@ -131,8 +129,8 @@ describe("okfit-lsp telemetry", () => {
 			yield* server.readUntilResponse(2);
 			yield* server.closeStdin;
 			assert.strictEqual(yield* exitedWithin(server), 0);
-			assert.include(namesOf(collectedSpans(started.requests)), SESSION_SPAN);
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+			assert.include(namesOf(yield* started.spans), SESSION_SPAN);
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: spans lost on the one abnormal end the protocol defines, `exit` with no `shutdown` before it: the server
@@ -143,8 +141,8 @@ describe("okfit-lsp telemetry", () => {
 			yield* start(server, sandbox);
 			yield* openAndWaitForDiagnostics(server, sandbox);
 			assert.strictEqual(yield* exitWithoutShutdown(server), 1);
-			assert.include(namesOf(collectedSpans(started.requests)), SESSION_SPAN);
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+			assert.include(namesOf(yield* started.spans), SESSION_SPAN);
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: the exporter's own log lines reaching stdout, the LSP wire, where a client reads them as a corrupt frame
@@ -167,7 +165,7 @@ describe("okfit-lsp telemetry", () => {
 			// The invariant: every byte of stdout is a frame, and the exporter's complaint went to stderr.
 			yield* server.assertOnlyFrames;
 			assert.isAbove(otherStderrLines(yield* server.stderrFinal).length, 0);
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// A guard exit has nothing to flush from this bin: the policy is `exitBeforeConnect`, so a crash once serving is
@@ -188,26 +186,32 @@ describe("okfit-lsp telemetry", () => {
 			assert.include(stderr, "okfit-lsp: uncaughtException");
 			assert.notInclude(stderr, "beforeExit");
 			assert.strictEqual((yield* server.stdoutFinal).length, 0);
-			assert.deepStrictEqual(started.requests, []);
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+			assert.deepStrictEqual(yield* started.requests, []);
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: a crash the guard only logs being treated as an exit (a server that stopped), or the spans being lost
-	// across it. The package's own `injectCrash` at `connected` is the hook for that path; under `exitBeforeConnect` it
-	// only logs. It says nothing about a flush: the crash is raised right after the server connects, before any span can
-	// have ended, and the hook does not run after connect.
-	it.live("a crash the guard only logs does not stop the server, and the spans still ship at exit", () =>
-		Effect.gen(function* () {
-			const { started, sandbox, server } = yield* exporting({
-				OKFIT_LSP_TEST_INJECT_CRASH: "connected:uncaughtException",
-			});
-			yield* start(server, sandbox);
-			yield* openAndWaitForDiagnostics(server, sandbox);
-			yield* server.stderrUntil((text) => text.includes("[injected]"), { timeout: "10 seconds" });
-			// The crash was reported and the server still answers.
-			assert.strictEqual(yield* shutDown(server), 0);
-			assert.include(namesOf(collectedSpans(started.requests)), SESSION_SPAN);
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	// across it. The package's own `injectCrash` at `signal` is the hook for that path: the crash is raised when `SIGUSR2`
+	// arrives, so the test sends it once the first revalidate's diagnostics have been published and its spans have ended.
+	// Under `exitBeforeConnect` it only logs, and the hook does not run after connect: nothing is flushed, the server keeps
+	// serving, and the spans of work done before and after the crash ship at exit. POSIX only: Windows has no `SIGUSR2`.
+	it.live.skipIf(process.platform === "win32")(
+		"a crash the guard only logs does not stop the server, and the spans still ship at exit",
+		() =>
+			Effect.gen(function* () {
+				const { started, sandbox, server } = yield* exporting({
+					OKFIT_LSP_TEST_INJECT_CRASH: "signal:uncaughtException",
+				});
+				yield* start(server, sandbox);
+				yield* openAndWaitForDiagnostics(server, sandbox);
+				process.kill(server.pid, "SIGUSR2");
+				yield* server.stderrUntil((text) => text.includes("[injected]"), { timeout: "10 seconds" });
+				// The crash was reported and nothing was flushed: the batch delay is ten minutes and no hook ran.
+				assert.deepStrictEqual(yield* started.requests, []);
+				// The server still answers.
+				assert.strictEqual(yield* shutDown(server), 0);
+				assert.include(namesOf(yield* started.spans), SESSION_SPAN);
+			}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: telemetry that is imported without an endpoint (a gate removed from `main.ts`), or that needs one to boot.
@@ -232,7 +236,7 @@ describe("okfit-lsp telemetry", () => {
 				{},
 				{ OTEL_TRACES_EXPORTER: "otlp" },
 				{ OTEL_EXPORTER_OTLP_ENDPOINT: "   ", OTEL_TRACES_EXPORTER: "otlp" },
-				{ ...exportTo(started.url), OTEL_SDK_DISABLED: "true" },
+				{ ...exportTo(started.endpoint), OTEL_SDK_DISABLED: "true" },
 			];
 			for (const [index, env] of absent.entries()) {
 				const urls = yield* loaded(env, `absent-${index}`);
@@ -240,19 +244,19 @@ describe("okfit-lsp telemetry", () => {
 				assert.include(urls, BUILT_MAIN, JSON.stringify(Object.keys(env)));
 				assert.notInclude(urls, BUILT_TELEMETRY, JSON.stringify(Object.keys(env)));
 			}
-			assert.deepStrictEqual(started.requests, []);
+			assert.deepStrictEqual(yield* started.requests, []);
 
 			// The positive control: an endpoint loads it, whether or not a signal exporter is named.
 			const present: ReadonlyArray<Record<string, string>> = [
-				{ OTEL_EXPORTER_OTLP_ENDPOINT: started.url },
-				exportTo(started.url),
+				{ OTEL_EXPORTER_OTLP_ENDPOINT: started.endpoint },
+				exportTo(started.endpoint),
 			];
 			for (const [index, env] of present.entries()) {
 				const urls = yield* loaded(env, `present-${index}`);
 				assert.include(urls, BUILT_MAIN, JSON.stringify(Object.keys(env)));
 				assert.include(urls, BUILT_TELEMETRY, JSON.stringify(Object.keys(env)));
 			}
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: an endpoint alone exporting (a hard-wired exporter, `OTEL_TRACES_EXPORTER` ignored): the server answers as
@@ -261,11 +265,11 @@ describe("okfit-lsp telemetry", () => {
 		Effect.gen(function* () {
 			const started = yield* collector;
 			const sandbox = yield* makeSandbox();
-			const server = yield* spawnLsp({ ...sandbox.env, OTEL_EXPORTER_OTLP_ENDPOINT: started.url });
+			const server = yield* spawnLsp({ ...sandbox.env, OTEL_EXPORTER_OTLP_ENDPOINT: started.endpoint });
 			assert.strictEqual(yield* runOneSession(server, sandbox), 0);
 			assert.deepStrictEqual(otherStderrLines(yield* server.stderrFinal), []);
-			assert.deepStrictEqual(started.requests, []);
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+			assert.deepStrictEqual(yield* started.requests, []);
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: a server that writes where it did not before when no `OTEL_*` variable is set.
@@ -276,7 +280,7 @@ describe("okfit-lsp telemetry", () => {
 			assert.strictEqual(yield* runOneSession(server, sandbox), 0);
 			yield* server.assertOnlyFrames;
 			assert.deepStrictEqual(otherStderrLines(yield* server.stderrFinal), []);
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// An observability typo must not stop the server, and stdout is the LSP wire: the exporter fails to build (core reads
@@ -299,8 +303,8 @@ describe("okfit-lsp telemetry", () => {
 				const stderr = yield* server.stderrFinal;
 				assert.deepStrictEqual(otherStderrLines(stderr), [`okfit: telemetry is off: ${variable} is not valid`]);
 				assert.notInclude(stderr, "SECRET");
-				assert.deepStrictEqual(started.requests, []);
-			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+				assert.deepStrictEqual(yield* started.requests, []);
+			}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 		);
 	}
 
@@ -336,7 +340,7 @@ describe("okfit-lsp telemetry", () => {
 			const shutdownSent = nowNanos();
 			assert.strictEqual(yield* shutDown(server), 0);
 
-			const spans = collectedSpans(started.requests);
+			const spans = withDetail(yield* started.spans, yield* started.requests);
 			const byId = new Map(spans.map((span) => [span.spanId, span]));
 			for (const span of spans) {
 				if (span.parentSpanId !== undefined) {
@@ -356,7 +360,7 @@ describe("okfit-lsp telemetry", () => {
 				assert.isFalse(brackets, `root ${root.name} lives as long as the session`);
 			}
 			const byStart = [...roots].sort((first, second) => (first.startNanos < second.startNanos ? -1 : 1));
-			const label = (span: CollectedSpan): string =>
+			const label = (span: DetailedSpan): string =>
 				span.name === SESSION_SPAN
 					? SESSION_SPAN
 					: `${span.name === REQUEST_SPAN ? "request" : "notification"} ${String(span.attributes[METHOD_KEY])}`;
@@ -378,12 +382,12 @@ describe("okfit-lsp telemetry", () => {
 			// A message span is the kit's `server` kind (the exporter's code 2) and does not end failed (status code 2).
 			for (const message of messages) {
 				assert.strictEqual(message.kind, 2, label(message));
-				assert.notStrictEqual(message.statusCode, 2, label(message));
+				assert.notStrictEqual(message.status.code, 2, label(message));
 			}
 			// The three dispatches that are roots are the debounced revalidates, in the order they start; each is a root
 			// because no message causes it alone. The `Engine.dispatch` under `didOpen` is the fourth, and a child.
 			const dispatchRoots = byStart.filter((root) => root.name === SESSION_SPAN);
-			const childrenOf = (root: CollectedSpan) =>
+			const childrenOf = (root: DetailedSpan) =>
 				new Set(spans.filter((span) => span.parentSpanId === root.spanId).map((span) => span.name));
 			assert.deepStrictEqual(
 				dispatchRoots.map((root) => [
@@ -422,13 +426,13 @@ describe("okfit-lsp telemetry", () => {
 			const lastEnding = roots.reduce((latest, root) => (root.endNanos > latest.endNanos ? root : latest));
 			assert.strictEqual(label(lastEnding), "request shutdown", `root ${lastEnding.name} ends after the shutdown`);
 			/** Each ancestor of `span`, nearest first, named as `label` names a message span and by its own name otherwise. */
-			const ancestorChain = (span: CollectedSpan): ReadonlyArray<string> => {
+			const ancestorChain = (span: DetailedSpan): ReadonlyArray<string> => {
 				const parent = span.parentSpanId === undefined ? undefined : byId.get(span.parentSpanId);
 				if (parent === undefined) return [];
 				const named = parent.name === REQUEST_SPAN || parent.name === NOTIFICATION_SPAN ? label(parent) : parent.name;
 				return [named, ...ancestorChain(parent)];
 			};
-			const byStartTime = (found: ReadonlyArray<CollectedSpan>) =>
+			const byStartTime = (found: ReadonlyArray<DetailedSpan>) =>
 				[...found].sort((first, second) => (first.startNanos < second.startNanos ? -1 : 1));
 			const DID_OPEN = "notification textDocument/didOpen";
 			const runs = spans.filter((span) => span.name === "Validate.run");
@@ -447,7 +451,7 @@ describe("okfit-lsp telemetry", () => {
 				assert.deepStrictEqual(read.attributes, {});
 				assert.deepStrictEqual(ancestorChain(read), [SESSION_SPAN, DID_OPEN]);
 			}
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: okfit's own spans recording a document's text, its URI, a workspace folder's name or an absolute path:
@@ -459,16 +463,18 @@ describe("okfit-lsp telemetry", () => {
 		Effect.gen(function* () {
 			const started = yield* collector;
 			const sandbox = yield* makeSandbox("okfit-lsp-PATHSENTINEL-");
-			const server = yield* spawnLsp({ ...sandbox.env, ...exportTo(started.url) });
+			const server = yield* spawnLsp({ ...sandbox.env, ...exportTo(started.endpoint) });
 			yield* start(server, sandbox, "FOLDERSENTINEL");
 			const document = yield* openAndWaitForDiagnostics(server, sandbox, "\nBUFFERSENTINEL\n");
 			yield* changeAndWaitForDiagnostics(server, document, "\n[CHANGESENTINEL](delta.md)\n");
 			assert.strictEqual(yield* shutDown(server), 0);
 
-			const spans = collectedSpans(started.requests);
+			const spans = yield* started.spans;
 			assert.isTrue(spans.some((span) => span.name.startsWith("effected.")));
 			// Every span of okfit's own, whole (events and links included): none holds a sentinel. Kit spans are left out.
-			const ownRaw = JSON.stringify(rawSpans(started.requests).filter((span) => !span.name.startsWith("effected.")));
+			const ownRaw = JSON.stringify(
+				rawSpans(yield* started.requests).filter((span) => !span.name.startsWith("effected.")),
+			);
 			for (const sentinel of ["BUFFERSENTINEL", "CHANGESENTINEL", "FOLDERSENTINEL", "PATHSENTINEL"]) {
 				assert.notInclude(ownRaw, sentinel);
 			}
@@ -487,7 +493,7 @@ describe("okfit-lsp telemetry", () => {
 					assert.notInclude(String(value), sandbox.cwd, `${span.name} records the sandbox path in ${key}`);
 				}
 			}
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: log export putting anything but frames on stdout, or the startup line not reaching the collector as a log
@@ -513,10 +519,10 @@ describe("okfit-lsp telemetry", () => {
 			assert.strictEqual(yield* runOneSession(server, sandbox), 0);
 			yield* server.assertOnlyFrames;
 			assert.deepStrictEqual(linesOf(yield* server.stderrFinal).map(shape), plainLines.map(shape));
-			const logRequests = started.requests.filter((request) => request.path.endsWith("/v1/logs"));
-			assert.isAbove(logRequests.length, 0);
-			assert.include(JSON.stringify(logRequests), "okfit-lsp ");
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+			const logs = yield* started.logs;
+			assert.isAbove(logs.length, 0);
+			assert.include(JSON.stringify(logs), "okfit-lsp ");
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: the trace level never reaching the server's spans (the variable read in the wrong layer, or beneath the
@@ -526,8 +532,8 @@ describe("okfit-lsp telemetry", () => {
 			const { started, sandbox, server } = yield* exporting({ OKFIT_TRACE_LEVEL: "ERROR" });
 			assert.strictEqual(yield* runOneSession(server, sandbox), 0);
 			assert.deepStrictEqual(otherStderrLines(yield* server.stderrFinal), []);
-			assert.deepStrictEqual(collectedSpans(started.requests), []);
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+			assert.deepStrictEqual(yield* started.spans, []);
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: a valid spelling being rejected, or `info` dropping the spans an Info run must keep.
@@ -537,11 +543,11 @@ describe("okfit-lsp telemetry", () => {
 			assert.strictEqual(yield* runOneSession(server, sandbox), 0);
 			assert.deepStrictEqual(otherStderrLines(yield* server.stderrFinal), []);
 			// The message spans are `Info` spans: `info` keeps them as it keeps the engine's.
-			const names = namesOf(collectedSpans(started.requests));
+			const names = namesOf(yield* started.spans);
 			assert.include(names, SESSION_SPAN);
 			assert.include(names, REQUEST_SPAN);
 			assert.include(names, NOTIFICATION_SPAN);
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: the level not reaching a span the kit opens at `Debug`: `info` samples the session's own spans and leaves
@@ -551,11 +557,11 @@ describe("okfit-lsp telemetry", () => {
 		Effect.gen(function* () {
 			const { started, sandbox, server } = yield* exporting({ OKFIT_TRACE_LEVEL: "info" });
 			assert.strictEqual(yield* runOneSession(server, sandbox), 0);
-			const names = namesOf(collectedSpans(started.requests));
+			const names = namesOf(yield* started.spans);
 			assert.include(names, SESSION_SPAN);
 			assert.include(names, "Validate.run");
 			assert.notInclude(names, CONFIG_READ_SPAN);
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: an invalid spelling crashing the server, or silencing it: it is ignored with one warning on stderr, and
@@ -566,7 +572,7 @@ describe("okfit-lsp telemetry", () => {
 			assert.strictEqual(yield* runOneSession(server, sandbox), 0);
 			const stderr = yield* server.stderrFinal;
 			assert.strictEqual(stderr.split("OKFIT_TRACE_LEVEL=loud is not a trace level").length - 1, 1);
-			assert.include(namesOf(collectedSpans(started.requests)), SESSION_SPAN);
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+			assert.include(namesOf(yield* started.spans), SESSION_SPAN);
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 });

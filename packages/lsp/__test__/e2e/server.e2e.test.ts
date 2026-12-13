@@ -14,29 +14,21 @@ import { Effect } from "effect";
 import { URI_OPTIONS } from "../../src/convert/platform.js";
 import { LSP_BIN, SIBLINGS_IMPORT, spawnLsp } from "./utils/lspBin.js";
 import { makeSandbox } from "./utils/sandbox.js";
+import { handshakeSandbox } from "./utils/session.js";
 
 interface PublishDiagnosticsParams {
 	readonly uri: string;
 	readonly diagnostics: ReadonlyArray<{ readonly code?: string | number }>;
 }
 
-const initializeParams = (cwd: string) => ({
-	processId: null,
-	rootUri: LspUri.fromPath(cwd, URI_OPTIONS),
-	capabilities: {},
-	workspaceFolders: [{ uri: LspUri.fromPath(cwd, URI_OPTIONS), name: "p" }],
-});
-
 describe("okfit-lsp over real stdio", () => {
 	it.live("initialize answers with the server name and stdout carries nothing but frames", () =>
 		Effect.gen(function* () {
 			const sandbox = yield* makeSandbox();
 			const server = yield* spawnLsp(sandbox.env);
-			yield* server.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: initializeParams(sandbox.cwd) });
-			const { response } = yield* server.readUntilResponse(1);
+			const response = yield* handshakeSandbox(server, sandbox);
 			const result = response.result as { readonly serverInfo: { readonly name: string } };
 			assert.strictEqual(result.serverInfo.name, "okfit-lsp");
-			yield* server.send({ jsonrpc: "2.0", method: "initialized", params: {} });
 			yield* server.send({ jsonrpc: "2.0", id: 2, method: "shutdown", params: null });
 			yield* server.readUntilResponse(2);
 			yield* server.send({ jsonrpc: "2.0", method: "exit", params: null });
@@ -55,9 +47,7 @@ describe("okfit-lsp over real stdio", () => {
 		Effect.gen(function* () {
 			const sandbox = yield* makeSandbox();
 			const server = yield* spawnLsp(sandbox.env);
-			yield* server.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: initializeParams(sandbox.cwd) });
-			yield* server.readUntilResponse(1);
-			yield* server.send({ jsonrpc: "2.0", method: "initialized", params: {} });
+			yield* handshakeSandbox(server, sandbox);
 
 			const alphaUri = LspUri.fromPath(join(sandbox.cwd, "okf", "modules", "alpha.md"), URI_OPTIONS);
 			const brokenText = yield* Effect.promise(() =>
@@ -98,9 +88,7 @@ describe("okfit-lsp over real stdio", () => {
 			Effect.gen(function* () {
 				const sandbox = yield* makeSandbox();
 				const server = yield* spawnLsp(sandbox.env);
-				yield* server.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: initializeParams(sandbox.cwd) });
-				yield* server.readUntilResponse(1);
-				yield* server.send({ jsonrpc: "2.0", method: "initialized", params: {} });
+				yield* handshakeSandbox(server, sandbox);
 
 				const alphaFile = join(sandbox.cwd, "okf", "modules", "alpha.md");
 				const configFile = join(sandbox.cwd, ".okfit.toml");
@@ -167,9 +155,7 @@ describe("okfit-lsp over real stdio", () => {
 			Effect.gen(function* () {
 				const sandbox = yield* makeSandbox("okfit-lsp-set-", { fixture: "mounted-set" });
 				const server = yield* spawnLsp(sandbox.env);
-				yield* server.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: initializeParams(sandbox.cwd) });
-				yield* server.readUntilResponse(1);
-				yield* server.send({ jsonrpc: "2.0", method: "initialized", params: {} });
+				yield* handshakeSandbox(server, sandbox);
 
 				const open = (relative: string) =>
 					Effect.gen(function* () {
@@ -237,9 +223,7 @@ describe("okfit-lsp over real stdio", () => {
 			const sandbox = yield* makeSandbox();
 			// The library's node entry installs a never-unref'd liveness interval at module load when this flag is in argv.
 			const server = yield* spawnLsp(sandbox.env, [`--clientProcessId=${process.pid}`]);
-			yield* server.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: initializeParams(sandbox.cwd) });
-			yield* server.readUntilResponse(1);
-			yield* server.send({ jsonrpc: "2.0", method: "initialized", params: {} });
+			yield* handshakeSandbox(server, sandbox);
 			yield* server.send({ jsonrpc: "2.0", id: 2, method: "shutdown", params: null });
 			yield* server.readUntilResponse(2);
 			yield* server.send({ jsonrpc: "2.0", method: "exit", params: null });
@@ -254,9 +238,7 @@ describe("okfit-lsp over real stdio", () => {
 		Effect.gen(function* () {
 			const sandbox = yield* makeSandbox();
 			const server = yield* spawnLsp(sandbox.env);
-			yield* server.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: initializeParams(sandbox.cwd) });
-			yield* server.readUntilResponse(1);
-			yield* server.send({ jsonrpc: "2.0", method: "initialized", params: {} });
+			yield* handshakeSandbox(server, sandbox);
 			yield* server.send({ jsonrpc: "2.0", method: "exit", params: null });
 			const code = yield* server.exitCode.pipe(
 				Effect.timeoutOrElse({ duration: "2 seconds", orElse: () => Effect.fail("did not exit" as const) }),
@@ -269,9 +251,7 @@ describe("okfit-lsp over real stdio", () => {
 		Effect.gen(function* () {
 			const sandbox = yield* makeSandbox();
 			const server = yield* spawnLsp(sandbox.env);
-			yield* server.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: initializeParams(sandbox.cwd) });
-			yield* server.readUntilResponse(1);
-			yield* server.send({ jsonrpc: "2.0", method: "initialized", params: {} });
+			yield* handshakeSandbox(server, sandbox);
 			yield* server.closeStdin;
 			const code = yield* server.exitCode.pipe(
 				Effect.timeoutOrElse({ duration: "2 seconds", orElse: () => Effect.fail("did not exit" as const) }),

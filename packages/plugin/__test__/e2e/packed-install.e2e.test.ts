@@ -125,7 +125,10 @@ describe.skipIf(!RUNNABLE)("packed install (@okfit/plugin)", () => {
 
 						// LSP: initialize, shutdown, exit over framed stdio; the report goes to stderr, never the wire.
 						const lspCommand = yield* consumer.carrierCommand("okfit-lsp", ["--stdio"], { env });
-						const lsp = yield* LspProbe.initialize(lspCommand);
+						// The failure's message no longer carries what the server wrote, so a red run reads it with the output.
+						const lsp = yield* LspProbe.initialize(lspCommand).pipe(
+							Effect.catchTag("LspTestFailure", (failure) => Effect.die(`${label}: ${failure.messageWithOutput()}`)),
+						);
 						assert.isUndefined(lsp.response.error, label);
 						assert.deepStrictEqual(lsp.shutdown.result, null, label);
 						assert.strictEqual(lsp.exitCode, 0, `${label}: ${lsp.stderr}`);
