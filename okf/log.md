@@ -1,5 +1,15 @@
 # Log
 
+## 2026-12-13
+
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated A deprecated concept's replacement is followed
+* Updated CLI
+* Updated Engine
+* Updated Time is an explicit argument, never a Clock service
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated okfit-mcp — MCP tool and resource contract
+
 ## 2026-12-12
 
 * Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read

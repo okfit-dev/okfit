@@ -45,10 +45,17 @@ sources:
 generated:
   by: okfit/claude-code
   at: 2026-12-12T19:19:19Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: b5a975cf6d8fc133
+  verified:
+    by: human:spencer
+    at: 2026-12-13T19:27:29Z
+    content: 1c86542f00790ac7
+verified:
+  - by: human:spencer
+    at: 2026-12-13T19:27:29Z
 ---
 
 # A check is declared in core as data with an Effect run, and the engine reruns it by what it read
