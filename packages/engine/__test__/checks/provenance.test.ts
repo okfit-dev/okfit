@@ -5,12 +5,21 @@ import type { EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { ROOT, sessionConfig } from "../utils/bundle.js";
-import { committing, directDiagnostics, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import {
+	NO_GIT_CHECKS,
+	committing,
+	directDiagnostics,
+	enginePlatform,
+	eventOf,
+	inputsAt,
+	pinned,
+} from "../utils/engine.js";
 import type { HistoryCalls } from "../utils/provenance.js";
 import { COMMITTED_AT, committedTree, digestDriftedConcept, unmigratedConcept } from "../utils/provenance.js";
 
-// Provenance as two registered checks: the body digest per document (memoized, runs on a keystroke) and the git
-// history for the bundle (opaque, runs on a full event and keeps its last result through a keystroke).
+// Provenance as two registered checks, both per document: the body digest (memoized, runs on a keystroke) and the git
+// history (memoized and requiring git: it runs on a full event when its document or the repository's revision moved, and
+// keeps its last result through a keystroke).
 
 const A = `${ROOT}/a.md`;
 const B = `${ROOT}/b.md`;
@@ -33,7 +42,7 @@ const CONFIG = sessionConfig({ generated_at_drift: "warn" });
 
 /** An engine with the root pinned and validated once on the full tier. */
 const started = Effect.gen(function* () {
-	const engine = yield* makePinned({ untracked: false });
+	const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
 	yield* committing(engine, [pinned(inputsAt(ROOT, { config: CONFIG }))]);
 	const first = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 	return { engine, first };
@@ -50,8 +59,8 @@ describe("provenance as checks", () => {
 			Effect.gen(function* () {
 				calls.count = 0;
 				const { engine, first } = yield* started;
-				// The first full event runs both: the body check per document, the git check once for the bundle.
-				assert.deepStrictEqual(ran(first), [`${BODY}:a.md`, `${BODY}:b.md`, `${GIT}:`]);
+				// The first full event runs both for each document.
+				assert.deepStrictEqual(ran(first), [`${BODY}:a.md`, `${BODY}:b.md`, `${GIT}:a.md`, `${GIT}:b.md`]);
 				assert.strictEqual(calls.count, 1); // control: the git history is read, for a.md alone (b.md records a digest)
 				const keystroke = yield* engine.dispatch(
 					eventOf([{ _tag: "DocumentOpened", path: A, text: unmigratedConcept("A", "2021-01-01T00:00:00Z") }], {
@@ -61,9 +70,15 @@ describe("provenance as checks", () => {
 				);
 				assert.deepStrictEqual(ran(keystroke), [`${BODY}:a.md`]);
 				assert.strictEqual(calls.count, 1);
+				// The git revision did not move: only the document the keystroke edited is owed.
 				const save = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
-				assert.deepStrictEqual(ran(save), [`${GIT}:`]);
-				assert.strictEqual(calls.count, 2);
+				assert.deepStrictEqual(ran(save), [`${GIT}:a.md`]);
+				// The check ran again, but `GitFacts` kept the path's history for this revision, so git was not asked twice.
+				assert.strictEqual(calls.count, 1);
+				// And a second save, with nothing edited, reuses both.
+				const again = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
+				assert.deepStrictEqual(ran(again), []);
+				assert.strictEqual(calls.count, 1);
 			}).pipe(Effect.provide(platform)),
 		);
 
@@ -117,7 +132,7 @@ describe("provenance as checks", () => {
 						assert.deepStrictEqual(yield* gitFinding(engine, "b.md"), [b0]);
 						// Save: the git check runs again over the text in the buffer, and a.md's finding is back at its new range.
 						const save = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
-						assert.deepStrictEqual(ran(save), [`${GIT}:`]);
+						assert.deepStrictEqual(ran(save), [`${GIT}:a.md`]);
 						const [a1] = yield* gitFinding(engine, "a.md");
 						assert.isNumber(a1);
 						assert.isAbove(a1 ?? 0, a0 ?? 0);
@@ -126,7 +141,49 @@ describe("provenance as checks", () => {
 			);
 		});
 
-		it.effect("the engine's report equals what Provenance.lint gives through run, per file", () =>
+		describe("a git run that failed", () => {
+			const ONE = { [A]: unmigratedConcept("A") };
+			const failing: HistoryCalls = { count: 0, failFirst: 1 };
+			const flaky = enginePlatform(ONE, committedTree(ONE, failing));
+			const failureOf = (engine: EngineShape) =>
+				Effect.map(engine.bundleDiagnostics(ROOT), (byFile) =>
+					(byFile.get("a.md") ?? []).filter(({ message }) => message.includes(`check "${GIT}" failed`)),
+				);
+
+			it.effect("is owed again on the next full event, and on no edit event", () =>
+				Effect.gen(function* () {
+					failing.count = 0;
+					const { engine, first } = yield* started;
+					assert.deepStrictEqual(ran(first), [`${BODY}:a.md`, `${GIT}:a.md`]);
+					assert.lengthOf(yield* failureOf(engine), 1);
+					// A keystroke asks no git check, and the failure is kept for the file it did not edit.
+					const keystroke = yield* engine.dispatch(
+						eventOf([{ _tag: "DocumentOpened", path: B, text: unmigratedConcept("B") }], {
+							validate: [ROOT],
+							tier: "edit",
+						}),
+					);
+					assert.deepStrictEqual(
+						ran(keystroke).filter((entry) => entry.startsWith(GIT)),
+						[],
+					);
+					assert.lengthOf(yield* failureOf(engine), 1);
+					// The next full event runs it again, with nothing edited and git's revision unmoved: git answers, the failure goes.
+					const save = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
+					assert.deepStrictEqual(
+						ran(save).filter((entry) => entry.startsWith(GIT)),
+						[`${GIT}:a.md`, `${GIT}:b.md`],
+					);
+					assert.deepStrictEqual(yield* failureOf(engine), []);
+					assert.isAbove(failing.count, 1);
+					// A result that succeeded is kept again.
+					const again = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
+					assert.deepStrictEqual(ran(again), []);
+				}).pipe(Effect.provide(flaky)),
+			);
+		});
+
+		it.effect("the engine's report equals what `run` gives, per file", () =>
 			Effect.gen(function* () {
 				const { engine } = yield* started;
 				const direct = yield* directDiagnostics(inputsAt(ROOT, { config: CONFIG }), "full");
@@ -147,13 +204,16 @@ describe("provenance as checks", () => {
 		it.effect("the engine reports the tier-1 finding and no tier-2 one", () =>
 			Effect.gen(function* () {
 				const { engine, first } = yield* started;
-				assert.deepStrictEqual(ran(first), [`${BODY}:a.md`, `${BODY}:b.md`, `${GIT}:`]);
+				assert.deepStrictEqual(ran(first), [`${BODY}:a.md`, `${BODY}:b.md`, `${GIT}:a.md`, `${GIT}:b.md`]);
 				assert.deepStrictEqual(yield* drifts(engine, "a.md"), []);
+				// No diagnostic anywhere names the git check: a bundle outside git is not a failure of it.
+				const files = yield* engine.bundleDiagnostics(ROOT);
+				assert.isFalse([...files.values()].flat().some(({ message }) => message.includes(GIT)));
 				const found = yield* drifts(engine, "b.md");
 				assert.lengthOf(found, 1);
 				assert.include(found[0] ?? "", "the body has changed since generated.at was last stamped");
 				assert.notInclude(found[0] ?? "", COMMITTED_AT);
-				// The same report as the coarse path's Provenance.lint, which no longer throws tier 1 away.
+				// The same report as `run`'s, which does not throw tier 1 away.
 				const direct = yield* directDiagnostics(inputsAt(ROOT, { config: CONFIG }), "full");
 				assert.deepStrictEqual(
 					(direct.get("b.md") ?? []).filter(({ code }) => code === "generated-at-drift").map(({ message }) => message),

@@ -44,7 +44,8 @@ src/
     ConceptSummary.ts          -- the one shared concept summary schema
     tools.ts                   -- per-tool Parameters/Success structs
   tools/
-    describeVocabulary.ts      -- Tool.make + handler, one file per tool
+    describeVocabulary.ts      -- Tool.make + handler, one file per tool; also answers `checks` (the engine's `describeChecks` over the
+                                  bundle's config and profile) and `config_states` (`describeConfigStates` over the set's sources)
     applyMigrationFixes.ts     -- the one write tool: plans and writes the two safe fixes
     listBundles.ts             -- list_bundles: the set's bundles as rows (a bundle that is not mounted or fails to load is a row)
     listConcepts.ts
@@ -84,7 +85,7 @@ src/
 ```
 
 `validate_bundle` runs on the engine's folder recipe, as `okfit validate` does: one
-`makeEngine({ untracked: true })` per call, built in the call's scope; the folder resolved once
+`makeEngine({})` per call, built in the call's scope; the folder resolved once
 (`resolveServedFolder`), the bundle chosen with `selectEntry`, any `documents` opened as buffers by the engine's
 `openDocuments`, then `runEntries`. A call's spans read `tools/call validate_bundle` > `Engine.dispatch` >
 `Engine.bundleStep` > `Validate.run`. The other tools and the resources (`loadOwnContext`) do not run on the engine yet:
@@ -208,9 +209,9 @@ the agent branches on.
 `uncaughtException` and `unhandledRejection`: exit `1` until the server is
 serving, then log to stderr and keep serving (every tool reloads from disk per call and the one write tool writes each file
 atomically, so there is nothing to corrupt, and a dead
-server deregisters all eight tools). `OKFIT_MCP_TEST_INJECT_CRASH=<load|connected>:<kind>`
-feeds the guard's `injectCrash`; only `__test__/e2e/crash-guards.e2e.test.ts`
-sets it.
+server deregisters all eight tools). `OKFIT_MCP_TEST_INJECT_CRASH=<load|connected|signal>:<kind>`
+feeds the guard's `injectCrash` (`signal` raises the crash on `SIGUSR2`, so a test picks the moment; POSIX only);
+only `__test__/e2e/crash-guards.e2e.test.ts` and `__test__/e2e/telemetry.e2e.test.ts` set it.
 
 ## Strict input, every unknown key named at once
 

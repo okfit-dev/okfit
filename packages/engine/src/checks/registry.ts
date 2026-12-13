@@ -1,118 +1,120 @@
-import type { AnyCheck, Diagnostic, LoadedBundle } from "@okfit/core";
-import { CoreChecks, LintCode, OkfitConfig } from "@okfit/core";
-import { Provenance } from "@okfit/profiles";
-import { Schema } from "effect";
+import type { AnyCheck } from "@okfit/core";
+import { CoreChecks, LINT_CODE_ORDER } from "@okfit/core";
+import type { Profile } from "@okfit/profiles";
+import { Provenance, Trust } from "@okfit/profiles";
+import { Option } from "effect";
+import { ENGINE_CHECKS } from "./engineChecks.js";
 
 /**
- * The checks every engine runs, in registration order. In Engine 2a: core's `broken-links`, then provenance's two
- * `generated-at-drift` checks (the body digest per document, then git history for the bundle).
+ * The checks every engine runs, in registration order: the two load-time checks (the walk's findings, then each
+ * document's parse findings), core's checks in `LINT_CODE_ORDER` (the per-document lints, `broken-links`, the bundle
+ * ones: the config's two, `actor-email`'s two halves and `missing-index`), then provenance's two `generated-at-drift`
+ * checks (the body digest per document, then git history per document, served by `GitFacts`), then profiles'
+ * `verified-drift` (`Trust.check`, one per document, under every profile), then the engine's own lints: `resources`,
+ * `untracked`, `surfaces` and `references`. Every code a core rule reports, and every code of the engine's four lints,
+ * is a code of a check here, so no rule runs outside the registry. The conformance tier is not a check. A profile adds
+ * its own checks for the roots it governs (`Profile.checks`: software-project's `publications`); they are not listed here.
  *
  * @internal
  */
 export const BUILTIN_CHECKS: ReadonlyArray<AnyCheck> = [
+	CoreChecks.loadWalk,
+	CoreChecks.loadDocument,
+	CoreChecks.configUnknownKey,
+	CoreChecks.configOkfVersionStale,
+	CoreChecks.unknownType,
+	CoreChecks.requiredKeyMissing,
+	CoreChecks.fieldValueUnknown,
+	CoreChecks.requireVerifiedUnmet,
+	CoreChecks.verifiedBeforeChange,
+	CoreChecks.statusMissing,
+	CoreChecks.nonConceptUnlisted,
+	CoreChecks.generatedMissing,
+	CoreChecks.computationMissing,
+	CoreChecks.generatedAtFuture,
+	CoreChecks.actorPrefixUnknown,
+	CoreChecks.actorEmailConfig,
+	CoreChecks.actorEmailDocument,
+	CoreChecks.verifiedActorUnknown,
+	CoreChecks.footnoteSourceUnknown,
+	CoreChecks.footnoteUndefined,
 	CoreChecks.brokenLinks,
+	CoreChecks.supersededByOrphan,
+	CoreChecks.supersededByUnresolved,
+	CoreChecks.missingIndex,
+	CoreChecks.stale,
 	Provenance.bodyCheck,
 	Provenance.gitCheck,
+	Trust.check,
+	...ENGINE_CHECKS,
 ];
 
+const NONE: ReadonlyArray<AnyCheck> = [];
+
 /**
- * The codes of a report in the order the coarse step gives them: core's `LINT_RULES` order, then `generated-at-drift`.
- * A check's diagnostics are placed in the coarse lint by this order, so the stable sort of `render/sort.ts` sees them
- * where the step used to put them. A code that is not listed (a load-time code, a namespaced one) has no place of its
- * own.
+ * The checks a profile adds to the built-in ones for the bundles it governs: its own list, which is a constant, so one
+ * profile is one list; none for a bundle with no profile or a profile that lists none.
  *
  * @internal
  */
-export const PRODUCER_ORDER: ReadonlyArray<string> = [
-	"config-unknown-key",
-	"config-okf-version-stale",
-	"unknown-type",
-	"required-key-missing",
-	"field-value-unknown",
-	"require-verified-unmet",
-	"verified-before-change",
-	"status-missing",
-	"non-concept-unlisted",
-	"generated-missing",
-	"computation-missing",
-	"generated-at-future",
-	"actor-prefix-unknown",
-	"actor-email",
-	"verified-actor-unknown",
-	"footnote-source-unknown",
-	"footnote-undefined",
-	"broken-links",
-	"superseded-by-orphan",
-	"superseded-by-unresolved",
-	"missing-index",
-	"stale",
-	"generated-at-drift",
-];
+export const profileChecksOf = (profile: Option.Option<Profile>): ReadonlyArray<AnyCheck> =>
+	Option.getOrUndefined(profile)?.checks ?? NONE;
 
 /**
- * The position of a code in {@link PRODUCER_ORDER}; past the end for a code that is not listed.
+ * `checks` with each one whose id is in `disabled` marked `unavailable`: a front end switched it off, so the runner does
+ * not run it and its findings are never reported. The list itself is returned when nothing is disabled.
  *
  * @internal
  */
-export const rankOf = (code: string): number => {
+export const withoutDisabled = (
+	checks: ReadonlyArray<AnyCheck>,
+	disabled: ReadonlySet<string> | undefined,
+): ReadonlyArray<AnyCheck> =>
+	disabled === undefined || disabled.size === 0
+		? checks
+		: checks.map((check): AnyCheck => (disabled.has(check.id) ? { ...check, status: "unavailable" } : check));
+
+/**
+ * The codes of a report in the order the lint rules gave them: core's `LINT_CODE_ORDER`, then `generated-at-drift`. A
+ * check's diagnostics are sorted by this order, then by file, so the stable sort of `render/sort.ts` sees them where the
+ * rules used to put them. The load-time codes are not listed: the load gave them in `bundle.diagnostics` order, ahead of
+ * every rule, which {@link rankOf} says with one rank for all of them.
+ *
+ * @internal
+ */
+export const PRODUCER_ORDER: ReadonlyArray<string> = [...LINT_CODE_ORDER, "generated-at-drift"];
+
+/**
+ * The checks after those, in the order their lints ran: trust, then the engine's four and the profile's publications,
+ * as the old report gave them (resources, untracked, publications, surfaces, references). They are placed by the id of
+ * the check that reported, not by code, because `resource-outside-project` is reported by two of them, at two places.
+ */
+const TRAILING_ORDER: ReadonlyArray<string> = [
+	"verified-drift",
+	"resources",
+	"untracked",
+	"publications",
+	"surfaces",
+	"references",
+];
+
+/** The lint-coded findings of a load: the codes of the two load-time checks. */
+const LOAD_CODES: ReadonlySet<string> = new Set([...CoreChecks.loadWalk.codes, ...CoreChecks.loadDocument.codes]);
+
+/** The rank of every load-time code: ahead of every producer, and one rank, so a file's load findings keep the load's order. */
+const LOAD_RANK = -1;
+
+/**
+ * The position of a finding in the report: {@link LOAD_RANK} for a load-time code, its place in {@link PRODUCER_ORDER}
+ * for a code that is listed, then the place of the check `checkId` among the trailing ones (a check not listed, or no
+ * check named, after them all), and so past the end of {@link PRODUCER_ORDER} for any code that is not listed.
+ *
+ * @internal
+ */
+export const rankOf = (code: string, checkId?: string): number => {
+	if (LOAD_CODES.has(code)) return LOAD_RANK;
 	const at = PRODUCER_ORDER.indexOf(code);
-	return at < 0 ? PRODUCER_ORDER.length : at;
-};
-
-const isLintCode = Schema.is(LintCode);
-
-/**
- * How many findings lead the coarse lint as the load gave them: the bundle's own lint-coded diagnostics at a severity
- * that is not `off`, which `Validate.lint` puts ahead of every rule's output. Mirrors that function's first loop.
- *
- * @internal
- */
-export const loadTimeCount = (bundle: LoadedBundle, config: OkfitConfig): number =>
-	bundle.diagnostics.filter((entry) => isLintCode(entry.code) && OkfitConfig.severityFor(config, entry.code) !== "off")
-		.length;
-
-/**
- * Places the diagnostics checks produced in the coarse lint: each goes after the last coarse finding past the first
- * `lead` (the load-time ones) whose code is listed and does not rank after its own, or right after the `lead` findings
- * when there is none. A diagnostic keeps its place among the ones placed with it, and the coarse diagnostics keep theirs.
- * A code that is not listed goes last.
- *
- * @internal
- */
-export const placeByProducer = (
-	coarse: ReadonlyArray<Diagnostic>,
-	fromChecks: ReadonlyArray<Diagnostic>,
-	lead = 0,
-): ReadonlyArray<Diagnostic> => {
-	if (fromChecks.length === 0) return coarse;
-	const slots = new Map<number, Array<Diagnostic>>();
-	const slotOfRank = new Map<number, number>();
-	const slotFor = (rank: number): number => {
-		const held = slotOfRank.get(rank);
-		if (held !== undefined) return held;
-		let slot = rank >= PRODUCER_ORDER.length ? coarse.length : lead;
-		if (rank < PRODUCER_ORDER.length) {
-			for (let at = coarse.length - 1; at >= lead; at--) {
-				const other = rankOf((coarse[at] as Diagnostic).code);
-				if (other <= rank && other < PRODUCER_ORDER.length) {
-					slot = at + 1;
-					break;
-				}
-			}
-		}
-		slotOfRank.set(rank, slot);
-		return slot;
-	};
-	for (const diagnostic of fromChecks) {
-		const slot = slotFor(rankOf(diagnostic.code));
-		const held = slots.get(slot);
-		if (held === undefined) slots.set(slot, [diagnostic]);
-		else held.push(diagnostic);
-	}
-	const placed: Array<Diagnostic> = [];
-	for (let at = 0; at <= coarse.length; at++) {
-		placed.push(...(slots.get(at) ?? []));
-		if (at < coarse.length) placed.push(coarse[at] as Diagnostic);
-	}
-	return placed;
+	if (at >= 0) return at;
+	const trailing = checkId === undefined ? -1 : TRAILING_ORDER.indexOf(checkId);
+	return PRODUCER_ORDER.length + (trailing < 0 ? TRAILING_ORDER.length : trailing);
 };

@@ -6,14 +6,14 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-11-24T02:05:35Z
+  at: 2026-12-12T18:32:25Z
 status: draft
 sources:
   - resource: https://github.com/spencerbeggs/okfit/issues/279
     title: "validate: error on references to untracked or gitignored files"
 x-okfit-integrity:
   generated:
-    body: e346ce58bf02376b
+    body: 331991ea7d3209d0
 ---
 
 # A cited file that other checkouts cannot see is a lint, split by whether it is ignored
@@ -29,7 +29,7 @@ suite, which pins zero warnings, failed only in CI.
 
 ## Decision
 
-Two engine lints run beside `source-resource-missing`, over the same literal
+Two lints, reported by the engine's `untracked` check beside `source-resource-missing`, over the same literal
 `resource` and `sources[].resource` values and nothing wider:
 
 - `resource-ignored` (default `error`) flags a path that exists but is
@@ -42,9 +42,10 @@ Globs, URLs and scope descriptors are skipped, a missing file keeps
 `source-resource-missing`, and a bundle outside a git repository skips both. A
 directory is tracked when the index lists at least one file under it. A path
 inside a submodule is judged against the submodule's own index, and the
-submodule path itself counts as tracked. The lint is git-backed, so
-`--skip-provenance` (the PostToolUse hook path) skips it and so does the
-language server's session; CLI `validate` and the MCP `validate_bundle` run it.
+submodule path itself counts as tracked. The check requires git, so
+`--skip-provenance` (the PostToolUse hook path) skips it, and so does the
+language server's session (it disables the check); a file behind a named
+reference is not judged; CLI `validate` and the MCP `validate_bundle` run it.
 The git work is batched: one `ls-files` and at most one `check-ignore` per
 repository. Both lints judge only a file that was located inside the project
 root: a value that resolves outside it, directly or through a symlink, is

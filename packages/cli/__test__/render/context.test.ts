@@ -252,3 +252,70 @@ describe("humanContext checkouts", () => {
 			}),
 	);
 });
+
+describe("humanContext check block", () => {
+	const entry = (id: string, status: "implemented" | "planned" | "disabled-by-config" | "disabled-by-front-end") =>
+		({
+			id,
+			source: "core.lint",
+			scope: "document",
+			codes: ["broken-links"],
+			kind: "memoized",
+			severity: "error",
+			status,
+			requires: [],
+		}) as const;
+
+	it.effect("prints one line per check that is not implemented, then the count of those that are", () =>
+		Effect.sync(() => {
+			const lines = humanContext(
+				contextEnvelope({
+					...baseInput,
+					config: fullConfig,
+					checks: [
+						entry("a", "implemented"),
+						entry("b", "planned"),
+						entry("c", "implemented"),
+						entry("d", "disabled-by-config"),
+					],
+				}),
+			);
+			const at = lines.indexOf("check b: planned");
+			assert.deepStrictEqual(lines.slice(at, at + 3), [
+				"check b: planned",
+				"check d: disabled-by-config",
+				"checks: 2 implemented",
+			]);
+			assert.isBelow(at, lines.indexOf("types:"));
+		}),
+	);
+
+	it.effect("prints only the count when every check is implemented, and nothing when the envelope lists none", () =>
+		Effect.sync(() => {
+			const all = humanContext(
+				contextEnvelope({ ...baseInput, config: fullConfig, checks: [entry("a", "implemented")] }),
+			);
+			assert.isTrue(all.includes("checks: 1 implemented"));
+			assert.isFalse(all.some((line) => line.startsWith("check ")));
+			const none = humanContext(contextEnvelope({ ...baseInput, config: fullConfig }));
+			assert.isFalse(none.some((line) => line.startsWith("check")));
+		}),
+	);
+
+	it.effect("prints a rejected config source on one line and says nothing of a committed one", () =>
+		Effect.sync(() => {
+			const lines = humanContext(
+				contextEnvelope({
+					...baseInput,
+					config: fullConfig,
+					configStates: [
+						{ path: "/repo/okfit.toml", tier: "project", state: "committed", reason: null },
+						{ path: "/repo/okfit.local.toml", tier: "local", state: "rejected", reason: "bad\ntoml" },
+					],
+				}),
+			);
+			assert.isTrue(lines.includes("config rejected (local): /repo/okfit.local.toml: bad toml"));
+			assert.strictEqual(lines.filter((line) => line.startsWith("config rejected")).length, 1);
+		}),
+	);
+});

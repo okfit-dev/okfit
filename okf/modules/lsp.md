@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-11T04:53:32Z
+  at: 2026-12-12T18:52:23Z
 x-okfit-integrity:
   generated:
-    body: 6810667501e4287d
+    body: 3dcef806a75b8ca8
 ---
 
 # LSP
@@ -149,7 +149,7 @@ status is not `draft`, plus `AlreadyVerified`, `ActorUnresolved` and
 both fail `UnknownStatusCannotBeVerified` on a concept whose status is outside
 the vocabulary, and the editor has no exception like the CLI's `--stable`); `okfit.lsp.revalidate
 [rootUri?]` schedules a `full` revalidate on one named bundle root or every
-live session and answers the root URIs revalidated; `okfit.lsp.refresh [rootUri?]` is the same with a refresh request: the root's `full` revalidate is dispatched with `refresh: true`, so every opaque check (one that reads git or the disk behind the engine's back) runs again whatever its refresh policy says, for that revalidate only. `okfit.lsp.applyMigrationFix
+live session and answers the root URIs revalidated; `okfit.lsp.refresh [rootUri?]` is the same with a refresh request: the root's `full` revalidate is dispatched with `refresh: true`, so every opaque check and every check that requires git or disk (the provenance git tier and the resource, surface and reference checks; the window disables `untracked`) runs again, and the git and disk answers kept for the root are asked afresh, for that revalidate only. `okfit.lsp.applyMigrationFix
 [uri, kind]` is the command behind the migration quick fixes: it revalidates
 and settles, plans one fix kind for that one file over the open buffers
 (`RootSession.planMigration`, one at a time per server), refuses with the engine's own text rather than
@@ -319,6 +319,10 @@ seam](../decisions/lsp-reference-transport.md).
 - A bundle-level diagnostic (engine file `""`) publishes against the
   bundle root's `index.md`, together with that file's own diagnostics in one
   notification: either changing resends both.
+- The window's engine is built with `disabledChecks` holding `untracked` and
+  `config-local-tracked`, the two checks that ask git, so a keystroke or a save
+  never spawns git for them; the rest of the checks run, and the ones that
+  require git or disk run on a `full` revalidate only.
 - The OKF 0.3 migration report is part of the diagnostics. The window's
   engine is built with `migrationTarget: OKF_SPEC_VERSION`, and decides on each
   revalidate: a bundle that reads as older than 0.3 carries `migrate` diagnostics (at least one version

@@ -1,13 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { Diagnostic } from "@okfit/core";
-import { DateTime, Effect, Option } from "effect";
+import { Effect, Option } from "effect";
 import { make as makePinned } from "../../src/engine/Engine.js";
-import { run } from "../../src/validate/run.js";
 import { PARITY_SET_FILES, PARITY_SET_LOCAL_FILE } from "../fixtures/engine/set.js";
 import { SINGLE_TREE } from "../fixtures/engine/single.js";
 import { ROOT, moduleConcept } from "../utils/bundle.js";
 import {
-	NOW,
+	NO_GIT_CHECKS,
 	committing,
 	directDiagnostics,
 	enginePlatform,
@@ -22,7 +21,7 @@ import { engineReport, referenceReport, seedRepo } from "../utils/parity.js";
 
 // `broken-links` as a registered check: the engine's report equals `runSet`'s over the parity fixtures, and over a bundle
 // with every kind of finding the rule gives (a dangling link, an anchor that is gone, a self-anchor, a path field), the
-// engine's report equals what `run` gives with the rule in the coarse step, finding for finding and in the same order.
+// engine's report holds the rule's findings, finding for finding and in the same order (written out from what the rule gave).
 
 const REPORT_NOW = "2026-10-01T00:00:00Z";
 const FIXTURE_TIMEOUT = 60_000;
@@ -56,7 +55,37 @@ const ONE_DOCUMENT = {
 	[`${ROOT}/plain.md`]: "# Plain\n",
 };
 
-const NO_GIT = { projectRoot: "/repo", profile: Option.none() } as const;
+/** What the rule gave over `SEED`, per file in the order it gave it: `code|severity|offset|message`. */
+const EXPECTED_BY_FILE: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
+	[
+		"a.md",
+		[
+			'broken-links|warning|36|Link target "gone.md" does not exist in the bundle',
+			'broken-links|warning|112|Link target "other.md" does not exist in the bundle',
+			'broken-links|warning|52|Link target "b.md#nope" exists but has no heading "#nope"; its headings: #b, #intro',
+			'broken-links|warning|76|Link target "#nowhere" exists but has no heading "#nowhere"; its headings: #a',
+		],
+	],
+	["b.md", ['broken-links|warning|66|Link target "a.md#top" exists but has no heading "#top"; its headings: #a']],
+	[
+		"c.md",
+		[
+			'broken-links|warning|80|Link target "missing.md" does not exist in the bundle',
+			'broken-links|warning|60|superseded_by "b.md#nope" exists but has no heading "#nope"; its headings: #b, #intro',
+			'broken-links|warning|96|Link target "a.md#zzz" exists but has no heading "#zzz"; its headings: #a',
+			'broken-links|warning|110|Link target "#c-nowhere" exists but has no heading "#c-nowhere"; its headings: #c',
+		],
+	],
+]);
+
+/** What the rule gave over `ONE_DOCUMENT`, the whole raw list: `file|code|severity|offset|message`. */
+const EXPECTED_ONE_DOCUMENT: ReadonlyArray<string> = [
+	"plain.md|frontmatter-missing|warning|-|no frontmatter, so this file is not a concept and is skipped",
+	'a.md|broken-links|warning|56|Link target "gone.md" does not exist in the bundle',
+	'a.md|broken-links|warning|72|Link target "b.md#nope" exists but has no heading "#nope"; its headings: #b, #intro',
+	'a.md|broken-links|warning|96|Link target "#nowhere" exists but has no heading "#nowhere"; its headings: #a',
+	"a.md|superseded-by-orphan|warning|41|superseded_by is set but status is not deprecated; it has a meaning only with status: deprecated",
+];
 
 /** The diagnostics grouped by file, each file's list in the order it was given. */
 const byFile = (lint: ReadonlyArray<Diagnostic>) => {
@@ -102,33 +131,22 @@ describe("broken-links as a check", () => {
 	it.effect("every kind of finding is the rule's, rendered and unrendered, over several documents", () =>
 		Effect.gen(function* () {
 			const inputs = inputsAt();
-			const engine = yield* makePinned({ untracked: false });
+			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
 			yield* committing(engine, [pinned(inputs)]);
 			const outcome = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "edit" }));
-			const direct = yield* run({
-				...NO_GIT,
-				root: ROOT,
-				config: inputs.config,
-				now: NOW,
-				skipProvenance: true,
-				skipUntracked: true,
-			});
+			const served = Option.getOrThrow(yield* engine.result(ROOT)).report.lint;
 			// Non-vacuity: the rule finds something in each document and of each kind.
-			const rule = direct.report.lint.filter(({ code }) => code === "broken-links");
+			const rule = served.filter(({ code }) => code === "broken-links");
 			assert.deepStrictEqual([...new Set(rule.map(({ file }) => file))].sort(), ["a.md", "b.md", "c.md"]);
 			assert.isTrue(rule.some(({ message }) => message.includes("does not exist in the bundle")));
 			assert.isTrue(rule.some(({ message }) => message.includes("has no heading")));
 			assert.isTrue(rule.some(({ message }) => message.startsWith('Link target "#nowhere"')));
 			assert.isTrue(rule.some(({ message }) => message.includes("superseded_by")));
-			// The rendered report is the same.
+			// The rendered report is the same as a one-batch `run`'s.
 			assert.deepStrictEqual(validatedOf(outcome.bundles.get(ROOT)).current, yield* directDiagnostics(inputs, "edit"));
-			// The report's own list holds the same findings, each document's in the rule's order. That is the most that holds
-			// over several documents: the rule gave every document's dangling findings, then every document's anchors, and a
-			// check gives one document's three kinds together. `render/sort.ts` sorts by file first, so the rendered report
-			// above is the same; the whole raw list is compared below, over one document.
-			const served = Option.getOrThrow(yield* engine.result(ROOT)).report.lint;
-			assert.deepStrictEqual(byFile(served), byFile(direct.report.lint));
-			assert.strictEqual(served.length, direct.report.lint.length);
+			// The report's own list holds the findings the rule gave, each document's in the rule's order, written out from what
+			// the rule gave before the check replaced it (the stored parity reports pin the same findings, in a whole report).
+			assert.deepStrictEqual(byFile(served), EXPECTED_BY_FILE);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
@@ -137,50 +155,22 @@ describe("broken-links as a check", () => {
 		() =>
 			Effect.gen(function* () {
 				const inputs = inputsAt();
-				const engine = yield* makePinned({ untracked: false });
+				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
 				yield* committing(engine, [pinned(inputs)]);
 				yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "edit" }));
-				const direct = yield* run({
-					...NO_GIT,
-					root: ROOT,
-					config: inputs.config,
-					now: NOW,
-					skipProvenance: true,
-					skipUntracked: true,
-				});
 				const served = Option.getOrThrow(yield* engine.result(ROOT)).report.lint;
-				const codes = direct.report.lint.map(({ code }) => code);
+				const codes = served.map(({ code }) => code);
 				// Non-vacuity: a load-time finding leads, the rule's findings of the three kinds follow, a later rule closes.
 				assert.strictEqual(codes[0], "frontmatter-missing");
 				assert.strictEqual(codes.filter((code) => code === "broken-links").length, 3);
 				assert.strictEqual(codes.at(-1), "superseded-by-orphan");
-				assert.deepStrictEqual(served, direct.report.lint);
+				assert.deepStrictEqual(
+					served.map(
+						({ file, code, severity, range, message }) =>
+							`${file}|${code}|${severity}|${range?.offset ?? "-"}|${message}`,
+					),
+					EXPECTED_ONE_DOCUMENT,
+				);
 			}).pipe(Effect.provide(enginePlatform(ONE_DOCUMENT))),
-	);
-
-	it.effect("a run leaves out the codes the engine runs as checks", () =>
-		Effect.gen(function* () {
-			const inputs = inputsAt();
-			const base = {
-				...NO_GIT,
-				root: ROOT,
-				config: inputs.config,
-				now: DateTime.makeUnsafe("2026-10-01T00:00:00Z"),
-				skipProvenance: true,
-				skipUntracked: true,
-			};
-			const whole = yield* run(base);
-			const moved = yield* run({ ...base, moved: new Set(["broken-links"]) });
-			assert.isAbove(whole.report.lint.filter(({ code }) => code === "broken-links").length, 0);
-			assert.deepStrictEqual(
-				moved.report.lint.filter(({ code }) => code === "broken-links"),
-				[],
-			);
-			// Everything else is untouched.
-			assert.deepStrictEqual(
-				moved.report.lint,
-				whole.report.lint.filter(({ code }) => code !== "broken-links"),
-			);
-		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 });

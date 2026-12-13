@@ -2,6 +2,7 @@ import type { LoadedBundle, OkfitConfig } from "@okfit/core";
 import { DiagnosticRange } from "@okfit/core";
 import type { Layout, Profile, ProfileDiagnostic, ProfileDiagnosticCode } from "./Profile.js"; // (checked) contract section 2 lists Layout, Profile, ProfileDiagnostic; ProfileDiagnosticCode is added type-only for the local `diagnostic` helper and changes no exported surface
 import { ProfileKeys } from "./ProfileKeys.js";
+import { Publications } from "./Publications.js";
 import { DOCS_PRESETS } from "./presets/index.js";
 
 /**
@@ -463,4 +464,12 @@ const check = (bundle: LoadedBundle): ReadonlyArray<ProfileDiagnostic> => {
  *
  * @public
  */
-export const softwareProject: Profile = { name: "software-project", config, layout, docsPresets: DOCS_PRESETS, check };
+export const softwareProject: Profile = {
+	name: "software-project",
+	config,
+	layout,
+	docsPresets: DOCS_PRESETS,
+	check,
+	// Publication concepts are this profile's: under another profile `Publication` may mean something else (R6).
+	checks: [Publications.check],
+};

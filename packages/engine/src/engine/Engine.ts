@@ -1,13 +1,15 @@
 import type { Git } from "@effected/git";
 import type { AppDirs, Xdg } from "@effected/xdg";
 import type { AnyCheck, BundleLoadError, LinkGraph, LoadedBundle } from "@okfit/core";
-import { Bundle, Graph } from "@okfit/core";
+import { Bundle, Graph, OkfitConfig } from "@okfit/core";
 import type { ConceptSignal, GitHistory } from "@okfit/profiles";
-import type { DateTime, Graph as EffectGraph, PlatformError, Scope } from "effect";
-import { Context, Effect, FileSystem, Option, Path, Result, Semaphore, Tracer } from "effect";
+import type { Graph as EffectGraph, PlatformError, Scope } from "effect";
+import { Context, DateTime, Effect, Exit, FileSystem, Option, Path, Result, Semaphore, Tracer } from "effect";
 import type { Digest } from "effect/crypto";
-import { BUILTIN_CHECKS, loadTimeCount, placeByProducer } from "../checks/registry.js";
+import { BUILTIN_CHECKS, withoutDisabled } from "../checks/registry.js";
 import { makeRunner } from "../checks/runner.js";
+import type { CheckStatusEntry } from "../checks/status.js";
+import { describeChecksOver } from "../checks/status.js";
 import { repositoryTrustFor } from "../config/repositoryTrust.js";
 import type { BundleEntry } from "../config/set.js";
 import type { Change, Recomputed, Source } from "../facts/FactGraph.js";
@@ -26,6 +28,7 @@ import type { ReferenceContext } from "../validate/references.js";
 import type { RunResult } from "../validate/run.js";
 import type { SetRunResult } from "../validate/runSet.js";
 import type { StepResult } from "./bundleStep.js";
+import { endValidateSpan } from "./bundleStep.js";
 import type { ConfigDelta, SourceState } from "./configFiles.js";
 import { makeDocumentReads, makeDocuments } from "./documents.js";
 import type {
@@ -42,6 +45,7 @@ import type {
 import type { FolderPlan, FoldersShape } from "./folders.js";
 import { NO_PLAN, isFolderChange, makeFolders } from "./folders.js";
 import { renderDiagnostics } from "./render.js";
+import { makeReportFacts } from "./reportFacts.js";
 import { identical, sameOption } from "./same.js";
 import type { RootPrep, StepOutcome } from "./setStep.js";
 import { makeSetSteps } from "./setStep.js";
@@ -52,16 +56,21 @@ import { makeSetSteps } from "./setStep.js";
  * @public
  */
 export interface EngineOptions {
-	/** Run the git-backed untracked-resource lint and the tracked-local-config check on the `full` tier. */
-	readonly untracked: boolean;
+	/**
+	 * The ids of the checks a front end switches off: a disabled check is not run and reports nothing, and its codes are
+	 * not reported by anything else. `config-local-tracked`, the set step's finding that the local config file is tracked
+	 * by git, is read from the same set. The language server passes `untracked` and `config-local-tracked`, leaving both to
+	 * a save-time `okfit validate`. Absent, every check runs.
+	 */
+	readonly disabledChecks?: ReadonlySet<string>;
 	/** The migration target of every folder bundle; a pinned bundle carries its own. */
 	readonly migrationTarget?: string;
 }
 
 /**
- * What the engine captures once, when it is built.
+ * What the engine captures once, when it is built: the services its checks and document reads need in their environment.
  *
- * @internal
+ * @public
  */
 export type EngineServices = FileSystem.FileSystem | Path.Path | Git | GitHistory | Digest.Digest;
 
@@ -126,6 +135,13 @@ export interface Engine {
 	/** A number that moves forward each time the bundle's inputs change, `0` for a root never pinned; only ever compared. */
 	readonly configRevision: (root: string) => Effect.Effect<number>;
 	/**
+	 * Every check the engine registers for the bundle (the built-in ones and its profile's) with its resolved severity and
+	 * whether it runs, as `describeChecks` gives for the engine's own registry and `disabledChecks`, plus `last_run` (the
+	 * age of the newest stored result at the engine's clock, and the reason its run was owed) for each check that has
+	 * run for the root. A root nobody pinned is described over the defaults with no profile. Reads committed state.
+	 */
+	readonly checkStatus: (root: string) => Effect.Effect<ReadonlyArray<CheckStatusEntry>>;
+	/**
 	 * Plans the safe migration fixes of one bundle toward its `migrationTarget`, reading the open buffers rather than disk
 	 * and waiting its turn in the event queue. `None` for a root with no inputs, no `migrationTarget` (a pin's own, or the
 	 * engine's for a folder bundle), or a bundle that does not read as older than it. Writes nothing. The one query with a
@@ -173,8 +189,8 @@ export interface Engine {
 	 * the folder's run for its entry carries the pin's result, whatever the folder's own config would have said.
 	 *
 	 * The set's findings are those of the last event that ran the set step: an edit-tier event publishes `set.issues`
-	 * alone, so it drops a `config-local-tracked` finding a full-tier event published, as `runSet` does with
-	 * `skipProvenance`.
+	 * alone, so it drops a `config-local-tracked` finding a full-tier event published, as `runSet` does
+	 * on the `edit` tier.
 	 */
 	readonly setRun: (folder: string, entries: ReadonlyArray<BundleEntry>) => Effect.Effect<Option.Option<SetRunResult>>;
 	/**
@@ -265,9 +281,12 @@ const isBufferEdit = (event: EngineEvent): boolean => event.validate === "none" 
 const build = (
 	options: EngineOptions,
 	folderContext: Option.Option<Context.Context<EngineFolderServices>>,
-	checks: ReadonlyArray<AnyCheck>,
+	allChecks: ReadonlyArray<AnyCheck>,
 ): Effect.Effect<EngineShape, never, EngineServices | Scope.Scope> =>
 	Effect.gen(function* () {
+		// A front end that switches a check off (the language server leaves the git-backed one to a save-time `okfit
+		// validate`) leaves it unavailable: it never runs, and its codes still count as the check's, so nothing else reports them.
+		const checks = withoutDisabled(allChecks, options.disabledChecks);
 		const path = yield* Path.Path;
 		const underlying = yield* FileSystem.FileSystem;
 		const context = yield* capturedServices<EngineServices>();
@@ -331,6 +350,8 @@ const build = (
 		const linkGraphs = new WeakMap<LoadedBundle, LinkGraph>();
 		let documentCounter = 0;
 		let sequence = 0;
+		/** Whether any event has committed the clock yet. */
+		let clockCommitted = false;
 
 		/** The roots a `BundlePinned` owns the inputs of. A folder never replaces or clears the inputs of one. */
 		const pinSet = new Set<string>();
@@ -361,27 +382,26 @@ const build = (
 		};
 		/** Every root with inputs that encloses the file, in the order the roots were first seen. */
 		const ownersOf = (file: string): ReadonlyArray<string> => rootsWithInputs().filter((root) => owns(root, file));
-		// The codes the engine runs as checks: the coarse step leaves them out, and the runner puts them back.
-		const moved: ReadonlySet<string> = new Set(
-			checks.filter((check) => check.status === "implemented").flatMap((check) => check.codes),
-		);
 		const runner = makeRunner({
 			facts,
 			documents: documentFacts,
 			checks,
 			context: overlayContext,
 			inputsOf: (root) => sourcesOf(root).inputs,
+			disabledChecks: options.disabledChecks,
 		});
+		const report = makeReportFacts(facts, documentFacts, (root) => sourcesOf(root).inputs);
 		const steps = makeSetSteps({
 			facts,
 			reads: documentReads,
+			report,
 			path,
 			fileSystem,
 			context,
 			options,
-			moved,
 			isPinned: (root) => pinSet.has(root),
 			owners: () => folders?.owners() ?? new Map(),
+			references: runner.references,
 			stateOf: (folder) => folders?.folder(folder) ?? Option.none(),
 			resultOf,
 		});
@@ -472,6 +492,17 @@ const build = (
 						);
 						unpinned.push(...folderCommit.retired);
 					}
+					// The clock is a fact (`Facts.Now`): a `full` event moves it, and the first event that validates something
+					// still gets one at any tier, so a check that reads it has a time to run with. An event that validates nothing
+					// (the language server's first, which commits its folders at an epoch it has no time for) leaves it alone, and so
+					// does a keystroke after that.
+					// Last, so the revisions of the event's own changes are numbered as they were before the clock was a source.
+					if (event.tier === "full" || (!clockCommitted && event.validate !== "none")) {
+						changes.push(set(runner.clock, event.now));
+						clockCommitted = true;
+					}
+					// The disk is read again on a `full` event, and by no other: a check that requires `disk` reruns then.
+					if (event.tier === "full") changes.push(set(runner.diskRevision, number));
 					const committed = changes.length === 0 ? { changed: [], recomputed: [] } : facts.commit(changes);
 					folderCommit?.afterCommit();
 					// A bundle pinned again in the same event is still pinned: only the ones left unpinned lose their facts.
@@ -486,6 +517,8 @@ const build = (
 						if (held === undefined || pinSet.has(root)) continue;
 						published.delete(root);
 						steps.forget(root);
+						// The report facts read the bundle and the inputs, so they go before either.
+						report.release(root);
 						// Its documents go with its result: the next step reads the bundle afresh.
 						documentReads.forget(root);
 						runner.release(root);
@@ -537,10 +570,9 @@ const build = (
 
 		/**
 		 * Runs the checks a step's event owes for the root, stores their results and answers the step with their
-		 * diagnostics placed in its lint, where the coarse step had them. The results are committed here, and the answer is
-		 * built from them in the same synchronous run. The step is published after `withChecks` returns, which is an
-		 * interruption point: an event interrupted between the two leaves results one step ahead of what was published, and
-		 * the next event reuses them and publishes.
+		 * diagnostics as its lint. The results are committed here, and the answer is built from them in the same synchronous
+		 * run. The step is published after `withChecks` returns, which is an interruption point: an event interrupted between
+		 * the two leaves results one step ahead of what was published, and the next event reuses them and publishes.
 		 */
 		const withChecks = (
 			root: string,
@@ -552,19 +584,21 @@ const build = (
 			checkRuns: Array<CheckRun>,
 		): Effect.Effect<StepOutcome> =>
 			Effect.gen(function* () {
-				const { config } = inputs;
 				const known = documentFacts.files(root);
 				const files = known === undefined ? [] : [...known].filter((file) => file.endsWith(".md"));
 				runner.prune(root, files);
-				const owed = runner.due(root, event.tier, files, { now: event.now, refresh: event.refresh === true });
 				// The checks read git as the step did: under the trust of the repository the bundle sits in.
-				const ran = yield* runner
-					.run(owed, event.now)
-					.pipe(
-						repositoryTrustFor(inputs.checkout === undefined ? undefined : { checkout: inputs.checkout }),
-						Effect.result,
-					);
+				const underTrust = repositoryTrustFor(
+					inputs.checkout === undefined ? undefined : { checkout: inputs.checkout },
+				);
+				// A `full` event reads the git revision a git result was made at, when there is one, before asking what is owed.
+				const refreshed = yield* runner
+					.refreshServices(root, event.tier, event.refresh === true)
+					.pipe(underTrust, Effect.result);
 				// A refused repository config fails the bundle, or refuses its declared checkout, as it did the step.
+				if (Result.isFailure(refreshed)) return steps.failed(prepared.get(root), refreshed.failure);
+				const owed = runner.due(root, event.tier, files, { now: event.now, refresh: event.refresh === true });
+				const ran = yield* runner.run(owed, event.now, underTrust).pipe(Effect.result);
 				if (Result.isFailure(ran)) return steps.failed(prepared.get(root), ran.failure);
 				const stored = ran.success;
 				for (const { check, file, refresh, reason } of owed)
@@ -575,8 +609,10 @@ const build = (
 				recomputed.push(...facts.takeLog());
 				if (diagnostics.length === 0) return step;
 				const { run } = step.step;
-				const lint = placeByProducer(run.report.lint, diagnostics, loadTimeCount(run.bundle, config));
-				return { _tag: "Stepped", step: { ...step.step, run: { ...run, report: { ...run.report, lint } } } };
+				return {
+					_tag: "Stepped",
+					step: { ...step.step, run: { ...run, report: { ...run.report, lint: diagnostics } } },
+				};
 			});
 
 		/** Validates one bundle and, when its step succeeds, commits its result. */
@@ -604,9 +640,18 @@ const build = (
 				});
 				// Facts a query computed since the last take are not this event's: drop them, so the log read below is the step's own.
 				facts.takeLog();
+				// The step's `Validate.run` span stays open across the checks and ends with the count of what the bundle reports.
 				const stepped =
 					step._tag === "Stepped"
-						? yield* withChecks(root, event, inputs.value, prepared, step, recomputed, checkRuns)
+						? yield* withChecks(root, event, inputs.value, prepared, step, recomputed, checkRuns).pipe(
+								Effect.onExit((exit) =>
+									endValidateSpan(
+										step.step,
+										Exit.isSuccess(exit) && exit.value._tag === "Stepped" ? exit.value.step.run : step.step.run,
+										Exit.isSuccess(exit) ? Exit.void : exit,
+									),
+								),
+							)
 						: step;
 				const changes = steps.publish(root, held, stepped);
 				if (changes.length > 0) recomputed.push(...facts.commit(changes).recomputed);
@@ -647,7 +692,7 @@ const build = (
 			const checkRuns: Array<CheckRun> = [];
 			const roots = selectRoots(event, applied.touched, applied.folders.size > 0);
 			// The set step: once per folder that this event resolved or whose bundles it validates, before any of them runs.
-			const prepared = yield* steps.prepare({ event, roots, resolved: applied.folders });
+			const prepared = yield* steps.prepare({ event, roots, resolved: applied.folders, recomputed });
 			for (const root of roots) {
 				outcomes.set(root, yield* validate(root, event, references, prepared, recomputed, checkRuns));
 			}
@@ -714,6 +759,34 @@ const build = (
 				Effect.sync(() => {
 					const held = bundles.get(path.resolve(root));
 					return held === undefined ? 0 : facts.revision(held.inputs);
+				}),
+			checkStatus: (root) =>
+				Effect.sync((): ReadonlyArray<CheckStatusEntry> => {
+					const key = path.resolve(root);
+					const held = bundles.get(key);
+					const inputs = held === undefined ? Option.none() : facts.current(held.inputs);
+					const entries = describeChecksOver(allChecks, {
+						config: Option.match(inputs, { onNone: () => OkfitConfig.DEFAULTS, onSome: (found) => found.config }),
+						profile: Option.flatMap(inputs, (found) => found.profile),
+						disabledChecks: options.disabledChecks,
+					});
+					const ran = runner.lastRuns(key);
+					const now = facts.current(runner.clock);
+					return entries.map((entry): CheckStatusEntry => {
+						const last = ran.get(entry.id);
+						return last === undefined
+							? entry
+							: {
+									...entry,
+									last_run: {
+										age_seconds: Math.max(
+											0,
+											Math.floor((DateTime.toEpochMillis(now) - DateTime.toEpochMillis(last.ranAt)) / 1000),
+										),
+										reason: last.reason ?? null,
+									},
+								};
+					});
 				}),
 			planMigration: (root, plan) =>
 				queue.withPermit(

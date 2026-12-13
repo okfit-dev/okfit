@@ -60,7 +60,7 @@ const targetsArg = Argument.String("targets").pipe(
 	),
 );
 
-/** S-31: skips `Provenance.lint`'s git tier for this invocation, without touching `[lint]`. */
+/** S-31: skips the `generated-at-drift` lint's git tier for this invocation, without touching `[lint]`. */
 const skipProvenanceFlag = Flag.Boolean("skip-provenance").pipe(
 	Flag.withDefault(false),
 	Flag.withDescription(
@@ -209,7 +209,7 @@ export const validateCommand = Command.make(
 					discoveryCwd,
 				};
 				// One engine, one resolution of the folder: the set is read from the config on disk, before any document.
-				const engine = yield* makeEngine({ untracked: true });
+				const engine = yield* makeEngine({});
 				const folderSet = yield* resolveFolderSet(engine, folder, { now, tier });
 				const project = yield* selectSet(folderSet.resolved, folderSet.set, { bundle: input.bundle });
 				const { set, selected } = project;

@@ -111,29 +111,23 @@ describe("localTrackedFindings", () => {
 		),
 	);
 
-	it.effect("runSet adds it to the set's issues, and either skip flag turns it off", () =>
+	it.effect("runSet adds it to the set's issues, and the edit tier or a disabled check turns it off", () =>
 		withDir("okfit-lt-", (dir) =>
 			Effect.gen(function* () {
 				yield* seeded(dir, project());
 				git(dir, ["add", "okfit.local.toml"]);
-				const issuesWith = (flags: { skipProvenance?: boolean; skipUntracked?: boolean }) =>
+				const issuesWith = (options: { tier?: "edit" | "full"; disabledChecks?: ReadonlySet<string> }) =>
 					Effect.gen(function* () {
 						const set = yield* setAt(dir);
 						const bundles = yield* selectBundles(set, Option.none());
-						return (yield* runSet({
-							set,
-							bundles,
-							now,
-							skipProvenance: true,
-							skipUntracked: true,
-							...flags,
-						})).issues.map((d) => d.code);
+						return (yield* runSet({ set, bundles, now, ...options })).issues.map((d) => d.code);
 					}).pipe(Effect.provide(platform));
-				assert.deepStrictEqual(yield* issuesWith({ skipProvenance: false, skipUntracked: false }), [
-					"config-local-tracked",
-				]);
-				assert.deepStrictEqual(yield* issuesWith({ skipProvenance: false }), []);
-				assert.deepStrictEqual(yield* issuesWith({ skipUntracked: false }), []);
+				assert.deepStrictEqual(yield* issuesWith({ tier: "full" }), ["config-local-tracked"]);
+				assert.deepStrictEqual(yield* issuesWith({}), ["config-local-tracked"]);
+				assert.deepStrictEqual(yield* issuesWith({ tier: "edit" }), []);
+				assert.deepStrictEqual(yield* issuesWith({ disabledChecks: new Set(["config-local-tracked"]) }), []);
+				// Disabling another check leaves it on.
+				assert.deepStrictEqual(yield* issuesWith({ disabledChecks: new Set(["untracked"]) }), ["config-local-tracked"]);
 			}),
 		),
 	);

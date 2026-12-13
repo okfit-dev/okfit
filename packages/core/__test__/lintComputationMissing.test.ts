@@ -1,9 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Layer, Path } from "effect";
+import type { LoadedBundle } from "../src/Bundle.js";
 import { Bundle } from "../src/Bundle.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
-import { Validate } from "../src/Validate.js";
+import { lintOf } from "./utils/lintChecks.js";
 
 const SECTION_MESSAGE =
 	"This Attested Computation has no computation: its Computation section holds no fenced code block (OKF 0.3 §10.3), so it is not attestable; put the computation in one fenced block, or set computation to a file";
@@ -29,8 +30,8 @@ const load = (sources: Record<string, string>) => {
 const concept = (body: string, extra = "runtime: bigquery\n", type = "Attested Computation") =>
 	`---\ntype: ${type}\n${extra}---\n\n${body}`;
 
-const missing = (bundle: Parameters<typeof Validate.lint>[0], config: OkfitConfig = OkfitConfig.DEFAULTS) =>
-	Validate.lint(bundle, config).filter((d) => d.code === "computation-missing");
+const missing = (bundle: LoadedBundle, config: OkfitConfig = OkfitConfig.DEFAULTS) =>
+	lintOf(bundle, config).filter((d) => d.code === "computation-missing");
 
 const textAt = (source: string, range: { readonly offset: number; readonly length: number } | undefined) =>
 	range === undefined ? undefined : source.slice(range.offset, range.offset + range.length);
@@ -137,7 +138,7 @@ describe("computation-missing", () => {
 	it.effect("fires without runtime, beside computation-runtime-missing", () =>
 		Effect.gen(function* () {
 			const bundle = yield* load({ "index.md": V03, "a.md": concept("# Revenue\n", "") });
-			const codes = [...bundle.diagnostics, ...Validate.lint(bundle, OkfitConfig.DEFAULTS)].map((d) => d.code);
+			const codes = [...bundle.diagnostics, ...lintOf(bundle, OkfitConfig.DEFAULTS)].map((d) => d.code);
 			assert.isTrue(codes.includes("computation-runtime-missing"));
 			assert.isTrue(codes.includes("computation-missing"));
 		}),

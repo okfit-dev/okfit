@@ -1,5 +1,4 @@
-import { ErrorText } from "@effected/kit";
-import { failureExitCode } from "@okfit/engine";
+import { describeFailure, failureExitCode } from "@okfit/engine";
 import { Cause, Console, Effect } from "effect";
 import { renderFailure } from "../errors.js";
 import { oneLine } from "../render/text.js";
@@ -39,4 +38,4 @@ export const reportFailure = (error: unknown, heading?: string): Effect.Effect<n
  *
  * @internal
  */
-export const failureMessage = (error: unknown): string => oneLine(ErrorText.describe(error));
+export const failureMessage = (error: unknown): string => oneLine(describeFailure(error));

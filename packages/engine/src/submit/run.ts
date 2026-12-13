@@ -4,6 +4,7 @@ import { refusedRepositoryKeys } from "@okfit/profiles";
 import type { Redacted } from "effect";
 import { Context, DateTime, Effect, Option, Path, Result } from "effect";
 import type { BundleSet, CheckoutEntry } from "../config/set.js";
+import { failureText } from "../failureText.js";
 import { MountGitError } from "../mounts/plumbing.js";
 import { UnknownCheckoutError } from "../mounts/run.js";
 import type { SettleJob } from "../settle/change.js";
@@ -334,7 +335,7 @@ const outcomeOf = (
 			return { _tag: "Refused", checkout, code: "local-remote", message: LOCAL_REMOTE_MESSAGE };
 		}
 		if (error.reason === "work-tree-moved") {
-			return { _tag: "Failed", checkout, operation: "work-tree-moved", message: scrub(error.message) };
+			return { _tag: "Failed", checkout, operation: "work-tree-moved", message: scrub(failureText(error)) };
 		}
 	}
 	const tagged = error as { readonly _tag?: unknown; readonly operation?: unknown; readonly message?: unknown };
@@ -342,7 +343,7 @@ const outcomeOf = (
 		_tag: "Failed",
 		checkout,
 		operation: String(error instanceof MountGitError ? tagged.operation : (tagged._tag ?? "unknown")),
-		message: scrub(String(tagged.message ?? error)),
+		message: scrub(error instanceof Error ? failureText(error) : String(tagged.message ?? error)),
 	};
 };
 

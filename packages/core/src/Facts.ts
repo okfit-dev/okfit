@@ -1,6 +1,9 @@
+import type { DateTime, Option } from "effect";
 import type { LoadedBundle, ParsedFile } from "./Bundle.js";
 import type { CheckScope } from "./Check.js";
+import type { Diagnostic } from "./Diagnostic.js";
 import type { LinkTargets } from "./Graph.js";
+import type { OkfitConfig } from "./OkfitConfig.js";
 
 /**
  * The name of one fact a check reads: a typed handle, never a value. `scope` is the widest unit the fact
@@ -17,6 +20,45 @@ export interface FactKey<A> {
 	readonly _A?: A;
 }
 
+/**
+ * What the type rules of a bundle read from its config: the concept types it declares and the requirements every
+ * concept meets.
+ *
+ * @public
+ */
+export interface TypeRules {
+	readonly types: OkfitConfig["types"];
+	readonly concepts: OkfitConfig["concepts"];
+}
+
+/**
+ * What a check says about the config file itself: the top-level keys it did not recognise, in file order, the
+ * `okf_version` it states and the path it was read from.
+ *
+ * @public
+ */
+export interface ConfigFileFacts {
+	/** The keys of `OkfitConfig.extensions`: the unknown top-level keys. */
+	readonly extensionKeys: ReadonlyArray<string>;
+	readonly okfVersion: string | undefined;
+	/** The config file's path, printed in messages that name it; `undefined` when no file is known. */
+	readonly path: string | undefined;
+}
+
+/**
+ * What `missing-index` reads of a bundle's layout.
+ *
+ * @public
+ */
+export interface BundleLayout {
+	/** Every walked file that survived the link checks, Markdown or not, sorted. */
+	readonly files: ReadonlyArray<string>;
+	/** Each directory that owes an `index.md`: one holding a concept, and its ancestors below the root. */
+	readonly indexDirs: ReadonlySet<string>;
+	/** The `index.md` paths a read refused as `read-changed`: left out of the load, so not missing. */
+	readonly readChangedIndexes: ReadonlySet<string>;
+}
+
 const key = <A>(name: string, scope: CheckScope): FactKey<A> => ({ _tag: "FactKey", name, scope });
 
 /**
@@ -31,4 +73,27 @@ export const Facts = {
 	LinkTargets: key<LinkTargets>("LinkTargets", "bundle"),
 	/** The assembled bundle. */
 	Bundle: key<LoadedBundle>("Bundle", "bundle"),
+	/**
+	 * The engine's clock: committed on every `full` event and on the first event that validates something, whatever its tier. A
+	 * check that reads it reruns when a `full` event moves the clock and not on an `edit` event.
+	 */
+	Now: key<DateTime.Utc>("Now", "set"),
+	/** The concept types and concept-level requirements the config declares. */
+	TypeRules: key<TypeRules>("TypeRules", "bundle"),
+	/** The config's actor identities. */
+	Actors: key<OkfitConfig["actors"]>("Actors", "bundle"),
+	/** The config file's own state: its unknown keys, its `okf_version` and its path. */
+	ConfigFile: key<ConfigFileFacts>("ConfigFile", "bundle"),
+	/** The globs of `[bundle] non_concepts`, or `undefined` when the key is absent. */
+	NonConcepts: key<ReadonlyArray<string> | undefined>("NonConcepts", "bundle"),
+	/** The bundle's layout, enough for `missing-index`. */
+	Layout: key<BundleLayout>("Layout", "bundle"),
+	/** The `okf_version` the bundle-root `index.md` declares, as written (`OkfVersion.declared`). */
+	DeclaredVersion: key<Option.Option<string>>("DeclaredVersion", "bundle"),
+	/**
+	 * What the walk and the reads of the bundle's files found, in load order: the walk's own findings (`walk-unreadable`,
+	 * `symlink-escape`), then the finding of each read that was refused (`read-changed`, `symlink-escape`). The findings a
+	 * file's parse gives are the document's (`Facts.Document`).
+	 */
+	Walk: key<ReadonlyArray<Diagnostic>>("Walk", "bundle"),
 } as const;

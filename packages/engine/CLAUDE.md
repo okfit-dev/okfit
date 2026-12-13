@@ -110,7 +110,7 @@ src/
                                 runEntries and the event and state types) is in the barrel, the rest is internal (see
                                 `okf/modules/engine.md#the-engine`)
     Engine.ts               -- makeEngine (public; `makeForFolders` under its public name), Engine, EngineOptions,
-                                EngineFolderServices (public); make (internal, pins only: the engine's own tests build it), makeForFolders
+                                EngineFolderServices, EngineServices (public); make (internal, pins only: the engine's own tests build it), makeForFolders
                                 (both take a last `EngineExtra { checks? }` that replaces `BUILTIN_CHECKS`; only tests pass it), EngineShape (internal: Engine plus `snapshot`
                                 and a `dispatch` that answers `recomputed`): events in, two lanes (the edit lane and the step
                                 queue, one apply turn for both), queries from committed state. Both capture the building fiber's
@@ -121,13 +121,22 @@ src/
     run.ts                  -- resolveFolderSet, openDocuments, runEntries: the folder run recipe the CLI and the MCP server
                                 share (add the folder, open the call's documents as buffers, validate the present entries, read
                                 the run); adds no span, `Engine.dispatch` covers it
-    bundleStep.ts           -- bundleStep, StepResult: one bundle's validation over the overlay file system
+    bundleStep.ts           -- bundleStep, StepResult: one bundle's validation over the overlay file system: reads the bundle fact,
+                                computes the signals and the run's migration report (both need `Digest` or a file read, so they are not
+                                fact computes: it commits them as sources), and assembles the `RunResult` from the bundle fact,
+                                `Validate.conformance`, and the report facts (the runner's diagnostics are merged in by `Engine`)
+    reportFacts.ts          -- makeReportFacts, migrationKey (internal): the facts a `RunResult` is assembled from: `profileDiagnostics[root]`
+                                (`profile.check` over the bundle fact) and `legacyKeys[root]` (the ids that still carry a legacy key
+                                name), families over the root's inputs and the bundle; `signals[root]` (`Trust.signals`) and
+                                `migration[root\0target]` (`migrationFindings`) source families the step commits; all compared
+                                structurally, so a prose keystroke moves none of them
     setStep.ts              -- makeSetSteps: the set step (once per folder per event), reference contexts,
                                 refused checkouts, setRun
     documents.ts            -- makeDocuments, makeDocumentReads (internal): each bundle's walk and each Markdown file's text are
                                 sources (`walk[root]`, `text[root\0file]`), each parse is a fact (`parsed`, which also reads
                                 `rootFallback[root]`, the root index's declared version), the bundle a step validates is the
-                                `bundle[root]` fact assembled from them, and `linkTargets[root]` projects it. A `full` step
+                                `bundle[root]` fact assembled from them, and `linkTargets[root]`, `layout[root]` (what `missing-index`
+                                reads), `walkFindings[root]` (what `load-walk` reads: the walk's findings, then each refused read's) and `declaredVersion[root]` project it. A `full` step
                                 reads the whole bundle (`Bundle.read`); an `edit` step re-reads only the files touched since the
                                 root was last read (`Bundle.readFile`) and reads the whole bundle when it has nothing to go on.
                                 Reads go through the overlay file system
@@ -140,21 +149,58 @@ src/
     render.ts               -- renderDiagnostics, rejectionDiagnostics (a rejection's text is untrusted)
     same.ts                 -- sameOption, identical: the equality a source uses
   checks/                   -- the check runner over the fact graph (internal):
-                                registry.ts (BUILTIN_CHECKS: core's `broken-links` and profiles' two `generated-at-drift`
-                                checks, `Provenance.bodyCheck` and `Provenance.gitCheck`; PRODUCER_ORDER: the codes in the
-                                coarse step's report order; placeByProducer: puts a check's findings in the coarse lint where
-                                the step had them),
-                                runner.ts (makeRunner: `due` the runs a check owes a root, `run` them, `diagnosticsOf`,
-                                `prune` and `release`):
+                                outside.ts (makeOutside: `GitFacts` and `DiskFacts` for a check that declares `requires: ["git"|"disk"]`;
+                                git answers are kept per (root, git revision, trust), the revision (work tree identity, `HEAD`, the
+                                index file's stamp) read lazily, once per `full` event, by the first thing that asks git (or by
+                                `refreshServices` when a stored git result needs it to be compared), so a bundle no check asks git
+                                about spawns none; the work-tree members (`untrackedFiles`, `ignoredFiles`, `checkIgnore`,
+                                `submoduleStatus`, `show` of a movable ref) are also kept per `diskRevision`, which every `full` event
+                                moves, as are disk answers and `locate`; the runner stores the git revision a run's first answer was
+                                made at beside its result (`service:disk` is a recorded revision), and a `git` check is never owed on `edit`),
+                                engineChecks.ts (ENGINE_CHECKS, EngineChecks: the engine's own lints as memoized document-scope checks over
+                                `GitFacts`/`DiskFacts`: `resources` and `surfaces` and `references` (`requires: ["disk"]`) and `untracked`
+                                (`requires: ["git", "disk"]`, so never on an `edit` event); the bodies are the lints' own
+                                (`resourceFindings`, `surfaceFindings`, `referenceFindings`, `untrackedFindings`), shared so the two cannot
+                                drift; `EngineOptions.disabledChecks` (check ids) leaves a check unavailable, so it is not run and reports nothing),
+                                engineFacts.ts (EngineFacts.ProjectRoot, the bundle's project root; EngineFacts.References, the set step's
+                                reference context per bundle, a source family compared structurally by `sameReferenceContext`),
+                                status.ts (@public, the exception under checks/: CheckStatusEntry, CheckLastRun, DescribeChecksInput,
+                                describeChecks (pure: the built-in registry plus the profile's `Profile.checks`, each with its severity
+                                (`mixed` when its codes differ) and status: `planned` or `unavailable` as declared, `disabled-by-front-end`
+                                for a `disabledChecks` id, `disabled-by-config` when every code is `off`, else `implemented`;
+                                `config-local-tracked` is a set-step finding and never listed), ConfigSourceState and
+                                describeConfigStates (each config source `committed`, or `rejected` with its reason as one plain line,
+                                from `Engine.sources()`); `describeChecksOver` is the internal form over a registry the caller passes;
+                                `Engine.checkStatus(root)` adds `last_run` (age against the engine clock, the stored refresh reason) from
+                                `Runner.lastRuns(root)`; `okfit context` and `describe_vocabulary` call the pure two),
+                                registry.ts (BUILTIN_CHECKS: the two load-time checks (`load-walk`, `load-document`), then core's checks in `LINT_CODE_ORDER` (`broken-links`, the
+                                per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, both halves of `actor-email`,
+                                `missing-index`) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below); a root's checks are these plus its profile's `Profile.checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
+                                PRODUCER_ORDER: core's LINT_CODE_ORDER then `generated-at-drift`, the order of a file's findings in a report;
+                                rankOf(code, checkId): the load-time codes all rank -1, ahead of every producer, so a file's load findings lead
+                                it in the load's order; core's codes (and `generated-at-drift`) rank by code; the trailing checks (`verified-drift`,
+                                `resources`, `untracked`, `publications`, `surfaces`, `references`: TRAILING_ORDER) rank by the check that reported,
+                                so `resource-outside-project`, which two checks report, sits in each one's own place),
+                                configFacts.ts (makeConfigFacts: `Facts.TypeRules`, `Actors`, `ConfigFile` and `NonConcepts`, each a
+                                family fact over the root's inputs source holding only its part of the config, under structural
+                                equality, so another key's change does not move it),
+                                runner.ts (makeRunner: `due` the runs a check owes a root, `run` them (each inside the bundle's `repositoryTrustFor`, which
+                                the engine passes as `under`, so a trust captured at build never overrides it), `diagnosticsOf`,
+                                `prune` and `release`; `clock`, the one `now` source behind `Facts.Now`, which the engine sets in
+                                `apply` on every `full` event and on the first event of either tier that validates something; a memoized check's `run`
+                                input carries no `now`):
                                 - owed: a check whose read facts' revisions, or whose codes' `severity[<root>\0<code>]`
                                   facts, moved, or with no stored result; a check whose codes are all `off` is not run
                                 - an opaque check never runs on an `edit` event; on a `full` one it runs when
                                   `EngineEvent.refresh` asks, its reads moved, it has no result, or its `refresh` policy
                                   answers refresh (`maxAge`: age at the event's `now` >= it; `check`: asked on every `full`
                                   event over the facts it lists; no policy: every `full` event)
+                                - a refresh request on a `full` event also owes every memoized check that requires `git` or `disk`,
+                                  and drops what `GitFacts`/`DiskFacts` kept for the root, so each asks afresh
                                 - a result stamped after the event's `now` is owed without asking the policy; a `check`
                                   that throws reruns the check and adds one diagnostic naming the failure, and the result
-                                  that carries it is owed again on the next `full` event
+                                  that carries it is owed again on the next `full` event,
+                                  and so is a result whose run failed (not on `edit`)
                                 - the answer's reason is stored on the result; each run opens a `Check.run` span, ids and
                                   roles only
                                 - results go in the `result[<id>\0<root>\0<file>]` source family; a failed run (a typed
@@ -163,7 +209,7 @@ src/
                                   defect; a diagnostic of an undeclared code is dropped for one such diagnostic; on an `edit`
                                   event an opaque result withholds the diagnostics of a file whose parse moved since it ran
                                 The engine runs it after each step and merges the diagnostics into the published
-                                `RunResult.report.lint`; `RunOptions.moved` leaves the codes it runs out of the coarse step
+                                `RunResult.report.lint`: a step's lint is the runner's diagnostics and nothing else
   facts/                    -- the fact graph (FactGraph.ts, snapshot.ts, errors.ts): internal, not in the barrel; the only
                                 code that may import `effect/reactivity`; sources, facts, families and source families
                                 (keyed sources, `remove` releases a member), a revision for every node (a fact's moves only
@@ -173,16 +219,22 @@ src/
     ExternalReferences.ts    -- ReferenceState, ReferenceCheck, ExternalReferences.layerNoop
                                  (phase 7 adds layerHttp)
   validate/
-    run.ts                 -- Now (Context.Service), RunOptions (projectRoot required; optional `target`),
-                                RunResult (`migration`), run
+    run.ts                 -- Now (Context.Service), RunOptions (projectRoot required; optional `tier` (`full` by default, `edit` is
+                                `--skip-provenance`: no git command), `target`, `bundleName`, `references`; internal `disabledChecks`),
+                                RunResult (`migration`), run: one batch on a fresh engine (`make`, pins only) that pins the bundle and
+                                validates it at the tier; the engine reads the bundle itself
+    runSet.ts              -- runSet: loads the set, pins each present requested bundle on one fresh engine and validates them in one
+                                event at `tier`; adds each entry's issues and, on the `full` tier unless `config-local-tracked` is in
+                                `disabledChecks`, the set's tracked-local finding
     repository.ts           -- withinRoot, resourceCandidates, locateResource: a repository `resource` is
                                 checked only inside the project root (R1); resource-outside-project
-    references.ts           -- ReferenceContext, ReferenceResolution, resolveReference, lintReferences: a named reference
+    references.ts           -- ReferenceContext, ReferenceResolution, resolveReference, referenceFindings (the `references` check's body): a named reference
                                 `<name>:<path>` resolved under a reference root (concept in a loaded bundle, file, not-mounted,
                                 missing, undeclared); the path is confined to the root (lexical, then confineReal); runSet
-                                builds each bundle's context, `RunOptions.references`/`bundle` carry it into `run`
-    resources.ts / untracked.ts / surfaces.ts -- lintResources, lintUntrackedResources, lintSurfaces
-                                (each takes projectRoot)
+                                builds each bundle's context, `RunOptions.references` carries it into `run`
+    resources.ts / untracked.ts / surfaces.ts -- resourceFindings, untrackedFindings, surfaceFindings: the bodies of the
+                                `resources`, `untracked` and `surfaces` checks (each takes the project root); the lints
+                                themselves are checks of the engine (`ENGINE_CHECKS`)
   query/
     ConceptQuery.ts          -- ConceptFilter, ConceptLink, ConceptNeighbor, ConceptQuery.list/get/neighbors
                                 (read-only bundle queries; the MCP tools and `okfit query` share them)
@@ -291,7 +343,8 @@ src/
                                       KNOWLEDGE_REPO_CONFIG, knowledgeRepoTargets (`init --knowledge-repo`)
   render/
     context.ts                     -- ContextEnvelope/ContextType/ContextTag/ContextCheckoutEnvelope, contextEnvelope (envelope half;
-                                    `checkouts` is omitted when none are declared)
+                                    `checkouts` is omitted when none are declared; `checks` and `config_states` are always present,
+                                    `[]` when the caller passes none)
     verify.ts                       -- VerifyEnvelope, verifyEnvelope (envelope half)
     query.ts                         -- ConceptSummary, toConceptSummary, Query{List,Get,Neighbors}Envelope + builders
     set.ts                           -- collectSet, describeBundle (the `bundles` entry of one bundle), setEnvelope (the JSON envelope of a run

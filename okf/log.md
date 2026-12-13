@@ -1,5 +1,34 @@
 # Log
 
+## 2026-12-13
+
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated A deprecated concept's replacement is followed
+* Updated CLI
+* Updated Engine
+* Updated Time is an explicit argument, never a Clock service
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated okfit-mcp — MCP tool and resource contract
+
+## 2026-12-12
+
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated A cited file that other checkouts cannot see is a lint, split by whether it is ignored
+* Updated A deprecated concept's replacement is followed
+* Updated A reference to another bundle or to code is name:path, declared per bundle, with four outcomes
+* Updated CLI
+* Updated Core
+* Updated Engine
+* Updated Heading anchors match github-slugger, through the kit's slugger
+* Updated LSP
+* Updated MCP
+* Updated Profiles
+* Updated Telemetry export at the three entry points
+* Updated Time is an explicit argument, never a Clock service
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated okfit-mcp — MCP tool and resource contract
+* Updated A body digest inside generated detects real drift, not a rewritten date
+
 ## 2026-12-11
 
 * Updated Telemetry export at the three entry points

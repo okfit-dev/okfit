@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: A check is declared in core as data with an Effect run, and the engine reruns it by what it read
-description: "@okfit/core declares a check as data (id, codes, scope, facts read, kind) with a run that is an Effect. The engine keeps each check's result in memory, reruns a memoized check only when a fact it read changed, and runs an opaque check on full events under its refresh policy. A failed run is one diagnostic and trust in profile code is assumed."
+description: "@okfit/core declares a check as data (id, codes, scope, facts read, outside state required, kind) with a run that is an Effect. Every lint is a check. The engine keeps each check's result in memory, reruns a memoized check only when a fact it read changed (the clock and git or disk state are facts too), and runs an opaque check on full events under its refresh policy. A failed run is one diagnostic and trust in profile code is assumed."
 tags:
   - architecture
   - performance
@@ -9,30 +9,53 @@ sources:
   - resource: ../../packages/core/src/Check.ts
     title: The contract - Check.make and its refusals, CheckScope, CheckStatus, RefreshPolicy and RefreshAnswer.
   - resource: ../../packages/core/src/Facts.ts
-    title: The fact keys a check reads (Document, LinkTargets, Bundle) and their scopes.
+    title: The fact keys a check reads (Document, LinkTargets, Bundle, Now, TypeRules, Actors, ConfigFile, NonConcepts, Layout, DeclaredVersion, Walk) and their scopes.
+  - resource: ../../packages/core/src/OutsideFacts.ts
+    title: GitFacts and DiskFacts, the services a check that declares requires is given.
   - resource: ../../packages/core/src/CoreChecks.ts
-    title: broken-links as the first memoized, per-document check.
+    title: The checks core owns, one per lint rule it used to run as a coarse step.
   - resource: ../../packages/profiles/src/Provenance.ts
-    title: bodyCheck (memoized) and gitCheck (opaque), the two checks of generated-at-drift.
+    title: bodyCheck and gitCheck (both memoized), the two checks of generated-at-drift.
+  - resource: ../../packages/profiles/src/Trust.ts
+    title: Trust.check, verified-drift as a built-in memoized check.
+  - resource: ../../packages/profiles/src/Publications.ts
+    title: Publications.check, registered by the software-project profile.
   - resource: ../../packages/engine/src/checks/runner.ts
     title: What is due, how a run is stored, how a failure and a throwing refresh policy become diagnostics.
   - resource: ../../packages/engine/src/checks/registry.ts
-    title: The registered checks and the producer order that keeps the report in its old order.
+    title: The registered checks, the producer order and rank that keep the report in its old order, and withoutDisabled.
+  - resource: ../../packages/engine/src/checks/outside.ts
+    title: GitFacts and DiskFacts served per git and disk revision.
+  - resource: ../../packages/engine/src/checks/engineChecks.ts
+    title: The engine's own four checks over disk and git.
+  - resource: ../../packages/engine/src/checks/status.ts
+    title: describeChecks and describeConfigStates, the check status the front ends show.
   - resource: ../../packages/engine/__test__/checks/refresh.test.ts
     title: Refresh policies, the refresh request, the clock behind a result, and the Check.run span.
   - resource: ../../packages/engine/__test__/checks/runner.test.ts
     title: Which checks rerun for which event.
   - resource: https://github.com/spencerbeggs/okfit/issues/595
     title: The ticket for the check contract and the first facts, under epic 591.
+  - resource: https://github.com/spencerbeggs/okfit/issues/437
+    title: The port of the remaining lints to checks.
+  - resource: https://github.com/spencerbeggs/okfit/issues/596
+    title: Check status, shown by okfit context and describe_vocabulary.
   - resource: https://github.com/spencerbeggs/okfit/issues/591
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-11T06:23:34Z
-status: draft
+  at: 2026-12-12T19:19:19Z
+status: stable
 x-okfit-integrity:
   generated:
-    body: 58bf60cf5511bdde
+    body: b5a975cf6d8fc133
+  verified:
+    by: human:spencer
+    at: 2026-12-13T19:27:29Z
+    content: 1c86542f00790ac7
+verified:
+  - by: human:spencer
+    at: 2026-12-13T19:27:29Z
 ---
 
 # A check is declared in core as data with an Effect run, and the engine reruns it by what it read
@@ -42,15 +65,16 @@ x-okfit-integrity:
 The engine ran today's validate sequence as one coarse step: every change
 reloaded the whole bundle and linted it again, and two flags
 (`skipProvenance`, `skipUntracked`) decided which costly lints a keystroke
-skipped. The fact graph ([The fact graph is okfit's own contract over
+skipped. That step is gone: every lint is a check. The fact graph ([The fact graph is okfit's own contract over
 effect/reactivity](fact-graph-on-effect-reactivity.md)) can rerun only what a
 change touched, but a lint that is a function of a whole bundle cannot use it.
 Later work (profiles, document shapes, markdown lint, a network check) adds
 checks and should not edit a sequence. This Decision records the contract
-those checks are written against and the runner that runs them. It covers the
-first slice, the contract, the document split and two checks moved out of the
-coarse step (tracked by issue 595 under epic 591); the rest of the lints move
-later behind the same contract. The split changed one outcome, ruled by Spencer:
+those checks are written against and the runner that runs them. It was built in
+two slices under epic 591: the contract, the document split and two checks (issue
+595), then the port of every other lint, the removal of the coarse step and the
+check status the front ends show (issues 437 and 596). The first split changed
+one outcome, ruled by Spencer:
 the old provenance lint returned nothing at the first concept that needed git
 outside a repository and dropped the tier-1 findings it had collected, and the
 checks report them.
@@ -79,15 +103,46 @@ the walk) and facts over them.
   link graph does not rerun `broken-links`. Every revision comes from one counter
   for the whole graph, so a number is never repeated across the lifetimes of a
   member that was released and built afresh, and a stored result is never served
-  for different content. A check that needs raw I/O (`FileSystem`, `Git`,
-  `HttpClient`) is `opaque`: the engine cannot see what it reads. `Check.make`
-  types a memoized check's requirements down to the services core can name
-  (today `Digest`), so a memoized check that requires `FileSystem` or `Git` does
-  not compile; it throws on a memoized check that declares `refresh`, a check with
-  no code, a namespaced code, and a bundle- or set-scope check that reads a
-  document-scope fact. A memoized check must not read `CheckInput.now`: the clock
-  is no recorded read, so the result would be reused with a stale clock until the
-  clock is a fact (planned for the 2b ports).
+  for different content. A check that needs raw I/O the engine cannot see
+  (`FileSystem`, `Git`, `HttpClient`) is `opaque`. `Check.make` types a memoized
+  check's requirements down to `Digest` and the outside-state services the check
+  declares (below), so a memoized check that requires `FileSystem` or `Git`
+  directly does not compile; it throws on a memoized check that declares
+  `refresh`, a check with no code, a namespaced code, and a bundle- or set-scope
+  check that reads a document-scope fact. No built-in check is opaque any more.
+- **The clock is a fact (Spencer).** `Facts.Now` (set scope) is a source the
+  engine commits on every `full` event and on the first event that validates
+  something, whatever its tier, so a lone `edit` run (`--skip-provenance`) has a
+  clock and a keystroke never moves it. An event that validates nothing (the
+  language server's first, which only adds its folders at an epoch it has no time
+  for) commits none. A memoized check's `run` input carries no `now`
+  (`MemoizedInput`: root, file and the read values); it reads `Facts.Now` and
+  reruns when the clock moves, which is how `stale` and `generated-at-future`
+  report against `OKFIT_NOW` in a CLI run and are not rerun by a keystroke in a
+  session. An opaque check's input (`OpaqueInput`) keeps `now`. `Trust.check`
+  reads no clock, because the drift decision never uses one.
+- **Outside state is declared and served per revision (Spencer).** A memoized
+  check declares `requires: ["git" | "disk"]` (default none), and `Check.make`
+  types its `R` as `Digest | GitFacts | DiskFacts` limited to what it declares,
+  so a `run` that asks for git without declaring it does not compile. The engine
+  needs the declaration before the first run: an `edit` event never owes a check
+  that requires `git`, even on a fresh engine, and never reads the git revision,
+  so a keystroke spawns no git; the check keeps its last result through it. The
+  services are the engine's (`checks/outside.ts`). `GitFacts` answers
+  `repoRoot`, `show`, `log`, `treeIdentity`, `lsFiles`, `checkIgnore`,
+  `submoduleStatus`, `untrackedFiles`, `ignoredFiles` and one non-kit member,
+  `locate`, kept per root, per git revision and per trust mode, with one
+  question in flight shared by every asker. The revision is the work tree's
+  identity, `HEAD` and the index file's stamp (mtime, size and inode). The index
+  stamp is a heuristic: a change that leaves all three as they were is not seen,
+  and an explicit refresh request is the way past it. The revision is read lazily,
+  once per `full` event, by the first thing that asks git, so a bundle no check
+  asks git about spawns none. Answers that depend on the work tree (not only on
+  `HEAD` and the index) are also kept per disk revision, which every `full` event
+  moves. `DiskFacts` answers `exists`, `stat`, `lstat`, `realPath`,
+  `confinedReal`, `relativeWithin` and `matches` through the overlay file system,
+  kept per disk revision, so an open buffer is what a check sees. A bundle
+  outside git answers nothing from the git tier and reports no failure.
 - **Trust is assumed (Spencer).** Profile code runs in the okfit process with
   the user's permissions. Limiting what a check may require is for knowing when
   to rerun it, not for containing it; the protection is the checkout trust and
@@ -102,7 +157,9 @@ the walk) and facts over them.
   with no policy runs on every full event. The reason is stored with the result.
   A policy that throws reruns the check and adds one diagnostic naming the
   failure, and the result that carries it is owed again on the next full event,
-  whatever the policy then answers. A clock behind the result's `ranAt` makes the
+  whatever the policy then answers. So is a result of a run that failed (a typed
+  failure or a defect, such as a transient `git log` failure): the next `full`
+  event runs the check again, and an `edit` event does not. A clock behind the result's `ranAt` makes the
   check due, and the policy is not asked.
 - **Results stay in memory (Spencer).** Each result is a member of the
   `result` source family, keyed by check id, root and file, and holds the
@@ -111,7 +168,9 @@ the walk) and facts over them.
   per call and keeps none, and the CLI starts empty each run. The key is built so
   it can be persisted, which
   waits for the first network check. A refresh request is an `EngineEvent`
-  field (`refresh`) that runs every opaque check again for that one event; the
+  field (`refresh`) that runs every opaque check, and every memoized check that
+  requires `git` or `disk`, again for that one event and makes the git and disk
+  answers kept for the root be asked afresh; the
   language server offers it as `okfit.lsp.refresh` and the MCP `validate_bundle`
   as `refresh: true`, which only marks the run, since the MCP engine holds no
   result. There is no CLI `--refresh` flag until results persist, since a CLI run
@@ -123,25 +182,74 @@ the walk) and facts over them.
   severity, and the other checks still report. The cause is not lost: it is
   logged as a warning, and the `Check.run` span ends as a failure or a defect.
   A typed git failure in the git provenance check is such a diagnostic, so
-  `okfit validate`, the language server and the MCP server report it as a finding
-  under `generated-at-drift`, where `okfit lint` (`Provenance.lint`) still fails
-  on the same git error; Spencer confirmed the diagnostic direction on
-  2026-12-11. A refusal of the repository's git config
+  `okfit validate`, `okfit lint`, the language server and the MCP server report it
+  as a finding under `generated-at-drift`; Spencer confirmed the diagnostic
+  direction on 2026-12-11. A refusal of the repository's git config
   (`RepositoryConfigRefusedError`) is a trust refusal, not a finding, and fails
   the call. A failed result is stored like any other: a memoized check keeps it
-  until its reads move, and an opaque one runs again on the next full event.
+  until its reads move, a check that requires git or disk runs again on the next
+  full event, and an opaque one runs again on the next full event.
 - **Two checks of one code get distinct ids.** An id is the check's own name
   and equals its code only when it emits one. `generated-at-drift` is two
   checks, `generated-at-drift-body` (tier 1, per document, memoized) and
-  `generated-at-drift-git` (tier 2, per bundle, opaque with no policy). The
+  `generated-at-drift-git` (tier 2, per document, memoized, `requires: ["git"]`). The
   runner refuses two checks of one id.
 - **Outside git, tier-1 provenance findings are reported (Spencer).** This is
   the one named exception to "no lint changes what it reports", and it reaches
-  `okfit lint` as well, because `Provenance.lint` is the two checks in sequence.
-- **The report keeps its order.** The runner merges check results into the
-  coarse lint by the old producer order (`PRODUCER_ORDER`), so the stored parity
-  reports are unchanged, and a check's per-document results are ordered by code,
-  then file, then registration.
+  `okfit lint` as well, because `okfit lint` runs the same engine.
+- **The report keeps its order.** The runner sorts check results by rank
+  (`rankOf`): every load-time code leads, in the load's order, then core's codes
+  and `generated-at-drift` in `PRODUCER_ORDER`, then the trailing checks
+  (`verified-drift`, `resources`, `untracked`, `publications`, `surfaces`,
+  `references`, in `TRAILING_ORDER`) by the check that reported, so
+  `resource-outside-project`, which two checks report, sits in each one's own
+  place. Within a code the order is file, then registration. A finding sorts
+  where today's report put it; the stored parity reports, one for every lint
+  code, pin it per file, which is the order the envelope, the human report and
+  the language server publish in.
+- **Every lint is a check (Spencer).** Core's per-document, bundle-level and
+  load-time lints (`load-walk`, `load-document`, `config-unknown-key`,
+  `config-okf-version-stale`, `actor-email` in two halves, `missing-index`, the
+  rest per document, each reading only the narrow facts it needs: `TypeRules`,
+  `Actors`, `ConfigFile`, `NonConcepts`, `Layout`, `DeclaredVersion`, `Walk`);
+  profiles' provenance pair and `Trust.check` (`verified-drift`); and the
+  engine's `resources`, `surfaces`, `references` and `untracked`. Each lint's
+  body is one shared function that the check calls, so a lint and its check
+  cannot drift apart, and a check never reads the whole `OkfitConfig`. The
+  conformance tier is not a check: `Validate.conformance` runs over the bundle
+  fact, and only lint-coded load diagnostics are checks. A profile's own
+  diagnostics (`project-missing` and the like) are a fact over the bundle, not a
+  check, since `Check.make` admits only core codes (#598).
+- **A profile registers checks through a private field (Spencer).** `Profile`
+  has an `@internal` `checks` list; software-project lists `Publications.check`.
+  A root's checks are the built-in ones plus its profile's, so switching the
+  profile away from software-project drops the publication findings and their
+  stored results. Provenance and trust stay built in, as they ran under every
+  profile before.
+- **The coarse step is gone, and the flags became a tier and a set (Spencer).**
+  `RunOptions` and `SetRunOptions` take `tier` (`full` by default; `edit` is
+  `--skip-provenance`) in place of the skip flags, and `EngineOptions.disabledChecks`
+  (check ids) in place of `untracked`: a disabled check is `unavailable`, so it is
+  not run and reports nothing. The language server disables `untracked` and
+  `config-local-tracked`. `config-local-tracked` stays a set-step finding (the
+  engine runs no set-scope check yet) that reads the same set. `run` and
+  `runSet` are one batch on a fresh engine. The functions that ran the lints
+  as one step are gone: `Validate.lint`, `Validate.all`, `Provenance.lint`,
+  `Trust.lint` and `Publications.lint` (with `ValidateOptions`), and the
+  engine's `lintReferences`; the other lint functions were internal. One capability went with them:
+  `untracked` no longer judges a file behind a named reference, which today's
+  `run` never passed a reference context for either, so no report changed.
+- **A check says what state it is in (Spencer).** A planned, disabled or
+  unavailable check shows that status: `describeChecks` lists the registry with
+  each check's id, source, scope, codes, kind, severity, `requires` and status
+  (`implemented`, `planned`, `unavailable`, `disabled-by-config` when every code
+  is `off`, `disabled-by-front-end`), and `describeConfigStates` lists each
+  config file as `committed` or `rejected`. `okfit context` and
+  `describe_vocabulary` carry both as `checks` and `config_states`, computed from
+  the registry and the resolved config with no live engine. `Engine.checkStatus`
+  adds the last run's age and reason for a root; no front end shows it, because
+  only the language server keeps results and it has no context command. The
+  validate envelope does not change.
 
 ## Alternatives rejected
 
@@ -153,8 +261,8 @@ the walk) and facts over them.
   what a check may require would give a false sense of containment.
 - **One branch and one release for the contract and every port (approach A),
   or the document split last (approach C).** Spencer chose two releases along
-  the ticket lines: this slice ships the contract with one memoized and one
-  opaque check, and the port of the rest follows. Splitting the documents last
+  the ticket lines: the first slice shipped the contract with a few checks, and
+  the port of the rest followed. Splitting the documents last
   would have shaped the contract around a whole bundle, and nothing would rerun
   per document until the end.
 - **`broken-links` as a bundle-scope check.** Its diagnostics carry the
@@ -169,7 +277,7 @@ the walk) and facts over them.
 Each of these is a known edge, stated as the code stands.
 
 - **A kept finding is withheld for a file being edited (Spencer).** An opaque
-  check keeps its last result through keystrokes, but on the `edit` tier the
+  check, or one that requires `git`, keeps its last result through keystrokes, but on the `edit` tier the
   diagnostics of any file whose parse moved since the result was made are
   withheld until the next full run, so a git finding never sits at a range read
   from older text. A file the keystroke did not touch keeps its findings.
@@ -180,9 +288,13 @@ Each of these is a known edge, stated as the code stands.
 - A check's span, `Check.run`, carries the check's id, scope and whether a
   refresh asked for the run; it carries no project path
   ([Telemetry export at the three entry points](../interfaces/telemetry.md)).
-- The services that answer git and disk reads on demand and cache per revision
-  of their own source do not exist yet. Until they do, a check that reads git is
-  opaque.
+- A memoized check that requires `git` is not rerun by a change to a file's git
+  state alone: the engine reruns it when its document, the git revision or a
+  refresh request moves, and a symlink retargeted to identical bytes under an
+  unchanged `HEAD` and index is not seen until one of them does.
+- A `rejected` config source is reachable only from a long-lived engine that
+  kept the last good value. The CLI and the MCP server fail on a malformed
+  config as before, so their `config_states` list only `committed` files.
 - See [Engine](../modules/engine.md#checks-and-documents) for the runner and
   the documents, and [Core](../modules/core.md#the-check-contract-and-the-split-loader)
   for the contract and the split loader.

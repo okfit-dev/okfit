@@ -64,6 +64,18 @@ describe("a project whose config also describes a bundle set", () => {
 						delete scrubbedActual.config_sources;
 						delete scrubbedExpected.config_sources;
 					}
+					if (name === "describe_vocabulary") {
+						// The states list the config files it read, as the report does: the set project's local file is one more.
+						const project = { path: "<root>/.config/okfit.toml", tier: "project", state: "committed", reason: null };
+						assert.deepStrictEqual(scrubbedExpected.config_states, [project], "plain project's config_states");
+						assert.deepStrictEqual(
+							scrubbedActual.config_states,
+							[project, { path: "<root>/.config/okfit.local.toml", tier: "local", state: "committed", reason: null }],
+							"set project's config_states",
+						);
+						delete scrubbedActual.config_states;
+						delete scrubbedExpected.config_states;
+					}
 					assert.deepStrictEqual(scrubbedActual, scrubbedExpected, name);
 				}
 				const plainResources = (yield* plain.listResources).map((r) => r.uri);

@@ -1,4 +1,4 @@
-import type { LoadedBundle, OkfitConfig } from "@okfit/core";
+import type { AnyCheck, LoadedBundle, OkfitConfig } from "@okfit/core";
 import { DiagnosticRange, DiagnosticSeverity } from "@okfit/core";
 import { Schema } from "effect";
 import { ProfileKeys } from "./ProfileKeys.js";
@@ -116,7 +116,7 @@ export interface DocsPreset {
 /**
  * A named profile (P-38): a partial `OkfitConfig` the CLI merges as
  * `DEFAULTS < profile < file`, a scaffolding `Layout`, and a pure `check`
- * over a loaded bundle run after `Validate.all`.
+ * over a loaded bundle, which the engine runs beside core's conformance tier.
  *
  * @public
  */
@@ -126,4 +126,11 @@ export interface Profile {
 	readonly layout: Layout;
 	readonly docsPresets: ReadonlyArray<DocsPreset>;
 	readonly check: (bundle: LoadedBundle) => ReadonlyArray<ProfileDiagnostic>;
+	/**
+	 * The checks the engine runs for a bundle under this profile, beside the built-in ones; none when absent. Private to
+	 * the engine: no front end or config names them, and an id the engine already runs is a defect when it registers them.
+	 *
+	 * @internal
+	 */
+	readonly checks?: ReadonlyArray<AnyCheck>;
 }

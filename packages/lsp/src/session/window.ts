@@ -154,6 +154,13 @@ export interface WindowEngine {
  */
 const UNUSED_NOW = DateTime.makeUnsafe(0);
 
+/**
+ * The checks the language server leaves to a save-time `okfit validate`: the untracked-resource lint and the finding that
+ * the local config file is tracked both ask git, which a keystroke never does. Check ids, as `EngineOptions.disabledChecks`
+ * reads them.
+ */
+const LOCAL_CHECKS: ReadonlySet<string> = new Set(["untracked", "config-local-tracked"]);
+
 /** The folder a workspace folder is resolved as: discovery walks up from the folder, as a command run in it would. */
 const inputOf = (folder: string): FolderInput => ({
 	folder,
@@ -170,7 +177,7 @@ const inputOf = (folder: string): FolderInput => ({
 export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFolderServices | Scope.Scope> =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
-		const engine: Engine = yield* makeEngine({ untracked: false, migrationTarget: OKF_SPEC_VERSION });
+		const engine: Engine = yield* makeEngine({ disabledChecks: LOCAL_CHECKS, migrationTarget: OKF_SPEC_VERSION });
 
 		/** One event that validates nothing, on the `edit` tier, so no step runs and no diagnostics move. */
 		const commit = (changes: ReadonlyArray<EngineChange>) =>

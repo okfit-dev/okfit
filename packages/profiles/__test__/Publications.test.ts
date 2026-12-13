@@ -1,9 +1,8 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
-import { Concept, ConceptId, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
-import { Effect, Layer, Option, Result } from "effect";
-import { Digest } from "effect/crypto";
+import { Concept, ConceptId, Diagnostic, Facts, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
+import { DateTime, Effect, Option, Result } from "effect";
 import { Derivation } from "../src/Derivation.js";
 import { Publications } from "../src/Publications.js";
 
@@ -18,6 +17,23 @@ const conceptAt = (path: string, type: string, raw: Record<string, unknown>, sou
 		document: Result.getOrThrow(MarkdownDocument.parseResult(source, FRONTMATTER_OPTIONS)),
 		computationBody: Option.none(),
 	});
+
+/**
+ * What `publications` gives over a bundle, as the engine runs it: the check, each finding at the severity the config gives
+ * its code (the runner's re-severity), an `off` one dropped. Tests of the lint ask it what `Publications.lint` once answered.
+ */
+const publicationsLint = (bundle: LoadedBundle, config: OkfitConfig = OkfitConfig.DEFAULTS) =>
+	Publications.check.run({ root: bundle.root, file: undefined, values: { bundle }, now: DateTime.makeUnsafe(0) }).pipe(
+		Effect.map((found) =>
+			found.flatMap((entry) => {
+				const severity = OkfitConfig.severityFor(config, entry.code as "publication-drift" | "publication-orphan");
+				return severity === "off"
+					? []
+					: [entry.severity === severity ? entry : Diagnostic.make({ ...entry, severity })];
+			}),
+		),
+		Effect.provide(NodeCrypto.layerDigest),
+	);
 
 const bundleOf = (...concepts: ReadonlyArray<LoadedConcept>): LoadedBundle =>
 	LoadedBundle.make({
@@ -117,9 +133,8 @@ describe("Publications.resolveRef (OKF v0.3 section 6)", () => {
 	});
 });
 
-describe("Publications.lint", () => {
-	const run = (bundle: LoadedBundle, config: OkfitConfig = OkfitConfig.DEFAULTS) =>
-		Publications.lint(bundle, config).pipe(Effect.provide(NodeCrypto.layerDigest));
+describe("publication findings over a bundle", () => {
+	const run = (bundle: LoadedBundle, config: OkfitConfig = OkfitConfig.DEFAULTS) => publicationsLint(bundle, config);
 
 	it.effect("silent when every digest matches", () =>
 		Effect.gen(function* () {
@@ -377,33 +392,6 @@ describe("Publications.lint", () => {
 		);
 	});
 
-	it.effect("returns [] for both codes when both are off", () =>
-		Effect.gen(function* () {
-			const pub = publication(
-				{
-					"x-okfit-surface": "../surfaces/missing.md",
-					"x-okfit-renders": [{ path: "../interfaces/a.md", body_sha256: STALE }],
-				},
-				`x-okfit-surface: ../surfaces/missing.md\nx-okfit-renders:\n  - path: ../interfaces/a.md\n    body_sha256: ${STALE}\n`,
-			);
-			const config: OkfitConfig = {
-				...OkfitConfig.DEFAULTS,
-				lint: { ...OkfitConfig.DEFAULTS.lint, publication_drift: "off", publication_orphan: "off" },
-			};
-			// A Digest that dies on any use proves no digest work happens.
-			const dying = Layer.succeed(
-				Digest.Digest,
-				new Proxy({} as Digest.Digest["Service"], {
-					get: () => {
-						throw new Error("Digest must not be used");
-					},
-				}),
-			);
-			const result = yield* Publications.lint(bundleOf(sourceA, pub), config).pipe(Effect.provide(dying));
-			assert.deepStrictEqual(result, []);
-		}),
-	);
-
 	it.effect("ignores concepts that are not Publications", () =>
 		Effect.gen(function* () {
 			const module = conceptAt(
@@ -413,6 +401,83 @@ describe("Publications.lint", () => {
 				"---\ntype: Module\nx-okfit-renders: x\nsurface: ../nope.md\n---\n\n# M\n",
 			);
 			assert.deepStrictEqual(yield* run(bundleOf(module)), []);
+		}),
+	);
+});
+
+describe("Publications.check", () => {
+	const runCheck = (bundle: LoadedBundle) =>
+		Publications.check
+			.run({ root: bundle.root, file: undefined, values: { bundle }, now: DateTime.makeUnsafe(0) })
+			.pipe(Effect.provide(NodeCrypto.layerDigest));
+
+	it("is one memoized bundle check of the two publication codes that reads the bundle, and needs no outside state", () => {
+		const { check } = Publications;
+		assert.deepStrictEqual(
+			[check.id, check.kind, check.scope, check.codes, check.status, check.refresh, check.requires],
+			[
+				"publications",
+				"memoized",
+				"bundle",
+				["publication-drift", "publication-orphan"],
+				"implemented",
+				undefined,
+				undefined,
+			],
+		);
+		assert.deepStrictEqual(check.reads, { bundle: Facts.Bundle });
+	});
+
+	it.effect("reports a bundle with a stale source, an orphan surface and a clean publication", () =>
+		Effect.gen(function* () {
+			const a = yield* digestOf(sourceA);
+			const stale = conceptAt(
+				"publications/stale.md",
+				"Publication",
+				{
+					type: "Publication",
+					"x-okfit-surface": "../surfaces/readme.md",
+					"x-okfit-renders": [{ path: "../interfaces/a.md", body: STALE }],
+				},
+				`---\ntype: Publication\nx-okfit-surface: ../surfaces/readme.md\nx-okfit-renders:\n  - path: ../interfaces/a.md\n    body: ${STALE}\n---\n\n# S\n`,
+			);
+			const orphan = conceptAt(
+				"publications/orphan.md",
+				"Publication",
+				{
+					type: "Publication",
+					"x-okfit-surface": "../surfaces/missing.md",
+					"x-okfit-renders": [{ path: "../interfaces/gone.md", body: a }],
+				},
+				`---\ntype: Publication\nx-okfit-surface: ../surfaces/missing.md\nx-okfit-renders:\n  - path: ../interfaces/gone.md\n    body: ${a}\n---\n\n# O\n`,
+			);
+			const clean = conceptAt(
+				"publications/clean.md",
+				"Publication",
+				{
+					type: "Publication",
+					"x-okfit-surface": "../surfaces/readme.md",
+					"x-okfit-renders": [{ path: "../interfaces/a.md", body: a }],
+				},
+				`---\ntype: Publication\nx-okfit-surface: ../surfaces/readme.md\nx-okfit-renders:\n  - path: ../interfaces/a.md\n    body: ${a}\n---\n\n# C\n`,
+			);
+			const bundle = bundleOf(sourceA, surface, stale, orphan, clean);
+			const found = yield* runCheck(bundle);
+			// control: the fixtures report both codes, and only the clean one is silent
+			assert.deepStrictEqual(
+				found.map(({ file, code }) => `${file}:${code}`),
+				[
+					"publications/orphan.md:publication-orphan",
+					"publications/orphan.md:publication-orphan",
+					"publications/stale.md:publication-drift",
+				],
+			);
+		}),
+	);
+
+	it.effect("says nothing of a bundle with no Publication", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* runCheck(bundleOf(sourceA, surface)), []);
 		}),
 	);
 });

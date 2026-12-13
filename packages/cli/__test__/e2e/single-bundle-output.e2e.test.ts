@@ -5,7 +5,9 @@
 // Stored snapshot of what the commands printed for a single-bundle project BEFORE the bundle set reached the CLI
 // (multi-bundle slice 1, task 10). A project with one bundle must keep printing exactly this: the text byte for byte,
 // the JSON apart from the keys the set added (`bundles`, `config_sources`, `cross_edges`, `by_bundle` and a
-// `bundle` on a diagnostic, node or edge), which `withoutSetKeys` strips before comparing.
+// `bundle` on a diagnostic, node or edge), which `withoutSetKeys` strips before comparing. `context` also gained the
+// check status after the snapshot was taken (`checks` and `config_states` in its JSON, a `checks: <n> implemented` line
+// in its text); `withoutCheckStatus` strips those, and `context.e2e.test.ts` pins them.
 //
 // The snapshot is `single-bundle-output.snapshot.json` beside this file. `OKFIT_WRITE_SNAPSHOT=1` rewrites it
 // from the current output; never do that to make a failing run pass.
@@ -77,6 +79,16 @@ const CASES: ReadonlyArray<Case> = [
 	},
 ];
 
+/** `context`'s check status, added after the snapshot: the JSON keys `checks` and `config_states`, and the text's count line. */
+const withoutCheckStatus = (isJson: boolean, stdout: string): unknown =>
+	isJson
+		? Object.fromEntries(
+				Object.entries(JSON.parse(stdout) as Record<string, unknown>).filter(
+					([key]) => key !== "checks" && key !== "config_states",
+				),
+			)
+		: stdout.replace(/^checks: \d+ implemented\n/mu, "");
+
 /** Pins the parts of an output that vary by machine or build: the sandbox path and the two version strings. */
 const normalise = (text: string, cwd: string): string =>
 	text
@@ -127,14 +139,19 @@ describe("single-bundle output is unchanged by the bundle set", () => {
 				assert.strictEqual(actual.exitCode, expected.exitCode, "exit code");
 				assert.strictEqual(actual.stderr, expected.stderr, "stderr");
 				const isJson = testCase.args.includes("json");
+				const isContext = testCase.args[0] === "context";
 				if (isJson) {
 					assert.deepStrictEqual(
-						withoutSetKeys(JSON.parse(actual.stdout)),
+						withoutSetKeys(isContext ? withoutCheckStatus(true, actual.stdout) : JSON.parse(actual.stdout)),
 						withoutSetKeys(JSON.parse(expected.stdout)),
 						"stdout (json, set keys stripped)",
 					);
 				} else {
-					assert.strictEqual(actual.stdout, expected.stdout, "stdout");
+					assert.strictEqual(
+						isContext ? withoutCheckStatus(false, actual.stdout) : actual.stdout,
+						expected.stdout,
+						"stdout",
+					);
 				}
 			}),
 		);

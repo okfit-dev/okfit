@@ -7,7 +7,7 @@ tags:
 sources:
   - resource: ../../packages/core/src/Graph.ts
     title: Graph.replacement.
-  - resource: ../../packages/core/src/internal/lintRules.ts
+  - resource: ../../packages/core/src/internal/checks/supersession.ts
     title: The superseded-by-orphan and superseded-by-unresolved rules.
   - resource: ../../packages/engine/src/move/references.ts
     title: The path fields okfit mv rewrites, superseded_by among them.
@@ -22,13 +22,15 @@ x-okfit-integrity:
     body: ecf8d5337fc93e11
   verified:
     by: human:spencer
-    at: 2026-11-24T22:21:07Z
-    content: c8bcf7e37d72b2fd
+    at: 2026-12-13T19:27:27Z
+    content: 1d51713053bbeeed
 verified:
   - by: human:spencer
     at: 2026-11-24T03:27:42Z
   - by: human:spencer
     at: 2026-11-24T22:21:07Z
+  - by: human:spencer
+    at: 2026-12-13T19:27:27Z
 ---
 
 # A deprecated concept's replacement is followed

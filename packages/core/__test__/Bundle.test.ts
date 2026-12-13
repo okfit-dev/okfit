@@ -9,6 +9,7 @@ import { OkfitConfig } from "../src/OkfitConfig.js";
 import { OkfVersion } from "../src/OkfVersion.js";
 import { Validate } from "../src/Validate.js";
 import { MOUNT, badBundleAtRootPlatform, faultyPlatform, platform } from "./utils/fixtures.js";
+import { lintOf } from "./utils/lintChecks.js";
 import { swapPlatform } from "./utils/swapPlatform.js";
 
 const load = (name: string, options: Omit<BundleLoadOptions, "root"> = {}) =>
@@ -109,11 +110,11 @@ describe("Bundle.load", () => {
 				assert.deepStrictEqual(bundle.files, ["index.md", "no-front.md"]);
 				assert.deepStrictEqual(Validate.conformance(bundle), []);
 				assert.deepStrictEqual(
-					Validate.lint(bundle, OkfitConfig.DEFAULTS).map((d) => [d.code, d.severity]),
+					lintOf(bundle, OkfitConfig.DEFAULTS).map((d) => [d.code, d.severity]),
 					[["frontmatter-missing", "warning"]],
 				);
 				const off = OkfitConfig.merge(OkfitConfig.DEFAULTS, { lint: { frontmatter_missing: "off" }, extensions: {} });
-				assert.deepStrictEqual(Validate.lint(bundle, off), []);
+				assert.deepStrictEqual(lintOf(bundle, off), []);
 			}),
 	);
 	it.effect("frontmatter-unclosed points at the fence; unparseable YAML maps into file coordinates (D-14)", () =>
@@ -642,7 +643,7 @@ describe("Bundle.load", () => {
 			assert.deepStrictEqual(body(bundle, "padded"), Option.some("SELECT 3"));
 			// a mis-cased heading fires computation-missing at the frontmatter block
 			const lowerConcept = bundle.concepts.get(id("lower"));
-			const found = Validate.lint(bundle, OkfitConfig.DEFAULTS).filter(
+			const found = lintOf(bundle, OkfitConfig.DEFAULTS).filter(
 				(d) => d.code === "computation-missing" && d.file === "lower.md",
 			);
 			assert.strictEqual(found.length, 1);

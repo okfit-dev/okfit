@@ -8,14 +8,23 @@ import { make as makePinned } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { make as makeFactGraph } from "../../src/facts/FactGraph.js";
 import { ROOT, linkOutOnNthOpen, moduleConcept, recordCalls, sourceOf } from "../utils/bundle.js";
-import { committing, enginePlatform, eventOf, inputsAt, opened, pinned, validatedOf } from "../utils/engine.js";
+import {
+	NO_GIT_CHECKS,
+	committing,
+	enginePlatform,
+	eventOf,
+	inputsAt,
+	opened,
+	pinned,
+	validatedOf,
+} from "../utils/engine.js";
 import { macrotask, ok, snapshotLabel, snapshotNodes } from "../utils/factGraph.js";
 
 // The engine's documents as sources and facts: each file's text a keyed source, each parse a fact, the bundle a step
 // validates the fact assembled from them. Driven through `dispatch` over memfs trees and read through `recomputed` and
 // `snapshot`.
 
-const make = () => makePinned({ untracked: false });
+const make = () => makePinned({ disabledChecks: NO_GIT_CHECKS });
 const A = `${ROOT}/a.md`;
 const B = `${ROOT}/b.md`;
 const INDEX = `${ROOT}/index.md`;
@@ -244,11 +253,14 @@ describe("documents in the engine's graph", () => {
 			const engine = yield* started;
 			const mine = (labels: ReadonlyArray<string>) => labels.filter((label) => label.includes("b.md"));
 			// Positive control: before the deletion the file's members are in the graph, the stored result of its check among them.
-			assert.deepStrictEqual(mine(yield* labelsOf(engine)).sort(), [
+			const before = mine(yield* labelsOf(engine));
+			assert.includeMembers(before, [
 				`parsed[${keyOf("b.md")}]`,
 				`result[broken-links\0${keyOf("b.md")}]`,
 				`text[${keyOf("b.md")}]`,
 			]);
+			// Every other member is the stored result of another document-scope check.
+			assert.isTrue(before.every((label) => /^(parsed|text|result)\[/.test(label)));
 			// An editor holds a buffer on another file, one that is not on disk as it reads there, while b.md is deleted.
 			const buffered = moduleConcept("A", "See [B](b.md). Only in the buffer.");
 			yield* committing(engine, [opened(A, buffered)]);

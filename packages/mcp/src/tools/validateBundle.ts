@@ -1,9 +1,17 @@
-import { ErrorText, UntrustedText } from "@effected/kit";
+import { UntrustedText } from "@effected/kit";
 
 import { ToolRefusal } from "@effected/mcp-kit";
 
 import type { BundleSet, Distribution, RevalidateError } from "@okfit/engine";
-import { collectSet, forDiagnostics, makeEngine, openDocuments, runEntries, setEnvelope } from "@okfit/engine";
+import {
+	collectSet,
+	describeFailure,
+	forDiagnostics,
+	makeEngine,
+	openDocuments,
+	runEntries,
+	setEnvelope,
+} from "@okfit/engine";
 
 import { Effect, Option, Path } from "effect";
 
@@ -33,7 +41,7 @@ const DESCRIPTION =
  * (`toolkit.ts`), so the handler's own requirement channel is `never`.
  *
  * `Git`, `GitHistory` and `Digest` reach the handler the same way: B3
- * widened `run()`'s requirement channel so it can run `Provenance.lint`'s
+ * widened `run()`'s requirement channel so it can run the
  * `generated-at-drift` check (S-8, S-16) and its body-digest tier (issue
  * #19). `server.ts`'s `ServerLayer` builds `Git`/`GitHistory` from the
  * `ChildProcessSpawner` `@okfit/engine`'s `OkfitPlatform` supplies, which
@@ -78,7 +86,7 @@ const runRefusal = (set: BundleSet) => (cause: RevalidateError) => {
 	const root = "root" in cause && typeof cause.root === "string" ? cause.root : undefined;
 	const name = root === undefined ? undefined : set.bundles.find((entry) => entry.root === root)?.name;
 	const remediation = { hint: loadHint(cause, root) };
-	const described = ErrorText.describe(cause);
+	const described = describeFailure(cause);
 	return ToolRefusal.refuse(
 		// An error of a bundle reads by whose it is; one that names none is the run's own and cannot be attributed.
 		name === undefined
@@ -114,7 +122,7 @@ export const handleValidateBundle = (projectRoot: string, params: ValidateBundle
 		if (all && params.documents !== undefined) return conflictingInputs(["all", "documents"]);
 		// One engine for the call, built in its scope: it holds no last good value, so a rejected config fails the call as
 		// the CLI's run does. The folder is resolved once; the documents are then handed to the engine as open buffers.
-		const engine = yield* makeEngine({ untracked: true });
+		const engine = yield* makeEngine({});
 		// The instant is read once: the folder is resolved and the run is made at the same time.
 		const now = yield* resolveNow(params.now);
 		const { set } = yield* resolveServedFolder(engine, projectRoot, { now, tier: "full" });

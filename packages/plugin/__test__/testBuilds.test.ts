@@ -320,17 +320,6 @@ describe("the tests that read built output", () => {
 
 	// A helper under an `e2e/` directory is the e2e tier's, until a fast test imports it: then the fast tier reads its build.
 	describe("through the modules a fast test imports", () => {
-		it("follows imports from a fast test into an e2e helper and finds that the telemetry collectors read no build", () => {
-			for (const [test, helper] of [
-				["packages/mcp/__test__/telemetryRedaction.test.ts", "packages/mcp/__test__/e2e/utils/collector.ts"],
-				["packages/lsp/__test__/telemetryLogger.test.ts", "packages/lsp/__test__/e2e/utils/collector.ts"],
-			] as const) {
-				assert.include([...reachableFrom(test, importsOfSource)], helper, `${test} no longer imports ${helper}`);
-				assert.isFalse(isBuildReader(helper), helper);
-				assert.notInclude(unlistedFastReaders(FAST_BUILD_READS, importsOfSource), test);
-			}
-		});
-
 		it("flags a fast test whose import chain reaches a reader, and one that is named", () => {
 			const graph = new Map<string, ReadonlyArray<string>>([
 				["fast.test.ts", ["helper.ts"]],

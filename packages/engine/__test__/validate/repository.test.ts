@@ -5,9 +5,10 @@ import { Bundle, OkfitConfig } from "@okfit/core";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import { OverlayDocuments, layerOverlayFileSystem } from "../../src/overlay/layer.js";
 import { locateResource, resourceCandidates, withinRoot } from "../../src/validate/repository.js";
-import { lintResources } from "../../src/validate/resources.js";
+
 import { ERROR_PROJECTS, V02_PROJECT, V03_PROJECT } from "../fixtures/bundles.js";
 import { ROOT, denyAccess, mountProject, projectPlatform, recordCalls, seedPlatform } from "../utils/bundle.js";
+import { lintResources } from "../utils/lints.js";
 
 const WIDGET = "modules/widget" as ConceptId;
 const widgetPath = "okf/modules/widget.md";

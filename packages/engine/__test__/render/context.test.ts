@@ -1,7 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { OkfitConfig } from "@okfit/core";
 import { Actor, CONFIG_SCHEMA_VERSION } from "@okfit/core";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
+import { describeChecks } from "../../src/checks/status.js";
 import { ContextEnvelope, contextEnvelope } from "../../src/render/context.js";
 
 const actor = Schema.decodeUnknownSync(Actor);
@@ -93,7 +94,33 @@ describe("contextEnvelope", () => {
 					{ name: "testing", description: "Concerns how the system is verified." },
 				],
 				trust: null,
+				// Nothing was handed in: both lists are present and empty, never absent.
+				checks: [],
+				config_states: [],
 			});
+		}),
+	);
+
+	it.effect("carries the checks and the config states it is given, in order, round-tripping the schema", () =>
+		Effect.sync(() => {
+			const checks = describeChecks({ config: fullConfig, profile: Option.none() });
+			const configStates = [
+				{ path: "/repo/okfit.toml", tier: "project", state: "committed", reason: null },
+				{ path: "/repo/okfit.local.toml", tier: "local", state: "rejected", reason: "bad toml" },
+			] as const;
+			const built = contextEnvelope({ ...baseInput, config: fullConfig, checks, configStates });
+			assert.deepStrictEqual(built.checks, checks);
+			assert.deepStrictEqual(built.config_states, configStates);
+			assert.isAbove(built.checks.length, 0);
+			assert.deepStrictEqual(
+				Schema.decodeUnknownSync(ContextEnvelope)(Schema.encodeSync(ContextEnvelope)(built)),
+				built,
+			);
+			// A last run survives the copy, and the wire shape is the entry's own keys.
+			const ran = [{ ...checks[0], last_run: { age_seconds: 3, reason: "maxAge elapsed" } }] as ReadonlyArray<
+				(typeof checks)[number]
+			>;
+			assert.deepStrictEqual(contextEnvelope({ ...baseInput, config: fullConfig, checks: ran }).checks, ran);
 		}),
 	);
 

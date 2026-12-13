@@ -8,6 +8,14 @@
 // OkfitPlatform's services, re-exported so a front end's inferred command types
 // can name them through this package (TS 7.1 TS2883).
 export type { AppDirs, Xdg, XdgEnvError } from "@effected/xdg";
+export type { DescribeChecksInput } from "./checks/status.js";
+export {
+	CheckLastRun,
+	CheckStatusEntry,
+	ConfigSourceState,
+	describeChecks,
+	describeConfigStates,
+} from "./checks/status.js";
 export { assertWritable, readOnlySource, writableOf } from "./config/access.js";
 export type { DiscoveredConfig } from "./config/anchor.js";
 export { resolveBundleRoot, resolveProjectRoot } from "./config/anchor.js";
@@ -53,7 +61,7 @@ export type { ContextResult, ContextRunOptions } from "./context/run.js";
 export { runContext } from "./context/run.js";
 export { FrontmatterEdits, UnsupportedFrontmatterError } from "./edits/FrontmatterEdits.js";
 export type { ConfigLocation, ConfigRole, Rejection, SourceState } from "./engine/configFiles.js";
-export type { Engine, EngineFolderServices, EngineOptions } from "./engine/Engine.js";
+export type { Engine, EngineFolderServices, EngineOptions, EngineServices } from "./engine/Engine.js";
 export { makeEngine } from "./engine/Engine.js";
 export type {
 	BundleInputs,
@@ -93,6 +101,7 @@ export {
 } from "./errors.js";
 export type { ExternalReferencesShape } from "./external/ExternalReferences.js";
 export { ExternalReferences, ReferenceCheck, ReferenceState } from "./external/ExternalReferences.js";
+export { describeFailure } from "./failureText.js";
 export type { GraphRunOptions, GraphRunResult } from "./graph/run.js";
 export { runGraph } from "./graph/run.js";
 export type { ConceptRef, SetGraph, SetGraphEdge, SetGraphOptions, SetGraphResult } from "./graph/runSet.js";
@@ -339,7 +348,6 @@ export type { ContextTrustOptions } from "./trust/run.js";
 export { runContextTrust } from "./trust/run.js";
 export type { LoadedSet, ReferenceContext, ReferenceResolution, ReferenceValue } from "./validate/references.js";
 export {
-	lintReferences,
 	loadSet,
 	referenceContextFor,
 	referenceValues,

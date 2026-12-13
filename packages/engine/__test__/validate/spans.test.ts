@@ -14,7 +14,7 @@ import { TestPlatform } from "../utils/platform.js";
 import { setAt, writeTree } from "../utils/set.js";
 
 const now = DateTime.makeUnsafe("2026-09-05T00:00:00Z");
-const SKIP = { skipProvenance: true, skipUntracked: true } as const;
+const SKIP = { tier: "edit" } as const;
 const MARKER = "ZZ-LEAK-MARKER";
 
 const platform = Layer.mergeAll(Git.layer, GitFixture.layer, GitHistory.layer).pipe(Layer.provideMerge(TestPlatform));
@@ -95,11 +95,18 @@ describe("validate spans", () => {
 				assert.strictEqual(sets.length, 1);
 				assert.strictEqual(sets[0]?.attributes.get("okfit.bundles.count"), 2);
 				assert.deepStrictEqual(runs.map((span) => span.attributes.get("okfit.bundle.name")).sort(), ["aa", "bb"]);
-				// Each bundle's run is a child of the set's span.
+				// Each bundle's run is a child of its bundle step, under the one dispatch the set span covers.
 				assert.deepStrictEqual(
 					runs.map((span) => span.parent),
-					[Option.some("Validate.runSet"), Option.some("Validate.runSet")],
+					[Option.some("Engine.bundleStep"), Option.some("Engine.bundleStep")],
 				);
+				for (const span of runs) {
+					assert.deepStrictEqual(SpanCapture.ancestorNames(spans, span), [
+						"Engine.bundleStep",
+						"Engine.dispatch",
+						"Validate.runSet",
+					]);
+				}
 				// The two resolvers are spans of their own, with nothing recorded but the outcome.
 				for (const name of ["ProjectConfig.resolve", "BundleSet.resolve"]) {
 					const resolvers = endedNamed(spans, name);

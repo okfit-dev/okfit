@@ -3,8 +3,9 @@ import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Git, LsFilesEntry } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
+import { SpanCapture } from "@effected/plugin/testing";
 import { Bundle, Diagnostic } from "@okfit/core";
-import { Deferred, Effect, Fiber, Option } from "effect";
+import { Deferred, Effect, Exit, Fiber, Option } from "effect";
 import { makeForFolders } from "../../src/engine/Engine.js";
 import { runSet } from "../../src/validate/runSet.js";
 import { V02_PROJECT } from "../fixtures/bundles.js";
@@ -20,7 +21,7 @@ import {
 	note,
 } from "../fixtures/folderValidate.js";
 import { sessionConfig } from "../utils/bundle.js";
-import { NOW, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { NOW, NO_GIT_CHECKS, eventOf, inputsAt, pinned } from "../utils/engine.js";
 import { macrotask } from "../utils/factGraph.js";
 import { added, armableGate, changed, failedOf, folderAt } from "../utils/folders.js";
 import {
@@ -42,7 +43,7 @@ import {
 import { commit, git, initRepo, lsFilesPathspecs, withDir } from "../utils/git.js";
 import { writeTree } from "../utils/set.js";
 
-const build = () => makeForFolders({ untracked: false });
+const build = () => makeForFolders({ disabledChecks: NO_GIT_CHECKS });
 
 /** The run of every entry of the folder's set, as the engine last published it. */
 const setRunOf = (engine: Effect.Success<ReturnType<typeof build>>, dir: string) =>
@@ -87,7 +88,7 @@ describe("the engine validates a folder's bundles", () => {
 				const { outcome } = yield* addAndValidateAll(engine, dir);
 				const set = yield* setOf(engine, dir);
 				const mine = Option.getOrThrow(yield* engine.setRun(dir, set.bundles));
-				const direct = yield* runSet({ set, bundles: set.bundles, now: NOW, skipUntracked: true });
+				const direct = yield* runSet({ set, bundles: set.bundles, now: NOW, disabledChecks: NO_GIT_CHECKS });
 				assert.deepStrictEqual(withoutBundles(mine), withoutBundles(direct));
 				// Non-vacuity: three bundles ran, the own one reports its broken link, and `aa` reports the reference that is
 				// not there beside the one that is.
@@ -98,6 +99,43 @@ describe("the engine validates a folder's bundles", () => {
 				assert.deepStrictEqual(lintCodesOf(mine, "okf"), ["broken-links"]);
 				assert.deepStrictEqual(lintCodesOf(mine, "aa"), ["reference-missing"]);
 				assert.isTrue(mine.runs.every((entry) => Option.isSome(entry.result)));
+			}),
+		).pipe(Effect.provide(platformOver())),
+	);
+
+	it.effect("the folder engine ends each Validate.run with the diagnostics its bundle reports, checks included", () =>
+		withDir("okfit-fv-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, SET_TREE);
+				const { exit, spans } = yield* SpanCapture.run(
+					Effect.gen(function* () {
+						const engine = yield* build();
+						yield* addAndValidateAll(engine, dir);
+						const set = yield* setOf(engine, dir);
+						return Option.getOrThrow(yield* engine.setRun(dir, set.bundles));
+					}),
+				);
+				if (!Exit.isSuccess(exit)) return assert.fail("the folder run failed");
+				const runs = spans.filter((span) => span.name === "Validate.run" && span.outcome !== "unended");
+				assert.strictEqual(runs.length, 3);
+				const reported = exit.value.runs.flatMap((entry) =>
+					Option.isSome(entry.result)
+						? [
+								entry.result.value.report.conformance.length +
+									entry.result.value.report.lint.length +
+									entry.result.value.profileDiagnostics.length,
+							]
+						: [],
+				);
+				// Non-vacuity: the findings the checks add (a broken link, a missing reference) are in the totals.
+				assert.deepStrictEqual(lintCodesOf(exit.value, "okf"), ["broken-links"]);
+				assert.deepStrictEqual(lintCodesOf(exit.value, "aa"), ["reference-missing"]);
+				assert.isTrue(reported.some((count) => count > 0));
+				const recorded = runs.map((span) => span.attributes.get("okfit.diagnostics.count") as number);
+				assert.deepStrictEqual(
+					[...recorded].sort((left, right) => left - right),
+					[...reported].sort((left, right) => left - right),
+				);
 			}),
 		).pipe(Effect.provide(platformOver())),
 	);
@@ -139,46 +177,43 @@ describe("the engine validates a folder's bundles", () => {
 		).pipe(Effect.provide(platformOver())),
 	);
 
-	it.effect(
-		"a bundle is read once for the set's references and once into the documents, never more, in one event",
-		() => {
-			const calls: Array<string> = [];
-			const reads = (root: string) => calls.filter((call) => call === `open ${join(root, "index.md")}`).length;
-			return withDir("okfit-fv-", (dir) =>
-				Effect.gen(function* () {
-					yield* writeTree(dir, SET_TREE);
-					const engine = yield* build();
-					yield* committing(engine, [added(folderAt(dir))]);
-					const roots = (yield* engine.bundles()).map((bundle) => bundle.root);
-					assert.strictEqual(roots.length, 3);
+	it.effect("a bundle is read once in one event, whether the set's references or its own validation ask for it", () => {
+		const calls: Array<string> = [];
+		const reads = (root: string) => calls.filter((call) => call === `open ${join(root, "index.md")}`).length;
+		return withDir("okfit-fv-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, SET_TREE);
+				const engine = yield* build();
+				yield* committing(engine, [added(folderAt(dir))]);
+				const roots = (yield* engine.bundles()).map((bundle) => bundle.root);
+				assert.strictEqual(roots.length, 3);
 
-					// The full tier loads the set once for the references, and each step validates the bundle its documents
-					// assemble, which reads the bundle again: a bundle that is both loaded and validated is read twice.
-					calls.length = 0;
-					const full = yield* validating(engine, roots, "full");
-					assert.strictEqual(full.bundles.size, 3);
-					for (const root of roots) assert.strictEqual(reads(root), 2, `full ${root}`);
+				// The full tier loads the set once for the references, into the documents, and each step validates the bundle
+				// those documents assemble: a bundle that is both loaded and validated is read once (#655).
+				calls.length = 0;
+				const full = yield* validating(engine, roots, "full");
+				assert.strictEqual(full.bundles.size, 3);
+				for (const root of roots) assert.strictEqual(reads(root), 1, `full ${root}`);
 
-					// Only `aa` is validated, yet the whole set is loaded once for what it references.
-					const aa = join(dir, "cc/aa");
-					calls.length = 0;
-					assert.strictEqual((yield* validating(engine, [aa], "full")).bundles.size, 1);
-					for (const root of roots) assert.strictEqual(reads(root), root === aa ? 2 : 1, `one bundle ${root}`);
+				// Only `aa` is validated, yet the whole set is loaded once for what it references, `aa` among it.
+				const aa = join(dir, "cc/aa");
+				calls.length = 0;
+				assert.strictEqual((yield* validating(engine, [aa], "full")).bundles.size, 1);
+				for (const root of roots) assert.strictEqual(reads(root), 1, `one bundle ${root}`);
 
-					// The edit tier reads only the bundles it validates, each in its own step (the contexts are kept).
-					calls.length = 0;
-					assert.strictEqual((yield* validating(engine, roots, "edit")).bundles.size, 3);
-					for (const root of roots) assert.strictEqual(reads(root), 1, `edit ${root}`);
+				// The edit tier reads only the bundles it validates, each in its own step (the contexts are kept).
+				calls.length = 0;
+				assert.strictEqual((yield* validating(engine, roots, "edit")).bundles.size, 3);
+				for (const root of roots) assert.strictEqual(reads(root), 1, `edit ${root}`);
 
-					// Control: the counter sees a second load of the same bundle.
-					calls.length = 0;
-					yield* Bundle.load({ root: roots[0] ?? "" });
-					yield* Bundle.load({ root: roots[0] ?? "" });
-					assert.strictEqual(reads(roots[0] ?? ""), 2);
-				}),
-			).pipe(Effect.provide(recordingPlatform(calls)));
-		},
-	);
+				// Control: the counter sees a second load of the same bundle.
+				calls.length = 0;
+				yield* Bundle.load({ root: roots[0] ?? "" });
+				yield* Bundle.load({ root: roots[0] ?? "" });
+				assert.strictEqual(reads(roots[0] ?? ""), 2);
+			}),
+		).pipe(Effect.provide(recordingPlatform(calls)));
+	});
 
 	it.effect("a refused checkout is a finding, not a failure", () =>
 		withDir("okfit-fv-refused-", (dir) =>
@@ -354,7 +389,7 @@ describe("the engine validates a folder's bundles", () => {
 					const after = yield* heldNodes(engine);
 					// Nothing the engine holds names the root the folder reached alone, the folder, or a config file it read.
 					assert.deepStrictEqual(
-						after.filter((node) => node.includes(infra) || /^(folder|setFindings|config|rejection)/.test(node)),
+						after.filter((node) => node.includes(infra) || /^(folder|setFindings|config:|rejection)/.test(node)),
 						[],
 					);
 					// The pinned root keeps its inputs, its result and what derives from it.
@@ -523,7 +558,7 @@ describe("the engine validates a folder's bundles", () => {
 				const scenario = (untracked: boolean, tier: "edit" | "full") => {
 					const probe = askingGit(true);
 					return Effect.gen(function* () {
-						const engine = yield* makeForFolders({ untracked });
+						const engine = yield* makeForFolders(untracked ? {} : { disabledChecks: NO_GIT_CHECKS });
 						yield* committing(engine, [added(folderAt(dir))]);
 						const roots = (yield* engine.bundles()).map((bundle) => bundle.root);
 						yield* validating(engine, roots, tier);
@@ -547,7 +582,7 @@ describe("the engine validates a folder's bundles", () => {
 		return withDir("okfit-fv-", (dir) =>
 			Effect.gen(function* () {
 				yield* writeTree(dir, PROJECT_TREE);
-				const engine = yield* makeForFolders({ untracked: true });
+				const engine = yield* makeForFolders({});
 				const kit = join(dir, "bundles/shared/kit");
 				const asked = () => probe.asked.length;
 
@@ -586,7 +621,7 @@ describe("the engine validates a folder's bundles", () => {
 		return withDir("okfit-fv-", (dir) =>
 			Effect.gen(function* () {
 				yield* writeTree(dir, PROJECT_TREE);
-				const engine = yield* makeForFolders({ untracked: true });
+				const engine = yield* makeForFolders({});
 				const { roots } = yield* addAndValidateAll(engine, dir);
 				const findings = `setFindings:${dir}`;
 				assert.deepStrictEqual(
@@ -620,7 +655,13 @@ describe("the engine validates a folder's bundles", () => {
 				const mine = yield* setRunOf(engine, dir);
 				assert.isAbove(bundle(mine).migration.length, 0);
 				const set = yield* setOf(engine, dir);
-				const direct = yield* runSet({ set, bundles: set.bundles, now: NOW, skipUntracked: true, target: "0.3" });
+				const direct = yield* runSet({
+					set,
+					bundles: set.bundles,
+					now: NOW,
+					disabledChecks: NO_GIT_CHECKS,
+					target: "0.3",
+				});
 				assert.deepStrictEqual(withoutBundles(mine), withoutBundles(direct));
 			}),
 		).pipe(Effect.provide(platformOver())),
@@ -888,11 +929,11 @@ describe("the engine validates a folder's bundles", () => {
 					const [okf, aa, bb] = [join(dir, "okf"), join(dir, "cc/aa"), join(dir, "cc/bb")];
 					yield* committing(engine, [added(folderAt(dir))]);
 
-					// Only `aa` is validated, yet the set is loaded once for what it references; `aa`'s step reads its own
-					// documents, so `aa` is read a second time.
+					// Only `aa` is validated, yet the set is loaded once for what it references; `aa`'s step validates the bundle
+					// that load read into its documents, so `aa` is read once too (#655).
 					calls.length = 0;
 					yield* validating(engine, [aa], "edit");
-					assert.deepStrictEqual([reads(okf), reads(aa), reads(bb)], [1, 2, 1]);
+					assert.deepStrictEqual([reads(okf), reads(aa), reads(bb)], [1, 1, 1]);
 
 					// The context is kept: the next edit-tier event loads only the bundle it validates.
 					calls.length = 0;
@@ -909,7 +950,7 @@ describe("the engine validates a folder's bundles", () => {
 		return withDir("okfit-fv-", (dir) =>
 			Effect.gen(function* () {
 				yield* writeTree(dir, LOCAL_REFERENCE_TREE);
-				const engine = yield* makeForFolders({ untracked: true });
+				const engine = yield* makeForFolders({});
 				const aa = join(dir, "aa");
 				yield* committing(engine, [added(folderAt(dir))]);
 				yield* validating(engine, [aa], "edit");
@@ -938,8 +979,11 @@ describe("the engine validates a folder's bundles", () => {
 				yield* validating(engine, [aa], "full");
 				assert.deepStrictEqual(lintCodesOf(yield* setRunOf(engine, dir), "aa"), ["reference-missing"]);
 
-				// `pv` gains the concept both bundles refer to. `aa`'s context was built without it; `cc` has none yet.
+				// `pv` gains the concept both bundles refer to. `aa`'s context was built without it; `cc` has none yet. A full
+				// event that validates nothing moves the disk revision, as a save elsewhere does: the disk checks read the disk
+				// again on the next event, where a keystroke alone would be answered with what the last `full` event read.
 				yield* writeTree(dir, { "pv/decisions/y.md": note() });
+				yield* validating(engine, [], "full");
 				yield* validating(engine, [aa, cc], "edit");
 				const run = yield* setRunOf(engine, dir);
 				// The kept context sees `y` as a file, so there is nothing to advise; the fresh one sees a concept of `pv`.
@@ -1063,7 +1107,7 @@ describe("planMigration of a folder bundle", () => {
 			Effect.gen(function* () {
 				yield* writeTree(dir, OLDER_TREE);
 				const okf = join(dir, "okf");
-				const targeted = yield* makeForFolders({ untracked: false, migrationTarget: "0.3" });
+				const targeted = yield* makeForFolders({ disabledChecks: NO_GIT_CHECKS, migrationTarget: "0.3" });
 				yield* addAndValidateAll(targeted, dir);
 				const plan = Option.getOrThrow(yield* targeted.planMigration(okf, { now: NOW }));
 				assert.deepStrictEqual(

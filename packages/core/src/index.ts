@@ -24,10 +24,11 @@ export {
 export type {
 	AnyCheck,
 	CheckDeclaration,
-	CheckInput,
 	CheckReads,
 	CheckScope,
 	CheckStatus,
+	MemoizedInput,
+	OpaqueInput,
 	ReadValues,
 	RefreshAnswer,
 	RefreshPolicy,
@@ -47,8 +48,9 @@ export {
 	DiagnosticRange,
 	DiagnosticSeverity,
 	LintCode,
+	isLintCode,
 } from "./Diagnostic.js";
-export type { FactKey } from "./Facts.js";
+export type { BundleLayout, ConfigFileFacts, FactKey, TypeRules } from "./Facts.js";
 export { Facts } from "./Facts.js";
 export { Generated } from "./Generated.js";
 export {
@@ -95,14 +97,25 @@ export {
 } from "./OkfitConfig.js";
 export type { OkfVersionNumber } from "./OkfVersion.js";
 export { OkfVersion } from "./OkfVersion.js";
+export type {
+	DiskFactsShape,
+	DiskMatchOptions,
+	EngineFactServices,
+	GitFactsMember,
+	GitFactsShape,
+	OutsideService,
+	OutsideState,
+	RepositoryLocation,
+} from "./OutsideFacts.js";
+export { DiskFacts, GitFacts } from "./OutsideFacts.js";
 export type { NamedReference } from "./Reference.js";
 export { Reference } from "./Reference.js";
 export { RepoIdentity } from "./RepoIdentity.js";
 export { Source, UsageWindow } from "./Source.js";
 export { DerivedStatus, Status } from "./Status.js";
 export { Timestamp } from "./Timestamp.js";
-export type { ValidateOptions, ValidationReport } from "./Validate.js";
-export { Validate } from "./Validate.js";
+export type { ValidationReport } from "./Validate.js";
+export { LINT_CODE_ORDER, Validate, loadTimeLint } from "./Validate.js";
 export { Verification } from "./Verification.js";
 
 /**

@@ -3,8 +3,8 @@ import { Effect } from "effect";
 import { Bundle } from "../src/Bundle.js";
 import { Derive } from "../src/Derive.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
-import { Validate } from "../src/Validate.js";
 import { MOUNT } from "./utils/fixtures.js";
+import { lintOf } from "./utils/lintChecks.js";
 import { platformFor } from "./utils/lintFixtures.js";
 
 const Platform = platformFor("lint/verified-before-change", MOUNT);
@@ -18,7 +18,7 @@ describe("verified-before-change", () => {
 	it.effect("fires only when the tier fell (OKF 0.3 §5.3)", () =>
 		Effect.gen(function* () {
 			const bundle = yield* load;
-			const found = Validate.lint(bundle, OkfitConfig.DEFAULTS)
+			const found = lintOf(bundle, OkfitConfig.DEFAULTS)
 				.filter((d) => d.code === "verified-before-change")
 				.map((d) => [d.file, d.range?.line, d.message]);
 			assert.deepStrictEqual(found, [
@@ -58,7 +58,7 @@ describe("verified-before-change", () => {
 	it.effect("is a warning by default", () =>
 		Effect.gen(function* () {
 			const bundle = yield* load;
-			const found = Validate.lint(bundle, OkfitConfig.DEFAULTS).filter((d) => d.code === "verified-before-change");
+			const found = lintOf(bundle, OkfitConfig.DEFAULTS).filter((d) => d.code === "verified-before-change");
 			assert.deepStrictEqual(
 				found.map((d) => d.severity),
 				["warning", "warning", "warning", "warning"],
@@ -73,7 +73,7 @@ describe("verified-before-change", () => {
 				lint: { verified_before_change: "off", status_missing: "warn" },
 				extensions: {},
 			});
-			const codes = Validate.lint(bundle, config).map((d) => d.code);
+			const codes = lintOf(bundle, config).map((d) => d.code);
 			assert.isFalse(codes.includes("verified-before-change"));
 			assert.isTrue(codes.includes("status-missing")); // positive control, same run
 		}),
@@ -89,7 +89,7 @@ describe("verified-before-change", () => {
 			assert.strictEqual(Derive.trustTier(garbled), "unverified");
 			assert.strictEqual(Derive.trustTier(current), "human-reviewed"); // control: a valid entry
 			assert.isFalse(
-				Validate.lint(bundle, OkfitConfig.DEFAULTS).some(
+				lintOf(bundle, OkfitConfig.DEFAULTS).some(
 					(d) => d.code === "verified-before-change" && d.file === "garbled.md",
 				),
 			);

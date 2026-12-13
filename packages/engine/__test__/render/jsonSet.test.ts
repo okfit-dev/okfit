@@ -20,7 +20,7 @@ import { setAt, writeTree } from "../utils/set.js";
 
 const platform = Layer.mergeAll(Git.layer, GitFixture.layer, GitHistory.layer).pipe(Layer.provideMerge(TestPlatform));
 const now = DateTime.makeUnsafe("2026-09-05T00:00:00Z");
-const SKIP = { skipProvenance: true, skipUntracked: true } as const;
+const SKIP = { tier: "edit" } as const;
 const OWN = (extra: string): string => `[bundle]\npath = "."\n${extra}`;
 const GOOD = "---\ntype: Note\ntitle: Idea\ndescription: An idea.\nstatus: stable\n---\n\n# Idea\n\nAn idea.\n";
 const UNCLOSED = "---\ntype: Note\ntitle: Open\n\n# Open\n";

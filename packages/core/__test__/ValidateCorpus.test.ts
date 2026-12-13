@@ -3,7 +3,7 @@ import { DateTime, Effect } from "effect";
 import { Bundle } from "../src/Bundle.js";
 import type { Diagnostic } from "../src/Diagnostic.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
-import { Validate } from "../src/Validate.js";
+import { lintOf, reportOf } from "./utils/lintChecks.js";
 import { platformFor } from "./utils/lintFixtures.js";
 
 type BundleName = "acme_retail" | "crypto_bitcoin" | "ga4" | "stackoverflow";
@@ -41,17 +41,17 @@ describe("Validate over the upstream bundles", () => {
 	it.effect("acme_retail: conformant; log-frontmatter only; 7 stale in the far future", () =>
 		Effect.gen(function* () {
 			const bundle = yield* load("acme_retail");
-			const report = Validate.all(bundle, OkfitConfig.DEFAULTS);
+			const report = reportOf(bundle, OkfitConfig.DEFAULTS);
 			assert.deepStrictEqual(report.conformance, []);
 			assert.deepStrictEqual(codes(withoutActorEmail(report.lint)), ["log-frontmatter log.md"]);
 			assert.strictEqual(report.lint.filter((d) => d.code === "actor-email").length, 12);
 			// At year 2000 every fixture stamp is later than now, so generated-at-future (#471) is the one extra code.
-			const inThePast = withoutActorEmail(Validate.lint(bundle, OkfitConfig.DEFAULTS, { now: past }));
+			const inThePast = withoutActorEmail(lintOf(bundle, OkfitConfig.DEFAULTS, { now: past }));
 			assert.deepStrictEqual(codes(inThePast.filter((d) => d.code !== "generated-at-future")), [
 				"log-frontmatter log.md",
 			]);
 			assert.isTrue(inThePast.some((d) => d.code === "generated-at-future"));
-			const stale = Validate.lint(bundle, OkfitConfig.DEFAULTS, { now: future }).filter((d) => d.code === "stale");
+			const stale = lintOf(bundle, OkfitConfig.DEFAULTS, { now: future }).filter((d) => d.code === "stale");
 			assert.strictEqual(stale.length, 7);
 			assert.isTrue(stale.every((d) => d.severity === "info" && d.message.includes("2026-12-31T00:00:00")));
 		}),
@@ -60,7 +60,7 @@ describe("Validate over the upstream bundles", () => {
 	it.effect("crypto_bitcoin and ga4: no findings at all", () =>
 		Effect.gen(function* () {
 			for (const name of ["crypto_bitcoin", "ga4"] as const) {
-				const report = Validate.all(yield* load(name), OkfitConfig.DEFAULTS, { now: future });
+				const report = reportOf(yield* load(name), OkfitConfig.DEFAULTS, { now: future });
 				assert.deepStrictEqual(report.conformance, [], name);
 				assert.deepStrictEqual(report.lint, [], name);
 			}
@@ -69,7 +69,7 @@ describe("Validate over the upstream bundles", () => {
 
 	it.effect("stackoverflow: eleven numeric footnote labels match no source id", () =>
 		Effect.gen(function* () {
-			const report = Validate.all(yield* load("stackoverflow"), OkfitConfig.DEFAULTS, { now: future });
+			const report = reportOf(yield* load("stackoverflow"), OkfitConfig.DEFAULTS, { now: future });
 			assert.deepStrictEqual(report.conformance, []);
 			assert.deepStrictEqual(
 				[...codes(report.lint)].sort(),

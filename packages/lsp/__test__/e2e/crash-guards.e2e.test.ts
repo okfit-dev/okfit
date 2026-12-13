@@ -4,18 +4,10 @@
 
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
-import { LspUri } from "@effected/lsp";
 import { Effect } from "effect";
-import { URI_OPTIONS } from "../../src/convert/platform.js";
 import { spawnLsp } from "./utils/lspBin.js";
 import { makeSandbox } from "./utils/sandbox.js";
-
-const initializeParams = (cwd: string) => ({
-	processId: null,
-	rootUri: LspUri.fromPath(cwd, URI_OPTIONS),
-	capabilities: {},
-	workspaceFolders: [{ uri: LspUri.fromPath(cwd, URI_OPTIONS), name: "p" }],
-});
+import { handshakeSandbox } from "./utils/session.js";
 
 // The `exitBeforeConnect` policy in `src/main.ts`, both halves, against the
 // built bin: a stray crash before the server is serving exits 1; the same
@@ -37,29 +29,31 @@ describe("crash guards", () => {
 			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 		);
 
-		it.live(`a ${kind} once serving is logged and the server keeps answering`, () =>
-			Effect.gen(function* () {
-				const sandbox = yield* makeSandbox();
-				const server = yield* spawnLsp({ ...sandbox.env, OKFIT_LSP_TEST_INJECT_CRASH: `connected:${kind}` });
-				yield* server.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: initializeParams(sandbox.cwd) });
-				const init = yield* server.readUntilResponse(1);
-				assert.strictEqual(init.response.id, 1);
-				yield* server.send({ jsonrpc: "2.0", method: "initialized", params: {} });
-				// The crash is raised on a timer after connect, so it can land after the
-				// first response: ask again once it has, and the server must still answer.
-				yield* Effect.sleep("500 millis");
-				yield* server.send({ jsonrpc: "2.0", id: 2, method: "shutdown", params: null });
-				const shutdown = yield* server.readUntilResponse(2);
-				assert.strictEqual(shutdown.response.id, 2);
-				// Wait for the report rather than assume it has landed.
-				const stderr = yield* server.stderrUntil((text) => text.includes("[injected]"), { timeout: "5 seconds" });
-				assert.include(stderr, "[injected]");
-				yield* server.send({ jsonrpc: "2.0", method: "exit", params: null });
-				const code = yield* server.exitCode.pipe(
-					Effect.timeoutOrElse({ duration: "5 seconds", orElse: () => Effect.fail("did not exit" as const) }),
-				);
-				assert.strictEqual(code, 0);
-			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		// `signal` lets the test choose the moment: the crash is raised when `SIGUSR2` arrives, here after the handshake
+		// has been answered, so the server is serving. POSIX only: Windows has no `SIGUSR2`.
+		it.live.skipIf(process.platform === "win32")(
+			`a ${kind} once serving is logged and the server keeps answering`,
+			() =>
+				Effect.gen(function* () {
+					const sandbox = yield* makeSandbox();
+					const server = yield* spawnLsp({ ...sandbox.env, OKFIT_LSP_TEST_INJECT_CRASH: `signal:${kind}` });
+					const init = yield* handshakeSandbox(server, sandbox);
+					assert.strictEqual(init.id, 1);
+					assert.isTrue(yield* server.connected);
+					process.kill(server.pid, "SIGUSR2");
+					// Wait for the report rather than assume it has landed.
+					const stderr = yield* server.stderrUntil((text) => text.includes("[injected]"), { timeout: "5 seconds" });
+					assert.include(stderr, "[injected]");
+					// The crash was only logged: the server still answers.
+					yield* server.send({ jsonrpc: "2.0", id: 2, method: "shutdown", params: null });
+					const shutdown = yield* server.readUntilResponse(2);
+					assert.strictEqual(shutdown.response.id, 2);
+					yield* server.send({ jsonrpc: "2.0", method: "exit", params: null });
+					const code = yield* server.exitCode.pipe(
+						Effect.timeoutOrElse({ duration: "5 seconds", orElse: () => Effect.fail("did not exit" as const) }),
+					);
+					assert.strictEqual(code, 0);
+				}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 		);
 	}
 });

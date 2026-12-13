@@ -1,8 +1,8 @@
-import { ErrorText } from "@effected/kit";
 import { Access, DiagnosticRange, DiagnosticSeverity } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Runtime, Schema } from "effect";
 import type { BundleState } from "../config/set.js";
+import { describeFailure } from "../failureText.js";
 import type { MigrationCode, MigrationFixKind } from "../migrate/findings.js";
 import { ENGINE_VERSION } from "../version.js";
 import type { Distribution } from "./distribution.js";
@@ -319,7 +319,7 @@ export const jsonError = (error: unknown, okfitVersion: string, distribution?: D
 	engine_version: ENGINE_VERSION,
 	distribution: distribution ?? null,
 	exit_code: exitCodeOf(error),
-	error: { tag: tagOf(error), message: ErrorText.describe(asRedactedRefusal(error)) },
+	error: { tag: tagOf(error), message: describeFailure(asRedactedRefusal(error)) },
 });
 
 /**

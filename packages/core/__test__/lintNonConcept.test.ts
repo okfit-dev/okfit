@@ -1,9 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Layer, Path } from "effect";
+import type { LoadedBundle } from "../src/Bundle.js";
 import { Bundle } from "../src/Bundle.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
-import { Validate } from "../src/Validate.js";
+import { lintOf } from "./utils/lintChecks.js";
 
 const load = (sources: Record<string, string>) => {
 	const mount = "/repo/non-concept";
@@ -15,8 +16,8 @@ const load = (sources: Record<string, string>) => {
 const withGlobs = (globs: ReadonlyArray<string>, lint: Record<string, "off" | "warn"> = {}): OkfitConfig =>
 	OkfitConfig.merge(OkfitConfig.DEFAULTS, { bundle: { non_concepts: [...globs] }, lint, extensions: {} });
 
-const unlisted = (bundle: Parameters<typeof Validate.lint>[0], config: OkfitConfig) =>
-	Validate.lint(bundle, config)
+const unlisted = (bundle: LoadedBundle, config: OkfitConfig) =>
+	lintOf(bundle, config)
 		.filter((d) => d.code === "non-concept-unlisted")
 		.map((d) => d.file);
 
@@ -68,7 +69,7 @@ describe("non-concept-unlisted", () => {
 	it.effect("an empty non_concepts allows none, and the message says so (#482)", () =>
 		Effect.gen(function* () {
 			const bundle = yield* load({ "README.md": "# Readme\n" });
-			const found = Validate.lint(bundle, withGlobs([])).filter((d) => d.code === "non-concept-unlisted");
+			const found = lintOf(bundle, withGlobs([])).filter((d) => d.code === "non-concept-unlisted");
 			assert.strictEqual(
 				found[0]?.message,
 				"README.md is not a concept (no frontmatter) and [bundle] non_concepts is empty, so it allows no non-concept file; add frontmatter with a type, move it out of the bundle, or add a glob that matches it to non_concepts",
@@ -82,7 +83,7 @@ describe("non-concept-unlisted", () => {
 		Effect.gen(function* () {
 			const bundle = yield* load(SOURCES);
 			const config = withGlobs(["**/README.md", "**/AGENTS.md"]);
-			const found = Validate.lint(bundle, config).filter((d) => d.code === "non-concept-unlisted");
+			const found = lintOf(bundle, config).filter((d) => d.code === "non-concept-unlisted");
 			const byFile = Object.fromEntries(found.map((d) => [d.file, d.message]));
 			assert.strictEqual(
 				byFile["notes.md"],
@@ -100,18 +101,16 @@ describe("non-concept-unlisted", () => {
 			const bundle = yield* load(SOURCES);
 			const config = withGlobs([]);
 			const loadDiagnostic = bundle.diagnostics.find((d) => d.file === "typeless.md");
-			const lint = Validate.lint(bundle, config).find(
-				(d) => d.code === "non-concept-unlisted" && d.file === "typeless.md",
-			);
+			const lint = lintOf(bundle, config).find((d) => d.code === "non-concept-unlisted" && d.file === "typeless.md");
 			assert.deepStrictEqual(lint?.range, loadDiagnostic?.range);
 			const off = withGlobs([], { non_concept_unlisted: "off" });
 			assert.deepStrictEqual(unlisted(bundle, off), []);
 			assert.isTrue(bundle.diagnostics.length > 0);
-			const stillThere = Validate.lint(bundle, off).map((d) => d.code);
+			const stillThere = lintOf(bundle, off).map((d) => d.code);
 			assert.isFalse(stillThere.includes("non-concept-unlisted"));
 			assert.isTrue(stillThere.includes("type-missing") && stillThere.includes("frontmatter-missing"));
 			assert.isTrue(
-				Validate.lint(bundle, withGlobs([])).some((d) => d.code === "non-concept-unlisted"),
+				lintOf(bundle, withGlobs([])).some((d) => d.code === "non-concept-unlisted"),
 				"control: the same bundle fires with the lint on",
 			);
 		}),

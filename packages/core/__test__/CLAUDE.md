@@ -7,7 +7,8 @@ The root `vitest.config.ts` lists this package as a Vitest project. Tests live h
 
 ```text
 __test__/
-  utils/              # Shared mocks, helpers, and type utilities for unit tests
+  utils/              # Shared mocks, helpers, and type utilities for unit tests (lintChecks.ts: `lintOf` and `reportOf`, core's
+                      # lint checks run over a loaded bundle in `LINT_CODE_ORDER`, what `Validate.lint` once answered)
   fixtures/           # Static test data and fixture files for unit tests
   *.test.ts           # Unit tests
 

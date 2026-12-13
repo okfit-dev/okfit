@@ -1,3 +1,5 @@
+import { mkdirSync, symlinkSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { DateTime, Effect, Option, Path, Runtime, Schema } from "effect";
 import { provideConfig } from "../../src/config/layer.js";
 import { resolveProjectConfig } from "../../src/config/resolve.js";
@@ -68,6 +70,19 @@ export const referenceReport = (
 	projectRoot: string,
 	options: ReportOptions,
 ): Effect.Effect<unknown, unknown, EngineFolderServices> =>
+	Effect.flatMap(referenceRun(projectRoot, options), ({ set, result }) => envelopeOf(set, result, options));
+
+/** What a run is built from: the set it ran over and what it produced, before either is turned into an envelope. */
+export interface RunOfSet {
+	readonly set: BundleSet;
+	readonly result: SetRunResult;
+}
+
+/** `runSet`'s own run of `projectRoot`, for a test that compares the findings before the envelope sorts them. */
+export const referenceRun = (
+	projectRoot: string,
+	options: ReportOptions,
+): Effect.Effect<RunOfSet, unknown, EngineFolderServices> =>
 	Effect.gen(function* () {
 		const resolved = yield* resolveProjectConfig({
 			pathArg: Option.none(),
@@ -80,10 +95,10 @@ export const referenceReport = (
 			set,
 			bundles: selected,
 			now: DateTime.makeUnsafe(options.now),
-			skipProvenance: options.skipProvenance ?? false,
+			tier: options.skipProvenance === true ? "edit" : "full",
 			...(options.target === undefined ? {} : { target: options.target }),
 		});
-		return yield* envelopeOf(set, result, options);
+		return { set, result };
 	});
 
 /**
@@ -96,9 +111,16 @@ export const engineReport = (
 	projectRoot: string,
 	options: ReportOptions,
 ): Effect.Effect<unknown, unknown, EngineFolderServices> =>
+	Effect.flatMap(engineRun(projectRoot, options), ({ set, result }) => envelopeOf(set, result, options));
+
+/** The engine's run of `projectRoot` through the recipe a front end calls, for a test that compares the unsorted findings. */
+export const engineRun = (
+	projectRoot: string,
+	options: ReportOptions,
+): Effect.Effect<RunOfSet, unknown, EngineFolderServices> =>
 	Effect.scoped(
 		Effect.gen(function* () {
-			const engine = yield* makeEngine({ untracked: true });
+			const engine = yield* makeEngine({});
 			const now = DateTime.makeUnsafe(options.now);
 			const tier = options.skipProvenance === true ? "edit" : "full";
 			const { set } = yield* resolveFolderSet(engine, folderAt(projectRoot), { now, tier });
@@ -109,9 +131,36 @@ export const engineReport = (
 				// exactOptionalPropertyTypes: omit the key rather than set it to undefined.
 				...(options.target === undefined ? {} : { target: options.target }),
 			});
-			return yield* envelopeOf(set, result, options);
+			return { set, result };
 		}),
 	);
+
+/**
+ * Every finding of a run in the order the run produced it, before the envelope's sort: per bundle, the conformance
+ * findings and then the lint ones, each as its file, code, severity, offset and message. The envelope sorts by file, range
+ * and code, so only this shows the order of findings that tie there and the order across files.
+ */
+export const unsortedFindings = (run: RunOfSet): ReadonlyArray<Readonly<Record<string, unknown>>> => [
+	...run.result.issues.map((d) => ({ bundle: null, tier: "set", file: d.file, code: d.code, message: d.message })),
+	...run.result.runs.flatMap((bundleRun) =>
+		Option.match(bundleRun.result, {
+			onNone: () => [],
+			onSome: (result) =>
+				[
+					...result.report.conformance.map((d) => ["conformance", d] as const),
+					...result.report.lint.map((d) => ["lint", d] as const),
+				].map(([tier, d]) => ({
+					bundle: bundleRun.entry.name,
+					tier,
+					file: d.file,
+					code: d.code,
+					severity: d.severity,
+					offset: d.range?.offset ?? null,
+					message: d.message,
+				})),
+		}),
+	),
+];
 
 /** The commit date of every seeded repository: pinned, so no report depends on when the test ran. */
 const SEED_DATE = "2026-09-02T00:00:00Z";
@@ -150,4 +199,34 @@ export const withoutRoot = (value: unknown, root: string): unknown => {
 		return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withoutRoot(item, root)]));
 	}
 	return value;
+};
+
+/**
+ * Symbolic links made inside `dir`: each key is a path relative to it, each value the link's text. Made after a commit, so
+ * they are untracked; a parent directory is made when it is missing.
+ */
+export const seedLinks = (dir: string, links: Readonly<Record<string, string>>) =>
+	Effect.sync(() => {
+		for (const [rel, target] of Object.entries(links)) {
+			mkdirSync(dirname(join(dir, rel)), { recursive: true });
+			symlinkSync(target, join(dir, rel));
+		}
+	});
+
+/**
+ * `findings` grouped by bundle and file, each group in the order it was given: the order that is binding. Findings of
+ * different files are never compared in sequence: the envelope, the CLI's human output and the language server (which
+ * publishes per file) all present them per file, so only the order inside one file can be seen.
+ */
+export const withinFiles = (
+	findings: ReadonlyArray<Readonly<Record<string, unknown>>>,
+): Readonly<Record<string, ReadonlyArray<Readonly<Record<string, unknown>>>>> => {
+	const groups: Record<string, Array<Readonly<Record<string, unknown>>>> = {};
+	for (const finding of findings) {
+		const key = JSON.stringify([finding.bundle, finding.file]);
+		const group = groups[key] ?? [];
+		group.push(finding);
+		groups[key] = group;
+	}
+	return groups;
 };

@@ -1,8 +1,6 @@
-import type { LoadedBundle, LoadedConcept } from "@okfit/core";
-import { ConceptId, Diagnostic, DiagnosticRange, OkfitConfig } from "@okfit/core";
-import type { PlatformError } from "effect";
+import type { DiagnosticSeverity, LoadedBundle, LoadedConcept } from "@okfit/core";
+import { Check, ConceptId, Diagnostic, DiagnosticRange, Facts } from "@okfit/core";
 import { Effect, Option } from "effect";
-import type { Digest } from "effect/crypto";
 import { Derivation } from "./Derivation.js";
 import { ProfileKeys } from "./ProfileKeys.js";
 
@@ -81,38 +79,15 @@ const rendersOf = (concept: LoadedConcept): ReadonlyArray<RendersEntry> | undefi
 const compare = (a: Diagnostic, b: Diagnostic): number =>
 	a.file < b.file ? -1 : a.file > b.file ? 1 : a.code < b.code ? -1 : a.code > b.code ? 1 : 0;
 
+/** A severity a finding may carry, or `off` for a code that is not reported. */
+type Severity = DiagnosticSeverity | "off";
+
 /**
- * A profiles-owned lint over Publication concepts: `publication-orphan` when a
- * `x-okfit-surface` or `x-okfit-renders[].path` does not resolve to a bundle concept (or
- * `renders` is malformed), and `publication-drift` when a rendered source's
- * body digest no longer matches the stamped `x-okfit-renders[].body`. Total over
- * severity: returns `[]` before any digest work when both codes are `"off"`.
- *
- * @public
+ * Every finding of every Publication in `bundle`, sorted by file then code: the body of `Publications.check`. A code at
+ * `off` is not reported, and when drift is `off` no digest is computed.
  */
-export class Publications {
-	private constructor() {}
-
-	/**
-	 * Resolves a raw reference against a bundle-relative concept path (a leading `/` from the bundle root); `""` when it escapes the bundle.
-	 * Unlike core's resolver it does not treat a URL as external (a URL yields no concept and is reported as an orphan), and it knowingly
-	 * differs in having no legacy root fallback for a bare value, and in `/` alone and a climb above the root both yielding no concept.
-	 */
-	static readonly resolveRef: (from: string, raw: string) => string = resolveRef;
-
-	/** The `renders` entries of a Publication, or `undefined` when malformed. */
-	static readonly rendersOf: (concept: LoadedConcept) => ReadonlyArray<RendersEntry> | undefined = rendersOf;
-
-	/** Lints every Publication in `bundle`; diagnostics are sorted by file then code. */
-	static readonly lint: (
-		bundle: LoadedBundle,
-		config: OkfitConfig,
-	) => Effect.Effect<ReadonlyArray<Diagnostic>, PlatformError.PlatformError, Digest.Digest> = Effect.fn(
-		"Publications.lint",
-	)(function* (bundle: LoadedBundle, config: OkfitConfig) {
-		const driftSeverity = OkfitConfig.severityFor(config, "publication-drift");
-		const orphanSeverity = OkfitConfig.severityFor(config, "publication-orphan");
-		if (driftSeverity === "off" && orphanSeverity === "off") return [];
+const publicationFindings = (bundle: LoadedBundle, driftSeverity: Severity, orphanSeverity: Severity) =>
+	Effect.gen(function* () {
 		const diagnostics: Array<Diagnostic> = [];
 		const push = (
 			concept: LoadedConcept,
@@ -218,5 +193,46 @@ export class Publications {
 			}
 		}
 		return diagnostics.sort(compare);
+	});
+
+/**
+ * A profiles-owned check over Publication concepts: `publication-orphan` when a
+ * `x-okfit-surface` or `x-okfit-renders[].path` does not resolve to a bundle concept (or
+ * `renders` is malformed), and `publication-drift` when a rendered source's
+ * body digest no longer matches the stamped `x-okfit-renders[].body`.
+ *
+ * @public
+ */
+export class Publications {
+	private constructor() {}
+
+	/**
+	 * Resolves a raw reference against a bundle-relative concept path (a leading `/` from the bundle root); `""` when it escapes the bundle.
+	 * Unlike core's resolver it does not treat a URL as external (a URL yields no concept and is reported as an orphan), and it knowingly
+	 * differs in having no legacy root fallback for a bare value, and in `/` alone and a climb above the root both yielding no concept.
+	 */
+	static readonly resolveRef: (from: string, raw: string) => string = resolveRef;
+
+	/** The `renders` entries of a Publication, or `undefined` when malformed. */
+	static readonly rendersOf: (concept: LoadedConcept) => ReadonlyArray<RendersEntry> | undefined = rendersOf;
+
+	/**
+	 * `publication-drift` and `publication-orphan` as a check of the whole bundle, listed by the `software-project` profile and by
+	 * no other: a Publication is that profile's concept. Memoized over the assembled bundle, which holds every source a page
+	 * renders, so it reads nothing on disk and needs only `Digest`; it reruns when any document moves. The runner gives
+	 * each finding its configured severity and drops an `off` one; the check always weighs the drift, which a bundle with
+	 * that code `off` never sees.
+	 *
+	 * @internal
+	 */
+	static readonly check = Check.make({
+		id: "publications",
+		codes: ["publication-drift", "publication-orphan"],
+		source: "profile",
+		scope: "bundle",
+		status: "implemented",
+		kind: "memoized",
+		reads: { bundle: Facts.Bundle },
+		run: ({ values: { bundle } }) => publicationFindings(bundle, "warning", "error"),
 	});
 }

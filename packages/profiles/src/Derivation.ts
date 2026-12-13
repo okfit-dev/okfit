@@ -1,7 +1,7 @@
 import type { GitCommandError, NotARepositoryError, UnknownRefError } from "@effected/git";
 import { Git } from "@effected/git";
 import { relativeWithin } from "@effected/walker";
-import type { Digest, LoadedConcept } from "@okfit/core";
+import type { Digest, LoadedConcept, RepositoryLocation } from "@okfit/core";
 import { Actor, OkfitConfig } from "@okfit/core";
 import type { PlatformError } from "effect";
 import { DateTime, Duration, Effect, FileSystem, Option, Path, Schema } from "effect";
@@ -9,7 +9,7 @@ import { Digest as CoreDigest } from "effect/crypto";
 import type { BodyProvenance, UncommittedReason } from "./BodyProvenance.js";
 import type { ContentUnhashableError } from "./Canonical.js";
 import { Canonical } from "./Canonical.js";
-import type { GitHistoryError, PathHistoryEntry } from "./GitHistory.js";
+import type { GitHistoryError, GitHistoryShape, PathHistoryEntry } from "./GitHistory.js";
 import { GitHistory } from "./GitHistory.js";
 import { body } from "./internal/body.js";
 import type { RepositoryConfigRefusedError } from "./RepositoryGit.js";
@@ -136,6 +136,24 @@ export type GeneratedAtError =
 	| ConceptOutsideRepositoryError
 	| RepositoryConfigRefusedError
 	| PlatformError.PlatformError;
+
+/**
+ * What {@link Derivation.generatedAtWith} reads, so one derivation serves a caller with the raw services
+ * ({@link Derivation.generatedAt}) and one that is served git and disk state on demand (the engine's `GitFacts`).
+ *
+ * @internal
+ */
+export interface GeneratedAtPorts {
+	readonly git: Pick<Git["Service"], "repoRoot" | "show">;
+	readonly history: GitHistoryShape;
+	/** The concept file's text as it is now, read after the repository root is found. */
+	readonly worktree: Effect.Effect<string, PlatformError.PlatformError>;
+	/**
+	 * Where `file` sits in the repository whose top level is `root`: the real path of `root`, and the repo-relative posix
+	 * path when `file` is physically inside it (#351), else `None`.
+	 */
+	readonly locate: (root: string, file: string) => Effect.Effect<RepositoryLocation, PlatformError.PlatformError>;
+}
 
 /**
  * Options for {@link Derivation.generatedBy} (P-16, P-45).
@@ -274,6 +292,62 @@ const committed = (entry: PathHistoryEntry, entries: ReadonlyArray<PathHistoryEn
 const uncommitted = (reason: UncommittedReason): BodyProvenance => ({ _tag: "uncommitted", reason });
 
 /**
+ * Steps 1 to 6 of {@link Derivation.generatedAt} over `ports`: `root = repoRoot(dir, { ignoreRepositoryEnv: true })`
+ * (then as the environment says, so a repository defined only by `GIT_DIR` still resolves), the worktree text, the
+ * concept's place in the repository, `show(HEAD)`, the path log, and one `show` per older blob.
+ */
+const generatedAtWith = (
+	ports: GeneratedAtPorts,
+	where: { readonly file: string; readonly dir: string },
+): Effect.Effect<
+	BodyProvenance,
+	| GitHistoryError
+	| GitCommandError
+	| NotARepositoryError
+	| UnknownRefError
+	| ConceptOutsideRepositoryError
+	| PlatformError.PlatformError
+> =>
+	Effect.gen(function* () {
+		const { git, history } = ports;
+		const root = yield* git
+			.repoRoot(where.dir, { ignoreRepositoryEnv: true })
+			.pipe(Effect.catchTag("NotARepositoryError", () => git.repoRoot(where.dir)));
+		// Read first so a missing file or dangling link keeps failing with PlatformError NotFound.
+		const worktree = body(yield* ports.worktree);
+		// #351: containment is proved physically; None (escaping symlink, loop, EACCES) is a typed failure, never a git-path guess.
+		const located = yield* ports.locate(root, where.file);
+		const realRoot = located.root;
+		if (Option.isNone(located.path))
+			return yield* new ConceptOutsideRepositoryError({ file: where.file, root: realRoot });
+		const rel = located.path.value;
+		const head = yield* git.show(realRoot, "HEAD", rel).pipe(
+			Effect.map((blob) => ({ unborn: false as const, blob })),
+			Effect.catchTag("UnknownRefError", () => Effect.succeed({ unborn: true as const, blob: Option.none<string>() })),
+		);
+		if (head.unborn) return uncommitted("unborn");
+		if (Option.isNone(head.blob)) return uncommitted("untracked");
+		if (body(head.blob.value) !== worktree) return uncommitted("dirty");
+		const entries = yield* history.pathLog(realRoot, rel);
+		const newest = entries[0];
+		if (newest === undefined) return uncommitted("unborn");
+		// head.blob is already known Option.some here and its body equals worktree; reuse it as the newest entry's body
+		// instead of a second git.show (decision 56).
+		let current = worktree;
+		for (let index = 0; index < entries.length - 1; index += 1) {
+			const entry = entries[index];
+			const older = entries[index + 1];
+			if (entry === undefined || older === undefined) break;
+			const olderBlob = yield* git.show(realRoot, older.sha, older.path);
+			if (Option.isNone(olderBlob)) return committed(entry, entries); // absent blob counts as "differs" (decision 56)
+			const olderBody = body(olderBlob.value);
+			if (olderBody !== current) return committed(entry, entries);
+			current = olderBody;
+		}
+		return committed(entries[entries.length - 1] ?? newest, entries);
+	});
+
+/**
  * Spec 5.4 derivation rules for the `software-project` profile, package-global
  * (P-38). Pure members take every input as an argument; effectful members
  * require `Git`, `GitHistory` and, for the worktree read, `FileSystem` and
@@ -361,49 +435,41 @@ export class Derivation {
 			const history = yield* GitHistory;
 			const fs = yield* FileSystem.FileSystem;
 			const path = yield* Path.Path;
-			// 1. GIT/index.d.ts:1587; EF/Path.ts:88
-			const dir = path.dirname(options.file);
-			const root = yield* git
-				.repoRoot(dir, { ignoreRepositoryEnv: true })
-				.pipe(Effect.catchTag("NotARepositoryError", () => git.repoRoot(dir)));
-			// 2. EF/FileSystem.ts:265; EF/Path.ts:96, :86
-			const realRoot = yield* fs.realPath(root);
-			// 3. EF/FileSystem.ts:252. Read first so a missing file or dangling link keeps failing with PlatformError NotFound.
-			const worktree = body(yield* fs.readFileString(options.file));
-			// #351: containment is proved physically; None (escaping symlink, loop, EACCES) is a typed failure, never a git-path guess.
-			const relOption = yield* relativeWithin(realRoot, options.file, { missing: "refuse" });
-			if (Option.isNone(relOption))
-				return yield* new ConceptOutsideRepositoryError({ file: options.file, root: realRoot });
-			const rel = relOption.value;
-			// 4. GIT/index.d.ts:1170; EF/Effect.ts:2693
-			const head = yield* git.show(realRoot, "HEAD", rel).pipe(
-				Effect.map((blob) => ({ unborn: false as const, blob })),
-				Effect.catchTag("UnknownRefError", () =>
-					Effect.succeed({ unborn: true as const, blob: Option.none<string>() }),
-				),
+			return yield* generatedAtWith(
+				{
+					git,
+					history,
+					worktree: fs.readFileString(options.file),
+					locate: (root, file) =>
+						Effect.gen(function* () {
+							const realRoot = yield* fs.realPath(root);
+							const inside = yield* relativeWithin(realRoot, file, { missing: "refuse" });
+							return { root: realRoot, path: inside };
+						}).pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.provideService(Path.Path, path)),
+				},
+				{ file: options.file, dir: path.dirname(options.file) },
 			);
-			if (head.unborn) return uncommitted("unborn");
-			if (Option.isNone(head.blob)) return uncommitted("untracked");
-			if (body(head.blob.value) !== worktree) return uncommitted("dirty");
-			// 5.
-			const entries = yield* history.pathLog(realRoot, rel);
-			const newest = entries[0];
-			if (newest === undefined) return uncommitted("unborn");
-			// 6. head.blob is already known Option.some here (step 4) and its body equals worktree; reuse it as the
-			// newest entry's body instead of a second git.show (decision 56).
-			let current = worktree;
-			for (let index = 0; index < entries.length - 1; index += 1) {
-				const entry = entries[index];
-				const older = entries[index + 1];
-				if (entry === undefined || older === undefined) break;
-				const olderBlob = yield* git.show(realRoot, older.sha, older.path);
-				if (Option.isNone(olderBlob)) return committed(entry, entries); // absent blob counts as "differs" (decision 56)
-				const olderBody = body(olderBlob.value);
-				if (olderBody !== current) return committed(entry, entries);
-				current = olderBody;
-			}
-			return committed(entries[entries.length - 1] ?? newest, entries);
 		}, inBundleRepository);
+
+	/**
+	 * {@link Derivation.generatedAt} over the ports it reads, for a caller that does not hold the raw `Git`, `GitHistory`
+	 * and file system (the engine's check, served `GitFacts`). The same steps and the same failures; it runs no trust
+	 * scope of its own, so the caller's ports answer under the one it is in.
+	 *
+	 * @internal
+	 */
+	static readonly generatedAtWith: (
+		ports: GeneratedAtPorts,
+		where: { readonly file: string; readonly dir: string },
+	) => Effect.Effect<
+		BodyProvenance,
+		| GitHistoryError
+		| GitCommandError
+		| NotARepositoryError
+		| UnknownRefError
+		| ConceptOutsideRepositoryError
+		| PlatformError.PlatformError
+	> = generatedAtWith;
 
 	/**
 	 * P-13 / P-14, pure. Candidates: the email local part (returned as written, lower-cased only for matching)

@@ -2,15 +2,15 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { Bundle } from "../src/Bundle.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
-import { Validate } from "../src/Validate.js";
 import { MOUNT, platform } from "./utils/fixtures.js";
+import { lintOf } from "./utils/lintChecks.js";
 
 const note = (extra: string): string => `---\ntype: Note\n${extra}---\n`;
 
 const lintSuperseded = (seed: Record<string, string>, config: OkfitConfig = OkfitConfig.DEFAULTS) =>
 	Effect.gen(function* () {
 		const bundle = yield* Bundle.load({ root: MOUNT });
-		return Validate.lint(bundle, config)
+		return lintOf(bundle, config)
 			.filter((d) => d.code.startsWith("superseded-by") || d.code === "broken-links")
 			.map((d) => [d.file, d.code, d.range?.line] as const);
 	}).pipe(Effect.provide(platform(Object.fromEntries(Object.entries(seed).map(([k, v]) => [`${MOUNT}/${k}`, v])))));
@@ -198,7 +198,7 @@ describe("superseded_by lints (OKF 0.3 5.4)", () => {
 						),
 					),
 				);
-				const found = Validate.lint(bundle, OkfitConfig.DEFAULTS)
+				const found = lintOf(bundle, OkfitConfig.DEFAULTS)
 					.filter((d) => d.code === "superseded-by-unresolved" || d.code === "broken-links")
 					.map((d) => ({ file: d.file, code: d.code, message: d.message }));
 				const of = (file: string) => found.filter((d) => d.file === file);

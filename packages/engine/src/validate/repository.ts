@@ -23,6 +23,24 @@ export interface ResourceCandidate {
 	readonly scope: ResourceScope;
 }
 
+/**
+ * The path operations a resource lookup uses: `Path.Path`'s, so a caller with the service and one with `node:path`
+ * (a registered check cannot require the service) share every line of the lookup.
+ *
+ * @internal
+ */
+export type PathOps = Pick<Path.Path, "sep" | "isAbsolute" | "relative" | "resolve" | "join" | "dirname" | "basename">;
+
+/**
+ * The file system reads a resource lookup makes: `FileSystem`'s, or the engine's `DiskFacts`'.
+ *
+ * @internal
+ */
+export interface ResourceDisk {
+	readonly realPath: (target: string) => Effect.Effect<string, PlatformError.PlatformError>;
+	readonly lstat: (target: string) => Effect.Effect<FileSystem.File.Info, PlatformError.PlatformError>;
+}
+
 /** Strips a trailing `#fragment` or `?query` suffix before filesystem resolution. */
 export const stripSuffix = (value: string): string => {
 	const at = value.search(/[?#]/);
@@ -35,7 +53,7 @@ export const stripSuffix = (value: string): string => {
  *
  * @public
  */
-export const withinRoot = (root: string, absolute: string, path: Path.Path): boolean => {
+export const withinRoot = (root: string, absolute: string, path: PathOps): boolean => {
 	const rel = path.relative(root, absolute);
 	return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 };
@@ -56,20 +74,50 @@ export const resourceCandidates = (input: {
 	readonly value: string;
 	readonly projectRoot: string;
 	readonly path: Path.Path;
-}): ReadonlyArray<ResourceCandidate> => {
-	const { bundle, concept, value, projectRoot, path } = input;
+}): ReadonlyArray<ResourceCandidate> =>
+	candidatesOf({
+		root: input.bundle.root,
+		legacyFallbacks: OkfVersion.legacyFallbacks(input.bundle),
+		from: input.concept.path,
+		value: input.value,
+		projectRoot: input.projectRoot,
+		path: input.path,
+	});
+
+/**
+ * What {@link candidatesOf} and {@link locateResourceOn} need of a bundle: its root and whether it still allows the
+ * v0.2 fallbacks, so a caller holding only those two facts (a check) reads no bundle.
+ *
+ * @internal
+ */
+export interface ResourceSite {
+	readonly root: string;
+	readonly legacyFallbacks: boolean;
+	/** The bundle-relative path of the concept the value is written in. */
+	readonly from: string;
+	readonly value: string;
+	readonly projectRoot: string;
+}
+
+/**
+ * {@link resourceCandidates} over the bundle's root and its fallback gate instead of the bundle.
+ *
+ * @internal
+ */
+export const candidatesOf = (input: ResourceSite & { readonly path: PathOps }): ReadonlyArray<ResourceCandidate> => {
+	const { root, legacyFallbacks, from, value, projectRoot, path } = input;
 	const stripped = stripSuffix(value);
 	const absolutes = stripped.startsWith("/")
-		? [path.join(bundle.root, stripped.slice(1))]
+		? [path.join(root, stripped.slice(1))]
 		: [
-				path.resolve(bundle.root, path.dirname(concept.path), stripped),
-				...(!(stripped.startsWith("./") || stripped.startsWith("../")) && OkfVersion.legacyFallbacks(bundle)
-					? [path.resolve(bundle.root, stripped)]
+				path.resolve(root, path.dirname(from), stripped),
+				...(!(stripped.startsWith("./") || stripped.startsWith("../")) && legacyFallbacks
+					? [path.resolve(root, stripped)]
 					: []),
 			];
 	const candidates: Array<ResourceCandidate> = [];
 	for (const absolute of absolutes) {
-		if (withinRoot(bundle.root, absolute, path)) candidates.push({ absolute, scope: "bundle" });
+		if (withinRoot(root, absolute, path)) candidates.push({ absolute, scope: "bundle" });
 		else if (withinRoot(projectRoot, absolute, path)) candidates.push({ absolute, scope: "repository" });
 	}
 	return candidates;
@@ -91,7 +139,7 @@ export type ResourceLocation =
  * a symlink loop, an unreadable directory): one hostile frontmatter value must not fail the whole run, and
  * `fs.exists` used to answer `false` for the first three as well.
  */
-const realOrUndefined = (fs: FileSystem.FileSystem, target: string): Effect.Effect<string | undefined> =>
+const realOrUndefined = (fs: ResourceDisk, target: string): Effect.Effect<string | undefined> =>
 	fs.realPath(target).pipe(Effect.orElseSucceed(() => undefined));
 
 /**
@@ -102,8 +150,8 @@ const realOrUndefined = (fs: FileSystem.FileSystem, target: string): Effect.Effe
  * has been shown to be inside, so nothing is ever statted through a link that leads out of the project.
  */
 const resolveCandidate = (
-	fs: FileSystem.FileSystem,
-	path: Path.Path,
+	fs: ResourceDisk,
+	path: PathOps,
 	realRoots: ReadonlyArray<string>,
 	absolute: string,
 ): Effect.Effect<ResourceLocation> =>
@@ -141,10 +189,31 @@ export const locateResource = (input: {
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
-		const candidates = resourceCandidates({ ...input, path });
+		return yield* locateResourceOn(fs, path, {
+			root: input.bundle.root,
+			legacyFallbacks: OkfVersion.legacyFallbacks(input.bundle),
+			from: input.concept.path,
+			value: input.value,
+			projectRoot: input.projectRoot,
+		});
+	});
+
+/**
+ * {@link locateResource} over the reads a caller gives it and the bundle's root and fallback gate: the one lookup the
+ * lint and the registered check share.
+ *
+ * @internal
+ */
+export const locateResourceOn = (
+	fs: ResourceDisk,
+	path: PathOps,
+	input: ResourceSite,
+): Effect.Effect<ResourceLocation> =>
+	Effect.gen(function* () {
+		const candidates = candidatesOf({ ...input, path });
 		if (candidates.length === 0) return { _tag: "outside" } as const;
 		const realRoots: Array<string> = [];
-		for (const root of [input.projectRoot, input.bundle.root]) {
+		for (const root of [input.projectRoot, input.root]) {
 			realRoots.push((yield* realOrUndefined(fs, root)) ?? root);
 		}
 		let escaped = false;
@@ -215,9 +284,18 @@ export const confinedReal = (
 export const realOrAbsent = (
 	target: string,
 ): Effect.Effect<Option.Option<string>, PlatformError.PlatformError, FileSystem.FileSystem> =>
-	Effect.flatMap(FileSystem.FileSystem, (fs) =>
-		fs.realPath(target).pipe(
-			Effect.map(Option.some),
-			Effect.catchIf(isAbsence, () => Effect.succeed(Option.none<string>())),
-		),
+	Effect.flatMap(FileSystem.FileSystem, (fs) => realOrAbsentOn(fs, target));
+
+/**
+ * {@link realOrAbsent} over the `realPath` a caller gives it.
+ *
+ * @internal
+ */
+export const realOrAbsentOn = (
+	disk: Pick<ResourceDisk, "realPath">,
+	target: string,
+): Effect.Effect<Option.Option<string>, PlatformError.PlatformError> =>
+	disk.realPath(target).pipe(
+		Effect.map(Option.some),
+		Effect.catchIf(isAbsence, () => Effect.succeed(Option.none<string>())),
 	);

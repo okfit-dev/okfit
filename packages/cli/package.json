@@ -57,6 +57,7 @@
 	"devDependencies": {
 		"@effect/vitest": "catalog:effected",
 		"@effected/commands": "catalog:effected",
+		"@effected/plugin": "catalog:effected",
 		"@effected/workspaces": "catalog:effected",
 		"@types/node": "catalog:effected",
 		"@types/react": "catalog:effected",

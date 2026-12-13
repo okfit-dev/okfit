@@ -12,6 +12,7 @@ export { Canonical, ContentUnhashableError } from "./Canonical.js";
 export type {
 	GeneratedAtError,
 	GeneratedAtOptions,
+	GeneratedAtPorts,
 	GeneratedByError,
 	GeneratedByOptions,
 	GitIdentity,

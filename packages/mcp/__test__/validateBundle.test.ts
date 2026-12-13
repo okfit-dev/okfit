@@ -2,12 +2,19 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { SpanCapture } from "@effected/plugin/testing";
 import { ENGINE_VERSION } from "@okfit/engine";
 import { Effect, FileSystem, Path } from "effect";
+import { vi } from "vitest";
 import type { ServerOptions } from "../src/server.js";
+import { fullRefreshFlags, seen } from "./utils/engineEvents.js";
 import { copyFixtureProject } from "./utils/fixtureProject.js";
 import { makeHarness } from "./utils/harness.js";
+
+// The engine records the events it is dispatched: no built-in check is opaque, so `refresh` is read at the event the tool
+// dispatches, not at a check it reruns.
+vi.mock("@okfit/engine", async (importOriginal) =>
+	(await import("./utils/engineEvents.js")).recordingEngine(await importOriginal<typeof import("@okfit/engine")>()),
+);
 
 interface Envelope {
 	readonly schema: 1;
@@ -56,36 +63,29 @@ const validate = (
 	});
 
 describe("validate_bundle", () => {
-	// The server keeps no result between calls, so an opaque check runs on every call; what `refresh` changes is the
-	// engine's event, which marks the run of each opaque check as a refresh on its `Check.run` span.
-	it.effect("validate_bundle with refresh reruns opaque checks: the engine event carries the request", () =>
+	// What `refresh` changes is the engine's event: the full-tier run the tool dispatches carries the request.
+	it.effect("validate_bundle with refresh: the engine event carries the request", () =>
 		Effect.gen(function* () {
 			const now = "2026-10-01T00:00:00Z";
-			const capture = yield* SpanCapture;
 			const refreshesOf = (args: Record<string, unknown>) =>
 				Effect.gen(function* () {
-					const before = (yield* capture.spans).length;
+					const before = seen.length;
 					const result = yield* validate(args);
 					assert.notOk(result.isError);
-					return (yield* capture.spans)
-						.slice(before)
-						.filter(
-							(span) => span.name === "Check.run" && span.attributes.get("okfit.check.id") === "generated-at-drift-git",
-						)
-						.map((span) => span.attributes.get("okfit.check.refresh"));
+					return fullRefreshFlags(before);
 				});
-			// Control: the opaque check runs on a plain call, and no request marks it.
+			// Control: a full event is dispatched on a plain call, and no request marks it.
 			assert.deepStrictEqual(yield* refreshesOf({ now }), [false]);
 			assert.deepStrictEqual(yield* refreshesOf({ now, refresh: false }), [false]);
 			assert.deepStrictEqual(yield* refreshesOf({ now, refresh: true }), [true]);
-			// The memoized checks are not touched by the request.
+			// The findings are the same with or without the request.
 			const result = yield* validate({ now, refresh: true });
 			const plain = yield* validate({ now });
 			assert.deepStrictEqual(
 				(result.structuredContent as Envelope).diagnostics,
 				(plain.structuredContent as Envelope).diagnostics,
 			);
-		}).pipe(Effect.scoped, Effect.provide(SpanCapture.layer)),
+		}).pipe(Effect.scoped),
 	);
 
 	it.effect("refresh must be a boolean", () =>

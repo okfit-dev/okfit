@@ -1,16 +1,32 @@
-import type { AnyCheck, DiagnosticSeverity, FactKey, RefreshAnswer, RefreshPolicy } from "@okfit/core";
-import { Diagnostic, Facts, LintCode, OkfitConfig } from "@okfit/core";
+import { Git } from "@effected/git";
+import type {
+	AnyCheck,
+	CheckReads,
+	DiagnosticSeverity,
+	FactKey,
+	LintCode,
+	MemoizedInput,
+	OpaqueInput,
+	RefreshAnswer,
+	RefreshPolicy,
+} from "@okfit/core";
+import { Diagnostic, DiskFacts, Facts, GitFacts, OkfitConfig, isLintCode } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
-import type { Context } from "effect";
-import { Cause, DateTime, Duration, Effect, Option, Result, Schema } from "effect";
+import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path, Result } from "effect";
 import type { Documents } from "../engine/documents.js";
 import type { EngineServices } from "../engine/Engine.js";
 import type { BundleInputs } from "../engine/events.js";
 import { identical } from "../engine/same.js";
-import type { Change, Fact, FactGraph, Source } from "../facts/FactGraph.js";
+import type { Change, Fact, FactGraph, Source, SourceFamily } from "../facts/FactGraph.js";
 import { set } from "../facts/FactGraph.js";
+import { failureText } from "../failureText.js";
 import type { RevalidateTier } from "../session/tier.js";
-import { rankOf } from "./registry.js";
+import type { ReferenceContext } from "../validate/references.js";
+import { makeConfigFacts } from "./configFacts.js";
+import { EngineFacts, sameReferenceContext } from "./engineFacts.js";
+import type { GitUsage, Outside } from "./outside.js";
+import { makeOutside } from "./outside.js";
+import { profileChecksOf, rankOf, withoutDisabled } from "./registry.js";
 
 /**
  * One run the engine owes: a check for a scope key. `file` is the bundle-relative path of the document of a
@@ -42,6 +58,8 @@ export interface RunnerEnv {
 	readonly checks: ReadonlyArray<AnyCheck>;
 	readonly context: Context.Context<EngineServices>;
 	readonly inputsOf: (root: string) => Source<Option.Option<BundleInputs>>;
+	/** The ids of the checks a front end switched off: a profile's check among them is not run either. */
+	readonly disabledChecks?: ReadonlySet<string> | undefined;
 }
 
 /**
@@ -51,10 +69,42 @@ export interface RunnerEnv {
  */
 export interface Runner {
 	/**
+	 * The engine's clock, the source `Facts.Now` reads. The engine sets it in an event's commit: on every `full` event,
+	 * and on the first event that validates something, whatever its tier. A memoized check that reads `Facts.Now` is owed a run when it
+	 * moves and by no other event, so a keystroke leaves a result made at the last `full` event's clock.
+	 */
+	readonly clock: Source<DateTime.Utc>;
+	/**
+	 * The disk's revision, the source `DiskFacts` answers are kept under. The engine moves it on every `full` event; a
+	 * check that declares `requires: ["disk"]` reruns when it moves.
+	 */
+	readonly diskRevision: Source<number>;
+	/**
+	 * What each bundle's named references resolve against, the source `EngineFacts.References` reads: one member per root,
+	 * `undefined` until the set step commits a context for it. The set step writes it, under the queue, on every event that
+	 * runs it; two contexts that resolve alike are the same value (`sameReferenceContext`).
+	 */
+	readonly references: SourceFamily<ReferenceContext | undefined>;
+	/**
+	 * Starts a `full` event for a root as far as the outside state goes: the git revision is read afresh the next time
+	 * anything asks for it. It is read here, spawning git, only when a stored result of a check that requires `git` made an
+	 * answer of git (it is owed again if the revision moved); a bundle no such result concerns spawns no git, and cannot
+	 * be refused. Does nothing on an `edit` event, whatever came before: a check that requires git is not owed there, so
+	 * a keystroke (or `--skip-provenance`) never spawns git, even first. A trust refusal of the repository's config fails
+	 * the call. `refresh` is a refresh request: every answer kept for the root, and every disk answer, is forgotten, so the
+	 * checks that read them (which {@link Runner.due} owes again for the same request) ask afresh.
+	 */
+	readonly refreshServices: (
+		root: string,
+		tier: RevalidateTier,
+		refresh?: boolean,
+	) => Effect.Effect<void, RepositoryConfigRefusedError>;
+	/**
 	 * The runs owed for a root: every implemented check with a code that is not `off`, for each scope key (each document of
 	 * `files` that holds a parse, for a document-scope check; the root, for a bundle-scope one), whose stored revisions
-	 * (the facts it reads and the severity of its codes) moved, or that has no result. An opaque check is not owed on the
-	 * `edit` tier, where it keeps its last result. On a `full` event it is owed when `event.refresh` asks for it, when its
+	 * (the facts it reads, the severity of its codes and the revision of each outside state it requires) moved, or that has no
+	 * result. An opaque check, and a memoized one that requires `git`, is not owed on the `edit` tier, where it keeps its
+	 * last result. On a `full` event it is owed when `event.refresh` asks for it, when its
 	 * reads moved or it has no result, and then by its refresh policy: `maxAge` is owed once the result is that old, a
 	 * `check` policy when it answers refresh (it is asked on every `full` event, with the facts it reads and the result's
 	 * age at `event.now`), and a check with no policy on every `full` event. A result made after `event.now` (the clock
@@ -73,17 +123,20 @@ export interface Runner {
 	 * codes that is not `off` and at that code's severity; the cause of a failure is logged and ends the `Check.run`
 	 * span, as a failure or a defect. The other runs go on. A run that is refused for the git config of the repository it
 	 * reads (`RepositoryConfigRefusedError`) is no diagnostic: it is a trust refusal, and fails the whole call as it failed
-	 * the step before checks existed. The changes are not committed here.
+	 * the step before checks existed. The changes are not committed here. `under` is the trust of the repository the bundle
+	 * sits in (`repositoryTrustFor`): each check runs inside it, and inside the engine's captured services, so a trust the
+	 * engine captured when it was built never overrides the bundle's own.
 	 */
 	readonly run: (
 		runs: ReadonlyArray<DueRun>,
 		now: DateTime.Utc,
+		under?: UnderTrust,
 	) => Effect.Effect<ReadonlyArray<Change>, RepositoryConfigRefusedError>;
 	/**
-	 * Every result stored for the root, as diagnostics in {@link PRODUCER_ORDER} by code and then by scope key. On the
-	 * `edit` tier an opaque check's kept result withholds the diagnostics of any file whose parse moved since the result
-	 * was made: they were read from the text of an earlier keystroke, and their ranges no longer hold. They come back
-	 * with the next `full` run of the check.
+	 * Every result stored for the root, as diagnostics in {@link PRODUCER_ORDER} by code (and, for the trailing checks, by
+	 * check) and then by scope key. On the `edit` tier the kept result of an opaque check, or of one that requires `git`,
+	 * withholds the diagnostics of any file whose parse moved since the result was made: they were read from the text of an
+	 * earlier keystroke, and their ranges no longer hold. They come back with the next `full` run of the check.
 	 */
 	readonly diagnosticsOf: (root: string, tier: RevalidateTier) => ReadonlyArray<Diagnostic>;
 	/**
@@ -93,17 +146,34 @@ export interface Runner {
 	readonly prune: (root: string, files: ReadonlyArray<string>) => void;
 	/** Drops everything stored or derived for the root. */
 	readonly release: (root: string) => void;
+	/**
+	 * When each check last ran for the root: the newest of its stored results (any scope key), by check id, with the reason
+	 * its run was owed for beyond its reads moving. A check that has no stored result is absent.
+	 */
+	readonly lastRuns: (
+		root: string,
+	) => ReadonlyMap<string, { readonly ranAt: DateTime.Utc; readonly reason: string | undefined }>;
 }
+
+/** Runs an effect under the git trust of one bundle's repository: `repositoryTrustFor`'s answer. */
+type UnderTrust = <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
 
 /** What one run leaves: the diagnostics it gave, the revisions of everything it read, when it ran and why it was owed. */
 interface StoredResult {
 	readonly diagnostics: ReadonlyArray<Diagnostic>;
 	readonly revisions: ReadonlyMap<string, number>;
 	readonly ranAt: DateTime.Utc;
+	/** The git revision the run's first answer of git was made at; `undefined` when it asked git nothing. */
+	readonly gitRevision: string | undefined;
 	/** The reason of the refresh request or the policy's answer that owed the run; no report shows it yet. */
 	readonly reason: string | undefined;
 	/** Whether the run's refresh policy threw: the result then carries a diagnostic naming it, and the next full event reruns. */
 	readonly policyFailed: boolean;
+	/**
+	 * Whether the run itself failed (a typed failure or a defect): the result then carries one diagnostic naming the check,
+	 * and the next `full` event runs it again, so a failure that was transient (an `index.lock`, a timeout) does not outlive it.
+	 */
+	readonly failed: boolean;
 	/**
 	 * Opaque results only: the revision of each file's parse, for each file a diagnostic names, when the check ran. A file
 	 * whose parse has moved since is one the check's diagnostics may no longer be right about.
@@ -123,7 +193,8 @@ const OWED: Verdict = { refresh: false, reason: undefined };
 /** How many runs go at once. Memoized checks are cheap and synchronous in practice; an opaque one waits on I/O. */
 const CONCURRENCY = 16;
 
-const isLintCode = Schema.is(LintCode);
+/** The clock before the engine commits one: an event commits it before any check runs, so no run reads this. */
+const EPOCH = DateTime.makeUnsafe(0);
 
 const resultKey = (id: string, root: string, file: string | undefined): string => `${id}\0${root}\0${file ?? ""}`;
 
@@ -141,7 +212,7 @@ const sameRevisions = (a: ReadonlyMap<string, number>, b: ReadonlyMap<string, nu
 };
 
 /** What a throw or a typed failure of a check says, as one line of text. */
-const describeThrown = (found: unknown): string => (found instanceof Error ? found.message : String(found));
+const describeThrown = (found: unknown): string => (found instanceof Error ? failureText(found) : String(found));
 
 const describeCause = (cause: Cause.Cause<unknown>): string => describeThrown(Cause.squash(cause));
 
@@ -154,15 +225,27 @@ const refusalOf = (cause: Cause.Cause<unknown>): RepositoryConfigRefusedError | 
 /**
  * Builds the runner over one fact graph. A check's `reads` keys resolve by identity to the documents' facts
  * (`Facts.Document` to the document's parse, `Facts.LinkTargets` to the bundle's link targets, `Facts.Bundle` to the
- * assembled bundle); a key it cannot resolve, a set-scope check that is implemented, or two checks with one id is a
- * defect here, not a check that silently never runs.
+ * assembled bundle, `Facts.Layout`, `Facts.DeclaredVersion` and `Facts.Walk` to its projections, `EngineFacts.ProjectRoot` to the bundle's inputs and `EngineFacts.References` to the set step's context), to the config projections over the
+ * bundle's inputs (`TypeRules`, `Actors`, `ConfigFile`, `NonConcepts`) and to the engine's clock (`Facts.Now`); a key it
+ * cannot resolve, a set-scope check that is implemented, or two checks with one id is a defect here, not a check that
+ * silently never runs.
  *
  * @internal
  */
 export const makeRunner = (env: RunnerEnv): Runner => {
 	const { facts, documents } = env;
 
-	const resolvers = new Map<FactKey<unknown>, (root: string, file: string | undefined) => Fact<unknown>>([
+	const clock = facts.source<DateTime.Utc>("now", EPOCH);
+	const diskRevision = facts.source<number>("diskRevision", 0);
+	const configFacts = makeConfigFacts(facts, env.inputsOf);
+	const references = facts.sourceFamily<ReferenceContext | undefined>("references", () => undefined, {
+		equals: sameReferenceContext,
+	});
+
+	const resolvers = new Map<
+		FactKey<unknown>,
+		(root: string, file: string | undefined) => Fact<unknown> | Source<unknown>
+	>([
 		[
 			Facts.Document,
 			(root, file) => {
@@ -172,34 +255,104 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		],
 		[Facts.LinkTargets, (root) => documents.linkTargets(root)],
 		[Facts.Bundle, (root) => documents.bundle(root)],
+		[Facts.Now, () => clock],
+		[Facts.TypeRules, (root) => configFacts.typeRules(root)],
+		[Facts.Actors, (root) => configFacts.actors(root)],
+		[Facts.ConfigFile, (root) => configFacts.configFile(root)],
+		[Facts.NonConcepts, (root) => configFacts.nonConcepts(root)],
+		[Facts.Layout, (root) => documents.layout(root)],
+		[Facts.DeclaredVersion, (root) => documents.declaredVersion(root)],
+		[Facts.Walk, (root) => documents.walkFindings(root)],
+		[EngineFacts.ProjectRoot, (root) => configFacts.projectRoot(root)],
+		[EngineFacts.References, (root) => references.get(root)],
 	]);
 
-	const ids = new Set<string>();
-	for (const check of env.checks) {
-		if (ids.has(check.id)) throw new Error(`Two checks are registered under the id "${check.id}"`);
-		ids.add(check.id);
-		if (check.status !== "implemented") continue;
-		if (check.scope === "set")
-			throw new Error(`Check "${check.id}" has scope "set", which the engine does not run yet`);
-		for (const [name, key] of Object.entries(check.reads)) {
-			if (!resolvers.has(key))
-				throw new Error(`Check "${check.id}" reads "${name}" (${key.name}), which the engine cannot supply`);
+	/**
+	 * Refuses a registry the runner cannot run: two checks under one id, a set-scope check that is implemented, or a read
+	 * (a check's own or its refresh policy's) the engine cannot supply.
+	 */
+	const validateRegistry = (checks: ReadonlyArray<AnyCheck>): void => {
+		const ids = new Set<string>();
+		for (const check of checks) {
+			if (ids.has(check.id)) throw new Error(`Two checks are registered under the id "${check.id}"`);
+			ids.add(check.id);
+			if (check.status !== "implemented") continue;
+			if (check.scope === "set")
+				throw new Error(`Check "${check.id}" has scope "set", which the engine does not run yet`);
+			for (const [name, key] of Object.entries(check.reads)) {
+				if (!resolvers.has(key))
+					throw new Error(`Check "${check.id}" reads "${name}" (${key.name}), which the engine cannot supply`);
+			}
+			for (const [name, key] of Object.entries(
+				check.refresh !== undefined && "reads" in check.refresh ? check.refresh.reads : {},
+			)) {
+				if (!resolvers.has(key))
+					throw new Error(
+						`Check "${check.id}" reads "${name}" (${key.name}) in its refresh policy, which the engine cannot supply`,
+					);
+				if (key.scope === "document" && check.scope !== "document")
+					throw new Error(
+						`Check "${check.id}" has scope "${check.scope}" and cannot read "${name}" (${key.name}), a document-scope fact, in its refresh policy`,
+					);
+			}
 		}
-		for (const [name, key] of Object.entries(
-			check.refresh !== undefined && "reads" in check.refresh ? check.refresh.reads : {},
-		)) {
-			if (!resolvers.has(key))
-				throw new Error(
-					`Check "${check.id}" reads "${name}" (${key.name}) in its refresh policy, which the engine cannot supply`,
-				);
-			if (key.scope === "document" && check.scope !== "document")
-				throw new Error(
-					`Check "${check.id}" has scope "${check.scope}" and cannot read "${name}" (${key.name}), a document-scope fact, in its refresh policy`,
-				);
-		}
+	};
+	validateRegistry(env.checks);
+
+	/** The checks a root runs: the built-in ones and its profile's, and of those the implemented ones. */
+	interface RootChecks {
+		readonly all: ReadonlyArray<AnyCheck>;
+		readonly active: ReadonlyArray<AnyCheck>;
+		/** The place of each check id in `all`: the last tie-break of the diagnostics of one code and one scope key. */
+		readonly order: ReadonlyMap<string, number>;
 	}
-	/** Only an implemented check ever runs or stores anything: a planned or unavailable one has no scope key. */
-	const active = env.checks.filter((check) => check.status === "implemented");
+	const rootChecks = (all: ReadonlyArray<AnyCheck>): RootChecks => ({
+		all,
+		active: all.filter((check) => check.status === "implemented"),
+		order: new Map(all.map((check, at) => [check.id, at] as const)),
+	});
+	const builtin = rootChecks(env.checks);
+	/** One registry per list of profile checks (a profile's list is a constant), validated when it is first seen. */
+	const registries = new WeakMap<ReadonlyArray<AnyCheck>, RootChecks>();
+	/** Every check the runner has run for any root: `release` drops the severity facts of each. */
+	const seen = new Set<AnyCheck>(env.checks);
+	const checksOf = (root: string): RootChecks => {
+		const inputs = facts.current(env.inputsOf(root));
+		const own = Option.isSome(inputs) ? profileChecksOf(inputs.value.profile) : [];
+		if (own.length === 0) return builtin;
+		const held = registries.get(own);
+		if (held !== undefined) return held;
+		const ownActive = withoutDisabled(own, env.disabledChecks);
+		const all = [...env.checks, ...ownActive];
+		// An id both lists hold, or a read the engine cannot supply, is a defect of the profile that lists the check.
+		validateRegistry(all);
+		for (const check of ownActive) seen.add(check);
+		const made = rootChecks(all);
+		registries.set(own, made);
+		return made;
+	};
+	const activeFor = (root: string): ReadonlyArray<AnyCheck> => checksOf(root).active;
+
+	/**
+	 * The outside-state services, built on first use: they need the engine's own `Git`, file system and `Path`, which a
+	 * runner over a registry that requires no outside state is never asked for.
+	 */
+	let outsideHeld: Outside | undefined;
+	const outside = (): Outside => {
+		outsideHeld ??= makeOutside({
+			facts,
+			git: Context.get(env.context, Git),
+			fileSystem: Context.get(env.context, FileSystem.FileSystem),
+			path: Context.get(env.context, Path.Path),
+			diskRevision,
+		});
+		return outsideHeld;
+	};
+	const requiresOf = (check: AnyCheck, state: "git" | "disk"): boolean => check.requires?.includes(state) === true;
+	/** Whether a check reads the outside state (git, disk): what a refresh request asks afresh besides an opaque check. */
+	const askedOutside = (check: AnyCheck): boolean => requiresOf(check, "git") || requiresOf(check, "disk");
+	/** A check that does not run on the `edit` tier: it keeps its last result through a keystroke. */
+	const keptOnEdit = (check: AnyCheck): boolean => check.kind === "opaque" || requiresOf(check, "git");
 
 	const results = facts.sourceFamily<StoredResult | undefined>("result", () => undefined, { equals: identical });
 	const severities = facts.family<DiagnosticSeverity | "off">("severity", (key) => {
@@ -214,8 +367,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			});
 	});
 
-	const valueIn = <A>(fact: Fact<A>): A => {
-		const read = facts.get(fact);
+	const valueIn = <A>(node: Fact<A> | Source<A>): A => {
+		if (node.kind === "source") return facts.current(node);
+		const read = facts.get(node);
 		// A compute that threw is a bug in the engine, not a result.
 		if (Result.isFailure(read)) throw read.failure;
 		return read.success;
@@ -240,9 +394,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			? files.filter((file) => file.endsWith(".md") && valueIn(documents.parsed(root, file)) !== undefined)
 			: [undefined];
 
-	/** The fact a key reads for one scope key (every key was checked to resolve when the runner was built). */
-	const factOf = (key: FactKey<unknown>, root: string, file: string | undefined): Fact<unknown> =>
-		(resolvers.get(key) as (root: string, file: string | undefined) => Fact<unknown>)(root, file);
+	/** The fact (or source, for the clock) a key reads for one scope key (every key was checked to resolve when the runner was built). */
+	const factOf = (key: FactKey<unknown>, root: string, file: string | undefined): Fact<unknown> | Source<unknown> =>
+		(resolvers.get(key) as (root: string, file: string | undefined) => Fact<unknown> | Source<unknown>)(root, file);
 
 	/** The values of `reads` for one scope key. */
 	const valuesOf = (reads: Readonly<Record<string, FactKey<unknown>>>, root: string, file: string | undefined) => {
@@ -263,6 +417,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			valueIn(fact);
 			revisions.set(`severity:${code}`, facts.revision(fact));
 		}
+		// The disk the check declared: the answers it read are as old as this revision. Git's revision is the run's to note,
+		// since a run that asks git nothing depends on none.
+		if (requiresOf(check, "disk")) revisions.set("service:disk", facts.revision(diskRevision));
 		return { values, revisions };
 	};
 
@@ -310,11 +467,17 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		check: AnyCheck,
 		root: string,
 		file: string | undefined,
-		event: { readonly now: DateTime.Utc; readonly refresh: boolean },
+		event: { readonly now: DateTime.Utc; readonly refresh: boolean; readonly full: boolean },
 	): Verdict | undefined => {
-		if (check.kind === "opaque" && event.refresh) return { refresh: true, reason: "refresh requested" };
+		// A refresh request asks what a check cannot see again: an opaque check, and a memoized one that reads the outside state.
+		if (event.refresh && (check.kind === "opaque" || askedOutside(check)))
+			return { refresh: true, reason: "refresh requested" };
 		const stored = facts.current(results.get(resultKey(check.id, root, file)));
 		if (stored === undefined || !sameRevisions(stored.revisions, inputsOfRun(check, root, file).revisions)) return OWED;
+		// What the run asked of git was made at a revision: it is owed again when the repository's has moved (or was not read).
+		if (stored.gitRevision !== undefined && stored.gitRevision !== outsideHeld?.peek(root)) return OWED;
+		// A failed run is not one worth keeping past the event that made it: the next `full` event asks again, a keystroke does not.
+		if (stored.failed && event.full) return OWED;
 		if (check.kind === "memoized") return undefined;
 		// An opaque check with no policy runs on every `full` event.
 		const answer = check.refresh === undefined ? OWED : ask(check.refresh, root, file, stored, event.now);
@@ -322,10 +485,12 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		return answer === undefined && stored.policyFailed ? OWED : answer;
 	};
 
-	const due: Runner["due"] = (root, tier, files, event) => {
+	const due: Runner["due"] = (root, tier, files, request) => {
+		// A refresh request is for a `full` event: an `edit` event asks the outside state of no check, and runs no opaque one.
+		const event = { ...request, refresh: request.refresh && tier === "full", full: tier === "full" };
 		const owed: Array<DueRun> = [];
-		for (const check of active) {
-			if (check.kind === "opaque" && tier === "edit") continue;
+		for (const check of activeFor(root)) {
+			if (keptOnEdit(check) && tier === "edit") continue;
 			if (disabled(root, check)) continue;
 			for (const file of scopeFiles(check, root, files)) {
 				const found = verdict(check, root, file, event);
@@ -401,15 +566,35 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		return revisions;
 	};
 
-	const execute = (owed: DueRun, now: DateTime.Utc): Effect.Effect<Change, RepositoryConfigRefusedError> =>
+	/**
+	 * What `check.run` receives. A memoized check's input has no `now` at the type level, and none at run time either: its
+	 * result is reused until a fact it read moves, so a clock it took from the event would go stale. An opaque check
+	 * gets the clock of the event that owes the run.
+	 */
+	const inputOf = (check: AnyCheck, input: MemoizedInput<CheckReads>, now: DateTime.Utc): OpaqueInput<CheckReads> =>
+		check.kind === "opaque" ? { ...input, now } : (input as OpaqueInput<CheckReads>);
+
+	const execute = (
+		owed: DueRun,
+		now: DateTime.Utc,
+		under: UnderTrust,
+	): Effect.Effect<Change, RepositoryConfigRefusedError> =>
 		Effect.gen(function* () {
 			const { check, root, file, reason, failure } = owed;
 			const { values, revisions } = inputsOfRun(check, root, file);
+			const usage: GitUsage = { revision: undefined };
 			// A check's requirements are `any` in a registry; the engine's context serves what a check may require.
-			const running = check.run({ root, file, values, now }).pipe(Effect.provideContext(env.context)) as Effect.Effect<
-				ReadonlyArray<Diagnostic>,
-				unknown
-			>;
+			// The outside state is served per root, and only to a check that declared it; the revision of git's answers is noted
+			// in `usage` and stored beside the result.
+			// The bundle's trust is applied inside the captured services: provided context merges, and a trust the engine
+			// captured when it was built would otherwise override the one its repository is granted.
+			const served = check
+				.run(inputOf(check, { root, file, values }, now))
+				.pipe(under, Effect.provideContext(env.context)) as Effect.Effect<ReadonlyArray<Diagnostic>, unknown>;
+			const withGit = requiresOf(check, "git")
+				? Effect.provideService(served, GitFacts, outside().gitFor(root, usage))
+				: served;
+			const running = requiresOf(check, "disk") ? Effect.provideService(withGit, DiskFacts, outside().disk) : withGit;
 			// The span ends with the run's own exit, so a typed failure and a defect read as such to a trace, and the cause is
 			// logged: the result below keeps only a message. A trust refusal or an interruption is neither a bug in a check.
 			const attempt = running.pipe(
@@ -429,6 +614,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			);
 			const exit = yield* Effect.exit(attempt);
 			let diagnostics: ReadonlyArray<Diagnostic>;
+			let failed = false;
 			if (exit._tag === "Success") {
 				diagnostics = admit(check, root, file, exit.value);
 			} else if (Cause.hasInterruptsOnly(exit.cause)) {
@@ -438,6 +624,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				const refusal = refusalOf(exit.cause);
 				if (refusal !== undefined) return yield* Effect.fail(refusal);
 				diagnostics = [aboutCheck(check, root, file, `failed: ${describeCause(exit.cause)}`)];
+				failed = true;
 			}
 			// The check ran all the same; its result says its policy could not be asked, after the run's own findings.
 			if (failure !== undefined)
@@ -446,9 +633,11 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				diagnostics,
 				revisions,
 				ranAt: now,
+				gitRevision: usage.revision,
 				reason,
 				policyFailed: failure !== undefined,
-				fileRevisions: check.kind === "opaque" ? parsesOf(root, diagnostics) : new Map(),
+				failed,
+				fileRevisions: keptOnEdit(check) ? parsesOf(root, diagnostics) : new Map(),
 			});
 		});
 
@@ -462,30 +651,66 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		return documents.files(root)?.has(file) !== true || parseRevision(root, file) !== at;
 	};
 
-	/** A check's place in the registry: the last tie-break of the diagnostics of one code and one scope key. */
-	const order = new Map(env.checks.map((check, at) => [check.id, at] as const));
+	/** Whether a check that requires git can run for the root. */
+	const needsGit = (root: string): boolean =>
+		activeFor(root).some((check) => requiresOf(check, "git") && !disabled(root, check));
+
+	/** Whether a result stored for the root holds an answer of git, so the revision it was made at is worth reading now. */
+	const askedGit = (root: string): boolean => {
+		const checks = activeFor(root);
+		for (const key of results.keys()) {
+			const parts = partsOfKey(key);
+			if (parts.root !== root) continue;
+			const check = checks.find((candidate) => candidate.id === parts.id);
+			if (check === undefined || !requiresOf(check, "git") || disabled(root, check)) continue;
+			if (facts.current(results.get(key))?.gitRevision !== undefined) return true;
+		}
+		return false;
+	};
 
 	return {
+		clock,
+		diskRevision,
+		references,
+		refreshServices: (root, tier, refresh = false) =>
+			Effect.suspend(() => {
+				if (tier !== "full") return Effect.void;
+				// A refresh request forgets what the outside state answered, for every check of the root that asks it.
+				if (refresh && activeFor(root).some((check) => askedOutside(check) && !disabled(root, check)))
+					outside().drop(root);
+				if (!needsGit(root)) return Effect.void;
+				const services = outside();
+				services.begin(root);
+				return askedGit(root) ? Effect.asVoid(services.revisionNow(root)) : Effect.void;
+			}),
 		due,
-		run: (runs, now) => Effect.forEach(runs, (owed) => execute(owed, now), { concurrency: CONCURRENCY }),
+		run: (runs, now, under = (self) => self) =>
+			Effect.forEach(runs, (owed) => execute(owed, now, under), { concurrency: CONCURRENCY }),
 		diagnosticsOf: (root, tier) => {
-			const entries: Array<{ readonly diagnostic: Diagnostic; readonly file: string; readonly check: number }> = [];
+			const entries: Array<{
+				readonly diagnostic: Diagnostic;
+				readonly file: string;
+				readonly check: number;
+				readonly id: string;
+			}> = [];
+			const { order } = checksOf(root);
 			for (const key of results.keys()) {
 				const parts = partsOfKey(key);
 				if (parts.root !== root) continue;
+				// A result of a check the root no longer runs (its profile changed) is not the root's to report.
+				const place = order.get(parts.id);
+				if (place === undefined) continue;
 				const stored = facts.current(results.get(key));
 				if (stored === undefined) continue;
-				const { file } = parts;
-				const check = order.get(parts.id) ?? 0;
 				for (const diagnostic of stored.diagnostics) {
 					if (tier === "edit" && movedSince(root, stored, diagnostic.file)) continue;
-					entries.push({ diagnostic, file, check });
+					entries.push({ diagnostic, file: parts.file, check: place, id: parts.id });
 				}
 			}
 			return entries
 				.toSorted(
 					(a, b) =>
-						rankOf(a.diagnostic.code) - rankOf(b.diagnostic.code) ||
+						rankOf(a.diagnostic.code, a.id) - rankOf(b.diagnostic.code, b.id) ||
 						(a.file === b.file ? 0 : a.file < b.file ? -1 : 1) ||
 						a.check - b.check,
 				)
@@ -493,15 +718,31 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		},
 		prune: (root, files) => {
 			const live = new Set<string>();
-			for (const check of active) {
+			for (const check of activeFor(root)) {
 				if (disabled(root, check)) continue;
 				for (const file of scopeFiles(check, root, files)) live.add(resultKey(check.id, root, file));
 			}
 			for (const key of results.keys()) if (partsOfKey(key).root === root && !live.has(key)) results.remove(key);
 		},
+		lastRuns: (root) => {
+			const latest = new Map<string, { readonly ranAt: DateTime.Utc; readonly reason: string | undefined }>();
+			for (const key of results.keys()) {
+				const parts = partsOfKey(key);
+				if (parts.root !== root) continue;
+				const stored = facts.current(results.get(key));
+				if (stored === undefined) continue;
+				const held = latest.get(parts.id);
+				if (held === undefined || DateTime.isGreaterThan(stored.ranAt, held.ranAt))
+					latest.set(parts.id, { ranAt: stored.ranAt, reason: stored.reason });
+			}
+			return latest;
+		},
 		release: (root) => {
 			for (const key of results.keys()) if (partsOfKey(key).root === root) results.remove(key);
-			for (const check of env.checks) for (const code of lintCodesOf(check)) severities.remove(severityKey(root, code));
+			configFacts.release(root);
+			outsideHeld?.release(root);
+			references.remove(root);
+			for (const check of seen) for (const code of lintCodesOf(check)) severities.remove(severityKey(root, code));
 		},
 	};
 };

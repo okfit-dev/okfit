@@ -12,12 +12,13 @@ import { resolveBundleSet, rootWithin, selectBundles } from "../../src/config/se
 import { forDiagnostics } from "../../src/render/exit.js";
 import { collect } from "../../src/render/sort.js";
 import type { ReferenceContext } from "../../src/validate/references.js";
-import { lintReferences, resolveReference } from "../../src/validate/references.js";
-import { lintResources } from "../../src/validate/resources.js";
+import { resolveReference } from "../../src/validate/references.js";
+
 import { run } from "../../src/validate/run.js";
 import { runSet } from "../../src/validate/runSet.js";
-import { lintUntrackedResources } from "../../src/validate/untracked.js";
+
 import { git, withDir } from "../utils/git.js";
+import { lintReferences, lintResources, lintUntrackedResources } from "../utils/lints.js";
 import { TestPlatform } from "../utils/platform.js";
 import { contextOf, recordingPlatform, rootOf } from "../utils/references.js";
 import { gitAnswering, resolvedAt, setAt, writeTree } from "../utils/set.js";
@@ -571,8 +572,10 @@ describe("lintReferences", () => {
 	);
 });
 
-describe("lintUntrackedResources with references", () => {
-	it.effect("an untracked or ignored file behind a reference is judged in its own repository", () =>
+describe("the untracked lint and named references", () => {
+	// Ruling P2: a named reference is a descriptor the `untracked` check skips. A file behind a reference lives in another
+	// repository (the reference root's), and the bundle's check asks only the bundle's own.
+	it.effect("an untracked or ignored file behind a reference is not judged by the bundle's check", () =>
 		withDir("okfit-ref-", (dir) =>
 			Effect.gen(function* () {
 				yield* writeTree(dir, {
@@ -580,6 +583,8 @@ describe("lintUntrackedResources with references", () => {
 					"co/new.ts": "x\n",
 					"co/secret.ts": "x\n",
 					"co/.gitignore": "secret.ts\n",
+					"co/okf/index.md": "# Index\n",
+					"co/okf/own.md": note("sources:\n  - resource: ../new.ts\n  - resource: ../secret.ts\n"),
 					"bb/index.md": "# Index\n",
 					"bb/idea.md": note(
 						"sources:\n  - resource: company:tracked.ts\n  - resource: company:new.ts\n  - resource: company:secret.ts\n  - resource: company:absent.ts\n  - resource: 'company:'\n",
@@ -588,24 +593,23 @@ describe("lintUntrackedResources with references", () => {
 				git(join(dir, "co"), ["init", "-q"]);
 				git(join(dir, "co"), ["add", "tracked.ts", ".gitignore"]);
 				git(join(dir, "co"), ["commit", "-qm", "init"]);
+				// control: the same files cited by their paths, from a bundle inside that repository, are judged
+				const own = yield* Bundle.load({ root: join(dir, "co", "okf") });
+				assert.deepStrictEqual(codesOf(yield* lintUntrackedResources(own, config, join(dir, "co"))), [
+					"resource-untracked",
+					"resource-ignored",
+				]);
+				// cited by a name, they are another repository's to judge: the bundle's check says nothing
 				const bb = yield* Bundle.load({ root: join(dir, "bb") });
-				const context = contextOf([rootOf("company", join(dir, "co"))]);
-				const found = yield* lintUntrackedResources(bb, config, join(dir, "bb"), context);
-				assert.deepStrictEqual(codesOf(found), ["resource-untracked", "resource-ignored"]);
-				assert.deepStrictEqual(
-					found.map((d) => d.message.match(/"([^"]+)"/)?.[1]),
-					["company:new.ts", "company:secret.ts"],
-				);
-				// without a context a named reference is a descriptor again: nothing new
 				assert.deepStrictEqual(yield* lintUntrackedResources(bb, config, join(dir, "bb")), []);
 			}).pipe(Effect.provide(platform)),
 		),
 	);
 
-	it.effect("an escaping reference reaches neither the filesystem nor git", () =>
+	it.effect("an escaping reference reaches neither the filesystem nor git (a named reference is skipped whole)", () =>
 		withDir("okfit-ref-", (dir) =>
 			Effect.gen(function* () {
-				const { bb, context } = yield* mount(
+				const { bb } = yield* mount(
 					dir,
 					note(
 						"sources:\n  - resource: kit:../outside/secrets.md\n  - resource: kit:decisions/../../outside/secrets.md\n",
@@ -619,7 +623,7 @@ describe("lintUntrackedResources with references", () => {
 					lsFiles: () => Effect.succeed([]),
 					checkIgnore: () => Effect.succeed([]),
 				});
-				const found = yield* lintUntrackedResources(bb, config, join(dir, "bb"), context).pipe(
+				const found = yield* lintUntrackedResources(bb, config, join(dir, "bb")).pipe(
 					Effect.provide(Layer.merge(recordingPlatform(fsCalls), git)),
 				);
 				assert.deepStrictEqual(found, []);
@@ -634,10 +638,10 @@ describe("lintUntrackedResources with references", () => {
 });
 
 describe("run and runSet with references", () => {
-	const SKIP = { skipProvenance: true, skipUntracked: true } as const;
+	const SKIP = { tier: "edit" } as const;
 	const OWN = (extra: string): string => `[bundle]\npath = "."\nprofile = "none"\n${extra}`;
 
-	it.effect("run uses a pre-loaded bundle and behaves as before without references", () =>
+	it.effect("run behaves as before without references", () =>
 		withDir("okfit-ref-", (dir) =>
 			Effect.gen(function* () {
 				yield* writeTree(dir, {
@@ -655,11 +659,7 @@ describe("run and runSet with references", () => {
 					now,
 					...SKIP,
 				};
-				const loaded = yield* Bundle.load({ root: resolved.bundleRoot });
 				const plain = yield* run(base);
-				const given = yield* run({ ...base, bundle: loaded });
-				assert.strictEqual(given.bundle, loaded);
-				assert.deepStrictEqual(given.report, plain.report);
 				assert.notInclude(codesOf(plain.report.lint), "reference-undeclared");
 				// the control: declaring a reference turns the same value into a finding
 				const declared = yield* run({ ...base, references: contextOf([rootOf("kit", undefined)]) });
@@ -802,22 +802,15 @@ describe("a reference root that escapes its checkout", () => {
 				fsCalls.length = 0;
 				yield* resolveReference(context, "out:secret.md").pipe(Effect.provide(layer));
 				const lint = yield* lintReferences(bundle, config, context).pipe(Effect.provide(layer));
-				const untracked = yield* lintUntrackedResources(bundle, config, join(dir, "mm"), context).pipe(
-					Effect.provide(layer),
-				);
+				const untracked = yield* lintUntrackedResources(bundle, config, join(dir, "mm")).pipe(Effect.provide(layer));
 				assert.deepStrictEqual(codesOf(lint), [
 					"reference-not-mounted",
 					"reference-not-mounted",
 					"reference-not-mounted",
 				]);
-				// the control: the in-checkout root is judged by the git double (it lists nothing, so the file is untracked);
-				// the escaping root is not
-				assert.deepStrictEqual(
-					untracked.map((d) => d.message.match(/"([^"]+)"/)?.[1]),
-					["ok:a.md"],
-				);
-				const tierCalls = recorder.calls;
-				assert.isAbove(tierCalls.length, 0);
+				// a named reference is a descriptor the untracked check skips (ruling P2), so it asks git nothing
+				assert.deepStrictEqual(untracked, []);
+				assert.deepStrictEqual(recorder.calls, []);
 				// the control: the recorder saw the run, including the one permitted resolution of the in-checkout root
 				assert.isAbove(fsCalls.length, 0);
 				const outside = join(dir, "outside");
@@ -831,7 +824,7 @@ describe("a reference root that escapes its checkout", () => {
 					[],
 				);
 				assert.deepStrictEqual(
-					tierCalls.filter((call) => {
+					recorder.calls.filter((call) => {
 						const text = JSON.stringify(call.args);
 						return text.includes("sb/out") || text.includes(outside);
 					}),
@@ -844,7 +837,7 @@ describe("a reference root that escapes its checkout", () => {
 
 describe("runSet loads the whole set for references", () => {
 	const OWN = (extra: string): string => `[bundle]\npath = "."\nprofile = "none"\n${extra}`;
-	const SKIP = { skipProvenance: true, skipUntracked: true } as const;
+	const SKIP = { tier: "edit" } as const;
 
 	it.effect("a selected bundle's reference into an unselected bundle is a concept, and local-only is raised", () =>
 		withDir("okfit-ref-", (dir) =>

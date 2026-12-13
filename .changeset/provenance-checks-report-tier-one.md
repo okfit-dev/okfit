@@ -2,11 +2,21 @@
 "@okfit/profiles": minor
 ---
 
+## Breaking Changes
+
+The lints of `@okfit/profiles` run as checks that `@okfit/engine` runs, and their functions are removed.
+
+* `Provenance.lint` and its `skipGitTier` option are removed. `okfit validate --skip-provenance` still skips the git tier, as the engine's `edit` tier.
+* `Trust.lint` is removed. `Trust.signals` and `Trust.evaluate` stay.
+* `Publications.lint` is removed.
+
+**Migration:** run the engine (`@okfit/engine`'s `run`, or an engine built with `makeEngine`) over the bundle. Its report carries `generated-at-drift`, `verified-drift`, `publication-drift` and `publication-orphan` findings at the severities `[lint]` sets.
+
 ## Features
 
 * `Provenance.bodyCheck` is the recorded-digest tier of `generated-at-drift` as a check: memoized, one document at a time, needing `Digest` and no git.
-* `Provenance.gitCheck` is the git-history tier as a check: opaque, over the whole bundle, with no refresh policy, so it runs on every full event.
-* `Provenance.lint` runs the same two checks in sequence, so callers outside the engine get the same findings. It now returns tier-1 findings before tier-2 ones. Rendered and JSON output, which sort by file, are unchanged.
+* `Provenance.gitCheck` is the git-history tier as a check: memoized, one document at a time, declaring `requires: ["git"]`, so it reads the engine's `GitFacts` and runs on a full event, never on a keystroke.
+* `Trust.check` reports `verified-drift` as a check under every profile. `Publications.check` reports `publication-drift` and `publication-orphan` for the software-project profile.
 
 ## Bug Fixes
 

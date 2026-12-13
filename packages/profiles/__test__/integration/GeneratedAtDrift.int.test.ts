@@ -7,21 +7,21 @@ import { join } from "node:path";
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
+import type { GitFacts } from "@okfit/core";
 import { Bundle, OkfitConfig } from "@okfit/core";
 import { Effect, Layer } from "effect";
 import type { Digest } from "effect/crypto";
 import { Derivation } from "../../src/Derivation.js";
-import { GitHistory } from "../../src/GitHistory.js";
-import { Provenance } from "../../src/Provenance.js";
 import { git, initRepo, makeTempDir, removeDir } from "../utils/git.js";
+import { provenanceLint, realGitFacts } from "../utils/provenance.js";
 
 // P-30: both live layers over the real spawner; provideMerge keeps FileSystem, Path, Digest and the
 // spawner in scope (`NodeServices.layer` carries no crypto since Effect 4.1, so `NodeCrypto.layerDigest` joins it).
-const TestLayer = Layer.mergeAll(Git.layer, GitHistory.layer).pipe(
+const TestLayer = Layer.mergeAll(Git.layer, realGitFacts.pipe(Layer.provide(Git.layer))).pipe(
 	Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest)),
 );
 const run = <A, E>(
-	effect: Effect.Effect<A, E, Git | GitHistory | NodeServices.NodeServices | Digest.Digest>,
+	effect: Effect.Effect<A, E, Git | GitFacts | NodeServices.NodeServices | Digest.Digest>,
 ): Effect.Effect<A, E> => effect.pipe(Effect.provide(TestLayer));
 const build = <A>(effect: Effect.Effect<A, never, NodeServices.NodeServices | Digest.Digest>): Promise<A> =>
 	Effect.runPromise(run(effect));
@@ -66,7 +66,7 @@ const commitAll = (dir: string, message: string, authoredAt: string) =>
 		yield* git(dir, ["commit", "-q", "-m", message], { GIT_AUTHOR_DATE: authoredAt, GIT_COMMITTER_DATE: authoredAt });
 	});
 
-describe("Provenance.lint over a squash/rebase-rewritten history (issue #19, body-digest design)", () => {
+describe("the provenance checks over a squash/rebase-rewritten history (issue #19, body-digest design)", () => {
 	let dir = "";
 	let file = "";
 
@@ -97,7 +97,7 @@ describe("Provenance.lint over a squash/rebase-rewritten history (issue #19, bod
 		run(
 			Effect.gen(function* () {
 				const bundle = yield* Bundle.load({ root: dir });
-				const diagnostics = yield* Provenance.lint(bundle, OkfitConfig.DEFAULTS);
+				const diagnostics = yield* provenanceLint(bundle, OkfitConfig.DEFAULTS);
 				assert.deepStrictEqual(diagnostics, []);
 			}),
 		),
@@ -115,7 +115,7 @@ describe("Provenance.lint over a squash/rebase-rewritten history (issue #19, bod
 				yield* commitAll(dir, "change body, forget to sync", "2026-05-01T00:00:00+00:00");
 
 				const bundle = yield* Bundle.load({ root: dir });
-				const diagnostics = yield* Provenance.lint(bundle, OkfitConfig.DEFAULTS);
+				const diagnostics = yield* provenanceLint(bundle, OkfitConfig.DEFAULTS);
 				assert.strictEqual(diagnostics.length, 1);
 				assert.strictEqual(diagnostics[0]?.code, "generated-at-drift");
 				assert.include(diagnostics[0]?.message ?? "", "the body has changed since generated.at was last stamped");

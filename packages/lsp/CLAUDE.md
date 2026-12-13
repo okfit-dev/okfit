@@ -114,7 +114,9 @@ src/
                        instead and returns
     window.ts       -- makeWindowEngine, WindowEngine, RootSession, RootOutcome:
                        the window's engine, one `Engine` over every workspace
-                       folder (`resolve`, `remove`, `configChanged`, `folder`,
+                       folder, built with `disabledChecks` of `untracked` and
+                       `config-local-tracked` (the two that ask git: a keystroke
+                       and a save leave them to `okfit validate`) (`resolve`, `remove`, `configChanged`, `folder`,
                        `revalidate(root, tier, now)`, `session(root, config)`,
                        `rejections()`). Folder operations (`resolve`, `remove`,
                        `configChanged`) run one at a time under a semaphore
@@ -707,8 +709,8 @@ naming it (`-32601`).
   `okfit.lsp.revalidate`, after `handle.session.requestRefresh()`: the window
   (`session/window.ts`) keeps the roots that asked in a set, and the next `full`
   `revalidate` of the root takes the request (an `edit` one leaves it) and
-  dispatches the event with `refresh: true`, so every opaque check runs again
-  once; a folder operation (`resolve`, `remove`, `configChanged`) forgets the request of a root the engine no longer knows. The request is the window's, not the handle's, so a change of the
+  dispatches the event with `refresh: true`, so every opaque check and every check
+  that requires git or disk runs again once; a folder operation (`resolve`, `remove`, `configChanged`) forgets the request of a root the engine no longer knows. The request is the window's, not the handle's, so a change of the
   root's entry between the command and the revalidate does not lose it. The
   scheduler is not involved: a refresh and a plain `full` that coalesce run one
   revalidate, which refreshes.
@@ -842,8 +844,9 @@ serving, because every answer is derived from the bundle on disk and the open
 documents and Claude Code does not reliably respawn a server that exits. A
 `load()` that rejects is `startup failed`, exit `1`. The reports carry the kit's
 fixed wording (`okfit-lsp: uncaughtException (<origin>): ...`).
-`OKFIT_LSP_TEST_INJECT_CRASH=<load|connected>:<kind>` is parsed by
-`ProcessGuard.parseInjectCrash` into the guard's `injectCrash`; only `__test__/e2e/crash-guards.e2e.test.ts` sets it. `main.ts`
+`OKFIT_LSP_TEST_INJECT_CRASH=<load|connected|signal>:<kind>` is parsed by
+`ProcessGuard.parseInjectCrash` into the guard's `injectCrash` (`signal` raises the crash on `SIGUSR2`, so a test picks the
+moment; POSIX only); only `__test__/e2e/crash-guards.e2e.test.ts` and `__test__/e2e/telemetry.e2e.test.ts` set it. `main.ts`
 owns everything the package boundary test allows it to: it is the one
 file, besides `bin.ts` and `version.ts`'s build-time constant, that reads
 `process`.

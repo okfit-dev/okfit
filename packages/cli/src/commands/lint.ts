@@ -27,7 +27,7 @@ const targetsArg = Argument.String("targets").pipe(
 	),
 );
 
-/** S-31: skips `Provenance.lint`'s git tier for this invocation, without touching `[lint]`. */
+/** S-31: skips the `generated-at-drift` lint's git tier for this invocation, without touching `[lint]`. */
 const skipProvenanceFlag = Flag.Boolean("skip-provenance").pipe(
 	Flag.withDefault(false),
 	Flag.withDescription(
@@ -41,7 +41,7 @@ const skipProvenanceFlag = Flag.Boolean("skip-provenance").pipe(
  * Same handler skeleton as `commands/validate.ts` — stat `--config` (K-1)
  * via `provideConfig`, discover, resolve the profile and roots through
  * `resolveProjectConfig`, run the engine's `validate/run.ts#run` (both
- * conformance AND lint tiers still run — core's `Validate.all` does not
+ * conformance AND lint tiers still run — the engine's report holds both and does not
  * separate them), render, and set the exit code — except the CONFORMANCE
  * tier is dropped from what this command collects and reports:
  * `collect([], result.report.lint, result.profileDiagnostics)`, never
@@ -83,7 +83,7 @@ export const lintCommand = Command.make(
 					set,
 					bundles: selected,
 					now,
-					skipProvenance: input.skipProvenance,
+					tier: input.skipProvenance ? ("edit" as const) : ("full" as const),
 				}).pipe(Effect.provide(Layer.mergeAll(Git.layer, GitHistory.layer)));
 				yield* targetsAgree(project, input.targets, cwd);
 				const report = yield* reportOf({

@@ -65,8 +65,7 @@ describe("the language server's findings against runSet's", () => {
 						set,
 						bundles,
 						now: DateTime.makeUnsafe("2030-01-01T00:00:00Z"),
-						skipProvenance: true,
-						skipUntracked: true,
+						tier: "edit",
 					});
 					return out.runs.flatMap((run) =>
 						Option.isNone(run.result) || !roots.includes(run.entry.root)

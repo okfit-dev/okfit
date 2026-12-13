@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-10-11T20:51:30Z
+  at: 2026-12-12T18:52:23Z
 status: deprecated
 superseded_by: /decisions/integrity-family.md
 verified:
@@ -18,7 +18,7 @@ verified:
     at: 2026-11-24T17:12:02Z
 x-okfit-integrity:
   generated:
-    body: 6fb998bd907cc31b
+    body: af79968fe1fb9a42
   verified:
     by: human:spencer
     at: 2026-11-24T17:12:02Z
@@ -86,7 +86,7 @@ an unrecognized key inside `generated` costs nothing to a reader that
 predates this change (rule 16 of `okf-authoring`: never delete an
 unrecognized frontmatter key).
 
-`Provenance.lint`'s `generated-at-drift` becomes two-tier. When
+The `generated-at-drift` lint, now the checks `generated-at-drift-body` and `generated-at-drift-git`, becomes two-tier. When
 `body_sha256` is present, drift is decided entirely by comparing the
 recorded digest to `Derivation.bodyDigest` of the concept's current
 source — a pure comparison, no git call, and it fires on a dirty worktree

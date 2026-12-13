@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { NodeCrypto, NodeFileSystem, NodePath } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
-import { Git } from "@effected/git";
+import type { CommitLogEntry } from "@effected/git";
+import { Git, TreeIdentity } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import { ActorPattern, BundleRootNotFoundError, OkfitConfig } from "@okfit/core";
 import { GitHistory, PathHistoryEntry, Profiles } from "@okfit/profiles";
@@ -29,7 +30,7 @@ const PROFILES_FIXTURES = resolve(import.meta.dirname, "..", "..", "..", "profil
 /**
  * Real disk, read-only static fixtures (precedent: PROFILES/__test__/SoftwareProject.check.test.ts).
  * `run` now also requires `Git | GitHistory` (contract §10.1, S-16) for its
- * `Provenance.lint` call — real layers over `TestPlatform`'s
+ * `generated-at-drift` git tier — real layers over `TestPlatform`'s
  * `ChildProcessSpawner`, since this fixture tree lives inside the real
  * okfit git repository and the drift lint genuinely walks it.
  */
@@ -141,11 +142,30 @@ const AUTHORED_AT = "2026-01-05T12:00:00Z";
 const fileText = (generatedAt: string) =>
 	`---\ntype: Module\ngenerated:\n  by: human:okfit-test\n  at: ${generatedAt}\n---\n\n# Thing\n\nBody text.\n`;
 
-/** One committed, single-entry history whose body-at-HEAD equals `body` verbatim. */
+/**
+ * One committed, single-entry history whose body-at-HEAD equals `body` verbatim: the repository is `root`, `HEAD` never
+ * moves, there is no index file, and the file has one commit at {@link AUTHORED_AT}. The git tier of `generated-at-drift`
+ * is a check over the kit's `Git`, so the history is scripted here (and, for any caller of the older coarse path, in
+ * {@link scriptedHistory}).
+ */
 const scriptedGit = (root: string, body: string): Layer.Layer<Git> =>
 	Git.layerTest({
 		repoRoot: () => Effect.succeed(root),
+		treeIdentity: () => Effect.succeed(Option.some(TreeIdentity.make({ toplevel: root, commonDir: `${root}/.git` }))),
+		revParse: () => Effect.succeed(SHA),
+		gitDir: () => Effect.succeed(`${root}/.git`),
 		show: (_cwd, ref) => (ref === "HEAD" ? Effect.succeed(Option.some(body)) : Effect.succeed(Option.none())),
+		log: (_cwd, options) =>
+			Effect.succeed([
+				{
+					sha: SHA,
+					authoredAt: DateTime.makeUnsafe(AUTHORED_AT),
+					committedAt: DateTime.makeUnsafe(AUTHORED_AT),
+					authorName: "Ada Lovelace",
+					authorEmail: "ada@example.com",
+					paths: options?.paths ?? [],
+				},
+			] as unknown as ReadonlyArray<CommitLogEntry>),
 	});
 
 const scriptedHistory: Layer.Layer<GitHistory> = GitHistory.layerTest({
@@ -215,7 +235,7 @@ describe("run — generated-at-drift lint (scripted history)", () => {
 			Effect.gen(function* () {
 				const root = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "okfit-run-skip-provenance-")));
 				try {
-					// deliberately drifted -- if `run` called Provenance.lint despite
+					// deliberately drifted -- if `run` ran the git tier despite
 					// `skipProvenance`, this would append a diagnostic AND the dying
 					// Git/GitHistory doubles below would blow up the effect first.
 					const text = fileText("2020-01-01T00:00:00Z");
@@ -226,11 +246,11 @@ describe("run — generated-at-drift lint (scripted history)", () => {
 						config: driftConfig,
 						profile: Option.none(),
 						now,
-						skipProvenance: true,
+						tier: "edit",
 					}).pipe(
 						// Every member of Git/GitHistory dies on any call (S-16/S-28's
 						// own "die by default" posture) -- proving this scenario never
-						// reaches Provenance.lint's git walk.
+						// reaches the git tier.
 						Effect.provide(Layer.mergeAll(Git.layerTest({}), GitHistory.layerTest({}))),
 					);
 					assert.deepStrictEqual(result.report.lint, []);
@@ -263,7 +283,7 @@ describe("run — generated-at-drift lint, skipProvenance narrowed to tier 2 onl
 						config: driftConfig,
 						profile: Option.none(),
 						now,
-						skipProvenance: true,
+						tier: "edit",
 					}).pipe(
 						// Every member of Git/GitHistory dies on any call -- proving tier 2
 						// (the only tier that would ever call either) never runs for
@@ -327,7 +347,7 @@ describe("run — source-resource-missing lint (issue #106)", () => {
 					config: resourceConfig,
 					profile: Option.none(),
 					now,
-					skipProvenance: true, // #279's git-backed lint is skipped; this suite scripts no Git
+					tier: "edit", // #279's git-backed lint is skipped; this suite scripts no Git
 				}).pipe(Effect.provide(Layer.mergeAll(Git.layerTest({}), GitHistory.layerTest({}))));
 				assert.deepStrictEqual(result.report.lint, []);
 			} finally {
@@ -520,7 +540,7 @@ describe("run — verified-drift lint (integrity)", () => {
 					config: OkfitConfig.DEFAULTS,
 					profile: Option.none(),
 					now,
-					skipProvenance: true,
+					tier: "edit",
 					...(target === undefined ? {} : { target }),
 				}).pipe(
 					Effect.provide(sessionPlatform(mountProject(V03_PROJECT), recordCalls(calls))),
@@ -550,7 +570,7 @@ describe("run — a Markdown file that links out after the load (#489)", () => {
 						config: OkfitConfig.DEFAULTS,
 						profile: Option.none(),
 						now,
-						skipProvenance: true,
+						tier: "edit",
 						...(target === undefined ? {} : { target }),
 					});
 					return result.migration.map((finding) => [finding.file, finding.code]);
@@ -578,7 +598,7 @@ describe("run — legacy key names (#493)", () => {
 				config: OkfitConfig.DEFAULTS,
 				profile: Option.none(),
 				now,
-				skipProvenance: true,
+				tier: "edit" as const,
 			};
 			const result = yield* run(options).pipe(Effect.provide(sessionPlatform(mountProject(seed))));
 			assert.deepStrictEqual(result.legacyKeys, ["metrics/margin", "metrics/revenue"]);
@@ -602,7 +622,7 @@ describe("run configPath (#506)", () => {
 				config: { ...sessionConfig(), okf_version: "0.2" },
 				profile: Option.none(),
 				now,
-				skipProvenance: true,
+				tier: "edit",
 				...extra,
 			});
 			return result.report.lint.find((d) => d.code === "config-okf-version-stale")?.message;

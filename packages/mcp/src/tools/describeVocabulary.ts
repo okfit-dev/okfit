@@ -1,6 +1,6 @@
 import { UntrustedText } from "@effected/kit";
 import type { ContextTag, ContextType } from "@okfit/engine";
-import { contextEnvelope } from "@okfit/engine";
+import { contextEnvelope, describeChecks, describeConfigStates } from "@okfit/engine";
 
 import { Effect, Option } from "effect";
 
@@ -17,7 +17,7 @@ import type { DescribeVocabularyParams } from "../schema/tools.js";
 import { DescribeVocabularySuccess, DescribeVocabularyParams as Params } from "../schema/tools.js";
 
 const DESCRIPTION =
-	"Returns one bundle's resolved okfit configuration: project root, bundle root, active profile, agent actor, every concept type and tag the config declares, and docs_presets, the active profile's Surface templates (empty without a profile). Takes an optional bundle name; default the project's own bundle. Call this first, before filtering or writing any concept, to learn which names exist.";
+	"Returns one bundle's resolved okfit configuration: project root, bundle root, profile, agent actor, every concept type and tag, docs_presets (the profile's Surface templates), checks (each validation check's severity and status) and config_states. Optional bundle name; default the project's own bundle. Call this first, before filtering or writing any concept.";
 
 /**
  * No `dependencies`: since Effect 4.1 a declared dependency becomes a
@@ -96,6 +96,8 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 			indexExists: false,
 			config: entry.config,
 		});
+		// Pure over the config and the profile: no engine is started, so no check carries a `last_run`.
+		const checks = describeChecks({ config: entry.config, profile: entry.profile });
 		const vocabulary = cleanVocabulary(envelope.types, envelope.tags, isOwnName(set, entry.name));
 		const docsPresets = Option.match(entry.profile, { onNone: () => [], onSome: (p) => p.docsPresets });
 		return {
@@ -109,6 +111,12 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 			agent: nullable(envelope.actors.agent, UntrustedText.verbatim),
 			types: vocabulary.types,
 			tags: vocabulary.tags,
+			checks,
+			// Every source this call read is committed: a rejected config fails the call before it gets here.
+			config_states: describeConfigStates(set.sources).map((state) => ({
+				...state,
+				path: UntrustedText.verbatim(state.path),
+			})),
 			docs_presets: docsPresets.map((preset) => ({
 				name: preset.name,
 				description: preset.description,

@@ -1800,7 +1800,12 @@ describe("syncGenerated: the x-okfit-integrity migration (#478)", () => {
 								`---\ntype: Publication\nresource: page.md\n${ProfileKeys.surface}: s\n${ProfileKeys.renders}:\n${entries}${tail}---${BODY}`,
 							);
 							const bundle = yield* Bundle.load({ root });
-							const found = yield* Publications.lint(bundle, OkfitConfig.DEFAULTS);
+							const found = yield* Publications.check.run({
+								root,
+								file: undefined,
+								values: { bundle },
+								now: DateTime.makeUnsafe(0),
+							});
 							assert.notInclude(
 								found.map((d) => d.code),
 								"publication-drift",

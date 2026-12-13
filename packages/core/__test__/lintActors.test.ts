@@ -2,8 +2,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { Bundle } from "../src/Bundle.js";
 import type { OkfitConfig } from "../src/OkfitConfig.js";
-import { Validate } from "../src/Validate.js";
 import { MOUNT, platform } from "./utils/fixtures.js";
+import { lintOf } from "./utils/lintChecks.js";
 import { platformFor } from "./utils/lintFixtures.js";
 
 const ROOT = "/repo/okf";
@@ -16,7 +16,7 @@ const lintWith = (humans: ReadonlyArray<string> | undefined) =>
 			extensions: {},
 			...(humans === undefined ? {} : { actors: { humans } }),
 		} as unknown as OkfitConfig;
-		return { bundle, lint: Validate.lint(bundle, config) };
+		return { bundle, lint: lintOf(bundle, config) };
 	}).pipe(Effect.provide(Platform));
 
 const of = (lint: ReadonlyArray<{ readonly code: string; readonly file: string }>, code: string) =>
@@ -100,7 +100,7 @@ describe("actor-prefix-unknown after a dropped verified entry", () => {
 		Effect.gen(function* () {
 			const text = "---\ntype: Note\nverified:\n  - by: human:a\n  - by: crew:x\n    at: 2026-06-25T09:00:00Z\n---\n";
 			const bundle = yield* Bundle.load({ root: MOUNT });
-			const found = Validate.lint(bundle, { extensions: {} } as unknown as OkfitConfig).filter(
+			const found = lintOf(bundle, { extensions: {} } as unknown as OkfitConfig).filter(
 				(d) => d.code === "actor-prefix-unknown",
 			);
 			assert.strictEqual(found.length, 1);
@@ -122,7 +122,7 @@ describe("actor-prefix-unknown", () => {
 	const run = (text: string) =>
 		Effect.gen(function* () {
 			const bundle = yield* Bundle.load({ root: MOUNT });
-			const found = Validate.lint(bundle, { extensions: {} } as unknown as OkfitConfig).filter(
+			const found = lintOf(bundle, { extensions: {} } as unknown as OkfitConfig).filter(
 				(d) => d.code === "actor-prefix-unknown",
 			);
 			return found.map((d) => ({

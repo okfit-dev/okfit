@@ -1,14 +1,15 @@
-import type { BundleLoadError, Diagnostic } from "@okfit/core";
+import type { BundleLoadError, Diagnostic, LoadedBundle } from "@okfit/core";
+import { Bundle } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import type { Context, Path } from "effect";
 import { Effect, FileSystem, Option, Result } from "effect";
 import { localTrackedFindings } from "../config/localTracked.js";
 import type { BundleEntry, BundleSet } from "../config/set.js";
-import type { Change, FactGraph, Recomputed, Source } from "../facts/FactGraph.js";
+import type { Change, FactGraph, Recomputed, Source, SourceFamily } from "../facts/FactGraph.js";
 import { set } from "../facts/FactGraph.js";
 import type { RevalidateError } from "../session/tier.js";
-import type { ReferenceContext } from "../validate/references.js";
-import { loadSet, referenceContextFor } from "../validate/references.js";
+import type { LoadedSet, ReferenceContext } from "../validate/references.js";
+import { referenceContextFor } from "../validate/references.js";
 import { refusedCheckoutFinding } from "../validate/refusedCheckout.js";
 import type { BundleRun, SetRunResult } from "../validate/runSet.js";
 import type { StepResult } from "./bundleStep.js";
@@ -17,6 +18,7 @@ import type { DocumentReads } from "./documents.js";
 import type { BundleSources, EngineOptions, EngineServices } from "./Engine.js";
 import type { BundleInputs, EngineEvent, FolderState } from "./events.js";
 import type { FolderOwner } from "./folders.js";
+import type { ReportFacts } from "./reportFacts.js";
 import { identical, sameOption } from "./same.js";
 
 /**
@@ -44,6 +46,11 @@ export interface RootPrep {
 	 * tier only the bundles that needed the load (the others go on with the context they have).
 	 */
 	readonly failure: BundleLoadError | undefined;
+	/**
+	 * The bundle the set load already read for this root in this event, from the documents: the step validates it instead
+	 * of reading the root again.
+	 */
+	readonly bundle: LoadedBundle | undefined;
 }
 
 /**
@@ -60,12 +67,14 @@ export interface SetStepEnv {
 	readonly fileSystem: FileSystem.FileSystem;
 	readonly context: Context.Context<EngineServices>;
 	readonly options: EngineOptions;
-	/** The codes the engine runs as registered checks: a step's coarse run leaves them out. */
-	readonly moved: ReadonlySet<string>;
+	/** The facts a step's report is assembled from. */
+	readonly report: ReportFacts;
 	readonly isPinned: (root: string) => boolean;
 	readonly owners: () => ReadonlyMap<string, FolderOwner>;
 	readonly stateOf: (folder: string) => Option.Option<FolderState>;
 	readonly resultOf: (root: string) => Option.Option<StepResult>;
+	/** What each bundle's references resolve against, as a source per root: the set step commits the contexts it builds or keeps. */
+	readonly references: SourceFamily<ReferenceContext | undefined>;
 }
 
 /**
@@ -83,8 +92,9 @@ export interface SetSteps {
 	/**
 	 * The set step: once per folder that an event resolved or that holds a bundle the event validates, publishes the
 	 * folder's own findings and, when a bundle to validate declares a reference and needs a context, loads the set once
-	 * and builds the contexts (the set load serves the contexts only: the bundle a step validates always comes from the
-	 * documents). The `full` tier builds a context for every bundle to validate. On the `edit` tier a context
+	 * and builds the contexts. The load reads each present member into the documents (a member the engine knows) and takes
+	 * the bundle they assemble, so a bundle is read once per event whether or not it is validated: a step validates the
+	 * bundle its documents already hold. The `full` tier builds a context for every bundle to validate. On the `edit` tier a context
 	 * a bundle already has is reused under the entry's current declarations and never rebuilt; a bundle that declares a
 	 * reference and has none (its first event) makes the set load once, and the contexts missing are built from that
 	 * load and kept, while a bundle that had one keeps it. Only a bundle that declares a reference keeps a context: one
@@ -99,6 +109,8 @@ export interface SetSteps {
 		readonly roots: ReadonlyArray<string>;
 		/** The folders the event resolved to a new state. */
 		readonly resolved: ReadonlyMap<string, FolderState>;
+		/** Every fact the set load's document reads computed is appended here. */
+		readonly recomputed: Array<Recomputed>;
 	}) => Effect.Effect<ReadonlyMap<string, RootPrep>>;
 	/** Runs one bundle's step: the pinned one as it is, or a folder bundle's. Never fails: a failure is the outcome. */
 	readonly run: (request: {
@@ -140,6 +152,9 @@ export interface SetSteps {
 	readonly setRun: (folder: string, entries: ReadonlyArray<BundleEntry>) => Option.Option<SetRunResult>;
 }
 
+/** The id the set step's finding that the local config file is tracked goes by in `EngineOptions.disabledChecks`. */
+export const LOCAL_TRACKED = "config-local-tracked";
+
 /** The findings of a folder that has none. */
 const NO_FINDINGS: ReadonlyArray<Diagnostic> = [];
 
@@ -173,11 +188,11 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 	const attempts = new Set<string>();
 	const lastContexts = new Map<string, ReferenceContext>();
 
-	/** Publishes the folder's own findings: `set.issues`, and on the `full` tier with the git lint on, the tracked-local check. */
+	/** Publishes the folder's own findings: `set.issues`, and on the `full` tier unless it is disabled, the tracked-local check. */
 	const publishFindings = (folder: string, bundleSet: BundleSet, event: EngineEvent) =>
 		Effect.gen(function* () {
 			const tracked =
-				event.tier === "full" && env.options.untracked
+				event.tier === "full" && env.options.disabledChecks?.has(LOCAL_TRACKED) !== true
 					? yield* localTrackedFindings(bundleSet).pipe(Effect.provideContext(env.context))
 					: [];
 			facts.commit([set(findingsSource(folder), [...bundleSet.issues, ...tracked])]);
@@ -187,11 +202,47 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 		owner,
 		references: parts.references,
 		failure: parts.failure,
+		bundle: parts.bundle,
 	});
+
+	/**
+	 * Every present bundle of the set, loaded: what a reference may land in, selected or not. A member the engine knows is
+	 * read into the documents (`reads.refresh`, as its own step would) and the bundle they assemble is used; any other is read
+	 * as `Bundle.load` does. A bundle that fails to load fails the whole load, as a single bundle does.
+	 */
+	const loadFromDocuments = (
+		bundleSet: BundleSet,
+		tier: EngineEvent["tier"],
+		recomputed: Array<Recomputed>,
+		read: Map<string, LoadedBundle>,
+	): Effect.Effect<LoadedSet, BundleLoadError> =>
+		Effect.gen(function* () {
+			const known = env.owners();
+			const loaded = new Map<string, { readonly name: string; readonly bundle: LoadedBundle }>();
+			for (const entry of bundleSet.bundles) {
+				if (entry.state !== "present") continue;
+				const root = env.path.resolve(entry.root);
+				let bundle = read.get(root);
+				if (bundle === undefined) {
+					bundle = known.has(root)
+						? yield* env.reads.refresh({ root, tier, recomputed })
+						: yield* Bundle.load({ root: entry.root }).pipe(
+								Effect.provideService(FileSystem.FileSystem, env.fileSystem),
+								Effect.provideContext(env.context),
+							);
+					if (known.has(root)) read.set(root, bundle);
+				}
+				loaded.set(entry.root, { name: entry.name, bundle });
+			}
+			const localOnly = new Set(
+				bundleSet.bundles.filter((entry) => entry.declaredIn === "local").map((entry) => entry.name),
+			);
+			return { loaded, localOnly };
+		});
 
 	type Member = FolderOwner & { readonly root: string };
 
-	const prepare: SetSteps["prepare"] = ({ event, roots, resolved }) =>
+	const prepare: SetSteps["prepare"] = ({ event, roots, resolved, recomputed }) =>
 		Effect.gen(function* () {
 			const prepared = new Map<string, RootPrep>();
 			const owners = env.owners();
@@ -235,12 +286,8 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 				// A bundle that fails to load fails the whole load, as `runSet` does: on the `full` tier each bundle to validate
 				// fails with it; on the `edit` tier only the bundles that needed the load do, and one that has a context (or
 				// declares nothing) goes on as it would without a load.
-				const loaded = yield* Effect.result(
-					loadSet(bundleSet).pipe(
-						Effect.provideService(FileSystem.FileSystem, env.fileSystem),
-						Effect.provideContext(env.context),
-					),
-				);
+				const read = new Map<string, LoadedBundle>();
+				const loaded = yield* Effect.result(loadFromDocuments(bundleSet, event.tier, recomputed, read));
 				for (const member of members) {
 					if (Result.isFailure(loaded)) {
 						if (event.tier === "full" || needsLoad(member)) {
@@ -258,14 +305,14 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 					// another's finding, and a kept one is exactly as stale as it was before this event.
 					const kept = event.tier === "edit" ? reused(member) : undefined;
 					if (kept !== undefined) {
-						prepared.set(member.root, rootPrep(member, { references: kept }));
+						prepared.set(member.root, rootPrep(member, { references: kept, bundle: read.get(member.root) }));
 						continue;
 					}
 					const context = referenceContextFor(member.entry, loaded.success);
 					// Only a bundle that declares a reference keeps one: a bundle that declares none would reuse, once it gains a
 					// reference, a snapshot from before; with none kept it loads fresh on its first event that needs one.
 					if (member.entry.references.size > 0) lastContexts.set(member.root, context);
-					prepared.set(member.root, rootPrep(member, { references: context }));
+					prepared.set(member.root, rootPrep(member, { references: context, bundle: read.get(member.root) }));
 				}
 			}
 			return prepared;
@@ -293,16 +340,24 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 			// A pinned root is never prepared (see `prepare`): it runs on the pin's own references.
 			const prep = prepared.get(root);
 			if (prep?.failure !== undefined) return { _tag: "Failed", error: prep.failure } as const;
+			// The context the step resolves references against is a source: the `references` check reads it, and it moves only
+			// when the context resolves differently (a keystroke's rebuilt context is the same value).
+			const context = prep === undefined ? references : prep.references;
+			recomputed.push(...facts.commit([set(env.references.get(root), context)]).recomputed);
 			const step = yield* Effect.result(
 				bundleStep({
 					inputs,
 					now: event.now,
 					tier: event.tier,
-					untracked: env.options.untracked,
-					moved: env.moved,
-					references: prep === undefined ? references : prep.references,
-					readBundle: env.reads.refresh({ root, tier: event.tier, recomputed }),
+					// A bundle the set load read in this event is the one its documents hold: it is validated, not read again.
+					readBundle:
+						prep?.bundle === undefined
+							? env.reads.refresh({ root, tier: event.tier, recomputed })
+							: Effect.succeed(prep.bundle),
 					target: event.target,
+					facts,
+					report: env.report,
+					recomputed,
 				}).pipe(Effect.provideService(FileSystem.FileSystem, env.fileSystem), Effect.provideContext(env.context)),
 			);
 			if (Result.isSuccess(step)) return { _tag: "Stepped", step: step.success } as const;

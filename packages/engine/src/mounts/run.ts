@@ -5,6 +5,7 @@ import type { Access } from "@okfit/core";
 import { Effect, FileSystem, Option, Path, Runtime, Schema } from "effect";
 import type { BundleSet, BundleState, CheckoutEntry } from "../config/set.js";
 import { BundleSetConfigError } from "../config/set.js";
+import { failureText } from "../failureText.js";
 import { withinRoot } from "../validate/repository.js";
 import type { MountAction, MountOutcome, MountSkipReason, MountSpec, MountState } from "./plumbing.js";
 import { MountGitError, MountPlumbing } from "./plumbing.js";
@@ -232,7 +233,7 @@ const run = (set: BundleSet, names: ReadonlyArray<string>, mode: Mode) =>
 							// `None` is "not a work tree" (a submodule is then refused with that reason); a failure to ask is not.
 							const identity = yield* git
 								.treeIdentity(real)
-								.pipe(Effect.mapError((error) => new ProjectGitError({ message: error.message.trimEnd() })));
+								.pipe(Effect.mapError((error) => new ProjectGitError({ message: failureText(error).trimEnd() })));
 							return Option.isSome(identity)
 								? ({ real, superproject: identity.value.toplevel, inWorkTree: true } as const)
 								: ({ real, superproject: real, inWorkTree: false } as const);
@@ -445,7 +446,7 @@ const run = (set: BundleSet, names: ReadonlyArray<string>, mode: Mode) =>
 					.pipe(
 						Effect.mapError(
 							(error) =>
-								new MountGitError({ checkout: spec.path, operation: "submodule-state", message: error.message }),
+								new MountGitError({ checkout: spec.path, operation: "submodule-state", message: failureText(error) }),
 						),
 					);
 				return Option.isNone(sub) || (!sub.value.initialized && !sub.value.conflicted);

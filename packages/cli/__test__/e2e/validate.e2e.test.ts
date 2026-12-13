@@ -919,11 +919,11 @@ describe("okfit validate: generated-at-drift lint (drift-lint e2e)", () => {
 					'[bundle]\npath = "okf"\nprofile = "software-project"\n\n[lint]\ngenerated_at_drift = "off"\n',
 				),
 			);
-			// No `git` reachable at all: if Provenance.lint still ran despite
+			// No `git` reachable at all: if the git tier still ran despite
 			// "off", the spawn itself would fail (ENOENT) and this would surface
 			// as an infrastructure failure, not a clean run -- proving the
 			// CLI's own severity gate (S-8, @okfit/engine's validate/run.ts#run) skips the call
-			// entirely rather than calling Provenance.lint and discarding its
+			// entirely rather than running the git tier and discarding its
 			// result.
 			const noGitEnv = { ...env, PATH: "" };
 
@@ -941,8 +941,8 @@ describe("okfit validate: generated-at-drift lint (drift-lint e2e)", () => {
 			// The config is left at its default severity (info, not "off") --
 			// the same drift fixture as the first two cases above would append
 			// a generated-at-drift diagnostic here if the flag did nothing. No
-			// `git` reachable at all: if `--skip-provenance` still called
-			// Provenance.lint, the spawn itself would fail (ENOENT), surfacing
+			// `git` reachable at all: if `--skip-provenance` still ran
+			// the git tier, the spawn itself would fail (ENOENT), surfacing
 			// as an infrastructure failure rather than a clean run -- the same
 			// "off" proof one case up, but for the flag instead of the config.
 			const noGitEnv = { ...env, PATH: "" };

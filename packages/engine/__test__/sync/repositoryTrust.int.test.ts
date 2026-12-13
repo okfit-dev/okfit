@@ -23,6 +23,7 @@ import { planSync } from "../../src/sync/run.js";
 import { diagnosticsOf, runSet } from "../../src/validate/runSet.js";
 import { changeSince } from "../../src/verify/diff.js";
 import { loadPreviews } from "../../src/verify/run.js";
+import { NO_GIT_CHECKS } from "../utils/engine.js";
 import { entryOf } from "../utils/entry.js";
 import { setAt, writeTree } from "../utils/set.js";
 import { GitFixtureLayer } from "../utils/spawns.js";
@@ -218,11 +219,11 @@ describe("runSet", () => {
 					],
 				);
 				const own = set.bundles.filter((entry) => entry.name === "own");
-				const ownRun = yield* runSet({ set, bundles: own, now: NOW, skipUntracked: true });
+				const ownRun = yield* runSet({ set, bundles: own, now: NOW, disabledChecks: NO_GIT_CHECKS });
 				assert.strictEqual(ownRun.runs.length, 1, "control: the consumer's bundle validates in pin mode");
 				const theirs = yield* selectBundles(set, Option.some("theirs"));
 				// The refusal is that bundle's finding (it has no result), not a failed run, and names every refused key.
-				const refused = yield* runSet({ set, bundles: theirs, now: NOW, skipUntracked: true });
+				const refused = yield* runSet({ set, bundles: theirs, now: NOW, disabledChecks: NO_GIT_CHECKS });
 				const theirRun = refused.runs[0];
 				assert.isTrue(Option.isNone(theirRun?.result ?? Option.some(undefined)));
 				const findings = theirRun === undefined ? [] : diagnosticsOf(theirRun);

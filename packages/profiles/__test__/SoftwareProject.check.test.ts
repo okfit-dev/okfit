@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { NodeFileSystem, NodePath } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import type { Diagnostic } from "@okfit/core";
-import { Bundle, OkfitConfig, Validate } from "@okfit/core";
+import { Bundle, Validate } from "@okfit/core";
 import { Effect, Layer } from "effect";
 import type { ProfileDiagnostic } from "../src/Profile.js";
 import { Profiles } from "../src/Profiles.js";
@@ -11,7 +11,6 @@ const FIXTURES = resolve(import.meta.dirname, "fixtures");
 /** Real disk, read-only static fixtures (P-49). Module-scoped so the layer is built once. */
 const platform = Layer.mergeAll(NodeFileSystem.layer, NodePath.layer);
 const profile = Profiles.softwareProject;
-const merged = OkfitConfig.merge(OkfitConfig.DEFAULTS, profile.config);
 
 const load = (relative: string) => Bundle.load({ root: resolve(FIXTURES, relative) }).pipe(Effect.provide(platform));
 const codes = (diagnostics: ReadonlyArray<Diagnostic | ProfileDiagnostic>): ReadonlyArray<[string, string]> =>
@@ -19,62 +18,30 @@ const codes = (diagnostics: ReadonlyArray<Diagnostic | ProfileDiagnostic>): Read
 
 interface BadCase {
 	readonly name: string;
-	readonly lint: ReadonlyArray<[string, string]>;
 	readonly check: ReadonlyArray<[string, string]>;
-	readonly message?: RegExp;
 }
 
-/** P-37's eight cases, the P-23 positive control, and the both-defects case (decision 8). */
+/** P-37's eight cases, the P-23 positive control, and the both-defects case (decision 8): what the check says (the lints are in `@okfit/engine`). */
 const BAD_CASES: ReadonlyArray<BadCase> = [
-	{ name: "module-no-kind", lint: [["required-key-missing", "modules/core.md"]], check: [], message: /"x-okfit-kind"/ },
-	{
-		name: "module-kind-unknown",
-		lint: [["field-value-unknown", "modules/core.md"]],
-		check: [],
-		message: /"library".*workspace, package, website, plugin, action/,
-	},
-	{ name: "decision-unverified", lint: [["require-verified-unmet", "decisions/effect-v4.md"]], check: [] },
-	{
-		name: "reference-no-sources",
-		lint: [["required-key-missing", "references/okf-spec.md"]],
-		check: [],
-		message: /"sources"/,
-	},
-	{
-		name: "interface-no-kind",
-		lint: [["required-key-missing", "interfaces/cli.md"]],
-		check: [],
-		message: /"x-okfit-kind"/,
-	},
-	{
-		name: "reference-empty-sources",
-		lint: [["required-key-missing", "references/okf-spec.md"]],
-		check: [],
-		message: /"sources" is empty/,
-	},
+	{ name: "module-no-kind", check: [] },
+	{ name: "module-kind-unknown", check: [] },
+	{ name: "decision-unverified", check: [] },
+	{ name: "reference-no-sources", check: [] },
+	{ name: "interface-no-kind", check: [] },
+	{ name: "reference-empty-sources", check: [] },
 	{
 		name: "two-projects",
-		lint: [],
 		check: [
 			["project-multiple", "platform.md"],
 			["project-multiple", "project.md"],
 		],
 	},
-	{ name: "project-in-subdir", lint: [], check: [["project-not-at-root", "modules/project.md"]] },
-	{
-		// Positive control for the breaking rename: the pre-x-okfit spellings are unknown extras, so the required keys read as missing.
-		name: "publication-legacy-keys",
-		lint: [
-			["required-key-missing", "publications/readme.md"],
-			["required-key-missing", "publications/readme.md"],
-		],
-		check: [],
-		message: /"x-okfit-(surface|renders)"/,
-	},
-	{ name: "no-project", lint: [], check: [["project-missing", ""]] },
+	{ name: "project-in-subdir", check: [["project-not-at-root", "modules/project.md"]] },
+	// Positive control for the breaking rename: the pre-x-okfit spellings are unknown extras, which the lints report.
+	{ name: "publication-legacy-keys", check: [] },
+	{ name: "no-project", check: [["project-missing", ""]] },
 	{
 		name: "project-multiple-nested",
-		lint: [],
 		check: [
 			["project-multiple", "modules/project.md"],
 			["project-not-at-root", "modules/project.md"],
@@ -85,7 +52,7 @@ const BAD_CASES: ReadonlyArray<BadCase> = [
 
 describe("software-project clean fixture", () => {
 	it.effect(
-		"loads with the expected shape and zero conformance and lint diagnostics under the merged config (P-37)",
+		"loads with the expected shape and zero conformance and check diagnostics (P-37; its lints are asserted in @okfit/engine)",
 		() =>
 			Effect.gen(function* () {
 				const bundle = yield* load("software-project/okf");
@@ -116,9 +83,7 @@ describe("software-project clean fixture", () => {
 					"surfaces",
 				]);
 				assert.strictEqual(bundle.indexes.get("")?.okfVersion, "0.2");
-				const report = Validate.all(bundle, merged);
-				assert.deepStrictEqual(report.conformance, []);
-				assert.deepStrictEqual(codes(report.lint), []);
+				assert.deepStrictEqual(Validate.conformance(bundle), []);
 				assert.deepStrictEqual(profile.check(bundle), []);
 			}),
 	);
@@ -140,14 +105,10 @@ describe("software-project clean fixture", () => {
 
 describe("software-project bad fixtures", () => {
 	for (const bad of BAD_CASES) {
-		it.effect(`bad/${bad.name}: lint ${JSON.stringify(bad.lint)}; check ${JSON.stringify(bad.check)}`, () =>
+		it.effect(`bad/${bad.name}: conformance clean; check ${JSON.stringify(bad.check)}`, () =>
 			Effect.gen(function* () {
 				const bundle = yield* load(`bad/${bad.name}`);
-				const report = Validate.all(bundle, merged);
-				assert.deepStrictEqual(report.conformance, []);
-				assert.deepStrictEqual(codes(report.lint), bad.lint);
-				assert.isTrue(report.lint.every((d) => d.severity === "error"));
-				if (bad.message !== undefined) assert.match(report.lint[0]?.message ?? "", bad.message);
+				assert.deepStrictEqual(Validate.conformance(bundle), []);
 				const found = profile.check(bundle);
 				assert.deepStrictEqual(codes(found), bad.check);
 				for (const d of found) {
@@ -191,14 +152,10 @@ describe("software-project bad fixtures", () => {
 		}),
 	);
 
-	it.effect("check is independent of lint: a bundle failing lint still passes check and vice versa", () =>
+	it.effect("check is independent of the lints: a bundle failing a lint still passes check and vice versa", () =>
 		Effect.gen(function* () {
-			const lintOnly = yield* load("bad/module-no-kind");
-			assert.deepStrictEqual(profile.check(lintOnly), []);
-			assert.strictEqual(Validate.lint(lintOnly, merged).length, 1);
-			const checkOnly = yield* load("bad/no-project");
-			assert.deepStrictEqual(Validate.lint(checkOnly, merged), []);
-			assert.strictEqual(profile.check(checkOnly).length, 1);
+			assert.deepStrictEqual(profile.check(yield* load("bad/module-no-kind")), []);
+			assert.strictEqual(profile.check(yield* load("bad/no-project")).length, 1);
 		}),
 	);
 });

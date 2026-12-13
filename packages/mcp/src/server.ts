@@ -158,7 +158,7 @@ export const ServerLayer = (
 			IndexResource(projectRoot),
 			BundlesResource(projectRoot),
 		).pipe(
-			// S-16, contract §10.3: `validate_bundle` runs `Provenance.lint`'s
+			// S-16, contract §10.3: `validate_bundle` runs the
 			// `generated-at-drift` check, so `ToolsLayer` captures `Git | GitHistory`.
 			// `Layer.provide`, not `Layer.provideMerge` — nothing downstream needs
 			// `Git`/`GitHistory` themselves, only the discharge.

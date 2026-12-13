@@ -108,6 +108,15 @@ describe("server lifecycle", () => {
 				assert.strictEqual(line.jsonrpc, "2.0");
 			}
 			yield* server.closeStdin;
+			// Everything the server wrote to stdout, the lines read above and any it wrote after them, is JSON-RPC, and the
+			// run's stderr holds no protocol bytes.
+			const { stdout, stderr } = yield* server.transcript;
+			const lines = stdout.split("\n").filter((text) => text !== "");
+			assert.isAtLeast(lines.length, 3);
+			for (const line of lines) {
+				assert.strictEqual((JSON.parse(line) as { readonly jsonrpc?: unknown }).jsonrpc, "2.0", line);
+			}
+			assert.notInclude(stderr, '"jsonrpc"');
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	);
 

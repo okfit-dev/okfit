@@ -10,6 +10,8 @@ import {
 	collect,
 	contextEnvelope,
 	contributionRules,
+	describeChecks,
+	describeConfigStates,
 	describesOwnBundle,
 	jsonError,
 	provideConfig,
@@ -193,6 +195,10 @@ export const contextCommand = Command.make(
 					bundles: declared.bundles,
 					checkouts: contributing,
 					configSources: set.sources,
+					// A set with no bundle of its own, or an invalid bundle, has no engine to describe: the registry is listed
+					// only for a bundle that could be loaded. Every source this command read is committed (it fails on a rejected one).
+					checks: unloadable ? [] : describeChecks({ config: merged, profile }),
+					configStates: describeConfigStates(set.sources),
 					...(trust === undefined ? {} : { trust }),
 				});
 

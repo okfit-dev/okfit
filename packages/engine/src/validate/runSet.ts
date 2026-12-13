@@ -1,17 +1,16 @@
-import type { Git, GitCommandError, UnknownRefError } from "@effected/git";
-import type { BundleLoadError, Diagnostic } from "@okfit/core";
-import type { ConceptOutsideRepositoryError, GitHistory, GitHistoryError } from "@okfit/profiles";
+import type { Diagnostic } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
-import type { DateTime, FileSystem, Path, PlatformError } from "effect";
-import { Effect, Option } from "effect";
-import type { Digest } from "effect/crypto";
+import type { DateTime } from "effect";
+import { Effect, Option, Path } from "effect";
 import { localTrackedFindings } from "../config/localTracked.js";
-import { repositoryTrustFor } from "../config/repositoryTrust.js";
 import type { BundleEntry, BundleSet } from "../config/set.js";
+import type { EngineServices } from "../engine/Engine.js";
+import { make } from "../engine/Engine.js";
+import { LOCAL_TRACKED } from "../engine/setStep.js";
+import type { RevalidateError, RevalidateTier } from "../session/tier.js";
 import { loadSet, referenceContextFor } from "./references.js";
 import { refusedCheckoutFinding } from "./refusedCheckout.js";
 import type { RunResult } from "./run.js";
-import { run } from "./run.js";
 
 /**
  * What to validate: the bundles of `set` that `bundles` names (from `selectBundles`), each by its own rules.
@@ -22,8 +21,14 @@ export interface SetRunOptions {
 	readonly set: BundleSet;
 	readonly bundles: ReadonlyArray<BundleEntry>;
 	readonly now: DateTime.Utc;
-	readonly skipProvenance?: boolean;
-	readonly skipUntracked?: boolean;
+	/** How much of the validation is owed; `full` by default. `edit` makes no git command (`--skip-provenance`). */
+	readonly tier?: RevalidateTier;
+	/**
+	 * The ids of the checks to leave out, `config-local-tracked` (the set's own finding) among them, whatever the tier.
+	 *
+	 * @internal
+	 */
+	readonly disabledChecks?: ReadonlySet<string>;
 	readonly target?: string;
 }
 
@@ -60,79 +65,85 @@ export const diagnosticsOf = (bundleRun: BundleRun): ReadonlyArray<Diagnostic> =
 	Option.isSome(bundleRun.result) ? [] : bundleRun.entry.issues;
 
 /**
- * Validates the requested bundles of a set by their own config, profile and project root, one after another.
+ * Validates the requested bundles of a set by their own config, profile and project root: one batch on a fresh engine,
+ * at `options.tier` (default `full`).
  *
  * @remarks
- * Loads every present bundle of the set, selected or not, so references can land in any of them, then calls {@link run} once per requested present entry and appends the entry's own findings (`config-misplaced-key`) to its
- * `report.lint`. A `not-mounted` or `invalid` entry is not run and has no result. A bundle in a declared checkout whose
- * own git config names a key okfit will not run git under has no result either, and carries one `bundle-config-invalid`
- * error finding (whatever the lint is set to) naming the bundle and the refused keys, so the other bundles still report. A
- * bundle that fails to load, or a refusal in the consumer's own repository, fails the whole run.
+ * Loads every present bundle of the set, selected or not, so references can land in any of them, then pins each requested
+ * present entry on the engine and validates them all in one event, and appends the entry's own findings
+ * (`config-misplaced-key`) to its `report.lint`. A `not-mounted` or `invalid` entry is not run and has no result. A bundle
+ * in a declared checkout whose own git config names a key okfit will not run git under has no result either, and carries
+ * one `bundle-config-invalid` error finding (whatever the lint is set to) naming the bundle and the refused keys, so the
+ * other bundles still report. A bundle that fails to load, or a refusal in the consumer's own repository, fails the whole
+ * run, with the first failure in the order of `bundles`. The `full` tier adds the set's `config-local-tracked` finding
+ * unless it is disabled.
  *
  * @public
  */
-export const runSet = (
-	options: SetRunOptions,
-): Effect.Effect<
-	SetRunResult,
-	| BundleLoadError
-	| GitHistoryError
-	| GitCommandError
-	| UnknownRefError
-	| ConceptOutsideRepositoryError
-	| RepositoryConfigRefusedError
-	| PlatformError.PlatformError,
-	FileSystem.FileSystem | Path.Path | Git | GitHistory | Digest.Digest
-> =>
-	Effect.gen(function* () {
-		// Load every present bundle of the set first, selected or not: a reference may land in a bundle that is not
-		// being validated, and it must still read as a concept (and as a local-only one).
-		const loadedSet = yield* loadSet(options.set);
-		const { loaded } = loadedSet;
-		const runs: Array<BundleRun> = [];
-		for (const entry of options.bundles) {
-			const own = loaded.get(entry.root);
-			if (entry.state !== "present" || own === undefined) {
-				runs.push({ entry, result: Option.none() });
-				continue;
-			}
-			const references = referenceContextFor(entry, loadedSet);
-			// A checkout whose own git config names a refused key is that bundle's finding, never the run's failure: the
-			// other bundles still report. A refusal in the consumer's own repository still fails the run.
-			const ran = yield* run({
-				root: entry.root,
-				bundle: own.bundle,
-				bundleName: entry.name,
-				references,
-				projectRoot: entry.projectRoot,
-				config: entry.config,
-				profile: entry.profile,
-				now: options.now,
-				configPath: entry.configPath,
-				...(options.skipProvenance === undefined ? {} : { skipProvenance: options.skipProvenance }),
-				...(options.skipUntracked === undefined ? {} : { skipUntracked: options.skipUntracked }),
-				...(options.target === undefined ? {} : { target: options.target }),
-			}).pipe(
-				repositoryTrustFor(entry),
-				Effect.catchTag("RepositoryConfigRefusedError", (refused) =>
-					Option.isSome(entry.checkout) ? Effect.succeed(refused) : Effect.fail(refused),
-				),
+export const runSet = (options: SetRunOptions): Effect.Effect<SetRunResult, RevalidateError, EngineServices> =>
+	Effect.scoped(
+		Effect.gen(function* () {
+			const path = yield* Path.Path;
+			const tier = options.tier ?? "full";
+			// Load every present bundle of the set first, selected or not: a reference may land in a bundle that is not
+			// being validated, and it must still read as a concept (and as a local-only one).
+			const loadedSet = yield* loadSet(options.set);
+			const engine = yield* make(
+				options.disabledChecks === undefined ? {} : { disabledChecks: options.disabledChecks },
 			);
-			if (ran instanceof RepositoryConfigRefusedError) {
-				const finding = refusedCheckoutFinding({ bundle: entry.name, refused: ran });
-				runs.push({ entry: { ...entry, issues: [...entry.issues, finding] }, result: Option.none() });
-				continue;
-			}
-			runs.push({
-				entry,
-				result: Option.some({
-					...ran,
-					report: { ...ran.report, lint: [...ran.report.lint, ...entry.issues] },
-				}),
+			const entries = options.bundles.filter((entry) => entry.state === "present" && loadedSet.loaded.has(entry.root));
+			const outcome = yield* engine.dispatch({
+				changes: entries.map((entry) => ({
+					_tag: "BundlePinned" as const,
+					inputs: {
+						root: entry.root,
+						projectRoot: entry.projectRoot,
+						config: entry.config,
+						profile: entry.profile,
+						configPath: entry.configPath,
+						name: entry.name,
+						checkout: entry.checkout,
+					},
+				})),
+				now: options.now,
+				tier,
+				validate: entries.map((entry) => entry.root),
+				references: new Map(entries.map((entry) => [entry.root, referenceContextFor(entry, loadedSet)] as const)),
+				...(options.target === undefined ? {} : { target: options.target }),
 			});
-		}
-		// The git tier: asking whether the local file is tracked is provenance, so both skips turn it off.
-		const tracked =
-			options.skipProvenance === true || options.skipUntracked === true ? [] : yield* localTrackedFindings(options.set);
-		return { projectRoot: options.set.projectRoot, runs, issues: [...options.set.issues, ...tracked] };
-	}).pipe(Effect.withSpan("Validate.runSet", { attributes: { "okfit.bundles.count": options.bundles.length } }));
+			const runs: Array<BundleRun> = [];
+			for (const entry of options.bundles) {
+				const validated = outcome.bundles.get(path.resolve(entry.root));
+				if (validated === undefined) {
+					runs.push({ entry, result: Option.none() });
+					continue;
+				}
+				if (validated._tag === "Failed") {
+					// A checkout whose own git config names a refused key is that bundle's finding, never the run's failure: the
+					// other bundles still report. A refusal in the consumer's own repository still fails the run.
+					if (validated.error instanceof RepositoryConfigRefusedError && Option.isSome(entry.checkout)) {
+						const finding = refusedCheckoutFinding({ bundle: entry.name, refused: validated.error });
+						runs.push({ entry: { ...entry, issues: [...entry.issues, finding] }, result: Option.none() });
+						continue;
+					}
+					return yield* Effect.fail(validated.error);
+				}
+				const ran = Option.getOrUndefined(yield* engine.result(entry.root));
+				// A pinned bundle is never refused, and a step that did not fail published its result.
+				if (ran === undefined) return yield* Effect.die(new Error("the engine gave no run for the bundle"));
+				runs.push({ entry, result: Option.some(withEntryIssues(ran, entry)) });
+			}
+			// The git tier: asking whether the local file is tracked is a finding of the full tier.
+			const tracked =
+				tier === "full" && options.disabledChecks?.has(LOCAL_TRACKED) !== true
+					? yield* localTrackedFindings(options.set)
+					: [];
+			return { projectRoot: options.set.projectRoot, runs, issues: [...options.set.issues, ...tracked] };
+		}),
+	).pipe(Effect.withSpan("Validate.runSet", { attributes: { "okfit.bundles.count": options.bundles.length } }));
+
+/** `ran` with the entry's own findings appended to `report.lint`. */
+const withEntryIssues = (ran: RunResult, entry: BundleEntry): RunResult => ({
+	...ran,
+	report: { ...ran.report, lint: [...ran.report.lint, ...entry.issues] },
+});

@@ -9,14 +9,14 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-08T07:51:11Z
+  at: 2026-12-12T18:32:25Z
 x-okfit-integrity:
   generated:
-    body: 896818a8effc5054
+    body: 9b01ef20aeb3a915
   verified:
     by: human:spencer
-    at: 2026-12-08T19:45:49Z
-    content: 361f0147d0240abd
+    at: 2026-12-13T19:27:27Z
+    content: 0e85254b4269607e
 verified:
   - by: human:spencer
     at: 2026-12-05T23:43:49Z
@@ -26,6 +26,8 @@ verified:
     at: 2026-12-07T19:19:26Z
   - by: human:spencer
     at: 2026-12-08T19:45:49Z
+  - by: human:spencer
+    at: 2026-12-13T19:27:27Z
 ---
 
 # CLI
@@ -46,7 +48,7 @@ itself is re-exported from `@effected/kit` too -- see [okfit's front
 ends build on @effected/{engine,cli,mcp} rather than hand-rolled
 equivalents](../decisions/effected-kit-adoption.md). `okfit context` prints the same
 orientation data (project root, bundle root, config path, profile,
-vocabulary) without loading the bundle (`--trust` is the one opt-in load, adding drift,
+vocabulary, and the `checks` it would run with each one's status) without loading the bundle (`--trust` is the one opt-in load, adding drift,
 stale and unverified counts) -- cheap enough for a Claude Code
 hook to call on every session and every in-bundle write. `validate` also
 takes `--target 0.3`, `--fix`, `--only` and `--dry-run` (engine's

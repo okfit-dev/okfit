@@ -11,6 +11,12 @@ opinion-free; everything that says what a bundle *should* contain lives here.
 src/
   index.ts            -- public barrel; never exports from internal/
   Profile.ts          -- PROFILE_NAMES, ProfileName, Layout, LayoutDirectory, ProfileDiagnosticCode, ProfileDiagnostic, Profile
+                         (`Profile.checks` is an @internal list of engine checks the profile adds for its bundles; software-project lists `Publications.check`)
+  Trust.ts            -- Trust facade: signal/signals, evaluate, `verified-drift` as a check; `Trust.check` (@internal; memoized, document scope, reads
+                         Facts.Document and Facts.Actors, needs Digest; built in under every profile, no clock read) is the `verified-drift` lint (it shares `integrityOf` and
+                         `driftFinding` with the signal)
+  Publications.ts     -- Publications facade: the publication lints; `Publications.check` (@internal; id `publications`, memoized, bundle scope, reads
+                         Facts.Bundle, needs Digest and no disk: every source it hashes is in the bundle) is the publication lint (its body is `publicationFindings`)
   SoftwareProject.ts  -- the software-project literal, layout, and check; NOT re-exported (reachable only via Profiles.softwareProject)
   Profiles.ts         -- Profiles facade: get(name), softwareProject
   GitHistory.ts       -- PathHistoryEntry, GitHistoryError, PathLogOptions, GitHistoryShape, GitHistory service (layer, makeTest, layerTest);
@@ -31,13 +37,14 @@ src/
                          @effected/jsonc's RFC 8785 canonicalization), EXCLUDED_KEYS; ContentUnhashableError (an
                          unpaired surrogate is refused, never hashed; okfit#327)
   internal/body.ts    -- the normalised-body helper shared by Derivation and Canonical (breaks the import cycle)
-  Provenance.ts       -- Provenance facade: Provenance.lint(bundle, config, options?), the generated-at-drift lint (S-8); not a Profile member;
+  Provenance.ts       -- Provenance facade: `Provenance.bodyCheck` and `Provenance.gitCheck`, the generated-at-drift lint (S-8); not a Profile member;
                          ranges at generated.at's own value (phase 4 decision 2), range-less only when the concept's document has no frontmatter
                          Two tiers: x-okfit-integrity.generated.body when recorded (pure, no git, catches a dirty body), the git date walk otherwise
                          Registered as two engine checks, `Provenance.bodyCheck` (@internal; memoized, document scope, reads Facts.Document,
-                         needs only Digest: tier 1) and `Provenance.gitCheck` (@internal; opaque, bundle scope, reads Facts.Bundle, needs
-                         Git | GitHistory | FileSystem | Path: tier 2, ends with [] at the first NotARepositoryError and says nothing for tier 1).
-                         `lint` is the two in sequence (tier 1 for every concept, then tier 2), so a bundle outside git still reports tier 1
+                         needs only Digest: tier 1) and `Provenance.gitCheck` (@internal; memoized, document scope, `requires: ["git"]`, reads Facts.Document, needs
+                         GitFacts: tier 2, one document at a time, every git answer asked of `GitFacts` (which the engine keeps per git
+                         revision), over `Derivation.generatedAtWith` and `GitHistory.make(gitFacts)`; a document outside git answers [] and
+                         says nothing for tier 1). Run one document at a time; a bundle outside git still reports tier 1
 ```
 
 Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.

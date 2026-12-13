@@ -3,8 +3,9 @@
  */
 
 // `okfit` exports its spans over OTLP when the standard `OTEL_*` variables ask for it, and is byte-identical to a run
-// without them otherwise. Each test spawns the built bin against a loopback collector (`utils/collector.ts`) and reads
-// the spans from the bodies the collector recorded.
+// without them otherwise. Each test spawns the built bin against the kit's loopback `OtlpCollector`
+// (`@effected/plugin/testing`) and reads the spans it kept. `utils/collector.ts` adds only what the kit's span does not
+// carry: the resource's `service.name` and `service.version`.
 //
 // Every delivery assertion sets `OTEL_BSP_SCHEDULE_DELAY` to ten minutes and reads the collector the moment the
 // process has exited: the periodic export cannot have fired, so only the flush at the end of the run can have shipped
@@ -17,10 +18,11 @@ import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { NodeHttpServer } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
+import { OtlpCollector } from "@effected/plugin/testing";
 import { Effect } from "effect";
-import type { Collector } from "./utils/collector.js";
-import { collectedSpans, startCollector } from "./utils/collector.js";
+import { withResource } from "./utils/collector.js";
 import type { Sandbox } from "./utils/fixtures.js";
 import { copyFixtureInto, makeSandbox } from "./utils/fixtures.js";
 import { BIN, runOkfit } from "./utils/okfit.js";
@@ -61,13 +63,9 @@ const exportEnv = (url: string): Record<string, string> => ({
 	OTEL_BSP_SCHEDULE_DELAY: TEN_MINUTES_MS,
 });
 
-/** Runs `body` with a collector, closing it afterwards. */
-const withCollector = <A, E, R>(body: (collector: Collector) => Effect.Effect<A, E, R>) =>
-	Effect.acquireUseRelease(
-		Effect.promise(() => startCollector()),
-		body,
-		(collector) => Effect.promise(() => collector.close()),
-	).pipe(Effect.provide(TestPlatform));
+/** Runs `body` with a collector on its own loopback server, which stops serving when `body` ends. */
+const withCollector = <A, E, R>(body: (collector: OtlpCollector) => Effect.Effect<A, E, R>) =>
+	OtlpCollector.with(body).pipe(Effect.provide(NodeHttpServer.layerTest), Effect.provide(TestPlatform));
 
 /** A sandbox holding the clean software-project fixture as its project. */
 const cleanSandbox = Effect.promise(async (): Promise<Sandbox> => {
@@ -83,13 +81,14 @@ describe("okfit telemetry export", () => {
 				const sandbox = yield* cleanSandbox;
 				const result = yield* runOkfit(["validate"], {
 					cwd: sandbox.cwd,
-					env: { ...sandbox.env, ...exportEnv(collector.url) },
+					env: { ...sandbox.env, ...exportEnv(collector.endpoint) },
 				});
 				assert.strictEqual(result.exitCode, 0);
 				// Delivered by the time the process has exited, with the periodic export ten minutes away.
-				const traces = collector.requests.filter((request) => request.path === "/v1/traces");
-				assert.isAbove(traces.length, 0, `no POST to /v1/traces; saw [${collector.requests.map((r) => r.path)}]`);
-				const spans = collectedSpans(collector.requests);
+				const requests = yield* collector.requests;
+				const traces = requests.filter((request) => request.url === "/v1/traces");
+				assert.isAbove(traces.length, 0, `no POST to /v1/traces; saw [${requests.map((r) => r.url)}]`);
+				const spans = withResource(yield* collector.spans, requests);
 				const names = spans.map((span) => span.name);
 				assert.include(names, RUN_SPAN);
 				assert.include(names, "Okfit.run");
@@ -134,7 +133,7 @@ describe("okfit telemetry export", () => {
 				const plain = yield* runOkfit(["validate", "--format", "json"], { cwd: sandbox.cwd, env: base });
 				const exporting = yield* runOkfit(["validate", "--format", "json"], {
 					cwd: sandbox.cwd,
-					env: { ...base, ...exportEnv(collector.url) },
+					env: { ...base, ...exportEnv(collector.endpoint) },
 				});
 				assert.isAbove(plain.stdout.length, 0);
 				assert.strictEqual(exporting.stdout, plain.stdout);
@@ -142,7 +141,7 @@ describe("okfit telemetry export", () => {
 				assert.strictEqual(exporting.exitCode, plain.exitCode);
 				// The control: the second run really exported.
 				assert.include(
-					collectedSpans(collector.requests).map((span) => span.name),
+					(yield* collector.spans).map((span) => span.name),
 					"Validate.run",
 				);
 			}),
@@ -156,9 +155,9 @@ describe("okfit telemetry export", () => {
 				const plain = yield* runOkfit(["validate"], { cwd: sandbox.cwd, env: sandbox.env });
 				const result = yield* runOkfit(["validate"], {
 					cwd: sandbox.cwd,
-					env: { ...sandbox.env, OTEL_EXPORTER_OTLP_ENDPOINT: collector.url },
+					env: { ...sandbox.env, OTEL_EXPORTER_OTLP_ENDPOINT: collector.endpoint },
 				});
-				assert.deepStrictEqual(collector.requests, []);
+				assert.deepStrictEqual(yield* collector.requests, []);
 				assert.strictEqual(result.stdout, plain.stdout);
 				assert.strictEqual(result.stderr, plain.stderr);
 				assert.strictEqual(result.exitCode, plain.exitCode);
@@ -173,9 +172,9 @@ describe("okfit telemetry export", () => {
 				const plain = yield* runOkfit(["validate"], { cwd: sandbox.cwd, env: sandbox.env });
 				const result = yield* runOkfit(["validate"], {
 					cwd: sandbox.cwd,
-					env: { ...sandbox.env, ...exportEnv(collector.url), OTEL_SDK_DISABLED: "true" },
+					env: { ...sandbox.env, ...exportEnv(collector.endpoint), OTEL_SDK_DISABLED: "true" },
 				});
-				assert.deepStrictEqual(collector.requests, []);
+				assert.deepStrictEqual(yield* collector.requests, []);
 				assert.strictEqual(result.stdout, plain.stdout);
 				assert.strictEqual(result.stderr, plain.stderr);
 				assert.strictEqual(result.exitCode, plain.exitCode);
@@ -211,10 +210,10 @@ describe("okfit telemetry export", () => {
 				});
 				const failed = yield* runOkfit(["validate"], {
 					cwd: findings.cwd,
-					env: { ...findings.env, ...exportEnv(collector.url) },
+					env: { ...findings.env, ...exportEnv(collector.endpoint) },
 				});
 				assert.strictEqual(failed.exitCode, 1);
-				const findingsSpans = collectedSpans(collector.requests);
+				const findingsSpans = yield* collector.spans;
 				assert.include(
 					findingsSpans.map((span) => span.name),
 					"Validate.run",
@@ -223,7 +222,7 @@ describe("okfit telemetry export", () => {
 				// `error.type`, though the exit code is 1.
 				for (const name of [RUN_SPAN, "Okfit.run"]) {
 					const findingsRun = findingsSpans.find((span) => span.name === name);
-					assert.deepStrictEqual(findingsRun && [findingsRun.statusCode, "error.type" in findingsRun.attributes], [
+					assert.deepStrictEqual(findingsRun && [findingsRun.status.code, "error.type" in findingsRun.attributes], [
 						0,
 						false,
 					]);
@@ -235,23 +234,23 @@ describe("okfit telemetry export", () => {
 					await writeFile(join(sandbox.cwd, "bad.toml"), `[bundle\npath = "okf"\n`, "utf8");
 					return sandbox;
 				});
-				const before = collectedSpans(collector.requests).length;
+				const before = (yield* collector.spans).length;
 				const broken = yield* runOkfit(["validate", "--config", join(malformed.cwd, "bad.toml")], {
 					cwd: malformed.cwd,
-					env: { ...malformed.env, ...exportEnv(collector.url) },
+					env: { ...malformed.env, ...exportEnv(collector.endpoint) },
 				});
 				assert.strictEqual(broken.exitCode, 3);
-				const delivered = collectedSpans(collector.requests).slice(before);
+				const delivered = (yield* collector.spans).slice(before);
 				assert.isAbove(delivered.length, 0, "the failing run delivered no span");
 				// A typed failure ends the kit's run span as an error and names the error; `Okfit.run`, its child, ends as an
 				// error too and sets no `error.type` of its own.
 				const brokenMain = delivered.find((span) => span.name === RUN_SPAN);
-				assert.deepStrictEqual(brokenMain && [brokenMain.statusCode, brokenMain.attributes["error.type"]], [
+				assert.deepStrictEqual(brokenMain && [brokenMain.status.code, brokenMain.attributes["error.type"]], [
 					2,
 					"ConfigMalformedError",
 				]);
 				const brokenRun = delivered.find((span) => span.name === "Okfit.run");
-				assert.deepStrictEqual(brokenRun && [brokenRun.statusCode, "error.type" in brokenRun.attributes], [2, false]);
+				assert.deepStrictEqual(brokenRun && [brokenRun.status.code, "error.type" in brokenRun.attributes], [2, false]);
 				assert.strictEqual(brokenRun?.parentSpanId, brokenMain?.spanId);
 			}),
 		),
@@ -275,24 +274,24 @@ describe("okfit telemetry export", () => {
 				const configPath = join(malformed.cwd, "bad.toml");
 				const broken = yield* runOkfit(["validate", "--config", configPath], {
 					cwd: malformed.cwd,
-					env: { ...malformed.env, ...exportEnv(collector.url) },
+					env: { ...malformed.env, ...exportEnv(collector.endpoint) },
 				});
 				assert.strictEqual(broken.exitCode, 3);
 				// Control: the program's own stderr keeps the full message, so the path is there to be redacted.
 				assert.include(broken.stderr, configPath);
 
-				const spans = collectedSpans(collector.requests);
+				const spans = yield* collector.spans;
 				// The kit's run span carries `error.type`, the name of the error, and is the parent of `Okfit.run`.
 				const main = spans.find((span) => span.name === RUN_SPAN);
 				assert.strictEqual(main?.attributes["error.type"], "ConfigMalformedError");
-				assert.strictEqual(main?.statusMessage, "ConfigMalformedError");
+				assert.strictEqual(main?.status.message, "ConfigMalformedError");
 				const mainException = main?.events.find((event) => event.name === "exception");
 				assert.strictEqual(mainException?.attributes["exception.message"], "ConfigMalformedError");
 				const run = spans.find((span) => span.name === "Okfit.run");
 				assert.isDefined(run);
 				assert.strictEqual(run?.parentSpanId, main?.spanId);
 				// The status message is the tag too, and no path.
-				assert.strictEqual(run?.statusMessage, "ConfigMalformedError");
+				assert.strictEqual(run?.status.message, "ConfigMalformedError");
 				const exception = run?.events.find((event) => event.name === "exception");
 				assert.isDefined(exception);
 				assert.strictEqual(exception?.attributes["exception.type"], "ConfigMalformedError");
@@ -300,11 +299,11 @@ describe("okfit telemetry export", () => {
 				assert.strictEqual(exception?.attributes["exception.stacktrace"], "ConfigMalformedError: ConfigMalformedError");
 				// The control for the checks below: the parse span failed and was exported, with its tag in place of the
 				// parser's text.
-				const parse = collectedSpans(collector.requests).find((span) => span.name === "effected.toml.Toml.parse");
+				const parse = spans.find((span) => span.name === "effected.toml.Toml.parse");
 				assert.isDefined(parse);
-				assert.notInclude(parse?.statusMessage ?? "", "ExpectedTableHeaderClose");
+				assert.notInclude(parse?.status.message ?? "", "ExpectedTableHeaderClose");
 				// Nothing that left the machine holds the config path, the sandbox or the sentinel.
-				const exported = JSON.stringify(collector.requests);
+				const exported = JSON.stringify(yield* collector.requests);
 				assert.notInclude(exported, configPath);
 				assert.notInclude(exported, malformed.cwd);
 				assert.notInclude(exported, "CONFIG_SENTINEL_77");
@@ -370,7 +369,7 @@ describe("okfit telemetry export", () => {
 					const result = yield* runOkfit(["validate", "--format", "json"], {
 						cwd: sandbox.cwd,
 						// The endpoint is a real collector unless it is the variable under test.
-						env: { ...base, ...exportEnv(collector.url), [variable]: value },
+						env: { ...base, ...exportEnv(collector.endpoint), [variable]: value },
 					});
 					assert.isAbove(plain.stdout.length, 0);
 					assert.strictEqual(result.exitCode, plain.exitCode);
@@ -378,7 +377,7 @@ describe("okfit telemetry export", () => {
 					assert.strictEqual(plain.stderr, "");
 					assert.strictEqual(result.stderr, `okfit: telemetry is off: ${variable} is not valid\n`);
 					assert.notInclude(result.stderr, "SECRET");
-					assert.deepStrictEqual(collector.requests, []);
+					assert.deepStrictEqual(yield* collector.requests, []);
 				}),
 			),
 		);
@@ -401,10 +400,10 @@ describe("okfit telemetry export", () => {
 						});
 						const result = yield* runOkfit(["validate"], {
 							cwd: sandbox.cwd,
-							env: { ...sandbox.env, ...exportEnv(collector.url), ...extra },
+							env: { ...sandbox.env, ...exportEnv(collector.endpoint), ...extra },
 						});
 						assert.strictEqual(result.exitCode, 0);
-						return collectedSpans(collector.requests).map((span) => span.name);
+						return (yield* collector.spans).map((span) => span.name);
 					}),
 				);
 			const byDefault = yield* exportedNames({});

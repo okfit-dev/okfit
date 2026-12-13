@@ -3,6 +3,7 @@ import { DateTime, Schema } from "effect";
 import type { LoadedBundle, LoadedConcept } from "./Bundle.js";
 import { Concept } from "./Concept.js";
 import type { ConceptId } from "./ConceptId.js";
+import type { BundleLayout } from "./Facts.js";
 import type { IndexEntryInput, IndexSectionInput } from "./internal/templates.js";
 import { indexDocument, logEntry } from "./internal/templates.js";
 import { tierOf } from "./internal/tier.js";
@@ -251,6 +252,24 @@ export class Derive {
 		}
 		return [...dirs].sort();
 	};
+
+	/**
+	 * What `missing-index` reads of a bundle: its files, the directories that owe an `index.md` ({@link Derive.indexDirectories})
+	 * and the `index.md` paths a read refused as `read-changed`.
+	 *
+	 * @internal
+	 */
+	static readonly layout = (bundle: LoadedBundle): BundleLayout => ({
+		files: bundle.files,
+		indexDirs: new Set(Derive.indexDirectories(bundle)),
+		readChangedIndexes: new Set(
+			bundle.diagnostics
+				.filter(
+					(entry) => entry.code === "read-changed" && (entry.file === "index.md" || entry.file.endsWith("/index.md")),
+				)
+				.map((entry) => entry.file),
+		),
+	});
 
 	/** Index text for `dir` from the concepts directly in it plus its immediate child directories; no frontmatter. */
 	static readonly synthesizeIndex = (bundle: LoadedBundle, dir: string): string => {

@@ -21,7 +21,10 @@ src/
   index.ts          -- public barrel; never exports from internal/
   Actor.ts (Actor, ActorPattern, Actor.matches/allowed/isPattern) Timestamp.ts Source.ts Generated.ts Verification.ts Status.ts (Status, DerivedStatus) AttestedComputation.ts
   Concept.ts (Concept, EntryPaths, Concept.entryPath: a kept entry's YAML path, Concept.isAbsent: the OKF 0.3 §11.2 rule 1 absent test)
-  ConceptId.ts Diagnostic.ts IndexDocument.ts LogDocument.ts Derive.ts Validate.ts
+  ConceptId.ts Diagnostic.ts (isLintCode: the one lint-code guard) IndexDocument.ts LogDocument.ts Derive.ts
+  Validate.ts (Validate.conformance, ValidationReport; LINT_CODE_ORDER: the code order of core's lint checks; loadTimeLint: the
+    load-coded diagnostics at the severity asked for: what the engine's two load-time checks give, for a caller with a bundle.
+    The lint tier is `CoreChecks`, run by the engine; there is no `Validate.lint`)
   Bundle.ts (Bundle.load is the split loader run in order: Bundle.read, Bundle.parseFile on each text, Bundle.assemble;
     Bundle.read: the walk, the link checks and one confined read per Markdown file, nothing parsed (BundleRead, BundleReadEntry);
     Bundle.readFile: one such read, for one file;
@@ -29,18 +32,36 @@ src/
     Bundle.assemble: a BundleRead and its parses to a LoadedBundle, pure, and applies the current computation reading when the root index declares 0.3;
     Bundle.parseDocument: the one parse every bundle file goes through; Bundle.inlineComputation: the computation under a stated reading, legacy or current)
   Graph.ts (Graph.fromBundle, Graph.resolve with an optional FallbackRule, Graph.replacement, LinkResolution;
-    Graph.linkTargets and LinkTargets (with LinkTargets.equals): what every document's links resolve against;
+    Graph.linkTargets and LinkTargets (with LinkTargets.equals): what every document's links resolve against; Graph.resolveIn: Graph.resolve over those targets, equal to it;
     Graph.documentEdges: one document's edges (DocumentLink: a GraphLink plus the target's kind) over those targets)
   ConfinedRead.ts (ConfinementError, readConfinedBytes, readConfinedString: open, confineReal, compare the open file's dev/ino with lstat of the real path; a read is confined at the moment of reading (a file that changed under the read is `read-changed`), a write stays a check then writeAtomic; Bundle.load, sync, MCP use it)
   Check.ts (the check contract: Check.make validates codes, scope reads and refresh; Check.refresh and Check.reuse build a policy's answer;
-    CheckScope, CheckStatus, CheckReads, CheckInput, RefreshPolicy, RefreshAnswer; AnyCheck for registries)
-  Facts.ts (FactKey and the Facts.Document / Facts.LinkTargets / Facts.Bundle keys: handles a check reads, never values)
-  CoreChecks.ts (@internal; CoreChecks.brokenLinks, the per-document check; its messages live in internal/checks/brokenLinks.ts,
-    shared with the lint rule)
+    CheckScope, CheckStatus, CheckReads, MemoizedInput (root, file, values: no clock) and OpaqueInput (adds `now`),
+    RefreshPolicy, RefreshAnswer; AnyCheck for registries; a memoized check's `run` takes a MemoizedInput, so one that reads
+    `input.now` does not compile: it reads `Facts.Now`)
+  Facts.ts (FactKey and the Facts keys: handles a check reads, never values. Document / LinkTargets / Bundle; Now (set scope: the
+    engine's clock); the narrow config projections TypeRules, Actors, ConfigFile, NonConcepts (with TypeRules, ConfigFileFacts);
+    Layout (BundleLayout, what missing-index reads; `Derive.layout(bundle)` builds it) and DeclaredVersion (the root index's okf_version);
+    Walk (bundle scope: the walk's findings and the refused reads, what `load-walk` reads))
+  OutsideFacts.ts (GitFacts, DiskFacts: the outside-state services a check declares with `requires: ["git" | "disk"]`; a memoized
+    check whose `run` needs one without declaring it does not compile; EngineFactServices = Digest | GitFacts | DiskFacts)
+  CoreChecks.ts (@internal; the per-document checks, one memoized document-scope check per lint code (id = code), and the bundle-scope ones: CoreChecks.brokenLinks,
+    unknownType, requiredKeyMissing, fieldValueUnknown, requireVerifiedUnmet (read `Facts.TypeRules`), verifiedBeforeChange, statusMissing,
+    actorPrefixUnknown, footnoteSourceUnknown, footnoteUndefined, supersededByOrphan (no fact beside the document), generatedMissing,
+    verifiedActorUnknown (`Actors`), generatedAtFuture, stale (`Now`), supersededByUnresolved (`LinkTargets`, through `Graph.resolveIn`),
+    computationMissing (`DeclaredVersion`: the bundle's OKF reading words the message), nonConceptUnlisted (a document that is not a concept:
+    its own load findings and `NonConcepts`) and actorEmailDocument (id `actor-email-document`, the concept half of `actor-email`). The bundle-scope checks:
+    configUnknownKey (`ConfigFile`), configOkfVersionStale (`ConfigFile`, `DeclaredVersion`), actorEmailConfig (id `actor-email-config`, the config half of
+    `actor-email`; `Actors`), missingIndex (`Layout`), loadWalk (id `load-walk`: `walk-unreadable`, `symlink-escape`, `read-changed`; `Walk`) and, document scope,
+    loadDocument (id `load-document`: the lint-coded findings of one file's parse, `family-invalid` ... `entry-ignored`; `Document`). The conformance-coded
+    load findings are no check's (the conformance tier stays `Validate.conformance`). Each check calls a `*Findings` function
+    from internal/checks/*.ts, the one body of its lint (brokenLinks, typeRules, verification, actors, computation, footnotes, supersession, nonConcept, config, missingIndex,
+    load (LOAD_WALK_CODES, LOAD_DOCUMENT_CODES, `loadFindings`: what `loadTimeLint` and the two load checks share);
+    located.ts: `Located`, `atPath`); no lint runs outside a check)
   OkfVersion.ts (OkfVersion.parse/compare/declared/legacyFallbacks: the one declared-version gate)
   GeneratedAtFuture.ts (GENERATED_AT_TOLERANCE and its text GENERATED_AT_TOLERANCE_TEXT, generatedAtIsFuture, verificationBlockingRestamp)
   OkfitConfig.ts    -- spec 4.2 struct, DEFAULTS, merge, severityFor, read, OkfitConfigFile tag
-  internal/         -- engine: position, fence, yamlPathSpan (YAML path to file span, shared by frontmatter.ts and Diagnostic.ts), frontmatter, reserved, links, lintRules, templates;
+  internal/         -- engine: position, fence, yamlPathSpan (YAML path to file span, shared by frontmatter.ts and Diagnostic.ts), frontmatter, reserved, links, templates;
                        walk.ts is a thin adapter over @effected/walker's descend (record mode for
                        unreadable directories and the `links` it passes over), not a hand-rolled recursive walker.
                        linkScan.ts turns the walker's `links` (directory links not entered, dangling links) into symlink-escape findings; a link to a special file (walker kind `special`) stays silent, as it was before walker 0.32 reported it: a directory link is decided by confineReal on its real path; pruned names are silent for file links and directory links alike (a pruned file link is dropped by Bundle.load, never read), hidden ones only with includeHidden

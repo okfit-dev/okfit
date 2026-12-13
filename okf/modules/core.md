@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-11T06:23:34Z
+  at: 2026-12-12T19:24:54Z
 x-okfit-integrity:
   generated:
-    body: 68a6bd44bee1431a
+    body: 45e98a90f4da2824
 ---
 
 # Core
@@ -40,7 +40,7 @@ staleness, index and log rendering), and conformance validation.
 per-family schema files -- `Actor.ts` (with `ActorPattern` and the `Actor.matches`/`allowed`/`isPattern` allow-list helpers), `Timestamp.ts`, `Source.ts`,
 `Generated.ts`, `Verification.ts`, `Status.ts`, `AttestedComputation.ts` --
 sit alongside `Concept.ts`, `Bundle.ts`, `Graph.ts`, `Derive.ts`, and
-`Validate.ts`; `Check.ts`, `Facts.ts` and `CoreChecks.ts` hold the check contract
+`Validate.ts` (the conformance tier, `Validate.conformance`, and `loadTimeLint`); `Check.ts`, `Facts.ts`, `OutsideFacts.ts` and `CoreChecks.ts` hold the check contract
 ([below](#the-check-contract-and-the-split-loader)). `OkfitConfig.ts` holds the spec 4.2 struct, `DEFAULTS`,
 `merge`, `severityFor`, `read`, the `OkfitConfigFile` tag, and the whole
 config JSON Schema contract -- `okfitConfigDocumentFields`,
@@ -63,7 +63,7 @@ any of it: resolving a reference and asking `origin` live in
 `DurationWords`, which words the `generated.at` tolerance) are peers of this package
 and dev dependencies; a frontmatter offset counts a leading BOM.
 `internal/` is the engine: `position`, `fence`, `walk`, `frontmatter`,
-`reserved`, `links`, `lintRules`, `templates`
+`reserved`, `links`, `checks/` (the body of every lint, one file per family), `templates`
 (`packages/core/CLAUDE.md:17-26`). Posix path arithmetic is `@effected/walker`'s
 `PosixPath`, which never reads the working directory; actor allow-list
 matching is `@effected/glob`'s `Wildcard`; the fence state and the value
@@ -107,15 +107,15 @@ forty-four keys, including `generated_at_drift`, `generated_missing`,
 ten added for OKF v0.3 (`index_metadata_invalid`, `entry_ignored`,
 `value_malformed`, `value_unknown`, `frontmatter_missing`, `type_missing`,
 `symlink_escape`, `superseded_by_orphan` and `superseded_by_unresolved`, all
-default `warn`, and `resource_outside_project`, default `info`), and `non_concept_unlisted` (default `warn`, silent unless `[bundle] non_concepts` is set); three more, `computation_missing` (an Attested Computation with no computation; no `runtime` needed), `config_okf_version_stale` (the config's `okf_version` differs from the root index's; the message names the config file, and `--fix` never edits the config) and `generated_at_future` (a `generated.at` more than five minutes later than now, in `internal/lintRules.ts`; `GeneratedAtFuture.ts` holds the five-minute tolerance, the text messages quote (`GENERATED_AT_TOLERANCE_TEXT`), and the check for a verification that a re-stamp would make count), all three default `warn`. `ValidateOptions.configPath` carries the config file's path so the lint can name it; core reads nothing from it. All are enumerated in `okf/interfaces/okfit-config-schema.md`. `generated-missing`
-(issue #73, `internal/lintRules.ts#generatedMissing`) fires only when
+default `warn`, and `resource_outside_project`, default `info`), and `non_concept_unlisted` (default `warn`, silent unless `[bundle] non_concepts` is set); three more, `computation_missing` (an Attested Computation with no computation; no `runtime` needed), `config_okf_version_stale` (the config's `okf_version` differs from the root index's; the message names the config file, and `--fix` never edits the config) and `generated_at_future` (a `generated.at` more than five minutes later than now, in `internal/checks/verification.ts`; `GeneratedAtFuture.ts` holds the five-minute tolerance, the text messages quote (`GENERATED_AT_TOLERANCE_TEXT`), and the check for a verification that a re-stamp would make count), all three default `warn`. The config file's path reaches `config-unknown-key` and `config-okf-version-stale` through `ConfigFileFacts.path` (`Facts.ConfigFile`), so they can name it; core reads nothing from it. All are enumerated in `okf/interfaces/okfit-config-schema.md`. `generated-missing`
+(issue #73, `internal/checks/actors.ts`) fires only when
 `actors.agent` is set and a concept's frontmatter has no `generated` block
 at all (or one written as null, `""` or `[]`) -- surfacing the gap at validate
 time instead of leaving it to `okfit sync`'s post-commit `skipped` report.
 
 ## Diagnostic ranges
 
-Every lint rule in `internal/lintRules.ts` that knows its field anchors
+Every lint body in `internal/checks/` that knows its field anchors
 its diagnostic at the offending value's own range through the shared
 mapper `internal/frontmatter.ts#frontmatterPathRange` (`@internal`,
 built from the same YAML re-parse `rangeFor` always used) and its public
@@ -272,25 +272,48 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   least one, each a core code), a report
   `source`, a `scope` (`CheckScope`: `document`, `bundle` or `set`), a `status`
   (`CheckStatus`: `implemented`, `planned` or `unavailable`), the facts it
-  `reads` by name, a `kind` and a `run`. `run` receives the root, the file of a
-  document-scope run, the read values and `now`, and returns an Effect of
-  diagnostics. `kind` is `memoized` or `opaque`; an opaque check may declare a
-  `RefreshPolicy` (`maxAge`, or a pure `check` over its own facts, the result's
+  `reads` by name, the outside state it `requires` (`git`, `disk`; default none),
+  a `kind` and a `run`. `run` receives the root, the file of a document-scope
+  run and the read values, and returns an Effect of diagnostics; a memoized
+  check's input is a `MemoizedInput` with no clock, an opaque one's an
+  `OpaqueInput` that adds `now`. `kind` is `memoized` or `opaque`; an opaque
+  check may declare a `RefreshPolicy` (`maxAge`, or a pure `check` over its own facts, the result's
   age and `now`, answering a boolean or `Check.refresh(reason)` /
   `Check.reuse(reason)`). `Check.make` throws on a check with no code, a code
   that is not a core code (a namespaced code cannot be emitted, since
   `Diagnostic.code` is a closed union, until #598), a memoized check that declares
   `refresh`, and a bundle- or set-scope check that reads a document-scope fact. The
-  types limit a memoized check's requirements to `Digest`, so one that needs
-  `FileSystem` or `Git` must be opaque; a memoized check must not read `now`, which
-  is no recorded read, until the clock is a fact. `AnyCheck` types a registry.
+  types limit a memoized check's requirements to `Digest` plus the `GitFacts` and
+  `DiskFacts` it declares in `requires`, so one that needs `FileSystem` or `Git`
+  itself must be opaque, and a `run` that asks for git without declaring it does
+  not compile; an opaque check that declares `requires`, or an unknown state,
+  throws. `AnyCheck` types a registry.
 - **Facts are keys.** `Facts.Document` (one document's `ParsedFile`, document
-  scope), `Facts.LinkTargets` and `Facts.Bundle` (bundle scope) are typed
-  handles; the engine resolves them to values. A document-scope check may read a
-  fact of any scope.
-- **`broken-links` is the first check.** `CoreChecks.brokenLinks` (`@internal`)
-  is memoized and per document, over `Facts.Document` and `Facts.LinkTargets`;
-  its messages are shared with the lint rule, so the two cannot disagree.
+  scope), `Facts.LinkTargets`, `Facts.Bundle`, `Facts.TypeRules`, `Facts.Actors`,
+  `Facts.ConfigFile`, `Facts.NonConcepts`, `Facts.Layout`, `Facts.DeclaredVersion`
+  and `Facts.Walk` (bundle scope) and `Facts.Now` (set scope, the clock) are typed
+  handles; the engine resolves them to values. The config facts hold only their
+  part of the config (the type rules, the actor lists, the config file's own
+  keys, the non-concept list), so another key's change does not rerun a check. A
+  document-scope check may read a fact of any scope.
+- **Outside state is a service.** `OutsideFacts.ts` declares `GitFacts` and
+  `DiskFacts` (and their shapes, `EngineFactServices`, `OutsideState`) that the
+  engine provides to a check that declares `requires`; core names them and holds
+  no state. `DiskFacts` includes `lstat` and `confinedReal` beside the reads and
+  glob matches a resource lint needs.
+- **Every lint is a check.** `CoreChecks` (`@internal`) holds a check for each
+  lint core reports: `broken-links`, the per-document lints (the type rules, the
+  verification and status lints, `actor-prefix-unknown`, the footnote lints, the
+  supersession lints, `computation-missing`, `non-concept-unlisted`,
+  `generated-missing`, `generated-at-future`, `stale`), the bundle-level ones
+  (`config-unknown-key`, `config-okf-version-stale`, `actor-email` in two halves,
+  `missing-index`) and the two load-time ones, `load-walk` and `load-document`.
+  Each body is a `*Findings` function in `internal/checks/` that the check calls,
+  and `LINT_CODE_ORDER` is the order the codes report in. Core exports no
+  function that runs every lint; `Validate.conformance` is the conformance tier
+  (conformance is not a check), `loadTimeLint` answers the load-time findings for a caller with a
+  bundle in hand, and `isLintCode` is the one guard for a lint code.
+  `Derive.layout(bundle)` builds the layout `missing-index` reads.
 - **`Bundle.load` is split.** `Bundle.read` does the walk, the link checks and
   one confined read per Markdown file and returns a `BundleRead` (the files, the
   walk's findings, and one `BundleReadEntry` per `.md` file: its text, or the
@@ -298,7 +321,7 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   turns one file's text into a `ParsedFile` (its findings and, for a concept, an
   index or a log, the document) synchronously and without the platform.
   `Bundle.assemble` is pure: it gathers a `BundleRead` and its parses into a
-  `LoadedBundle`, in the order `Bundle.load` gave, and applies the current
+  `LoadedBundle` (parsing an entry that arrives with no parse, #658), in the order `Bundle.load` gave, and applies the current
   computation reading to every concept when the root index declares OKF 0.3
   (`ParsedFile` holds the legacy reading, since the root index is known only once
   every file is parsed). `Bundle.load` is these three in sequence, so a front end

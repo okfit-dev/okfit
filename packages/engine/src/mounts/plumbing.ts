@@ -2,6 +2,7 @@ import type { NotARepositoryError, SparseCheckoutSetResult, SubmoduleState, Unkn
 import { Git, GitCommandError, GitRef, GitRemote, Gitmodules, SparseCheckoutState } from "@effected/git";
 import { refusedRepositoryKeys } from "@okfit/profiles";
 import { Context, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
+import { failureText } from "../failureText.js";
 
 /**
  * One checkout, described as plain git plumbing: where it comes from, where it lives, how it is placed and which part
@@ -372,7 +373,7 @@ const make = Effect.gen(function* () {
 	const scrubber = (spec: MountSpec) => (text: string) =>
 		redactUrl(text).split(spec.path).join("<checkout>").split(spec.superproject).join("<superproject>");
 	const fail = (spec: MountSpec, operation: string) => (cause: { readonly message: string }) =>
-		new MountGitError({ checkout: spec.path, operation, message: scrubber(spec)(cause.message) });
+		new MountGitError({ checkout: spec.path, operation, message: scrubber(spec)(failureText(cause)) });
 	const refuse = (spec: MountSpec, message: string) =>
 		Effect.fail(new MountGitError({ checkout: spec.path, operation: "validate", message }));
 
@@ -1292,8 +1293,8 @@ const make = Effect.gen(function* () {
 									operation: "submodule-add",
 									message:
 										left.length === 0
-											? scrubber(spec)(error.message)
-											: `${scrubber(spec)(error.message)}; the failed add left ${left.join(" and ")} behind and nothing was removed: ` +
+											? scrubber(spec)(failureText(error))
+											: `${scrubber(spec)(failureText(error))}; the failed add left ${left.join(" and ")} behind and nothing was removed: ` +
 												`clear it with \`git submodule deinit -f -- ${relative}\` and by deleting those paths by hand`,
 								}),
 							),

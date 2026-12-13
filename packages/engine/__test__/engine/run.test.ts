@@ -20,6 +20,7 @@ import { PARITY_SET_FILES, PARITY_SET_LOCAL_FILE } from "../fixtures/engine/set.
 import { CLEAN_TREE, SINGLE_TREE } from "../fixtures/engine/single.js";
 import { REFERENCING_TREE, TWO_BUNDLES_TREE } from "../fixtures/folders.js";
 import { REFUSED_TREE, note } from "../fixtures/folderValidate.js";
+import { NO_GIT_CHECKS } from "../utils/engine.js";
 import { folderAt } from "../utils/folders.js";
 import { probeSequence, realGitPlatform, runNamed, unopenable } from "../utils/folderValidate.js";
 import { commit, git, initRepo, withDir } from "../utils/git.js";
@@ -80,7 +81,7 @@ describe("resolveFolderSet then runEntries", () => {
 					const issueCodes = (tier: "edit" | "full") =>
 						Effect.scoped(
 							Effect.gen(function* () {
-								const engine = yield* makeEngine({ untracked: true });
+								const engine = yield* makeEngine({});
 								const { outcome, set } = yield* resolveFolderSet(engine, folderAt(dir), { now, tier });
 								// The event resolved the folder and validated nothing.
 								assert.isTrue(outcome.folders.has(dir));
@@ -126,7 +127,7 @@ describe("the failures of the recipe", () => {
 						yield* Effect.flip(
 							Effect.scoped(
 								Effect.gen(function* () {
-									const engine = yield* makeEngine({ untracked: true });
+									const engine = yield* makeEngine({});
 									return yield* resolveFolderSet(engine, folderAt(dir), {
 										now: DateTime.makeUnsafe(NOW),
 										tier: "full",
@@ -156,7 +157,7 @@ describe("the failures of the recipe", () => {
 					const now = DateTime.makeUnsafe(NOW);
 					const mine = yield* Effect.scoped(
 						Effect.gen(function* () {
-							const engine = yield* makeEngine({ untracked: false });
+							const engine = yield* makeEngine({ disabledChecks: NO_GIT_CHECKS });
 							const { set } = yield* resolveFolderSet(engine, folderAt(dir), { now, tier: "full" });
 							const selected = yield* selectBundles(set, Option.none());
 							return yield* Effect.flip(runEntries(engine, dir, selected, { now, tier: "full" }));
@@ -179,7 +180,7 @@ describe("runEntries over what the entries are", () => {
 	const failureAmong = (dir: string, order: (names: ReadonlyArray<string>) => ReadonlyArray<string>) =>
 		Effect.scoped(
 			Effect.gen(function* () {
-				const engine = yield* makeEngine({ untracked: false });
+				const engine = yield* makeEngine({ disabledChecks: NO_GIT_CHECKS });
 				const { set } = yield* resolveFolderSet(engine, folderAt(dir), { now, tier: "full" });
 				const selected = yield* selectBundles(set, Option.none());
 				const ordered = order(selected.map((entry) => entry.name)).flatMap((name) =>
@@ -193,7 +194,7 @@ describe("runEntries over what the entries are", () => {
 	const runNamedBundle = (dir: string, name: string) =>
 		Effect.scoped(
 			Effect.gen(function* () {
-				const engine = yield* makeEngine({ untracked: false });
+				const engine = yield* makeEngine({ disabledChecks: NO_GIT_CHECKS });
 				const { set } = yield* resolveFolderSet(engine, folderAt(dir), { now, tier: "full" });
 				const selected = yield* selectBundles(set, Option.some(name));
 				return yield* Effect.exit(runEntries(engine, dir, selected, { now, tier: "full" }));
@@ -252,7 +253,7 @@ describe("runEntries over what the entries are", () => {
 					});
 					const run = yield* Effect.scoped(
 						Effect.gen(function* () {
-							const engine = yield* makeEngine({ untracked: false });
+							const engine = yield* makeEngine({ disabledChecks: NO_GIT_CHECKS });
 							const { set } = yield* resolveFolderSet(engine, folderAt(dir), { now, tier: "full" });
 							const selected = yield* selectBundles(set, Option.none());
 							return yield* runEntries(engine, dir, selected, { now, tier: "full" });
@@ -304,7 +305,7 @@ describe("runEntries over what the entries are", () => {
 					yield* writeTree(dir, { "okfit.toml": '[bundle]\npath = "okf"\nprofile = "none"\n' });
 					yield* Effect.scoped(
 						Effect.gen(function* () {
-							const engine = yield* makeEngine({ untracked: false });
+							const engine = yield* makeEngine({ disabledChecks: NO_GIT_CHECKS });
 							const { set } = yield* resolveFolderSet(engine, folderAt(dir), { now, tier: "full" });
 							const selected = yield* selectBundles(set, Option.none());
 							assert.deepStrictEqual(
@@ -335,7 +336,7 @@ describe("runEntries over what the entries are", () => {
 						Effect.map(Effect.exit(effect), (exit) => Exit.isFailure(exit) && Cause.hasDies(exit.cause));
 					yield* Effect.scoped(
 						Effect.gen(function* () {
-							const engine = yield* makeEngine({ untracked: true });
+							const engine = yield* makeEngine({});
 							// `resolveFolderSet` dispatched, and the engine holds no state for the folder afterwards.
 							const forgetful: Engine = { ...engine, folder: () => Effect.succeed(Option.none()) };
 							assert.isTrue(yield* dies(resolveFolderSet(forgetful, folderAt(dir), { now, tier: "full" })));
@@ -368,7 +369,7 @@ describe("openDocuments", () => {
 	) =>
 		Effect.scoped(
 			Effect.gen(function* () {
-				const engine = yield* makeEngine({ untracked: true });
+				const engine = yield* makeEngine({});
 				const { set } = yield* resolveFolderSet(engine, folderAt(dir), { now, tier: "full" });
 				yield* before(engine, join(dir, "okf"));
 				const selected = yield* selectBundles(set, Option.none());
@@ -400,7 +401,7 @@ describe("openDocuments", () => {
 						assert.strictEqual(expected.reason, reason);
 						yield* Effect.scoped(
 							Effect.gen(function* () {
-								const engine = yield* makeEngine({ untracked: true });
+								const engine = yield* makeEngine({});
 								const before = yield* probeSequence(engine);
 								const error = yield* Effect.flip(openDocuments(engine, root, documents, { now }));
 								assert.strictEqual(error._tag, "DocumentPathError");
@@ -443,7 +444,7 @@ describe("openDocuments", () => {
 					yield* seedRepo(dir, CLEAN_TREE);
 					yield* Effect.scoped(
 						Effect.gen(function* () {
-							const engine = yield* makeEngine({ untracked: true });
+							const engine = yield* makeEngine({});
 							const root = join(dir, "okf");
 							const before = yield* probeSequence(engine);
 							yield* openDocuments(engine, root, [], { now });

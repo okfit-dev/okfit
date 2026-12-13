@@ -70,7 +70,7 @@ ranged, then by offset, then by code.
 
 `--skip-provenance` skips the `generated-at-drift` lint's git tier for
 this one invocation, without touching the project's `[lint]` table. That
-is `Provenance.lint`'s tier 2 only — the git-derived date comparison used
+is the `generated-at-drift` lint's tier 2 only — the git-derived date comparison used
 for a concept stamped before `x-okfit-integrity.generated.body` existed. The digest
 tier still runs: it compares the recorded digest against the body already
 in memory, so it spawns nothing and still reports a body edited without a

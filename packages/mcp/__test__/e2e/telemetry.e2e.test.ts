@@ -3,8 +3,8 @@
  */
 
 // `okfit-mcp` exports its spans over OTLP when the standard `OTEL_*` variables ask for it, and is unchanged otherwise.
-// Each test spawns the built bin against a loopback collector (`utils/collector.ts`) and reads the spans from the
-// bodies the collector recorded.
+// Each test spawns the built bin against the kit's loopback `OtlpCollector` (`@effected/plugin/testing`) and reads the
+// spans it kept; `utils/collector.ts` adds what the kit's span does not carry (the resource and the times).
 //
 // Every delivery assertion sets `OTEL_BSP_SCHEDULE_DELAY` to ten minutes, so the periodic export cannot have fired: a
 // span that reached the collector was sent by a flush, either the release of the telemetry layer when stdin closes or
@@ -19,19 +19,19 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { McpProcess } from "@effected/mcp-kit/testing";
+import type { OtlpExportedSpan } from "@effected/plugin/testing";
+import { OtlpCollector } from "@effected/plugin/testing";
 import { Effect } from "effect";
 import { ChildProcess } from "effect/process";
 import { MCP_BIN, SIBLINGS_IMPORT } from "./utils/bins.js";
-import type { CollectedSpan } from "./utils/collector.js";
-import { closedCollectorUrl, collectedSpans, rawSpans, startCollector } from "./utils/collector.js";
+import type { DetailedSpan } from "./utils/collector.js";
+import { TelemetryPlatform, closedCollectorUrl, rawSpans, withDetail } from "./utils/collector.js";
 
 const FIXTURE_PROJECT = resolve(import.meta.dirname, "..", "fixtures", "project");
 const BOOT_CRASH = pathToFileURL(resolve(import.meta.dirname, "utils", "bootCrash.mjs")).href;
 const LOAD_OBSERVER = pathToFileURL(resolve(import.meta.dirname, "utils", "loadObserver.mjs")).href;
-const PID_FILE = pathToFileURL(resolve(import.meta.dirname, "utils", "pidFile.mjs")).href;
 const BUILT_MAIN = pathToFileURL(resolve(dirname(MCP_BIN), "..", "main.js")).href;
 const BUILT_TELEMETRY = pathToFileURL(resolve(dirname(MCP_BIN), "..", "telemetry.js")).href;
 
@@ -73,10 +73,7 @@ const spawnMcp = (env: Readonly<Record<string, string>>, preload: ReadonlyArray<
 	);
 
 /** A loopback collector for the test's scope. */
-const collector = Effect.acquireRelease(
-	Effect.promise(() => startCollector()),
-	(started) => Effect.promise(() => started.close()),
-);
+const collector = OtlpCollector.make;
 
 /** A temporary directory for the test's scope, removed when the scope closes. */
 const scopedTempDir = Effect.acquireRelease(
@@ -95,7 +92,7 @@ const exportTo = (url: string): Record<string, string> => ({
 const exporting = (extra: Record<string, string> = {}, preload: ReadonlyArray<string> = []) =>
 	Effect.gen(function* () {
 		const started = yield* collector;
-		const server = yield* spawnMcp({ ...exportTo(started.url), ...extra }, preload);
+		const server = yield* spawnMcp({ ...exportTo(started.endpoint), ...extra }, preload);
 		return { started, server };
 	});
 
@@ -123,33 +120,21 @@ const runOneToolCall = (server: McpProcess) =>
 		return yield* exitedWithin(server);
 	});
 
-/** Every non-empty stdout line, read until the child's stdout ends. */
-const allStdoutLines = (server: McpProcess) =>
+/**
+ * Asserts every line the child wrote to stdout is a JSON-RPC 2.0 message. The transcript holds all of stdout, the lines
+ * the test read and the ones it did not, and waits for the child to exit.
+ */
+const assertJsonRpc = (server: McpProcess) =>
 	Effect.gen(function* () {
-		const lines: Array<string> = [];
-		while (true) {
-			const line = yield* server.nextLine.pipe(
-				Effect.map((text): string | undefined => text),
-				Effect.catchTag("McpTestFailure", () => Effect.succeed(undefined)),
-			);
-			if (line === undefined) return lines;
-			lines.push(line);
+		const { stdout } = yield* server.transcript;
+		for (const line of stdout.split("\n").filter((text) => text !== "")) {
+			const message = JSON.parse(line) as { readonly jsonrpc?: unknown };
+			assert.strictEqual(message.jsonrpc, "2.0", line);
 		}
 	});
 
-/**
- * Asserts every line left on stdout is a JSON-RPC 2.0 message. `readUntilResponse` already fails the test on a line that
- * is not JSON-RPC while it reads, so this covers what the test did not read before the server exited.
- */
-const assertJsonRpc = (lines: ReadonlyArray<string>) => {
-	for (const line of lines) {
-		const message = JSON.parse(line) as { readonly jsonrpc?: unknown };
-		assert.strictEqual(message.jsonrpc, "2.0", line);
-	}
-};
-
 /** The names of the spans in `spans`, in arrival order. */
-const namesOf = (spans: ReadonlyArray<CollectedSpan>): ReadonlyArray<string> => spans.map((span) => span.name);
+const namesOf = (spans: ReadonlyArray<OtlpExportedSpan>): ReadonlyArray<string> => spans.map((span) => span.name);
 
 describe("okfit-mcp telemetry", () => {
 	// Catches: a telemetry layer that is never provided under the server (no spans at all), a wrong service name, and
@@ -159,7 +144,7 @@ describe("okfit-mcp telemetry", () => {
 		Effect.gen(function* () {
 			const { started, server } = yield* exporting();
 			assert.strictEqual(yield* runOneToolCall(server), 0);
-			const spans = collectedSpans(started.requests);
+			const spans = withDetail(yield* started.spans, yield* started.requests);
 			const names = namesOf(spans);
 			// Core's request span and okfit's own engine span, in the one export.
 			assert.include(names, TOOL_CALL_SPAN);
@@ -168,7 +153,7 @@ describe("okfit-mcp telemetry", () => {
 			assert.include(names, CONFIG_READ_SPAN);
 			assert.isTrue(spans.every((span) => span.serviceName === "okfit-mcp"));
 			assert.isTrue(spans.every((span) => span.serviceVersion === PACKAGE_VERSION));
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: the exporter's own log lines reaching stdout, the JSON-RPC wire (a layer built outside the server's
@@ -187,28 +172,29 @@ describe("okfit-mcp telemetry", () => {
 			yield* server.closeStdin;
 			assert.strictEqual(yield* exitedWithin(server), 0);
 			// The invariant: every byte of stdout is JSON-RPC, and the exporter's complaint went to stderr.
-			assertJsonRpc(yield* allStdoutLines(server));
+			yield* assertJsonRpc(server);
 			assert.notStrictEqual((yield* server.stderrFinal).trim(), "");
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: spans lost when the client ends the server with `SIGTERM` instead of closing stdin (the other end a server
 	// meets): the signal interrupts the program, the telemetry layer is released on the way out, and the exit code for the
 	// signal is 0. The call has finished before the signal, so this pins the flush, not an interrupted call. The lifecycle
-	// suite only has a comment about the exit code: this test is the one that pins it. A preload writes the child's pid,
-	// since `McpProcess` has no way to signal it.
+	// suite only has a comment about the exit code: this test is the one that pins it.
 	it.live("a SIGTERM flushes the spans of a finished call and exits 0", () =>
 		Effect.gen(function* () {
-			const pidFile = join(yield* scopedTempDir, "pid");
-			const { started, server } = yield* exporting({ OKFIT_TEST_PID_FILE: pidFile }, ["--import", PID_FILE]);
+			const { started, server } = yield* exporting();
 			yield* server.handshake();
 			yield* callTool(server, 2, "validate_bundle");
 			// The batch delay is ten minutes: nothing has shipped, so what arrives was sent by the flush.
-			assert.deepStrictEqual(started.requests, []);
-			process.kill(Number(yield* Effect.promise(() => readFile(pidFile, "utf8"))), "SIGTERM");
+			assert.deepStrictEqual(yield* started.requests, []);
+			// `kill` waits for the exit with no time limit, so bound it here.
+			yield* server
+				.kill("SIGTERM")
+				.pipe(Effect.timeoutOrElse({ duration: "10 seconds", orElse: () => Effect.fail("did not exit" as const) }));
 			assert.strictEqual(yield* exitedWithin(server), 0);
-			assert.include(namesOf(collectedSpans(started.requests)), TOOL_CALL_SPAN);
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+			assert.include(namesOf(yield* started.spans), TOOL_CALL_SPAN);
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: `beforeExit` not handed to `McpGuard.run` (a guard exit skips every finalizer, so the spans that had
@@ -225,31 +211,34 @@ describe("okfit-mcp telemetry", () => {
 			// The hook ran and settled: the guard reports one line when it fails or times out.
 			assert.notInclude(stderr, "beforeExit");
 			// Nothing else could have shipped them: the batch delay is ten minutes and no finalizer ran.
-			const spans = collectedSpans(started.requests);
+			const spans = withDetail(yield* started.spans, yield* started.requests);
 			assert.isAbove(spans.length, 0);
 			// What had ended by then includes core's registration notices from the server's boot.
 			assert.isTrue(namesOf(spans).some((name) => name.startsWith("McpServer/Notifications.")));
 			assert.isTrue(spans.every((span) => span.serviceName === "okfit-mcp"));
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: a crash the guard only logs being treated as an exit (the hook would flush early and the server stop), or
-	// the spans being lost across it. The kit's `injectCrash` at `connected` is the package's own hook for that path;
-	// under `exitBeforeConnect` it only logs.
-	it.live(
+	// the spans being lost across it. The kit's `injectCrash` at `signal` is the package's own hook for that path: the crash
+	// is raised when `SIGUSR2` arrives, so the test sends it after the tool call's span has ended. Under
+	// `exitBeforeConnect` it only logs. POSIX only: Windows has no `SIGUSR2`.
+	it.live.skipIf(process.platform === "win32")(
 		"a crash the guard only logs neither flushes nor stops the server, and the spans still ship at shutdown",
 		() =>
 			Effect.gen(function* () {
-				const { started, server } = yield* exporting({ OKFIT_MCP_TEST_INJECT_CRASH: "connected:uncaughtException" });
+				const { started, server } = yield* exporting({ OKFIT_MCP_TEST_INJECT_CRASH: "signal:uncaughtException" });
 				yield* server.handshake();
 				yield* callTool(server, 2, "validate_bundle");
+				process.kill(server.pid, "SIGUSR2");
 				yield* server.stderrUntil((text) => text.includes("[injected]"), { timeout: "10 seconds" });
 				// The crash was reported and the server still answered: nothing was flushed.
-				assert.deepStrictEqual(started.requests, []);
+				assert.deepStrictEqual(yield* started.requests, []);
+				yield* callTool(server, 3, "validate_bundle");
 				yield* server.closeStdin;
 				assert.strictEqual(yield* exitedWithin(server), 0);
-				assert.include(namesOf(collectedSpans(started.requests)), TOOL_CALL_SPAN);
-			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+				assert.include(namesOf(yield* started.spans), TOOL_CALL_SPAN);
+			}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: telemetry that is imported without an endpoint (a gate removed from `main.ts`), or that needs one to
@@ -273,7 +262,7 @@ describe("okfit-mcp telemetry", () => {
 				{},
 				{ OTEL_TRACES_EXPORTER: "otlp" },
 				{ OTEL_EXPORTER_OTLP_ENDPOINT: "   ", OTEL_TRACES_EXPORTER: "otlp" },
-				{ ...exportTo(started.url), OTEL_SDK_DISABLED: "true" },
+				{ ...exportTo(started.endpoint), OTEL_SDK_DISABLED: "true" },
 			];
 			for (const [index, env] of absent.entries()) {
 				const urls = yield* loaded(env, `absent-${index}`);
@@ -281,19 +270,19 @@ describe("okfit-mcp telemetry", () => {
 				assert.include(urls, BUILT_MAIN, JSON.stringify(Object.keys(env)));
 				assert.notInclude(urls, BUILT_TELEMETRY, JSON.stringify(Object.keys(env)));
 			}
-			assert.deepStrictEqual(started.requests, []);
+			assert.deepStrictEqual(yield* started.requests, []);
 
 			// The positive control: an endpoint loads it, whether or not a signal exporter is named.
 			const present: ReadonlyArray<Record<string, string>> = [
-				{ OTEL_EXPORTER_OTLP_ENDPOINT: started.url },
-				exportTo(started.url),
+				{ OTEL_EXPORTER_OTLP_ENDPOINT: started.endpoint },
+				exportTo(started.endpoint),
 			];
 			for (const [index, env] of present.entries()) {
 				const urls = yield* loaded(env, `present-${index}`);
 				assert.include(urls, BUILT_MAIN, JSON.stringify(Object.keys(env)));
 				assert.include(urls, BUILT_TELEMETRY, JSON.stringify(Object.keys(env)));
 			}
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: an endpoint alone exporting (a hard-wired exporter, `OTEL_TRACES_EXPORTER` ignored): the server answers as
@@ -301,11 +290,11 @@ describe("okfit-mcp telemetry", () => {
 	it.live("sends nothing when an endpoint is set but OTEL_TRACES_EXPORTER is not", () =>
 		Effect.gen(function* () {
 			const started = yield* collector;
-			const server = yield* spawnMcp({ OTEL_EXPORTER_OTLP_ENDPOINT: started.url });
+			const server = yield* spawnMcp({ OTEL_EXPORTER_OTLP_ENDPOINT: started.endpoint });
 			assert.strictEqual(yield* runOneToolCall(server), 0);
 			assert.strictEqual((yield* server.stderrFinal).trim(), "");
-			assert.deepStrictEqual(started.requests, []);
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+			assert.deepStrictEqual(yield* started.requests, []);
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: a server that writes where it did not before when no `OTEL_*` variable is set: stderr is empty.
@@ -314,8 +303,8 @@ describe("okfit-mcp telemetry", () => {
 			const server = yield* spawnMcp({});
 			assert.strictEqual(yield* runOneToolCall(server), 0);
 			assert.strictEqual((yield* server.stderrFinal).trim(), "");
-			assertJsonRpc(yield* allStdoutLines(server));
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+			yield* assertJsonRpc(server);
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// An observability typo must not stop the server, and stdout is the JSON-RPC wire: the exporter fails to build (core
@@ -332,9 +321,9 @@ describe("okfit-mcp telemetry", () => {
 				// `initialize` and a tool call are both answered.
 				assert.strictEqual(yield* runOneToolCall(server), 0);
 				assert.strictEqual(yield* server.stderrFinal, `okfit: telemetry is off: ${variable} is not valid\n`);
-				assertJsonRpc(yield* allStdoutLines(server));
-				assert.deepStrictEqual(started.requests, []);
-			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+				yield* assertJsonRpc(server);
+				assert.deepStrictEqual(yield* started.requests, []);
+			}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 		);
 	}
 
@@ -346,7 +335,7 @@ describe("okfit-mcp telemetry", () => {
 		Effect.gen(function* () {
 			const { started, server } = yield* exporting();
 			assert.strictEqual(yield* runOneToolCall(server), 0);
-			const spans = collectedSpans(started.requests);
+			const spans = withDetail(yield* started.spans, yield* started.requests);
 			const byId = new Map(spans.map((span) => [span.spanId, span]));
 			const initialize = spans.find((span) => span.name === "initialize");
 			assert.isDefined(initialize);
@@ -359,13 +348,13 @@ describe("okfit-mcp telemetry", () => {
 				}
 			}
 			// Every root is a request span, or ended before `initialize` began (boot work, and core's list-changed notices).
-			const isRequest = (span: CollectedSpan) => span.name === "initialize" || span.name.startsWith("tools/call ");
+			const isRequest = (span: DetailedSpan) => span.name === "initialize" || span.name.startsWith("tools/call ");
 			for (const span of spans.filter((candidate) => candidate.parentSpanId === undefined)) {
 				assert.isTrue(isRequest(span) || span.endNanos <= initialize.startNanos, `root ${span.name} outlives boot`);
 			}
 
 			// The engine's spans hang under the tool call that ran them.
-			const ancestors = (span: CollectedSpan): ReadonlyArray<string> => {
+			const ancestors = (span: DetailedSpan): ReadonlyArray<string> => {
 				const parent = span.parentSpanId === undefined ? undefined : byId.get(span.parentSpanId);
 				return parent === undefined ? [] : [parent.name, ...ancestors(parent)];
 			};
@@ -374,7 +363,7 @@ describe("okfit-mcp telemetry", () => {
 			// is the only `Validate.run`, and `Validate.runSet` is gone.
 			const runs = spans.filter((span) => span.name === "Validate.run");
 			assert.strictEqual(runs.length, 1);
-			assert.deepStrictEqual(ancestors(runs[0] as CollectedSpan), [
+			assert.deepStrictEqual(ancestors(runs[0] as DetailedSpan), [
 				"Engine.bundleStep",
 				"Engine.dispatch",
 				TOOL_CALL_SPAN,
@@ -390,7 +379,7 @@ describe("okfit-mcp telemetry", () => {
 			);
 			assert.isTrue(resolves.some((span) => ancestors(span).includes(TOOL_CALL_SPAN)));
 			assert.isTrue(resolves.some((span) => span.parentSpanId === undefined && span.endNanos <= initialize.startNanos));
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: core's request span, or okfit's own, recording a tool's arguments or result: document text, config text
@@ -408,9 +397,9 @@ describe("okfit-mcp telemetry", () => {
 			yield* server.closeStdin;
 			assert.strictEqual(yield* exitedWithin(server), 0);
 
-			const bodies = JSON.stringify(started.requests);
+			const bodies = JSON.stringify(yield* started.requests);
 			assert.notInclude(bodies, "DOCUMENT-TEXT-SENTINEL");
-			const spans = collectedSpans(started.requests);
+			const spans = yield* started.spans;
 			assert.isTrue(spans.some((span) => span.name.startsWith("effected.")));
 			const requestKeys = new Set([
 				"mcp.method.name",
@@ -429,7 +418,9 @@ describe("okfit-mcp telemetry", () => {
 			}
 			// Every span of okfit's own and core's request spans, whole: the status and the events hold no project path
 			// either. This is a session that succeeds: a span that fails exports the error's tag and no message (see the CLI suite).
-			const nonKitRaw = JSON.stringify(rawSpans(started.requests).filter((span) => !span.name.startsWith("effected.")));
+			const nonKitRaw = JSON.stringify(
+				rawSpans(yield* started.requests).filter((span) => !span.name.startsWith("effected.")),
+			);
 			assert.notInclude(nonKitRaw, FIXTURE_PROJECT);
 			const looksLikeAPath = /^(?:\/|[A-Za-z]:[\\/])/;
 			for (const span of spans.filter((candidate) => !candidate.name.startsWith("effected."))) {
@@ -441,7 +432,7 @@ describe("okfit-mcp telemetry", () => {
 			// The values above can hide a leak under a harmless-looking key, so the shape is held too: a span of okfit's own
 			// (neither a kit span, nor core's request span or registration notice) is named `Module.operation`, and records
 			// only `okfit.<snake_case>` keys. No semantic-convention key is allowed on them: the allowlist is empty.
-			const isOwn = (span: CollectedSpan) =>
+			const isOwn = (span: OtlpExportedSpan) =>
 				!span.name.startsWith("effected.") &&
 				!span.name.startsWith("tools/call ") &&
 				!span.name.startsWith("McpServer/") &&
@@ -454,7 +445,7 @@ describe("okfit-mcp telemetry", () => {
 					assert.match(key, /^okfit(?:\.[a-z][a-z0-9_]*)+$/, `${span.name} records ${key}`);
 				}
 			}
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: the trace level never reaching the server's spans (the variable read in the wrong layer, or beneath the
@@ -464,8 +455,8 @@ describe("okfit-mcp telemetry", () => {
 			const { started, server } = yield* exporting({ OKFIT_TRACE_LEVEL: "ERROR" });
 			assert.strictEqual(yield* runOneToolCall(server), 0);
 			assert.strictEqual((yield* server.stderrFinal).trim(), "");
-			assert.deepStrictEqual(collectedSpans(started.requests), []);
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+			assert.deepStrictEqual(yield* started.spans, []);
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: a valid spelling being rejected, or `info` dropping the spans an Info run must keep.
@@ -474,8 +465,8 @@ describe("okfit-mcp telemetry", () => {
 			const { started, server } = yield* exporting({ OKFIT_TRACE_LEVEL: "info" });
 			assert.strictEqual(yield* runOneToolCall(server), 0);
 			assert.strictEqual((yield* server.stderrFinal).trim(), "");
-			assert.include(namesOf(collectedSpans(started.requests)), TOOL_CALL_SPAN);
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+			assert.include(namesOf(yield* started.spans), TOOL_CALL_SPAN);
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: the level not reaching a span the kit opens at `Debug`: `info` samples the tool call's own spans and leaves
@@ -485,11 +476,11 @@ describe("okfit-mcp telemetry", () => {
 		Effect.gen(function* () {
 			const { started, server } = yield* exporting({ OKFIT_TRACE_LEVEL: "info" });
 			assert.strictEqual(yield* runOneToolCall(server), 0);
-			const names = namesOf(collectedSpans(started.requests));
+			const names = namesOf(yield* started.spans);
 			assert.include(names, TOOL_CALL_SPAN);
 			assert.include(names, "Validate.run");
 			assert.notInclude(names, CONFIG_READ_SPAN);
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
 	// Catches: an invalid spelling crashing the server, or silencing it: it is ignored with one warning on stderr, and
@@ -500,7 +491,7 @@ describe("okfit-mcp telemetry", () => {
 			assert.strictEqual(yield* runOneToolCall(server), 0);
 			const stderr = yield* server.stderrFinal;
 			assert.strictEqual(stderr.split("OKFIT_TRACE_LEVEL=loud is not a trace level").length - 1, 1);
-			assert.include(namesOf(collectedSpans(started.requests)), TOOL_CALL_SPAN);
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+			assert.include(namesOf(yield* started.spans), TOOL_CALL_SPAN);
+		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 });

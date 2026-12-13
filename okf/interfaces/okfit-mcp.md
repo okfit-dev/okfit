@@ -7,7 +7,7 @@ resource: ../../packages/mcp/src
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-11T04:47:11Z
+  at: 2026-12-12T18:32:25Z
 tags:
   - architecture
 verified:
@@ -47,13 +47,15 @@ verified:
     at: 2026-12-05T23:43:54Z
   - by: human:spencer
     at: 2026-12-11T05:46:12Z
+  - by: human:spencer
+    at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 069eee7fb0fa52a6
+    body: 7294034c0ce8bc77
   verified:
     by: human:spencer
-    at: 2026-12-11T05:46:12Z
-    content: ff83b46dded3aac3
+    at: 2026-12-13T19:27:27Z
+    content: 2809212d478c8c72
 ---
 
 # okfit-mcp — MCP tool and resource contract
@@ -67,7 +69,7 @@ lists each tool's other arguments.
 | Tool | Returns | Key argument/filter | Primary failure mode |
 | --- | --- | --- | --- |
 | `list_bundles` | The project's bundles, in declaration order, as `{ project_root, own, bundles }`: each row has `name`, `path`, `access` (`read` or `read-write`), `state` (`present`, `not-mounted` or `invalid`), `declared_in`, `purpose`, `description`, `concepts`, `okf_version`, `profile` and, when a checkout made it read-only, `read_only_by`. `concepts` is `null` for a bundle that is not present or failed to load (the CLI's JSON reports `0` for a not-present one). `purpose` and `description` are another repository's text: cut to 500 characters and plain, so an ANSI sequence leaves visible text such as `[31m`. The same payload as `okf://bundles`. | none | a refusal only when the config cannot be loaded; a bundle that is not mounted or fails to load is a row, never a refusal |
-| `describe_vocabulary` | `ok: true`, the chosen bundle (`bundle`), the resolved project and bundle roots, active profile, configured agent actor, the config's declared type and tag vocabulary, and `docs_presets`. Every name (type, tag, field, required field, allowed value) is shown with line breaks, control characters, bidi controls and TAG characters removed (a legitimate name is unchanged); a mounted bundle's descriptions are one plain line of at most 500 characters and its guidance one plain line of at most 2000, while the project's own config prose stays as written. Known limit: the removal keeps other invisible format characters (U+200B, U+2060, U+FEFF, U+00AD, ZWJ and ZWNJ), so two names can look alike and differ. | `bundle` | a refusal when config resolution fails; it still answers for an own bundle that is declared but absent |
+| `describe_vocabulary` | `ok: true`, the chosen bundle (`bundle`), the resolved project and bundle roots, active profile, configured agent actor, the config's declared type and tag vocabulary, `docs_presets`, `checks` (the checks the bundle's profile runs, each with `id`, `source`, `scope`, `codes`, `kind`, `severity`, `status` of `implemented`, `planned`, `unavailable` or `disabled-by-config`, and `requires`) and `config_states` (each config file the call read, `committed` or `rejected` with a reason; the server fails on a malformed config, so today every one is `committed`). Every name (type, tag, field, required field, allowed value) is shown with line breaks, control characters, bidi controls and TAG characters removed (a legitimate name is unchanged); a mounted bundle's descriptions are one plain line of at most 500 characters and its guidance one plain line of at most 2000, while the project's own config prose stays as written. Known limit: the removal keeps other invisible format characters (U+200B, U+2060, U+FEFF, U+00AD, ZWJ and ZWNJ), so two names can look alike and differ. | `bundle` | a refusal when config resolution fails; it still answers for an own bundle that is declared but absent |
 | `list_concepts` | `ok: true`, concept summaries, paged, with a total match count. The `type` and `tags` filters accept a declared name as cleaned of line breaks, control characters, bidi controls and TAG characters (a legitimate name is unchanged), and the refusal for an undeclared one lists the declared names cleaned. | optional exact `type`, `tags` (AND), `status` (`draft`, `stable`, `deprecated` or `unknown`), `current` (`true` keeps draft and stable concepts and drops deprecated and unknown-status ones, intersected with `status`), `verified` (boolean: `true` is current, `false` is no current verification, tier unverified), `drifted`, `stale` (with optional `now`), `limit`/`offset` | a refusal for an undeclared type or tag |
 | `get_concept` | `ok: true`, one concept's `bundle` and whole decoded frontmatter, raw markdown, bundle-relative path, trust `tier`, `integrity`, `stale`, `staleness`, `raw_status`, `drift` (`reason`, one of `content-changed`, `unbound`, `entry-superseded`, `actor-not-allowed`, `content-unhashable` or `verified-before-change`; `edited_by` and `edited_at` name the editor for `verified-before-change` and are `null` otherwise) when drifted, every outgoing link, and `replacement`: for a deprecated concept, the id of the current concept its `superseded_by` chain ends at, otherwise `null`. | `id` (tolerant: with or without a leading slash or trailing `.md`) | an `ok: false` `QueryConceptNotFoundError` outcome for an unknown or empty id, as data (see Errors) |
 | `concept_neighbors` | `ok: true`, the `bundle` and a concept's graph neighbours — everything it links to and everything that links to it — each with node kind and, for a concept target, its full summary, plus `cross_bundle`: one entry per named reference the concept writes (`written`, `bundle`, `id`, `state`). The bundle a reference lands in is found by the reference root's location, never by name; an edge into another bundle is reported and not followed. | `id` | an `ok: false` `QueryConceptNotFoundError` outcome for an unknown or empty id, as data (see Errors) |

@@ -1,0 +1,178 @@
+import type { AnyCheck } from "@okfit/core";
+import { DiagnosticSeverity, OkfitConfig, isLintCode } from "@okfit/core";
+import type { Profile } from "@okfit/profiles";
+import { Option, Schema } from "effect";
+import type { ConfigSourceInfo } from "../config/local.js";
+import type { SourceState } from "../engine/configFiles.js";
+import { untrustedLine } from "../render/plainLine.js";
+import { BUILTIN_CHECKS, profileChecksOf, withoutDisabled } from "./registry.js";
+
+/**
+ * When a check last ran for a bundle, as an engine that keeps results reports it: the age of its newest stored result
+ * at the engine's clock, in whole seconds, and why that run was owed beyond its reads moving (a refresh request or the
+ * answer of its refresh policy), `null` when it was owed for no such reason.
+ *
+ * @public
+ */
+export const CheckLastRun = Schema.Struct({
+	age_seconds: Schema.Int,
+	reason: Schema.NullOr(Schema.String),
+});
+/** @public */
+export type CheckLastRun = typeof CheckLastRun.Type;
+
+/**
+ * One check as `okfit context` and `describe_vocabulary` list it: what it is (its id, where it comes from, how much it
+ * looks at, the codes it may emit, memoized or opaque, the outside state it needs), the severity its codes resolve to
+ * under the config, and whether it runs.
+ *
+ * `severity` is the one severity every code resolves to, `off` when every code is off, and `mixed` when the codes
+ * resolve differently. A code with no lint entry resolves to `error`, as a failed run reports it.
+ *
+ * `status` is `planned` for a check the registry declares and does not run yet (whatever the config says of its codes),
+ * `unavailable` for one the registry marks unavailable, `disabled-by-front-end` for one the front end switched off
+ * by id, `disabled-by-config` for an implemented check whose codes are all `off`, and `implemented` otherwise.
+ *
+ * `last_run` is present only in what an engine that has run the check reports (`Engine.checkStatus`); `okfit context`
+ * and `describe_vocabulary` start no engine and never carry it.
+ *
+ * @public
+ */
+export const CheckStatusEntry = Schema.Struct({
+	id: Schema.String,
+	source: Schema.Literals(["core.lint", "core.conformance", "profile"]),
+	scope: Schema.Literals(["document", "bundle", "set"]),
+	codes: Schema.Array(Schema.String),
+	kind: Schema.Literals(["memoized", "opaque"]),
+	severity: Schema.Union([DiagnosticSeverity, Schema.Literals(["off", "mixed"])]),
+	status: Schema.Literals(["implemented", "planned", "unavailable", "disabled-by-config", "disabled-by-front-end"]),
+	requires: Schema.Array(Schema.Literals(["git", "disk"])),
+	last_run: Schema.optionalKey(CheckLastRun),
+});
+/** @public */
+export type CheckStatusEntry = typeof CheckStatusEntry.Type;
+
+/**
+ * What {@link describeChecks} reads: the bundle's resolved config and profile, and the checks a front end switched off.
+ *
+ * @public
+ */
+export interface DescribeChecksInput {
+	readonly config: OkfitConfig;
+	readonly profile: Option.Option<Profile>;
+	/** The ids of the checks the front end switched off (`EngineOptions.disabledChecks`). An id that is no registered check is ignored. */
+	readonly disabledChecks?: ReadonlySet<string> | undefined;
+}
+
+/** The severity one code resolves to under the config: `error` for a code that has no lint entry. */
+const severityOfCode = (config: OkfitConfig, code: string): DiagnosticSeverity | "off" =>
+	isLintCode(code) ? OkfitConfig.severityFor(config, code) : "error";
+
+/** The one severity every code shares, or `mixed`. */
+const severityOfCheck = (config: OkfitConfig, check: AnyCheck): CheckStatusEntry["severity"] => {
+	const resolved = new Set(check.codes.map((code) => severityOfCode(config, code)));
+	const [only] = resolved;
+	return resolved.size === 1 && only !== undefined ? only : "mixed";
+};
+
+/**
+ * The checks `checks` and the profile's own describe, in registration order, over `input`. `describeChecks` over the
+ * built-in registry; the engine's own tests (and `Engine.checkStatus`) pass the registry the engine runs.
+ *
+ * @internal
+ */
+export const describeChecksOver = (
+	checks: ReadonlyArray<AnyCheck>,
+	input: DescribeChecksInput,
+): ReadonlyArray<CheckStatusEntry> => {
+	const declared = [...checks, ...profileChecksOf(input.profile)];
+	// The runner's own marking: a check whose id is in the set is `unavailable`. One that the registry declared `implemented`
+	// and this marks is the front end's doing.
+	const marked = withoutDisabled(declared, input.disabledChecks);
+	return declared.map((check, at): CheckStatusEntry => {
+		const severity = severityOfCheck(input.config, check);
+		const switchedOff = check.status === "implemented" && marked[at]?.status === "unavailable";
+		const status: CheckStatusEntry["status"] =
+			check.status === "planned"
+				? "planned"
+				: check.status === "unavailable"
+					? "unavailable"
+					: switchedOff
+						? "disabled-by-front-end"
+						: severity === "off"
+							? "disabled-by-config"
+							: "implemented";
+		return {
+			id: check.id,
+			source: check.source,
+			scope: check.scope,
+			codes: [...check.codes],
+			kind: check.kind,
+			severity,
+			status,
+			requires: [...(check.requires ?? [])],
+		};
+	});
+};
+
+/**
+ * Every check a bundle's engine registers (the built-in ones, then its profile's) with its resolved severity and whether
+ * it runs, in registry order. Pure over the config and the profile: it reads no file, loads no bundle and starts no
+ * engine, so `okfit context` and `describe_vocabulary` can answer it on every call.
+ *
+ * A finding of the set step that is no registered check (`config-local-tracked`, which the language server also
+ * switches off) has no entry here, whatever `disabledChecks` holds.
+ *
+ * @public
+ */
+export const describeChecks = (input: DescribeChecksInput): ReadonlyArray<CheckStatusEntry> =>
+	describeChecksOver(BUILTIN_CHECKS, input);
+
+/**
+ * One config source and whether the engine holds its text: `committed` (its values are in force) or `rejected`, with
+ * the reason (the text that failed, one plain line). `tier` is the source's tier (`project`, `local`, `user`,
+ * `system`) or, for a rejected file no source names, the role of its record (`bundle` for a mounted bundle's own config).
+ *
+ * @public
+ */
+export const ConfigSourceState = Schema.Struct({
+	path: Schema.String,
+	tier: Schema.String,
+	state: Schema.Literals(["committed", "rejected"]),
+	reason: Schema.NullOr(Schema.String),
+});
+/** @public */
+export type ConfigSourceState = typeof ConfigSourceState.Type;
+
+/**
+ * The state of each config source a command read. Every source of `sources` is `committed`, because a command that
+ * reads a rejected config fails today and so never gets here; `recorded` (`Engine.sources()`, an engine that tolerates
+ * a rejected file and keeps the last good value in force) turns a source it holds a rejection for into `rejected`, and
+ * adds a rejected file that no source names. A rejection's message quotes the file, so the reason passes through the
+ * plain-line filter and the 500 character cap.
+ *
+ * @public
+ */
+export const describeConfigStates = (
+	sources: ReadonlyArray<ConfigSourceInfo>,
+	recorded: ReadonlyArray<SourceState> = [],
+): ReadonlyArray<ConfigSourceState> => {
+	const rejections = new Map(
+		recorded.flatMap((state) =>
+			state.kind === "config" && Option.isSome(state.rejection) ? [[state.path, state.rejection.value] as const] : [],
+		),
+	);
+	const state = (path: string, tier: string): ConfigSourceState => {
+		const rejection = rejections.get(path);
+		return rejection === undefined
+			? { path, tier, state: "committed", reason: null }
+			: { path, tier, state: "rejected", reason: untrustedLine(rejection.message) };
+	};
+	const named = new Set(sources.map((source) => source.path));
+	const listed = sources.map((source) => state(source.path, source.tier));
+	// A rejected file no source names (a mounted bundle's own config): its tier is the role of its record.
+	const unnamed = [...rejections].flatMap(([path, rejection]) =>
+		named.has(path) ? [] : [state(path, rejection.role)],
+	);
+	return [...listed, ...unnamed];
+};

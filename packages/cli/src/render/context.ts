@@ -87,6 +87,28 @@ const checkoutLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 };
 
 /**
+ * The check block: one line per check that does not run as implemented (`check <id>: <status>`), then how many do. Short on
+ * purpose, since the session-start orientation can print it into every session; the full list is `--format json`'s
+ * `checks`. Nothing for an envelope that lists none.
+ */
+const checkLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
+	if (envelope.checks.length === 0) return [];
+	const implemented = envelope.checks.filter((check) => check.status === "implemented").length;
+	return [
+		...envelope.checks
+			.filter((check) => check.status !== "implemented")
+			.map((check) => `check ${oneLine(check.id)}: ${check.status}`),
+		`checks: ${implemented} implemented`,
+	];
+};
+
+/** One line per config source that is rejected; nothing when every source is committed, which is every run of `context` today. */
+const rejectedConfigLines = (envelope: ContextEnvelope): ReadonlyArray<string> =>
+	envelope.config_states
+		.filter((state) => state.state === "rejected")
+		.map((state) => `config rejected (${oneLine(state.tier)}): ${oneLine(state.path)}: ${oneLine(state.reason ?? "")}`);
+
+/**
  * The `human` format: a short header block, then one line per type (plus
  * its constraint lines, when it has any) and one per tag. Pure; the caller
  * pipes each line through `Console.log`.
@@ -141,6 +163,8 @@ const humanBundle = (envelope: ContextEnvelope, bundleRoot: string, notMounted?:
 	...trustLines(envelope),
 	...bundleLines(envelope),
 	...checkoutLines(envelope),
+	...rejectedConfigLines(envelope),
+	...checkLines(envelope),
 	"",
 	"types:",
 	...envelope.types.flatMap((t) => [`  ${oneLine(t.name)}  ${oneLine(t.description ?? "")}`, ...constraintLines(t)]),

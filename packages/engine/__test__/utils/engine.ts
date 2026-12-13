@@ -3,6 +3,7 @@ import { Git } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
+import type { OkfitConfig } from "@okfit/core";
 import { GitHistory } from "@okfit/profiles";
 import type { FileSystem } from "effect";
 import { DateTime, Effect, Layer, Option, Path } from "effect";
@@ -15,10 +16,24 @@ import { groupByFile } from "../../src/session/diff.js";
 import { withFallbackRange } from "../../src/session/range.js";
 import type { RevalidateTier } from "../../src/session/tier.js";
 import { run } from "../../src/validate/run.js";
-import { ROOT, moduleConcept, sessionConfig } from "./bundle.js";
+import type { ProjectSeed } from "../fixtures/bundles.js";
+import { ROOT, moduleConcept, mountProject, sessionConfig, sessionPlatform } from "./bundle.js";
 
 /** The clock every engine test reads: pinned, so no lint depends on the wall clock. */
 export const NOW = DateTime.makeUnsafe("2026-10-01T00:00:00Z");
+
+/**
+ * The checks the language server disables: the git-backed untracked-resource lint and the set's tracked-local-config
+ * finding. Most engine tests run on doubles that answer no git question, so they build their engine with these off.
+ */
+export const NO_GIT_CHECKS: ReadonlySet<string> = new Set(["untracked", "config-local-tracked"]);
+
+/**
+ * The engine's own lints (`ENGINE_CHECKS`): they judge a bundle against the repository around it (its resources, its
+ * surfaces, its references, what git tracks). A test of the lints core defines, over a bundle that sits in no repository
+ * of its own, switches them off with `NO_GIT_CHECKS`.
+ */
+export const ENGINE_LINT_CHECKS: ReadonlySet<string> = new Set(["resources", "untracked", "surfaces", "references"]);
 
 /** One bundle's fixed inputs; `root` defaults to the shared test bundle. */
 export const inputsAt = (root = ROOT, overrides: Partial<BundleInputs> = {}): BundleInputs => ({
@@ -91,8 +106,8 @@ export const directDiagnostics = (inputs: BundleInputs, tier: RevalidateTier) =>
 		config: inputs.config,
 		profile: inputs.profile,
 		now: NOW,
-		skipProvenance: tier === "edit",
-		skipUntracked: true,
+		tier,
+		disabledChecks: NO_GIT_CHECKS,
 	}).pipe(
 		Effect.map(
 			(result): DiagnosticsByFile =>
@@ -147,3 +162,26 @@ export const countingGit = (): {
 		calls: () => recorder.calls.length + historyCalls,
 	};
 };
+
+/**
+ * The lint findings the engine reports for the bundle a project seed holds at `ROOT`, under `config`: one batch on a fresh
+ * engine at the edit tier (so no git command is asked), the findings in the report's order. A test of one lint rule over a
+ * hand-made bundle asks it what core's lint once answered.
+ */
+export const lintOfSeed = (
+	seed: ProjectSeed,
+	config: OkfitConfig,
+	disabledChecks: ReadonlySet<string> = NO_GIT_CHECKS,
+) =>
+	run({
+		root: ROOT,
+		projectRoot: "/repo",
+		config,
+		profile: Option.none(),
+		now: NOW,
+		tier: "edit",
+		disabledChecks,
+	}).pipe(
+		Effect.map((result) => result.report.lint),
+		Effect.provide(sessionPlatform(mountProject(seed))),
+	);

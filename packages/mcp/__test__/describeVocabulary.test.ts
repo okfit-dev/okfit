@@ -54,6 +54,25 @@ describe("describe_vocabulary", () => {
 		}).pipe(Effect.scoped),
 	);
 
+	it.effect("lists every check with its status and every config file read as committed", () =>
+		Effect.gen(function* () {
+			const { root, result } = yield* call("project");
+			assert.notOk(result.isError);
+			const data = result.structuredContent as DescribeVocabularyFound;
+			assert.isAbove(data.checks.length, 20);
+			// Each check once, with its own declaration.
+			assert.strictEqual(new Set(data.checks.map((check) => check.id)).size, data.checks.length);
+			const links = data.checks.find((check) => check.id === "broken-links");
+			assert.deepStrictEqual(links?.codes, ["broken-links"]);
+			assert.strictEqual(links?.status, "implemented");
+			assert.isTrue(data.checks.every((check) => check.last_run === undefined));
+			// The fixture's own config file is the one source the call read.
+			assert.deepStrictEqual(data.config_states, [
+				{ path: `${root}/.config/okfit.toml`, tier: "project", state: "committed", reason: null },
+			]);
+		}).pipe(Effect.scoped),
+	);
+
 	it.effect("types and tags are sorted by name", () =>
 		Effect.gen(function* () {
 			const { result } = yield* call("project");
