@@ -19,7 +19,6 @@
  */
 
 import type { Git } from "@effected/git";
-import { ErrorText } from "@effected/kit";
 import { LspEdit } from "@effected/lsp";
 import type { MarkdownEdit } from "@effected/markdown";
 import { FrontmatterSource, MarkdownDocument, MarkdownParseOptions, YamlFrontmatter } from "@effected/markdown";
@@ -39,7 +38,11 @@ import {
 	generatedAtIsFuture,
 	verificationBlockingRestamp,
 } from "@okfit/core";
-import { FrontmatterEdits, UnsupportedFrontmatterError } from "@okfit/engine";
+import {
+	FrontmatterEdits,
+	UnsupportedFrontmatterError,
+	describeFailure as describeUnknownFailure,
+} from "@okfit/engine";
 import type { EvaluateInput } from "@okfit/profiles";
 import { Derivation, Trust } from "@okfit/profiles";
 import type { DateTime } from "effect";
@@ -418,7 +421,7 @@ export const verifiedStableTextEdits = (
  */
 export const resolveActor = (handle: SessionHandle): Effect.Effect<string, EditFailure, Git> =>
 	Derivation.verifier({ cwd: handle.folder, config: handle.session.config() }).pipe(
-		Effect.mapError((error): EditFailure => ({ _tag: "ActorUnresolved", message: ErrorText.describe(error) })),
+		Effect.mapError((error): EditFailure => ({ _tag: "ActorUnresolved", message: describeUnknownFailure(error) })),
 	);
 
 /**

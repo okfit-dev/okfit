@@ -3,6 +3,7 @@ import { Git, GitRef } from "@effected/git";
 import { GitHubClient, PullRequest, Repo } from "@effected/github";
 import { Context, Effect, Option, Path, Result } from "effect";
 import type { BundleSet, CheckoutEntry } from "../config/set.js";
+import { failureText } from "../failureText.js";
 import type { MountGitError } from "../mounts/plumbing.js";
 import { UnknownCheckoutError } from "../mounts/run.js";
 import { OBJECT_ID, inCheckout, printable } from "../submit/edits.js";
@@ -63,9 +64,9 @@ const failure = (topic: string, scrub: (text: string) => string, error: SettleFa
 		case "SubmitRefusal":
 			return { _tag: "Failed", topic, operation: error.code, message: printable(scrub(error.message)) };
 		case "MountGitError":
-			return { _tag: "Failed", topic, operation: error.operation, message: printable(scrub(error.message)) };
+			return { _tag: "Failed", topic, operation: error.operation, message: printable(scrub(failureText(error))) };
 		default:
-			return { _tag: "Failed", topic, operation: error._tag, message: printable(scrub(error.message)) };
+			return { _tag: "Failed", topic, operation: error._tag, message: printable(scrub(failureText(error))) };
 	}
 };
 
@@ -450,7 +451,7 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 		const read = yield* Effect.result(git.revParse(dir, "HEAD").pipe(inCheckout));
 		const head = Result.isSuccess(read) ? Option.some(read.success) : Option.none<string>();
 		const unread: ReadonlyArray<SettleOutcome> = Result.isFailure(read)
-			? [{ _tag: "Failed", topic: "", operation: "head", message: printable(scrub(read.failure.message)) }]
+			? [{ _tag: "Failed", topic: "", operation: "head", message: printable(scrub(failureText(read.failure))) }]
 			: [];
 		const behind = Option.isNone(head)
 			? 0

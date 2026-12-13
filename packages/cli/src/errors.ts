@@ -26,6 +26,7 @@ import {
 	VerifySelectionError,
 	VerifyStatusUnknownError,
 	VerifyUnsupportedFrontmatterError,
+	describeFailure,
 } from "@okfit/engine";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { InitAddBundleError, InitNestedError, InitUsageError } from "./internal/init-usage.js";
@@ -235,5 +236,5 @@ export const renderFailure = (error: unknown, details: FailureDetails): Readonly
 		const [first = String(error), ...rest] = details.lines({ status: false });
 		return [`error: ${first}`, ...rest, `Please report at ${ISSUE_URL}`];
 	}
-	return [`error: ${oneLine(String(error))}`];
+	return [`error: ${oneLine(describeFailure(error, String))}`];
 };

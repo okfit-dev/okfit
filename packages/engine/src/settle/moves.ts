@@ -1,4 +1,5 @@
 import { Effect, Option, Result } from "effect";
+import { failureText } from "../failureText.js";
 import { OBJECT_ID, printable } from "../submit/edits.js";
 import type { InFlightEntry } from "../submit/inflight.js";
 import type { CheckoutPlan, CheckoutResult } from "./checkout.js";
@@ -262,7 +263,7 @@ export const checkoutMoves = (
 				const written = yield* Effect.result(record(move, keep, emptyResult, false));
 				if (Result.isFailure(written)) {
 					stopped = true;
-					for (const index of leaving) failed(index, "record", printable(scrub(written.failure.message)));
+					for (const index of leaving) failed(index, "record", printable(scrub(failureText(written.failure))));
 				}
 				return;
 			}
@@ -311,7 +312,7 @@ export const checkoutMoves = (
 				if (error instanceof CheckoutNotBuilt) yield* ledger.removeBuilt(pending).pipe(Effect.ignore);
 				const operation =
 					error instanceof CheckoutNotBuilt ? "checkout" : error._tag === "MountGitError" ? error.operation : "record";
-				for (const index of leaving) failed(index, operation, printable(scrub(error.message)));
+				for (const index of leaving) failed(index, operation, printable(scrub(failureText(error))));
 				return;
 			}
 			const result = attempt.success;

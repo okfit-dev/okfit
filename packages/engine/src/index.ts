@@ -101,6 +101,7 @@ export {
 } from "./errors.js";
 export type { ExternalReferencesShape } from "./external/ExternalReferences.js";
 export { ExternalReferences, ReferenceCheck, ReferenceState } from "./external/ExternalReferences.js";
+export { describeFailure } from "./failureText.js";
 export type { GraphRunOptions, GraphRunResult } from "./graph/run.js";
 export { runGraph } from "./graph/run.js";
 export type { ConceptRef, SetGraph, SetGraphEdge, SetGraphOptions, SetGraphResult } from "./graph/runSet.js";

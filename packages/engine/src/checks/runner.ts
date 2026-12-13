@@ -19,6 +19,7 @@ import type { BundleInputs } from "../engine/events.js";
 import { identical } from "../engine/same.js";
 import type { Change, Fact, FactGraph, Source, SourceFamily } from "../facts/FactGraph.js";
 import { set } from "../facts/FactGraph.js";
+import { failureText } from "../failureText.js";
 import type { RevalidateTier } from "../session/tier.js";
 import type { ReferenceContext } from "../validate/references.js";
 import { makeConfigFacts } from "./configFacts.js";
@@ -211,7 +212,7 @@ const sameRevisions = (a: ReadonlyMap<string, number>, b: ReadonlyMap<string, nu
 };
 
 /** What a throw or a typed failure of a check says, as one line of text. */
-const describeThrown = (found: unknown): string => (found instanceof Error ? found.message : String(found));
+const describeThrown = (found: unknown): string => (found instanceof Error ? failureText(found) : String(found));
 
 const describeCause = (cause: Cause.Cause<unknown>): string => describeThrown(Cause.squash(cause));
 

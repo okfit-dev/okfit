@@ -6,10 +6,9 @@
  * @packageDocumentation
  */
 
-import { ErrorText } from "@effected/kit";
 import { LspUri } from "@effected/lsp";
 import type { RenderedDiagnostic, RevalidateTier } from "@okfit/engine";
-import { untrustedLine } from "@okfit/engine";
+import { describeFailure, untrustedLine } from "@okfit/engine";
 import { DateTime, Effect, Fiber, FileSystem, Option, Path } from "effect";
 import { bomAt, toBufferRange } from "../convert/bom.js";
 import { sourceTextOf, toLspDiagnostic } from "../convert/diagnostic.js";
@@ -181,7 +180,7 @@ export const makeRevalidatePublisher = (
 				const outcome = yield* handle.session.revalidate({ now, tier });
 				if (outcome._tag === "Unknown") return;
 				if (outcome._tag === "Failed") {
-					yield* warn(`okfit-lsp: revalidate failed for ${handle.bundleRoot}: ${ErrorText.describe(outcome.error)}`);
+					yield* warn(`okfit-lsp: revalidate failed for ${handle.bundleRoot}: ${describeFailure(outcome.error)}`);
 					return;
 				}
 				if (outcome._tag === "Refused") {
