@@ -1,5 +1,10 @@
 # Log
 
+## 2026-12-14
+
+* Added Integration worlds, from okfit's own repository to a city-guide organization
+* Added Work is planned as slices toward end-state worlds, and every feature is represented in the fact graph before its logic
+
 ## 2026-12-13
 
 * Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
