@@ -31,13 +31,13 @@ sources:
     title: "ci: run CLI e2e tests in their own job against a built CLI instead of tsx spawns"
 generated:
   by: okfit/claude-code
-  at: 2026-12-10T03:07:45Z
+  at: 2026-12-14T00:43:58Z
 verified:
   - by: human:spencer
     at: 2026-12-10T03:07:45Z
 x-okfit-integrity:
   generated:
-    body: c301c108451de1d5
+    body: 6a5fe7ee76747288
   verified:
     by: human:spencer
     at: 2026-12-10T03:07:45Z
@@ -90,7 +90,9 @@ dispatch and reports as skipped otherwise. The jobs run side by side, so a pull
 request waits for the slowest and not for their sum. A third job, `Build`, runs
 `ci:build` on every pull request: it type-checks every package, test files
 included, and builds it, which the tiers no longer do because `fast` builds only
-the engine and `e2e` only the bins and their closure.[^tier-workflow]
+the engine and `e2e` only the bins and their closure. A pull request that
+changes only `okf/` runs none of the three: `okf.yml`'s Bundle check validates
+the bundle on it, and none of the three checks is required.[^tier-workflow]
 
 **Each tier builds only what it reads.** `lib/scripts/test-builds.ts` names the
 packages: `fast` builds what its non-e2e tests read from `dist` (the engine, for

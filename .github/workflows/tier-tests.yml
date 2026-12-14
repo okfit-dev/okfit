@@ -35,10 +35,17 @@ name: Tier Tests
 # request's later runs read its earlier ones. A fork's pull_request run cannot mint the token, so
 # its sign-in fails and the action falls back to the embedded cache server on the GitHub Actions
 # cache.
+#
+# A pull request that changes only okf/ runs none of this: no job here reads the bundle except the
+# dogfood e2e test, and okf.yml's Bundle check validates the bundle on every such pull request.
+# None of these checks is required, so the skipped workflow blocks nothing. A pull request that
+# changes anything else beside okf/ still runs every job.
 
 on:
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "okf/**"
   workflow_dispatch:
 
 concurrency:
