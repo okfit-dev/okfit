@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-14
+
+* Updated Tests run in tiers chosen by file name and two named lists, and e2e children run built siblings
+
 ## 2026-12-13
 
 * Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
