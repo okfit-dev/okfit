@@ -1,5 +1,49 @@
 # @okfit/profiles
 
+## 0.17.0
+
+### Breaking Changes
+
+- The lints of `@okfit/profiles` run as checks that `@okfit/engine` runs, and their functions are removed.
+
+- `Provenance.lint` and its `skipGitTier` option are removed. `okfit validate --skip-provenance` still skips the git tier, as the engine's `edit` tier.
+
+- `Trust.lint` is removed. `Trust.signals` and `Trust.evaluate` stay.
+
+- `Publications.lint` is removed.
+
+- **Migration:** run the engine (`@okfit/engine`'s `run`, or an engine built with `makeEngine`) over the bundle. Its report carries `generated-at-drift`, `verified-drift`, `publication-drift` and `publication-orphan` findings at the severities `[lint]` sets.
+
+### Features
+
+- `Provenance.bodyCheck` is the recorded-digest tier of `generated-at-drift` as a check: memoized, one document at a time, needing `Digest` and no git.
+- `Provenance.gitCheck` is the git-history tier as a check: memoized, one document at a time, declaring `requires: ["git"]`, so it reads the engine's `GitFacts` and runs on a full event, never on a keystroke.
+- `Trust.check` reports `verified-drift` as a check under every profile. `Publications.check` reports `publication-drift` and `publication-orphan` for the software-project profile.
+
+### Bug Fixes
+
+- Outside a git repository, tier-1 (recorded-digest) `generated-at-drift` findings are now reported. Before, the lint returned nothing at the first concept that needed git and dropped the tier-1 findings it had already collected. [#659][#659]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/core | dependency | updated | 0.19.7 | 0.20.0 |
+| @effected/git | peerDependency | updated | ^0.46.0 | ^0.48.0 |
+| @effected/glob | peerDependency | updated | ^0.26.0 | ^0.27.0 |
+| @effected/markdown | peerDependency | updated | ^0.39.0 | ^0.41.0 |
+| @effected/walker | peerDependency | updated | ^0.37.0 | ^0.38.0 |
+
+[#671][#671]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#659]: https://github.com/spencerbeggs/okfit/pull/659
+
+[#671]: https://github.com/spencerbeggs/okfit/pull/671
+
 ## 0.16.13
 
 ### Dependencies
