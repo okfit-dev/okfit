@@ -21,7 +21,8 @@
 import type { Git } from "@effected/git";
 import { LspEdit } from "@effected/lsp";
 import type { MarkdownEdit } from "@effected/markdown";
-import { FrontmatterSource, MarkdownDocument, MarkdownParseOptions, YamlFrontmatter } from "@effected/markdown";
+import { FrontmatterSource, MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
+import { YamlFrontmatter } from "@effected/markdown/yaml";
 import type { YamlParseError } from "@effected/yaml";
 import { YamlDocument } from "@effected/yaml";
 import type { Actor, DerivedStatus, LoadedConcept, OkfitConfig } from "@okfit/core";

@@ -52,47 +52,30 @@ const nextDiagnosticsFor = (server: LspProcess, uri: string, accept: (count: num
 		}
 	}).pipe(Effect.timeoutOrElse({ duration: "10 seconds", orElse: () => Effect.fail("no diagnostics" as const) }));
 
-/** `initialize` params that name the sandbox as the one workspace folder, under `folderName`, as VS Code's client does. */
-const initializeParams = (cwd: string, folderName: string) => ({
-	processId: null,
-	rootUri: LspUri.fromPath(cwd, URI_OPTIONS),
-	capabilities: {},
-	workspaceFolders: [{ uri: LspUri.fromPath(cwd, URI_OPTIONS), name: folderName }],
-});
-
 /**
  * The kit's `LspProcess.handshake` over the sandbox as `rootUri`, which the server reads as the one workspace folder.
+ * With a `folderName` the sandbox is also sent as `workspaceFolders` under that name, as VS Code's client does.
  * Answers the `initialize` response, which must not be an error.
  */
-export const handshakeSandbox = (server: LspProcess, sandbox: Sandbox) =>
+export const handshakeSandbox = (server: LspProcess, sandbox: Sandbox, folderName?: string) =>
 	Effect.gen(function* () {
-		const response = yield* server.handshake({ rootUri: LspUri.fromPath(sandbox.cwd, URI_OPTIONS) });
+		const uri = LspUri.fromPath(sandbox.cwd, URI_OPTIONS);
+		const response = yield* server.handshake({
+			rootUri: uri,
+			...(folderName === undefined ? {} : { workspaceFolders: [{ uri, name: folderName }] }),
+		});
 		assert.isUndefined(response.error);
 		return response;
 	});
 
 /**
- * Opens the session (`initialize` answered, then `initialized`) and returns the instant the answer was read, by
- * {@link nowNanos}. Without a `folderName` the kit's `LspProcess.handshake` does it, naming the sandbox as `rootUri`,
- * which the server reads as the one folder. A test that hunts for a leaked folder name passes its own, and then the
- * handshake is sent by hand with a `workspaceFolders` entry, since `handshake` cannot name one.
+ * Opens the session (`initialize` answered, then `initialized`) through {@link handshakeSandbox} and returns the
+ * instant the answer was read, by {@link nowNanos}. A test that hunts for a leaked folder name passes its own.
  */
 export const start = (server: LspProcess, sandbox: Sandbox, folderName?: string) =>
 	Effect.gen(function* () {
-		if (folderName === undefined) {
-			yield* handshakeSandbox(server, sandbox);
-			return nowNanos();
-		}
-		yield* server.send({
-			jsonrpc: "2.0",
-			id: 1,
-			method: "initialize",
-			params: initializeParams(sandbox.cwd, folderName),
-		});
-		yield* server.readUntilResponse(1);
-		const answered = nowNanos();
-		yield* server.send({ jsonrpc: "2.0", method: "initialized", params: {} });
-		return answered;
+		yield* handshakeSandbox(server, sandbox, folderName);
+		return nowNanos();
 	});
 
 /**

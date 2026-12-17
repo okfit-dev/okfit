@@ -4,7 +4,7 @@
 
 // `okfit-mcp` exports its spans over OTLP when the standard `OTEL_*` variables ask for it, and is unchanged otherwise.
 // Each test spawns the built bin against the kit's loopback `OtlpCollector` (`@effected/plugin/testing`) and reads the
-// spans it kept; `utils/collector.ts` adds what the kit's span does not carry (the resource and the times).
+// spans it kept, with the resource and times the kit reads from each.
 //
 // Every delivery assertion sets `OTEL_BSP_SCHEDULE_DELAY` to ten minutes, so the periodic export cannot have fired: a
 // span that reached the collector was sent by a flush, either the release of the telemetry layer when stdin closes or
@@ -19,6 +19,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { NodeHttpServer } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { McpProcess } from "@effected/mcp-kit/testing";
 import type { OtlpExportedSpan } from "@effected/plugin/testing";
@@ -26,8 +27,7 @@ import { OtlpCollector } from "@effected/plugin/testing";
 import { Effect } from "effect";
 import { ChildProcess } from "effect/process";
 import { MCP_BIN, SIBLINGS_IMPORT } from "./utils/bins.js";
-import type { DetailedSpan } from "./utils/collector.js";
-import { TelemetryPlatform, closedCollectorUrl, rawSpans, withDetail } from "./utils/collector.js";
+import { TelemetryPlatform } from "./utils/collector.js";
 
 const FIXTURE_PROJECT = resolve(import.meta.dirname, "..", "fixtures", "project");
 const BOOT_CRASH = pathToFileURL(resolve(import.meta.dirname, "utils", "bootCrash.mjs")).href;
@@ -144,15 +144,15 @@ describe("okfit-mcp telemetry", () => {
 		Effect.gen(function* () {
 			const { started, server } = yield* exporting();
 			assert.strictEqual(yield* runOneToolCall(server), 0);
-			const spans = withDetail(yield* started.spans, yield* started.requests);
+			const spans = yield* started.spans;
 			const names = namesOf(spans);
 			// Core's request span and okfit's own engine span, in the one export.
 			assert.include(names, TOOL_CALL_SPAN);
 			assert.include(names, "Validate.run");
 			// The config read is a `Debug` span, sampled at the default level.
 			assert.include(names, CONFIG_READ_SPAN);
-			assert.isTrue(spans.every((span) => span.serviceName === "okfit-mcp"));
-			assert.isTrue(spans.every((span) => span.serviceVersion === PACKAGE_VERSION));
+			assert.isTrue(spans.every((span) => span.resource["service.name"] === "okfit-mcp"));
+			assert.isTrue(spans.every((span) => span.resource["service.version"] === PACKAGE_VERSION));
 		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
@@ -161,7 +161,7 @@ describe("okfit-mcp telemetry", () => {
 	// short, so the exporter warns while the server runs.
 	it.live("stdout stays JSON-RPC with an unreachable collector", () =>
 		Effect.gen(function* () {
-			const down = yield* Effect.promise(() => closedCollectorUrl());
+			const down = yield* OtlpCollector.refusingEndpoint(NodeHttpServer.layerTest);
 			const server = yield* spawnMcp({ ...exportTo(down), OTEL_BSP_SCHEDULE_DELAY: "100" });
 			yield* server.handshake();
 			yield* callTool(server, 2, "validate_bundle");
@@ -211,11 +211,11 @@ describe("okfit-mcp telemetry", () => {
 			// The hook ran and settled: the guard reports one line when it fails or times out.
 			assert.notInclude(stderr, "beforeExit");
 			// Nothing else could have shipped them: the batch delay is ten minutes and no finalizer ran.
-			const spans = withDetail(yield* started.spans, yield* started.requests);
+			const spans = yield* started.spans;
 			assert.isAbove(spans.length, 0);
 			// What had ended by then includes core's registration notices from the server's boot.
 			assert.isTrue(namesOf(spans).some((name) => name.startsWith("McpServer/Notifications.")));
-			assert.isTrue(spans.every((span) => span.serviceName === "okfit-mcp"));
+			assert.isTrue(spans.every((span) => span.resource["service.name"] === "okfit-mcp"));
 		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
@@ -335,7 +335,7 @@ describe("okfit-mcp telemetry", () => {
 		Effect.gen(function* () {
 			const { started, server } = yield* exporting();
 			assert.strictEqual(yield* runOneToolCall(server), 0);
-			const spans = withDetail(yield* started.spans, yield* started.requests);
+			const spans = yield* started.spans;
 			const byId = new Map(spans.map((span) => [span.spanId, span]));
 			const initialize = spans.find((span) => span.name === "initialize");
 			assert.isDefined(initialize);
@@ -348,13 +348,16 @@ describe("okfit-mcp telemetry", () => {
 				}
 			}
 			// Every root is a request span, or ended before `initialize` began (boot work, and core's list-changed notices).
-			const isRequest = (span: DetailedSpan) => span.name === "initialize" || span.name.startsWith("tools/call ");
+			const isRequest = (span: OtlpExportedSpan) => span.name === "initialize" || span.name.startsWith("tools/call ");
 			for (const span of spans.filter((candidate) => candidate.parentSpanId === undefined)) {
-				assert.isTrue(isRequest(span) || span.endNanos <= initialize.startNanos, `root ${span.name} outlives boot`);
+				assert.isTrue(
+					isRequest(span) || span.endTimeUnixNano <= initialize.startTimeUnixNano,
+					`root ${span.name} outlives boot`,
+				);
 			}
 
 			// The engine's spans hang under the tool call that ran them.
-			const ancestors = (span: DetailedSpan): ReadonlyArray<string> => {
+			const ancestors = (span: OtlpExportedSpan): ReadonlyArray<string> => {
 				const parent = span.parentSpanId === undefined ? undefined : byId.get(span.parentSpanId);
 				return parent === undefined ? [] : [parent.name, ...ancestors(parent)];
 			};
@@ -363,7 +366,7 @@ describe("okfit-mcp telemetry", () => {
 			// is the only `Validate.run`, and `Validate.runSet` is gone.
 			const runs = spans.filter((span) => span.name === "Validate.run");
 			assert.strictEqual(runs.length, 1);
-			assert.deepStrictEqual(ancestors(runs[0] as DetailedSpan), [
+			assert.deepStrictEqual(ancestors(runs[0] as OtlpExportedSpan), [
 				"Engine.bundleStep",
 				"Engine.dispatch",
 				TOOL_CALL_SPAN,
@@ -378,7 +381,11 @@ describe("okfit-mcp telemetry", () => {
 				(span) => span.name === "ProjectConfig.resolve" || span.name === "BundleSet.resolve",
 			);
 			assert.isTrue(resolves.some((span) => ancestors(span).includes(TOOL_CALL_SPAN)));
-			assert.isTrue(resolves.some((span) => span.parentSpanId === undefined && span.endNanos <= initialize.startNanos));
+			assert.isTrue(
+				resolves.some(
+					(span) => span.parentSpanId === undefined && span.endTimeUnixNano <= initialize.startTimeUnixNano,
+				),
+			);
 		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
 
@@ -419,7 +426,7 @@ describe("okfit-mcp telemetry", () => {
 			// Every span of okfit's own and core's request spans, whole: the status and the events hold no project path
 			// either. This is a session that succeeds: a span that fails exports the error's tag and no message (see the CLI suite).
 			const nonKitRaw = JSON.stringify(
-				rawSpans(yield* started.requests).filter((span) => !span.name.startsWith("effected.")),
+				spans.filter((span) => !span.name.startsWith("effected.")).map((span) => span.raw),
 			);
 			assert.notInclude(nonKitRaw, FIXTURE_PROJECT);
 			const looksLikeAPath = /^(?:\/|[A-Za-z]:[\\/])/;

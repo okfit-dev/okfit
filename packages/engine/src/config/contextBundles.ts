@@ -1,4 +1,4 @@
-import { YamlFrontmatter } from "@effected/markdown";
+import { YamlFrontmatter } from "@effected/markdown/yaml";
 import type { Access } from "@okfit/core";
 import { Bundle, readConfinedString } from "@okfit/core";
 import type { FileSystem } from "effect";

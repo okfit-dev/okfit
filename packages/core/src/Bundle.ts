@@ -1,12 +1,8 @@
 import type { Frontmatter, MarkdownParseError } from "@effected/markdown";
-import {
-	FrontmatterDecodeError,
-	FrontmatterFormatMismatchError,
-	MarkdownDocument,
-	MarkdownVisitor,
-} from "@effected/markdown";
+import { MarkdownDocument, MarkdownVisitor } from "@effected/markdown";
+import { YamlFrontmatter } from "@effected/markdown/yaml";
 import { DescendError, PosixPath, confineReal } from "@effected/walker";
-import { Yaml } from "@effected/yaml";
+import { YamlParseError } from "@effected/yaml";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path, Result, Schema } from "effect";
 import { Concept } from "./Concept.js";
@@ -195,26 +191,24 @@ interface Decoded {
  * Decode a captured YAML block; a failure is one `frontmatter-unparseable` with a file-mapped range (D-14).
  *
  * @remarks
- * Synchronous: `Yaml.parseResult` is the same parse `YamlFrontmatter.decode` wraps in an Effect, and the two
- * failure messages (a capture in another format, a YAML error with no diagnostic) are read off the kit's own error
- * classes, so the text stays the kit's.
+ * Synchronous: `YamlFrontmatter.decodeResult` is the primitive `YamlFrontmatter.decode` wraps in an Effect. A YAML
+ * error is mapped to its first diagnostic's range; the other failures (a capture in another format, a YAML error with
+ * no diagnostic) keep the kit's own message, so the text stays the kit's.
  */
 const readFrontmatter = (file: string, text: string, node: Frontmatter): Decoded => {
 	const fail = (message: string, range: DiagnosticRange): Decoded => ({
 		raw: Option.none(),
 		diagnostics: [diagnostic(file, "frontmatter-unparseable", "error", message, range)],
 	});
-	if (node.format !== "yaml") {
-		return fail(
-			new FrontmatterFormatMismatchError({ expected: "yaml", actual: node.format }).message,
-			blockRange(text, node),
-		);
-	}
-	const result = Yaml.parseResult(node.value);
+	const result = YamlFrontmatter.decodeResult(node);
 	if (Result.isSuccess(result)) return { raw: Option.some(result.success), diagnostics: [] };
-	const yaml = result.failure.diagnostics[0];
+	const error = result.failure;
+	const yaml =
+		error._tag === "FrontmatterDecodeError" && error.cause instanceof YamlParseError
+			? error.cause.diagnostics[0]
+			: undefined;
 	return yaml === undefined
-		? fail(new FrontmatterDecodeError({ format: "yaml", cause: result.failure }).message, blockRange(text, node))
+		? fail(error.message, blockRange(text, node))
 		: fail(yaml.message, DiagnosticRange.fromOffset(text, toFileOffset(text, yaml.offset), yaml.length));
 };
 

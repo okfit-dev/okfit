@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { MarkdownDocument, MarkdownParseOptions, YamlFrontmatter } from "@effected/markdown";
+import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
+import { YamlFrontmatter } from "@effected/markdown/yaml";
 import { Effect, Option, Result, Schema } from "effect";
 import { Digest, INTEGRITY_KEY, Integrity } from "../src/Integrity.js";
 import { decodeConcept } from "../src/internal/frontmatter.js";

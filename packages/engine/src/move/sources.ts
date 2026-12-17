@@ -1,4 +1,4 @@
-import { YamlFrontmatter } from "@effected/markdown";
+import { YamlFrontmatter } from "@effected/markdown/yaml";
 import type { LoadedBundle } from "@okfit/core";
 import { Bundle, ConceptId, readConfinedString } from "@okfit/core";
 import type { FileSystem, PlatformError } from "effect";
