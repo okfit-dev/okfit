@@ -1,5 +1,41 @@
 # @okfit/cli
 
+## 0.24.0
+
+### Features
+
+- `okfit context --format json` returns `checks`, the checks the bundle's profile runs, each with its `id`, `source`, `scope`, `codes`, `kind`, `severity`, `status` (`implemented`, `planned`, `unavailable` or `disabled-by-config`) and `requires`, and `config_states`, each config file the command read as `committed` or `rejected`. A set with no bundle of its own, or an invalid bundle, returns `checks: []`.
+- The human output of `okfit context` prints one `check <id>: <status>` line for each check that is not implemented, one `config rejected` line for each rejected config file, and `checks: <n> implemented`. [#671][#671]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli-kit | dependency | updated | 0.41.2 | 0.42.0 |
+| @effected/config-file | dependency | updated | 0.41.0 | 0.42.0 |
+| @effected/env | dependency | updated | 0.15.0 | 0.15.1 |
+| @effected/git | dependency | updated | 0.46.0 | 0.48.0 |
+| @effected/glob | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/kit | dependency | updated | 0.22.0 | 0.24.0 |
+| @effected/markdown | dependency | updated | 0.39.0 | 0.41.0 |
+| @effected/walker | dependency | updated | 0.37.0 | 0.38.0 |
+| @effected/yaml | dependency | updated | 0.34.0 | 0.34.1 |
+| @okfit/core | dependency | updated | 0.19.7 | 0.20.0 |
+| @okfit/engine | dependency | updated | 0.30.2 | 0.31.0 |
+| @okfit/profiles | dependency | updated | 0.16.13 | 0.17.0 |
+
+[#671][#671]
+
+### Maintenance
+
+- Failure messages keep what git printed on `@effected/git` 0.47, which no longer puts git's stderr on an error's `message`. A mount, settle or submit failure, a project-root git error, the JSON error envelope and the CLI, MCP and LSP failure lines read the error's output where the kit now offers it, so they say what they said before, scrubbed as before. [#671][#671]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#671]: https://github.com/spencerbeggs/okfit/pull/671
+
 ## 0.23.2
 
 ### Dependencies

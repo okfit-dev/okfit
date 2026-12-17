@@ -1,5 +1,48 @@
 # @okfit/lsp
 
+## 0.13.0
+
+### Features
+
+- The `okfit.lsp.refresh` command takes the same arguments and gives the same answer as `okfit.lsp.revalidate` (`{ roots }`), and runs the same full revalidate with a refresh request. Every check that reads outside the bundle, git history for one, the disk for another, runs again against fresh answers, whatever its refresh policy says, for that revalidate only. An edit-tier revalidate leaves the request for the next full one.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/config-file | dependency | updated | 0.41.0 | 0.42.0 |
+| @effected/git | dependency | updated | 0.46.0 | 0.48.0 |
+| @effected/glob | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/kit | dependency | updated | 0.22.0 | 0.24.0 |
+| @effected/lsp | dependency | updated | 0.13.0 | 0.15.0 |
+| @effected/markdown | dependency | updated | 0.39.0 | 0.41.0 |
+| @effected/walker | dependency | updated | 0.37.0 | 0.38.0 |
+| @effected/xdg | dependency | updated | 0.34.0 | 0.35.0 |
+| @effected/yaml | dependency | updated | 0.34.0 | 0.34.1 |
+| @okfit/core | dependency | updated | 0.19.7 | 0.20.0 |
+| @okfit/engine | dependency | updated | 0.30.2 | 0.31.0 |
+| @okfit/profiles | dependency | updated | 0.16.13 | 0.17.0 |
+
+[#671][#671]
+
+### Maintenance
+
+- The window's engine is built with `disabledChecks` holding `untracked` and `config-local-tracked`, in place of `untracked: false`. The two checks that ask git are still left to `okfit validate`, and the diagnostics a keystroke or a save publishes are unchanged. [#659][#659]
+
+* Failure messages keep what git printed on `@effected/git` 0.47, which no longer puts git's stderr on an error's `message`. A mount, settle or submit failure, a project-root git error, the JSON error envelope and the CLI, MCP and LSP failure lines read the error's output where the kit now offers it, so they say what they said before, scrubbed as before. [#671][#671]
+
+- `YamlFrontmatter` is imported from `@effected/markdown/yaml`, where the codec moved in `@effected/markdown` 0.40 [#678][#678]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#659]: https://github.com/spencerbeggs/okfit/pull/659
+
+[#671]: https://github.com/spencerbeggs/okfit/pull/671
+
+[#678]: https://github.com/spencerbeggs/okfit/pull/678
+
 ## 0.12.1
 
 ### Dependencies

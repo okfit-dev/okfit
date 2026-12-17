@@ -1,5 +1,94 @@
 # @okfit/engine
 
+## 0.31.0
+
+### Breaking Changes
+
+- Every lint now runs as a check, and the coarse validate step is gone. `okfit validate`, `okfit lint`, the MCP server and the language server report the same findings in the same order as before, with one change noted below.
+
+- `lintReferences` is removed. The lints are the engine's `resources`, `surfaces`, `untracked` and `references` checks.
+
+- `EngineOptions.untracked` is replaced by `disabledChecks`, a set of check ids that are `unavailable` for the engine: not run and reporting nothing. The language server passes `untracked` and `config-local-tracked`. `untracked: false` becomes those two ids, and `untracked: true` becomes no option.
+
+- `RunOptions.bundle`, `skipProvenance` and `skipUntracked` are removed, and so are the skip flags of `SetRunOptions`. `RunOptions` and `SetRunOptions` take `tier` (`full` by default; `edit` is what `--skip-provenance` asks for: no git command runs). `skipUntracked` becomes a `disabledChecks` set holding `untracked`.
+
+- `untracked` no longer judges a file behind a named reference. `okfit validate` never judged one, because it passed no reference context, so no report changes.
+
+- **Migration:** pass `tier: "edit"` where you passed `skipProvenance: true`, and `disabledChecks: new Set(["untracked"])` where you passed `skipUntracked: true`. A caller that loaded a bundle itself and passed it as `RunOptions.bundle` lets the engine read the bundle.
+
+### Features
+
+#### Check status
+
+- `describeChecks` lists the checks a profile runs with each one's id, source, scope, codes, kind, severity, `requires` and status (`implemented`, `planned`, `unavailable`, `disabled-by-config` or `disabled-by-front-end`), and `describeConfigStates` lists each config file as `committed` or `rejected` with its reason. `ContextEnvelope` gains `checks` and `config_states`, which `contextEnvelope` takes as optional inputs. `Engine.checkStatus(root)` adds the age and reason of each check's last run. The types `CheckStatusEntry`, `CheckLastRun`, `ConfigSourceState` and `DescribeChecksInput` are exported, and so are `EngineServices` (what `run` and `runSet` need) and `BundleInputs.name`.
+
+#### Edits reparse one file
+
+- The engine now keeps each bundle's documents as sources and facts: one source per file's text and one for the walk. An edit reparses only the edited file, and the bundle is assembled from the parsed files instead of being loaded again.
+
+#### Checks rerun by what they read
+
+- A check runner reruns a check only when what it read changed. A memoized check runs again when the revision of a fact it read moved, or the severity of one of its codes. A reparse that gives an equal link graph does not rerun `broken-links`, and a config edit reruns only the checks that read the part of the config it touched. The clock is a fact: a keystroke does not rerun `stale` or `generated-at-future`, and the next full event does.
+
+#### Git and disk state is served per revision
+
+- A check that declares `requires: ["git"]` or `["disk"]` is given the engine's `GitFacts` or `DiskFacts`, kept per work-tree revision, so the checks that read git or the disk share one answer per event. The revision is read lazily, so an `edit` event (a keystroke) and a bundle no check asks git about spawn no git command. The revision stamps the git index file by its mtime, size and inode, which is a heuristic: an index change that keeps all three is not seen until a refresh request.
+
+#### Refresh requests
+
+- A check that requires git or disk never runs on an `edit` event and keeps its last result through it.
+- `EngineEvent.refresh` runs every opaque check, and every check that requires git or disk, again for that one event, against fresh git and disk answers.
+
+#### A failed check is one diagnostic
+
+- A check whose run fails, by a typed failure or a defect, is stored as one diagnostic that names the check. It uses the first of the check's codes that is not `off`, at that code's configured severity, and the other checks still report. A diagnostic whose code the check did not declare is dropped and replaced by the same kind of failure.
+
+#### Telemetry
+
+- Each check run is a `Check.run` span carrying the check's id, scope and whether a refresh asked for it. It carries no project paths. The `Validate.run` span now ends after the bundle's checks have run, so it may end after `Engine.bundleStep`, and its `okfit.diagnostics.count` counts the diagnostics the bundle reports, check findings included.
+
+### Bug Fixes
+
+- A git failure in the provenance check no longer fails the bundle. It is reported as a `generated-at-drift` finding under that code's configured severity, in `okfit validate`, the language server and the MCP server. A refusal of the repository's git config is still a trust refusal that fails the call.
+- Outside a git repository, tier-1 `generated-at-drift` findings are now reported. See the `@okfit/profiles` entry. [#659][#659]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/app | dependency | updated | 0.46.0 | 0.48.0 |
+| @effected/config-file | dependency | updated | 0.41.0 | 0.42.0 |
+| @effected/git | dependency | updated | 0.46.0 | 0.48.0 |
+| @effected/github | dependency | updated | 0.38.0 | 0.40.0 |
+| @effected/glob | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/kit | dependency | updated | 0.22.0 | 0.24.0 |
+| @effected/markdown | dependency | updated | 0.39.0 | 0.41.0 |
+| @effected/store | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/walker | dependency | updated | 0.37.0 | 0.38.0 |
+| @effected/xdg | dependency | updated | 0.34.0 | 0.35.0 |
+| @effected/yaml | dependency | updated | 0.34.0 | 0.34.1 |
+| @okfit/core | dependency | updated | 0.19.7 | 0.20.0 |
+| @okfit/profiles | dependency | updated | 0.16.13 | 0.17.0 |
+
+[#671][#671]
+
+### Maintenance
+
+- `YamlFrontmatter` is imported from `@effected/markdown/yaml`, where the codec moved in `@effected/markdown` 0.40
+- Failure text for kit errors that carry command output now renders through the kit's `ErrorText.withOutput`. The text consumers see is unchanged. [#678][#678]
+
+* Failure messages keep what git printed on `@effected/git` 0.47, which no longer puts git's stderr on an error's `message`. A mount, settle or submit failure, a project-root git error, the JSON error envelope and the CLI, MCP and LSP failure lines read the error's output where the kit now offers it, so they say what they said before, scrubbed as before. [#671][#671]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#659]: https://github.com/spencerbeggs/okfit/pull/659
+
+[#671]: https://github.com/spencerbeggs/okfit/pull/671
+
+[#678]: https://github.com/spencerbeggs/okfit/pull/678
+
 ## 0.30.2
 
 ### Dependencies
