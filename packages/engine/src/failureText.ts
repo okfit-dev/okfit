@@ -8,24 +8,25 @@ import { ErrorText } from "@effected/kit";
  * every log line and span exporter that renders a message stays free of it, and offer `messageWithOutput()` for the
  * caller that chose to put the output in its own text. okfit's outcome and error messages are diagnostic text that
  * may hold that output (they are scrubbed of credentials, checkout paths and the git directory before a caller
- * reads them), so a message okfit builds from a kit git error reads this and not `message`. Any other error is its
- * `message`, so a union holding both kinds needs no `instanceof` to be read.
+ * reads them), so a message okfit builds from a kit git error reads this and not `message`. Any other error reads as `ErrorText.describe` reads it (its `message`), so a union
+ * holding both kinds needs no `instanceof` to be read. The kit's `ErrorText.withOutput`.
  *
  * @internal
  */
-export const failureText = (error: { readonly message: string }): string =>
-	hasOutput(error) ? error.messageWithOutput() : error.message;
+export const failureText = (error: { readonly message: string }): string => ErrorText.withOutput(error);
 
 /**
- * {@link failureText} for a failure of unknown type (an edge that renders whatever reached it): the kit's git errors
- * with their output, anything else as `otherwise` reads it (`ErrorText.describe` by default).
+ * `failureText` for a failure of unknown type (an edge that renders whatever reached it): the kit's git errors
+ * with their output, anything else as `otherwise` reads it (`ErrorText.describe` by default, which is
+ * `ErrorText.withOutput`).
  *
  * @internal
  */
-export const describeFailure = (error: unknown, otherwise: (error: unknown) => string = ErrorText.describe): string =>
-	hasOutput(error) ? error.messageWithOutput() : otherwise(error);
+export const describeFailure = (error: unknown, otherwise?: (error: unknown) => string): string =>
+	otherwise === undefined || hasOutput(error) ? ErrorText.withOutput(error) : otherwise(error);
 
-const hasOutput = (error: unknown): error is { readonly messageWithOutput: () => string } =>
+/** Whether `error` offers `messageWithOutput()`: only a caller's own `otherwise` needs this asked first. */
+const hasOutput = (error: unknown): boolean =>
 	typeof error === "object" &&
 	error !== null &&
 	"messageWithOutput" in error &&

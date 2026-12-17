@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { MarkdownDocument, MarkdownEdit, MarkdownParseOptions, YamlFrontmatter } from "@effected/markdown";
+import { MarkdownDocument, MarkdownEdit, MarkdownParseOptions } from "@effected/markdown";
+import { YamlFrontmatter } from "@effected/markdown/yaml";
 import { Bundle, Concept, ConceptId, LoadedConcept, OkfitConfig } from "@okfit/core";
 import { ProfileKeys, Profiles } from "@okfit/profiles";
 import { Effect, Option, Result } from "effect";

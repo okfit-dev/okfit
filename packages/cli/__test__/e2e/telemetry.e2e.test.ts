@@ -4,8 +4,7 @@
 
 // `okfit` exports its spans over OTLP when the standard `OTEL_*` variables ask for it, and is byte-identical to a run
 // without them otherwise. Each test spawns the built bin against the kit's loopback `OtlpCollector`
-// (`@effected/plugin/testing`) and reads the spans it kept. `utils/collector.ts` adds only what the kit's span does not
-// carry: the resource's `service.name` and `service.version`.
+// (`@effected/plugin/testing`) and reads the spans it kept, with the resource's `service.name` and `service.version`.
 //
 // Every delivery assertion sets `OTEL_BSP_SCHEDULE_DELAY` to ten minutes and reads the collector the moment the
 // process has exited: the periodic export cannot have fired, so only the flush at the end of the run can have shipped
@@ -22,7 +21,6 @@ import { NodeHttpServer } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { OtlpCollector } from "@effected/plugin/testing";
 import { Effect } from "effect";
-import { withResource } from "./utils/collector.js";
 import type { Sandbox } from "./utils/fixtures.js";
 import { copyFixtureInto, makeSandbox } from "./utils/fixtures.js";
 import { BIN, runOkfit } from "./utils/okfit.js";
@@ -86,9 +84,9 @@ describe("okfit telemetry export", () => {
 				assert.strictEqual(result.exitCode, 0);
 				// Delivered by the time the process has exited, with the periodic export ten minutes away.
 				const requests = yield* collector.requests;
-				const traces = requests.filter((request) => request.url === "/v1/traces");
-				assert.isAbove(traces.length, 0, `no POST to /v1/traces; saw [${requests.map((r) => r.url)}]`);
-				const spans = withResource(yield* collector.spans, requests);
+				const traces = requests.filter((request) => request.path === "/v1/traces");
+				assert.isAbove(traces.length, 0, `no POST to /v1/traces; saw [${requests.map((r) => r.path)}]`);
+				const spans = yield* collector.spans;
 				const names = spans.map((span) => span.name);
 				assert.include(names, RUN_SPAN);
 				assert.include(names, "Okfit.run");
@@ -97,8 +95,8 @@ describe("okfit telemetry export", () => {
 				assert.include(names, "Engine.dispatch");
 				assert.include(names, "Engine.bundleStep");
 				assert.notInclude(names, "Validate.runSet");
-				assert.deepStrictEqual([...new Set(spans.map((span) => span.serviceName))], ["okfit"]);
-				assert.deepStrictEqual([...new Set(spans.map((span) => span.serviceVersion))], [PACKAGE_VERSION]);
+				assert.deepStrictEqual([...new Set(spans.map((span) => span.resource["service.name"]))], ["okfit"]);
+				assert.deepStrictEqual([...new Set(spans.map((span) => span.resource["service.version"]))], [PACKAGE_VERSION]);
 				// The kit's run span is the one root, and the application's own root, `Okfit.run`, is its child.
 				const roots = spans.filter((span) => span.parentSpanId === undefined);
 				assert.deepStrictEqual(
@@ -189,10 +187,11 @@ describe("okfit telemetry export", () => {
 				cwd: sandbox.cwd,
 				env: { ...sandbox.env, OKFIT_NOW: FIXED_NOW },
 			});
-			// Port 1 on loopback: nothing listens, so every post is refused. The exporter may write a line to stderr.
+			// A loopback port nothing listens on, so every post is refused. The exporter may write a line to stderr.
+			const down = yield* OtlpCollector.refusingEndpoint(NodeHttpServer.layerTest);
 			const result = yield* runOkfit(["validate", "--format", "json"], {
 				cwd: sandbox.cwd,
-				env: { ...sandbox.env, OKFIT_NOW: FIXED_NOW, ...exportEnv("http://127.0.0.1:1") },
+				env: { ...sandbox.env, OKFIT_NOW: FIXED_NOW, ...exportEnv(down) },
 			});
 			assert.strictEqual(result.stdout, plain.stdout);
 			assert.strictEqual(result.exitCode, plain.exitCode);

@@ -4,7 +4,7 @@
 
 // `okfit-lsp` exports its spans over OTLP when the standard `OTEL_*` variables ask for it, and is unchanged otherwise.
 // Each test spawns the built bin against the kit's loopback `OtlpCollector` (`@effected/plugin/testing`) and reads the
-// spans it kept; `utils/collector.ts` adds what the kit's span does not carry (the resource, the kind and the times).
+// spans it kept, with the resource, kind and times the kit reads from each.
 //
 // Every delivery assertion sets `OTEL_BSP_SCHEDULE_DELAY` to ten minutes, so the periodic export cannot have fired: a
 // span that reached the collector was sent by a flush, here the release of the telemetry layer when the session ends
@@ -19,12 +19,12 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { NodeHttpServer } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import type { OtlpExportedSpan } from "@effected/plugin/testing";
 import { OtlpCollector } from "@effected/plugin/testing";
 import { Effect } from "effect";
-import type { DetailedSpan } from "./utils/collector.js";
-import { TelemetryPlatform, closedCollectorUrl, rawSpans, withDetail } from "./utils/collector.js";
+import { TelemetryPlatform } from "./utils/collector.js";
 import { LSP_BIN, spawnLsp } from "./utils/lspBin.js";
 import { makeSandbox } from "./utils/sandbox.js";
 import {
@@ -108,13 +108,13 @@ describe("okfit-lsp telemetry", () => {
 		Effect.gen(function* () {
 			const { started, sandbox, server } = yield* exporting();
 			assert.strictEqual(yield* runOneSession(server, sandbox), 0);
-			const spans = withDetail(yield* started.spans, yield* started.requests);
+			const spans = yield* started.spans;
 			assert.include(namesOf(spans), SESSION_SPAN);
 			assert.include(namesOf(spans), "Validate.run");
 			// The config read is a `Debug` span, sampled at the default level.
 			assert.include(namesOf(spans), CONFIG_READ_SPAN);
-			assert.isTrue(spans.every((span) => span.serviceName === "okfit-lsp"));
-			assert.isTrue(spans.every((span) => span.serviceVersion === PACKAGE_VERSION));
+			assert.isTrue(spans.every((span) => span.resource["service.name"] === "okfit-lsp"));
+			assert.isTrue(spans.every((span) => span.resource["service.version"] === PACKAGE_VERSION));
 			yield* server.assertOnlyFrames;
 		}).pipe(Effect.scoped, Effect.provide(TelemetryPlatform)),
 	);
@@ -150,7 +150,7 @@ describe("okfit-lsp telemetry", () => {
 	// is down and the batch delay is short, so the exporter fails while the server runs.
 	it.live("the wire stays clean with an unreachable collector", () =>
 		Effect.gen(function* () {
-			const down = yield* Effect.promise(() => closedCollectorUrl());
+			const down = yield* OtlpCollector.refusingEndpoint(NodeHttpServer.layerTest);
 			const sandbox = yield* makeSandbox();
 			const server = yield* spawnLsp({ ...sandbox.env, ...exportTo(down), OTEL_BSP_SCHEDULE_DELAY: "100" });
 			yield* start(server, sandbox);
@@ -340,7 +340,7 @@ describe("okfit-lsp telemetry", () => {
 			const shutdownSent = nowNanos();
 			assert.strictEqual(yield* shutDown(server), 0);
 
-			const spans = withDetail(yield* started.spans, yield* started.requests);
+			const spans = yield* started.spans;
 			const byId = new Map(spans.map((span) => [span.spanId, span]));
 			for (const span of spans) {
 				if (span.parentSpanId !== undefined) {
@@ -356,11 +356,12 @@ describe("okfit-lsp telemetry", () => {
 			);
 			const SLACK_NANOS = 20_000_000n;
 			for (const root of roots) {
-				const brackets = root.startNanos <= sessionStart + SLACK_NANOS && root.endNanos >= shutdownSent - SLACK_NANOS;
+				const brackets =
+					root.startTimeUnixNano <= sessionStart + SLACK_NANOS && root.endTimeUnixNano >= shutdownSent - SLACK_NANOS;
 				assert.isFalse(brackets, `root ${root.name} lives as long as the session`);
 			}
-			const byStart = [...roots].sort((first, second) => (first.startNanos < second.startNanos ? -1 : 1));
-			const label = (span: DetailedSpan): string =>
+			const byStart = [...roots].sort((first, second) => (first.startTimeUnixNano < second.startTimeUnixNano ? -1 : 1));
+			const label = (span: OtlpExportedSpan): string =>
 				span.name === SESSION_SPAN
 					? SESSION_SPAN
 					: `${span.name === REQUEST_SPAN ? "request" : "notification"} ${String(span.attributes[METHOD_KEY])}`;
@@ -381,13 +382,13 @@ describe("okfit-lsp telemetry", () => {
 			for (const message of messages) assert.deepStrictEqual(Object.keys(message.attributes), [METHOD_KEY]);
 			// A message span is the kit's `server` kind (the exporter's code 2) and does not end failed (status code 2).
 			for (const message of messages) {
-				assert.strictEqual(message.kind, 2, label(message));
+				assert.strictEqual(message.kind, "server", label(message));
 				assert.notStrictEqual(message.status.code, 2, label(message));
 			}
 			// The three dispatches that are roots are the debounced revalidates, in the order they start; each is a root
 			// because no message causes it alone. The `Engine.dispatch` under `didOpen` is the fourth, and a child.
 			const dispatchRoots = byStart.filter((root) => root.name === SESSION_SPAN);
-			const childrenOf = (root: DetailedSpan) =>
+			const childrenOf = (root: OtlpExportedSpan) =>
 				new Set(spans.filter((span) => span.parentSpanId === root.spanId).map((span) => span.name));
 			assert.deepStrictEqual(
 				dispatchRoots.map((root) => [
@@ -423,17 +424,19 @@ describe("okfit-lsp telemetry", () => {
 			// answer does not bracket the session by the check above, since it began after it, but it would end only when
 			// the layer is released, which is after the `shutdown` span. This reads the exporter's clock alone, and depends
 			// on this script ending with `shutdown`.
-			const lastEnding = roots.reduce((latest, root) => (root.endNanos > latest.endNanos ? root : latest));
+			const lastEnding = roots.reduce((latest, root) =>
+				root.endTimeUnixNano > latest.endTimeUnixNano ? root : latest,
+			);
 			assert.strictEqual(label(lastEnding), "request shutdown", `root ${lastEnding.name} ends after the shutdown`);
 			/** Each ancestor of `span`, nearest first, named as `label` names a message span and by its own name otherwise. */
-			const ancestorChain = (span: DetailedSpan): ReadonlyArray<string> => {
+			const ancestorChain = (span: OtlpExportedSpan): ReadonlyArray<string> => {
 				const parent = span.parentSpanId === undefined ? undefined : byId.get(span.parentSpanId);
 				if (parent === undefined) return [];
 				const named = parent.name === REQUEST_SPAN || parent.name === NOTIFICATION_SPAN ? label(parent) : parent.name;
 				return [named, ...ancestorChain(parent)];
 			};
-			const byStartTime = (found: ReadonlyArray<DetailedSpan>) =>
-				[...found].sort((first, second) => (first.startNanos < second.startNanos ? -1 : 1));
+			const byStartTime = (found: ReadonlyArray<OtlpExportedSpan>) =>
+				[...found].sort((first, second) => (first.startTimeUnixNano < second.startTimeUnixNano ? -1 : 1));
 			const DID_OPEN = "notification textDocument/didOpen";
 			const runs = spans.filter((span) => span.name === "Validate.run");
 			assert.strictEqual(runs.length, 2);
@@ -472,9 +475,7 @@ describe("okfit-lsp telemetry", () => {
 			const spans = yield* started.spans;
 			assert.isTrue(spans.some((span) => span.name.startsWith("effected.")));
 			// Every span of okfit's own, whole (events and links included): none holds a sentinel. Kit spans are left out.
-			const ownRaw = JSON.stringify(
-				rawSpans(yield* started.requests).filter((span) => !span.name.startsWith("effected.")),
-			);
+			const ownRaw = JSON.stringify(spans.filter((span) => !span.name.startsWith("effected.")).map((span) => span.raw));
 			for (const sentinel of ["BUFFERSENTINEL", "CHANGESENTINEL", "FOLDERSENTINEL", "PATHSENTINEL"]) {
 				assert.notInclude(ownRaw, sentinel);
 			}

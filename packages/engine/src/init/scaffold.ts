@@ -1,5 +1,6 @@
 import type { FrontmatterWriteError, MarkdownParseError } from "@effected/markdown";
-import { MarkdownDocument, MarkdownFrontmatter, MarkdownParseOptions, YamlFrontmatter } from "@effected/markdown";
+import { MarkdownDocument, MarkdownFrontmatter, MarkdownParseOptions } from "@effected/markdown";
+import { YamlFrontmatter } from "@effected/markdown/yaml";
 import type { OkfitConfig } from "@okfit/core";
 import { Concept, ConceptId, Derive, LoadedConcept, OkfVersion, SCHEMA_DIRECTIVE } from "@okfit/core";
 import type { Layout } from "@okfit/profiles";
