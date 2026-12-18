@@ -2,6 +2,7 @@ import type { MarkdownDocument } from "@effected/markdown";
 import { LineIndex } from "@effected/source";
 import { Option, Schema } from "effect";
 import { findFrontmatterKeySpan, frontmatterPathSpan } from "./internal/yamlPathSpan.js";
+import { ProfileCode } from "./ProfileCode.js";
 
 /** @public */
 export const DiagnosticSeverity = Schema.Literals(["error", "warning", "info"]);
@@ -87,8 +88,13 @@ const LINT_CODES: ReadonlySet<string> = new Set(LintCode.literals);
  */
 export const isLintCode = (value: unknown): value is LintCode => typeof value === "string" && LINT_CODES.has(value);
 
-/** @public */
-export const DiagnosticCode = Schema.Union([ConformanceCode, LintCode]);
+/**
+ * Every code a diagnostic may carry: a conformance code, a lint code, or a profile code (`<namespace>/<name>`, or one
+ * of the five legacy profile codes). Core's own codes stay a closed list; a profile's are open.
+ *
+ * @public
+ */
+export const DiagnosticCode = Schema.Union([ConformanceCode, LintCode, ProfileCode]);
 /** @public */
 export type DiagnosticCode = typeof DiagnosticCode.Type;
 

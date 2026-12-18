@@ -1,0 +1,32 @@
+[profile]
+name = "recipes"
+contract = 1
+version = "0.3.0"
+description = "A recipe collection."
+checks = "./checks.js"
+
+[concepts]
+required = ["title", "description"]
+
+[types.Recipe]
+description = "One dish."
+required = ["x-okfit-serves"]
+
+[tags.vegan]
+description = "Contains no animal products."
+
+[lint]
+status_missing = "warn"
+
+[codes.missing-photo]
+description = "A Recipe has no photo."
+default = "warn"
+
+[checks.photos]
+codes = ["missing-photo"]
+scope = "document"
+kind = "memoized"
+requires = ["disk"]
+
+[layout]
+directories = [{ directory = "recipes", type = "Recipe" }]

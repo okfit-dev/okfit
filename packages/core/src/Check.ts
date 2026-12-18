@@ -146,10 +146,9 @@ const assertValid = (
 ) => {
 	if (spec.codes.length === 0) throw new Error(`Check "${spec.id}" must declare at least one code`);
 	for (const code of spec.codes) {
-		// `Diagnostic.code` is a closed union: a namespaced code could be declared and never emitted (#598).
 		if (!isCode(code)) {
 			throw new Error(
-				`Check "${spec.id}" declares code "${code}", which is not a core code (namespaced codes cannot be emitted until Diagnostic.code admits them, #598)`,
+				`Check "${spec.id}" declares code "${code}", which is neither a core code nor a profile code ("<namespace>/<name>" or a legacy profile code)`,
 			);
 		}
 	}
@@ -178,7 +177,7 @@ const assertValid = (
 export const Check = {
 	/**
 	 * Declares a check. Throws (a programming error) when `codes` is empty, a code is not a core `LintCode` or
-	 * `ConformanceCode` (a namespaced code cannot be emitted until `Diagnostic.code` admits one, #598), a memoized
+	 * `ConformanceCode` and not a profile code (`<namespace>/<name>`, or one of the five legacy profile codes), a memoized
 	 * check declares `refresh`, or a bundle- or set-scope check reads a document-scope fact (a document-scope check
 	 * may read a fact of any scope, and a set-scope check may read bundle- and set-scope facts). A memoized check's
 	 * requirements are limited to the engine services core can name (`Digest.Digest` and `Path.Path`) at the type level, and its
