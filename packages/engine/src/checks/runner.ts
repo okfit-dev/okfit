@@ -242,31 +242,21 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		equals: sameReferenceContext,
 	});
 
+	/** A resolver for a document-scope fact: a run with no file has none to read, which is a defect here. */
+	const ofDocument =
+		(name: string, fact: (root: string, file: string) => Fact<unknown>) =>
+		(root: string, file: string | undefined): Fact<unknown> => {
+			if (file === undefined) throw new Error(`${name} is read for a document-scope run`);
+			return fact(root, file);
+		};
+
 	const resolvers = new Map<
 		FactKey<unknown>,
 		(root: string, file: string | undefined) => Fact<unknown> | Source<unknown>
 	>([
-		[
-			Facts.Document,
-			(root, file) => {
-				if (file === undefined) throw new Error("Facts.Document is read for a document-scope run");
-				return documents.parsed(root, file);
-			},
-		],
-		[
-			Facts.Outline,
-			(root, file) => {
-				if (file === undefined) throw new Error("Facts.Outline is read for a document-scope run");
-				return documents.outline(root, file);
-			},
-		],
-		[
-			Facts.OutlineShape,
-			(root, file) => {
-				if (file === undefined) throw new Error("Facts.OutlineShape is read for a document-scope run");
-				return documents.outlineShape(root, file);
-			},
-		],
+		[Facts.Document, ofDocument("Facts.Document", (root, file) => documents.parsed(root, file))],
+		[Facts.Outline, ofDocument("Facts.Outline", (root, file) => documents.outline(root, file))],
+		[Facts.OutlineShape, ofDocument("Facts.OutlineShape", (root, file) => documents.outlineShape(root, file))],
 		[Facts.LinkTargets, (root) => documents.linkTargets(root)],
 		[Facts.Bundle, (root) => documents.bundle(root)],
 		[Facts.Now, () => clock],
