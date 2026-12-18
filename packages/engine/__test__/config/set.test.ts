@@ -563,6 +563,10 @@ describe("resolveBundleSet: references and repo", () => {
 					});
 					assert.deepStrictEqual(Option.getOrUndefined(refs.get("self")?.local ?? Option.none()), dir);
 					assert.strictEqual(refs.get("self")?.path, "");
+					// Only the consumer's own repository is `own`: a checkout's files belong to that checkout's repository.
+					assert.strictEqual(refs.get("self")?.own, true);
+					assert.isUndefined(refs.get("kit")?.own);
+					assert.isUndefined(refs.get("far")?.own);
 					assert.isTrue(Option.isNone(refs.get("far")?.local ?? Option.some("wrong")));
 				}),
 			),

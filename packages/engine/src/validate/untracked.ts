@@ -130,6 +130,11 @@ export interface UntrackedPorts {
 	readonly git: Pick<GitFactsShape, "repoRoot" | "submoduleStatus" | "lsFiles" | "checkIgnore">;
 	readonly realPath: (target: string) => Effect.Effect<string, PlatformError.PlatformError>;
 	readonly locate: (value: string) => Effect.Effect<ResourceLocation>;
+	/**
+	 * Where a named reference ended up, for a value that is a descriptor: `found` for a file the consumer's own repository
+	 * holds, `missing` for any other. Absent, a named reference is skipped.
+	 */
+	readonly locateReference?: (value: string) => Effect.Effect<ResourceLocation, PlatformError.PlatformError>;
 }
 
 /**
@@ -150,15 +155,17 @@ export const untrackedFindings = (
 	PlatformError.PlatformError | GitCommandError | UnknownRefError | RepositoryConfigRefusedError
 > =>
 	Effect.gen(function* () {
-		const { git, realPath, locate } = ports;
+		const { git, realPath, locate, locateReference } = ports;
 		const targets: Array<{
 			readonly value: string;
 			readonly fieldPath: ReadonlyArray<string | number>;
 			readonly real: string;
 		}> = [];
 		for (const { value, path: fieldPath } of resourceValuesOf(concept)) {
-			if (isDescriptor(value)) continue;
-			const location = yield* locate(value);
+			// A descriptor is a URL, a scope or a glob, or a named reference: only the last is a file, and only when the caller says where.
+			const located = isDescriptor(value) ? locateReference?.(value) : locate(value);
+			if (located === undefined) continue;
+			const location = yield* located;
 			if (location._tag === "found") targets.push({ value, fieldPath, real: location.real });
 		}
 		if (targets.length === 0) return [];

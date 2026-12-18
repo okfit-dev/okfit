@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T19:25:02Z
+  at: 2026-12-18T22:54:29Z
 x-okfit-integrity:
   generated:
-    body: da2d6eaf5d798951
+    body: 3b5a39e7f04e6892
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -591,8 +591,11 @@ literal `resource` stays `source-resource-missing`'s) require `disk`. `untracked
 but that git ignores or does not track (batched per repository through `GitFacts`,
 submodules resolved against their own index). It never runs on an `edit` event and an engine
 built with `disabledChecks` holding `untracked` (the language server's) does not run it
-at all. It judges only literal resources of this project: a file behind a named reference
-is not judged, since its check reads no reference context. `references`
+at all. It judges the literal resources of this project and the files its named references reach under a root in the
+consumer's own repository (`ReferenceRoot.own`); a file behind a reference into a declared checkout is another
+repository's and is skipped. It reads `EngineFacts.CitedReferences`, the declared roots of the names its own
+document cites (a family keyed by root and cited names, so a moved reference moves it for the documents that
+cite it and no other); see [the check contract](../decisions/engine-check-contract.md). `references`
 (`validate/references.ts#referenceFindings`) requires `disk` and reads the set step's
 reference context for the bundle. The software-project profile adds `publications`
 through `Profile.checks`. The `surfaces`

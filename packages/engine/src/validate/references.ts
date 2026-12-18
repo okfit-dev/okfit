@@ -187,6 +187,23 @@ export const resolveReferenceOn = (
 		return (yield* conceptAt(disk, path, context, absolute, real)) ?? ({ _tag: "file", root, absolute } as const);
 	});
 
+/**
+ * The absolute path of the file `value` names as a named reference, when it names one under a root in the consumer's own
+ * repository (`ReferenceRoot.own`): the files the `untracked` check judges. `None` for anything else: not a reference,
+ * undeclared, not mounted, missing, or a root in a declared checkout, whose files belong to another repository.
+ *
+ * @internal
+ */
+export const ownReferenceFileOn = (
+	disk: ReferenceDisk,
+	path: PathOps,
+	context: ReferenceContext,
+	value: string,
+): Effect.Effect<Option.Option<string>, PlatformError.PlatformError> =>
+	Effect.map(resolveReferenceOn(disk, path, context, value), (resolution) =>
+		resolution._tag === "file" && resolution.root.own === true ? Option.some(resolution.absolute) : Option.none(),
+	);
+
 const CODES = {
 	undeclared: "reference-undeclared",
 	"not-mounted": "reference-not-mounted",

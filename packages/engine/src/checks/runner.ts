@@ -13,6 +13,7 @@ import type {
 import { Diagnostic, DiskFacts, Facts, GitFacts, OkfitConfig, isLintCode } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path, Result } from "effect";
+import type { ReferenceRoot } from "../config/set.js";
 import type { Documents } from "../engine/documents.js";
 import type { EngineServices } from "../engine/Engine.js";
 import type { BundleInputs } from "../engine/events.js";
@@ -23,7 +24,7 @@ import { failureText } from "../failureText.js";
 import type { RevalidateTier } from "../session/tier.js";
 import type { ReferenceContext } from "../validate/references.js";
 import { makeConfigFacts } from "./configFacts.js";
-import { EngineFacts, sameReferenceContext } from "./engineFacts.js";
+import { EngineFacts, citedNamesOf, sameCitedReferences, sameReferenceContext } from "./engineFacts.js";
 import type { GitUsage, Outside } from "./outside.js";
 import { makeOutside } from "./outside.js";
 import { profileChecksOf, rankOf, withoutDisabled } from "./registry.js";
@@ -242,6 +243,28 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		equals: sameReferenceContext,
 	});
 
+	// What one document's cited references resolve against, one member per root and set of cited names: it reads the root's
+	// context and keeps only the roots of those names, so a change to any other reference leaves it, and every check that
+	// read it, where it was. Its members read nothing but the context, so releasing the root's context releases them.
+	const cited = facts.family<ReadonlyMap<string, ReferenceRoot>>(
+		"citedReferences",
+		(key) => {
+			const split = key.indexOf("\0");
+			const context = references.get(key.slice(0, split));
+			const names = key.slice(split + 1) === "" ? [] : key.slice(split + 1).split(",");
+			return (read) => {
+				const held = read(context)?.references;
+				const roots = new Map<string, ReferenceRoot>();
+				for (const name of names) {
+					const found = held?.get(name);
+					if (found !== undefined) roots.set(name, found);
+				}
+				return roots;
+			};
+		},
+		{ equals: sameCitedReferences },
+	);
+
 	const resolvers = new Map<
 		FactKey<unknown>,
 		(root: string, file: string | undefined) => Fact<unknown> | Source<unknown>
@@ -265,6 +288,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		[Facts.Walk, (root) => documents.walkFindings(root)],
 		[EngineFacts.ProjectRoot, (root) => configFacts.projectRoot(root)],
 		[EngineFacts.References, (root) => references.get(root)],
+		[
+			EngineFacts.CitedReferences,
+			(root, file) => {
+				if (file === undefined) throw new Error("EngineFacts.CitedReferences is read for a document-scope run");
+				return cited.get(`${root}\0${citedNamesOf(valueIn(documents.parsed(root, file))?.concept).join(",")}`);
+			},
+		],
 	]);
 
 	/**

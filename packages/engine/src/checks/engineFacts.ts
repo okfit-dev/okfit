@@ -1,7 +1,10 @@
-import type { FactKey } from "@okfit/core";
+import type { CheckScope, FactKey, LoadedConcept } from "@okfit/core";
+import { Reference } from "@okfit/core";
+import type { ReferenceRoot } from "../config/set.js";
 import type { ReferenceContext } from "../validate/references.js";
+import { resourceValuesOf } from "../validate/resources.js";
 
-const key = <A>(name: string): FactKey<A> => ({ _tag: "FactKey", name, scope: "bundle" });
+const key = <A>(name: string, scope: CheckScope = "bundle"): FactKey<A> => ({ _tag: "FactKey", name, scope });
 
 /**
  * The facts only the engine's own checks read: the engine's own vocabulary, so core names no engine type. Each is a
@@ -17,7 +20,40 @@ export const EngineFacts = {
 	 * for a bundle with no context (it declares none).
 	 */
 	References: key<ReferenceContext | undefined>("References"),
+	/**
+	 * The declared roots of the references one document may cite: for each name written before a `:` in the document's
+	 * `resource` values that the bundle declares, its root. A document that cites none reads an empty map. It holds
+	 * nothing about the loaded bundles, the local-only names or the references the document does not cite, so a check
+	 * that reads it reruns for the documents that cite a reference that moved, and for no other.
+	 */
+	CitedReferences: key<ReadonlyMap<string, ReferenceRoot>>("CitedReferences", "document"),
 } as const;
+
+/**
+ * Two roots resolve a reference alike when every field that decides where it lands is equal; a root rebuilt from an
+ * unchanged declaration is the same root.
+ */
+const sameRoot = (a: ReferenceRoot, b: ReferenceRoot): boolean =>
+	a === b ||
+	(a.name === b.name &&
+		a.repo === b.repo &&
+		a.path === b.path &&
+		a.missing === b.missing &&
+		a.escapes === b.escapes &&
+		a.unreadable === b.unreadable &&
+		a.own === b.own &&
+		a.local._tag === b.local._tag &&
+		(a.local._tag === "None" || (b.local._tag === "Some" && a.local.value === b.local.value)));
+
+/**
+ * Two cited-reference maps are the same when they name the same roots, each resolving alike.
+ *
+ * @internal
+ */
+export const sameCitedReferences = (
+	a: ReadonlyMap<string, ReferenceRoot>,
+	b: ReadonlyMap<string, ReferenceRoot>,
+): boolean => a === b || sameEntries(a, b, sameRoot);
 
 const sameEntries = <A>(
 	a: ReadonlyMap<string, A>,
@@ -50,4 +86,24 @@ export const sameReferenceContext = (a: ReferenceContext | undefined, b: Referen
 		[...a.localOnly].every((name) => b.localOnly.has(name)) &&
 		sameEntries(a.loaded, b.loaded, (x, y) => x.name === y.name && x.bundle === y.bundle)
 	);
+};
+
+/**
+ * The names a concept's `resource` values may cite as a named reference, sorted and without repeats: the text before the
+ * first `:` of each value, when it is the shape of a name (declared or not: whether the bundle declares it is the
+ * context's to say) and the rest does not start with `//`. A concept that is not one cites none.
+ *
+ * @internal
+ */
+export const citedNamesOf = (concept: LoadedConcept | undefined): ReadonlyArray<string> => {
+	const names = new Set<string>();
+	if (concept === undefined) return [];
+	for (const { value } of resourceValuesOf(concept)) {
+		const text = value.trim();
+		const colon = text.indexOf(":");
+		if (colon < 0 || text.startsWith("//", colon + 1)) continue;
+		const name = text.slice(0, colon);
+		if (Reference.isValidName(name)) names.add(name);
+	}
+	return [...names].toSorted();
 };

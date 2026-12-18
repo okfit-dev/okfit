@@ -53,6 +53,11 @@ export interface ReferenceRoot {
 	 * containment cannot be proved and the root is treated as not mounted; absent otherwise.
 	 */
 	readonly unreadable?: true;
+	/**
+	 * The root is in the consumer's own repository (the project root's), not in a declared checkout: a file under it is
+	 * the consumer's, so the lints that judge the consumer's files (`untracked`) judge it; absent for a checkout's root.
+	 */
+	readonly own?: true;
 }
 
 /**
@@ -755,6 +760,7 @@ const referencesOf = (
 				missing: state?._tag === "missing",
 				...(state?._tag === "escapes" ? { escapes: true as const } : {}),
 				...(state?._tag === "unreadable" ? { unreadable: true as const } : {}),
+				...(repository === project ? { own: true as const } : {}),
 			});
 		}
 		return roots;

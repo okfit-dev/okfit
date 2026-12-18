@@ -1,9 +1,14 @@
 import type { AnyCheck, DiskFactsShape, GitFactsShape } from "@okfit/core";
 import { Check, DiskFacts, Facts, GitFacts, OkfVersion } from "@okfit/core";
-import { Effect, Path } from "effect";
-import type { ReferenceDisk } from "../validate/references.js";
-import { referenceFindings, referenceValuesIn, resolveReferenceOn } from "../validate/references.js";
-import type { ResourceDisk } from "../validate/repository.js";
+import { Effect, Option, Path } from "effect";
+import type { ReferenceContext, ReferenceDisk } from "../validate/references.js";
+import {
+	ownReferenceFileOn,
+	referenceFindings,
+	referenceValuesIn,
+	resolveReferenceOn,
+} from "../validate/references.js";
+import type { ResourceDisk, ResourceLocation } from "../validate/repository.js";
 import { locateResourceOn, realOrAbsentOn } from "../validate/repository.js";
 import { resourceFindings } from "../validate/resources.js";
 import type { SurfaceDisk } from "../validate/surfaces.js";
@@ -21,6 +26,8 @@ const referenceDiskOf = (disk: DiskFactsShape): ReferenceDisk => ({
 });
 
 const surfaceDiskOf = (disk: DiskFactsShape): SurfaceDisk => ({ realPath: disk.realPath, matches: disk.matches });
+
+const NOT_FOUND: ResourceLocation = { _tag: "missing" };
 
 /** Every finding a check gives is an `error`: the runner re-severities it by code (and drops an `off` one). */
 const AT = "error" as const;
@@ -84,8 +91,10 @@ export const EngineChecks = {
 	/**
 	 * `resource-ignored` and `resource-untracked` for the literal `resource` values that exist on disk but would not in a
 	 * clean checkout. Asks git, so it runs on a `full` event only and keeps its last result through a keystroke; a work-tree
-	 * answer is kept per disk revision too, hence both. A named reference is not judged (the check reads no reference
-	 * context, as the lint is run without one), and a bundle outside git answers `[]`.
+	 * answer is kept per disk revision too, hence both. A file behind a named reference is judged as any other when its root
+	 * is in the consumer's own repository (`ReferenceRoot.own`); one behind a reference into a declared checkout belongs
+	 * to that checkout's repository and is skipped. It reads only the roots its document cites (`CitedReferences`), so a
+	 * moved reference moves it for the documents that cite it. A bundle outside git answers `[]`.
 	 */
 	untracked: Check.make({
 		id: "untracked",
@@ -95,8 +104,13 @@ export const EngineChecks = {
 		status: "implemented",
 		kind: "memoized",
 		requires: ["git", "disk"],
-		reads: { document: Facts.Document, projectRoot: EngineFacts.ProjectRoot, declared: Facts.DeclaredVersion },
-		run: ({ root, values: { document, projectRoot, declared } }) =>
+		reads: {
+			document: Facts.Document,
+			projectRoot: EngineFacts.ProjectRoot,
+			declared: Facts.DeclaredVersion,
+			cited: EngineFacts.CitedReferences,
+		},
+		run: ({ root, values: { document, projectRoot, declared, cited } }) =>
 			Effect.gen(function* () {
 				const concept = document.concept;
 				if (concept === undefined) return [];
@@ -104,6 +118,14 @@ export const EngineChecks = {
 				const git: GitFactsShape = yield* GitFacts;
 				const disk = yield* DiskFacts;
 				const resourceDisk = resourceDiskOf(disk);
+				const referenceDisk = referenceDiskOf(disk);
+				// Only what the document cites: no loaded bundle, so a reference into one is a file here, as it is on disk.
+				const context: ReferenceContext = {
+					references: cited,
+					loaded: new Map(),
+					localOnly: new Set(),
+					declaredIn: "project",
+				};
 				const legacyFallbacks = OkfVersion.allowsLegacyFallbacks(declared);
 				return yield* untrackedFindings(
 					concept,
@@ -113,6 +135,19 @@ export const EngineChecks = {
 						realPath: disk.realPath,
 						locate: (value) =>
 							locateResourceOn(resourceDisk, path, { root, legacyFallbacks, from: concept.path, value, projectRoot }),
+						locateReference: (value) =>
+							ownReferenceFileOn(referenceDisk, path, context, value).pipe(
+								Effect.flatMap(
+									Option.match({
+										onNone: () => Effect.succeed(NOT_FOUND),
+										onSome: (absolute) =>
+											disk.realPath(absolute).pipe(
+												Effect.map((real): ResourceLocation => ({ _tag: "found", absolute, real })),
+												Effect.catch(() => Effect.succeed(NOT_FOUND)),
+											),
+									}),
+								),
+							),
 					},
 					{ ignored: AT, untracked: AT },
 				);

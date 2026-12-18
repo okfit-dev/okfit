@@ -2,16 +2,21 @@ import { assert, describe, it } from "@effect/vitest";
 import type { CommitLogEntry, Git } from "@effected/git";
 import { GitStamp, NotARepositoryError, TreeIdentity } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
+import { Facts } from "@okfit/core";
 import type { Layer } from "effect";
 import { DateTime, Effect, FileSystem, Option } from "effect";
 import { ENGINE_CHECKS, EngineChecks } from "../../src/checks/engineChecks.js";
+import { EngineFacts } from "../../src/checks/engineFacts.js";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { ROOT, sessionConfig } from "../utils/bundle.js";
+import { probe } from "../utils/checks.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { macrotask, snapshotNodes } from "../utils/factGraph.js";
 import { COMMITTED_AT, unmigratedConcept } from "../utils/provenance.js";
+import { contextOf, rootOf } from "../utils/references.js";
 
 // The engine's own lints as registered checks: what each is, what an event reruns, and what a refresh request owes them.
 
@@ -92,7 +97,8 @@ describe("the engine's own lints as checks", () => {
 		);
 		for (const check of ENGINE_CHECKS) assert.isTrue(BUILTIN_CHECKS.includes(check), check.id);
 		assert.strictEqual(EngineChecks.resources, ENGINE_CHECKS[0]);
-		// `untracked` reads no reference context: a named reference is skipped, as the coarse lint skipped it.
+		// `untracked` reads what the references its document cites resolve against, and no more of the context.
+		assert.strictEqual(EngineChecks.untracked.reads?.cited, EngineFacts.CitedReferences);
 		assert.notProperty(EngineChecks.untracked.reads ?? {}, "references");
 	});
 
@@ -241,6 +247,214 @@ describe("the engine's own lints as checks", () => {
 				assert.deepStrictEqual(yield* codesOf(engine, "a.md"), ["source-resource-missing"]);
 				assert.isFalse(repo.recorder.called("lsFiles"));
 			}).pipe(Effect.provide(enginePlatform(SEED, { git: repo.layer })));
+		});
+	});
+
+	describe("untracked, through a named reference", () => {
+		const CITED = "/repo/cited.txt";
+		const cite = (value: string, title = "A"): string =>
+			`---\ntype: Module\ntitle: ${title}\nresource: ${value}\n---\n\n# ${title}\n\nBody.\n`;
+		const FILES = { [CITED]: "cited\n", "/repo/other/theirs.txt": "theirs\n" };
+		/** `kit` is the consumer's own repository, `ext` a checkout of another one. */
+		const OWN = rootOf("kit", "/repo", "o/own", "", false, true);
+		const CHECKOUT = rootOf("ext", "/repo/other", "o/ext");
+
+		const judged = (seed: Record<string, string>, repo: ReturnType<typeof repository>, roots = [OWN, CHECKOUT]) =>
+			Effect.gen(function* () {
+				const engine = yield* makePinned({});
+				yield* committing(engine, [pinned(inputsAt(ROOT, { config: CONFIG }))]);
+				yield* engine.dispatch(
+					eventOf([], { validate: [ROOT], tier: "full", references: new Map([[ROOT, contextOf(roots)]]) }),
+				);
+				return engine;
+			}).pipe(Effect.provide(enginePlatform({ ...FILES, ...seed }, { git: repo.layer })));
+
+		it.effect("reports an untracked file behind a reference into the consumer's repository, as for a path", () => {
+			const repo = repository(["okf/a.md", "okf/b.md"]);
+			return Effect.gen(function* () {
+				const engine = yield* judged({ [A]: cite("kit:cited.txt"), [B]: cite("../cited.txt", "B") }, repo);
+				const byFile = yield* engine.bundleDiagnostics(ROOT);
+				const named = (byFile.get("a.md") ?? []).filter(({ code }) => code === "resource-untracked");
+				const written = (byFile.get("b.md") ?? []).filter(({ code }) => code === "resource-untracked");
+				assert.strictEqual(named.length, 1);
+				assert.strictEqual(written.length, 1);
+				// The same code, severity and range rule; the message names the value as written.
+				assert.strictEqual(named[0]?.severity, written[0]?.severity);
+				assert.strictEqual(named[0]?.message, written[0]?.message?.replace("../cited.txt", "kit:cited.txt"));
+				// Anchored on the `resource` value itself: the same place, as long as the value written.
+				assert.isDefined(named[0]?.range);
+				assert.strictEqual(named[0]?.range?.offset, written[0]?.range?.offset);
+				assert.strictEqual(named[0]?.range?.length, "kit:cited.txt".length);
+			});
+		});
+
+		it.effect("reports a gitignored file behind a reference as resource-ignored", () => {
+			const repo = repository(["okf/a.md"], ["cited.txt"]);
+			return Effect.gen(function* () {
+				const engine = yield* judged({ [A]: cite("kit:cited.txt") }, repo);
+				assert.deepStrictEqual(
+					(yield* codesOf(engine, "a.md")).filter((code) => code.startsWith("resource-")),
+					["resource-ignored"],
+				);
+			});
+		});
+
+		it.effect("reports nothing for a tracked file, a missing one, an undeclared name or a descriptor", () => {
+			const repo = repository(["okf/a.md", "cited.txt"]);
+			return Effect.gen(function* () {
+				for (const value of ["kit:cited.txt", "kit:nowhere.txt", "nope:cited.txt", "kit:src/**"]) {
+					const engine = yield* judged({ [A]: cite(value) }, repo);
+					assert.deepStrictEqual(
+						(yield* codesOf(engine, "a.md")).filter((code) => code.startsWith("resource-")),
+						[],
+						value,
+					);
+				}
+			});
+		});
+
+		it.effect(
+			"skips a file behind a reference into a checkout of another repository, and asks git nothing for it",
+			() => {
+				const repo = repository(["okf/a.md"]);
+				return Effect.gen(function* () {
+					const engine = yield* judged({ [A]: cite("ext:theirs.txt") }, repo);
+					// Control: the file is there and the reference resolves, so only the checkout's ownership leaves it out.
+					assert.deepStrictEqual(yield* codesOf(engine, "a.md"), []);
+					assert.isFalse(repo.recorder.called("lsFiles"));
+					// Control: the same file reached by the own root's name is judged.
+					const own = repository(["okf/a.md"]);
+					const again = yield* judged({ [A]: cite("kit:other/theirs.txt") }, own);
+					assert.include(yield* codesOf(again, "a.md"), "resource-untracked");
+				});
+			},
+		);
+	});
+
+	describe("what a check reads of the references its document cites", () => {
+		const C = `${ROOT}/c.md`;
+		const cite = (value: string | undefined, title: string): string =>
+			`---\ntype: Module\ntitle: ${title}\n${value === undefined ? "" : `resource: ${value}\n`}---\n\n# ${title}\n\nBody.\n`;
+		const TREE = {
+			[A]: cite("kit:a.txt", "A"),
+			[B]: cite("other:b.txt", "B"),
+			[C]: cite("https://example.com/c", "C"),
+		};
+		const rootsAt = (kit: string | undefined, ...more: ReadonlyArray<string>) =>
+			contextOf([
+				...(kit === undefined ? [] : [rootOf("kit", kit, "o/kit")]),
+				rootOf("other", "/repo/other", "o/other"),
+				...more.map((name) => rootOf(name, "/repo/more", `o/${name}`)),
+			]);
+
+		/** A disk-free check over what `untracked` reads of the references, so a rerun here is its reads moving and nothing else. */
+		const watched = () => {
+			const watch = probe({
+				id: "cited-watch",
+				code: "footnote-undefined",
+				scope: "document",
+				reads: { document: Facts.Document, cited: EngineFacts.CitedReferences },
+			});
+			const at = (engine: EngineShape, context: ReturnType<typeof contextOf>) =>
+				Effect.gen(function* () {
+					watch.runs.length = 0;
+					yield* engine.dispatch(
+						eventOf([], { validate: [ROOT], tier: "full", references: new Map([[ROOT, context]]) }),
+					);
+					return [...watch.runs].sort();
+				});
+			const engine = Effect.gen(function* () {
+				const built = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [watch.check] });
+				yield* committing(built, [pinned(inputsAt(ROOT, { config: CONFIG }))]);
+				return built;
+			});
+			return { watch, at, engine };
+		};
+
+		it.effect("a moved reference reruns the documents that cite it, and no other", () => {
+			const { at, engine } = watched();
+			return Effect.gen(function* () {
+				const built = yield* engine;
+				// The first event runs the check for every document: the control that it runs at all.
+				assert.deepStrictEqual(yield* at(built, rootsAt("/repo/kit")), ["a.md", "b.md", "c.md"]);
+				// The same declarations rebuilt as new values are not a move.
+				assert.deepStrictEqual(yield* at(built, rootsAt("/repo/kit")), []);
+				// `kit` lands elsewhere: only `a.md` cites it.
+				assert.deepStrictEqual(yield* at(built, rootsAt("/repo/elsewhere")), ["a.md"]);
+				// `other` is the one `b.md` cites.
+				assert.deepStrictEqual(
+					yield* at(
+						built,
+						contextOf([rootOf("kit", "/repo/elsewhere", "o/kit"), rootOf("other", undefined, "o/other")]),
+					),
+					["b.md"],
+				);
+				// A reference no document cites, declared or dropped, moves none of them.
+				assert.deepStrictEqual(
+					yield* at(
+						built,
+						contextOf([
+							rootOf("kit", "/repo/elsewhere", "o/kit"),
+							rootOf("other", undefined, "o/other"),
+							rootOf("spare", "/repo/more", "o/spare"),
+						]),
+					),
+					[],
+				);
+				// `kit` is no longer declared: `a.md` cites a name that resolves to nothing now.
+				assert.deepStrictEqual(
+					yield* at(
+						built,
+						contextOf([rootOf("other", undefined, "o/other"), rootOf("spare", "/repo/more", "o/spare")]),
+					),
+					["a.md"],
+				);
+			}).pipe(Effect.provide(enginePlatform(TREE)));
+		});
+
+		it.effect(
+			"unpinning the bundle releases what it read of the references, and pinning it again reads them afresh",
+			() => {
+				const { at, engine } = watched();
+				return Effect.gen(function* () {
+					const built = yield* engine;
+					yield* at(built, rootsAt("/repo/kit"));
+					const held = (yield* built.snapshot().pipe(Effect.map(snapshotNodes))).filter(
+						(node) => node.name === "citedReferences",
+					);
+					// Control: the family holds a member for each set of cited names while the bundle is pinned.
+					assert.isAbove(held.length, 0);
+					yield* built.dispatch(eventOf([{ _tag: "BundleUnpinned", root: ROOT }], { validate: "none" }));
+					yield* Effect.promise(() => macrotask());
+					const after = (yield* built.snapshot().pipe(Effect.map(snapshotNodes))).filter(
+						(node) => node.name === "citedReferences",
+					);
+					assert.deepStrictEqual(after, []);
+					yield* committing(built, [pinned(inputsAt(ROOT, { config: CONFIG }))]);
+					assert.deepStrictEqual(yield* at(built, rootsAt("/repo/kit")), ["a.md", "b.md", "c.md"]);
+				}).pipe(Effect.provide(enginePlatform(TREE)));
+			},
+		);
+
+		it.effect("an edit to a document that changes what it cites reruns it", () => {
+			const { at, engine, watch } = watched();
+			return Effect.gen(function* () {
+				const built = yield* engine;
+				const context = rootsAt("/repo/kit");
+				yield* at(built, context);
+				watch.runs.length = 0;
+				const outcome = yield* built.dispatch(
+					eventOf([{ _tag: "DocumentOpened", path: C, text: cite("other:c.txt", "C") }], {
+						validate: [ROOT],
+						tier: "full",
+						references: new Map([[ROOT, context]]),
+					}),
+				);
+				assert.deepStrictEqual(
+					outcome.checkRuns.filter(({ id }) => id === "cited-watch").map(({ file }) => file),
+					["c.md"],
+				);
+			}).pipe(Effect.provide(enginePlatform(TREE)));
 		});
 	});
 

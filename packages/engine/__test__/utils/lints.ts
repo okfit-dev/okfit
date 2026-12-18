@@ -7,6 +7,7 @@ import type { PlatformError } from "effect";
 import { Effect, FileSystem, Path } from "effect";
 import type { ReferenceContext } from "../../src/validate/references.js";
 import { referenceFindings, referenceValues, resolveReference } from "../../src/validate/references.js";
+import type { ResourceLocation } from "../../src/validate/repository.js";
 import { locateResource } from "../../src/validate/repository.js";
 import { resourceFindings } from "../../src/validate/resources.js";
 import type { SurfaceDisk } from "../../src/validate/surfaces.js";
@@ -74,9 +75,15 @@ export const lintSurfaces = (
 
 /**
  * `untrackedFindings` for every concept of `bundle`, over the real `Git` and `FileSystem`, in the bundle's repository's
- * trust scope. A named reference is a descriptor the `untracked` check skips, so it is skipped here.
+ * trust scope. A named reference is skipped unless `context` says where its roots are: then a file under a root in the
+ * consumer's own repository is judged as the check judges it.
  */
-export const lintUntrackedResources = (bundle: LoadedBundle, config: OkfitConfig, projectRoot: string) =>
+export const lintUntrackedResources = (
+	bundle: LoadedBundle,
+	config: OkfitConfig,
+	projectRoot: string,
+	context?: ReferenceContext,
+) =>
 	Effect.gen(function* () {
 		const severities = {
 			ignored: OkfitConfig.severityFor(config, "resource-ignored"),
@@ -100,6 +107,25 @@ export const lintUntrackedResources = (bundle: LoadedBundle, config: OkfitConfig
 								Effect.provideService(FileSystem.FileSystem, fs),
 								Effect.provideService(Path.Path, path),
 							),
+						...(context === undefined
+							? {}
+							: {
+									locateReference: (value: string) =>
+										resolveReference(context, value).pipe(
+											Effect.flatMap(
+												(resolution): Effect.Effect<ResourceLocation, PlatformError.PlatformError> =>
+													resolution._tag === "file" && resolution.root.own === true
+														? Effect.map(fs.realPath(resolution.absolute), (real) => ({
+																_tag: "found",
+																absolute: resolution.absolute,
+																real,
+															}))
+														: Effect.succeed({ _tag: "missing" }),
+											),
+											Effect.provideService(FileSystem.FileSystem, fs),
+											Effect.provideService(Path.Path, path),
+										),
+								}),
 					},
 					severities,
 				)),
