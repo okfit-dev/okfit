@@ -443,6 +443,7 @@ overrides:
   '@effected/*>@effect/sql-sqlite-wasm': 4.2.1
   '@effected/*>@effect/vitest': 4.2.1
   '@effected/*>effect': 4.2.1
+  '@effected/facts': file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/facts/dist/prod/npm/pkg
 
 pnpmfileChecksum: sha256-oJt+929OOMTbgehVbDwdgRPvaem7/JCjWnJjHRB5Yws=
 
@@ -631,6 +632,9 @@ importers:
       '@effected/config-file':
         specifier: catalog:effected:exact
         version: 0.42.0(@effected/glob@0.27.0(effect@4.2.1))(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.24.0(effect@4.2.1))(@effected/walker@0.38.0(@effected/glob@0.27.0(effect@4.2.1))(effect@4.2.1))(@effected/yaml@0.34.1(effect@4.2.1))(effect@4.2.1)
+      '@effected/facts':
+        specifier: file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/facts/dist/prod/npm/pkg
+        version: file:../../../../effected/.claude/worktrees/pnpm-13/packages/facts/dist/prod/npm/pkg(effect@4.2.1)
       '@effected/files':
         specifier: catalog:effected:exact
         version: 0.13.0(effect@4.2.1)
@@ -1679,6 +1683,12 @@ packages:
     peerDependencies:
       effect: 4.2.1
 
+  '@effected/facts@file:../../../../effected/.claude/worktrees/pnpm-13/packages/facts/dist/prod/npm/pkg':
+    resolution: {directory: ../../../../effected/.claude/worktrees/pnpm-13/packages/facts/dist/prod/npm/pkg, type: directory}
+    engines: {node: '>=24.11.0'}
+    peerDependencies:
+      effect: 4.2.1
+
   '@effected/files@0.13.0':
     resolution: {integrity: sha512-EzU7wqVs3nqY9F6u3l+l3AXdCNcZToAZQ1veeIOCGpqPyMWkn2B4yC9foW48KBmcSbgAOx1npyERzAnEzl3Ptw==}
     engines: {node: '>=24.11.0'}
@@ -2426,8 +2436,8 @@ packages:
       '@types/node':
         optional: true
 
-  '@isaacs/nonrecursive-glob-match@1.1.4':
-    resolution: {integrity: sha512-uzApiJumFUl2ealpVFR+2rT69BuL0SXGLJk6IXVuLhMeBJL6ueUD21fMFnXnU5BqUlkWy4zVfQsxlIzTidyNEg==}
+  '@isaacs/nonrecursive-glob-match@1.1.7':
+    resolution: {integrity: sha512-W0Pxg/lKc9eLgVOBphfNqliVAyEQU3sMuXTwc4vWhquv/XQk28Pjq34hTk7HZ8Ba1B4+Uk78QDSt8eC0m+N9fw==}
 
   '@istanbuljs/schema@0.1.6':
     resolution: {integrity: sha512-+Sg6GCR/wy1oSmQDFq4LQDAhm3ETKnorxN+y5nbLULOR3P0c14f2Wurzj3/xqPXtasLFfHd5iRFQ7AJt4KH2cw==}
@@ -5416,8 +5426,8 @@ packages:
     resolution: {integrity: sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==}
     engines: {node: 18 || 20 || >=22}
 
-  minimatch@11.0.15:
-    resolution: {integrity: sha512-L/XAHCdt0oIB4bHqDAg6NpWGNYJ31chVkNcTWl22hmYikJGieeRpGIYQzQ4a59mI+T7++Zyb325wA3dhB4mhAQ==}
+  minimatch@11.0.16:
+    resolution: {integrity: sha512-8mra0RF0RolUErI0gAw3jCydt8vszn922oL522fUyAf07tfrrDQmxff1SdRR67hlwDTEWOhNGjvJnZlbfZY3lw==}
     engines: {node: 20 || >=22}
 
   ms@2.1.3:
@@ -6988,6 +6998,10 @@ snapshots:
     dependencies:
       effect: 4.2.1
 
+  '@effected/facts@file:../../../../effected/.claude/worktrees/pnpm-13/packages/facts/dist/prod/npm/pkg(effect@4.2.1)':
+    dependencies:
+      effect: 4.2.1
+
   '@effected/files@0.13.0(effect@4.2.1)':
     dependencies:
       effect: 4.2.1
@@ -7643,7 +7657,7 @@ snapshots:
     optionalDependencies:
       '@types/node': 26.6.12
 
-  '@isaacs/nonrecursive-glob-match@1.1.4': {}
+  '@isaacs/nonrecursive-glob-match@1.1.7': {}
 
   '@istanbuljs/schema@0.1.6': {}
 
@@ -7739,7 +7753,7 @@ snapshots:
       '@rushstack/terminal': 0.24.11(@types/node@26.6.12)
       '@rushstack/ts-command-line': 5.3.21(@types/node@26.6.12)
       diff: 8.0.4
-      minimatch: 11.0.15
+      minimatch: 11.0.16
       resolve: 1.22.14
       semver: 7.7.4
       source-map: 0.6.1
@@ -11097,9 +11111,9 @@ snapshots:
     dependencies:
       brace-expansion: 5.1.6
 
-  minimatch@11.0.15:
+  minimatch@11.0.16:
     dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.1.4
+      '@isaacs/nonrecursive-glob-match': 1.1.7
       brace-expansion: 5.1.6
 
   ms@2.1.3: {}
@@ -12147,7 +12161,7 @@ snapshots:
 
   vscode-languageclient@12.0.0:
     dependencies:
-      minimatch: 11.0.15
+      minimatch: 11.0.16
       semver: 7.8.6
       vscode-languageserver-protocol: 3.18.7
       vscode-languageserver-textdocument: 1.0.16
