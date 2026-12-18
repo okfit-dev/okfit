@@ -136,7 +136,7 @@ src/
                                 sources (`walk[root]`, `text[root\0file]`), each parse is a fact (`parsed`, which also reads
                                 `rootFallback[root]`, the root index's declared version), the bundle a step validates is the
                                 `bundle[root]` fact assembled from them, and `linkTargets[root]`, `layout[root]` (what `missing-index`
-                                reads), `walkFindings[root]` (what `load-walk` reads: the walk's findings, then each refused read's) and `declaredVersion[root]` project it. A `full` step
+                                reads), `walkFindings[root]` (what `load-walk` reads: the walk's findings, then each refused read's) and `declaredVersion[root]` project it. `outline[root\0file]` (`Facts.Outline`: a concept's `MarkdownOutline`, a new value on every reparse, never cut off because it holds its document) and `outlineShape[root\0file]` (`Facts.OutlineShape`: its offset-free `shape` under `Equal.equals`, so a prose or offset-only edit leaves it and the checks that read it) are made on first read, from the parse. A `full` step
                                 reads the whole bundle (`Bundle.read`); an `edit` step re-reads only the files touched since the
                                 root was last read (`Bundle.readFile`) and reads the whole bundle when it has nothing to go on.
                                 Reads go through the overlay file system

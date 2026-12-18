@@ -1,3 +1,4 @@
+import type { MarkdownOutline, OutlineShape } from "@effected/markdown";
 import type { DateTime, Option } from "effect";
 import type { LoadedBundle, ParsedFile } from "./Bundle.js";
 import type { CheckScope } from "./Check.js";
@@ -69,6 +70,18 @@ const key = <A>(name: string, scope: CheckScope): FactKey<A> => ({ _tag: "FactKe
 export const Facts = {
 	/** One document's parse: its concept (when it is one), its parse findings, its index or log. */
 	Document: key<ParsedFile>("Document", "document"),
+	/**
+	 * One concept's heading outline, with the source range and the counts of every section: what a check reads to place a
+	 * finding or to insert a missing section. `undefined` when the file is no concept. It is a new value on every edit
+	 * that reparses the document, so a check that reads it reruns on each; a check that reads only what a section holds
+	 * reads {@link Facts.OutlineShape}.
+	 */
+	Outline: key<MarkdownOutline | undefined>("Outline", "document"),
+	/**
+	 * The same outline without its ranges and counts, compared with `Equal.equals`: an edit that changes prose or moves
+	 * offsets leaves it equal, so a check that reads it does not rerun. `undefined` when the file is no concept.
+	 */
+	OutlineShape: key<OutlineShape | undefined>("OutlineShape", "document"),
 	/** What every document's links resolve against: the bundle's files, concept ids and heading slugs. */
 	LinkTargets: key<LinkTargets>("LinkTargets", "bundle"),
 	/** The assembled bundle. */

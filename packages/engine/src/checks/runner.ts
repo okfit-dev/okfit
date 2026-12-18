@@ -224,7 +224,7 @@ const refusalOf = (cause: Cause.Cause<unknown>): RepositoryConfigRefusedError | 
 
 /**
  * Builds the runner over one fact graph. A check's `reads` keys resolve by identity to the documents' facts
- * (`Facts.Document` to the document's parse, `Facts.LinkTargets` to the bundle's link targets, `Facts.Bundle` to the
+ * (`Facts.Document` to the document's parse, `Facts.Outline` and `Facts.OutlineShape` to its heading outline, `Facts.LinkTargets` to the bundle's link targets, `Facts.Bundle` to the
  * assembled bundle, `Facts.Layout`, `Facts.DeclaredVersion` and `Facts.Walk` to its projections, `EngineFacts.ProjectRoot` to the bundle's inputs and `EngineFacts.References` to the set step's context), to the config projections over the
  * bundle's inputs (`TypeRules`, `Actors`, `ConfigFile`, `NonConcepts`) and to the engine's clock (`Facts.Now`); a key it
  * cannot resolve, a set-scope check that is implemented, or two checks with one id is a defect here, not a check that
@@ -251,6 +251,20 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			(root, file) => {
 				if (file === undefined) throw new Error("Facts.Document is read for a document-scope run");
 				return documents.parsed(root, file);
+			},
+		],
+		[
+			Facts.Outline,
+			(root, file) => {
+				if (file === undefined) throw new Error("Facts.Outline is read for a document-scope run");
+				return documents.outline(root, file);
+			},
+		],
+		[
+			Facts.OutlineShape,
+			(root, file) => {
+				if (file === undefined) throw new Error("Facts.OutlineShape is read for a document-scope run");
+				return documents.outlineShape(root, file);
 			},
 		],
 		[Facts.LinkTargets, (root) => documents.linkTargets(root)],
