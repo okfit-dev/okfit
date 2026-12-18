@@ -2,7 +2,6 @@ import type { Frontmatter, MarkdownParseError } from "@effected/markdown";
 import { MarkdownDocument, MarkdownVisitor } from "@effected/markdown";
 import { YamlFrontmatter } from "@effected/markdown/yaml";
 import { DescendError, PosixPath, confineReal } from "@effected/walker";
-import { YamlParseError } from "@effected/yaml";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path, Result, Schema } from "effect";
 import { Concept } from "./Concept.js";
@@ -203,10 +202,7 @@ const readFrontmatter = (file: string, text: string, node: Frontmatter): Decoded
 	const result = YamlFrontmatter.decodeResult(node);
 	if (Result.isSuccess(result)) return { raw: Option.some(result.success), diagnostics: [] };
 	const error = result.failure;
-	const yaml =
-		error._tag === "FrontmatterDecodeError" && error.cause instanceof YamlParseError
-			? error.cause.diagnostics[0]
-			: undefined;
+	const yaml = error._tag === "FrontmatterDecodeError" ? error.diagnostics[0] : undefined;
 	return yaml === undefined
 		? fail(error.message, blockRange(text, node))
 		: fail(yaml.message, DiagnosticRange.fromOffset(text, toFileOffset(text, yaml.offset), yaml.length));

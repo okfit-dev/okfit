@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { NodeCrypto, NodeFileSystem, NodePath } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import type { CommitLogEntry } from "@effected/git";
-import { Git, TreeIdentity } from "@effected/git";
+import { Git, GitStamp, TreeIdentity } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import { ActorPattern, BundleRootNotFoundError, OkfitConfig } from "@okfit/core";
 import { GitHistory, PathHistoryEntry, Profiles } from "@okfit/profiles";
@@ -152,8 +152,7 @@ const scriptedGit = (root: string, body: string): Layer.Layer<Git> =>
 	Git.layerTest({
 		repoRoot: () => Effect.succeed(root),
 		treeIdentity: () => Effect.succeed(Option.some(TreeIdentity.make({ toplevel: root, commonDir: `${root}/.git` }))),
-		revParse: () => Effect.succeed(SHA),
-		gitDir: () => Effect.succeed(`${root}/.git`),
+		stamp: () => Effect.succeed(GitStamp.make({ head: SHA })),
 		show: (_cwd, ref) => (ref === "HEAD" ? Effect.succeed(Option.some(body)) : Effect.succeed(Option.none())),
 		log: (_cwd, options) =>
 			Effect.succeed([

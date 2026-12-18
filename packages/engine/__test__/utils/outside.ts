@@ -1,5 +1,5 @@
 import type { Git } from "@effected/git";
-import { TreeIdentity } from "@effected/git";
+import { GitStamp, TreeIdentity } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import type { AnyCheck } from "@okfit/core";
 import { Check, Facts, GitFacts } from "@okfit/core";
@@ -11,7 +11,7 @@ import { ROOT } from "./bundle.js";
 export const TREE = TreeIdentity.make({ toplevel: "/repo", commonDir: "/repo/.git" });
 
 /**
- * A `Git` double that answers what a revision read asks (`treeIdentity`, `revParse`, `gitDir`) and records every call.
+ * A `Git` double that answers what a revision read asks (`treeIdentity`, `stamp`) and records every call.
  * `head.value` is what `HEAD` resolves to now: a test moves it to move the git revision.
  */
 export const revisionGit = (): {
@@ -27,8 +27,7 @@ export const revisionGit = (): {
 	const layer = recorder.layerTest({
 		untrackedFiles: () => Effect.sync(() => [...untracked]),
 		treeIdentity: () => Effect.succeed(Option.some(TREE)),
-		revParse: () => Effect.succeed(head.value),
-		gitDir: () => Effect.succeed("/repo/.git"),
+		stamp: () => Effect.sync(() => GitStamp.make({ head: head.value })),
 	});
 	return { layer, recorder, head, untracked };
 };

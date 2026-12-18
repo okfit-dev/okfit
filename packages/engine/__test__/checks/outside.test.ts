@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Git, GitCommandError, TreeIdentity, UnknownRefError } from "@effected/git";
+import { Git, GitCommandError, GitIndexStamp, GitStamp, TreeIdentity, UnknownRefError } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import { GlobPattern, GlobPatternOptions } from "@effected/glob";
 import { MemoryFileSystem } from "@effected/memfs";
@@ -17,15 +17,17 @@ const ROOT = "/repo/okf";
 const OTHER = "/other/okf";
 const TREE = TreeIdentity.make({ toplevel: "/repo", commonDir: "/repo/.git" });
 
-/** A mutable HEAD the `Git` double answers `revParse` from. */
+/** A mutable HEAD and index size the `Git` double answers `stamp` from. */
 const head = { value: "aaaa" };
+const index = { size: 1n };
+const stamp = () =>
+	Effect.sync(() => GitStamp.make({ head: head.value, index: GitIndexStamp.make({ size: index.size }) }));
 
 /** A `Git` double that records every call and answers what the revision read and the derivation reads ask. */
 const recorder = GitFixture.recorder();
 const gitLayer = recorder.layerTest({
 	treeIdentity: () => Effect.succeed(Option.some(TREE)),
-	revParse: () => Effect.succeed(head.value),
-	gitDir: () => Effect.succeed("/repo/.git"),
+	stamp,
 	show: (_cwd, ref, path) => Effect.succeed(Option.some(`${ref}:${path}`)),
 });
 
@@ -49,8 +51,7 @@ const outsideOver = Effect.gen(function* () {
 /** Git doubles beside a memfs: what a counting test of the cached members needs, with the revision answers the read asks. */
 const revisionAnswers = {
 	treeIdentity: () => Effect.succeed(Option.some(TREE)),
-	revParse: () => Effect.succeed(head.value),
-	gitDir: () => Effect.succeed("/repo/.git"),
+	stamp,
 };
 
 describe("GitFacts", () => {
@@ -77,7 +78,7 @@ describe("GitFacts", () => {
 			assert.lengthOf(recorder.callsTo("show"), 3);
 			yield* git.show(ROOT, "HEAD", "a.md");
 			assert.lengthOf(recorder.callsTo("show"), 3);
-		}).pipe(Effect.provide(platform({ "/repo/.git/index": "i" }))),
+		}).pipe(Effect.provide(platform())),
 	);
 
 	it.effect("the revision is read when git is first asked, once per event, and not before", () =>
@@ -93,10 +94,10 @@ describe("GitFacts", () => {
 			const git = outside.gitFor(ROOT, noted);
 			yield* git.show(ROOT, "HEAD", "a.md");
 			yield* git.show(ROOT, "HEAD", "b.md");
-			assert.lengthOf(recorder.callsTo("revParse"), 1);
+			assert.lengthOf(recorder.callsTo("stamp"), 1);
 			assert.isDefined(noted.revision);
 			assert.strictEqual(outside.peek(ROOT), noted.revision);
-		}).pipe(Effect.provide(platform({ "/repo/.git/index": "i" }))),
+		}).pipe(Effect.provide(platform())),
 	);
 
 	it.effect("calls made at once share one spawn", () =>
@@ -111,7 +112,7 @@ describe("GitFacts", () => {
 			);
 			assert.lengthOf(all, 8);
 			assert.lengthOf(recorder.callsTo("show"), 1);
-			assert.lengthOf(recorder.callsTo("revParse"), 1);
+			assert.lengthOf(recorder.callsTo("stamp"), 1);
 		}).pipe(Effect.provide(platform())),
 	);
 
@@ -183,11 +184,7 @@ describe("GitFacts", () => {
 			lsFiles: () => Effect.succeed([]),
 			show: (_cwd, ref, path) => Effect.succeed(Option.some(`${ref}:${path}`)),
 		});
-		const worktreePlatform = Layer.mergeAll(
-			MemoryFileSystem.layerWith({ "/repo/.git/index": "i" }),
-			Path.layer,
-			worktreeGit,
-		);
+		const worktreePlatform = Layer.mergeAll(MemoryFileSystem.layerWith({}), Path.layer, worktreeGit);
 
 		it.effect("a file created with HEAD and the index unchanged is seen by the next full event, not before", () =>
 			Effect.gen(function* () {
@@ -206,7 +203,7 @@ describe("GitFacts", () => {
 				nextEvent(ROOT);
 				assert.deepStrictEqual(yield* git.untrackedFiles(ROOT), ["okf/new.md"]);
 				assert.lengthOf(recorder.callsTo("untrackedFiles"), 2);
-				assert.lengthOf(recorder.callsTo("revParse"), 2);
+				assert.lengthOf(recorder.callsTo("stamp"), 2);
 			}).pipe(Effect.provide(worktreePlatform)),
 		);
 
@@ -277,17 +274,17 @@ describe("the git revision", () => {
 	it.effect("is read with the kit: it moves with HEAD and with the index, and is stable between", () =>
 		Effect.gen(function* () {
 			const { outside } = yield* outsideOver;
-			const fileSystem = yield* FileSystem.FileSystem;
 			head.value = "aaaa";
+			index.size = 1n;
 			const first = yield* outside.readGitRevision(ROOT);
 			assert.strictEqual(yield* outside.readGitRevision(ROOT), first);
 			head.value = "bbbb";
 			const moved = yield* outside.readGitRevision(ROOT);
 			assert.notStrictEqual(moved, first);
 			// The index file is rewritten (git replaces it on every stage): its stamp moves the revision.
-			yield* fileSystem.writeFileString("/repo/.git/index", "a longer index");
+			index.size = 2n;
 			assert.notStrictEqual(yield* outside.readGitRevision(ROOT), moved);
-		}).pipe(Effect.provide(platform({ "/repo/.git/index": "i" }))),
+		}).pipe(Effect.provide(platform())),
 	);
 
 	it.effect("names the repository: a bundle in another tree has another revision", () =>
@@ -296,7 +293,38 @@ describe("the git revision", () => {
 			head.value = "aaaa";
 			const here = yield* outside.readGitRevision(ROOT);
 			assert.include(here, "/repo");
-		}).pipe(Effect.provide(platform({ "/repo/.git/index": "i" }))),
+		}).pipe(Effect.provide(platform())),
+	);
+
+	it.effect("stamps the repository with the options that located it", () =>
+		Effect.gen(function* () {
+			const { outside } = yield* outsideOver;
+			recorder.clear();
+			yield* outside.readGitRevision(ROOT);
+			// Located from the directory alone, so a hook's exported GIT_DIR must not choose what is stamped.
+			assert.deepStrictEqual(recorder.callsTo("stamp"), [[ROOT, { ignoreRepositoryEnv: true }]]);
+		}).pipe(Effect.provide(platform())),
+	);
+
+	it.effect("stamps with the environment when only the environment locates the repository", () =>
+		Effect.gen(function* () {
+			const { outside } = yield* outsideOver;
+			recorder.clear();
+			yield* outside.readGitRevision(ROOT);
+			assert.deepStrictEqual(recorder.callsTo("stamp"), [[ROOT, {}]]);
+		}).pipe(
+			Effect.provide(
+				Layer.mergeAll(
+					MemoryFileSystem.layerWith({}),
+					Path.layer,
+					recorder.layerTest({
+						treeIdentity: (_cwd, options) =>
+							Effect.succeed(options?.ignoreRepositoryEnv === true ? Option.none() : Option.some(TREE)),
+						stamp,
+					}),
+				),
+			),
+		),
 	);
 
 	it.effect("outside a work tree it is one constant, and a repository with no commit has its own", () =>
@@ -319,7 +347,10 @@ describe("the git revision", () => {
 		Effect.gen(function* () {
 			const { outside } = yield* outsideOver;
 			const unborn = yield* outside.readGitRevision(ROOT);
-			assert.include(unborn, "unborn");
+			assert.include(unborn, "/repo");
+			assert.notInclude(unborn, "unavailable");
+			// Stable while nothing is committed, so answers made before the first commit are kept.
+			assert.strictEqual(yield* outside.readGitRevision(ROOT), unborn);
 		}).pipe(
 			Effect.provide(
 				Layer.mergeAll(
@@ -327,8 +358,7 @@ describe("the git revision", () => {
 					Path.layer,
 					recorder.layerTest({
 						treeIdentity: () => Effect.succeed(Option.some(TREE)),
-						revParse: () => Effect.fail(new UnknownRefError({ ref: "HEAD", cwd: ROOT })),
-						gitDir: () => Effect.succeed("/repo/.git"),
+						stamp: () => Effect.succeed(GitStamp.make({ ref: "refs/heads/main" })),
 					}),
 				),
 			),

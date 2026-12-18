@@ -150,8 +150,8 @@ src/
     same.ts                 -- sameOption, identical: the equality a source uses
   checks/                   -- the check runner over the fact graph (internal):
                                 outside.ts (makeOutside: `GitFacts` and `DiskFacts` for a check that declares `requires: ["git"|"disk"]`;
-                                git answers are kept per (root, git revision, trust), the revision (work tree identity, `HEAD`, the
-                                index file's stamp) read lazily, once per `full` event, by the first thing that asks git (or by
+                                git answers are kept per (root, git revision, trust), the revision (work tree identity and the kit's
+                                `Git.stamp` of `HEAD` and the index) read lazily, once per `full` event, by the first thing that asks git (or by
                                 `refreshServices` when a stored git result needs it to be compared), so a bundle no check asks git
                                 about spawns none; the work-tree members (`untrackedFiles`, `ignoredFiles`, `checkIgnore`,
                                 `submoduleStatus`, `show` of a movable ref) are also kept per `diskRevision`, which every `full` event

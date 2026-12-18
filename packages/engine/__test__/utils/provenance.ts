@@ -1,5 +1,5 @@
 import type { CommitLogEntry } from "@effected/git";
-import { Git, GitCommandError, TreeIdentity } from "@effected/git";
+import { Git, GitCommandError, GitStamp, TreeIdentity } from "@effected/git";
 import { GitHistory } from "@okfit/profiles";
 import { DateTime, Effect, Layer, Option } from "effect";
 
@@ -44,8 +44,7 @@ export const committedTree = (
 		repoRoot: () => Effect.succeed("/repo"),
 		// Both the revision read and the git tier ask: the repository is `/repo`, `HEAD` never moves, and there is no index file.
 		treeIdentity: () => Effect.succeed(Option.some(TreeIdentity.make({ toplevel: "/repo", commonDir: "/repo/.git" }))),
-		revParse: () => Effect.succeed(COMMIT.sha),
-		gitDir: () => Effect.succeed("/repo/.git"),
+		stamp: () => Effect.succeed(GitStamp.make({ head: COMMIT.sha })),
 		show: (_cwd: string, _ref: string, file: string) => Effect.succeed(Option.fromNullishOr(seed[`/repo/${file}`])),
 		log: (_cwd, options) =>
 			Effect.suspend(() => {
