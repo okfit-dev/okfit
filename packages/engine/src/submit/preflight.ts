@@ -3,6 +3,7 @@ import type { GitHubClient, PullRequest } from "@effected/github";
 import type { Context, Scope } from "effect";
 import { Effect, Layer, Option, Path, Redacted, Result } from "effect";
 import type { BundleSet, CheckoutEntry } from "../config/set.js";
+import { scrubText } from "../failureText.js";
 import { refusedConfigKeys, sameRemoteOf } from "../mounts/plumbing.js";
 import { fetchUrl } from "../mounts/run.js";
 import { inCheckout as untrusted, untrustedConfigMessage } from "./edits.js";
@@ -45,10 +46,11 @@ export const followedOf = (checkout: CheckoutEntry, dir: string, url: string) =>
 export const scrubber =
 	(dir: string, token: () => Option.Option<Redacted.Redacted<string>>) =>
 	(text: string): string => {
-		let out = GitRemote.redactText(text).split(dir).join("<checkout>");
 		const value = token();
-		if (Option.isSome(value)) out = out.split(Redacted.value(value.value)).join("<token>");
-		return out;
+		return scrubText(text, {
+			paths: [[dir, "<checkout>"]],
+			...(Option.isSome(value) ? { token: Redacted.value(value.value) } : {}),
+		});
 	};
 
 /**

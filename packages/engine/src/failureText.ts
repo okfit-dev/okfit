@@ -1,3 +1,4 @@
+import { GitRemote } from "@effected/git";
 import { ErrorText } from "@effected/kit";
 
 /**
@@ -16,17 +17,78 @@ import { ErrorText } from "@effected/kit";
 export const failureText = (error: { readonly message: string }): string => ErrorText.withOutput(error);
 
 /**
+ * What {@link scrubText} takes out of a text: a path for the label that stands in its place, and a token's exact value.
+ *
+ * @internal
+ */
+export interface ScrubOptions {
+	/** Paths and the label that replaces each, in the order given: name the more specific path first. */
+	readonly paths?: ReadonlyArray<readonly [path: string, label: string]>;
+	/** A token's value, replaced by `<token>` wherever it appears. */
+	readonly token?: string;
+}
+
+/**
+ * The one scrub for text that quotes git: a remote's credential (`GitRemote.redactText`), then each path of
+ * `options.paths` as its label, then the token's value as `<token>`. The mount, settle and submit messages, the
+ * stranded and project-root reads and {@link describeFailure} all scrub through here, so no route keeps a copy.
+ *
+ * @internal
+ */
+export const scrubText = (text: string, options: ScrubOptions = {}): string => {
+	let out = GitRemote.redactText(text);
+	for (const [path, label] of options.paths ?? []) if (path !== "") out = out.split(path).join(label);
+	if (options.token !== undefined && options.token !== "") out = out.split(options.token).join("<token>");
+	return out;
+};
+
+/** A path through a `.git` directory (a repository's or a submodule's), as one token of git's text. */
+const GIT_DIR_PATH = /(?<![^\s'"`])[^\s'"`]*\/\.git(?=[\s'"`:/,;)]|$)(?:\/[^\s'"`]*)?/g;
+
+/** A GitHub token by its shape: a classic or app token, or a fine-grained personal access token. */
+const TOKEN_SHAPE = /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g;
+
+/** The directories a kit error names (`cwd`, the work tree git found): the paths of its own text. */
+const pathsOf = (error: unknown): ReadonlyArray<readonly [string, string]> => {
+	if (typeof error !== "object" || error === null) return [];
+	const found: Array<readonly [string, string]> = [];
+	if ("cwd" in error && typeof error.cwd === "string") found.push([error.cwd, "<checkout>"]);
+	if ("workTree" in error && typeof error.workTree === "string") found.push([error.workTree, "<work-tree>"]);
+	return found.sort((a, b) => b[0].length - a[0].length);
+};
+
+/**
+ * A kit git error's text with its output, scrubbed: the error's own `cwd` and work tree, `extra` paths the caller
+ * knows, any path through a `.git` directory (`<git-dir>`) and any GitHub token by its shape (`<token>`), on top of
+ * {@link scrubText}'s credential mask. For a front end or a read that has no checkout in hand to scrub by name.
+ *
+ * @internal
+ */
+export const scrubbedFailureText = (
+	error: { readonly message: string },
+	extra: ReadonlyArray<readonly [string, string]> = [],
+): string =>
+	scrubText(failureText(error), { paths: [...extra, ...pathsOf(error)] })
+		.replace(GIT_DIR_PATH, "<git-dir>")
+		.replace(TOKEN_SHAPE, "<token>");
+
+/**
  * `failureText` for a failure of unknown type (an edge that renders whatever reached it): the kit's git errors
- * with their output, anything else as `otherwise` reads it (`ErrorText.describe` by default, which is
- * `ErrorText.withOutput`).
+ * with their output, scrubbed as {@link scrubbedFailureText} scrubs it (this is the one route the JSON error envelope,
+ * the CLI's failure report and the other front ends read it through), anything else as `otherwise` reads it
+ * (`ErrorText.describe` by default, which is `ErrorText.withOutput`).
  *
  * @internal
  */
 export const describeFailure = (error: unknown, otherwise?: (error: unknown) => string): string =>
-	otherwise === undefined || hasOutput(error) ? ErrorText.withOutput(error) : otherwise(error);
+	hasOutput(error)
+		? scrubbedFailureText(error)
+		: otherwise === undefined
+			? ErrorText.withOutput(error)
+			: otherwise(error);
 
-/** Whether `error` offers `messageWithOutput()`: only a caller's own `otherwise` needs this asked first. */
-const hasOutput = (error: unknown): boolean =>
+/** Whether `error` offers `messageWithOutput()`, as the kit's git and signing errors do. */
+const hasOutput = (error: unknown): error is { readonly message: string; messageWithOutput(): string } =>
 	typeof error === "object" &&
 	error !== null &&
 	"messageWithOutput" in error &&

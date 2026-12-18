@@ -5,11 +5,12 @@ import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
-import { Git, GitCommandError } from "@effected/git";
+import { Git, GitCommandError, TreeIdentity } from "@effected/git";
 import type { BundleSetConfigError, MountPlumbing, MountState } from "@okfit/engine";
 import {
 	BundlesEnvelope,
 	UnknownCheckoutError,
+	adviseCheckouts,
 	bundlesEnvelope,
 	inspectCheckouts,
 	jsonError,
@@ -20,6 +21,7 @@ import {
 import type { FileSystem, Path } from "effect";
 import { Effect, Layer, Option, Runtime, Schema } from "effect";
 import { commit, git, initRepo, withDir } from "../utils/git.js";
+import { LEAK, assertLeaky, assertScrubbed, leakyGitFailure } from "../utils/gitLeak.js";
 import { GitAndPlatform, gitFailure, outcome, recordingMounts, repositoryState } from "../utils/mountRun.js";
 import { makeDirs, setAt, writeTree } from "../utils/set.js";
 
@@ -1093,6 +1095,57 @@ describe("a failure to ask git about the project root", () => {
 				// A git failure of the `bundles` commands: exit 1, like a failure on one checkout.
 				assert.strictEqual((error as unknown as Record<PropertyKey, unknown>)[Runtime.errorExitCode], 1);
 				assert.strictEqual(jsonError(error, "0.0.0").exit_code, 1);
+			}),
+		),
+	);
+});
+
+describe("git's output in the messages of a checkout run", () => {
+	it.effect(
+		"a failure to ask git about the project root prints no checkout path, git directory, token or credential",
+		() =>
+			withDir("okfit-run-", (dir) =>
+				Effect.gen(function* () {
+					const set = yield* project(dir, checkout("fine", 'kind = "clone"'));
+					const failing = leakyGitFailure();
+					assertLeaky(failing);
+					const broken = Git.layerTest({ treeIdentity: () => Effect.fail(failing) });
+					const error = yield* failureOf(
+						mountCheckouts(set, { names: [] }).pipe(
+							Effect.provide(Layer.mergeAll(recordingMounts().layer, broken, NodeServices.layer)),
+						),
+					);
+					assert.strictEqual((error as { _tag: string })._tag, "ProjectGitError");
+					assert.include(error.message, "fatal: bad object in");
+					assertScrubbed(error.message, "ProjectGitError");
+					assertScrubbed(jsonError(error, "0.0.0").error.message, "its JSON envelope");
+				}),
+			),
+	);
+
+	it.effect("a failure to ask git whether a submodule is stranded prints none of them either", () =>
+		withDir("okfit-run-", (dir) =>
+			Effect.gen(function* () {
+				initRepo(dir);
+				const path = join(dir, "vendor", "docs");
+				// A repository sits at the path, so `advise` asks git whether the submodule is initialised.
+				yield* writeTree(dir, { "okfit.toml": checkout("docs", 'kind = "submodule"', "vendor/docs") });
+				yield* makeDirs(dir, ["vendor/docs/.git"]);
+				const set = yield* setAt(dir);
+				const leak = { ...LEAK, checkout: path, gitDir: join(dir, ".git", "modules", "docs") };
+				const failing = leakyGitFailure(leak, dir);
+				assertLeaky(failing, leak);
+				const git = Git.layerTest({
+					treeIdentity: () =>
+						Effect.succeed(Option.some(TreeIdentity.make({ toplevel: dir, commonDir: join(dir, ".git") }))),
+					submoduleState: () => Effect.fail(failing),
+				});
+				const reports = yield* adviseCheckouts(set).pipe(
+					Effect.provide(Layer.mergeAll(recordingMounts().layer, git, NodeServices.layer)),
+				);
+				const message = Option.getOrElse(reports[0]?.error ?? Option.none(), () => "");
+				assert.include(message, "fatal: bad object in");
+				assertScrubbed(message, "the stranded check", leak);
 			}),
 		),
 	);

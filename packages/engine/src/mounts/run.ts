@@ -5,10 +5,10 @@ import type { Access } from "@okfit/core";
 import { Effect, FileSystem, Option, Path, Runtime, Schema } from "effect";
 import type { BundleSet, BundleState, CheckoutEntry } from "../config/set.js";
 import { BundleSetConfigError } from "../config/set.js";
-import { failureText } from "../failureText.js";
+import { scrubbedFailureText } from "../failureText.js";
 import { withinRoot } from "../validate/repository.js";
 import type { MountAction, MountOutcome, MountSkipReason, MountSpec, MountState } from "./plumbing.js";
-import { MountGitError, MountPlumbing } from "./plumbing.js";
+import { MountGitError, MountPlumbing, mountPaths } from "./plumbing.js";
 
 /**
  * `names` named a checkout the set does not declare.
@@ -233,7 +233,12 @@ const run = (set: BundleSet, names: ReadonlyArray<string>, mode: Mode) =>
 							// `None` is "not a work tree" (a submodule is then refused with that reason); a failure to ask is not.
 							const identity = yield* git
 								.treeIdentity(real)
-								.pipe(Effect.mapError((error) => new ProjectGitError({ message: failureText(error).trimEnd() })));
+								.pipe(
+									Effect.mapError(
+										(error) =>
+											new ProjectGitError({ message: scrubbedFailureText(error, [[real, "<project>"]]).trimEnd() }),
+									),
+								);
 							return Option.isSome(identity)
 								? ({ real, superproject: identity.value.toplevel, inWorkTree: true } as const)
 								: ({ real, superproject: real, inWorkTree: false } as const);
@@ -441,14 +446,16 @@ const run = (set: BundleSet, names: ReadonlyArray<string>, mode: Mode) =>
 		const strandedAt = (spec: MountSpec): Effect.Effect<boolean, MountGitError> =>
 			Effect.gen(function* () {
 				if (!(yield* fs.exists(path.join(spec.path, ".git")).pipe(Effect.orElseSucceed(() => false)))) return false;
-				const sub = yield* git
-					.submoduleState(spec.superproject, path.relative(spec.superproject, spec.path))
-					.pipe(
-						Effect.mapError(
-							(error) =>
-								new MountGitError({ checkout: spec.path, operation: "submodule-state", message: failureText(error) }),
-						),
-					);
+				const sub = yield* git.submoduleState(spec.superproject, path.relative(spec.superproject, spec.path)).pipe(
+					Effect.mapError(
+						(error) =>
+							new MountGitError({
+								checkout: spec.path,
+								operation: "submodule-state",
+								message: scrubbedFailureText(error, mountPaths(spec)),
+							}),
+					),
+				);
 				return Option.isNone(sub) || (!sub.value.initialized && !sub.value.conflicted);
 			});
 
