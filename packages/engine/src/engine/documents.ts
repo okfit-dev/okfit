@@ -55,10 +55,16 @@ const sameEntry = (a: BundleReadEntry, b: BundleReadEntry): boolean => {
 	return "refused" in b && Equal.equals(a.refused, b.refused);
 };
 
-/** The key of one file's members: the root and the bundle-relative file, apart by a character no path holds. */
-const keyOf = (root: string, file: string): string => `${root}\0${file}`;
+/**
+ * The key of one file's members: the root and the bundle-relative file, apart by a character no path holds. Every family
+ * keyed by file (the documents' own, and the report's per-concept trust signals) uses it.
+ *
+ * @internal
+ */
+export const keyOf = (root: string, file: string): string => `${root}\0${file}`;
 const fileOf = (key: string): string => key.slice(key.indexOf("\0") + 1);
-const rootOf = (key: string): string => key.slice(0, key.indexOf("\0"));
+/** The root of a {@link keyOf} key. @internal */
+export const rootOf = (key: string): string => key.slice(0, key.indexOf("\0"));
 
 /**
  * The documents of every bundle as sources and facts: the walk and the text of each Markdown file are sources, each

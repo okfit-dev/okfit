@@ -1,19 +1,33 @@
-import type { ConceptSignal, ProfileDiagnostic } from "@okfit/profiles";
-import { Option } from "effect";
-import type { Fact, FactGraph, Source, SourceFamily } from "../facts/FactGraph.js";
+import type { LoadedBundle, LoadedConcept } from "@okfit/core";
+import type { ConceptSignal, ContentDigest, ProfileDiagnostic, SignalParts } from "@okfit/profiles";
+import { Trust } from "@okfit/profiles";
+import type { DateTime } from "effect";
+import { Effect, Option, Result } from "effect";
+import type { Digest } from "effect/crypto";
+import type { Change, Fact, FactGraph, Recomputed, Source, SourceFamily } from "../facts/FactGraph.js";
+import { set } from "../facts/FactGraph.js";
 import type { MigrationFinding } from "../migrate/findings.js";
 import { hasLegacyKeyNames, keyRenamesFor } from "../sync/legacyKeys.js";
 import type { Documents } from "./documents.js";
+import { keyOf, rootOf } from "./documents.js";
 import type { BundleInputs } from "./events.js";
 
 /**
  * What a step's `RunResult` carries besides the conformance and lint findings, as nodes of the fact graph.
  *
  * `profileDiagnostics` and `legacyKeys` are facts over the bundle fact (and the bundle's inputs), so they recompute when
- * the bundle does and keep their revision when the list comes out the same. `signals` and `migration` are sources the step
- * stores: a trust signal hashes a concept (an effect, through `Digest`) and a migration report reads the Markdown that is
- * not a concept, and a fact's compute is synchronous and pure. Each is stored whole with a structural equality, so a
- * step that finds the same signals or findings leaves its revision where it was.
+ * the bundle does and keep their revision when the list comes out the same. A migration report reads the Markdown that is
+ * not a concept, and a fact's compute is synchronous and pure, so `migration` is a source the step stores, whole, with a
+ * structural equality: a step that finds the same findings leaves its revision where it was.
+ *
+ * A trust signal is a fact per concept (`signal[root\0file]`), over that concept's parse and the `[actors].humans`
+ * allow-list, so an edit recomputes the edited concept's signal alone. The one effect in it is the content digest a bound
+ * verification is checked against (`Digest` is an effect), so the fact reads a source the step keeps beside it
+ * (`signalInput[root\0file]`): the concept as the step saw it, and its digest when one is needed. The step commits a
+ * member only for a concept whose parse is not the one it holds, hashing outside the graph only then and only for a
+ * bound verification, so a signal never recomputes with a digest of another parse. The clock is the other thing a signal
+ * reads (staleness), and a fact reads none, so the bundle's `signals` are assembled from the members and the staleness
+ * at the step's `now`, and stored whole with a structural equality.
  *
  * @internal
  */
@@ -22,13 +36,46 @@ export interface ReportFacts {
 	readonly profileDiagnostics: (root: string) => Fact<ReadonlyArray<ProfileDiagnostic>>;
 	/** The sorted ids of the concepts that still carry okfit's old key names; `[]` for a root with no inputs. */
 	readonly legacyKeys: (root: string) => Fact<ReadonlyArray<string>>;
-	/** The trust signal of every concept of the root, keyed by concept id; one member per root. */
+	/** The trust signal of every concept of the root, keyed by concept id; one member per root, assembled by {@link ReportFacts.trust}. */
 	readonly signals: SourceFamily<ReadonlyMap<string, ConceptSignal>>;
+	/**
+	 * The trust signal of every concept of `bundle` (the root's documents, brought up to date) at `now`, assembled from the
+	 * concepts' own signal facts. It hashes a concept only when a human entry is bound by an allowed actor and the concept's
+	 * parse changed since it was last hashed, commits that digest (what the commit recomputed goes to `recomputed`), and
+	 * releases the members of concepts the bundle no longer has.
+	 */
+	readonly trust: (request: TrustRequest) => Effect.Effect<ReadonlyMap<string, ConceptSignal>, never, Digest.Digest>;
 	/** What reads differently under a target OKF version; one member per root and target, keyed {@link migrationKey}. */
 	readonly migration: SourceFamily<ReadonlyArray<MigrationFinding>>;
 	/** Drops the root's members of every family. Call it after the facts that read them are gone. */
 	readonly release: (root: string) => void;
 }
+
+/**
+ * What {@link ReportFacts.trust} needs.
+ *
+ * @internal
+ */
+export interface TrustRequest {
+	readonly root: string;
+	readonly bundle: LoadedBundle;
+	readonly now: DateTime.Utc;
+	/** Where what the digest commit recomputed is appended. */
+	readonly recomputed: Array<Recomputed>;
+}
+
+/** What `signalInput[root\0file]` holds: one parse of a concept, and its content digest once it has been hashed. */
+interface SignalInput {
+	/** The concept (the very parse) the step last saw; `undefined` before the first. */
+	readonly concept: LoadedConcept | undefined;
+	/** The digest of `concept`, when a bound verification needed one; a digest is of one parse and never changes for it. */
+	readonly digest: ContentDigest | undefined;
+}
+
+const NO_INPUT: SignalInput = { concept: undefined, digest: undefined };
+
+/** The parse and the very digest settle whether a hold moved. */
+const sameInput = (a: SignalInput, b: SignalInput): boolean => a.concept === b.concept && a.digest === b.digest;
 
 /** The key of one root's migration report under one target: apart by a character no path or version holds. */
 export const migrationKey = (root: string, target: string): string => `${root}\0${target}`;
@@ -42,6 +89,7 @@ const sameSignals = (a: ReadonlyMap<string, ConceptSignal>, b: ReadonlyMap<strin
 	a.size === b.size && [...a].every(([id, signal]) => b.has(id) && sameJson(signal, b.get(id)));
 
 const NO_SIGNALS: ReadonlyMap<string, ConceptSignal> = new Map();
+const NO_HUMANS: ReadonlyArray<string> = [];
 
 /**
  * Builds the report facts over one fact graph. `inputsOf` names the source that holds a bundle's inputs.
@@ -78,17 +126,87 @@ export const makeReportFacts = (
 	const signals = facts.sourceFamily<ReadonlyMap<string, ConceptSignal>>("signals", () => NO_SIGNALS, {
 		equals: sameSignals,
 	});
+	// The one part of the config the integrity decision reads, so another key of `[actors]` moves no signal.
+	const humans = facts.family<ReadonlyArray<string>>(
+		"humans",
+		(root) => (read) => {
+			const inputs = read(inputsOf(root));
+			return Option.isSome(inputs) ? (inputs.value.config.actors?.humans ?? []) : NO_HUMANS;
+		},
+		{ equals: sameList },
+	);
+	const signalInputs = facts.sourceFamily<SignalInput>("signalInput", () => NO_INPUT, { equals: sameInput });
+	const signalParts = facts.family<SignalParts | undefined>(
+		"signal",
+		(key) => (read) => {
+			const { concept, digest } = read(signalInputs.get(key));
+			if (concept === undefined) return undefined;
+			const allowed = read(humans.get(rootOf(key)));
+			if (!Trust.needsDigest(Trust.inputWith(concept, allowed))) return Trust.parts(concept, allowed, undefined);
+			// `undefined` until the step has hashed this parse (the step does so before it reads a signal).
+			return digest === undefined ? undefined : Trust.parts(concept, allowed, digest);
+		},
+		{ equals: sameJson },
+	);
+
+	/** A fact's value; a compute that threw is a bug in the engine, not a result. */
+	const factValue = <A>(fact: Fact<A>): A => {
+		const read = facts.get(fact);
+		if (Result.isFailure(read)) throw read.failure;
+		return read.success;
+	};
+
+	const trust: ReportFacts["trust"] = ({ root, bundle, now, recomputed }) =>
+		Effect.gen(function* () {
+			const allowed = factValue(humans.get(root));
+			const held = new Set<string>();
+			const changes: Array<Change> = [];
+			for (const assembled of bundle.concepts.values()) {
+				const key = keyOf(root, assembled.path);
+				held.add(key);
+				// The parse the document fact holds, not the bundle's copy: `Bundle.assemble` makes every concept anew when the
+				// bundle reads the current computation, so only the parse keeps its identity while the file is unchanged.
+				const concept = factValue(documents.parsed(root, assembled.path))?.concept ?? assembled;
+				// The member exists before the signal that reads it does: a fact cannot create one.
+				const member = signalInputs.get(key);
+				const had = facts.current(member);
+				const needed = Trust.needsDigest(Trust.inputWith(concept, allowed));
+				if (had.concept === concept && (!needed || had.digest !== undefined)) continue;
+				const digest = needed ? yield* Trust.contentDigest(concept) : undefined;
+				changes.push(set(member, { concept, digest }));
+			}
+			if (changes.length > 0) recomputed.push(...facts.commit(changes).recomputed);
+			// A concept the bundle no longer has: its signal first, then the input it read.
+			const prefix = `${root}\0`;
+			for (const key of signalParts.keys()) if (key.startsWith(prefix) && !held.has(key)) signalParts.remove(key);
+			for (const key of signalInputs.keys()) if (key.startsWith(prefix) && !held.has(key)) signalInputs.remove(key);
+			const out = new Map<string, ConceptSignal>();
+			for (const [id, concept] of bundle.concepts) {
+				const parts = factValue(signalParts.get(keyOf(root, concept.path)));
+				if (parts === undefined) {
+					throw new Error(`the trust signal of ${concept.path} was read before its digest was hashed`);
+				}
+				out.set(id, Trust.withClock(concept, parts, now));
+			}
+			return out;
+		});
+
 	const migration = facts.sourceFamily<ReadonlyArray<MigrationFinding>>("migration", () => [], { equals: sameList });
 	return {
 		profileDiagnostics: (root) => profileDiagnostics.get(root),
 		legacyKeys: (root) => legacyKeys.get(root),
 		signals,
+		trust,
 		migration,
 		release: (root) => {
 			profileDiagnostics.remove(root);
 			legacyKeys.remove(root);
 			signals.remove(root);
 			const prefix = `${root}\0`;
+			// The signals before the inputs and the humans they read.
+			for (const key of signalParts.keys()) if (key.startsWith(prefix)) signalParts.remove(key);
+			for (const key of signalInputs.keys()) if (key.startsWith(prefix)) signalInputs.remove(key);
+			humans.remove(root);
 			for (const key of migration.keys()) if (key.startsWith(prefix)) migration.remove(key);
 		},
 	};

@@ -1,6 +1,5 @@
 import type { BundleLoadError, LoadedBundle } from "@okfit/core";
 import { Validate } from "@okfit/core";
-import { Trust } from "@okfit/profiles";
 import type { DateTime, Tracer } from "effect";
 import { Clock, Effect, Exit, Result } from "effect";
 import type { Change, Fact, FactGraph, Recomputed } from "../facts/FactGraph.js";
@@ -121,7 +120,9 @@ export const bundleStep = Effect.fn("Engine.bundleStep")(function* (
 			return migrationFindings(bundle, inputs.config, target, markdown.sources, markdown.escaped);
 		});
 		// The run's own work stays a child of `Validate.run`; the session's migration report is the step's.
-		const signals = yield* Trust.signals(bundle, inputs.config, request.now).pipe(Effect.withParentSpan(span));
+		const signals = yield* report
+			.trust({ root, bundle, now: request.now, recomputed: request.recomputed })
+			.pipe(Effect.withParentSpan(span));
 		const runMigration =
 			request.target === undefined ? [] : yield* findingsUnder(request.target).pipe(Effect.withParentSpan(span));
 		const target = inputs.migrationTarget;
