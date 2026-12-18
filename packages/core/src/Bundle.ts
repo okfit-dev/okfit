@@ -141,9 +141,6 @@ const diagnostic = (
 ): Diagnostic =>
 	Diagnostic.make(range === undefined ? { file, code, severity, message } : { file, code, severity, message, range });
 
-/** CommonMark: a fence opens with three backticks or tildes after at most three spaces; four or more is indented code. */
-const FENCE_OPENING = /^ {0,3}(```|~~~)/;
-
 /**
  * OKF 0.3 10.3: the code of the first fenced block in the first `Computation` section, in source order.
  *
@@ -151,9 +148,9 @@ const FENCE_OPENING = /^ {0,3}(```|~~~)/;
  * Blocks nested in a list item or block quote count (R17): the section's blocks are walked depth first.
  * A deeper sub-heading does not end the section (`sectionByHeading` keeps its subsections), and the first
  * fenced block wins even when it sits in a list item before a root-level fence. A code node's position starts
- * at the fence character when it is fenced and at its indentation when it is an indented block, so the fence
- * test reads from the node's own start; its `value` already has the container's indentation and `> ` markers
- * removed and the inner relative indentation kept.
+ * at the fence character when it is fenced and at its indentation when it is an indented block; the parser sets
+ * `fenceChar` on a fenced block only, so that is the test. The node's `value` already has the container's indentation
+ * and `> ` markers removed and the inner relative indentation kept.
  */
 const fencedComputation = (document: MarkdownDocument): Option.Option<string> =>
 	Option.flatMapNullishOr(document.sectionByHeading("Computation"), (section) => {
@@ -167,7 +164,7 @@ const fencedComputation = (document: MarkdownDocument): Option.Option<string> =>
 			if (event._tag !== "Enter" || event.node.type !== "code") continue;
 			const offset = event.node.position.start.offset;
 			if (offset < from || offset >= to) continue;
-			if (FENCE_OPENING.test(document.source.slice(offset, offset + 6))) return event.node.value;
+			if (event.node.fenceChar !== undefined) return event.node.value;
 		}
 		return undefined;
 	});
