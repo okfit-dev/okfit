@@ -1,22 +1,15 @@
-import * as nodePath from "node:path";
 import type { AnyCheck, DiskFactsShape, GitFactsShape } from "@okfit/core";
 import { Check, DiskFacts, Facts, GitFacts, OkfVersion } from "@okfit/core";
-import { Effect } from "effect";
+import { Effect, Path } from "effect";
 import type { ReferenceDisk } from "../validate/references.js";
 import { referenceFindings, referenceValuesIn, resolveReferenceOn } from "../validate/references.js";
-import type { PathOps, ResourceDisk } from "../validate/repository.js";
+import type { ResourceDisk } from "../validate/repository.js";
 import { locateResourceOn, realOrAbsentOn } from "../validate/repository.js";
 import { resourceFindings } from "../validate/resources.js";
 import type { SurfaceDisk } from "../validate/surfaces.js";
 import { surfaceFindings } from "../validate/surfaces.js";
 import { untrackedFindings } from "../validate/untracked.js";
 import { EngineFacts } from "./engineFacts.js";
-
-/**
- * The path operations a check uses: the platform's own, as the `Path` service the engine provides is. A registered check
- * cannot require the service, and the lookups they share with the lints take either.
- */
-const path: PathOps = nodePath;
 
 /** The reads of resources a lookup makes, from the disk the engine serves. */
 const resourceDiskOf = (disk: DiskFactsShape): ResourceDisk => ({ realPath: disk.realPath, lstat: disk.lstat });
@@ -58,6 +51,7 @@ export const EngineChecks = {
 			Effect.gen(function* () {
 				const concept = document.concept;
 				if (concept === undefined) return [];
+				const path = yield* Path.Path;
 				const disk = resourceDiskOf(yield* DiskFacts);
 				const legacyFallbacks = OkfVersion.allowsLegacyFallbacks(declared);
 				return yield* resourceFindings(concept, { missing: AT, outside: AT }, (value) =>
@@ -82,6 +76,7 @@ export const EngineChecks = {
 			Effect.gen(function* () {
 				const concept = document.concept;
 				if (concept === undefined) return [];
+				const path = yield* Path.Path;
 				const disk = surfaceDiskOf(yield* DiskFacts);
 				return yield* surfaceFindings(concept, { root, projectRoot, path, disk }, { unmatched: AT, outside: AT });
 			}),
@@ -105,6 +100,7 @@ export const EngineChecks = {
 			Effect.gen(function* () {
 				const concept = document.concept;
 				if (concept === undefined) return [];
+				const path = yield* Path.Path;
 				const git: GitFactsShape = yield* GitFacts;
 				const disk = yield* DiskFacts;
 				const resourceDisk = resourceDiskOf(disk);
@@ -144,6 +140,7 @@ export const EngineChecks = {
 			Effect.gen(function* () {
 				const concept = document.concept;
 				if (concept === undefined || context === undefined || context.references.size === 0) return [];
+				const path = yield* Path.Path;
 				const disk = referenceDiskOf(yield* DiskFacts);
 				return yield* referenceFindings(
 					referenceValuesIn(concept, types, targets),

@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T19:19:19Z
+  at: 2026-12-18T22:35:43Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: b5a975cf6d8fc133
+    body: a5c510b77ca87963
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -105,11 +105,13 @@ the walk) and facts over them.
   member that was released and built afresh, and a stored result is never served
   for different content. A check that needs raw I/O the engine cannot see
   (`FileSystem`, `Git`, `HttpClient`) is `opaque`. `Check.make` types a memoized
-  check's requirements down to `Digest` and the outside-state services the check
-  declares (below), so a memoized check that requires `FileSystem` or `Git`
-  directly does not compile; it throws on a memoized check that declares
-  `refresh`, a check with no code, a namespaced code, and a bundle- or set-scope
-  check that reads a document-scope fact. No built-in check is opaque any more.
+  check's requirements down to `Digest`, `Path` and the outside-state services the
+  check declares (below), so a memoized check that requires `FileSystem` or `Git`
+  directly does not compile (`Path` is pure and fixed for the engine's life, so a
+  check takes its path operations from the service and imports no `node:path`).
+  It throws on a memoized check that declares `refresh`, a check with no code, a
+  namespaced code, and a bundle- or set-scope check that reads a document-scope
+  fact. No built-in check is opaque any more.
 - **The clock is a fact (Spencer).** `Facts.Now` (set scope) is a source the
   engine commits on every `full` event and on the first event that validates
   something, whatever its tier, so a lone `edit` run (`--skip-provenance`) has a
