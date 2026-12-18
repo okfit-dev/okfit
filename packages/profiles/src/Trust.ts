@@ -189,16 +189,21 @@ const integrityOf = (
 		return evaluate(input, content.success);
 	});
 
-const signal = Effect.fn("Trust.signal")(function* (concept: LoadedConcept, config: OkfitConfig, now: DateTime.Utc) {
+/** One concept's signal, with no span: `signals` runs it once per concept, and its own span times the whole loop. */
+const signalOf = Effect.fnUntraced(function* (concept: LoadedConcept, config: OkfitConfig, now: DateTime.Utc) {
 	const tier = Derive.trustTier(concept.frontmatter);
 	const staleness = Derive.staleness(concept.frontmatter, now);
 	const stale = staleness === "stale";
 	return { tier, stale, staleness, ...(yield* integrityOf(inputOf(concept, config), concept)) } satisfies ConceptSignal;
 });
 
+const signal = Effect.fn("Trust.signal")(function* (concept: LoadedConcept, config: OkfitConfig, now: DateTime.Utc) {
+	return yield* signalOf(concept, config, now);
+});
+
 const signals = Effect.fn("Trust.signals")(function* (bundle: LoadedBundle, config: OkfitConfig, now: DateTime.Utc) {
 	const out = new Map<string, ConceptSignal>();
-	for (const [id, concept] of bundle.concepts) out.set(id, yield* signal(concept, config, now));
+	for (const [id, concept] of bundle.concepts) out.set(id, yield* signalOf(concept, config, now));
 	return out;
 });
 

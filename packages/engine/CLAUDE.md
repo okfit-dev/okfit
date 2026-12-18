@@ -121,7 +121,8 @@ src/
     run.ts                  -- resolveFolderSet, openDocuments, runEntries: the folder run recipe the CLI and the MCP server
                                 share (add the folder, open the call's documents as buffers, validate the present entries, read
                                 the run); adds no span, `Engine.dispatch` covers it
-    bundleStep.ts           -- bundleStep, StepResult: one bundle's validation over the overlay file system: reads the bundle fact,
+    bundleStep.ts           -- bundleStep, StepResult, ValidateSpan (makeValidateSpan: the engine's owner of the step's `Validate.run`
+                                span from the instant it opens, ended exactly once; `BundleInputs.entryIssues` is added to its count): one bundle's validation over the overlay file system: reads the bundle fact,
                                 computes the signals and the run's migration report (both need `Digest` or a file read, so they are not
                                 fact computes: it commits them as sources), and assembles the `RunResult` from the bundle fact,
                                 `Validate.conformance`, and the report facts (the runner's diagnostics are merged in by `Engine`)

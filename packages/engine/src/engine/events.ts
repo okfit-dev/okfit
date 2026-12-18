@@ -36,6 +36,12 @@ export interface BundleInputs {
 	 * reads.
 	 */
 	readonly checkout?: Option.Option<string> | undefined;
+	/**
+	 * How many findings of the bundle's own entry (`config-misplaced-key`) the caller adds to `report.lint` once the run
+	 * is over. The run does not hold them, so the bundle's `Validate.run` span counts them here, and its
+	 * `okfit.diagnostics.count` is what the caller reports. Omit for none.
+	 */
+	readonly entryIssues?: number | undefined;
 }
 
 /**

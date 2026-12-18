@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T19:25:02Z
+  at: 2026-12-18T23:19:01Z
 x-okfit-integrity:
   generated:
-    body: da2d6eaf5d798951
+    body: 1516396a6e24f273
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -911,7 +911,12 @@ default `full`), pinning the bundle and dispatching one event; `okfit validate -
 step adds the session-style migration findings when the bundle's
 `migrationTarget` is set and the bundle reads as older. The `Validate.run` span is opened by
 the step and ended by the engine after the checks ran, so it may end after `Engine.bundleStep`
-does and carries the count of the diagnostics the bundle reports, check findings included.
+does and carries the count of the diagnostics the bundle reports, check findings and the entry's
+own (`BundleInputs.entryIssues`, which the caller appends to the report afterwards) included. The
+engine owns the span from the instant the step opens it (`ValidateSpan`) and ends it exactly once:
+as a success when the step and its checks came to a result, as a failure when the bundle failed or
+its checkout was refused (the failure is the error that stopped it), and as the defect or the
+interruption when the event leaves that way, wherever the interruption lands.
 
 A pinned bundle runs from its pin's inputs and the reference context the event
 passes. A folder bundle runs from its folder entry's inputs, with the loaded

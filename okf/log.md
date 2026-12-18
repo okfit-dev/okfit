@@ -1,5 +1,10 @@
 # Log
 
+## 2026-12-18
+
+* Updated Engine
+* Updated Telemetry export at the three entry points
+
 ## 2026-12-14
 
 * Updated Tests run in tiers chosen by file name and two named lists, and e2e children run built siblings

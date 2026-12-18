@@ -7,7 +7,7 @@ resource: ../../packages/engine/src/telemetry.ts
 status: draft
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T18:32:25Z
+  at: 2026-12-18T23:19:01Z
 tags:
   - observability
 sources:
@@ -59,6 +59,9 @@ sources:
   - id: validate-spans-test
     resource: ../../packages/engine/__test__/validate/spans.test.ts
     title: The Validate.run span's attributes and its parentage under Engine.bundleStep
+  - id: validate-span-outcome-test
+    resource: ../../packages/engine/__test__/engine/validateSpan.test.ts
+    title: The Validate.run span's outcome, count and the one-span-per-bundle signals
   - id: engine-decode-test
     resource: ../../packages/engine/__test__/engine/configFiles.test.ts
     title: The decodeConfig span test
@@ -67,7 +70,7 @@ sources:
     title: The refresh policy and Check.run span tests
 x-okfit-integrity:
   generated:
-    body: 87fb7107f1e06453
+    body: 53c376ee32eef262
   verified:
     by: human:spencer
     at: 2026-12-09T21:25:34Z
@@ -148,7 +151,7 @@ The fallback drops all three signals, not only the one whose variable was malfor
 
 ## Spans
 
-okfit's spans are named `Module.operation`, for example `Validate.run`. The plugin's scan reads the string-literal names passed to `.fn(` and `withSpan(` under `packages/*/src`.[^span-names] The MCP and language-server e2e suites check the same shape on the okfit spans they receive.[^mcp-e2e][^lsp-e2e]
+okfit's spans are named `Module.operation`, for example `Validate.run`. The plugin's scan reads the string-literal names passed to `.fn(`, `withSpan(`, `withSpanScoped(`, `makeSpan(`, `makeSpanScoped(` and `useSpan(` under `packages/*/src`.[^span-names] The MCP and language-server e2e suites check the same shape on the okfit spans they receive.[^mcp-e2e][^lsp-e2e]
 
 The attribute keys on okfit's own spans match `^okfit(\.[a-z][a-z0-9_]*)+$`, for example `okfit.bundle.name` and `okfit.documents.count`. The MCP and language-server e2e suites assert this for every okfit span they receive, and allow no semantic-convention key on them.[^mcp-e2e][^lsp-e2e] The CLI has no such test. The language server's message spans are the kit's (`effected.*`), not okfit's, so the rule does not reach them; their one attribute is the kit's `effected.lsp.method`, described under Spans.
 
@@ -162,7 +165,7 @@ The CLI's trace has one root, `effected.cli_kit.CliRuntime.main`, which the kit'
 | --- | --- | --- |
 | `Engine.dispatch` | Once per event on the engine's step queue, which is any event that is not a buffer edit: a folder or config change, a pin, a validation. It sits under the span current when the event is dispatched (a command's `Okfit.run`, a tool call), not the span current when the engine was built, and is a root where none is.[^engine-dispatch][^engine-spans-test] | `okfit.tier` (`edit` or `full`) and `okfit.changes.count`, set when it opens; `okfit.bundles.count` (bundles validated), `okfit.recomputed.count` (facts recomputed) and `okfit.rejected.count` (config files rejected), set when the event completes, so a defect leaves them off.[^engine-dispatch][^engine-spans-test] |
 | `Engine.bundleStep` | Once per validated bundle, under `Engine.dispatch`. `Validate.run` nests under it.[^engine-spans-test][^cli-e2e][^mcp-e2e][^lsp-e2e] A `full` step also reads the bundle under it, with a `Bundle.read` span where `Bundle.load` used to sit; an `edit` step reads only the touched files with `Bundle.readFile`, which opens no span (no test pins either span). | `okfit.tier`.[^engine-spans-test] |
-| `Validate.run` | Opened by `Engine.bundleStep`, once per validated bundle, as its child, and ended by the engine after the bundle's checks have run, so it spans the check run and may end after `Engine.bundleStep` has ended. The spans of the checks themselves are `Check.run`, below. | `okfit.bundle.name` and `okfit.documents.count`, set when it opens; `okfit.diagnostics.count`, set when it ends: the diagnostics the bundle reports, check findings included.[^validate-spans-test] |
+| `Validate.run` | Opened by `Engine.bundleStep`, once per validated bundle, as its child, and ended by the engine after the bundle's checks have run, so it spans the check run and may end after `Engine.bundleStep` has ended. The spans of the checks themselves are `Check.run`, below. | `okfit.bundle.name` and `okfit.documents.count`, set when it opens; `okfit.diagnostics.count`, set when it ends: the diagnostics the bundle reports, check findings and the bundle entry's own findings (`config-misplaced-key`) included, so it equals the report. It ends exactly once: as a success, as a failure when the bundle's step or a check fails the bundle or a declared checkout is refused (with no count), and as a defect or an interrupt when the event leaves that way, wherever the interruption lands.[^validate-spans-test][^validate-span-outcome-test] |
 | `Check.run` | Once per check run, under the `Engine.dispatch` whose event owed it (a check runs after its bundle's step, so it is a sibling of `Engine.bundleStep`, not a child). A run is a memoized check whose reads moved (the clock included), a check that requires git or disk, or an opaque one, on a `full` event, or a refresh request. An event that owes nothing opens none. | `okfit.check.id` (the check's id), `okfit.check.scope` (`document` or `bundle`) and `okfit.check.refresh` (`true` when a refresh request or the check's refresh policy asked for the run). No root or file: those are paths. The span ends with the run's own exit: a check that fails ends it as a failure, one that dies as a defect, and the cause is logged as a warning.[^engine-refresh-test] |
 | `Engine.decodeConfig` | When a config file is decoded, not when its text is already on record. It runs while a folder or config change is resolved, so under `Engine.dispatch`.[^engine-decode-test] | `okfit.config.role` (`project`, `local` or `bundle`).[^engine-decode-test] |
 
@@ -234,5 +237,6 @@ Delivery can delay exit. The exporter's finalizer drains for up to its shutdown 
 [^engine-dispatch]: `packages/engine/src/engine/Engine.ts`
 [^engine-spans-test]: `packages/engine/__test__/engine/bundleLayer.test.ts`
 [^validate-spans-test]: `packages/engine/__test__/validate/spans.test.ts`
+[^validate-span-outcome-test]: `packages/engine/__test__/engine/validateSpan.test.ts`
 [^engine-decode-test]: `packages/engine/__test__/engine/configFiles.test.ts`
 [^engine-refresh-test]: `packages/engine/__test__/checks/refresh.test.ts`

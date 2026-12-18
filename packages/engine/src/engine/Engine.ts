@@ -28,7 +28,7 @@ import type { ReferenceContext } from "../validate/references.js";
 import type { RunResult } from "../validate/run.js";
 import type { SetRunResult } from "../validate/runSet.js";
 import type { StepResult } from "./bundleStep.js";
-import { endValidateSpan } from "./bundleStep.js";
+import { makeValidateSpan, reportedCount } from "./bundleStep.js";
 import type { ConfigDelta, SourceState } from "./configFiles.js";
 import { makeDocumentReads, makeDocuments } from "./documents.js";
 import type {
@@ -630,29 +630,42 @@ const build = (
 				if (held === undefined || Option.isNone(inputs)) {
 					return yield* Effect.die(new Error(`bundle "${root}" is not pinned`));
 				}
-				const step = yield* steps.run({
-					root,
-					inputs: inputs.value,
-					event,
-					references: references?.get(root),
-					prepared,
-					recomputed,
-				});
-				// Facts a query computed since the last take are not this event's: drop them, so the log read below is the step's own.
-				facts.takeLog();
-				// The step's `Validate.run` span stays open across the checks and ends with the count of what the bundle reports.
-				const stepped =
-					step._tag === "Stepped"
-						? yield* withChecks(root, event, inputs.value, prepared, step, recomputed, checkRuns).pipe(
-								Effect.onExit((exit) =>
-									endValidateSpan(
-										step.step,
-										Exit.isSuccess(exit) && exit.value._tag === "Stepped" ? exit.value.step.run : step.step.run,
-										Exit.isSuccess(exit) ? Exit.void : exit,
-									),
-								),
-							)
-						: step;
+				// The step's `Validate.run` span is opened by the step and owned from there: it stays open across the checks and
+				// ends with what the step came to and the count of what the bundle reports, or, when the event leaves any other
+				// way (a defect, an interruption, wherever it lands), with that exit. It ends once.
+				const span = makeValidateSpan();
+				return yield* Effect.gen(function* () {
+					const step = yield* steps.run({
+						root,
+						inputs: inputs.value,
+						event,
+						references: references?.get(root),
+						prepared,
+						recomputed,
+						span,
+					});
+					// Facts a query computed since the last take are not this event's: drop them, so the log read below is the step's own.
+					facts.takeLog();
+					const stepped =
+						step._tag === "Stepped"
+							? yield* withChecks(root, event, inputs.value, prepared, step, recomputed, checkRuns)
+							: step;
+					// A bundle that failed or was refused ends the span as a failure; the count is the report's, so it is left off then.
+					yield* stepped._tag === "Stepped"
+						? span.end(Exit.void, reportedCount(stepped.step.run) + (inputs.value.entryIssues ?? 0))
+						: span.end(Exit.fail(stepped.error));
+					return yield* publishOutcome(root, held, stepped, recomputed);
+				}).pipe(Effect.onExit((exit) => (Exit.isSuccess(exit) ? Effect.void : span.end(exit))));
+			});
+
+		/** Publishes what a step came to and answers the bundle's outcome. */
+		const publishOutcome = (
+			root: string,
+			held: BundleSources,
+			stepped: StepOutcome,
+			recomputed: Array<Recomputed>,
+		): Effect.Effect<BundleOutcome> =>
+			Effect.gen(function* () {
 				const changes = steps.publish(root, held, stepped);
 				if (changes.length > 0) recomputed.push(...facts.commit(changes).recomputed);
 				// A failed step leaves the last result as it was.
