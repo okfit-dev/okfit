@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-18
+
+* Updated The fact graph is okfit's own contract over effect/reactivity, kept inside one folder
+
 ## 2026-12-14
 
 * Updated Tests run in tiers chosen by file name and two named lists, and e2e children run built siblings

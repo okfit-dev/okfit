@@ -89,6 +89,12 @@ export interface Family<A> {
 	 * compute of another graph (`get-inside-compute`); inside its own graph's compute it is allowed.
 	 */
 	readonly get: (key: string) => Fact<A>;
+	/**
+	 * The fact for `key` when the family holds one, else `undefined`; creates nothing and builds nothing. Refused inside
+	 * a compute (`get-inside-compute`): an absence read there records no dependency, so the fact would be memoized
+	 * stale. Membership a fact needs must come from a source.
+	 */
+	readonly peek: (key: string) => Fact<A> | undefined;
 	/** Drops the fact for `key`. `false` when there was none. */
 	readonly remove: (key: string) => boolean;
 	/**
@@ -113,6 +119,12 @@ export interface SourceFamily<A> {
 	 * call from inside the compute of another graph. A throw from `initial` escapes and creates nothing.
 	 */
 	readonly get: (key: string) => Source<A>;
+	/**
+	 * The source for `key` when the family holds one, else `undefined`; creates nothing, claims no name and does not
+	 * call `initial`. Refused inside a compute (`get-inside-compute`), for the reason `keys` is: an absence read there
+	 * records no dependency, so the fact would be memoized stale.
+	 */
+	readonly peek: (key: string) => Source<A> | undefined;
 	/**
 	 * Releases the member for `key` with `removeSource`, under its refusal rules (`nested-commit` inside a compute and a
 	 * running commit, `source-in-use` while a fact that is not a family member reads it, which removes nothing). `false`
@@ -723,6 +735,11 @@ export const make = (options?: MakeOptions): FactGraph => {
 				});
 				return handle;
 			},
+			peek: (key) => {
+				live();
+				outsideCompute("peek", "membership a fact needs must come from a source");
+				return members.get(key)?.handle;
+			},
 			remove: (key) => {
 				live();
 				if (computing.length > 0) usage("nested-commit", "remove was called inside a fact's compute function");
@@ -765,6 +782,11 @@ export const make = (options?: MakeOptions): FactGraph => {
 				};
 				members.set(key, handle);
 				return handle;
+			},
+			peek: (key) => {
+				live();
+				outsideCompute("peek", "membership a fact needs must come from a source");
+				return members.get(key);
 			},
 			remove: (key) => {
 				live();

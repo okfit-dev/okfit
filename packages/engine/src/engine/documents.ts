@@ -245,7 +245,10 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 			for (const key of gone) texts.remove(key);
 			if (keep === undefined) walks.remove(root);
 		},
-		files: (root) => (walks.keys().includes(root) ? facts.current(walks.get(root)).fileSet : undefined),
+		files: (root) => {
+			const walked = walks.peek(root);
+			return walked === undefined ? undefined : facts.current(walked).fileSet;
+		},
 	};
 };
 

@@ -212,7 +212,7 @@ src/
                                 `RunResult.report.lint`: a step's lint is the runner's diagnostics and nothing else
   facts/                    -- the fact graph (FactGraph.ts, snapshot.ts, errors.ts): internal, not in the barrel; the only
                                 code that may import `effect/reactivity`; sources, facts, families and source families
-                                (keyed sources, `remove` releases a member), a revision for every node (a fact's moves only
+                                (keyed sources, `peek` answers a member without making it, `remove` releases a member), a revision for every node (a fact's moves only
                                 when its value changes; every revision is drawn from one counter for the graph, so a number is
                                 never repeated across a member's lifetimes); see `okf/decisions/fact-graph-on-effect-reactivity.md`
   external/

@@ -27,11 +27,11 @@ sources:
     title: The later port of the fact graph into the effected kit.
 generated:
   by: okfit/claude-code
-  at: 2026-12-11T05:11:58Z
+  at: 2026-12-18T22:35:27Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 1909696eb95d7e21
+    body: 6bbbc2175e77373c
   verified:
     by: human:spencer
     at: 2026-12-11T05:46:10Z
@@ -147,8 +147,8 @@ the epic spencerbeggs/okfit#591.
   `foreign-node` and `disposed`. Inside a compute the same error becomes the
   computing fact's failure.
 - **Calls that read without a dependency are refused inside a compute.**
-  `current`, `revision`, `family.keys` and `takeLog` fail as
-  `get-inside-compute`. The first three would let the fact be memoized stale,
+  `current`, `revision`, `family.keys`, `family.peek` and `takeLog` fail as
+  `get-inside-compute`. The first four would let the fact be memoized stale,
   because nothing records what it read, and `takeLog` would erase the run log of
   a running commit. Membership a fact needs must come from a source.
   `dispose` is refused inside a compute or a commit as `nested-commit`.
@@ -157,17 +157,20 @@ the epic spencerbeggs/okfit#591.
   registry. A commit, or a `get`, on one graph from inside another graph's
   compute is refused.
 - **A source family holds sources keyed by a string.** `sourceFamily(name,
-  initial)` has `get(key)`, `remove(key)` and `keys()`. A member is a source
-  named `name[key]`, made on first use with `initial(key)`, so a keyed set of
-  inputs (one text per document, one stored result per check and document) is a
-  family and not a registered name per key. A member is set by `commit`, read by
+  initial)` has `get(key)`, `peek(key)`, `remove(key)` and `keys()`. A member is
+  a source named `name[key]`, made on first use with `initial(key)`, so a keyed
+  set of inputs (one text per document, one stored result per check and
+  document) is a family and not a registered name per key. A member is set by `commit`, read by
   `read` and released by `removeSource`; `remove(key)` is `removeSource` on the
   member, with its refusals. Reading an existing member is allowed inside a
   compute, which records the dependency; making one there is refused
   (`get-inside-compute`), because a fact would depend on a source that did not
-  exist when its inputs were declared. `keys()` is refused inside a compute like
-  `family.keys`. Releasing a member also releases the family members of facts
-  that read only it, as `removeSource` does for a plain source.
+  exist when its inputs were declared. `peek(key)` answers the member or
+  `undefined` and creates nothing, so asking whether a key exists never makes it:
+  `get` is for a caller that wants the member, `peek` for one that only asks.
+  `keys()` and `peek` are refused inside a compute like `family.keys`.
+  Releasing a member also releases the family members of facts that read only
+  it, as `removeSource` does for a plain source.
 - **A fact has a revision.** `revision(node)` answers a source's, which moves
   with each write that changes its value, and a fact's: `0` until it first
   computes, then one more each time a compute's result is not equal to the one
@@ -180,7 +183,9 @@ the epic spencerbeggs/okfit#591.
 - **Families.** `family.get(key)` is allowed inside a compute of its own graph
   and may create a member there. From inside another graph's compute it is
   refused as `get-inside-compute`. `family.remove` inside a compute is refused as `nested-commit`.
-  A family's name shares the one namespace of sources and facts.
+  `family.peek(key)` answers the member or `undefined` without creating or
+  building one, and is refused inside a compute. A family's name shares the one
+  namespace of sources and facts.
 - **A source can be released.** `removeSource` drops a source and every family
   member that reads only it, directly or through other released members; the
   registry drops their nodes on its next scheduler turn and the source's name is

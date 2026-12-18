@@ -472,7 +472,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		// A refresh request asks what a check cannot see again: an opaque check, and a memoized one that reads the outside state.
 		if (event.refresh && (check.kind === "opaque" || askedOutside(check)))
 			return { refresh: true, reason: "refresh requested" };
-		const stored = facts.current(results.get(resultKey(check.id, root, file)));
+		// Asking whether a result exists must not make one: a member is created only where a run records its result.
+		const held = results.peek(resultKey(check.id, root, file));
+		const stored = held === undefined ? undefined : facts.current(held);
 		if (stored === undefined || !sameRevisions(stored.revisions, inputsOfRun(check, root, file).revisions)) return OWED;
 		// What the run asked of git was made at a revision: it is owed again when the repository's has moved (or was not read).
 		if (stored.gitRevision !== undefined && stored.gitRevision !== outsideHeld?.peek(root)) return OWED;
