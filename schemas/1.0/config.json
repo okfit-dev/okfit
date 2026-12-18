@@ -1615,9 +1615,46 @@
 					}
 				}
 			},
-			"additionalProperties": false,
+			"allOf": [
+				{
+					"type": "object",
+					"additionalProperties": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "object",
+								"additionalProperties": {
+									"type": "string",
+									"enum": [
+										"off",
+										"info",
+										"warn",
+										"error"
+									],
+									"title": "Lint severity",
+									"description": "off — never reported; info, warn, error — the diagnostic's rendered severity.",
+									"x-taplo": {
+										"docs": {
+											"enumValues": [
+												"Never reported.",
+												"Reported as information.",
+												"Reported as a warning.",
+												"Reported as an error."
+											]
+										}
+									}
+								},
+								"title": "Profile lint severities",
+								"description": "`[lint.<namespace>]`: severity overrides for the codes of the profile named <namespace>, keyed by the code name without the namespace and with hyphens written as underscores: `[lint.recipes] missing_photo = \"off\"` sets `recipes/missing-photo`."
+							}
+						]
+					}
+				}
+			],
 			"title": "Lint severities",
-			"description": "Per-code severity overrides. Any key omitted keeps its default."
+			"description": "Per-code severity overrides. Any key omitted keeps its default. A profile's codes are set in a sub-table named by the profile's namespace: [lint.recipes]."
 		},
 		"types": {
 			"type": "object",
@@ -1679,6 +1716,96 @@
 							"description": "One `[types.<Name>.fields.<key>]` declaration."
 						},
 						"description": "Extension fields this type's frontmatter may declare."
+					},
+					"constructor": {
+						"type": "object",
+						"properties": {
+							"options": {
+								"type": "object",
+								"additionalProperties": {
+									"type": "object",
+									"properties": {
+										"description": {
+											"type": "string",
+											"description": "What this option sets."
+										},
+										"required": {
+											"type": "boolean",
+											"description": "Whether rendering fails when the option is absent. Absent: false.",
+											"default": false
+										},
+										"values": {
+											"type": "object",
+											"additionalProperties": {
+												"type": "string"
+											},
+											"description": "The allowed values, each with a one-sentence description."
+										},
+										"kind": {
+											"type": "string",
+											"enum": [
+												"path"
+											],
+											"description": "\"path\": the value is a concept id or file path, not one of an enumerated set.",
+											"examples": [
+												"path"
+											]
+										}
+									},
+									"required": [
+										"description"
+									],
+									"additionalProperties": false,
+									"title": "Constructor option",
+									"description": "One `[types.<Name>.constructor.options.<name>]` declaration."
+								},
+								"propertyNames": {
+									"type": "string",
+									"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"
+								},
+								"description": "The options the constructor takes, keyed by name: a letter or underscore, then letters, digits, underscores or hyphens. `slug` is reserved."
+							},
+							"frontmatter": {
+								"type": "object",
+								"additionalProperties": {
+									"anyOf": [
+										{
+											"type": "string"
+										},
+										{
+											"type": "number"
+										},
+										{
+											"type": "boolean"
+										},
+										{
+											"type": "array",
+											"items": {
+												"type": "string"
+											}
+										}
+									]
+								},
+								"description": "The frontmatter the constructor writes after `type`, in order: literal values, with `{option}` in a string standing for an option's value. A key whose whole value is an option left unset is omitted. `type` and `generated` are written by okfit and may not be set here."
+							},
+							"body": {
+								"type": "string",
+								"description": "The body template. `{option}` stands for an option's value; `{{` is a literal `{`.",
+								"examples": [
+									"# {title}\n\n## Ingredients\n"
+								]
+							},
+							"file": {
+								"type": "string",
+								"description": "The new concept's path relative to the bundle root, with `{option}` and `{slug}` placeholders; it must end in `.md`.",
+								"examples": [
+									"recipes/{slug}.md"
+								]
+							}
+						},
+						"additionalProperties": false,
+						"title": "Concept constructor",
+						"description": "One `[types.<Name>.constructor]` declaration: how a new concept of this type is made."
 					}
 				},
 				"additionalProperties": false,

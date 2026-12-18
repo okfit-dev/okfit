@@ -8,12 +8,17 @@ import type { FileSystem } from "effect";
 import { Duration, Effect, Option, Result, Schema, SchemaGetter, SchemaIssue, SchemaTransformation } from "effect";
 import { Actor, ActorPattern } from "./Actor.js";
 import type { DiagnosticSeverity, LintCode } from "./Diagnostic.js";
-import { LintLevel, LintTable } from "./LintTable.js";
+import { isLintCode } from "./Diagnostic.js";
+import { controlCharacterProblem } from "./internal/controlCharacter.js";
+import { PLACEHOLDER_NAME_PATTERN, placeholdersOf } from "./internal/placeholders.js";
+import { LintConfig, LintLevel, LintNamespaceTable, LintTable, lintKeyFor, lintNamespaceTable } from "./LintTable.js";
+import type { ProfileCode } from "./ProfileCode.js";
+import { LEGACY_CODES, isLegacyCode } from "./ProfileCode.js";
 import { Reference } from "./Reference.js";
 import { RepoIdentity } from "./RepoIdentity.js";
 
-// `LintLevel` and `LintTable` live in ./LintTable.js; they stay reachable from this module.
-export { LintLevel, LintTable };
+// `LintLevel`, `LintTable` and the rest of the `[lint]` schemas live in ./LintTable.js; they stay reachable from this module.
+export { LintConfig, LintLevel, LintNamespaceTable, LintTable };
 
 const SHORT_DURATION_RE = /^(\d+)(h|d|w)$/;
 const LONG_DURATION_RE = /^\d+(?:\.\d+)?\s+(?:nanos?|micros?|millis?|seconds?|minutes?|hours?|days?|weeks?)$/;
@@ -128,6 +133,165 @@ export const FieldDeclaration = Schema.Struct({
 });
 
 /**
+ * One option a constructor takes: what `okfit new --set <name>=<value>` may set. The value is a string; `values`
+ * restricts it to an enum, `kind = "path"` marks it a concept id or file path.
+ * @public
+ */
+export const ConstructorOption = Schema.Struct({
+	description: Schema.String.annotate({ description: "What this option sets." }),
+	required: Schema.optionalKey(
+		Schema.Boolean.annotate({
+			description: "Whether rendering fails when the option is absent. Absent: false.",
+			default: false,
+		}),
+	),
+	values: Schema.optionalKey(
+		Schema.Record(Schema.String, Schema.String).annotate({
+			description: "The allowed values, each with a one-sentence description.",
+		}),
+	),
+	kind: Schema.optionalKey(
+		Schema.Literal("path").annotate({
+			description: '"path": the value is a concept id or file path, not one of an enumerated set.',
+			examples: ["path"],
+		}),
+	),
+}).annotate({
+	title: "Constructor option",
+	description: "One `[types.<Name>.constructor.options.<name>]` declaration.",
+});
+
+/**
+ * A literal frontmatter value a constructor writes. A string, or a string inside a list, may hold `{option}`
+ * placeholders.
+ * @public
+ */
+export const ConstructorFrontmatterValue = Schema.Union([
+	Schema.String,
+	Schema.Finite,
+	Schema.Boolean,
+	Schema.Array(Schema.String),
+]);
+
+/**
+ * The type of a {@link (ConstructorFrontmatterValue:variable)}.
+ * @public
+ */
+export type ConstructorFrontmatterValue = typeof ConstructorFrontmatterValue.Type;
+
+/** The placeholder names a constructor's templates use: `file`, `body` and every string of `frontmatter`. */
+const templatePlaceholders = (declaration: {
+	readonly file?: string;
+	readonly body?: string;
+	readonly frontmatter?: Readonly<Record<string, ConstructorFrontmatterValue>>;
+}): ReadonlyArray<string> => {
+	const names = new Set<string>();
+	const add = (template: string | undefined) => {
+		for (const name of placeholdersOf(template ?? "")) names.add(name);
+	};
+	add(declaration.file);
+	add(declaration.body);
+	for (const value of Object.values(declaration.frontmatter ?? {})) {
+		if (typeof value === "string") add(value);
+		else if (Array.isArray(value)) for (const item of value) add(item);
+	}
+	return [...names];
+};
+
+/**
+ * A `types.<Name>.constructor` declaration: how a new concept of the type is made. Every piece is optional and a piece
+ * left out takes the type's derived one (options for `title`, `description` and the required keys; frontmatter `type`
+ * and `status = "draft"`; body `# {title}`; file `{slug}.md`). `{option}` in a string stands for the option's value,
+ * `{slug}` for the slug of the `title` option, and `{{` for a literal `{`. `generated.by` and `generated.at` are never
+ * written from options.
+ * @public
+ */
+export const ConstructorDeclaration = Schema.Struct({
+	options: Schema.optionalKey(
+		Schema.Record(Schema.String, ConstructorOption)
+			.check(Schema.isPropertyNames(Schema.String.check(Schema.isPattern(PLACEHOLDER_NAME_PATTERN))))
+			.annotate({
+				description:
+					"The options the constructor takes, keyed by name: a letter or underscore, then letters, digits, underscores or hyphens. `slug` is reserved.",
+			}),
+	),
+	frontmatter: Schema.optionalKey(
+		Schema.Record(Schema.String, ConstructorFrontmatterValue).annotate({
+			description:
+				"The frontmatter the constructor writes after `type`, in order: literal values, with `{option}` in a string standing for an option's value. A key whose whole value is an option left unset is omitted. `type` and `generated` are written by okfit and may not be set here.",
+		}),
+	),
+	body: Schema.optionalKey(
+		Schema.String.annotate({
+			description: "The body template. `{option}` stands for an option's value; `{{` is a literal `{`.",
+			examples: ["# {title}\n\n## Ingredients\n"],
+		}),
+	),
+	file: Schema.optionalKey(
+		Schema.String.annotate({
+			description:
+				"The new concept's path relative to the bundle root, with `{option}` and `{slug}` placeholders; it must end in `.md`.",
+			examples: ["recipes/{slug}.md"],
+		}),
+	),
+})
+	.annotate({
+		title: "Concept constructor",
+		description: "One `[types.<Name>.constructor]` declaration: how a new concept of this type is made.",
+	})
+	.check(
+		Schema.makeFilter((declaration) => {
+			const problems: Array<Schema.FilterIssue> = [];
+			for (const key of ["type", "generated"]) {
+				if (Object.hasOwn(declaration.frontmatter ?? {}, key)) {
+					problems.push({
+						path: ["frontmatter", key],
+						issue: `"${key}" is written by okfit and may not be set in a constructor's frontmatter`,
+					});
+				}
+			}
+			if (Object.hasOwn(declaration.options ?? {}, "slug")) {
+				problems.push({ path: ["options", "slug"], issue: '"slug" is reserved for the slug of the title option' });
+			}
+			if (declaration.options !== undefined) {
+				for (const name of templatePlaceholders(declaration)) {
+					if (name !== "slug" && !Object.hasOwn(declaration.options, name)) {
+						problems.push({
+							path: ["options"],
+							issue: `a template uses {${name}}, which the constructor declares no option for`,
+						});
+					}
+				}
+				if (templatePlaceholders(declaration).includes("slug") && !Object.hasOwn(declaration.options, "title")) {
+					problems.push({ path: ["options"], issue: "a template uses {slug}, which needs a `title` option" });
+				}
+			}
+			return problems;
+		}),
+	);
+
+/**
+ * What `constructor` already means on every object: `Object.prototype.constructor`. A `types.<Name>` key named
+ * `constructor` is spec'd (`[types.<Name>.constructor]`), and TypeScript checks an object literal's inherited
+ * `constructor` against the declared property, so the property's type admits it. Read a type's constructor through
+ * {@link declaredConstructor}, never `.constructor`.
+ * @public
+ */
+export type InheritedConstructor = typeof Object.prototype.constructor;
+
+/**
+ * The type of a {@link (ConstructorDeclaration:variable)}.
+ * @public
+ */
+export type ConstructorDeclaration = typeof ConstructorDeclaration.Type;
+
+// The runtime schema is `ConstructorDeclaration`; only its TypeScript type is widened (see InheritedConstructor).
+const ConstructorKey = ConstructorDeclaration as unknown as Schema.Codec<
+	ConstructorDeclaration | InheritedConstructor,
+	typeof ConstructorDeclaration.Encoded
+>;
+
+/**
  * A `types.<Name>` declaration (spec 4.2).
  * @public
  */
@@ -157,10 +321,23 @@ export const TypeDeclaration = Schema.Struct({
 			description: "Extension fields this type's frontmatter may declare.",
 		}),
 	),
+	constructor: Schema.optionalKey(ConstructorKey),
 }).annotate({
 	title: "Concept type",
 	description: "One `[types.<Name>]` declaration.",
 });
+
+/**
+ * A type's declared `[types.<Name>.constructor]`, or `undefined` when it declares none. Reads an own key only: a plain
+ * `declaration.constructor` is `Object` for a type with no constructor of its own.
+ *
+ * @public
+ */
+export const declaredConstructor = (declaration: typeof TypeDeclaration.Type): ConstructorDeclaration | undefined => {
+	if (!Object.hasOwn(declaration, "constructor")) return undefined;
+	const value: unknown = declaration.constructor;
+	return typeof value === "object" && value !== null ? (value as ConstructorDeclaration) : undefined;
+};
 
 /**
  * A `tags.<name>` declaration (spec 4.2).
@@ -272,21 +449,6 @@ const repoField = (title: string, description: string) =>
 				`Expected a repository as "owner/name" (GitHub), "host/owner/name", or an https, ssh or scp URL (an owner containing a dot needs its host, as in gitlab.com/my.group/proj), got ${JSON.stringify(value)}`,
 		),
 	);
-
-/**
- * Why `value` holds a control character, or `undefined` when it holds none: a C0 character (newline, ESC and NUL
- * included), DEL, a C1 character, or the line and paragraph separators U+2028 and U+2029. A path with one is never a
- * real directory name here, and the agent plugin tells paths to a model, so a config must not carry one.
- */
-const controlCharacterProblem = (value: string): string | undefined => {
-	for (const char of value) {
-		const code = char.codePointAt(0) as number;
-		if (code < 0x20 || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029) {
-			return `contains a control character (U+${code.toString(16).toUpperCase().padStart(4, "0")})`;
-		}
-	}
-	return undefined;
-};
 
 /** A string check refusing control characters, for a path key. */
 const noControlCharacters = Schema.makeFilter((value: string) => {
@@ -441,7 +603,7 @@ export const okfitConfigFields = Schema.Struct({
 			description: "Who authors and verifies concepts in this bundle.",
 		}),
 	),
-	lint: Schema.optionalKey(LintTable),
+	lint: Schema.optionalKey(LintConfig),
 	types: Schema.optionalKey(
 		Schema.Record(Schema.String, TypeDeclaration).annotate({
 			title: "Concept type declarations",
@@ -765,6 +927,19 @@ interface RawTable {
 const RawTable = Schema.Record(Schema.String, Schema.Unknown);
 const KNOWN_KEYS = new Set(Object.keys(okfitConfigFields.fields).filter((key) => key !== "extensions"));
 
+const isTableValue = (value: unknown): boolean => typeof value === "object" && value !== null && !Array.isArray(value);
+
+// `[lint]` once ignored a key it did not know. It now keeps a table (`[lint.<namespace>]`), so a value that is no table
+// and no core key is dropped here, as it always was, rather than failing the load or surviving into the config.
+const withoutLintStrays = (lint: unknown): unknown => {
+	if (!isTableValue(lint)) return lint;
+	const kept: Record<string, unknown> = Object.create(null);
+	for (const [key, value] of Object.entries(lint as RawTable)) {
+		if (Object.hasOwn(LintTable.fields, key) || isTableValue(value)) kept[key] = value;
+	}
+	return kept;
+};
+
 // Record<string, unknown> <-> struct, partitioning unknown top-level keys into
 // `extensions` (package-json internal/wire.ts precedent; contract deviation 4).
 const OkfitConfigWire = RawTable.pipe(
@@ -777,7 +952,8 @@ const OkfitConfigWire = RawTable.pipe(
 				// reassign the prototype instead of storing the key.
 				const extensions: Record<string, unknown> = Object.create(null);
 				for (const [key, value] of Object.entries(raw)) {
-					if (KNOWN_KEYS.has(key)) known[key] = value;
+					if (key === "lint") known[key] = withoutLintStrays(value);
+					else if (KNOWN_KEYS.has(key)) known[key] = value;
 					else extensions[key] = value;
 				}
 				return { ...known, extensions } as unknown as OkfitConfigEncoded;
@@ -908,10 +1084,40 @@ const DEFAULT_LINT: Required<typeof LintTable.Type> = {
 
 const toSeverity = (level: LintLevel): DiagnosticSeverity | "off" => (level === "warn" ? "warning" : level);
 
-const severityFor = (config: OkfitConfig, code: LintCode): DiagnosticSeverity | "off" => {
-	if (code === "unknown-type" && Object.keys(config.types ?? {}).length === 0) return "off";
-	const key = LINT_KEY[code];
-	return toSeverity(config.lint?.[key] ?? DEFAULT_LINT[key]);
+/**
+ * The defaults a profile's manifest declares for its codes: its `[codes]` table, keyed by the code's local name (the
+ * part after the namespace; a legacy code by its bare spelling).
+ *
+ * @public
+ */
+export type ProfileCodeDefaults = Readonly<Record<string, { readonly default: LintLevel }>>;
+
+const isLintTableKey = (key: string): key is LintTableKey => Object.hasOwn(DEFAULT_LINT, key);
+
+const severityFor = (
+	config: OkfitConfig,
+	code: LintCode | ProfileCode,
+	declared?: ProfileCodeDefaults,
+): DiagnosticSeverity | "off" => {
+	// A legacy code keeps the top-level key it has always had, and nothing else moves it (no manifest default, no sub-table).
+	if (isLegacyCode(code)) {
+		const key = LEGACY_CODES[code].lintKey;
+		if (key === null) return toSeverity(declared?.[code]?.default ?? "error");
+		if (isLintTableKey(key)) return toSeverity(config.lint?.[key] ?? DEFAULT_LINT[key]);
+	}
+	if (isLintCode(code)) {
+		if (code === "unknown-type" && Object.keys(config.types ?? {}).length === 0) return "off";
+		const key = LINT_KEY[code];
+		return toSeverity(config.lint?.[key] ?? DEFAULT_LINT[key]);
+	}
+	// `<namespace>/<local>`: the namespace's sub-table, else the manifest's default, else error.
+	const slash = code.indexOf("/");
+	const namespace = code.slice(0, slash);
+	const local = code.slice(slash + 1);
+	const level =
+		lintNamespaceTable(config.lint, namespace)?.[lintKeyFor(local)] ??
+		(declared !== undefined && Object.hasOwn(declared, local) ? declared[local]?.default : undefined);
+	return toSeverity(level ?? "error");
 };
 
 /** Recursively freezes plain objects and arrays in place; leaves other values (class instances) untouched. */
@@ -964,7 +1170,16 @@ export const OkfitConfig: Schema.Codec<OkfitConfig, Record<string, unknown>> & {
 	readonly fields: OkfitConfigFields;
 	readonly DEFAULTS: OkfitConfig;
 	readonly merge: (base: OkfitConfig, override: OkfitConfig) => OkfitConfig;
-	readonly severityFor: (config: OkfitConfig, code: LintCode) => DiagnosticSeverity | "off";
+	/**
+	 * The severity a code reports at, or `"off"`. A core code reads its `[lint]` key; a legacy profile code keeps its
+	 * top-level key (`project-*` has none: its declared default, else error); a `<namespace>/<name>` code reads
+	 * `[lint.<namespace>]`, else `declared[<name>].default`, else error. `declared` is the profile manifest's `[codes]`.
+	 */
+	readonly severityFor: (
+		config: OkfitConfig,
+		code: LintCode | ProfileCode,
+		declared?: ProfileCodeDefaults,
+	) => DiagnosticSeverity | "off";
 	readonly read: (path: string) => Effect.Effect<OkfitConfig, ConfigReadError, FileSystem.FileSystem>;
 } = Object.assign(OkfitConfigWire, { fields: okfitConfigFields.fields, DEFAULTS, merge, severityFor, read });
 

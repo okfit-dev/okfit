@@ -424,3 +424,147 @@ export const LintTable = Schema.Struct({
 	title: "Lint severities",
 	description: "Per-code severity overrides. Any key omitted keeps its default.",
 });
+
+/**
+ * One `[lint.<namespace>]` sub-table: the severities of a profile's own codes, keyed by the code's local name in
+ * snake_case (`missing_photo` sets `recipes/missing-photo`).
+ *
+ * @public
+ */
+export const LintNamespaceTable = Schema.Record(Schema.String, LintLevel).annotate({
+	title: "Profile lint severities",
+	description:
+		'`[lint.<namespace>]`: severity overrides for the codes of the profile named <namespace>, keyed by the code name without the namespace and with hyphens written as underscores: `[lint.recipes] missing_photo = "off"` sets `recipes/missing-photo`.',
+});
+
+/**
+ * The type of a `[lint.<namespace>]` sub-table.
+ * @public
+ */
+export type LintNamespaceTable = typeof LintNamespaceTable.Type;
+
+/**
+ * The decoded `[lint]` table: core's keys and one {@link (LintNamespaceTable:type)} per profile namespace. The index signature
+ * admits a level as well as a table (and `undefined`, so `Partial` and a spread stay assignable under
+ * `exactOptionalPropertyTypes`): Schema's rest record applies to every key, the declared ones included. Read a
+ * namespace through {@link lintNamespaceTable}, which narrows it.
+ *
+ * @public
+ */
+export type LintConfig = typeof LintTable.Type & {
+	readonly [namespace: string]: LintLevel | LintNamespaceTable | undefined;
+};
+
+const LintConfigSchema = Schema.StructWithRest(LintTable, [
+	// A string stands for a core key's own value: the field has judged it, and a bad level must not be reported twice.
+	Schema.Record(Schema.String, Schema.Union([Schema.String, LintNamespaceTable])),
+]).annotate({
+	title: "Lint severities",
+	description:
+		"Per-code severity overrides. Any key omitted keeps its default. A profile's codes are set in a sub-table named by the profile's namespace: [lint.recipes].",
+});
+
+/**
+ * The whole `[lint]` table: core's keys ({@link (LintTable:variable)}) and one `[lint.<namespace>]` sub-table per
+ * profile. Its type is {@link (LintConfig:type)}.
+ *
+ * @public
+ */
+export const LintConfig: Schema.Codec<LintConfig, LintConfig> = LintConfigSchema as unknown as Schema.Codec<
+	LintConfig,
+	LintConfig
+>;
+
+const CORE_KEYS: ReadonlySet<string> = new Set(Object.keys(LintTable.fields));
+
+/**
+ * A code's local name (the part after the namespace) as its `[lint.<namespace>]` key: hyphens become underscores.
+ * Local names hold no underscore, so two codes never share a key.
+ *
+ * @public
+ */
+export const lintKeyFor = (localName: string): string => localName.replaceAll("-", "_");
+
+const isTable = (value: unknown): value is Readonly<Record<string, LintLevel>> =>
+	typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * The `[lint.<namespace>]` sub-table of `lint`, or `undefined` when there is none. A core key never names a table, and
+ * a name that is only an object prototype member (`constructor`) names none.
+ *
+ * @public
+ */
+export const lintNamespaceTable = (
+	lint: LintConfig | undefined,
+	namespace: string,
+): Readonly<Record<string, LintLevel>> | undefined => {
+	if (lint === undefined || CORE_KEYS.has(namespace) || !Object.hasOwn(lint, namespace)) return undefined;
+	const value: unknown = (lint as Readonly<Record<string, unknown>>)[namespace];
+	return isTable(value) ? value : undefined;
+};
+
+/**
+ * The bundle's profile as `unknownLintKeys` needs it: its namespace and the local names of the codes whose severity
+ * `[lint.<namespace>]` may set (not the legacy codes, which keep their top-level key).
+ *
+ * @public
+ */
+export interface LintProfile {
+	readonly namespace: string;
+	readonly codes: ReadonlyArray<string>;
+}
+
+/**
+ * One key of `[lint]` that sets nothing. `path` runs from `lint`: `["lint", "recipes", "missing_foto"]`, or
+ * `["lint", "cooking"]` for a table that is not the bundle's profile's.
+ *
+ * @public
+ */
+export interface UnknownLintKey {
+	readonly path: ReadonlyArray<string>;
+	readonly message: string;
+}
+
+const quoted = (names: ReadonlyArray<string>): string => names.map((name) => `"${name}"`).join(", ");
+
+/**
+ * The keys of `[lint]` that set no severity, for the `config-unknown-key` finding, in file order: a
+ * `[lint.<namespace>]` table when the bundle's profile has another namespace or there is no profile (one finding for
+ * the table), a key inside the profile's own table that none of its codes spells, and a stray value left directly under
+ * `[lint]`. Core's keys are never reported. Pure: the caller passes the profile (`undefined` for none) and decides the
+ * finding's severity from `config_unknown_key`.
+ *
+ * @public
+ */
+export const unknownLintKeys = (
+	lint: LintConfig | undefined,
+	profile: LintProfile | undefined,
+): ReadonlyArray<UnknownLintKey> => {
+	if (lint === undefined) return [];
+	const problems: Array<UnknownLintKey> = [];
+	for (const [name, value] of Object.entries(lint)) {
+		if (CORE_KEYS.has(name)) continue;
+		if (!isTable(value)) {
+			problems.push({ path: ["lint", name], message: `Unknown config key "lint.${name}"` });
+			continue;
+		}
+		if (profile === undefined || profile.namespace !== name) {
+			const reason =
+				profile === undefined
+					? "the bundle has no profile"
+					: `the bundle's profile is "${profile.namespace}", so only [lint.${profile.namespace}] sets a profile's severities`;
+			problems.push({ path: ["lint", name], message: `Unknown config key "lint.${name}": ${reason}` });
+			continue;
+		}
+		const known = profile.codes.map(lintKeyFor);
+		for (const key of Object.keys(value)) {
+			if (known.includes(key)) continue;
+			const declared = known.length === 0 ? "it declares no code" : `its codes are ${quoted(known)}`;
+			problems.push({
+				path: ["lint", name, key],
+				message: `Unknown config key "lint.${name}.${key}": the profile "${name}" has no such code (${declared})`,
+			});
+		}
+	}
+	return problems;
+};

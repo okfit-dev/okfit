@@ -61,6 +61,12 @@ src/
   OkfVersion.ts (OkfVersion.parse/compare/declared/legacyFallbacks: the one declared-version gate)
   GeneratedAtFuture.ts (GENERATED_AT_TOLERANCE and its text GENERATED_AT_TOLERANCE_TEXT, generatedAtIsFuture, verificationBlockingRestamp)
   OkfitConfig.ts    -- spec 4.2 struct, DEFAULTS, merge, severityFor, read, OkfitConfigFile tag
+                       (a `[types.<Name>.constructor]` table: ConstructorDeclaration, ConstructorOption; read it with `declaredConstructor`, never `.constructor`, which is `Object`
+                       on a type with none. `severityFor(config, code, declared?)` also resolves a `<namespace>/<name>` profile code: `[lint.<namespace>]`, else the manifest default, else error)
+  LintTable.ts      -- LintLevel, LintTable (core's `[lint]` keys), LintConfig (those plus the `[lint.<namespace>]` sub-tables), lintKeyFor, lintNamespaceTable,
+                       unknownLintKeys (the pure `config-unknown-key` source for a sub-table the bundle's profile does not own: the caller passes the profile)
+  Constructor.ts    -- Constructor.of (declared constructor over the derived one), Constructor.render (pure: `{ file, text }` or a typed ConstructorError; time and actor are arguments),
+                       Constructor.slug; ConstructorDefinition, the five Constructor* errors. Placeholders are `{option}`, `{slug}` (of `title`), `{{` for a literal `{`
   internal/         -- engine: position, fence, yamlPathSpan (YAML path to file span, shared by frontmatter.ts and Diagnostic.ts), frontmatter, reserved, links, templates;
                        walk.ts is a thin adapter over @effected/walker's descend (record mode for
                        unreadable directories and the `links` it passes over), not a hand-rolled recursive walker.

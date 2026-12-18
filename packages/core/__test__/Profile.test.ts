@@ -3,6 +3,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { Toml } from "@effected/toml";
 import { Effect, Schema } from "effect";
 import { Diagnostic, DiagnosticCode } from "../src/Diagnostic.js";
+import { lintNamespaceTable } from "../src/LintTable.js";
+import { declaredConstructor, okfitConfigFields } from "../src/OkfitConfig.js";
 import { Profile } from "../src/Profile.js";
 
 const recipesToml = readFileSync(new URL("./fixtures/profile/recipes.toml", import.meta.url), "utf8");
@@ -179,6 +181,41 @@ describe("Profile.Manifest", () => {
 				const error = yield* Effect.flip(decode(yield* manifest(edit)));
 				assert.strictEqual(error._tag, "SchemaError");
 			}
+		}),
+	);
+});
+
+describe("Profile.Manifest, definitions it shares with OkfitConfig", () => {
+	const constructorToml = readFileSync(new URL("./fixtures/profile/recipes-constructor.toml", import.meta.url), "utf8");
+
+	it("takes its type, tag and lint tables from OkfitConfig's own fields, so a new key in them needs no edit here", () => {
+		assert.strictEqual(Profile.Manifest.fields.types, okfitConfigFields.fields.types);
+		assert.strictEqual(Profile.Manifest.fields.tags, okfitConfigFields.fields.tags);
+		assert.strictEqual(Profile.Manifest.fields.lint, okfitConfigFields.fields.lint);
+	});
+
+	it.effect("accepts a [types.Recipe.constructor] table and a [lint.recipes] sub-table", () =>
+		Effect.gen(function* () {
+			const decoded = yield* decode(yield* Toml.parse(constructorToml));
+			const recipe = declaredConstructor(decoded.types?.Recipe ?? {});
+			assert.strictEqual(recipe?.file, "recipes/{slug}.md");
+			assert.strictEqual(recipe?.options?.title?.required, true);
+			assert.deepStrictEqual(recipe?.options?.course?.values, { starter: "First.", main: "Second." });
+			assert.strictEqual(recipe?.options?.source?.kind, "path");
+			assert.deepStrictEqual(recipe?.frontmatter, { status: "draft", course: "{course}", tags: ["recipe"] });
+			assert.deepStrictEqual(lintNamespaceTable(decoded.lint, "recipes"), { missing_photo: "off" });
+		}),
+	);
+
+	it.effect("refuses a constructor that names an option it does not declare", () =>
+		Effect.gen(function* () {
+			const raw = (yield* Toml.parse(constructorToml)) as unknown as {
+				types: { Recipe: { constructor: { body: string } } };
+			};
+			raw.types.Recipe.constructor.body = "# {title}\n\n{difficulty}\n";
+			const error = yield* Effect.flip(decode(raw));
+			assert.strictEqual(error._tag, "SchemaError");
+			assert.include(String(error), "difficulty");
 		}),
 	);
 });

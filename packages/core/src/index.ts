@@ -38,6 +38,16 @@ export type { EntryFamily } from "./Concept.js";
 export { ATTESTED_COMPUTATION_TYPE, Concept, EntryPaths } from "./Concept.js";
 export { ConceptId } from "./ConceptId.js";
 export { ConfinementError, changedWhileRead, readConfinedBytes, readConfinedString } from "./ConfinedRead.js";
+export type { ConstructorError, RenderContext, RenderedConcept } from "./Constructor.js";
+export {
+	Constructor,
+	ConstructorDefinition,
+	ConstructorEncodeFailed,
+	ConstructorFileInvalid,
+	ConstructorOptionInvalid,
+	ConstructorOptionMissing,
+	ConstructorOptionUnknown,
+} from "./Constructor.js";
 export { CoreChecks } from "./CoreChecks.js";
 export type { LogEntry, MalformedStaleAfter, RenderIndexOptions, StaleConcept } from "./Derive.js";
 export { Derive, Staleness, TrustTier } from "./Derive.js";
@@ -78,11 +88,21 @@ export {
 	IntegrityVerified,
 	OKFIT_KEY_PREFIX,
 } from "./Integrity.js";
+export type { LintProfile, UnknownLintKey } from "./LintTable.js";
+export { LintConfig, LintNamespaceTable, lintKeyFor, lintNamespaceTable, unknownLintKeys } from "./LintTable.js";
 export { LogDocument, LogGroup, LogItem } from "./LogDocument.js";
-export type { ContributeConfig, OkfitConfigFields } from "./OkfitConfig.js";
+export type {
+	ContributeConfig,
+	InheritedConstructor,
+	OkfitConfigFields,
+	ProfileCodeDefaults,
+} from "./OkfitConfig.js";
 export {
 	Access,
 	CONFIG_SCHEMA_VERSION,
+	ConstructorDeclaration,
+	ConstructorFrontmatterValue,
+	ConstructorOption,
 	FieldDeclaration,
 	LintLevel,
 	LintTable,
@@ -92,6 +112,7 @@ export {
 	StaleAfterDuration,
 	TagDeclaration,
 	TypeDeclaration,
+	declaredConstructor,
 	okfitConfigDocumentFields,
 	okfitConfigSchemaHost,
 } from "./OkfitConfig.js";

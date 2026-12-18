@@ -1,0 +1,35 @@
+[profile]
+name = "recipes"
+contract = 1
+
+[types.Recipe]
+description = "One dish."
+required = ["x-okfit-serves"]
+
+[types.Recipe.constructor]
+file = "recipes/{slug}.md"
+body = "# {title}\n\n## Ingredients\n\n## Method\n"
+
+[types.Recipe.constructor.options.title]
+description = "The dish."
+required = true
+
+[types.Recipe.constructor.options.course]
+description = "Where it sits in a meal."
+values = { starter = "First.", main = "Second." }
+
+[types.Recipe.constructor.options.source]
+description = "Where the recipe came from."
+kind = "path"
+
+[types.Recipe.constructor.frontmatter]
+status = "draft"
+course = "{course}"
+tags = ["recipe"]
+
+[codes.missing-photo]
+description = "A Recipe has no photo."
+default = "warn"
+
+[lint.recipes]
+missing_photo = "off"

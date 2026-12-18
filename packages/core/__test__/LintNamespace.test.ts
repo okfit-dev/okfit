@@ -1,0 +1,186 @@
+import { assert, describe, it } from "@effect/vitest";
+import { Toml } from "@effected/toml";
+import { Effect, Schema } from "effect";
+import type { LintCode } from "../src/Diagnostic.js";
+import { LintCode as LintCodeSchema } from "../src/Diagnostic.js";
+import { lintKeyFor, lintNamespaceTable, unknownLintKeys } from "../src/LintTable.js";
+import type { OkfitConfig } from "../src/OkfitConfig.js";
+import { OkfitConfig as OkfitConfigCodec } from "../src/OkfitConfig.js";
+import { Profile } from "../src/Profile.js";
+
+const decodeConfig = Schema.decodeUnknownEffect(OkfitConfigCodec);
+const declared = { "missing-photo": { default: "warn" as const }, "slow-render": { default: "info" as const } };
+
+const withLint = (lint: OkfitConfig["lint"]): OkfitConfig => ({
+	...OkfitConfigCodec.DEFAULTS,
+	...(lint === undefined ? {} : { lint: { ...OkfitConfigCodec.DEFAULTS.lint, ...lint } }),
+});
+
+describe("severityFor, a profile's code", () => {
+	it("gives off for recipes/missing-photo under [lint.recipes] missing_photo = off", () => {
+		const config = withLint({ recipes: { missing_photo: "off" } });
+		assert.strictEqual(OkfitConfigCodec.severityFor(config, "recipes/missing-photo", declared), "off");
+	});
+
+	it("gives the manifest's default when the sub-table is silent", () => {
+		assert.strictEqual(
+			OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, "recipes/missing-photo", declared),
+			"warning",
+		);
+		assert.strictEqual(
+			OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, "recipes/slow-render", declared),
+			"info",
+		);
+		const config = withLint({ recipes: { slow_render: "error" } });
+		assert.strictEqual(OkfitConfigCodec.severityFor(config, "recipes/missing-photo", declared), "warning");
+		assert.strictEqual(OkfitConfigCodec.severityFor(config, "recipes/slow-render", declared), "error");
+	});
+
+	it("reads only its own namespace's table", () => {
+		const config = withLint({ other: { missing_photo: "off" } });
+		assert.strictEqual(OkfitConfigCodec.severityFor(config, "recipes/missing-photo", declared), "warning");
+	});
+
+	it("is error for a profile code nothing declares", () => {
+		assert.strictEqual(OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, "recipes/mystery"), "error");
+	});
+
+	it("is not fooled by a namespace named like an object prototype member", () => {
+		assert.strictEqual(OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, "constructor/anything", {}), "error");
+	});
+
+	it("gives a legacy code without a lint key its declared default, else error", () => {
+		const config = OkfitConfigCodec.DEFAULTS;
+		assert.strictEqual(OkfitConfigCodec.severityFor(config, "project-missing"), "error");
+		assert.strictEqual(
+			OkfitConfigCodec.severityFor(config, "project-missing", { "project-missing": { default: "warn" } }),
+			"warning",
+		);
+	});
+});
+
+describe("severityFor, every existing key", () => {
+	const codes = LintCodeSchema.literals as ReadonlyArray<LintCode>;
+
+	it("keeps today's answer for every lint code, with the new third argument present or not", () => {
+		for (const code of codes) {
+			const plain = OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, code);
+			assert.strictEqual(OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, code, declared), plain, code);
+		}
+		assert.strictEqual(OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, "broken-links"), "warning");
+		assert.strictEqual(OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, "unknown-type"), "off");
+		assert.strictEqual(OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, "publication-orphan"), "error");
+		assert.strictEqual(OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, "status-missing"), "off");
+	});
+
+	it("keeps a legacy publication code on its top-level key", () => {
+		const config = withLint({ publication_drift: "off", publication_orphan: "info" });
+		assert.strictEqual(OkfitConfigCodec.severityFor(config, "publication-drift"), "off");
+		assert.strictEqual(OkfitConfigCodec.severityFor(config, "publication-orphan"), "info");
+		assert.strictEqual(Profile.LEGACY_CODES["publication-drift"].lintKey, "publication_drift");
+	});
+
+	it("is unmoved by a sub-table beside the top-level keys", () => {
+		const config = withLint({ broken_links: "error", recipes: { missing_photo: "off" } });
+		assert.strictEqual(OkfitConfigCodec.severityFor(config, "broken-links"), "error");
+	});
+});
+
+describe("[lint.<namespace>] in the config", () => {
+	it.effect("decodes a sub-table beside the top-level keys, and encodes it back", () =>
+		Effect.gen(function* () {
+			const toml = ["[lint]", 'broken_links = "off"', "[lint.recipes]", 'missing_photo = "off"'].join("\n");
+			const config = yield* decodeConfig(yield* Toml.parse(toml));
+			assert.strictEqual(config.lint?.broken_links, "off");
+			assert.deepStrictEqual(lintNamespaceTable(config.lint, "recipes"), { missing_photo: "off" });
+			const encoded = yield* Schema.encodeEffect(OkfitConfigCodec)(config);
+			assert.deepStrictEqual(encoded.lint, { broken_links: "off", recipes: { missing_photo: "off" } });
+		}),
+	);
+
+	it.effect("refuses a level outside off, info, warn and error inside a sub-table", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(decodeConfig({ lint: { recipes: { missing_photo: "oof" } } }));
+			assert.strictEqual(error._tag, "SchemaError");
+		}),
+	);
+
+	it.effect("drops a stray scalar under [lint] exactly as before, whatever its value", () =>
+		Effect.gen(function* () {
+			const config = yield* decodeConfig({ lint: { broken_links: "off", some_typo: "off", other_typo: "nonsense" } });
+			assert.deepStrictEqual(config.lint, { broken_links: "off" });
+		}),
+	);
+
+	it.effect("merges sub-tables key by key", () =>
+		Effect.gen(function* () {
+			const base = yield* decodeConfig({ lint: { recipes: { missing_photo: "warn", slow_render: "info" } } });
+			const override = yield* decodeConfig({ lint: { recipes: { missing_photo: "off" } } });
+			const merged = OkfitConfigCodec.merge(base, override);
+			assert.deepStrictEqual(lintNamespaceTable(merged.lint, "recipes"), { missing_photo: "off", slow_render: "info" });
+		}),
+	);
+});
+
+describe("lintKeyFor", () => {
+	it("spells a local code name as its snake_case key", () => {
+		assert.strictEqual(lintKeyFor("missing-photo"), "missing_photo");
+		assert.strictEqual(lintKeyFor("a"), "a");
+	});
+});
+
+describe("lintNamespaceTable", () => {
+	it("is undefined for a core key, an absent namespace and a prototype member", () => {
+		const lint = withLint({ recipes: { missing_photo: "off" } }).lint;
+		assert.isUndefined(lintNamespaceTable(lint, "broken_links"));
+		assert.isUndefined(lintNamespaceTable(lint, "cooking"));
+		assert.isUndefined(lintNamespaceTable(lint, "constructor"));
+		assert.isUndefined(lintNamespaceTable(undefined, "recipes"));
+	});
+});
+
+describe("unknownLintKeys", () => {
+	const profile = { namespace: "recipes", codes: ["missing-photo", "slow-render"] };
+
+	it("reports nothing for the profile's own declared keys and for core keys", () => {
+		const lint = withLint({ broken_links: "off", recipes: { missing_photo: "off", slow_render: "warn" } }).lint;
+		assert.deepStrictEqual(unknownLintKeys(lint, profile), []);
+	});
+
+	it("reports a key the profile declares no code for, with its path", () => {
+		const lint = withLint({ recipes: { missing_photo: "off", missing_foto: "off" } }).lint;
+		const problems = unknownLintKeys(lint, profile);
+		assert.strictEqual(problems.length, 1);
+		assert.deepStrictEqual(problems[0]?.path, ["lint", "recipes", "missing_foto"]);
+		assert.include(problems[0]?.message, 'Unknown config key "lint.recipes.missing_foto"');
+		assert.include(problems[0]?.message, "missing_photo");
+	});
+
+	it("reports a table for a namespace that is not the bundle's profile, once", () => {
+		const lint = withLint({ cooking: { a: "off", b: "off" } }).lint;
+		const problems = unknownLintKeys(lint, profile);
+		assert.strictEqual(problems.length, 1);
+		assert.deepStrictEqual(problems[0]?.path, ["lint", "cooking"]);
+		assert.include(problems[0]?.message, 'Unknown config key "lint.cooking"');
+		assert.include(problems[0]?.message, '"recipes"');
+	});
+
+	it("reports every table when the bundle has no profile", () => {
+		const lint = withLint({ recipes: { missing_photo: "off" } }).lint;
+		const problems = unknownLintKeys(lint, undefined);
+		assert.strictEqual(problems.length, 1);
+		assert.include(problems[0]?.message, "no profile");
+	});
+
+	it("reports a stray scalar left under [lint] by a profile manifest", () => {
+		const problems = unknownLintKeys({ stray: "off" } as OkfitConfig["lint"], profile);
+		assert.deepStrictEqual(
+			problems.map((problem) => problem.path),
+			[["lint", "stray"]],
+		);
+	});
+
+	it("reports nothing for an absent [lint]", () => {
+		assert.deepStrictEqual(unknownLintKeys(undefined, profile), []);
+	});
+});

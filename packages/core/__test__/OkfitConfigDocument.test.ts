@@ -92,9 +92,18 @@ describe("okfitConfigDocumentFields", () => {
 		assert.strictEqual(root.additionalProperties, undefined);
 		assert.strictEqual(root.required, undefined);
 		assert.deepStrictEqual(root.allOf, [{ type: "object", additionalProperties: {} }]);
-		for (const key of ["bundle", "concepts", "lifecycle", "actors", "lint", "submit", "settle"]) {
+		for (const key of ["bundle", "concepts", "lifecycle", "actors", "submit", "settle"]) {
 			assert.strictEqual(properties()[key]?.additionalProperties, false, key);
 		}
+		// `[lint]` is open for the `[lint.<namespace>]` sub-tables a profile's codes are set in: a table of levels.
+		interface Rest {
+			additionalProperties?: { anyOf?: ReadonlyArray<{ type?: string }> };
+		}
+		const lintRest = ((properties().lint?.allOf ?? []) as ReadonlyArray<Rest>)[0];
+		assert.deepStrictEqual(
+			(lintRest?.additionalProperties?.anyOf ?? []).map((member) => member.type),
+			["string", "object"],
+		);
 		const settleProps = properties().settle?.properties as Record<string, Record<string, unknown>>;
 		assert.deepStrictEqual(Object.keys(settleProps), ["sign_in_background"]);
 		assert.strictEqual(settleProps.sign_in_background?.type, "boolean");
