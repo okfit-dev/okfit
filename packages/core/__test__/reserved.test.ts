@@ -27,6 +27,32 @@ describe("internal/reserved", () => {
 		}),
 	);
 
+	// `phrasingText` is okfit's own derivation, not the kit's `MarkdownDocument.plainText`: an image gives nothing and a hard
+	// break gives nothing, where the kit gives the image's alt text and a space. A title or description is read off the
+	// index and written back by `sync`, so swapping the helper would change what an existing index parses to.
+	it.effect("an index entry's title and description drop an image's alt text and join the lines of a hard break", () =>
+		Effect.gen(function* () {
+			const document = yield* parse(
+				"# Metric\n\n- [![badge](b.svg)](badge.md) - first  \n  second\n- [Plain *one*](plain.md)\n",
+			);
+			const result = parseIndex({ file: "index.md", dir: "", document, frontmatter: Option.none() });
+			assert.deepStrictEqual(
+				result.document.sections[0]?.entries.map((e) => [e.title, e.description]),
+				[
+					["", "firstsecond"],
+					["Plain one", undefined],
+				],
+			);
+			// Control: the kit's helper reads the same nodes differently, so the pin is not a tautology.
+			const paragraph = document.root.children.find((node) => node.type === "list");
+			const item = paragraph?.type === "list" ? paragraph.children[0]?.children[0] : undefined;
+			assert.strictEqual(
+				item?.type === "paragraph" ? MarkdownDocument.plainText(item.children) : undefined,
+				"badge - first second",
+			);
+		}),
+	);
+
 	it.effect("parses index sections, entries and okf_version on the root index", () =>
 		Effect.gen(function* () {
 			const document = yield* parse(

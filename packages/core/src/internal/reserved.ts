@@ -63,8 +63,10 @@ const diagnostic = (
 ): Diagnostic => Diagnostic.make({ file, code, severity, message, range });
 
 /**
- * Plain text of phrasing nodes: text and code values, recursing into containers
- * (the derivation `DocumentHeading.text` uses, MarkdownDocument.ts:248-279).
+ * Plain text of phrasing nodes: text and code values, recursing into containers. An image and a hard break give
+ * nothing. It is not `MarkdownDocument.plainText`, which gives an image's alt text and a hard break as a space: the
+ * kit's heading text does so too (0.42.0 already did), and an index entry's title and description are
+ * parsed with this one (pinned in `reserved.test.ts`).
  *
  * @public
  */
