@@ -7,6 +7,9 @@ load lib/common
 
 SCRIPT=hooks/session-start/orientation.sh
 
+# What a current CLI prints on stdout for a flag it does not know, with --format json (its exit code is 64).
+UNKNOWN_FLAG_ENVELOPE='{"schema":1,"exit_code":64,"error":{"tag":"UnrecognizedOption","message":"Unrecognized flag: --index-text in command okfit context"}}'
+
 setup() {
 	STUB_DIR="$BATS_TEST_TMPDIR/stub"
 	PROJECT_DIR="$BATS_TEST_TMPDIR/proj"
@@ -348,7 +351,8 @@ _trust_json='{"concepts":9,"drifted":2,"stale":1,"unverified":4,"drifted_ids":["
 for arg in "\$@"; do
 	if [ "\$arg" = "--trust" ]; then
 		echo "unknown flag --trust" >&2
-		exit 1
+		printf '%s\n' '$UNKNOWN_FLAG_ENVELOPE'
+		exit 64
 	fi
 done
 printf '%s\n' '{"schema":1,"project_root":"$PROJECT_DIR","bundle_root":"$PROJECT_DIR/okf","config_path":null,"profile":"software-project","profile_requested":"software-project","index_path":"$PROJECT_DIR/okf/index.md","index_exists":false,"actors":{"agent":null},"types":[],"tags":[]}'
@@ -1805,7 +1809,8 @@ printf '%s\n' "\$*" >>"$STUB_DIR/calls"
 for arg in "\$@"; do
 	if [ "\$arg" = "--index-text" ]; then
 		echo "unknown flag --index-text" >&2
-		exit 1
+		printf '%s\n' '$UNKNOWN_FLAG_ENVELOPE'
+		exit 64
 	fi
 done
 printf '%s\n' '$envelope'
@@ -1817,6 +1822,105 @@ STUB
 	[ "$(sed -n 1p "$STUB_DIR/calls")" = "context --format json --trust --index-text" ]
 	[ "$(sed -n 2p "$STUB_DIR/calls")" = "context --format json --trust" ]
 	[[ "$(context_text)" == *"| # Index from the file"* ]]
+}
+
+# #524 review: the hook's own read of the index is for an older CLI only, one the CLI itself shows by rejecting the flag: exit 64 and
+# the UnrecognizedOption tag its usage-error envelope carries. A CLI older than that envelope exits 64 and prints nothing on stdout.
+@test "an old CLI that rejects --index-text and prints no envelope is still recognised: the index is read through the fallback" {
+	printf '# Index from the file\n' >"$PROJECT_DIR/okf/index.md"
+	local envelope
+	envelope="$(_full_envelope '[]' '[]')"
+	cat >"$STUB_DIR/okfit" <<STUB
+#!/bin/bash
+for arg in "\$@"; do
+	if [ "\$arg" = "--index-text" ]; then
+		echo "unknown flag --index-text" >&2
+		exit 64
+	fi
+done
+printf '%s\n' '$envelope'
+STUB
+	chmod +x "$STUB_DIR/okfit"
+	OKFIT_CLI_CMD="$STUB_DIR/okfit"
+	for target in $TARGETS; do
+		_run "$target"
+		assert_hook_exit 0
+		[[ "$(context_text)" == *"| # Index from the file"* ]]
+	done
+}
+
+# _failing_new_cli envelope fail_re — a stub for a CLI that knows --index-text: any call whose arguments match fail_re exits 3 with a
+# JSON error envelope, any other call prints the envelope.
+_failing_new_cli() {
+	local envelope="$1" fail_re="$2"
+	cat >"$STUB_DIR/okfit" <<STUB
+#!/bin/bash
+printf '%s\n' "\$*" >>"$STUB_DIR/calls"
+if [[ "\$*" =~ $fail_re ]]; then
+	printf '%s\n' '{"schema":1,"exit_code":3,"error":{"tag":"BundleReadError","message":"boom"}}'
+	exit 3
+fi
+printf '%s\n' '$envelope'
+STUB
+	chmod +x "$STUB_DIR/okfit"
+	OKFIT_CLI_CMD="$STUB_DIR/okfit"
+}
+
+# _outside_index_link — okf/index.md is a link to a file outside the project that holds a marker line.
+_outside_index_link() {
+	mkdir -p "$BATS_TEST_TMPDIR/outside"
+	printf '# OUTSIDE-MARKER-9c2e from beyond the bundle\n' >"$BATS_TEST_TMPDIR/outside/secret.md"
+	ln -s "$BATS_TEST_TMPDIR/outside/secret.md" "$PROJECT_DIR/okf/index.md"
+}
+
+@test "a new CLI whose --trust --index-text call fails never has its index read by the hook: could not be read, and a link is not followed" {
+	_outside_index_link
+	# The first call fails for a reason that is not a rejected flag; the call without --index-text then succeeds, with no index_text.
+	_failing_new_cli "$(_full_envelope '[]' '[]')" '--index-text'
+	for target in $TARGETS; do
+		_run "$target"
+		assert_hook_exit 0
+		local ctx
+		ctx="$(context_text)"
+		[[ "$ctx" == *"index.md could not be read at $PROJECT_DIR/okf/index.md"* ]]
+		[[ "$ctx" != *"No index.md yet"* ]]
+		[[ "$ctx" != *"OUTSIDE-MARKER"* ]]
+	done
+}
+
+@test "a new CLI whose --trust call fails too: the third call's envelope still gets no read of the index by the hook" {
+	_outside_index_link
+	_failing_new_cli "$(_full_envelope '[]' '[]')" '--trust'
+	for target in $TARGETS; do
+		: >"$STUB_DIR/calls"
+		_run "$target"
+		assert_hook_exit 0
+		local ctx
+		ctx="$(context_text)"
+		[ "$(wc -l <"$STUB_DIR/calls" | tr -d ' ')" -eq 3 ]
+		[[ "$ctx" == *"index.md could not be read at $PROJECT_DIR/okf/index.md"* ]]
+		[[ "$ctx" != *"OUTSIDE-MARKER"* ]]
+	done
+}
+
+@test "a usage error that is not a rejected flag (exit 64, another tag) does not mark the CLI as old" {
+	_outside_index_link
+	local envelope
+	envelope="$(_full_envelope '[]' '[]')"
+	cat >"$STUB_DIR/okfit" <<STUB
+#!/bin/bash
+if [[ "\$*" =~ --index-text ]]; then
+	printf '%s\n' '{"schema":1,"exit_code":64,"error":{"tag":"UnknownBundle","message":"no such bundle"}}'
+	exit 64
+fi
+printf '%s\n' '$envelope'
+STUB
+	chmod +x "$STUB_DIR/okfit"
+	OKFIT_CLI_CMD="$STUB_DIR/okfit"
+	_run claude
+	assert_hook_exit 0
+	[[ "$(context_text)" == *"index.md could not be read at $PROJECT_DIR/okf/index.md"* ]]
+	[[ "$(context_text)" != *"OUTSIDE-MARKER"* ]]
 }
 
 @test "an index that exists but is not a readable regular file is reported as unreadable, not as missing" {

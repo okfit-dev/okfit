@@ -216,14 +216,26 @@ set +e
 # separate process opening a path the CLI already checked.
 context_json=$($cli_cmd context --format json --trust --index-text 2>/dev/null)
 context_rc=$?
+# Whether this hook may open the index itself. It may when the CLI answered the first call, or showed it is OLDER than
+# --index-text by rejecting the flag. A newer CLI that failed that call for any other reason must never send the hook to read
+# index_path: the retries below only recover the rest of the orientation, and the index is reported as not readable.
+own_index_read=1
 if [ "$context_rc" -ne 0 ]; then
-	# An older CLI rejects the unknown --index-text flag; retry once without it. Then the file is read below.
+	# The CLI's own usage error for an unknown flag: exit 64 and, in its JSON error envelope on stdout, the tag
+	# UnrecognizedOption. A CLI older than that envelope exits 64 with nothing on stdout. Any other failure, 64 included
+	# (an unknown bundle, a bad config), is not an old CLI.
+	if [ "$context_rc" -eq 64 ] && { [ -z "$context_json" ] || [ "$(printf '%s' "$context_json" | jq -r '.error.tag // empty' 2>/dev/null || true)" = "UnrecognizedOption" ]; }; then
+		own_index_read=1
+	else
+		own_index_read=0
+	fi
+	# Retry once without --index-text. An older CLI answers; for a newer one this is only a degraded orientation.
 	# shellcheck disable=SC2086
 	context_json=$($cli_cmd context --format json --trust 2>/dev/null)
 	context_rc=$?
 fi
 if [ "$context_rc" -ne 0 ]; then
-	# An older CLI rejects the unknown --trust flag; retry once without it.
+	# An older CLI rejects the unknown --trust flag too; retry once without it.
 	# shellcheck disable=SC2086
 	context_json=$($cli_cmd context --format json 2>/dev/null)
 	context_rc=$?
@@ -751,8 +763,10 @@ ${types_note}"
 	# 2,000,000 bytes of it from head (a plain file read, so no SIGPIPE).
 	index_unreadable=0
 	# A CLI that returned the index text (`index_text`, read confined) is the only source of it. Only an older CLI,
-	# which has no such key, leaves the file to be read from its path here.
-	if [ "$cli_index_unreadable" -eq 1 ] && [ "$index_exists" = "true" ]; then
+	# which has no such key and rejected --index-text (own_index_read), leaves the file to be read from its path here. A newer
+	# CLI that failed instead gets the same "could not be read" line as one that reported index_unreadable, and the path is
+	# never opened.
+	if [ "$index_exists" = "true" ] && { [ "$cli_index_unreadable" -eq 1 ] || { [ "$index_from_cli" -eq 0 ] && [ "$own_index_read" -eq 0 ]; }; }; then
 		index_exists=false
 		index_unreadable=1
 	elif [ "$index_from_cli" -eq 0 ] && [ "$index_exists" = "true" ] && { [ -z "$index_path" ] || [ ! -f "$index_path" ] || [ ! -r "$index_path" ]; }; then
