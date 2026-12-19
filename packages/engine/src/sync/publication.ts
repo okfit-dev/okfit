@@ -11,7 +11,9 @@ import { guardWrite } from "../config/access.js";
 import type { BundleEntry } from "../config/set.js";
 import { FrontmatterEdits, UnsupportedFrontmatterError } from "../edits/FrontmatterEdits.js";
 import type { BundleReadOnlyError } from "../errors.js";
+import { SyncPlanStaleError } from "../errors.js";
 import type { PublicationEnvelope } from "../render/sync.js";
+import { stripBom } from "../verify/locate.js";
 import { linkedAt, readConfined, writeConfined } from "./write.js";
 
 /**
@@ -63,7 +65,8 @@ export class NotAPublicationError extends Schema.TaggedError<NotAPublicationErro
  * body of each rendered source concept, writing the Publication file
  * atomically unless `dryRun`. `written` is whether the text changed (so a
  * `dryRun` that would change the file reports `true` without writing).
- * A malformed `renders` fails `UnsupportedFrontmatterError`.
+ * A malformed `renders` fails `UnsupportedFrontmatterError`. A Publication that changed since the load read it fails
+ * `SyncPlanStaleError` (nothing written, so the edit stands): the restamp is of the text the load read.
  *
  * @public
  */
@@ -81,6 +84,7 @@ export const stampPublication = (options: {
 	| YamlParseError
 	| UnsupportedFrontmatterError
 	| BundleReadOnlyError
+	| SyncPlanStaleError
 	| PlatformError.PlatformError,
 	FileSystem.FileSystem | Path.Path | Digest.Digest
 > =>
@@ -145,8 +149,11 @@ export const stampPublication = (options: {
 					reason: read.refused === "changed-during-read" ? "changed-during-read" : "symlinked",
 				});
 			}
-			const { bom } = read;
-			const refused = yield* writeConfined(bundle.root, target, (bom ? "\uFEFF" : "") + next);
+			// The baseline is the text the load read, as `applySyncPlan`'s is the text the plan read: a Publication edited
+			// since is not overwritten with the restamp of the old text.
+			const { text: now, bom } = stripBom(read.text);
+			if (now !== original) return yield* new SyncPlanStaleError({ paths: [target] });
+			const refused = yield* writeConfined(bundle.root, target, bom + next);
 			if (refused !== undefined) {
 				return yield* new PublicationNotFoundError({
 					id,

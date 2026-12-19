@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:25:12Z
+  at: 2026-12-19T01:29:58Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 5332276a22ff0022
+    body: 56a4dbb6c42a2226
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -634,7 +634,7 @@ json` and non-interactive runs, which behave as before. `--yes` skips the
 prompt and writes. The engine splits `runSync` into `planSync` (compute and
 collect the pending writes) and `applySyncPlan` (write them); `runSync` is
 the two composed. `applySyncPlan` fails `SyncPlanStaleError` (exit `3`,
-nothing written, re-run sync) when a target changed since the bundle was loaded, or an `index.md` that the load did not find has been created since.
+nothing written, re-run sync) when a target changed since the bundle was loaded, or an `index.md` that the load did not find has been created since. `sync --publication` takes the same baseline: a Publication edited between the load and its write fails `SyncPlanStaleError` the same way, and the edit stands (#526).
 
 `--staged` is the pre-commit shape: only concepts in the git index are
 considered, stamped with `now` and re-added. The default modes stay all

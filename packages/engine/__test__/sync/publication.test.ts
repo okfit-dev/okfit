@@ -4,10 +4,11 @@ import { join } from "node:path";
 import { NodeCrypto } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { Derivation } from "@okfit/profiles";
-import type { FileSystem, Path } from "effect";
-import { Effect, Layer, Runtime } from "effect";
+import type { Path } from "effect";
+import { Effect, FileSystem, Layer, Runtime } from "effect";
 import type { Digest } from "effect/crypto";
 import { UnsupportedFrontmatterError } from "../../src/edits/FrontmatterEdits.js";
+import { SyncPlanStaleError } from "../../src/errors.js";
 import { NotAPublicationError, PublicationNotFoundError, stampPublication } from "../../src/sync/publication.js";
 import { ROOT } from "../utils/bundle.js";
 import { TestPlatform } from "../utils/platform.js";
@@ -224,4 +225,36 @@ describe("stampPublication never writes through a link (#534)", () => {
 			),
 		);
 	}
+});
+
+/** #526: the write takes its baseline from the text the load read, as `applySyncPlan` does, and refuses an edit made since. */
+describe("stampPublication: a Publication edited between the load and the write", () => {
+	const file = `${ROOT}/publications/p.md`;
+	const seed = { [`${ROOT}/modules/a.md`]: MOD_A, [`${ROOT}/modules/b.md`]: MOD_B, [file]: PUB };
+	const EDITED = `${PUB}\nA note the author typed while sync ran.\n`;
+	const provide = (swap: (fs: FileSystem.FileSystem) => Effect.Effect<void, unknown>) => {
+		const [layer, trap] = swapOn(seed, "readFile", file, swap);
+		trap.arm();
+		return [Layer.mergeAll(layer, NodeCrypto.layerDigest), trap] as const;
+	};
+
+	it.effect("fails SyncPlanStaleError naming the file, and the edit is still there", () => {
+		const [layer, trap] = provide((fs) => fs.writeFileString(file, EDITED));
+		return Effect.gen(function* () {
+			const error = yield* Effect.flip(stampPublication({ bundleRoot: ROOT, id: "publications/p", dryRun: false }));
+			assert.isTrue(trap.fired(), "the edit must have landed before the write");
+			assert.instanceOf(error, SyncPlanStaleError);
+			assert.deepStrictEqual((error as SyncPlanStaleError).paths, [file]);
+			assert.strictEqual(yield* (yield* FileSystem.FileSystem).readFileString(file), EDITED);
+		}).pipe(Effect.provide(layer));
+	});
+
+	it.effect("control: with nothing editing the file, the same run stamps it", () => {
+		const [layer] = provide(() => Effect.void);
+		return Effect.gen(function* () {
+			const result = yield* stampPublication({ bundleRoot: ROOT, id: "publications/p", dryRun: false });
+			assert.isTrue(result.written);
+			assert.notStrictEqual(yield* (yield* FileSystem.FileSystem).readFileString(file), PUB);
+		}).pipe(Effect.provide(layer));
+	});
 });

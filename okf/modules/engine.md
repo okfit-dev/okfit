@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:25:12Z
+  at: 2026-12-19T01:29:58Z
 x-okfit-integrity:
   generated:
-    body: 93c7602115fdb23c
+    body: 98bdd8afbf51a46c
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -259,7 +259,7 @@ from the target (`null` = the load saw no such file, so it must still be absent;
 a write with no baseline is read by `planSync` itself); `applySyncPlan` re-reads every target
 first and fails `SyncPlanStaleError` (exit `3`, nothing written) if one
 changed, so a file edited, or an `index.md` or `log.md` created, between the load and the apply is never overwritten (a `log.md` that appeared after the load is skipped `changed-during-read`, not `log-unparseable`).
-`runSync` composes the two and behaves as before.
+`runSync` composes the two and behaves as before. `stampPublication` (`sync --publication`) has no plan, so it takes the same baseline from the text the load read: it re-reads the Publication (confined) just before its write and fails `SyncPlanStaleError` when that differs, so an edit made since is never overwritten (#526).
 
 `sync/run.ts#planSync` walks git lazily now: a concept whose recorded
 body digest (`x-okfit-integrity.generated.body`, or a legacy `generated.body_sha256`)
