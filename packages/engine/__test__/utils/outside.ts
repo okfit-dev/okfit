@@ -1,5 +1,5 @@
 import type { Git } from "@effected/git";
-import { GitStamp, TreeIdentity } from "@effected/git";
+import { GitCommandError, GitStamp, TreeIdentity } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import type { AnyCheck } from "@okfit/core";
 import { Check, Facts, GitFacts } from "@okfit/core";
@@ -18,18 +18,24 @@ export const revisionGit = (): {
 	readonly layer: Layer.Layer<Git>;
 	readonly recorder: ReturnType<typeof GitFixture.recorder>;
 	readonly head: { value: string };
+	/** While `value` is true, git cannot answer: the revision read fails the way a git that is missing or broken would. */
+	readonly down: { value: boolean };
 	/** The paths `untrackedFiles` answers now: a test adds one as a file is created, with `HEAD` and the index as they were. */
 	readonly untracked: Array<string>;
 } => {
 	const recorder = GitFixture.recorder();
 	const head = { value: "aaaa" };
+	const down = { value: false };
 	const untracked: Array<string> = [];
 	const layer = recorder.layerTest({
 		untrackedFiles: () => Effect.sync(() => [...untracked]),
-		treeIdentity: () => Effect.succeed(Option.some(TREE)),
+		treeIdentity: () =>
+			down.value
+				? Effect.fail(new GitCommandError({ args: ["rev-parse"], cwd: ROOT, stderr: "git is down", kind: "failed" }))
+				: Effect.succeed(Option.some(TREE)),
 		stamp: () => Effect.sync(() => GitStamp.make({ head: head.value })),
 	});
-	return { layer, recorder, head, untracked };
+	return { layer, recorder, head, down, untracked };
 };
 
 /**
@@ -78,6 +84,29 @@ export const worktreeProbe = (seen: Array<ReadonlyArray<string>>): AnyCheck =>
 			Effect.gen(function* () {
 				const git = yield* GitFacts;
 				seen.push(yield* git.untrackedFiles(ROOT));
+				return [];
+			}),
+	});
+
+/**
+ * {@link gitProbe} that answers `[]` when git cannot answer instead of failing its run: the result it stores is then a
+ * success made at whatever git revision was read, which is the case a failed run does not already settle.
+ */
+export const tolerantGitProbe = (runs: Array<string>, id = "git-probe"): AnyCheck =>
+	Check.make({
+		id,
+		codes: ["footnote-undefined"],
+		source: "core.lint",
+		scope: "document",
+		status: "implemented",
+		kind: "memoized",
+		requires: ["git"],
+		reads: { document: Facts.Document },
+		run: ({ file }) =>
+			Effect.gen(function* () {
+				const git = yield* GitFacts;
+				runs.push(file ?? "");
+				yield* git.treeIdentity(ROOT).pipe(Effect.ignore);
 				return [];
 			}),
 	});

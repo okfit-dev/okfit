@@ -10,8 +10,12 @@ const WORKSPACE = findWorkspaceRootSync(import.meta.dirname, nodeSyncOps) ?? ass
 /** A span is `Module.operation`: a capitalised module, a dot, a lower-case operation. */
 const SPAN_NAME = /^[A-Z][A-Za-z0-9]*\.[a-z][A-Za-z0-9]*$/;
 
-/** The string literal that opens a `fn(` call (`Effect.fn`, or `E.fn` under an alias) or a `withSpan(` call. */
-const SPAN_CALL = /(?:\b[A-Za-z_$][\w$]*\.fn|\bwithSpan)\(\s*(["'`])([^"'`]*)\1/g;
+/**
+ * The string literal that opens a `fn(` call (`Effect.fn`, or `E.fn` under an alias) or a call that names a span:
+ * `withSpan(`, `withSpanScoped(`, `makeSpan(`, `makeSpanScoped(` or `useSpan(`.
+ */
+const SPAN_CALL =
+	/(?:\b[A-Za-z_$][\w$]*\.fn|\b(?:withSpan|withSpanScoped|makeSpan|makeSpanScoped|useSpan))\(\s*(["'`])([^"'`]*)\1/g;
 
 /** Every span name `source` opens with a string literal; a name that sits in a comment is not one. */
 const spanNamesIn = (source: string): ReadonlyArray<string> =>
@@ -39,6 +43,12 @@ describe("every span is named Module.operation", () => {
 			}
 			// Non-vacuity: a collector that stopped seeing calls would pass the rule below for free.
 			assert.isAbove(found.length, 70);
+			// The one span the engine opens with `Effect.makeSpan` is found, in whichever file now opens it: a collector that
+			// misses that call fails here, and a file move does not.
+			assert.isTrue(
+				found.some(({ name }) => name === "Validate.run"),
+				`the scan did not find Validate.run, which the engine opens with Effect.makeSpan (it was last in packages/engine/src/engine/bundleStep.ts); scanned ${files.length} files`,
+			);
 			// Joined, so a failure prints each offending name beside its file instead of an elided array.
 			assert.strictEqual(
 				found
@@ -62,6 +72,11 @@ describe("every span is named Module.operation", () => {
 			")(function* () {});",
 			'export const f = E.fn("okfit/aliased/name")(function* () {});',
 			'export const e = x.pipe(Effect.withSpan("Verify.runVerify", { attributes: { n: 1 } }));',
+			'export const g = Effect.makeSpan("Validate.run", { attributes: { n: 1 } });',
+			'export const h = Effect.makeSpan("lower.case");',
+			"export const i = Effect.makeSpan(",
+			'\t"badName",',
+			");",
 			'// Effect.fn("commented/out") is no span',
 			'/* Effect.withSpan("also/commented") */',
 		].join("\n");
@@ -73,13 +88,20 @@ describe("every span is named Module.operation", () => {
 			"Good.name",
 			"okfit/aliased/name",
 			"Verify.runVerify",
+			"Validate.run",
+			"lower.case",
+			"badName",
 		]);
 		assert.deepStrictEqual(misnamed(names), [
 			"okfit/verify/runVerify",
 			"readRules",
 			"lower.case",
 			"okfit/aliased/name",
+			"lower.case",
+			"badName",
 		]);
+		// The control the scan above leans on for `Validate.run`: a makeSpan call alone is found, whatever file holds it.
+		assert.deepStrictEqual(spanNamesIn('Effect.makeSpan("X.y")'), ["X.y"]);
 		assert.deepStrictEqual(misnamed(["Checkouts.declare", "SyncIndex.writeOrCompare", "Cli.printDiagnostics"]), []);
 	});
 });

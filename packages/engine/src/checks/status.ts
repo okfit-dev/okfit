@@ -9,7 +9,8 @@ import { BUILTIN_CHECKS, profileChecksOf, withoutDisabled } from "./registry.js"
 
 /**
  * When a check last ran for a bundle, as an engine that keeps results reports it: the age of its newest stored result
- * at the engine's clock, in whole seconds, and why that run was owed beyond its reads moving (a refresh request or the
+ * in whole seconds, measured on the engine's event clock (the `now` of the events it was given, never the wall clock),
+ * and why that run was owed beyond its reads moving (a refresh request or the
  * answer of its refresh policy), `null` when it was owed for no such reason.
  *
  * @public

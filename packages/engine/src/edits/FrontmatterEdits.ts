@@ -35,14 +35,14 @@ const shift = (edit: MarkdownEdit, by: number): MarkdownEdit =>
 	by === 0 ? edit : MarkdownEdit.make({ offset: edit.offset + by, length: edit.length, content: edit.content });
 
 /**
- * A public facade over the `verify/locate.ts` and `verify/splice.ts`
- * machinery: byte-range `MarkdownEdit`s for a concept's top-level `status`
+ * A public facade over the machinery `okfit verify` edits frontmatter with:
+ * byte-range `MarkdownEdit`s for a concept's top-level `status`
  * scalar and its `verified` list. `verified` builds the exact same edit
- * `okfit verify`'s `prepareVerify` builds -- same `locate`, same `splice`,
- * same `documentNewline` newline choice -- so its output matches
- * `okfit verify`'s splice byte for byte; `status` reuses the identical
- * newline rule for consistency, over `locateTopLevelScalar` and
- * `spliceTopLevelScalar` instead.
+ * `okfit verify` builds -- the same lookup, the same splice and the same
+ * newline choice (the document's own) -- so its output matches
+ * `okfit verify`'s edit byte for byte; `status` reuses the identical
+ * newline rule for consistency, over the top-level scalar's own lookup and
+ * splice.
  *
  * Every offset returned is a WHOLE-FILE offset into `source` AS PASSED --
  * BOM included when present -- so a caller can apply the edits with

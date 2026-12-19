@@ -28,6 +28,8 @@ const envelopeOf = (checkouts: ReadonlyArray<ContextCheckout>) =>
 			indexExists: true,
 			config: { extensions: {} },
 			checkouts,
+			checks: [],
+			configStates: [],
 		}),
 	);
 

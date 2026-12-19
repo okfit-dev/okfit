@@ -51,18 +51,18 @@ const UNDECODABLE_CODES: ReadonlySet<string> = new Set([
 	"type-missing",
 ]);
 
-/** @internal */
+/** @public */
 export interface VerifyOptions {
 	readonly id: string;
 	/** Absolute bundle root, from `resolveProjectConfig`. */
 	readonly bundleRoot: string;
-	/** Absolute project root — V-7 spells `generatedBy`'s cwd as exactly this. */
+	/** Absolute project root: the directory the human actor is resolved from (the git identity `verify` records). */
 	readonly projectRoot: string;
-	/** Already merged `DEFAULTS < profile < file` by the caller (D-28). */
+	/** Already merged `DEFAULTS < profile < file` by the caller. */
 	readonly config: OkfitConfig;
 	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. Absent: no access check. */
 	readonly entry?: BundleEntry;
-	/** `--at` when given, else the `Now` service (K-47/K-49). */
+	/** The time the verification is dated: `--at` when given, else the run's clock. */
 	readonly at: DateTime.Utc;
 	/** The clock, to tell a `generated.at` later than now from one later than `--at`; absent: no refusal says "later than now". */
 	readonly now?: DateTime.Utc;
@@ -328,17 +328,16 @@ const resolveConcept = (bundle: LoadedBundle, rawId: string) =>
 	});
 
 /**
- * Contract §2.3 steps 6–15. Loads the bundle, resolves the id, resolves the
- * human actor from git, splices exactly one entry into the concept's
- * frontmatter and writes it back atomically.
+ * Loads the bundle, resolves the id, resolves the human actor from git, splices
+ * exactly one entry into the concept's frontmatter and writes it back atomically.
  *
  * Nothing here reads `stale_after` or a type's `require_verified`; `status`
  * is read to skip a no-op edit under `options.status` (#185) and to refuse a
  * concept whose status is outside `draft | stable | deprecated` (OKF 0.3 5.4)
  * with `VerifyStatusUnknownError`, unless `options.status` replaces it in the
- * same write (R11). `verify` is mechanical, not config-aware (V-4, V-5).
+ * same write. `verify` is mechanical, not config-aware.
  *
- * @internal
+ * @public
  */
 export const runVerify = Effect.fn("Verify.runVerify")(function* (options: VerifyOptions) {
 	yield* guardWrite(options.entry, options.dryRun);
@@ -407,7 +406,7 @@ export interface DriftInspection {
  * changed. Writes nothing. Fails with `VerifyStatusUnknownError` or `VerifyNotCurrentError` exactly when the write would
  * (a status outside the vocabulary and no `status` option; `now` before `generated.at`), so a prompt is never shown for a refusal.
  *
- * @internal
+ * @public
  */
 export const inspectDrift = Effect.fn("Verify.inspectDrift")(function* (options: {
 	readonly id: string;
@@ -439,7 +438,7 @@ export const inspectDrift = Effect.fn("Verify.inspectDrift")(function* (options:
 /**
  * Options for {@link runRevoke}.
  *
- * @internal
+ * @public
  */
 export interface RevokeOptions {
 	readonly id: string;
@@ -530,7 +529,7 @@ const prepareRevoke = Effect.fn("Verify.prepareRevoke")(function* (bundle: Loade
  * `VerifyNothingToRevokeError`. Another actor's entries and binding are never
  * touched, so they then read as `entry-superseded` or unbound by themselves.
  *
- * @internal
+ * @public
  */
 export const runRevoke = Effect.fn("Verify.runRevoke")(function* (options: RevokeOptions) {
 	yield* guardWrite(options.entry, options.dryRun);
@@ -544,7 +543,7 @@ export const runRevoke = Effect.fn("Verify.runRevoke")(function* (options: Revok
 /**
  * Options for {@link runRevokeIds}.
  *
- * @internal
+ * @public
  */
 export interface RevokeIdsOptions {
 	readonly ids: ReadonlyArray<string>;
@@ -562,7 +561,7 @@ export interface RevokeIdsOptions {
  * unsupported shape, or an unknown id) fails the call with the tree untouched.
  * Duplicate ids collapse to one. Results come back in the order given.
  *
- * @internal
+ * @public
  */
 export const runRevokeIds = Effect.fn("Verify.runRevokeIds")(function* (options: RevokeIdsOptions) {
 	yield* guardWrite(options.entry, options.dryRun);

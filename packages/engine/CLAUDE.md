@@ -122,7 +122,8 @@ src/
     run.ts                  -- resolveFolderSet, openDocuments, runEntries: the folder run recipe the CLI and the MCP server
                                 share (add the folder, open the call's documents as buffers, validate the present entries, read
                                 the run); adds no span, `Engine.dispatch` covers it
-    bundleStep.ts           -- bundleStep, StepResult: one bundle's validation over the overlay file system: reads the bundle fact,
+    bundleStep.ts           -- bundleStep, StepResult, ValidateSpan (makeValidateSpan: the engine's owner of the step's `Validate.run`
+                                span from the instant it opens, ended exactly once; `BundleInputs.entryIssues` is added to its count): one bundle's validation over the overlay file system: reads the bundle fact,
                                 computes the signals (`ReportFacts.trust`) and the run's migration report (a digest needs `Digest`, a migration
                                 a file read, so neither is a fact compute: it commits their inputs as sources), and assembles the `RunResult` from the bundle fact,
                                 `Validate.conformance`, and the report facts (the runner's diagnostics are merged in by `Engine`)
@@ -359,8 +360,8 @@ src/
                                       KNOWLEDGE_REPO_CONFIG, knowledgeRepoTargets (`init --knowledge-repo`)
   render/
     context.ts                     -- ContextEnvelope/ContextType/ContextTag/ContextCheckoutEnvelope, contextEnvelope (envelope half;
-                                    `checkouts` is omitted when none are declared; `checks` and `config_states` are always present,
-                                    `[]` when the caller passes none)
+                                    `checkouts` is omitted when none are declared; `checks` and `config_states` are always present and
+                                    required inputs of `contextEnvelope`)
     verify.ts                       -- VerifyEnvelope, verifyEnvelope (envelope half)
     query.ts                         -- ConceptSummary, toConceptSummary, Query{List,Get,Neighbors}Envelope + builders
     set.ts                           -- collectSet, describeBundle (the `bundles` entry of one bundle), setEnvelope (the JSON envelope of a run
@@ -373,7 +374,10 @@ src/
     move.ts                            -- MoveEnvelope, moveEnvelope (envelope half)
     bundles.ts                         -- BundlesEnvelope, bundlesEnvelope: `okfit bundles` / `bundles mount` / `bundles update` (exit_code 1 only when a checkout has an `error`)
     sync.ts                            -- SyncEnvelope (optional `clock_behind`, #509), SyncModeEnvelope, syncEnvelope (envelope half)
-  index.ts                            -- public barrel; this is what @okfit/cli and @okfit/mcp import
+  index.ts                            -- public barrel; this is what @okfit/cli, @okfit/mcp and @okfit/lsp import. A name is in it
+                                         when another package imports it, or a public signature names it (API Extractor reports
+                                         the second as `ae-forgotten-export`); every export is `@public`, bar `Now` (see below). A
+                                         file's headline exports in this tree may therefore be internal to the package
 ```
 
 The Layout tree above is a map, not a substitute for reading source: it

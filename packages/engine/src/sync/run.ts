@@ -58,7 +58,7 @@ export type SkipReason = typeof SkipReason.Type;
 export interface SyncOptions {
 	/** Absolute bundle root, from `resolveProjectConfig`. */
 	readonly bundleRoot: string;
-	/** Already merged `DEFAULTS < profile < file` by the caller (D-28). `actors.agent`, when set, is threaded into `syncGenerated` (issue #73) so a concept with no `generated` block gets one created; `sync` never calls `profile.check`. */
+	/** Already merged `DEFAULTS < profile < file` by the caller (D-28). `actors.agent`, when set, is used to stamp a concept's `generated` block (issue #73) so a concept with no `generated` block gets one created; `sync` never calls `profile.check`. */
 	readonly config: OkfitConfig;
 	/** Members to actually RUN. Absent members still appear in {@link SyncResult}, `selected: false`. */
 	readonly modes: ReadonlySet<SyncMode>;

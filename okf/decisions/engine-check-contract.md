@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T02:35:07Z
+  at: 2026-12-19T20:30:07Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: be0770ca2c0bbe2c
+    body: d886c224454f7ade
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -125,11 +125,12 @@ the walk) and facts over them.
   reads no clock, because the drift decision never uses one.
 - **Outside state is declared and served per revision (Spencer).** A memoized
   check declares `requires: ["git" | "disk"]` (default none), and `Check.make`
-  types its `R` as `Digest | GitFacts | DiskFacts` limited to what it declares,
-  so a `run` that asks for git without declaring it does not compile. The engine
-  needs the declaration before the first run: an `edit` event never owes a check
-  that requires `git`, even on a fresh engine, and never reads the git revision,
-  so a keystroke spawns no git; the check keeps its last result through it. The
+  types its `R` as `Digest | Path | GitFacts | DiskFacts`, the last two limited to
+  what it declares, so a `run` that asks for git without declaring it does not
+  compile. The engine needs the declaration before the first run: an `edit`
+  event never owes a check that requires `git`, even on a fresh engine, and never
+  reads the git revision, so a keystroke spawns no git; the check keeps its last
+  result through it. The
   services are the engine's (`checks/outside.ts`). `GitFacts` answers
   `repoRoot`, `show`, `log`, `treeIdentity`, `lsFiles`, `checkIgnore`,
   `submoduleStatus`, `untrackedFiles`, `ignoredFiles` and one non-kit member,

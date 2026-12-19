@@ -14,6 +14,8 @@ __test__/
   resolve-server.test.ts  # resolveServer's candidate-list priority order, including the
                            # minServerVersion gate on workspace candidates, and outdatedNotice
   save-after-apply.test.ts # saveAfterApply's save-or-skip decision, with a fake document
+  server-commands.test.ts # commandSupport's context keys per advertised command list, and
+                           # runRefresh's no-server, unsupported and failed-request paths
   serial-queue.test.ts    # createSerialQueue's run/dispose serialization
   server-version.test.ts  # readWorkspaceServerVersion's pnpm-layout reader paths (direct,
                            # @okfit/plugin nested, .pnpm sibling, unresolvable bin, malformed json)

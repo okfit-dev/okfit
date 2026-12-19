@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import type { AnyCheck } from "@okfit/core";
 import { Bundle, CoreChecks, LINT_CODE_ORDER, LintCode, OkfitConfig, isLintCode, loadTimeLint } from "@okfit/core";
-import { Provenance, Trust } from "@okfit/profiles";
+import { Profiles, Provenance, Trust } from "@okfit/profiles";
 import { Effect, Layer, Path } from "effect";
 import { ENGINE_CHECKS, EngineChecks } from "../../src/checks/engineChecks.js";
 import { BUILTIN_CHECKS, PRODUCER_ORDER, rankOf } from "../../src/checks/registry.js";
@@ -157,6 +157,45 @@ describe("the registry", () => {
 		it("rank a code two checks report by the check that reported it", () => {
 			assert.isBelow(rankOf("resource-outside-project", "resources"), rankOf("publication-orphan", "publications"));
 			assert.isAbove(rankOf("resource-outside-project", "surfaces"), rankOf("publication-orphan", "publications"));
+		});
+	});
+
+	describe("each lint code and the checks that cover it", () => {
+		/** Every check a root can run: the built-in ones and the software-project profile's own. */
+		const declared = [...BUILTIN_CHECKS, ...(Profiles.softwareProject.checks ?? [])];
+		const checksOf = (code: string) => declared.filter((check) => check.codes.includes(code)).map((check) => check.id);
+
+		it("every lint code is the code of a check, bar the three findings the set and the config layer make", () => {
+			// `config-misplaced-key` and `bundle-config-invalid` are what a config file's read finds, and `config-local-tracked`
+			// is the set step's: findings of the front end's own, which no check of a bundle owns.
+			const uncovered = LintCode.literals.filter((code) => checksOf(code).length === 0);
+			assert.deepStrictEqual(
+				uncovered,
+				["config-misplaced-key", "config-local-tracked", "bundle-config-invalid"],
+				"a new lint code needs a check that declares it, or an entry in this exception list",
+			);
+			// Control: the lookup finds a check for a code that has one, and the check names the code back.
+			assert.deepStrictEqual(checksOf("stale"), ["stale"]);
+		});
+
+		it("every code a check declares is a lint code, and only these three are the code of two checks", () => {
+			for (const check of declared)
+				for (const code of check.codes) assert.isTrue(isLintCode(code), `${check.id} ${code}`);
+			const shared = LintCode.literals
+				.map((code) => [code, checksOf(code)] as const)
+				.filter(([, ids]) => ids.length > 1)
+				.toSorted(([a], [b]) => (a < b ? -1 : 1));
+			// Two halves of one lint (the concept's and the config's, the body digest and the git history), and a code two
+			// lints of the engine both report.
+			assert.deepStrictEqual(
+				shared,
+				[
+					["actor-email", ["actor-email-config", "actor-email-document"]],
+					["generated-at-drift", ["generated-at-drift-body", "generated-at-drift-git"]],
+					["resource-outside-project", ["resources", "surfaces"]],
+				],
+				"a lint code that two checks declare needs an entry in this list, with the reason it is split",
+			);
 		});
 	});
 });
