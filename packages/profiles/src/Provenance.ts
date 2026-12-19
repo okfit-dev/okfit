@@ -149,9 +149,8 @@ const gitFindingOf = (root: string, concept: LoadedConcept, severity: Diagnostic
  * recorded value came from, so a legacy concept reads `generated.body_sha256`.
  *
  * A document outside git answers no tier-2 finding (a bundle outside git has nothing to derive for any concept still on tier
- * 2), and tier 1 is never lost to it: the two tiers are two checks, `Provenance.bodyCheck` (memoized, one document, no git)
- * and `Provenance.gitCheck` (memoized, one document, `requires: ["git"]`), so in a bundle outside git the tier-1 findings are
- * still reported. Ranges at the `generated.at` value (phase 4 decision 2) via `DiagnosticRange.forFrontmatterPath`; omitted
+ * 2), and tier 1 is never lost to it: the engine runs the two tiers as two checks (the body digest, which asks no git,
+ * and the git history, which needs it), so in a bundle outside git the tier-1 findings are still reported. Ranges at the `generated.at` value (phase 4 decision 2) via `DiagnosticRange.forFrontmatterPath`; omitted
  * (`Diagnostic.range` is `Schema.optionalKey`) when the concept's document has no frontmatter block at all.
  *
  * Both checks carry the default severity; the runner gives each finding the severity `[lint] generated_at_drift` says, and

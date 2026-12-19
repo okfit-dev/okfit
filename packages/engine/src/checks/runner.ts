@@ -42,7 +42,9 @@ export interface DueRun {
 	readonly file: string | undefined;
 	readonly refresh: boolean;
 	readonly reason: string | undefined;
-	/** What the check's refresh policy threw, when it did: the run goes on and its result carries a diagnostic naming it. */
+	/**
+	 * What the check's refresh policy threw, when it did: the run goes on and its result carries a diagnostic naming it.
+	 */
 	readonly failure: string | undefined;
 }
 
@@ -70,8 +72,8 @@ export interface RunnerEnv {
 export interface Runner {
 	/**
 	 * The engine's clock, the source `Facts.Now` reads. The engine sets it in an event's commit: on every `full` event,
-	 * and on the first event that validates something, whatever its tier. A memoized check that reads `Facts.Now` is owed a run when it
-	 * moves and by no other event, so a keystroke leaves a result made at the last `full` event's clock.
+	 * and on the first event that validates something, whatever its tier. A memoized check that reads `Facts.Now` is owed
+	 * a run when it moves and by no other event, so a keystroke leaves a result made at the last `full` event's clock.
 	 */
 	readonly clock: Source<DateTime.Utc>;
 	/**
@@ -80,19 +82,19 @@ export interface Runner {
 	 */
 	readonly diskRevision: Source<number>;
 	/**
-	 * What each bundle's named references resolve against, the source `EngineFacts.References` reads: one member per root,
-	 * `undefined` until the set step commits a context for it. The set step writes it, under the queue, on every event that
-	 * runs it; two contexts that resolve alike are the same value (`sameReferenceContext`).
+	 * What each bundle's named references resolve against, the source `EngineFacts.References` reads: one member per
+	 * root, `undefined` until the set step commits a context for it. The set step writes it, under the queue, on every
+	 * event that runs it; two contexts that resolve alike are the same value (`sameReferenceContext`).
 	 */
 	readonly references: SourceFamily<ReferenceContext | undefined>;
 	/**
 	 * Starts a `full` event for a root as far as the outside state goes: the git revision is read afresh the next time
-	 * anything asks for it. It is read here, spawning git, only when a stored result of a check that requires `git` made an
-	 * answer of git (it is owed again if the revision moved); a bundle no such result concerns spawns no git, and cannot
-	 * be refused. Does nothing on an `edit` event, whatever came before: a check that requires git is not owed there, so
-	 * a keystroke (or `--skip-provenance`) never spawns git, even first. A trust refusal of the repository's config fails
-	 * the call. `refresh` is a refresh request: every answer kept for the root, and every disk answer, is forgotten, so the
-	 * checks that read them (which {@link Runner.due} owes again for the same request) ask afresh.
+	 * anything asks for it. It is read here, spawning git, only when a stored result of a check that requires `git` made
+	 * an answer of git (it is owed again if the revision moved); a bundle no such result concerns spawns no git, and
+	 * cannot be refused. Does nothing on an `edit` event, whatever came before: a check that requires git is not owed
+	 * there, so a keystroke (or `--skip-provenance`) never spawns git, even first. A trust refusal of the repository's
+	 * config fails the call. `refresh` is a refresh request: every answer kept for the root, and every disk answer, is
+	 * forgotten, so the checks that read them (which {@link Runner.due} owes again for the same request) ask afresh.
 	 */
 	readonly refreshServices: (
 		root: string,
@@ -100,15 +102,15 @@ export interface Runner {
 		refresh?: boolean,
 	) => Effect.Effect<void, RepositoryConfigRefusedError>;
 	/**
-	 * The runs owed for a root: every implemented check with a code that is not `off`, for each scope key (each document of
-	 * `files` that holds a parse, for a document-scope check; the root, for a bundle-scope one), whose stored revisions
-	 * (the facts it reads, the severity of its codes and the revision of each outside state it requires) moved, or that has no
-	 * result. An opaque check, and a memoized one that requires `git`, is not owed on the `edit` tier, where it keeps its
-	 * last result. On a `full` event it is owed when `event.refresh` asks for it, when its
-	 * reads moved or it has no result, and then by its refresh policy: `maxAge` is owed once the result is that old, a
-	 * `check` policy when it answers refresh (it is asked on every `full` event, with the facts it reads and the result's
-	 * age at `event.now`), and a check with no policy on every `full` event. A result made after `event.now` (the clock
-	 * moved back) has no age: it is owed whatever the policy says, and a `check` policy is not asked.
+	 * The runs owed for a root: every implemented check with a code that is not `off`, for each scope key (each document
+	 * of `files` that holds a parse, for a document-scope check; the root, for a bundle-scope one), whose stored
+	 * revisions (the facts it reads, the severity of its codes and the revision of each outside state it requires) moved,
+	 * or that has no result. An opaque check, and a memoized one that requires `git`, is not owed on the `edit` tier,
+	 * where it keeps its last result. On a `full` event it is owed when `event.refresh` asks for it, when its reads moved
+	 * or it has no result, and then by its refresh policy: `maxAge` is owed once the result is that old, a `check` policy
+	 * when it answers refresh (it is asked on every `full` event, with the facts it reads and the result's age at
+	 * `event.now`), and a check with no policy on every `full` event. A result made after `event.now` (the clock moved
+	 * back) has no age: it is owed whatever the policy says, and a `check` policy is not asked.
 	 */
 	readonly due: (
 		root: string,
@@ -122,10 +124,10 @@ export interface Runner {
 	 * a code the check did not declare (which is dropped), stores one diagnostic naming the check, under the first of its
 	 * codes that is not `off` and at that code's severity; the cause of a failure is logged and ends the `Check.run`
 	 * span, as a failure or a defect. The other runs go on. A run that is refused for the git config of the repository it
-	 * reads (`RepositoryConfigRefusedError`) is no diagnostic: it is a trust refusal, and fails the whole call as it failed
-	 * the step before checks existed. The changes are not committed here. `under` is the trust of the repository the bundle
-	 * sits in (`repositoryTrustFor`): each check runs inside it, and inside the engine's captured services, so a trust the
-	 * engine captured when it was built never overrides the bundle's own.
+	 * reads (`RepositoryConfigRefusedError`) is no diagnostic: it is a trust refusal, and fails the whole call as it
+	 * failed the step before checks existed. The changes are not committed here. `under` is the trust of the repository
+	 * the bundle sits in (`repositoryTrustFor`): each check runs inside it, and inside the engine's captured services, so
+	 * a trust the engine captured when it was built never overrides the bundle's own.
 	 */
 	readonly run: (
 		runs: ReadonlyArray<DueRun>,
@@ -133,10 +135,11 @@ export interface Runner {
 		under?: UnderTrust,
 	) => Effect.Effect<ReadonlyArray<Change>, RepositoryConfigRefusedError>;
 	/**
-	 * Every result stored for the root, as diagnostics in {@link PRODUCER_ORDER} by code (and, for the trailing checks, by
-	 * check) and then by scope key. On the `edit` tier the kept result of an opaque check, or of one that requires `git`,
-	 * withholds the diagnostics of any file whose parse moved since the result was made: they were read from the text of an
-	 * earlier keystroke, and their ranges no longer hold. They come back with the next `full` run of the check.
+	 * Every result stored for the root, as diagnostics in {@link PRODUCER_ORDER} by code (and, for the trailing checks,
+	 * by check) and then by scope key. On the `edit` tier the kept result of an opaque check, or of one that requires
+	 * `git`, withholds the diagnostics of any file whose parse moved since the result was made: they were read from the
+	 * text of an earlier keystroke, and their ranges no longer hold. They come back with the next `full` run of the
+	 * check.
 	 */
 	readonly diagnosticsOf: (root: string, tier: RevalidateTier) => ReadonlyArray<Diagnostic>;
 	/**
@@ -147,8 +150,8 @@ export interface Runner {
 	/** Drops everything stored or derived for the root. */
 	readonly release: (root: string) => void;
 	/**
-	 * When each check last ran for the root: the newest of its stored results (any scope key), by check id, with the reason
-	 * its run was owed for beyond its reads moving. A check that has no stored result is absent.
+	 * When each check last ran for the root: the newest of its stored results (any scope key), by check id, with the
+	 * reason its run was owed for beyond its reads moving. A check that has no stored result is absent.
 	 */
 	readonly lastRuns: (
 		root: string,
@@ -158,7 +161,9 @@ export interface Runner {
 /** Runs an effect under the git trust of one bundle's repository: `repositoryTrustFor`'s answer. */
 type UnderTrust = <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
 
-/** What one run leaves: the diagnostics it gave, the revisions of everything it read, when it ran and why it was owed. */
+/**
+ * What one run leaves: the diagnostics it gave, the revisions of everything it read, when it ran and why it was owed.
+ */
 interface StoredResult {
 	readonly diagnostics: ReadonlyArray<Diagnostic>;
 	readonly revisions: ReadonlyMap<string, number>;
@@ -167,16 +172,20 @@ interface StoredResult {
 	readonly gitRevision: string | undefined;
 	/** The reason of the refresh request or the policy's answer that owed the run; no report shows it yet. */
 	readonly reason: string | undefined;
-	/** Whether the run's refresh policy threw: the result then carries a diagnostic naming it, and the next full event reruns. */
+	/**
+	 * Whether the run's refresh policy threw: the result then carries a diagnostic naming it, and the next full event
+	 * reruns.
+	 */
 	readonly policyFailed: boolean;
 	/**
-	 * Whether the run itself failed (a typed failure or a defect): the result then carries one diagnostic naming the check,
-	 * and the next `full` event runs it again, so a failure that was transient (an `index.lock`, a timeout) does not outlive it.
+	 * Whether the run itself failed (a typed failure or a defect): the result then carries one diagnostic naming the
+	 * check, and the next `full` event runs it again, so a failure that was transient (an `index.lock`, a timeout) does
+	 * not outlive it.
 	 */
 	readonly failed: boolean;
 	/**
-	 * Opaque results only: the revision of each file's parse, for each file a diagnostic names, when the check ran. A file
-	 * whose parse has moved since is one the check's diagnostics may no longer be right about.
+	 * Opaque results only: the revision of each file's parse, for each file a diagnostic names, when the check ran. A
+	 * file whose parse has moved since is one the check's diagnostics may no longer be right about.
 	 */
 	readonly fileRevisions: ReadonlyMap<string, number>;
 }
@@ -217,7 +226,10 @@ const describeThrown = (found: unknown): string =>
 
 const describeCause = (cause: Cause.Cause<unknown>): string => describeThrown(Cause.squash(cause));
 
-/** The refusal of the repository's git config a cause carries, if it does: a trust refusal, never a finding about a check. */
+/**
+ * The refusal of the repository's git config a cause carries, if it does: a trust refusal, never a finding about a
+ * check.
+ */
 const refusalOf = (cause: Cause.Cause<unknown>): RepositoryConfigRefusedError | undefined => {
 	const found = Cause.findErrorOption(cause);
 	return Option.isSome(found) && found.value instanceof RepositoryConfigRefusedError ? found.value : undefined;
@@ -226,10 +238,11 @@ const refusalOf = (cause: Cause.Cause<unknown>): RepositoryConfigRefusedError | 
 /**
  * Builds the runner over one fact graph. A check's `reads` keys resolve by identity to the documents' facts
  * (`Facts.Document` to the document's parse, `Facts.LinkTargets` to the bundle's link targets, `Facts.Bundle` to the
- * assembled bundle, `Facts.Layout`, `Facts.DeclaredVersion` and `Facts.Walk` to its projections, `EngineFacts.ProjectRoot` to the bundle's inputs and `EngineFacts.References` to the set step's context), to the config projections over the
- * bundle's inputs (`TypeRules`, `Actors`, `ConfigFile`, `NonConcepts`) and to the engine's clock (`Facts.Now`); a key it
- * cannot resolve, a set-scope check that is implemented, or two checks with one id is a defect here, not a check that
- * silently never runs.
+ * assembled bundle, `Facts.Layout`, `Facts.DeclaredVersion` and `Facts.Walk` to its projections,
+ * `EngineFacts.ProjectRoot` to the bundle's inputs and `EngineFacts.References` to the set step's context), to the
+ * config projections over the bundle's inputs (`TypeRules`, `Actors`, `ConfigFile`, `NonConcepts`) and to the engine's
+ * clock (`Facts.Now`); a key it cannot resolve, a set-scope check that is implemented, or two checks with one id is a
+ * defect here, not a check that silently never runs.
  *
  * @internal
  */
@@ -350,7 +363,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		return outsideHeld;
 	};
 	const requiresOf = (check: AnyCheck, state: "git" | "disk"): boolean => check.requires?.includes(state) === true;
-	/** Whether a check reads the outside state (git, disk): what a refresh request asks afresh besides an opaque check. */
+	/**
+	 * Whether a check reads the outside state (git, disk): what a refresh request asks afresh besides an opaque check.
+	 */
 	const askedOutside = (check: AnyCheck): boolean => requiresOf(check, "git") || requiresOf(check, "disk");
 	/** A check that does not run on the `edit` tier: it keeps its last result through a keystroke. */
 	const keptOnEdit = (check: AnyCheck): boolean => check.kind === "opaque" || requiresOf(check, "git");
@@ -381,7 +396,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const severityOf = (root: string, code: string): DiagnosticSeverity | "off" | undefined =>
 		isLintCode(code) ? valueIn(severities.get(severityKey(root, code))) : undefined;
 
-	/** A check is off for a root when every code it may emit is configured `off`; a code with no lint entry is never off. */
+	/**
+	 * A check is off for a root when every code it may emit is configured `off`; a code with no lint entry is never off.
+	 */
 	const disabled = (root: string, check: AnyCheck): boolean =>
 		check.codes.every((code) => severityOf(root, code) === "off");
 
@@ -395,7 +412,10 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			? files.filter((file) => file.endsWith(".md") && valueIn(documents.parsed(root, file)) !== undefined)
 			: [undefined];
 
-	/** The fact (or source, for the clock) a key reads for one scope key (every key was checked to resolve when the runner was built). */
+	/**
+	 * The fact (or source, for the clock) a key reads for one scope key (every key was checked to resolve when the runner
+	 * was built).
+	 */
 	const factOf = (key: FactKey<unknown>, root: string, file: string | undefined): Fact<unknown> | Source<unknown> =>
 		(resolvers.get(key) as (root: string, file: string | undefined) => Fact<unknown> | Source<unknown>)(root, file);
 
@@ -418,8 +438,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			valueIn(fact);
 			revisions.set(`severity:${code}`, facts.revision(fact));
 		}
-		// The disk the check declared: the answers it read are as old as this revision. Git's revision is the run's to note,
-		// since a run that asks git nothing depends on none.
+		// The disk the check declared: the answers it read are as old as this revision. Git's revision is the run's to
+		// note, since a run that asks git nothing depends on none.
 		if (requiresOf(check, "disk")) revisions.set("service:disk", facts.revision(diskRevision));
 		return { values, revisions };
 	};
@@ -463,21 +483,26 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		}
 	};
 
-	/** Whether a run is owed for one scope key, and for what beyond its reads moving, or `undefined` to keep the result. */
+	/**
+	 * Whether a run is owed for one scope key, and for what beyond its reads moving, or `undefined` to keep the result.
+	 */
 	const verdict = (
 		check: AnyCheck,
 		root: string,
 		file: string | undefined,
 		event: { readonly now: DateTime.Utc; readonly refresh: boolean; readonly full: boolean },
 	): Verdict | undefined => {
-		// A refresh request asks what a check cannot see again: an opaque check, and a memoized one that reads the outside state.
+		// A refresh request asks what a check cannot see again: an opaque check, and a memoized one that reads the outside
+		// state.
 		if (event.refresh && (check.kind === "opaque" || askedOutside(check)))
 			return { refresh: true, reason: "refresh requested" };
 		const stored = facts.current(results.get(resultKey(check.id, root, file)));
 		if (stored === undefined || !sameRevisions(stored.revisions, inputsOfRun(check, root, file).revisions)) return OWED;
-		// What the run asked of git was made at a revision: it is owed again when the repository's has moved (or was not read).
+		// What the run asked of git was made at a revision: it is owed again when the repository's has moved (or was not
+		// read).
 		if (stored.gitRevision !== undefined && stored.gitRevision !== outsideHeld?.peek(root)) return OWED;
-		// A failed run is not one worth keeping past the event that made it: the next `full` event asks again, a keystroke does not.
+		// A failed run is not one worth keeping past the event that made it: the next `full` event asks again, a keystroke
+		// does not.
 		if (stored.failed && event.full) return OWED;
 		if (check.kind === "memoized") return undefined;
 		// An opaque check with no policy runs on every `full` event.
@@ -487,7 +512,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	};
 
 	const due: Runner["due"] = (root, tier, files, request) => {
-		// A refresh request is for a `full` event: an `edit` event asks the outside state of no check, and runs no opaque one.
+		// A refresh request is for a `full` event: an `edit` event asks the outside state of no check, and runs no opaque
+		// one.
 		const event = { ...request, refresh: request.refresh && tier === "full", full: tier === "full" };
 		const owed: Array<DueRun> = [];
 		for (const check of activeFor(root)) {
@@ -526,8 +552,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	};
 
 	/**
-	 * What a successful run gave: the diagnostics of the codes the check declared, each at its configured severity, and one
-	 * failure naming the check when it gave one of a code it did not declare.
+	 * What a successful run gave: the diagnostics of the codes the check declared, each at its configured severity, and
+	 * one failure naming the check when it gave one of a code it did not declare.
 	 */
 	const admit = (
 		check: AnyCheck,
@@ -568,8 +594,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	};
 
 	/**
-	 * What `check.run` receives. A memoized check's input has no `now` at the type level, and none at run time either: its
-	 * result is reused until a fact it read moves, so a clock it took from the event would go stale. An opaque check
+	 * What `check.run` receives. A memoized check's input has no `now` at the type level, and none at run time either:
+	 * its result is reused until a fact it read moves, so a clock it took from the event would go stale. An opaque check
 	 * gets the clock of the event that owes the run.
 	 */
 	const inputOf = (check: AnyCheck, input: MemoizedInput<CheckReads>, now: DateTime.Utc): OpaqueInput<CheckReads> =>
@@ -584,11 +610,11 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			const { check, root, file, reason, failure } = owed;
 			const { values, revisions } = inputsOfRun(check, root, file);
 			const usage: GitUsage = { revision: undefined };
-			// A check's requirements are `any` in a registry; the engine's context serves what a check may require.
-			// The outside state is served per root, and only to a check that declared it; the revision of git's answers is noted
-			// in `usage` and stored beside the result.
-			// The bundle's trust is applied inside the captured services: provided context merges, and a trust the engine
-			// captured when it was built would otherwise override the one its repository is granted.
+			// A check's requirements are `any` in a registry; the engine's context serves what a check may require. The
+			// outside state is served per root, and only to a check that declared it; the revision of git's answers is noted
+			// in `usage` and stored beside the result. The bundle's trust is applied inside the captured services: provided
+			// context merges, and a trust the engine captured when it was built would otherwise override the one its
+			// repository is granted.
 			const served = check
 				.run(inputOf(check, { root, file, values }, now))
 				.pipe(under, Effect.provideContext(env.context)) as Effect.Effect<ReadonlyArray<Diagnostic>, unknown>;
@@ -596,8 +622,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				? Effect.provideService(served, GitFacts, outside().gitFor(root, usage))
 				: served;
 			const running = requiresOf(check, "disk") ? Effect.provideService(withGit, DiskFacts, outside().disk) : withGit;
-			// The span ends with the run's own exit, so a typed failure and a defect read as such to a trace, and the cause is
-			// logged: the result below keeps only a message. A trust refusal or an interruption is neither a bug in a check.
+			// The span ends with the run's own exit, so a typed failure and a defect read as such to a trace, and the cause
+			// is logged: the result below keeps only a message. A trust refusal or an interruption is neither a bug in a
+			// check.
 			const attempt = running.pipe(
 				Effect.tapCause((cause) =>
 					Cause.hasInterruptsOnly(cause) || refusalOf(cause) !== undefined
@@ -643,8 +670,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		});
 
 	/**
-	 * Whether the parse of `file` moved since an opaque result was made, or the file left the bundle: what the result says
-	 * about it was read from other text.
+	 * Whether the parse of `file` moved since an opaque result was made, or the file left the bundle: what the result
+	 * says about it was read from other text.
 	 */
 	const movedSince = (root: string, stored: StoredResult, file: string): boolean => {
 		const at = stored.fileRevisions.get(file);
@@ -656,7 +683,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const needsGit = (root: string): boolean =>
 		activeFor(root).some((check) => requiresOf(check, "git") && !disabled(root, check));
 
-	/** Whether a result stored for the root holds an answer of git, so the revision it was made at is worth reading now. */
+	/**
+	 * Whether a result stored for the root holds an answer of git, so the revision it was made at is worth reading now.
+	 */
 	const askedGit = (root: string): boolean => {
 		const checks = activeFor(root);
 		for (const key of results.keys()) {

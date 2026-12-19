@@ -59,8 +59,8 @@ export interface EngineOptions {
 	/**
 	 * The ids of the checks a front end switches off: a disabled check is not run and reports nothing, and its codes are
 	 * not reported by anything else. `config-local-tracked`, the set step's finding that the local config file is tracked
-	 * by git, is read from the same set. The language server passes `untracked` and `config-local-tracked`, leaving both to
-	 * a save-time `okfit validate`. Absent, every check runs.
+	 * by git, is read from the same set. The language server passes `untracked` and `config-local-tracked`, leaving both
+	 * to a save-time `okfit validate`. Absent, every check runs.
 	 */
 	readonly disabledChecks?: ReadonlySet<string>;
 	/** The migration target of every folder bundle; a pinned bundle carries its own. */
@@ -68,7 +68,8 @@ export interface EngineOptions {
 }
 
 /**
- * What the engine captures once, when it is built: the services its checks and document reads need in their environment.
+ * What the engine captures once, when it is built: the services its checks and document reads need in their
+ * environment.
  *
  * @public
  */
@@ -83,9 +84,9 @@ export type EngineServices = FileSystem.FileSystem | Path.Path | Git | GitHistor
 export type EngineFolderServices = FileSystem.FileSystem | Path.Path | Git | GitHistory | Digest.Digest | AppDirs | Xdg;
 
 /**
- * The services an engine captures when it is built, minus the span the building fiber was in. A step later runs under this
- * context, and a context that held the builder's `ParentSpan` would put every step's spans under that span (a tool call,
- * a command) in place of the `Engine.dispatch` that asked for the step. Everything else the fiber had is kept.
+ * The services an engine captures when it is built, minus the span the building fiber was in. A step later runs under
+ * this context, and a context that held the builder's `ParentSpan` would put every step's spans under that span (a tool
+ * call, a command) in place of the `Engine.dispatch` that asked for the step. Everything else the fiber had is kept.
  *
  * That includes its references: every fiber reference but the parent span (the Clock, the loggers and the minimum log
  * level among them) is frozen at build for the engine's steps, whatever the fiber that dispatches an event has set by
@@ -111,8 +112,8 @@ export interface Engine {
 	 * changes are applied in one turn that cannot be interrupted, and the sequence number is taken inside it, so the
 	 * numbers stay consecutive; a folder or config change still being resolved when the interruption comes is lost, not
 	 * half applied (the resolution records nothing until the turn, a config file that has vanished included, so an
-	 * interrupted `ConfigRemoved` leaves the record and the folder's state as they were). A front end therefore sends its changes
-	 * from a fiber it never interrupts (`validate: "none"`) and interrupts only events that validate.
+	 * interrupted `ConfigRemoved` leaves the record and the folder's state as they were). A front end therefore sends its
+	 * changes from a fiber it never interrupts (`validate: "none"`) and interrupts only events that validate.
 	 *
 	 * An event on the step queue opens an `Engine.dispatch` span, a pin included; a buffer edit (document
 	 * changes only, validating nothing: the event that does not wait for a step) opens none, so a document session's
@@ -132,20 +133,22 @@ export interface Engine {
 	 * bundle's current pin: a pin whose bundle has not been validated since leaves the earlier result in place.
 	 */
 	readonly result: (root: string) => Effect.Effect<Option.Option<RunResult>>;
-	/** A number that moves forward each time the bundle's inputs change, `0` for a root never pinned; only ever compared. */
+	/**
+	 * A number that moves forward each time the bundle's inputs change, `0` for a root never pinned; only ever compared.
+	 */
 	readonly configRevision: (root: string) => Effect.Effect<number>;
 	/**
-	 * Every check the engine registers for the bundle (the built-in ones and its profile's) with its resolved severity and
-	 * whether it runs, as `describeChecks` gives for the engine's own registry and `disabledChecks`, plus `last_run` (the
-	 * age of the newest stored result at the engine's clock, and the reason its run was owed) for each check that has
-	 * run for the root. A root nobody pinned is described over the defaults with no profile. Reads committed state.
+	 * Every check the engine registers for the bundle (the built-in ones and its profile's) with its resolved severity
+	 * and whether it runs, as `describeChecks` gives for the engine's own registry and `disabledChecks`, plus `last_run`
+	 * (the age of the newest stored result at the engine's clock, and the reason its run was owed) for each check that
+	 * has run for the root. A root nobody pinned is described over the defaults with no profile. Reads committed state.
 	 */
 	readonly checkStatus: (root: string) => Effect.Effect<ReadonlyArray<CheckStatusEntry>>;
 	/**
-	 * Plans the safe migration fixes of one bundle toward its `migrationTarget`, reading the open buffers rather than disk
-	 * and waiting its turn in the event queue. `None` for a root with no inputs, no `migrationTarget` (a pin's own, or the
-	 * engine's for a folder bundle), or a bundle that does not read as older than it. Writes nothing. The one query with a
-	 * failure channel: `PlatformError | BundleLoadError`.
+	 * Plans the safe migration fixes of one bundle toward its `migrationTarget`, reading the open buffers rather than
+	 * disk and waiting its turn in the event queue. `None` for a root with no inputs, no `migrationTarget` (a pin's own,
+	 * or the engine's for a folder bundle), or a bundle that does not read as older than it. Writes nothing. The one
+	 * query with a failure channel: `PlatformError | BundleLoadError`.
 	 */
 	readonly planMigration: (
 		root: string,
@@ -175,14 +178,14 @@ export interface Engine {
 	 */
 	readonly sources: () => Effect.Effect<ReadonlyArray<SourceState>>;
 	/**
-	 * The folder's last run in `runSet`'s shape, for the entries asked for, in order: each bundle's last result with
-	 * the entry's own issues appended to `report.lint`, `None` for an entry that is not `present`, was refused, or has
-	 * not run; and the set's own findings. What `collectSet` and `setEnvelope` take. `None` for a folder that is unknown
-	 * or not `Resolved`. A read of what the last steps published: it runs nothing, but it waits its turn in the event
-	 * queue, so it never answers in the middle of a step event (the new set beside the old findings, a root with no result
-	 * yet, or some bundles' new results beside the rest's old ones): it answers what the event in flight published, or what
-	 * the last one did. A bundle's result is the last that succeeded: it is served after a later step `Failed` too (a front
-	 * end reads `outcome.bundles` for that), and a bundle that a pin owns is never `Refused`.
+	 * The folder's last run in `runSet`'s shape, for the entries asked for, in order: each bundle's last result with the
+	 * entry's own issues appended to `report.lint`, `None` for an entry that is not `present`, was refused, or has not
+	 * run; and the set's own findings. What `collectSet` and `setEnvelope` take. `None` for a folder that is unknown or
+	 * not `Resolved`. A read of what the last steps published: it runs nothing, but it waits its turn in the event queue,
+	 * so it never answers in the middle of a step event (the new set beside the old findings, a root with no result yet,
+	 * or some bundles' new results beside the rest's old ones): it answers what the event in flight published, or what
+	 * the last one did. A bundle's result is the last that succeeded: it is served after a later step `Failed` too (a
+	 * front end reads `outcome.bundles` for that), and a bundle that a pin owns is never `Refused`.
 	 *
 	 * A bundle reached by several folders has one result, from the first folder that holds it present, so a second
 	 * folder's run carries that result with its own entry's issues. A bundle a pin owns keeps the pin's inputs and step:
@@ -194,15 +197,15 @@ export interface Engine {
 	 */
 	readonly setRun: (folder: string, entries: ReadonlyArray<BundleEntry>) => Effect.Effect<Option.Option<SetRunResult>>;
 	/**
-	 * The current diagnostics of one file by absolute path: those of the nearest bundle root that encloses it (its
-	 * `file` is bundle-relative), then the rejection of a config file at that path, served only while a last good value is
-	 * in force for it (a file with none is reported by the folder's or the entry's own failure; its `file` is the
-	 * absolute path). A run's findings are bundle-relative and seldom name a config file (the config's own findings are
+	 * The current diagnostics of one file by absolute path: those of the nearest bundle root that encloses it (its `file`
+	 * is bundle-relative), then the rejection of a config file at that path, served only while a last good value is in
+	 * force for it (a file with none is reported by the folder's or the entry's own failure; its `file` is the absolute
+	 * path). A run's findings are bundle-relative and seldom name a config file (the config's own findings are
 	 * bundle-level; an `okfit.toml` that is a link leaving the bundle is the exception, and `Bundle.load` reports it
-	 * bundle-relative), so a path ordinarily carries one list or the other. The list is empty when the nearest root has no
-	 * result: it does not fall back to an outer root. The rejection quotes the file, and the message of one for a set that
-	 * cannot exist may quote another repository's content whatever the file's role, so a front end sanitises it where it
-	 * places it.
+	 * bundle-relative), so a path ordinarily carries one list or the other. The list is empty when the nearest root has
+	 * no result: it does not fall back to an outer root. The rejection quotes the file, and the message of one for a set
+	 * that cannot exist may quote another repository's content whatever the file's role, so a front end sanitises it
+	 * where it places it.
 	 */
 	readonly diagnosticsFor: (file: string) => Effect.Effect<ReadonlyArray<RenderedDiagnostic>>;
 }
@@ -285,14 +288,18 @@ const build = (
 ): Effect.Effect<EngineShape, never, EngineServices | Scope.Scope> =>
 	Effect.gen(function* () {
 		// A front end that switches a check off (the language server leaves the git-backed one to a save-time `okfit
-		// validate`) leaves it unavailable: it never runs, and its codes still count as the check's, so nothing else reports them.
+		// validate`) leaves it unavailable: it never runs, and its codes still count as the check's, so nothing else
+		// reports them.
 		const checks = withoutDisabled(allChecks, options.disabledChecks);
 		const path = yield* Path.Path;
 		const underlying = yield* FileSystem.FileSystem;
 		const context = yield* capturedServices<EngineServices>();
 		const overlay = OverlayDocuments.make();
 		const fileSystem = makeOverlayFileSystem(underlying, overlay);
-		/** The engine's services with the overlay as the file system: what a document read and a check's `run` are served from. */
+		/**
+		 * The engine's services with the overlay as the file system: what a document read and a check's `run` are served
+		 * from.
+		 */
 		const overlayContext = Context.add(context, FileSystem.FileSystem, fileSystem);
 		/** Held by an event for the whole of its step: one validation at a time. */
 		const queue = yield* Semaphore.make(1);
@@ -478,7 +485,8 @@ const build = (
 						}
 					}
 					if (documentsMoved) changes.push(set(documents, openDocuments));
-					// Pins and folder changes reach the roots the folders own; a document edit never does, so the hot path skips it.
+					// Pins and folder changes reach the roots the folders own; a document edit never does, so the hot path skips
+					// it.
 					const folderCommit =
 						folders !== undefined && event.changes.some(isStructural) ? folders.commit(plan) : undefined;
 					if (folderCommit !== undefined) {
@@ -493,10 +501,10 @@ const build = (
 						unpinned.push(...folderCommit.retired);
 					}
 					// The clock is a fact (`Facts.Now`): a `full` event moves it, and the first event that validates something
-					// still gets one at any tier, so a check that reads it has a time to run with. An event that validates nothing
-					// (the language server's first, which commits its folders at an epoch it has no time for) leaves it alone, and so
-					// does a keystroke after that.
-					// Last, so the revisions of the event's own changes are numbered as they were before the clock was a source.
+					// still gets one at any tier, so a check that reads it has a time to run with. An event that validates
+					// nothing (the language server's first, which commits its folders at an epoch it has no time for) leaves it
+					// alone, and so does a keystroke after that. Last, so the revisions of the event's own changes are numbered
+					// as they were before the clock was a source.
 					if (event.tier === "full" || (!clockCommitted && event.validate !== "none")) {
 						changes.push(set(runner.clock, event.now));
 						clockCommitted = true;
@@ -561,7 +569,8 @@ const build = (
 			if (choice === "none") return [];
 			const withInputs = rootsWithInputs();
 			if (choice === "touched") {
-				// A config or folder change that resolved a folder may have moved the inputs of any bundle that has run or failed.
+				// A config or folder change that resolved a folder may have moved the inputs of any bundle that has run or
+				// failed.
 				const reached = resolvedFolders ? withInputs.filter((root) => steps.attempted(root)) : [];
 				return [...new Set([...touched.flatMap(ownersOf), ...reached])];
 			}
@@ -570,9 +579,10 @@ const build = (
 
 		/**
 		 * Runs the checks a step's event owes for the root, stores their results and answers the step with their
-		 * diagnostics as its lint. The results are committed here, and the answer is built from them in the same synchronous
-		 * run. The step is published after `withChecks` returns, which is an interruption point: an event interrupted between
-		 * the two leaves results one step ahead of what was published, and the next event reuses them and publishes.
+		 * diagnostics as its lint. The results are committed here, and the answer is built from them in the same
+		 * synchronous run. The step is published after `withChecks` returns, which is an interruption point: an event
+		 * interrupted between the two leaves results one step ahead of what was published, and the next event reuses them
+		 * and publishes.
 		 */
 		const withChecks = (
 			root: string,
@@ -591,7 +601,8 @@ const build = (
 				const underTrust = repositoryTrustFor(
 					inputs.checkout === undefined ? undefined : { checkout: inputs.checkout },
 				);
-				// A `full` event reads the git revision a git result was made at, when there is one, before asking what is owed.
+				// A `full` event reads the git revision a git result was made at, when there is one, before asking what is
+				// owed.
 				const refreshed = yield* runner
 					.refreshServices(root, event.tier, event.refresh === true)
 					.pipe(underTrust, Effect.result);
@@ -630,9 +641,9 @@ const build = (
 				if (held === undefined || Option.isNone(inputs)) {
 					return yield* Effect.die(new Error(`bundle "${root}" is not pinned`));
 				}
-				// The step's `Validate.run` span is opened by the step and owned from there: it stays open across the checks and
-				// ends with what the step came to and the count of what the bundle reports, or, when the event leaves any other
-				// way (a defect, an interruption, wherever it lands), with that exit. It ends once.
+				// The step's `Validate.run` span is opened by the step and owned from there: it stays open across the checks
+				// and ends with what the step came to and the count of what the bundle reports, or, when the event leaves any
+				// other way (a defect, an interruption, wherever it lands), with that exit. It ends once.
 				const span = makeValidateSpan();
 				return yield* Effect.gen(function* () {
 					const step = yield* steps.run({
@@ -644,13 +655,15 @@ const build = (
 						recomputed,
 						span,
 					});
-					// Facts a query computed since the last take are not this event's: drop them, so the log read below is the step's own.
+					// Facts a query computed since the last take are not this event's: drop them, so the log read below is the
+					// step's own.
 					facts.takeLog();
 					const stepped =
 						step._tag === "Stepped"
 							? yield* withChecks(root, event, inputs.value, prepared, step, recomputed, checkRuns)
 							: step;
-					// A bundle that failed or was refused ends the span as a failure; the count is the report's, so it is left off then.
+					// A bundle that failed or was refused ends the span as a failure; the count is the report's, so it is left
+					// off then.
 					yield* stepped._tag === "Stepped"
 						? span.end(Exit.void, reportedCount(stepped.step.run) + entryIssueCount(inputs.value))
 						: span.end(Exit.fail(stepped.error));
@@ -686,7 +699,8 @@ const build = (
 			});
 
 		const dispatchNow = Effect.fnUntraced(function* (event: EngineEvent): Effect.fn.Return<EventOutcome> {
-			// A validate root is resolved, so the references are looked up by the same resolved root whatever the caller wrote.
+			// A validate root is resolved, so the references are looked up by the same resolved root whatever the caller
+			// wrote.
 			const references =
 				event.references === undefined
 					? undefined
@@ -742,7 +756,10 @@ const build = (
 				}),
 			);
 
-		/** Every file's current diagnostics for a root that has a result. A compute that threw is a bug in the engine: a defect. */
+		/**
+		 * Every file's current diagnostics for a root that has a result. A compute that threw is a bug in the engine: a
+		 * defect.
+		 */
 		const readByFile = (root: string): DiagnosticsByFile => {
 			const read = facts.get(byFile.get(root));
 			if (Result.isFailure(read)) throw read.failure;
@@ -871,8 +888,8 @@ const build = (
 	});
 
 /**
- * Builds an engine for bundles with fixed inputs (`BundlePinned`) over one fact graph, with no folder component and so no
- * `AppDirs` or `Xdg` to provide. No front end builds one: the engine's own tests do, to drive a bundle layer with no
+ * Builds an engine for bundles with fixed inputs (`BundlePinned`) over one fact graph, with no folder component and so
+ * no `AppDirs` or `Xdg` to provide. No front end builds one: the engine's own tests do, to drive a bundle layer with no
  * config discovery. The scope's finalizer disposes the graph. A folder or config change dispatched to it is a defect:
  * build it with {@link makeEngine}.
  *
@@ -885,8 +902,9 @@ export const make = (
 	build(options, Option.none(), extra.checks ?? BUILTIN_CHECKS);
 
 /**
- * Builds an engine that also takes `FolderAdded`, `FolderRemoved` and project and local config changes: it resolves each
- * folder's bundle set from the last good values of its config files, and keeps the roots the sets reach as bundles.
+ * Builds an engine that also takes `FolderAdded`, `FolderRemoved` and project and local config changes: it resolves
+ * each folder's bundle set from the last good values of its config files, and keeps the roots the sets reach as
+ * bundles.
  *
  * @internal
  */

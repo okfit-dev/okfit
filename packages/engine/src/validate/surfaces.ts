@@ -8,7 +8,10 @@ import type { PathOps } from "./repository.js";
 import { outsideProjectDiagnostic, withinRoot } from "./repository.js";
 import { GLOB_RE } from "./resources.js";
 
-/** The compiled patterns kept, so one pattern value answers every document that writes it and `DiskFacts` keeps its matches. */
+/**
+ * The compiled patterns kept, so one pattern value answers every document that writes it and `DiskFacts` keeps its
+ * matches.
+ */
 const compiled = new Map<string, ReturnType<typeof GlobPattern.compileResult>>();
 const COMPILED_CAP = 512;
 

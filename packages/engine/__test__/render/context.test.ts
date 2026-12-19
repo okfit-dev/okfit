@@ -38,6 +38,8 @@ const baseInput = {
 	profileRequested: "software-project",
 	indexPath: "/repo/okf/index.md",
 	indexExists: true,
+	checks: [],
+	configStates: [],
 } as const;
 
 describe("contextEnvelope", () => {
@@ -193,6 +195,8 @@ describe("contextEnvelope", () => {
 				indexPath: "/repo/okf/index.md",
 				indexExists: false,
 				config: { extensions: {} },
+				checks: [],
+				configStates: [],
 			});
 			assert.isNull(built.config_path);
 			assert.isNull(built.profile);
@@ -247,6 +251,8 @@ describe("contextEnvelope for a config with no bundle of its own", () => {
 					indexPath,
 					indexExists: false,
 					config: { extensions: {} },
+					checks: [],
+					configStates: [],
 				});
 			const none = build(null, null);
 			assert.deepStrictEqual([none.bundle_root, none.index_path, none.index_exists], [null, null, false]);

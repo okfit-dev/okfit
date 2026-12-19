@@ -358,7 +358,10 @@ src/
     move.ts                            -- MoveEnvelope, moveEnvelope (envelope half)
     bundles.ts                         -- BundlesEnvelope, bundlesEnvelope: `okfit bundles` / `bundles mount` / `bundles update` (exit_code 1 only when a checkout has an `error`)
     sync.ts                            -- SyncEnvelope (optional `clock_behind`, #509), SyncModeEnvelope, syncEnvelope (envelope half)
-  index.ts                            -- public barrel; this is what @okfit/cli and @okfit/mcp import
+  index.ts                            -- public barrel; this is what @okfit/cli, @okfit/mcp and @okfit/lsp import. A name is in it
+                                         when another package imports it, or a public signature names it (API Extractor reports
+                                         the second as `ae-forgotten-export`); every export is `@public`, bar `Now` (see below). A
+                                         file's headline exports in this tree may therefore be internal to the package
 ```
 
 The Layout tree above is a map, not a substitute for reading source: it

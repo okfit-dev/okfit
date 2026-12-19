@@ -121,12 +121,13 @@ export const scrubbedFailureText = (
 ): string => scrubText(failureText(error), { paths: [...extra, ...pathsOf(error)] });
 
 /**
- * `failureText` for a failure of unknown type (an edge that renders whatever reached it): the kit's git errors
- * with their output, scrubbed as {@link scrubbedFailureText} scrubs it (this is the one route the JSON error envelope,
- * the CLI's failure report and the other front ends read it through), anything else as `otherwise` reads it
- * (`ErrorText.describe` by default, which is `ErrorText.withOutput`).
+ * An error's text for a person, for a failure of unknown type (an edge that renders whatever reached it). The kit's git
+ * and signing errors read with the output they hold, scrubbed of credentials, checkout paths, git directories and
+ * tokens, and anything else as `otherwise` reads it (`ErrorText.describe` by default, which is `ErrorText.withOutput`).
+ * This is the one route the JSON error envelope, the CLI's failure report and the other front ends read a failure
+ * through.
  *
- * @internal
+ * @public
  */
 export const describeFailure = (error: unknown, otherwise?: (error: unknown) => string): string =>
 	hasOutput(error)

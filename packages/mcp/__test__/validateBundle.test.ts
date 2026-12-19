@@ -5,15 +5,17 @@ import { assert, describe, it } from "@effect/vitest";
 import { ENGINE_VERSION } from "@okfit/engine";
 import { Effect, FileSystem, Path } from "effect";
 import { vi } from "vitest";
+import { fullRefreshFlags, seen } from "../../engine/__test__/utils/engineEvents.js";
 import type { ServerOptions } from "../src/server.js";
-import { fullRefreshFlags, seen } from "./utils/engineEvents.js";
 import { copyFixtureProject } from "./utils/fixtureProject.js";
 import { makeHarness } from "./utils/harness.js";
 
 // The engine records the events it is dispatched: no built-in check is opaque, so `refresh` is read at the event the tool
 // dispatches, not at a check it reruns.
 vi.mock("@okfit/engine", async (importOriginal) =>
-	(await import("./utils/engineEvents.js")).recordingEngine(await importOriginal<typeof import("@okfit/engine")>()),
+	(await import("../../engine/__test__/utils/engineEvents.js")).recordingEngine(
+		await importOriginal<typeof import("@okfit/engine")>(),
+	),
 );
 
 interface Envelope {
