@@ -406,6 +406,10 @@ export class Trust {
 	 * The signal of a concept without the clock: its tier and its integrity decision, a pure function of the concept, the
 	 * `[actors].humans` allow-list and the content digest ({@link Trust.contentDigest}, needed only when
 	 * {@link Trust.needsDigest} says so). {@link Trust.withClock} finishes it into a {@link ConceptSignal}.
+	 *
+	 * Throws an `Error` (a defect, not a typed failure) when `content` is `undefined` for a concept whose
+	 * {@link Trust.needsDigest} holds: the decision cannot be made without the digest, so ask {@link Trust.needsDigest}
+	 * first and pass {@link Trust.contentDigest}'s answer when it is true.
 	 */
 	static readonly parts: (
 		concept: LoadedConcept,
