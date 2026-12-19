@@ -59,15 +59,15 @@ describe("Check.make", () => {
 				}),
 		});
 		assert.strictEqual(digesting.kind, "memoized");
-		// The path service is pure arithmetic over strings: it reads no state a stored result could outlive, so it needs no declaration.
+		// The path service is pure and fixed for the life of the engine, so it needs no declaration.
 		const joining = Check.make({
 			...base,
 			codes: ["broken-links"],
 			kind: "memoized",
 			run: () =>
 				Effect.gen(function* () {
-					const path = yield* Path.Path;
-					return path.join("a", "b") === "a/b" ? [] : [];
+					yield* Path.Path;
+					return [];
 				}),
 		});
 		assert.strictEqual(joining.kind, "memoized");

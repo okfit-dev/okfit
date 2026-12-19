@@ -169,7 +169,11 @@ describe("the registry", () => {
 			// `config-misplaced-key` and `bundle-config-invalid` are what a config file's read finds, and `config-local-tracked`
 			// is the set step's: findings of the front end's own, which no check of a bundle owns.
 			const uncovered = LintCode.literals.filter((code) => checksOf(code).length === 0);
-			assert.deepStrictEqual(uncovered, ["config-misplaced-key", "config-local-tracked", "bundle-config-invalid"]);
+			assert.deepStrictEqual(
+				uncovered,
+				["config-misplaced-key", "config-local-tracked", "bundle-config-invalid"],
+				"a new lint code needs a check that declares it, or an entry in this exception list",
+			);
 			// Control: the lookup finds a check for a code that has one, and the check names the code back.
 			assert.deepStrictEqual(checksOf("stale"), ["stale"]);
 		});
@@ -183,11 +187,15 @@ describe("the registry", () => {
 				.toSorted(([a], [b]) => (a < b ? -1 : 1));
 			// Two halves of one lint (the concept's and the config's, the body digest and the git history), and a code two
 			// lints of the engine both report.
-			assert.deepStrictEqual(shared, [
-				["actor-email", ["actor-email-config", "actor-email-document"]],
-				["generated-at-drift", ["generated-at-drift-body", "generated-at-drift-git"]],
-				["resource-outside-project", ["resources", "surfaces"]],
-			]);
+			assert.deepStrictEqual(
+				shared,
+				[
+					["actor-email", ["actor-email-config", "actor-email-document"]],
+					["generated-at-drift", ["generated-at-drift-body", "generated-at-drift-git"]],
+					["resource-outside-project", ["resources", "surfaces"]],
+				],
+				"a lint code that two checks declare needs an entry in this list, with the reason it is split",
+			);
 		});
 	});
 });

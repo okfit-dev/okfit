@@ -7,6 +7,13 @@ import { OKFIT_COMMANDS, REFRESH_COMMAND, VERIFY_AND_MARK_STABLE_COMMAND } from 
 const root = join(import.meta.dirname, "..");
 const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as Record<string, unknown>;
 
+/** The ids in the language server's own `OKFIT_COMMANDS`: the extension copies a subset rather than importing @okfit/lsp. */
+const serverCommandIds = (): ReadonlyArray<string> => {
+	const names = readFileSync(join(root, "..", "packages", "lsp", "src", "features", "names.ts"), "utf8");
+	const block = /OKFIT_COMMANDS = \[([^\]]*)\]/.exec(names)?.[1] ?? "";
+	return [...block.matchAll(/"(okfit\.lsp\.[A-Za-z]+)"/g)].map((match) => match[1] as string);
+};
+
 describe("extension manifest", () => {
 	it("carries the Marketplace-required fields", () => {
 		expect(manifest.name).toBe("@okfit/vscode-extension");
@@ -108,7 +115,11 @@ describe("extension manifest", () => {
 			(c) => c.command,
 		);
 		expect(contributed.length).toBeGreaterThan(0);
-		for (const id of OKFIT_COMMANDS) expect(contributed).not.toContain(id);
+		// The server's own list, not the extension's copy: a server id the copy omits (`okfit.lsp.applyMigrationFix`) is
+		// registered by the client all the same, so a contributed command with that id would break the start too.
+		const served = serverCommandIds();
+		expect(served.length).toBeGreaterThan(0);
+		for (const id of served) expect(contributed).not.toContain(id);
 	});
 });
 
@@ -170,10 +181,7 @@ describe("okfit.refresh manifest entries", () => {
 	});
 
 	it("calls a command the language server advertises", () => {
-		// The extension copies the ids rather than importing @okfit/lsp, so read the server's own list from its source.
-		const names = readFileSync(join(root, "..", "packages", "lsp", "src", "features", "names.ts"), "utf8");
-		const block = /OKFIT_COMMANDS = \[([^\]]*)\]/.exec(names)?.[1] ?? "";
-		const served = [...block.matchAll(/"(okfit\.lsp\.[A-Za-z]+)"/g)].map((match) => match[1]);
+		const served = serverCommandIds();
 		expect(served).toContain(REFRESH_COMMAND);
 		for (const id of OKFIT_COMMANDS) expect(served).toContain(id);
 	});

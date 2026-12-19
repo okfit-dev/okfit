@@ -303,13 +303,13 @@ describe("the checks that read one narrow fact rerun when that fact moves, and o
 				const ran = runs(outcome);
 				for (const file of ["a.md", "b.md", "c.md"])
 					assert.strictEqual(
-						ran.filter((entry) => entry === `computation-missing\0${file}`).length,
+						occurrences(ran, `computation-missing\0${file}`),
 						1,
 						`computation-missing reran once for ${file}`,
 					);
-				assert.strictEqual(ran.filter((entry) => entry === "config-okf-version-stale\0").length, 1);
+				assert.strictEqual(occurrences(ran, "config-okf-version-stale\0"), 1);
 				// The finding is the check's: the declared 0.3 reading flags a prose-only section.
-				assert.strictEqual((yield* codesOf(engine, "c.md")).filter((code) => code === "computation-missing").length, 1);
+				assert.strictEqual(occurrences(yield* codesOf(engine, "c.md"), "computation-missing"), 1);
 				// Control: a prose edit to the index that leaves the declaration alone reruns neither.
 				const prose = yield* at(engine, "edit", [
 					{ _tag: "DocumentOpened", path: INDEX, text: `${rootIndex("0.3")}\nMore prose.\n` },
@@ -331,8 +331,8 @@ describe("the checks that read one narrow fact rerun when that fact moves, and o
 					ran.filter((entry) => !entry.startsWith("non-concept-unlisted\0")),
 					[],
 				);
-				for (const file of ["a.md", "b.md", "NOTES.md"])
-					assert.strictEqual(ran.filter((entry) => entry === `non-concept-unlisted\0${file}`).length, 1, file);
+				for (const file of ["a.md", "b.md", "NOTES.md", "OTHER.md"])
+					assert.strictEqual(occurrences(ran, `non-concept-unlisted\0${file}`), 1, file);
 				// Control: the listed file is silent, and an unlisted typeless one is the finding.
 				const files = yield* engine.bundleDiagnostics(ROOT);
 				const unlisted = (file: string) =>
@@ -367,7 +367,7 @@ describe("the checks that read one narrow fact rerun when that fact moves, and o
 			const ran = runs(added);
 			for (const file of ["a.md", "b.md", "old.md", "new.md"])
 				assert.strictEqual(
-					ran.filter((entry) => entry === `superseded-by-unresolved\0${file}`).length,
+					occurrences(ran, `superseded-by-unresolved\0${file}`),
 					1,
 					`superseded-by-unresolved reran once for ${file}`,
 				);

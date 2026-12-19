@@ -339,8 +339,8 @@ describe("the profiles' lints as checks", () => {
 					assert.deepStrictEqual(runsOf(first, "publications", ROOT), [""]);
 					assert.deepStrictEqual(runsOf(first, "publications", OTHER), []);
 					// Control: a check every profile has ran for both, so the second root was validated at all.
-					assert.deepStrictEqual(runsOf(first, "verified-drift", ROOT).includes("b.md"), true);
-					assert.deepStrictEqual(runsOf(first, "verified-drift", OTHER).includes("b.md"), true);
+					assert.isTrue(runsOf(first, "verified-drift", ROOT).includes("b.md"));
+					assert.isTrue(runsOf(first, "verified-drift", OTHER).includes("b.md"));
 					assert.deepStrictEqual((yield* publicationCodes(engine, ROOT)).toSorted(), PUBLICATION_CODES);
 					assert.deepStrictEqual(yield* publicationCodes(engine, OTHER), []);
 					assert.deepStrictEqual(yield* results(engine, "publications"), [ROOT]);
