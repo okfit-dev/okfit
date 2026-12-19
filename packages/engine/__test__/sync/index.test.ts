@@ -22,7 +22,6 @@ import type { PendingWrite } from "../../src/sync/write.js";
 import { UNDECLARED_PROJECT, V02_PROJECT, V03_PROJECT } from "../fixtures/bundles.js";
 import { ROOT, denyAccess, mountProject, projectPlatform, seedPlatform } from "../utils/bundle.js";
 import { withRealBundle } from "../utils/realBundle.js";
-import { swapOn } from "../utils/swapPlatform.js";
 
 const platform = Layer.mergeAll(NodeFileSystem.layer, NodePath.layer);
 const emptyDocument = Result.getOrThrow(MarkdownDocument.parseResult(""));
@@ -275,14 +274,17 @@ describe("syncIndex: an index.md swapped after the check (OKF 0.3 section 3.2, #
 			it.effect(
 				`skips it as ${reason} (${when}), and never reads or writes the file it was swapped for (dryRun ${dryRun})`,
 				() => {
-					const [layer, trap] = swapOn(seed, "open", target, swap, when_);
+					// The load opens the file too, so the swap waits until it is done.
+					let armed = false;
+					const change = MemoryFileSystem.interleave(swap, { path: target, at: when_, when: () => armed });
+					const layer = seedPlatform(seed, { open: change });
 					return Effect.gen(function* () {
 						const fs = yield* FileSystem.FileSystem;
 						const bundle = yield* Bundle.load({ root: ROOT });
-						trap.arm();
+						armed = true;
 						const pending: Array<{ target: string; contents: string }> = [];
 						const result = yield* syncIndex(bundle, dryRun, pending);
-						assert.isTrue(trap.fired(), "the swap must have run");
+						assert.strictEqual(change.ran, 1, "the swap must have run");
 						assert.deepStrictEqual(
 							result.skipped.filter((entry) => entry.id === "metrics/index.md"),
 							[{ id: "metrics/index.md", reason }],

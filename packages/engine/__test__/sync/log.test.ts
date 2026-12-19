@@ -25,7 +25,6 @@ import type { PendingWrite } from "../../src/sync/write.js";
 import { V03_PROJECT } from "../fixtures/bundles.js";
 import { ROOT, denyAccess, mountProject, seedPlatform } from "../utils/bundle.js";
 import { withRealBundle } from "../utils/realBundle.js";
-import { swapOn } from "../utils/swapPlatform.js";
 
 /**
  * One `## <date>` group as it would come out of `Bundle.load`'s
@@ -502,14 +501,17 @@ describe("syncLog: a log.md swapped after the check (OKF 0.3 section 3.2, #460)"
 	for (const [when, reason, swap] of outcomes) {
 		for (const dryRun of [false, true]) {
 			it.effect(`skips it as ${reason} when swapped ${when} the read, writing nothing (dryRun ${dryRun})`, () => {
-				const [layer, trap] = swapOn(seed, "open", target, swap, when);
+				// The load opens the file too, so the swap waits until it is done.
+				let armed = false;
+				const change = MemoryFileSystem.interleave(swap, { path: target, at: when, when: () => armed });
+				const layer = seedPlatform(seed, { open: change });
 				return Effect.gen(function* () {
 					const fs = yield* FileSystem.FileSystem;
 					const bundle = yield* Bundle.load({ root: ROOT });
-					trap.arm();
+					armed = true;
 					const pending: Array<{ target: string; contents: string }> = [];
 					const result = yield* syncLog(bundle, provenance, dryRun, undefined, pending);
-					assert.isTrue(trap.fired(), "the swap must have run");
+					assert.strictEqual(change.ran, 1, "the swap must have run");
 					assert.notInclude(JSON.stringify([result, pending]), "LEAKED-FROM-OUTSIDE");
 					assert.deepStrictEqual(result.skipped, [{ id: "log.md", reason }]);
 					assert.deepStrictEqual(result.written, []);

@@ -4,15 +4,17 @@ import { join } from "node:path";
 import { NodeCrypto } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
+import type { MemoryFileSystemInterleave } from "@effected/memfs";
+import { MemoryFileSystem } from "@effected/memfs";
 import type { ActorPattern } from "@okfit/core";
 import { OkfitConfig } from "@okfit/core";
 import type { Path } from "effect";
 import { DateTime, Effect, FileSystem, Layer } from "effect";
 import { runRevoke, runRevokeIds, runVerify, runVerifyBatch, runVerifyIds } from "../../src/verify/run.js";
-import { ROOT } from "../utils/bundle.js";
+import { ROOT, seedPlatform } from "../utils/bundle.js";
 import { identityConfigGet } from "../utils/gitIdentity.js";
+import { nthCall } from "../utils/nthCall.js";
 import { TestPlatform } from "../utils/platform.js";
-import { swapOn } from "../utils/swapPlatform.js";
 
 /**
  * #534: no verify writer writes through a link. Real files and a real in-bundle link in a temp directory; the alias is
@@ -159,60 +161,43 @@ describe("verify reads the file it edits confined (#524)", () => {
 		"a file swapped for a link out between the load and the read is refused by the read itself (a dry run writes nothing)",
 		() => {
 			// The load opens the file first, so the read under test is the second `open`.
-			const [layer, trap] = swapOn(
-				seed,
-				"open",
-				target,
+			const swap = MemoryFileSystem.interleave(
 				(fs) =>
 					Effect.gen(function* () {
 						yield* fs.remove(target);
 						yield* fs.symlink("/outside/d.md", target);
 					}),
-				"before",
-				2,
+				{ when: nthCall(target, 2) },
 			);
 			return Effect.gen(function* () {
 				const fs = yield* FileSystem.FileSystem;
-				trap.arm();
 				const refusal = yield* Effect.flip(runVerify({ ...options(ROOT, true), id: "decisions/d" }));
-				assert.isTrue(trap.fired(), "the swap must have run");
+				assert.strictEqual(swap.ran, 1, "the swap must have run");
 				assert.strictEqual(refusal._tag, "VerifyConceptNotFoundError");
 				assert.strictEqual(yield* fs.readFileString("/outside/d.md"), DECISION);
-			}).pipe(Effect.provide(memPlatform(layer)));
+			}).pipe(Effect.provide(memPlatform(seedPlatform(seed, { open: swap }))));
 		},
 	);
 
 	it.effect("control: with nothing swapping, the same verify reads and writes the file", () => {
-		const [layer] = swapOn(seed, "open", target, () => Effect.void);
+		const swap = MemoryFileSystem.interleave(() => Effect.void, { when: nthCall(target, 2) });
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const result = yield* runVerify({ ...options(ROOT, false), id: "decisions/d" });
+			assert.strictEqual(swap.ran, 1, "the read was reached, and nothing was swapped");
 			assert.strictEqual(result.id, "decisions/d");
 			assert.include(yield* fs.readFileString(target), "by: human:ada");
 			assert.strictEqual(yield* fs.readFileString("/outside/d.md"), DECISION);
-		}).pipe(Effect.provide(memPlatform(layer)));
+		}).pipe(Effect.provide(memPlatform(seedPlatform(seed, { open: swap }))));
 	});
 });
 
 describe("a link that appears after the verify plan moves that file to skipped (#534)", () => {
 	// The first `rename` is the atomic replacement of the first written file: run `swap` just before it, so the second
-	// file is a link by the time its own write is reached.
-	const swapBeforeFirstRename = (swap: () => Promise<void>) =>
-		Effect.provideServiceEffect(
-			FileSystem.FileSystem,
-			Effect.map(FileSystem.FileSystem, (fs): FileSystem.FileSystem => {
-				let fired = false;
-				return {
-					...fs,
-					rename: (from, to) =>
-						Effect.suspend(() => {
-							if (fired) return fs.rename(from, to);
-							fired = true;
-							return Effect.promise(swap).pipe(Effect.andThen(fs.rename(from, to)));
-						}),
-				};
-			}),
-		);
+	// file is a link by the time its own write is reached. The interleave sits in `layerFaulty` over the real file system.
+	const swapBeforeFirstRename = (swap: MemoryFileSystemInterleave) =>
+		Effect.provide(MemoryFileSystem.layerFaulty({ rename: swap }));
+	const swapping = (swap: () => Promise<void>) => MemoryFileSystem.interleave(() => Effect.promise(swap));
 	const withTwo = <A, E, R>(use: (root: string, outside: string) => Effect.Effect<A, E, R>) =>
 		Effect.acquireUseRelease(
 			Effect.promise(async () => {
@@ -244,7 +229,9 @@ describe("a link that appears after the verify plan moves that file to skipped (
 		it.effect(`${name}: the swapped file is skipped as symlinked, the other is written, nothing is thrown`, () =>
 			withTwo((root, outside) =>
 				Effect.gen(function* () {
-					const result = yield* run(root).pipe(swapBeforeFirstRename(swapB(root, outside)));
+					const swap = swapping(swapB(root, outside));
+					const result = yield* run(root).pipe(swapBeforeFirstRename(swap));
+					assert.strictEqual(swap.ran, 1, "the swap must have run");
 					assert.deepStrictEqual(
 						result.verified.map((entry) => entry.id),
 						["a"],
@@ -261,7 +248,9 @@ describe("a link that appears after the verify plan moves that file to skipped (
 		it.effect(`${name}, control: with nothing swapped both files are written`, () =>
 			withTwo((root) =>
 				Effect.gen(function* () {
-					const result = yield* run(root).pipe(swapBeforeFirstRename(() => Promise.resolve()));
+					const swap = swapping(() => Promise.resolve());
+					const result = yield* run(root).pipe(swapBeforeFirstRename(swap));
+					assert.strictEqual(swap.ran, 1, "the write was reached, and nothing was swapped");
 					assert.deepStrictEqual(
 						result.verified.map((entry) => entry.id),
 						["a", "b"],

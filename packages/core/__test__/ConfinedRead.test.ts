@@ -4,7 +4,7 @@ import type { FileSystem } from "effect";
 import { Effect, Option, PlatformError } from "effect";
 import { ConfinementError, changedWhileRead, readConfinedBytes, readConfinedString } from "../src/ConfinedRead.js";
 import { MOUNT, platform } from "./utils/fixtures.js";
-import { overridePlatform, swapPlatform } from "./utils/swapPlatform.js";
+import { overridePlatform, platformWithFaults } from "./utils/memPlatform.js";
 
 const seed = {
 	[`${MOUNT}/real/a.md`]: "inside\n",
@@ -64,15 +64,18 @@ describe("readConfinedString (OKF 0.3 section 3.2)", () => {
 	);
 
 	it.effect("refuses a file swapped for another between the open and the identity compare", () => {
-		const [layer, trap] = swapPlatform(seed, "lstat", "before", `${MOUNT}/real/a.md`, (fs) =>
-			Effect.gen(function* () {
-				yield* fs.remove(`${MOUNT}/real/a.md`);
-				yield* fs.writeFileString(`${MOUNT}/real/a.md`, "SWAPPED\n");
-			}),
+		const swap = MemoryFileSystem.interleave(
+			(fs) =>
+				Effect.gen(function* () {
+					yield* fs.remove(`${MOUNT}/real/a.md`);
+					yield* fs.writeFileString(`${MOUNT}/real/a.md`, "SWAPPED\n");
+				}),
+			{ path: `${MOUNT}/real/a.md` },
 		);
+		const layer = platformWithFaults(seed, { lstat: swap });
 		return Effect.gen(function* () {
 			const error = yield* Effect.flip(read("real/a.md"));
-			assert.isTrue(trap.fired(), "the swap must have run");
+			assert.strictEqual(swap.ran, 1, "the swap must have run");
 			assert.instanceOf(error, ConfinementError);
 			assert.strictEqual((error as ConfinementError).reason, "changed");
 			assert.include((error as ConfinementError).message, "changed while it was read; try again");
@@ -84,15 +87,18 @@ describe("readConfinedString (OKF 0.3 section 3.2)", () => {
 
 	it.effect("refuses a path replaced by a link to the file that is already open (lstat, not stat)", () => {
 		const target = `${MOUNT}/real/a.md`;
-		const [layer, trap] = swapPlatform(seed, "lstat", "before", target, (fs) =>
-			Effect.gen(function* () {
-				yield* fs.rename(target, `${MOUNT}/real/moved.md`);
-				yield* fs.symlink(`${MOUNT}/real/moved.md`, target);
-			}),
+		const swap = MemoryFileSystem.interleave(
+			(fs) =>
+				Effect.gen(function* () {
+					yield* fs.rename(target, `${MOUNT}/real/moved.md`);
+					yield* fs.symlink(`${MOUNT}/real/moved.md`, target);
+				}),
+			{ path: target },
 		);
+		const layer = platformWithFaults(seed, { lstat: swap });
 		return Effect.gen(function* () {
 			const error = yield* Effect.flip(read("real/a.md"));
-			assert.isTrue(trap.fired(), "the swap must have run");
+			assert.strictEqual(swap.ran, 1, "the swap must have run");
 			assert.strictEqual((error as ConfinementError).reason, "changed");
 		}).pipe(Effect.provide(layer));
 	});

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NodeCrypto } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
+import { MemoryFileSystem } from "@effected/memfs";
 import type { ActorPattern, LoadedBundle } from "@okfit/core";
 import { Bundle, Graph, OkfitConfig } from "@okfit/core";
 import { Trust } from "@okfit/profiles";
@@ -948,21 +949,12 @@ describe("mv never writes through a link", () => {
 
 	// `swap` runs once, just before the first `makeDirectory` (the destination's directory, the first call runMove makes
 	// after the plan) or the first `rename` (the atomic replacement of the first referrer, so after the writes began).
-	const swapBefore = (method: "makeDirectory" | "rename", swap: () => Promise<void>) =>
-		Effect.provideServiceEffect(
-			FileSystem.FileSystem,
-			Effect.map(FileSystem.FileSystem, (fs): FileSystem.FileSystem => {
-				let fired = false;
-				const once = Effect.suspend(() => {
-					if (fired) return Effect.void;
-					fired = true;
-					return Effect.promise(swap);
-				});
-				return method === "makeDirectory"
-					? { ...fs, makeDirectory: (target, options) => once.pipe(Effect.andThen(fs.makeDirectory(target, options))) }
-					: { ...fs, rename: (from, to) => once.pipe(Effect.andThen(fs.rename(from, to))) };
-			}),
-		);
+	// The interleave sits in `layerFaulty` over the real file system.
+	const swapBefore = (method: "makeDirectory" | "rename", swap: () => Promise<void>) => {
+		const change = MemoryFileSystem.interleave(() => Effect.promise(swap));
+		const faults = method === "makeDirectory" ? { makeDirectory: change } : { rename: change };
+		return [Effect.provide(MemoryFileSystem.layerFaulty(faults)), change] as const;
+	};
 	const referrers = ["conventions/c.md", "decisions/a.md", "decisions/d.md", "decisions/f.md", "publications/p.md"];
 	const cases = [
 		{
@@ -1011,9 +1003,11 @@ describe("mv never writes through a link", () => {
 							await rename(target, `${target}.moved`);
 							await symlink(item.link === "okf/notes" ? outsideDir : join(project, "outside.md"), target);
 						};
+						const [provide, change] = swapBefore(item.method, swap);
 						const error = yield* moveError(
-							runMove({ ...base(okf, okf, "decisions/b", item.to), dryRun: false }).pipe(swapBefore(item.method, swap)),
+							runMove({ ...base(okf, okf, "decisions/b", item.to), dryRun: false }).pipe(provide),
 						);
+						assert.strictEqual(change.ran, 1, "the swap must have run");
 						assert.strictEqual(error.reason, "write-refused");
 						assert.deepStrictEqual(error.detail?.split("\n"), [item.refused, ...item.written]);
 						assert.strictEqual(
@@ -1044,9 +1038,9 @@ describe("mv never writes through a link", () => {
 			withBundle(
 				(_project, okf) =>
 					Effect.gen(function* () {
-						yield* runMove({ ...base(okf, okf, "decisions/b", "notes/b2"), dryRun: false }).pipe(
-							swapBefore(method, () => Promise.resolve()),
-						);
+						const [provide, change] = swapBefore(method, () => Promise.resolve());
+						yield* runMove({ ...base(okf, okf, "decisions/b", "notes/b2"), dryRun: false }).pipe(provide);
+						assert.strictEqual(change.ran, 1, "the call was reached, and nothing was swapped");
 						assert.include(yield* Effect.promise(() => readFile(join(okf, "notes/b2.md"), "utf8")), "# B");
 					}),
 				{ "notes/readme.md": "# Notes\n" },

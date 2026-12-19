@@ -8,7 +8,6 @@ import { SourceBoundary } from "@effected/workspaces/testing";
 import { Effect, Layer } from "effect";
 import { runContext } from "../../src/context/run.js";
 import { recordCalls, seedPlatform } from "../utils/bundle.js";
-import { swapOn } from "../utils/swapPlatform.js";
 
 // K-44: no CLI-owned fixture. Profiles' clean bundle is read IN PLACE, by
 // absolute path; this suite only stats a file, it never writes. The "no
@@ -152,16 +151,18 @@ describe("runContext --index-text: the index the hook prints is read confined (#
 	);
 
 	it.effect("a link swapped in after the existence check is refused by the read: absent, never read", () => {
-		const [layer, trap] = swapOn({ [INDEX]: text, "/outside/index.md": "# SECRET\n" }, "open", INDEX, (fs) =>
-			Effect.gen(function* () {
-				yield* fs.remove(INDEX);
-				yield* fs.symlink("/outside/index.md", INDEX);
-			}),
+		const swap = MemoryFileSystem.interleave(
+			(fs) =>
+				Effect.gen(function* () {
+					yield* fs.remove(INDEX);
+					yield* fs.symlink("/outside/index.md", INDEX);
+				}),
+			{ path: INDEX },
 		);
-		trap.arm();
+		const layer = seedPlatform({ [INDEX]: text, "/outside/index.md": "# SECRET\n" }, { open: swap });
 		return Effect.gen(function* () {
 			const result = yield* runContext({ bundleRoot: BUNDLE, withIndexText: true });
-			assert.isTrue(trap.fired());
+			assert.strictEqual(swap.ran, 1, "the swap must have run");
 			assert.isFalse(result.indexExists);
 			assert.isUndefined(result.indexText);
 			assert.isUndefined(result.indexUnreadable);
@@ -184,21 +185,18 @@ describe("runContext --index-text: the index the hook prints is read confined (#
 	);
 
 	it.effect("an index.md replaced by another file during the read exists but has no text", () => {
-		const [layer, trap] = swapOn(
-			{ [INDEX]: text },
-			"open",
-			INDEX,
+		const swap = MemoryFileSystem.interleave(
 			(fs) =>
 				Effect.gen(function* () {
 					yield* fs.remove(INDEX);
 					yield* fs.writeFileString(INDEX, "# Another\n");
 				}),
-			"after",
+			{ path: INDEX, at: "after" },
 		);
-		trap.arm();
+		const layer = seedPlatform({ [INDEX]: text }, { open: swap });
 		return Effect.gen(function* () {
 			const result = yield* runContext({ bundleRoot: BUNDLE, withIndexText: true });
-			assert.isTrue(trap.fired());
+			assert.strictEqual(swap.ran, 1, "the swap must have run");
 			assert.isTrue(result.indexExists);
 			assert.isTrue(result.indexUnreadable);
 			assert.isUndefined(result.indexText);
