@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T02:29:03Z
+  at: 2026-12-19T02:30:57Z
 tags:
   - architecture
 verified:
@@ -39,7 +39,7 @@ verified:
     at: 2026-12-05T23:43:56Z
 x-okfit-integrity:
   generated:
-    body: 225cc44896627469
+    body: ad0250cf3f726efb
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:56Z
@@ -598,7 +598,7 @@ On SIGTERM, SIGINT or SIGHUP the monitor stops a running child the same way and 
 library's contract for a monitor that does not use `monitor_every`). `OKFIT_HOOKS=off` ends the script at once; no
 node ends it quietly. The launcher drops the user's `NODE_OPTIONS` for its own node, since an import of a module
 the plugin does not ship would end the monitor before it starts, and hands it to the CLI the monitor runs through
-`OKFIT_HOST_NODE_OPTIONS` (the CLI runs as the hooks run it). Before it takes over the process it runs
+`OKFIT_HOST_NODE_OPTIONS` (the CLI runs as the hooks run it); an `OKFIT_HOST_NODE_OPTIONS` already in the environment is dropped first, so with no `NODE_OPTIONS` the CLI gets none. Before it takes over the process it runs
 `node settle.mjs --probe`, which loads the script and exits 0; a script node cannot load costs one `okfit: the settle monitor could not start` line on stderr,
 never stdout, and the launcher's exit with node's status.
 

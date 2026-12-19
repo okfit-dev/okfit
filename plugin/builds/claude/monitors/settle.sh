@@ -32,6 +32,9 @@ fi
 # A user's NODE_OPTIONS may import a module this plugin does not ship (a loader, a preload), which ends node before the
 # monitor starts and, with stderr discarded, leaves no monitor and no word why. The monitor needs none of it.
 # The CLI the monitor runs still gets it, through OKFIT_HOST_NODE_OPTIONS (see childEnv in src/settle-monitor/main.ts).
+# The carrier is this launcher's own: one inherited from the host is dropped first, so it can never stand in for a
+# NODE_OPTIONS the user did not set.
+unset OKFIT_HOST_NODE_OPTIONS
 if [ -n "${NODE_OPTIONS+x}" ]; then
 	OKFIT_HOST_NODE_OPTIONS=$NODE_OPTIONS
 	export OKFIT_HOST_NODE_OPTIONS

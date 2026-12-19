@@ -344,3 +344,11 @@ _wait_gone() { # pid seconds
 	assert_hook_exit 0
 	[ "$(cat "$STUB_DIR/node_options")" = "--max-old-space-size=321" ]
 }
+
+@test "an inherited OKFIT_HOST_NODE_OPTIONS never reaches the CLI as NODE_OPTIONS when there is no NODE_OPTIONS" {
+	_entry_record
+	_mon 1 OKFIT_HOST_NODE_OPTIONS="--max-old-space-size=654"
+	assert_hook_exit 0
+	[ "$(_calls)" = 1 ]
+	[ -z "$(cat "$STUB_DIR/node_options")" ]
+}
