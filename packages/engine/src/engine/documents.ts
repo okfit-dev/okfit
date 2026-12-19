@@ -274,7 +274,7 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 			if (keep === undefined) walks.remove(root);
 		},
 		files: (root) => {
-			return Option.getOrUndefined(Option.map(walks.peek(root), (walked) => facts.current(walked).fileSet));
+			return Option.getOrUndefined(Option.map(walks.current(root), (walked) => walked.fileSet));
 		},
 	};
 };

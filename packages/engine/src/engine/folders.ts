@@ -1,8 +1,8 @@
-import type { Change, FactFailure, Source } from "@effected/facts";
+import type { Change, Source } from "@effected/facts";
 import { FactGraph } from "@effected/facts";
 import type { Access, OkfitConfig } from "@okfit/core";
 import type { Context, Path } from "effect";
-import { Effect, Equal, FileSystem, Option, Result } from "effect";
+import { Effect, Equal, FileSystem, Option } from "effect";
 import type { ProjectConfigFile } from "../config/resolve.js";
 import type { BundleEntry } from "../config/set.js";
 import type { RenderedDiagnostic } from "../render/sort.js";
@@ -131,7 +131,7 @@ export interface FoldersShape {
 	 * itself, from its failed state, and a bundle file with none makes its entry `invalid`, which the set reports), none
 	 * otherwise. Quotes the file's own content, so a mounted bundle's is untrusted text.
 	 */
-	readonly rejectionDiagnostics: (file: string) => Result.Result<ReadonlyArray<RenderedDiagnostic>, FactFailure>;
+	readonly rejectionDiagnostics: (file: string) => ReadonlyArray<RenderedDiagnostic>;
 }
 
 /**
@@ -543,7 +543,6 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 			return true;
 		},
 		configStates: () => committedStates,
-		rejectionDiagnostics: (file) =>
-			rejectionSources.has(file) ? facts.get(diagnostics.get(file)) : Result.succeed([]),
+		rejectionDiagnostics: (file) => (rejectionSources.has(file) ? facts.getOrThrow(diagnostics.get(file)) : []),
 	};
 };

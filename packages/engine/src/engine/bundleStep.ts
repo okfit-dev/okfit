@@ -4,7 +4,6 @@ import type { BundleLoadError, LoadedBundle } from "@okfit/core";
 import { Validate } from "@okfit/core";
 import type { DateTime, Exit, Tracer } from "effect";
 import { Clock, Effect } from "effect";
-import { factValue } from "../facts/factValue.js";
 import type { MigrationFinding } from "../migrate/findings.js";
 import { migrationFindings, readsOlderThan } from "../migrate/findings.js";
 import { readMarkdownSources } from "../move/sources.js";
@@ -171,10 +170,10 @@ export const bundleStep = Effect.fn("Engine.bundleStep")(function* (
 	const run: RunResult = {
 		bundle,
 		report: { conformance: Validate.conformance(bundle), lint: [] },
-		profileDiagnostics: factValue(facts, report.profileDiagnostics(root)),
+		profileDiagnostics: facts.getOrThrow(report.profileDiagnostics(root)),
 		signals: facts.current(report.signals.get(root)),
 		migration: runMigrationAt === undefined ? [] : facts.current(runMigrationAt),
-		legacyKeys: factValue(facts, report.legacyKeys(root)),
+		legacyKeys: facts.getOrThrow(report.legacyKeys(root)),
 	};
 	return { run, migration };
 });

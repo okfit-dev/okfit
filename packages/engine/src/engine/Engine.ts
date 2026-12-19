@@ -15,7 +15,6 @@ import type { CheckStatusEntry } from "../checks/status.js";
 import { describeChecksOver } from "../checks/status.js";
 import { repositoryTrustFor } from "../config/repositoryTrust.js";
 import type { BundleEntry } from "../config/set.js";
-import { factValue } from "../facts/factValue.js";
 import type { MigrationFixKind } from "../migrate/findings.js";
 import { readsOlderThan } from "../migrate/findings.js";
 import type { MigrationFixPlan } from "../migrate/fix.js";
@@ -785,7 +784,7 @@ const build = (
 		 * Every file's current diagnostics for a root that has a result. A compute that threw is a bug in the engine: a
 		 * defect.
 		 */
-		const readByFile = (root: string): DiagnosticsByFile => factValue(facts, byFile.get(root));
+		const readByFile = (root: string): DiagnosticsByFile => facts.getOrThrow(byFile.get(root));
 
 		const linkGraphOf = (bundle: LoadedBundle): LinkGraph => {
 			const held = linkGraphs.get(bundle);
@@ -899,10 +898,7 @@ const build = (
 						root === undefined || inside === undefined || Option.isNone(resultOf(root))
 							? []
 							: (readByFile(root).get(inside) ?? []);
-					const rejection = folders?.rejectionDiagnostics(absolute) ?? Result.succeed([]);
-					// A compute that threw is a bug in the engine, not a result.
-					if (Result.isFailure(rejection)) throw rejection.failure;
-					return [...inBundle, ...rejection.success];
+					return [...inBundle, ...(folders?.rejectionDiagnostics(absolute) ?? [])];
 				}),
 			snapshot: () => Effect.sync(() => facts.snapshot()),
 			runnerStats: () => Effect.sync(() => runner.stats()),

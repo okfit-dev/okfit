@@ -21,7 +21,6 @@ import type { Documents } from "../engine/documents.js";
 import type { EngineServices } from "../engine/Engine.js";
 import type { BundleInputs } from "../engine/events.js";
 import { identical } from "../engine/same.js";
-import { factValue } from "../facts/factValue.js";
 import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
 import { scrubbedFailureText } from "../failureText.js";
 import type { RevalidateTier } from "../session/tier.js";
@@ -446,7 +445,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	});
 
 	const valueIn = <A>(node: Fact<A> | Source<A>): A =>
-		node.kind === "source" ? facts.current(node) : factValue(facts, node);
+		node.kind === "source" ? facts.current(node) : facts.getOrThrow(node);
 
 	const lintCodesOf = (check: AnyCheck): ReadonlyArray<string> => check.codes.filter((code) => isLintCode(code));
 
@@ -804,7 +803,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		if (event.refresh && (check.kind === "opaque" || askedOutside(check)))
 			return { refresh: true, reason: "refresh requested" };
 		// Asking whether a result exists must not make one: a member is created only where a run records its result.
-		const stored = Option.getOrUndefined(Option.map(results.peek(pair.key), (held) => facts.current(held)));
+		const stored = Option.getOrUndefined(results.current(pair.key));
 		examined++;
 		retarget(pair);
 		if (stored === undefined || !sameRevisions(stored.revisions, revisionsOf(check, root, file))) return OWED;
@@ -937,7 +936,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			const table = tables.get(root);
 			const pair = table?.pairs.get(key);
 			if (table === undefined || pair === undefined || !table.dirty.has(pair)) continue;
-			const stored = Option.getOrUndefined(Option.map(results.peek(key), (held) => facts.current(held)));
+			const stored = Option.getOrUndefined(results.current(key));
 			if (stored === undefined) continue;
 			retarget(pair);
 			if (sameRevisions(stored.revisions, revisionsOf(check, root, file))) table.dirty.delete(pair);

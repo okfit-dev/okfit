@@ -234,7 +234,6 @@ src/
     keys.ts                 -- `memberKey`/`rootOfKey`/`fileOfKey`/`inRoot`, the one format of a `root\0file` member key (pure strings); the
                                 graph itself is `@effected/facts` (its `FactGraph.watch` and `FactGraph.nodeId` tell the runner what
                                 moved), see `okf/decisions/fact-graph-on-effect-reactivity.md`
-    factValue.ts            -- `factValue(facts, fact)`: a fact's value, a compute that threw rethrown as the defect it is
   external/
     ExternalReferences.ts    -- ReferenceState, ReferenceCheck, ExternalReferences.layerNoop
                                  (phase 7 adds layerHttp)
