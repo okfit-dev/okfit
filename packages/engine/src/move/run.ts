@@ -211,6 +211,18 @@ export const planMove = Effect.fn("Move.plan")(function* (
 		})),
 		...nonConcepts.map((concept) => ({ concept, isConcept: false as const, ...referencesOf(concept, options.config) })),
 	];
+	// A file that is a link, inside the bundle, to the moved file (an alias of it) is left pointing at nothing by the move,
+	// whether or not a link in it needs rewriting: refuse, listing each. The alias loads as a concept (or a Markdown file)
+	// with the moved file's own bytes, so only a file with those bytes is asked.
+	const movedSource = found.find(({ concept }) => concept.path === source.path)?.concept.document.source;
+	const aliasesOfMoved: Array<string> = [];
+	for (const { concept } of found) {
+		if (concept.path === source.path || concept.document.source !== movedSource) continue;
+		const classified = yield* classifyLink(bundle.root, concept.path);
+		if (classified._tag === "Inside" && classified.inside === source.path) aliasesOfMoved.push(concept.path);
+	}
+	if (aliasesOfMoved.length > 0)
+		return yield* new MoveError({ reason: "aliased", detail: MoveError.list(aliasesOfMoved.toSorted()) });
 	// Only a reference that would need rewriting (it sits in the moved file, or resolves to it) can
 	// block the move; an unrelated link the locator cannot read is left alone.
 	const unlocatable = found.flatMap(({ concept, unlocatableRefs }) =>
@@ -334,12 +346,13 @@ export const planMove = Effect.fn("Move.plan")(function* (
  * written until the whole plan succeeded; the writes themselves are not transactional (the rename is last).
  *
  * No write goes through a link (#534): each is confined to the bundle root, and the destination directory is checked
- * once its creation is done and again right before the rename. A link at one of them is refused at plan time (an
+ * before its creation, after it and again right before the rename. A link at one of them is refused at plan time (an
  * alias), or, when it appeared after the plan, with {@link MoveError} `write-refused` naming the refused file and every
  * file already rewritten (the moved file's old path among them once its new text is written); nothing is moved then,
  * because the rename is last. A link swapped in between the kit's last check and its rename call can still redirect that
- * one call: the file system names files by path. A link swapped into the destination's path before its directories are
- * made can have them made through it, which is refused at the check after, leaving empty directories behind.
+ * one call: the file system names files by path. A link swapped into the destination's path after the first check and before
+ * its directories are made can still have them made through it; the check after refuses, but those empty directories stay.
+ * An alias of the moved file is refused at plan time ({@link MoveError} `aliased`).
  *
  * @public
  */
@@ -355,16 +368,30 @@ export const runMove = Effect.fn("Move.run")(function* (
 	yield* guardWrite(options.entry, options.dryRun);
 	const plan = yield* planMove(options);
 	if (!options.dryRun) {
-		// Create the destination directory first: if it cannot be made, nothing has been written yet.
-		yield* fs.makeDirectory(path.dirname(plan.toPath), { recursive: true });
 		const written: Array<string> = [];
 		const refuse = (file: string) =>
 			new MoveError({ reason: "write-refused", detail: MoveError.list([file, ...written]) });
-		const directory = posix.dirname(plan.to);
-		const destinationLinked = () =>
+		// Whether a link stands at the destination's directory or at one above it. A directory that is not made yet cannot be
+		// a link, so the nearest one that exists is asked instead (a link that dangles exists, as a link).
+		const linkedAbove = (
+			directory: string,
+		): Effect.Effect<boolean, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
 			directory === "."
 				? Effect.succeed(false)
-				: Effect.map(linkedAt(options.bundleRoot, directory), (kind) => kind !== undefined);
+				: linkedAt(options.bundleRoot, directory).pipe(
+						Effect.map((kind) => kind !== undefined),
+						Effect.catchIf(
+							(error) => error.reason._tag === "NotFound",
+							() => linkedAbove(posix.dirname(directory)),
+						),
+					);
+		const destinationLinked = () => linkedAbove(posix.dirname(plan.to));
+		// A link at the destination's directory (or above it), swapped in since the plan, is refused before any directory is
+		// made, so nothing is created through it.
+		if (yield* destinationLinked()) return yield* refuse(plan.to);
+		// Create the destination directory next: if it cannot be made, nothing has been written yet.
+		yield* fs.makeDirectory(path.dirname(plan.toPath), { recursive: true });
+		// A link swapped in between that check and the directories being made is caught here, leaving only empty directories.
 		if (yield* destinationLinked()) return yield* refuse(plan.to);
 		for (const edit of plan.edits) {
 			if (edit.path === plan.to) continue;

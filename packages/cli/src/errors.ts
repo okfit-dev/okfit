@@ -153,7 +153,7 @@ const relativeToCwd = (path: string, cwd: string): string => {
  * 5f. `PublicationNotFoundError`, `NotAPublicationError`, `TargetResolutionError` and `MoveError` quote an argument, so each
  *    prints through `oneLine` too (#521): a `TargetResolutionError` is one `error:` line then one line per further
  *    argument that did not resolve, with no class name; a `MoveError` is one line, except the ones that list files
- *    (`unloaded-files`, `changed-during-read`, `unrewritable`, `symlinked`, `write-refused`), whose lines are kept and each
+ *    (`unloaded-files`, `changed-during-read`, `unrewritable`, `symlinked`, `aliased`, `write-refused`), whose lines are kept and each
  *    cleaned. `ConfigPathNotFoundError`, `UnknownBundleError`, the `init` refusals, `DocumentStdinIsTerminalError`,
  *    `SyncPlanStaleError` and `SyncPublicationConflictError` are one line too.
  * 6. A defect (`details.isDefect`: a `die`, a thrown exception, a bug) that no
@@ -250,6 +250,7 @@ export const renderFailure = (error: unknown, details: FailureDetails): Readonly
 			error.reason === "changed-during-read" ||
 			error.reason === "unrewritable" ||
 			error.reason === "symlinked" ||
+			error.reason === "aliased" ||
 			error.reason === "write-refused"
 			? failureLines(error.message)
 			: [`error: ${oneLine(error.message)}`];

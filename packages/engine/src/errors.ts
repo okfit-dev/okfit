@@ -499,7 +499,9 @@ export class MigrationWriteError extends Schema.TaggedError<MigrationWriteError>
  * never writes through one, so the moved file or a file with a link to it that is an alias of another file in the bundle
  * is refused rather than written through to the file it points to. `write-refused` is the same rule met at write time,
  * a link that appeared after the plan: `detail` is the refused file on its first line, then the files already
- * rewritten, one per line (nothing was moved: the rename is last).
+ * rewritten, one per line (nothing was moved: the rename is last). `aliased` lists (one per line) the files that are
+ * links, inside the bundle, to the moved file: the move would leave each pointing at nothing, whether or not a link in
+ * it needs rewriting, so it is refused, a dry run included.
  *
  * @public
  */
@@ -516,13 +518,14 @@ export class MoveError extends Schema.TaggedError<MoveError>()("MoveError", {
 		"changed-during-read",
 		"symlinked",
 		"write-refused",
+		"aliased",
 	]),
 	detail: Schema.optionalKey(Schema.String),
 }) {
 	override readonly [Runtime.errorExitCode] = 64;
 	/**
 	 * The `detail` of a refusal that lists files (`unloaded-files`, `changed-during-read`, `unrewritable`, `symlinked`,
-	 * `write-refused`): one item per line, each item a path or a link as the file spelled it with every line break in it
+	 * `write-refused`, `aliased`): one item per line, each item a path or a link as the file spelled it with every line break in it
 	 * (LF, CR, U+2028, U+2029) turned into a space, so a file name or a link text cannot start a line of its own.
 	 */
 	static list(items: ReadonlyArray<string>): string {
@@ -543,6 +546,8 @@ export class MoveError extends Schema.TaggedError<MoveError>()("MoveError", {
 			return `these files changed while the bundle was being read, so their links to the moved file cannot be rewritten; nothing was moved; run okfit mv again:\n${detail}`;
 		if (this.reason === "symlinked")
 			return `okfit mv never writes through a link, and these files are, or sit under, one (an alias of another file in the bundle); nothing was moved; move or edit the file the link points to instead:\n${detail}`;
+		if (this.reason === "aliased")
+			return `these files are links to the moved file, so the move would leave each of them pointing at nothing; nothing was moved; remove or repoint them first:\n${detail}`;
 		if (this.reason === "write-refused") {
 			const [refused = "", ...written] = detail.split("\n");
 			return `${refused} became, or now sits under, a link while the move was being written, so it was not written and nothing was moved; ${written.length === 0 ? "no file was written before it" : `these files were already rewritten, so their links now name the destination:\n${written.join("\n")}`}`;

@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T23:26:43Z
+  at: 2026-12-19T23:37:00Z
 x-okfit-integrity:
   generated:
-    body: de01cf4ee056a936
+    body: e6ec15f62f3065e7
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -456,7 +456,10 @@ digest (`rerecordBodyDigest`) only when it matched the body before the move, so 
 `generated.at`; a stale or absent digest and a concept on old key names are not re-recorded (once the move is
 committed, the next `sync` re-stamps them, or reports a concept it cannot edit: both key spellings, an old key it cannot rename in place, or an
 uneditable integrity layout; `mv` also lists a concept whose `x-okfit-integrity` block has such a layout in `drifts`
-when its digest matched before the move).
+when its digest matched before the move). `runMove` checks the destination's directory (the nearest one that exists)
+for a link before it makes any directory, so a link swapped in after the plan has nothing created through it, and `planMove`
+refuses a move whose file is named by an alias (`MoveError` `aliased`, listing each), since the alias would be left
+dangling.
 
 ## Bundle sets
 

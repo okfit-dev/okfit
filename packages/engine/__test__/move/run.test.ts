@@ -3,11 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NodeCrypto } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
+import type { MemoryFileSystemFaults, MemoryFileSystemInterleave } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import type { ActorPattern, LoadedBundle } from "@okfit/core";
 import { Bundle, Graph, OkfitConfig } from "@okfit/core";
 import { Trust } from "@okfit/profiles";
-import { DateTime, Effect, Exit, FileSystem, Layer } from "effect";
+import { DateTime, Effect, Exit, FileSystem, Layer, Runtime } from "effect";
 import { MoveError } from "../../src/errors.js";
 import { planMove, runMove } from "../../src/move/run.js";
 import { syncGenerated } from "../../src/sync/generated.js";
@@ -947,6 +948,57 @@ describe("mv never writes through a link", () => {
 		),
 	);
 
+	it.effect(
+		"refuses to move a file that an alias names, listing each alias, a dry run included (it would be left dangling)",
+		() =>
+			withBundle(
+				(_project, okf) =>
+					Effect.gen(function* () {
+						// Neither alias needs a link rewritten: the move used to go ahead and leave both pointing at nothing.
+						yield* alias(okf);
+						yield* Effect.promise(() => symlink("../docs/real.md", join(okf, "b/alias2.md")));
+						const before = yield* Effect.promise(() => snapshot(okf));
+						for (const dryRun of [true, false]) {
+							const error = yield* moveError(runMove({ ...base(okf, okf, "docs/real", "deep/er/real2"), dryRun }));
+							assert.strictEqual(error.reason, "aliased");
+							assert.strictEqual(error.detail, "b/alias2.md\ndocs/alias.md");
+							assert.strictEqual(error[Runtime.errorExitCode], 64);
+							assert.strictEqual(error.message.split("\n").length, 3, "the sentence, then one line per alias");
+						}
+						assert.deepStrictEqual(yield* Effect.promise(() => snapshot(okf)), before);
+					}),
+				{ ...docs, "b/keep.md": c },
+			),
+	);
+
+	it.effect("refuses the same when the alias would also need a link rewritten", () =>
+		withBundle(
+			(_project, okf) =>
+				Effect.gen(function* () {
+					// `real.md` links to itself, so the alias (same text, read from its own path) has a link to the moved file too.
+					yield* alias(okf);
+					const before = yield* Effect.promise(() => snapshot(okf));
+					const error = yield* moveError(runMove({ ...base(okf, okf, "docs/real", "deep/er/real2"), dryRun: false }));
+					assert.strictEqual(error.reason, "aliased");
+					assert.strictEqual(error.detail, "docs/alias.md");
+					assert.deepStrictEqual(yield* Effect.promise(() => snapshot(okf)), before);
+				}),
+			{ ...docs, "docs/real.md": `${real}\nSee [self](real.md).\n` },
+		),
+	);
+
+	it.effect("control: an alias of another file does not stop the move of this one", () =>
+		withBundle(
+			(_project, okf) =>
+				Effect.gen(function* () {
+					yield* alias(okf);
+					yield* runMove({ ...base(okf, okf, "docs/c", "deep/er/c2"), dryRun: false });
+					assert.include(yield* Effect.promise(() => readFile(join(okf, "deep/er/c2.md"), "utf8")), "# C");
+				}),
+			docs,
+		),
+	);
+
 	// `swap` runs once, just before the first `makeDirectory` (the destination's directory, the first call runMove makes
 	// after the plan) or the first `rename` (the atomic replacement of the first referrer, so after the writes began).
 	// The interleave sits in `layerFaulty` over the real file system.
@@ -1032,6 +1084,72 @@ describe("mv never writes through a link", () => {
 			),
 		);
 	}
+
+	// The swap that matters for the directories lands right after the plan, before the first call runMove makes: that call is
+	// the destination's link check, or (in a run that makes the directories first) `makeDirectory`. Every file system method
+	// is counted: a first run plans only (a dry run), and the real run changes the file system just before the call that
+	// follows the plan's last one.
+	const everyCall = [
+		"access",
+		"exists",
+		"lstat",
+		"stat",
+		"realPath",
+		"readLink",
+		"readDirectory",
+		"readFile",
+		"makeDirectory",
+		"open",
+		"rename",
+		"writeFile",
+		"remove",
+		"symlink",
+		"copy",
+	] as const;
+	const onEveryCall = (change: MemoryFileSystemInterleave) =>
+		Effect.provide(
+			MemoryFileSystem.layerFaulty(
+				Object.fromEntries(everyCall.map((method) => [method, change])) as MemoryFileSystemFaults,
+			),
+		);
+
+	it.effect(
+		"a link swapped in right after the plan, before the destination's directories are made, gets nothing made through it",
+		() =>
+			withBundle(
+				(project, okf) =>
+					Effect.gen(function* () {
+						const outsideDir = join(project, "elsewhere");
+						yield* Effect.promise(() => mkdir(outsideDir));
+						const options = base(okf, okf, "decisions/b", "notes/fresh/deeper/b2");
+						let planned = 0;
+						const counting = MemoryFileSystem.interleave(() => Effect.void, {
+							when: () => {
+								planned++;
+								return false;
+							},
+						});
+						yield* runMove({ ...options, dryRun: true }).pipe(onEveryCall(counting));
+						assert.isAbove(planned, 0, "the plan's calls must have been counted");
+						let seen = 0;
+						const swap = MemoryFileSystem.interleave(
+							() =>
+								Effect.promise(async () => {
+									await rename(join(okf, "notes"), join(okf, "notes.moved"));
+									await symlink(outsideDir, join(okf, "notes"));
+								}),
+							{ when: () => ++seen === planned + 1 },
+						);
+						const error = yield* moveError(runMove({ ...options, dryRun: false }).pipe(onEveryCall(swap)));
+						assert.strictEqual(swap.ran, 1, "the swap must have run");
+						assert.strictEqual(error.reason, "write-refused");
+						assert.strictEqual(error.detail, "notes/fresh/deeper/b2.md");
+						// Nothing was made outside the bundle, through the link: not a directory, not a file.
+						assert.deepStrictEqual(yield* Effect.promise(() => readdir(outsideDir)), []);
+					}),
+				{ "notes/readme.md": "# Notes\n" },
+			),
+	);
 
 	for (const method of ["makeDirectory", "rename"] as const) {
 		it.effect(`control: the same run with a no-op before ${method} moves the file`, () =>

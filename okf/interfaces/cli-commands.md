@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T23:30:47Z
+  at: 2026-12-19T23:37:00Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: d62c0beb7265e186
+    body: b7d4dfa87ee39ea0
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -823,7 +823,16 @@ rewrite. A link swapped in after the plan, at a referrer, at the moved file or a
 directory, is refused when the write reaches it (`MoveError` `write-refused`, exit `64`): the first line
 of its detail is the refused file, the rest are the files already rewritten, one per line, and nothing is
 moved, since the rename is last. The files already rewritten stay rewritten; their links name the
-destination. A link swapped in between the kit's last check and its rename call can still redirect that one call.
+destination. The destination's directory, and every directory above it, is checked for a link before any directory is
+made (the nearest one that exists is asked when it is not made yet), so a link swapped in after the plan has nothing
+created through it; a link swapped in between that check and the directories being made is still caught by the check
+after, which leaves only empty directories. A link swapped in between the kit's last check and its rename call can still
+redirect that one call.
+
+A move whose file is named by an alias (a link inside the bundle whose real path is the moved file) is refused at plan
+time, a dry run included (`MoveError` `aliased`, exit `64` as the other refusals, nothing written): the alias would be left
+pointing at nothing, with or without a link in it to rewrite. The message is one sentence, then one line per alias (its
+bundle-relative path, in order); remove or repoint each, then move the file.
 
 A rewritten concept that a human had verified drifts by the ordinary rule: `mv` never writes
 `verified`, `x-okfit-integrity.verified` or `generated.at`, and the plan lists the concepts whose current human

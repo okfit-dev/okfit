@@ -534,6 +534,7 @@ describe("renderFailure: no refusal starts a line from a break inside a value (#
 		"MoveError (unrewritable)": (v) =>
 			new MoveError({ reason: "unrewritable", detail: MoveError.list([v("a"), v("b")]) }),
 		"MoveError (symlinked)": (v) => new MoveError({ reason: "symlinked", detail: MoveError.list([v("a"), v("b")]) }),
+		"MoveError (aliased)": (v) => new MoveError({ reason: "aliased", detail: MoveError.list([v("a"), v("b")]) }),
 		"MoveError (write-refused)": (v) =>
 			new MoveError({ reason: "write-refused", detail: MoveError.list([v("a"), v("b")]) }),
 		RepositoryConfigRefusedError: (v) => new RepositoryConfigRefusedError({ directory: v("a"), keys: [v("b")] }),
