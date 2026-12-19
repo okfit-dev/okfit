@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
 import { Cancelled, ConfigIssueRenderer, NotInteractive } from "@effected/cli-kit";
 import { ConfigValidationError } from "@effected/config-file";
@@ -6,6 +7,7 @@ import {
 	BundleSetConfigError,
 	ConfigMalformedError,
 	ConfigPathNotFoundError,
+	DeclareCheckoutError,
 	DocumentPathError,
 	InitOverwriteError,
 	MoveError,
@@ -28,12 +30,14 @@ import {
 	VerifyStatusUnknownError,
 	VerifyUnsupportedFrontmatterError,
 } from "@okfit/engine";
+import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Cause, Option, PlatformError, Result, Runtime, Schema, SchemaIssue } from "effect";
 import { renderFailure } from "../src/errors.js";
-import { InitAddBundleError, InitUsageError } from "../src/internal/init-usage.js";
+import { InitAddBundleError, InitNestedError, InitUsageError } from "../src/internal/init-usage.js";
+import { InitBoundaryError } from "../src/internal/initBoundary.js";
 import { InitBundleDirError } from "../src/internal/initWizard.js";
 import { DocumentStdinIsTerminalError } from "../src/internal/stdin.js";
-import { ValidateUsageError } from "../src/internal/validate-usage.js";
+import { ValidateUsageError, usageError } from "../src/internal/validate-usage.js";
 import { detailsOf, renderDefect, renderTyped } from "./utils/failureDetails.js";
 
 describe("renderFailure", () => {
@@ -418,4 +422,159 @@ describe("renderFailure keeps a line break taken from an argument on one line (#
 		assert.isTrue((list[0] ?? "").startsWith("error: these Markdown files are in the bundle"));
 		assert.isFalse(list.join("\n").includes("MoveError"));
 	});
+});
+
+/**
+ * #521's "Done when": no CLI refusal prints a line break taken from an argument, a config value or a file name. Every
+ * class `renderFailure` names is built here with LF, CR and CRLF in each of its string fields; a class added to
+ * `errors.ts` without a row fails the first test.
+ */
+describe("renderFailure: no refusal starts a line from a break inside a value (#521)", () => {
+	const breaks = [
+		["LF", "\n"],
+		["CR", "\r"],
+		["CRLF", "\r\n"],
+	] as const;
+	/** A value with a line break inside it; text after the break is `FORGED...`, which no output line may begin with. */
+	const valueWith = (brk: string, tag: string) => `lead-${tag}${brk}FORGED-${tag} tail`;
+
+	const failure = (v: (tag: string) => string): Record<string, unknown> => {
+		const decoded = Schema.decodeUnknownResult(Schema.Struct({ [v("key")]: Schema.String }))({ [v("key")]: 42 });
+		const issue = Result.isFailure(decoded)
+			? decoded.failure.issue
+			: (() => {
+					throw new Error("expected the decode to fail");
+				})();
+		return { issue };
+	};
+
+	/** One row per class: how to build it with `v(tag)` in every string field. A list row builds its items with `v` too. */
+	const rows: Record<string, (v: (tag: string) => string) => unknown> = {
+		ConfigPathNotFoundError: (v) => new ConfigPathNotFoundError({ path: v("a") }),
+		ConfigMalformedError: (v) => new ConfigMalformedError({ path: v("a"), cause: new Error(v("b")) }),
+		UnknownBundleError: (v) => new UnknownBundleError({ name: v("a"), declared: [v("b"), v("c")] }),
+		BundleReadOnlyError: (v) =>
+			new BundleReadOnlyError({ bundle: v("a"), root: v("b"), checkout: v("c"), checkouts: [v("d"), v("e")] }),
+		BundleSetConfigError: (v) =>
+			new BundleSetConfigError({
+				reason: v("a"),
+				declarations: [v("b"), v("c")],
+				holders: [{ checkout: v("d"), path: v("e") }],
+			}),
+		ProjectGitError: (v) => new ProjectGitError({ message: v("a") }),
+		UnknownCheckoutError: (v) => new UnknownCheckoutError({ name: v("a"), declared: [v("b")] }),
+		DeclareCheckoutError: (v) => new DeclareCheckoutError({ code: "name-invalid", checkout: v("a"), detail: v("b") }),
+		InitOverwriteError: (v) => new InitOverwriteError({ cwd: v("a"), paths: [v("b"), v("c")] }),
+		InitBundleDirError: (v) => new InitBundleDirError({ value: v("a"), reason: v("b") }),
+		InitUsageError: (v) => new InitUsageError({ flag: v("a"), other: v("b") }),
+		InitAddBundleError: (v) => new InitAddBundleError({ name: v("a"), reason: v("b") }),
+		InitNestedError: (v) =>
+			new InitNestedError({ config: v("a"), projectRoot: v("b"), directory: v("c"), knowledgeRepository: false }),
+		InitBoundaryError: (v) =>
+			new InitBoundaryError({ subject: v("a"), what: "path", checkout: v("b"), link: v("c"), reason: "link" }),
+		// The commands build it one line; the class prints a `reason` of several lines as lines on purpose.
+		ValidateUsageError: (v) => usageError(`a ${v("a")} b ${v("b")}`),
+		VerifyConceptNotFoundError: (v) =>
+			new VerifyConceptNotFoundError({ id: v("a"), root: v("b"), reason: "undecodable", diagnosticCode: v("c") }),
+		VerifyUnsupportedFrontmatterError: (v) => new VerifyUnsupportedFrontmatterError({ id: v("a"), shape: v("b") }),
+		VerifyContentUnhashableError: (v) =>
+			new VerifyContentUnhashableError({ id: v("a"), path: [v("b"), 1], detail: v("c") }),
+		VerifyStatusUnknownError: (v) => new VerifyStatusUnknownError({ id: v("a"), status: v("b") }),
+		VerifyNotCurrentError: (v) =>
+			new VerifyNotCurrentError({ id: v("a"), at: v("b"), generatedAt: v("c"), kind: "blocked", blockedBy: v("d") }),
+		VerifyNothingToRevokeError: (v) => new VerifyNothingToRevokeError({ id: v("a"), actor: v("b") }),
+		VerifySelectionError: (v) => new VerifySelectionError({ reason: "unknown-type", detail: v("a") }),
+		SyncPlanStaleError: (v) => new SyncPlanStaleError({ paths: [v("a"), v("b")] }),
+		SyncPublicationConflictError: (v) => new SyncPublicationConflictError({ flags: [v("a"), v("b")] }),
+		PublicationNotFoundError: (v) => new PublicationNotFoundError({ id: v("a"), publication: v("b") }),
+		NotAPublicationError: (v) => new NotAPublicationError({ id: v("a"), type: v("b") }),
+		QueryUnknownVocabularyError: (v) =>
+			new QueryUnknownVocabularyError({ kind: "type", requested: v("a"), valid: [v("b"), v("c")] }),
+		QueryConceptNotFoundError: (v) => new QueryConceptNotFoundError({ id: v("a"), reason: "not-a-concept" }),
+		QuerySelectionError: () => new QuerySelectionError({ reason: "verified-conflict" }),
+		DocumentPathError: (v) => new DocumentPathError({ path: v("a"), reason: "not-markdown" }),
+		DocumentStdinIsTerminalError: (v) => new DocumentStdinIsTerminalError({ path: v("a") }),
+		TargetResolutionError: (v) =>
+			new TargetResolutionError({
+				failures: [
+					{ arg: v("a"), reason: "not-found", suggestion: v("b") },
+					{ arg: v("c"), reason: "ambiguous", candidates: [v("d"), v("e")] },
+				],
+			}),
+		// The lists keep a line per item; each item is cleaned where the list is built.
+		"MoveError (a destination)": (v) => new MoveError({ reason: "outside-bundle", detail: v("a") }),
+		"MoveError (unloaded-files)": (v) =>
+			new MoveError({ reason: "unloaded-files", detail: MoveError.list([v("a"), v("b")]) }),
+		"MoveError (changed-during-read)": (v) =>
+			new MoveError({ reason: "changed-during-read", detail: MoveError.list([v("a"), v("b")]) }),
+		"MoveError (unrewritable)": (v) =>
+			new MoveError({ reason: "unrewritable", detail: MoveError.list([v("a"), v("b")]) }),
+		"MoveError (symlinked)": (v) => new MoveError({ reason: "symlinked", detail: MoveError.list([v("a"), v("b")]) }),
+		"MoveError (write-refused)": (v) =>
+			new MoveError({ reason: "write-refused", detail: MoveError.list([v("a"), v("b")]) }),
+		RepositoryConfigRefusedError: (v) => new RepositoryConfigRefusedError({ directory: v("a"), keys: [v("b")] }),
+	};
+
+	/** The class names `instanceof`-tested in `errors.ts`, which a row must cover. */
+	const named = [
+		...new Set(
+			[...readFileSync(new URL("../src/errors.ts", import.meta.url), "utf8").matchAll(/instanceof (\w+)/g)].map(
+				(match) => match[1] ?? "",
+			),
+		),
+	];
+	const covered = (name: string) => Object.keys(rows).some((row) => row === name || row.startsWith(`${name} (`));
+
+	it("has a row for every class errors.ts renders", () => {
+		// Non-vacuity: the scan found the classes it should.
+		assert.include(named, "MoveError");
+		assert.include(named, "ConfigPathNotFoundError");
+		assert.isAbove(named.length, 30);
+		assert.deepStrictEqual(
+			named.filter((name) => !covered(name)),
+			[],
+		);
+	});
+
+	/** Classes with no string field: nothing to show, so the control that the value is shown does not apply. */
+	const noValue = new Set(["QuerySelectionError"]);
+	const check = (label: string, make: (v: (tag: string) => string) => ReadonlyArray<string>) => {
+		for (const [kind, brk] of breaks) {
+			it(`${label}: a ${kind} inside a value stays on its line`, () => {
+				const lines = make((tag) => valueWith(brk, tag));
+				for (const line of lines) {
+					assert.notMatch(line, /[\r\n\u2028\u2029]/u, JSON.stringify(lines));
+					assert.isFalse(line.startsWith("FORGED"), JSON.stringify(lines));
+				}
+				assert.strictEqual(lines.filter((line) => line.startsWith("error:")).length, 1, JSON.stringify(lines));
+				// Control: the value is shown, with its break turned into a space.
+				if (!noValue.has(label))
+					assert.isTrue(
+						lines.some((line) => line.includes("FORGED")),
+						JSON.stringify(lines),
+					);
+			});
+		}
+	};
+
+	for (const [name, make] of Object.entries(rows)) check(name, (v) => renderTyped(make(v)));
+	check("ConfigValidationError", (v) =>
+		renderTyped(
+			new ConfigValidationError({ path: Option.some(v("p")), ...(failure(v) as { issue: SchemaIssue.Issue }) }),
+		),
+	);
+	check("InvalidData PlatformError", (v) =>
+		renderTyped(
+			PlatformError.systemError({
+				_tag: "InvalidData",
+				module: "AtomicFile",
+				method: "readText",
+				pathOrDescriptor: v("a"),
+				description: v("b"),
+			}),
+		),
+	);
+	check("a typed failure no branch claims", (v) => renderTyped(new Error(v("a"))));
+	// A defect is a bug report, not a refusal: the kit prints its message and stack as its own report, which is not
+	// cleaned here (a follow-up).
 });

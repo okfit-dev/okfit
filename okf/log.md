@@ -10,6 +10,7 @@
 * Updated The MCP server writes through one tool, and only the two safe migration fixes
 * Updated okfit-mcp — MCP tool and resource contract
 * Updated okfit sync's log mode appends into the newest logged day and dedupes on its own spellings
+* Updated CLI
 
 ## 2026-12-14
 

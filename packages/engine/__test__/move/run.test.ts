@@ -1039,3 +1039,15 @@ describe("mv never writes through a link", () => {
 		);
 	}
 });
+
+describe("MoveError.list", () => {
+	it("keeps one item per line and turns a line break inside an item into a space", () => {
+		assert.strictEqual(
+			MoveError.list(["a.md", "b\nerror: forged.md", "c\r\nd\re\u2028f"]),
+			"a.md\nb error: forged.md\nc d e f",
+		);
+		// Control: items with no break are joined as they are.
+		assert.strictEqual(MoveError.list(["a.md", "b.md"]), "a.md\nb.md");
+		assert.strictEqual(MoveError.list([]), "");
+	});
+});

@@ -167,7 +167,8 @@ export const planMove = Effect.fn("Move.plan")(function* (
 	// A file that changed under the load is missing from the bundle, so its links to the moved file would be left
 	// pointing at the old path with nothing said: refuse, write nothing.
 	const changed = changedFiles(bundle);
-	if (changed.length > 0) return yield* new MoveError({ reason: "changed-during-read", detail: changed.join("\n") });
+	if (changed.length > 0)
+		return yield* new MoveError({ reason: "changed-during-read", detail: MoveError.list(changed) });
 	const [source] = yield* Targets.resolve([options.from], bundle, options.cwd);
 	if (source === undefined) return yield* new MoveError({ reason: "same-path" });
 	// The root Project concept (the profile layout's project file) must stay at the bundle root.
@@ -193,7 +194,7 @@ export const planMove = Effect.fn("Move.plan")(function* (
 	const { sources: nonConcepts, unreadable, escaped } = yield* readMarkdownSources(bundle, { reserved: false });
 	// A file that links out of the bundle is never read, so its links to the moved file cannot be rewritten either.
 	const unloaded = [...unreadable, ...escaped].toSorted();
-	if (unloaded.length > 0) return yield* new MoveError({ reason: "unloaded-files", detail: unloaded.join("\n") });
+	if (unloaded.length > 0) return yield* new MoveError({ reason: "unloaded-files", detail: MoveError.list(unloaded) });
 
 	const found = [
 		...[...bundle.concepts.values()].map((concept) => ({
@@ -237,7 +238,8 @@ export const planMove = Effect.fn("Move.plan")(function* (
 				unlocatable.push(`${concept.path}: ${reference.raw}`);
 		}
 	}
-	if (unlocatable.length > 0) return yield* new MoveError({ reason: "unrewritable", detail: unlocatable.join("\n") });
+	if (unlocatable.length > 0)
+		return yield* new MoveError({ reason: "unrewritable", detail: MoveError.list(unlocatable) });
 
 	const signals = yield* Trust.signals(bundle, options.config, options.now);
 	const edits: Array<{ path: string; count: number; text: string }> = [];
@@ -304,9 +306,10 @@ export const planMove = Effect.fn("Move.plan")(function* (
 		const target = edits.find((edit) => edit.path === (alias.target === source.path ? destination : alias.target));
 		if (target === undefined || stripBom(target.text).text !== alias.text) linked.push(alias.path);
 	}
-	if (linked.length > 0) return yield* new MoveError({ reason: "symlinked", detail: linked.toSorted().join("\n") });
+	if (linked.length > 0)
+		return yield* new MoveError({ reason: "symlinked", detail: MoveError.list(linked.toSorted()) });
 	if (changedNow.length > 0)
-		return yield* new MoveError({ reason: "changed-during-read", detail: changedNow.toSorted().join("\n") });
+		return yield* new MoveError({ reason: "changed-during-read", detail: MoveError.list(changedNow.toSorted()) });
 	edits.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 	return {
 		from: source.path,
@@ -348,7 +351,8 @@ export const runMove = Effect.fn("Move.run")(function* (
 		// Create the destination directory first: if it cannot be made, nothing has been written yet.
 		yield* fs.makeDirectory(path.dirname(plan.toPath), { recursive: true });
 		const written: Array<string> = [];
-		const refuse = (file: string) => new MoveError({ reason: "write-refused", detail: [file, ...written].join("\n") });
+		const refuse = (file: string) =>
+			new MoveError({ reason: "write-refused", detail: MoveError.list([file, ...written]) });
 		const directory = posix.dirname(plan.to);
 		const destinationLinked = () =>
 			directory === "."

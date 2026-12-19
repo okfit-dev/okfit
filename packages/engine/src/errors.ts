@@ -494,6 +494,14 @@ export class MoveError extends Schema.TaggedError<MoveError>()("MoveError", {
 	detail: Schema.optionalKey(Schema.String),
 }) {
 	override readonly [Runtime.errorExitCode] = 64;
+	/**
+	 * The `detail` of a refusal that lists files (`unloaded-files`, `changed-during-read`, `unrewritable`, `symlinked`,
+	 * `write-refused`): one item per line, each item a path or a link as the file spelled it with every line break in it
+	 * (LF, CR, U+2028, U+2029) turned into a space, so a file name or a link text cannot start a line of its own.
+	 */
+	static list(items: ReadonlyArray<string>): string {
+		return items.map((item) => item.replace(/[\r\n\u2028\u2029]+/g, " ")).join("\n");
+	}
 	override get message(): string {
 		const detail = this.detail ?? "";
 		if (this.reason === "outside-bundle") return `destination ${detail} is outside the bundle`;
