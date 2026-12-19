@@ -347,7 +347,7 @@ src/
                                   nothing is written through a link; a refusal is the answer `symlinked`, `symlink-escape` or
                                   `changed-during-read`, #534), linkedAt (`classifyLink` as a skip reason), readConfined (the read of a file a writer edits: `AtomicFile.readText` with
                                   `confineTo`, a link is a `refused` answer, #524), writeAtomic (the
-                                  unconfined write, `okfit mv` only; a writer that edits loader-read text reads the BOM it must
+                                  unconfined write, used by no writer, only its own tests; a writer that edits loader-read text reads the BOM it must
                                   give back with `AtomicFile.readText`),
                                   readOptionalOrSkip (a link at the file or above it is a skip first; then `AtomicFile.readText`
                                   with `links: "resolve"`: contained by real path,

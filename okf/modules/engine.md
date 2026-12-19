@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T22:17:37Z
+  at: 2026-12-19T23:02:41Z
 x-okfit-integrity:
   generated:
-    body: 4086c419972f6794
+    body: 4a001d6eda362ece
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -357,8 +357,8 @@ inside the bundle loads as a concept of its own, so `syncGenerated` skips it `sy
 stamped as itself); `applySyncPlan` confines each planned write to the plan's bundle root and moves a write refused
 there from `written` into `skipped`; `verify`, `verify --revoke` and a batch refuse an alias
 (`VerifyConceptNotFoundError` reason `symlinked`, or a `symlinked` skip in a batch or an id list), and
-`sync --publication` refuses one (`PublicationNotFoundError` reason `symlinked`). `okfit mv` still writes through
-`writeAtomic`, unconfined. The reads are confined at the moment of reading instead: sync reads
+`sync --publication` refuses one (`PublicationNotFoundError` reason `symlinked`). `okfit mv` writes through
+`writeConfined` as well (see its paragraph below); no okfit writer is unconfined. The reads are confined at the moment of reading too: sync reads
 `index.md` and `log.md` through `readOptionalOrSkip` (`sync/write.ts`), which first skips a link at the file or
 above it and then reads with the kit's
 `AtomicFile.readText` with `confineTo` the bundle root and `links: "resolve"`. It
@@ -376,14 +376,20 @@ Linux they also require the open file's true path (`readlink` of
 `/proc/self/fd/<fd>`) to lie under the root, which closes the race through a
 directory above the file, while elsewhere it can still win, because the open and
 the resolution are separate steps on the path (see spencerbeggs/okfit#524). The
-reads that edit a file (`verify`, `verify --revoke`, `sync` and `sync
---publication`) go through `readConfined` (`sync/write.ts`), the kit's
+reads that edit a file (`verify`, `verify --revoke`, `sync`, `sync
+--publication` and `mv`) go through `readConfined` (`sync/write.ts`), the kit's
 `AtomicFile.readText` with `confineTo`, which refuses a link and checks again
-after the read but has no `/proc` check of its own. A hard link to a file under the root is a file under the
-root (OKF 0.3 section 3.2) and is read. `okfit context` uses `escapesRoot`,
-and the MCP `okf://index` and `okf://concept/<id>` resources read confined,
-so an escaping root `index.md` is reported absent and never read. `okfit
-context` is not a confined read: it only checks. `sync --staged` never stamps a concept file
+after the read; on Linux, where `/proc` is mounted, it also asks the open file
+where it is (`OpenFile.truePath`) and refuses one outside the root, which closes the race
+through a directory above the file there, and elsewhere that race can still win, as
+for core's reads (see [a confined read can be redirected on macOS and
+Windows](../limitations/confined-read-race-off-linux.md)). A hard link to a file under the root is a file under the
+root (OKF 0.3 section 3.2) and is read. `okfit context` uses `escapesRoot`
+to say whether the root `index.md` is there, and the MCP `okf://index` and `okf://concept/<id>` resources read
+confined, so an escaping root `index.md` is reported absent and never read. With `--index-text`, `okfit context` is
+a confined read too: `runContext` reads the index through core's `readConfinedPrefix`, which holds at most the first
+2,000,000 bytes however large the file is and reports the whole size from the open file's `stat`. Without it,
+`context` only checks. `sync --staged` never stamps a concept file
 that is a symlink out of the bundle, because core does not load one, and it
 skips an escaping `log.md` instead of failing;
 `ConceptOutsideRepositoryError` still covers a concept that resolves outside
