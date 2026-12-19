@@ -35,6 +35,7 @@
 * Updated Telemetry export at the three entry points
 * Updated VS Code Extension
 * Updated okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents
+* Added A confined read can still be redirected on macOS and Windows
 
 ## 2026-12-18
 
