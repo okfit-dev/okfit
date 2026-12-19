@@ -32,8 +32,8 @@ src/
     layer.ts              -- buildConfigLayer, provideConfig (the K-1 stat-before-layer)
     overlay.ts            -- readLocalOverlay (internal): `ConfigFile.readAll([local, project])` over the kit's `MergeStrategy.overlay`
                               merges the raw tables and decodes the merged document once; returns the local file's own decoded
-                              content (partial entries allowed): the paths of the merged value that `ConfigMerge.originOf`
-                              attributes to the local source's `document`, plus its `unknownPaths` (`unknownPathsOf` over that document: a dropped key has no origin)
+                              content (partial entries allowed): `ConfigMerge.contributionOf` over the sources' documents, whose
+                              `sourcePath` maps `extensions.<k>` to `<k>` and each `unknownPaths` key (through core's `unknownPathSource`) to the raw path it names
     choose.ts              -- chooseBundle, BundleChoice (pure): the one bundle a call acts on (`name` exactly, else the own bundle
                               when `preferOwn`, else the only present one), or why none can be chosen (Unknown, NotPresent,
                               Ambiguous, None); the MCP server maps it to refusals as data

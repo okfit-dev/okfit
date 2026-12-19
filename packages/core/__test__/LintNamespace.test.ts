@@ -4,7 +4,7 @@ import { Toml } from "@effected/toml";
 import { Effect, Schema } from "effect";
 import type { LintCode } from "../src/Diagnostic.js";
 import { LintCode as LintCodeSchema } from "../src/Diagnostic.js";
-import { unknownPathsOf } from "../src/internal/unknownPaths.js";
+import { unknownPathSource, unknownPathsOf } from "../src/internal/unknownPaths.js";
 import { LintTable, lintKeyFor, lintNamespaceTable, unknownLintKeys } from "../src/LintTable.js";
 import type { OkfitConfig } from "../src/OkfitConfig.js";
 import { OkfitConfig as OkfitConfigCodec } from "../src/OkfitConfig.js";
@@ -252,6 +252,16 @@ describe("unknownPathsOf, the one walker over a raw config table", () => {
 		assert.deepStrictEqual(unknownPathsOf({}), {});
 		assert.deepStrictEqual(unknownPathsOf({ lint: "off" }), {});
 		assert.deepStrictEqual(unknownPathsOf("not a table"), {});
+	});
+});
+
+describe("unknownPathSource, the inverse of a record key's quoting", () => {
+	it("reads back the raw path of every key the walker writes, whatever its characters", () => {
+		for (const stray of ["brokn_links", "a.b", 'q"uote', "back\\slash", "", "ünï", "dot.", ".dot", 'a\\"b.']) {
+			const [recorded] = Object.keys(unknownPathsOf({ lint: { [stray]: "off" } }));
+			assert.deepStrictEqual(unknownPathSource(recorded as string), ["lint", stray]);
+		}
+		assert.deepStrictEqual(unknownPathSource("lint"), ["lint"]);
 	});
 });
 

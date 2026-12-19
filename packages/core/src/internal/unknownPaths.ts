@@ -11,8 +11,34 @@ const PLAIN_KEY = /^[A-Za-z0-9_-]+$/u;
 const pathKey = (key: string): string => (PLAIN_KEY.test(key) ? key : JSON.stringify(key));
 
 /**
+ * The raw path a key of the `unknownPathsOf` record names, the inverse of its quoting: `lint.brokn_links` is
+ * `["lint", "brokn_links"]` and `lint."a.b"` is `["lint", "a.b"]`.
+ *
+ * @internal
+ */
+export const unknownPathSource = (key: string): ReadonlyArray<string> => {
+	const path: Array<string> = [];
+	let at = 0;
+	while (at <= key.length) {
+		let end: number;
+		if (key[at] === '"') {
+			end = at + 1;
+			while (end < key.length && key[end] !== '"') end += key[end] === "\\" ? 2 : 1;
+			path.push(JSON.parse(key.slice(at, end + 1)) as string);
+			end += 1;
+		} else {
+			const dot = key.indexOf(".", at);
+			end = dot < 0 ? key.length : dot;
+			path.push(key.slice(at, end));
+		}
+		at = end + 1;
+	}
+	return path;
+};
+
+/**
  * Whether a `[lint]` entry is no key okfit knows: a value that is no table and no core key. A table is a
- * `[lint.<namespace>]`, and a core key is a level. The wire drops a stray, and {@link unknownPathsOf} names it.
+ * `[lint.<namespace>]`, and a core key is a level. The wire drops a stray, and `unknownPathsOf` names it.
  */
 export const isLintStray = (key: string, value: unknown): boolean =>
 	!Object.hasOwn(LintTable.fields, key) && !isTable(value);
@@ -36,8 +62,8 @@ const WALKERS: ReadonlyArray<Walker> = [lintStrays];
 /**
  * The dotted paths of the keys under a known table of the raw config document that okfit ignores, as a record keyed by
  * path (`lint.brokn_links`), so the config merge unions the layers' records with no code of its own. Empty for a value
- * that is no table. The one walker: the config wire calls it once per decode, and the local overlay calls it over the
- * local file's own document, which the merged decode cannot attribute to a file.
+ * that is no table. The one walker: the config wire calls it once per decode. The local overlay reads each key back
+ * through `unknownPathSource` to attribute it to a file.
  *
  * @internal
  */
