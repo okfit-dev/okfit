@@ -237,6 +237,37 @@ describe("readConfinedBytes: the open file's true path (Linux /proc/self/fd, #52
 		}).pipe(Effect.provide(overridePlatform(procSeed, raced(target)))),
 	);
 
+	// The rule is a path prefix at a separator: a root `/a/b` does not contain `/a/bc/x`.
+	it.effect("refuses a true path that only shares the root's spelling as a prefix (a sibling directory)", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(readConfinedBytes(MOUNT, target));
+			assert.instanceOf(error, ConfinementError);
+			assert.strictEqual((error as ConfinementError).reason, "outside");
+		}).pipe(Effect.provide(overridePlatform(procSeed, raced(`${MOUNT}-sibling/real/a.md`)))),
+	);
+
+	// The kernel names a file another process replaced or removed `<path> (deleted)`: still the file under the root.
+	it.effect("control: a true path under the root with the kernel's ' (deleted)' suffix is read", () =>
+		Effect.gen(function* () {
+			assert.strictEqual(text(yield* readConfinedBytes(MOUNT, target)), "SECRET\n");
+		}).pipe(Effect.provide(overridePlatform(procSeed, raced(`${target} (deleted)`)))),
+	);
+
+	it.effect("control: the root itself counts as inside", () =>
+		Effect.gen(function* () {
+			assert.strictEqual(text(yield* readConfinedBytes(MOUNT, target)), "SECRET\n");
+		}).pipe(Effect.provide(overridePlatform(procSeed, raced(MOUNT)))),
+	);
+
+	it.effect("a real root the caller already resolved is used as it is, and is not resolved again", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(readConfinedBytes(MOUNT, target, { realRoot: "/elsewhere" }));
+			assert.strictEqual((error as ConfinementError).reason, "outside");
+			// Control: the true root given as `realRoot` reads it.
+			assert.strictEqual(text(yield* readConfinedBytes(MOUNT, target, { realRoot: MOUNT })), "SECRET\n");
+		}).pipe(Effect.provide(overridePlatform(procSeed, raced(target)))),
+	);
+
 	it.effect("control: where the open file has no descriptor (the documented gap) the read proceeds as before", () =>
 		Effect.gen(function* () {
 			assert.strictEqual(text(yield* readConfinedBytes(MOUNT, target)), "SECRET\n");

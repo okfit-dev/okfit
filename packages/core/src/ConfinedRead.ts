@@ -52,7 +52,10 @@ const openedPath = (fs: FileSystem.FileSystem, file: FileSystem.File) => {
 		: fs.readLink(`/proc/self/fd/${fd}`).pipe(Effect.orElseSucceed(() => undefined));
 };
 
-/** `path` is `root` or under it; both are real paths, and the check only runs where `/proc` exists, so POSIX separators. */
+/**
+ * `path` is `root` or under it, as a prefix up to a separator (a root `/a/b` holds `/a/b/x` and `/a/b (deleted)`, never
+ * `/a/bc/x`); both are real paths, and the check only runs where `/proc` exists, so POSIX separators.
+ */
 const within = (root: string, path: string): boolean =>
 	path === root || path.startsWith(root.endsWith("/") ? root : `${root}/`);
 
@@ -77,9 +80,18 @@ const within = (root: string, path: string): boolean =>
  *
  * Only reads are confined this way. The engine confines a write with the kit's `AtomicFile.write` and `confineTo`.
  *
+ * On Linux each read resolves the root's real path once more to compare it with the open file's true path; a caller that
+ * reads many files under one root passes it as `options.realRoot` and pays for it once. The comparison is by the
+ * spelling the kernel gives, so on a case-insensitive Linux mount (WSL's `/mnt/c`, an ext4 casefold directory, CIFS,
+ * vfat) a root spelled in a different case than on disk is refused as `outside`, every file of it.
+ *
  * @public
  */
-export const readConfinedBytes = Effect.fn("ConfinedRead.readConfinedBytes")(function* (root: string, target: string) {
+export const readConfinedBytes = Effect.fn("ConfinedRead.readConfinedBytes")(function* (
+	root: string,
+	target: string,
+	options?: { readonly realRoot?: string },
+) {
 	const fs = yield* FileSystem.FileSystem;
 	const refuse = (reason: ConfinementError["reason"]) => new ConfinementError({ root, path: target, reason });
 	return yield* Effect.scoped(
@@ -106,7 +118,10 @@ export const readConfinedBytes = Effect.fn("ConfinedRead.readConfinedBytes")(fun
 			// The open file's own true path, where the platform gives it: a link above the file swapped between the open
 			// and the checks above cannot hide where the file really is.
 			const where = yield* openedPath(fs, file);
-			if (where !== undefined && !within(yield* fs.realPath(root).pipe(Effect.orElseSucceed(() => root)), where)) {
+			if (
+				where !== undefined &&
+				!within(options?.realRoot ?? (yield* fs.realPath(root).pipe(Effect.orElseSucceed(() => root))), where)
+			) {
 				return yield* refuse("outside");
 			}
 			const held = yield* file.stat;
@@ -144,7 +159,8 @@ export const readConfinedBytes = Effect.fn("ConfinedRead.readConfinedBytes")(fun
 export const readConfinedString = Effect.fn("ConfinedRead.readConfinedString")(function* (
 	root: string,
 	target: string,
+	options?: { readonly realRoot?: string },
 ) {
-	const bytes = yield* readConfinedBytes(root, target);
+	const bytes = yield* readConfinedBytes(root, target, options);
 	return new TextDecoder("utf-8").decode(bytes);
 });
