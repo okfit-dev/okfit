@@ -37,6 +37,28 @@ describe("FactGraph families", () => {
 		assert.deepStrictEqual(ok(g.get(a)), { title: "title a" });
 	});
 
+	it("peek answers an existing member and never creates one", () => {
+		const { g, docs } = setup();
+		assert.strictEqual(docs.peek("a"), undefined);
+		assert.deepStrictEqual(docs.keys(), []);
+		assert.deepStrictEqual(g.takeLog(), []);
+		const a = docs.get("a");
+		assert.strictEqual(docs.peek("a"), a);
+		assert.strictEqual(docs.peek("b"), undefined);
+		assert.deepStrictEqual(docs.keys(), ["a"]);
+		assert.strictEqual(docs.remove("a"), true);
+		assert.strictEqual(docs.peek("a"), undefined);
+		g.dispose();
+	});
+
+	it("peek is refused inside a compute, where it would record no dependency", () => {
+		const { g, docs } = setup();
+		docs.get("a");
+		const peek = g.fact("peek", () => docs.peek("a"));
+		assert.strictEqual(failureUsageReason(failed(g.get(peek))), "get-inside-compute");
+		g.dispose();
+	});
+
 	it("a build callback that throws becomes the member's failure", () => {
 		const g = FactGraph.make();
 		const boom = new Error("boom");

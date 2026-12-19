@@ -600,8 +600,8 @@ describe("the check runner", () => {
 				});
 				yield* started({ checks: [memoized, opaque] });
 				// A memoized result is kept until a fact it read moves, so a clock in its input would go stale unseen.
-				assert.deepStrictEqual(keys.memoized, ["file", "root", "values"]);
-				assert.deepStrictEqual(keys.opaque, ["file", "now", "root", "values"]);
+				assert.deepStrictEqual(keys.memoized, ["file", "off", "root", "values"]);
+				assert.deepStrictEqual(keys.opaque, ["file", "now", "off", "root", "values"]);
 				assert.strictEqual(opaqueNow === undefined ? undefined : millis(opaqueNow), millis(NOW));
 			}).pipe(Effect.provide(enginePlatform(SEED))),
 		);

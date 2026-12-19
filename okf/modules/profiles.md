@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T18:32:25Z
+  at: 2026-12-19T01:03:19Z
 x-okfit-integrity:
   generated:
-    body: ad9a7f32187bb0ee
+    body: 348a588a8b44700f
 ---
 
 # Profiles
@@ -89,7 +89,8 @@ it by what it read](../decisions/engine-check-contract.md)). `Provenance.bodyChe
 `Facts.Document` and needing only `Digest`, so a keystroke reruns it for the edited
 document alone. `Provenance.gitCheck` (`generated-at-drift-git`, `@internal`) is
 tier 2: memoized, per document, reading `Facts.Document` and declaring
-`requires: ["git"]`, so it asks the engine's `GitFacts` (kept per git revision) instead of
+`requires: ["git", "disk"]`, so it asks the engine's `GitFacts` (git answers kept per git revision; `locate` per disk
+revision, so a link retargeted to the same bytes is proved again at the next full event) instead of
 the raw services, runs on a full event only and keeps its last result through a keystroke. The two ids differ because they share one code,
 `generated-at-drift`, which `[lint]` still keys. Every caller (`okfit validate`, `okfit
 lint`, `okfit init`'s self-validate, the language server, the MCP server) runs them
@@ -147,7 +148,10 @@ concept at the configured severity (default `warn`) and does no hashing when
 the level is `off`.
 `Trust.evaluate` and `Trust.needsDigest` are pure and shared: the check,
 the engine's summaries and the language server's already-verified check all
-call them. Machine entries neither bind nor break a binding. Profiles holds this,
+call them. `Trust.signal` is those pieces composed: `Trust.parts`
+(tier and integrity, a pure function of the concept, the `[actors].humans` list and the digest `Trust.contentDigest`
+hashes when `Trust.needsDigest` says so) and `Trust.withClock` (adds the staleness at `now`), which
+the engine calls itself so a concept's signal can be a fact of its own. Machine entries neither bind nor break a binding. Profiles holds this,
 not core, because binding content to a verification is an okfit opinion
 the spec does not make. See [A verification is bound to the content it
 covered](../decisions/verification-binds-content.md) and [Verification
@@ -172,7 +176,8 @@ anchors the same way, at the misplaced Project concept's `type` value;
 `Publications.check` (`publications`, `@internal`) runs the `publication-drift` and
 `publication-orphan` lints over concepts of type `Publication`: a memoized
 bundle-scope check reading `Facts.Bundle`, requiring `Digest.Digest` and no
-outside state (a rendered source's body is a concept's own source in the bundle). A Publication whose `x-okfit-renders` entry carries a
+outside state (a rendered source's body is a concept's own source in the bundle); it hashes no source while the runner
+reports `publication-drift` as `off`. A Publication whose `x-okfit-renders` entry carries a
 `body` digest (16-hex) that no longer matches `Derivation.bodyDigest` of the rendered
 source concept reports drift. An orphan is reported for an `x-okfit-surface` that
 resolves to no bundle concept or to a concept whose type is not `Surface`

@@ -5,19 +5,21 @@ import type { ReferenceRoot } from "../../src/config/set.js";
 import type { ReferenceContext } from "../../src/validate/references.js";
 import { TestPlatform } from "./platform.js";
 
-/** A reference root named `name`, local at `local` or absent when `local` is undefined. */
+/** A reference root named `name`, local at `local` or absent when `local` is undefined; `own` puts it in the consumer's repository. */
 export const rootOf = (
 	name: string,
 	local: string | undefined,
 	repo = "o/n",
 	path = "",
 	missing = false,
+	own = false,
 ): ReferenceRoot => ({
 	name,
 	repo,
 	path,
 	local: local === undefined ? Option.none() : Option.some(local),
 	missing,
+	...(own ? { own: true as const } : {}),
 });
 
 /** A context declaring `roots`, with `loaded` bundles by their root. */

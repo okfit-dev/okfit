@@ -564,9 +564,38 @@ describe("resolveBundleSet: references and repo", () => {
 					});
 					assert.deepStrictEqual(Option.getOrUndefined(refs.get("self")?.local ?? Option.none()), dir);
 					assert.strictEqual(refs.get("self")?.path, "");
+					// Only the consumer's own repository is `own`: a checkout's files belong to that checkout's repository.
+					assert.strictEqual(refs.get("self")?.own, true);
+					assert.isUndefined(refs.get("kit")?.own);
+					assert.isUndefined(refs.get("far")?.own);
 					assert.isTrue(Option.isNone(refs.get("far")?.local ?? Option.some("wrong")));
 				}),
 			),
+	);
+
+	it.effect("a reference into the consumer's repository is own only where no declared checkout holds the root", () =>
+		withDir("okfit-set-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"okfit.toml":
+						'repo = "https://github.com/o/me.git"\n[bundles.mm]\npath = "mm"\n[checkouts.sb]\nrepo = "o/sandbox"\npath = "sb"\n',
+					"mm/okfit.toml":
+						'[references.plain]\nrepo = "o/me"\npath = "docs"\n[references.held]\nrepo = "o/me"\npath = "sb/kit"\n[references.holder]\nrepo = "o/me"\npath = "sb"\n',
+					"docs/x.md": "x",
+					"sb/index.md": "x",
+					"sb/kit/x.md": "x",
+				});
+				const refs = entryNamed(yield* setAt(dir), "mm").references;
+				// Control: the root is found, in the consumer's repository, and held by no checkout.
+				assert.deepStrictEqual(Option.getOrUndefined(refs.get("plain")?.local ?? Option.none()), join(dir, "docs"));
+				assert.strictEqual(refs.get("plain")?.own, true);
+				// Placed inside (or at) a declared checkout: found, but the checkout's repository judges it, so it is not own.
+				assert.deepStrictEqual(Option.getOrUndefined(refs.get("held")?.local ?? Option.none()), join(dir, "sb", "kit"));
+				assert.isUndefined(refs.get("held")?.own);
+				assert.deepStrictEqual(Option.getOrUndefined(refs.get("holder")?.local ?? Option.none()), join(dir, "sb"));
+				assert.isUndefined(refs.get("holder")?.own);
+			}),
+		),
 	);
 
 	it.effect("a bundle config whose reference path leaves its repository is invalid", () =>

@@ -18,7 +18,12 @@ import type { ReferenceContext } from "../validate/references.js";
  */
 export interface BundleInputs {
 	readonly root: string;
-	/** Absolute project root: the only place a repository `resource` is ever checked. */
+	/**
+	 * Absolute project root: the only place a repository `resource` is ever checked. An empty string says there is none:
+	 * the engine's lints that judge a file against the project it sits in (`resources`, `surfaces`, `untracked`) report
+	 * nothing for such a bundle, and the engine logs a warning once per root that is pinned so. Every front end passes an
+	 * absolute root; an empty one is a programming error, not a mode.
+	 */
 	readonly projectRoot: string;
 	readonly config: OkfitConfig;
 	readonly profile: Option.Option<Profile>;

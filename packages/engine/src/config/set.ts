@@ -53,6 +53,12 @@ export interface ReferenceRoot {
 	 * containment cannot be proved and the root is treated as not mounted; absent otherwise.
 	 */
 	readonly unreadable?: true;
+	/**
+	 * The root is in the consumer's own repository (the project root's) and the placed directory lies in no declared
+	 * checkout (a registered submodule or a path-kind one): a file under it is the consumer's, so the lints that judge the
+	 * consumer's files (`untracked`) judge it; absent for a checkout's root and for a root that lands inside a checkout.
+	 */
+	readonly own?: true;
 }
 
 /**
@@ -648,8 +654,8 @@ const rejectedIssues = (
 
 /** Where a reference root's directory is, inside the repository's directory. */
 type RootState =
-	| { readonly _tag: "found"; readonly dir: string }
-	| { readonly _tag: "missing" }
+	| { readonly _tag: "found"; readonly dir: string; readonly held: boolean }
+	| { readonly _tag: "missing"; readonly held: boolean }
 	| { readonly _tag: "escapes" }
 	| { readonly _tag: "unreadable" };
 
@@ -674,11 +680,13 @@ const classifyRoot = (
 		if (placed._tag === "leaves") {
 			return placed.reason === "unreadable" ? ({ _tag: "unreadable" } as const) : ({ _tag: "escapes" } as const);
 		}
-		if (placed._tag === "absent") return { _tag: "missing" } as const;
+		// A declared checkout holds the root when the placed path is inside its directory, whoever's repository named it.
+		const held = placed.within.length > 0;
+		if (placed._tag === "absent") return { _tag: "missing", held } as const;
 		if (!withinRoot(holder.real, placed.real, path)) return { _tag: "escapes" } as const;
 		return (yield* isDirectory(fs, placed.real))
-			? ({ _tag: "found", dir: absolute } as const)
-			: ({ _tag: "missing" } as const);
+			? ({ _tag: "found", dir: absolute, held } as const)
+			: ({ _tag: "missing", held } as const);
 	});
 
 /**
@@ -755,6 +763,10 @@ const referencesOf = (
 				missing: state?._tag === "missing",
 				...(state?._tag === "escapes" ? { escapes: true as const } : {}),
 				...(state?._tag === "unreadable" ? { unreadable: true as const } : {}),
+				// Own: the consumer's repository names it and no declared checkout holds where it landed.
+				...(repository === project && !(state !== undefined && "held" in state && state.held)
+					? { own: true as const }
+					: {}),
 			});
 		}
 		return roots;

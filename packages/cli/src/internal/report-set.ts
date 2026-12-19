@@ -1,5 +1,5 @@
 import type { BundleSet, Distribution, JsonFixes, SetRunResult } from "@okfit/engine";
-import { collectSet, forDiagnostics, setEnvelope } from "@okfit/engine";
+import { collectSet, foldCheckFailures, forDiagnostics, setEnvelope } from "@okfit/engine";
 import { Effect, Option, Path } from "effect";
 import { CLI_VERSION } from "../version.js";
 import { scopeSet } from "./bundle-set.js";
@@ -29,7 +29,9 @@ export const reportOf = (options: {
 		const ran = options.result.runs.flatMap((run) =>
 			Option.isSome(run.result) ? [{ name: run.entry.name, bundle: run.result.value.bundle }] : [],
 		);
-		const diagnostics = yield* scopeSet(
+		// A check that failed on several documents says so once, on the first document the run was asked about: the fold is
+		// after the narrowing, so a target that is not the first still shows the failure.
+		const scoped = yield* scopeSet(
 			options.withoutConformance === true
 				? collected.diagnostics.filter((d) => d.source !== "core.conformance")
 				: collected.diagnostics,
@@ -37,6 +39,7 @@ export const reportOf = (options: {
 			ran,
 			options.cwd,
 		);
+		const diagnostics = foldCheckFailures(scoped);
 		return { collected, diagnostics, code: forDiagnostics(diagnostics) };
 	});
 

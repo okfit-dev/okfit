@@ -87,7 +87,7 @@ describe("the provenance checks", () => {
 			["memoized", "document", ["generated-at-drift"], "implemented", undefined],
 		);
 		assert.deepStrictEqual(gitCheck.reads, { document: Facts.Document });
-		assert.deepStrictEqual(gitCheck.requires, ["git"]);
+		assert.deepStrictEqual(gitCheck.requires, ["git", "disk"]);
 		assert.isUndefined(bodyCheck.requires);
 		assert.strictEqual(gitCheck.id, "generated-at-drift-git");
 		assert.notStrictEqual(bodyCheck.id, gitCheck.id);

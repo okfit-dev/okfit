@@ -6,11 +6,16 @@ import { inBundleRepository } from "@okfit/profiles";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Path } from "effect";
 import type { ReferenceContext } from "../../src/validate/references.js";
-import { referenceFindings, referenceValues, resolveReference } from "../../src/validate/references.js";
-import { locateResource } from "../../src/validate/repository.js";
+import {
+	locateOwnReferenceOn,
+	referenceFindings,
+	referenceValues,
+	resolveReference,
+} from "../../src/validate/references.js";
+import { confinedReal, locateResource, realOrAbsent } from "../../src/validate/repository.js";
 import { resourceFindings } from "../../src/validate/resources.js";
 import type { SurfaceDisk } from "../../src/validate/surfaces.js";
-import { surfaceFindings } from "../../src/validate/surfaces.js";
+import { patternCache, surfaceFindings } from "../../src/validate/surfaces.js";
 import { untrackedFindings } from "../../src/validate/untracked.js";
 
 // The engine's own lints, run over a whole hand-made bundle the way the registered checks run them over each document:
@@ -57,6 +62,7 @@ export const lintSurfaces = (
 		const path = yield* Path.Path;
 		const disk: SurfaceDisk = {
 			realPath: (target) => fs.realPath(target),
+			compile: patternCache(),
 			matches: (pattern, options) =>
 				descend(pattern, options).pipe(
 					Effect.provideService(FileSystem.FileSystem, fs),
@@ -74,9 +80,15 @@ export const lintSurfaces = (
 
 /**
  * `untrackedFindings` for every concept of `bundle`, over the real `Git` and `FileSystem`, in the bundle's repository's
- * trust scope. A named reference is a descriptor the `untracked` check skips, so it is skipped here.
+ * trust scope. A named reference is skipped unless `context` says where its roots are: then a file under a root in the
+ * consumer's own repository is judged as the check judges it.
  */
-export const lintUntrackedResources = (bundle: LoadedBundle, config: OkfitConfig, projectRoot: string) =>
+export const lintUntrackedResources = (
+	bundle: LoadedBundle,
+	config: OkfitConfig,
+	projectRoot: string,
+	context?: ReferenceContext,
+) =>
 	Effect.gen(function* () {
 		const severities = {
 			ignored: OkfitConfig.severityFor(config, "resource-ignored"),
@@ -86,6 +98,10 @@ export const lintUntrackedResources = (bundle: LoadedBundle, config: OkfitConfig
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const git = yield* Git;
+		const withServices = <A>(
+			effect: Effect.Effect<A, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path>,
+		): Effect.Effect<A, PlatformError.PlatformError> =>
+			effect.pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.provideService(Path.Path, path));
 		const diagnostics: Array<Diagnostic> = [];
 		for (const [, concept] of bundle.concepts) {
 			diagnostics.push(
@@ -100,6 +116,23 @@ export const lintUntrackedResources = (bundle: LoadedBundle, config: OkfitConfig
 								Effect.provideService(FileSystem.FileSystem, fs),
 								Effect.provideService(Path.Path, path),
 							),
+						...(context === undefined
+							? {}
+							: {
+									// The check's own body, over the same disk ports `resolveReference` wires.
+									locateReference: (value: string) =>
+										locateOwnReferenceOn(
+											{
+												realOrAbsent: (target) => withServices(realOrAbsent(target)),
+												confinedReal: (base, candidate) => withServices(confinedReal(base, candidate)),
+												exists: (target) => fs.exists(target),
+												realPath: (target) => fs.realPath(target),
+											},
+											path,
+											context,
+											value,
+										),
+								}),
 					},
 					severities,
 				)),

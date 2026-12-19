@@ -658,6 +658,88 @@ describe("Trust.signal parity with evaluate", () => {
 	);
 });
 
+describe("Trust.parts and Trust.withClock", () => {
+	const humans = ["human:spencer"];
+
+	it.effect("withClock(parts) is Trust.signal for every integrity state, key order included", () =>
+		Effect.gen(function* () {
+			const { concept: current } = yield* bound();
+			const { concept: superseded } = yield* bound({ verified: [{ by: "human:other", at: AT }] });
+			const refused = concept({
+				type: "Decision",
+				verified: [{ by: "human:other", at: AT }],
+				"x-okfit-integrity": { verified: { by: "human:other", at: AT, content: "0123456789abcdef" } },
+			});
+			const unhashable = concept({
+				type: "Decision",
+				title: "x\ud800",
+				verified: [{ by: "human:spencer", at: AT }],
+				"x-okfit-integrity": { verified: { by: "human:spencer", at: AT, content: "0123456789abcdef" } },
+			});
+			const fixtures = [
+				concept({ type: "Note" }),
+				concept({ type: "Decision", verified: [{ by: "human:spencer", at: AT }] }),
+				current,
+				superseded,
+				refused,
+				concept({ ...current.frontmatter.raw, generated: { by: "agent/x", at: LATER } }, "\nChanged.\n"),
+				concept({ ...current.frontmatter.raw }, "\nChanged.\n"),
+				unhashable,
+			];
+			const states = new Set<string>();
+			for (const c of fixtures) {
+				const needed = Trust.needsDigest(Trust.inputWith(c, humans));
+				const parts = Trust.parts(c, humans, needed ? yield* Trust.contentDigest(c) : undefined);
+				const got = Trust.withClock(c, parts, NOW);
+				const expected = yield* Trust.signal(
+					c,
+					{ ...OkfitConfig.DEFAULTS, actors: { humans: humans as Array<never> } },
+					NOW,
+				);
+				assert.deepStrictEqual<unknown>(got, expected);
+				assert.deepStrictEqual(Object.keys(got), Object.keys(expected));
+				states.add(`${got.integrity}/${got.drift?.reason ?? ""}`);
+			}
+			// Positive control: the fixtures reach every branch of the decision this test compares.
+			assert.includeMembers(
+				[...states],
+				[
+					"none/",
+					"current/",
+					"drifted/unbound",
+					"drifted/content-changed",
+					"drifted/content-unhashable",
+					"drifted/actor-not-allowed",
+				],
+			);
+		}).pipe(Effect.provide(NodeCrypto.layerDigest)),
+	);
+
+	it.effect(
+		"parts throws for a bound verification given no digest, and needs none for a concept that is not bound",
+		() =>
+			Effect.gen(function* () {
+				const { concept: current } = yield* bound();
+				assert.isTrue(Trust.needsDigest(Trust.inputWith(current, humans)));
+				assert.throws(() => Trust.parts(current, humans, undefined), /needs a content digest/);
+				const plain = concept({ type: "Note" });
+				assert.deepStrictEqual(Trust.parts(plain, humans, undefined), {
+					tier: Trust.parts(plain, humans, undefined).tier,
+					integrity: "none",
+				});
+			}).pipe(Effect.provide(NodeCrypto.layerDigest)),
+	);
+
+	it.effect("contentDigest is the digest a binding records, and a failure when the content cannot be hashed", () =>
+		Effect.gen(function* () {
+			const { concept: current, content } = yield* bound();
+			assert.deepStrictEqual(yield* Trust.contentDigest(current), Result.succeed(content));
+			const broken = yield* Trust.contentDigest(concept({ type: "Decision", title: "x\ud800" }));
+			assert.isTrue(Result.isFailure(broken));
+		}).pipe(Effect.provide(NodeCrypto.layerDigest)),
+	);
+});
+
 describe("Trust.check", () => {
 	it("is one memoized document check of verified-drift that reads the document and the actors, and needs no outside state", () => {
 		const { check } = Trust;

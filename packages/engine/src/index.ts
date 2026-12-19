@@ -197,6 +197,7 @@ export type { Distribution } from "./render/distribution.js";
 export { DistributionField } from "./render/distribution.js";
 export type { Tally } from "./render/exit.js";
 export { forDiagnostics, tally } from "./render/exit.js";
+export { foldCheckFailures } from "./render/failures.js";
 export {
 	GraphCrossEdgeEnvelope,
 	GraphEdgeEnvelope,

@@ -60,7 +60,7 @@ export type CheckStatusEntry = typeof CheckStatusEntry.Type;
 export interface DescribeChecksInput {
 	readonly config: OkfitConfig;
 	readonly profile: Option.Option<Profile>;
-	/** The ids of the checks the front end switched off (`EngineOptions.disabledChecks`). An id that is no registered check is ignored. */
+	/** The ids of the checks the front end switched off (`EngineOptions.disabledChecks`). An id that is no registered check disables nothing; the engine logs one warning naming it. */
 	readonly disabledChecks?: ReadonlySet<string> | undefined;
 }
 

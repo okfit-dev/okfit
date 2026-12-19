@@ -6,7 +6,8 @@ import type { ConceptSignal, GitHistory } from "@okfit/profiles";
 import type { Graph as EffectGraph, PlatformError, Scope } from "effect";
 import { Context, DateTime, Effect, Exit, FileSystem, Option, Path, Result, Semaphore, Tracer } from "effect";
 import type { Digest } from "effect/crypto";
-import { BUILTIN_CHECKS, withoutDisabled } from "../checks/registry.js";
+import { BUILTIN_CHECKS, unknownDisabled, withoutDisabled } from "../checks/registry.js";
+import type { RunnerStats } from "../checks/runner.js";
 import { makeRunner } from "../checks/runner.js";
 import type { CheckStatusEntry } from "../checks/status.js";
 import { describeChecksOver } from "../checks/status.js";
@@ -217,6 +218,8 @@ export interface EngineShape extends Engine {
 	readonly dispatch: (event: EngineEvent) => Effect.Effect<EventOutcome>;
 	/** The live graph, for tests and debugging. */
 	readonly snapshot: () => Effect.Effect<EffectGraph.DirectedGraph<SnapshotNode, "feeds">>;
+	/** What the check runner has examined so far (stored results looked at, never time), for tests that pin an event's cost. */
+	readonly runnerStats: () => Effect.Effect<RunnerStats>;
 }
 
 /**
@@ -226,6 +229,8 @@ export interface EngineShape extends Engine {
  */
 export interface EngineExtra {
 	readonly checks?: ReadonlyArray<AnyCheck>;
+	/** The runner to build in place of the engine's own: the fuzz test passes the scan it compares the real one with. */
+	readonly runner?: typeof makeRunner;
 }
 
 /**
@@ -282,14 +287,19 @@ const build = (
 	options: EngineOptions,
 	folderContext: Option.Option<Context.Context<EngineFolderServices>>,
 	allChecks: ReadonlyArray<AnyCheck>,
+	runnerOf: typeof makeRunner = makeRunner,
 ): Effect.Effect<EngineShape, never, EngineServices | Scope.Scope> =>
 	Effect.gen(function* () {
 		// A front end that switches a check off (the language server leaves the git-backed one to a save-time `okfit
 		// validate`) leaves it unavailable: it never runs, and its codes still count as the check's, so nothing else reports them.
 		const checks = withoutDisabled(allChecks, options.disabledChecks);
+		// An id no check has leaves every check running: say so once, naming the ids (front-end constants, never user text).
+		const unknown = unknownDisabled(allChecks, options.disabledChecks);
+		if (unknown.length > 0) yield* Effect.logWarning(`disabledChecks names no check: ${unknown.join(", ")}`);
 		const path = yield* Path.Path;
 		const underlying = yield* FileSystem.FileSystem;
 		const context = yield* capturedServices<EngineServices>();
+		const warnedWithoutProject = new Set<string>();
 		const overlay = OverlayDocuments.make();
 		const fileSystem = makeOverlayFileSystem(underlying, overlay);
 		/** The engine's services with the overlay as the file system: what a document read and a check's `run` are served from. */
@@ -382,7 +392,7 @@ const build = (
 		};
 		/** Every root with inputs that encloses the file, in the order the roots were first seen. */
 		const ownersOf = (file: string): ReadonlyArray<string> => rootsWithInputs().filter((root) => owns(root, file));
-		const runner = makeRunner({
+		const runner = runnerOf({
 			facts,
 			documents: documentFacts,
 			checks,
@@ -420,6 +430,7 @@ const build = (
 					const openDocuments = new Map(facts.current(documents));
 					let documentsMoved = false;
 					const unpinned: Array<string> = [];
+					const withoutProject: Array<string> = [];
 					for (const change of event.changes) {
 						switch (change._tag) {
 							case "DocumentOpened":
@@ -451,12 +462,15 @@ const build = (
 						switch (change._tag) {
 							case "BundlePinned": {
 								const root = path.resolve(change.inputs.root);
-								const projectRoot = path.resolve(change.inputs.projectRoot);
+								// A project root of nothing stays nothing: resolved, it would be the working directory, and the engine's
+								// lints would judge every cited file against wherever the process happens to run.
+								const projectRoot = change.inputs.projectRoot === "" ? "" : path.resolve(change.inputs.projectRoot);
 								const inputs =
 									root === change.inputs.root && projectRoot === change.inputs.projectRoot
 										? change.inputs
 										: { ...change.inputs, root, projectRoot };
 								changes.push(set(sourcesOf(root).inputs, Option.some(inputs)));
+								if (projectRoot === "") withoutProject.push(root);
 								pinSet.add(root);
 								break;
 							}
@@ -505,6 +519,15 @@ const build = (
 					if (event.tier === "full") changes.push(set(runner.diskRevision, number));
 					const committed = changes.length === 0 ? { changed: [], recomputed: [] } : facts.commit(changes);
 					folderCommit?.afterCommit();
+					// Said once per root, after the commit (no yield sits between the pins and it): the three lints that judge a file
+					// against the project it sits in report nothing for such a bundle, and a caller that meant otherwise would not know.
+					for (const root of withoutProject) {
+						if (warnedWithoutProject.has(root)) continue;
+						warnedWithoutProject.add(root);
+						yield* Effect.logWarning(
+							`the bundle at ${root} is pinned with an empty project root: the resources, surfaces and untracked checks judge nothing for it`,
+						);
+					}
 					// A bundle pinned again in the same event is still pinned: only the ones left unpinned lose their facts.
 					// A root no folder reaches any more (it was owned by the folders, and no pin holds it) loses its sources too:
 					// its inputs and result, and with them the facts derived from them, and its refusal. Nothing below reads them
@@ -854,6 +877,7 @@ const build = (
 					return [...inBundle, ...rejection.success];
 				}),
 			snapshot: () => Effect.sync(() => facts.snapshot()),
+			runnerStats: () => Effect.sync(() => runner.stats()),
 		};
 	});
 
@@ -869,7 +893,7 @@ export const make = (
 	options: EngineOptions,
 	extra: EngineExtra = {},
 ): Effect.Effect<EngineShape, never, EngineServices | Scope.Scope> =>
-	build(options, Option.none(), extra.checks ?? BUILTIN_CHECKS);
+	build(options, Option.none(), extra.checks ?? BUILTIN_CHECKS, extra.runner);
 
 /**
  * Builds an engine that also takes `FolderAdded`, `FolderRemoved` and project and local config changes: it resolves each
@@ -883,7 +907,7 @@ export const makeForFolders = (
 ): Effect.Effect<EngineShape, never, EngineFolderServices | Scope.Scope> =>
 	Effect.gen(function* () {
 		const captured = yield* capturedServices<EngineFolderServices>();
-		return yield* build(options, Option.some(captured), extra.checks ?? BUILTIN_CHECKS);
+		return yield* build(options, Option.some(captured), extra.checks ?? BUILTIN_CHECKS, extra.runner);
 	});
 
 /**

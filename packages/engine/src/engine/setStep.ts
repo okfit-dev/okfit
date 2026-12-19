@@ -343,7 +343,10 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 			// The context the step resolves references against is a source: the `references` check reads it, and it moves only
 			// when the context resolves differently (a keystroke's rebuilt context is the same value).
 			const context = prep === undefined ? references : prep.references;
-			recomputed.push(...facts.commit([set(env.references.get(root), context)]).recomputed);
+			// A bundle that declares no reference has none to resolve: its context is none, whatever the set holds, so another
+			// bundle's edit (a new `loaded` value) does not move what the `references` check reads.
+			const declared = context !== undefined && context.references.size > 0 ? context : undefined;
+			recomputed.push(...facts.commit([set(env.references.get(root), declared)]).recomputed);
 			const step = yield* Effect.result(
 				bundleStep({
 					inputs,

@@ -1,9 +1,8 @@
 import type { BundleLoadError, LoadedBundle } from "@okfit/core";
 import { Validate } from "@okfit/core";
-import { Trust } from "@okfit/profiles";
 import type { DateTime, Tracer } from "effect";
-import { Clock, Effect, Exit, Result } from "effect";
-import type { Change, Fact, FactGraph, Recomputed } from "../facts/FactGraph.js";
+import { Clock, Effect, Exit } from "effect";
+import type { Change, FactGraph, Recomputed } from "../facts/FactGraph.js";
 import { set } from "../facts/FactGraph.js";
 import type { MigrationFinding } from "../migrate/findings.js";
 import { migrationFindings, readsOlderThan } from "../migrate/findings.js";
@@ -13,7 +12,7 @@ import type { RunResult } from "../validate/run.js";
 import type { EngineServices } from "./Engine.js";
 import type { BundleInputs } from "./events.js";
 import type { ReportFacts } from "./reportFacts.js";
-import { migrationKey } from "./reportFacts.js";
+import { factValue, migrationKey } from "./reportFacts.js";
 
 /**
  * What one validation of a bundle came to before the checks ran: the run as `run` returns it, with no lint findings yet
@@ -60,13 +59,6 @@ export const endValidateSpan = (
 					step.span?.end(nanos, exit);
 				}),
 			);
-
-/** A fact's value; a compute that threw is a bug in the engine, not a result. */
-const factValue = <A>(facts: FactGraph, fact: Fact<A>): A => {
-	const read = facts.get(fact);
-	if (Result.isFailure(read)) throw read.failure;
-	return read.success;
-};
 
 /**
  * What one step needs besides the bundle's inputs.
@@ -121,7 +113,9 @@ export const bundleStep = Effect.fn("Engine.bundleStep")(function* (
 			return migrationFindings(bundle, inputs.config, target, markdown.sources, markdown.escaped);
 		});
 		// The run's own work stays a child of `Validate.run`; the session's migration report is the step's.
-		const signals = yield* Trust.signals(bundle, inputs.config, request.now).pipe(Effect.withParentSpan(span));
+		const signals = yield* report
+			.trust({ root, bundle, now: request.now, recomputed: request.recomputed })
+			.pipe(Effect.withParentSpan(span));
 		const runMigration =
 			request.target === undefined ? [] : yield* findingsUnder(request.target).pipe(Effect.withParentSpan(span));
 		const target = inputs.migrationTarget;

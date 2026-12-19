@@ -17,6 +17,19 @@
 * Updated Several bundles, mounted bundles and visibility
 * Updated The terms are bundle set, checkout, knowledge repository and reference root, and a name is two to 32 characters
 * Updated okfit-mcp — MCP tool and resource contract
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated Engine
+* Updated Reference root
+* Updated Profiles
+* Updated Core
+* Updated The fact graph is okfit's own contract over effect/reactivity, kept inside one folder
+
+## 2026-12-18
+
+* Updated The fact graph is okfit's own contract over effect/reactivity, kept inside one folder
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated Core
+* Updated Engine
 
 ## 2026-12-14
 

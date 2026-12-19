@@ -1,22 +1,20 @@
-import * as nodePath from "node:path";
 import type { AnyCheck, DiskFactsShape, GitFactsShape } from "@okfit/core";
 import { Check, DiskFacts, Facts, GitFacts, OkfVersion } from "@okfit/core";
-import { Effect } from "effect";
-import type { ReferenceDisk } from "../validate/references.js";
-import { referenceFindings, referenceValuesIn, resolveReferenceOn } from "../validate/references.js";
-import type { PathOps, ResourceDisk } from "../validate/repository.js";
+import { Effect, Path } from "effect";
+import type { ReferenceContext, ReferenceDisk } from "../validate/references.js";
+import {
+	locateOwnReferenceOn,
+	referenceFindings,
+	referenceValuesIn,
+	resolveReferenceOn,
+} from "../validate/references.js";
+import type { ResourceDisk } from "../validate/repository.js";
 import { locateResourceOn, realOrAbsentOn } from "../validate/repository.js";
 import { resourceFindings } from "../validate/resources.js";
 import type { SurfaceDisk } from "../validate/surfaces.js";
-import { surfaceFindings } from "../validate/surfaces.js";
+import { patternCache, surfaceFindings } from "../validate/surfaces.js";
 import { untrackedFindings } from "../validate/untracked.js";
 import { EngineFacts } from "./engineFacts.js";
-
-/**
- * The path operations a check uses: the platform's own, as the `Path` service the engine provides is. A registered check
- * cannot require the service, and the lookups they share with the lints take either.
- */
-const path: PathOps = nodePath;
 
 /** The reads of resources a lookup makes, from the disk the engine serves. */
 const resourceDiskOf = (disk: DiskFactsShape): ResourceDisk => ({ realPath: disk.realPath, lstat: disk.lstat });
@@ -27,7 +25,23 @@ const referenceDiskOf = (disk: DiskFactsShape): ReferenceDisk => ({
 	exists: disk.exists,
 });
 
-const surfaceDiskOf = (disk: DiskFactsShape): SurfaceDisk => ({ realPath: disk.realPath, matches: disk.matches });
+/** The surface disk of each engine's `DiskFacts`: one per disk, so its compiled patterns live and die with the engine. */
+const surfaceDisks = new WeakMap<object, SurfaceDisk>();
+
+/** @internal */
+export const surfaceDiskOf = (disk: Pick<DiskFactsShape, "realPath" | "matches">): SurfaceDisk => {
+	const held = surfaceDisks.get(disk);
+	if (held !== undefined) return held;
+	const made: SurfaceDisk = { realPath: disk.realPath, matches: disk.matches, compile: patternCache() };
+	surfaceDisks.set(disk, made);
+	return made;
+};
+
+/**
+ * A project root of nothing names no directory, and `path.resolve("", x)` would take the working directory for it: a
+ * lint that judges a file by where it lies in the project says nothing, as it cannot say what is inside it.
+ */
+const NO_PROJECT = (projectRoot: string): boolean => projectRoot === "";
 
 /** Every finding a check gives is an `error`: the runner re-severities it by code (and drops an `off` one). */
 const AT = "error" as const;
@@ -57,7 +71,8 @@ export const EngineChecks = {
 		run: ({ root, values: { document, projectRoot, declared } }) =>
 			Effect.gen(function* () {
 				const concept = document.concept;
-				if (concept === undefined) return [];
+				if (concept === undefined || NO_PROJECT(projectRoot)) return [];
+				const path = yield* Path.Path;
 				const disk = resourceDiskOf(yield* DiskFacts);
 				const legacyFallbacks = OkfVersion.allowsLegacyFallbacks(declared);
 				return yield* resourceFindings(concept, { missing: AT, outside: AT }, (value) =>
@@ -81,7 +96,8 @@ export const EngineChecks = {
 		run: ({ root, values: { document, projectRoot } }) =>
 			Effect.gen(function* () {
 				const concept = document.concept;
-				if (concept === undefined) return [];
+				if (concept === undefined || NO_PROJECT(projectRoot)) return [];
+				const path = yield* Path.Path;
 				const disk = surfaceDiskOf(yield* DiskFacts);
 				return yield* surfaceFindings(concept, { root, projectRoot, path, disk }, { unmatched: AT, outside: AT });
 			}),
@@ -89,8 +105,10 @@ export const EngineChecks = {
 	/**
 	 * `resource-ignored` and `resource-untracked` for the literal `resource` values that exist on disk but would not in a
 	 * clean checkout. Asks git, so it runs on a `full` event only and keeps its last result through a keystroke; a work-tree
-	 * answer is kept per disk revision too, hence both. A named reference is not judged (the check reads no reference
-	 * context, as the lint is run without one), and a bundle outside git answers `[]`.
+	 * answer is kept per disk revision too, hence both. A file behind a named reference is judged as any other when its root
+	 * is in the consumer's own repository (`ReferenceRoot.own`); one behind a reference into a declared checkout belongs
+	 * to that checkout's repository and is skipped. It reads only the roots its document cites (`CitedReferences`), so a
+	 * moved reference moves it for the documents that cite it. A bundle outside git answers `[]`.
 	 */
 	untracked: Check.make({
 		id: "untracked",
@@ -100,14 +118,28 @@ export const EngineChecks = {
 		status: "implemented",
 		kind: "memoized",
 		requires: ["git", "disk"],
-		reads: { document: Facts.Document, projectRoot: EngineFacts.ProjectRoot, declared: Facts.DeclaredVersion },
-		run: ({ root, values: { document, projectRoot, declared } }) =>
+		reads: {
+			document: Facts.Document,
+			projectRoot: EngineFacts.ProjectRoot,
+			declared: Facts.DeclaredVersion,
+			cited: EngineFacts.CitedReferences,
+		},
+		run: ({ root, values: { document, projectRoot, declared, cited } }) =>
 			Effect.gen(function* () {
 				const concept = document.concept;
-				if (concept === undefined) return [];
+				if (concept === undefined || NO_PROJECT(projectRoot)) return [];
+				const path = yield* Path.Path;
 				const git: GitFactsShape = yield* GitFacts;
 				const disk = yield* DiskFacts;
 				const resourceDisk = resourceDiskOf(disk);
+				const referenceDisk = referenceDiskOf(disk);
+				// Only what the document cites: no loaded bundle, so a reference into one is a file here, as it is on disk.
+				const context: ReferenceContext = {
+					references: cited,
+					loaded: new Map(),
+					localOnly: new Set(),
+					declaredIn: "project",
+				};
 				const legacyFallbacks = OkfVersion.allowsLegacyFallbacks(declared);
 				return yield* untrackedFindings(
 					concept,
@@ -117,6 +149,8 @@ export const EngineChecks = {
 						realPath: disk.realPath,
 						locate: (value) =>
 							locateResourceOn(resourceDisk, path, { root, legacyFallbacks, from: concept.path, value, projectRoot }),
+						locateReference: (value) =>
+							locateOwnReferenceOn({ ...referenceDisk, realPath: disk.realPath }, path, context, value),
 					},
 					{ ignored: AT, untracked: AT },
 				);
@@ -144,6 +178,7 @@ export const EngineChecks = {
 			Effect.gen(function* () {
 				const concept = document.concept;
 				if (concept === undefined || context === undefined || context.references.size === 0) return [];
+				const path = yield* Path.Path;
 				const disk = referenceDiskOf(yield* DiskFacts);
 				return yield* referenceFindings(
 					referenceValuesIn(concept, types, targets),

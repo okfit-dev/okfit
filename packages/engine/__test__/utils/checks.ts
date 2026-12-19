@@ -7,6 +7,8 @@ export interface Probe {
 	readonly check: AnyCheck;
 	/** The `file` of every run, in order (`""` for a run with none). */
 	readonly runs: Array<string>;
+	/** The codes the runner said were `off` for each run, sorted, in the order of `runs`. */
+	readonly offs: Array<ReadonlyArray<string>>;
 }
 
 /** What a fixture check is declared with. */
@@ -28,11 +30,14 @@ export interface ProbeOptions {
 	}) => ReadonlyArray<Diagnostic>;
 	/** Replaces the whole run: a failure, a defect. */
 	readonly effect?: Effect.Effect<ReadonlyArray<Diagnostic>, unknown>;
+	/** Fails every run with what this gives for its file: a failure whose text depends on the document. */
+	readonly failWith?: (file: string | undefined) => unknown;
 }
 
 /** A check that counts its runs and gives what `give` says; it never touches a service. */
 export const probe = (options: ProbeOptions): Probe => {
 	const runs: Array<string> = [];
+	const offs: Array<ReadonlyArray<string>> = [];
 	const declaration = {
 		id: options.id,
 		codes: [options.code, ...(options.alsoCodes ?? [])],
@@ -43,12 +48,16 @@ export const probe = (options: ProbeOptions): Probe => {
 		run: ({
 			file,
 			values,
+			off,
 		}: {
 			readonly file: string | undefined;
 			readonly values: Readonly<Record<string, unknown>>;
+			readonly off?: ReadonlySet<string> | undefined;
 		}) =>
 			Effect.suspend(() => {
 				runs.push(file ?? "");
+				offs.push([...(off ?? [])].sort());
+				if (options.failWith !== undefined) return Effect.fail(options.failWith(file));
 				return options.effect ?? Effect.succeed(options.give?.({ file, values }) ?? []);
 			}),
 	} as const;
@@ -60,7 +69,7 @@ export const probe = (options: ProbeOptions): Probe => {
 					...(options.refresh === undefined ? {} : { refresh: options.refresh }),
 				})
 			: Check.make({ ...declaration, kind: "memoized" });
-	return { check, runs };
+	return { check, runs, offs };
 };
 
 /** One finding of `code` in `file`, as a check would give it. */

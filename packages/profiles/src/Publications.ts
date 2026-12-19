@@ -220,8 +220,8 @@ export class Publications {
 	 * `publication-drift` and `publication-orphan` as a check of the whole bundle, listed by the `software-project` profile and by
 	 * no other: a Publication is that profile's concept. Memoized over the assembled bundle, which holds every source a page
 	 * renders, so it reads nothing on disk and needs only `Digest`; it reruns when any document moves. The runner gives
-	 * each finding its configured severity and drops an `off` one; the check always weighs the drift, which a bundle with
-	 * that code `off` never sees.
+	 * each finding its configured severity and drops an `off` one, and tells the check which of its codes are `off`, so a
+	 * bundle with drift `off` hashes no source.
 	 *
 	 * @internal
 	 */
@@ -233,6 +233,11 @@ export class Publications {
 		status: "implemented",
 		kind: "memoized",
 		reads: { bundle: Facts.Bundle },
-		run: ({ values: { bundle } }) => publicationFindings(bundle, "warning", "error"),
+		run: ({ values: { bundle }, off }) =>
+			publicationFindings(
+				bundle,
+				off?.has("publication-drift") === true ? "off" : "warning",
+				off?.has("publication-orphan") === true ? "off" : "error",
+			),
 	});
 }

@@ -13,6 +13,7 @@ import { denyAccess, seedPlatform } from "../utils/bundle.js";
 import { git, lsFilesPathspecs } from "../utils/git.js";
 import { lintUntrackedResources } from "../utils/lints.js";
 import { TestPlatform } from "../utils/platform.js";
+import { contextOf, rootOf } from "../utils/references.js";
 import { ConsumerTrust } from "../utils/trust.js";
 
 // The lint reads the consumer's own repository: granted its trust (a submodule url there is local).
@@ -186,6 +187,47 @@ describe("lintUntrackedResources (issue #279)", () => {
 						"../vendor/lib/loose.md",
 					);
 					assert.deepStrictEqual(summary(ds), ["resource-ignored:error", "resource-untracked:warning"]);
+				}),
+		),
+	);
+
+	it.effect("judges a file behind a reference into the consumer's own repository, and skips one into a checkout", () =>
+		withRepo(
+			true,
+			async (repo) => {
+				await put(repo, ".gitignore", "secret/\n");
+				await put(repo, "secret/plan.md");
+				await put(repo, "new.md");
+				await put(repo, "kept.md");
+				await put(repo, "okf/thing.md");
+				await put(repo, "checkout/loose.md");
+				git(repo, ["add", ".gitignore", "kept.md"]);
+				git(repo, ["commit", "-qm", "init"]);
+			},
+			(repo) =>
+				Effect.gen(function* () {
+					const context = contextOf([
+						rootOf("kit", repo, "o/own", "", false, true),
+						rootOf("ext", join(repo, "checkout"), "o/ext"),
+					]);
+					const through = (...resources: Array<string>) =>
+						lintUntrackedResources(
+							bundleAt(join(repo, "okf"), conceptWith(resources)),
+							OkfitConfig.DEFAULTS,
+							repo,
+							context,
+						).pipe(Effect.provide(platform));
+					// The same three files as the first test, reached by name: the same findings, in the same order.
+					assert.deepStrictEqual(summary(yield* through("kit:secret/plan.md", "kit:new.md", "kit:kept.md")), [
+						"resource-ignored:error",
+						"resource-untracked:warning",
+					]);
+					// A file the checkout holds that its repository does not track is that repository's finding, not ours.
+					assert.deepStrictEqual(yield* through("ext:loose.md"), []);
+					// Control: the same file, reached as a plain path of this repository, is judged.
+					assert.deepStrictEqual(summary(yield* through("kit:checkout/loose.md")), ["resource-untracked:warning"]);
+					// Without a context a named reference is skipped, as before.
+					assert.deepStrictEqual(yield* lint(repo, "kit:new.md"), []);
 				}),
 		),
 	);
