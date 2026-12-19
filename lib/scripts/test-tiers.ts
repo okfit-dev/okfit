@@ -49,6 +49,7 @@ export const RELEASE_ONLY_TESTS: ReadonlyArray<string> = [
 export const DEPTH_AWARE_TESTS: ReadonlyArray<string> = [
 	"packages/engine/__test__/facts/loopFuzz.test.ts",
 	"packages/engine/__test__/checks/runnerOracle.test.ts",
+	"packages/engine/__test__/checks/runnerOracleSet.test.ts",
 ];
 
 /** The test projects: one per workspace directory that has tests, and the local-only scratchpad. */

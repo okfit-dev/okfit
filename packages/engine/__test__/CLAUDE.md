@@ -18,6 +18,7 @@ __test__/
                         # checks/runnerOracle.test.ts (depth-aware): the runner against `utils/scanRunner.ts`, the scan it replaced, over seeded random events
                         # (edits, `full` events, refresh requests, documents that come and go, config changes) built into two engines (`EngineExtra.runner`), and the cases the fuzz does not reach
                         # (a reference a document cites moving, a refused read that comes back, the order of findings of one code, an edit while a check runs);
+                        # checks/runnerOracleSet.test.ts (depth-aware): the same comparison over two roots that events validate in turn, a config repinned to any projection and a profile swapped (a changed registry);
                         # checks/{runner,brokenLinks,provenance,registry}.test.ts: which checks an event reran (`EventOutcome.checkRuns`, over fixture
                         # checks from utils/checks.ts), a code set to `off`, a failed run, a planned check, and `broken-links` as a check
                         # at parity with `runSet` and over a bundle of every kind of finding the rule gives; provenance.test.ts: the two `generated-at-drift` checks (a keystroke
