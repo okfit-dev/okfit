@@ -684,7 +684,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		const source = table.stored.get(key);
 		if (source === undefined) return;
 		examined++;
-		resultWatch.delete(source.name);
+		resultWatch.delete(nodeId(source));
 		table.stored.delete(key);
 		table.report.changed.add(key);
 		results.remove(key);
@@ -920,7 +920,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		if (held !== undefined) return held;
 		const source = results.get(key);
 		table.stored.set(key, source);
-		resultWatch.set(source.name, { table, key });
+		resultWatch.set(nodeId(source), { table, key });
 		return source;
 	};
 

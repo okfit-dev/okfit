@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { SnapshotNode } from "@effected/facts";
+import { FactGraph } from "@effected/facts";
 import { Profiles } from "@okfit/profiles";
 import { Effect, Graph, Option } from "effect";
 import type { EngineShape } from "../../src/engine/Engine.js";
@@ -90,8 +91,8 @@ describe("the facts a step's report is assembled from", () => {
 			const held = () =>
 				Effect.map(engine.snapshot(), (graph) =>
 					Array.from(Graph.values(Graph.nodes(graph)))
-						.map((node) => node.name)
-						.filter((name) => name.startsWith("migration[")),
+						.map(FactGraph.label)
+						.filter((label) => label.startsWith("migration[")),
 				);
 			// Each root's report is a member named for its root and target; the control that there is something to release.
 			assert.deepStrictEqual((yield* held()).toSorted(), [
