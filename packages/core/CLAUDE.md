@@ -42,7 +42,7 @@ src/
   Facts.ts (FactKey and the Facts keys: handles a check reads, never values. Document / LinkTargets / Bundle; Now (set scope: the
     engine's clock); the narrow config projections TypeRules, Actors, ConfigFile, NonConcepts (with TypeRules, ConfigFileFacts);
     Layout (BundleLayout, what missing-index reads; `Derive.layout(bundle)` builds it) and DeclaredVersion (the root index's okf_version);
-    Walk (bundle scope: the walk's findings and the refused reads, what `load-walk` reads))
+    Walk (bundle scope: the walk's findings and the refused reads, what `load-walk` reads)); Shapes (bundle scope: every type's resolved shape, `ResolvedShapes`; `TypeRules` carries no `shape`) and DocumentShape (document scope: the entry for the document's type)
   OutsideFacts.ts (GitFacts, DiskFacts: the outside-state services a check declares with `requires: ["git" | "disk"]`; a memoized
     check whose `run` needs one without declaring it does not compile; EngineFactServices = Digest | GitFacts | DiskFacts)
   CoreChecks.ts (@internal; the per-document checks, one memoized document-scope check per lint code (id = code), and the bundle-scope ones: CoreChecks.brokenLinks,

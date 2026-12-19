@@ -1,4 +1,5 @@
-import type { ConfigFileFacts, OkfitConfig, TypeRules } from "@okfit/core";
+import type { ConfigFileFacts, OkfitConfig, ResolvedShape, ResolvedShapes, TypeRules } from "@okfit/core";
+import { Shape } from "@okfit/core";
 import { Option } from "effect";
 import type { BundleInputs } from "../engine/events.js";
 import type { Fact, FactGraph, Source } from "../facts/FactGraph.js";
@@ -11,8 +12,10 @@ import type { Fact, FactGraph, Source } from "../facts/FactGraph.js";
  * @internal
  */
 export interface ConfigFacts {
-	/** `Facts.TypeRules`: the config's `types` and `concepts` tables. */
+	/** `Facts.TypeRules`: the config's `types` and `concepts` tables, without any type's `shape`. */
 	readonly typeRules: (root: string) => Fact<TypeRules>;
+	/** `Facts.Shapes`: the resolved shape of every type that declares one. */
+	readonly shapes: (root: string) => Fact<ResolvedShapes>;
 	/** `Facts.Actors`: the config's `actors` table. */
 	readonly actors: (root: string) => Fact<OkfitConfig["actors"]>;
 	/** `Facts.ConfigFile`: the unknown top-level keys, the stated `okf_version` and the config file's path. */
@@ -24,6 +27,21 @@ export interface ConfigFacts {
 	/** Drops the root's members of every family. */
 	readonly release: (root: string) => void;
 }
+
+const NO_SHAPES: ResolvedShapes = {};
+
+/** A type's declaration without its `shape`, which is the `Shapes` fact's and not the type rules'. */
+const withoutShape = (types: NonNullable<OkfitConfig["types"]>): NonNullable<TypeRules["types"]> =>
+	Object.fromEntries(Object.entries(types).map(([name, { shape: _shape, ...rest }]) => [name, rest]));
+
+/** The resolved shape of every type that declares one; a type whose shape is `false` or absent has none. */
+const resolveShapes = (types: OkfitConfig["types"]): ResolvedShapes =>
+	Object.fromEntries(
+		Object.entries(types ?? {}).flatMap(([name, declaration]): Array<[string, ResolvedShape]> => {
+			const resolved = Shape.resolve(name, declaration.shape);
+			return Option.isSome(resolved) ? [[name, resolved.value]] : [];
+		}),
+	);
 
 const NO_CONFIG_FILE: ConfigFileFacts = { extensionKeys: [], okfVersion: undefined, path: undefined };
 
@@ -44,9 +62,10 @@ export const makeConfigFacts = (
 		});
 
 	const typeRules = projection<TypeRules>("typeRules", { types: undefined, concepts: undefined }, ({ config }) => ({
-		types: config.types,
+		types: config.types === undefined ? undefined : withoutShape(config.types),
 		concepts: config.concepts,
 	}));
+	const shapes = projection<ResolvedShapes>("shapes", NO_SHAPES, ({ config }) => resolveShapes(config.types));
 	const actors = projection<OkfitConfig["actors"]>("actors", undefined, ({ config }) => config.actors);
 	const configFile = projection<ConfigFileFacts>("configFile", NO_CONFIG_FILE, ({ config, configPath }) => ({
 		extensionKeys: Object.keys(config.extensions),
@@ -64,11 +83,12 @@ export const makeConfigFacts = (
 	return {
 		projectRoot: (root) => projectRoot.get(root),
 		typeRules: (root) => typeRules.get(root),
+		shapes: (root) => shapes.get(root),
 		actors: (root) => actors.get(root),
 		configFile: (root) => configFile.get(root),
 		nonConcepts: (root) => nonConcepts.get(root),
 		release: (root) => {
-			for (const family of [typeRules, actors, configFile, nonConcepts, projectRoot]) family.remove(root);
+			for (const family of [typeRules, shapes, actors, configFile, nonConcepts, projectRoot]) family.remove(root);
 		},
 	};
 };

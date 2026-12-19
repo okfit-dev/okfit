@@ -50,7 +50,7 @@ export {
 	LintCode,
 	isLintCode,
 } from "./Diagnostic.js";
-export type { BundleLayout, ConfigFileFacts, FactKey, TypeRules } from "./Facts.js";
+export type { BundleLayout, ConfigFileFacts, FactKey, ResolvedShapes, TypeRules } from "./Facts.js";
 export { Facts } from "./Facts.js";
 export { Generated } from "./Generated.js";
 export {

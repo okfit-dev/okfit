@@ -12,7 +12,7 @@ import type {
 import { Bundle, Derive, Graph, LinkTargets, LoadedConcept, OkfVersion } from "@okfit/core";
 import type { Context, FileSystem, Path } from "effect";
 import { Effect, Equal, Option, Result } from "effect";
-import type { Change, Fact, FactGraph, Read, Recomputed } from "../facts/FactGraph.js";
+import type { Change, Compute, Fact, FactGraph, Family, NodeOptions, Read, Recomputed } from "../facts/FactGraph.js";
 import { set } from "../facts/FactGraph.js";
 import type { RevalidateTier } from "../session/tier.js";
 import { relativeInside } from "../targets/inside.js";
@@ -122,6 +122,12 @@ export interface Documents {
 	readonly release: (root: string, keep?: ReadonlySet<string>) => void;
 	/** The files the root's last walk found, or `undefined` before the root's first read. */
 	readonly files: (root: string) => ReadonlySet<string> | undefined;
+	/**
+	 * A family of facts keyed `<root>\0<file>` that reads a document's parse, for a caller that derives a fact from one
+	 * (the runner's `Facts.DocumentShape`). Its member for a document is removed with the document's own members, before
+	 * them, so a derived fact never outlives what it reads.
+	 */
+	readonly perDocument: <A>(name: string, build: (key: string) => Compute<A>, options?: NodeOptions<A>) => Family<A>;
 }
 
 /**
@@ -168,6 +174,9 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		},
 		{ equals: identical },
 	);
+
+	/** The families `perDocument` made: their members go with their document, before the document's own. */
+	const derived: Array<Family<unknown>> = [];
 
 	const outlineShapeFamily = facts.family<OutlineShape | undefined>(
 		"outlineShape",
@@ -274,7 +283,9 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 			// Every parse before any text: a parse still held reads the root index through `rootFallback`, so the index's text
 			// stays in use until the last parse is gone, whatever order the members were created in.
 			const gone = texts.keys().filter((key) => key.startsWith(prefix) && keep?.has(fileOf(key)) !== true);
-			// The outline reads the parse and its shape reads the outline, so each goes before what it reads.
+			// What a caller derived from a document reads its parse and its outline, so it goes first; the outline reads the parse
+			// and its shape reads the outline, so each goes before what it reads.
+			for (const family of derived) for (const key of gone) family.remove(key);
 			for (const key of gone) outlineShapeFamily.remove(key);
 			for (const key of gone) outlineFamily.remove(key);
 			for (const key of gone) parsedFamily.remove(key);
@@ -284,6 +295,11 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		files: (root) => {
 			const walked = walks.peek(root);
 			return walked === undefined ? undefined : facts.current(walked).fileSet;
+		},
+		perDocument: <A>(name: string, build: (key: string) => Compute<A>, options?: NodeOptions<A>) => {
+			const made = facts.family<A>(name, build, options);
+			derived.push(made as Family<unknown>);
+			return made;
 		},
 	};
 };

@@ -5,6 +5,7 @@ import type { CheckScope } from "./Check.js";
 import type { Diagnostic } from "./Diagnostic.js";
 import type { LinkTargets } from "./Graph.js";
 import type { OkfitConfig } from "./OkfitConfig.js";
+import type { ResolvedShape } from "./Shape.js";
 
 /**
  * The name of one fact a check reads: a typed handle, never a value. `scope` is the widest unit the fact
@@ -23,14 +24,23 @@ export interface FactKey<A> {
 
 /**
  * What the type rules of a bundle read from its config: the concept types it declares and the requirements every
- * concept meets.
+ * concept meets. A type's `shape` is not here: it is {@link Facts.Shapes}, so a shape edit moves no reader of the rules.
  *
  * @public
  */
 export interface TypeRules {
-	readonly types: OkfitConfig["types"];
+	readonly types: { readonly [type: string]: Omit<NonNullable<OkfitConfig["types"]>[string], "shape"> } | undefined;
 	readonly concepts: OkfitConfig["concepts"];
 }
+
+/**
+ * The resolved shape of each concept type that declares one, by type name: what {@link Facts.Shapes} holds. A type with
+ * no shape, or whose shape is `false`, has no entry. Read an entry with `Object.hasOwn`, since a type may be named
+ * `constructor`.
+ *
+ * @public
+ */
+export type ResolvedShapes = Readonly<Record<string, ResolvedShape>>;
 
 /**
  * What a check says about the config file itself: the top-level keys it did not recognise, in file order, the
@@ -93,6 +103,18 @@ export const Facts = {
 	Now: key<DateTime.Utc>("Now", "set"),
 	/** The concept types and concept-level requirements the config declares. */
 	TypeRules: key<TypeRules>("TypeRules", "bundle"),
+	/**
+	 * The resolved shape of every concept type that declares one, for the whole bundle: each `[types.<Name>.shape]`
+	 * resolved (`Shape.resolve`), the resolution's notes included. Two values are equal when every shape is, so a config
+	 * rebuilt from the same declarations and an edit of any other key leave it.
+	 */
+	Shapes: key<ResolvedShapes>("Shapes", "bundle"),
+	/**
+	 * The resolved shape of one document's type: the entry of {@link Facts.Shapes} for the type of the document's concept,
+	 * `undefined` for a type with no shape and for a file that is no concept. It moves when the document changes type or
+	 * when that type's shape changes, so a check that reads it reruns, for a shape edit, only for the documents of that type.
+	 */
+	DocumentShape: key<ResolvedShape | undefined>("DocumentShape", "document"),
 	/** The config's actor identities. */
 	Actors: key<OkfitConfig["actors"]>("Actors", "bundle"),
 	/** The config file's own state: its unknown keys, its `okf_version` and its path. */
