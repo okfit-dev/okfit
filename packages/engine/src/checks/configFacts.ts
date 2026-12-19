@@ -1,5 +1,5 @@
 import type { ConfigFileFacts, OkfitConfig, ScaffoldRules, TagRules, TypeRule, TypeRules } from "@okfit/core";
-import { Scaffold } from "@okfit/core";
+import { Scaffold, TYPE_RULE_KEYS } from "@okfit/core";
 import { Option } from "effect";
 import type { BundleInputs } from "../engine/events.js";
 import type { Fact, FactGraph, Source } from "../facts/FactGraph.js";
@@ -12,7 +12,7 @@ import type { Fact, FactGraph, Source } from "../facts/FactGraph.js";
  * @internal
  */
 export interface ConfigFacts {
-	/** `Facts.TypeRules`: the config's `concepts` table and the keys of each type that today's checks read. */
+	/** `Facts.TypeRules`: the config's `concepts` table and, of each type, the `TYPE_RULE_KEYS`. */
 	readonly typeRules: (root: string) => Fact<TypeRules>;
 	/** `Facts.Tags`: the tag definitions and the required tags. */
 	readonly tags: (root: string) => Fact<TagRules>;
@@ -30,14 +30,7 @@ export interface ConfigFacts {
 	readonly release: (root: string) => void;
 }
 
-/**
- * The type keys `Facts.TypeRules` carries: the ones today's core checks read. An allow-list, so a key a later family adds
- * under `[types.<Name>]` (`scaffold` now, a shape or a style later) is left out of it by default and gets a projection of
- * its own, and editing it reruns no check that reads the type rules (REC-8).
- */
-const TYPE_RULE_KEYS = ["description", "guidance", "required", "require_verified", "fields"] as const;
-
-/** One type's rule: its declaration reduced to {@link TYPE_RULE_KEYS}, a key that is not set left out. */
+/** One type's rule: its declaration reduced to core's `TYPE_RULE_KEYS`, a key that is not set left out (REC-8). */
 const ruleOf = (declaration: NonNullable<OkfitConfig["types"]>[string]): TypeRule =>
 	Object.fromEntries(
 		TYPE_RULE_KEYS.flatMap((key) => (declaration[key] === undefined ? [] : [[key, declaration[key]]])),

@@ -22,13 +22,22 @@ export interface FactKey<A> {
 }
 
 /**
- * One concept type as the type rules hold it: the keys today's checks read (`description`, `guidance`, `required`,
- * `require_verified`, `fields`). The type's `scaffold`, and any key a later family adds under `[types.<Name>]`, is not here:
- * each has a fact of its own, so editing it reruns only what read it.
+ * The keys of a concept type that `Facts.TypeRules` carries: the ones checks read (`required` and `fields` for the
+ * required-key and field-value lints, `require_verified` for `require-verified-unmet`). An allow-list: a key a later family
+ * adds under `[types.<Name>]` (`scaffold` now, a shape or a style later) is left out of it by default and gets a projection
+ * of its own, so editing it, or the type's prose (`description`, `guidance`), reruns no check that reads the type rules.
  *
  * @public
  */
-export type TypeRule = Omit<NonNullable<OkfitConfig["types"]>[string], "scaffold">;
+export const TYPE_RULE_KEYS = ["required", "require_verified", "fields"] as const;
+
+/**
+ * One concept type as the type rules hold it: the {@link TYPE_RULE_KEYS}, a key that is not set left out. Derived from that
+ * list, so a key added to a type's declaration is not in it until the list says so.
+ *
+ * @public
+ */
+export type TypeRule = Pick<NonNullable<OkfitConfig["types"]>[string], (typeof TYPE_RULE_KEYS)[number]>;
 
 /**
  * What the type rules of a bundle read from its config: the concept types it declares, each as a {@link TypeRule}, and

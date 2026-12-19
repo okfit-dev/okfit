@@ -161,12 +161,12 @@ describe("the registry facts", () => {
 		Effect.gen(function* () {
 			yield* started();
 			const rules = seen.types.at(-1) as { types: Record<string, Record<string, unknown>> };
-			assert.deepStrictEqual({ ...rules.types.Module }, { description: "A module.", required: ["resource"] });
-			assert.deepStrictEqual({ ...rules.types.Note }, { description: "A note." });
+			assert.deepStrictEqual({ ...rules.types.Module }, { required: ["resource"] });
+			assert.deepStrictEqual({ ...rules.types.Note }, {});
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
-	it.effect("a type's description moves its rules and not its scaffold; its required keys move both", () =>
+	it.effect("a type's description reruns no type-rules reader; its required keys move its rules and its scaffold", () =>
 		Effect.gen(function* () {
 			const { engine } = yield* started();
 			const described = base({
@@ -175,7 +175,7 @@ describe("the registry facts", () => {
 					Note: { description: "A note." },
 				},
 			});
-			assert.deepStrictEqual(yield* repin(engine, described), ["types-watch"]);
+			assert.deepStrictEqual(yield* repin(engine, described), []);
 			const requiring = base({
 				types: {
 					Module: { ...described.types?.Module, required: ["resource", "owner"] },

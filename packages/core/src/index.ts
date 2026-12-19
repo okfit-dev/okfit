@@ -59,7 +59,7 @@ export type {
 	TypeRule,
 	TypeRules,
 } from "./Facts.js";
-export { Facts } from "./Facts.js";
+export { Facts, TYPE_RULE_KEYS } from "./Facts.js";
 export { Generated } from "./Generated.js";
 export {
 	GENERATED_AT_TOLERANCE,
