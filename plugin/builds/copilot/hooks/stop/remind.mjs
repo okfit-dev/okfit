@@ -311,8 +311,7 @@ const decideStop = (request, deps) => {
 			deps.note("okfit: the stop hook was given no session id; not reminding about unsubmitted edits.");
 			return ALLOW;
 		}
-		if (deps.mayHaveEdits?.(request.project_dir) === false) return ALLOW;
-		const pending = deps.check(request.project_dir);
+		const pending = deps.mayHaveEdits?.(request.project_dir) === false ? [] : deps.check(request.project_dir);
 		if (pending === void 0) {
 			deps.note("okfit: could not ask the okfit CLI what a submit would send; not reminding.");
 			return ALLOW;

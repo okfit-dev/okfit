@@ -130,8 +130,10 @@ export const decideStop = (request: StopRequest, deps: StopDeps): StopVerdict =>
 			deps.note("okfit: the stop hook was given no session id; not reminding about unsubmitted edits.");
 			return ALLOW;
 		}
-		if (deps.mayHaveEdits?.(request.project_dir) === false) return ALLOW;
-		const pending = deps.check(request.project_dir);
+		// A project the cache knows to have no writable checkout has nothing to submit, so the CLI is not asked; the
+		// in-flight records of the checkouts `deps.checkouts` still names are read all the same, since an unfinished
+		// move needs a reminder whatever the edits.
+		const pending = deps.mayHaveEdits?.(request.project_dir) === false ? [] : deps.check(request.project_dir);
 		if (pending === undefined) {
 			deps.note("okfit: could not ask the okfit CLI what a submit would send; not reminding.");
 			return ALLOW;
