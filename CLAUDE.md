@@ -26,9 +26,6 @@ This repository dogfoods its own OKF bundle at `okf/`. Start at
 - **The VS Code extension** -- `vscode/CLAUDE.md`,
   `okf/modules/vscode-extension.md`,
   `okf/runbooks/publish-vscode-extension.md`.
-- **The documentation website** (RSPress, `okfit.dev`) --
-  `website/CLAUDE.md`, `okf/modules/website.md`,
-  `okf/roadmaps/documentation-site.md`.
 - **Several bundles, mounted bundles and references between them** (the bundle
   set, the local config file, `--bundle`, named references, access) --
   `okf/roadmaps/multi-bundle-sets.md` for the state of the epic and the

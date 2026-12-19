@@ -3,7 +3,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import process$1 from "node:process";
-// ../node_modules/.pnpm/@effected+commands@0.28.0_effect@4.2.1/node_modules/@effected/commands/node-bounded.js
+// ../node_modules/.pnpm/@effected+commands@0.29.0_effect@4.2.1/node_modules/@effected/commands/node-bounded.js
 const MAX_TIMER_MS = 0x7fffffff;
 const DEFAULT_GRACE_MS = 1e3;
 const DEFAULT_MAX_OUTPUT_BYTES = 1e6;
