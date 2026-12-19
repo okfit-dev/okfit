@@ -1,11 +1,11 @@
+import type { Change, Fact, Recomputed, Source, SourceFamily } from "@effected/facts";
+import { FactGraph } from "@effected/facts";
 import type { LoadedBundle, LoadedConcept } from "@okfit/core";
 import type { ConceptSignal, ContentDigest, ProfileDiagnostic, SignalParts } from "@okfit/profiles";
 import { Trust } from "@okfit/profiles";
 import type { DateTime } from "effect";
 import { Effect, Option, Result } from "effect";
 import type { Digest } from "effect/crypto";
-import type { Change, Fact, FactGraph, Recomputed, Source, SourceFamily } from "../facts/FactGraph.js";
-import { set } from "../facts/FactGraph.js";
 import { inRoot, memberKey, rootOfKey } from "../facts/keys.js";
 import type { MigrationFinding } from "../migrate/findings.js";
 import { hasLegacyKeyNames, keyRenamesFor } from "../sync/legacyKeys.js";
@@ -197,7 +197,7 @@ export const makeReportFacts = (
 				const needed = Trust.needsDigest(Trust.inputWith(concept, allowed));
 				if (had.concept === concept && (!needed || had.digest !== undefined)) continue;
 				const digest = needed ? yield* Trust.contentDigest(concept) : undefined;
-				changes.push(set(member, { concept, digest }));
+				changes.push(FactGraph.set(member, { concept, digest }));
 			}
 			if (changes.length > 0) recomputed.push(...facts.commit(changes).recomputed);
 			// A concept the bundle no longer has: its signal first, then the input it read.

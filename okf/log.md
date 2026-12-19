@@ -26,6 +26,10 @@
 * Updated Telemetry export at the three entry points
 * Updated VS Code Extension
 * Updated okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated Engine
+* Updated The fact graph is the kit's @effected/facts, a contract over effect/reactivity
+* Updated Tests run in tiers chosen by file name and two named lists, and e2e children run built siblings
 
 ## 2026-12-18
 

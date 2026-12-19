@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T20:30:07Z
+  at: 2026-12-19T20:44:38Z
 x-okfit-integrity:
   generated:
-    body: 7d04515b42d11470
+    body: 3e027770ce16d499
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -633,29 +633,27 @@ supersedes the CLI-private splice decision.
 
 ## The fact graph
 
-`src/facts/` (`FactGraph.ts`, `snapshot.ts`, `errors.ts`) is a dependency
-graph of sources and memoized facts with early cutoff, families keyed by a
-string, source families (keyed sources, each made on first use and released with
-`remove`), a revision for every node, a run log and a snapshot of the live graph
-as an Effect `Graph`. A source's revision moves with each write that changes it;
-a fact's moves only when a compute's result is not equal to the one before it
-under the fact's equality, so a recompute that gives an equal value leaves it,
-which is what lets a check record the revisions it read. Every move takes the next
-number of one counter for the whole graph, so a number is never repeated, not even
-by a member that was released and built afresh. It is
-okfit's own contract over Effect's unstable `effect/reactivity`, internal to
-the package: `src/index.ts` exports nothing from it, and [the engine](#the-engine)
-below is its one user. Computes are synchronous, failures come back as `Result`
-values, and only this folder may import `effect/reactivity`. See [The fact graph
-is okfit's own contract over
-effect/reactivity](../decisions/fact-graph-on-effect-reactivity.md) for the
-fixed settings, the failure rules and the known edges.
+The engine's dependency graph of sources and memoized facts is the kit package
+`@effected/facts`, not code in this package. It has early cutoff, families keyed
+by a string, source families (keyed sources, each made on first use and released
+with `remove`; `peek` answers an `Option` of a member and makes none), a revision
+for every node, a run log and a snapshot of the live graph as an Effect `Graph`.
+A source's revision moves with each write that changes it; a fact's moves only
+when a compute's result is not equal to the one before it under the fact's
+equality, so a recompute that gives an equal value leaves it, which is what lets a
+check record the revisions it read. Every move takes the next number of one
+counter for the whole graph, so a number is never repeated, not even by a member
+that was released and built afresh. The package is a contract over Effect's
+unstable `effect/reactivity`, internal here: `src/index.ts` exports nothing from
+it, and [the engine](#the-engine) below is its one user. Computes are
+synchronous, failures come back as `Result` values, and no file in the workspace
+imports `effect/reactivity`. See [The fact graph is the kit's @effected/facts, a
+contract over effect/reactivity](../decisions/fact-graph-on-effect-reactivity.md)
+for the fixed settings, the rules okfit adds and the known edges.
 
-The graph's registry is made with no idle time-to-live (`AtomRegistry.make()`
-in `FactGraph.ts`), and nothing under `src/facts/` or `src/engine/` sets a timer
-or a finalization registry. A dropped engine is therefore collectable. An idle time-to-live added to the registry
-later would add a timer that retains the graph, so a dropped engine would stay
-alive until the timer is cleared.
+The package makes its registry with no idle time-to-live and sets no timer or
+finalization registry, and nothing under `src/engine/` sets one. A dropped engine
+is therefore collectable.
 
 ## The engine
 
@@ -674,7 +672,7 @@ The package barrel exports the engine's public surface and nothing else from
 `Rejection`, with `ConfigRole` and `ConfigLocation` which `Rejection` names); and the
 run recipe `resolveFolderSet`, `openDocuments` and `runEntries` (`run.ts`). The public `Engine`
 has no `snapshot` and its `dispatch` answers an `EngineOutcome` without
-`recomputed`, so no type from `src/facts/` reaches a front end. The internal
+`recomputed`, so no type from the fact graph reaches a front end. The internal
 `EngineShape` extends `Engine` with `snapshot` and a `dispatch` that answers
 the `EventOutcome` with `recomputed`, for the engine's own tests; `make`,
 `makeForFolders`, `EngineShape` and `EventOutcome` stay off the barrel. The engine's

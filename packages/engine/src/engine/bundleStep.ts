@@ -1,9 +1,9 @@
+import type { Change, Recomputed } from "@effected/facts";
+import { FactGraph } from "@effected/facts";
 import type { BundleLoadError, LoadedBundle } from "@okfit/core";
 import { Validate } from "@okfit/core";
 import type { DateTime, Exit, Tracer } from "effect";
 import { Clock, Effect } from "effect";
-import type { Change, FactGraph, Recomputed } from "../facts/FactGraph.js";
-import { set } from "../facts/FactGraph.js";
 import type { MigrationFinding } from "../migrate/findings.js";
 import { migrationFindings, readsOlderThan } from "../migrate/findings.js";
 import { readMarkdownSources } from "../move/sources.js";
@@ -164,8 +164,8 @@ export const bundleStep = Effect.fn("Engine.bundleStep")(function* (
 	// What the step worked out is stored as sources, then the report is read back from the graph with the facts.
 	const runMigrationAt =
 		request.target === undefined ? undefined : report.migration.get(migrationKey(root, request.target));
-	const stored: Array<Change> = [set(report.signals.get(root), signals)];
-	if (runMigrationAt !== undefined) stored.push(set(runMigrationAt, runMigration));
+	const stored: Array<Change> = [FactGraph.set(report.signals.get(root), signals)];
+	if (runMigrationAt !== undefined) stored.push(FactGraph.set(runMigrationAt, runMigration));
 	request.recomputed.push(...facts.commit(stored).recomputed);
 	const run: RunResult = {
 		bundle,

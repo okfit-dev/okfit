@@ -1,4 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
+import type { Recomputed } from "@effected/facts";
+import { FactGraph } from "@effected/facts";
 import { MemoryFileSystem } from "@effected/memfs";
 import { SpanCapture } from "@effected/plugin/testing";
 import { Bundle } from "@okfit/core";
@@ -34,9 +36,7 @@ const OTHER = "/repo/other";
  */
 const ROOT_LOOKUPS_PER_VALIDATION = 2;
 const make = () => makeEngine({ disabledChecks: NO_GIT_CHECKS });
-const names = (outcome: {
-	readonly recomputed: ReadonlyArray<{ readonly name: string; readonly key?: string | undefined }>;
-}) => outcome.recomputed.map((fact) => (fact.key === undefined ? fact.name : `${fact.name}[${fact.key}]`));
+const names = (outcome: { readonly recomputed: ReadonlyArray<Recomputed> }) => outcome.recomputed.map(FactGraph.label);
 
 describe("the engine's bundle layer", () => {
 	it.effect("a pinned bundle validates to the diagnostics run gives", () =>
@@ -453,9 +453,7 @@ describe("the engine's bundle layer", () => {
 			yield* engine.dispatch(eventOf([pinned(inputsAt())], { validate: [ROOT] }));
 			const snapshot = yield* engine.snapshot();
 			assert.isTrue(Graph.isAcyclic(snapshot));
-			const labels = snapshotNodes(snapshot).map((node) =>
-				node.key === undefined ? node.name : `${node.name}[${node.key}]`,
-			);
+			const labels = snapshotNodes(snapshot).map(FactGraph.label);
 			for (const label of [`inputs:${ROOT}`, `result:${ROOT}`, "documents", `rendered[${ROOT}]`, `byFile[${ROOT}]`]) {
 				assert.include(labels, label);
 			}

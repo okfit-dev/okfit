@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { FactGraph } from "@effected/facts";
 import { SpanCapture } from "@effected/plugin/testing";
 import type { Actor, AnyCheck, Diagnostic, FactKey, LintCode, OkfitConfig } from "@okfit/core";
 import { Bundle, Check, CoreChecks, Facts, OkfitConfig as OkfitConfigNS, loadTimeLint } from "@okfit/core";
@@ -10,7 +11,6 @@ import { makeDocuments } from "../../src/engine/documents.js";
 import type { EngineExtra, EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { BundleInputs, EventOutcome } from "../../src/engine/events.js";
-import { make as makeFactGraph } from "../../src/facts/FactGraph.js";
 import { INTERLEAVED_TREE } from "../fixtures/engine/codes.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
@@ -26,7 +26,7 @@ import {
 	pinned,
 	validatedOf,
 } from "../utils/engine.js";
-import { macrotask, snapshotLabel, snapshotNodes } from "../utils/factGraph.js";
+import { macrotask, snapshotNodes } from "../utils/factGraph.js";
 import { gitProbe, revisionGit, tolerantGitProbe, worktreeProbe } from "../utils/outside.js";
 
 // The check runner, driven through `dispatch` over memfs trees: which checks an event reran (`checkRuns`), what a code set
@@ -402,7 +402,7 @@ describe("the check runner", () => {
 			// Control: the implemented check beside it ran and stored, and a memoized check is not rerun by an unchanged event.
 			assert.deepStrictEqual(live.runs, ["a.md", "b.md"]);
 			assert.deepStrictEqual(ran(again), []);
-			const labels = snapshotNodes(yield* engine.snapshot()).map(snapshotLabel);
+			const labels = snapshotNodes(yield* engine.snapshot()).map(FactGraph.label);
 			assert.isTrue(labels.some((label) => label.startsWith("result[live\0")));
 			assert.isFalse(labels.some((label) => label.startsWith("result[planned\0")));
 		}).pipe(Effect.provide(enginePlatform(SEED))),
@@ -445,7 +445,7 @@ describe("the check runner", () => {
 			assert.isFalse(validatedOf(closed.bundles.get(ROOT)).current.has("c.md"));
 			assert.isTrue(validatedOf(closed.bundles.get(ROOT)).current.has("a.md"));
 			yield* Effect.promise(macrotask);
-			const labels = snapshotNodes(yield* engine.snapshot()).map(snapshotLabel);
+			const labels = snapshotNodes(yield* engine.snapshot()).map(FactGraph.label);
 			assert.isFalse(labels.some((label) => label === `result[per-document\0${ROOT}\0c.md]`));
 			assert.isTrue(labels.some((label) => label === `result[per-document\0${ROOT}\0a.md]`));
 		}).pipe(Effect.provide(enginePlatform(SEED))),
@@ -453,7 +453,7 @@ describe("the check runner", () => {
 
 	it.effect("a document that comes back with different content is owed a run, not served its old result", () =>
 		Effect.gen(function* () {
-			const facts = makeFactGraph();
+			const facts = FactGraph.make();
 			const documents = makeDocuments(facts);
 			const perDocument = probe({
 				id: "per-document",
@@ -767,7 +767,7 @@ describe("the check runner", () => {
 
 		it.effect("a root with no inputs reads each of them as empty", () =>
 			Effect.gen(function* () {
-				const facts = makeFactGraph();
+				const facts = FactGraph.make();
 				const documents = makeDocuments(facts);
 				const reads = {
 					typeRules: Facts.TypeRules,
@@ -872,7 +872,7 @@ describe("the check runner", () => {
 		);
 
 		it("Layout names the index files a read refused as read-changed", () => {
-			const facts = makeFactGraph();
+			const facts = FactGraph.make();
 			const documents = makeDocuments(facts);
 			const changed = finding("index.md", "read-changed", "changed while it was read");
 			const elsewhere = finding("a.md", "read-changed", "changed while it was read");
@@ -944,7 +944,7 @@ describe("the check runner", () => {
 
 	describe("Walk", () => {
 		it("is the walk's findings, then the finding of each refused read, in load order", () => {
-			const facts = makeFactGraph();
+			const facts = FactGraph.make();
 			const documents = makeDocuments(facts);
 			const unreadable = finding("locked", "walk-unreadable", "could not be read");
 			const escaped = finding("leak.md", "symlink-escape", "leaves the bundle");
@@ -1001,7 +1001,7 @@ describe("the check runner", () => {
 		const reportOf = (checks: ReadonlyArray<AnyCheck>, config: OkfitConfig) =>
 			Effect.gen(function* () {
 				const read = yield* Bundle.read({ root: ROOT });
-				const facts = makeFactGraph();
+				const facts = FactGraph.make();
 				const documents = makeDocuments(facts);
 				const inputs = facts.source("inputs", Option.some(inputsAt(ROOT, { config })));
 				const runner = makeRunner({
@@ -1233,7 +1233,7 @@ describe("the check runner", () => {
 
 	describe("a registry the engine cannot run is refused when the runner is made", () => {
 		const build = (checks: Parameters<typeof makeRunner>[0]["checks"]) => {
-			const facts = makeFactGraph();
+			const facts = FactGraph.make();
 			return () =>
 				makeRunner({
 					facts,

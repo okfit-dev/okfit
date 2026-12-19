@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { FactGraph } from "@effected/facts";
 import { Git, GitCommandError, GitIndexStamp, GitStamp, TreeIdentity, UnknownRefError } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import { GlobPattern, GlobPatternOptions } from "@effected/glob";
@@ -8,7 +9,6 @@ import type { Deferred } from "effect";
 import { Effect, Exit, Fiber, FileSystem, Layer, Option, Path } from "effect";
 import type { GitUsage } from "../../src/checks/outside.js";
 import { makeOutside, memoIn } from "../../src/checks/outside.js";
-import { make as makeFactGraph, set } from "../../src/facts/FactGraph.js";
 
 // The outside-state services: answers cached per revision of their own source. Git answers per repository root and git
 // revision (HEAD and the index stamp), disk answers per disk revision, and the git revision is read with the kit.
@@ -39,7 +39,7 @@ const outsideOver = Effect.gen(function* () {
 	const git = yield* Git;
 	const fileSystem = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
-	const facts = makeFactGraph();
+	const facts = FactGraph.make();
 	yield* Effect.addFinalizer(() => Effect.sync(() => facts.dispose()));
 	const diskRevision = facts.source<number>("diskRevision", 0);
 	const outside = makeOutside({ facts, git, fileSystem, path, diskRevision });
@@ -199,7 +199,7 @@ describe("GitFacts", () => {
 				assert.deepStrictEqual(yield* git.untrackedFiles(ROOT), []);
 				assert.lengthOf(recorder.callsTo("untrackedFiles"), 1);
 				// A `full` event moves the disk revision and starts a new event; the git revision is what it was.
-				facts.commit([set(diskRevision, 1)]);
+				facts.commit([FactGraph.set(diskRevision, 1)]);
 				nextEvent(ROOT);
 				assert.deepStrictEqual(yield* git.untrackedFiles(ROOT), ["okf/new.md"]);
 				assert.lengthOf(recorder.callsTo("untrackedFiles"), 2);
@@ -228,7 +228,7 @@ describe("GitFacts", () => {
 							git.show(ROOT, sha, "a.md"),
 						]);
 					yield* ask();
-					facts.commit([set(diskRevision, 1)]);
+					facts.commit([FactGraph.set(diskRevision, 1)]);
 					nextEvent(ROOT);
 					yield* ask();
 					for (const member of ["untrackedFiles", "ignoredFiles", "checkIgnore", "submoduleStatus"] as const)
@@ -262,7 +262,7 @@ describe("GitFacts", () => {
 			assert.deepStrictEqual((yield* git.locate("/repo", "/repo/okf/new.md")).path, Option.none());
 			yield* fileSystem.writeFileString("/repo/okf/new.md", "n");
 			assert.deepStrictEqual((yield* git.locate("/repo", "/repo/okf/new.md")).path, Option.none());
-			facts.commit([set(diskRevision, 1)]);
+			facts.commit([FactGraph.set(diskRevision, 1)]);
 			assert.deepStrictEqual((yield* git.locate("/repo", "/repo/okf/new.md")).path, Option.some("okf/new.md"));
 			assert.lengthOf(recorder.calls, 0);
 			assert.isUndefined(noted.revision);
@@ -446,7 +446,7 @@ describe("DiskFacts", () => {
 			assert.isTrue(yield* outside.disk.exists("/repo/okf/a.md"));
 			assert.strictEqual(counter.exists, 2);
 			// A full event moves the disk revision: the same question is asked of the disk again.
-			facts.commit([set(diskRevision, 1)]);
+			facts.commit([FactGraph.set(diskRevision, 1)]);
 			assert.isTrue(yield* outside.disk.exists("/repo/okf/a.md"));
 			assert.strictEqual(counter.exists, 3);
 			const stat = yield* outside.disk.stat("/repo/okf/a.md");
@@ -463,7 +463,7 @@ describe("DiskFacts", () => {
 			yield* fileSystem.writeFileString("/repo/okf/new.md", "n");
 			// Same revision: the answer made before the write stands.
 			assert.isFalse(yield* outside.disk.exists("/repo/okf/new.md"));
-			facts.commit([set(diskRevision, 1)]);
+			facts.commit([FactGraph.set(diskRevision, 1)]);
 			assert.isTrue(yield* outside.disk.exists("/repo/okf/new.md"));
 		}).pipe(Effect.provide(platform(SEED))),
 	);
@@ -486,7 +486,7 @@ describe("DiskFacts", () => {
 					Option.some("/repo/okf/later.md"),
 				);
 				yield* fileSystem.symlink("/repo/other.md", "/repo/okf/link.md");
-				facts.commit([set(diskRevision, 1)]);
+				facts.commit([FactGraph.set(diskRevision, 1)]);
 				assert.strictEqual((yield* outside.disk.lstat("/repo/okf/link.md")).type, "SymbolicLink");
 				assert.deepStrictEqual(yield* outside.disk.confinedReal("/repo/okf", "/repo/okf/link.md"), Option.none());
 			}).pipe(Effect.provide(platform({ ...SEED, "/repo/other.md": "o" }))),

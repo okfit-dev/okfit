@@ -47,7 +47,6 @@ export const RELEASE_ONLY_TESTS: ReadonlyArray<string> = [
  * Each runs in `fast` at sample depth and in `release` at full depth.
  */
 export const DEPTH_AWARE_TESTS: ReadonlyArray<string> = [
-	"packages/engine/__test__/facts/loopFuzz.test.ts",
 	"packages/engine/__test__/checks/runnerOracle.test.ts",
 	"packages/engine/__test__/checks/runnerOracleSet.test.ts",
 ];

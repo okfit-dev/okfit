@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { FactGraph } from "@effected/facts";
 import type { AnyCheck } from "@okfit/core";
 import { Diagnostic, Facts } from "@okfit/core";
 import { Context, DateTime, Duration, Effect, Option } from "effect";
@@ -9,7 +10,6 @@ import { makeDocuments } from "../../src/engine/documents.js";
 import type { EngineExtra, EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { EngineChange, EventOutcome } from "../../src/engine/events.js";
-import { make as makeFactGraph, set } from "../../src/facts/FactGraph.js";
 import type { ReferenceContext } from "../../src/validate/references.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
@@ -284,7 +284,7 @@ describe("what the oracle's fuzz does not reach", () => {
 	it.effect("a document that now cites another reference is owed a run when that reference moves, on an edit", () =>
 		Effect.gen(function* () {
 			for (const make of [makeRunner, makeScanRunner]) {
-				const facts = makeFactGraph();
+				const facts = FactGraph.make();
 				const documents = makeDocuments(facts);
 				const cites = probe({
 					id: "cites",
@@ -325,10 +325,10 @@ describe("what the oracle's fuzz does not reach", () => {
 				assert.deepStrictEqual(yield* settle(owedOn("edit")), ["a.md"], `after the edit, ${make === makeRunner}`);
 				assert.deepStrictEqual(owedOn("edit"), [], "settled");
 				// The reference it cites now resolves: owed through the node its new parse named.
-				facts.commit([set(runner.references.get(ROOT), contextWith(["other"]))]);
+				facts.commit([FactGraph.set(runner.references.get(ROOT), contextWith(["other"]))]);
 				assert.deepStrictEqual(yield* settle(owedOn("edit")), ["a.md"], `reference moved, ${make === makeRunner}`);
 				// A reference it does not cite moving leaves it.
-				facts.commit([set(runner.references.get(ROOT), contextWith(["other", "shared"]))]);
+				facts.commit([FactGraph.set(runner.references.get(ROOT), contextWith(["other", "shared"]))]);
 				assert.deepStrictEqual(owedOn("edit"), []);
 			}
 		}),
@@ -336,7 +336,7 @@ describe("what the oracle's fuzz does not reach", () => {
 
 	it.effect("a file whose read is refused is no scope key until it holds a parse, on an edit", () =>
 		Effect.gen(function* () {
-			const facts = makeFactGraph();
+			const facts = FactGraph.make();
 			const documents = makeDocuments(facts);
 			const perDocument = probe({
 				id: "per-document",
@@ -381,7 +381,7 @@ describe("what the oracle's fuzz does not reach", () => {
 	it.effect("a document that is edited while its check runs is owed the check again, on the next edit", () =>
 		Effect.gen(function* () {
 			for (const make of [makeRunner, makeScanRunner]) {
-				const facts = makeFactGraph();
+				const facts = FactGraph.make();
 				const documents = makeDocuments(facts);
 				const read = (body: string) => ({
 					root: ROOT,
@@ -436,7 +436,7 @@ describe("what the oracle's fuzz does not reach", () => {
 		() =>
 			Effect.gen(function* () {
 				for (const make of [makeRunner, makeScanRunner]) {
-					const facts = makeFactGraph();
+					const facts = FactGraph.make();
 					const documents = makeDocuments(facts);
 					const first = probe({
 						id: "first",

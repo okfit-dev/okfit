@@ -1,11 +1,10 @@
+import type { Change, FactFailure, Source } from "@effected/facts";
+import { FactGraph } from "@effected/facts";
 import type { Access, OkfitConfig } from "@okfit/core";
 import type { Context, Path } from "effect";
 import { Effect, Equal, FileSystem, Option, Result } from "effect";
 import type { ProjectConfigFile } from "../config/resolve.js";
 import type { BundleEntry } from "../config/set.js";
-import type { FactFailure } from "../facts/errors.js";
-import type { Change, FactGraph, Source } from "../facts/FactGraph.js";
-import { set } from "../facts/FactGraph.js";
 import type { RenderedDiagnostic } from "../render/sort.js";
 import type { StepResult } from "./bundleStep.js";
 import type { ConfigAction, ConfigDelta, Rejection, SourceState } from "./configFiles.js";
@@ -447,7 +446,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 			if (prior === settled.state || (prior !== undefined && sameFailure(prior, settled.state))) continue;
 			states.set(key, settled.state);
 			resolvedNow.set(key, settled.state);
-			changes.push(set(folderSource(key), Option.some(settled.state)));
+			changes.push(FactGraph.set(folderSource(key), Option.some(settled.state)));
 		}
 
 		// Every file the event touched that is on record now is read back as it is, so the graph holds what the record
@@ -460,8 +459,8 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 				continue;
 			}
 			changes.push(
-				set(configSource(file), configFiles.lastGood(file)),
-				set(rejectionSource(file), rejectionServed(file)),
+				FactGraph.set(configSource(file), configFiles.lastGood(file)),
+				FactGraph.set(rejectionSource(file), rejectionServed(file)),
 			);
 		}
 		// A file the event did not touch can change what it shows too: a folder that holds it became `Failed` or resolved,
@@ -471,7 +470,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 			if (read.has(file)) continue;
 			const source = rejectionSource(file);
 			const next = rejectionServed(file);
-			if (!sameOption(facts.current(source), next)) changes.push(set(source, next));
+			if (!sameOption(facts.current(source), next)) changes.push(FactGraph.set(source, next));
 		}
 
 		// The roots: a root a pin owns keeps its pin; any other root a folder reaches takes the inputs of its entry, and a
@@ -487,14 +486,14 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 			const current = facts.current(sources.inputs);
 			owned.add(root);
 			if (Option.isSome(current) && Equal.equals(current.value, next)) continue;
-			changes.push(set(sources.inputs, Option.some(next)));
+			changes.push(FactGraph.set(sources.inputs, Option.some(next)));
 		}
 		for (const root of [...owned]) {
 			const held = reached.get(root);
 			if (held !== undefined && Option.isSome(held.present)) continue;
 			owned.delete(root);
 			const sources = env.sourcesOf(root);
-			changes.push(set(sources.inputs, Option.none()), set(sources.result, Option.none()));
+			changes.push(FactGraph.set(sources.inputs, Option.none()), FactGraph.set(sources.result, Option.none()));
 			retired.push(root);
 		}
 

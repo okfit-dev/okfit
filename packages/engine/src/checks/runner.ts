@@ -1,3 +1,5 @@
+import type { Change, Fact, Source, SourceFamily } from "@effected/facts";
+import { FactGraph } from "@effected/facts";
 import { Git } from "@effected/git";
 import type {
 	AnyCheck,
@@ -19,9 +21,7 @@ import type { Documents } from "../engine/documents.js";
 import type { EngineServices } from "../engine/Engine.js";
 import type { BundleInputs } from "../engine/events.js";
 import { identical } from "../engine/same.js";
-import type { Change, Fact, FactGraph, Source, SourceFamily } from "../facts/FactGraph.js";
-import { nodeId, set } from "../facts/FactGraph.js";
-import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
+import { fileOfKey, memberKey, nodeId, rootOfKey } from "../facts/keys.js";
 import { scrubbedFailureText } from "../failureText.js";
 import type { RevalidateTier } from "../session/tier.js";
 import type { ReferenceContext } from "../validate/references.js";
@@ -801,8 +801,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		if (event.refresh && (check.kind === "opaque" || askedOutside(check)))
 			return { refresh: true, reason: "refresh requested" };
 		// Asking whether a result exists must not make one: a member is created only where a run records its result.
-		const held = results.peek(pair.key);
-		const stored = held === undefined ? undefined : facts.current(held);
+		const stored = Option.getOrUndefined(Option.map(results.peek(pair.key), (held) => facts.current(held)));
 		examined++;
 		retarget(pair);
 		if (stored === undefined || !sameRevisions(stored.revisions, revisionsOf(check, root, file))) return OWED;
@@ -1006,7 +1005,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				];
 			const key = resultKey(check.id, root, file);
 			made.push({ root, key, revisions });
-			return set(track(root, key), {
+			return FactGraph.set(track(root, key), {
 				diagnostics,
 				revisions,
 				ranAt: now,
