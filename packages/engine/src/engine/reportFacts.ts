@@ -179,6 +179,7 @@ export const makeReportFacts = (
 		for (const key of family.keys()) if (inRoot(key, root) && keep?.has(key) !== true) family.remove(key);
 	};
 
+	/** One span times the whole step, as `Trust.signals` does: the signal of each concept is a fact, with no span of its own. */
 	const trust: ReportFacts["trust"] = ({ root, bundle, now, recomputed }) =>
 		Effect.gen(function* () {
 			const allowed = factValue(facts, humans.get(root));
@@ -211,7 +212,7 @@ export const makeReportFacts = (
 				out.set(id, Trust.withClock(concept, parts, now));
 			}
 			return out;
-		});
+		}).pipe(Effect.withSpan("Trust.signals"));
 
 	const migration = facts.sourceFamily<ReadonlyArray<MigrationFinding>>("migration", () => [], { equals: sameList });
 	return {
