@@ -1522,6 +1522,30 @@ describe("resolveBundleSet: the own bundle named by its directory (#581)", () =>
 				if (error._tag !== "BundleSetConfigError") return;
 				assert.include(error.reason, 'bundle name "okf" is declared more than once');
 				assert.notInclude(error.reason, RLO);
+				// the own bundle never wrote that name: the error says it came from the directory, and how to set it
+				assert.include(error.declarations[0] ?? "", "[bundle] (named from its directory");
+				assert.include(error.declarations[0] ?? "", "set [bundle] name");
+				assert.strictEqual(error.declarations[1], "[bundles.okf]");
+				assert.notInclude(error.message, RLO);
+			}),
+		),
+	);
+
+	it.effect("names the own bundle plainly in a duplicate when its name is set in the config", () =>
+		withDir("okfit-set-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"okfit.toml": `[bundle]\npath = "docs"\nname = "okf"\n[bundles.okf]\npath = "other"\n`,
+					"docs/index.md": "x",
+					"other/okfit.toml": '[bundle]\npath = "."\n',
+				});
+				const resolved = yield* resolvedAt(dir);
+				const error = yield* Effect.flip(resolveBundleSet(resolved)).pipe(
+					Effect.provide(Layer.merge(TestPlatform, gitAnswering(undefined))),
+				);
+				assert.strictEqual(error._tag, "BundleSetConfigError");
+				if (error._tag !== "BundleSetConfigError") return;
+				assert.deepStrictEqual(error.declarations, ["[bundle]", "[bundles.okf]"]);
 			}),
 		),
 	);

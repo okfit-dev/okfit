@@ -946,15 +946,23 @@ const DEFAULT_OWN_NAME = "okf";
 export const ownNameFromDirectory = (bundleRoot: string, path: Path.Path): string =>
 	UntrustedText.verbatim(path.basename(bundleRoot)) || DEFAULT_OWN_NAME;
 
+/**
+ * How a duplicate-name error names the own bundle when `[bundle] name` is not set: the name is the directory's, not
+ * one the config wrote, so the error says so and says how to set it.
+ */
+const OWN_DECLARATION_FROM_DIRECTORY = "[bundle] (named from its directory; set [bundle] name to choose another)";
+
 /** The own `[bundle]` bundle's draft, before it is placed. */
-const ownDraft = (resolved: ResolvedProjectConfig, path: Path.Path): Draft =>
-	draftOf({
-		name: effectiveFileOf(resolved).bundle?.name ?? ownNameFromDirectory(resolved.bundleRoot, path),
+const ownDraft = (resolved: ResolvedProjectConfig, path: Path.Path): Draft => {
+	const named = effectiveFileOf(resolved).bundle?.name;
+	return draftOf({
+		name: named ?? ownNameFromDirectory(resolved.bundleRoot, path),
 		root: resolved.bundleRoot,
 		access: "read-write",
 		declaredIn: "project",
-		declaration: "[bundle]",
+		declaration: named === undefined ? OWN_DECLARATION_FROM_DIRECTORY : "[bundle]",
 	});
+};
 
 /**
  * Where the boundary rule places the consumer's own `[bundle]` bundle, for a front end that serves that bundle alone
