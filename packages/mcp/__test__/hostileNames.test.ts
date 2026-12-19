@@ -366,6 +366,51 @@ describe("the refusal for two declared names that clean to the request (#581)", 
 			assert.include(text, "ambiguous");
 			assert.match(text, /[Rr]ename/);
 			assert.notInclude(text, "exactly as declared");
+			// describe_vocabulary lists the colliding names alike, so the refusal does not send the agent there
+			assert.notInclude(text, "describe_vocabulary");
+		}).pipe(Effect.scoped),
+	);
+});
+
+describe("the refusal marks every character a name loses, whatever letters stand beside it (#581)", () => {
+	const cp = (...codes: ReadonlyArray<number>) => String.fromCodePoint(...codes);
+	const withKeys = (kind: "types" | "tags", keys: ReadonlyArray<string>) =>
+		keys.map((key) => `\n[${kind}."${key}"]\ndescription = "x"\n`).join("");
+
+	it.effect(
+		"shows a direction mark after right-to-left letters as a marker, so U+200E and U+200F read differently",
+		() =>
+			Effect.gen(function* () {
+				const root = yield* copyMountedSetProject();
+				const arabic = cp(0x645, 0x64a);
+				appendFileSync(`${root}/.config/okfit.toml`, withKeys("types", [`${arabic}\\u200E`, `${arabic}\\u200F`]));
+				const harness = yield* makeHarness(root);
+				yield* harness.initialize;
+				const result = yield* harness.callTool("list_concepts", { type: arabic });
+				assert.isTrue(result.isError);
+				const text = result.content[0]?.text ?? "";
+				// control: the refusal is the ambiguity one
+				assert.include(text, "ambiguous");
+				assert.include(text, `"${arabic}<U+200E>"`);
+				assert.include(text, `"${arabic}<U+200F>"`);
+				assert.notMatch(text, UNSAFE);
+			}).pipe(Effect.scoped),
+	);
+
+	it.effect("leaves a joiner between letters as written, since only a name that loses it could collide", () =>
+		Effect.gen(function* () {
+			const root = yield* copyMountedSetProject();
+			const family = cp(0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467);
+			appendFileSync(`${root}/.config/okfit.toml`, withKeys("types", [`${family}\\u0007`, `${family}\\u0008`]));
+			const harness = yield* makeHarness(root);
+			yield* harness.initialize;
+			const result = yield* harness.callTool("list_concepts", { type: family });
+			assert.isTrue(result.isError);
+			const text = result.content[0]?.text ?? "";
+			assert.include(text, "ambiguous");
+			assert.include(text, `"${family}<U+0007>"`);
+			assert.include(text, `"${family}<U+0008>"`);
+			assert.notInclude(text, "<U+200D>");
 		}).pipe(Effect.scoped),
 	);
 });

@@ -18,6 +18,8 @@ import { loadContext } from "../internal/servedSet.js";
 
 import { toolSignals } from "../internal/toolSignals.js";
 
+import { markRemoved } from "../internal/untrustedText.js";
+
 import { toConceptSummary } from "../schema/ConceptSummary.js";
 
 import type { ListConceptsParams } from "../schema/tools.js";
@@ -46,6 +48,15 @@ export const listConcepts = Tool.make("list_concepts", {
 	.annotate(Tool.OpenWorld, false);
 
 /**
+ * Whose config declares the names: the project's own, or the mounted bundle's. A mounted name is held to the bundle
+ * name pattern when the set loads, so cleaning and cutting it here is defence in depth, not a repair.
+ */
+const configOf = (ctx: Pick<ToolContext, "own" | "name">): string =>
+	ctx.own
+		? "this project's okfit config"
+		: `the okfit config of bundle "${ToolFailure.truncate(UntrustedText.verbatim(ctx.name))}"`;
+
+/**
  * Deviation from the brief's literal snippet: `message` is composed through
  * `ToolFailure.message` (`@effected/mcp-kit`), and the raw message embeds the
  * full `valid` list rather than leaving it only on the schema's `valid`
@@ -66,33 +77,13 @@ const unknown = (kind: "type" | "tag", requested: string, valid: ReadonlyArray<s
 /** How many colliding keys the refusal writes out; the rest are counted. */
 const COLLISION_SHOWN = 5;
 
-/** The characters of layout `UntrustedText.revealed` keeps, which a refusal cannot: a tab, a line feed, a carriage return. */
-const LAYOUT = /[\t\n\r]/g;
-
-/**
- * A name with each hidden character written as a visible `<U+XXXX>` marker, so two names that read alike differ. The
- * kit's `revealed` keeps tab, line feed and a CR LF line end as layout, so those three are marked here too: a refusal
- * is one line, and a key from a mounted bundle's config must not start another.
- */
-const revealed = (name: string): string =>
-	UntrustedText.revealed(name)
-		.map((span) => span.text)
-		.join("")
-		.replace(LAYOUT, (char) => UntrustedText.marker(char.charCodeAt(0)));
-
-/** Whose config declares the names: the project's own, or the mounted bundle's (its name cleaned and cut). */
-const configOf = (ctx: Pick<ToolContext, "own" | "name">): string =>
-	ctx.own
-		? "this project's okfit config"
-		: `the okfit config of bundle "${ToolFailure.truncate(UntrustedText.verbatim(ctx.name))}"`;
-
 /**
  * The declared key a requested name stands for. An agent only ever sees a vocabulary name cleaned by `UntrustedText.verbatim`
  * (`describe_vocabulary`, the refusal below), so the request is matched against the cleaned declared names. A declared
  * key that is exactly the request wins over one that only cleans to it. A request that matches nothing is left as it
  * is for the engine to refuse. Two declared keys that clean to the request, neither exact, are a true collision: the
- * request cannot say which was meant, so it is refused naming the first few, written with their hidden characters
- * revealed and no layout, and a count of the rest.
+ * request cannot say which was meant, so it is refused naming the first few, written with every character
+ * `UntrustedText.verbatim` removes as a `<U+XXXX>` marker (`markRemoved`), and a count of the rest.
  */
 const declaredKey = (
 	kind: "type" | "tag",
@@ -104,15 +95,15 @@ const declaredKey = (
 	if (keys.includes(requested)) return Effect.succeed(requested);
 	const matches = keys.filter((key) => UntrustedText.verbatim(key) === requested);
 	if (matches.length < 2) return Effect.succeed(matches[0] ?? requested);
-	const shown = matches.slice(0, COLLISION_SHOWN).map((key) => `"${ToolFailure.truncate(revealed(key))}"`);
+	const shown = matches.slice(0, COLLISION_SHOWN).map((key) => `"${markRemoved(key)}"`);
 	const more = matches.length - shown.length;
 	const named = `${shown.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 	return Effect.fail(
 		ToolRefusal.refuse(
 			`"${ToolFailure.truncate(requested)}" is ambiguous: ${configOf(ctx)} declares ${named}, which read the same once their hidden characters are removed.`,
 			{
+				// No suggested tool: `describe_vocabulary` lists the colliding names alike, so it cannot tell them apart.
 				hint: `Rename one of the ${kind} keys in that config so the names differ. A client reads only the cleaned name, so it cannot choose between them.`,
-				suggestedTool: "describe_vocabulary",
 			},
 		),
 	);
