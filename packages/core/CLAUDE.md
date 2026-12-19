@@ -61,6 +61,10 @@ src/
   OkfVersion.ts (OkfVersion.parse/compare/declared/legacyFallbacks: the one declared-version gate)
   GeneratedAtFuture.ts (GENERATED_AT_TOLERANCE and its text GENERATED_AT_TOLERANCE_TEXT, generatedAtIsFuture, verificationBlockingRestamp)
   OkfitConfig.ts    -- spec 4.2 struct, DEFAULTS, merge, severityFor, read, OkfitConfigFile tag
+  Shape.ts          -- document shapes: `Shape.Declaration` (the schema of `[types.<Name>.shape]`: a table of sections keyed by id plus `order`, `lead`, `extra_sections`, or `false`),
+                       and the pure comparison: `Shape.resolve(type, declaration)` (defaults and slugs; never fails, notes what it sets aside), `Shape.compare(shape, outline)`
+                       (findings with codes and ranges from a `MarkdownOutline`), `Shape.insertion` and `Shape.fix` (the edit for a missing section, placed by `order`; a refusal keeps the kit's reason).
+                       The seven `shape-*` lint codes are declared; the check that raises them is the engine's, not yet registered
   internal/         -- engine: position, fence, yamlPathSpan (YAML path to file span, shared by frontmatter.ts and Diagnostic.ts), frontmatter, reserved, links, templates;
                        walk.ts is a thin adapter over @effected/walker's descend (record mode for
                        unreadable directories and the `links` it passes over), not a hand-rolled recursive walker.
