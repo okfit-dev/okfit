@@ -26,6 +26,9 @@
 * Updated Telemetry export at the three entry points
 * Updated VS Code Extension
 * Updated okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents
+* Updated A documentation site at okfit.dev
+* Updated Sub-package READMEs
+* Updated Workspace
 
 ## 2026-12-18
 
