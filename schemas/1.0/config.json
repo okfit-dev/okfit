@@ -1615,44 +1615,35 @@
 					}
 				}
 			},
-			"allOf": [
-				{
+			"patternProperties": {
+				"^(?!(?:broken_links|missing_index|unknown_type|required_key_missing|field_value_unknown|require_verified_unmet|verified_before_change|family_invalid|computation_runtime_missing|footnote_source_unknown|footnote_undefined|log_frontmatter|actor_prefix_unknown|actor_email|verified_actor_unknown|legacy_timestamp|config_unknown_key|config_okf_version_stale|stale|walk_unreadable|read_changed|frontmatter_missing|type_missing|symlink_escape|generated_at_drift|verified_drift|status_missing|source_resource_missing|resource_ignored|resource_untracked|resource_outside_project|superseded_by_orphan|superseded_by_unresolved|generated_missing|computation_missing|generated_at_future|reference_not_mounted|reference_missing|reference_undeclared|reference_local_only|config_misplaced_key|config_local_tracked|bundle_config_invalid|publication_drift|publication_orphan|surface_unmatched|index_metadata_invalid|entry_ignored|value_malformed|value_unknown|non_concept_unlisted)$)": {
 					"type": "object",
 					"additionalProperties": {
-						"anyOf": [
-							{
-								"type": "string"
-							},
-							{
-								"type": "object",
-								"additionalProperties": {
-									"type": "string",
-									"enum": [
-										"off",
-										"info",
-										"warn",
-										"error"
-									],
-									"title": "Lint severity",
-									"description": "off — never reported; info, warn, error — the diagnostic's rendered severity.",
-									"x-taplo": {
-										"docs": {
-											"enumValues": [
-												"Never reported.",
-												"Reported as information.",
-												"Reported as a warning.",
-												"Reported as an error."
-											]
-										}
-									}
-								},
-								"title": "Profile lint severities",
-								"description": "`[lint.<namespace>]`: severity overrides for the codes of the profile named <namespace>, keyed by the code name without the namespace and with hyphens written as underscores: `[lint.recipes] missing_photo = \"off\"` sets `recipes/missing-photo`."
+						"type": "string",
+						"enum": [
+							"off",
+							"info",
+							"warn",
+							"error"
+						],
+						"title": "Lint severity",
+						"description": "off — never reported; info, warn, error — the diagnostic's rendered severity.",
+						"x-taplo": {
+							"docs": {
+								"enumValues": [
+									"Never reported.",
+									"Reported as information.",
+									"Reported as a warning.",
+									"Reported as an error."
+								]
 							}
-						]
-					}
+						}
+					},
+					"title": "Profile lint severities",
+					"description": "`[lint.<namespace>]`: severity overrides for the codes of the profile named <namespace>, keyed by the code name without the namespace and with hyphens written as underscores: `[lint.recipes] missing_photo = \"off\"` sets `recipes/missing-photo`."
 				}
-			],
+			},
+			"additionalProperties": false,
 			"title": "Lint severities",
 			"description": "Per-code severity overrides. Any key omitted keeps its default. A profile's codes are set in a sub-table named by the profile's namespace: [lint.recipes]."
 		},
@@ -1706,6 +1697,11 @@
 									"examples": [
 										"path"
 									]
+								},
+								"list": {
+									"type": "boolean",
+									"description": "The value is a list or a structure (entries, a mapping), not a string. A scaffold's derived option set leaves such a field, when the type requires it, for the author to write by hand. Absent: false.",
+									"default": false
 								}
 							},
 							"required": [
@@ -1790,14 +1786,14 @@
 							},
 							"body": {
 								"type": "string",
-								"description": "The body template. `{option}` stands for an option's value; `{{` is a literal `{`.",
+								"description": "The body template. `{option}` stands for an option's value and `{slug}` for the slug of `title`. `{{` is a literal `{` and a `}` is always literal text with no escape of its own, so `{{title}` is the text `{title}` and `{{title}}` is `{title}}`. A `{` that opens no placeholder (`{ \"a\": 1 }`) is literal too. It may not hold a bidi, invisible or control character other than a tab and a line break.",
 								"examples": [
 									"# {title}\n\n## Ingredients\n"
 								]
 							},
 							"file": {
 								"type": "string",
-								"description": "The new concept's path relative to the bundle root, with `{option}` and `{slug}` placeholders; it must end in `.md`.",
+								"description": "The new concept's path relative to the bundle root, with `{option}` and `{slug}` placeholders; it must end in `.md`. `{{` is a literal `{` and a `}` is always literal text, so `{{title}}` is `{title}}`. No segment may be empty, `.` or `..`, end in a space or a dot, hold `:` or a backslash, or be a Windows device name (`con`, `prn`, `aux`, `nul`, `com1` to `com9`, `lpt1` to `lpt9`, with or without an extension), and the file may not be `index.md` or `log.md` in any letter case.",
 								"examples": [
 									"recipes/{slug}.md"
 								]

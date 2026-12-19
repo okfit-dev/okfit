@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
 import { Toml } from "@effected/toml";
 import { Effect, Schema } from "effect";
@@ -7,6 +8,7 @@ import { lintKeyFor, lintNamespaceTable, unknownLintKeys } from "../src/LintTabl
 import type { OkfitConfig } from "../src/OkfitConfig.js";
 import { OkfitConfig as OkfitConfigCodec } from "../src/OkfitConfig.js";
 import { Profile } from "../src/Profile.js";
+import type { ProfileCode } from "../src/ProfileCode.js";
 
 const decodeConfig = Schema.decodeUnknownEffect(OkfitConfigCodec);
 const declared = { "missing-photo": { default: "warn" as const }, "slow-render": { default: "info" as const } };
@@ -49,6 +51,29 @@ describe("severityFor, a profile's code", () => {
 		assert.strictEqual(OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, "constructor/anything", {}), "error");
 	});
 
+	it("is not fooled by a code whose local name is an object prototype member", () => {
+		const config = withLint({ recipes: { missing_photo: "off" } });
+		for (const local of ["constructor", "toString", "hasOwnProperty", "valueOf", "__proto__"]) {
+			const code = `recipes/${local}` as ProfileCode;
+			assert.strictEqual(OkfitConfigCodec.severityFor(config, code), "error", local);
+			assert.strictEqual(OkfitConfigCodec.severityFor(config, code, { [local]: { default: "info" } }), "info", local);
+			assert.strictEqual(OkfitConfigCodec.severityFor(config, code, {}), "error", local);
+		}
+		// control: an own key of the same table still wins
+		const own = withLint({ recipes: { constructor: "off" } as Record<string, "off"> });
+		assert.strictEqual(OkfitConfigCodec.severityFor(own, "recipes/constructor" as ProfileCode), "off");
+	});
+
+	it("is error for a code with no namespace slash, which is no profile code", () => {
+		const config = withLint({ recipes: { missing_photo: "off" } });
+		assert.strictEqual(OkfitConfigCodec.severityFor(config, "constructor" as ProfileCode), "error");
+		assert.strictEqual(
+			OkfitConfigCodec.severityFor(config, "nonsense" as ProfileCode, { nonsense: { default: "info" } }),
+			"error",
+		);
+		assert.strictEqual(OkfitConfigCodec.severityFor(config, "" as ProfileCode), "error");
+	});
+
 	it("gives a legacy code without a lint key its declared default, else error", () => {
 		const config = OkfitConfigCodec.DEFAULTS;
 		assert.strictEqual(OkfitConfigCodec.severityFor(config, "project-missing"), "error");
@@ -71,6 +96,19 @@ describe("severityFor, every existing key", () => {
 		assert.strictEqual(OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, "unknown-type"), "off");
 		assert.strictEqual(OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, "publication-orphan"), "error");
 		assert.strictEqual(OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, "status-missing"), "off");
+	});
+
+	it("answers, for every lint code at the defaults, what the function did before profiles existed", () => {
+		// The table was computed from `severityFor` as it stood at 4477ec47 (before the lint table gained sub-tables): the
+		// default level of the code's key, as a diagnostic severity, and `off` for `unknown-type` while no type is declared.
+		const frozen = JSON.parse(
+			readFileSync(new URL("./fixtures/severity-defaults.json", import.meta.url), "utf8"),
+		) as Record<string, string>;
+		assert.deepStrictEqual(Object.keys(frozen).sort(), [...codes].sort());
+		for (const code of codes) {
+			assert.strictEqual(OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, code), frozen[code], code);
+			assert.strictEqual(OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, code, declared), frozen[code], code);
+		}
 	});
 
 	it("keeps a legacy publication code on its top-level key", () => {

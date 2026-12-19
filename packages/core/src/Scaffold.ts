@@ -3,9 +3,8 @@ import { YamlFrontmatter } from "@effected/markdown/yaml";
 import type { DateTime } from "effect";
 import { Result, Schema } from "effect";
 import type { Actor } from "./Actor.js";
-import { ConceptId } from "./ConceptId.js";
-import { controlCharacterProblem } from "./internal/controlCharacter.js";
-import { PLACEHOLDER_NAME_PATTERN, parseTemplate, placeholdersOf } from "./internal/placeholders.js";
+import { PLACEHOLDER_NAME_PATTERN, parseTemplate, placeholdersIn } from "./internal/placeholders.js";
+import { shown, unsafeTextProblem } from "./internal/unsafeText.js";
 import type { OkfitConfig, TypeDeclaration } from "./OkfitConfig.js";
 import { ScaffoldFrontmatterValue, ScaffoldOption } from "./OkfitConfig.js";
 import { Timestamp } from "./Timestamp.js";
@@ -22,6 +21,10 @@ export const ScaffoldDefinition = Schema.Struct({
 	frontmatter: Schema.Record(Schema.String, ScaffoldFrontmatterValue),
 	body: Schema.String,
 	file: Schema.String,
+	required: Schema.Array(Schema.String).annotate({
+		description:
+			"The frontmatter keys the type requires. `Scaffold.render` lists those the new concept lacks as `pending`.",
+	}),
 }).annotate({ title: "Scaffold definition" });
 
 /**
@@ -38,6 +41,12 @@ export type ScaffoldDefinition = typeof ScaffoldDefinition.Type;
 export interface RenderedConcept {
 	readonly file: string;
 	readonly text: string;
+	/**
+	 * The keys the type requires that the concept does not carry, for the author to add by hand (a front end tells the
+	 * user): a required field marked `list`, a structured key (`tags`, `sources`, `verified`, `parameters`), or a key a
+	 * declared scaffold leaves out. In the type's order, empty when the concept is complete.
+	 */
+	readonly pending: ReadonlyArray<string>;
 }
 
 /**
@@ -52,7 +61,8 @@ export interface RenderContext {
 }
 
 /**
- * A required option has no value (absent or empty).
+ * A required option has no value (absent or empty), or a template needs one the scaffold does not take (`{slug}`
+ * with no `title` option).
  * @public
  */
 export class ScaffoldOptionMissing extends Schema.TaggedError<ScaffoldOptionMissing>()("ScaffoldOptionMissing", {
@@ -60,7 +70,7 @@ export class ScaffoldOptionMissing extends Schema.TaggedError<ScaffoldOptionMiss
 	option: Schema.String,
 }) {
 	override get message(): string {
-		return `Cannot make a ${this.type}: the option "${this.option}" is required`;
+		return `Cannot make a ${this.type}: the option ${shown(this.option)} is required`;
 	}
 }
 
@@ -77,13 +87,14 @@ export class ScaffoldOptionUnknown extends Schema.TaggedError<ScaffoldOptionUnkn
 	override get message(): string {
 		const known = this.known.length === 0 ? "none" : this.known.join(", ");
 		return this.where === "options"
-			? `Cannot make a ${this.type}: it takes no option "${this.option}" (it takes: ${known})`
+			? `Cannot make a ${this.type}: it takes no option ${shown(this.option)} (it takes: ${known})`
 			: `Cannot make a ${this.type}: its template uses {${this.option}}, which is no option it takes (it takes: ${known})`;
 	}
 }
 
 /**
- * An option's value is refused: outside its enum, holding a control character, or (for `title`) with no slug.
+ * An option's value is refused: outside its enum, holding a control character (a newline included) or a character a
+ * reader cannot see or that reorders text (bidi controls, zero-width characters), or (for `title`) with no slug.
  * `allowed` is the enum when `problem` is `not-in-values`, else empty.
  * @public
  */
@@ -91,18 +102,20 @@ export class ScaffoldOptionInvalid extends Schema.TaggedError<ScaffoldOptionInva
 	type: Schema.String,
 	option: Schema.String,
 	value: Schema.String,
-	problem: Schema.Literals(["not-in-values", "control-character", "empty-slug"]),
+	problem: Schema.Literals(["not-in-values", "control-character", "invisible-character", "empty-slug"]),
 	allowed: Schema.Array(Schema.String),
 }) {
 	override get message(): string {
-		const head = `Cannot make a ${this.type}: the option "${this.option}"`;
+		const head = `Cannot make a ${this.type}: the option ${shown(this.option)}`;
 		switch (this.problem) {
 			case "not-in-values":
-				return `${head} is ${JSON.stringify(this.value)}, which is not one of ${this.allowed.map((value) => JSON.stringify(value)).join(", ")}`;
+				return `${head} is ${shown(this.value)}, which is not one of ${this.allowed.map((value) => shown(value)).join(", ")}`;
 			case "control-character":
 				return `${head} holds a control character (a newline included); a value is one line of text`;
+			case "invisible-character":
+				return `${head} is ${shown(this.value)}, which holds a bidi, zero-width or other invisible character`;
 			default:
-				return `${head} is ${JSON.stringify(this.value)}, which has no letters or digits to make a file name from`;
+				return `${head} is ${shown(this.value)}, which has no letters or digits to make a file name from`;
 		}
 	}
 }
@@ -121,18 +134,21 @@ export class ScaffoldFileInvalid extends Schema.TaggedError<ScaffoldFileInvalid>
 		"not-markdown",
 		"reserved-name",
 		"control-character",
+		"invisible-character",
 	]),
 }) {
 	override get message(): string {
 		const why = {
 			empty: "is empty",
 			"not-relative": "is not a path relative to the bundle root",
-			"bad-segment": 'has an empty, "." or ".." segment or a backslash',
+			"bad-segment":
+				'has an empty, "." or ".." segment, a backslash, a segment that ends in a space or a dot or holds ":", or a segment that is a Windows device name (con, prn, aux, nul, com1 to com9, lpt1 to lpt9)',
 			"not-markdown": "does not end in .md",
-			"reserved-name": "is index.md or log.md, which are not concepts",
+			"reserved-name": "is index.md or log.md (in any letter case), which are not concepts",
 			"control-character": "holds a control character",
+			"invisible-character": "holds a bidi, zero-width or other invisible character",
 		}[this.problem];
-		return `Cannot make a ${this.type}: the file ${JSON.stringify(this.file)} ${why}`;
+		return `Cannot make a ${this.type}: the file ${shown(this.file)} ${why}`;
 	}
 }
 
@@ -171,7 +187,7 @@ const STRUCTURED_KEYS = new Set(["tags", "sources", "verified", "parameters"]);
  */
 const slugOf = (title: string): string => MarkdownDocument.slug(title).replace(/^-+|-+$/gu, "");
 
-/** The `[types.<Name>]` declaration of `typeName`, read as an own key (a type named `scaffold` is no inherited one). */
+/** The `[types.<Name>]` declaration of `typeName`, read as an own key (a type named `constructor` is no inherited one). */
 const declarationOf = (config: OkfitConfig, typeName: string): typeof TypeDeclaration.Type | undefined =>
 	config.types !== undefined && Object.hasOwn(config.types, typeName) ? config.types[typeName] : undefined;
 
@@ -179,13 +195,21 @@ const declarationOf = (config: OkfitConfig, typeName: string): typeof TypeDeclar
  * The scaffold a type gets with none declared: options for `title`, `description` and every key `concepts.required`
  * and the type's `required` name (an extension field's own description, values and kind carry over), frontmatter
  * `type`, `status = "draft"` and the bundle's required tags, body `# {title}` and file `{slug}.md` under `directory`.
- * A required key whose value is not a string (`tags`, `sources`, `verified`, `parameters`) or whose name is no valid
- * placeholder takes no option: the author adds it by hand.
+ * A required key whose value is not a string (`tags`, `sources`, `verified`, `parameters`, or a field declared
+ * `list = true`) or whose name is no valid placeholder takes no option: the author adds it by hand, and `render` lists
+ * it as pending.
  */
 const derive = (typeName: string, config: OkfitConfig, directory: string | undefined): ScaffoldDefinition => {
 	const declaration = declarationOf(config, typeName);
-	const extraKeys = [...new Set([...(config.concepts?.required ?? []), ...(declaration?.required ?? [])])].filter(
-		(key) => !WRITTEN_BY_OKFIT.has(key) && !STRUCTURED_KEYS.has(key) && PLACEHOLDER_NAME_PATTERN.test(key),
+	const fieldOf = (key: string) =>
+		declaration?.fields !== undefined && Object.hasOwn(declaration.fields, key) ? declaration.fields[key] : undefined;
+	const required = [...new Set([...(config.concepts?.required ?? []), ...(declaration?.required ?? [])])];
+	const extraKeys = required.filter(
+		(key) =>
+			!WRITTEN_BY_OKFIT.has(key) &&
+			!STRUCTURED_KEYS.has(key) &&
+			fieldOf(key)?.list !== true &&
+			PLACEHOLDER_NAME_PATTERN.test(key),
 	);
 	const options: Record<string, typeof ScaffoldOption.Type> = {
 		title: { description: "The concept's title.", required: true },
@@ -197,8 +221,7 @@ const derive = (typeName: string, config: OkfitConfig, directory: string | undef
 		status: "draft",
 	};
 	for (const key of extraKeys) {
-		const field =
-			declaration?.fields !== undefined && Object.hasOwn(declaration.fields, key) ? declaration.fields[key] : undefined;
+		const field = fieldOf(key);
 		options[key] = {
 			description: field?.description ?? `The \`${key}\` frontmatter value.`,
 			required: true,
@@ -215,40 +238,87 @@ const derive = (typeName: string, config: OkfitConfig, directory: string | undef
 		frontmatter,
 		body: "# {title}\n",
 		file: directory === undefined ? "{slug}.md" : `${directory}/{slug}.md`,
+		required,
 	};
 };
 
 /**
- * The scaffold of `typeName`: its `[types.<Name>.scaffold]` where the config declares one, each piece it leaves
- * out taken from the derived scaffold. `directory` is where the derived file pattern puts a new concept (the
- * profile layout's directory for the type); a declared `file` wins over it.
+ * The first fault in how a definition's templates meet its options, or `undefined`: a `{placeholder}` no option
+ * answers (the definition's fault, found before any value is looked at), or `{slug}` with no `title` option to take
+ * the slug of.
+ */
+const templateProblem = (definition: ScaffoldDefinition): ScaffoldOptionUnknown | ScaffoldOptionMissing | undefined => {
+	const { type } = definition;
+	const used = new Set(placeholdersIn(definition));
+	for (const name of used) {
+		if (name !== "slug" && !Object.hasOwn(definition.options, name)) {
+			return new ScaffoldOptionUnknown({
+				type,
+				option: name,
+				where: "template",
+				known: Object.keys(definition.options),
+			});
+		}
+	}
+	return used.has("slug") && !Object.hasOwn(definition.options, "title")
+		? new ScaffoldOptionMissing({ type, option: "title" })
+		: undefined;
+};
+
+/**
+ * The scaffold of `typeName`: its `[types.<Name>.scaffold]` where the config declares one, each piece it leaves out
+ * taken from the derived scaffold. `directory` is where the derived file pattern puts a new concept (the profile
+ * layout's directory for the type); a declared `file` wins over it.
+ *
+ * The merged definition is checked here, so a declared piece that does not fit a derived one fails when the
+ * definition is built, not at every render: `options = { title }` with no `frontmatter` leaves the derived
+ * `{description}` with no option to fill it, and the failure names that option.
  */
 const scaffoldOf = (
 	typeName: string,
 	config: OkfitConfig,
 	options: { readonly directory?: string } = {},
-): ScaffoldDefinition => {
+): Result.Result<ScaffoldDefinition, ScaffoldOptionUnknown | ScaffoldOptionMissing> => {
 	const base = derive(typeName, config, options.directory);
 	const declared = declarationOf(config, typeName)?.scaffold;
-	if (declared === undefined) return base;
-	return {
-		type: typeName,
-		options: declared.options ?? base.options,
-		frontmatter: declared.frontmatter ?? base.frontmatter,
-		body: declared.body ?? base.body,
-		file: declared.file ?? base.file,
-	};
+	const definition: ScaffoldDefinition =
+		declared === undefined
+			? base
+			: {
+					type: typeName,
+					options: declared.options ?? base.options,
+					frontmatter: declared.frontmatter ?? base.frontmatter,
+					body: declared.body ?? base.body,
+					file: declared.file ?? base.file,
+					required: base.required,
+				};
+	const problem = declared === undefined ? undefined : templateProblem(definition);
+	return problem === undefined ? Result.succeed(definition) : Result.fail(problem);
 };
+
+/** The device names Windows reserves in any directory, with or without an extension. */
+const WINDOWS_DEVICE = /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9]|lpt[1-9])$/u;
+
+/** Why one path segment cannot be a file or directory name on every platform a bundle is checked out on. */
+const badSegment = (segment: string): boolean =>
+	segment === "" ||
+	segment.endsWith(" ") ||
+	segment.endsWith(".") ||
+	segment.includes(":") ||
+	WINDOWS_DEVICE.test(segment.split(".")[0]?.trimEnd().toLowerCase() ?? "");
+
+const RESERVED_NAMES = new Set(["index.md", "log.md"]);
 
 const fileProblem = (file: string): typeof ScaffoldFileInvalid.Type.problem | undefined => {
 	if (file === "") return "empty";
-	if (controlCharacterProblem(file) !== undefined) return "control-character";
+	const unsafe = unsafeTextProblem(file);
+	if (unsafe !== undefined) return unsafe;
 	if (file.startsWith("/") || /^[A-Za-z]:/u.test(file)) return "not-relative";
-	if (file.includes("\\") || file.split("/").some((segment) => segment === "" || segment === "." || segment === "..")) {
-		return "bad-segment";
-	}
-	if (!file.endsWith(".md")) return "not-markdown";
-	return ConceptId.isReservedFile(file) ? "reserved-name" : undefined;
+	const segments = file.split("/");
+	if (file.includes("\\") || segments.some(badSegment)) return "bad-segment";
+	// A letter-case variant is the reserved file on a case-insensitive file system (macOS, Windows).
+	if (RESERVED_NAMES.has((segments.at(-1) ?? "").toLowerCase())) return "reserved-name";
+	return file.endsWith(".md") ? undefined : "not-markdown";
 };
 
 const renderConcept = (
@@ -258,21 +328,11 @@ const renderConcept = (
 ): Result.Result<RenderedConcept, ScaffoldError> => {
 	const { type } = definition;
 	const known = Object.keys(definition.options);
-	const templates: ReadonlyArray<string> = [
-		definition.file,
-		definition.body,
-		...Object.values(definition.frontmatter).flatMap((value) =>
-			typeof value === "string" ? [value] : Array.isArray(value) ? value : [],
-		),
-	];
-	const used = new Set(templates.flatMap(placeholdersOf));
+	const used = new Set(placeholdersIn(definition));
 
 	// A template naming an option the definition does not declare is the definition's fault: report it first.
-	for (const name of used) {
-		if (name !== "slug" && !Object.hasOwn(definition.options, name)) {
-			return Result.fail(new ScaffoldOptionUnknown({ type, option: name, where: "template", known }));
-		}
-	}
+	const defect = templateProblem(definition);
+	if (defect !== undefined) return Result.fail(defect);
 	for (const name of Object.keys(options)) {
 		if (!Object.hasOwn(definition.options, name)) {
 			return Result.fail(new ScaffoldOptionUnknown({ type, option: name, where: "options", known }));
@@ -286,10 +346,9 @@ const renderConcept = (
 			if (option.required === true) return Result.fail(new ScaffoldOptionMissing({ type, option: name }));
 			continue;
 		}
-		if (controlCharacterProblem(value) !== undefined) {
-			return Result.fail(
-				new ScaffoldOptionInvalid({ type, option: name, value, problem: "control-character", allowed: [] }),
-			);
+		const unsafe = unsafeTextProblem(value);
+		if (unsafe !== undefined) {
+			return Result.fail(new ScaffoldOptionInvalid({ type, option: name, value, problem: unsafe, allowed: [] }));
 		}
 		if (option.values !== undefined && !Object.hasOwn(option.values, value)) {
 			return Result.fail(
@@ -333,7 +392,9 @@ const renderConcept = (
 	const problem = fileProblem(file);
 	if (problem !== undefined) return Result.fail(new ScaffoldFileInvalid({ type, file, problem }));
 
-	const frontmatter: Record<string, unknown> = { type };
+	// A null prototype: a key named `__proto__` is an ordinary key here, never the object's prototype.
+	const frontmatter: Record<string, unknown> = Object.create(null);
+	frontmatter.type = type;
 	for (const [key, value] of Object.entries(definition.frontmatter)) {
 		if (key === "type" || key === "generated") continue;
 		if (typeof value === "string") {
@@ -354,32 +415,47 @@ const renderConcept = (
 
 	const body = expand(definition.body);
 	const closedBody = body === "" || body.endsWith("\n") ? body : `${body}\n`;
-	return Result.succeed({ file, text: `---\n${yaml.success}---\n${closedBody === "" ? "" : `\n${closedBody}`}` });
+	return Result.succeed({
+		file,
+		text: `---\n${yaml.success}---\n${closedBody === "" ? "" : `\n${closedBody}`}`,
+		pending: definition.required.filter((key) => !Object.hasOwn(frontmatter, key)),
+	});
 };
 
 /**
  * Concept scaffolds: what `okfit new` and `okfit init` make a new concept with, as data. A scaffold is the
- * `[types.<Name>.scaffold]` table of the registry (options, frontmatter, body and file templates); `of` resolves
- * it with the derived scaffold every type gets, and `render` is the pure function that fills it in.
+ * `[types.<Name>.scaffold]` table of the registry (options, frontmatter, body and file templates); `of` resolves it with
+ * the derived scaffold every type gets, and `render` is the pure function that fills it in.
+ *
+ * - `of(typeName, config, { directory? })`: the scaffold of a type, the declared pieces over the derived ones, as a
+ *   `Result`: it fails with `ScaffoldOptionUnknown` (a template uses an option the scaffold does not take) or
+ *   `ScaffoldOptionMissing` (`{slug}` with no `title` option) when the merged pieces do not fit, so the fault is found
+ *   when the definition is built.
+ * - `render(definition, options, context)`: fill a scaffold in. Returns the new file's path (relative to the bundle
+ *   root, `/`-separated, ending in `.md`, never `index.md` or `log.md` in any letter case, never leaving the bundle, no
+ *   segment a Windows device name) and its text, or the first problem: a template naming an option the scaffold does
+ *   not take, an option it does not take, a required option left out, a value refused (outside its enum, holding a
+ *   control, bidi or invisible character), or a file name that cannot be written. `pending` lists the required keys
+ *   the concept lacks. `generated.by` and `generated.at` are the context's actor and clock.
+ * - `slug(title)`: the file-name slug of a title: lower case, punctuation dropped, spaces as hyphens, trimmed; `""` for
+ *   none.
  *
  * Rendering writes nothing and reads nothing. It does not know whether the target file exists: the caller checks that
- * `file` is free in the bundle before it writes (and refuses to overwrite). Time and the actor are arguments, never read
- * from a clock or the config.
+ * `file` is free in the bundle before it writes (and refuses to overwrite, in any letter case). Time and the actor are
+ * arguments, never read from a clock or the config.
  *
  * @public
  */
-export const Scaffold = {
-	/** The scaffold of a type: the declared one over the derived one. */
-	of: (typeName: string, config: OkfitConfig, options: { readonly directory?: string } = {}) =>
-		scaffoldOf(typeName, config, options),
-	/**
-	 * Fill a scaffold in. Returns the new file's path (relative to the bundle root, `/`-separated, ending in `.md`,
-	 * never `index.md` or `log.md`, never leaving the bundle) and its text, or the first problem: a template naming an
-	 * option the scaffold does not take, an option it does not take, a required option left out, a value refused, or
-	 * a file name that cannot be written. `generated.by` and `generated.at` are the context's actor and clock.
-	 */
-	render: (definition: ScaffoldDefinition, options: Readonly<Record<string, string>>, context: RenderContext) =>
-		renderConcept(definition, options, context),
-	/** The file-name slug of a title: lower case, punctuation dropped, spaces as hyphens, trimmed; `""` for none. */
-	slug: (title: string): string => slugOf(title),
-};
+export const Scaffold: {
+	readonly of: (
+		typeName: string,
+		config: OkfitConfig,
+		options?: { readonly directory?: string },
+	) => Result.Result<ScaffoldDefinition, ScaffoldOptionUnknown | ScaffoldOptionMissing>;
+	readonly render: (
+		definition: ScaffoldDefinition,
+		options: Readonly<Record<string, string>>,
+		context: RenderContext,
+	) => Result.Result<RenderedConcept, ScaffoldError>;
+	readonly slug: (title: string) => string;
+} = { of: scaffoldOf, render: renderConcept, slug: slugOf };

@@ -6,6 +6,7 @@ import { Bundle } from "../src/Bundle.js";
 import type { OkfitConfig } from "../src/OkfitConfig.js";
 import { OkfitConfig as OkfitConfigCodec } from "../src/OkfitConfig.js";
 import { Scaffold } from "../src/Scaffold.js";
+import { definitionOf } from "./utils/scaffold.js";
 
 const now = DateTime.makeUnsafe("2026-12-18T10:00:00Z");
 const actor = Schema.decodeSync(Actor)("okfit/claude-code");
@@ -42,7 +43,7 @@ const render = (
 	withActor = true,
 ) =>
 	Scaffold.render(
-		Scaffold.of(typeName, config, { directory: `${typeName.toLowerCase()}s` }),
+		definitionOf(typeName, config, { directory: `${typeName.toLowerCase()}s` }),
 		options,
 		withActor ? { now, actor } : { now },
 	);
@@ -95,7 +96,7 @@ describe("Scaffold.render, a derived scaffold", () => {
 	});
 
 	it("takes an option for every key concepts.required and the type's required name", () => {
-		const definition = Scaffold.of("Module", softwareProject, { directory: "modules" });
+		const definition = definitionOf("Module", softwareProject, { directory: "modules" });
 		assert.deepStrictEqual(Object.keys(definition.options), ["title", "description", "resource", "x-okfit-kind"]);
 		assert.deepStrictEqual(
 			definition.options["x-okfit-kind"]?.values,
@@ -116,7 +117,7 @@ describe("Scaffold.render, a derived scaffold", () => {
 	});
 
 	it("leaves a structured required key (sources) to the author rather than writing a wrong shape", () => {
-		const definition = Scaffold.of("Reference", softwareProject, { directory: "references" });
+		const definition = definitionOf("Reference", softwareProject, { directory: "references" });
 		assert.deepStrictEqual(Object.keys(definition.options), ["title", "description"]);
 	});
 
@@ -130,7 +131,7 @@ describe("Scaffold.render, a derived scaffold", () => {
 	});
 
 	it("defaults the file to {slug}.md at the bundle root when no directory is given", () => {
-		const definition = Scaffold.of("Decision", softwareProject);
+		const definition = definitionOf("Decision", softwareProject);
 		assert.strictEqual(definition.file, "{slug}.md");
 	});
 
@@ -211,7 +212,7 @@ describe("a declared scaffold", () => {
 	const declared = (toml: string) =>
 		Effect.gen(function* () {
 			const config = yield* decodeConfig(yield* Toml.parse(toml));
-			return Scaffold.of("Recipe", config);
+			return definitionOf("Recipe", config);
 		});
 
 	const recipe = [
@@ -329,6 +330,7 @@ describe("a declared scaffold", () => {
 					frontmatter: {},
 					body: '# {title}\n\n{{title} and { "a": 1 }\n',
 					file: "{slug}.md",
+					required: [],
 				},
 				{ title: "Hi" },
 				{ now },
@@ -345,4 +347,152 @@ describe("Scaffold.slug", () => {
 		assert.strictEqual(Scaffold.slug("../../etc/passwd"), "etcpasswd");
 		assert.strictEqual(Scaffold.slug("?!"), "");
 	});
+});
+
+describe("a required key whose value is a list or a structure", () => {
+	const publication: OkfitConfig = {
+		concepts: { required: ["title", "description"], tags: { required: [] } },
+		types: {
+			Publication: {
+				required: ["resource", "x-okfit-renders"],
+				fields: {
+					resource: { description: "A path to the published page.", kind: "path" },
+					"x-okfit-renders": {
+						description: "The source concepts as a list of entries that each hold a path and a body digest.",
+						list: true,
+					},
+				},
+			},
+		},
+		extensions: {},
+	};
+
+	it("takes no option for a field declared list, and lists it as pending", () => {
+		const definition = definitionOf("Publication", publication, { directory: "publications" });
+		assert.deepStrictEqual(Object.keys(definition.options), ["title", "description", "resource"]);
+		assert.deepStrictEqual(Object.keys(definition.frontmatter), ["title", "description", "status", "resource"]);
+		const out = rendered(
+			Scaffold.render(definition, { title: "Page", description: "D", resource: "../site/page.md" }, { now }),
+		);
+		assert.deepStrictEqual(out.pending, ["x-okfit-renders"]);
+		assert.notInclude(out.text, "x-okfit-renders");
+	});
+
+	it("is the marker that does it: the same type without it asks for a string", () => {
+		const unmarked: OkfitConfig = {
+			...publication,
+			types: {
+				Publication: {
+					...publication.types?.Publication,
+					fields: {
+						resource: { description: "A path.", kind: "path" },
+						"x-okfit-renders": { description: "The source concepts." },
+					},
+				},
+			},
+		};
+		const definition = definitionOf("Publication", unmarked, { directory: "publications" });
+		assert.deepStrictEqual(Object.keys(definition.options), ["title", "description", "resource", "x-okfit-renders"]);
+	});
+
+	it("lists a structured spec key (sources) as pending, and nothing for a complete concept", () => {
+		const reference = rendered(render("Reference", { title: "Spec", description: "D" }));
+		assert.deepStrictEqual(reference.pending, ["sources"]);
+		const decision = rendered(render("Decision", { title: "T", description: "D" }));
+		assert.deepStrictEqual(decision.pending, []);
+		const module = rendered(
+			render("Module", { title: "Core", description: "D", resource: "r", "x-okfit-kind": "package" }),
+		);
+		assert.deepStrictEqual(module.pending, []);
+	});
+
+	it("lists a required key a declared scaffold leaves out, or leaves unset", () => {
+		const config: OkfitConfig = {
+			concepts: { required: ["title", "description"], tags: { required: [] } },
+			types: {
+				Note: {
+					required: ["x-area"],
+					scaffold: {
+						options: { title: { description: "t", required: true }, area: { description: "a" } },
+						frontmatter: { title: "{title}", "x-area": "{area}" },
+						file: "{slug}.md",
+						body: "# {title}\n",
+					},
+				},
+			},
+			extensions: {},
+		};
+		const definition = definitionOf("Note", config);
+		assert.deepStrictEqual(definition.required, ["title", "description", "x-area"]);
+		const out = rendered(Scaffold.render(definition, { title: "T" }, { now }));
+		assert.deepStrictEqual(out.pending, ["description", "x-area"]);
+		const filled = rendered(Scaffold.render(definition, { title: "T", area: "core" }, { now }));
+		assert.deepStrictEqual(filled.pending, ["description"]);
+	});
+});
+
+describe("a declared piece over derived pieces", () => {
+	const config = (scaffold: NonNullable<NonNullable<OkfitConfig["types"]>[string]["scaffold"]>): OkfitConfig => ({
+		concepts: { required: ["title", "description"], tags: { required: [] } },
+		types: { Note: { scaffold } },
+		extensions: {},
+	});
+
+	it("fails when the definition is built, naming the option the derived template needs", () => {
+		const result = Scaffold.of("Note", config({ options: { title: { description: "t", required: true } } }));
+		assert.isTrue(Result.isFailure(result));
+		if (Result.isFailure(result) && result.failure._tag === "ScaffoldOptionUnknown") {
+			assert.strictEqual(result.failure.option, "description");
+			assert.strictEqual(result.failure.where, "template");
+			assert.deepStrictEqual(result.failure.known, ["title"]);
+			assert.include(result.failure.message, "{description}");
+		} else {
+			assert.fail("expected ScaffoldOptionUnknown");
+		}
+	});
+
+	it("fails the other way round: a declared frontmatter naming an option the derived options do not take", () => {
+		const result = Scaffold.of("Note", config({ frontmatter: { title: "{title}", area: "{area}" } }));
+		assert.isTrue(Result.isFailure(result) && result.failure._tag === "ScaffoldOptionUnknown");
+		if (Result.isFailure(result) && result.failure._tag === "ScaffoldOptionUnknown") {
+			assert.strictEqual(result.failure.option, "area");
+		}
+	});
+
+	it("fails when the derived {slug} file has no title option to take the slug of", () => {
+		const result = Scaffold.of(
+			"Note",
+			config({
+				options: { description: { description: "d", required: true } },
+				frontmatter: { description: "{description}" },
+				body: "{description}\n",
+			}),
+		);
+		assert.isTrue(Result.isFailure(result));
+		if (Result.isFailure(result) && result.failure._tag === "ScaffoldOptionMissing") {
+			assert.strictEqual(result.failure.option, "title");
+		} else {
+			assert.fail("expected ScaffoldOptionMissing");
+		}
+	});
+
+	it("builds when the pieces fit: declared options with their own frontmatter, body and file", () => {
+		const result = Scaffold.of(
+			"Note",
+			config({
+				options: { title: { description: "t", required: true } },
+				frontmatter: { title: "{title}" },
+			}),
+		);
+		assert.isTrue(Result.isSuccess(result));
+	});
+
+	it.effect("decodes in the config even so: the fault is found by Scaffold.of, not by the decode", () =>
+		Effect.gen(function* () {
+			const decoded = yield* decodeConfig(
+				yield* Toml.parse(["[types.Note.scaffold.options.title]", 'description = "t"', "required = true"].join("\n")),
+			);
+			assert.isTrue(Result.isFailure(Scaffold.of("Note", decoded)));
+		}),
+	);
 });

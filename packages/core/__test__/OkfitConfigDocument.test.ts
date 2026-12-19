@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Schema } from "effect";
+import { LintTable } from "../src/LintTable.js";
 import {
 	CONFIG_SCHEMA_VERSION,
 	SCHEMA_DIRECTIVE,
@@ -92,24 +93,46 @@ describe("okfitConfigDocumentFields", () => {
 		assert.strictEqual(root.additionalProperties, undefined);
 		assert.strictEqual(root.required, undefined);
 		assert.deepStrictEqual(root.allOf, [{ type: "object", additionalProperties: {} }]);
-		for (const key of ["bundle", "concepts", "lifecycle", "actors", "submit", "settle"]) {
+		for (const key of ["bundle", "concepts", "lifecycle", "actors", "submit", "settle", "lint"]) {
 			assert.strictEqual(properties()[key]?.additionalProperties, false, key);
 		}
-		// `[lint]` is open for the `[lint.<namespace>]` sub-tables a profile's codes are set in: a table of levels.
-		interface Rest {
-			additionalProperties?: { anyOf?: ReadonlyArray<{ type?: string }> };
-		}
-		const lintRest = ((properties().lint?.allOf ?? []) as ReadonlyArray<Rest>)[0];
-		assert.deepStrictEqual(
-			(lintRest?.additionalProperties?.anyOf ?? []).map((member) => member.type),
-			["string", "object"],
-		);
 		const settleProps = properties().settle?.properties as Record<string, Record<string, unknown>>;
 		assert.deepStrictEqual(Object.keys(settleProps), ["sign_in_background"]);
 		assert.strictEqual(settleProps.sign_in_background?.type, "boolean");
 		// J-12: no annotation carries an `identifier`, so nothing is hoisted.
 		assert.strictEqual(root.$defs, undefined);
 		assert.strictEqual(root.definitions, undefined);
+	});
+
+	// What the generator makes of a rest record on a struct is `properties` plus an `allOf` member that holds the rest
+	// schema, and an `additionalProperties` inside `allOf` judges every key, the declared ones too. That would make a
+	// misspelt core key (`brokn_links = "off"`) valid through a bare string branch. So `[lint]` is emitted as one object
+	// with the core keys under `properties` and the namespace tables under `patternProperties`, keyed by a pattern no core
+	// key matches, with `additionalProperties: false` for what is left (see LintTable.ts).
+	describe("[lint]", () => {
+		const lint = () => properties().lint as Record<string, unknown>;
+		const pattern = () => Object.keys(lint().patternProperties as Record<string, unknown>)[0] as string;
+
+		it("is one object: core keys under properties, namespace tables as the only other keys, nothing under allOf", () => {
+			assert.strictEqual(lint().type, "object");
+			assert.deepStrictEqual(Object.keys(lint().properties as object), Object.keys(LintTable.fields));
+			assert.strictEqual(lint().additionalProperties, false);
+			assert.isUndefined(lint().allOf);
+			const tables = Object.values(lint().patternProperties as Record<string, Record<string, unknown>>);
+			assert.strictEqual(tables.length, 1);
+			assert.strictEqual(tables[0]?.type, "object");
+			const levels = tables[0]?.additionalProperties as Record<string, unknown>;
+			assert.strictEqual(levels.type, "string");
+			assert.deepStrictEqual(levels.enum, ["off", "info", "warn", "error"]);
+		});
+
+		it("has a table pattern that every key but core's matches, so no key is judged twice", () => {
+			const regex = new RegExp(pattern(), "u");
+			for (const core of Object.keys(lint().properties as object)) assert.isFalse(regex.test(core), core);
+			for (const other of ["recipes", "brokn_links", "broken_link", "stale_", "Stale", "x", ""]) {
+				assert.isTrue(regex.test(other), other);
+			}
+		});
 	});
 
 	it("carries the root title and a description ending in the docs URL", () => {
@@ -209,6 +232,16 @@ describe("okfitConfigDocumentFields", () => {
 			lint.broken_links?.description,
 			'A link in a concept\'s body or a path field in its frontmatter does not resolve, or names a #heading its target concept does not have. Default "warn".',
 		);
+	});
+
+	it("documents the {{ escape and the file rules on the scaffold's body and file", () => {
+		const types = properties().types?.additionalProperties as Record<string, unknown>;
+		const scaffold = (types.properties as Record<string, Record<string, unknown>>).scaffold;
+		const scaffoldProps = scaffold?.properties as Record<string, Record<string, unknown>>;
+		assert.include(String(scaffoldProps.body?.description), "`{{title}}` is `{title}}`");
+		assert.include(String(scaffoldProps.file?.description), "`{{title}}` is `{title}}`");
+		assert.include(String(scaffoldProps.file?.description), "Windows device name");
+		assert.include(String(scaffoldProps.file?.description), "in any letter case");
 	});
 
 	it("keeps Actor's pattern and examples wherever an actor appears", () => {

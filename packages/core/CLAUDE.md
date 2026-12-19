@@ -63,10 +63,17 @@ src/
   OkfitConfig.ts    -- spec 4.2 struct, DEFAULTS, merge, severityFor, read, OkfitConfigFile tag
                        (a `[types.<Name>.scaffold]` table: ScaffoldDeclaration, ScaffoldOption; a plain optional field, read as `declaration.scaffold`. The key is not `constructor`
                        because a property of that name is `Object` on every plain object. `severityFor(config, code, declared?)` also resolves a `<namespace>/<name>` profile code: `[lint.<namespace>]`, else the manifest default, else error)
-  LintTable.ts      -- LintLevel, LintTable (core's `[lint]` keys), LintConfig (those plus the `[lint.<namespace>]` sub-tables), lintKeyFor, lintNamespaceTable,
-                       unknownLintKeys (the pure `config-unknown-key` source for a sub-table the bundle's profile does not own: the caller passes the profile)
-  Scaffold.ts       -- Scaffold.of (declared scaffold over the derived one), Scaffold.render (pure: `{ file, text }` or a typed ScaffoldError; time and actor are arguments),
-                       Scaffold.slug; ScaffoldDefinition, the five Scaffold* errors. Placeholders are `{option}`, `{slug}` (of `title`), `{{` for a literal `{`
+  LintTable.ts      -- LintLevel, LintTable (core's `[lint]` keys), LintConfig (those plus the `[lint.<namespace>]` sub-tables: a struct whose rest is keyed by a pattern no core key matches, so the
+                       published JSON Schema is `properties` + `patternProperties` + `additionalProperties: false` and flags a misspelt core key, and a stray scalar under `[lint]` fails a manifest
+                       while the config wire still drops it), lintKeyFor, lintNamespaceTable, lintLevelIn (an own-key read of a namespace table), unknownLintKeys (the pure `config-unknown-key`
+                       source for a sub-table the bundle's profile does not own: the caller passes the profile)
+  Scaffold.ts       -- Scaffold.of (declared scaffold over the derived one; a `Result`: the merged pieces are checked, so `options = { title }` with no `frontmatter` fails with `ScaffoldOptionUnknown`
+                       naming `description` when the definition is built), Scaffold.render (pure: `{ file, text, pending }` or a typed ScaffoldError; time and actor are arguments; `pending` lists
+                       the required keys the concept lacks), Scaffold.slug; ScaffoldDefinition (with `required`, the type's required keys), the five Scaffold* errors. Placeholders are `{option}`,
+                       `{slug}` (of `title`), `{{` for a literal `{`; a `}` has no escape, so `{{title}}` is `{title}}`. A required field marked `list = true` in `[types.<Name>.fields]` takes no derived
+                       option (and `tags`, `sources`, `verified`, `parameters` never do). Refused in a value or file: control, bidi and invisible characters (`internal/unsafeText.ts`, separate from the
+                       config path check); in a file: an absolute path, a backslash, a drive, an empty, dot or dot-dot segment, a segment ending in a space or dot or holding `:`, a Windows device name,
+                       and `index.md` or `log.md` in any letter case. Error messages echo text through `shown` (the kit's `UntrustedText.line`, markers for hidden characters). The frontmatter is built on a null-prototype object
   Profile.ts        -- the public profile contract, one frozen object `Profile` (the standalone names are types and schemas only): `Profile.decodeManifest(parsedToml)` is the one way to
                        decode `okfit-profile.toml`: strict (an unknown key is a problem), a `Result` of the manifest or a list of `ManifestProblem` (`path`, `message`), `[lint]` typos through
                        `unknownLintKeys`; `Profile.Manifest` / `ProfileManifest` the schema and its type (tables: `[profile]`, `[concepts]`, `[bundle] non_concepts` only, `[types]`, `[tags]`, `[lint]`,

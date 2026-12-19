@@ -10,8 +10,18 @@ import { Actor, ActorPattern } from "./Actor.js";
 import type { DiagnosticSeverity, LintCode } from "./Diagnostic.js";
 import { isLintCode } from "./Diagnostic.js";
 import { controlCharacterProblem } from "./internal/controlCharacter.js";
-import { PLACEHOLDER_NAME_PATTERN, placeholdersOf } from "./internal/placeholders.js";
-import { LintConfig, LintLevel, LintNamespaceTable, LintTable, lintKeyFor, lintNamespaceTable } from "./LintTable.js";
+import { PLACEHOLDER_NAME_PATTERN, placeholdersIn } from "./internal/placeholders.js";
+import { unsafeBodyProblem, unsafeTextProblem } from "./internal/unsafeText.js";
+import {
+	LintConfig,
+	LintLevel,
+	LintNamespaceTable,
+	LintTable,
+	isTable,
+	lintKeyFor,
+	lintLevelIn,
+	lintNamespaceTable,
+} from "./LintTable.js";
 import type { ProfileCode } from "./ProfileCode.js";
 import { LEGACY_CODES, isLegacyCode } from "./ProfileCode.js";
 import { Reference } from "./Reference.js";
@@ -127,6 +137,13 @@ export const FieldDeclaration = Schema.Struct({
 			examples: ["path"],
 		}),
 	),
+	list: Schema.optionalKey(
+		Schema.Boolean.annotate({
+			description:
+				"The value is a list or a structure (entries, a mapping), not a string. A scaffold's derived option set leaves such a field, when the type requires it, for the author to write by hand. Absent: false.",
+			default: false,
+		}),
+	),
 }).annotate({
 	title: "Extension field",
 	description: "One `[types.<Name>.fields.<key>]` declaration.",
@@ -179,25 +196,6 @@ export const ScaffoldFrontmatterValue = Schema.Union([
  */
 export type ScaffoldFrontmatterValue = typeof ScaffoldFrontmatterValue.Type;
 
-/** The placeholder names a scaffold's templates use: `file`, `body` and every string of `frontmatter`. */
-const templatePlaceholders = (declaration: {
-	readonly file?: string;
-	readonly body?: string;
-	readonly frontmatter?: Readonly<Record<string, ScaffoldFrontmatterValue>>;
-}): ReadonlyArray<string> => {
-	const names = new Set<string>();
-	const add = (template: string | undefined) => {
-		for (const name of placeholdersOf(template ?? "")) names.add(name);
-	};
-	add(declaration.file);
-	add(declaration.body);
-	for (const value of Object.values(declaration.frontmatter ?? {})) {
-		if (typeof value === "string") add(value);
-		else if (Array.isArray(value)) for (const item of value) add(item);
-	}
-	return [...names];
-};
-
 /**
  * A `types.<Name>.scaffold` declaration: how a new concept of the type is made. Every piece is optional and a piece
  * left out takes the type's derived one (options for `title`, `description` and the required keys; frontmatter `type`
@@ -223,14 +221,15 @@ export const ScaffoldDeclaration = Schema.Struct({
 	),
 	body: Schema.optionalKey(
 		Schema.String.annotate({
-			description: "The body template. `{option}` stands for an option's value; `{{` is a literal `{`.",
+			description:
+				'The body template. `{option}` stands for an option\'s value and `{slug}` for the slug of `title`. `{{` is a literal `{` and a `}` is always literal text with no escape of its own, so `{{title}` is the text `{title}` and `{{title}}` is `{title}}`. A `{` that opens no placeholder (`{ "a": 1 }`) is literal too. It may not hold a bidi, invisible or control character other than a tab and a line break.',
 			examples: ["# {title}\n\n## Ingredients\n"],
 		}),
 	),
 	file: Schema.optionalKey(
 		Schema.String.annotate({
 			description:
-				"The new concept's path relative to the bundle root, with `{option}` and `{slug}` placeholders; it must end in `.md`.",
+				"The new concept's path relative to the bundle root, with `{option}` and `{slug}` placeholders; it must end in `.md`. `{{` is a literal `{` and a `}` is always literal text, so `{{title}}` is `{title}}`. No segment may be empty, `.` or `..`, end in a space or a dot, hold `:` or a backslash, or be a Windows device name (`con`, `prn`, `aux`, `nul`, `com1` to `com9`, `lpt1` to `lpt9`, with or without an extension), and the file may not be `index.md` or `log.md` in any letter case.",
 			examples: ["recipes/{slug}.md"],
 		}),
 	),
@@ -254,7 +253,8 @@ export const ScaffoldDeclaration = Schema.Struct({
 				problems.push({ path: ["options", "slug"], issue: '"slug" is reserved for the slug of the title option' });
 			}
 			if (declaration.options !== undefined) {
-				for (const name of templatePlaceholders(declaration)) {
+				const used = placeholdersIn(declaration);
+				for (const name of used) {
 					if (name !== "slug" && !Object.hasOwn(declaration.options, name)) {
 						problems.push({
 							path: ["options"],
@@ -262,8 +262,34 @@ export const ScaffoldDeclaration = Schema.Struct({
 						});
 					}
 				}
-				if (templatePlaceholders(declaration).includes("slug") && !Object.hasOwn(declaration.options, "title")) {
+				if (used.includes("slug") && !Object.hasOwn(declaration.options, "title")) {
 					problems.push({ path: ["options"], issue: "a template uses {slug}, which needs a `title` option" });
+				}
+			}
+			// What a template writes is what a reader sees: no bidi, invisible or control character in a literal either.
+			const literals: Array<{ path: Array<string>; text: string | undefined; multiline: boolean }> = [
+				{ path: ["file"], text: declaration.file, multiline: false },
+				{ path: ["body"], text: declaration.body, multiline: true },
+			];
+			for (const [key, value] of Object.entries(declaration.frontmatter ?? {})) {
+				if (typeof value === "string") literals.push({ path: ["frontmatter", key], text: value, multiline: false });
+				else if (Array.isArray(value)) {
+					for (const [index, item] of value.entries()) {
+						literals.push({ path: ["frontmatter", key, String(index)], text: item, multiline: false });
+					}
+				}
+			}
+			for (const { path, text, multiline } of literals) {
+				if (text === undefined) continue;
+				const problem = multiline ? unsafeBodyProblem(text) : unsafeTextProblem(text);
+				if (problem !== undefined) {
+					problems.push({
+						path,
+						issue:
+							problem === "control-character"
+								? "a template may not hold a control character"
+								: "a template may not hold a bidi, zero-width or other invisible character",
+					});
 				}
 			}
 			return problems;
@@ -900,15 +926,13 @@ interface RawTable {
 const RawTable = Schema.Record(Schema.String, Schema.Unknown);
 const KNOWN_KEYS = new Set(Object.keys(okfitConfigFields.fields).filter((key) => key !== "extensions"));
 
-const isTableValue = (value: unknown): boolean => typeof value === "object" && value !== null && !Array.isArray(value);
-
 // `[lint]` once ignored a key it did not know. It now keeps a table (`[lint.<namespace>]`), so a value that is no table
 // and no core key is dropped here, as it always was, rather than failing the load or surviving into the config.
 const withoutLintStrays = (lint: unknown): unknown => {
-	if (!isTableValue(lint)) return lint;
+	if (!isTable(lint)) return lint;
 	const kept: Record<string, unknown> = Object.create(null);
 	for (const [key, value] of Object.entries(lint as RawTable)) {
-		if (Object.hasOwn(LintTable.fields, key) || isTableValue(value)) kept[key] = value;
+		if (Object.hasOwn(LintTable.fields, key) || isTable(value)) kept[key] = value;
 	}
 	return kept;
 };
@@ -1083,12 +1107,14 @@ const severityFor = (
 		const key = LINT_KEY[code];
 		return toSeverity(config.lint?.[key] ?? DEFAULT_LINT[key]);
 	}
-	// `<namespace>/<local>`: the namespace's sub-table, else the manifest's default, else error.
+	// `<namespace>/<local>`: the namespace's sub-table, else the manifest's default, else error. A code with no `/` is no
+	// profile code at all (the `ProfileCode` type forbids it): it fails closed.
 	const slash = code.indexOf("/");
+	if (slash === -1) return "error";
 	const namespace = code.slice(0, slash);
 	const local = code.slice(slash + 1);
 	const level =
-		lintNamespaceTable(config.lint, namespace)?.[lintKeyFor(local)] ??
+		lintLevelIn(lintNamespaceTable(config.lint, namespace), lintKeyFor(local)) ??
 		(declared !== undefined && Object.hasOwn(declared, local) ? declared[local]?.default : undefined);
 	return toSeverity(level ?? "error");
 };

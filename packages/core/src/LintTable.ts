@@ -455,10 +455,15 @@ export type LintConfig = typeof LintTable.Type & {
 	readonly [namespace: string]: LintLevel | LintNamespaceTable | undefined;
 };
 
-const LintConfigSchema = Schema.StructWithRest(LintTable, [
-	// A string stands for a core key's own value: the field has judged it, and a bad level must not be reported twice.
-	Schema.Record(Schema.String, Schema.Union([Schema.String, LintNamespaceTable])),
-]).annotate({
+/** The `[lint]` keys that are core's own: a name outside them is a profile namespace's, so it names a sub-table. */
+const CORE_KEYS: ReadonlySet<string> = new Set(Object.keys(LintTable.fields));
+
+// The namespace keys are every key but core's. A bare `String` rest would also judge the core keys (Schema applies a
+// rest record to the declared keys too), so the key is a pattern that no core key matches: `properties` judges a core
+// key, the rest judges the others, and a misspelt core key (a scalar) fails as a non-table in the JSON Schema as well.
+const NamespaceKey = Schema.String.check(Schema.isPattern(new RegExp(`^(?!(?:${[...CORE_KEYS].join("|")})$)`, "u")));
+
+const LintConfigSchema = Schema.StructWithRest(LintTable, [Schema.Record(NamespaceKey, LintNamespaceTable)]).annotate({
 	title: "Lint severities",
 	description:
 		"Per-code severity overrides. Any key omitted keeps its default. A profile's codes are set in a sub-table named by the profile's namespace: [lint.recipes].",
@@ -475,8 +480,6 @@ export const LintConfig: Schema.Codec<LintConfig, LintConfig> = LintConfigSchema
 	LintConfig
 >;
 
-const CORE_KEYS: ReadonlySet<string> = new Set(Object.keys(LintTable.fields));
-
 /**
  * A code's local name (the part after the namespace) as its `[lint.<namespace>]` key: hyphens become underscores.
  * Local names hold no underscore, so two codes never share a key.
@@ -485,8 +488,25 @@ const CORE_KEYS: ReadonlySet<string> = new Set(Object.keys(LintTable.fields));
  */
 export const lintKeyFor = (localName: string): string => localName.replaceAll("-", "_");
 
-const isTable = (value: unknown): value is Readonly<Record<string, LintLevel>> =>
+/**
+ * Whether `value` is a TOML table (a non-null, non-array object): the one predicate behind `[lint]`'s prefilter, its
+ * namespace sub-tables and its unknown-key report.
+ *
+ * @internal
+ */
+export const isTable = (value: unknown): value is Readonly<Record<string, LintLevel>> =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * The level a `[lint.<namespace>]` sub-table sets under `key`, read as an own key: a decoded table is a plain object, so
+ * a code whose key is `constructor`, `toString` or `hasOwnProperty` must not find the inherited member.
+ *
+ * @internal
+ */
+export const lintLevelIn = (
+	table: Readonly<Record<string, LintLevel>> | undefined,
+	key: string,
+): LintLevel | undefined => (table !== undefined && Object.hasOwn(table, key) ? table[key] : undefined);
 
 /**
  * The `[lint.<namespace>]` sub-table of `lint`, or `undefined` when there is none. A core key never names a table, and

@@ -435,6 +435,31 @@ describe("Profile.Header and Profile.decodeManifest", () => {
 		}),
 	);
 
+	it.effect("refuses a stray scalar under [lint], so none survives into a merged config as a table", () =>
+		Effect.gen(function* () {
+			const stray = yield* manifest((value) => {
+				Object.assign(value, { lint: { recipes: { missing_photo: "off" }, brokn_links: "off", other: 5 } });
+			});
+			const problems = problemsOf(stray);
+			assert.isTrue(
+				problems.some((line) => line.startsWith("lint.brokn_links:")),
+				problems.join(" | "),
+			);
+			assert.isTrue(
+				problems.some((line) => line.startsWith("lint.other:")),
+				problems.join(" | "),
+			);
+			// the manifest schema alone is as strict, not only decodeManifest
+			const alone = yield* Effect.flip(decode(stray));
+			assert.strictEqual(alone._tag, "SchemaError");
+			// a table with a value that is no level fails too
+			const badLevel = yield* manifest((value) => {
+				Object.assign(value, { lint: { recipes: { missing_photo: "bogus" } } });
+			});
+			assert.isTrue(problemsOf(badLevel).some((line) => line.startsWith("lint.recipes.missing_photo:")));
+		}),
+	);
+
 	it.effect("reports a schema failure with its path as well", () =>
 		Effect.gen(function* () {
 			const raw = yield* manifest((value) => {
