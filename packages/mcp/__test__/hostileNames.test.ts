@@ -242,3 +242,104 @@ describe("list_concepts when two declared type names clean to the same name (#58
 			}).pipe(Effect.scoped),
 	);
 });
+
+describe("list_concepts when two declared names clean to the request and neither is exact (#581)", () => {
+	const BEL_KEY = "Fo\\u0007o";
+	const BS_KEY = "Fo\\u0008o";
+
+	const collidingProject = Effect.gen(function* () {
+		const root = yield* copyMountedSetProject();
+		appendFileSync(
+			`${root}/.config/okfit.toml`,
+			`\n[types."${BEL_KEY}"]\ndescription = "one"\n\n[types."${BS_KEY}"]\ndescription = "two"\n\n[tags."ta\\u0007g"]\ndescription = "one"\n\n[tags."ta\\u0008g"]\ndescription = "two"\n`,
+		);
+		const harness = yield* makeHarness(root);
+		yield* harness.initialize;
+		return harness;
+	});
+
+	it.effect("refuses a type as ambiguous and names both keys with their characters revealed", () =>
+		Effect.gen(function* () {
+			const harness = yield* collidingProject;
+			const result = yield* harness.callTool("list_concepts", { type: "Foo" });
+			assert.isTrue(result.isError);
+			const text = result.content[0]?.text ?? "";
+			assert.include(text, "ambiguous");
+			assert.include(text, "Fo<U+0007>o");
+			assert.include(text, "Fo<U+0008>o");
+			assert.notMatch(text, UNSAFE);
+			// control: a request that is one declared key exactly is not ambiguous
+			const exact = yield* harness.callTool("list_concepts", { type: "Fo\u0007o" });
+			assert.notOk(exact.isError, exact.content[0]?.text);
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("refuses a tag as ambiguous the same way", () =>
+		Effect.gen(function* () {
+			const harness = yield* collidingProject;
+			const result = yield* harness.callTool("list_concepts", { tags: ["tag"] });
+			assert.isTrue(result.isError);
+			const text = result.content[0]?.text ?? "";
+			assert.include(text, "ambiguous");
+			assert.include(text, "ta<U+0007>g");
+			assert.include(text, "ta<U+0008>g");
+			assert.notMatch(text, UNSAFE);
+			const exact = yield* harness.callTool("list_concepts", { tags: ["ta\u0008g"] });
+			assert.notOk(exact.isError, exact.content[0]?.text);
+		}).pipe(Effect.scoped),
+	);
+});
+
+describe("the type and tags a summary carries (#581)", () => {
+	const TYPE = `Fo${RLO}o`;
+	const TAG = `ta${TAG_A}g`;
+
+	const hostileProject = Effect.gen(function* () {
+		const root = yield* copyMountedSetProject();
+		appendFileSync(
+			`${root}/.config/okfit.toml`,
+			`\n[types."${TYPE}"]\ndescription = "x"\n\n[tags."${TAG}"]\ndescription = "y"\n`,
+		);
+		mkdirSync(`${root}/okf/things`, { recursive: true });
+		writeFileSync(
+			`${root}/okf/things/odd.md`,
+			`---\ntype: "${TYPE}"\ntitle: Odd\ndescription: An odd one.\ntags: ["${TAG}", plain]\n---\n\n# Odd\n\nBody.\n`,
+		);
+		const harness = yield* makeHarness(root);
+		yield* harness.initialize;
+		return harness;
+	});
+
+	it.effect("are cleaned like the vocabulary names in list_concepts, get_concept and concept_neighbors", () =>
+		Effect.gen(function* () {
+			const harness = yield* hostileProject;
+			const listed = yield* harness.callTool("list_concepts", {});
+			const item = (
+				listed.structuredContent as { items: ReadonlyArray<{ id: string; type: string; tags: string[] }> }
+			).items.find((candidate) => candidate.id === "things/odd");
+			// control: the concept is listed, its type and tags cleaned to the names describe_vocabulary shows
+			assert.deepStrictEqual(item?.type, "Foo");
+			assert.deepStrictEqual(item?.tags, ["tag", "plain"]);
+			const got = yield* harness.callTool("get_concept", { id: "things/odd" });
+			const concept = got.structuredContent as { type: string; tags: string[] };
+			assert.strictEqual(concept.type, "Foo");
+			assert.deepStrictEqual(concept.tags, ["tag", "plain"]);
+			// the concept text itself (raw markdown, decoded frontmatter) stays as written
+			assert.include((got.structuredContent as { raw: string }).raw, TYPE);
+			const neighbors = yield* harness.callTool("concept_neighbors", { id: "things/odd" });
+			for (const text of stringsOf(neighbors.structuredContent)) assert.notMatch(text, UNSAFE);
+			for (const text of stringsOf(listed.structuredContent)) assert.notMatch(text, UNSAFE);
+			for (const text of stringsOf(got.structuredContent, ["raw", "frontmatter"])) assert.notMatch(text, UNSAFE);
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("can be passed back as the type and tags filters", () =>
+		Effect.gen(function* () {
+			const harness = yield* hostileProject;
+			const result = yield* harness.callTool("list_concepts", { type: "Foo", tags: ["tag"] });
+			assert.notOk(result.isError, result.content[0]?.text);
+			const ids = (result.structuredContent as { items: ReadonlyArray<{ id: string }> }).items.map((i) => i.id);
+			assert.deepStrictEqual(ids, ["things/odd"]);
+		}).pipe(Effect.scoped),
+	);
+});

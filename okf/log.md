@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-19
+
+* Updated okfit-mcp — MCP tool and resource contract
+
 ## 2026-12-14
 
 * Updated Tests run in tiers chosen by file name and two named lists, and e2e children run built siblings

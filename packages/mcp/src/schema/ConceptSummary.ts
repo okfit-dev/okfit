@@ -15,12 +15,19 @@ export const ConceptSummary = EngineConceptSummary;
 export type ConceptSummary = typeof ConceptSummary.Type;
 
 /**
- * The engine's projection of one loaded concept, with `id` and `path` (names the bundle chose) stripped of line breaks,
- * controls, bidi and TAG characters, whichever bundle it is in.
+ * The engine's projection of one loaded concept, with `id` and `path` (names the bundle chose) and `type` and `tags`
+ * (the names an agent passes back to the `list_concepts` filters) stripped of line breaks, controls, bidi and TAG
+ * characters, whichever bundle it is in.
  *
  * @public
  */
 export const toConceptSummary = (concept: LoadedConcept, signal: ConceptSignal, bundle?: string): ConceptSummary => {
 	const summary = engineSummary(concept, signal, bundle);
-	return { ...summary, id: UntrustedText.verbatim(summary.id), path: UntrustedText.verbatim(summary.path) };
+	return {
+		...summary,
+		id: UntrustedText.verbatim(summary.id),
+		path: UntrustedText.verbatim(summary.path),
+		type: UntrustedText.verbatim(summary.type),
+		tags: summary.tags.map((tag) => UntrustedText.verbatim(tag)),
+	};
 };

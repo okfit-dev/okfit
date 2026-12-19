@@ -443,6 +443,30 @@ path = "kit"
 		assert.strictEqual(decodeConfig({ bundle: { name: "patterns" } }).bundle?.name, "patterns");
 	});
 
+	it("rejects a bundle, checkout or reference name that holds a control, bidi or TAG character (#581)", () => {
+		// The MCP server returns a declared bundle's name as it stands: this is why it needs no cleaning.
+		const hostile = [
+			"ok\u202Ef",
+			"ok\nf",
+			"ok\u0007f",
+			`ok${String.fromCodePoint(0xe0041)}f`,
+			"ok\u200Ff",
+			"ok\u2066f",
+			"ok\u061Cf",
+			"okf\n",
+		];
+		for (const name of hostile) {
+			const label = JSON.stringify(name);
+			assert.throws(() => decodeConfig({ bundles: { [name]: { path: "x" } } }), /Expected/, label);
+			assert.throws(() => decodeConfig({ checkouts: { [name]: { repo: "a/b", path: "x" } } }), /Expected/, label);
+			assert.throws(() => decodeConfig({ bundle: { name } }), /Expected/, label);
+			assert.throws(() => decodeConfig({ references: { [name]: { repo: "a/b" } } }), /Expected/, label);
+		}
+		// control: an ordinary name still decodes in each place
+		assert.strictEqual(decodeConfig({ bundle: { name: "okf" } }).bundle?.name, "okf");
+		assert.doesNotThrow(() => decodeConfig({ bundles: { okf: { path: "x" } } }));
+	});
+
 	it("rejects access outside read and read-write", () => {
 		assert.throws(() => decodeConfig({ bundles: { kit: { path: "x", access: "write" } } }), /access/);
 		assert.throws(() => decodeConfig({ checkouts: { kit: { repo: "a/b", path: "x", access: "rw" } } }), /access/);
