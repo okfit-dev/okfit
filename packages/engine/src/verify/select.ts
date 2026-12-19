@@ -13,7 +13,8 @@ import { VerifySelectionError } from "../errors.js";
  * time, so a verification made then would not count (OKF 0.3 §5.3). `"changed-during-read"` is a concept that
  * changed under the load and so was not considered at all (a transient skip: run the batch again). `"symlinked"` is a
  * concept that is, or sits under, a link that stays inside the bundle: nothing is written through a link, so it is
- * passed over and the file it points to is verified under its own id (#534).
+ * passed over and the file it points to is verified under its own id (#534). `"symlink-escape"` is the same for a link
+ * that leaves the bundle (or cannot be resolved): it has no file inside the bundle to verify instead.
  *
  * @public
  */
@@ -24,7 +25,8 @@ export type VerifyBatchSkipReason =
 	| "already-verified"
 	| "not-current"
 	| "changed-during-read"
-	| "symlinked";
+	| "symlinked"
+	| "symlink-escape";
 
 /**
  * Why a verification at `at` would not count for a concept (OKF 0.3 5.3), as encoded timestamps. `kind` compares

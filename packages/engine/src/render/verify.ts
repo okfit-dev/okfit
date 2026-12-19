@@ -103,6 +103,7 @@ export const VerifyBatchEnvelope = Schema.Struct({
 				"not-current",
 				"changed-during-read",
 				"symlinked",
+				"symlink-escape",
 			]),
 		}),
 	),

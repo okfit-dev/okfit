@@ -4,7 +4,7 @@ import { Bundle, ConceptId, Derive, INTEGRITY_KEY, Timestamp, generatedAtIsFutur
 import type { DriftReason } from "@okfit/profiles";
 import { Derivation, Trust } from "@okfit/profiles";
 import { DateTime, Effect, Option, Path, Schema } from "effect";
-import { changedConceptIds } from "../changedDuringLoad.js";
+import { changedConceptIds, escapedConceptIds } from "../changedDuringLoad.js";
 import { guardWrite } from "../config/access.js";
 import type { BundleEntry } from "../config/set.js";
 import {
@@ -17,7 +17,7 @@ import {
 	VerifyUnsupportedFrontmatterError,
 } from "../errors.js";
 import type { LinkRefusal } from "../sync/write.js";
-import { linkedAt, readConfined, refusalReason, writeConfined } from "../sync/write.js";
+import { linkedAt, readConfined, writeConfined } from "../sync/write.js";
 import type { ChangeSince } from "./diff.js";
 import { changeSince } from "./diff.js";
 import { locateIntegrity, removeIntegrityVerified, spliceIntegrityVerified } from "./integrity.js";
@@ -288,13 +288,12 @@ const prepareVerify = Effect.fn("Verify.prepareVerify")(function* (
 	} satisfies PreparedVerify;
 });
 
-/** A file that a link kept verify from reading or writing, as the refusal it is: an alias is `symlinked`, no link left is `changed-during-read`. */
+/**
+ * A file that a link kept verify from reading or writing, as the refusal it is: an alias is `symlinked`, a link out of
+ * the bundle `symlink-escape`, no link left `changed-during-read`.
+ */
 const linkRefusal = (root: string, id: string, refused: LinkRefusal) =>
-	new VerifyConceptNotFoundError({
-		id,
-		root,
-		reason: refusalReason(refused),
-	});
+	new VerifyConceptNotFoundError({ id, root, reason: refused });
 
 /**
  * The I4/V-16 atomic write: temp beside the file, mode preserved, rename; confined to the bundle root, so it is never
@@ -313,7 +312,7 @@ const writeVerified = Effect.fn("Verify.writeVerified")(function* (
 
 /**
  * Writes each prepared file of a batch or an id list, confined. A link that appeared after the plan was made is not an
- * error that stops the run half way: that file is skipped (`symlinked`, or `changed-during-read`), as sync skips a refused
+ * error that stops the run half way: that file is skipped (`symlinked`, `symlink-escape`, or `changed-during-read`), as sync skips a refused
  * write, and the rest are written. `written` holds the entries that landed, in order; `refused` the skips.
  */
 const writePrepared = Effect.fn("Verify.writePrepared")(function* <
@@ -324,23 +323,25 @@ const writePrepared = Effect.fn("Verify.writePrepared")(function* <
 	for (const entry of prepared) {
 		const reason = yield* writeConfined(root, entry.absolutePath, entry.finalText);
 		if (reason === undefined) written.push(entry);
-		else refused.push({ id: entry.id, reason: refusalReason(reason) });
+		else refused.push({ id: entry.id, reason });
 	}
 	return { written, refused };
 });
 
 /**
- * Whether `concept` is, or sits under, a link: a link that stays inside the bundle loads as a concept of its own, and
- * the kit's write rule refuses to write through it. Asked before anything is prepared, so a dry run refuses what the
- * run would, and so an alias is never read for a verification that lands in another file (#534).
+ * What link, if any, `concept` is or sits under, as sync classifies it (`linkedAt`): a link that stays inside the bundle
+ * loads as a concept of its own (`symlinked`), and the kit's write rule refuses to write through it. A link out is
+ * dropped by the load, so a concept that reaches here is one that a link replaced since (`symlink-escape`). Asked
+ * before anything is prepared, so a dry run refuses what the run would, and so an alias is never read for a
+ * verification that lands in another file (#534).
  */
-const isLinked = (bundle: LoadedBundle, concept: LoadedConcept) =>
-	linkedAt(bundle.root, concept.path).pipe(Effect.map((linked) => linked !== undefined));
+const linkOf = (bundle: LoadedBundle, concept: LoadedConcept) => linkedAt(bundle.root, concept.path);
 
-/** {@link isLinked} as a refusal: fails `VerifyConceptNotFoundError` (`symlinked`) for a linked concept. */
+/** {@link linkOf} as a refusal: fails `VerifyConceptNotFoundError` (`symlinked`, or `symlink-escape`) for a linked concept. */
 const refuseLinked = Effect.fn("Verify.refuseLinked")(function* (bundle: LoadedBundle, concept: LoadedConcept) {
-	if (yield* isLinked(bundle, concept)) {
-		return yield* new VerifyConceptNotFoundError({ id: concept.id, root: bundle.root, reason: "symlinked" });
+	const linked = yield* linkOf(bundle, concept);
+	if (linked !== undefined) {
+		return yield* new VerifyConceptNotFoundError({ id: concept.id, root: bundle.root, reason: linked });
 	}
 });
 
@@ -365,6 +366,10 @@ const resolveConcept = (bundle: LoadedBundle, rawId: string) =>
 		if (concept === undefined) {
 			if (changedConceptIds(bundle).includes(id)) {
 				return yield* new VerifyConceptNotFoundError({ id, root: bundle.root, reason: "changed-during-read" });
+			}
+			// A link out of the bundle is dropped by the load: not a concept, but not "no such file" either.
+			if (escapedConceptIds(bundle).includes(id)) {
+				return yield* new VerifyConceptNotFoundError({ id, root: bundle.root, reason: "symlink-escape" });
 			}
 			const diagnostic = bundle.diagnostics.find(
 				(entry) => entry.file === conceptFile && UNDECODABLE_CODES.has(entry.code),
@@ -630,7 +635,7 @@ export interface RevokeIdsOptions {
  * first write, so one concept with nothing to revoke (or an unsupported shape,
  * or an unknown id) fails the call with the tree untouched. A link that appears
  * after the plan is not a failure that stops the run half way: that file is
- * left alone and named in `skipped` (`symlinked`, or `changed-during-read`),
+ * left alone and named in `skipped` (`symlinked`, `symlink-escape`, or `changed-during-read`),
  * and the rest are written, as in a verify batch. Duplicate ids collapse to
  * one. `revoked` comes back in the order given.
  *
@@ -694,8 +699,9 @@ export const runVerifyBatch = Effect.fn("Verify.runVerifyBatch")(function* (opti
 	// shape fails the whole batch with the tree untouched.
 	for (const concept of selection.candidates) {
 		// #534: an alias is never written through: it is passed over, and the file it points to is verified as itself.
-		if (yield* isLinked(bundle, concept)) {
-			linkedSkips.push({ id: concept.id, reason: "symlinked" });
+		const linked = yield* linkOf(bundle, concept);
+		if (linked !== undefined) {
+			linkedSkips.push({ id: concept.id, reason: linked });
 			continue;
 		}
 		prepared.push({
@@ -798,8 +804,9 @@ export const runVerifyIds = Effect.fn("Verify.runVerifyIds")(function* (options:
 	const skipped: Array<VerifySkip> = [];
 	for (const [id, concept] of concepts) {
 		// #534: an alias is skipped, never written through; the id of the file it points to verifies it.
-		if (yield* isLinked(bundle, concept)) {
-			skipped.push({ id, reason: "symlinked" });
+		const linked = yield* linkOf(bundle, concept);
+		if (linked !== undefined) {
+			skipped.push({ id, reason: linked });
 			continue;
 		}
 		// An unknown status is never verified here: skip it (#507), before the not-current check, so it is never

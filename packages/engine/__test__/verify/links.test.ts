@@ -219,27 +219,49 @@ describe("a link that appears after the verify plan moves that file to skipped (
 		await rm(join(root, "b.md"));
 		await symlink(outside, join(root, "b.md"));
 	};
+	// The same swap to a file that stays inside the bundle: an alias.
+	const swapBToA = (root: string) => async () => {
+		await rm(join(root, "b.md"));
+		await symlink("a.md", join(root, "b.md"));
+	};
 
 	const cases = [
 		["a batch", (root: string) => runVerifyBatch({ ...options(root, false), types: [] })],
 		["an id list", (root: string) => runVerifyIds({ ...options(root, false), ids: ["a", "b"] })],
 	] as const;
 	for (const [name, run] of cases) {
-		it.effect(`${name}: the swapped file is skipped as symlinked, the other is written, nothing is thrown`, () =>
+		it.effect(
+			`${name}: a file swapped for a link out of the bundle is skipped as symlink-escape, the other is written, nothing is thrown`,
+			() =>
+				withTwo((root, outside) =>
+					Effect.gen(function* () {
+						const swap = swapping(swapB(root, outside));
+						const result = yield* run(root).pipe(swapBeforeFirstRename(swap));
+						assert.strictEqual(swap.ran, 1, "the swap must have run");
+						assert.deepStrictEqual(
+							result.verified.map((entry) => entry.id),
+							["a"],
+						);
+						assert.deepStrictEqual(
+							result.skipped.filter((entry) => entry.id === "b"),
+							[{ id: "b", reason: "symlink-escape" }],
+						);
+						assert.include(yield* Effect.promise(() => readFile(join(root, "a.md"), "utf8")), "by: human:ada");
+						yield* unchanged(outside, "outside\n");
+					}),
+				),
+		);
+		it.effect(`${name}: a file swapped for a link that stays inside the bundle is skipped as symlinked`, () =>
 			withTwo((root, outside) =>
 				Effect.gen(function* () {
-					const swap = swapping(swapB(root, outside));
+					const swap = swapping(swapBToA(root));
 					const result = yield* run(root).pipe(swapBeforeFirstRename(swap));
 					assert.strictEqual(swap.ran, 1, "the swap must have run");
-					assert.deepStrictEqual(
-						result.verified.map((entry) => entry.id),
-						["a"],
-					);
 					assert.deepStrictEqual(
 						result.skipped.filter((entry) => entry.id === "b"),
 						[{ id: "b", reason: "symlinked" }],
 					);
-					assert.include(yield* Effect.promise(() => readFile(join(root, "a.md"), "utf8")), "by: human:ada");
+					assert.isTrue((yield* Effect.promise(() => lstat(join(root, "b.md")))).isSymbolicLink());
 					yield* unchanged(outside, "outside\n");
 				}),
 			),
@@ -262,19 +284,35 @@ describe("a link that appears after the verify plan moves that file to skipped (
 	const VERIFIED_DECISION = `---\ntype: Decision\ntitle: Real\n${VERIFIED}---\n\n# Real\n`;
 	const revokeIds = (root: string) => runRevokeIds({ ...options(root, false), ids: ["a", "b"] });
 
-	it.effect("a revoke id list: the swapped file is skipped as symlinked, the other is revoked, nothing is thrown", () =>
+	it.effect(
+		"a revoke id list: a file swapped for a link out of the bundle is skipped as symlink-escape, the other is revoked, nothing is thrown",
+		() =>
+			withTwo(
+				(root, outside) =>
+					Effect.gen(function* () {
+						const swap = swapping(swapB(root, outside));
+						const result = yield* revokeIds(root).pipe(swapBeforeFirstRename(swap));
+						assert.strictEqual(swap.ran, 1, "the swap must have run");
+						assert.deepStrictEqual(
+							result.revoked.map((entry) => entry.id),
+							["a"],
+						);
+						assert.deepStrictEqual(result.skipped, [{ id: "b", reason: "symlink-escape" }]);
+						assert.notInclude(yield* Effect.promise(() => readFile(join(root, "a.md"), "utf8")), "verified:");
+						yield* unchanged(outside, "outside\n");
+					}),
+				VERIFIED_DECISION,
+			),
+	);
+
+	it.effect("a revoke id list: a file swapped for a link that stays inside the bundle is skipped as symlinked", () =>
 		withTwo(
 			(root, outside) =>
 				Effect.gen(function* () {
-					const swap = swapping(swapB(root, outside));
+					const swap = swapping(swapBToA(root));
 					const result = yield* revokeIds(root).pipe(swapBeforeFirstRename(swap));
 					assert.strictEqual(swap.ran, 1, "the swap must have run");
-					assert.deepStrictEqual(
-						result.revoked.map((entry) => entry.id),
-						["a"],
-					);
 					assert.deepStrictEqual(result.skipped, [{ id: "b", reason: "symlinked" }]);
-					assert.notInclude(yield* Effect.promise(() => readFile(join(root, "a.md"), "utf8")), "verified:");
 					yield* unchanged(outside, "outside\n");
 				}),
 			VERIFIED_DECISION,
@@ -293,6 +331,102 @@ describe("a link that appears after the verify plan moves that file to skipped (
 						["a", "b"],
 					);
 					assert.deepStrictEqual(result.skipped, []);
+				}),
+			VERIFIED_DECISION,
+		),
+	);
+});
+
+/**
+ * A link that leaves the bundle is told from an alias that stays inside it, as sync tells them apart: the loader drops the
+ * link out (a `symlink-escape` finding, not a concept), so a verify path that is asked for it answers `symlink-escape`, not
+ * `not-a-concept`, and one that merely walks the bundle never lists it.
+ */
+describe("verify tells a link out of the bundle from an alias", () => {
+	const OUTSIDE = "outside\n";
+	/** A bundle with `real.md`, `alias.md -> real.md` and `out.md -> a file beside the bundle`. */
+	const withLinks = <A, E, R>(
+		use: (root: string, outside: string) => Effect.Effect<A, E, R>,
+		text: string = DECISION,
+	) =>
+		Effect.acquireUseRelease(
+			Effect.promise(async () => {
+				const parent = await realpath(await mkdtemp(join(tmpdir(), "okfit-verify-escape-")));
+				const root = join(parent, "bundle");
+				await mkdir(root);
+				await writeFile(join(root, "real.md"), text);
+				await symlink("real.md", join(root, "alias.md"));
+				await writeFile(join(parent, "outside.md"), OUTSIDE);
+				await symlink("../outside.md", join(root, "out.md"));
+				return root;
+			}),
+			(root) => use(root, join(root, "..", "outside.md")),
+			(root) => Effect.promise(() => rm(join(root, ".."), { recursive: true, force: true })),
+		).pipe(Effect.provide(platform));
+	const reasonOf = <E extends { readonly _tag: string }>(error: E) =>
+		error._tag === "VerifyConceptNotFoundError" ? (error as unknown as { reason: string }).reason : error._tag;
+	const base = (root: string) => ({ bundleRoot: root, projectRoot: root, config, dryRun: false });
+	const VERIFIED_DECISION = `---\ntype: Decision\ntitle: Real\n${VERIFIED}---\n\n# Real\n`;
+
+	for (const dryRun of [false, true]) {
+		it.effect(`a single id: a link out is symlink-escape, an alias is symlinked (dryRun ${dryRun})`, () =>
+			withLinks((root, outside) =>
+				Effect.gen(function* () {
+					const out = yield* Effect.flip(runVerify({ ...options(root, dryRun), id: "out" }));
+					assert.strictEqual(reasonOf(out), "symlink-escape");
+					assert.notInclude(out.message, "name the file it points to");
+					const alias = yield* Effect.flip(runVerify({ ...options(root, dryRun), id: "alias" }));
+					assert.strictEqual(reasonOf(alias), "symlinked");
+					yield* unchanged(outside, OUTSIDE);
+				}),
+			),
+		);
+	}
+
+	it.effect(
+		"an id list: a link out fails the call as symlink-escape with nothing written, an alias is skipped as symlinked",
+		() =>
+			withLinks((root, outside) =>
+				Effect.gen(function* () {
+					const out = yield* Effect.flip(runVerifyIds({ ...options(root, false), ids: ["real", "out"] }));
+					assert.strictEqual(reasonOf(out), "symlink-escape");
+					yield* unchanged(join(root, "real.md"), DECISION);
+					yield* unchanged(outside, OUTSIDE);
+					const alias = yield* runVerifyIds({ ...options(root, false), ids: ["alias", "real"] });
+					assert.deepStrictEqual(alias.skipped, [{ id: "alias", reason: "symlinked" }]);
+				}),
+			),
+	);
+
+	it.effect(
+		"a batch: a link out is not a candidate and is never written through, an alias is skipped as symlinked",
+		() =>
+			withLinks((root, outside) =>
+				Effect.gen(function* () {
+					const result = yield* runVerifyBatch({ ...options(root, false), types: [] });
+					assert.deepStrictEqual(result.skipped, [{ id: "alias", reason: "symlinked" }]);
+					assert.deepStrictEqual(
+						result.verified.map((entry) => entry.id),
+						["real"],
+					);
+					yield* unchanged(outside, OUTSIDE);
+					assert.isTrue((yield* Effect.promise(() => lstat(join(root, "out.md")))).isSymbolicLink());
+				}),
+			),
+	);
+
+	it.effect("a revoke of one id and of an id list: a link out is symlink-escape, an alias is symlinked", () =>
+		withLinks(
+			(root, outside) =>
+				Effect.gen(function* () {
+					const one = yield* Effect.flip(runRevoke({ ...base(root), id: "out" }));
+					assert.strictEqual(reasonOf(one), "symlink-escape");
+					const many = yield* Effect.flip(runRevokeIds({ ...base(root), ids: ["real", "out"] }));
+					assert.strictEqual(reasonOf(many), "symlink-escape");
+					const alias = yield* Effect.flip(runRevokeIds({ ...base(root), ids: ["real", "alias"] }));
+					assert.strictEqual(reasonOf(alias), "symlinked");
+					yield* unchanged(join(root, "real.md"), VERIFIED_DECISION);
+					yield* unchanged(outside, OUTSIDE);
 				}),
 			VERIFIED_DECISION,
 		),

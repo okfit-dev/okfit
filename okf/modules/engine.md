@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T23:02:41Z
+  at: 2026-12-19T23:26:43Z
 x-okfit-integrity:
   generated:
-    body: 4a001d6eda362ece
+    body: de01cf4ee056a936
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -357,7 +357,9 @@ inside the bundle loads as a concept of its own, so `syncGenerated` skips it `sy
 stamped as itself); `applySyncPlan` confines each planned write to the plan's bundle root and moves a write refused
 there from `written` into `skipped`; `verify`, `verify --revoke` and a batch refuse an alias
 (`VerifyConceptNotFoundError` reason `symlinked`, or a `symlinked` skip in a batch or an id list), and
-`sync --publication` refuses one (`PublicationNotFoundError` reason `symlinked`). `okfit mv` writes through
+`sync --publication` refuses one (`PublicationNotFoundError` reason `symlinked`). A link that leaves the bundle is told
+from an alias the same way sync tells them apart (`linkedAt` is the one classification, no second one): the same errors
+and skips carry `symlink-escape`, for a file the load dropped (`escapedConceptIds`) or one a link replaced after the plan. `okfit mv` writes through
 `writeConfined` as well (see its paragraph below); no okfit writer is unconfined. The reads are confined at the moment of reading too: sync reads
 `index.md` and `log.md` through `readOptionalOrSkip` (`sync/write.ts`), which first skips a link at the file or
 above it and then reads with the kit's

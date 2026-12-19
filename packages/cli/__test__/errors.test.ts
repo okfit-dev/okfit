@@ -86,6 +86,21 @@ describe("renderFailure", () => {
 		);
 	});
 
+	it("says a link out of the bundle leaves it, and does not send the user to the file it points to", () => {
+		assert.deepStrictEqual(
+			renderTyped(new PublicationNotFoundError({ id: "publications/x", reason: "symlink-escape" })),
+			[
+				'error: "publications/x" is, or sits under, a symbolic link that leaves the bundle, so okfit never reads or writes through it',
+			],
+		);
+		assert.deepStrictEqual(
+			renderTyped(new VerifyConceptNotFoundError({ id: "decisions/x", root: "/abs/okf", reason: "symlink-escape" })),
+			[
+				'error: "decisions/x" is, or sits under, a symbolic link that leaves the bundle, so okfit never reads or writes through it',
+			],
+		);
+	});
+
 	it("renders a refused request about the bundle set as one error line, and each exits 64", () => {
 		const unknown = new UnknownBundleError({ name: "nope", declared: ["okf", "kit"] });
 		assert.deepStrictEqual(renderTyped(unknown), ['error: unknown bundle "nope"; declared: okf, kit']);

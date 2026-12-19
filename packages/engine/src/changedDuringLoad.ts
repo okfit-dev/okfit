@@ -22,6 +22,20 @@ export const changedConceptIds = (bundle: LoadedBundle): ReadonlyArray<string> =
 		.map((file) => file.slice(0, -3));
 
 /**
+ * The concept ids the load left out because a link at them, or at a directory above them, leaves the bundle or cannot
+ * be resolved (the `symlink-escape` diagnostic): such a file is not a concept, and a writer asked for it says so
+ * (`symlink-escape`), rather than that it is no concept at all.
+ *
+ * @internal
+ */
+export const escapedConceptIds = (bundle: LoadedBundle): ReadonlyArray<string> =>
+	bundle.diagnostics
+		.filter((entry) => entry.code === "symlink-escape")
+		.map((entry) => entry.file)
+		.filter((file) => file.endsWith(".md") && !ConceptId.isReservedFile(file))
+		.map((file) => file.slice(0, -3));
+
+/**
  * Every directory a changed file sits in or under, as index keys (`""` for the bundle root): the indexes whose content
  * the missing file would change.
  *

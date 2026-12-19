@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T23:02:48Z
+  at: 2026-12-19T23:26:43Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: f0e2a4e27d405160
+    body: ecdca3cc7fe701e5
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -430,7 +430,7 @@ drifted concept of any other type, that does not hold the current binding by
 you (a drifted concept is re-offered); `--type <Type>` (repeatable) narrows or
 replaces that selection, and then only the named types are taken, drifted or not; `status: draft` and `deprecated` concepts and ones you
 already verified are reported as skipped, each line naming its next step (a draft: `okfit verify <id> --stable` to settle it or `--draft` to keep it; a deprecated one: set its status, or `okfit verify <id> --stable`; an already-verified one: nothing to do, and if it is past `stale_after`, `okfit stale --verify` rolls that date forward; an id list attests drafts and deprecated concepts, only a batch skips them; the suggested command works unless the concept is also not current, and then its refusal says what to do) (`VerifyBatchEnvelope.skipped[].reason`
-is `draft`, `deprecated`, `unknown-status`, `already-verified`, `not-current`, `changed-during-read` (a concept that changed while the bundle was being read: it was not considered, run the batch again) or `symlinked` (the concept is, or sits under, a link that stays inside the bundle, so nothing is written through it; verify the file it points to; a file that becomes a link between the plan and its write is skipped the same way, never an error that stops the run half way; a link swapped in between the kit's last check and its rename call can still redirect that one call); `already-verified` now means you hold the current binding, whose entry is current by §5.3, so a verification made before the concept's last change is not skipped). The dry run prints one fragment per concept in write
+is `draft`, `deprecated`, `unknown-status`, `already-verified`, `not-current`, `changed-during-read` (a concept that changed while the bundle was being read: it was not considered, run the batch again) or `symlinked` (the concept is, or sits under, a link that stays inside the bundle, so nothing is written through it; verify the file it points to; a file that becomes a link between the plan and its write is skipped the same way, never an error that stops the run half way; a link swapped in between the kit's last check and its rename call can still redirect that one call) or `symlink-escape` (the same for a link that leaves the bundle or cannot be resolved, as sync tells the two apart; the loader drops such a file, so it is a skip only when the link appeared after the plan, and the line does not send you to the file the link points to); `already-verified` now means you hold the current binding, whose entry is current by §5.3, so a verification made before the concept's last change is not skipped). The dry run prints one fragment per concept in write
 order so the set can be confirmed before anything is spliced; a single
 unsupported `verified` shape fails the whole batch with nothing written.
 `--stable` or `--draft` sets `status` in the same write as the attestation,
@@ -666,7 +666,11 @@ a link that stays inside the bundle (an alias of another file) is not read or wr
 `skipped` with the reason `symlinked`, in plain, dry-run and `--staged` runs (the file it points to is synced under its
 own name), and the exit code is unchanged. `okfit verify` refuses an alias the same way (exit `3` for one id,
 `verify --revoke` included; a `symlinked` skip in a batch or an id list), and `sync --publication` refuses a Publication
-that is a link. Each write is confined to the bundle root. A link swapped in after the plan is met first by the stale
+that is a link. Verify and `sync --publication` tell a link out of the bundle from an alias as sync does: the verify
+error (`VerifyConceptNotFoundError`), the batch and revoke skips and the `sync --publication` error
+(`PublicationNotFoundError`) carry the reason `symlink-escape` for a link that leaves the bundle or cannot be
+resolved, and `symlinked` for one that stays inside; the `symlink-escape` text does not tell you to verify, revoke or
+name the file the link points to. Each write is confined to the bundle root. A link swapped in after the plan is met first by the stale
 check, which reads every target as it now stands, following the link: when the link's destination holds different text
 than the plan was built from, sync fails `SyncPlanStaleError` (exit `3`, nothing written, re-run sync; the check opens
 the destination, so a FIFO or device there can block it). When the destination holds the very text the plan was built

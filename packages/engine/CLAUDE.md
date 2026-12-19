@@ -345,7 +345,7 @@ src/
     log.ts                      -- mergeLog, syncLog
     write.ts                     -- writeConfined (every sync and verify write: `AtomicFile.write` with `confineTo` the bundle root, so
                                   nothing is written through a link; a refusal is the answer `symlinked`, `symlink-escape` or
-                                  `changed-during-read`, #534), linkedAt (`classifyLink` as a skip reason), readConfined (the read of a file a writer edits: `AtomicFile.readText` with
+                                  `changed-during-read`, #534), linkedAt (`classifyLink` as a skip reason; verify and `sync --publication` report it as it is, `symlinked` or `symlink-escape`), readConfined (the read of a file a writer edits: `AtomicFile.readText` with
                                   `confineTo`, a link is a `refused` answer, #524), writeAtomic (the
                                   unconfined write, used by no writer, only its own tests; a writer that edits loader-read text reads the BOM it must
                                   give back with `AtomicFile.readText`),

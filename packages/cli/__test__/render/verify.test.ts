@@ -155,6 +155,20 @@ describe("humanVerifyBatch", () => {
 		]);
 	});
 
+	it("renders a symlink-escape skip without telling the user to verify the file the link points to", () => {
+		const lines = humanVerifyBatch({
+			by: "human:ada",
+			at: "2026-09-16T12:00:00Z",
+			dryRun: false,
+			verified: [],
+			skipped: [{ id: "decisions/out", reason: "symlink-escape" }],
+		});
+		assert.deepStrictEqual(lines, [
+			"skipped decisions/out: is, or sits under, a symbolic link that leaves the bundle, so okfit never writes through it",
+			"verified 0, skipped 1",
+		]);
+	});
+
 	it("renders already-verified skips and the real-run tally when not a dry run", () => {
 		const lines = humanVerifyBatch({
 			by: "human:ada",
@@ -413,6 +427,10 @@ describe("humanRevokeSkipped", () => {
 		assert.strictEqual(
 			humanRevokeSkipped({ id: "decisions/alias", reason: "symlinked" }),
 			"skipped decisions/alias: is, or sits under, a symbolic link, so okfit never writes through it; revoke from the file it points to",
+		);
+		assert.strictEqual(
+			humanRevokeSkipped({ id: "decisions/out", reason: "symlink-escape" }),
+			"skipped decisions/out: is, or sits under, a symbolic link that leaves the bundle, so okfit never writes through it",
 		);
 		assert.strictEqual(
 			humanRevokeSkipped({ id: "decisions/x", reason: "changed-during-read" }),

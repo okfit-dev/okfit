@@ -42,22 +42,14 @@ export const readConfined = Effect.fn("Sync.readConfined")(function* (root: stri
 });
 
 /**
- * Why sync or verify did not write a file because a link stands at it or at a directory below the root: `symlinked` for
- * a link whose whole real path stays inside the bundle (an alias), `symlink-escape` for one that leaves it or cannot be
- * resolved, `changed-during-read` for a file that is no link by the time it is asked (a link swapped in and out).
+ * Why sync, verify or `sync --publication` did not write a file because a link stands at it or at a directory below the
+ * root: `symlinked` for a link whose whole real path stays inside the bundle (an alias), `symlink-escape` for one that
+ * leaves it or cannot be resolved, `changed-during-read` for a file that is no link by the time it is asked (a link
+ * swapped in and out). Every writer reports it as it is, so a consumer can tell an alias from a link out.
  *
  * @internal
  */
 export type LinkRefusal = "symlinked" | "symlink-escape" | "changed-during-read";
-
-/**
- * How verify and `sync --publication` word a {@link LinkRefusal}: `changed-during-read` stays what it is (transient: run
- * again), and a link, inside the bundle or out of it, is `symlinked` (name the file it points to).
- *
- * @internal
- */
-export const refusalReason = (refused: LinkRefusal): "symlinked" | "changed-during-read" =>
-	refused === "changed-during-read" ? "changed-during-read" : "symlinked";
 
 /**
  * What stands at `relative` under `root` for a writer, asked with the kit's write rule (`classifyLink`): `undefined`

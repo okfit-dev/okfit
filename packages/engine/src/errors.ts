@@ -45,7 +45,9 @@ export class InitOverwriteError extends Schema.TaggedError<InitOverwriteError>()
  * (a file exists but `bundle.diagnostics` names it — `diagnosticCode`
  * carries which), `"changed-during-read"` (the file changed while the bundle was read, so the
  * load left it out: transient, run again), or `"symlinked"` (the concept is, or sits under, a symbolic link: no writer
- * goes through a link, so an alias is never verified or revoked, #534). `root` is the absolute bundle root, kept OFF `message`
+ * goes through a link, so an alias is never verified or revoked, #534), or `"symlink-escape"` (the same, for a link that
+ * leaves the bundle or cannot be resolved: the loader drops it, so it is not a concept, and the message does not send the
+ * user to the file it points to). `root` is the absolute bundle root, kept OFF `message`
  * so K-51's relativisation rule has nothing to apply to and the human
  * line and the JSON envelope's `message` are identical.
  *
@@ -56,7 +58,14 @@ export class VerifyConceptNotFoundError extends Schema.TaggedError<VerifyConcept
 	{
 		id: Schema.String,
 		root: Schema.String,
-		reason: Schema.Literals(["not-a-concept", "reserved", "undecodable", "changed-during-read", "symlinked"]),
+		reason: Schema.Literals([
+			"not-a-concept",
+			"reserved",
+			"undecodable",
+			"changed-during-read",
+			"symlinked",
+			"symlink-escape",
+		]),
 		diagnosticCode: Schema.optionalKey(Schema.String),
 	},
 ) {
@@ -64,6 +73,7 @@ export class VerifyConceptNotFoundError extends Schema.TaggedError<VerifyConcept
 	override get message(): string {
 		if (this.reason === "changed-during-read") return changedWhileRead(`${this.id}.md`);
 		if (this.reason === "symlinked") return symlinkedMessage(this.id);
+		if (this.reason === "symlink-escape") return symlinkEscapeMessage(this.id);
 		const detail = this.diagnosticCode === undefined ? this.reason : `${this.reason}: ${this.diagnosticCode}`;
 		return `no concept "${this.id}" in this bundle (${detail})`;
 	}
@@ -77,6 +87,15 @@ export class VerifyConceptNotFoundError extends Schema.TaggedError<VerifyConcept
  */
 export const symlinkedMessage = (id: string): string =>
 	`"${id}" is, or sits under, a symbolic link, so okfit never writes through it; name the file it points to`;
+
+/**
+ * The one sentence a `symlink-escape` refusal of a concept `id` gives: the link leaves the bundle (or cannot be
+ * resolved), so okfit neither reads nor writes through it, and there is no file inside the bundle to name instead.
+ *
+ * @internal
+ */
+export const symlinkEscapeMessage = (id: string): string =>
+	`"${id}" is, or sits under, a symbolic link that leaves the bundle, so okfit never reads or writes through it`;
 
 /**
  * V-14: fail closed on a `verified` (or, under `--stable`/`--draft`, `status`)

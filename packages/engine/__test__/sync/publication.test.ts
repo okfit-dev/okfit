@@ -225,6 +225,32 @@ describe("stampPublication never writes through a link (#534)", () => {
 	}
 });
 
+describe("stampPublication tells a link out of the bundle from an alias", () => {
+	for (const dryRun of [false, true]) {
+		it.effect(
+			`a Publication that is a link out of the bundle is symlink-escape, never read or written (dryRun ${dryRun})`,
+			() =>
+				withBundle({ ...files }, (root) =>
+					Effect.gen(function* () {
+						const outside = join(root, "..", `${root.split("/").pop()}-outside.md`);
+						yield* Effect.promise(async () => {
+							await writeFile(outside, PUB);
+							await symlink(outside, join(root, "publications/out.md"));
+						});
+						const refusal = yield* Effect.flip(stampPublication({ bundleRoot: root, id: "publications/out", dryRun }));
+						assert.strictEqual(refusal._tag, "PublicationNotFoundError");
+						if (refusal._tag === "PublicationNotFoundError") {
+							assert.strictEqual(refusal.reason, "symlink-escape");
+							assert.notInclude(refusal.message, "name the file it points to");
+						}
+						assert.strictEqual(yield* Effect.promise(() => readFile(outside, "utf8")), PUB);
+						yield* Effect.promise(() => rm(outside, { force: true }));
+					}),
+				),
+		);
+	}
+});
+
 /** #526: the write takes its baseline from the text the load read, as `applySyncPlan` does, and refuses an edit made since. */
 describe("stampPublication: a Publication edited between the load and the write", () => {
 	const file = `${ROOT}/publications/p.md`;
