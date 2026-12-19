@@ -15,7 +15,6 @@ minimumReleaseAgeExclude:
 nodeOptions: --import=tsx
 overrides:
   "@effected/config-file": file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/config-file/dist/prod/npm/pkg
-  "@effected/files": file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/files/dist/prod/npm/pkg
   "@effected/kit": file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/kit/dist/prod/npm/pkg
   "@effected/plugin": file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/plugin/dist/prod/npm/pkg
   "@effected/schemastore": file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/schemastore/dist/prod/npm/pkg
