@@ -1717,7 +1717,7 @@
 						},
 						"description": "Extension fields this type's frontmatter may declare."
 					},
-					"constructor": {
+					"scaffold": {
 						"type": "object",
 						"properties": {
 							"options": {
@@ -1756,14 +1756,14 @@
 										"description"
 									],
 									"additionalProperties": false,
-									"title": "Constructor option",
-									"description": "One `[types.<Name>.constructor.options.<name>]` declaration."
+									"title": "Scaffold option",
+									"description": "One `[types.<Name>.scaffold.options.<name>]` declaration."
 								},
 								"propertyNames": {
 									"type": "string",
 									"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"
 								},
-								"description": "The options the constructor takes, keyed by name: a letter or underscore, then letters, digits, underscores or hyphens. `slug` is reserved."
+								"description": "The options the scaffold takes, keyed by name: a letter or underscore, then letters, digits, underscores or hyphens. `slug` is reserved."
 							},
 							"frontmatter": {
 								"type": "object",
@@ -1786,7 +1786,7 @@
 										}
 									]
 								},
-								"description": "The frontmatter the constructor writes after `type`, in order: literal values, with `{option}` in a string standing for an option's value. A key whose whole value is an option left unset is omitted. `type` and `generated` are written by okfit and may not be set here."
+								"description": "The frontmatter the scaffold writes after `type`, in order: literal values, with `{option}` in a string standing for an option's value. A key whose whole value is an option left unset is omitted. `type` and `generated` are written by okfit and may not be set here."
 							},
 							"body": {
 								"type": "string",
@@ -1804,8 +1804,8 @@
 							}
 						},
 						"additionalProperties": false,
-						"title": "Concept constructor",
-						"description": "One `[types.<Name>.constructor]` declaration: how a new concept of this type is made."
+						"title": "Concept scaffold",
+						"description": "One `[types.<Name>.scaffold]` declaration: how a new concept of this type is made."
 					}
 				},
 				"additionalProperties": false,

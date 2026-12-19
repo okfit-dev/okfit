@@ -1,5 +1,5 @@
 /**
- * The `{option}` placeholder grammar of a constructor's templates (`file`, `body` and the strings of `frontmatter`).
+ * The `{option}` placeholder grammar of a scaffold's templates (`file`, `body` and the strings of `frontmatter`).
  *
  * A placeholder is `{name}` where `name` is a letter or underscore followed by letters, digits, underscores or hyphens.
  * `{{` is the escape for a literal `{`, so `{{title}` is the text `{title}`. A `}` is always literal text, and a `{`

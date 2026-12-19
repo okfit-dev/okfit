@@ -7,28 +7,28 @@ import { ConceptId } from "./ConceptId.js";
 import { controlCharacterProblem } from "./internal/controlCharacter.js";
 import { PLACEHOLDER_NAME_PATTERN, parseTemplate, placeholdersOf } from "./internal/placeholders.js";
 import type { OkfitConfig, TypeDeclaration } from "./OkfitConfig.js";
-import { ConstructorFrontmatterValue, ConstructorOption, declaredConstructor } from "./OkfitConfig.js";
+import { ScaffoldFrontmatterValue, ScaffoldOption } from "./OkfitConfig.js";
 import { Timestamp } from "./Timestamp.js";
 
 /**
- * A concept constructor in full: the declared pieces of `[types.<Name>.constructor]` laid over the type's derived ones,
+ * A concept scaffold in full: the declared pieces of `[types.<Name>.scaffold]` laid over the type's derived ones,
  * so every piece is present. Plain data, equal by structure, so a fact holding it reruns a check only when it changed.
  *
  * @public
  */
-export const ConstructorDefinition = Schema.Struct({
-	type: Schema.String.annotate({ description: "The concept type the constructor makes." }),
-	options: Schema.Record(Schema.String, ConstructorOption),
-	frontmatter: Schema.Record(Schema.String, ConstructorFrontmatterValue),
+export const ScaffoldDefinition = Schema.Struct({
+	type: Schema.String.annotate({ description: "The concept type the scaffold makes." }),
+	options: Schema.Record(Schema.String, ScaffoldOption),
+	frontmatter: Schema.Record(Schema.String, ScaffoldFrontmatterValue),
 	body: Schema.String,
 	file: Schema.String,
-}).annotate({ title: "Constructor definition" });
+}).annotate({ title: "Scaffold definition" });
 
 /**
- * The type of a {@link (ConstructorDefinition:variable)}.
+ * The type of a {@link (ScaffoldDefinition:variable)}.
  * @public
  */
-export type ConstructorDefinition = typeof ConstructorDefinition.Type;
+export type ScaffoldDefinition = typeof ScaffoldDefinition.Type;
 
 /**
  * A new concept: the path relative to the bundle root and the full file text. Nothing is written.
@@ -41,7 +41,7 @@ export interface RenderedConcept {
 }
 
 /**
- * What `Constructor.render` needs beside the options: the clock and the actor. `generated.by` and `generated.at` come
+ * What `Scaffold.render` needs beside the options: the clock and the actor. `generated.by` and `generated.at` come
  * from here and never from options; with no `actor` the concept carries no `generated` block.
  *
  * @public
@@ -55,28 +55,25 @@ export interface RenderContext {
  * A required option has no value (absent or empty).
  * @public
  */
-export class ConstructorOptionMissing extends Schema.TaggedError<ConstructorOptionMissing>()(
-	"ConstructorOptionMissing",
-	{ type: Schema.String, option: Schema.String },
-) {
+export class ScaffoldOptionMissing extends Schema.TaggedError<ScaffoldOptionMissing>()("ScaffoldOptionMissing", {
+	type: Schema.String,
+	option: Schema.String,
+}) {
 	override get message(): string {
 		return `Cannot make a ${this.type}: the option "${this.option}" is required`;
 	}
 }
 
 /**
- * An option, or a template's `{placeholder}`, names an option the constructor does not take. `where` says which.
+ * An option, or a template's `{placeholder}`, names an option the scaffold does not take. `where` says which.
  * @public
  */
-export class ConstructorOptionUnknown extends Schema.TaggedError<ConstructorOptionUnknown>()(
-	"ConstructorOptionUnknown",
-	{
-		type: Schema.String,
-		option: Schema.String,
-		where: Schema.Literals(["options", "template"]),
-		known: Schema.Array(Schema.String),
-	},
-) {
+export class ScaffoldOptionUnknown extends Schema.TaggedError<ScaffoldOptionUnknown>()("ScaffoldOptionUnknown", {
+	type: Schema.String,
+	option: Schema.String,
+	where: Schema.Literals(["options", "template"]),
+	known: Schema.Array(Schema.String),
+}) {
 	override get message(): string {
 		const known = this.known.length === 0 ? "none" : this.known.join(", ");
 		return this.where === "options"
@@ -90,16 +87,13 @@ export class ConstructorOptionUnknown extends Schema.TaggedError<ConstructorOpti
  * `allowed` is the enum when `problem` is `not-in-values`, else empty.
  * @public
  */
-export class ConstructorOptionInvalid extends Schema.TaggedError<ConstructorOptionInvalid>()(
-	"ConstructorOptionInvalid",
-	{
-		type: Schema.String,
-		option: Schema.String,
-		value: Schema.String,
-		problem: Schema.Literals(["not-in-values", "control-character", "empty-slug"]),
-		allowed: Schema.Array(Schema.String),
-	},
-) {
+export class ScaffoldOptionInvalid extends Schema.TaggedError<ScaffoldOptionInvalid>()("ScaffoldOptionInvalid", {
+	type: Schema.String,
+	option: Schema.String,
+	value: Schema.String,
+	problem: Schema.Literals(["not-in-values", "control-character", "empty-slug"]),
+	allowed: Schema.Array(Schema.String),
+}) {
 	override get message(): string {
 		const head = `Cannot make a ${this.type}: the option "${this.option}"`;
 		switch (this.problem) {
@@ -117,7 +111,7 @@ export class ConstructorOptionInvalid extends Schema.TaggedError<ConstructorOpti
  * The file name the pattern produced cannot be written into a bundle.
  * @public
  */
-export class ConstructorFileInvalid extends Schema.TaggedError<ConstructorFileInvalid>()("ConstructorFileInvalid", {
+export class ScaffoldFileInvalid extends Schema.TaggedError<ScaffoldFileInvalid>()("ScaffoldFileInvalid", {
 	type: Schema.String,
 	file: Schema.String,
 	problem: Schema.Literals([
@@ -146,7 +140,7 @@ export class ConstructorFileInvalid extends Schema.TaggedError<ConstructorFileIn
  * The frontmatter could not be written as YAML.
  * @public
  */
-export class ConstructorEncodeFailed extends Schema.TaggedError<ConstructorEncodeFailed>()("ConstructorEncodeFailed", {
+export class ScaffoldEncodeFailed extends Schema.TaggedError<ScaffoldEncodeFailed>()("ScaffoldEncodeFailed", {
 	type: Schema.String,
 	error: Schema.Defect(),
 }) {
@@ -156,17 +150,17 @@ export class ConstructorEncodeFailed extends Schema.TaggedError<ConstructorEncod
 }
 
 /**
- * Why `Constructor.render` failed.
+ * Why `Scaffold.render` failed.
  * @public
  */
-export type ConstructorError =
-	| ConstructorOptionMissing
-	| ConstructorOptionUnknown
-	| ConstructorOptionInvalid
-	| ConstructorFileInvalid
-	| ConstructorEncodeFailed;
+export type ScaffoldError =
+	| ScaffoldOptionMissing
+	| ScaffoldOptionUnknown
+	| ScaffoldOptionInvalid
+	| ScaffoldFileInvalid
+	| ScaffoldEncodeFailed;
 
-/** Frontmatter keys okfit writes itself, so a constructor never takes them as options. */
+/** Frontmatter keys okfit writes itself, so a scaffold never takes them as options. */
 const WRITTEN_BY_OKFIT = new Set(["type", "title", "description", "status", "generated"]);
 /** Keys whose value is not a string in the spec, so a string option cannot carry them. */
 const STRUCTURED_KEYS = new Set(["tags", "sources", "verified", "parameters"]);
@@ -177,27 +171,27 @@ const STRUCTURED_KEYS = new Set(["tags", "sources", "verified", "parameters"]);
  */
 const slugOf = (title: string): string => MarkdownDocument.slug(title).replace(/^-+|-+$/gu, "");
 
-/** The `[types.<Name>]` declaration of `typeName`, read as an own key (a type named `constructor` is no inherited one). */
+/** The `[types.<Name>]` declaration of `typeName`, read as an own key (a type named `scaffold` is no inherited one). */
 const declarationOf = (config: OkfitConfig, typeName: string): typeof TypeDeclaration.Type | undefined =>
 	config.types !== undefined && Object.hasOwn(config.types, typeName) ? config.types[typeName] : undefined;
 
 /**
- * The constructor a type gets with none declared: options for `title`, `description` and every key `concepts.required`
+ * The scaffold a type gets with none declared: options for `title`, `description` and every key `concepts.required`
  * and the type's `required` name (an extension field's own description, values and kind carry over), frontmatter
  * `type`, `status = "draft"` and the bundle's required tags, body `# {title}` and file `{slug}.md` under `directory`.
  * A required key whose value is not a string (`tags`, `sources`, `verified`, `parameters`) or whose name is no valid
  * placeholder takes no option: the author adds it by hand.
  */
-const derive = (typeName: string, config: OkfitConfig, directory: string | undefined): ConstructorDefinition => {
+const derive = (typeName: string, config: OkfitConfig, directory: string | undefined): ScaffoldDefinition => {
 	const declaration = declarationOf(config, typeName);
 	const extraKeys = [...new Set([...(config.concepts?.required ?? []), ...(declaration?.required ?? [])])].filter(
 		(key) => !WRITTEN_BY_OKFIT.has(key) && !STRUCTURED_KEYS.has(key) && PLACEHOLDER_NAME_PATTERN.test(key),
 	);
-	const options: Record<string, typeof ConstructorOption.Type> = {
+	const options: Record<string, typeof ScaffoldOption.Type> = {
 		title: { description: "The concept's title.", required: true },
 		description: { description: "One sentence on what the concept covers.", required: true },
 	};
-	const frontmatter: Record<string, typeof ConstructorFrontmatterValue.Type> = {
+	const frontmatter: Record<string, typeof ScaffoldFrontmatterValue.Type> = {
 		title: "{title}",
 		description: "{description}",
 		status: "draft",
@@ -225,18 +219,17 @@ const derive = (typeName: string, config: OkfitConfig, directory: string | undef
 };
 
 /**
- * The constructor of `typeName`: its `[types.<Name>.constructor]` where the config declares one, each piece it leaves
- * out taken from the derived constructor. `directory` is where the derived file pattern puts a new concept (the
+ * The scaffold of `typeName`: its `[types.<Name>.scaffold]` where the config declares one, each piece it leaves
+ * out taken from the derived scaffold. `directory` is where the derived file pattern puts a new concept (the
  * profile layout's directory for the type); a declared `file` wins over it.
  */
-const constructorOf = (
+const scaffoldOf = (
 	typeName: string,
 	config: OkfitConfig,
 	options: { readonly directory?: string } = {},
-): ConstructorDefinition => {
+): ScaffoldDefinition => {
 	const base = derive(typeName, config, options.directory);
-	const declaration = declarationOf(config, typeName);
-	const declared = declaration === undefined ? undefined : declaredConstructor(declaration);
+	const declared = declarationOf(config, typeName)?.scaffold;
 	if (declared === undefined) return base;
 	return {
 		type: typeName,
@@ -247,7 +240,7 @@ const constructorOf = (
 	};
 };
 
-const fileProblem = (file: string): typeof ConstructorFileInvalid.Type.problem | undefined => {
+const fileProblem = (file: string): typeof ScaffoldFileInvalid.Type.problem | undefined => {
 	if (file === "") return "empty";
 	if (controlCharacterProblem(file) !== undefined) return "control-character";
 	if (file.startsWith("/") || /^[A-Za-z]:/u.test(file)) return "not-relative";
@@ -259,10 +252,10 @@ const fileProblem = (file: string): typeof ConstructorFileInvalid.Type.problem |
 };
 
 const renderConcept = (
-	definition: ConstructorDefinition,
+	definition: ScaffoldDefinition,
 	options: Readonly<Record<string, string>>,
 	context: RenderContext,
-): Result.Result<RenderedConcept, ConstructorError> => {
+): Result.Result<RenderedConcept, ScaffoldError> => {
 	const { type } = definition;
 	const known = Object.keys(definition.options);
 	const templates: ReadonlyArray<string> = [
@@ -277,12 +270,12 @@ const renderConcept = (
 	// A template naming an option the definition does not declare is the definition's fault: report it first.
 	for (const name of used) {
 		if (name !== "slug" && !Object.hasOwn(definition.options, name)) {
-			return Result.fail(new ConstructorOptionUnknown({ type, option: name, where: "template", known }));
+			return Result.fail(new ScaffoldOptionUnknown({ type, option: name, where: "template", known }));
 		}
 	}
 	for (const name of Object.keys(options)) {
 		if (!Object.hasOwn(definition.options, name)) {
-			return Result.fail(new ConstructorOptionUnknown({ type, option: name, where: "options", known }));
+			return Result.fail(new ScaffoldOptionUnknown({ type, option: name, where: "options", known }));
 		}
 	}
 
@@ -290,17 +283,17 @@ const renderConcept = (
 	for (const [name, option] of Object.entries(definition.options)) {
 		const value = Object.hasOwn(options, name) ? options[name] : undefined;
 		if (value === undefined || value === "") {
-			if (option.required === true) return Result.fail(new ConstructorOptionMissing({ type, option: name }));
+			if (option.required === true) return Result.fail(new ScaffoldOptionMissing({ type, option: name }));
 			continue;
 		}
 		if (controlCharacterProblem(value) !== undefined) {
 			return Result.fail(
-				new ConstructorOptionInvalid({ type, option: name, value, problem: "control-character", allowed: [] }),
+				new ScaffoldOptionInvalid({ type, option: name, value, problem: "control-character", allowed: [] }),
 			);
 		}
 		if (option.values !== undefined && !Object.hasOwn(option.values, value)) {
 			return Result.fail(
-				new ConstructorOptionInvalid({
+				new ScaffoldOptionInvalid({
 					type,
 					option: name,
 					value,
@@ -315,11 +308,11 @@ const renderConcept = (
 	let slug = "";
 	if (used.has("slug")) {
 		const title = values.title;
-		if (title === undefined) return Result.fail(new ConstructorOptionMissing({ type, option: "title" }));
+		if (title === undefined) return Result.fail(new ScaffoldOptionMissing({ type, option: "title" }));
 		slug = slugOf(title);
 		if (slug === "") {
 			return Result.fail(
-				new ConstructorOptionInvalid({ type, option: "title", value: title, problem: "empty-slug", allowed: [] }),
+				new ScaffoldOptionInvalid({ type, option: "title", value: title, problem: "empty-slug", allowed: [] }),
 			);
 		}
 	}
@@ -338,7 +331,7 @@ const renderConcept = (
 
 	const file = expand(definition.file);
 	const problem = fileProblem(file);
-	if (problem !== undefined) return Result.fail(new ConstructorFileInvalid({ type, file, problem }));
+	if (problem !== undefined) return Result.fail(new ScaffoldFileInvalid({ type, file, problem }));
 
 	const frontmatter: Record<string, unknown> = { type };
 	for (const [key, value] of Object.entries(definition.frontmatter)) {
@@ -357,7 +350,7 @@ const renderConcept = (
 	}
 
 	const yaml = YamlFrontmatter.encodeResult(frontmatter);
-	if (Result.isFailure(yaml)) return Result.fail(new ConstructorEncodeFailed({ type, error: yaml.failure }));
+	if (Result.isFailure(yaml)) return Result.fail(new ScaffoldEncodeFailed({ type, error: yaml.failure }));
 
 	const body = expand(definition.body);
 	const closedBody = body === "" || body.endsWith("\n") ? body : `${body}\n`;
@@ -365,9 +358,9 @@ const renderConcept = (
 };
 
 /**
- * Concept constructors: what `okfit new` and `okfit init` make a new concept with, as data. A constructor is the
- * `[types.<Name>.constructor]` table of the registry (options, frontmatter, body and file templates); `of` resolves
- * it with the derived constructor every type gets, and `render` is the pure function that fills it in.
+ * Concept scaffolds: what `okfit new` and `okfit init` make a new concept with, as data. A scaffold is the
+ * `[types.<Name>.scaffold]` table of the registry (options, frontmatter, body and file templates); `of` resolves
+ * it with the derived scaffold every type gets, and `render` is the pure function that fills it in.
  *
  * Rendering writes nothing and reads nothing. It does not know whether the target file exists: the caller checks that
  * `file` is free in the bundle before it writes (and refuses to overwrite). Time and the actor are arguments, never read
@@ -375,17 +368,17 @@ const renderConcept = (
  *
  * @public
  */
-export const Constructor = {
-	/** The constructor of a type: the declared one over the derived one. */
+export const Scaffold = {
+	/** The scaffold of a type: the declared one over the derived one. */
 	of: (typeName: string, config: OkfitConfig, options: { readonly directory?: string } = {}) =>
-		constructorOf(typeName, config, options),
+		scaffoldOf(typeName, config, options),
 	/**
-	 * Fill a constructor in. Returns the new file's path (relative to the bundle root, `/`-separated, ending in `.md`,
+	 * Fill a scaffold in. Returns the new file's path (relative to the bundle root, `/`-separated, ending in `.md`,
 	 * never `index.md` or `log.md`, never leaving the bundle) and its text, or the first problem: a template naming an
-	 * option the constructor does not take, an option it does not take, a required option left out, a value refused, or
+	 * option the scaffold does not take, an option it does not take, a required option left out, a value refused, or
 	 * a file name that cannot be written. `generated.by` and `generated.at` are the context's actor and clock.
 	 */
-	render: (definition: ConstructorDefinition, options: Readonly<Record<string, string>>, context: RenderContext) =>
+	render: (definition: ScaffoldDefinition, options: Readonly<Record<string, string>>, context: RenderContext) =>
 		renderConcept(definition, options, context),
 	/** The file-name slug of a title: lower case, punctuation dropped, spaces as hyphens, trimmed; `""` for none. */
 	slug: (title: string): string => slugOf(title),

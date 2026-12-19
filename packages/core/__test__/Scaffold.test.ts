@@ -3,15 +3,15 @@ import { Toml } from "@effected/toml";
 import { DateTime, Effect, Result, Schema } from "effect";
 import { Actor } from "../src/Actor.js";
 import { Bundle } from "../src/Bundle.js";
-import { Constructor } from "../src/Constructor.js";
 import type { OkfitConfig } from "../src/OkfitConfig.js";
 import { OkfitConfig as OkfitConfigCodec } from "../src/OkfitConfig.js";
+import { Scaffold } from "../src/Scaffold.js";
 
 const now = DateTime.makeUnsafe("2026-12-18T10:00:00Z");
 const actor = Schema.decodeSync(Actor)("okfit/claude-code");
 const decodeConfig = Schema.decodeUnknownEffect(OkfitConfigCodec);
 
-/** The part of the software-project config the derived constructors read: concepts.required and per-type keys. */
+/** The part of the software-project config the derived scaffolds read: concepts.required and per-type keys. */
 const softwareProject: OkfitConfig = {
 	concepts: { required: ["title", "description"], tags: { required: [] } },
 	types: {
@@ -41,8 +41,8 @@ const render = (
 	config: OkfitConfig = softwareProject,
 	withActor = true,
 ) =>
-	Constructor.render(
-		Constructor.of(typeName, config, { directory: `${typeName.toLowerCase()}s` }),
+	Scaffold.render(
+		Scaffold.of(typeName, config, { directory: `${typeName.toLowerCase()}s` }),
 		options,
 		withActor ? { now, actor } : { now },
 	);
@@ -52,7 +52,7 @@ const rendered = (result: ReturnType<typeof render>) => {
 	return result.success;
 };
 
-describe("Constructor.render, a derived constructor", () => {
+describe("Scaffold.render, a derived scaffold", () => {
 	it("writes Decision's file path and text", () => {
 		const out = rendered(render("Decision", { title: "Use Effect v4", description: "Why we moved." }));
 		assert.strictEqual(out.file, "decisions/use-effect-v4.md");
@@ -95,7 +95,7 @@ describe("Constructor.render, a derived constructor", () => {
 	});
 
 	it("takes an option for every key concepts.required and the type's required name", () => {
-		const definition = Constructor.of("Module", softwareProject, { directory: "modules" });
+		const definition = Scaffold.of("Module", softwareProject, { directory: "modules" });
 		assert.deepStrictEqual(Object.keys(definition.options), ["title", "description", "resource", "x-okfit-kind"]);
 		assert.deepStrictEqual(
 			definition.options["x-okfit-kind"]?.values,
@@ -116,7 +116,7 @@ describe("Constructor.render, a derived constructor", () => {
 	});
 
 	it("leaves a structured required key (sources) to the author rather than writing a wrong shape", () => {
-		const definition = Constructor.of("Reference", softwareProject, { directory: "references" });
+		const definition = Scaffold.of("Reference", softwareProject, { directory: "references" });
 		assert.deepStrictEqual(Object.keys(definition.options), ["title", "description"]);
 	});
 
@@ -130,7 +130,7 @@ describe("Constructor.render, a derived constructor", () => {
 	});
 
 	it("defaults the file to {slug}.md at the bundle root when no directory is given", () => {
-		const definition = Constructor.of("Decision", softwareProject);
+		const definition = Scaffold.of("Decision", softwareProject);
 		assert.strictEqual(definition.file, "{slug}.md");
 	});
 
@@ -141,13 +141,13 @@ describe("Constructor.render, a derived constructor", () => {
 	});
 });
 
-describe("Constructor.render, failures", () => {
+describe("Scaffold.render, failures", () => {
 	it("names a missing required option", () => {
 		const result = render("Decision", { title: "T" });
 		assert.isTrue(Result.isFailure(result));
 		if (Result.isFailure(result)) {
-			assert.strictEqual(result.failure._tag, "ConstructorOptionMissing");
-			if (result.failure._tag === "ConstructorOptionMissing") {
+			assert.strictEqual(result.failure._tag, "ScaffoldOptionMissing");
+			if (result.failure._tag === "ScaffoldOptionMissing") {
 				assert.strictEqual(result.failure.option, "description");
 				assert.strictEqual(result.failure.type, "Decision");
 			}
@@ -157,61 +157,61 @@ describe("Constructor.render, failures", () => {
 
 	it("treats an empty value as missing", () => {
 		const result = render("Decision", { title: "", description: "D" });
-		assert.isTrue(Result.isFailure(result) && result.failure._tag === "ConstructorOptionMissing");
+		assert.isTrue(Result.isFailure(result) && result.failure._tag === "ScaffoldOptionMissing");
 	});
 
 	it("refuses an enum option's value outside the enum and lists the allowed ones", () => {
 		const result = render("Module", { title: "T", description: "D", resource: "r", "x-okfit-kind": "plugin" });
 		assert.isTrue(Result.isFailure(result));
-		if (Result.isFailure(result) && result.failure._tag === "ConstructorOptionInvalid") {
+		if (Result.isFailure(result) && result.failure._tag === "ScaffoldOptionInvalid") {
 			assert.strictEqual(result.failure.option, "x-okfit-kind");
 			assert.strictEqual(result.failure.problem, "not-in-values");
 			assert.deepStrictEqual(result.failure.allowed, ["package", "website"]);
 			assert.include(result.failure.message, "package");
 		} else {
-			assert.fail("expected ConstructorOptionInvalid");
+			assert.fail("expected ScaffoldOptionInvalid");
 		}
 	});
 
-	it("refuses an option the constructor does not take", () => {
+	it("refuses an option the scaffold does not take", () => {
 		const result = render("Decision", { title: "T", description: "D", titel: "typo" });
 		assert.isTrue(Result.isFailure(result));
-		if (Result.isFailure(result) && result.failure._tag === "ConstructorOptionUnknown") {
+		if (Result.isFailure(result) && result.failure._tag === "ScaffoldOptionUnknown") {
 			assert.strictEqual(result.failure.option, "titel");
 		} else {
-			assert.fail("expected ConstructorOptionUnknown");
+			assert.fail("expected ScaffoldOptionUnknown");
 		}
 	});
 
 	it("refuses a control character in a value", () => {
 		const result = render("Decision", { title: "one\ntwo", description: "D" });
-		assert.isTrue(Result.isFailure(result) && result.failure._tag === "ConstructorOptionInvalid");
+		assert.isTrue(Result.isFailure(result) && result.failure._tag === "ScaffoldOptionInvalid");
 	});
 
 	it("refuses a title that has no slug", () => {
 		const result = render("Decision", { title: "?!", description: "D" });
 		assert.isTrue(Result.isFailure(result));
-		if (Result.isFailure(result) && result.failure._tag === "ConstructorOptionInvalid") {
+		if (Result.isFailure(result) && result.failure._tag === "ScaffoldOptionInvalid") {
 			assert.strictEqual(result.failure.option, "title");
 			assert.strictEqual(result.failure.problem, "empty-slug");
 		} else {
-			assert.fail("expected ConstructorOptionInvalid");
+			assert.fail("expected ScaffoldOptionInvalid");
 		}
 	});
 
 	it("refuses a title whose slug is a reserved file name", () => {
 		for (const title of ["Index", "Log"]) {
 			const result = render("Decision", { title, description: "D" });
-			assert.isTrue(Result.isFailure(result) && result.failure._tag === "ConstructorFileInvalid", title);
+			assert.isTrue(Result.isFailure(result) && result.failure._tag === "ScaffoldFileInvalid", title);
 		}
 	});
 });
 
-describe("a declared constructor", () => {
+describe("a declared scaffold", () => {
 	const declared = (toml: string) =>
 		Effect.gen(function* () {
 			const config = yield* decodeConfig(yield* Toml.parse(toml));
-			return Constructor.of("Recipe", config);
+			return Scaffold.of("Recipe", config);
 		});
 
 	const recipe = [
@@ -219,19 +219,19 @@ describe("a declared constructor", () => {
 		'required = ["title", "description"]',
 		"[types.Recipe]",
 		'description = "One dish."',
-		"[types.Recipe.constructor]",
+		"[types.Recipe.scaffold]",
 		'file = "recipes/{course}/{slug}.md"',
 		'body = "# {title}\\n\\n## Ingredients\\n\\n## Method\\n"',
-		"[types.Recipe.constructor.options.title]",
+		"[types.Recipe.scaffold.options.title]",
 		'description = "The dish."',
 		"required = true",
-		"[types.Recipe.constructor.options.course]",
+		"[types.Recipe.scaffold.options.course]",
 		'description = "Where it sits in a meal."',
 		"required = true",
 		'values = { starter = "First.", main = "Second." }',
-		"[types.Recipe.constructor.options.serves]",
+		"[types.Recipe.scaffold.options.serves]",
 		'description = "How many it feeds."',
-		"[types.Recipe.constructor.frontmatter]",
+		"[types.Recipe.scaffold.frontmatter]",
 		'x-okfit-serves = "{serves}"',
 		'course = "{course}"',
 		'status = "draft"',
@@ -241,7 +241,7 @@ describe("a declared constructor", () => {
 	it.effect("renders its options, frontmatter, body and file pattern", () =>
 		Effect.gen(function* () {
 			const definition = yield* declared(recipe);
-			const out = rendered(Constructor.render(definition, { title: "Soup", course: "starter", serves: "4" }, { now }));
+			const out = rendered(Scaffold.render(definition, { title: "Soup", course: "starter", serves: "4" }, { now }));
 			assert.strictEqual(out.file, "recipes/starter/soup.md");
 			assert.strictEqual(
 				out.text,
@@ -270,7 +270,7 @@ describe("a declared constructor", () => {
 	it.effect("omits a frontmatter key whose only value is an optional option left unset", () =>
 		Effect.gen(function* () {
 			const definition = yield* declared(recipe);
-			const out = rendered(Constructor.render(definition, { title: "Soup", course: "main" }, { now }));
+			const out = rendered(Scaffold.render(definition, { title: "Soup", course: "main" }, { now }));
 			assert.notInclude(out.text, "x-okfit-serves");
 		}),
 	);
@@ -278,12 +278,12 @@ describe("a declared constructor", () => {
 	it.effect("fails naming a missing required option", () =>
 		Effect.gen(function* () {
 			const definition = yield* declared(recipe);
-			const result = Constructor.render(definition, { title: "Soup" }, { now });
+			const result = Scaffold.render(definition, { title: "Soup" }, { now });
 			assert.isTrue(Result.isFailure(result));
-			if (Result.isFailure(result) && result.failure._tag === "ConstructorOptionMissing") {
+			if (Result.isFailure(result) && result.failure._tag === "ScaffoldOptionMissing") {
 				assert.strictEqual(result.failure.option, "course");
 			} else {
-				assert.fail("expected ConstructorOptionMissing");
+				assert.fail("expected ScaffoldOptionMissing");
 			}
 		}),
 	);
@@ -291,14 +291,14 @@ describe("a declared constructor", () => {
 	it.effect("refuses an option value that would escape the bundle through the file pattern", () =>
 		Effect.gen(function* () {
 			const definition = yield* declared(recipe);
-			const result = Constructor.render(definition, { title: "Soup", course: "main" }, { now });
+			const result = Scaffold.render(definition, { title: "Soup", course: "main" }, { now });
 			assert.isTrue(Result.isSuccess(result));
-			const escaping = Constructor.render(
+			const escaping = Scaffold.render(
 				{ ...definition, options: { ...definition.options, course: { description: "free", required: true } } },
 				{ title: "Soup", course: ".." },
 				{ now },
 			);
-			assert.isTrue(Result.isFailure(escaping) && escaping.failure._tag === "ConstructorFileInvalid");
+			assert.isTrue(Result.isFailure(escaping) && escaping.failure._tag === "ScaffoldFileInvalid");
 		}),
 	);
 
@@ -308,21 +308,21 @@ describe("a declared constructor", () => {
 				[
 					"[concepts]",
 					'required = ["title", "description"]',
-					"[types.Recipe.constructor]",
+					"[types.Recipe.scaffold]",
 					'file = "recipes/{slug}.md"',
 					'body = "# {title}\\n"',
 				].join("\n"),
 			);
 			assert.deepStrictEqual(Object.keys(definition.options), ["title", "description"]);
 			assert.strictEqual(definition.file, "recipes/{slug}.md");
-			const out = rendered(Constructor.render(definition, { title: "Soup", description: "Hot." }, { now }));
+			const out = rendered(Scaffold.render(definition, { title: "Soup", description: "Hot." }, { now }));
 			assert.include(out.text, "status: draft");
 		}),
 	);
 
 	it("escapes a literal brace with {{ and leaves other braces alone", () => {
 		const out = rendered(
-			Constructor.render(
+			Scaffold.render(
 				{
 					type: "Note",
 					options: { title: { description: "t", required: true } },
@@ -338,11 +338,11 @@ describe("a declared constructor", () => {
 	});
 });
 
-describe("Constructor.slug", () => {
+describe("Scaffold.slug", () => {
 	it("is the kit's anchor slugger, trimmed of hyphens at the ends", () => {
-		assert.strictEqual(Constructor.slug("Use Effect v4"), "use-effect-v4");
-		assert.strictEqual(Constructor.slug("  Hello, World!  "), "hello-world");
-		assert.strictEqual(Constructor.slug("../../etc/passwd"), "etcpasswd");
-		assert.strictEqual(Constructor.slug("?!"), "");
+		assert.strictEqual(Scaffold.slug("Use Effect v4"), "use-effect-v4");
+		assert.strictEqual(Scaffold.slug("  Hello, World!  "), "hello-world");
+		assert.strictEqual(Scaffold.slug("../../etc/passwd"), "etcpasswd");
+		assert.strictEqual(Scaffold.slug("?!"), "");
 	});
 });

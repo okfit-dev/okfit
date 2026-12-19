@@ -6,23 +6,23 @@ contract = 1
 description = "One dish."
 required = ["x-okfit-serves"]
 
-[types.Recipe.constructor]
+[types.Recipe.scaffold]
 file = "recipes/{slug}.md"
 body = "# {title}\n\n## Ingredients\n\n## Method\n"
 
-[types.Recipe.constructor.options.title]
+[types.Recipe.scaffold.options.title]
 description = "The dish."
 required = true
 
-[types.Recipe.constructor.options.course]
+[types.Recipe.scaffold.options.course]
 description = "Where it sits in a meal."
 values = { starter = "First.", main = "Second." }
 
-[types.Recipe.constructor.options.source]
+[types.Recipe.scaffold.options.source]
 description = "Where the recipe came from."
 kind = "path"
 
-[types.Recipe.constructor.frontmatter]
+[types.Recipe.scaffold.frontmatter]
 status = "draft"
 course = "{course}"
 tags = ["recipe"]

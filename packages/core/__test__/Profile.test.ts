@@ -7,7 +7,7 @@ import { Check } from "../src/Check.js";
 import { Diagnostic, DiagnosticCode, DiagnosticRange } from "../src/Diagnostic.js";
 import { Facts } from "../src/Facts.js";
 import { lintNamespaceTable } from "../src/LintTable.js";
-import { declaredConstructor, okfitConfigFields } from "../src/OkfitConfig.js";
+import { okfitConfigFields } from "../src/OkfitConfig.js";
 import type { ProfileApi } from "../src/Profile.js";
 import { Profile } from "../src/Profile.js";
 
@@ -190,7 +190,7 @@ describe("Profile.Manifest", () => {
 });
 
 describe("Profile.Manifest, definitions it shares with OkfitConfig", () => {
-	const constructorToml = readFileSync(new URL("./fixtures/profile/recipes-constructor.toml", import.meta.url), "utf8");
+	const scaffoldToml = readFileSync(new URL("./fixtures/profile/recipes-scaffold.toml", import.meta.url), "utf8");
 
 	it("takes its type, tag and lint tables from OkfitConfig's own fields, so a new key in them needs no edit here", () => {
 		assert.strictEqual(Profile.Manifest.fields.types, okfitConfigFields.fields.types);
@@ -198,10 +198,10 @@ describe("Profile.Manifest, definitions it shares with OkfitConfig", () => {
 		assert.strictEqual(Profile.Manifest.fields.lint, okfitConfigFields.fields.lint);
 	});
 
-	it.effect("accepts a [types.Recipe.constructor] table and a [lint.recipes] sub-table", () =>
+	it.effect("accepts a [types.Recipe.scaffold] table and a [lint.recipes] sub-table", () =>
 		Effect.gen(function* () {
-			const decoded = yield* decode(yield* Toml.parse(constructorToml));
-			const recipe = declaredConstructor(decoded.types?.Recipe ?? {});
+			const decoded = yield* decode(yield* Toml.parse(scaffoldToml));
+			const recipe = decoded.types?.Recipe?.scaffold;
 			assert.strictEqual(recipe?.file, "recipes/{slug}.md");
 			assert.strictEqual(recipe?.options?.title?.required, true);
 			assert.deepStrictEqual(recipe?.options?.course?.values, { starter: "First.", main: "Second." });
@@ -211,12 +211,12 @@ describe("Profile.Manifest, definitions it shares with OkfitConfig", () => {
 		}),
 	);
 
-	it.effect("refuses a constructor that names an option it does not declare", () =>
+	it.effect("refuses a scaffold that names an option it does not declare", () =>
 		Effect.gen(function* () {
-			const raw = (yield* Toml.parse(constructorToml)) as unknown as {
-				types: { Recipe: { constructor: { body: string } } };
+			const raw = (yield* Toml.parse(scaffoldToml)) as unknown as {
+				types: { Recipe: { scaffold: { body: string } } };
 			};
-			raw.types.Recipe.constructor.body = "# {title}\n\n{difficulty}\n";
+			raw.types.Recipe.scaffold.body = "# {title}\n\n{difficulty}\n";
 			const error = yield* Effect.flip(decode(raw));
 			assert.strictEqual(error._tag, "SchemaError");
 			assert.include(String(error), "difficulty");

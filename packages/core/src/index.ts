@@ -38,16 +38,6 @@ export type { EntryFamily } from "./Concept.js";
 export { ATTESTED_COMPUTATION_TYPE, Concept, EntryPaths } from "./Concept.js";
 export { ConceptId } from "./ConceptId.js";
 export { ConfinementError, changedWhileRead, readConfinedBytes, readConfinedString } from "./ConfinedRead.js";
-export type { ConstructorError, RenderContext, RenderedConcept } from "./Constructor.js";
-export {
-	Constructor,
-	ConstructorDefinition,
-	ConstructorEncodeFailed,
-	ConstructorFileInvalid,
-	ConstructorOptionInvalid,
-	ConstructorOptionMissing,
-	ConstructorOptionUnknown,
-} from "./Constructor.js";
 export { CoreChecks } from "./CoreChecks.js";
 export type { LogEntry, MalformedStaleAfter, RenderIndexOptions, StaleConcept } from "./Derive.js";
 export { Derive, Staleness, TrustTier } from "./Derive.js";
@@ -93,26 +83,24 @@ export { LintConfig, LintNamespaceTable, lintKeyFor, lintNamespaceTable, unknown
 export { LogDocument, LogGroup, LogItem } from "./LogDocument.js";
 export type {
 	ContributeConfig,
-	InheritedConstructor,
 	OkfitConfigFields,
 	ProfileCodeDefaults,
 } from "./OkfitConfig.js";
 export {
 	Access,
 	CONFIG_SCHEMA_VERSION,
-	ConstructorDeclaration,
-	ConstructorFrontmatterValue,
-	ConstructorOption,
 	FieldDeclaration,
 	LintLevel,
 	LintTable,
 	OkfitConfig,
 	OkfitConfigFile,
 	SCHEMA_DIRECTIVE,
+	ScaffoldDeclaration,
+	ScaffoldFrontmatterValue,
+	ScaffoldOption,
 	StaleAfterDuration,
 	TagDeclaration,
 	TypeDeclaration,
-	declaredConstructor,
 	okfitConfigDocumentFields,
 	okfitConfigSchemaHost,
 } from "./OkfitConfig.js";
@@ -142,6 +130,16 @@ export { LegacyCode, ProfileCode } from "./ProfileCode.js";
 export type { NamedReference } from "./Reference.js";
 export { Reference } from "./Reference.js";
 export { RepoIdentity } from "./RepoIdentity.js";
+export type { RenderContext, RenderedConcept, ScaffoldError } from "./Scaffold.js";
+export {
+	Scaffold,
+	ScaffoldDefinition,
+	ScaffoldEncodeFailed,
+	ScaffoldFileInvalid,
+	ScaffoldOptionInvalid,
+	ScaffoldOptionMissing,
+	ScaffoldOptionUnknown,
+} from "./Scaffold.js";
 export { Source, UsageWindow } from "./Source.js";
 export { DerivedStatus, Status } from "./Status.js";
 export { Timestamp } from "./Timestamp.js";
