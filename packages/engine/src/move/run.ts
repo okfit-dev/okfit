@@ -174,15 +174,26 @@ export const planMove = Effect.fn("Move.plan")(function* (
 	// The root Project concept (the profile layout's project file) must stay at the bundle root.
 	if (source.path === "project.md") return yield* new MoveError({ reason: "project-file", detail: source.path });
 	if (/\s/.test(options.to)) return yield* new MoveError({ reason: "invalid-name", detail: options.to });
+	// A reserved name in any letter case is refused, as the file name and as any directory of the destination (as the
+	// spelled name too, since `INDEX.MD` is not given a `.md` suffix, and before the destination is resolved, since a
+	// directory called `index.md` is not a bundle path either): on a case-insensitive file system `Index.md` is
+	// `index.md`, which sync writes, and a directory by that name blocks it. Only the destination is checked this way;
+	// `ConceptId.isReservedFile` stays exact-case, so an existing `Index.md` is an ordinary concept.
+	const reservedName = (name: string) =>
+		name
+			.split("/")
+			.filter((segment) => segment !== "")
+			.some((segment) => ConceptId.isReservedFile(segment.toLowerCase()));
+	const reservedBasename = (name: string) =>
+		ConceptId.isReservedFile(posix.basename(name.replace(/\/+$/, "")).toLowerCase());
+	// An absolute spelling names directories above the bundle too; its resolved path is checked below.
+	if (!path.isAbsolute(options.to) && reservedName(options.to))
+		return yield* new MoveError({ reason: "reserved", detail: options.to });
 	const destination = yield* resolveDestination(options.to, options.cwd, bundle, source.path);
 	if (destination === undefined) return yield* new MoveError({ reason: "outside-bundle", detail: options.to });
-	// A reserved name in any letter case is refused (as the spelled name too, since `INDEX.MD` is not given a `.md`
-	// suffix): on a case-insensitive file system `Index.md` is `index.md`, which sync writes. Only the destination is
-	// checked this way; `ConceptId.isReservedFile` stays exact-case, so an existing `Index.md` is an ordinary concept.
-	const reservedName = (name: string) =>
-		ConceptId.isReservedFile(posix.basename(name.replace(/\/+$/, "")).toLowerCase());
-	if (reservedName(destination)) return yield* new MoveError({ reason: "reserved", detail: destination });
-	if (reservedName(options.to)) return yield* new MoveError({ reason: "reserved", detail: options.to });
+	if (reservedName(destination) || reservedBasename(destination))
+		return yield* new MoveError({ reason: "reserved", detail: destination });
+	if (reservedBasename(options.to)) return yield* new MoveError({ reason: "reserved", detail: options.to });
 	if (destination === source.path) return yield* new MoveError({ reason: "same-path" });
 	const toAbsolute = path.join(bundle.root, destination);
 	const taken =

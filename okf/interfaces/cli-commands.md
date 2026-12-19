@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T02:54:29Z
+  at: 2026-12-19T03:01:52Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: f44e6efc10bae40a
+    body: a249c00c99de0a04
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -831,7 +831,7 @@ edits `index.md` or `log.md`; run `okfit sync` next to regenerate them and the
 generated stamps; the order for this repository is bundle edit, commit,
 `pnpm exec okfit sync`, commit the stamps. A destination that exists, lies outside
 the bundle (a `..` that climbs out or a symlinked directory that leads out included),
-is a reserved file (`index.md` or `log.md`, in any letter case: `Index.md` or `sub/LOG.md` are refused, since on a case-insensitive file system they are the file sync writes; an existing `Index.md` concept is still an ordinary one and can be moved away), contains whitespace or equals the source is exit `64` with nothing
+is a reserved file (`index.md` or `log.md`, in any letter case: `Index.md` or `sub/LOG.md` are refused, since on a case-insensitive file system they are the file sync writes, and so is a directory of the destination named that way, such as `index.md/x`; an existing `Index.md` concept is still an ordinary one and can be moved away), contains whitespace or equals the source is exit `64` with nothing
 written, as is moving the bundle's project file (`project.md`), which must stay at the
 bundle root, and any Markdown file in the bundle whose frontmatter is unclosed or cannot be parsed (it cannot be scanned, so a link to the moved file inside it would go stale; `okfit validate`
 names it, fix it first), and a link that

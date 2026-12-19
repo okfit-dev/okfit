@@ -222,14 +222,29 @@ describe("runMove", () => {
 						]) {
 							assert.strictEqual(yield* reason(to), "reserved", to);
 						}
+						// A directory named like a reserved file, in any case, is refused as `index.md/` already is.
+						for (const to of [
+							"index.md/",
+							"INDEX.MD/",
+							"log.md/",
+							"index.md/x",
+							"sub/INDEX.md/x",
+							"LOG.MD/x",
+							"decisions/Log.md/deep/x",
+						]) {
+							assert.strictEqual(yield* reason(to), "reserved", to);
+						}
 						assert.deepStrictEqual(yield* Effect.promise(() => snapshot(okf)), before);
 						// An ordinary destination is unaffected, a near miss included.
 						assert.strictEqual(yield* reason("decisions/a"), "destination-exists");
 						yield* runMove({ ...base(okf, okf, "decisions/b", "decisions/index-of-things"), dryRun: false });
+						// Control: a directory whose name only starts like a reserved file is an ordinary directory.
+						yield* runMove({ ...base(okf, okf, "decisions/d", "index.mdx/x"), dryRun: false });
 						// A concept that is already called `Index.md` is an ordinary concept: it can be moved to an ordinary name.
 						yield* runMove({ ...base(okf, okf, "notes/Index", "notes/renamed"), dryRun: false });
 						const after = yield* Effect.promise(() => snapshot(okf));
 						assert.isDefined(after["notes/renamed.md"]);
+						assert.isDefined(after["index.mdx/x.md"]);
 						assert.isUndefined(after["notes/Index.md"]);
 					}),
 				{ "notes/Index.md": "---\ntype: Convention\ntitle: Idx\n---\n\n# Idx\n" },
