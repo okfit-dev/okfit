@@ -457,37 +457,52 @@ _gone() {
 	}
 }
 
-# The hook's limit on a settle call is 8 seconds (SETTLE_LIMIT_SECONDS) and a child that ignores TERM gets one more
-# second before KILL. Both are counted in 0.1-second sleeps, so a loaded machine stretches them rather than shortening
-# them. The bounds are the hook's own numbers: at least the limit (the hook waited it out), at most the limit plus the
-# grace under a stated stretch of 2x (a loaded machine measured 1.2x). The child would run for 29.37 seconds, so a limit
-# that does not fire returns at about that time and fails the upper bound; one that fires early fails the lower.
-SETTLE_LIMIT_MS=8000
-SETTLE_GRACE_MS=1000
-SETTLE_LOAD_STRETCH=2
+# _ticks — the number of polling ticks the hook has counted so far.
+_ticks() { echo $(($(wc -l <"$STUB_DIR/ticks"))); }
 
-@test "a child that ignores TERM is killed after the limit: the hook returns after the limit and within the limit plus its grace, adds no settle line and keeps the block" {
-	_stub_settle "$(_doc '[{"status":"needs-resolution","topic":"fix-a","pr":12}]')" 0 29.37 ignore
-	local start end elapsed
-	start=$(_now_ms)
-	_run claude startup
-	end=$(_now_ms)
-	elapsed=$((end - start))
-	assert_hook_exit 0
-	one_object
-	[ -z "$(_settle_lines)" ]
-	[ "$elapsed" -ge "$SETTLE_LIMIT_MS" ] || {
-		echo "returned after ${elapsed} ms, before the ${SETTLE_LIMIT_MS} ms limit" >&2
-		return 1
-	}
-	[ "$elapsed" -le $(((SETTLE_LIMIT_MS + SETTLE_GRACE_MS) * SETTLE_LOAD_STRETCH)) ] || {
-		echo "returned after ${elapsed} ms, past $(((SETTLE_LIMIT_MS + SETTLE_GRACE_MS) * SETTLE_LOAD_STRETCH)) ms" >&2
-		return 1
-	}
-	[[ "$(context_text)" == *"okfit bundle:"* ]]
-	[[ "$(context_text)" == *"Checkouts (declared in config"* ]]
-	# its own child (the stub's sleep) died with it: the process group was signalled
-	! pgrep -f "sleep 29.37" >/dev/null
+# _hook_constant name script — the value of `name=<digits>` in the built hook, so a test counts what the hook says.
+_hook_constant() { sed -n "s/^[[:space:]]*$1=\([0-9][0-9]*\)\$/\1/p" "$PLUGIN_DIR/builds/claude/$2" | head -1; }
+
+# The hook's limit on a settle call is SETTLE_LIMIT_SECONDS (8, the documented limit) counted in polling ticks of
+# 0.1 seconds, and a child that survives TERM gets SETTLE_GRACE_TICKS more before KILL. The test counts ticks
+# with a `sleep` shim that returns at once, so it is the same on a loaded machine as on an idle one: exactly the limit
+# in ticks before the first TERM, at most the grace (plus the one settling tick after KILL) before the KILL, and then
+# the child, its sleep and everything in its group are gone.
+@test "a child that survives TERM is stopped after the limit in ticks, then killed after the grace in ticks, adds no settle line and keeps the block" {
+	local target limit tick grace per_second start end
+	limit=$(_hook_constant SETTLE_LIMIT_SECONDS "$SCRIPT")
+	grace=$(_hook_constant SETTLE_GRACE_TICKS "$SCRIPT")
+	tick=$(grep -o 'sleep 0\.[0-9]*' "$PLUGIN_DIR/builds/claude/$SCRIPT" | head -1)
+	tick=${tick#sleep }
+	per_second=$(awk -v t="$tick" 'BEGIN { print int(1 / t + 0.5) }')
+	# the documented limit is 8 seconds and the documented grace one second; a change to either is a change to the contract
+	[ "$limit" = 8 ]
+	[ "$per_second" = 10 ]
+	[ "$grace" = "$per_second" ]
+	for target in $TARGETS; do
+		rm -f "$STUB_DIR/ready" "$STUB_DIR/term-ticks" "$STUB_DIR/calls"
+		_stub_child stubborn
+		start=$(_now_ms)
+		_run "$target" startup PATH="$(_tick_shim)"
+		end=$(_now_ms)
+		assert_hook_exit 0
+		one_object
+		[ -z "$(_settle_lines)" ]
+		[[ "$(context_text)" == *"okfit bundle:"* ]]
+		[[ "$(context_text)" == *"Checkouts (declared in config"* ]]
+		[ "$(($(cat "$STUB_DIR/term-ticks")))" -eq $((limit * per_second)) ] || {
+			echo "the first TERM landed after $(cat "$STUB_DIR/term-ticks") ticks, not $((limit * per_second))" >&2
+			return 1
+		}
+		[ "$(($(_ticks) - $(cat "$STUB_DIR/term-ticks")))" -le $((grace + 1)) ] || {
+			echo "the child was killed after $(($(_ticks) - $(cat "$STUB_DIR/term-ticks"))) ticks, more than $((grace + 1))" >&2
+			return 1
+		}
+		_gone "$STUB_DIR/okfit"
+		_gone "sleep 41.31"
+		# a loose sanity bound only: the ticks are not time, but a hook that really waited 41 seconds is not this one
+		[ "$((end - start))" -lt 30000 ]
+	done
 }
 
 @test "a grandchild that ignores TERM does not outlive a settle call over its limit" {
