@@ -98,17 +98,6 @@ export const cleanEnvelopePaths = <
 });
 
 /**
- * Whether `UntrustedText.verbatim` removes the code point: a control (C0, C1), a line or paragraph separator, a bidi
- * control, a TAG character. The four kit predicates cover the kit's private removal class exactly (the unit test
- * sweeps every code point to keep them in step), and only a character it removes can make two names collide.
- */
-const isRemoved = (codePoint: number): boolean =>
-	UntrustedText.isControl(codePoint) ||
-	UntrustedText.isLineBreak(codePoint) ||
-	UntrustedText.isBidiControl(codePoint) ||
-	UntrustedText.isTag(codePoint);
-
-/**
  * A name with each character `UntrustedText.verbatim` removes written as a `<U+XXXX>` marker, in one pass and whatever
  * letters stand beside it, so two names that clean to the same one read differently. The kit's `revealed` is not for
  * this: it keeps tab, line feed and carriage return as layout and keeps the first bidi mark of a run in a
@@ -116,17 +105,12 @@ const isRemoved = (codePoint: number): boolean =>
  * invisible characters `verbatim` keeps are left as written: they cannot make two names collide.
  *
  * Cut at `limit` UTF-16 code units (the kit's {@link ToolFailure.ECHO_LIMIT} by default) on a boundary of the marked
- * text, so a marker or a surrogate pair is never cut in half, and ended with an ellipsis.
+ * text, so a marker or a surrogate pair is never cut in half, and ended with an ellipsis (`ToolFailure.truncate`).
  *
  * @internal
  */
-export const markRemoved = (name: string, limit: number = ToolFailure.ECHO_LIMIT): string => {
-	let out = "";
-	for (const char of name) {
-		const codePoint = char.codePointAt(0) as number;
-		const piece = isRemoved(codePoint) ? UntrustedText.marker(codePoint) : char;
-		if (out.length + piece.length > limit) return `${out}…`;
-		out += piece;
-	}
-	return out;
-};
+export const markRemoved = (name: string, limit: number = ToolFailure.ECHO_LIMIT): string =>
+	ToolFailure.truncate(
+		UntrustedText.marked(name, (hazard) => hazard.verbatim),
+		limit,
+	);
