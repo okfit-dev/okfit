@@ -33,6 +33,7 @@ import {
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { InitAddBundleError, InitNestedError, InitUsageError } from "./internal/init-usage.js";
 import { InitBoundaryError } from "./internal/initBoundary.js";
+import { InitLinkError } from "./internal/initLinks.js";
 import { InitBundleDirError } from "./internal/initWizard.js";
 import { DocumentStdinIsTerminalError } from "./internal/stdin.js";
 import { ValidateUsageError } from "./internal/validate-usage.js";
@@ -105,7 +106,8 @@ const relativeToCwd = (path: string, cwd: string): string => {
  *    `ShowHelp` never reaches `render`: `CliRuntime.main` handles it first.
  * 2. `ConfigPathNotFoundError` renders as its own `error: <message>` line;
  *    `InitOverwriteError` renders as the K-51 header, one two-space-indented
- *    relativised path per conflict, and the literal `Nothing was written.`.
+ *    relativised path per conflict, and the literal `Nothing was written.`; `InitLinkError` (a link at an init target,
+ *    exit 3) renders as one `error:` line naming the relativised path.
  * 3. `ConfigMalformedError` renders as its own `error: <message>` line —
  *    `error: malformed config <path>: <cause message>` — a schema failure names
  *    the failing key, `<path>: <key>: <reason>` — since it already
@@ -191,6 +193,11 @@ export const renderFailure = (error: unknown, details: FailureDetails): Readonly
 			"error: refusing to overwrite existing files:",
 			...error.paths.map((path) => `  ${oneLine(relativeToCwd(path, error.cwd))}`),
 			"Nothing was written.",
+		];
+	}
+	if (error instanceof InitLinkError) {
+		return [
+			`error: ${oneLine(relativeToCwd(error.path, error.cwd))} is, or sits under, a symbolic link, so okfit init writes nothing through it; nothing was written`,
 		];
 	}
 	if (error instanceof InitBundleDirError) return [`error: ${oneLine(error.message)}`];

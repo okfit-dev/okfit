@@ -35,6 +35,7 @@ import { Cause, Option, PlatformError, Result, Runtime, Schema, SchemaIssue } fr
 import { renderFailure } from "../src/errors.js";
 import { InitAddBundleError, InitNestedError, InitUsageError } from "../src/internal/init-usage.js";
 import { InitBoundaryError } from "../src/internal/initBoundary.js";
+import { InitLinkError } from "../src/internal/initLinks.js";
 import { InitBundleDirError } from "../src/internal/initWizard.js";
 import { DocumentStdinIsTerminalError } from "../src/internal/stdin.js";
 import { ValidateUsageError, usageError } from "../src/internal/validate-usage.js";
@@ -320,6 +321,7 @@ describe("renderFailure cleans every branch of what a bundle or a repository cou
 		["DocumentPathError", new DocumentPathError({ path: hostile, reason: "not-markdown" })],
 		["DocumentStdinIsTerminalError", new DocumentStdinIsTerminalError({ path: hostile })],
 		["InitOverwriteError", new InitOverwriteError({ cwd: "/p", paths: [`/p/${hostile}`] })],
+		["InitLinkError", new InitLinkError({ cwd: "/p", path: `/p/${hostile}` })],
 	];
 	for (const [name, error] of cases) {
 		it(`${name}: a hostile field prints on clean lines`, () => {
@@ -471,6 +473,7 @@ describe("renderFailure: no refusal starts a line from a break inside a value (#
 		UnknownCheckoutError: (v) => new UnknownCheckoutError({ name: v("a"), declared: [v("b")] }),
 		DeclareCheckoutError: (v) => new DeclareCheckoutError({ code: "name-invalid", checkout: v("a"), detail: v("b") }),
 		InitOverwriteError: (v) => new InitOverwriteError({ cwd: v("a"), paths: [v("b"), v("c")] }),
+		InitLinkError: (v) => new InitLinkError({ cwd: v("a"), path: v("b") }),
 		InitBundleDirError: (v) => new InitBundleDirError({ value: v("a"), reason: v("b") }),
 		InitUsageError: (v) => new InitUsageError({ flag: v("a"), other: v("b") }),
 		InitAddBundleError: (v) => new InitAddBundleError({ name: v("a"), reason: v("b") }),

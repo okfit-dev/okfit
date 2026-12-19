@@ -1,0 +1,124 @@
+import { lstat, mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
+import { assert, describe, it } from "@effect/vitest";
+import { CliTheme } from "@effected/cli-kit";
+import { Effect } from "effect";
+import { InitLinkError } from "../src/internal/initLinks.js";
+import { renderTyped } from "./utils/failureDetails.js";
+import type { InitProject } from "./utils/initHarness.js";
+import { exists, makeInitProject, removeInitProject, runInit } from "./utils/initHarness.js";
+
+/**
+ * `okfit init` writes its scaffold only where nothing is linked: a link at a target, dangling or not, or a link at a
+ * directory above one, is refused before a byte is written, so a cloned repository cannot point the scaffold at a file
+ * elsewhere.
+ */
+
+interface Refused {
+	readonly failure: unknown;
+	readonly project: InitProject;
+	/** A directory beside the project that a link points into. */
+	readonly outside: string;
+}
+
+/** Sets up the project with `setup`, runs `init` over it (which must fail) and hands the failure to `check` before the project is removed. */
+const initOver = <A, E, R>(
+	setup: (cwd: string, outside: string) => Promise<void>,
+	check: (refused: Refused) => Effect.Effect<A, E, R>,
+) =>
+	Effect.acquireUseRelease(
+		Effect.promise(async () => {
+			const project = await makeInitProject();
+			const outside = `${project.root}/outside`;
+			await mkdir(outside);
+			await setup(project.cwd, outside);
+			return { project, outside };
+		}),
+		({ project, outside }) =>
+			Effect.gen(function* () {
+				const failure = yield* Effect.flip(runInit(project).pipe(Effect.provide(CliTheme.layerTest())));
+				return yield* check({ failure, project, outside });
+			}),
+		({ project }) => Effect.promise(() => removeInitProject(project)),
+	);
+
+describe("okfit init refuses to write a scaffold file through a link", () => {
+	it.effect("a dangling link at a target is refused, and nothing is created where it points", () =>
+		initOver(
+			async (cwd, outside) => {
+				await mkdir(`${cwd}/okf`);
+				await symlink(`${outside}/created-through-link.md`, `${cwd}/okf/index.md`);
+			},
+			({ failure, project, outside }) =>
+				Effect.gen(function* () {
+					assert.instanceOf(failure, InitLinkError);
+					assert.deepStrictEqual(renderTyped(failure), [
+						"error: okf/index.md is, or sits under, a symbolic link, so okfit init writes nothing through it; nothing was written",
+					]);
+					assert.isFalse(yield* Effect.promise(() => exists(`${outside}/created-through-link.md`)));
+					assert.deepStrictEqual(yield* Effect.promise(() => readdir(`${project.cwd}/okf`)), ["index.md"]);
+				}),
+		),
+	);
+
+	it.effect("a link to a file that exists is refused the same way, and the file it names is untouched", () =>
+		initOver(
+			async (cwd, outside) => {
+				await writeFile(`${outside}/keep.md`, "keep\n");
+				await mkdir(`${cwd}/okf`);
+				await symlink(`${outside}/keep.md`, `${cwd}/okf/project.md`);
+			},
+			({ failure, project, outside }) =>
+				Effect.gen(function* () {
+					assert.instanceOf(failure, InitLinkError);
+					assert.deepStrictEqual(renderTyped(failure), [
+						"error: okf/project.md is, or sits under, a symbolic link, so okfit init writes nothing through it; nothing was written",
+					]);
+					assert.strictEqual(yield* Effect.promise(() => readFile(`${outside}/keep.md`, "utf8")), "keep\n");
+					assert.isFalse(yield* Effect.promise(() => exists(`${project.cwd}/okfit.toml`)));
+				}),
+		),
+	);
+
+	it.effect("a dangling link at the bundle directory is refused, and the directory it points to is not made", () =>
+		initOver(
+			async (cwd, outside) => {
+				await symlink(`${outside}/made-through-link`, `${cwd}/okf`);
+			},
+			({ failure, project, outside }) =>
+				Effect.gen(function* () {
+					assert.instanceOf(failure, InitLinkError);
+					assert.isFalse(yield* Effect.promise(() => exists(`${outside}/made-through-link`)));
+					assert.isTrue((yield* Effect.promise(() => lstat(`${project.cwd}/okf`))).isSymbolicLink());
+				}),
+		),
+	);
+
+	it.effect("control: with no link anywhere init scaffolds", () =>
+		Effect.acquireUseRelease(
+			Effect.promise(makeInitProject),
+			(project) =>
+				Effect.gen(function* () {
+					yield* runInit(project).pipe(Effect.provide(CliTheme.layerTest()));
+					assert.isTrue(yield* Effect.promise(() => exists(`${project.cwd}/okf/index.md`)));
+				}),
+			(project) => Effect.promise(() => removeInitProject(project)),
+		),
+	);
+
+	it.effect("control: a bundle directory that is a link to a directory of the project is still followed", () =>
+		Effect.acquireUseRelease(
+			Effect.promise(async () => {
+				const project = await makeInitProject();
+				await mkdir(`${project.cwd}/real`);
+				await symlink(`${project.cwd}/real`, `${project.cwd}/okf`);
+				return project;
+			}),
+			(project) =>
+				Effect.gen(function* () {
+					yield* runInit(project).pipe(Effect.provide(CliTheme.layerTest()));
+					assert.isTrue(yield* Effect.promise(() => exists(`${project.cwd}/real/index.md`)));
+				}),
+			(project) => Effect.promise(() => removeInitProject(project)),
+		),
+	);
+});

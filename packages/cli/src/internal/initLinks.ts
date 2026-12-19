@@ -1,0 +1,55 @@
+import { classifyLink } from "@okfit/engine";
+import { Effect, FileSystem, Path, Runtime, Schema } from "effect";
+
+/**
+ * `okfit init` found a link at one of the files it would write, or at a directory above one that leaves the project
+ * or dangles. Nothing was written: a scaffold file is never written through a link, so a repository that carries one cannot point the
+ * scaffold at a file elsewhere. `path` is the absolute target; `renderFailure` relativises it to `cwd`. A refused
+ * target, like an existing one, exits 3.
+ *
+ * @public
+ */
+export class InitLinkError extends Schema.TaggedError<InitLinkError>()("InitLinkError", {
+	path: Schema.String,
+	cwd: Schema.String,
+}) {
+	override readonly [Runtime.errorExitCode] = 3;
+	override get message(): string {
+		return "refusing to write through a symbolic link";
+	}
+}
+
+/**
+ * Fails {@link InitLinkError} for the first of `targets` that is a link itself, or sits under a link that leaves
+ * `projectRoot` or dangles. A directory that is a link to another directory of the repository stays followed, as it
+ * always was (a bundle directory that is an alias of a real one). `exists` cannot tell any of this: it follows a link
+ * and answers `false` for a dangling one, so a pre-flight on `exists` alone would let the write create the file the link
+ * points at. A check that cannot run, such as a project root that does not exist yet, finds no link: nothing under an
+ * absent root is linked.
+ */
+export const refuseLinkedTargets = Effect.fn("Init.refuseLinkedTargets")(function* (
+	projectRoot: string,
+	targets: ReadonlyArray<string>,
+	cwd: string,
+) {
+	const path = yield* Path.Path;
+	const fs = yield* FileSystem.FileSystem;
+	for (const target of targets) {
+		// `readLink` succeeds exactly when the target itself is a link, whatever it points at.
+		if (
+			yield* fs.readLink(target).pipe(
+				Effect.as(true),
+				Effect.orElseSucceed(() => false),
+			)
+		) {
+			return yield* new InitLinkError({ path: target, cwd });
+		}
+		const relative = path.relative(projectRoot, target);
+		const inside = relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+		if (!inside) continue;
+		const classified = yield* classifyLink(projectRoot, relative).pipe(
+			Effect.orElseSucceed(() => ({ _tag: "Confined" }) as const),
+		);
+		if (classified._tag === "Outside") return yield* new InitLinkError({ path: target, cwd });
+	}
+});
