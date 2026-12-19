@@ -430,6 +430,13 @@ const runBounded = async (command, args, cwd, env, limitMs, stop) => {
 		stdout: result.stdout
 	} : void 0;
 };
+const childEnv = (env) => {
+	const { OKFIT_HOST_NODE_OPTIONS: host, ...rest } = env;
+	return host === void 0 ? rest : {
+		...rest,
+		NODE_OPTIONS: host
+	};
+};
 const parse = (text) => {
 	try {
 		return JSON.parse(text);
@@ -520,7 +527,8 @@ const isEntry = () => {
 		return false;
 	}
 };
-if (isEntry()) {
+if (isEntry() && process.argv.includes("--probe")) process.exitCode = 0;
+else if (isEntry()) {
 	const controller = new AbortController();
 	const quit = () => controller.abort();
 	process.on("SIGTERM", quit);
@@ -531,7 +539,7 @@ if (isEntry()) {
 	try {
 		await monitor({
 			projectDir: process.cwd(),
-			env: process.env,
+			env: childEnv(process.env),
 			emit: (line) => {
 				process.stdout.write(`${line}\n`);
 			},
@@ -541,4 +549,4 @@ if (isEntry()) {
 	} catch {}
 	process.exitCode = 0;
 }
-export { checkoutsOf, millis, monitor, settleReports, waitAfter };
+export { checkoutsOf, childEnv, millis, monitor, settleReports, waitAfter };

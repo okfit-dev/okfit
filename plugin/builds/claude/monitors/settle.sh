@@ -27,5 +27,22 @@ if [ -r "$dir/../lib/pluginfinity/monitor.sh" ]; then
 	[ -z "$project" ] || cd "$project" 2>/dev/null || true
 fi
 
+# A user's NODE_OPTIONS may import a module this plugin does not ship (a loader, a preload), which ends node before the
+# monitor starts and, with stderr discarded, leaves no monitor and no word why. The monitor needs none of it.
+# The CLI the monitor runs still gets it, through OKFIT_HOST_NODE_OPTIONS (see childEnv in src/settle-monitor/main.ts).
+if [ -n "${NODE_OPTIONS+x}" ]; then
+	OKFIT_HOST_NODE_OPTIONS=$NODE_OPTIONS
+	export OKFIT_HOST_NODE_OPTIONS
+	unset NODE_OPTIONS
+fi
+
+# Prove that node can load the script before it takes over this process: `--probe` loads the module and exits 0. A script
+# it cannot load costs one line on stderr (never stdout, which is the notification channel) and the monitor ends.
+node "$dir/settle.mjs" --probe >/dev/null 2>&1 || {
+	rc=$?
+	echo "okfit: the settle monitor could not start: node exited $rc loading monitors/settle.mjs" >&2
+	exit "$rc"
+}
+
 # exec: node receives the host's SIGTERM itself and stops its child before it exits.
 exec node "$dir/settle.mjs" 2>/dev/null
