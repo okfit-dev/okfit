@@ -102,11 +102,13 @@ export const lintOf = (
 				if (key === Facts.Layout) return Derive.layout(bundle);
 				if (key === Facts.Outline)
 					return document?.concept === undefined ? undefined : MarkdownOutline.of(document.concept.document);
-				if (key === Facts.DocumentShape) {
-					const type = document?.concept?.frontmatter.type;
-					return type === undefined || !Object.hasOwn(config.types ?? {}, type)
-						? undefined
-						: Option.getOrUndefined(Shape.resolve(type, config.types?.[type]?.shape));
+				if (key === Facts.Shapes) {
+					return Object.fromEntries(
+						Object.entries(config.types ?? {}).flatMap(([type, declaration]) => {
+							const resolved = Shape.resolve(type, declaration.shape);
+							return Option.isSome(resolved) ? [[type, resolved.value]] : [];
+						}),
+					);
 				}
 				throw new Error(`no value for ${key.name}`);
 			};

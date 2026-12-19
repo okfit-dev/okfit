@@ -136,7 +136,7 @@ src/
                                 sources (`walk[root]`, `text[root\0file]`), each parse is a fact (`parsed`, which also reads
                                 `rootFallback[root]`, the root index's declared version), the bundle a step validates is the
                                 `bundle[root]` fact assembled from them, and `linkTargets[root]`, `layout[root]` (what `missing-index`
-                                reads), `walkFindings[root]` (what `load-walk` reads: the walk's findings, then each refused read's) and `declaredVersion[root]` project it. `outline[root\0file]` (`Facts.Outline`: a concept's `MarkdownOutline`, a new value on every reparse, never cut off because it holds its document) and `outlineShape[root\0file]` (`Facts.OutlineShape`: its offset-free `shape` under `Equal.equals`, so a prose or offset-only edit leaves it and the checks that read it) are made on first read, from the parse. `perDocument(name, build)` makes a family keyed `<root>\0<file>` whose members `release` removes before the document's own. A `full` step
+                                reads), `walkFindings[root]` (what `load-walk` reads: the walk's findings, then each refused read's) and `declaredVersion[root]` project it. `outline[root\0file]` (`Facts.Outline`: a concept's `MarkdownOutline`, a new value on every reparse, never cut off because it holds its document) and `outlineShape[root\0file]` (`Facts.OutlineShape`: its offset-free `shape` under `Equal.equals`, so a prose or offset-only edit leaves it and the checks that read it) are made on first read, from the parse. A `full` step
                                 reads the whole bundle (`Bundle.read`); an `edit` step re-reads only the files touched since the
                                 root was last read (`Bundle.readFile`) and reads the whole bundle when it has nothing to go on.
                                 Reads go through the overlay file system
@@ -184,7 +184,7 @@ src/
                                 configFacts.ts (makeConfigFacts: `Facts.TypeRules` (the types without their `shape`), `Shapes` (every type's `Shape.resolve`d shape, one fact for the bundle), `Actors`, `ConfigFile` and `NonConcepts`, each a
                                 family fact over the root's inputs source holding only its part of the config, under structural
                                 equality, so another key's change does not move it),
-                                runner.ts (makeRunner: also `Facts.DocumentShape`, a `documents.perDocument` family: the entry of `Shapes` for the document's type, so a shape edit reruns a reader only for that type's documents; `due` the runs a check owes a root, `run` them (each inside the bundle's `repositoryTrustFor`, which
+                                runner.ts (makeRunner: `due` the runs a check owes a root, `run` them (each inside the bundle's `repositoryTrustFor`, which
                                 the engine passes as `under`, so a trust captured at build never overrides it), `diagnosticsOf`,
                                 `prune` and `release`; `clock`, the one `now` source behind `Facts.Now`, which the engine sets in
                                 `apply` on every `full` event and on the first event of either tier that validates something; a memoized check's `run`

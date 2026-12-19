@@ -1,18 +1,17 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { OkfitConfig, ResolvedShape } from "@okfit/core";
 import { Facts } from "@okfit/core";
-import { Effect, FileSystem } from "effect";
+import { Effect } from "effect";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { ROOT, sessionConfig } from "../utils/bundle.js";
 import { probe } from "../utils/checks.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, opened, pinned } from "../utils/engine.js";
-import { macrotask, snapshotLabel, snapshotNodes } from "../utils/factGraph.js";
 
-// The resolved shapes as facts: `Facts.Shapes` (one projection for the bundle, a type's shape resolved) and
-// `Facts.DocumentShape` (the shape of one document's type, so a shape edit reruns only the readers of that type's
-// documents). `TypeRules` no longer carries the shape, so a shape edit moves no reader of the type rules.
+// The resolved shapes as a fact: `Facts.Shapes`, one projection for the bundle (S11), each type's shape resolved. A shape
+// edit moves it, and so reruns every reader of it for every document; `TypeRules` carries no shape, so the edit moves no
+// reader of the type rules.
 
 const [A, B, C, D] = ["a.md", "b.md", "c.md", "d.md"].map((file) => `${ROOT}/${file}`) as [
 	string,
@@ -61,7 +60,7 @@ const expected = (id: string, files: ReadonlyArray<string>): ReadonlyArray<strin
 
 const ALL = ["a.md", "b.md", "c.md", "d.md"];
 
-/** Three readers, one per fact, and the engine they run in, validated once on the `full` tier. */
+/** Two readers, one per fact, and the engine they run in, validated once on the `full` tier. */
 const started = Effect.gen(function* () {
 	const seen: Array<Readonly<Record<string, ResolvedShape>>> = [];
 	const rules = probe({
@@ -80,19 +79,10 @@ const started = Effect.gen(function* () {
 			return [];
 		},
 	});
-	const mine = probe({
-		id: "reads-document-shape",
-		code: "superseded-by-orphan",
-		scope: "document",
-		reads: { shape: Facts.DocumentShape },
-	});
-	const engine = yield* makePinned(
-		{ disabledChecks: NO_GIT_CHECKS },
-		{ checks: [rules.check, shapes.check, mine.check] },
-	);
+	const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [rules.check, shapes.check] });
 	yield* committing(engine, [pinned(inputsAt(ROOT, { config: configOf(TYPES()) }))]);
 	const first = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
-	return { engine, first, seen, rules, shapes, mine };
+	return { engine, first, seen, rules, shapes };
 });
 
 const reconfigure = (engine: EngineShape, config: OkfitConfig) =>
@@ -102,14 +92,7 @@ describe("the resolved shapes as facts", () => {
 	it.effect("the first event runs each reader once for every document", () =>
 		Effect.gen(function* () {
 			const { first } = yield* started;
-			assert.deepStrictEqual(
-				runs(first),
-				[
-					...expected("reads-rules", ALL),
-					...expected("reads-shapes", ALL),
-					...expected("reads-document-shape", ALL),
-				].sort(),
-			);
+			assert.deepStrictEqual(runs(first), [...expected("reads-rules", ALL), ...expected("reads-shapes", ALL)].sort());
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
@@ -147,39 +130,35 @@ describe("the resolved shapes as facts", () => {
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
-	it.effect("editing one type's shape moves Shapes and no TypeRules reader, and DocumentShape only for that type", () =>
-		Effect.gen(function* () {
-			const { engine } = yield* started;
-			const outcome = yield* reconfigure(
-				engine,
-				configOf({
-					...TYPES(),
-					Module: {
-						shape: {
-							...MODULE_SHAPE,
-							sections: { ...MODULE_SHAPE.sections, extra: { heading: "Extra" } },
+	it.effect(
+		"editing one type's shape moves Shapes, so its reader reruns for every document, and no TypeRules reader",
+		() =>
+			Effect.gen(function* () {
+				const { engine } = yield* started;
+				const outcome = yield* reconfigure(
+					engine,
+					configOf({
+						...TYPES(),
+						Module: {
+							shape: {
+								...MODULE_SHAPE,
+								sections: { ...MODULE_SHAPE.sections, extra: { heading: "Extra" } },
+							},
 						},
-					},
-				}),
-			);
-			// The readers of the type rules did not rerun; the reader of the bundle's shapes did, for every document (one
-			// projection, one revision); the reader of a document's own shape did, for the two Module documents only.
-			assert.deepStrictEqual(
-				runs(outcome),
-				[...expected("reads-shapes", ALL), ...expected("reads-document-shape", ["a.md", "c.md"])].sort(),
-			);
-		}).pipe(Effect.provide(enginePlatform(SEED))),
+					}),
+				);
+				// The readers of the type rules did not rerun; the reader of the bundle's shapes did, for every document (one
+				// projection, one revision), as S11 accepts: config edits are rare.
+				assert.deepStrictEqual(runs(outcome), expected("reads-shapes", ALL));
+			}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
-	it.effect("switching a type's shape off removes it from Shapes and reruns that type's documents only", () =>
+	it.effect("switching a type's shape off removes it from Shapes and reruns its reader for every document", () =>
 		Effect.gen(function* () {
 			const { engine, seen } = yield* started;
 			const outcome = yield* reconfigure(engine, configOf({ ...TYPES(), Note: { shape: false } }));
 			assert.deepStrictEqual(Object.keys(seen.at(-1) ?? {}), ["Module"]);
-			assert.deepStrictEqual(
-				runs(outcome),
-				[...expected("reads-shapes", ALL), ...expected("reads-document-shape", ["b.md"])].sort(),
-			);
+			assert.deepStrictEqual(runs(outcome), expected("reads-shapes", ALL));
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
@@ -207,39 +186,17 @@ describe("the resolved shapes as facts", () => {
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
-	it.effect("a prose edit reruns no reader of a shape; a type edit reruns that document's reader only", () =>
+	it.effect("a prose edit, and a document changing type, rerun no reader of the bundle's shapes", () =>
 		Effect.gen(function* () {
-			const { engine, mine } = yield* started;
+			const { engine } = yield* started;
 			const prose = yield* engine.dispatch(
 				eventOf([opened(A, of("Module", "A").replace("Body.", "More prose."))], { validate: [ROOT], tier: "edit" }),
 			);
-			// The document's own shape is read again (the parse moved) and is equal, so its reader does not rerun.
 			assert.deepStrictEqual(runs(prose), []);
 			const retyped = yield* engine.dispatch(
 				eventOf([opened(A, of("Plain", "A"))], { validate: [ROOT], tier: "edit" }),
 			);
-			assert.deepStrictEqual(runs(retyped), expected("reads-document-shape", ["a.md"]));
-			assert.strictEqual(mine.runs.filter((file) => file === "a.md").length, 2);
-		}).pipe(Effect.provide(enginePlatform(SEED))),
-	);
-
-	it.effect("a document that leaves the bundle takes its shape member with it", () =>
-		Effect.gen(function* () {
-			const { engine } = yield* started;
-			const labels = () =>
-				Effect.map(engine.snapshot(), (graph) =>
-					snapshotNodes(graph)
-						.map(snapshotLabel)
-						.filter((label) => label.startsWith("documentShape[")),
-				);
-			assert.lengthOf(yield* labels(), 4);
-			const fs = yield* FileSystem.FileSystem;
-			yield* fs.remove(A);
-			yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
-			yield* Effect.promise(macrotask);
-			const left = yield* labels();
-			assert.lengthOf(left, 3);
-			assert.isFalse(left.some((label) => label.includes("a.md")));
+			assert.deepStrictEqual(runs(retyped), []);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 });

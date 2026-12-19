@@ -2,6 +2,7 @@ import type { MarkdownOutline } from "@effected/markdown";
 import type { LoadedConcept } from "../../Bundle.js";
 import type { LintCode } from "../../Diagnostic.js";
 import { DiagnosticRange } from "../../Diagnostic.js";
+import type { ResolvedShapes } from "../../Facts.js";
 import type { ResolvedShape, ShapeContentKind, ShapeFinding, ShapeUnmet } from "../../Shape.js";
 import { Shape } from "../../Shape.js";
 
@@ -14,6 +15,10 @@ export const SHAPE_CODES = [
 	"shape-section-duplicate",
 	"shape-lead-missing",
 ] as const satisfies ReadonlyArray<LintCode>;
+
+/** The shape of `type` in the bundle's shapes, `undefined` for a type that declares none. */
+export const shapeOfType = (shapes: ResolvedShapes, type: string): ResolvedShape | undefined =>
+	Object.hasOwn(shapes, type) ? shapes[type] : undefined;
 
 /** One finding of the `shape` check before it becomes a `Diagnostic`: its code, message and range. */
 export interface ShapeLocated {

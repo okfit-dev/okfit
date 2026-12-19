@@ -9,11 +9,10 @@ import type {
 	OpaqueInput,
 	RefreshAnswer,
 	RefreshPolicy,
-	ResolvedShape,
 } from "@okfit/core";
 import { Diagnostic, DiskFacts, Facts, GitFacts, OkfitConfig, isLintCode } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
-import { Cause, Context, DateTime, Duration, Effect, Equal, FileSystem, Option, Path, Result } from "effect";
+import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path, Result } from "effect";
 import type { Documents } from "../engine/documents.js";
 import type { EngineServices } from "../engine/Engine.js";
 import type { BundleInputs } from "../engine/events.js";
@@ -239,23 +238,6 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const clock = facts.source<DateTime.Utc>("now", EPOCH);
 	const diskRevision = facts.source<number>("diskRevision", 0);
 	const configFacts = makeConfigFacts(facts, env.inputsOf);
-	/**
-	 * `Facts.DocumentShape`, one member per document (`<root>\0<file>`): the shape of the type of the document's concept,
-	 * read from the bundle's `Shapes` and equal while that one entry is, so a shape edit moves it only for the documents
-	 * of the type that changed. The documents' own release removes a member with its document, before the parse it reads.
-	 */
-	const documentShapes = documents.perDocument<ResolvedShape | undefined>(
-		"documentShape",
-		(key) => (read) => {
-			const root = key.slice(0, key.indexOf("\0"));
-			const file = key.slice(key.indexOf("\0") + 1);
-			const type = read(documents.parsed(root, file))?.concept?.frontmatter.type;
-			if (type === undefined) return undefined;
-			const shapes = read(configFacts.shapes(root));
-			return Object.hasOwn(shapes, type) ? shapes[type] : undefined;
-		},
-		{ equals: Equal.equals },
-	);
 	const references = facts.sourceFamily<ReferenceContext | undefined>("references", () => undefined, {
 		equals: sameReferenceContext,
 	});
@@ -280,7 +262,6 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		[Facts.Now, () => clock],
 		[Facts.TypeRules, (root) => configFacts.typeRules(root)],
 		[Facts.Shapes, (root) => configFacts.shapes(root)],
-		[Facts.DocumentShape, ofDocument("Facts.DocumentShape", (root, file) => documentShapes.get(`${root}\0${file}`))],
 		[Facts.Actors, (root) => configFacts.actors(root)],
 		[Facts.ConfigFile, (root) => configFacts.configFile(root)],
 		[Facts.NonConcepts, (root) => configFacts.nonConcepts(root)],

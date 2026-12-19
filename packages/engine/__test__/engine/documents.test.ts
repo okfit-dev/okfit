@@ -257,12 +257,11 @@ describe("documents in the engine's graph", () => {
 			assert.includeMembers(before, [
 				`parsed[${keyOf("b.md")}]`,
 				`outline[${keyOf("b.md")}]`,
-				`documentShape[${keyOf("b.md")}]`,
 				`result[broken-links\0${keyOf("b.md")}]`,
 				`text[${keyOf("b.md")}]`,
 			]);
-			// Every other member is the stored result of another document-scope check, or a fact the `shape` check reads.
-			assert.isTrue(before.every((label) => /^(parsed|outline|documentShape|text|result)\[/.test(label)));
+			// Every other member is the stored result of another document-scope check, or the outline the `shape` check reads.
+			assert.isTrue(before.every((label) => /^(parsed|outline|text|result)\[/.test(label)));
 			// An editor holds a buffer on another file, one that is not on disk as it reads there, while b.md is deleted.
 			const buffered = moduleConcept("A", "See [B](b.md). Only in the buffer.");
 			yield* committing(engine, [opened(A, buffered)]);

@@ -112,12 +112,6 @@ export const Facts = {
 	 * rebuilt from the same declarations and an edit of any other key leave it.
 	 */
 	Shapes: key<ResolvedShapes>("Shapes", "bundle"),
-	/**
-	 * The resolved shape of one document's type: the entry of {@link Facts.Shapes} for the type of the document's concept,
-	 * `undefined` for a type with no shape and for a file that is no concept. It moves when the document changes type or
-	 * when that type's shape changes, so a check that reads it reruns, for a shape edit, only for the documents of that type.
-	 */
-	DocumentShape: key<ResolvedShape | undefined>("DocumentShape", "document"),
 	/** The config's actor identities. */
 	Actors: key<OkfitConfig["actors"]>("Actors", "bundle"),
 	/** The config file's own state: its unknown keys, its `okf_version` and its path. */

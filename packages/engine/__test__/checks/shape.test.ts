@@ -337,7 +337,7 @@ describe("what a change reruns the shape check for", () => {
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
-	it.effect("an edit of one type's shape reruns the check for the documents of that type only", () =>
+	it.effect("an edit of one type's shape reruns the check for every document of the bundle (S11)", () =>
 		Effect.gen(function* () {
 			const { engine } = yield* started();
 			const types = SHAPE_CONFIG_TYPES();
@@ -350,10 +350,7 @@ describe("what a change reruns the shape check for", () => {
 					tier: "edit",
 				}),
 			);
-			assert.deepStrictEqual(
-				runs(outcome),
-				ALL_FILES.filter((file) => file.startsWith("runbook")),
-			);
+			assert.deepStrictEqual(runs(outcome), ALL_FILES);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 

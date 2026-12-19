@@ -27,7 +27,7 @@ import { LOAD_DOCUMENT_CODES, LOAD_WALK_CODES, loadFindings } from "./internal/c
 import type { Located } from "./internal/checks/located.js";
 import { missingIndexFindings } from "./internal/checks/missingIndex.js";
 import { nonConceptUnlistedFindings } from "./internal/checks/nonConcept.js";
-import { SHAPE_CODES, shapeFindings } from "./internal/checks/shape.js";
+import { SHAPE_CODES, shapeFindings, shapeOfType } from "./internal/checks/shape.js";
 import { supersededByOrphanFindings, supersededByUnresolvedFindings } from "./internal/checks/supersession.js";
 import {
 	fieldValueUnknownFindings,
@@ -290,8 +290,9 @@ export const CoreChecks = {
 	/**
 	 * The `shape-*` codes for one document: how its heading outline departs from the shape its type declares (a missing
 	 * or duplicated section, one out of order or unexpected, one that lacks what the shape requires of it, a missing
-	 * lead). Reads the document, its ranged `Facts.Outline` (so a range is never stale) and `Facts.DocumentShape`: a
-	 * document that is no concept, or whose type declares no shape, yields nothing. Drafts are checked like any other.
+	 * lead). Reads the document, its ranged `Facts.Outline` (so a range is never stale) and the bundle's `Facts.Shapes`,
+	 * from which it takes its own type's shape: a document that is no concept, or whose type declares no shape, yields
+	 * nothing. Drafts are checked like any other.
 	 */
 	shape: Check.make({
 		id: "shape",
@@ -300,10 +301,11 @@ export const CoreChecks = {
 		scope: "document",
 		status: "implemented",
 		kind: "memoized",
-		reads: { document: Facts.Document, outline: Facts.Outline, shape: Facts.DocumentShape },
-		run: ({ values: { document, outline, shape } }) =>
+		reads: { document: Facts.Document, outline: Facts.Outline, shapes: Facts.Shapes },
+		run: ({ values: { document, outline, shapes } }) =>
 			Effect.sync(() => {
 				const { concept } = document;
+				const shape = concept === undefined ? undefined : shapeOfType(shapes, concept.frontmatter.type);
 				return concept === undefined || outline === undefined || shape === undefined
 					? []
 					: shapeFindings(concept, shape, outline).map((entry) =>
@@ -322,7 +324,7 @@ export const CoreChecks = {
 		scope: "document",
 		status: "planned",
 		kind: "memoized",
-		reads: { shape: Facts.DocumentShape },
+		reads: { shapes: Facts.Shapes },
 		run: () => Effect.succeed([]),
 	}),
 };
