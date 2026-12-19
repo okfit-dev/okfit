@@ -936,11 +936,14 @@ const DEFAULT_OWN_NAME = "okf";
 /**
  * The own bundle's name when `[bundle] name` is not set: its directory's base name, cleaned by `UntrustedText.verbatim`
  * (line breaks, controls, bidi controls and TAG characters removed, everything else as it was). The config schema holds
- * every other name to {@link Reference.NAME_PATTERN}, so this is the one name that can hold such a character; a
+ * every other name to `Reference.NAME_PATTERN`, so this is the one name that can hold such a character; a
  * directory is not held to the pattern (`Docs` and `my_okf` stay as they are). A name with nothing left is
- * {@link DEFAULT_OWN_NAME}; one that equals another entry's name fails as a duplicate, as any two equal names do.
+ * `okf`; one that equals another entry's name fails as a duplicate, as any two equal names do.
+ * Exported for `okfit init`, which names the bundle it refuses by the same rule so that `--bundle` reaches it.
+ *
+ * @public
  */
-const ownNameFromDirectory = (bundleRoot: string, path: Path.Path): string =>
+export const ownNameFromDirectory = (bundleRoot: string, path: Path.Path): string =>
 	UntrustedText.verbatim(path.basename(bundleRoot)) || DEFAULT_OWN_NAME;
 
 /** The own `[bundle]` bundle's draft, before it is placed. */

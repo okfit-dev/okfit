@@ -43,7 +43,8 @@ src/
                               `noLocal` is not set, then `resolveProjectConfigFrom`, which reads no file; all `@internal`)
     set.ts                 -- resolveBundleSet (`resolveBundleSetWith(resolved, readConfigFile)`; `@internal` `ConfigReader`/`ConfigRead`
                               answer for every config file of the set), selectBundles, describesOwnBundle (pure: does the config, local overlay
-                              included, describe a `[bundle]` bundle of its own; the language server gates on it), BundleSet/BundleEntry/CheckoutEntry/ReferenceRoot,
+                              included, describe a `[bundle]` bundle of its own; the language server gates on it), ownNameFromDirectory (public: the own
+                              bundle's name when `[bundle] name` is unset, its directory's base name cleaned; `okfit init` names its refusals by it), BundleSet/BundleEntry/CheckoutEntry/ReferenceRoot,
                               BundleSetConfigError, UnknownBundleError: one resolved config as the bundles and checkouts it
                               describes, each bundle with its own governing okfit.toml (profile, lint, references), project
                               root, access and state; asks `Git` for the origin remote (never an error)
