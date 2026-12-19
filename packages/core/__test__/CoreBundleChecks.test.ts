@@ -133,7 +133,6 @@ describe("the bundle-level core checks", () => {
 
 	it.effect("config-okf-version-stale follows the fact's two inputs: the stated and the declared version", () =>
 		Effect.gen(function* () {
-			const bundle = yield* load(SOURCES);
 			const run = (okfVersion: string | undefined, declared: Option.Option<string>, path: string | undefined) =>
 				CoreChecks.configOkfVersionStale.run({
 					root: ROOT,
@@ -151,7 +150,6 @@ describe("the bundle-level core checks", () => {
 			assert.include(named[0]?.message ?? "", `in ${CONFIG_PATH}`);
 			const unnamed = yield* run("0.2", Option.some("0.3"), undefined);
 			assert.include(unnamed[0]?.message ?? "", "in the config");
-			assert.strictEqual(bundle.root, ROOT);
 		}),
 	);
 
