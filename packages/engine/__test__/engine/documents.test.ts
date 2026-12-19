@@ -18,7 +18,7 @@ import {
 	pinned,
 	validatedOf,
 } from "../utils/engine.js";
-import { macrotask, ok, snapshotLabel, snapshotNodes } from "../utils/factGraph.js";
+import { macrotask, ok, snapshotNodes } from "../utils/factGraph.js";
 
 // The engine's documents as sources and facts: each file's text a keyed source, each parse a fact, the bundle a step
 // validates the fact assembled from them. Driven through `dispatch` over memfs trees and read through `recomputed` and
@@ -51,7 +51,7 @@ const started = Effect.gen(function* () {
 });
 
 const labelsOf = (engine: EngineShape) =>
-	Effect.map(engine.snapshot(), (graph) => snapshotNodes(graph).map(snapshotLabel));
+	Effect.map(engine.snapshot(), (graph) => snapshotNodes(graph).map(FactGraph.label));
 
 /** Whether the event recomputed the fact `name` of `key`. */
 const recomputedOf = (outcome: EventOutcome, name: string, file: string) =>
@@ -359,7 +359,7 @@ describe("makeDocuments over a fact graph of its own", () => {
 		facts.commit(documents.commitRead("/r", read({ "a.md": text("A", "x") })));
 		documents.release("/r", new Set(["a.md"]));
 		await macrotask();
-		const labels = () => snapshotNodes(facts.snapshot()).map(snapshotLabel);
+		const labels = () => snapshotNodes(facts.snapshot()).map(FactGraph.label);
 		assert.isFalse(labels().some((label) => label.includes("b.md")));
 		assert.isTrue(labels().some((label) => label.includes("a.md")));
 		documents.release("/r");
@@ -381,7 +381,7 @@ describe("makeDocuments over a fact graph of its own", () => {
 		ok(facts.get(documents.linkTargets("/r")));
 		assert.doesNotThrow(() => documents.release("/r"));
 		await macrotask();
-		assert.deepStrictEqual(snapshotNodes(facts.snapshot()).map(snapshotLabel), []);
+		assert.deepStrictEqual(snapshotNodes(facts.snapshot()).map(FactGraph.label), []);
 		assert.isUndefined(documents.files("/r"));
 		facts.dispose();
 	});
@@ -398,7 +398,7 @@ describe("makeDocuments over a fact graph of its own", () => {
 		facts.commit(documents.commitRead("/r", read({ "m.md": text("A", "x"), "n.md": text("B", "x") })));
 		assert.doesNotThrow(() => documents.release("/r", new Set(["m.md", "n.md"])));
 		await macrotask();
-		const labels = snapshotNodes(facts.snapshot()).map(snapshotLabel);
+		const labels = snapshotNodes(facts.snapshot()).map(FactGraph.label);
 		assert.isFalse(labels.some((label) => label.includes("index.md")));
 		assert.isTrue(labels.some((label) => label.startsWith("parsed[") && label.includes("m.md")));
 		facts.dispose();

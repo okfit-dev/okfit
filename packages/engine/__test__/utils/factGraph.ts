@@ -25,7 +25,3 @@ export const snapshotNodes = (graph: Graph.Graph<SnapshotNode, "feeds">): Readon
 	Array.from(Graph.values(Graph.nodes(graph))).sort(
 		(a, b) => a.name.localeCompare(b.name) || (a.key ?? "").localeCompare(b.key ?? ""),
 	);
-
-/** The label of a snapshot node in a test: its name, and its key in brackets when it has one. */
-export const snapshotLabel = (node: SnapshotNode): string =>
-	node.key === undefined ? node.name : `${node.name}[${node.key}]`;

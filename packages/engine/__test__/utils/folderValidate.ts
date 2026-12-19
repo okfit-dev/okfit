@@ -1,5 +1,6 @@
 import { NodeCrypto } from "@effect/platform-node";
 import type { SnapshotNode } from "@effected/facts";
+import { FactGraph } from "@effected/facts";
 import { Git } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import type { MemoryFileSystemGate } from "@effected/memfs";
@@ -158,5 +159,5 @@ export const revisionOfSource = (engine: Engine, name: string) =>
 export const heldNodes = (engine: Engine) =>
 	Effect.map(engine.snapshot(), (graph): ReadonlyArray<string> => {
 		const nodes: ReadonlyArray<SnapshotNode> = Array.from(Graph.values(Graph.nodes(graph)));
-		return nodes.map((node) => (node.key === undefined ? node.name : `${node.name}[${node.key}]`)).sort();
+		return nodes.map(FactGraph.label).sort();
 	});

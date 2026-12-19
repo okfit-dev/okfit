@@ -26,7 +26,7 @@ import {
 	pinned,
 	validatedOf,
 } from "../utils/engine.js";
-import { macrotask, snapshotLabel, snapshotNodes } from "../utils/factGraph.js";
+import { macrotask, snapshotNodes } from "../utils/factGraph.js";
 import { gitProbe, revisionGit, worktreeProbe } from "../utils/outside.js";
 
 // The check runner, driven through `dispatch` over memfs trees: which checks an event reran (`checkRuns`), what a code set
@@ -402,7 +402,7 @@ describe("the check runner", () => {
 			// Control: the implemented check beside it ran and stored, and a memoized check is not rerun by an unchanged event.
 			assert.deepStrictEqual(live.runs, ["a.md", "b.md"]);
 			assert.deepStrictEqual(ran(again), []);
-			const labels = snapshotNodes(yield* engine.snapshot()).map(snapshotLabel);
+			const labels = snapshotNodes(yield* engine.snapshot()).map(FactGraph.label);
 			assert.isTrue(labels.some((label) => label.startsWith("result[live\0")));
 			assert.isFalse(labels.some((label) => label.startsWith("result[planned\0")));
 		}).pipe(Effect.provide(enginePlatform(SEED))),
@@ -445,7 +445,7 @@ describe("the check runner", () => {
 			assert.isFalse(validatedOf(closed.bundles.get(ROOT)).current.has("c.md"));
 			assert.isTrue(validatedOf(closed.bundles.get(ROOT)).current.has("a.md"));
 			yield* Effect.promise(macrotask);
-			const labels = snapshotNodes(yield* engine.snapshot()).map(snapshotLabel);
+			const labels = snapshotNodes(yield* engine.snapshot()).map(FactGraph.label);
 			assert.isFalse(labels.some((label) => label === `result[per-document\0${ROOT}\0c.md]`));
 			assert.isTrue(labels.some((label) => label === `result[per-document\0${ROOT}\0a.md]`));
 		}).pipe(Effect.provide(enginePlatform(SEED))),
