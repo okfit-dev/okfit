@@ -1,6 +1,6 @@
 import type { DiagnosticSeverity, GitFactsShape, LoadedConcept } from "@okfit/core";
 import { Check, Diagnostic, DiagnosticRange, Facts, GitFacts, INTEGRITY_KEY, Timestamp } from "@okfit/core";
-import { DateTime, Effect, Option, Schema } from "effect";
+import { DateTime, Effect, Option, Path, Schema } from "effect";
 import type { Digest } from "effect/crypto";
 import type { BodyProvenance } from "./BodyProvenance.js";
 import { Derivation } from "./Derivation.js";
@@ -103,10 +103,9 @@ const gitFindingOf = (root: string, concept: LoadedConcept, severity: Diagnostic
 	Effect.gen(function* () {
 		if (!onGitTier(concept)) return [] as ReadonlyArray<Diagnostic>;
 		const git = yield* GitFacts;
-		const slash = concept.path.lastIndexOf("/");
-		const base = root.endsWith("/") ? root : `${root}/`;
-		const file = `${base}${concept.path}`;
-		const dir = slash < 0 ? root : `${base}${concept.path.slice(0, slash)}`;
+		const path = yield* Path.Path;
+		const file = path.join(root, concept.path);
+		const dir = path.dirname(file);
 		if (Option.isNone(yield* treeOf(git, dir))) return [];
 		const found = yield* gitFinding(
 			concept,
@@ -149,9 +148,10 @@ const gitFindingOf = (root: string, concept: LoadedConcept, severity: Diagnostic
  * recorded value came from, so a legacy concept reads `generated.body_sha256`.
  *
  * A document outside git answers no tier-2 finding (a bundle outside git has nothing to derive for any concept still on tier
- * 2), and tier 1 is never lost to it: the two tiers are two checks, `Provenance.bodyCheck` (memoized, one document, no git)
- * and `Provenance.gitCheck` (memoized, one document, `requires: ["git"]`), so in a bundle outside git the tier-1 findings are
- * still reported. Ranges at the `generated.at` value (phase 4 decision 2) via `DiagnosticRange.forFrontmatterPath`; omitted
+ * 2), and tier 1 is never lost to it: the engine runs the two tiers as two checks (the body digest, which asks no git,
+ * and the git history, which needs it), so in a bundle outside git the tier-1 findings are still reported.
+ *
+ * A finding's range is the `generated.at` value, from `DiagnosticRange.forFrontmatterPath`; it is omitted
  * (`Diagnostic.range` is `Schema.optionalKey`) when the concept's document has no frontmatter block at all.
  *
  * Both checks carry the default severity; the runner gives each finding the severity `[lint] generated_at_drift` says, and
@@ -188,9 +188,11 @@ export class Provenance {
 
 	/**
 	 * Tier 2 as a check: one document with `generated` and no recorded digest, against its git history, asked of
-	 * `GitFacts`. Memoized and declaring `requires: ["git"]`: it reruns for a document when the document's text or the
-	 * repository's `HEAD` or index moved, runs on a `full` event only (a keystroke keeps its last result) and spawns git
-	 * once per question per revision. A document outside git answers `[]`, with no diagnostic.
+	 * `GitFacts`. Memoized and declaring `requires: ["git", "disk"]`: it reruns for a document when the document's text or the
+	 * repository's `HEAD` or index moved, and on every `full` event for the disk it reads (`GitFacts.locate` proves the file
+	 * lies inside the repository, which a link retargeted to the same bytes changes with neither `HEAD` nor the index
+	 * moving). It runs on a `full` event only (a keystroke keeps its last result) and spawns git once per question per
+	 * revision. A document outside git answers `[]`, with no diagnostic.
 	 *
 	 * @internal
 	 */
@@ -201,7 +203,7 @@ export class Provenance {
 		scope: "document",
 		status: "implemented",
 		kind: "memoized",
-		requires: ["git"],
+		requires: ["git", "disk"],
 		reads: { document: Facts.Document },
 		run: ({ root, values: { document } }) =>
 			document.concept === undefined ? Effect.succeed([]) : gitFindingOf(root, document.concept, DEFAULT_SEVERITY),

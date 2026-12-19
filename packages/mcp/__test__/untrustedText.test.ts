@@ -43,12 +43,14 @@ describe("markRemoved", () => {
 		for (let code = 0; code <= 0x10ffff; code++) {
 			const char = String.fromCodePoint(code);
 			const removed = UntrustedText.verbatim(char) === "";
-			const marked = markRemoved(char) === UntrustedText.marker(code);
+			const result = markRemoved(char);
+			const marked = result === UntrustedText.marker(code);
 			if (removed !== marked) out.push(`U+${code.toString(16).toUpperCase()} removed=${removed} marked=${marked}`);
-			if (!marked) assert.strictEqual(markRemoved(char), char);
+			else if (!marked && result !== char) out.push(`U+${code.toString(16).toUpperCase()} changed`);
 		}
 		assert.deepStrictEqual(out, []);
-	});
+		// 1.1 million code points: about a second alone, past the 5 second default on a loaded CI runner.
+	}, 60_000);
 
 	it("is the identity on text outside the class, joiners and a leading plain letter included", () => {
 		const family = cp(0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467);

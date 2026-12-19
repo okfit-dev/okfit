@@ -9,7 +9,8 @@ import { BUILTIN_CHECKS, profileChecksOf, withoutDisabled } from "./registry.js"
 
 /**
  * When a check last ran for a bundle, as an engine that keeps results reports it: the age of its newest stored result
- * at the engine's clock, in whole seconds, and why that run was owed beyond its reads moving (a refresh request or the
+ * in whole seconds, measured on the engine's event clock (the `now` of the events it was given, never the wall clock),
+ * and why that run was owed beyond its reads moving (a refresh request or the
  * answer of its refresh policy), `null` when it was owed for no such reason.
  *
  * @public
@@ -60,7 +61,7 @@ export type CheckStatusEntry = typeof CheckStatusEntry.Type;
 export interface DescribeChecksInput {
 	readonly config: OkfitConfig;
 	readonly profile: Option.Option<Profile>;
-	/** The ids of the checks the front end switched off (`EngineOptions.disabledChecks`). An id that is no registered check is ignored. */
+	/** The ids of the checks the front end switched off (`EngineOptions.disabledChecks`). An id that is no registered check disables nothing; the engine logs one warning naming it. */
 	readonly disabledChecks?: ReadonlySet<string> | undefined;
 }
 

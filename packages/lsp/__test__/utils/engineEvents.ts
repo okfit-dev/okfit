@@ -1,3 +1,4 @@
+// A copy of packages/mcp/__test__/utils/engineEvents.ts (test helpers never cross packages): keep the two in step.
 import type { EngineEvent } from "@okfit/engine";
 import { Effect } from "effect";
 

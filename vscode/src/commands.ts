@@ -2,6 +2,7 @@ import { useCommand } from "reactive-vscode";
 import * as vscode from "vscode";
 import type { LanguageClient } from "vscode-languageclient/node";
 import { finishEditCommand } from "./save-after-apply.js";
+import { runRefresh } from "./server-commands.js";
 import { conceptUriFrom, statusPicks } from "./status-picks.js";
 import type { Status } from "./tree/model.js";
 import { writtenStatus } from "./tree/model.js";
@@ -63,7 +64,7 @@ const statusOf = (provider: ConceptsProvider | undefined, uri: string): Status |
 };
 
 /**
- * Registers `okfit.validateBundle`, `okfit.openConcept`, `okfit.setStatus`,
+ * Registers `okfit.validateBundle`, `okfit.refresh`, `okfit.openConcept`, `okfit.setStatus`,
  * `okfit.markVerified` and `okfit.verifyAndMarkStable`, which call the server's `okfit.lsp.*` commands
  * (`tree/wire.ts`'s `OKFIT_COMMANDS`) -- never the same ids. `getClient` and `getProvider` are read fresh on
  * every invocation rather than captured once -- both are rebuilt on every
@@ -94,6 +95,18 @@ export const registerCommands = (
 			log("okfit language server does not advertise okfit.lsp.revalidate -- Validate Bundle only refreshes the tree.");
 		}
 		await getProvider()?.refresh();
+	});
+
+	/** Asks the server to rerun the checks that read git or the disk, plus any opaque check (`okfit.lsp.refresh`, #656), then re-requests the concept list; `runRefresh` holds the logic. */
+	useCommand("okfit.refresh", async () => {
+		const client = getClient();
+		await runRefresh({
+			execute: client === undefined ? undefined : (command, args) => executeOnServer(client, command, args),
+			supports: (command) => client !== undefined && supportsCommand(client, command),
+			log,
+			showError: (message) => void vscode.window.showErrorMessage(message),
+			refreshTree: async () => getProvider()?.refresh(),
+		});
 	});
 
 	useCommand("okfit.openConcept", async () => {

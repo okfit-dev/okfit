@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { DateTime, Duration, Effect, FileSystem } from "effect";
+import { DateTime, Duration, Effect, FileSystem, Path } from "effect";
 import { Digest } from "effect/crypto";
 import type { AnyCheck, CheckReads, Check as CheckType, MemoizedInput, OpaqueInput } from "../src/Check.js";
 import { Check } from "../src/Check.js";
@@ -59,6 +59,18 @@ describe("Check.make", () => {
 				}),
 		});
 		assert.strictEqual(digesting.kind, "memoized");
+		// The path service is pure and fixed for the life of the engine, so it needs no declaration.
+		const joining = Check.make({
+			...base,
+			codes: ["broken-links"],
+			kind: "memoized",
+			run: () =>
+				Effect.gen(function* () {
+					yield* Path.Path;
+					return [];
+				}),
+		});
+		assert.strictEqual(joining.kind, "memoized");
 		// An opaque check reads what the engine cannot see, so it may require any service.
 		const reading = Check.make({
 			...base,
@@ -79,6 +91,36 @@ describe("Check.make", () => {
 				kind: "memoized",
 				run: () =>
 					Effect.gen(function* () {
+						yield* FileSystem.FileSystem;
+						return [];
+					}),
+			});
+		assert.isFunction(declare);
+	});
+
+	it("a memoized check may require the Path service, which keeps every check free of node:path", () => {
+		const joining = Check.make({
+			...base,
+			codes: ["broken-links"],
+			kind: "memoized",
+			run: () =>
+				Effect.gen(function* () {
+					const path = yield* Path.Path;
+					path.join("a", "b");
+					return [];
+				}),
+		});
+		assert.strictEqual(joining.kind, "memoized");
+		// The cap holds for what `Path` is not: no outside state is served without a declaration.
+		const declare = () =>
+			Check.make({
+				...base,
+				codes: ["broken-links"],
+				// @ts-expect-error Path joined the allowed set, not the file system beside it
+				kind: "memoized",
+				run: () =>
+					Effect.gen(function* () {
+						yield* Path.Path;
 						yield* FileSystem.FileSystem;
 						return [];
 					}),

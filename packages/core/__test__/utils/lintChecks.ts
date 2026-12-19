@@ -83,6 +83,9 @@ export const lintOf = (
 			const factOf = (key: FactKey<unknown>, document: ParsedFile | undefined): unknown => {
 				if (key === Facts.Document) return document;
 				if (key === Facts.LinkTargets) return targets;
+				if (key === Facts.SupersededByTarget) {
+					return document?.concept === undefined ? undefined : Graph.supersededBy(document.concept, () => targets);
+				}
 				if (key === Facts.Now) return options.now;
 				if (key === Facts.TypeRules) return { types: config.types, concepts: config.concepts };
 				if (key === Facts.Actors) return config.actors;

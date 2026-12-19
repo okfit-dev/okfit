@@ -123,7 +123,7 @@ export const loadedBaseline = (
 
 /**
  * A write a sync mode would perform: the plan half of plan/apply. `target` is
- * the absolute path handed to `writeAtomic`; `contents` the full text. `before`
+ * the absolute path written, atomically; `contents` the full text. `before`
  * is the baseline `applySyncPlan` checks: the text the bundle load read from `target` (a mode sets it from the loaded
  * document), `null` when the load saw no such file (it must still be absent), or, when a mode set none, what `planSync` reads from `target` last (`null` = the file was absent).
  * `applySyncPlan` refuses to run when a target no longer matches it.

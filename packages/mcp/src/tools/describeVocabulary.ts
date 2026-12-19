@@ -17,7 +17,7 @@ import type { DescribeVocabularyParams } from "../schema/tools.js";
 import { DescribeVocabularySuccess, DescribeVocabularyParams as Params } from "../schema/tools.js";
 
 const DESCRIPTION =
-	"Returns one bundle's resolved okfit configuration: project root, bundle root, profile, agent actor, every concept type and tag, docs_presets (the profile's Surface templates), checks (each validation check's severity and status) and config_states. Optional bundle name; default the project's own bundle. Call this first, before filtering or writing any concept.";
+	"Returns one bundle's resolved okfit configuration: roots, profile, agent actor, every concept type and tag, docs_presets (the profile's Surface templates), checks (each check's severity and status, never when it last ran) and config_states (each config file: committed, or rejected with its reason). Optional bundle name. Call this first, before filtering or writing any concept.";
 
 /**
  * No `dependencies`: since Effect 4.1 a declared dependency becomes a
@@ -86,6 +86,10 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 		const set = yield* resolveSet(projectRoot);
 		const entry = yield* selectEntry(set, params.bundle, { allowAbsentOwn: true });
 		if (isBundleRefusal(entry)) return entry;
+		// Pure over the config and the profile: no engine is started, so no check carries a `last_run`.
+		const checks = describeChecks({ config: entry.config, profile: entry.profile });
+		// Every source this call read is committed: a rejected config fails the call before it gets here.
+		const configStates = describeConfigStates(set.sources);
 		const envelope = contextEnvelope({
 			projectRoot: entry.projectRoot,
 			bundleRoot: entry.root,
@@ -95,9 +99,9 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 			indexPath: "",
 			indexExists: false,
 			config: entry.config,
+			checks,
+			configStates,
 		});
-		// Pure over the config and the profile: no engine is started, so no check carries a `last_run`.
-		const checks = describeChecks({ config: entry.config, profile: entry.profile });
 		const vocabulary = cleanVocabulary(envelope.types, envelope.tags, isOwnName(set, entry.name));
 		const docsPresets = Option.match(entry.profile, { onNone: () => [], onSome: (p) => p.docsPresets });
 		return {
@@ -112,8 +116,7 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 			types: vocabulary.types,
 			tags: vocabulary.tags,
 			checks,
-			// Every source this call read is committed: a rejected config fails the call before it gets here.
-			config_states: describeConfigStates(set.sources).map((state) => ({
+			config_states: configStates.map((state) => ({
 				...state,
 				path: UntrustedText.verbatim(state.path),
 			})),

@@ -1,10 +1,9 @@
 import type { BundleLoadError, LoadedBundle } from "@okfit/core";
 import { Validate } from "@okfit/core";
-import { Trust } from "@okfit/profiles";
-import type { DateTime, Tracer } from "effect";
-import { Clock, Effect, Exit, Result } from "effect";
-import type { Change, Fact, FactGraph, Recomputed } from "../facts/FactGraph.js";
-import { set } from "../facts/FactGraph.js";
+import type { DateTime, Exit, Tracer } from "effect";
+import { Clock, Effect } from "effect";
+import type { Change, FactGraph, Recomputed } from "../facts/FactGraph.js";
+import { factValue, set } from "../facts/FactGraph.js";
 import type { MigrationFinding } from "../migrate/findings.js";
 import { migrationFindings, readsOlderThan } from "../migrate/findings.js";
 import { readMarkdownSources } from "../move/sources.js";
@@ -25,12 +24,6 @@ export interface StepResult {
 	readonly run: RunResult;
 	/** Only when the bundle's `migrationTarget` is set and the bundle just loaded reads as older than it. */
 	readonly migration: ReadonlyArray<MigrationFinding>;
-	/**
-	 * The step's `Validate.run` span, still open: the checks' findings are not stored yet, so the engine ends it with
-	 * {@link endValidateSpan} once they are merged and the count it records is the bundle's reported diagnostics. Absent
-	 * for a step that ended it already (a failed one).
-	 */
-	readonly span?: Tracer.Span | undefined;
 }
 
 /** The `Validate.run` span's name attribute: a bundle name is an id, never a path, and a run without one records none. */
@@ -38,34 +31,71 @@ const bundleNameAttribute = (name: string | undefined): Record<string, string> =
 	name === undefined ? {} : { "okfit.bundle.name": name };
 
 /** How many diagnostics a bundle reports: the conformance findings, the lint findings and the profile's. */
-const reportedCount = (run: RunResult): number =>
+export const reportedCount = (run: RunResult): number =>
 	run.report.conformance.length + run.report.lint.length + run.profileDiagnostics.length;
 
 /**
- * Ends a step's `Validate.run` span with the count of the diagnostics `finalRun` reports, which is after the engine's
- * checks have added theirs. A step with no open span is left alone.
+ * The findings the caller adds for the bundle's own entry, as the span counts them: `BundleInputs.entryIssues` when it
+ * is a non-negative integer, and none otherwise. A count that is only telemetry must not fail a run or skew the span.
+ */
+export const entryIssueCount = (inputs: BundleInputs): number => {
+	const { entryIssues } = inputs;
+	return entryIssues !== undefined && Number.isInteger(entryIssues) && entryIssues >= 0 ? entryIssues : 0;
+};
+
+/**
+ * The owner of one step's `Validate.run` span, from the instant the span opens until it ends, exactly once, whatever
+ * way the step leaves.
+ *
+ * @remarks
+ * The span is opened by the bundle step and ended by the engine after its checks ran, so it stays a child of the step
+ * while its count is final. Handing a span from one to the other leaves a gap an interruption could land in, so the
+ * engine creates this before the step runs and ends it from a finalizer that covers the step, the checks and the
+ * hand-off between them: the span is recorded here in the same uninterruptible block that opens it, so the engine's
+ * finalizer can always find what the step opened. `end` is idempotent: the first call wins.
  *
  * @internal
  */
-export const endValidateSpan = (
-	step: StepResult,
-	finalRun: RunResult,
-	exit: Exit.Exit<unknown, unknown>,
-): Effect.Effect<void> =>
-	step.span === undefined
-		? Effect.void
-		: Effect.flatMap(Clock.currentTimeNanos, (nanos) =>
-				Effect.sync(() => {
-					step.span?.attribute("okfit.diagnostics.count", reportedCount(finalRun));
-					step.span?.end(nanos, exit);
-				}),
-			);
+export interface ValidateSpan {
+	/** Opens the `Validate.run` span as a child of the current one and records it here; no interruption lands between the two. */
+	readonly open: (attributes: Record<string, unknown>) => Effect.Effect<Tracer.Span>;
+	/**
+	 * Ends the span with `exit`, setting `okfit.diagnostics.count` first when `count` is given. A span that was never
+	 * opened (the step failed before it) and one that already ended are left alone.
+	 */
+	readonly end: (exit: Exit.Exit<unknown, unknown>, count?: number) => Effect.Effect<void>;
+}
 
-/** A fact's value; a compute that threw is a bug in the engine, not a result. */
-const factValue = <A>(facts: FactGraph, fact: Fact<A>): A => {
-	const read = facts.get(fact);
-	if (Result.isFailure(read)) throw read.failure;
-	return read.success;
+/**
+ * A new, empty owner for one step's span.
+ *
+ * @internal
+ */
+export const makeValidateSpan = (): ValidateSpan => {
+	let span: Tracer.Span | undefined;
+	let ended = false;
+	return {
+		open: (attributes) =>
+			Effect.uninterruptible(
+				Effect.flatMap(Effect.makeSpan("Validate.run", { attributes }), (opened) =>
+					Effect.sync(() => {
+						span = opened;
+						return opened;
+					}),
+				),
+			),
+		// The clock is read first: the claim, the count and the end then run as one synchronous step, which no
+		// interruption can split, so a span that is claimed is always ended.
+		end: (exit, count) =>
+			Effect.flatMap(Clock.currentTimeNanos, (nanos) =>
+				Effect.sync(() => {
+					if (span === undefined || ended) return;
+					ended = true;
+					if (count !== undefined) span.attribute("okfit.diagnostics.count", count);
+					span.end(nanos, exit);
+				}),
+			),
+	};
 };
 
 /**
@@ -84,6 +114,11 @@ export interface StepRequest {
 	readonly readBundle: Effect.Effect<LoadedBundle, BundleLoadError>;
 	/** `validate --target`: `RunResult.migration` lists what reads differently under it. */
 	readonly target?: string | undefined;
+	/**
+	 * Where the step's `Validate.run` span is opened: the engine's, so it can end the span whatever way the step leaves,
+	 * and so it counts what the caller appends to the report afterwards.
+	 */
+	readonly span: ValidateSpan;
 	/** The graph the report facts live in, the facts themselves, and where the step appends what its commit recomputed. */
 	readonly facts: FactGraph;
 	readonly report: ReportFacts;
@@ -105,48 +140,40 @@ export const bundleStep = Effect.fn("Engine.bundleStep")(function* (
 	yield* Effect.annotateCurrentSpan("okfit.tier", request.tier);
 	const { inputs, facts, report } = request;
 	const bundle = yield* request.readBundle;
-	// The span is opened here and ended by the engine after its checks ran (see `StepResult.span`), so it stays a child of
-	// this step while its count is final. A failure of the step itself ends it here.
-	const span = yield* Effect.makeSpan("Validate.run", {
-		attributes: {
-			...bundleNameAttribute(inputs.name ?? inputs.config.bundle?.name),
-			"okfit.documents.count": bundle.concepts.size,
-		},
+	// The span is opened here and ended by the engine, which owns it from the instant it opens (see `ValidateSpan`): it
+	// ends after the engine's checks ran, so its count is final, and whichever way this step leaves, including a failure.
+	const span = yield* request.span.open({
+		...bundleNameAttribute(inputs.name ?? inputs.config.bundle?.name),
+		"okfit.documents.count": bundle.concepts.size,
 	});
-	return yield* Effect.gen(function* () {
-		const root = inputs.root;
-		// What reads differently under a target: the Markdown that is not a concept is read for it.
-		const findingsUnder = Effect.fnUntraced(function* (target: string) {
-			const markdown = yield* readMarkdownSources(bundle, { reserved: true });
-			return migrationFindings(bundle, inputs.config, target, markdown.sources, markdown.escaped);
-		});
-		// The run's own work stays a child of `Validate.run`; the session's migration report is the step's.
-		const signals = yield* Trust.signals(bundle, inputs.config, request.now).pipe(Effect.withParentSpan(span));
-		const runMigration =
-			request.target === undefined ? [] : yield* findingsUnder(request.target).pipe(Effect.withParentSpan(span));
-		const target = inputs.migrationTarget;
-		// Recomputed from the bundle just loaded, so a buffer edit to the root index flips the report on or off.
-		const migration = target !== undefined && readsOlderThan(bundle, target) ? yield* findingsUnder(target) : [];
-		// What the step worked out is stored as sources, then the report is read back from the graph with the facts.
-		const runMigrationAt =
-			request.target === undefined ? undefined : report.migration.get(migrationKey(root, request.target));
-		const stored: Array<Change> = [set(report.signals.get(root), signals)];
-		if (runMigrationAt !== undefined) stored.push(set(runMigrationAt, runMigration));
-		request.recomputed.push(...facts.commit(stored).recomputed);
-		const run: RunResult = {
-			bundle,
-			report: { conformance: Validate.conformance(bundle), lint: [] },
-			profileDiagnostics: factValue(facts, report.profileDiagnostics(root)),
-			signals: facts.current(report.signals.get(root)),
-			migration: runMigrationAt === undefined ? [] : facts.current(runMigrationAt),
-			legacyKeys: factValue(facts, report.legacyKeys(root)),
-		};
-		return { run, migration, span };
-	}).pipe(
-		Effect.onExit((exit) =>
-			Exit.isSuccess(exit)
-				? Effect.void
-				: Effect.flatMap(Clock.currentTimeNanos, (nanos) => Effect.sync(() => span.end(nanos, exit))),
-		),
-	);
+	const root = inputs.root;
+	// What reads differently under a target: the Markdown that is not a concept is read for it.
+	const findingsUnder = Effect.fnUntraced(function* (target: string) {
+		const markdown = yield* readMarkdownSources(bundle, { reserved: true });
+		return migrationFindings(bundle, inputs.config, target, markdown.sources, markdown.escaped);
+	});
+	// The run's own work stays a child of `Validate.run`; the session's migration report is the step's.
+	const signals = yield* report
+		.trust({ root, bundle, now: request.now, recomputed: request.recomputed })
+		.pipe(Effect.withParentSpan(span));
+	const runMigration =
+		request.target === undefined ? [] : yield* findingsUnder(request.target).pipe(Effect.withParentSpan(span));
+	const target = inputs.migrationTarget;
+	// Recomputed from the bundle just loaded, so a buffer edit to the root index flips the report on or off.
+	const migration = target !== undefined && readsOlderThan(bundle, target) ? yield* findingsUnder(target) : [];
+	// What the step worked out is stored as sources, then the report is read back from the graph with the facts.
+	const runMigrationAt =
+		request.target === undefined ? undefined : report.migration.get(migrationKey(root, request.target));
+	const stored: Array<Change> = [set(report.signals.get(root), signals)];
+	if (runMigrationAt !== undefined) stored.push(set(runMigrationAt, runMigration));
+	request.recomputed.push(...facts.commit(stored).recomputed);
+	const run: RunResult = {
+		bundle,
+		report: { conformance: Validate.conformance(bundle), lint: [] },
+		profileDiagnostics: factValue(facts, report.profileDiagnostics(root)),
+		signals: facts.current(report.signals.get(root)),
+		migration: runMigrationAt === undefined ? [] : facts.current(runMigrationAt),
+		legacyKeys: factValue(facts, report.legacyKeys(root)),
+	};
+	return { run, migration };
 });

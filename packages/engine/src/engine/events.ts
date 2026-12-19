@@ -18,7 +18,12 @@ import type { ReferenceContext } from "../validate/references.js";
  */
 export interface BundleInputs {
 	readonly root: string;
-	/** Absolute project root: the only place a repository `resource` is ever checked. */
+	/**
+	 * Absolute project root: the only place a repository `resource` is ever checked. An empty string says there is none:
+	 * the engine's lints that judge a file against the project it sits in (`resources`, `surfaces`, `untracked`) report
+	 * nothing for such a bundle, and the engine logs a warning once per root that is pinned so. Every front end passes an
+	 * absolute root; an empty one is a programming error, not a mode.
+	 */
 	readonly projectRoot: string;
 	readonly config: OkfitConfig;
 	readonly profile: Option.Option<Profile>;
@@ -36,6 +41,14 @@ export interface BundleInputs {
 	 * reads.
 	 */
 	readonly checkout?: Option.Option<string> | undefined;
+	/**
+	 * How many findings of the bundle's own entry (`config-misplaced-key`) the caller adds to `report.lint` once the run
+	 * is over. The run does not hold them, so the bundle's `Validate.run` span counts them here, and its
+	 * `okfit.diagnostics.count` is what the caller reports: a caller that appends entry findings to its report must set
+	 * this to how many, or the span reports fewer than the report holds. A value that is not a non-negative integer
+	 * counts as none. Omit for none.
+	 */
+	readonly entryIssues?: number | undefined;
 }
 
 /**

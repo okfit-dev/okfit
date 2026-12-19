@@ -1,7 +1,7 @@
 import type { Git } from "@effected/git";
 import type { GlobPattern } from "@effected/glob";
 import type { DescendError } from "@effected/walker";
-import type { Effect, FileSystem, Option, PlatformError } from "effect";
+import type { Effect, FileSystem, Option, Path, PlatformError } from "effect";
 import { Context } from "effect";
 import type { Digest } from "effect/crypto";
 
@@ -147,12 +147,12 @@ export interface DiskFactsShape {
 export class DiskFacts extends Context.Service<DiskFacts, DiskFactsShape>()("@okfit/core/DiskFacts") {}
 
 /**
- * The services a memoized check's `run` may require: `Digest` and the two outside-state services (a check that uses one
- * declares it in `requires`).
+ * The services a memoized check's `run` may require: `Digest`, `Path` (pure path operations, so a check imports no
+ * `node:path`) and the two outside-state services (a check that uses one declares it in `requires`).
  *
  * @public
  */
-export type EngineFactServices = Digest.Digest | GitFacts | DiskFacts;
+export type EngineFactServices = Digest.Digest | Path.Path | GitFacts | DiskFacts;
 
 /**
  * The service a declared outside state stands for: `GitFacts` for `git`, `DiskFacts` for `disk`.

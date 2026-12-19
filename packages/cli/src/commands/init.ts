@@ -12,6 +12,7 @@ import {
 	describesOwnBundle,
 	ensureLocalConfigIgnored,
 	files,
+	foldCheckFailures,
 	forDiagnostics,
 	knowledgeRepoTargets,
 	ownNameFromDirectory,
@@ -347,7 +348,9 @@ export const initProgram = (input: InitInput, cwd: string) =>
 					repositoryTrustFor(placement),
 					Effect.provide(Layer.mergeAll(Git.layer, GitHistory.layer)),
 				);
-				const diagnostics = collect(result.report.conformance, result.report.lint, result.profileDiagnostics);
+				const diagnostics = foldCheckFailures(
+					collect(result.report.conformance, result.report.lint, result.profileDiagnostics),
+				);
 				const theme = yield* CliTheme;
 				for (const line of human(diagnostics, { paint: theme.paint })) {
 					yield* Console.log(line);

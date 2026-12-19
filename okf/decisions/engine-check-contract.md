@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T19:19:19Z
+  at: 2026-12-19T20:30:07Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: b5a975cf6d8fc133
+    body: d886c224454f7ade
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -105,29 +105,32 @@ the walk) and facts over them.
   member that was released and built afresh, and a stored result is never served
   for different content. A check that needs raw I/O the engine cannot see
   (`FileSystem`, `Git`, `HttpClient`) is `opaque`. `Check.make` types a memoized
-  check's requirements down to `Digest` and the outside-state services the check
-  declares (below), so a memoized check that requires `FileSystem` or `Git`
-  directly does not compile; it throws on a memoized check that declares
-  `refresh`, a check with no code, a namespaced code, and a bundle- or set-scope
-  check that reads a document-scope fact. No built-in check is opaque any more.
+  check's requirements down to `Digest`, `Path` and the outside-state services the
+  check declares (below), so a memoized check that requires `FileSystem` or `Git`
+  directly does not compile (`Path` is pure and fixed for the engine's life, so a
+  check takes its path operations from the service and imports no `node:path`).
+  It throws on a memoized check that declares `refresh`, a check with no code, a
+  namespaced code, and a bundle- or set-scope check that reads a document-scope
+  fact. No built-in check is opaque any more.
 - **The clock is a fact (Spencer).** `Facts.Now` (set scope) is a source the
   engine commits on every `full` event and on the first event that validates
   something, whatever its tier, so a lone `edit` run (`--skip-provenance`) has a
   clock and a keystroke never moves it. An event that validates nothing (the
   language server's first, which only adds its folders at an epoch it has no time
   for) commits none. A memoized check's `run` input carries no `now`
-  (`MemoizedInput`: root, file and the read values); it reads `Facts.Now` and
+  (`MemoizedInput`: root, file, the read values and `off`, the check's own codes the root's config turns off); it reads `Facts.Now` and
   reruns when the clock moves, which is how `stale` and `generated-at-future`
   report against `OKFIT_NOW` in a CLI run and are not rerun by a keystroke in a
   session. An opaque check's input (`OpaqueInput`) keeps `now`. `Trust.check`
   reads no clock, because the drift decision never uses one.
 - **Outside state is declared and served per revision (Spencer).** A memoized
   check declares `requires: ["git" | "disk"]` (default none), and `Check.make`
-  types its `R` as `Digest | GitFacts | DiskFacts` limited to what it declares,
-  so a `run` that asks for git without declaring it does not compile. The engine
-  needs the declaration before the first run: an `edit` event never owes a check
-  that requires `git`, even on a fresh engine, and never reads the git revision,
-  so a keystroke spawns no git; the check keeps its last result through it. The
+  types its `R` as `Digest | Path | GitFacts | DiskFacts`, the last two limited to
+  what it declares, so a `run` that asks for git without declaring it does not
+  compile. The engine needs the declaration before the first run: an `edit`
+  event never owes a check that requires `git`, even on a fresh engine, and never
+  reads the git revision, so a keystroke spawns no git; the check keeps its last
+  result through it. The
   services are the engine's (`checks/outside.ts`). `GitFacts` answers
   `repoRoot`, `show`, `log`, `treeIdentity`, `lsFiles`, `checkIgnore`,
   `submoduleStatus`, `untrackedFiles`, `ignoredFiles` and one non-kit member,
@@ -161,6 +164,20 @@ the walk) and facts over them.
   failure or a defect, such as a transient `git log` failure): the next `full`
   event runs the check again, and an `edit` event does not. A clock behind the result's `ranAt` makes the
   check due, and the policy is not asked.
+- **What an edit asks is what moved.** The runner holds a pair for each check that is not `off` and each scope key (a
+  document that holds a parse, or the root), and the nodes each pair's result was made from (the facts it reads, the
+  severity of its codes, the disk revision a check that requires it records). The graph's watch (`FactGraph.watch`) tells
+  the runner which nodes moved or were released since it last looked, and a move puts the pairs made from that node in
+  question. An `edit` event asks about those pairs and no others, so its work follows what moved and not the size of the
+  bundle; a `full` event asks about every pair, since refresh requests, policies, failed results and git revisions are
+  decided there. The pairs are made again, and the results of the ones that went are dropped, only when the registry, the
+  list of files, a code's severity or whether a file holds a parse moved. The report is kept as each result's entries and
+  read again only for a result that changed; the order is a function of each entry's code, file and check, so what is read
+  again lands where a full sort would put it. The scan this replaced (every check asked for every document on every event,
+  every stored result walked for the report) is kept in the engine's tests as the oracle a fuzz holds the runner to, over
+  random edits, `full` events, refresh requests, documents that come and go and changes of config. Rejected: an index
+  from each fact to the results that read it, kept in the graph, which would have the graph know what a check is; and a
+  per-check vector of the non-document reads, which needs the touched files from somewhere anyway.
 - **Results stay in memory (Spencer).** Each result is a member of the
   `result` source family, keyed by check id, root and file, and holds the
   diagnostics, the revisions the run read, when it ran and the reason. The
@@ -188,11 +205,24 @@ the walk) and facts over them.
   (`RepositoryConfigRefusedError`) is a trust refusal, not a finding, and fails
   the call. A failed result is stored like any other: a memoized check keeps it
   until its reads move, a check that requires git or disk runs again on the next
-  full event, and an opaque one runs again on the next full event.
+  full event, and an opaque one runs again on the next full event. A check that
+  fails the same way for several documents leaves one such diagnostic for each:
+  the engine reports them all, so a run narrowed to some documents still tells
+  each of them its check failed. Folding them is the report front end's step, after
+  it has applied its scope (`foldCheckFailures`: the first document in the list keeps
+  the finding, whose message gains `(and N more documents)`).
+- **A check reads the narrowest fact that decides it.** `superseded-by-unresolved` reads
+  `Facts.SupersededByTarget`, how one deprecated document's own `superseded_by` resolves in the link targets
+  (`Graph.supersededBy`, which asks for the targets only when there is a value to resolve), so a heading edit or an
+  unrelated new file reruns nothing else; a bundle that declares no reference holds no reference context, so another
+  bundle's edit leaves its `references` check alone. A project root of `""` (`EngineFacts.ProjectRoot`) is a bundle with no
+  project: it is never resolved to the working directory, the `resources`, `surfaces` and `untracked` checks report
+  nothing for it, and the engine logs a warning once for each root pinned so.
 - **Two checks of one code get distinct ids.** An id is the check's own name
   and equals its code only when it emits one. `generated-at-drift` is two
   checks, `generated-at-drift-body` (tier 1, per document, memoized) and
-  `generated-at-drift-git` (tier 2, per document, memoized, `requires: ["git"]`). The
+  `generated-at-drift-git` (tier 2, per document, memoized, `requires: ["git", "disk"]`: it reads `GitFacts.locate`, which
+  is kept per disk revision, so it runs again on every `full` event and asks git nothing new). The
   runner refuses two checks of one id.
 - **Outside git, tier-1 provenance findings are reported (Spencer).** This is
   the one named exception to "no lint changes what it reports", and it reaches
@@ -236,9 +266,36 @@ the walk) and facts over them.
   `runSet` are one batch on a fresh engine. The functions that ran the lints
   as one step are gone: `Validate.lint`, `Validate.all`, `Provenance.lint`,
   `Trust.lint` and `Publications.lint` (with `ValidateOptions`), and the
-  engine's `lintReferences`; the other lint functions were internal. One capability went with them:
-  `untracked` no longer judges a file behind a named reference, which today's
-  `run` never passed a reference context for either, so no report changed.
+  engine's `lintReferences`; the other lint functions were internal. The port
+  left one capability out for a while: `untracked` did not judge a file behind a
+  named reference, which `run` never passed a reference context for either, so
+  no report changed. The next bullet gives it back.
+- **`untracked` judges the files named references reach in the consumer's own
+  repository, and skips the rest.** A `resource` or `sources[].resource`
+  written `name:path` is classified as any other cited file: same codes, severity,
+  range on the value and message. Whose file it is decides whether it is judged.
+  A root is judged when it is own (`ReferenceRoot.own`): the consumer's own
+  repository names it, and the directory it lands in is held by no declared
+  checkout (a registered submodule or a `kind = "path"` one). A root in a
+  declared checkout is skipped without asking git, whether its repository is
+  another one or the consumer's own with a `path` that lands inside the checkout,
+  where the superproject's index would delegate into the checkout. A mounted
+  bundle's own roots are the consumer's repository, not its checkout's: its
+  reference to the consumer's repository is judged, and git is asked only where
+  the checkout starts, so a file outside it is not classified; its reference to
+  its own checkout's repository is a checkout root and is skipped. A `resource`
+  written as a plain path is not a reference and keeps its own rule. The finding
+  would be that repository's: the consumer cannot track
+  or un-ignore a file in a checkout, a read-only checkout is not the consumer's
+  to change, and okfit runs git inside a checkout only in the untrusted mode of
+  [Git inside a mounted checkout](untrusted-checkout-git.md), under that bundle's
+  own entry, never from another bundle's check. The check reads a narrow engine
+  fact, `EngineFacts.CitedReferences`: the declared roots of the names its own
+  document cites, compared field by field, with no loaded bundle in it. A moved
+  or dropped reference therefore moves the check for the documents that cite it
+  and for no other. The rule adds a finding where none was reported, so a bundle
+  that cites an untracked file by name now gets `resource-untracked`; no stored
+  parity report cites one.
 - **A check says what state it is in (Spencer).** A planned, disabled or
   unavailable check shows that status: `describeChecks` lists the registry with
   each check's id, source, scope, codes, kind, severity, `requires` and status
@@ -253,6 +310,11 @@ the walk) and facts over them.
 
 ## Alternatives rejected
 
+- **Judge a file behind a reference into a checkout against that checkout.**
+  Rejected for `untracked`. It would run git in another repository from this
+  bundle's check, under this bundle's trust, where the checkout needs the sealed
+  strict mode and its own bundle's entry, and it would report a finding the
+  consumer cannot act on. The checkout's own bundle reports its own files.
 - **A pure function from read values to diagnostics.** It cannot be
   interrupted, cannot reach git or the disk and cannot fail with a type.
   Outside state would be computed by each front end first and passed in, which

@@ -21,6 +21,7 @@ import {
 	validatedOf,
 } from "../utils/engine.js";
 import { macrotask, snapshotNodes } from "../utils/factGraph.js";
+import { occurrences } from "../utils/occurrences.js";
 
 const OTHER = "/repo/other";
 
@@ -68,7 +69,7 @@ describe("the engine's bundle layer", () => {
 			assert.isTrue(Option.isNone(yield* engine.result(OTHER)));
 			assert.strictEqual((yield* engine.bundleDiagnostics(OTHER)).size, 0);
 			const log = names(outcome);
-			assert.include(log, `rendered[${ROOT}]`);
+			assert.strictEqual(occurrences(log, `rendered[${ROOT}]`), 1, `rendered[${ROOT}]`);
 			assert.isFalse(log.includes(`rendered[${OTHER}]`));
 			assert.isFalse(log.includes(`byFile[${OTHER}]`));
 		}).pipe(Effect.provide(enginePlatform({ ...BROKEN_SEED(), ...BROKEN_SEED(OTHER) }))),
@@ -125,10 +126,10 @@ describe("the engine's bundle layer", () => {
 			const engine = yield* make();
 			const first = yield* engine.dispatch(eventOf([pinned(inputsAt())], { validate: [ROOT] }));
 			// Positive control: the first step computes both facts, so the second event's log could have held byFile.
-			assert.include(names(first), `rendered[${ROOT}]`);
-			assert.include(names(first), `byFile[${ROOT}]`);
+			assert.strictEqual(occurrences(names(first), `rendered[${ROOT}]`), 1, `rendered[${ROOT}]`);
+			assert.strictEqual(occurrences(names(first), `byFile[${ROOT}]`), 1, `byFile[${ROOT}]`);
 			const second = yield* engine.dispatch(eventOf([], { validate: [ROOT] }));
-			assert.include(names(second), `rendered[${ROOT}]`);
+			assert.strictEqual(occurrences(names(second), `rendered[${ROOT}]`), 1, `rendered[${ROOT}]`);
 			assert.isFalse(names(second).includes(`byFile[${ROOT}]`));
 			// And a step that does change the list reaches byFile again.
 			yield* engine.dispatch(
@@ -137,7 +138,7 @@ describe("the engine's bundle layer", () => {
 				}),
 			);
 			const third = yield* engine.dispatch(eventOf([], { validate: [ROOT] }));
-			assert.include(names(third), `byFile[${ROOT}]`);
+			assert.strictEqual(occurrences(names(third), `byFile[${ROOT}]`), 1, `byFile[${ROOT}]`);
 		}).pipe(Effect.provide(enginePlatform(BROKEN_SEED()))),
 	);
 
@@ -346,8 +347,13 @@ describe("the engine's bundle layer", () => {
 				const outcomes = spans
 					.filter((span) => span.name === "Check.run")
 					.map((span) => `${String(span.attributes.get("okfit.check.id"))}:${span.outcome}`);
-				assert.include(outcomes, "generated-at-drift-git:defect");
-				assert.include(outcomes, "generated-at-drift-body:success");
+				assert.strictEqual(occurrences(outcomes, "generated-at-drift-git:defect"), 1, "generated-at-drift-git:defect");
+				// The body check runs once for each of the three documents; the git check only for the one on the tier.
+				assert.strictEqual(
+					occurrences(outcomes, "generated-at-drift-body:success"),
+					3,
+					"generated-at-drift-body:success",
+				);
 			}).pipe(Effect.provide(enginePlatform(seed, counting)));
 		});
 	});

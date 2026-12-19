@@ -298,6 +298,19 @@ export class Graph {
 		field === undefined ? resolveTarget(from, raw, targets) : resolvePathField(from, field, raw, targets);
 
 	/**
+	 * Pure. How a deprecated concept's `superseded_by` resolves in `targets` (the `"declared"` rule, as
+	 * {@link Graph.resolveIn}): `undefined` for a concept that is not deprecated or sets none, so a value nobody reads is
+	 * never resolved. The one resolution `superseded-by-unresolved` judges. `targets` is asked only when there is a value to
+	 * resolve, so a caller that reads the targets through a fact depends on them for that concept alone.
+	 */
+	static readonly supersededBy = (concept: LoadedConcept, targets: () => LinkTargets): LinkResolution | undefined => {
+		const raw = concept.frontmatter.superseded_by;
+		return raw === undefined || Derive.status(concept.frontmatter) !== "deprecated"
+			? undefined
+			: resolvePathField(concept.path, "superseded_by", raw, targets());
+	};
+
+	/**
 	 * Pure. The concept that replaces a deprecated concept (OKF 0.3 section 5.4): follow `superseded_by` from `id`
 	 * through deprecated concepts to the first concept whose derived status is neither `deprecated` nor `unknown`
 	 * (a `draft` or `stable` concept is current knowledge). `None` when `id` is not a deprecated concept, a link

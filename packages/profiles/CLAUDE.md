@@ -41,8 +41,8 @@ src/
                          ranges at generated.at's own value (phase 4 decision 2), range-less only when the concept's document has no frontmatter
                          Two tiers: x-okfit-integrity.generated.body when recorded (pure, no git, catches a dirty body), the git date walk otherwise
                          Registered as two engine checks, `Provenance.bodyCheck` (@internal; memoized, document scope, reads Facts.Document,
-                         needs only Digest: tier 1) and `Provenance.gitCheck` (@internal; memoized, document scope, `requires: ["git"]`, reads Facts.Document, needs
-                         GitFacts: tier 2, one document at a time, every git answer asked of `GitFacts` (which the engine keeps per git
+                         needs only Digest: tier 1) and `Provenance.gitCheck` (@internal; memoized, document scope, `requires: ["git", "disk"]`, reads Facts.Document, needs
+                         GitFacts and Path (the document's file and directory are `Path.join` and `dirname` of the root): tier 2, one document at a time, every git answer asked of `GitFacts` (which the engine keeps per git
                          revision), over `Derivation.generatedAtWith` and `GitHistory.make(gitFacts)`; a document outside git answers [] and
                          says nothing for tier 1). Run one document at a time; a bundle outside git still reports tier 1
 ```

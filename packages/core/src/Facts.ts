@@ -2,7 +2,7 @@ import type { DateTime, Option } from "effect";
 import type { LoadedBundle, ParsedFile } from "./Bundle.js";
 import type { CheckScope } from "./Check.js";
 import type { Diagnostic } from "./Diagnostic.js";
-import type { LinkTargets } from "./Graph.js";
+import type { LinkResolution, LinkTargets } from "./Graph.js";
 import type { OkfitConfig } from "./OkfitConfig.js";
 
 /**
@@ -71,6 +71,12 @@ export const Facts = {
 	Document: key<ParsedFile>("Document", "document"),
 	/** What every document's links resolve against: the bundle's files, concept ids and heading slugs. */
 	LinkTargets: key<LinkTargets>("LinkTargets", "bundle"),
+	/**
+	 * How one document's `superseded_by` value resolves against the bundle's links, the one resolution `superseded-by-unresolved`
+	 * needs: `undefined` for a document that is no concept or sets none. It moves when that resolution does (a target appears,
+	 * goes, or becomes a concept), not when a heading or a file the document does not name changes.
+	 */
+	SupersededByTarget: key<LinkResolution | undefined>("SupersededByTarget", "document"),
 	/** The assembled bundle. */
 	Bundle: key<LoadedBundle>("Bundle", "bundle"),
 	/**

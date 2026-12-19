@@ -1,4 +1,4 @@
-import type { DateTime, Duration, Effect } from "effect";
+import type { DateTime, Duration, Effect, Path } from "effect";
 import { Schema } from "effect";
 import type { Digest } from "effect/crypto";
 import type { Diagnostic } from "./Diagnostic.js";
@@ -48,6 +48,12 @@ export interface MemoizedInput<T extends CheckReads> {
 	readonly root: string;
 	readonly file: string | undefined;
 	readonly values: ReadValues<T>;
+	/**
+	 * The codes of the check configured `off` for this root, so a check that weighs one code at a cost (a digest, a
+	 * lookup) can skip it. The runner reruns the check when a code's severity changes, so the set is as current as the
+	 * result. Absent when the caller says nothing, which means none is off.
+	 */
+	readonly off?: ReadonlySet<string> | undefined;
 }
 
 /**
@@ -115,9 +121,10 @@ export interface CheckDeclaration<T extends CheckReads, R, I extends MemoizedInp
 /**
  * One check: the diagnostics it may emit, the facts it reads and how it runs. `memoized` runs again only when a
  * fact it read changed; `opaque` reads what the engine cannot see (`FileSystem`, `Git`) and follows `refresh`. The
- * kind is declared: `Check.make` types a memoized check's requirements down to `Digest` and the outside-state services it
- * declares in `requires` (`GitFacts` for `git`, `DiskFacts` for `disk`), so a memoized check cannot require `FileSystem`
- * or `Git`, nor `GitFacts` without declaring it. A memoized check's `run` takes a
+ * kind is declared: `Check.make` types a memoized check's requirements down to `Digest`, `Path` and the outside-state
+ * services it declares in `requires` (`GitFacts` for `git`, `DiskFacts` for `disk`), so a memoized check cannot require
+ * `FileSystem` or `Git`, nor `GitFacts` without declaring it. `Path` is pure and fixed for the life of the engine, so a
+ * result reused until a fact moves cannot go stale on it. A memoized check's `run` takes a
  * {@link MemoizedInput}, which has no `now`: it reads the clock as the fact `Facts.Now` and reruns when the clock moves.
  *
  * @public
@@ -180,7 +187,7 @@ export const Check = {
 	 * `ConformanceCode` (a namespaced code cannot be emitted until `Diagnostic.code` admits one, #598), a memoized
 	 * check declares `refresh`, or a bundle- or set-scope check reads a document-scope fact (a document-scope check
 	 * may read a fact of any scope, and a set-scope check may read bundle- and set-scope facts). A memoized check's
-	 * requirements are limited to the engine services core can name (today `Digest.Digest`) at the type level, and its
+	 * requirements are limited to the engine services core can name (`Digest.Digest` and `Path.Path`) at the type level, and its
 	 * `run` receives no clock (read `Facts.Now`). A memoized check that uses `GitFacts` or `DiskFacts` must declare
 	 * `requires: ["git"]` or `["disk"]`; a service it uses and did not declare does not compile. An opaque check
 	 * declares no `requires` (it throws if it does), as does one that names a state the engine does not serve.
@@ -197,7 +204,7 @@ export const Check = {
 		<
 			T extends CheckReads,
 			const Q extends ReadonlyArray<OutsideState> = readonly [],
-			R extends Digest.Digest | OutsideService<Q[number]> = never,
+			R extends Digest.Digest | Path.Path | OutsideService<Q[number]> = never,
 		>(
 			spec: Omit<CheckDeclaration<T, R, MemoizedInput<T>>, "requires"> & {
 				readonly kind: "memoized";

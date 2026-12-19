@@ -53,6 +53,12 @@ export interface ReferenceRoot {
 	 * containment cannot be proved and the root is treated as not mounted; absent otherwise.
 	 */
 	readonly unreadable?: true;
+	/**
+	 * The root is in the consumer's own repository (the project root's) and the placed directory lies in no declared
+	 * checkout (a registered submodule or a path-kind one): a file under it is the consumer's, so the lints that judge the
+	 * consumer's files (`untracked`) judge it; absent for a checkout's root and for a root that lands inside a checkout.
+	 */
+	readonly own?: true;
 }
 
 /**
@@ -648,8 +654,8 @@ const rejectedIssues = (
 
 /** Where a reference root's directory is, inside the repository's directory. */
 type RootState =
-	| { readonly _tag: "found"; readonly dir: string }
-	| { readonly _tag: "missing" }
+	| { readonly _tag: "found"; readonly dir: string; readonly held: boolean }
+	| { readonly _tag: "missing"; readonly held: boolean }
 	| { readonly _tag: "escapes" }
 	| { readonly _tag: "unreadable" };
 
@@ -674,11 +680,13 @@ const classifyRoot = (
 		if (placed._tag === "leaves") {
 			return placed.reason === "unreadable" ? ({ _tag: "unreadable" } as const) : ({ _tag: "escapes" } as const);
 		}
-		if (placed._tag === "absent") return { _tag: "missing" } as const;
+		// A declared checkout holds the root when the placed path is inside its directory, whoever's repository named it.
+		const held = placed.within.length > 0;
+		if (placed._tag === "absent") return { _tag: "missing", held } as const;
 		if (!withinRoot(holder.real, placed.real, path)) return { _tag: "escapes" } as const;
 		return (yield* isDirectory(fs, placed.real))
-			? ({ _tag: "found", dir: absolute } as const)
-			: ({ _tag: "missing" } as const);
+			? ({ _tag: "found", dir: absolute, held } as const)
+			: ({ _tag: "missing", held } as const);
 	});
 
 /**
@@ -755,6 +763,10 @@ const referencesOf = (
 				missing: state?._tag === "missing",
 				...(state?._tag === "escapes" ? { escapes: true as const } : {}),
 				...(state?._tag === "unreadable" ? { unreadable: true as const } : {}),
+				// Own: the consumer's repository names it and no declared checkout holds where it landed.
+				...(repository === project && !(state !== undefined && "held" in state && state.held)
+					? { own: true as const }
+					: {}),
 			});
 		}
 		return roots;
@@ -965,57 +977,6 @@ const ownDraft = (resolved: ResolvedProjectConfig, path: Path.Path): Draft => {
 };
 
 /**
- * Where the boundary rule places the consumer's own `[bundle]` bundle, for a front end that serves that bundle alone
- * (the MCP server, the language server) and never resolves the whole set.
- *
- * @public
- */
-export interface OwnBundlePlacement {
-	/** `invalid`: its path goes through a link stored in a declared checkout that leaves it; serve nothing from it. */
-	readonly state: BundleState;
-	/** `read-write` unless a declared checkout contains it; then the narrowest of those checkouts' access. */
-	readonly access: Access;
-	/** The innermost declared checkout that contains it, or the one whose link refused it. */
-	readonly checkout: Option.Option<string>;
-	/** The declared checkouts whose `access = "read"` made it read-only. */
-	readonly readOnlyBy: ReadonlyArray<string>;
-	/** The one `bundle-config-invalid` finding when `invalid`, at the consumer's severity. */
-	readonly issues: ReadonlyArray<Diagnostic>;
-}
-
-/**
- * Places the consumer's own `[bundle]` bundle by the same rule {@link resolveBundleSet} applies, without reading any
- * bundle's config, discovering anything or asking git: the declared checkouts and the bundle's path are walked, and
- * nothing else is touched.
- *
- * @remarks
- * A front end that serves only the `[bundle]` bundle calls it before it loads, reads or writes the bundle: a path that
- * a checkout's link leads out of must not be served, and a bundle a `read` checkout contains must not be written.
- *
- * @public
- */
-export const placeOwnBundle = (
-	resolved: ResolvedProjectConfig,
-): Effect.Effect<
-	OwnBundlePlacement,
-	BundleSetConfigError | PlatformError.PlatformError,
-	FileSystem.FileSystem | Path.Path
-> =>
-	Effect.gen(function* () {
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		const placement = yield* placeCheckouts(resolved.projectRoot, effectiveFileOf(resolved));
-		const draft = yield* placeDraft(placement, resolved.config, ownDraft(resolved, path));
-		return {
-			state: yield* placedState(fs, draft),
-			access: draft.access,
-			checkout: draft.checkout,
-			readOnlyBy: draft.readOnlyBy,
-			issues: Option.isSome(draft.blocked) ? draft.blocked.value.issues : [],
-		};
-	});
-
-/**
  * Where the boundary rule places one path a writer is about to create or stat (`okfit init`'s targets).
  *
  * @public
@@ -1083,7 +1044,7 @@ export const placePaths = (input: {
  * leaves is `invalid` and nothing under its target is touched; a bundle's access is the narrowest of its entry's and
  * every declared checkout containing it.
  *
- * It is `resolveBundleSetWith` over `readConfigFile`.
+ * It reads every config file of the set from disk.
  *
  * @public
  */

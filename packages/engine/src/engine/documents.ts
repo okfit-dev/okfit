@@ -4,6 +4,7 @@ import type {
 	BundleRead,
 	BundleReadEntry,
 	Diagnostic,
+	LinkResolution,
 	LoadedBundle,
 	ParsedFile,
 } from "@okfit/core";
@@ -12,6 +13,7 @@ import type { Context, FileSystem, Path } from "effect";
 import { Effect, Equal, Option, Result } from "effect";
 import type { Change, Fact, FactGraph, Read, Recomputed } from "../facts/FactGraph.js";
 import { set } from "../facts/FactGraph.js";
+import { fileOfKey, inRoot, memberKey, rootOfKey } from "../facts/keys.js";
 import type { RevalidateTier } from "../session/tier.js";
 import { relativeInside } from "../targets/inside.js";
 import type { EngineServices } from "./Engine.js";
@@ -48,17 +50,19 @@ const sameLayout = (a: BundleLayout, b: BundleLayout): boolean =>
 	sameSet(a.indexDirs, b.indexDirs) &&
 	sameSet(a.readChangedIndexes, b.readChangedIndexes);
 
+/** Two resolutions of a link are the same when they land on the same node, or both on nothing to resolve. */
+const sameResolution = (a: LinkResolution | undefined, b: LinkResolution | undefined): boolean => {
+	if (a === b) return true;
+	if (a === undefined || b === undefined || a._tag !== b._tag) return false;
+	return a._tag !== "node" || (b._tag === "node" && a.id === b.id && a.kind === b.kind && a.via === b.via);
+};
+
 /** Two reads of one file are the same when they hold the same text, or the same refusal. */
 const sameEntry = (a: BundleReadEntry, b: BundleReadEntry): boolean => {
 	if (a.file !== b.file) return false;
 	if ("text" in a) return "text" in b && a.text === b.text;
 	return "refused" in b && Equal.equals(a.refused, b.refused);
 };
-
-/** The key of one file's members: the root and the bundle-relative file, apart by a character no path holds. */
-const keyOf = (root: string, file: string): string => `${root}\0${file}`;
-const fileOf = (key: string): string => key.slice(key.indexOf("\0") + 1);
-const rootOf = (key: string): string => key.slice(0, key.indexOf("\0"));
 
 /**
  * The documents of every bundle as sources and facts: the walk and the text of each Markdown file are sources, each
@@ -85,6 +89,12 @@ export interface Documents {
 	readonly bundle: (root: string) => Fact<LoadedBundle>;
 	/** What a document's links resolve against; two values are equal when no link could resolve differently. */
 	readonly linkTargets: (root: string) => Fact<LinkTargets>;
+	/**
+	 * How one document's `superseded_by` resolves in the bundle's link targets (`Graph.supersededBy`): `undefined` for a
+	 * document that is not a deprecated concept with one. A document that has none reads no link target, so only a
+	 * deprecated one is recomputed when the targets move, and the value is equal while the resolution is.
+	 */
+	readonly supersededBy: (root: string, file: string) => Fact<LinkResolution | undefined>;
 	/** `OkfVersion.legacyFallbacks` of the bundle, read from the root index's parse alone. */
 	readonly rootFallback: (root: string) => Fact<boolean>;
 	/** `OkfVersion.declared` of the bundle, read from the root index's parse alone; equal while the version is. */
@@ -119,15 +129,15 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 	const walks = facts.sourceFamily<WalkState>("walk", (root) => ({ root, files: [], fileSet: EMPTY_FILES, walk: [] }), {
 		equals: sameWalk,
 	});
-	const texts = facts.sourceFamily<BundleReadEntry>("text", (key) => ({ file: fileOf(key), text: "" }), {
+	const texts = facts.sourceFamily<BundleReadEntry>("text", (key) => ({ file: fileOfKey(key), text: "" }), {
 		equals: sameEntry,
 	});
 
 	const parsedFamily = facts.family<ParsedFile | undefined>(
 		"parsed",
 		(key) => (read) => {
-			const root = rootOf(key);
-			const file = fileOf(key);
+			const root = rootOfKey(key);
+			const file = fileOfKey(key);
 			const entry = read(texts.get(key));
 			if (!("text" in entry)) return undefined;
 			const parsed = Bundle.parseFile(file, entry.text);
@@ -148,7 +158,7 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 	const declaredIn = (read: Read, root: string): Option.Option<string> => {
 		const walked = read(walks.get(root));
 		if (!walked.fileSet.has(ROOT_INDEX)) return Option.none();
-		const index = read(parsedFamily.get(keyOf(root, ROOT_INDEX)));
+		const index = read(parsedFamily.get(memberKey(root, ROOT_INDEX)));
 		return Option.fromNullishOr(index?.index?.okfVersion);
 	};
 
@@ -170,10 +180,10 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 			const parsed = new Map<string, ParsedFile>();
 			for (const file of walked.files) {
 				if (!file.endsWith(".md")) continue;
-				const entry = read(texts.get(keyOf(root, file)));
+				const entry = read(texts.get(memberKey(root, file)));
 				entries.push(entry);
 				if (!("text" in entry)) continue;
-				const found = read(parsedFamily.get(keyOf(root, file)));
+				const found = read(parsedFamily.get(memberKey(root, file)));
 				if (found !== undefined) parsed.set(file, found);
 			}
 			return Bundle.assemble({ root: walked.root, files: walked.files, walk: walked.walk, entries }, parsed);
@@ -185,6 +195,17 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		"linkTargets",
 		(root) => (read) => Graph.linkTargets(read(bundleFamily.get(root))),
 		{ equals: LinkTargets.equals },
+	);
+
+	const supersededByFamily = facts.family<LinkResolution | undefined>(
+		"supersededBy",
+		(key) => (read) => {
+			const concept = read(parsedFamily.get(key))?.concept;
+			return concept === undefined
+				? undefined
+				: Graph.supersededBy(concept, () => read(linkTargetsFamily.get(rootOfKey(key))));
+		},
+		{ equals: sameResolution },
 	);
 
 	const layoutFamily = facts.family<BundleLayout>(
@@ -202,7 +223,7 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 			const refused: Array<Diagnostic> = [];
 			for (const file of walked.files) {
 				if (!file.endsWith(".md")) continue;
-				const entry = read(texts.get(keyOf(root, file)));
+				const entry = read(texts.get(memberKey(root, file)));
 				if ("refused" in entry) refused.push(entry.refused);
 			}
 			return [...walked.walk, ...refused];
@@ -211,7 +232,7 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 	);
 
 	const entryChanges = (root: string, entries: ReadonlyArray<BundleReadEntry>): Array<Change> =>
-		entries.map((entry) => set(texts.get(keyOf(root, entry.file)), entry));
+		entries.map((entry) => set(texts.get(memberKey(root, entry.file)), entry));
 
 	return {
 		commitRead: (root, read) => [
@@ -219,9 +240,10 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 			...entryChanges(root, read.entries),
 		],
 		commitFiles: entryChanges,
-		parsed: (root, file) => parsedFamily.get(keyOf(root, file)),
+		parsed: (root, file) => parsedFamily.get(memberKey(root, file)),
 		bundle: (root) => bundleFamily.get(root),
 		linkTargets: (root) => linkTargetsFamily.get(root),
+		supersededBy: (root, file) => supersededByFamily.get(memberKey(root, file)),
 		rootFallback: (root) => rootFallbackFamily.get(root),
 		declaredVersion: (root) => declaredVersionFamily.get(root),
 		layout: (root) => layoutFamily.get(root),
@@ -229,6 +251,9 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		release: (root, keep) => {
 			// A fact first, then the source it reads: a source a fact still reads is refused. The root's own facts read the
 			// walk and every file, so they go before any of them.
+			const gone = texts.keys().filter((key) => inRoot(key, root) && keep?.has(fileOfKey(key)) !== true);
+			// A document's resolution reads its parse and the root's link targets, so it goes before either.
+			for (const key of gone) supersededByFamily.remove(key);
 			if (keep === undefined) {
 				layoutFamily.remove(root);
 				walkFindingsFamily.remove(root);
@@ -237,15 +262,16 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 				rootFallbackFamily.remove(root);
 				declaredVersionFamily.remove(root);
 			}
-			const prefix = `${root}\0`;
 			// Every parse before any text: a parse still held reads the root index through `rootFallback`, so the index's text
 			// stays in use until the last parse is gone, whatever order the members were created in.
-			const gone = texts.keys().filter((key) => key.startsWith(prefix) && keep?.has(fileOf(key)) !== true);
 			for (const key of gone) parsedFamily.remove(key);
 			for (const key of gone) texts.remove(key);
 			if (keep === undefined) walks.remove(root);
 		},
-		files: (root) => (walks.keys().includes(root) ? facts.current(walks.get(root)).fileSet : undefined),
+		files: (root) => {
+			const walked = walks.peek(root);
+			return walked === undefined ? undefined : facts.current(walked).fileSet;
+		},
 	};
 };
 

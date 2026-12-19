@@ -6,6 +6,7 @@ import type { BundleSet, Distribution, RevalidateError } from "@okfit/engine";
 import {
 	collectSet,
 	describeFailure,
+	foldCheckFailures,
 	forDiagnostics,
 	makeEngine,
 	openDocuments,
@@ -161,7 +162,9 @@ export const handleValidateBundle = (projectRoot: string, params: ValidateBundle
 			yield* Path.Path,
 		);
 		// A finding of a mounted bundle quotes keys, paths and names from another repository's files: plain, capped text only.
-		const diagnostics = collected.diagnostics.map(cleanFinding(ownNameOf(set)));
+		// A check that failed on several documents says so once, on the first (the report is not narrowed to documents here:
+		// `documents` only stands in for files, so every finding of the bundle is in it).
+		const diagnostics = foldCheckFailures(collected.diagnostics.map(cleanFinding(ownNameOf(set))));
 		const envelope = setEnvelope({
 			okfitVersion: MCP_VERSION,
 			producer: "@okfit/mcp",

@@ -280,6 +280,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 		configPath: entry.configPath,
 		migrationTarget: env.migrationTarget,
 		checkout: entry.checkout,
+		entryIssues: entry.issues.length,
 	});
 
 	const resolve: FoldersShape["resolve"] = (changes) => {

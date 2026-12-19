@@ -27,7 +27,7 @@ import {
 	validatedOf,
 } from "../utils/engine.js";
 import { macrotask, snapshotLabel, snapshotNodes } from "../utils/factGraph.js";
-import { gitProbe, revisionGit, worktreeProbe } from "../utils/outside.js";
+import { gitProbe, revisionGit, tolerantGitProbe, worktreeProbe } from "../utils/outside.js";
 
 // The check runner, driven through `dispatch` over memfs trees: which checks an event reran (`checkRuns`), what a code set
 // to `off` does, what a failed run stores and what a planned check leaves. The checks are fixtures registered through the
@@ -600,8 +600,8 @@ describe("the check runner", () => {
 				});
 				yield* started({ checks: [memoized, opaque] });
 				// A memoized result is kept until a fact it read moves, so a clock in its input would go stale unseen.
-				assert.deepStrictEqual(keys.memoized, ["file", "root", "values"]);
-				assert.deepStrictEqual(keys.opaque, ["file", "now", "root", "values"]);
+				assert.deepStrictEqual(keys.memoized, ["file", "off", "root", "values"]);
+				assert.deepStrictEqual(keys.opaque, ["file", "now", "off", "root", "values"]);
 				assert.strictEqual(opaqueNow === undefined ? undefined : millis(opaqueNow), millis(NOW));
 			}).pipe(Effect.provide(enginePlatform(SEED))),
 		);
@@ -1194,6 +1194,31 @@ describe("the check runner", () => {
 				assert.lengthOf(working.recorder.callsTo("stamp"), stamps + 1);
 			}).pipe(Effect.provide(enginePlatform(SEED, { git: working.layer })));
 		});
+
+		it.effect(
+			"a git that cannot answer owes the check again on every full event, and a git that answers keeps it",
+			() => {
+				const working = revisionGit();
+				const runs: Array<string> = [];
+				return Effect.gen(function* () {
+					const engine = yield* started({ checks: [tolerantGitProbe(runs)] });
+					assert.deepStrictEqual(runs, ["a.md", "b.md"]);
+					working.down.value = true;
+					// Each event reads a revision no other read gave, so a result made at one is never held for the next.
+					for (const event of [1, 2, 3]) {
+						const down = yield* validateRoot(engine, "full");
+						assert.deepStrictEqual(ran(down), ["git-probe:a.md", "git-probe:b.md"], `unavailable event ${event}`);
+					}
+					assert.lengthOf(runs, 8);
+					// It answers again: the result made while it could not is not the repository's, so it is owed once more.
+					working.down.value = false;
+					const back = yield* validateRoot(engine, "full");
+					assert.deepStrictEqual(ran(back), ["git-probe:a.md", "git-probe:b.md"]);
+					// Control: at a revision git did answer, the result is held.
+					assert.deepStrictEqual(ran(yield* validateRoot(engine, "full")), []);
+				}).pipe(Effect.provide(enginePlatform(SEED, { git: working.layer })));
+			},
+		);
 
 		it.effect("a check that declares git is not owed when every code it gives is off", () => {
 			const working = revisionGit();

@@ -10,10 +10,10 @@ tags:
   - release
 generated:
   by: okfit/claude-code
-  at: 2026-12-05T04:19:47Z
+  at: 2026-12-19T01:25:45Z
 x-okfit-integrity:
   generated:
-    body: a7b67f83c521e489
+    body: 04b943b38626944e
 ---
 
 # VS Code Extension
@@ -273,6 +273,18 @@ free it.
   `didChangeWatchedFiles`, so the server already revalidates on document
   changes and on markdown/config changes made outside an editor. Pull
   diagnostics are not advertised in this release.
+- **OKF: Refresh Checks** (`okfit.refresh`, #656) -- asks the server to run
+  `okfit.lsp.refresh`, which reruns every opaque check and the checks that
+  read git or the disk for the next `full` revalidate, then re-requests the
+  concept list (`vscode/src/server-commands.ts`'s `runRefresh`, called from
+  `vscode/src/commands.ts`). It has its own context key `okfit.hasRefresh`,
+  set from the server's advertised command list (`commandSupport`): the
+  Command Palette entry needs `okfit.hasBundle && okfit.hasRefresh` and the
+  OKF Concepts view's title bar entry (`navigation@3`) needs
+  `okfit.hasRefresh`, so a server that predates the command leaves the other
+  actions enabled. A server that is not running, or does not advertise the
+  command, is logged rather than shown in a dialog, and the tree is still
+  refreshed; a failed request is one error dialog.
 - **OKF: Open Concept…** (`okfit.openConcept`) -- a quick pick over every
   concept in every live bundle, opening the picked concept's document
   (`vscode/src/commands.ts`).
@@ -304,7 +316,7 @@ free it.
   Mark Verified enabled.
 
 The extension's own command ids (`okfit.setStatus`, `okfit.markVerified`,
-`okfit.verifyAndMarkStable`, `okfit.validateBundle`) and the server's (`okfit.lsp.*`) must never
+`okfit.verifyAndMarkStable`, `okfit.validateBundle`, `okfit.refresh`) and the server's (`okfit.lsp.*`) must never
 coincide: `vscode-languageclient` registers every id in the server's
 `executeCommandProvider.commands` as a VS Code command, and a duplicate
 throws "command already exists" during client initialization, so the

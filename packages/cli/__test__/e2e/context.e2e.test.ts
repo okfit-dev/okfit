@@ -49,6 +49,8 @@ const EXPECTED_VOCABULARY = contextEnvelope({
 	indexPath: "",
 	indexExists: false,
 	config: OkfitConfig.merge(OkfitConfig.DEFAULTS, Profiles.softwareProject.config),
+	checks: [],
+	configStates: [],
 });
 /** The checks the engine registers for the default profile, as `describeChecks` lists them: what the command's `checks` must equal. */
 const SOFTWARE_PROJECT_CHECKS = describeChecks({
