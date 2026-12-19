@@ -14,7 +14,7 @@ import { describeChecksOver } from "../checks/status.js";
 import { repositoryTrustFor } from "../config/repositoryTrust.js";
 import type { BundleEntry } from "../config/set.js";
 import type { Change, Recomputed, Source } from "../facts/FactGraph.js";
-import { make as makeFactGraph, set } from "../facts/FactGraph.js";
+import { factValue, make as makeFactGraph, set } from "../facts/FactGraph.js";
 import type { SnapshotNode } from "../facts/snapshot.js";
 import type { MigrationFixKind } from "../migrate/findings.js";
 import { readsOlderThan } from "../migrate/findings.js";
@@ -783,11 +783,7 @@ const build = (
 		 * Every file's current diagnostics for a root that has a result. A compute that threw is a bug in the engine: a
 		 * defect.
 		 */
-		const readByFile = (root: string): DiagnosticsByFile => {
-			const read = facts.get(byFile.get(root));
-			if (Result.isFailure(read)) throw read.failure;
-			return read.success;
-		};
+		const readByFile = (root: string): DiagnosticsByFile => factValue(facts, byFile.get(root));
 
 		const linkGraphOf = (bundle: LoadedBundle): LinkGraph => {
 			const held = linkGraphs.get(bundle);

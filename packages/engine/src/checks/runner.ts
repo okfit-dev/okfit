@@ -12,7 +12,7 @@ import type {
 } from "@okfit/core";
 import { Diagnostic, DiskFacts, Facts, GitFacts, OkfitConfig, isLintCode } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
-import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path, Result } from "effect";
+import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path } from "effect";
 import { checkFailureMessage } from "../checkFailure.js";
 import type { ReferenceRoot } from "../config/set.js";
 import type { Documents } from "../engine/documents.js";
@@ -20,7 +20,7 @@ import type { EngineServices } from "../engine/Engine.js";
 import type { BundleInputs } from "../engine/events.js";
 import { identical } from "../engine/same.js";
 import type { Change, Fact, FactGraph, Source, SourceFamily } from "../facts/FactGraph.js";
-import { nodeId, set } from "../facts/FactGraph.js";
+import { factValue, nodeId, set } from "../facts/FactGraph.js";
 import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
 import { scrubbedFailureText } from "../failureText.js";
 import type { RevalidateTier } from "../session/tier.js";
@@ -437,13 +437,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			});
 	});
 
-	const valueIn = <A>(node: Fact<A> | Source<A>): A => {
-		if (node.kind === "source") return facts.current(node);
-		const read = facts.get(node);
-		// A compute that threw is a bug in the engine, not a result.
-		if (Result.isFailure(read)) throw read.failure;
-		return read.success;
-	};
+	const valueIn = <A>(node: Fact<A> | Source<A>): A =>
+		node.kind === "source" ? facts.current(node) : factValue(facts, node);
 
 	const lintCodesOf = (check: AnyCheck): ReadonlyArray<string> => check.codes.filter((code) => isLintCode(code));
 

@@ -2,10 +2,10 @@ import type { LoadedBundle, LoadedConcept } from "@okfit/core";
 import type { ConceptSignal, ContentDigest, ProfileDiagnostic, SignalParts } from "@okfit/profiles";
 import { Trust } from "@okfit/profiles";
 import type { DateTime } from "effect";
-import { Effect, Option, Result } from "effect";
+import { Effect, Option } from "effect";
 import type { Digest } from "effect/crypto";
 import type { Change, Fact, FactGraph, Recomputed, Source, SourceFamily } from "../facts/FactGraph.js";
-import { set } from "../facts/FactGraph.js";
+import { factValue, set } from "../facts/FactGraph.js";
 import { inRoot, memberKey, rootOfKey } from "../facts/keys.js";
 import type { MigrationFinding } from "../migrate/findings.js";
 import { hasLegacyKeyNames, keyRenamesFor } from "../sync/legacyKeys.js";
@@ -79,13 +79,6 @@ const sameInput = (a: SignalInput, b: SignalInput): boolean => a.concept === b.c
 
 /** The key of one root's migration report under one target: apart by a character no path or version holds. */
 export const migrationKey = memberKey;
-
-/** A fact's value; a compute that threw is a bug in the engine, not a result. @internal */
-export const factValue = <A>(facts: FactGraph, fact: Fact<A>): A => {
-	const read = facts.get(fact);
-	if (Result.isFailure(read)) throw read.failure;
-	return read.success;
-};
 
 const sameJson = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
 

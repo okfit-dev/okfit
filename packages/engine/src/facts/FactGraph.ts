@@ -343,6 +343,18 @@ interface FactRecord {
  */
 export const set = <A>(source: Source<A>, value: A): Change => ({ source, value }) as ValuedChange;
 
+/**
+ * A fact's value, read through `facts`. A compute that threw is a bug in the engine, not a result, so it is rethrown as
+ * the defect it is.
+ *
+ * @internal
+ */
+export const factValue = <A>(facts: FactGraph, fact: Fact<A>): A => {
+	const read = facts.get(fact);
+	if (Result.isFailure(read)) throw read.failure;
+	return read.success;
+};
+
 /** How a fact is named in a cycle path: its name, and its family key in brackets when it has one. */
 const labelOf = (record: SourceRecord | FactRecord): string =>
 	record.kind === "fact" && record.key !== undefined ? `${record.name}[${record.key}]` : record.name;

@@ -127,7 +127,7 @@ src/
                                 computes the signals (`ReportFacts.trust`) and the run's migration report (a digest needs `Digest`, a migration
                                 a file read, so neither is a fact compute: it commits their inputs as sources), and assembles the `RunResult` from the bundle fact,
                                 `Validate.conformance`, and the report facts (the runner's diagnostics are merged in by `Engine`)
-    reportFacts.ts          -- makeReportFacts, migrationKey, ownParse, factValue (internal): the facts a `RunResult` is assembled from: `profileDiagnostics[root]`
+    reportFacts.ts          -- makeReportFacts, migrationKey, ownParse (internal): the facts a `RunResult` is assembled from: `profileDiagnostics[root]`
                                 (`profile.check` over the bundle fact) and `legacyKeys[root]` (the ids that still carry a legacy key
                                 name), families over the root's inputs and the bundle; `signal[root\0file]` (one concept's trust signal without the
                                 clock, a fact over its `signalInput[root\0file]` source and `humans[root]`; `trust` hashes the digest a
