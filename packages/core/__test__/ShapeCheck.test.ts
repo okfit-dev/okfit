@@ -25,7 +25,7 @@ const run = (text: string, table: ShapeTable | false, type = "Runbook") =>
 			values: {
 				outline: concept === undefined ? undefined : MarkdownOutline.of(concept.document),
 				document,
-				shapes: shape === undefined ? {} : { [type]: shape },
+				shapes: new Map(shape === undefined ? [] : [[type, shape]]),
 			},
 		} as never) as Effect.Effect<ReadonlyArray<Diagnostic>>;
 		return found;
@@ -58,7 +58,7 @@ describe("CoreChecks.shape", () => {
 			const found = yield* CoreChecks.shape.run({
 				root: "/r",
 				file: "a.md",
-				values: { document, outline: undefined, shapes: {} },
+				values: { document, outline: undefined, shapes: new Map() },
 			} as never);
 			assert.deepStrictEqual(found, []);
 		}),

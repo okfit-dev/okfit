@@ -17,8 +17,7 @@ export const SHAPE_CODES = [
 ] as const satisfies ReadonlyArray<LintCode>;
 
 /** The shape of `type` in the bundle's shapes, `undefined` for a type that declares none. */
-export const shapeOfType = (shapes: ResolvedShapes, type: string): ResolvedShape | undefined =>
-	Object.hasOwn(shapes, type) ? shapes[type] : undefined;
+export const shapeOfType = (shapes: ResolvedShapes, type: string): ResolvedShape | undefined => shapes.get(type);
 
 /** One finding of the `shape` check before it becomes a `Diagnostic`: its code, message and range. */
 export interface ShapeLocated {

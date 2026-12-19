@@ -45,12 +45,12 @@ export interface TypeRules {
 
 /**
  * The resolved shape of each concept type that declares one, by type name: what {@link Facts.Shapes} holds. A type with
- * no shape, or whose shape is `false`, has no entry. Read an entry with `Object.hasOwn`, since a type may be named
- * `constructor`.
+ * no shape, or whose shape is `false`, has no entry. A map, so a type named `constructor` or `__proto__` is an entry like
+ * any other and a type named `toString` is not one.
  *
  * @public
  */
-export type ResolvedShapes = Readonly<Record<string, ResolvedShape>>;
+export type ResolvedShapes = ReadonlyMap<string, ResolvedShape>;
 
 /**
  * What a check says about the config file itself: the top-level keys it did not recognise, in file order, the

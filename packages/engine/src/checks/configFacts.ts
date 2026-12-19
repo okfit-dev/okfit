@@ -28,7 +28,7 @@ export interface ConfigFacts {
 	readonly release: (root: string) => void;
 }
 
-const NO_SHAPES: ResolvedShapes = {};
+const NO_SHAPES: ResolvedShapes = new Map();
 
 /** The keys of a type's declaration the checks that read `Facts.TypeRules` use: the allow-list of `typeRulesOf`. */
 const TYPE_RULE_KEYS = ["required", "require_verified", "fields"] as const;
@@ -46,7 +46,7 @@ const typeRulesOf = (types: NonNullable<OkfitConfig["types"]>): NonNullable<Type
 
 /** The resolved shape of every type that declares one; a type whose shape is `false` or absent has none. */
 const resolveShapes = (types: OkfitConfig["types"]): ResolvedShapes =>
-	Object.fromEntries(
+	new Map(
 		Object.entries(types ?? {}).flatMap(([name, declaration]): Array<[string, ResolvedShape]> => {
 			const resolved = Shape.resolve(name, declaration.shape);
 			return Option.isSome(resolved) ? [[name, resolved.value]] : [];

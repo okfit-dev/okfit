@@ -62,7 +62,7 @@ const ALL = ["a.md", "b.md", "c.md", "d.md"];
 
 /** Two readers, one per fact, and the engine they run in, validated once on the `full` tier. */
 const started = Effect.gen(function* () {
-	const seen: Array<Readonly<Record<string, ResolvedShape>>> = [];
+	const seen: Array<ReadonlyMap<string, ResolvedShape>> = [];
 	const rules = probe({
 		id: "reads-rules",
 		code: "footnote-undefined",
@@ -75,7 +75,7 @@ const started = Effect.gen(function* () {
 		scope: "document",
 		reads: { shapes: Facts.Shapes },
 		give: ({ values }) => {
-			seen.push(values.shapes as Readonly<Record<string, ResolvedShape>>);
+			seen.push(values.shapes as ReadonlyMap<string, ResolvedShape>);
 			return [];
 		},
 	});
@@ -100,17 +100,21 @@ describe("the resolved shapes as facts", () => {
 		Effect.gen(function* () {
 			const { seen } = yield* started;
 			const shapes = seen[0];
-			assert.deepStrictEqual(Object.keys(shapes ?? {}).sort(), ["Module", "Note"]);
-			assert.strictEqual(shapes?.Module?.type, "Module");
-			assert.deepStrictEqual(shapes?.Module?.order, ["purpose", "limits"]);
+			assert.deepStrictEqual([...(shapes?.keys() ?? [])].sort(), ["Module", "Note"]);
+			// A type no shape names, even one named like a member of Object, has none.
+			assert.isUndefined(shapes?.get("Plain"));
+			assert.isUndefined(shapes?.get("constructor"));
+			assert.isUndefined(shapes?.get("__proto__"));
+			assert.strictEqual(shapes?.get("Module")?.type, "Module");
+			assert.deepStrictEqual(shapes?.get("Module")?.order, ["purpose", "limits"]);
 			assert.deepStrictEqual(
-				shapes?.Module?.sections.map((section) => [section.id, section.heading, section.slugs]),
+				shapes?.get("Module")?.sections.map((section) => [section.id, section.heading, section.slugs]),
 				[
 					["purpose", "Purpose", ["purpose"]],
 					["limits", "Limits", ["limits"]],
 				],
 			);
-			assert.deepStrictEqual(shapes?.Module?.notes, []);
+			assert.deepStrictEqual(shapes?.get("Module")?.notes, []);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
@@ -125,8 +129,8 @@ describe("the resolved shapes as facts", () => {
 				}),
 			);
 			const shapes = seen.at(-1);
-			assert.deepStrictEqual(shapes?.Module?.order, ["purpose", "limits"]);
-			assert.deepStrictEqual(shapes?.Module?.notes, [{ _tag: "order-entry-unknown", id: "typo" }]);
+			assert.deepStrictEqual(shapes?.get("Module")?.order, ["purpose", "limits"]);
+			assert.deepStrictEqual(shapes?.get("Module")?.notes, [{ _tag: "order-entry-unknown", id: "typo" }]);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
@@ -157,7 +161,7 @@ describe("the resolved shapes as facts", () => {
 		Effect.gen(function* () {
 			const { engine, seen } = yield* started;
 			const outcome = yield* reconfigure(engine, configOf({ ...TYPES(), Note: { shape: false } }));
-			assert.deepStrictEqual(Object.keys(seen.at(-1) ?? {}), ["Module"]);
+			assert.deepStrictEqual([...(seen.at(-1)?.keys() ?? [])], ["Module"]);
 			assert.deepStrictEqual(runs(outcome), expected("reads-shapes", ALL));
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);

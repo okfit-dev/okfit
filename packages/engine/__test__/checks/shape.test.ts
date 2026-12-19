@@ -158,6 +158,34 @@ describe("ranges over the file's own text", () => {
 	}
 });
 
+describe("a type named like a member of Object", () => {
+	const named = (type: string) => `---\ntype: ${type}\ntitle: ${type}\n---\n\n# ${type}\n\nBody.\n`;
+	const seed = Object.fromEntries(
+		["constructor", "__proto__", "toString", "hasOwnProperty"].map((type) => [`${ROOT}/${type}.md`, named(type)]),
+	);
+	// `__proto__` in an object literal sets the prototype: only `fromEntries` makes it a key, as a parsed config does.
+	const wanted = { sections: { summary: { heading: "Summary" } } };
+	const types = Object.fromEntries(
+		["constructor", "__proto__"].map((type) => [type, { shape: wanted }]),
+	) as unknown as NonNullable<OkfitConfig["types"]>;
+
+	it.effect("a shape is found for the types that declare one and for no other, whatever the name", () =>
+		Effect.gen(function* () {
+			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+			yield* committing(engine, [pinned(inputsAt(ROOT, { config: configOf(types) }))]);
+			yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
+			const files = yield* engine.bundleDiagnostics(ROOT);
+			const shaped = (file: string) =>
+				(files.get(file) ?? []).filter((entry) => entry.code.startsWith("shape-")).map((entry) => entry.message);
+			assert.deepStrictEqual(shaped("constructor.md"), ['Type "constructor" requires a section "Summary"']);
+			assert.deepStrictEqual(shaped("__proto__.md"), ['Type "__proto__" requires a section "Summary"']);
+			// Control: a type that declares none, named like an inherited member, is not given one.
+			assert.deepStrictEqual(shaped("toString.md"), []);
+			assert.deepStrictEqual(shaped("hasOwnProperty.md"), []);
+		}).pipe(Effect.provide(enginePlatform(seed))),
+	);
+});
+
 describe("the shape check is registered", () => {
 	it("is one memoized document-scope core check, with its six codes after every older one in the report order", () => {
 		const check = BUILTIN_CHECKS.find((entry) => entry.id === "shape");

@@ -103,10 +103,10 @@ export const lintOf = (
 				if (key === Facts.Outline)
 					return document?.concept === undefined ? undefined : MarkdownOutline.of(document.concept.document);
 				if (key === Facts.Shapes) {
-					return Object.fromEntries(
+					return new Map(
 						Object.entries(config.types ?? {}).flatMap(([type, declaration]) => {
 							const resolved = Shape.resolve(type, declaration.shape);
-							return Option.isSome(resolved) ? [[type, resolved.value]] : [];
+							return Option.isSome(resolved) ? [[type, resolved.value] as const] : [];
 						}),
 					);
 				}
