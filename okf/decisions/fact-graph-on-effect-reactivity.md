@@ -12,7 +12,7 @@ sources:
   - resource: ../../packages/engine/__test__/boundaries.test.ts
     title: The engine's barrel names nothing from the fact graph.
   - resource: ../../packages/plugin/__test__/reactivityBoundary.test.ts
-    title: The workspace-wide scan that no src/ imports effect/reactivity.
+    title: The workspace-wide scan that no src/ or __test__/ imports effect/reactivity.
   - resource: https://github.com/spencerbeggs/effected/issues/1586
     title: The kit ticket that made the graph a package.
   - resource: https://github.com/spencerbeggs/okfit/issues/594
@@ -21,11 +21,11 @@ sources:
     title: The port of the fact graph into the effected kit.
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T00:15:21Z
+  at: 2026-12-19T00:42:41Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: e49375b68aac387b
+    body: d685eb0be3b73f84
   verified:
     by: human:spencer
     at: 2026-12-11T05:46:10Z
@@ -99,7 +99,8 @@ the rules okfit adds.
   reaches and no pin holds, and a config file that left the record. A root a pin
   holds keeps its sources, and open documents are not part of a root, so they are
   kept. `removeSource` refuses (`source-in-use`) and removes nothing while a
-  fact that is not a member of a released family still reads the source.
+  fact that is not a member of a released family still reads the source, and
+  while a family member that reads another node too still reads it.
 - **A fact has a revision.** A source's moves with each write that changes it,
   a fact's only when its result is not equal to the one before, from one counter
   for the graph. That is what lets a reader record the revisions of what it read
@@ -108,10 +109,10 @@ the rules okfit adds.
   read](engine-check-contract.md)).
 - **The graph is internal.** `src/index.ts` names nothing from the package, the
   public `Engine` has no `snapshot` and its `dispatch` answers no `recomputed`,
-  and `@okfit/engine`'s boundary test reads the built entry for any type of the
-  graph.
+  and `@okfit/engine`'s boundary test reads the built entry for the package's specifier
+  and for any type of the graph.
 - **No file in this workspace imports `effect/reactivity`.** The scan over every
-  member's `src/` in `@okfit/plugin`'s tests enforces it, with `scratchpad` left
+  member's `src/` and `__test__/` in `@okfit/plugin`'s tests enforces it, with `scratchpad` left
   out as the probe workspace. The package, not okfit, carries the pins on what
   the registry does (`registryPins.test.ts` in the kit), so an Effect upgrade
   that changes one fails there by name. The package's peer range is `~4.2.0`, so
@@ -126,8 +127,8 @@ the rules okfit adds.
 - **Atoms used directly from engine code.** An API built for user interfaces,
   and unstable, would reach every source and check, and any caller that forgot
   one of the settings would lose cutoff or the memo with nothing to say so.
-- **Keeping okfit's own copy beside the kit's.** Five bugs the kit's fuzz found
-  in okfit's copy would stay in okfit (family members that read each other
+- **Keeping okfit's own copy beside the kit's.** Five bugs, reproduced here
+  against okfit's module, would stay in okfit (family members that read each other
   leaked after `remove`, `removeSource` refused a loop of members that read only
   that source, a borrowed `read` left a stale value, a `build` that asked for its
   own key left a member nothing could release, and a removed member still ran
@@ -145,13 +146,20 @@ Each of these is a known edge of the package, checked against okfit's real graph
   `FactFailure` whose cause is a `RangeError` (stack overflow) at about 1,000
   uncomputed facts. A fact that reads a long chain from its far end reruns
   about once per link, up to the package's bound of 64 runs in one call. The
-  longest chain in okfit's graph over this repository's own `okf/` bundle (141
-  files, 3,313 nodes, a fan-in of up to 283) is six nodes, one source and five
-  facts, so neither bites.
+  longest chain in okfit's graph over this repository's own `okf/` bundle was
+  of single-digit depth at the time of the port, so neither bites.
+- The compute stack and the commit flag are shared by every graph in the
+  process, because the batch under the registry is. A commit, or a `get`, on one
+  graph from inside another graph's compute is refused. It matters to the
+  language server and to any test that builds many graphs: one graph's compute
+  must never reach for another's.
 - The package's `commit` waits for any `Atom.batch` of the caller's own. okfit
   opens none, and a commit inside a compute is refused.
-- The package is unstable, as the module under it is, and ships in `0.x`: pin
-  it exactly.
+- The package is unstable, as the module under it is, and ships in `0.x`, so
+  the release step must pin it exactly: `@okfit/engine` depends on it as
+  `catalog:effected:exact`, once the kit's catalog serves it. The workspace
+  guard `packages/plugin/__test__/toolKitPins.test.ts` enforces that for every
+  kit runtime dependency of a tool package.
 - The internals okfit's copy exposed for its own tests, `walkStats`,
   `MakeOptions` (`loopWalk`) and `MAX_RECOMPUTES`, are not part of the package's
   surface. The engine never used them, and the cost-of-detection and

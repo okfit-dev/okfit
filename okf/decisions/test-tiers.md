@@ -31,7 +31,7 @@ sources:
     title: "ci: run CLI e2e tests in their own job against a built CLI instead of tsx spawns"
 generated:
   by: okfit/claude-code
-  at: 2026-12-14T00:43:58Z
+  at: 2026-12-19T00:42:41Z
 verified:
   - by: human:spencer
     at: 2026-12-10T03:07:45Z
@@ -39,7 +39,7 @@ verified:
     at: 2026-12-14T01:58:28Z
 x-okfit-integrity:
   generated:
-    body: 6a5fe7ee76747288
+    body: b3bdebc37732b625
   verified:
     by: human:spencer
     at: 2026-12-14T01:58:28Z
@@ -110,10 +110,11 @@ a test that finds a build another way is added to the lists by hand.[^test-build
 
 **Depth-aware tests read one variable.** The config sets `OKFIT_TEST_DEPTH` from
 the tier (`sample` under `fast`, `full` otherwise), and tests read it through
-`packages/engine/__test__/utils/testDepth.ts`. The loop fuzz walks 250 seeds
-under `fast` and 2000 locally and under `release`; the sample's seeds are the
-first 250 of the full run, so a seed in a failure message names the same graph at
-either depth.
+`packages/engine/__test__/utils/testDepth.ts`. The one depth-aware test was
+the fact graph's loop fuzz, which now lives in the kit's `@effected/facts`
+package, so `DEPTH_AWARE_TESTS` is empty and okfit has no reader of the depth
+until a test needs one. The mechanism stays, and a test that reads the depth
+must be named in the list.
 
 **E2E children run the built siblings.** Every e2e child preloads
 `lib/test/built-siblings.mjs`, a resolve hook that maps `@okfit/<name>` to
