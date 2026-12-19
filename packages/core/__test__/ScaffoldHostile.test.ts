@@ -26,6 +26,10 @@ const plain = (over: Partial<ScaffoldDefinition> = {}): ScaffoldDefinition => ({
 	...over,
 });
 
+/** The parsed frontmatter of rendered text, as a plain record. */
+const frontmatterAt = (file: string, text: string): Record<string, unknown> =>
+	(Bundle.parseFile(file, text).concept?.frontmatter ?? {}) as unknown as Record<string, unknown>;
+
 const run = (definition: ScaffoldDefinition, options: Readonly<Record<string, string>>) =>
 	Scaffold.render(definition, options, { now });
 const ok = (result: ReturnType<typeof run>) => {
@@ -122,14 +126,22 @@ describe("a file name that cannot be written", () => {
 });
 
 describe("an option value that reads differently from how it is written", () => {
-	// U+202A to U+202E, U+2066 to U+2069, U+200B to U+200F, U+061C, U+FEFF, U+00AD
+	// Refused everywhere: bidi embeddings, overrides and isolates, the zero-width space, the word joiner and the
+	// invisible operators and deprecated format controls, the BOM, the soft hyphen, blank fillers and TAG characters.
 	const hidden = [
 		...[0x202a, 0x202b, 0x202c, 0x202d, 0x202e],
 		...[0x2066, 0x2067, 0x2068, 0x2069],
-		...[0x200b, 0x200c, 0x200d, 0x200e, 0x200f],
-		0x061c,
+		...[0x200b, 0x2060, 0x2061, 0x2062, 0x2063, 0x2064, 0x206a, 0x206f],
 		0xfeff,
 		0x00ad,
+		...[0x2800, 0x3164, 0x115f, 0x1160, 0xffa0],
+		...[0xe0000, 0xe0001, 0xe0041, 0xe007f],
+	];
+	// Real text needs these: the joiners and direction marks of Persian, Indic and emoji, variation selectors, private use.
+	const orthographic = [
+		...[0x200c, 0x200d, 0x200e, 0x200f, 0x061c],
+		...[0xfe00, 0xfe0e, 0xfe0f, 0x180b, 0x180c, 0x180d, 0xe0100, 0xe01ef],
+		...[0xe000, 0xf8ff, 0xf0000],
 	];
 
 	it("refuses every bidi control and invisible format character in a value", () => {
@@ -142,6 +154,80 @@ describe("an option value that reads differently from how it is written", () => 
 					assert.strictEqual(error.option, "description");
 				}
 			}
+		}
+	});
+
+	it("refuses the same characters in a body that an option value carries into it", () => {
+		for (const code of hidden) {
+			const error = failure(run(plain({ body: "{area}\n" }), { title: "T", description: "D", area: `a${at(code)}b` }));
+			assert.strictEqual(error._tag, "ScaffoldOptionInvalid", code.toString(16));
+		}
+	});
+
+	it("writes a joiner, a direction mark, a variation selector or a private-use character in a value byte for byte", () => {
+		for (const code of orthographic) {
+			const value = `a${at(code)}b`;
+			const out = ok(run(plain({ body: "# {title}\n\n{area}\n" }), { title: "T", description: value, area: value }));
+			assert.include(out.text, `\n\n${value}\n`, code.toString(16));
+			const parsed = Bundle.parseFile("notes/t.md", out.text);
+			assert.deepStrictEqual(parsed.diagnostics, [], code.toString(16));
+			assert.strictEqual(frontmatterAt("notes/t.md", out.text).description, value);
+		}
+	});
+
+	it("renders a Persian title with its ZWNJ, under a file name the slug has cleaned", () => {
+		const title = ["می", at(0x200c), "خواهم"].join("");
+		const out = ok(run(plain(), { title, description: title }));
+		assert.strictEqual(out.file, `notes/${["می", "خواهم"].join("")}.md`);
+		assert.notInclude(out.file, at(0x200c));
+		const frontmatter = frontmatterAt(out.file, out.text);
+		assert.strictEqual(frontmatter.title, title);
+		assert.include(out.text, `# ${title}\n`);
+	});
+
+	it("renders an emoji ZWJ sequence in a title", () => {
+		const family = at(0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467);
+		const title = `Family ${family}`;
+		const out = ok(run(plain(), { title, description: "D" }));
+		assert.strictEqual(out.file, "notes/family.md");
+		const frontmatter = frontmatterAt(out.file, out.text);
+		assert.strictEqual(frontmatter.title, title);
+	});
+
+	it("keeps a right-to-left mark in a body", () => {
+		const out = ok(run(plain({ body: "{description}\n" }), { title: "T", description: `שלום${at(0x200f)} world` }));
+		assert.include(out.text, `שלום${at(0x200f)} world\n`);
+	});
+
+	it.effect("takes a ZWNJ and an RLM in a declared body, and a ZWNJ in a declared frontmatter literal", () =>
+		Effect.gen(function* () {
+			const toml = [
+				"[types.Note.scaffold]",
+				`body = "# {title}\\n\\nمی\\u200cخواهم \\u200f\\n"`,
+				"[types.Note.scaffold.frontmatter]",
+				`x-label = "می\\u200cخواهم"`,
+			].join("\n");
+			const config = yield* decodeConfig(yield* Toml.parse(toml));
+			const definition = definitionOf("Note", config);
+			const out = ok(run(definition, { title: "T", description: "D" }));
+			assert.include(out.text, `می${at(0x200c)}خواهم ${at(0x200f)}\n`);
+			const frontmatter = Bundle.parseFile(out.file, out.text).concept?.frontmatter as unknown as Record<
+				string,
+				unknown
+			>;
+			assert.deepStrictEqual(frontmatter.extensions, { "x-label": `می${at(0x200c)}خواهم` });
+		}),
+	);
+
+	it("still refuses a joiner or a direction mark in the expanded file path, however it got there", () => {
+		for (const code of [0x200c, 0x200d, 0x200e, 0x200f, 0x061c, 0xfe0f, 0xe000]) {
+			const viaOption = failure(
+				run(plain({ file: "notes/{area}.md" }), { title: "T", description: "D", area: `a${at(code)}b` }),
+			);
+			assert.strictEqual(viaOption._tag, "ScaffoldFileInvalid", code.toString(16));
+			if (viaOption._tag === "ScaffoldFileInvalid") assert.strictEqual(viaOption.problem, "invisible-character");
+			const viaPattern = failure(run(plain({ file: `notes/a${at(code)}b.md` }), { title: "T", description: "D" }));
+			assert.strictEqual(viaPattern._tag, "ScaffoldFileInvalid", code.toString(16));
 		}
 	});
 
@@ -183,6 +269,8 @@ describe("an option value that reads differently from how it is written", () => 
 			for (const [key, value] of [
 				["body", `"# {title}\\u202e"`],
 				["file", `"notes/a\\u200b{slug}.md"`],
+				["body", `"# {title}\\U000E0041"`],
+				["file", `"notes/a\\u200c{slug}.md"`],
 			] as const) {
 				const toml = ["[types.Note.scaffold]", `${key} = ${value}`].join("\n");
 				const error = yield* Effect.flip(decodeConfig(yield* Toml.parse(toml)));

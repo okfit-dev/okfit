@@ -11,7 +11,8 @@ import type { DiagnosticSeverity, LintCode } from "./Diagnostic.js";
 import { isLintCode } from "./Diagnostic.js";
 import { controlCharacterProblem } from "./internal/controlCharacter.js";
 import { PLACEHOLDER_NAME_PATTERN, placeholdersIn } from "./internal/placeholders.js";
-import { unsafeBodyProblem, unsafeTextProblem } from "./internal/unsafeText.js";
+import type { UnsafeTextProblem } from "./internal/unsafeText.js";
+import { unsafeBodyProblem, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
 import {
 	LintConfig,
 	LintLevel,
@@ -267,21 +268,26 @@ export const ScaffoldDeclaration = Schema.Struct({
 				}
 			}
 			// What a template writes is what a reader sees: no bidi, invisible or control character in a literal either.
-			const literals: Array<{ path: Array<string>; text: string | undefined; multiline: boolean }> = [
-				{ path: ["file"], text: declaration.file, multiline: false },
-				{ path: ["body"], text: declaration.body, multiline: true },
+			const literals: Array<{
+				path: Array<string>;
+				text: string | undefined;
+				check: (text: string) => UnsafeTextProblem | undefined;
+			}> = [
+				{ path: ["file"], text: declaration.file, check: unsafePathProblem },
+				{ path: ["body"], text: declaration.body, check: unsafeBodyProblem },
 			];
 			for (const [key, value] of Object.entries(declaration.frontmatter ?? {})) {
-				if (typeof value === "string") literals.push({ path: ["frontmatter", key], text: value, multiline: false });
+				if (typeof value === "string")
+					literals.push({ path: ["frontmatter", key], text: value, check: unsafeTextProblem });
 				else if (Array.isArray(value)) {
 					for (const [index, item] of value.entries()) {
-						literals.push({ path: ["frontmatter", key, String(index)], text: item, multiline: false });
+						literals.push({ path: ["frontmatter", key, String(index)], text: item, check: unsafeTextProblem });
 					}
 				}
 			}
-			for (const { path, text, multiline } of literals) {
+			for (const { path, text, check } of literals) {
 				if (text === undefined) continue;
-				const problem = multiline ? unsafeBodyProblem(text) : unsafeTextProblem(text);
+				const problem = check(text);
 				if (problem !== undefined) {
 					problems.push({
 						path,

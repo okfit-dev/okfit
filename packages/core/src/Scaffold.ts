@@ -4,7 +4,7 @@ import type { DateTime } from "effect";
 import { Result, Schema } from "effect";
 import type { Actor } from "./Actor.js";
 import { PLACEHOLDER_NAME_PATTERN, parseTemplate, placeholdersIn } from "./internal/placeholders.js";
-import { shown, unsafeTextProblem } from "./internal/unsafeText.js";
+import { shown, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
 import type { OkfitConfig, TypeDeclaration } from "./OkfitConfig.js";
 import { ScaffoldFrontmatterValue, ScaffoldOption } from "./OkfitConfig.js";
 import { Timestamp } from "./Timestamp.js";
@@ -311,7 +311,7 @@ const RESERVED_NAMES = new Set(["index.md", "log.md"]);
 
 const fileProblem = (file: string): typeof ScaffoldFileInvalid.Type.problem | undefined => {
 	if (file === "") return "empty";
-	const unsafe = unsafeTextProblem(file);
+	const unsafe = unsafePathProblem(file);
 	if (unsafe !== undefined) return unsafe;
 	if (file.startsWith("/") || /^[A-Za-z]:/u.test(file)) return "not-relative";
 	const segments = file.split("/");
