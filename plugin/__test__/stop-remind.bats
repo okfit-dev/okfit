@@ -217,3 +217,79 @@ _record() {
 	assert_hook_exit 0
 	assert_hook_noop
 }
+
+# _seed_snapshot checkouts_json — the access guard's cached `okfit context` snapshot for the project, written by the
+# real guard hook (so the Stop script reads exactly what production reads), under a TMPDIR of the test's own. Sets
+# GUARD_TMP for _run.
+_seed_snapshot() {
+	GUARD_TMP="$BATS_TEST_TMPDIR/guard-tmp"
+	rm -rf "$GUARD_TMP" && mkdir -p "$GUARD_TMP"
+	cat >"$STUB_DIR/okfit-context" <<STUB
+#!/bin/bash
+printf '%s\n' '{"project_root":"$PROJECT","cli_version":"1.0.0","config_sources":[],"checkouts":$1,"bundles":[]}'
+STUB
+	chmod +x "$STUB_DIR/okfit-context"
+	HOOK_PROJECT_DIR="$PROJECT" run_hook claude hooks/pre-tool-use/guard.sh \
+		"$(hook_fixture PreToolUse "$(jq -nc --arg p "$PROJECT/kb/a.md" '{tool_name: "Write", tool_input: {file_path: $p, content: "x"}}')")" \
+		OKFIT_CLI_CMD="$STUB_DIR/okfit-context" TMPDIR="$GUARD_TMP"
+	assert_hook_exit 0
+	[ -n "$(_snapshot_file)" ]
+}
+
+_snapshot_file() { find "$GUARD_TMP" -name '*.json' -type f 2>/dev/null | head -n 1; }
+
+# _edit_snapshot jq_filter — rewrites the cached snapshot in place (same file, same owner-only mode).
+_edit_snapshot() {
+	local file temp="$BATS_TEST_TMPDIR/snapshot-edit.json"
+	file="$(_snapshot_file)"
+	jq -c "$1" "$file" >"$temp"
+	cat "$temp" >"$file"
+}
+
+# _run_cached target session — the Stop hook reading the seeded snapshot.
+_run_cached() {
+	_run "$1" "$(_input "$1" "$2")" TMPDIR="$GUARD_TMP"
+}
+
+CHECKOUT_ONE='[{"name":"kb","path":"kb","access":"read-write","managed":true,"state":"present","declared_in":"project"}]'
+UNFINISHED_MOVE='{"version":2,"entries":[],"conflicted":[],"retired":[{"topic":"t","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}'
+MOVE_LINE="okfit: kb: an earlier update's checkout move is unfinished; run okfit bundles settle kb to see why. If it keeps failing, dropping the entry is the user's call: okfit bundles settle kb --drop <topic>."
+
+@test "a cached snapshot that names the checkout lets an unfinished move be reminded when the submit check gave no path" {
+	# an older CLI's check names the checkout and no directory; the snapshot knows it
+	_stub_cli '{"schema":"okfit.bundles.submit/1","outcomes":[{"checkout":"kb","outcome":"nothing-to-submit"}]}'
+	_record "$UNFINISHED_MOVE"
+	_seed_snapshot "$CHECKOUT_ONE"
+	_run_cached claude s1
+	assert_hook_exit 0
+	[ "$(printf '%s' "$output" | jq -r '.decision')" = block ]
+	[ "$(printf '%s' "$output" | jq -r '.reason')" = "$MOVE_LINE" ]
+	_run_cached claude s1
+	assert_hook_noop
+}
+
+@test "a snapshot written before the checkouts were named allows as before" {
+	_stub_cli '{"schema":"okfit.bundles.submit/1","outcomes":[{"checkout":"kb","outcome":"nothing-to-submit"}]}'
+	_record "$UNFINISHED_MOVE"
+	_seed_snapshot "$CHECKOUT_ONE"
+	_edit_snapshot 'del(.envelope.writableCheckoutRefs)'
+	_run_cached claude s1
+	assert_hook_exit 0
+	assert_hook_noop
+	[ "$(_calls)" = 1 ]
+}
+
+@test "a snapshot with a malformed checkout ref is ignored whole, so the CLI is asked" {
+	_stub_cli '{"schema":"okfit.bundles.submit/1","outcomes":[{"checkout":"kb","outcome":"nothing-to-submit"}]}'
+	_record "$UNFINISHED_MOVE"
+	# no writable checkout: a good snapshot would spare the CLI
+	_seed_snapshot '[]'
+	_run_cached claude s1
+	assert_hook_noop
+	[ "$(_calls)" = 0 ]
+	_edit_snapshot '.envelope.writableCheckoutRefs = [{"name": 5, "path": "kb"}]'
+	_run_cached claude s2
+	assert_hook_exit 0
+	assert_hook_noop
+	[ "$(_calls)" = 1 ]
+}

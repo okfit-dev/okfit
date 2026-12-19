@@ -7,6 +7,15 @@ export interface ReadOnlyRoot {
 	readonly where: string;
 }
 
+/** A writable checkout the snapshot names: its `okfit context` name and its directory, made absolute. */
+export interface CheckoutRef {
+	readonly name: string;
+	readonly path: string;
+}
+
+/** The most refs a snapshot keeps; a project mounting more has the rest unnamed (the count still counts them). */
+export const MAX_CHECKOUT_REFS = 200;
+
 export interface Envelope {
 	readonly projectRoot: string;
 	readonly cliVersion: string;
@@ -14,6 +23,11 @@ export interface Envelope {
 	readonly configFiles: ReadonlyArray<string>;
 	/** How many checkouts are managed, present and read-write; absent in a snapshot written before this was counted. */
 	readonly writableCheckouts?: number;
+	/**
+	 * Those checkouts by name and directory (at most `MAX_CHECKOUT_REFS`); absent in a snapshot written before they were
+	 * named, which means no checkout is known, not that there is none.
+	 */
+	readonly writableCheckoutRefs?: ReadonlyArray<CheckoutRef>;
 }
 
 interface Source {
@@ -104,13 +118,20 @@ export const readEnvelope = (value: unknown): Envelope | undefined => {
 		roots.push({ path, kind: "bundle", name: bundle.name, where: whereText(bundle.declaredIn, sources) });
 	}
 
-	const writableCheckouts = asArray(value.checkouts).filter(
+	const writable = asArray(value.checkouts).filter(
 		(entry) => isRecord(entry) && entry.access === "read-write" && entry.managed === true && entry.state === "present",
-	).length;
+	);
+	const writableCheckoutRefs = writable
+		.map(readEntry)
+		.filter(defined)
+		.filter((entry) => entry.path !== "" && !entry.path.includes("\0"))
+		.slice(0, MAX_CHECKOUT_REFS)
+		.map((entry) => ({ name: entry.name, path: resolve(projectRoot, entry.path) }));
 
 	return {
 		projectRoot,
-		writableCheckouts,
+		writableCheckouts: writable.length,
+		writableCheckoutRefs,
 		cliVersion: typeof value.cli_version === "string" ? value.cli_version : "",
 		roots,
 		configFiles: sources.map((source) => source.path),

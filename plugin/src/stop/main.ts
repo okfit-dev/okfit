@@ -13,6 +13,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { stdin, stdout } from "node:process";
 import { fileURLToPath } from "node:url";
+import type { Snapshot } from "../guard/cache.js";
 import { cachedSnapshot, defaultCacheDir, runCli } from "../guard/cache.js";
 import { isRecord } from "../guard/roots.js";
 import type { WouldSubmit } from "./fingerprint.js";
@@ -121,6 +122,25 @@ const readRecords = (request: StopRequest, rows: ReadonlyArray<WouldSubmit>, dep
 	}
 	return { lines, covered, marked, extra };
 };
+
+/**
+ * The checkouts to read in-flight records of: every one the submit check answered for, given the directory the
+ * snapshot knows where the check gave none, plus the snapshot's others. The check's own directory wins, and a
+ * snapshot's checkout is named by `okfit context`, so both are validated alike when a record is read.
+ */
+export const mergeCheckouts = (
+	seen: ReadonlyArray<CheckoutRef>,
+	snapshot: ReadonlyArray<CheckoutRef>,
+): ReadonlyArray<CheckoutRef> => {
+	const known = new Map(snapshot.map((ref) => [ref.checkout, ref]));
+	const merged = seen.map((ref) => (ref.path === undefined ? (known.get(ref.checkout) ?? ref) : ref));
+	const named = new Set(seen.map((ref) => ref.checkout));
+	return [...merged, ...snapshot.filter((ref) => !named.has(ref.checkout))];
+};
+
+/** The writable checkouts the cached guard snapshot names; none when there is no usable snapshot or it predates the refs. */
+const snapshotCheckouts = (snapshot: Snapshot | undefined): ReadonlyArray<CheckoutRef> =>
+	snapshot?.envelope.writableCheckoutRefs?.map((ref) => ({ checkout: ref.name, path: ref.path })) ?? [];
 
 /** Allow the stop, or block it once per distinct set of unsubmitted edits and unresolved-entry states. Never throws: anything unexpected is an allow. */
 export const decideStop = (request: StopRequest, deps: StopDeps): StopVerdict => {
@@ -288,11 +308,18 @@ const run = async (): Promise<void> => {
 		const request = asRequest(parseJson(await readStdin()));
 		if (request !== undefined) {
 			let seen: ReadonlyArray<CheckoutRef> = [];
+			// Read at most once, by whichever of the two deps below asks first.
+			let snapshot: Snapshot | undefined;
+			let snapshotRead = false;
+			const cached = (projectDir: string): Snapshot | undefined => {
+				if (!snapshotRead) {
+					snapshot = cachedSnapshot(projectDir, defaultCacheDir());
+					snapshotRead = true;
+				}
+				return snapshot;
+			};
 			verdict = decideStop(request, {
-				mayHaveEdits: (projectDir) => {
-					const snapshot = cachedSnapshot(projectDir, defaultCacheDir());
-					return snapshot?.envelope.writableCheckouts !== 0;
-				},
+				mayHaveEdits: (projectDir) => cached(projectDir)?.envelope.writableCheckouts !== 0,
 				check: (projectDir) => {
 					const checked = runCli(projectDir, process.env, ["bundles", "submit", "--check", "--format", "json"], 10000);
 					if (checked === undefined) return undefined;
@@ -300,7 +327,7 @@ const run = async (): Promise<void> => {
 					seen = readCheckouts(document);
 					return readOutcomes(document, note);
 				},
-				checkouts: () => seen,
+				checkouts: (projectDir) => mergeCheckouts(seen, snapshotCheckouts(cached(projectDir))),
 				state: fileState(defaultStateDir(process.env)),
 				note,
 			});

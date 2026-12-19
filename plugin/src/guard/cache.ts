@@ -5,7 +5,7 @@ import { tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { DeadlineExceeded } from "./deadline.js";
 import type { Envelope } from "./roots.js";
-import { isRecord, readEnvelope } from "./roots.js";
+import { MAX_CHECKOUT_REFS, isRecord, readEnvelope } from "./roots.js";
 
 export interface Snapshot {
 	readonly version: 1;
@@ -37,11 +37,24 @@ const TTL_MS = 60_000;
 const isStringArray = (value: unknown): value is ReadonlyArray<string> =>
 	Array.isArray(value) && value.every((item) => typeof item === "string");
 
+/** A named checkout: both strings, the directory non-empty and free of NUL, which no path holds. */
+const isCheckoutRef = (value: unknown): boolean =>
+	isRecord(value) &&
+	typeof value.name === "string" &&
+	typeof value.path === "string" &&
+	value.path !== "" &&
+	!value.path.includes("\0");
+
+/** Absent (a snapshot from before the refs were kept) or a bounded list of well-formed refs; anything else rejects the snapshot. */
+const isRefList = (value: unknown): boolean =>
+	value === undefined || (Array.isArray(value) && value.length <= MAX_CHECKOUT_REFS && value.every(isCheckoutRef));
+
 const isEnvelope = (value: unknown): value is Envelope =>
 	isRecord(value) &&
 	typeof value.projectRoot === "string" &&
 	typeof value.cliVersion === "string" &&
 	isStringArray(value.configFiles) &&
+	isRefList(value.writableCheckoutRefs) &&
 	Array.isArray(value.roots) &&
 	value.roots.every(
 		(root) =>

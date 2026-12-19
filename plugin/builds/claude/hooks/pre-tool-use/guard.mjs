@@ -12,7 +12,6 @@ const noDeadline = () => {};
 const deadlineAt = (at, now) => () => {
 	if (now() > at) throw new DeadlineExceeded();
 };
-// src/guard/roots.ts
 const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const asArray = (value) => Array.isArray(value) ? value : [];
 const readSource = (value) => isRecord(value) && typeof value.path === "string" && typeof value.tier === "string" ? {
@@ -72,9 +71,15 @@ const readEnvelope = (value) => {
 			where: whereText(bundle.declaredIn, sources)
 		});
 	}
+	const writable = asArray(value.checkouts).filter((entry) => isRecord(entry) && entry.access === "read-write" && entry.managed === true && entry.state === "present");
+	const writableCheckoutRefs = writable.map(readEntry).filter(defined).filter((entry) => entry.path !== "" && !entry.path.includes("\0")).slice(0, 200).map((entry) => ({
+		name: entry.name,
+		path: resolve$1(projectRoot, entry.path)
+	}));
 	return {
 		projectRoot,
-		writableCheckouts: asArray(value.checkouts).filter((entry) => isRecord(entry) && entry.access === "read-write" && entry.managed === true && entry.state === "present").length,
+		writableCheckouts: writable.length,
+		writableCheckoutRefs,
 		cliVersion: typeof value.cli_version === "string" ? value.cli_version : "",
 		roots,
 		configFiles: sources.map((source) => source.path)
@@ -83,7 +88,9 @@ const readEnvelope = (value) => {
 // src/guard/cache.ts
 const TTL_MS = 6e4;
 const isStringArray = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
-const isEnvelope = (value) => isRecord(value) && typeof value.projectRoot === "string" && typeof value.cliVersion === "string" && isStringArray(value.configFiles) && Array.isArray(value.roots) && value.roots.every((root) => isRecord(root) && typeof root.path === "string" && (root.kind === "checkout" || root.kind === "bundle") && typeof root.name === "string" && typeof root.where === "string");
+const isCheckoutRef = (value) => isRecord(value) && typeof value.name === "string" && typeof value.path === "string" && value.path !== "" && !value.path.includes("\0");
+const isRefList = (value) => value === void 0 || Array.isArray(value) && value.length <= 200 && value.every(isCheckoutRef);
+const isEnvelope = (value) => isRecord(value) && typeof value.projectRoot === "string" && typeof value.cliVersion === "string" && isStringArray(value.configFiles) && isRefList(value.writableCheckoutRefs) && Array.isArray(value.roots) && value.roots.every((root) => isRecord(root) && typeof root.path === "string" && (root.kind === "checkout" || root.kind === "bundle") && typeof root.name === "string" && typeof root.where === "string");
 const isStored = (value) => isRecord(value) && value.version === 1 && typeof value.at === "number" && (value.envelope === null || isEnvelope(value.envelope)) && Array.isArray(value.stamps) && value.stamps.every((stamp) => isRecord(stamp) && typeof stamp.path === "string" && (stamp.mtimeMs === null || typeof stamp.mtimeMs === "number"));
 const mtimeOf = (path, link = false) => {
 	try {
