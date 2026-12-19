@@ -5,7 +5,7 @@ import type { ShapeDeclaration, ShapeFinding } from "../src/Shape.js";
 import { Shape } from "../src/Shape.js";
 import {
 	DECISION,
-	REAL_DECISIONS,
+	FIXTURE_DECISIONS,
 	RUNBOOK,
 	applyEdit,
 	brief,
@@ -643,14 +643,27 @@ describe("Shape.fix over every arrangement of headings", () => {
 	});
 });
 
-describe("Shape over this repository's own decisions", () => {
-	it("reads the real files", () => {
-		assert.isAbove(REAL_DECISIONS.length, 50);
+describe("Shape over real Decision bodies, copied into fixtures", () => {
+	it("has the nine copies the tests below read", () => {
+		assert.deepStrictEqual(
+			FIXTURE_DECISIONS.map(([file]) => file),
+			[
+				"access-guard-hook.md",
+				"actor-allow-list.md",
+				"bundle-access.md",
+				"bundles-settle-flow.md",
+				"declared-okf-version-gates-fallbacks.md",
+				"lsp-one-bundle-per-document.md",
+				"lsp-reference-transport.md",
+				"mcp-one-bundle-per-call.md",
+				"topical-concept-names.md",
+			],
+		);
 	});
 
 	it("restores each section removed from each real decision, once, at depth 2, leaving the rest as it was", () => {
-		let removed = 0;
-		for (const [file, text] of REAL_DECISIONS) {
+		const restoredPer = new Map<string, number>();
+		for (const [file, text] of FIXTURE_DECISIONS) {
 			const outline = outlineOf(text);
 			const present = outline.sections.flatMap((section) => section.children).filter((section) => section.depth === 2);
 			for (const section of present) {
@@ -690,23 +703,30 @@ describe("Shape over this repository's own decisions", () => {
 					wasHeadings,
 					`${file}: ${claimed.id} left the rest alone`,
 				);
-				removed++;
+				restoredPer.set(file, (restoredPer.get(file) ?? 0) + 1);
 			}
 		}
-		assert.isAbove(removed, 200);
+		// The domain is not vacuous: every copy contributed at least one section.
+		assert.deepStrictEqual(
+			[...restoredPer.keys()].sort(),
+			FIXTURE_DECISIONS.map(([file]) => file),
+		);
 	});
 
-	it("finds the Decisions of this repository in shape, give or take the two the design names", () => {
-		const outOfShape = REAL_DECISIONS.flatMap(([file, text]) => {
-			const findings = Shape.compare(decision, outlineOf(text)).filter(
-				(finding: ShapeFinding) => finding._tag === "Missing",
-			);
-			return findings.length === 0
-				? []
-				: [`${file}: ${findings.map((finding) => (finding._tag === "Missing" ? finding.section : "")).join(",")}`];
-		});
-		// The design expects `topical-concept-names` and `lsp-one-bundle-per-document` to lack Consequences.
-		assert.include(outOfShape.join("\n"), "topical-concept-names.md: consequences");
-		assert.include(outOfShape.join("\n"), "lsp-one-bundle-per-document.md: consequences");
+	it("finds the copies in shape except the two without Consequences", () => {
+		const outOfShape = FIXTURE_DECISIONS.flatMap(([file, text]) =>
+			Shape.compare(decision, outlineOf(text)).flatMap((finding: ShapeFinding) =>
+				finding._tag === "Missing" ? [`${file}: ${finding.section}`] : [],
+			),
+		);
+		assert.deepStrictEqual(outOfShape, [
+			"lsp-one-bundle-per-document.md: consequences",
+			"topical-concept-names.md: consequences",
+		]);
+		// Nothing else is reported: an extra section, and Rejected for Alternatives rejected, are in shape.
+		const others = FIXTURE_DECISIONS.flatMap(([, text]) =>
+			Shape.compare(decision, outlineOf(text)).filter((finding) => finding._tag !== "Missing"),
+		);
+		assert.deepStrictEqual(others, []);
 	});
 });

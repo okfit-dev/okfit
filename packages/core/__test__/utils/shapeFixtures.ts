@@ -63,11 +63,16 @@ export const brief = (text: string, finding: ShapeFinding): string => {
 	return `${finding._tag} ${about} @ ${textAt(text, finding.range) ?? "none"}`;
 };
 
-/** The concept files of this repository's own `okf/decisions`, as `[file, text]`. The directory is the repository's. */
-export const REAL_DECISIONS: ReadonlyArray<readonly [string, string]> = (() => {
-	const dir = resolve(import.meta.dirname, "../../../../okf/decisions");
+/**
+ * Real Decision bodies, copied from this repository's `okf/decisions` into `fixtures/decisions/` (static, so a later edit
+ * of a live concept moves no test): the common four sections, two that add a section, one with an extra section between
+ * the shaped ones and one with H3 subsections, one that names Rejected for Alternatives rejected and has no Consequences
+ * and one that has Cost for Consequences. As `[file, text]`.
+ */
+export const FIXTURE_DECISIONS: ReadonlyArray<readonly [string, string]> = (() => {
+	const dir = resolve(import.meta.dirname, "../fixtures/decisions");
 	return readdirSync(dir)
-		.filter((name) => name.endsWith(".md") && name !== "index.md")
+		.filter((name) => name.endsWith(".md"))
 		.sort()
 		.map((name) => [name, readFileSync(join(dir, name), "utf8")] as const);
 })();
