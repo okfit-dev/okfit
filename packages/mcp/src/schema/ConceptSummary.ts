@@ -16,7 +16,8 @@ export type ConceptSummary = typeof ConceptSummary.Type;
 
 /**
  * A concept's tags as an agent passes them back to the `tags` filter: each stripped of line breaks, controls, bidi and
- * TAG characters, and a tag that two written tags clean to listed once.
+ * TAG characters, and a tag listed once however many written tags give it: two tags that clean to one name, and a tag
+ * a concept writes twice as it is (`["a", "a"]` comes back as `["a"]`), since the set cannot tell them apart.
  *
  * @internal
  */

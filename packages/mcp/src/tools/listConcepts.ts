@@ -65,12 +65,17 @@ const configOf = (ctx: Pick<ToolContext, "own" | "name">): string =>
  * would otherwise be unreachable to a real caller reading only
  * `content[0].text`.
  */
-const unknown = (kind: "type" | "tag", requested: string, valid: ReadonlyArray<string>) => {
+const unknown = (
+	kind: "type" | "tag",
+	requested: string,
+	valid: ReadonlyArray<string>,
+	ctx: Pick<ToolContext, "own" | "name">,
+) => {
 	const remediation = {
 		hint: "Use one of the listed type names, or call describe_vocabulary.",
 		suggestedTool: "describe_vocabulary",
 	};
-	const rawMessage = `"${ToolFailure.truncate(requested)}" is not a ${kind} declared by this project's okfit config. Valid ${kind}s: ${ToolFailure.truncate(valid.map((name) => ToolFailure.truncate(UntrustedText.verbatim(name))).join(", "), ToolFailure.ENGINE_ECHO_LIMIT)}.`;
+	const rawMessage = `"${ToolFailure.truncate(requested)}" is not a ${kind} declared by ${configOf(ctx)}. Valid ${kind}s: ${ToolFailure.truncate(valid.map((name) => ToolFailure.truncate(UntrustedText.verbatim(name))).join(", "), ToolFailure.ENGINE_ECHO_LIMIT)}.`;
 	return ToolRefusal.refuse(rawMessage, remediation);
 };
 
@@ -138,7 +143,9 @@ export const handleListConcepts = (projectRoot: string, params: ListConceptsPara
 				...(params.current === undefined ? {} : { current: params.current }),
 			},
 			signals,
-		).pipe(Effect.catchTag("QueryUnknownVocabularyError", (e) => Effect.fail(unknown(e.kind, e.requested, e.valid))));
+		).pipe(
+			Effect.catchTag("QueryUnknownVocabularyError", (e) => Effect.fail(unknown(e.kind, e.requested, e.valid, ctx))),
+		);
 
 		const limit = params.limit ?? 200;
 		const offset = params.offset ?? 0;

@@ -415,6 +415,26 @@ describe("the refusal marks every character a name loses, whatever letters stand
 	);
 });
 
+describe("the refusal of a type or tag no config declares (#581)", () => {
+	it.effect("names the mounted bundle's config for a mounted bundle and this project's for the own bundle", () =>
+		Effect.gen(function* () {
+			const root = yield* copyMountedSetProject();
+			const harness = yield* makeHarness(root);
+			yield* harness.initialize;
+			const mounted = yield* harness.callTool("list_concepts", { bundle: "api", type: "Nope" });
+			assert.isTrue(mounted.isError);
+			const mountedText = mounted.content[0]?.text ?? "";
+			assert.include(mountedText, 'is not a type declared by the okfit config of bundle "api"');
+			assert.notInclude(mountedText, "this project");
+			const mountedTag = yield* harness.callTool("list_concepts", { bundle: "api", tags: ["nope"] });
+			assert.include(mountedTag.content[0]?.text ?? "", 'is not a tag declared by the okfit config of bundle "api"');
+			const own = yield* harness.callTool("list_concepts", { type: "Nope" });
+			assert.isTrue(own.isError);
+			assert.include(own.content[0]?.text ?? "", "is not a type declared by this project's okfit config");
+		}).pipe(Effect.scoped),
+	);
+});
+
 describe("the limits of the type and tag round trip (#581)", () => {
 	const note = (type: string, title: string, tags = "[]") =>
 		`---\ntype: ${type}\ntitle: ${title}\ndescription: A ${title}.\ntags: ${tags}\n---\n\n# ${title}\n\nBody.\n`;
