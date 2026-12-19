@@ -299,13 +299,14 @@ export class Graph {
 	/**
 	 * Pure. How a deprecated concept's `superseded_by` resolves in `targets` (the `"declared"` rule, as
 	 * {@link Graph.resolveIn}): `undefined` for a concept that is not deprecated or sets none, so a value nobody reads is
-	 * never resolved. The one resolution `superseded-by-unresolved` judges.
+	 * never resolved. The one resolution `superseded-by-unresolved` judges. `targets` is asked only when there is a value to
+	 * resolve, so a caller that reads the targets through a fact depends on them for that concept alone.
 	 */
-	static readonly supersededBy = (concept: LoadedConcept, targets: LinkTargets): LinkResolution | undefined => {
+	static readonly supersededBy = (concept: LoadedConcept, targets: () => LinkTargets): LinkResolution | undefined => {
 		const raw = concept.frontmatter.superseded_by;
 		return raw === undefined || Derive.status(concept.frontmatter) !== "deprecated"
 			? undefined
-			: resolvePathField(concept.path, "superseded_by", raw, targets);
+			: resolvePathField(concept.path, "superseded_by", raw, targets());
 	};
 
 	/**

@@ -90,7 +90,9 @@ const factValue = (key: FactKey<unknown>, bundle: LoadedBundle, parsed: ParsedFi
 	if (key === Facts.Document) return parsed;
 	if (key === Facts.LinkTargets) return Graph.linkTargets(bundle);
 	if (key === Facts.SupersededByTarget) {
-		return parsed.concept === undefined ? undefined : Graph.supersededBy(parsed.concept, Graph.linkTargets(bundle));
+		return parsed.concept === undefined
+			? undefined
+			: Graph.supersededBy(parsed.concept, () => Graph.linkTargets(bundle));
 	}
 	if (key === Facts.Now) return NOW;
 	if (key === Facts.TypeRules) return { types: config.types, concepts: config.concepts };

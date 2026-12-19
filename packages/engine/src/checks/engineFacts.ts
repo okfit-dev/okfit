@@ -50,8 +50,10 @@ const ROOT_FIELDS: { readonly [K in keyof ReferenceRoot]-?: (a: ReferenceRoot, b
  * Two roots resolve a reference alike when every field that decides where it lands is equal; a root rebuilt from an
  * unchanged declaration is the same root.
  */
+const ROOT_COMPARISONS = Object.values(ROOT_FIELDS);
+
 const sameRoot = (a: ReferenceRoot, b: ReferenceRoot): boolean =>
-	a === b || Object.values(ROOT_FIELDS).every((same) => same(a, b));
+	a === b || ROOT_COMPARISONS.every((same) => same(a, b));
 
 /**
  * Two cited-reference maps are the same when they name the same roots, each resolving alike.

@@ -202,7 +202,8 @@ src/
                                   answers refresh (`maxAge`: age at the event's `now` >= it; `check`: asked on every `full`
                                   event over the facts it lists; no policy: every `full` event)
                                 - the input a memoized check receives names the check's codes that are `off` (`off`); a document-scope
-                                  check that fails the same way for several documents is reported once, at the first document by file order
+                                  check that fails the same way for several documents leaves one diagnostic per document; the CLI and the MCP
+                                  `validate_bundle` fold them with `foldCheckFailures` (render/failures.ts) after their own scope is applied
                                 - `EngineOptions.disabledChecks` ids that name no check (of the registry, of any named profile, or the set step's
                                   `config-local-tracked`) are logged once as a warning when the engine is built (`unknownDisabled`)
                                 - a refresh request on a `full` event also owes every memoized check that requires `git` or `disk`,

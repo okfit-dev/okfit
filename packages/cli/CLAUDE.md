@@ -212,7 +212,7 @@ src/
                                       bundle a --document path belongs to), scopeSet / targetScopes (positional targets over
                                       several bundles), targetsAgree (--bundle X vs a target in another bundle),
                                       destinationStays (mv), jsonBundles, printSkipped / printSources. Commands never re-derive any of it
-    report-set.ts                 -- reportOf / reportEnvelope: the findings, exit code and JSON envelope validate and lint share
+    report-set.ts                 -- reportOf / reportEnvelope: the findings, exit code and JSON envelope validate and lint share (the findings are narrowed to the targets, then a check failure every document shares is folded to one by the engine's `foldCheckFailures`)
     print-set.ts                  -- printSetText: validate/lint text over a set (a heading per bundle, the set's own
                                       findings under `project`, one line per not-mounted bundle); one bundle prints as before
     format.ts                     -- Format: the --format human|json GlobalFlag.Setting, attached with

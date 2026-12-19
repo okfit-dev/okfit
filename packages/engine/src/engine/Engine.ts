@@ -293,6 +293,7 @@ const build = (
 		const path = yield* Path.Path;
 		const underlying = yield* FileSystem.FileSystem;
 		const context = yield* capturedServices<EngineServices>();
+		const warnedWithoutProject = new Set<string>();
 		const overlay = OverlayDocuments.make();
 		const fileSystem = makeOverlayFileSystem(underlying, overlay);
 		/** The engine's services with the overlay as the file system: what a document read and a check's `run` are served from. */
@@ -423,6 +424,7 @@ const build = (
 					const openDocuments = new Map(facts.current(documents));
 					let documentsMoved = false;
 					const unpinned: Array<string> = [];
+					const withoutProject: Array<string> = [];
 					for (const change of event.changes) {
 						switch (change._tag) {
 							case "DocumentOpened":
@@ -462,6 +464,7 @@ const build = (
 										? change.inputs
 										: { ...change.inputs, root, projectRoot };
 								changes.push(set(sourcesOf(root).inputs, Option.some(inputs)));
+								if (projectRoot === "") withoutProject.push(root);
 								pinSet.add(root);
 								break;
 							}
@@ -510,6 +513,15 @@ const build = (
 					if (event.tier === "full") changes.push(set(runner.diskRevision, number));
 					const committed = changes.length === 0 ? { changed: [], recomputed: [] } : facts.commit(changes);
 					folderCommit?.afterCommit();
+					// Said once per root, after the commit (no yield sits between the pins and it): the three lints that judge a file
+					// against the project it sits in report nothing for such a bundle, and a caller that meant otherwise would not know.
+					for (const root of withoutProject) {
+						if (warnedWithoutProject.has(root)) continue;
+						warnedWithoutProject.add(root);
+						yield* Effect.logWarning(
+							`the bundle at ${root} is pinned with an empty project root: the resources, surfaces and untracked checks judge nothing for it`,
+						);
+					}
 					// A bundle pinned again in the same event is still pinned: only the ones left unpinned lose their facts.
 					// A root no folder reaches any more (it was owned by the folders, and no pin holds it) loses its sources too:
 					// its inputs and result, and with them the facts derived from them, and its refusal. Nothing below reads them

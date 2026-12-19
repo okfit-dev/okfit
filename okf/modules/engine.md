@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T00:39:47Z
+  at: 2026-12-19T01:26:53Z
 x-okfit-integrity:
   generated:
-    body: 72aa23a1c6e88a68
+    body: 54f8386e55f18c62
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -1047,8 +1047,10 @@ runs it:
   typed failure or a defect, stores one diagnostic naming the check, so the other
   checks still report; it sits under the first of the check's codes that is not
   `off`, at that code's configured severity; a document-scope check that fails the same way for several documents
-  (the same check id and the same failure text) is reported once, at the first document by file order, though every
-  document is still owed the run again. The runner also tells a memoized check which of its codes are `off`
+  leaves one such diagnostic per document, and every document is still owed the run again. The engine reports them all:
+  a run narrowed to some documents is applied to a report that still holds each document's own. The front end that
+  shows the report folds them (`foldCheckFailures`, after its scope: the first document in the list keeps the finding and
+  its message gains `(and N more documents)`; `okfit validate`/`lint` and `validate_bundle` call it). The runner also tells a memoized check which of its codes are `off`
   (`MemoizedInput.off`), so a check that weighs one code at a cost skips it (the `publications` check hashes no source
   when `publication-drift` is `off`). The cause is logged as a warning and
   ends the `Check.run` span as a failure or a defect, so a bug in a check shows in

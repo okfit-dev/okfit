@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T00:39:47Z
+  at: 2026-12-19T01:26:53Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: e4aae0bce3120514
+    body: 493dc721a3b6ccf6
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -118,7 +118,7 @@ the walk) and facts over them.
   clock and a keystroke never moves it. An event that validates nothing (the
   language server's first, which only adds its folders at an epoch it has no time
   for) commits none. A memoized check's `run` input carries no `now`
-  (`MemoizedInput`: root, file and the read values); it reads `Facts.Now` and
+  (`MemoizedInput`: root, file, the read values and `off`, the check's own codes the root's config turns off); it reads `Facts.Now` and
   reruns when the clock moves, which is how `stale` and `generated-at-future`
   report against `OKFIT_NOW` in a CLI run and are not rerun by a keystroke in a
   session. An opaque check's input (`OpaqueInput`) keeps `now`. `Trust.check`
@@ -190,7 +190,19 @@ the walk) and facts over them.
   (`RepositoryConfigRefusedError`) is a trust refusal, not a finding, and fails
   the call. A failed result is stored like any other: a memoized check keeps it
   until its reads move, a check that requires git or disk runs again on the next
-  full event, and an opaque one runs again on the next full event.
+  full event, and an opaque one runs again on the next full event. A check that
+  fails the same way for several documents leaves one such diagnostic for each:
+  the engine reports them all, so a run narrowed to some documents still tells
+  each of them its check failed. Folding them is the report front end's step, after
+  it has applied its scope (`foldCheckFailures`: the first document in the list keeps
+  the finding, whose message gains `(and N more documents)`).
+- **A check reads the narrowest fact that decides it.** `superseded-by-unresolved` reads
+  `Facts.SupersededByTarget`, how one deprecated document's own `superseded_by` resolves in the link targets
+  (`Graph.supersededBy`, which asks for the targets only when there is a value to resolve), so a heading edit or an
+  unrelated new file reruns nothing else; a bundle that declares no reference holds no reference context, so another
+  bundle's edit leaves its `references` check alone. A project root of `""` (`EngineFacts.ProjectRoot`) is a bundle with no
+  project: it is never resolved to the working directory, the `resources`, `surfaces` and `untracked` checks report
+  nothing for it, and the engine logs a warning once for each root pinned so.
 - **Two checks of one code get distinct ids.** An id is the check's own name
   and equals its code only when it emits one. `generated-at-drift` is two
   checks, `generated-at-drift-body` (tier 1, per document, memoized) and

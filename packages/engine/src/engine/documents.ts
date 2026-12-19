@@ -203,7 +203,7 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 			const concept = read(parsedFamily.get(key))?.concept;
 			return concept === undefined
 				? undefined
-				: Graph.supersededBy(concept, read(linkTargetsFamily.get(rootOfKey(key))));
+				: Graph.supersededBy(concept, () => read(linkTargetsFamily.get(rootOfKey(key))));
 		},
 		{ equals: sameResolution },
 	);
