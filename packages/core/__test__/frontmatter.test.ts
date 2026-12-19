@@ -14,7 +14,7 @@ describe("internal/frontmatter", () => {
 				(typeof document.root.children)[number],
 				{ readonly type: "frontmatter" }
 			>;
-			const result = decodeConcept({ title: "no type" }, { file: "no-type.md", text, node, index: document.lineIndex });
+			const result = decodeConcept({ title: "no type" }, { file: "no-type.md", document, node });
 			assert.isTrue(Option.isNone(result.concept));
 			assert.deepStrictEqual(
 				result.diagnostics.map((d) => [d.code, d.severity, d.range]),
@@ -32,7 +32,7 @@ describe("internal/frontmatter", () => {
 				{ readonly type: "frontmatter" }
 			>;
 			const raw = { type: "Module", generated: { by: "reference_agent/gemini-2.5-pro", at: "2026-06-30T14:00:00" } };
-			const result = decodeConcept(raw, { file: "widget.md", text, node, index: document.lineIndex });
+			const result = decodeConcept(raw, { file: "widget.md", document, node });
 			assert.isTrue(Option.isSome(result.concept));
 			assert.deepStrictEqual(
 				result.diagnostics.map((d) => d.code),

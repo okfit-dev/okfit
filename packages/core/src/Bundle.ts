@@ -319,7 +319,7 @@ const parseMarkdown = (file: string, text: string): ParsedFile => {
 		return { file, diagnostics: [...decoded.diagnostics, ...result.diagnostics], index: result.document };
 	}
 	if (node === undefined || Option.isNone(decoded.raw)) return { file, diagnostics: decoded.diagnostics };
-	const result = decodeConcept(decoded.raw.value, { file, text, node, index: document.lineIndex });
+	const result = decodeConcept(decoded.raw.value, { file, document, node });
 	const diagnostics = [...decoded.diagnostics, ...result.diagnostics];
 	const id = ConceptId.fromPath(file);
 	if (Option.isNone(result.concept) || Option.isNone(id)) return { file, diagnostics };

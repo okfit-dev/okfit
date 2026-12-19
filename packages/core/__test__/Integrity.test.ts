@@ -36,7 +36,7 @@ describe("Integrity", () => {
 				{ readonly type: "frontmatter" }
 			>;
 			const raw = (yield* YamlFrontmatter.decode(node)) as Record<string, unknown>;
-			const result = decodeConcept(raw, { file: "m.md", text, node, index: document.lineIndex });
+			const result = decodeConcept(raw, { file: "m.md", document, node });
 			const concept = Option.getOrThrow(result.concept);
 			assert.strictEqual(concept.integrity?.generated?.body, "0123456789abcdef");
 			assert.deepStrictEqual(result.diagnostics, []);
@@ -52,9 +52,7 @@ describe("Integrity", () => {
 				{ readonly type: "frontmatter" }
 			>;
 			const raw = (yield* YamlFrontmatter.decode(node)) as Record<string, unknown>;
-			const concept = Option.getOrThrow(
-				decodeConcept(raw, { file: "m.md", text, node, index: document.lineIndex }).concept,
-			);
+			const concept = Option.getOrThrow(decodeConcept(raw, { file: "m.md", document, node }).concept);
 			assert.isUndefined(concept.integrity);
 			assert.isDefined(concept.extensions.integrity);
 		}),

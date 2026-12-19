@@ -110,6 +110,8 @@ export class DiagnosticRange extends Schema.Class<DiagnosticRange>("DiagnosticRa
 	 * Scans `text` for its line starts on every call. A caller that holds a parsed document, or that builds more than
 	 * one range over one text, passes the document's index to {@link DiagnosticRange.fromDocument} or
 	 * {@link DiagnosticRange.fromIndex} instead; the answers are identical.
+	 *
+	 * @public
 	 */
 	static readonly fromOffset = (text: string, offset: number, length: number): DiagnosticRange =>
 		DiagnosticRange.fromIndex(LineIndex.make(text), offset, length);

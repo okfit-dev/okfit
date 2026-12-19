@@ -20,10 +20,9 @@ const FAMILY_ISSUE_SEVERITY: Record<FamilyIssue["code"], DiagnosticSeverity> = {
 
 interface Context {
 	readonly file: string;
-	readonly text: string;
+	/** The parsed document: its `source` is the text every range is read from, its `lineIndex` is shared by all of them. */
+	readonly document: MarkdownDocument;
 	readonly node: Frontmatter;
-	/** The document's own line index over `text`, shared by every range so no diagnostic scans the text. */
-	readonly index: SourceIndex;
 }
 
 const spanToRange = (
@@ -57,7 +56,7 @@ export const frontmatterPathRange = (
 	});
 
 const rangeFor = (context: Context, path: ReadonlyArray<string | number>): DiagnosticRange =>
-	spanToRange(context.text, path, context.node, context.index);
+	spanToRange(context.document.source, path, context.node, context.document.lineIndex);
 
 const toDiagnostic = (context: Context, issue: FamilyIssue): Diagnostic =>
 	Diagnostic.make({
