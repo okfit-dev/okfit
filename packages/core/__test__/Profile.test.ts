@@ -1,10 +1,14 @@
 import { readFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
 import { Toml } from "@effected/toml";
-import { Effect, Schema } from "effect";
-import { Diagnostic, DiagnosticCode } from "../src/Diagnostic.js";
+import { Effect, Path, Result, Schema } from "effect";
+import { Digest } from "effect/crypto";
+import { Check } from "../src/Check.js";
+import { Diagnostic, DiagnosticCode, DiagnosticRange } from "../src/Diagnostic.js";
+import { Facts } from "../src/Facts.js";
 import { lintNamespaceTable } from "../src/LintTable.js";
 import { declaredConstructor, okfitConfigFields } from "../src/OkfitConfig.js";
+import type { ProfileApi } from "../src/Profile.js";
 import { Profile } from "../src/Profile.js";
 
 const recipesToml = readFileSync(new URL("./fixtures/profile/recipes.toml", import.meta.url), "utf8");
@@ -294,4 +298,294 @@ describe("Profile codes", () => {
 			assert.isFalse(Diagnostic.isConformance(made));
 		}),
 	);
+});
+
+/** The problems `Profile.decodeManifest` reports for `input`, as `path: message` lines. */
+const problemsOf = (input: unknown): ReadonlyArray<string> => {
+	const result = Profile.decodeManifest(input);
+	if (Result.isSuccess(result)) return [];
+	return result.failure.map((problem) => `${problem.path.join(".")}: ${problem.message}`);
+};
+
+describe("Profile.Manifest, the rest of the default profile's content", () => {
+	it.effect("holds [bundle] non_concepts and docs presets, and decodeManifest keeps them intact", () =>
+		Effect.gen(function* () {
+			const raw = yield* manifest((value) => {
+				Object.assign(value, {
+					bundle: { non_concepts: ["**/README.md", "**/AGENTS.md"] },
+					docs_presets: [
+						{
+							name: "npm-package",
+							description: "A single package.",
+							additive: false,
+							surfaces: [
+								{
+									file: "surfaces/readme.md",
+									frontmatter: { type: "Surface", status: "draft", "x-okfit-kind": "readme" },
+									body: "# readme\n",
+								},
+							],
+						},
+					],
+				});
+			});
+			const result = Profile.decodeManifest(raw);
+			assert.isTrue(Result.isSuccess(result), JSON.stringify(Result.isFailure(result) ? result.failure : ""));
+			if (Result.isFailure(result)) return;
+			assert.deepStrictEqual(result.success.bundle, { non_concepts: ["**/README.md", "**/AGENTS.md"] });
+			assert.strictEqual(result.success.docs_presets?.[0]?.name, "npm-package");
+			assert.strictEqual(result.success.docs_presets?.[0]?.surfaces[0]?.frontmatter["x-okfit-kind"], "readme");
+		}),
+	);
+
+	it.effect("takes non_concepts from OkfitConfig's own field, and refuses the profile-owned bundle keys", () =>
+		Effect.gen(function* () {
+			const raw = yield* manifest((value) => {
+				Object.assign(value, { bundle: { name: "x", path: "okf", profile: "none", non_concepts: ["["] } });
+			});
+			const problems = problemsOf(raw);
+			assert.isTrue(
+				problems.some((line) => line.startsWith("bundle.name:")),
+				problems.join("\n"),
+			);
+			assert.isTrue(problems.some((line) => line.startsWith("bundle.path:")));
+			assert.isTrue(problems.some((line) => line.startsWith("bundle.profile:")));
+			assert.isTrue(problems.some((line) => line.startsWith("bundle.non_concepts")));
+		}),
+	);
+});
+
+describe("Profile.Manifest, the namespace", () => {
+	it.effect("refuses a namespace that is a core [lint] key, and the none sentinel, naming the reason", () =>
+		Effect.gen(function* () {
+			const stale = yield* Effect.flip(decode({ profile: { name: "stale", contract: 1 } }));
+			assert.include(stale.message, "[lint]");
+			assert.include(stale.message, "stale");
+			const none = yield* Effect.flip(decode({ profile: { name: "none", contract: 1 } }));
+			assert.include(none.message, "none");
+			assert.include(none.message, "[bundle] profile");
+		}),
+	);
+
+	it.effect("still admits an ordinary namespace", () =>
+		Effect.gen(function* () {
+			assert.strictEqual((yield* decode({ profile: { name: "recipes", contract: 1 } })).profile.name, "recipes");
+			// The pattern admits hyphens, so a hyphenated name cannot spell a snake_case [lint] key.
+			assert.strictEqual(
+				(yield* decode({ profile: { name: "broken-links", contract: 1 } })).profile.name,
+				"broken-links",
+			);
+		}),
+	);
+});
+
+describe("Profile.Header and Profile.decodeManifest", () => {
+	it.effect("reads the header of a contract-2 manifest whose body this okfit cannot decode", () =>
+		Effect.gen(function* () {
+			const raw = { profile: { name: "future", contract: 2 }, types: "a different shape", rules: [{ x: 1 }] };
+			const failed = Profile.decodeManifest(raw);
+			assert.isTrue(Result.isFailure(failed));
+			const header = yield* Schema.decodeUnknownEffect(Profile.Header)(raw);
+			assert.strictEqual(header.profile.name, "future");
+			assert.strictEqual(header.profile.contract, 2);
+			assert.isFalse(Profile.supports(header.profile.contract));
+		}),
+	);
+
+	it.effect("decodes the recipes example with no problem", () =>
+		Effect.gen(function* () {
+			const result = Profile.decodeManifest(yield* manifest());
+			assert.isTrue(Result.isSuccess(result));
+		}),
+	);
+
+	it.effect("reports one problem per unknown key, each with its path", () =>
+		Effect.gen(function* () {
+			const raw = yield* manifest((value) => {
+				Object.assign(value, { type: { Recipe: { description: "x" } }, tag: { x: { description: "y" } } });
+				value.codes["missing-photo"]!.legacey = true;
+			});
+			const problems = problemsOf(raw);
+			for (const path of ["type:", "tag:", "codes.missing-photo.legacey:"]) {
+				assert.isTrue(
+					problems.some((line) => line.startsWith(path)),
+					`${path} in ${problems.join(" | ")}`,
+				);
+			}
+			assert.strictEqual(problems.length, 3, problems.join(" | "));
+		}),
+	);
+
+	it.effect("reports a [lint.<name>] table that is not the profile's, through unknownLintKeys", () =>
+		Effect.gen(function* () {
+			const typo = yield* manifest((value) => {
+				Object.assign(value, { lint: { recpes: { missing_photo: "off" } } });
+			});
+			const problems = problemsOf(typo);
+			assert.strictEqual(problems.length, 1, problems.join(" | "));
+			assert.isTrue(problems[0]!.startsWith("lint.recpes:"));
+			const inside = yield* manifest((value) => {
+				Object.assign(value, { lint: { recipes: { missing_foto: "off" } } });
+			});
+			assert.isTrue(problemsOf(inside)[0]!.startsWith("lint.recipes.missing_foto:"));
+			const own = yield* manifest((value) => {
+				Object.assign(value, { lint: { recipes: { missing_photo: "off" }, status_missing: "warn" } });
+			});
+			assert.deepStrictEqual(problemsOf(own), []);
+		}),
+	);
+
+	it.effect("reports a schema failure with its path as well", () =>
+		Effect.gen(function* () {
+			const raw = yield* manifest((value) => {
+				value.checks.photos!.scope = "galaxy";
+			});
+			const problems = problemsOf(raw);
+			assert.isTrue(problems.some((line) => line.startsWith("checks.photos.scope:")));
+		}),
+	);
+});
+
+describe("Profile.Manifest, codes and checks", () => {
+	it.effect("refuses a check that declares a conformance code", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				decode(
+					yield* manifest((value) => {
+						value.checks.photos!.codes = ["missing-photo", "frontmatter-unclosed"];
+					}),
+				),
+			);
+			assert.include(error.message, "frontmatter-unclosed");
+		}),
+	);
+
+	it.effect("refuses a non-legacy code that spells a conformance code, as it does a lint code", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				decode(
+					yield* manifest((value) => {
+						value.codes["frontmatter-unclosed"] = { description: "x", default: "warn" };
+					}),
+				),
+			);
+			assert.include(error.message, "frontmatter-unclosed");
+		}),
+	);
+
+	it.effect("refuses an opaque check that declares requires", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				decode(
+					yield* manifest((value) => {
+						value.checks.photos!.kind = "opaque";
+					}),
+				),
+			);
+			assert.include(error.message, "opaque");
+			assert.include(error.message, "requires");
+		}),
+	);
+
+	it.effect("refuses a code or check named after an Object.prototype member, __proto__ included", () =>
+		Effect.gen(function* () {
+			for (const name of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+				const asCode = yield* manifest((value) => {
+					Object.defineProperty(value.codes, name, {
+						value: { description: "x", default: "warn" },
+						enumerable: true,
+						configurable: true,
+						writable: true,
+					});
+				});
+				assert.strictEqual((yield* Effect.flip(decode(asCode)))._tag, "SchemaError", `code ${name}`);
+				const asCheck = yield* manifest((value) => {
+					Object.defineProperty(value.checks, name, {
+						value: { codes: ["missing-photo"], scope: "document", kind: "memoized" },
+						enumerable: true,
+						configurable: true,
+						writable: true,
+					});
+				});
+				assert.strictEqual((yield* Effect.flip(decode(asCheck)))._tag, "SchemaError", `check ${name}`);
+			}
+		}),
+	);
+
+	it.effect("requires a legacy declaration's default to agree with the table", () =>
+		Effect.gen(function* () {
+			const legacy = (code: string, level: string) => ({
+				profile: { name: "software-project", contract: 1 },
+				codes: { [code]: { description: "x", default: level, legacy: true } },
+			});
+			for (const [code, level] of [
+				["project-missing", "warn"],
+				["project-multiple", "off"],
+				["publication-drift", "error"],
+				["publication-orphan", "warn"],
+			] as const) {
+				const error = yield* Effect.flip(decode(legacy(code, level)));
+				assert.include(error.message, code);
+				assert.include(error.message, "default");
+			}
+			for (const [code, level] of [
+				["project-missing", "error"],
+				["project-not-at-root", "error"],
+				["publication-drift", "warn"],
+				["publication-orphan", "error"],
+			] as const) {
+				assert.strictEqual((yield* decode(legacy(code, level))).codes?.[code]?.default, level);
+			}
+		}),
+	);
+
+	it("resolveCodes never reads an inherited member as a declaration", () => {
+		const unvalidated = { profile: { name: "recipes", contract: 1 }, codes: {} } as unknown as Parameters<
+			typeof Profile.resolveCodes
+		>[0];
+		assert.deepStrictEqual(Profile.resolveCodes(unvalidated, ["constructor", "toString"]), ["constructor", "toString"]);
+	});
+});
+
+describe("Profile, the contract object", () => {
+	it("is frozen: assigning a member throws in strict mode", () => {
+		assert.isTrue(Object.isFrozen(Profile));
+		const mutable = Profile as unknown as Record<string, unknown>;
+		assert.throws(() => {
+			mutable.supports = () => true;
+		}, TypeError);
+		assert.throws(() => {
+			mutable.extra = 1;
+		}, TypeError);
+		assert.isFalse(Profile.supports(2));
+	});
+
+	it("hands a profile the Path and Digest services a memoized check may require", () => {
+		const api: ProfileApi = {
+			contract: 1,
+			Check,
+			Facts,
+			Diagnostic,
+			DiagnosticRange,
+			Effect,
+			Path: Path.Path,
+			Digest: Digest.Digest,
+		};
+		const check = api.Check.make({
+			id: "recipes/photos",
+			codes: ["recipes/missing-photo"],
+			source: "profile",
+			scope: "document",
+			status: "implemented",
+			kind: "memoized",
+			reads: { document: api.Facts.Document },
+			run: () =>
+				api.Effect.gen(function* () {
+					yield* api.Path;
+					yield* api.Digest;
+					return [];
+				}),
+		});
+		assert.strictEqual(check.id, "recipes/photos");
+	});
 });

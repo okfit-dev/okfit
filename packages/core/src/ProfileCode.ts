@@ -4,7 +4,15 @@ import { Reference } from "./Reference.js";
 /**
  * The five profile codes that keep their bare spelling, and what each reports today (profile contract, R5). The table
  * is frozen: it names no profile and gains no entry. A profile manifest declares one of these with
- * `[codes.<code>] legacy = true`, which lends the spelling to that profile.
+ * `[codes.<code>] legacy = true`, which lends the spelling to that profile. Reach it as `Profile.LEGACY_CODES`.
+ *
+ * Two rules the loader must enforce in Task 4:
+ *
+ * 1. A legacy declaration's `default` must agree with the table: `error` for a code with no `[lint]` key, and the
+ *    key's own default (`OkfitConfig.DEFAULTS.lint`) for the others. `Profile.Manifest` already refuses a
+ *    disagreement, so a loader that decodes with it enforces this one; it must not decode around it.
+ * 2. Two profiles in one set may not both lend the same bare code: a bare code names one profile's findings, and the
+ *    report source and `[lint]` key it carries belong to one owner. The loader rejects the second profile whole.
  *
  * `source` is the JSON `source` the code's findings render under; `lintKey` is its snake-case key in the top-level
  * `[lint]` table, or `null` for a code that is always an `error`.
@@ -54,9 +62,9 @@ export const LegacyCode = Schema.Literals([
 export type LegacyCode = typeof LegacyCode.Type;
 
 /**
- * Whether `value` is one of the five legacy profile codes.
+ * Whether `value` is one of the five legacy profile codes. Reach it as `Profile.isLegacyCode`.
  *
- * @public
+ * @internal
  */
 export const isLegacyCode = (value: unknown): value is LegacyCode =>
 	typeof value === "string" && Object.hasOwn(LEGACY_CODES, value);
@@ -79,9 +87,10 @@ export type NamespacedName = `${string}/${string}`;
 
 /**
  * Whether `value` is a namespaced name: one `/`, a namespace of a reference name's shape before it and a local name
- * after it. The reserved URL schemes are not excluded: a namespace is not a link scheme.
+ * after it. The reserved URL schemes are not excluded: a namespace is not a link scheme. Reach it as
+ * `Profile.isNamespacedName`.
  *
- * @public
+ * @internal
  */
 export const isNamespacedName = (value: unknown): value is NamespacedName => {
 	if (typeof value !== "string") return false;

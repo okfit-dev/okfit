@@ -130,14 +130,15 @@ export type {
 } from "./OutsideFacts.js";
 export { DiskFacts, GitFacts } from "./OutsideFacts.js";
 export type {
+	ManifestProblem,
 	ProfileApi,
 	ProfileContract,
 	ProfileModule,
 	ProfileRegister,
 } from "./Profile.js";
-export { Profile, ProfileManifest } from "./Profile.js";
+export { Profile, ProfileHeader, ProfileManifest } from "./Profile.js";
 export type { LegacyCodeEntry, NamespacedName } from "./ProfileCode.js";
-export { LegacyCode, ProfileCode, isLegacyCode, isNamespacedName } from "./ProfileCode.js";
+export { LegacyCode, ProfileCode } from "./ProfileCode.js";
 export type { NamedReference } from "./Reference.js";
 export { Reference } from "./Reference.js";
 export { RepoIdentity } from "./RepoIdentity.js";

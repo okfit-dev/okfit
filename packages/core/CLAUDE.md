@@ -67,6 +67,15 @@ src/
                        unknownLintKeys (the pure `config-unknown-key` source for a sub-table the bundle's profile does not own: the caller passes the profile)
   Constructor.ts    -- Constructor.of (declared constructor over the derived one), Constructor.render (pure: `{ file, text }` or a typed ConstructorError; time and actor are arguments),
                        Constructor.slug; ConstructorDefinition, the five Constructor* errors. Placeholders are `{option}`, `{slug}` (of `title`), `{{` for a literal `{`
+  Profile.ts        -- the public profile contract, one frozen object `Profile` (the standalone names are types and schemas only): `Profile.decodeManifest(parsedToml)` is the one way to
+                       decode `okfit-profile.toml`: strict (an unknown key is a problem), a `Result` of the manifest or a list of `ManifestProblem` (`path`, `message`), `[lint]` typos through
+                       `unknownLintKeys`; `Profile.Manifest` / `ProfileManifest` the schema and its type (tables: `[profile]`, `[concepts]`, `[bundle] non_concepts` only, `[types]`, `[tags]`, `[lint]`,
+                       `[codes]`, `[checks]`, `[[docs_presets]]`, `[layout]`); `Profile.Header` / `ProfileHeader` the `[profile]` table alone, to read `contract` of a manifest whose body does not decode;
+                       `Profile.CONTRACT` and `Profile.supports`; `Profile.LEGACY_CODES` (frozen: the five bare profile codes; the loader enforces that no two profiles of a set lend one);
+                       `Profile.qualify`, `resolveCodes`, `reportSource`, `isProfileCode`, `isLegacyCode`, `isNamespacedName`, `NAMESPACE_PATTERN`, `LOCAL_NAME_PATTERN`;
+                       `ProfileApi` (what `register(api)` receives: contract, Check, Facts, Diagnostic, DiagnosticRange, Effect, Path, Digest), `ProfileModule`, `ProfileRegister`.
+                       A namespace may not spell a core `[lint]` key (`stale`) or be `none`; a code or check name may not be an `Object.prototype` member; a check's codes are declared codes or core
+                       lint codes, never conformance codes. ProfileCode.ts is the leaf `Diagnostic.ts` imports (`ProfileCode`, `LegacyCode`).
   internal/         -- engine: position, fence, yamlPathSpan (YAML path to file span, shared by frontmatter.ts and Diagnostic.ts), frontmatter, reserved, links, templates;
                        walk.ts is a thin adapter over @effected/walker's descend (record mode for
                        unreadable directories and the `links` it passes over), not a hand-rolled recursive walker.
