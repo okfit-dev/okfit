@@ -18,10 +18,7 @@ packages:
   - plugin
   - scratchpad
   - vscode
-  - website
 permissions:
-  "@rspress/core":
-    skills: false
   rolldown-pnpm-config:
     skills: true
   tsdown:

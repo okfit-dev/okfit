@@ -1,6 +1,3 @@
-[package.build.meta]
-localPaths = ["../../website/lib/models/engine"]
-
 # A rule list replaces the default, so the `_base` rule is restated.
 [[package.build.meta.tsdoc.suppressWarnings]]
 messageId = "ae-forgotten-export"

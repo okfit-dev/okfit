@@ -73,14 +73,14 @@ describe("what each tier builds", () => {
 		assert.isUndefined(buildPackages(undefined));
 	});
 
-	it("filters turbo to those packages, or to everything but the docs site", () => {
+	it("filters turbo to those packages, or to nothing for the whole workspace", () => {
 		assert.deepStrictEqual(buildFilters("fast"), ["--filter=@okfit/engine"]);
 		assert.deepStrictEqual(
 			buildFilters("e2e"),
 			E2E_BUILDS.map((name) => `--filter=${name}`),
 		);
-		assert.deepStrictEqual(buildFilters("release"), ["--filter=!docs"]);
-		assert.deepStrictEqual(buildFilters(undefined), ["--filter=!docs"]);
+		assert.deepStrictEqual(buildFilters("release"), []);
+		assert.deepStrictEqual(buildFilters(undefined), []);
 	});
 
 	it("runs turbo's build with the quiet flags", () => {
