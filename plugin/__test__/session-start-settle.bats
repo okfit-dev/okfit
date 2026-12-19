@@ -24,8 +24,9 @@ _writable() { # name
 	printf '{"name":"%s","repo":"github.com/o/%s","path":"%s","kind":"clone","managed":true,"access":"read-write","state":"present","declared_in":"project"}' "$1" "$1" "$1"
 }
 
-# _stub_settle settle_json [exit] [sleep] [ignore-term] — `context` prints the envelope of _stub_context; `bundles settle`
-# records its arguments and prints settle_json, after SLEEP seconds, exiting EXIT.
+# _stub_settle settle_json [exit] [sleep] [term] — `context` prints the envelope of _stub_context; `bundles settle`
+# records its arguments and prints settle_json, after SLEEP seconds, exiting EXIT. TERM is `ignore` (the child ignores
+# TERM, its sleep too) or `note` (it writes $STUB_DIR/term-seen when it is sent TERM, then exits).
 _stub_settle() {
 	printf '%s' "$1" >"$STUB_DIR/settle.json"
 	cat >"$STUB_DIR/okfit" <<STUB
@@ -34,7 +35,10 @@ echo "\$*" >>"$STUB_DIR/calls"
 case "\$1" in
 context) cat "$STUB_DIR/context.json" ;;
 bundles)
-	[ -n "${4:-}" ] && trap '' TERM
+	case "${4:-}" in
+	ignore) trap '' TERM ;;
+	note) trap 'echo term >"$STUB_DIR/term-seen"; exit 0' TERM ;;
+	esac
 	[ -n "${3:-}" ] && sleep "${3:-}"
 	cat "$STUB_DIR/settle.json"
 	exit ${2:-0}
@@ -339,9 +343,14 @@ _settle_lines() { context_text | grep '^  okfit settle: ' || true; }
 	mkdir -p "$BATS_TEST_TMPDIR/tmp"
 	local target pid waited
 	for target in $TARGETS; do
-		rm -f "$STUB_DIR/calls"
-		(HOOK_PROJECT_DIR="$PROJECT_DIR" run_hook "$target" "$SCRIPT" "$(hook_fixture SessionStart "{\"source\":\"startup\",\"cwd\":\"$PROJECT_DIR\"}")" \
-			OKFIT_CLI_CMD="$STUB_DIR/okfit" TMPDIR="$BATS_TEST_TMPDIR/tmp" >/dev/null 2>&1) &
+		rm -f "$STUB_DIR/calls" "$BATS_TEST_TMPDIR/term-status" "$BATS_TEST_TMPDIR/term-stdout"
+		# the hook's exit status and standard output are kept: a TERM must still fail open (exit 0, nothing printed)
+		(
+			HOOK_PROJECT_DIR="$PROJECT_DIR" run_hook "$target" "$SCRIPT" "$(hook_fixture SessionStart "{\"source\":\"startup\",\"cwd\":\"$PROJECT_DIR\"}")" \
+				OKFIT_CLI_CMD="$STUB_DIR/okfit" TMPDIR="$BATS_TEST_TMPDIR/tmp" >/dev/null 2>&1
+			echo "$status" >"$BATS_TEST_TMPDIR/term-status"
+			printf '%s' "$output" >"$BATS_TEST_TMPDIR/term-stdout"
+		) &
 		# the settle call has started: its temporary file exists and the stub's sleep runs
 		waited=0
 		until grep -q '^bundles settle' "$STUB_DIR/calls" 2>/dev/null && pgrep -f "sleep 41.77" >/dev/null; do
@@ -361,6 +370,31 @@ _settle_lines() { context_text | grep '^  okfit settle: ' || true; }
 		done
 		wait
 		[ -z "$(ls -A "$BATS_TEST_TMPDIR/tmp")" ]
+		[ "$(cat "$BATS_TEST_TMPDIR/term-status")" = 0 ]
+		[ ! -s "$BATS_TEST_TMPDIR/term-stdout" ]
+	done
+}
+
+@test "a TERM to the hook gives the settle child a grace period to end before it is killed" {
+	_stub_settle "$(_doc '[{"status":"needs-resolution","topic":"fix-a","pr":12}]')" 0 43.17 note
+	local target pid waited
+	for target in $TARGETS; do
+		rm -f "$STUB_DIR/calls" "$STUB_DIR/term-seen"
+		(HOOK_PROJECT_DIR="$PROJECT_DIR" run_hook "$target" "$SCRIPT" "$(hook_fixture SessionStart "{\"source\":\"startup\",\"cwd\":\"$PROJECT_DIR\"}")" \
+			OKFIT_CLI_CMD="$STUB_DIR/okfit" >/dev/null 2>&1) &
+		waited=0
+		until grep -q '^bundles settle' "$STUB_DIR/calls" 2>/dev/null && pgrep -f "sleep 43.17" >/dev/null; do
+			sleep 0.1
+			waited=$((waited + 1))
+			[ "$waited" -lt 100 ]
+		done
+		pid=$(pgrep -f "builds/$target/$SCRIPT" | head -1)
+		[ -n "$pid" ]
+		kill -TERM "$pid"
+		wait
+		# the child ran its own TERM handler: it was not killed in the same breath
+		[ -f "$STUB_DIR/term-seen" ]
+		! pgrep -f "sleep 43.17" >/dev/null
 	done
 }
 
