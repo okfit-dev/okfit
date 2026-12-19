@@ -62,7 +62,7 @@ export type LinkClassification =
  *
  * @remarks
  * The rule: any dangling link on the way to `file`, at the file or at a directory above it and wherever its text points
- * (a directory link that stays inside the root included), makes the answer `Outside`, because nothing proves where a later
+ * (a directory link that stays inside the root included), makes the answer a link that leaves the bundle, because nothing proves where a later
  * write through it would land.
  *
  * A filesystem failure of the check itself (an absent root) is on the error channel, as for `checkConfined`.

@@ -4,6 +4,7 @@
 
 * Updated Telemetry export at the three entry points
 * Updated Engine
+* Updated okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents
 
 ## 2026-12-18
 

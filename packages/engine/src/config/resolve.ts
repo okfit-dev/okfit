@@ -249,8 +249,8 @@ export const resolveProjectConfigFrom = (
  * resolve the project and bundle roots (K-12). Every message string and the
  * merge order are unchanged from the two commands' former inline copies.
  *
- * It is `readProjectConfigFile`, then `readLocalConfigFile` when `projectFilePathOf` names a file and `noLocal` is not
- * set, then `resolveProjectConfigFrom`.
+ * It reads the project config file, then the local one when the project config is a file and `noLocal` is not set, then
+ * resolves the config from what it read, which touches no file.
  *
  * @public
  */

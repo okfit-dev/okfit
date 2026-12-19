@@ -6,9 +6,9 @@ import { OkfitConfig } from "@okfit/core";
 import type { FolderState } from "@okfit/engine";
 import { Deferred, Effect, Fiber, Option, Scheduler } from "effect";
 import { vi } from "vitest";
-import { fullRefreshFlags, seen } from "../../../engine/__test__/utils/engineEvents.js";
 import type { RootOutcome } from "../../src/session/window.js";
 import { makeWindowEngine } from "../../src/session/window.js";
+import { fullRefreshFlags, seen } from "../utils/engineEvents.js";
 import { testPlatformOutsideRepository } from "../utils/platform.js";
 import { copyMountedSet } from "../utils/sets.js";
 import { NOW, platformWithHeldRead, validatedOf } from "../utils/windowEngine.js";
@@ -16,9 +16,7 @@ import { NOW, platformWithHeldRead, validatedOf } from "../utils/windowEngine.js
 // The engine records the events it is dispatched: no built-in check is opaque, so the window's refresh request is read at the
 // event it dispatches, not at a check it reruns.
 vi.mock("@okfit/engine", async (importOriginal) =>
-	(await import("../../../engine/__test__/utils/engineEvents.js")).recordingEngine(
-		await importOriginal<typeof import("@okfit/engine")>(),
-	),
+	(await import("../utils/engineEvents.js")).recordingEngine(await importOriginal<typeof import("@okfit/engine")>()),
 );
 
 const platform = testPlatformOutsideRepository();

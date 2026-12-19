@@ -1,15 +1,6 @@
+// A copy of packages/lsp/__test__/utils/engineEvents.ts (test helpers never cross packages): keep the two in step.
+import type { EngineEvent } from "@okfit/engine";
 import { Effect } from "effect";
-
-/**
- * The part of an `EngineEvent` the recorder reads. It names no `@okfit/engine` type: this file is imported by the language
- * server's and the MCP server's tests across the package boundary, and a package whose source this file imported would be
- * pulled into theirs.
- */
-export interface RecordedEvent {
-	readonly tier: string;
-	readonly validate?: unknown;
-	readonly refresh?: boolean | undefined;
-}
 
 /**
  * One event the front end dispatched to its engine: the tier it asked for, whether it validated anything, and whether it
@@ -17,7 +8,7 @@ export interface RecordedEvent {
  * event is what the front end is responsible for, so the test reads the event.
  */
 export interface DispatchedEvent {
-	readonly tier: string;
+	readonly tier: EngineEvent["tier"];
 	readonly validates: boolean;
 	readonly refresh: boolean;
 }
@@ -36,29 +27,15 @@ export const fullRefreshFlags = (from = 0): ReadonlyArray<boolean> =>
  * `@okfit/engine` with `makeEngine` recording every event its engine is dispatched, for `vi.mock("@okfit/engine", ...)`.
  * Everything else the module exports is the real one, and the engine behaves as it does without the wrapper.
  */
-export const recordingEngine = <
-	Module extends {
-		readonly makeEngine: (
-			options: never,
-		) => Effect.Effect<
-			{ readonly dispatch: (event: never) => Effect.Effect<unknown, unknown, unknown> },
-			never,
-			unknown
-		>;
-	},
->(
-	original: Module,
-): Module => {
-	const makeEngine = (options: Parameters<Module["makeEngine"]>[0]) =>
+export const recordingEngine = (original: typeof import("@okfit/engine")): typeof import("@okfit/engine") => ({
+	...original,
+	makeEngine: (options) =>
 		Effect.map(original.makeEngine(options), (engine) => ({
 			...engine,
-			dispatch: (event: RecordedEvent): Effect.Effect<unknown, unknown, unknown> =>
+			dispatch: (event: EngineEvent) =>
 				Effect.suspend(() => {
 					seen.push({ tier: event.tier, validates: event.validate !== "none", refresh: event.refresh === true });
-					return engine.dispatch(event as never);
+					return engine.dispatch(event);
 				}),
-		}));
-	// The wrapper has the engine's own shape (it spreads the engine and replaces one member, taking the event it records),
-	// which a bound on a module that names no engine type cannot say.
-	return { ...original, makeEngine } as unknown as Module;
-};
+		})),
+});

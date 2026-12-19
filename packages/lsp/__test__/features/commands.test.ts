@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Fiber } from "effect";
 import { vi } from "vitest";
-import { fullRefreshFlags, seen } from "../../../engine/__test__/utils/engineEvents.js";
 import type { ApplyWorkspaceEditParams, ApplyWorkspaceEditResult } from "../../src/protocol/types.js";
 import { loadedContentDigest, withBinding } from "../utils/digest.js";
+import { fullRefreshFlags, seen } from "../utils/engineEvents.js";
 import type { ServeHarness } from "../utils/harness.js";
 import { makeServeHarness, request } from "../utils/harness.js";
 import {
@@ -20,9 +20,7 @@ import { applyDocumentEdits, applyTextEdit, documentVersion, singleDocumentEdit 
 // The engine records the events it is dispatched: no built-in check is opaque, so `okfit.lsp.refresh` is read at the event it
 // dispatches, not at a check it reruns.
 vi.mock("@okfit/engine", async (importOriginal) =>
-	(await import("../../../engine/__test__/utils/engineEvents.js")).recordingEngine(
-		await importOriginal<typeof import("@okfit/engine")>(),
-	),
+	(await import("../utils/engineEvents.js")).recordingEngine(await importOriginal<typeof import("@okfit/engine")>()),
 );
 
 /**

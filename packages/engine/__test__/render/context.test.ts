@@ -96,7 +96,7 @@ describe("contextEnvelope", () => {
 					{ name: "testing", description: "Concerns how the system is verified." },
 				],
 				trust: null,
-				// Nothing was handed in: both lists are present and empty, never absent.
+				// Empty lists were handed in: both are present and empty, never absent.
 				checks: [],
 				config_states: [],
 			});
@@ -125,6 +125,19 @@ describe("contextEnvelope", () => {
 			assert.deepStrictEqual(contextEnvelope({ ...baseInput, config: fullConfig, checks: ran }).checks, ran);
 		}),
 	);
+
+	it("requires checks and configStates: a call without either does not compile", () => {
+		const { checks: _checks, ...withoutChecks } = baseInput;
+		const { configStates: _configStates, ...withoutStates } = baseInput;
+		// Never called: the pin is the type error, so the two calls stay as thunks.
+		const calls = [
+			// @ts-expect-error `checks` is required
+			() => contextEnvelope({ ...withoutChecks, config: fullConfig, configStates: [] }),
+			// @ts-expect-error `configStates` is required
+			() => contextEnvelope({ ...withoutStates, config: fullConfig, checks: [] }),
+		];
+		assert.lengthOf(calls, 2);
+	});
 
 	it.effect("trust is null without the option and carries the summary with it, round-tripping the schema", () =>
 		Effect.sync(() => {

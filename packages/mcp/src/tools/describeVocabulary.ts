@@ -17,7 +17,7 @@ import type { DescribeVocabularyParams } from "../schema/tools.js";
 import { DescribeVocabularySuccess, DescribeVocabularyParams as Params } from "../schema/tools.js";
 
 const DESCRIPTION =
-	"Returns one bundle's resolved okfit configuration: roots, profile, agent actor, every concept type and tag, docs_presets, checks (each check's severity and status; no last_run, which an engine measures on its event clock) and config_states (each config file read: committed when in force, rejected with its reason). Optional bundle name. Call this first.";
+	"Returns one bundle's resolved okfit configuration: roots, profile, agent actor, every concept type and tag, docs_presets (the profile's Surface templates), checks (each check's severity and status, never when it last ran) and config_states (each config file: committed, or rejected with its reason). Optional bundle name. Call this first, before filtering or writing any concept.";
 
 /**
  * No `dependencies`: since Effect 4.1 a declared dependency becomes a

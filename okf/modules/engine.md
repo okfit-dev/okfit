@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T00:35:12Z
+  at: 2026-12-19T01:24:00Z
 x-okfit-integrity:
   generated:
-    body: 062a9434dac4c3c3
+    body: ac123cb30ee6ac4c
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -676,7 +676,11 @@ has no `snapshot` and its `dispatch` answers an `EngineOutcome` without
 the `EventOutcome` with `recomputed`, for the engine's own tests; `make`,
 `makeForFolders`, `EngineShape` and `EventOutcome` stay off the barrel. The engine's
 own tests may also pass `make` and `makeForFolders` a last argument that replaces the
-built-in checks. Three
+built-in checks. The same rule
+holds for the whole package barrel (`src/index.ts`): a name is exported when another
+package imports it or a public signature names it (API Extractor reports the second
+as `ae-forgotten-export`), and every export is `@public` except `Now`; a file's
+headline exports may therefore be internal to the package. Three
 front-end paths use the public surface: `okfit validate`, the MCP server's
 `validate_bundle` and the language server, which builds one engine per window
 (`packages/lsp/src/session/window.ts`). The other CLI commands and the other MCP

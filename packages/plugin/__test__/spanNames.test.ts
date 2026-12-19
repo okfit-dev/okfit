@@ -100,6 +100,8 @@ describe("every span is named Module.operation", () => {
 			"lower.case",
 			"badName",
 		]);
+		// The control the scan above leans on for `Validate.run`: a makeSpan call alone is found, whatever file holds it.
+		assert.deepStrictEqual(spanNamesIn('Effect.makeSpan("X.y")'), ["X.y"]);
 		assert.deepStrictEqual(misnamed(["Checkouts.declare", "SyncIndex.writeOrCompare", "Cli.printDiagnostics"]), []);
 	});
 });

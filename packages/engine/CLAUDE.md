@@ -344,8 +344,8 @@ src/
                                       KNOWLEDGE_REPO_CONFIG, knowledgeRepoTargets (`init --knowledge-repo`)
   render/
     context.ts                     -- ContextEnvelope/ContextType/ContextTag/ContextCheckoutEnvelope, contextEnvelope (envelope half;
-                                    `checkouts` is omitted when none are declared; `checks` and `config_states` are always present,
-                                    `[]` when the caller passes none)
+                                    `checkouts` is omitted when none are declared; `checks` and `config_states` are always present and
+                                    required inputs of `contextEnvelope`)
     verify.ts                       -- VerifyEnvelope, verifyEnvelope (envelope half)
     query.ts                         -- ConceptSummary, toConceptSummary, Query{List,Get,Neighbors}Envelope + builders
     set.ts                           -- collectSet, describeBundle (the `bundles` entry of one bundle), setEnvelope (the JSON envelope of a run

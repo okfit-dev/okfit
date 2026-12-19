@@ -388,7 +388,7 @@ export const runVerify = Effect.fn("Verify.runVerify")(function* (options: Verif
 /**
  * What {@link inspectDrift} found out about one concept before a re-verify.
  *
- * @public
+ * @internal
  */
 export interface DriftInspection {
 	readonly id: string;
@@ -453,7 +453,7 @@ export interface RevokeOptions {
 /**
  * What {@link runRevoke} removed (or, under a dry run, would remove).
  *
- * @public
+ * @internal
  */
 export interface RevokeResult {
 	readonly id: string;
