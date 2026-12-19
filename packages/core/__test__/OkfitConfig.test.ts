@@ -4,6 +4,7 @@ import { Duration, Effect, Schema, SchemaIssue } from "effect";
 import type { LintCode } from "../src/Diagnostic.js";
 import { LintCode as LintCodeSchema } from "../src/Diagnostic.js";
 import { Access, LintLevel, OkfitConfig, StaleAfterDuration } from "../src/OkfitConfig.js";
+import { Reference } from "../src/Reference.js";
 import { specExampleToml } from "./utils/configFixtures.js";
 
 const decodeDuration = Schema.decodeUnknownSync(StaleAfterDuration);
@@ -443,28 +444,53 @@ path = "kit"
 		assert.strictEqual(decodeConfig({ bundle: { name: "patterns" } }).bundle?.name, "patterns");
 	});
 
-	it("rejects a bundle, checkout or reference name that holds a control, bidi or TAG character (#581)", () => {
-		// The MCP server returns a declared bundle's name as it stands: this is why it needs no cleaning.
+	it("rejects a bundle, checkout or reference name that holds a control, bidi or TAG character, anywhere in it (#581)", () => {
+		// The MCP server returns a declared bundle's name as it stands: this is why it needs no cleaning. Every character of
+		// the hidden classes (C0 and C1 controls, the line and paragraph separators, bidi controls, the TAG block) goes in
+		// the first, a middle and the last position of each of the four places a name is written.
+		const cp = (code: number): string => String.fromCodePoint(code);
+		const range = (from: number, to: number): ReadonlyArray<string> =>
+			Array.from({ length: to - from + 1 }, (_, index) => cp(from + index));
 		const hostile = [
-			"ok\u202Ef",
-			"ok\nf",
-			"ok\u0007f",
-			`ok${String.fromCodePoint(0xe0041)}f`,
-			"ok\u200Ff",
-			"ok\u2066f",
-			"ok\u061Cf",
-			"okf\n",
+			...range(0x00, 0x1f),
+			...range(0x7f, 0x9f),
+			...range(0x2028, 0x2029),
+			cp(0x61c),
+			...range(0x200e, 0x200f),
+			...range(0x202a, 0x202e),
+			...range(0x2066, 0x2069),
+			...range(0xe0000, 0xe007f),
 		];
-		for (const name of hostile) {
-			const label = JSON.stringify(name);
-			assert.throws(() => decodeConfig({ bundles: { [name]: { path: "x" } } }), /Expected/, label);
-			assert.throws(() => decodeConfig({ checkouts: { [name]: { repo: "a/b", path: "x" } } }), /Expected/, label);
-			assert.throws(() => decodeConfig({ bundle: { name } }), /Expected/, label);
-			assert.throws(() => decodeConfig({ references: { [name]: { repo: "a/b" } } }), /Expected/, label);
+		const places: ReadonlyArray<readonly [string, (name: string) => unknown]> = [
+			['["bundles"]', (name) => decodeConfig({ bundles: { [name]: { path: "x" } } })],
+			['["checkouts"]', (name) => decodeConfig({ checkouts: { [name]: { repo: "a/b", path: "x" } } })],
+			['["bundle"]["name"]', (name) => decodeConfig({ bundle: { name } })],
+			['["references"]', (name) => decodeConfig({ references: { [name]: { repo: "a/b" } } })],
+		];
+		// What the schema says when the name rule is what refused: its own pattern, then where.
+		const rule = `Expected a string matching the RegExp ${Reference.NAME_PATTERN.source}`;
+		const refusal = (decode: (name: string) => unknown, name: string): string => {
+			try {
+				decode(name);
+			} catch (error) {
+				return String(error);
+			}
+			return "";
+		};
+		for (const [where, decode] of places) {
+			// control: an ordinary name decodes in this place, so a refusal below is the hidden character's
+			assert.doesNotThrow(() => decode("okf"), undefined, undefined, where);
+			for (const char of hostile) {
+				for (const name of [`${char}okf`, `o${char}kf`, `okf${char}`]) {
+					const label = `${where} ${JSON.stringify(name)}`;
+					// the name rule itself refuses it, so the refusal below is that rule's and no other
+					assert.isFalse(Reference.NAME_PATTERN.test(name), label);
+					const message = refusal(decode, name);
+					assert.include(message, rule, label);
+					assert.include(message, where, label);
+				}
+			}
 		}
-		// control: an ordinary name still decodes in each place
-		assert.strictEqual(decodeConfig({ bundle: { name: "okf" } }).bundle?.name, "okf");
-		assert.doesNotThrow(() => decodeConfig({ bundles: { okf: { path: "x" } } }));
 	});
 
 	it("rejects access outside read and read-write", () => {

@@ -290,6 +290,212 @@ describe("list_concepts when two declared names clean to the request and neither
 	);
 });
 
+describe("the refusal for two declared names that clean to the request (#581)", () => {
+	const LF_KEY = "Fo\\no";
+	const TAB_KEY = "Fo\\to";
+
+	const withKeys = (keys: ReadonlyArray<string>) =>
+		keys.map((key) => `\n[types."${key}"]\ndescription = "x"\n`).join("");
+
+	it.effect("shows a line break and a tab in a declared key as markers, so the two keys read differently", () =>
+		Effect.gen(function* () {
+			const root = yield* copyMountedSetProject();
+			appendFileSync(`${root}/.config/okfit.toml`, withKeys([LF_KEY, TAB_KEY]));
+			const harness = yield* makeHarness(root);
+			yield* harness.initialize;
+			const result = yield* harness.callTool("list_concepts", { type: "Foo" });
+			assert.isTrue(result.isError);
+			const text = result.content[0]?.text ?? "";
+			// control: the refusal is the ambiguity one, and it names the keys
+			assert.include(text, "ambiguous");
+			assert.include(text, "Fo<U+000A>o");
+			assert.include(text, "Fo<U+0009>o");
+			assert.notMatch(text, UNSAFE);
+			assert.notMatch(text, LINE_BREAK);
+			assert.notInclude(text, "\t");
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("cuts the list of colliding keys to a few and a count", () =>
+		Effect.gen(function* () {
+			const root = yield* copyMountedSetProject();
+			// Thirty C1 controls (U+0080 to U+009D): thirty distinct keys that all clean to "Foo".
+			const keys = Array.from({ length: 30 }, (_, index) => `Fo\\u00${(0x80 + index).toString(16).toUpperCase()}o`);
+			appendFileSync(`${root}/.config/okfit.toml`, withKeys(keys));
+			const harness = yield* makeHarness(root);
+			yield* harness.initialize;
+			const result = yield* harness.callTool("list_concepts", { type: "Foo" });
+			assert.isTrue(result.isError);
+			const text = result.content[0]?.text ?? "";
+			assert.include(text, "ambiguous");
+			assert.include(text, "Fo<U+0080>o");
+			assert.include(text, "25 more");
+			assert.notInclude(text, "Fo<U+009D>o");
+			assert.isBelow(text.length, 700);
+			assert.notMatch(text, UNSAFE);
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("names a mounted bundle and not this project when the colliding keys are the bundle's", () =>
+		Effect.gen(function* () {
+			const root = yield* copyMountedSetProject();
+			const config = `${root}/mounts/notes/api/okfit.toml`;
+			writeFileSync(config, `${readFileSync(config, "utf8")}${withKeys([LF_KEY, TAB_KEY])}`);
+			const harness = yield* makeHarness(root);
+			yield* harness.initialize;
+			const result = yield* harness.callTool("list_concepts", { bundle: "api", type: "Foo" });
+			assert.isTrue(result.isError);
+			const text = result.content[0]?.text ?? "";
+			assert.include(text, "ambiguous");
+			assert.include(text, 'bundle "api"');
+			assert.notInclude(text, "this project");
+			assert.include(text, "Fo<U+000A>o");
+			assert.notMatch(text, UNSAFE);
+			assert.notMatch(text, LINE_BREAK);
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("says to rename a key in the config, since a client that reads the names cannot pass either back", () =>
+		Effect.gen(function* () {
+			const root = yield* copyMountedSetProject();
+			appendFileSync(`${root}/.config/okfit.toml`, withKeys([LF_KEY, TAB_KEY]));
+			const harness = yield* makeHarness(root);
+			yield* harness.initialize;
+			const result = yield* harness.callTool("list_concepts", { type: "Foo" });
+			const text = result.content[0]?.text ?? "";
+			assert.include(text, "ambiguous");
+			assert.match(text, /[Rr]ename/);
+			assert.notInclude(text, "exactly as declared");
+		}).pipe(Effect.scoped),
+	);
+});
+
+describe("the limits of the type and tag round trip (#581)", () => {
+	const note = (type: string, title: string, tags = "[]") =>
+		`---\ntype: ${type}\ntitle: ${title}\ndescription: A ${title}.\ntags: ${tags}\n---\n\n# ${title}\n\nBody.\n`;
+
+	it.effect("an undeclared hostile type is shown under the declared name it cleans to but is not selected by it", () =>
+		Effect.gen(function* () {
+			const root = yield* copyMountedSetProject();
+			appendFileSync(`${root}/.config/okfit.toml`, '\n[types.Foo]\ndescription = "plain"\n');
+			mkdirSync(`${root}/okf/things`, { recursive: true });
+			writeFileSync(`${root}/okf/things/plain.md`, note("Foo", "Plain"));
+			writeFileSync(`${root}/okf/things/odd.md`, note('"Fo\\u0007o"', "Odd"));
+			const harness = yield* makeHarness(root);
+			yield* harness.initialize;
+			const all = yield* harness.callTool("list_concepts", {});
+			const items = (all.structuredContent as { items: ReadonlyArray<{ id: string; type: string }> }).items;
+			// the concept is listed under the cleaned name ...
+			assert.strictEqual(items.find((item) => item.id === "things/odd")?.type, "Foo");
+			// ... and the filter, which compares the written type, does not select it
+			const filtered = yield* harness.callTool("list_concepts", { type: "Foo" });
+			assert.notOk(filtered.isError, filtered.content[0]?.text);
+			const ids = (filtered.structuredContent as { items: ReadonlyArray<{ id: string }> }).items.map((i) => i.id);
+			assert.deepStrictEqual(ids, ["things/plain"]);
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("lists a concept once under a tag that two of its tags clean to", () =>
+		Effect.gen(function* () {
+			const root = yield* copyMountedSetProject();
+			mkdirSync(`${root}/okf/things`, { recursive: true });
+			writeFileSync(`${root}/okf/things/odd.md`, note("Note", "Odd", '["ta\\u0007g", "ta\\u0008g", plain]'));
+			const harness = yield* makeHarness(root);
+			yield* harness.initialize;
+			const listed = yield* harness.callTool("list_concepts", {});
+			const item = (listed.structuredContent as { items: ReadonlyArray<{ id: string; tags: string[] }> }).items.find(
+				(candidate) => candidate.id === "things/odd",
+			);
+			assert.deepStrictEqual(item?.tags, ["tag", "plain"]);
+			const got = yield* harness.callTool("get_concept", { id: "things/odd" });
+			assert.deepStrictEqual((got.structuredContent as { tags: string[] }).tags, ["tag", "plain"]);
+		}).pipe(Effect.scoped),
+	);
+});
+
+describe("a legitimate non-ASCII name (#581)", () => {
+	const cp = (...codes: ReadonlyArray<number>) => String.fromCodePoint(...codes);
+	/** Family emoji with its joiners, a base letter with two combining marks, CJK, a Persian word with a ZWNJ. */
+	const NAMES = [
+		cp(0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467),
+		cp(0x65, 0x323, 0x301, 0x6e, 0x303),
+		cp(0x65e5, 0x672c, 0x8a9e),
+		cp(0x645, 0x6cc, 0x200c, 0x62e, 0x648, 0x627, 0x647, 0x645),
+	];
+
+	const project = Effect.gen(function* () {
+		const root = yield* copyMountedSetProject();
+		appendFileSync(
+			`${root}/.config/okfit.toml`,
+			NAMES.map((name) => `\n[types."${name}"]\ndescription = "t"\n\n[tags."${name}"]\ndescription = "g"\n`).join(""),
+		);
+		mkdirSync(`${root}/okf/things`, { recursive: true });
+		const tags = `[${NAMES.map((name) => `"${name}"`).join(", ")}]`;
+		for (const [index, name] of NAMES.entries()) {
+			writeFileSync(
+				`${root}/okf/things/n${index}.md`,
+				`---\ntype: "${name}"\ntitle: N${index}\ndescription: Name ${index}.\ntags: ${tags}\n---\n\n# N${index}\n\nBody.\n`,
+			);
+		}
+		const harness = yield* makeHarness(root);
+		yield* harness.initialize;
+		return harness;
+	});
+
+	it.effect("comes back byte-identical as a declared type, a concept's type and a tag, and round-trips", () =>
+		Effect.gen(function* () {
+			const harness = yield* project;
+			const vocabulary = yield* harness.callTool("describe_vocabulary", {});
+			const shown = stringsOf(vocabulary.structuredContent);
+			for (const name of NAMES) assert.isTrue(shown.includes(name), `describe_vocabulary lost ${name}`);
+			const listed = yield* harness.callTool("list_concepts", {});
+			const items = (listed.structuredContent as { items: ReadonlyArray<{ id: string; type: string; tags: string[] }> })
+				.items;
+			for (const [index, name] of NAMES.entries()) {
+				const item = items.find((candidate) => candidate.id === `things/n${index}`);
+				assert.strictEqual(item?.type, name);
+				assert.deepStrictEqual(item?.tags, NAMES);
+				const got = yield* harness.callTool("get_concept", { id: `things/n${index}` });
+				const concept = got.structuredContent as { type: string; tags: string[] };
+				assert.strictEqual(concept.type, name);
+				assert.deepStrictEqual(concept.tags, NAMES);
+				// what a client read is accepted back, and selects the concept
+				const byType = yield* harness.callTool("list_concepts", { type: name });
+				assert.notOk(byType.isError, byType.content[0]?.text);
+				const typeIds = (byType.structuredContent as { items: ReadonlyArray<{ id: string }> }).items.map((i) => i.id);
+				assert.deepStrictEqual(typeIds, [`things/n${index}`]);
+				const byTag = yield* harness.callTool("list_concepts", { tags: [name] });
+				assert.notOk(byTag.isError, byTag.content[0]?.text);
+				const tagIds = (byTag.structuredContent as { items: ReadonlyArray<{ id: string }> }).items.map((i) => i.id);
+				assert.includeMembers(
+					tagIds,
+					NAMES.map((_, other) => `things/n${other}`),
+				);
+			}
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("is changed only for direction marks and TAG sequences (a right-to-left mark, a subdivision flag)", () =>
+		Effect.gen(function* () {
+			const root = yield* copyMountedSetProject();
+			const rlm = `${cp(0x645, 0x6cc)}${cp(0x200f)}`;
+			const flag = cp(0x1f3f4, 0xe0067, 0xe0062, 0xe0065, 0xe006e, 0xe0067, 0xe007f);
+			appendFileSync(
+				`${root}/.config/okfit.toml`,
+				`\n[types."${rlm}"]\ndescription = "t"\n\n[types."${flag}"]\ndescription = "t"\n`,
+			);
+			const harness = yield* makeHarness(root);
+			yield* harness.initialize;
+			const vocabulary = yield* harness.callTool("describe_vocabulary", {});
+			const shown = stringsOf(vocabulary.structuredContent);
+			assert.isTrue(shown.includes(cp(0x645, 0x6cc)), "the right-to-left mark was kept");
+			assert.isTrue(shown.includes(cp(0x1f3f4)), "the subdivision flag kept its TAG sequence");
+			assert.isFalse(shown.includes(rlm));
+			assert.isFalse(shown.includes(flag));
+		}).pipe(Effect.scoped),
+	);
+});
+
 describe("the type and tags a summary carries (#581)", () => {
 	const TYPE = `Fo${RLO}o`;
 	const TAG = `ta${TAG_A}g`;

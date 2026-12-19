@@ -15,6 +15,16 @@ export const ConceptSummary = EngineConceptSummary;
 export type ConceptSummary = typeof ConceptSummary.Type;
 
 /**
+ * A concept's tags as an agent passes them back to the `tags` filter: each stripped of line breaks, controls, bidi and
+ * TAG characters, and a tag that two written tags clean to listed once.
+ *
+ * @internal
+ */
+export const cleanTags = (tags: ReadonlyArray<string>): string[] => [
+	...new Set(tags.map((tag) => UntrustedText.verbatim(tag))),
+];
+
+/**
  * The engine's projection of one loaded concept, with `id` and `path` (names the bundle chose) and `type` and `tags`
  * (the names an agent passes back to the `list_concepts` filters) stripped of line breaks, controls, bidi and TAG
  * characters, whichever bundle it is in.
@@ -28,6 +38,6 @@ export const toConceptSummary = (concept: LoadedConcept, signal: ConceptSignal, 
 		id: UntrustedText.verbatim(summary.id),
 		path: UntrustedText.verbatim(summary.path),
 		type: UntrustedText.verbatim(summary.type),
-		tags: summary.tags.map((tag) => UntrustedText.verbatim(tag)),
+		tags: cleanTags(summary.tags),
 	};
 };
