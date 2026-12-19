@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { NodeFileSystem, NodePath } from "@effect/platform-node";
@@ -147,6 +147,7 @@ describe("runContext --index-text: the index the hook prints is read confined (#
 			});
 			assert.isFalse(result.indexExists);
 			assert.isUndefined(result.indexText);
+			assert.isUndefined(result.indexUnreadable);
 		}),
 	);
 
@@ -163,6 +164,61 @@ describe("runContext --index-text: the index the hook prints is read confined (#
 			assert.isTrue(trap.fired());
 			assert.isFalse(result.indexExists);
 			assert.isUndefined(result.indexText);
+			assert.isUndefined(result.indexUnreadable);
 		}).pipe(Effect.provide(layer));
 	});
+
+	// A failed read of an index that exists is not "no index": the hook says "could not be read", not "No index.md yet".
+	it.effect("an index.md that is a directory exists but has no text", () =>
+		Effect.gen(function* () {
+			const control = yield* run({ [INDEX]: text });
+			assert.isTrue(control.indexExists);
+			assert.isDefined(control.indexText);
+			const result = yield* run({ [`${INDEX}/child.md`]: "x\n" });
+			assert.isTrue(result.indexExists);
+			assert.isTrue(result.indexUnreadable);
+			assert.isUndefined(result.indexText);
+			assert.isUndefined(result.indexBytes);
+			assert.isUndefined(control.indexUnreadable);
+		}),
+	);
+
+	it.effect("an index.md replaced by another file during the read exists but has no text", () => {
+		const [layer, trap] = swapOn(
+			{ [INDEX]: text },
+			"open",
+			INDEX,
+			(fs) =>
+				Effect.gen(function* () {
+					yield* fs.remove(INDEX);
+					yield* fs.writeFileString(INDEX, "# Another\n");
+				}),
+			"after",
+		);
+		trap.arm();
+		return Effect.gen(function* () {
+			const result = yield* runContext({ bundleRoot: BUNDLE, withIndexText: true });
+			assert.isTrue(trap.fired());
+			assert.isTrue(result.indexExists);
+			assert.isTrue(result.indexUnreadable);
+			assert.isUndefined(result.indexText);
+		}).pipe(Effect.provide(layer));
+	});
+
+	it.effect("an index.md the process may not read exists but has no text (a real file, mode 000)", () =>
+		Effect.gen(function* () {
+			if (process.platform === "win32" || process.getuid?.() === 0) return;
+			const bundleRoot = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "okfit-context-denied-")));
+			const index = join(bundleRoot, "index.md");
+			yield* Effect.promise(() => writeFile(index, text, "utf8"));
+			const control = yield* runContext({ bundleRoot, withIndexText: true });
+			assert.strictEqual(control.indexText, text);
+			yield* Effect.promise(() => chmod(index, 0o000));
+			const result = yield* runContext({ bundleRoot, withIndexText: true });
+			yield* Effect.promise(() => rm(bundleRoot, { recursive: true, force: true }));
+			assert.isTrue(result.indexExists);
+			assert.isTrue(result.indexUnreadable);
+			assert.isUndefined(result.indexText);
+		}).pipe(Effect.provide(platform)),
+	);
 });

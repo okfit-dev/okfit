@@ -193,6 +193,8 @@ export const ContextEnvelope = Schema.Struct({
 	 */
 	index_text: Schema.optionalKey(Schema.String),
 	index_bytes: Schema.optionalKey(Schema.Number),
+	/** `true` only with `--index-text`, when `index_exists` but the file could not be read: no `index_text` then (#524). */
+	index_unreadable: Schema.optionalKey(Schema.Literal(true)),
 	actors: Schema.Struct({ agent: Schema.NullOr(Schema.String) }),
 	types: Schema.Array(ContextType),
 	tags: Schema.Array(ContextTag),
@@ -235,6 +237,8 @@ export const contextEnvelope = (input: {
 	/** `runContext`'s `indexText` and `indexBytes`; the keys are omitted when absent. */
 	readonly indexText?: string;
 	readonly indexBytes?: number;
+	/** `runContext`'s `indexUnreadable`; the key is omitted when absent. */
+	readonly indexUnreadable?: true;
 	readonly config: OkfitConfig;
 	/** The running `@okfit/cli` version; absent (an MCP caller) becomes `null` on the wire. */
 	readonly cliVersion?: string;
@@ -263,6 +267,7 @@ export const contextEnvelope = (input: {
 	index_exists: input.indexExists,
 	...(input.indexText === undefined ? {} : { index_text: input.indexText }),
 	...(input.indexBytes === undefined ? {} : { index_bytes: input.indexBytes }),
+	...(input.indexUnreadable === undefined ? {} : { index_unreadable: input.indexUnreadable }),
 	actors: { agent: input.config.actors?.agent ?? null },
 	types: Object.entries(input.config.types ?? {})
 		.map(([name, decl]) => ({

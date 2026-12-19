@@ -288,8 +288,10 @@ is `null`. The Claude Code session-start hook passes `--trust`.
 
 `okfit context --index-text` also reads the root `index.md`, confined to the
 bundle root, and adds its text (`index_text`, the first 2,000,000 bytes) and
-size (`index_bytes`) to the JSON. The session-start hook passes it, so the
-index it prints into an agent's context is read once, by the CLI.
+size (`index_bytes`) to the JSON. An index that exists but cannot be read keeps
+`index_exists: true` and adds `index_unreadable: true` instead of the text. The
+session-start hook passes it, so the index it prints into an agent's context is
+read once, by the CLI.
 
 All paths `humanContext` prints are absolute, exactly as the resolved envelope carries them
 (never relativized to the current directory the way `validate`'s summary line is) — the

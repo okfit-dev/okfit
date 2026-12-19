@@ -1842,6 +1842,22 @@ STUB
 	done
 }
 
+# #524 review: a CLI that answered --index-text and says the index exists but could not be read confined (index_unreadable) gets
+# the "could not be read" line, and the hook never opens the path itself, even when the file looks readable from here.
+@test "an index the CLI reports as unreadable is not read from its path and is not reported as missing" {
+	printf '# DECOY from the file on disk\n' >"$PROJECT_DIR/okf/index.md"
+	_stub_json_file "$(_full_envelope '[]' '[]' '{"index_unreadable":true}')"
+	for target in $TARGETS; do
+		_run "$target"
+		assert_hook_exit 0
+		local ctx
+		ctx="$(context_text)"
+		[[ "$ctx" == *"index.md could not be read at $PROJECT_DIR/okf/index.md"* ]]
+		[[ "$ctx" != *"No index.md yet"* ]]
+		[[ "$ctx" != *"DECOY"* ]]
+	done
+}
+
 @test "an index over 2 MB says its section counts cover the first 2 MB" {
 	jq -nr '"---\ntitle: Huge\n---\n", (range(1; 91) as $i | "# Section \($i)\n", (range(0; 300) as $j | "* [item \($i)-\($j)](s\($i)/item\($j).md) - what it is in some words and a little more text"))' >"$PROJECT_DIR/okf/index.md"
 	[ "$(wc -c <"$PROJECT_DIR/okf/index.md" | tr -d ' ')" -gt 2000000 ]

@@ -187,6 +187,27 @@ describe("okfit context --format json", () => {
 			}).pipe(Effect.provide(NodeServices.layer)),
 	);
 
+	it.effect(
+		"--index-text on an index.md that exists but cannot be read says so: index_exists true, index_unreadable true, no text (#524)",
+		() =>
+			Effect.gen(function* () {
+				const sandbox = yield* Effect.promise(() => makeSandbox());
+				// A directory named index.md: it exists, and no confined read can return its text.
+				yield* Effect.promise(() => writeFileDeep(join(sandbox.cwd, "okf", "index.md", "child.md"), "x\n"));
+				yield* Effect.promise(() => writeFileDeep(join(sandbox.cwd, "okfit.toml"), `[bundle]\npath = "okf"\n`));
+
+				const asked = yield* runOkfit(["context", "--format", "json", "--index-text"], sandbox);
+				assert.strictEqual(asked.exitCode, 0);
+				const envelope = JSON.parse(asked.stdout) as Record<string, unknown>;
+				assert.isTrue(envelope.index_exists);
+				assert.isTrue(envelope.index_unreadable);
+				assert.isFalse("index_text" in envelope);
+
+				const plain = yield* runOkfit(["context", "--format", "json"], sandbox);
+				assert.isFalse("index_unreadable" in (JSON.parse(plain.stdout) as Record<string, unknown>));
+			}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
 	it.effect("index_exists is false in a sandbox with a config but no index.md", () =>
 		Effect.gen(function* () {
 			const sandbox = yield* Effect.promise(() => makeSandbox());

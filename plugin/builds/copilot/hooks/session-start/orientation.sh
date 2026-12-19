@@ -257,6 +257,12 @@ fi
 index_from_cli=0
 index_text=""
 cli_index_bytes=0
+# `index_unreadable`: a CLI that was asked for the text found the index there and could not read it confined. Then this
+# hook must not open the path itself; it says the index could not be read.
+cli_index_unreadable=0
+if printf '%s' "$context_json" | jq -e '.index_unreadable == true' >/dev/null 2>&1; then
+	cli_index_unreadable=1
+fi
 if printf '%s' "$context_json" | jq -e '.index_text | type == "string"' >/dev/null 2>&1; then
 	index_from_cli=1
 	# The trailing "x" keeps the text's own trailing newlines through the command substitution.
@@ -709,7 +715,10 @@ ${types_note}"
 	index_unreadable=0
 	# A CLI that returned the index text (`index_text`, read confined) is the only source of it. Only an older CLI,
 	# which has no such key, leaves the file to be read from its path here.
-	if [ "$index_from_cli" -eq 0 ] && [ "$index_exists" = "true" ] && { [ -z "$index_path" ] || [ ! -f "$index_path" ] || [ ! -r "$index_path" ]; }; then
+	if [ "$cli_index_unreadable" -eq 1 ] && [ "$index_exists" = "true" ]; then
+		index_exists=false
+		index_unreadable=1
+	elif [ "$index_from_cli" -eq 0 ] && [ "$index_exists" = "true" ] && { [ -z "$index_path" ] || [ ! -f "$index_path" ] || [ ! -r "$index_path" ]; }; then
 		index_exists=false
 		index_unreadable=1
 	fi

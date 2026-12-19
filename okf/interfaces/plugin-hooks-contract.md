@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:25:12Z
+  at: 2026-12-19T02:26:21Z
 tags:
   - architecture
 verified:
@@ -39,7 +39,7 @@ verified:
     at: 2026-12-05T23:43:56Z
 x-okfit-integrity:
   generated:
-    body: 2bc5e41b5690cdf7
+    body: 7a230bb4d5c1cf92
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:56Z
@@ -68,7 +68,10 @@ Calls `okfit context --trust --index-text --format json` once, never `okfit vali
 never loads the bundle, and `--index-text` makes the CLI return the root
 `index.md` text it read confined (`index_text`, `index_bytes`), which the hook
 prints instead of reading `index_path` again (#524; an older CLI without the key
-leaves the hook reading the file). When drifted plus stale concepts total more than
+leaves the hook reading the file, and `index_unreadable: true` makes it say the
+index could not be read instead of opening the path). The hook lifts the text out
+of the envelope before its 1,000,000-byte size test, so a large index never costs
+the orientation its types, tags and checkouts. When drifted plus stale concepts total more than
 zero, the hook prints a trust line right after the config line, naming the
 first three drifted ids and, only when something drifted, the drift legend. On any
 failure of the call (an older CLI that rejects a flag) it retries without

@@ -126,13 +126,14 @@ export const contextCommand = Command.make(
 				const unloadable = ownless || primary?.state === "invalid";
 				// Only a present bundle is statted. Any other has no index to report: `index_exists: false`, no trust.
 				const loadable = !ownless && (primary === undefined || primary.state === "present");
-				const { indexPath, indexExists, indexText, indexBytes } = loadable
+				const { indexPath, indexExists, indexText, indexBytes, indexUnreadable } = loadable
 					? yield* runContext({ bundleRoot, withIndexText: input.indexText })
 					: {
 							indexPath: path.join(bundleRoot, "index.md"),
 							indexExists: false,
 							indexText: undefined,
 							indexBytes: undefined,
+							indexUnreadable: undefined,
 						};
 
 				// Decision 4: discoveredSource.path when discovery found something
@@ -203,6 +204,7 @@ export const contextCommand = Command.make(
 					indexExists: unloadable ? false : indexExists,
 					...(unloadable || indexText === undefined ? {} : { indexText }),
 					...(unloadable || indexBytes === undefined ? {} : { indexBytes }),
+					...(unloadable || indexUnreadable === undefined ? {} : { indexUnreadable }),
 					// No bundle, no vocabulary: only the project-level actors survive.
 					config: ownless
 						? { extensions: {}, ...(resolved.config.actors === undefined ? {} : { actors: resolved.config.actors }) }

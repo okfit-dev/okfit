@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:51:02Z
+  at: 2026-12-19T02:26:21Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 5add3a3190caedd5
+    body: 458dadd95b02a8ce
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -366,10 +366,13 @@ the bundle, or dangling (OKF 0.3 section 3.2), so the session-start hook never
 prints it; this is an `lstat` and a real-path check, still without loading the
 bundle.
 `okfit context --index-text` also reads the root `index.md`, confined to the
-bundle root (a link that leaves it, swapped in after the check, or a file that
-changed under the read makes the index absent), and adds `index_text` (the first
-2,000,000 bytes as UTF-8) and `index_bytes` (the whole size) to the JSON; without
-the flag neither key is there. The session-start hook is the caller that passes
+bundle root (a link that leaves it, swapped in after the check, makes the index
+absent), and adds `index_text` (the first 2,000,000 bytes as UTF-8) and
+`index_bytes` (the whole size) to the JSON; without the flag neither key is
+there. An index that exists but cannot be read (permission denied, a directory,
+a file that changed under the read) stays `index_exists: true` and adds
+`index_unreadable: true` with no text, so a caller says "could not be read"
+rather than "no index". The session-start hook is the caller that passes
 it, so the file it prints into an agent's context is read once, by the CLI,
 never opened again from the shell by path.
 `okfit context --trust` loads the bundle and fills `trust` with the
