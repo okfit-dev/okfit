@@ -298,7 +298,7 @@ const subjectOf = (topic) => topic === "" ? { kind: "none" } : isTopic(topic) ? 
 const entryOf = (subject) => subject.kind === "topic" ? subject.topic : subject.kind === "position" ? `entry ${subject.position.slice(1)}` : "";
 const resolutionStep = (next, subject, checkout) => {
 	if (next === "submit" && subject.kind === "topic") return `resolve it, then run okfit bundles submit ${checkout} --topic ${subject.topic} --title "<text>"`;
-	const advice = "a submit cannot fix it; dropping it is the user's call:";
+	const advice = `a submit cannot fix it; ${settleCommand(checkout)} to see why, or dropping it is the user's call:`;
 	if (next === "drop" && subject.kind === "topic") return `${advice} okfit bundles settle ${checkout} --drop ${subject.topic}`;
 	if (next === "drop" && subject.kind === "position") return `${advice} okfit bundles settle ${checkout} --drop '${subject.position}'`;
 	return settleCommand(checkout);

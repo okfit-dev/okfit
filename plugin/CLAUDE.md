@@ -219,7 +219,8 @@ paths relative to the plugin root (`hooks/stop/remind.mjs`, `monitors/settle.mjs
 `NODE_OPTIONS` for its own node (the CLI it runs gets it back through `OKFIT_HOST_NODE_OPTIONS`), runs
 `node settle.mjs --probe` to prove the script loads (one stderr line if it does not), then `exec`s it. A `needs-resolution`
 entry whose next step is a drop is advised as the user's call, never ordered: that is the wording of every host line
-(hook, monitor and Stop reminder).
+(hook, monitor and Stop reminder), and every drop line in the hook and the monitor says first how to see why
+(`run okfit bundles settle <checkout> to see why, or`).
 
 Run the BATS suite with `pnpm test:bats` from the repo root, or one file
 with `pnpm exec bats plugin/__test__/<file>`.

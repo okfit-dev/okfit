@@ -60,7 +60,8 @@ const resolutionStep = (next: Next, subject: Subject, checkout: string): string 
 	if (next === "submit" && subject.kind === "topic") {
 		return `resolve it, then run okfit bundles submit ${checkout} --topic ${subject.topic} --title "<text>"`;
 	}
-	const advice = "a submit cannot fix it; dropping it is the user's call:";
+	// The reason is not told here (an unfinished checkout move reads as any other), so every drop line says how to see it first.
+	const advice = `a submit cannot fix it; ${settleCommand(checkout)} to see why, or dropping it is the user's call:`;
 	if (next === "drop" && subject.kind === "topic") {
 		return `${advice} okfit bundles settle ${checkout} --drop ${subject.topic}`;
 	}

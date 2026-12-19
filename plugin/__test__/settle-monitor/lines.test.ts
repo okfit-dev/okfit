@@ -75,7 +75,7 @@ describe("linesFor: what each outcome says", () => {
 
 	it("chooses a needs-resolution line by next: drop gives the drop command, anything else the settle command", () => {
 		expect(run([row([outcome({ status: "needs-resolution", next: "drop" })])]).lines).toEqual([
-			"okfit: the pull request for fix-a in kb (#7) needs your resolution; a submit cannot fix it; dropping it is the user's call: okfit bundles settle kb --drop fix-a",
+			"okfit: the pull request for fix-a in kb (#7) needs your resolution; a submit cannot fix it; run okfit bundles settle kb to see why, or dropping it is the user's call: okfit bundles settle kb --drop fix-a",
 		]);
 		for (const next of ["settle", "none", "bogus", 7, null, undefined]) {
 			expect(run([row([outcome({ status: "needs-resolution", next })])]).lines, String(next)).toEqual([
@@ -87,6 +87,8 @@ describe("linesFor: what each outcome says", () => {
 	it("advises a drop as the user's call: it names the command and never orders it", () => {
 		const [line] = run([row([outcome({ status: "needs-resolution", next: "drop" })])]).lines;
 		expect(line).toContain("the user's call");
+		// the unfinished-move reason cannot be told from the others here, so every drop line says how to see why first
+		expect(line).toContain("a submit cannot fix it; run okfit bundles settle kb to see why, or dropping it");
 		expect(line).not.toContain("a submit cannot fix it: run");
 		expect(line).not.toMatch(/\brun okfit bundles settle kb --drop\b/);
 		expect(line).toMatch(/okfit bundles settle kb --drop fix-a$/);
@@ -102,7 +104,7 @@ describe("linesFor: what each outcome says", () => {
 	it("prints the pull request number of an entry whose topic is a position, and advises dropping it by position", () => {
 		const first = run([row([outcome({ status: "needs-resolution", topic: "#3", pr: 12, next: "drop" })])]);
 		expect(first.lines).toEqual([
-			"okfit: the pull request (#12) for entry 3 in kb needs your resolution; a submit cannot fix it; dropping it is the user's call: okfit bundles settle kb --drop '#3'",
+			"okfit: the pull request (#12) for entry 3 in kb needs your resolution; a submit cannot fix it; run okfit bundles settle kb to see why, or dropping it is the user's call: okfit bundles settle kb --drop '#3'",
 		]);
 		expect(
 			run([row([outcome({ status: "needs-resolution", topic: "#3", pr: 12, next: "drop" })])], first.next).lines,

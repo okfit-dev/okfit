@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T02:30:57Z
+  at: 2026-12-19T02:37:57Z
 tags:
   - architecture
 verified:
@@ -39,7 +39,7 @@ verified:
     at: 2026-12-05T23:43:56Z
 x-okfit-integrity:
   generated:
-    body: ad0250cf3f726efb
+    body: f889fd2061c028e5
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:56Z
@@ -182,12 +182,12 @@ a `next` that is not `submit`, `drop`, `settle` or `none` reads as `settle`), it
 `[a-z][a-z0-9-]{1,31}`, else the row is skipped; every shape test is anchored `\A...\z`, so a valid shape plus a trailing newline is invalid), a `topic` (okfit's slug shape, else
 left out) and a `pr` (digits only). No `reason`, `check`, path, `operation`, `code` or
 other string of the document reaches the context. A checkout gets at most one line, the
-first that applies, placed in its entry so the 2,000-byte checkouts cap holds it. A dropped entry is advice, never an order: dropping is the user's call, as the `okf-finalize` skill says. When the document or the checkouts block is cut, a checkout whose line says a pull request needs the user's resolution comes first (the settle rows are chosen before the cap of 200, and the entries before the byte cap, with the others keeping their order), so a late checkout never loses that line to an earlier one:
+first that applies, placed in its entry so the 2,000-byte checkouts cap holds it. A dropped entry is advice, never an order: dropping is the user's call, as the `okf-finalize` skill says. Every drop line, in the hook and the monitor, first says how to see why (`run okfit bundles settle <checkout> to see why, or`), since the hook and the monitor cannot tell an unfinished checkout move from any other reason for a drop. When the document or the checkouts block is cut, a checkout whose line says a pull request needs the user's resolution comes first (the settle rows are chosen before the cap of 200, and the entries before the byte cap, with the others keeping their order), so a late checkout never loses that line to an earlier one:
 
 | Row holds | Line |
 | --- | --- |
 | a `needs-resolution` outcome, `next` `submit` | `okfit settle: <checkout> has a pull request (#<pr>) for <topic> that needs your resolution; run okfit bundles submit <checkout> --topic <topic> --title "<text>"` |
-| a `needs-resolution` outcome, `next` `drop` | `okfit settle: <checkout> has a pull request (#<pr>) for <topic> that needs your resolution; a submit cannot fix it; dropping it is the user's call: okfit bundles settle <checkout> --drop <topic>` |
+| a `needs-resolution` outcome, `next` `drop` | `okfit settle: <checkout> has a pull request (#<pr>) for <topic> that needs your resolution; a submit cannot fix it; run okfit bundles settle <checkout> to see why, or dropping it is the user's call: okfit bundles settle <checkout> --drop <topic>` |
 | a `needs-resolution` outcome, any other `next` or no valid topic | `okfit settle: <checkout> has a pull request (#<pr>) that needs your resolution; run okfit bundles settle <checkout>` (with `for <topic>` when the topic is valid) |
 | a `needs-foreground` outcome | `okfit settle: <checkout> needs a foreground update; run okfit bundles settle <checkout>` |
 | a `failed` outcome | `okfit settle: <checkout> could not update a pull request; run okfit bundles settle <checkout> to see why` |
@@ -622,8 +622,8 @@ fails validation prints nothing. Every line names the checkout in its command.
 | `needs-foreground`, `finish` | `okfit: an earlier update's checkout move for <topic> in <checkout> (#<pr>) is unfinished; run okfit bundles settle <checkout>` |
 | `repaired` | `okfit: okfit rebuilt the pull request for <topic> in <checkout> (#<pr>) on the followed branch and pushed it` |
 | `needs-resolution`, `next` `submit` | `okfit: the pull request for <topic> in <checkout> (#<pr>) needs your resolution; resolve it, then run okfit bundles submit <checkout> --topic <topic> --title "<text>"` |
-| `needs-resolution`, `next` `drop` | `okfit: the pull request for <topic> in <checkout> (#<pr>) needs your resolution; a submit cannot fix it; dropping it is the user's call: okfit bundles settle <checkout> --drop <topic>` |
-| `needs-resolution`, a position topic `#<n>` (an entry settle could not read), `next` `drop` | `okfit: the pull request (#<pr>) for entry <n> in <checkout> needs your resolution; a submit cannot fix it; dropping it is the user's call: okfit bundles settle <checkout> --drop '#<n>'` (any other `next`: the settle command) |
+| `needs-resolution`, `next` `drop` | `okfit: the pull request for <topic> in <checkout> (#<pr>) needs your resolution; a submit cannot fix it; run okfit bundles settle <checkout> to see why, or dropping it is the user's call: okfit bundles settle <checkout> --drop <topic>` |
+| `needs-resolution`, a position topic `#<n>` (an entry settle could not read), `next` `drop` | `okfit: the pull request (#<pr>) for entry <n> in <checkout> needs your resolution; a submit cannot fix it; run okfit bundles settle <checkout> to see why, or dropping it is the user's call: okfit bundles settle <checkout> --drop '#<n>'` (any other `next`: the settle command) |
 | `needs-resolution`, any other `next` | `okfit: the pull request for <topic> in <checkout> (#<pr>) needs your resolution; run okfit bundles settle <checkout>` |
 | `waiting` on `approval` | `okfit: the pull request for <topic> in <checkout> (#<pr>) is waiting for a review` |
 | `failed` (with a topic) | `okfit: okfit could not settle <topic> in <checkout>; run okfit bundles settle <checkout>` |
