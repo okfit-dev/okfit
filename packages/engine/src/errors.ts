@@ -63,13 +63,20 @@ export class VerifyConceptNotFoundError extends Schema.TaggedError<VerifyConcept
 	override readonly [Runtime.errorExitCode] = 3;
 	override get message(): string {
 		if (this.reason === "changed-during-read") return changedWhileRead(`${this.id}.md`);
-		if (this.reason === "symlinked") {
-			return `"${this.id}" is, or sits under, a symbolic link, so okfit never writes through it; name the file it points to`;
-		}
+		if (this.reason === "symlinked") return symlinkedMessage(this.id);
 		const detail = this.diagnosticCode === undefined ? this.reason : `${this.reason}: ${this.diagnosticCode}`;
 		return `no concept "${this.id}" in this bundle (${detail})`;
 	}
 }
+
+/**
+ * The one sentence a `symlinked` refusal of a concept `id` gives, for verify and `sync --publication`: okfit never writes
+ * through a link, so the caller names the file the link points to.
+ *
+ * @internal
+ */
+export const symlinkedMessage = (id: string): string =>
+	`"${id}" is, or sits under, a symbolic link, so okfit never writes through it; name the file it points to`;
 
 /**
  * V-14: fail closed on a `verified` (or, under `--stable`/`--draft`, `status`)

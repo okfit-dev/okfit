@@ -11,10 +11,10 @@ import { guardWrite } from "../config/access.js";
 import type { BundleEntry } from "../config/set.js";
 import { FrontmatterEdits, UnsupportedFrontmatterError } from "../edits/FrontmatterEdits.js";
 import type { BundleReadOnlyError } from "../errors.js";
-import { SyncPlanStaleError } from "../errors.js";
+import { SyncPlanStaleError, symlinkedMessage } from "../errors.js";
 import type { PublicationEnvelope } from "../render/sync.js";
 import { stripBom } from "../verify/locate.js";
-import { linkedAt, readConfined, writeConfined } from "./write.js";
+import { linkedAt, readConfined, refusalReason, writeConfined } from "./write.js";
 
 /**
  * No concept answers to `id` -- or one of a Publication's `renders` paths
@@ -36,9 +36,7 @@ export class PublicationNotFoundError extends Schema.TaggedError<PublicationNotF
 	override readonly [Runtime.errorExitCode] = 64;
 	override get message(): string {
 		if (this.reason === "changed-during-read") return changedWhileRead(`${this.id}.md`);
-		if (this.reason === "symlinked") {
-			return `"${this.id}" is, or sits under, a symbolic link, so okfit never writes through it; name the file it points to`;
-		}
+		if (this.reason === "symlinked") return symlinkedMessage(this.id);
 		return this.publication === undefined
 			? `no concept "${this.id}" in the bundle`
 			: `a ${ProfileKeys.renders} entry of "${this.publication}" points at "${this.id}", which is not a concept in the bundle; fix that ${ProfileKeys.renders} entry`;
@@ -146,7 +144,7 @@ export const stampPublication = (options: {
 			if ("refused" in read) {
 				return yield* new PublicationNotFoundError({
 					id,
-					reason: read.refused === "changed-during-read" ? "changed-during-read" : "symlinked",
+					reason: refusalReason(read.refused),
 				});
 			}
 			// The baseline is the text the load read, as `applySyncPlan`'s is the text the plan read: a Publication edited
@@ -157,7 +155,7 @@ export const stampPublication = (options: {
 			if (refused !== undefined) {
 				return yield* new PublicationNotFoundError({
 					id,
-					reason: refused === "changed-during-read" ? "changed-during-read" : "symlinked",
+					reason: refusalReason(refused),
 				});
 			}
 		}

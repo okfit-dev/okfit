@@ -186,3 +186,81 @@ describe("verify reads the file it edits confined (#524)", () => {
 		}).pipe(Effect.provide(memPlatform(layer)));
 	});
 });
+
+describe("a link that appears after the verify plan moves that file to skipped (#534)", () => {
+	// The first `rename` is the atomic replacement of the first written file: run `swap` just before it, so the second
+	// file is a link by the time its own write is reached.
+	const swapBeforeFirstRename = (swap: () => Promise<void>) =>
+		Effect.provideServiceEffect(
+			FileSystem.FileSystem,
+			Effect.map(FileSystem.FileSystem, (fs): FileSystem.FileSystem => {
+				let fired = false;
+				return {
+					...fs,
+					rename: (from, to) =>
+						Effect.suspend(() => {
+							if (fired) return fs.rename(from, to);
+							fired = true;
+							return Effect.promise(swap).pipe(Effect.andThen(fs.rename(from, to)));
+						}),
+				};
+			}),
+		);
+	const withTwo = <A, E, R>(use: (root: string, outside: string) => Effect.Effect<A, E, R>) =>
+		Effect.acquireUseRelease(
+			Effect.promise(async () => {
+				const root = await realpath(await mkdtemp(join(tmpdir(), "okfit-verify-swap-")));
+				await writeFile(join(root, "a.md"), DECISION);
+				await writeFile(join(root, "b.md"), DECISION);
+				await writeFile(join(root, "..", `${root.split("/").pop()}-outside.md`), "outside\n");
+				return root;
+			}),
+			(root) => use(root, join(root, "..", `${root.split("/").pop()}-outside.md`)),
+			(root) =>
+				Effect.promise(() =>
+					Promise.all([
+						rm(root, { recursive: true, force: true }),
+						rm(join(root, "..", `${root.split("/").pop()}-outside.md`), { force: true }),
+					]),
+				),
+		).pipe(Effect.provide(platform));
+	const swapB = (root: string, outside: string) => async () => {
+		await rm(join(root, "b.md"));
+		await symlink(outside, join(root, "b.md"));
+	};
+
+	const cases = [
+		["a batch", (root: string) => runVerifyBatch({ ...options(root, false), types: [] })],
+		["an id list", (root: string) => runVerifyIds({ ...options(root, false), ids: ["a", "b"] })],
+	] as const;
+	for (const [name, run] of cases) {
+		it.effect(`${name}: the swapped file is skipped as symlinked, the other is written, nothing is thrown`, () =>
+			withTwo((root, outside) =>
+				Effect.gen(function* () {
+					const result = yield* run(root).pipe(swapBeforeFirstRename(swapB(root, outside)));
+					assert.deepStrictEqual(
+						result.verified.map((entry) => entry.id),
+						["a"],
+					);
+					assert.deepStrictEqual(
+						result.skipped.filter((entry) => entry.id === "b"),
+						[{ id: "b", reason: "symlinked" }],
+					);
+					assert.include(yield* Effect.promise(() => readFile(join(root, "a.md"), "utf8")), "by: human:ada");
+					yield* unchanged(outside, "outside\n");
+				}),
+			),
+		);
+		it.effect(`${name}, control: with nothing swapped both files are written`, () =>
+			withTwo((root) =>
+				Effect.gen(function* () {
+					const result = yield* run(root).pipe(swapBeforeFirstRename(() => Promise.resolve()));
+					assert.deepStrictEqual(
+						result.verified.map((entry) => entry.id),
+						["a", "b"],
+					);
+				}),
+			),
+		);
+	}
+});

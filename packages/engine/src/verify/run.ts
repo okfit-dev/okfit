@@ -17,7 +17,7 @@ import {
 	VerifyUnsupportedFrontmatterError,
 } from "../errors.js";
 import type { LinkRefusal } from "../sync/write.js";
-import { linkedAt, readConfined, writeConfined } from "../sync/write.js";
+import { linkedAt, readConfined, refusalReason, writeConfined } from "../sync/write.js";
 import type { ChangeSince } from "./diff.js";
 import { changeSince } from "./diff.js";
 import { locateIntegrity, removeIntegrityVerified, spliceIntegrityVerified } from "./integrity.js";
@@ -293,7 +293,7 @@ const linkRefusal = (root: string, id: string, refused: LinkRefusal) =>
 	new VerifyConceptNotFoundError({
 		id,
 		root,
-		reason: refused === "changed-during-read" ? "changed-during-read" : "symlinked",
+		reason: refusalReason(refused),
 	});
 
 /**
@@ -309,6 +309,24 @@ const writeVerified = Effect.fn("Verify.writeVerified")(function* (
 ) {
 	const refused = yield* writeConfined(root, absolutePath, finalText);
 	if (refused !== undefined) return yield* linkRefusal(root, id, refused);
+});
+
+/**
+ * Writes each prepared file of a batch or an id list, confined. A link that appeared after the plan was made is not an
+ * error that stops the run half way: that file is skipped (`symlinked`, or `changed-during-read`), as sync skips a refused
+ * write, and the rest are written. `written` holds the entries that landed, in order; `refused` the skips.
+ */
+const writePrepared = Effect.fn("Verify.writePrepared")(function* <
+	A extends { readonly id: string; readonly absolutePath: string; readonly finalText: string },
+>(root: string, prepared: ReadonlyArray<A>) {
+	const written: Array<A> = [];
+	const refused: Array<VerifySkip> = [];
+	for (const entry of prepared) {
+		const reason = yield* writeConfined(root, entry.absolutePath, entry.finalText);
+		if (reason === undefined) written.push(entry);
+		else refused.push({ id: entry.id, reason: refusalReason(reason) });
+	}
+	return { written, refused };
 });
 
 /**
@@ -667,20 +685,21 @@ export const runVerifyBatch = Effect.fn("Verify.runVerifyBatch")(function* (opti
 		});
 	}
 
-	if (!options.dryRun) {
-		for (const entry of prepared) yield* writeVerified(bundle.root, entry.id, entry.absolutePath, entry.finalText);
-	}
+	const { written, refused } = options.dryRun
+		? { written: prepared, refused: [] }
+		: yield* writePrepared(bundle.root, prepared);
 
 	return {
 		bundleRoot: bundle.root,
 		by: actor,
 		at,
 		dryRun: options.dryRun,
-		verified: prepared.map(({ id, conceptPath, fragment }) => ({ id, conceptPath, fragment })),
+		verified: written.map(({ id, conceptPath, fragment }) => ({ id, conceptPath, fragment })),
 		// A concept that changed under the load was never considered: say so, rather than leave a batch that looks complete.
 		skipped: [
 			...selection.skipped,
 			...linkedSkips,
+			...refused,
 			...changedConceptIds(bundle).map((id) => ({ id, reason: "changed-during-read" as const })),
 		],
 	} satisfies VerifyBatchResult;
@@ -783,17 +802,17 @@ export const runVerifyIds = Effect.fn("Verify.runVerifyIds")(function* (options:
 		});
 	}
 
-	if (!options.dryRun) {
-		for (const entry of prepared) yield* writeVerified(bundle.root, entry.id, entry.absolutePath, entry.finalText);
-	}
+	const { written, refused } = options.dryRun
+		? { written: prepared, refused: [] }
+		: yield* writePrepared(bundle.root, prepared);
 
 	return {
 		bundleRoot: bundle.root,
 		by: actor,
 		at,
 		dryRun: options.dryRun,
-		verified: prepared.map(({ id, conceptPath, fragment }) => ({ id, conceptPath, fragment })),
-		skipped,
+		verified: written.map(({ id, conceptPath, fragment }) => ({ id, conceptPath, fragment })),
+		skipped: [...skipped, ...refused],
 	} satisfies VerifyBatchResult;
 });
 

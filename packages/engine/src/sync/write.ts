@@ -51,6 +51,15 @@ export const readConfined = Effect.fn("Sync.readConfined")(function* (root: stri
 export type LinkRefusal = "symlinked" | "symlink-escape" | "changed-during-read";
 
 /**
+ * How verify and `sync --publication` word a {@link LinkRefusal}: `changed-during-read` stays what it is (transient: run
+ * again), and a link, inside the bundle or out of it, is `symlinked` (name the file it points to).
+ *
+ * @internal
+ */
+export const refusalReason = (refused: LinkRefusal): "symlinked" | "changed-during-read" =>
+	refused === "changed-during-read" ? "changed-during-read" : "symlinked";
+
+/**
  * What stands at `relative` under `root` for a writer, asked with the kit's write rule (`classifyLink`): `undefined`
  * when no link is in the way, otherwise the {@link LinkRefusal} a writer reports. A failure of the check itself (an
  * absent root) is the error channel's.
