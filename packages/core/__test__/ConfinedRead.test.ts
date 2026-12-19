@@ -2,7 +2,13 @@ import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import type { FileSystem } from "effect";
 import { Effect, Option, PlatformError } from "effect";
-import { ConfinementError, changedWhileRead, readConfinedBytes, readConfinedString } from "../src/ConfinedRead.js";
+import {
+	ConfinementError,
+	changedWhileRead,
+	readConfinedBytes,
+	readConfinedPrefix,
+	readConfinedString,
+} from "../src/ConfinedRead.js";
 import { MOUNT, platform } from "./utils/fixtures.js";
 import { overridePlatform, platformWithFaults } from "./utils/memPlatform.js";
 
@@ -284,6 +290,60 @@ describe("readConfinedBytes: the open file's true path (Linux /proc/self/fd, #52
 		Effect.gen(function* () {
 			assert.strictEqual(text(yield* readConfinedBytes(MOUNT, target)), "SECRET\n");
 		}).pipe(Effect.provide(overridePlatform(procSeed, raced(undefined)))),
+	);
+});
+
+describe("readConfinedPrefix", () => {
+	const big = `${MOUNT}/big.md`;
+	const content = "0123456789".repeat(30_000);
+	const prefix = (maxBytes: number) => readConfinedPrefix(MOUNT, big, maxBytes);
+
+	it.effect("holds at most maxBytes of a larger file and reports the whole size", () =>
+		Effect.gen(function* () {
+			const read = yield* prefix(100_000);
+			assert.strictEqual(read.bytes.length, 100_000);
+			assert.strictEqual(new TextDecoder().decode(read.bytes), content.slice(0, 100_000));
+			assert.strictEqual(read.size, 300_000);
+		}).pipe(Effect.provide(platform({ [big]: content }))),
+	);
+
+	it.effect("never asks the open file for more than maxBytes in all", () => {
+		const asked: Array<number> = [];
+		const layer = overridePlatform({ [big]: content }, (base) => ({
+			open: (path, options) =>
+				Effect.map(base.open(path, options), (file) =>
+					MemoryFileSystem.wrapFile(file, {
+						readAlloc: (size) => {
+							asked.push(Number(size));
+							return undefined;
+						},
+					}),
+				),
+		}));
+		return Effect.gen(function* () {
+			yield* prefix(100_000);
+			assert.isAbove(asked.length, 1, "the read went through the wrapped handle, in pieces");
+			assert.isAtMost(
+				asked.reduce((sum, size) => sum + size, 0),
+				100_000 + asked.length,
+			);
+		}).pipe(Effect.provide(layer));
+	});
+
+	it.effect("control: a file smaller than maxBytes comes back whole, with its size", () =>
+		Effect.gen(function* () {
+			const read = yield* prefix(1_000_000);
+			assert.strictEqual(read.bytes.length, 300_000);
+			assert.strictEqual(read.size, 300_000);
+		}).pipe(Effect.provide(platform({ [big]: content }))),
+	);
+
+	it.effect("refuses what readConfinedBytes refuses: a link out of the root is never read", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(readConfinedPrefix(MOUNT, `${MOUNT}/leaf-out.md`, 10));
+			assert.instanceOf(error, ConfinementError);
+			assert.strictEqual((error as ConfinementError).reason, "outside");
+		}).pipe(Effect.provide(platform(seed))),
 	);
 });
 

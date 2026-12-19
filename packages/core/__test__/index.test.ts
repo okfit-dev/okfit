@@ -31,6 +31,7 @@ const VALUES = [
 	"changedWhileRead",
 	"ConfinementError",
 	"readConfinedBytes",
+	"readConfinedPrefix",
 	"readConfinedString",
 	"ConformanceCode",
 	"Diagnostic",

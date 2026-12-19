@@ -5,7 +5,8 @@ import { NodeFileSystem, NodePath } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { SourceBoundary } from "@effected/workspaces/testing";
-import { Effect, Layer } from "effect";
+import type { FileSystem } from "effect";
+import { Effect, Layer, Path } from "effect";
 import { runContext } from "../../src/context/run.js";
 import { recordCalls, seedPlatform } from "../utils/bundle.js";
 
@@ -137,6 +138,61 @@ describe("runContext --index-text: the index the hook prints is read confined (#
 			assert.strictEqual(result.indexBytes, new TextEncoder().encode(big).length);
 		}),
 	);
+
+	// What the program read, not only what it returned: the index of a mounted bundle is another repository's file, and
+	// the hook used to read at most 2 MB of it. A handle wrapper counts the bytes every read of the index hands back.
+	const countedReads = (path: string, read: { bytes: number; reads: number }) =>
+		({
+			open: (base: FileSystem.FileSystem) => (target: string, options?: Parameters<FileSystem.FileSystem["open"]>[1]) =>
+				Effect.map(base.open(target, options), (file) =>
+					target === path
+						? MemoryFileSystem.wrapFile(file, {
+								readAlloc: (size) =>
+									Effect.tap(file.readAlloc(size), (chunk) =>
+										Effect.sync(() => {
+											read.reads += 1;
+											if (chunk._tag === "Some") read.bytes += chunk.value.length;
+										}),
+									),
+							})
+						: file,
+				),
+		}) as const;
+
+	it.effect("reads no more than 2,000,000 bytes of a larger index, and still reports its whole size", () => {
+		const big = `# Index\n${"x".repeat(5_000_000)}\n`;
+		const read = { bytes: 0, reads: 0 };
+		const layer = Layer.mergeAll(
+			MemoryFileSystem.layerWith(
+				{ [INDEX]: big },
+				{ faults: (base) => ({ open: countedReads(INDEX, read).open(base) }) },
+			),
+			Path.layer,
+		);
+		return Effect.gen(function* () {
+			const result = yield* runContext({ bundleRoot: BUNDLE, withIndexText: true });
+			assert.isAbove(read.reads, 0, "the index was read through the wrapped handle");
+			assert.isAtMost(read.bytes, 2_000_000);
+			assert.strictEqual(new TextEncoder().encode(result.indexText ?? "").length, 2_000_000);
+			assert.strictEqual(result.indexBytes, new TextEncoder().encode(big).length);
+		}).pipe(Effect.provide(layer));
+	});
+
+	it.effect("control: an index under the limit is read whole through the same counting handle", () => {
+		const read = { bytes: 0, reads: 0 };
+		const layer = Layer.mergeAll(
+			MemoryFileSystem.layerWith(
+				{ [INDEX]: text },
+				{ faults: (base) => ({ open: countedReads(INDEX, read).open(base) }) },
+			),
+			Path.layer,
+		);
+		return Effect.gen(function* () {
+			const result = yield* runContext({ bundleRoot: BUNDLE, withIndexText: true });
+			assert.strictEqual(read.bytes, new TextEncoder().encode(text).length);
+			assert.strictEqual(result.indexText, text);
+		}).pipe(Effect.provide(layer));
+	});
 
 	it.effect("an index.md linked out of the bundle is absent and carries no text", () =>
 		Effect.gen(function* () {
