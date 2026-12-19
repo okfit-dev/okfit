@@ -447,7 +447,7 @@ path = "kit"
 	it("rejects a bundle, checkout or reference name that holds a control, bidi or TAG character, anywhere in it (#581)", () => {
 		// The MCP server returns a declared bundle's name as it stands: this is why it needs no cleaning. Every character of
 		// the hidden classes (C0 and C1 controls, the line and paragraph separators, bidi controls, the TAG block) goes in
-		// the first, a middle and the last position of each of the four places a name is written.
+		// the first, a middle and the last position of each of the five places a name is written.
 		const cp = (code: number): string => String.fromCodePoint(code);
 		const range = (from: number, to: number): ReadonlyArray<string> =>
 			Array.from({ length: to - from + 1 }, (_, index) => cp(from + index));
@@ -466,6 +466,11 @@ path = "kit"
 			['["checkouts"]', (name) => decodeConfig({ checkouts: { [name]: { repo: "a/b", path: "x" } } })],
 			['["bundle"]["name"]', (name) => decodeConfig({ bundle: { name } })],
 			['["references"]', (name) => decodeConfig({ references: { [name]: { repo: "a/b" } } })],
+			// the fifth: a name a checkout lists in its `bundles` (a `ReferenceName`), which the message reaches by index
+			[
+				'["kit"]["bundles"][0]',
+				(name) => decodeConfig({ checkouts: { kit: { repo: "a/b", path: "x", bundles: [name] } } }),
+			],
 		];
 		// What the schema says when the name rule is what refused: its own pattern, then where.
 		const rule = `Expected a string matching the RegExp ${Reference.NAME_PATTERN.source}`;

@@ -413,6 +413,98 @@ describe("the refusal marks every character a name loses, whatever letters stand
 			assert.notInclude(text, "<U+200D>");
 		}).pipe(Effect.scoped),
 	);
+
+	it.effect("marks a NUL in a colliding key", () =>
+		Effect.gen(function* () {
+			const root = yield* copyMountedSetProject();
+			appendFileSync(`${root}/.config/okfit.toml`, withKeys("types", ["Fo\\u0000o", "Fo\\u0008o"]));
+			const harness = yield* makeHarness(root);
+			yield* harness.initialize;
+			const result = yield* harness.callTool("list_concepts", { type: "Foo" });
+			assert.isTrue(result.isError);
+			const text = result.content[0]?.text ?? "";
+			assert.include(text, "ambiguous");
+			assert.include(text, "Fo<U+0000>o");
+			assert.notMatch(text, UNSAFE);
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("bounds the answer when the colliding keys are 10 kB long, and cuts no marker in half", () =>
+		Effect.gen(function* () {
+			const root = yield* copyMountedSetProject();
+			const stem = "L".repeat(10_000);
+			// the hidden characters fill the key after one letter, so a cut at 200 code units falls inside a marker
+			const marks = `x${"\\u0007".repeat(2000)}`;
+			appendFileSync(
+				`${root}/.config/okfit.toml`,
+				withKeys("types", [`${stem}\\u0007`, `${stem}\\u0008`, `${marks}`, `${marks}\\u0008`]),
+			);
+			const harness = yield* makeHarness(root);
+			yield* harness.initialize;
+			const long = yield* harness.callTool("list_concepts", { type: stem });
+			assert.isTrue(long.isError);
+			const longText = long.content[0]?.text ?? "";
+			assert.include(longText, "ambiguous");
+			assert.include(longText, "LLLL");
+			assert.isBelow(longText.length, 1500);
+			assert.notMatch(longText, UNSAFE);
+			const empty = yield* harness.callTool("list_concepts", { type: "x" });
+			assert.isTrue(empty.isError);
+			const emptyText = empty.content[0]?.text ?? "";
+			assert.include(emptyText, "ambiguous");
+			assert.isBelow(emptyText.length, 1500);
+			// the cut falls among the markers, and every marker it leaves is whole
+			assert.include(emptyText, "…");
+			assert.strictEqual(emptyText.match(/<U\+/g)?.length, emptyText.match(/<U\+[0-9A-F]{4}>/g)?.length);
+			assert.notMatch(emptyText, UNSAFE);
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("handles __proto__ as a type key and as a tag key", () =>
+		Effect.gen(function* () {
+			const root = yield* copyMountedSetProject();
+			appendFileSync(
+				`${root}/.config/okfit.toml`,
+				`${withKeys("types", ["__proto__"])}${withKeys("tags", ["__proto__"])}`,
+			);
+			const harness = yield* makeHarness(root);
+			yield* harness.initialize;
+			const type = yield* harness.callTool("list_concepts", { type: "__proto__" });
+			const tag = yield* harness.callTool("list_concepts", { tags: ["__proto__"] });
+			// whatever the answer, it is neither a crash nor the ambiguity refusal, and it carries no hostile character
+			for (const result of [type, tag]) {
+				const text = result.content[0]?.text ?? "";
+				assert.notInclude(text, "ambiguous");
+				assert.notInclude(text, "internal server error");
+				assert.notMatch(text, UNSAFE);
+			}
+			// control: the same request on an undeclared name is the ordinary refusal
+			const other = yield* harness.callTool("list_concepts", { type: "Nope" });
+			assert.isTrue(other.isError);
+			assert.include(other.content[0]?.text ?? "", "is not a type declared");
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("does not call keys ambiguous that differ only by case, or only by normalisation form", () =>
+		Effect.gen(function* () {
+			const root = yield* copyMountedSetProject();
+			const nfc = cp(0xe9);
+			const nfd = cp(0x65, 0x301);
+			appendFileSync(
+				`${root}/.config/okfit.toml`,
+				withKeys("types", ["Fo\\u0007o", "fo\\u0007o", `${nfc}\\u0007`, `${nfd}\\u0007`, "Case", "case", nfc, nfd]),
+			);
+			const harness = yield* makeHarness(root);
+			yield* harness.initialize;
+			// "Foo" is what only the first key cleans to, "foo" what only the second cleans to: one match each
+			for (const type of ["Foo", "foo", nfc, nfd, "Case", "case"]) {
+				const result = yield* harness.callTool("list_concepts", { type });
+				const text = result.content[0]?.text ?? "";
+				assert.notInclude(text, "ambiguous", type);
+				assert.notOk(result.isError, text);
+			}
+		}).pipe(Effect.scoped),
+	);
 });
 
 describe("the refusal of a type or tag no config declares (#581)", () => {
