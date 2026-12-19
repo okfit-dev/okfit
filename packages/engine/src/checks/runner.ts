@@ -140,6 +140,13 @@ export interface Runner {
 		under?: UnderTrust,
 	) => Effect.Effect<ReadonlyArray<Change>, RepositoryConfigRefusedError>;
 	/**
+	 * Tells the runner the changes `run` answered for `runs` are committed: a pair whose stored result is current then
+	 * stops being in question, so an `edit` event need not ask about it again. It is the caller's to call, in the same
+	 * synchronous block as the commit: a run whose changes are never committed (an interrupted caller) leaves its pair
+	 * owed, because the result it made is lost.
+	 */
+	readonly settle: (runs: ReadonlyArray<DueRun>) => void;
+	/**
 	 * Every result stored for the root, as diagnostics in {@link PRODUCER_ORDER} by code (and, for the trailing checks,
 	 * by check) and then by scope key. On the `edit` tier the kept result of an opaque check, or of one that requires
 	 * `git`, withholds the diagnostics of any file whose parse moved since the result was made: they were read from the
@@ -920,20 +927,21 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		return source;
 	};
 
-	/** Takes the pairs whose results were just made, and still hold, out of `dirty`: a result that is current is not in question. */
-	const settle = (
-		made: ReadonlyArray<{
-			readonly root: string;
-			readonly key: string;
-			readonly revisions: ReadonlyMap<string, number>;
-		}>,
-	): void => {
-		for (const { root, key, revisions } of made) {
+	/**
+	 * Takes the pairs of `runs` whose stored result is current out of `dirty`: a result that holds is not in question. It
+	 * reads the result as the graph holds it, so a run whose changes were never committed leaves its pair where it was.
+	 */
+	const settle = (runs: ReadonlyArray<DueRun>): void => {
+		for (const { check, root, file } of runs) {
+			const key = resultKey(check.id, root, file);
 			const table = tables.get(root);
 			const pair = table?.pairs.get(key);
 			if (table === undefined || pair === undefined || !table.dirty.has(pair)) continue;
+			const held = results.peek(key);
+			const stored = held === undefined ? undefined : facts.current(held);
+			if (stored === undefined) continue;
 			retarget(pair);
-			if (sameRevisions(revisions, revisionsOf(pair.check, root, pair.file))) table.dirty.delete(pair);
+			if (sameRevisions(stored.revisions, revisionsOf(check, root, file))) table.dirty.delete(pair);
 		}
 	};
 
@@ -941,7 +949,6 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		owed: DueRun,
 		now: DateTime.Utc,
 		under: UnderTrust,
-		made: Array<{ readonly root: string; readonly key: string; readonly revisions: ReadonlyMap<string, number> }>,
 	): Effect.Effect<Change, RepositoryConfigRefusedError> =>
 		Effect.gen(function* () {
 			const { check, root, file, reason, failure } = owed;
@@ -1000,7 +1007,6 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 					aboutCheck(check, root, file, `check "${check.id}" refresh policy failed: ${failure}`),
 				];
 			const key = resultKey(check.id, root, file);
-			made.push({ root, key, revisions });
 			return set(track(root, key), {
 				diagnostics,
 				revisions,
@@ -1106,14 +1112,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				return askedGit(root) ? Effect.asVoid(services.revisionNow(root)) : Effect.void;
 			}),
 		due,
-		run: (runs, now, under = (self) => self) => {
-			const made: Array<{ root: string; key: string; revisions: ReadonlyMap<string, number> }> = [];
-			return Effect.forEach(runs, (owed) => execute(owed, now, under, made), { concurrency: CONCURRENCY }).pipe(
-				// The changes are the caller's to commit, and are not lost once this returns: a result whose revisions still hold
-				// is current, so an edit event need not ask about it again. A failed call returns no changes, and keeps the pairs.
-				Effect.tap(() => Effect.sync(() => settle(made))),
-			);
-		},
+		run: (runs, now, under = (self) => self) =>
+			Effect.forEach(runs, (owed) => execute(owed, now, under), { concurrency: CONCURRENCY }),
+		settle,
 		diagnosticsOf: (root, tier) => {
 			const report = reportOf(root);
 			const sorted = report.sorted ?? [];

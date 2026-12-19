@@ -638,7 +638,9 @@ const build = (
 				for (const { check, file, refresh, reason } of owed)
 					checkRuns.push({ id: check.id, root, file, refresh, reason });
 				recomputed.push(...facts.takeLog());
+				// Settled in the block that commits: a result not yet committed is not current.
 				if (stored.length > 0) recomputed.push(...facts.commit(stored).recomputed);
+				runner.settle(owed);
 				const diagnostics = runner.diagnosticsOf(root, event.tier);
 				recomputed.push(...facts.takeLog());
 				if (diagnostics.length === 0) return step;

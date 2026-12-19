@@ -193,7 +193,8 @@ src/
                                 family fact over the root's inputs source holding only its part of the config, under structural
                                 equality, so another key's change does not move it),
                                 runner.ts (makeRunner: `due` the runs a check owes a root, `run` them (each inside the bundle's `repositoryTrustFor`, which
-                                the engine passes as `under`, so a trust captured at build never overrides it), `diagnosticsOf`,
+                                the engine passes as `under`, so a trust captured at build never overrides it), `settle` (the engine calls it in the same
+                                synchronous block as the commit of the run's results, so a run never committed leaves its pair owed), `diagnosticsOf`,
                                 `prune` and `release`; `clock`, the one `now` source behind `Facts.Now`, which the engine sets in
                                 `apply` on every `full` event and on the first event of either tier that validates something; a memoized check's `run`
                                 input carries no `now`):
