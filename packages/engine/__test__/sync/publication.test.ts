@@ -225,6 +225,20 @@ describe("stampPublication never writes through a link (#534)", () => {
 	}
 });
 
+describe("PublicationNotFoundError exit codes", () => {
+	// A refused link is a file that exists and is refused: exit 3 as for verify, the rest are a bad request (64).
+	const exitOf = (reason?: "changed-during-read" | "symlinked" | "symlink-escape") =>
+		new PublicationNotFoundError({ id: "publications/x", ...(reason === undefined ? {} : { reason }) })[
+			Runtime.errorExitCode
+		];
+	it("exits 3 for a refused link, in or out of the bundle, and 64 for everything else", () => {
+		assert.strictEqual(exitOf("symlinked"), 3);
+		assert.strictEqual(exitOf("symlink-escape"), 3);
+		assert.strictEqual(exitOf(), 64);
+		assert.strictEqual(exitOf("changed-during-read"), 64);
+	});
+});
+
 describe("stampPublication tells a link out of the bundle from an alias", () => {
 	for (const dryRun of [false, true]) {
 		it.effect(

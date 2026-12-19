@@ -36,6 +36,7 @@
 * Updated VS Code Extension
 * Updated okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents
 * Added A confined read can still be redirected on macOS and Windows
+* Updated Exit codes are a fixed six-value total order
 
 ## 2026-12-18
 

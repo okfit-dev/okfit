@@ -822,15 +822,13 @@ describe("okfit verify (e2e)", () => {
 		}
 	});
 
-	it("verifies a symlinked concept by rewriting its target, keeping the link intact (I4)", async () => {
+	it("refuses an alias with exit 3 and leaves the link and the file it points to alone (#534)", async () => {
 		const { sandbox, cwd, env } = await seeded();
 		try {
-			// `okf/linked.md` is a symlink to a real file INSIDE the bundle
-			// (a link that leaves the bundle is never loaded, OKF 0.3 3.2), so
-			// it decodes as the concept id "linked".
+			// `okf/linked.md` is a symlink to a real file INSIDE the bundle: it loads as the concept "linked", and okfit
+			// never writes through a link.
 			const targetPath = join(cwd, "okf", "linked-target.md");
 			const before = await readProject(cwd);
-			const content = await digestOf(cwd, "project");
 			await writeFile(targetPath, before, "utf8");
 			const linkPath = join(cwd, "okf", "linked.md");
 			symlinkSync(targetPath, linkPath);
@@ -839,20 +837,11 @@ describe("okfit verify (e2e)", () => {
 				runOkfit(["verify", "linked"], { cwd, env: { ...env, OKFIT_NOW: "2026-09-07T00:00:00.000Z" } }),
 			);
 
-			assert.strictEqual(run.exitCode, 0);
-			assert.strictEqual(run.stdout, "verified linked by human:ada at 2026-09-07T00:00:00Z\n");
-
-			// The symlink itself is untouched; its target carries the write.
+			assert.strictEqual(run.exitCode, 3, run.stderr);
+			assert.match(run.stderr, /"linked" is, or sits under, a symbolic link, so okfit never writes through it/);
 			const { lstatSync } = await import("node:fs");
 			assert.isTrue(lstatSync(linkPath).isSymbolicLink());
-			const target = await readFile(targetPath, "utf8");
-			assert.strictEqual(
-				target,
-				before.replace(
-					"status: draft\n",
-					`status: draft\nverified:\n  - by: human:ada\n    at: 2026-09-07T00:00:00Z\n${binding(content)}`,
-				),
-			);
+			assert.strictEqual(await readFile(targetPath, "utf8"), before);
 		} finally {
 			await removeSandbox(sandbox);
 		}

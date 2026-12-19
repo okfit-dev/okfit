@@ -2,6 +2,7 @@
  * @module-tag e2e
  */
 
+import { symlinkSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
@@ -1138,6 +1139,26 @@ describe("okfit sync --publication", () => {
 			};
 			assert.strictEqual(parsed.publication.id, "publications/pr");
 			assert.strictEqual(parsed.publication.written, false);
+		} finally {
+			await removeSandbox(sandbox);
+		}
+	});
+
+	it("exits 3 for a Publication that is a link, in the bundle or out of it, and writes nothing (#534)", async () => {
+		const { sandbox, cwd, env, pubPath } = await seededPublication();
+		try {
+			const outside = join(cwd, "outside-pub.md");
+			await writeFile(outside, PUBLICATION, "utf8");
+			symlinkSync("pr.md", join(cwd, "okf", "publications", "alias.md"));
+			symlinkSync(outside, join(cwd, "okf", "publications", "out.md"));
+			const alias = await withServices(runOkfit(["sync", "--publication", "publications/alias"], { cwd, env }));
+			assert.strictEqual(alias.exitCode, 3, alias.stderr);
+			assert.match(alias.stderr, /"publications\/alias" is, or sits under, a symbolic link, so okfit never writes/);
+			const out = await withServices(runOkfit(["sync", "--publication", "publications/out"], { cwd, env }));
+			assert.strictEqual(out.exitCode, 3, out.stderr);
+			assert.match(out.stderr, /"publications\/out" is, or sits under, a symbolic link that leaves the bundle/);
+			assert.strictEqual(await readFile(outside, "utf8"), PUBLICATION);
+			assert.strictEqual(await readFile(pubPath, "utf8"), PUBLICATION);
 		} finally {
 			await removeSandbox(sandbox);
 		}

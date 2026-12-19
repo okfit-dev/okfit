@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T23:26:43Z
+  at: 2026-12-19T23:30:47Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: ecdca3cc7fe701e5
+    body: d62c0beb7265e186
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -666,7 +666,7 @@ a link that stays inside the bundle (an alias of another file) is not read or wr
 `skipped` with the reason `symlinked`, in plain, dry-run and `--staged` runs (the file it points to is synced under its
 own name), and the exit code is unchanged. `okfit verify` refuses an alias the same way (exit `3` for one id,
 `verify --revoke` included; a `symlinked` skip in a batch or an id list), and `sync --publication` refuses a Publication
-that is a link. Verify and `sync --publication` tell a link out of the bundle from an alias as sync does: the verify
+that is a link (exit `3` for both, `symlinked` or `symlink-escape`: the file exists and okfit refuses to touch it, so it is not a usage error; `PublicationNotFoundError` is `64` for every other reason). Verify and `sync --publication` tell a link out of the bundle from an alias as sync does: the verify
 error (`VerifyConceptNotFoundError`), the batch and revoke skips and the `sync --publication` error
 (`PublicationNotFoundError`) carry the reason `symlink-escape` for a link that leaves the bundle or cannot be
 resolved, and `symlinked` for one that stays inside; the `symlink-escape` text does not tell you to verify, revoke or

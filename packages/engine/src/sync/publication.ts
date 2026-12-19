@@ -34,7 +34,10 @@ export class PublicationNotFoundError extends Schema.TaggedError<PublicationNotF
 		reason: Schema.optionalKey(Schema.Literals(["changed-during-read", "symlinked", "symlink-escape"])),
 	},
 ) {
-	override readonly [Runtime.errorExitCode] = 64;
+	/** `3` for a refused link (`symlinked`, `symlink-escape`): the file exists and is refused, as in verify. Any other reason is a bad request, `64`. */
+	override get [Runtime.errorExitCode](): number {
+		return this.reason === "symlinked" || this.reason === "symlink-escape" ? 3 : 64;
+	}
 	override get message(): string {
 		if (this.reason === "changed-during-read") return changedWhileRead(`${this.id}.md`);
 		if (this.reason === "symlinked") return symlinkedMessage(this.id);
