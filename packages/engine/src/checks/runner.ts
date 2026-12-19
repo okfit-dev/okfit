@@ -14,14 +14,15 @@ import type {
 } from "@okfit/core";
 import { Diagnostic, DiskFacts, Facts, GitFacts, OkfitConfig, isLintCode } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
-import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path, Result } from "effect";
+import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path } from "effect";
 import { checkFailureMessage } from "../checkFailure.js";
 import type { ReferenceRoot } from "../config/set.js";
 import type { Documents } from "../engine/documents.js";
 import type { EngineServices } from "../engine/Engine.js";
 import type { BundleInputs } from "../engine/events.js";
 import { identical } from "../engine/same.js";
-import { fileOfKey, memberKey, nodeId, rootOfKey } from "../facts/keys.js";
+import { factValue } from "../facts/factValue.js";
+import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
 import { scrubbedFailureText } from "../failureText.js";
 import type { RevalidateTier } from "../session/tier.js";
 import type { ReferenceContext } from "../validate/references.js";
@@ -139,6 +140,13 @@ export interface Runner {
 		now: DateTime.Utc,
 		under?: UnderTrust,
 	) => Effect.Effect<ReadonlyArray<Change>, RepositoryConfigRefusedError>;
+	/**
+	 * Tells the runner the changes `run` answered for `runs` are committed: a pair whose stored result is current then
+	 * stops being in question, so an `edit` event need not ask about it again. It is the caller's to call, in the same
+	 * synchronous block as the commit: a run whose changes are never committed (an interrupted caller) leaves its pair
+	 * owed, because the result it made is lost.
+	 */
+	readonly settle: (runs: ReadonlyArray<DueRun>) => void;
 	/**
 	 * Every result stored for the root, as diagnostics in {@link PRODUCER_ORDER} by code (and, for the trailing checks,
 	 * by check) and then by scope key. On the `edit` tier the kept result of an opaque check, or of one that requires
@@ -437,13 +445,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			});
 	});
 
-	const valueIn = <A>(node: Fact<A> | Source<A>): A => {
-		if (node.kind === "source") return facts.current(node);
-		const read = facts.get(node);
-		// A compute that threw is a bug in the engine, not a result.
-		if (Result.isFailure(read)) throw read.failure;
-		return read.success;
-	};
+	const valueIn = <A>(node: Fact<A> | Source<A>): A =>
+		node.kind === "source" ? facts.current(node) : factValue(facts, node);
 
 	const lintCodesOf = (check: AnyCheck): ReadonlyArray<string> => check.codes.filter((code) => isLintCode(code));
 
@@ -653,11 +656,11 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	/** The ids of the nodes a result for the pair's check and scope key is made from. */
 	const idsOf = (check: AnyCheck, root: string, file: string | undefined): ReadonlyArray<string> => {
 		const ids: Array<string> = [];
-		for (const key of Object.values(check.reads)) ids.push(nodeId(factOf(key, root, file)));
+		for (const key of Object.values(check.reads)) ids.push(FactGraph.nodeId(factOf(key, root, file)));
 		// What a document cites is a member of a family named by the parse, so a new parse may name another node.
-		if (file !== undefined && readsCited(check)) ids.push(nodeId(documents.parsed(root, file)));
-		for (const code of lintCodesOf(check)) ids.push(nodeId(severities.get(severityKey(root, code))));
-		if (requiresOf(check, "disk")) ids.push(nodeId(diskRevision));
+		if (file !== undefined && readsCited(check)) ids.push(FactGraph.nodeId(documents.parsed(root, file)));
+		for (const code of lintCodesOf(check)) ids.push(FactGraph.nodeId(severities.get(severityKey(root, code))));
+		if (requiresOf(check, "disk")) ids.push(FactGraph.nodeId(diskRevision));
 		return ids;
 	};
 	const readsCited = (check: AnyCheck): boolean => Object.values(check.reads).includes(EngineFacts.CitedReferences);
@@ -684,7 +687,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		const source = table.stored.get(key);
 		if (source === undefined) return;
 		examined++;
-		resultWatch.delete(nodeId(source));
+		resultWatch.delete(FactGraph.nodeId(source));
 		table.stored.delete(key);
 		table.report.changed.add(key);
 		results.remove(key);
@@ -715,14 +718,14 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			if (!file.endsWith(".md")) continue;
 			const parse = documents.parsed(root, file);
 			if (valueIn(parse) !== undefined) scoped.add(file);
-			const id = nodeId(parse);
+			const id = FactGraph.nodeId(parse);
 			parseWatch.set(id, { table, file });
 			watched.push(id);
 		}
 		const wanted = new Map<string, Pair>();
 		rc.active.forEach((check, at) => {
 			for (const code of lintCodesOf(check)) {
-				const id = nodeId(severities.get(severityKey(root, code)));
+				const id = FactGraph.nodeId(severities.get(severityKey(root, code)));
 				severityWatch.set(id, table);
 				watched.push(id);
 			}
@@ -920,24 +923,24 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		if (held !== undefined) return held;
 		const source = results.get(key);
 		table.stored.set(key, source);
-		resultWatch.set(nodeId(source), { table, key });
+		resultWatch.set(FactGraph.nodeId(source), { table, key });
 		return source;
 	};
 
-	/** Takes the pairs whose results were just made, and still hold, out of `dirty`: a result that is current is not in question. */
-	const settle = (
-		made: ReadonlyArray<{
-			readonly root: string;
-			readonly key: string;
-			readonly revisions: ReadonlyMap<string, number>;
-		}>,
-	): void => {
-		for (const { root, key, revisions } of made) {
+	/**
+	 * Takes the pairs of `runs` whose stored result is current out of `dirty`: a result that holds is not in question. It
+	 * reads the result as the graph holds it, so a run whose changes were never committed leaves its pair where it was.
+	 */
+	const settle = (runs: ReadonlyArray<DueRun>): void => {
+		for (const { check, root, file } of runs) {
+			const key = resultKey(check.id, root, file);
 			const table = tables.get(root);
 			const pair = table?.pairs.get(key);
 			if (table === undefined || pair === undefined || !table.dirty.has(pair)) continue;
+			const stored = Option.getOrUndefined(Option.map(results.peek(key), (held) => facts.current(held)));
+			if (stored === undefined) continue;
 			retarget(pair);
-			if (sameRevisions(revisions, revisionsOf(pair.check, root, pair.file))) table.dirty.delete(pair);
+			if (sameRevisions(stored.revisions, revisionsOf(check, root, file))) table.dirty.delete(pair);
 		}
 	};
 
@@ -945,7 +948,6 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		owed: DueRun,
 		now: DateTime.Utc,
 		under: UnderTrust,
-		made: Array<{ readonly root: string; readonly key: string; readonly revisions: ReadonlyMap<string, number> }>,
 	): Effect.Effect<Change, RepositoryConfigRefusedError> =>
 		Effect.gen(function* () {
 			const { check, root, file, reason, failure } = owed;
@@ -1004,7 +1006,6 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 					aboutCheck(check, root, file, `check "${check.id}" refresh policy failed: ${failure}`),
 				];
 			const key = resultKey(check.id, root, file);
-			made.push({ root, key, revisions });
 			return FactGraph.set(track(root, key), {
 				diagnostics,
 				revisions,
@@ -1110,14 +1111,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				return askedGit(root) ? Effect.asVoid(services.revisionNow(root)) : Effect.void;
 			}),
 		due,
-		run: (runs, now, under = (self) => self) => {
-			const made: Array<{ root: string; key: string; revisions: ReadonlyMap<string, number> }> = [];
-			return Effect.forEach(runs, (owed) => execute(owed, now, under, made), { concurrency: CONCURRENCY }).pipe(
-				// The changes are the caller's to commit, and are not lost once this returns: a result whose revisions still hold
-				// is current, so an edit event need not ask about it again. A failed call returns no changes, and keeps the pairs.
-				Effect.tap(() => Effect.sync(() => settle(made))),
-			);
-		},
+		run: (runs, now, under = (self) => self) =>
+			Effect.forEach(runs, (owed) => execute(owed, now, under), { concurrency: CONCURRENCY }),
+		settle,
 		diagnosticsOf: (root, tier) => {
 			const report = reportOf(root);
 			const sorted = report.sorted ?? [];

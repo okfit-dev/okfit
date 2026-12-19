@@ -4,6 +4,7 @@ import type { BundleLoadError, LoadedBundle } from "@okfit/core";
 import { Validate } from "@okfit/core";
 import type { DateTime, Exit, Tracer } from "effect";
 import { Clock, Effect } from "effect";
+import { factValue } from "../facts/factValue.js";
 import type { MigrationFinding } from "../migrate/findings.js";
 import { migrationFindings, readsOlderThan } from "../migrate/findings.js";
 import { readMarkdownSources } from "../move/sources.js";
@@ -12,7 +13,7 @@ import type { RunResult } from "../validate/run.js";
 import type { EngineServices } from "./Engine.js";
 import type { BundleInputs } from "./events.js";
 import type { ReportFacts } from "./reportFacts.js";
-import { factValue, migrationKey } from "./reportFacts.js";
+import { migrationKey } from "./reportFacts.js";
 
 /**
  * What one validation of a bundle came to before the checks ran: the run as `run` returns it, with no lint findings yet

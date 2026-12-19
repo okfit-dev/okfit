@@ -689,7 +689,11 @@ plain.live("signing required, remote-only, the signing program times out: NeedsF
 		assert.deepStrictEqual(outcome, { _tag: "NeedsForeground", topic: "fix-a", pr: 1, action: "sign" });
 		assert.strictEqual(yield* world.remote.head(entry.branch), head);
 		// The signer ran, and the timeout ended it: within two seconds no process holds its pid.
-		const pid = Number(readFileSync(sleeperPid, "utf8").trim());
+		// The child writes its pid as it starts, which under load can be after the run has already given up on it: wait
+		// for the file, up to five seconds, before reading it.
+		const pidOf = () => (existsSync(sleeperPid) ? Number(readFileSync(sleeperPid, "utf8").trim()) : 0);
+		for (let wait = 0; wait < 50 && !(pidOf() > 0); wait++) yield* Effect.sleep("100 millis");
+		const pid = pidOf();
 		assert.isAbove(pid, 0, "control: the signing program ran");
 		const alive = () => {
 			try {

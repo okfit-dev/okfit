@@ -130,7 +130,7 @@ src/
                                 computes the signals (`ReportFacts.trust`) and the run's migration report (a digest needs `Digest`, a migration
                                 a file read, so neither is a fact compute: it commits their inputs as sources), and assembles the `RunResult` from the bundle fact,
                                 `Validate.conformance`, and the report facts (the runner's diagnostics are merged in by `Engine`)
-    reportFacts.ts          -- makeReportFacts, migrationKey, ownParse, factValue (internal): the facts a `RunResult` is assembled from: `profileDiagnostics[root]`
+    reportFacts.ts          -- makeReportFacts, migrationKey, ownParse (internal): the facts a `RunResult` is assembled from: `profileDiagnostics[root]`
                                 (`profile.check` over the bundle fact) and `legacyKeys[root]` (the ids that still carry a legacy key
                                 name), families over the root's inputs and the bundle; `signal[root\0file]` (one concept's trust signal without the
                                 clock, a fact over its `signalInput[root\0file]` source and `humans[root]`; `trust` hashes the digest a
@@ -196,7 +196,8 @@ src/
                                 family fact over the root's inputs source holding only its part of the config, under structural
                                 equality, so another key's change does not move it),
                                 runner.ts (makeRunner: `due` the runs a check owes a root, `run` them (each inside the bundle's `repositoryTrustFor`, which
-                                the engine passes as `under`, so a trust captured at build never overrides it), `diagnosticsOf`,
+                                the engine passes as `under`, so a trust captured at build never overrides it), `settle` (the engine calls it in the same
+                                synchronous block as the commit of the run's results, so a run never committed leaves its pair owed), `diagnosticsOf`,
                                 `prune` and `release`; `clock`, the one `now` source behind `Facts.Now`, which the engine sets in
                                 `apply` on every `full` event and on the first event of either tier that validates something; a memoized check's `run`
                                 input carries no `now`):

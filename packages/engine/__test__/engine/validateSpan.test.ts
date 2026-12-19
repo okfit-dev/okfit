@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemFaults } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
+import { SpanCapture } from "@effected/plugin/testing";
 import { RepositoryConfigRefusedError, Trust } from "@okfit/profiles";
 import { Clock, Deferred, Effect, Fiber, Option, PlatformError } from "effect";
 import { selectBundles } from "../../src/config/set.js";
@@ -16,12 +17,13 @@ import { addAndValidateAll, realGitPlatform, setOf } from "../utils/folderValida
 import { commit, git, initRepo, withDir } from "../utils/git.js";
 import { setAt, writeTree } from "../utils/set.js";
 import type { EndedSpan } from "../utils/spanEnds.js";
-import { makeEndCounter, runCountingEnds } from "../utils/spanEnds.js";
+import { makeEndCounter } from "../utils/spanEnds.js";
 
 // The `Validate.run` span ends exactly once, with the outcome of its bundle's step: a success, a failure when the step
 // fails (its own read, or a check that fails the bundle, or a declared checkout that is refused), a defect, or an
 // interruption wherever it lands. Its `okfit.diagnostics.count` is what the bundle reports, the entry's own findings
-// included. The spans are counted with `utils/spanEnds.ts`, since the core span ignores a second `end`.
+// included. The spans are counted by the kit's `SpanCapture` (`timesEnded`, since the core span ignores a second `end`),
+// or by `utils/spanEnds.ts` where a test must land an interruption inside an `end`.
 
 const NOTES = `${ROOT}/notes.md`;
 /** A bundle that reports exactly one finding: a concept with a link to nowhere. */
@@ -37,7 +39,7 @@ const onlyRun = (spans: ReadonlyArray<EndedSpan>): EndedSpan => {
 	const runs = spans.filter((span) => span.name === "Validate.run");
 	assert.strictEqual(runs.length, 1, `Validate.run spans: ${runs.length}`);
 	const run = runs[0] as EndedSpan;
-	assert.strictEqual(run.ends, 1, `Validate.run was ended ${run.ends} times`);
+	assert.strictEqual(run.timesEnded, 1, `Validate.run was ended ${run.timesEnded} times`);
 	return run;
 };
 
@@ -80,7 +82,7 @@ const refusing = () =>
 describe("the Validate.run span ends with its step's outcome", () => {
 	it.effect("a step that succeeds ends it as a success with the count of what the bundle reports", () =>
 		Effect.gen(function* () {
-			const { exit, spans } = yield* runCountingEnds(validateOnce());
+			const { exit, spans } = yield* SpanCapture.run(validateOnce());
 			assert.isTrue(exit._tag === "Success");
 			const run = onlyRun(spans);
 			assert.strictEqual(run.outcome, "success");
@@ -92,7 +94,7 @@ describe("the Validate.run span ends with its step's outcome", () => {
 
 	it.effect("a step that fails in its own read ends it as a failure, once", () =>
 		Effect.gen(function* () {
-			const { exit, spans } = yield* runCountingEnds(validateOnce({}, "0.3"));
+			const { exit, spans } = yield* SpanCapture.run(validateOnce({}, "0.3"));
 			if (exit._tag !== "Success") return assert.fail("the dispatch failed");
 			assert.strictEqual(exit.value.bundles.get(ROOT)?._tag, "Failed");
 			const run = onlyRun(spans);
@@ -103,7 +105,7 @@ describe("the Validate.run span ends with its step's outcome", () => {
 
 	it.effect("a check that fails the bundle ends it as a failure, once", () =>
 		Effect.gen(function* () {
-			const { exit, spans } = yield* runCountingEnds(validateOnce({ checks: [refusing()] }));
+			const { exit, spans } = yield* SpanCapture.run(validateOnce({ checks: [refusing()] }));
 			if (exit._tag !== "Success") return assert.fail("the dispatch failed");
 			// The outcome is a value, not a failure of the dispatch; the span says what the step came to.
 			assert.strictEqual(exit.value.bundles.get(ROOT)?._tag, "Failed");
@@ -115,7 +117,7 @@ describe("the Validate.run span ends with its step's outcome", () => {
 
 	it.effect("a defect in the step ends it as a defect, once", () =>
 		Effect.gen(function* () {
-			const { exit, spans } = yield* runCountingEnds(validateOnce({}, "0.3"));
+			const { exit, spans } = yield* SpanCapture.run(validateOnce({}, "0.3"));
 			assert.isTrue(exit._tag === "Failure");
 			const run = onlyRun(spans);
 			assert.strictEqual(run.outcome, "defect");
@@ -236,12 +238,12 @@ describe("a declared checkout that is refused", () => {
 					git(checkout, ["config", "core.fsmonitor", "/bin/false"]);
 				});
 				const engine = yield* makeForFolders({ disabledChecks: NO_GIT_CHECKS });
-				const { exit, spans } = yield* runCountingEnds(addAndValidateAll(engine, dir));
+				const { exit, spans } = yield* SpanCapture.run(addAndValidateAll(engine, dir));
 				if (exit._tag !== "Success") return assert.fail("the dispatch failed");
 				assert.strictEqual(exit.value.outcome.bundles.get(join(checkout, "infra"))?._tag, "Refused");
 				const runs = spans.filter((span) => span.name === "Validate.run");
 				assert.deepStrictEqual(
-					runs.map((span) => span.ends),
+					runs.map((span) => span.timesEnded),
 					[1, 1],
 				);
 				assert.deepStrictEqual(runs.map((span) => span.outcome).sort(), ["failure", "success"]);
@@ -257,7 +259,7 @@ describe("okfit.diagnostics.count counts the entry's own findings", () => {
 				Effect.gen(function* () {
 					const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
 					const overrides = entryIssues === undefined ? {} : { entryIssues };
-					const { spans } = yield* runCountingEnds(
+					const { spans } = yield* SpanCapture.run(
 						Effect.gen(function* () {
 							yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), ...overrides }))]);
 							return yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
@@ -286,7 +288,7 @@ describe("okfit.diagnostics.count counts the entry's own findings", () => {
 				yield* writeTree(dir, TREE);
 				const set = yield* setAt(dir);
 				const bundles = yield* selectBundles(set, Option.none());
-				const { exit, spans } = yield* runCountingEnds(runSet({ set, bundles, now: NOW, tier: "edit" }));
+				const { exit, spans } = yield* SpanCapture.run(runSet({ set, bundles, now: NOW, tier: "edit" }));
 				if (exit._tag !== "Success") return assert.fail("the run failed");
 				const result = Option.getOrThrow(exit.value.runs[0]?.result ?? Option.none());
 				const reported =
@@ -306,7 +308,7 @@ describe("okfit.diagnostics.count counts the entry's own findings", () => {
 			Effect.gen(function* () {
 				yield* writeTree(dir, TREE);
 				const engine = yield* makeForFolders({ disabledChecks: NO_GIT_CHECKS });
-				const { exit, spans } = yield* runCountingEnds(addAndValidateAll(engine, dir));
+				const { exit, spans } = yield* SpanCapture.run(addAndValidateAll(engine, dir));
 				if (exit._tag !== "Success") return assert.fail("the run failed");
 				const run = Option.getOrThrow(yield* engine.setRun(dir, (yield* setOf(engine, dir)).bundles));
 				const result = Option.getOrThrow(run.runs[0]?.result ?? Option.none());
@@ -322,7 +324,7 @@ describe("okfit.diagnostics.count counts the entry's own findings", () => {
 describe("span volume", () => {
 	it.effect("a step times its signals as one span, not one per concept", () =>
 		Effect.gen(function* () {
-			const { exit, spans } = yield* runCountingEnds(validateOnce());
+			const { exit, spans } = yield* SpanCapture.run(validateOnce());
 			assert.isTrue(exit._tag === "Success");
 			const named = (name: string) => spans.filter((span) => span.name === name).length;
 			assert.strictEqual(named("Trust.signals"), 1);
@@ -342,7 +344,7 @@ describe("span volume", () => {
 			);
 			const concept = [...bundle.concepts.values()][0];
 			if (concept === undefined) return assert.fail("the bundle holds no concept");
-			const { spans } = yield* runCountingEnds(Trust.signal(concept, sessionConfig(), NOW));
+			const { spans } = yield* SpanCapture.run(Trust.signal(concept, sessionConfig(), NOW));
 			assert.deepStrictEqual(
 				spans.map((span) => span.name),
 				["Trust.signal"],

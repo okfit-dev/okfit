@@ -15,6 +15,7 @@ import type { CheckStatusEntry } from "../checks/status.js";
 import { describeChecksOver } from "../checks/status.js";
 import { repositoryTrustFor } from "../config/repositoryTrust.js";
 import type { BundleEntry } from "../config/set.js";
+import { factValue } from "../facts/factValue.js";
 import type { MigrationFixKind } from "../migrate/findings.js";
 import { readsOlderThan } from "../migrate/findings.js";
 import type { MigrationFixPlan } from "../migrate/fix.js";
@@ -637,7 +638,9 @@ const build = (
 				for (const { check, file, refresh, reason } of owed)
 					checkRuns.push({ id: check.id, root, file, refresh, reason });
 				recomputed.push(...facts.takeLog());
+				// Settled in the block that commits: a result not yet committed is not current.
 				if (stored.length > 0) recomputed.push(...facts.commit(stored).recomputed);
+				runner.settle(owed);
 				const diagnostics = runner.diagnosticsOf(root, event.tier);
 				recomputed.push(...facts.takeLog());
 				if (diagnostics.length === 0) return step;
@@ -782,11 +785,7 @@ const build = (
 		 * Every file's current diagnostics for a root that has a result. A compute that threw is a bug in the engine: a
 		 * defect.
 		 */
-		const readByFile = (root: string): DiagnosticsByFile => {
-			const read = facts.get(byFile.get(root));
-			if (Result.isFailure(read)) throw read.failure;
-			return read.success;
-		};
+		const readByFile = (root: string): DiagnosticsByFile => factValue(facts, byFile.get(root));
 
 		const linkGraphOf = (bundle: LoadedBundle): LinkGraph => {
 			const held = linkGraphs.get(bundle);

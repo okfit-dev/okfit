@@ -467,11 +467,11 @@ _hook_constant() { sed -n "s/^[[:space:]]*$1=\([0-9][0-9]*\)\$/\1/p" "$PLUGIN_DI
 
 # The hook's limit on a settle call is SETTLE_LIMIT_SECONDS (8, the documented limit) counted in polling ticks of
 # 0.1 seconds, and a child that survives TERM gets SETTLE_GRACE_TICKS more before KILL. The test counts ticks
-# with a `sleep` shim that returns at once, so it is the same on a loaded machine as on an idle one: exactly the limit
-# in ticks before the first TERM, at most the grace (plus the one settling tick after KILL) before the KILL, and then
+# with a `sleep` shim that returns at once, so it does not depend on real time: at least the limit
+# in ticks before the first TERM (the child reads the count a few ticks late under load), at most the grace (plus the one settling tick after KILL) before the KILL, and then
 # the child, its sleep and everything in its group are gone.
 @test "a child that survives TERM is stopped after the limit in ticks, then killed after the grace in ticks, adds no settle line and keeps the block" {
-	local target limit tick grace per_second start end
+	local target limit tick grace per_second start end term
 	limit=$(_hook_constant SETTLE_LIMIT_SECONDS "$SCRIPT")
 	grace=$(_hook_constant SETTLE_GRACE_TICKS "$SCRIPT")
 	tick=$(grep -o 'sleep 0\.[0-9]*' "$PLUGIN_DIR/builds/claude/$SCRIPT" | head -1)
@@ -492,8 +492,12 @@ _hook_constant() { sed -n "s/^[[:space:]]*$1=\([0-9][0-9]*\)\$/\1/p" "$PLUGIN_DI
 		[ -z "$(_settle_lines)" ]
 		[[ "$(context_text)" == *"okfit bundle:"* ]]
 		[[ "$(context_text)" == *"Checkouts (declared in config"* ]]
-		[ "$(($(cat "$STUB_DIR/term-ticks")))" -eq $((limit * per_second)) ] || {
-			echo "the first TERM landed after $(cat "$STUB_DIR/term-ticks") ticks, not $((limit * per_second))" >&2
+		# The child writes the count from its TERM trap, and the hook goes on ticking while the trap starts, so the
+		# count can run a few ticks past the limit on a loaded machine. It is never under the limit, and the child is
+		# killed after the grace, so it is never past that either.
+		term=$(($(cat "$STUB_DIR/term-ticks")))
+		[ "$term" -ge $((limit * per_second)) ] && [ "$term" -le $((limit * per_second + grace)) ] || {
+			echo "the first TERM landed after $term ticks, outside $((limit * per_second)) to $((limit * per_second + grace))" >&2
 			return 1
 		}
 		[ "$(($(_ticks) - $(cat "$STUB_DIR/term-ticks")))" -le $((grace + 1)) ] || {

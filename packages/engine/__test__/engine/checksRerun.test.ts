@@ -346,40 +346,46 @@ describe("the checks that read one narrow fact rerun when that fact moves, and o
 			),
 	);
 
-	it.effect("a path change reruns superseded-by-unresolved for the new concept alone, and a prose edit does not", () =>
-		Effect.gen(function* () {
-			const { engine } = yield* started();
-			const unresolved = (file: string) =>
-				Effect.map(codesOf(engine, file), (codes) => codes.filter((code) => code === "superseded-by-unresolved"));
-			assert.deepStrictEqual(yield* unresolved("old.md"), ["superseded-by-unresolved"]);
-			// A prose edit keeps every path and heading where it was: only the edited document's own run repeats.
-			const prose = yield* at(engine, "edit", [
-				{ _tag: "DocumentOpened", path: B, text: moduleConcept("B", "Other prose.") },
-			]);
-			assert.deepStrictEqual(
-				runs(prose).filter((entry) => entry.startsWith("superseded-by-unresolved\0")),
-				["superseded-by-unresolved\0b.md"],
-			);
-			// A path the bundle did not have appears. The check reads its own document's resolution, not the link targets
-			// (`narrowing.test.ts`), so only the new concept is owed a run: `old.md`'s replacement did not move.
-			const added = yield* at(engine, "edit", [
-				{ _tag: "DocumentOpened", path: `${ROOT}/new.md`, text: moduleConcept("New") },
-			]);
-			assert.deepStrictEqual(
-				runs(added).filter((entry) => entry.startsWith("superseded-by-unresolved\0")),
-				["superseded-by-unresolved\0new.md"],
-			);
-			// The replacement is still the asset, so the finding stands, once.
-			assert.deepStrictEqual(yield* unresolved("old.md"), ["superseded-by-unresolved"]);
-		}).pipe(
-			Effect.provide(
-				enginePlatform({
-					...SEED,
-					[`${ROOT}/old.md`]:
-						"---\ntype: Module\ntitle: Old\nstatus: deprecated\nsuperseded_by: logo.png\n---\n\n# Old\n",
-					[`${ROOT}/logo.png`]: "",
-				}),
+	it.effect(
+		"a path change reruns superseded-by-unresolved for the new concept and a document naming it, and a prose edit does not",
+		() =>
+			Effect.gen(function* () {
+				const { engine } = yield* started();
+				const unresolved = (file: string) =>
+					Effect.map(codesOf(engine, file), (codes) => codes.filter((code) => code === "superseded-by-unresolved"));
+				assert.deepStrictEqual(yield* unresolved("old.md"), ["superseded-by-unresolved"]);
+				// A prose edit keeps every path and heading where it was: only the edited document's own run repeats.
+				const prose = yield* at(engine, "edit", [
+					{ _tag: "DocumentOpened", path: B, text: moduleConcept("B", "Other prose.") },
+				]);
+				assert.deepStrictEqual(
+					runs(prose).filter((entry) => entry.startsWith("superseded-by-unresolved\0")),
+					["superseded-by-unresolved\0b.md"],
+				);
+				// A path the bundle did not have appears. The check reads its own document's resolution, not the link targets
+				// (`narrowing.test.ts`), so `old.md`'s replacement did not move and it is not owed a run.
+				const added = yield* at(engine, "edit", [
+					{ _tag: "DocumentOpened", path: `${ROOT}/new.md`, text: moduleConcept("New") },
+				]);
+				// `pointer.md` names the new path as its replacement, so what it resolves to moved from missing to a concept: it is
+				// owed a run too, and a narrowing that skipped a document that reads the moved path would show here.
+				assert.deepStrictEqual(
+					runs(added).filter((entry) => entry.startsWith("superseded-by-unresolved\0")),
+					["superseded-by-unresolved\0new.md", "superseded-by-unresolved\0pointer.md"],
+				);
+				// The replacement is still the asset, so the finding stands, once.
+				assert.deepStrictEqual(yield* unresolved("old.md"), ["superseded-by-unresolved"]);
+			}).pipe(
+				Effect.provide(
+					enginePlatform({
+						...SEED,
+						[`${ROOT}/old.md`]:
+							"---\ntype: Module\ntitle: Old\nstatus: deprecated\nsuperseded_by: logo.png\n---\n\n# Old\n",
+						[`${ROOT}/logo.png`]: "",
+						[`${ROOT}/pointer.md`]:
+							"---\ntype: Module\ntitle: Pointer\nstatus: deprecated\nsuperseded_by: new.md\n---\n\n# Pointer\n",
+					}),
+				),
 			),
-		),
 	);
 });
