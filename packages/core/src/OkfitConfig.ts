@@ -8,6 +8,7 @@ import type { FileSystem } from "effect";
 import { Duration, Effect, Option, Result, Schema, SchemaGetter, SchemaIssue, SchemaTransformation } from "effect";
 import { Actor, ActorPattern } from "./Actor.js";
 import type { DiagnosticSeverity, LintCode } from "./Diagnostic.js";
+import { withMergedShapes } from "./internal/shapeMerge.js";
 import { LintLevel, LintTable } from "./LintTable.js";
 import { Reference } from "./Reference.js";
 import { RepoIdentity } from "./RepoIdentity.js";
@@ -796,8 +797,13 @@ const OkfitConfigWire = RawTable.pipe(
 // `ConfigMerge.deep`: plain objects merge key-wise (null-prototype or not), arrays and everything
 // else are atomic, an own key on `override` wins even as `undefined`. It keeps own `__proto__`, `constructor` and
 // `prototype` keys as own data properties, so an unknown top-level table so named still reaches `extensions`.
+// A type's `shape` is merged by `withMergedShapes`: `false` then a table starts from nothing under any grouping of layers.
 const merge = (base: OkfitConfig, override: OkfitConfig): OkfitConfig =>
-	ConfigMerge.deep(base as Record<string, unknown>, override as Record<string, unknown>) as unknown as OkfitConfig;
+	withMergedShapes(
+		base,
+		override,
+		ConfigMerge.deep(base as Record<string, unknown>, override as Record<string, unknown>) as unknown as OkfitConfig,
+	);
 
 const LINT_KEY: Record<LintCode, LintTableKey> = {
 	"broken-links": "broken_links",

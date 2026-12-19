@@ -296,6 +296,93 @@ describe("merging shapes by layer", () => {
 	});
 });
 
+describe("merging shapes: shape = false and a later table, whatever the grouping", () => {
+	const table = (heading: string, extra: Record<string, unknown> = {}) => ({
+		sections: { [heading.toLowerCase()]: { heading, ...extra } },
+	});
+	const layer = (shape: unknown): OkfitConfig =>
+		shape === undefined ? { extensions: {} } : decodeConfig({ types: { Decision: { shape } } });
+	const shapeOf = (config: OkfitConfig) => config.types?.Decision?.shape;
+	const merge = OkfitConfig.merge;
+
+	it("a table over false starts from nothing when the file and the local file merge before the profile", () => {
+		// The resolver's grouping: merge(merge(DEFAULTS, profile), merge(file, local)).
+		const profile = layer(table("Context", { required: true }));
+		const file = layer(false);
+		const local = layer(table("Why"));
+		const real = merge(merge(OkfitConfig.DEFAULTS, profile), merge(file, local));
+		assert.deepStrictEqual<unknown>(shapeOf(real), table("Why"));
+		// The left fold, which is the rule as documented, gives the same.
+		assert.deepStrictEqual<unknown>(
+			shapeOf(merge(merge(merge(OkfitConfig.DEFAULTS, profile), file), local)),
+			table("Why"),
+		);
+		// Control: without the `false`, the profile's section stays.
+		const kept = merge(merge(OkfitConfig.DEFAULTS, profile), merge(layer(undefined), local));
+		assert.deepStrictEqual<unknown>(Object.keys((shapeOf(kept) as { sections: object }).sections).sort(), [
+			"context",
+			"why",
+		]);
+	});
+
+	it("keeps no trace of the rule in the decoded value or the encoded file", () => {
+		const merged = merge(layer(false), layer(table("Why")));
+		const value = shapeOf(merged);
+		assert.deepStrictEqual<unknown>(value, table("Why"));
+		assert.deepStrictEqual(Object.keys(value as object), ["sections"]);
+		// The mark is not enumerable: no spread, `Object.assign` or structural comparison sees it.
+		assert.deepStrictEqual(
+			Reflect.ownKeys(value as object).filter((key) => Object.prototype.propertyIsEnumerable.call(value, key)),
+			["sections"],
+		);
+		assert.strictEqual(JSON.stringify(value), JSON.stringify(table("Why")));
+		const encoded = Schema.encodeSync(OkfitConfig)(merged);
+		assert.strictEqual(JSON.stringify(encoded.types), JSON.stringify({ Decision: { shape: table("Why") } }));
+	});
+
+	it("is associative: four layers, each absent, false or a table, in every grouping, equal the left fold", () => {
+		const options: ReadonlyArray<unknown> = [
+			undefined,
+			false,
+			table("Context", { required: true }),
+			{ order: ["why"], sections: { why: { heading: "Why", required: false } } },
+		];
+		const spec = (layers: ReadonlyArray<unknown>): unknown => {
+			let state: unknown;
+			for (const next of layers) {
+				if (next === undefined) continue;
+				if (next === false || state === undefined || state === false) state = next;
+				else state = shapeOf(merge(layer(state), layer(next)));
+			}
+			return state;
+		};
+		const groupings: ReadonlyArray<(l: ReadonlyArray<OkfitConfig>) => OkfitConfig> = [
+			([a, b, c, d]) => merge(merge(merge(a as OkfitConfig, b as OkfitConfig), c as OkfitConfig), d as OkfitConfig),
+			([a, b, c, d]) => merge(merge(a as OkfitConfig, merge(b as OkfitConfig, c as OkfitConfig)), d as OkfitConfig),
+			([a, b, c, d]) => merge(merge(a as OkfitConfig, b as OkfitConfig), merge(c as OkfitConfig, d as OkfitConfig)),
+			([a, b, c, d]) => merge(a as OkfitConfig, merge(merge(b as OkfitConfig, c as OkfitConfig), d as OkfitConfig)),
+			([a, b, c, d]) => merge(a as OkfitConfig, merge(b as OkfitConfig, merge(c as OkfitConfig, d as OkfitConfig))),
+		];
+		let cases = 0;
+		for (const a of options)
+			for (const b of options)
+				for (const c of options)
+					for (const d of options) {
+						const layers = [a, b, c, d];
+						const expected = JSON.stringify(spec(layers) ?? null);
+						for (const [index, group] of groupings.entries()) {
+							assert.strictEqual(
+								JSON.stringify(shapeOf(group(layers.map(layer))) ?? null),
+								expected,
+								`${JSON.stringify(layers)} grouping ${index}`,
+							);
+							cases++;
+						}
+					}
+		assert.strictEqual(cases, 256 * 5);
+	});
+});
+
 describe("the config JSON Schema", () => {
 	const document = () =>
 		Schema.toJsonSchemaDocument(okfitConfigDocumentFields, { onExcessProperty: "error" }).schema as Record<

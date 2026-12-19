@@ -160,7 +160,8 @@ export type ShapeTable = typeof ShapeTable.Type;
 
 /**
  * `[types.<Name>.shape]`: a shape table, or `false` to turn the shape off at that layer. A later layer that writes a
- * table starts from nothing, because the merge replaces a scalar with a table whole.
+ * table starts from nothing, whatever the grouping of the layers: the project file and the local file merge before the
+ * profile does, and the table still replaces the profile's shape.
  *
  * @public
  */
