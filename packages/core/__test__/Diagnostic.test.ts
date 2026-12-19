@@ -18,17 +18,34 @@ describe("DiagnosticRange", () => {
 	});
 
 	describe("a shared line index answers exactly what fromOffset answers", () => {
-		const fragments = ["\n", "\r\n", "\r", "\u2028", "a", "bc", "\u{1F600}", " ", "\uFEFF", "---\n"];
+		const fragments = [
+			"\n",
+			"\r\n",
+			"\r",
+			"\u2028",
+			"\u2029",
+			"\u0085",
+			"\f",
+			"\v",
+			"a",
+			"bc",
+			"\u{1F600}",
+			" ",
+			"\uFEFF",
+			"---\n",
+		];
 		/** A deterministic spread of texts over the line-break and width shapes, from a seeded generator. */
 		const generated = (count: number): ReadonlyArray<string> => {
 			let seed = 0x2545f491;
+			// The high bits: the low bit of this generator alternates, so a modulo over it makes only half the pairs reachable.
 			const next = (): number => {
 				seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-				return seed;
+				return seed >>> 16;
 			};
-			return Array.from({ length: count }, () => {
+			return Array.from({ length: count }, (_, at) => {
 				const parts = Array.from({ length: next() % 14 }, () => fragments[next() % fragments.length] ?? "");
-				return parts.join("");
+				// Every fifth text opens a frontmatter fence, so the block-start shapes are reached.
+				return (at % 5 === 0 ? "---\n" : "").concat(parts.join(""));
 			});
 		};
 		const samples: ReadonlyArray<readonly [string, string]> = [
@@ -49,12 +66,12 @@ describe("DiagnosticRange", () => {
 			it(`${name}: every offset from -1 to length + 3`, () => {
 				const index = LineIndex.make(text);
 				const parsed = MarkdownDocument.parseResult(text, OPTIONS);
+				if (Result.isFailure(parsed)) return assert.fail("the sample must parse");
+				assert.strictEqual(parsed.success.source, text);
 				for (let offset = -1; offset <= text.length + 3; offset++) {
 					const expected = DiagnosticRange.fromOffset(text, offset, 5);
 					assert.deepStrictEqual(DiagnosticRange.fromIndex(index, offset, 5), expected);
-					if (Result.isSuccess(parsed)) {
-						assert.deepStrictEqual(DiagnosticRange.fromDocument(parsed.success, offset, 5), expected);
-					}
+					assert.deepStrictEqual(DiagnosticRange.fromDocument(parsed.success, offset, 5), expected);
 				}
 			});
 		}

@@ -28,21 +28,35 @@ const indexOf = (entries: number): string =>
 const conceptWithLinks = (links: number): string =>
 	`---\ntype: Note\n---\n\n${Array.from({ length: links }, (_, at) => `[l${at}](other-${at}.md)\n\n`).join("")}`;
 
+/**
+ * The builds the kit's own parse makes over `text`: `parseFile` builds an index through `Bundle.parseDocument`, and
+ * okfit's reserved-file parsers add none to it, whatever the entry count.
+ */
+const parseBaseline = (text: string): Effect.Effect<number> =>
+	Effect.map(
+		countIndexBuilds(() => Bundle.parseDocument(text)),
+		({ builds }) => builds,
+	);
+
 describe("one line index per document", () => {
 	for (const entries of [5, 600]) {
-		it.effect(`parseFile of a log with ${entries} entries builds one index`, () =>
+		it.effect(`parseFile of a log with ${entries} entries builds no index beyond the kit's own parse`, () =>
 			Effect.gen(function* () {
-				const { builds, value } = yield* countIndexBuilds(() => Bundle.parseFile("log.md", logOf(entries)));
-				assert.strictEqual(builds, 1);
+				const text = logOf(entries);
+				const baseline = yield* parseBaseline(text);
+				const { builds, value } = yield* countIndexBuilds(() => Bundle.parseFile("log.md", text));
+				assert.strictEqual(builds, baseline);
 				assert.strictEqual(value.log?.groups[0]?.items.length, entries);
 			}),
 		);
 	}
 
-	it.effect("parseFile of an index with 200 entries builds one index", () =>
+	it.effect("parseFile of an index with 200 entries builds no index beyond the kit's own parse", () =>
 		Effect.gen(function* () {
-			const { builds, value } = yield* countIndexBuilds(() => Bundle.parseFile("index.md", indexOf(200)));
-			assert.strictEqual(builds, 1);
+			const text = indexOf(200);
+			const baseline = yield* parseBaseline(text);
+			const { builds, value } = yield* countIndexBuilds(() => Bundle.parseFile("index.md", text));
+			assert.strictEqual(builds, baseline);
 			assert.strictEqual(value.index?.sections[0]?.entries.length, 200);
 		}),
 	);
