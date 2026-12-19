@@ -24,12 +24,22 @@ export interface FactKey<A> {
 
 /**
  * What the type rules of a bundle read from its config: the concept types it declares and the requirements every
- * concept meets. A type's `shape` is not here: it is {@link Facts.Shapes}, so a shape edit moves no reader of the rules.
+ * concept meets. A type carries only the keys the checks that read this fact use (`required`, `require_verified` and
+ * `fields`), so an edit of any other key (a `description`, a `shape`, a key a later release adds) moves no reader of the
+ * rules. A check that reads `types[T].shape`, or any other key of a declaration, from this fact does not compile: a
+ * shape is {@link Facts.Shapes}.
  *
  * @public
  */
 export interface TypeRules {
-	readonly types: { readonly [type: string]: Omit<NonNullable<OkfitConfig["types"]>[string], "shape"> } | undefined;
+	readonly types:
+		| {
+				readonly [type: string]: Pick<
+					NonNullable<OkfitConfig["types"]>[string],
+					"required" | "require_verified" | "fields"
+				>;
+		  }
+		| undefined;
 	readonly concepts: OkfitConfig["concepts"];
 }
 

@@ -170,6 +170,24 @@ describe("the resolved shapes as facts", () => {
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
+	it.effect(
+		"TypeRules holds only the keys a reader reads: a description, a guidance and a future key move no reader",
+		() =>
+			Effect.gen(function* () {
+				const { engine } = yield* started;
+				// A key no decode knows today, as a later release adds one (`scaffold`, say): written straight into the inputs.
+				const future = { description: "Words.", guidance: "More words.", scaffold: { body: "x" } } as never;
+				const outcome = yield* reconfigure(engine, configOf({ ...TYPES(), Plain: future }));
+				assert.deepStrictEqual(runs(outcome), []);
+				// Controls: each key a reader reads does move it.
+				for (const key of [{ required: ["title"] }, { require_verified: true }, { fields: { owner: {} } }] as const) {
+					const edited = yield* reconfigure(engine, configOf({ ...TYPES(), Plain: key as never }));
+					assert.deepStrictEqual(runs(edited), expected("reads-rules", ALL), JSON.stringify(key));
+					yield* reconfigure(engine, configOf(TYPES()));
+				}
+			}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
 	it.effect("a config rebuilt from the same declarations moves nothing", () =>
 		Effect.gen(function* () {
 			const { engine } = yield* started;

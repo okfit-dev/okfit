@@ -12,7 +12,7 @@ import type { Fact, FactGraph, Source } from "../facts/FactGraph.js";
  * @internal
  */
 export interface ConfigFacts {
-	/** `Facts.TypeRules`: the config's `types` and `concepts` tables, without any type's `shape`. */
+	/** `Facts.TypeRules`: the config's `types` tables cut to the keys the rules read (`typeRulesOf`), and `concepts`. */
 	readonly typeRules: (root: string) => Fact<TypeRules>;
 	/** `Facts.Shapes`: the resolved shape of every type that declares one. */
 	readonly shapes: (root: string) => Fact<ResolvedShapes>;
@@ -30,9 +30,19 @@ export interface ConfigFacts {
 
 const NO_SHAPES: ResolvedShapes = {};
 
-/** A type's declaration without its `shape`, which is the `Shapes` fact's and not the type rules'. */
-const withoutShape = (types: NonNullable<OkfitConfig["types"]>): NonNullable<TypeRules["types"]> =>
-	Object.fromEntries(Object.entries(types).map(([name, { shape: _shape, ...rest }]) => [name, rest]));
+/** The keys of a type's declaration the checks that read `Facts.TypeRules` use: the allow-list of `typeRulesOf`. */
+const TYPE_RULE_KEYS = ["required", "require_verified", "fields"] as const;
+
+/** Each type's declaration cut to {@link TYPE_RULE_KEYS}, so an edit of any other key moves no reader of the rules. */
+const typeRulesOf = (types: NonNullable<OkfitConfig["types"]>): NonNullable<TypeRules["types"]> =>
+	Object.fromEntries(
+		Object.entries(types).map(([name, declaration]) => [
+			name,
+			Object.fromEntries(
+				TYPE_RULE_KEYS.filter((key) => declaration[key] !== undefined).map((key) => [key, declaration[key]]),
+			),
+		]),
+	);
 
 /** The resolved shape of every type that declares one; a type whose shape is `false` or absent has none. */
 const resolveShapes = (types: OkfitConfig["types"]): ResolvedShapes =>
@@ -62,7 +72,7 @@ export const makeConfigFacts = (
 		});
 
 	const typeRules = projection<TypeRules>("typeRules", { types: undefined, concepts: undefined }, ({ config }) => ({
-		types: config.types === undefined ? undefined : withoutShape(config.types),
+		types: config.types === undefined ? undefined : typeRulesOf(config.types),
 		concepts: config.concepts,
 	}));
 	const shapes = projection<ResolvedShapes>("shapes", NO_SHAPES, ({ config }) => resolveShapes(config.types));
