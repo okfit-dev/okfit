@@ -113,6 +113,64 @@ describe("@okfit/engine boundaries", () => {
 const FACT_GRAPH_NAMES =
 	/\bSource<|\bSnapshotNode\b|\bRecomputed\b|\bFactFailure\b|\bAtomRegistry\b|\bEventOutcome\b|\bEngineShape\b|\bsnapshot\??:/g;
 
+/**
+ * What the kit package contributes to a declaration, so a leak through it is caught whichever way it arrives: the
+ * package specifier (a rolled-up `.d.ts` keeps the import of a dependency) or one of its type names. `Change` and
+ * `Read` are common words, so they count only in a type position (after `:`, `<`, `|`, `&`, `(` or `,` and before
+ * the punctuation that ends a type): a doc comment that begins "Read once ..." is not a leak.
+ */
+const FACT_GRAPH_LEAKS: ReadonlyArray<{
+	readonly name: string;
+	readonly pattern: RegExp;
+	/** A declaration line the guard must flag. */
+	readonly flags: string;
+	/** A look-alike it must spare. */
+	readonly spares: string;
+}> = [
+	{
+		name: "@effected/facts",
+		pattern: /@effected\/facts(?![\w-])/,
+		flags: 'import type { FactGraph } from "@effected/facts";',
+		spares: 'import { Git } from "@effected/git"; // see @effected/factsheet',
+	},
+	{
+		name: "FactGraph",
+		pattern: /\bFactGraph\b/,
+		flags: "export declare const run: (facts: FactGraph) => void;",
+		spares: "export declare const run: (facts: FactGraphs) => void;",
+	},
+	{
+		name: "SourceFamily",
+		pattern: /\bSourceFamily\b/,
+		flags: "readonly files: SourceFamily<string, Text>;",
+		spares: "readonly files: SourceFamilyOf<string, Text>;",
+	},
+	{
+		name: "Fact<",
+		pattern: /\bFact</,
+		flags: "readonly verdict: Fact<Verdict>;",
+		spares: "readonly verdict: ConceptFact<Verdict>;",
+	},
+	{
+		name: "Family<",
+		pattern: /\bFamily</,
+		flags: "readonly parsed: Family<Parsed>;",
+		spares: "readonly parsed: ProfileFamily<Parsed>;",
+	},
+	{
+		name: "Change",
+		pattern: /[:<|&(,]\s*Change\b(?=\s*(?:[;,)>|&[]|=>))/,
+		flags: "readonly changes: ReadonlyArray<Change>;",
+		spares: "/** Change the file. */ readonly change: ChangeSet; // Change: none",
+	},
+	{
+		name: "Read",
+		pattern: /[:<|&(,]\s*Read\b(?=\s*(?:[;,)>|&[]|=>))/,
+		flags: "export declare const compute: (read: Read) => void;",
+		spares: "/** Read once by the caller. */ readonly mode: ReadonlyArray<T>; readonly r: Reader;",
+	},
+];
+
 /** The built entry declaration: `pnpm build` writes it, and `pnpm test` builds first. */
 const BUILT_ENTRY = join(import.meta.dirname, "..", "dist", "prod", "npm", "pkg", "index.d.ts");
 
@@ -128,6 +186,19 @@ describe("@okfit/engine public surface", () => {
 			["Source<", "SnapshotNode", "Recomputed", "EventOutcome", "EngineShape", "snapshot:"],
 		);
 		assert.deepStrictEqual(text.match(FACT_GRAPH_NAMES) ?? [], []);
+	});
+
+	it("the built entry names neither @effected/facts nor a type it exports", () => {
+		const text = readFileSync(BUILT_ENTRY, "utf8");
+		// Control: the entry is the engine's own, so a pass is not an empty or misplaced file.
+		assert.include(text, "makeEngine");
+		for (const { name, pattern, flags, spares } of FACT_GRAPH_LEAKS) {
+			// Controls per pattern: it flags a declaration that leaks the name, and spares a look-alike.
+			assert.isTrue(pattern.test(flags), `${name} flags: ${flags}`);
+			assert.isFalse(pattern.test(spares), `${name} spares: ${spares}`);
+			const leaks = text.split("\n").filter((line) => pattern.test(line));
+			assert.deepStrictEqual(leaks, [], name);
+		}
 	});
 
 	it("the built entry exports the folder run recipe both front ends call", () => {
