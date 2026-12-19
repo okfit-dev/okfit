@@ -1,0 +1,15 @@
+---
+type: Note
+title: Crlf 😀
+resource: ./other.md
+superseded_by: concept-lf.md
+sources:
+  - resource: other.md
+  - resource: free text 😀 descriptor
+---
+
+# Heading 😀
+
+A paragraph with 😀 an astral character and [a link](other.md) and [another](concept-lf.md#h).
+
+- list [item](./other.md)

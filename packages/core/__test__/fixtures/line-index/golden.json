@@ -1,0 +1,425 @@
+{
+	"files": [
+		{
+			"file": "index.md",
+			"diagnostics": [],
+			"index": [
+				{
+					"heading": "Concepts 😀",
+					"range": [
+						86,
+						145,
+						6,
+						0
+					],
+					"entries": [
+						{
+							"title": "Crlf concept",
+							"target": "concept-crlf.md",
+							"description": "a concept 😀 with CRLF",
+							"range": [
+								103,
+								58,
+								8,
+								0
+							]
+						},
+						{
+							"title": "Lf concept",
+							"target": "concept-lf.md",
+							"description": "another one",
+							"range": [
+								163,
+								43,
+								9,
+								0
+							]
+						},
+						{
+							"title": "Other",
+							"target": "other.md",
+							"range": [
+								208,
+								19,
+								10,
+								0
+							]
+						}
+					]
+				},
+				{
+					"heading": "More",
+					"range": [
+						231,
+						47,
+						12,
+						0
+					],
+					"entries": [
+						{
+							"title": "Again é",
+							"target": "other.md",
+							"description": "😀 trailing",
+							"range": [
+								241,
+								35,
+								14,
+								0
+							]
+						}
+					]
+				}
+			]
+		},
+		{
+			"file": "log.md",
+			"diagnostics": [
+				{
+					"code": "log-frontmatter",
+					"severity": "warning",
+					"message": "log.md carries frontmatter; the spec defines none",
+					"range": [
+						0,
+						22,
+						0,
+						0
+					]
+				},
+				{
+					"code": "log-heading-invalid",
+					"severity": "error",
+					"message": "log heading \"not a date\" is not a YYYY-MM-DD date",
+					"range": [
+						156,
+						13,
+						13,
+						0
+					]
+				}
+			],
+			"log": [
+				{
+					"date": "2026-03-02",
+					"range": [
+						38,
+						118,
+						6,
+						0
+					],
+					"items": [
+						{
+							"text": "😀 added the thing, see [other](other.md)",
+							"range": [
+								55,
+								43,
+								8,
+								0
+							]
+						},
+						{
+							"text": "second item é with\r\n  a continuation line",
+							"range": [
+								100,
+								43,
+								9,
+								0
+							]
+						},
+						{
+							"text": "third",
+							"range": [
+								145,
+								7,
+								11,
+								0
+							]
+						}
+					]
+				},
+				{
+					"date": "2026-03-01",
+					"range": [
+						191,
+						37,
+						17,
+						0
+					],
+					"items": [
+						{
+							"text": "😀😀 first entry",
+							"range": [
+								208,
+								18,
+								19,
+								0
+							]
+						}
+					]
+				}
+			]
+		},
+		{
+			"file": "sub/index.md",
+			"diagnostics": [],
+			"index": [
+				{
+					"heading": "Concepts 😀",
+					"range": [
+						8,
+						75,
+						2,
+						0
+					],
+					"entries": [
+						{
+							"title": "Other",
+							"target": "../other.md",
+							"description": "😀 first",
+							"range": [
+								23,
+								33,
+								4,
+								0
+							]
+						},
+						{
+							"title": "Lf",
+							"target": "../concept-lf.md",
+							"range": [
+								57,
+								24,
+								5,
+								0
+							]
+						}
+					]
+				},
+				{
+					"heading": "Second",
+					"range": [
+						83,
+						40,
+						7,
+						0
+					],
+					"entries": [
+						{
+							"title": "Again",
+							"target": "../other.md",
+							"description": "tail",
+							"range": [
+								93,
+								29,
+								9,
+								0
+							]
+						}
+					]
+				}
+			]
+		},
+		{
+			"file": "sub/log.md",
+			"diagnostics": [],
+			"log": [
+				{
+					"date": "2026-04-02",
+					"range": [
+						14,
+						32,
+						2,
+						0
+					],
+					"items": [
+						{
+							"text": "😀 newest",
+							"range": [
+								31,
+								11,
+								4,
+								0
+							]
+						}
+					]
+				},
+				{
+					"date": "2026-04-01",
+					"range": [
+						46,
+						44,
+						6,
+						0
+					],
+					"items": [
+						{
+							"text": "oldest é",
+							"range": [
+								63,
+								10,
+								8,
+								0
+							]
+						},
+						{
+							"text": "also oldest",
+							"range": [
+								75,
+								13,
+								9,
+								0
+							]
+						}
+					]
+				}
+			]
+		},
+		{
+			"file": "concept-crlf.md",
+			"diagnostics": []
+		},
+		{
+			"file": "concept-lf.md",
+			"diagnostics": []
+		},
+		{
+			"file": "other.md",
+			"diagnostics": []
+		}
+	],
+	"edges": [
+		{
+			"from": "concept-crlf",
+			"to": "other",
+			"kind": "concept",
+			"source": "frontmatter",
+			"field": "resource",
+			"raw": "./other.md",
+			"position": [
+				43,
+				10,
+				3,
+				10
+			]
+		},
+		{
+			"from": "concept-crlf",
+			"to": "other",
+			"kind": "concept",
+			"source": "frontmatter",
+			"field": "sources.resource",
+			"raw": "other.md",
+			"position": [
+				109,
+				8,
+				6,
+				14
+			]
+		},
+		{
+			"from": "concept-crlf",
+			"to": "concept-lf",
+			"kind": "concept",
+			"source": "frontmatter",
+			"field": "superseded_by",
+			"raw": "concept-lf.md",
+			"position": [
+				70,
+				13,
+				4,
+				15
+			]
+		},
+		{
+			"from": "concept-crlf",
+			"to": "other",
+			"kind": "concept",
+			"source": "body",
+			"raw": "other.md",
+			"position": [
+				225,
+				18,
+				12,
+				44
+			]
+		},
+		{
+			"from": "concept-crlf",
+			"to": "concept-lf",
+			"kind": "concept",
+			"source": "body",
+			"raw": "concept-lf.md#h",
+			"position": [
+				248,
+				26,
+				12,
+				67
+			]
+		},
+		{
+			"from": "concept-crlf",
+			"to": "other",
+			"kind": "concept",
+			"source": "body",
+			"raw": "./other.md",
+			"position": [
+				286,
+				18,
+				14,
+				7
+			]
+		},
+		{
+			"from": "concept-lf",
+			"to": "other",
+			"kind": "concept",
+			"source": "frontmatter",
+			"field": "resource",
+			"raw": "other.md",
+			"position": [
+				35,
+				8,
+				3,
+				10
+			]
+		},
+		{
+			"from": "concept-lf",
+			"to": "other",
+			"kind": "concept",
+			"source": "body",
+			"raw": "other.md",
+			"position": [
+				73,
+				15,
+				8,
+				13
+			]
+		},
+		{
+			"from": "concept-lf",
+			"to": "concept-crlf",
+			"kind": "concept",
+			"source": "body",
+			"raw": "concept-crlf.md",
+			"position": [
+				93,
+				22,
+				8,
+				33
+			]
+		},
+		{
+			"from": "concept-lf",
+			"to": "other",
+			"kind": "concept",
+			"source": "body",
+			"raw": "other.md",
+			"position": [
+				117,
+				17,
+				8,
+				57
+			]
+		}
+	]
+}
