@@ -61,7 +61,9 @@ __test__/
                         # cover only the envelope halves this package owns)
   sync/                # sync/{generated,index,log,write}.ts, sync/run.ts
   validate/            # validate/run.ts; validate/spans.test.ts pins the validate path's spans with the kit's
-                        # `SpanCapture` (`@effected/plugin/testing`); never hand-write a capturing tracer
+                        # `SpanCapture` (`@effected/plugin/testing`); never hand-write a capturing tracer. A test that must land an
+                        # interruption inside a span's `end` forks the program inside `SpanCapture.run(effect, { onEnd })` and
+                        # interrupts that fiber from `onEnd` (engine/validateSpan.test.ts's `interruptedAt`)
   verify/              # verify/{locate,splice}.ts; verify/currency.test.ts pins today's verify-then-sync
                         # sequence (generated.at lands after the verification; Tasks 2, 5, 7 flip marked lines)
   utils/               # Shared mocks, helpers, and type utilities (lints.ts: lintResources, lintSurfaces, lintUntrackedResources and
