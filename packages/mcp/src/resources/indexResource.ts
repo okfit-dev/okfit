@@ -1,5 +1,6 @@
 import type { Git } from "@effected/git";
 import type { AppDirs, Xdg } from "@effected/xdg";
+import type { ProfileResolver } from "@okfit/engine";
 import type { Context, FileSystem } from "effect";
 import { Effect, Layer, Option, Path } from "effect";
 import { McpServer } from "effect/ai";
@@ -48,10 +49,15 @@ import { loadOwnContext } from "../internal/servedSet.js";
  */
 export const IndexResource = (
 	projectRoot: string,
-): Layer.Layer<never, never, FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | McpServer.McpServer> =>
+): Layer.Layer<
+	never,
+	never,
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | McpServer.McpServer
+> =>
 	Layer.unwrap(
-		Effect.map(Effect.context<FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git>(), (services) =>
-			indexResource(projectRoot, services),
+		Effect.map(
+			Effect.context<FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver>(),
+			(services) => indexResource(projectRoot, services),
 		),
 	);
 
@@ -61,7 +67,7 @@ const NO_OWN_BUNDLE =
 
 const indexResource = (
 	projectRoot: string,
-	services: Context.Context<FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git>,
+	services: Context.Context<FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver>,
 ) =>
 	McpServer.resource({
 		uri: "okf://index",

@@ -22,6 +22,7 @@ import {
 	sessionPlatform,
 } from "../utils/bundle.js";
 import { TestPlatform } from "../utils/platform.js";
+import { softwareProject } from "../utils/profiles.js";
 import { ConsumerTrust } from "../utils/trust.js";
 
 // K-44: no CLI-owned fixtures. Profiles' clean bundle is read IN PLACE, by
@@ -39,8 +40,7 @@ const platform = Layer.mergeAll(Git.layer, GitFixture.layer, GitHistory.layer, C
 	Layer.provideMerge(TestPlatform),
 );
 const now = DateTime.makeUnsafe("2026-09-05T00:00:00Z");
-const profile = Profiles.softwareProject;
-const merged = OkfitConfig.merge(OkfitConfig.DEFAULTS, profile.config);
+const merged = OkfitConfig.merge(OkfitConfig.DEFAULTS, Profiles.softwareProject.config);
 /**
  * This suite is about `run`'s own tier/profile-check plumbing, not the
  * `generated-at-drift` or `source-resource-missing` lints themselves. The
@@ -62,6 +62,7 @@ const mergedNoDrift = OkfitConfig.merge(merged, {
 describe("run", () => {
 	it.effect("loads, runs both tiers and the profile check, and collects into one RunResult", () =>
 		Effect.gen(function* () {
+			const profile = yield* softwareProject;
 			const root = resolve(PROFILES_FIXTURES, "software-project", "okf");
 			const result = yield* run({
 				root,
@@ -93,6 +94,7 @@ describe("run", () => {
 
 	it.effect("a bundle root that does not exist fails with BundleRootNotFoundError before any profile check runs", () =>
 		Effect.gen(function* () {
+			const profile = yield* softwareProject;
 			const root = resolve(PROFILES_FIXTURES, "does-not-exist");
 			const error = yield* Effect.flip(
 				run({ root, projectRoot: dirname(root), config: merged, profile: Option.some(profile), now }),
@@ -368,6 +370,7 @@ describe("Now", () => {
 describe("run — publication-drift lint", () => {
 	it.effect("appends a publication-drift diagnostic for a stale Publication", () =>
 		Effect.gen(function* () {
+			const profile = yield* softwareProject;
 			const root = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "okfit-run-publication-drift-")));
 			try {
 				yield* Effect.promise(() =>

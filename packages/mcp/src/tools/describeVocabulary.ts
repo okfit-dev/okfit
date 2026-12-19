@@ -99,7 +99,8 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 		// Pure over the config and the profile: no engine is started, so no check carries a `last_run`.
 		const checks = describeChecks({ config: entry.config, profile: entry.profile });
 		const vocabulary = cleanVocabulary(envelope.types, envelope.tags, isOwnName(set, entry.name));
-		const docsPresets = Option.match(entry.profile, { onNone: () => [], onSome: (p) => p.docsPresets });
+		// LEGACY(task-5): the typed presets ride on the legacy parts until the manifest's `[[docs_presets]]` is the source.
+		const docsPresets = Option.match(entry.profile, { onNone: () => [], onSome: (p) => p.legacy?.docsPresets ?? [] });
 		return {
 			ok: true as const,
 			bundle: entry.name,

@@ -7,11 +7,12 @@
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import { CliAudience, CliRuntime } from "@effected/cli-kit";
 import type { Distribution } from "@effected/kit";
-import { Now, OkfitPlatform, telemetryRequested } from "@okfit/engine";
+import { Now, telemetryRequested } from "@okfit/engine";
 import { DateTime, Effect, Option } from "effect";
 import { rootCommand } from "./commands/root.js";
 import { renderFailure } from "./errors.js";
 import { Format } from "./internal/format.js";
+import { cliPlatform } from "./internal/platform.js";
 import { isGraphPath, usageEnvelope, wantsJson } from "./internal/usageEnvelope.js";
 import { versionFormatter } from "./internal/versionFormatter.js";
 import { CLI_VERSION } from "./version.js";
@@ -69,11 +70,11 @@ export const main = (options: MainOptions = {}): void => {
 	NodeRuntime.runMain(
 		CliRuntime.main(program, {
 			// Provided INSIDE failure reporting, so a failure while building
-			// `OkfitPlatform` (an `XdgEnvError` from an unset `HOME`, K-13) is
+			// `cliPlatform` (an `XdgEnvError` from an unset `HOME`, K-13) is
 			// itself rendered and mapped to `exitCode: 3`, rather than escaping to
 			// `NodeRuntime.runMain`'s own fatal-error path -- a stack trace on
 			// stdout and exit `1`.
-			platform: OkfitPlatform,
+			platform: cliPlatform,
 			// The carrier the bin was installed through (null for a direct
 			// install): `main` provides it as `CurrentDistribution` around the
 			// program, for every command and the engine, and appends its

@@ -1,7 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { OkfitConfig } from "@okfit/core";
 import { ActorPattern } from "@okfit/core";
-import { Profiles } from "@okfit/profiles";
 import { DateTime, Effect, Option, Schema } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
@@ -10,6 +9,7 @@ import type { EventOutcome } from "../../src/engine/events.js";
 import { PUBLISHED_TREE } from "../fixtures/profileChecks.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { NOW, NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { softwareProject } from "../utils/profiles.js";
 
 // The per-document core checks as the engine runs them: what each kind of change reruns, as exact `id\0file` sets.
 
@@ -255,10 +255,9 @@ describe("the per-document core checks, as the engine runs them", () => {
 			Effect.gen(function* () {
 				// The session as the language server builds it: `disabledChecks` leaves `untracked` and the tracked-local finding to a
 				// save-time validate, and a keystroke is the `edit` tier. software-project adds the bundle-scope `publications`.
+				const software = yield* softwareProject;
 				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-				yield* committing(engine, [
-					pinned(inputsAt(ROOT, { config: config(), profile: Option.some(Profiles.softwareProject) })),
-				]);
+				yield* committing(engine, [pinned(inputsAt(ROOT, { config: config(), profile: Option.some(software) }))]);
 				yield* at(engine, "full");
 				const outcome = yield* at(engine, "edit", [
 					{ _tag: "DocumentOpened", path: A, text: moduleConcept("A", "More prose.") },

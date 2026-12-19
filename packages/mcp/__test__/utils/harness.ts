@@ -5,6 +5,7 @@ import * as NodePath from "@effect/platform-node/NodePath";
 import type { JsonRpcMessage, McpTestFailure, ServedResource, ServedTool } from "@effected/mcp-kit/testing";
 import { McpHarness } from "@effected/mcp-kit/testing";
 import { AppDirs, Xdg } from "@effected/xdg";
+import { ProfileResolver, legacyBuiltins } from "@okfit/engine";
 import type { Scope } from "effect";
 import { Effect, FileSystem, Layer } from "effect";
 import { McpProtocol } from "effect/ai";
@@ -91,10 +92,15 @@ const NodePlatformLayer = Layer.provideMerge(
 	NodeChildProcessSpawner.layer,
 	Layer.mergeAll(NodeFileSystem.layer, NodeCrypto.layerDigest, NodePath.layer),
 );
-/** The platform layer the harness's server runs on, exported for a test that calls a seam function directly. */
+const ProfilesLayer = ProfileResolver.layer({ builtins: legacyBuiltins });
+/**
+ * The platform layer the harness's server runs on, exported for a test that calls a seam function directly. It carries the
+ * profile resolver a seam function resolves a bundle's profile through (the server builds its own).
+ */
 export const PlatformLayer = Layer.mergeAll(
 	Xdg.layer,
 	AppDirs.layer({ namespace: "okfit" }).pipe(Layer.provide(Xdg.layer)),
+	ProfilesLayer,
 ).pipe(Layer.provideMerge(NodePlatformLayer));
 
 /**

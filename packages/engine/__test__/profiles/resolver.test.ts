@@ -1,0 +1,233 @@
+import { assert, describe, it } from "@effect/vitest";
+import { OkfitConfig, Profile } from "@okfit/core";
+import { Profiles } from "@okfit/profiles";
+import { Effect, Layer, Option } from "effect";
+import { TestConsole } from "effect/testing";
+import { mergeWithProfile } from "../../src/config/resolve.js";
+import { resolveBundleSet } from "../../src/config/set.js";
+import { adaptLegacyProfile } from "../../src/profiles/legacy.js";
+import { loadProfile } from "../../src/profiles/load.js";
+import { ProfileResolver } from "../../src/profiles/resolver.js";
+import { withDir } from "../utils/git.js";
+import { TestPlatform } from "../utils/platform.js";
+import { fixtureBuiltin, probe, resolverOver } from "../utils/profiles.js";
+import { entryNamed, gitAnswering, resolvedAt, writeTree } from "../utils/set.js";
+
+describe("ProfileResolver", () => {
+	it.effect('a built-in named fixture resolves [bundle] profile = "fixture"', () =>
+		Effect.gen(function* () {
+			const merged = yield* mergeWithProfile({ extensions: {}, bundle: { profile: "fixture" } }).pipe(
+				Effect.provide(resolverOver([fixtureBuiltin("fixture")])),
+			);
+			assert.strictEqual(merged.profileName, "fixture");
+			assert.isTrue(Option.isSome(merged.profile));
+			assert.strictEqual(Option.getOrThrow(merged.profile).name, "fixture");
+			assert.deepStrictEqual(merged.config.types?.["fixture-type"], { description: "A fixture concept." });
+			assert.strictEqual(merged.config.lint?.status_missing, "warn");
+			// A value the profile does not set stays the default.
+			assert.strictEqual(merged.config.okf_version, OkfitConfig.DEFAULTS.okf_version);
+		}),
+	);
+
+	it.effect("an unknown profile name warns exactly as before, resolves no profile and keeps the defaults", () =>
+		Effect.gen(function* () {
+			const merged = yield* mergeWithProfile({ extensions: {}, bundle: { profile: "made-up" } }).pipe(
+				Effect.provide(resolverOver([fixtureBuiltin("fixture")])),
+			);
+			assert.strictEqual(merged.profileName, "made-up");
+			assert.isTrue(Option.isNone(merged.profile));
+			assert.deepStrictEqual(merged.config.types, OkfitConfig.DEFAULTS.types);
+			assert.deepStrictEqual(yield* TestConsole.errorLines, [
+				'warning: unknown profile "made-up"; continuing with defaults',
+			]);
+			// control: a known name says nothing
+			yield* mergeWithProfile({ extensions: {}, bundle: { profile: "fixture" } }).pipe(
+				Effect.provide(resolverOver([fixtureBuiltin("fixture")])),
+			);
+			assert.lengthOf(yield* TestConsole.errorLines, 1);
+		}),
+	);
+
+	it.effect('"none" is a profile no built-in has, and says nothing', () =>
+		Effect.gen(function* () {
+			const merged = yield* mergeWithProfile({ extensions: {}, bundle: { profile: "none" } }).pipe(
+				Effect.provide(resolverOver([fixtureBuiltin("fixture")])),
+			);
+			assert.isTrue(Option.isNone(merged.profile));
+			assert.deepStrictEqual(yield* TestConsole.errorLines, []);
+		}),
+	);
+
+	it.effect("two bundles of one set each get the profile their own file names", () =>
+		withDir("okfit-profiles-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"okfit.toml": '[bundles.aa]\npath = "aa"\n[bundles.bb]\npath = "bb"\n',
+					"aa/okfit.toml": '[bundle]\npath = "."\nprofile = "fixture"\n',
+					"bb/okfit.toml": '[bundle]\npath = "."\nprofile = "other"\n',
+				});
+				const set = yield* resolveBundleSet(yield* resolvedAt(dir)).pipe(
+					Effect.provide(resolverOver([fixtureBuiltin("fixture"), fixtureBuiltin("other")])),
+					Effect.provide(Layer.merge(TestPlatform, gitAnswering(undefined))),
+				);
+				const aa = entryNamed(set, "aa");
+				const bb = entryNamed(set, "bb");
+				assert.deepStrictEqual([aa.profileName, bb.profileName], ["fixture", "other"]);
+				assert.strictEqual(Option.getOrThrow(aa.profile).name, "fixture");
+				assert.strictEqual(Option.getOrThrow(bb.profile).name, "other");
+				assert.isDefined(aa.config.types?.["fixture-type"]);
+				assert.isUndefined(aa.config.types?.["other-type"]);
+				assert.isDefined(bb.config.types?.["other-type"]);
+				assert.isUndefined(bb.config.types?.["fixture-type"]);
+			}),
+		),
+	);
+
+	it.effect("resolving the same name twice, one after the other or together, loads it once", () =>
+		Effect.gen(function* () {
+			const counted = probe();
+			let registered = 0;
+			const resolver = ProfileResolver.layer({
+				builtins: [
+					{
+						manifest: counted.manifest,
+						register: (api) => {
+							registered += 1;
+							return counted.register(api);
+						},
+					},
+				],
+			});
+			yield* Effect.gen(function* () {
+				const profiles = yield* ProfileResolver;
+				const first = yield* profiles.resolve("probe");
+				const second = yield* profiles.resolve("probe");
+				const together = yield* Effect.all([profiles.resolve("probe"), profiles.resolve("probe")], {
+					concurrency: "unbounded",
+				});
+				assert.strictEqual(Option.getOrThrow(first), Option.getOrThrow(second));
+				assert.strictEqual(Option.getOrThrow(first), Option.getOrThrow(together[0]));
+				assert.strictEqual(Option.getOrThrow(first), Option.getOrThrow(together[1]));
+			}).pipe(Effect.provide(resolver));
+			assert.strictEqual(registered, 1);
+		}),
+	);
+});
+
+describe("loadProfile", () => {
+	const fixture = fixtureBuiltin("fixture").manifest;
+	const reason = (source: Parameters<typeof loadProfile>[0]) =>
+		Effect.map(Effect.flip(loadProfile(source)), (rejected) => [rejected.reason, rejected.problems] as const);
+
+	it.effect(
+		"refuses a contract this okfit does not support, naming the supported range, before the rest is judged",
+		() =>
+			Effect.gen(function* () {
+				const [why, problems] = yield* reason({
+					origin: "builtin",
+					manifest: { profile: { name: "future", contract: 2 }, nonsense: true },
+				});
+				assert.strictEqual(why, "contract-unsupported");
+				assert.deepStrictEqual(problems, ["the profile was written for contract 2; this okfit supports 1"]);
+			}),
+	);
+
+	it.effect("refuses a manifest that does not decode, one problem per line", () =>
+		Effect.gen(function* () {
+			const [why, problems] = yield* reason({
+				origin: "builtin",
+				manifest: { profile: { name: "bad", contract: 1 }, nonsense: true },
+			});
+			assert.strictEqual(why, "manifest-invalid");
+			assert.isAbove(problems.length, 0);
+		}),
+	);
+
+	it.effect("refuses a manifest that declares checks when there is no code module", () =>
+		Effect.gen(function* () {
+			const [why] = yield* reason({
+				origin: "builtin",
+				manifest: {
+					...fixture,
+					checks: { late: { codes: ["late"], scope: "document", kind: "memoized" } },
+					codes: { late: { description: "x", default: "warn" } },
+				},
+			});
+			assert.strictEqual(why, "checks-mismatch");
+		}),
+	);
+
+	it.effect("refuses a module that throws", () =>
+		Effect.gen(function* () {
+			const [why, problems] = yield* reason({
+				origin: "builtin",
+				manifest: fixture,
+				register: () => {
+					throw new Error("boom");
+				},
+			});
+			assert.strictEqual(why, "code-failed");
+			assert.deepStrictEqual(problems, ["register threw: boom"]);
+		}),
+	);
+
+	it.effect(
+		"matches a module's checks to the manifest: a check the manifest does not declare refuses the profile",
+		() =>
+			Effect.gen(function* () {
+				const counted = probe();
+				const [why, problems] = yield* reason({
+					origin: "builtin",
+					manifest: { profile: { name: "probe", contract: 1 }, codes: counted.manifest.codes },
+					register: counted.register,
+				});
+				assert.strictEqual(why, "checks-mismatch");
+				assert.deepStrictEqual(problems, [
+					'check "probe/late" is registered by the module but not declared in [checks]',
+				]);
+			}),
+	);
+
+	it.effect(
+		"matches a module's checks to the manifest: a declared check the module did not register refuses the profile",
+		() =>
+			Effect.gen(function* () {
+				const counted = probe();
+				const [why, problems] = yield* reason({
+					origin: "builtin",
+					manifest: counted.manifest,
+					register: () => ({ checks: [] }),
+				});
+				assert.strictEqual(why, "checks-mismatch");
+				assert.deepStrictEqual(problems, [
+					'check "probe/late" is declared in [checks] but the module did not register it',
+				]);
+			}),
+	);
+
+	it.effect("loads a module whose checks match, under the id qualified with the profile's name", () =>
+		Effect.gen(function* () {
+			const counted = probe();
+			const loaded = yield* loadProfile({ origin: "builtin", manifest: counted.manifest, register: counted.register });
+			assert.deepStrictEqual(
+				loaded.checks.map((check) => [check.id, check.codes]),
+				[["probe/late", ["probe/late"]]],
+			);
+			assert.strictEqual(loaded.code, "ran");
+		}),
+	);
+});
+
+describe("the legacy adapter", () => {
+	const adapted = adaptLegacyProfile(Profiles.softwareProject);
+
+	it.effect("builds a manifest the contract decodes, and a loaded profile whose config is today's, unchanged", () =>
+		Effect.gen(function* () {
+			assert.isTrue(Profile.decodeManifest(adapted.manifest)._tag === "Success");
+			const loaded = yield* loadProfile({ origin: "builtin", ...adapted });
+			assert.deepStrictEqual(loaded.config, Profiles.softwareProject.config);
+			assert.strictEqual(loaded.checks, Profiles.softwareProject.checks ?? []);
+			assert.strictEqual(loaded.name, "software-project");
+		}),
+	);
+});

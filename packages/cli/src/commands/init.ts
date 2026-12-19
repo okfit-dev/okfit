@@ -7,6 +7,7 @@ import {
 	CONFIG_RELATIVE_PATH,
 	InitOverwriteError,
 	Now,
+	ProfileResolver,
 	collect,
 	configValue,
 	describesOwnBundle,
@@ -260,6 +261,9 @@ export const initProgram = (input: InitInput, cwd: string) =>
 				);
 				const profileName = answers.profile;
 				const profile = Profiles.get(profileName);
+				// The engine's resolver is the one place a profile name becomes a loaded profile; the layout and the profile's config
+				// below still come from the legacy `Profile` (Task 5 moves init onto the contract).
+				const loaded = profileName === "none" ? Option.none() : yield* (yield* ProfileResolver).resolve(profileName);
 				if (Option.isNone(profile) && profileName !== "none") {
 					yield* Console.error(`warning: unknown profile "${profileName}"; continuing with defaults`);
 				}
@@ -342,7 +346,7 @@ export const initProgram = (input: InitInput, cwd: string) =>
 
 				// The git trust the self-validate's reads run under comes from where the boundary step placed the bundle: the
 				// consumer's own repository gets the pin form, a declared checkout stays strict.
-				const result = yield* run({ root: bundleRoot, projectRoot, config: merged, profile, now }).pipe(
+				const result = yield* run({ root: bundleRoot, projectRoot, config: merged, profile: loaded, now }).pipe(
 					repositoryTrustFor(placement),
 					Effect.provide(Layer.mergeAll(Git.layer, GitHistory.layer)),
 				);

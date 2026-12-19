@@ -169,6 +169,17 @@ export { provideDocuments, resolveDocumentPath } from "./overlay/documents.js";
 export type { OverlayDocument, OverlayDocumentsShape } from "./overlay/layer.js";
 export { OverlayDocuments, layerOverlayFileSystem, makeOverlayFileSystem } from "./overlay/layer.js";
 export { OkfitPlatform } from "./platform.js";
+export { legacyBuiltins } from "./profiles/legacy.js";
+export type {
+	LegacyParts,
+	LoadedProfile,
+	ProfileCodeState,
+	ProfileOrigin,
+	ProfileSource,
+} from "./profiles/load.js";
+export { ProfileRejected, loadProfile } from "./profiles/load.js";
+export type { BuiltinProfile, ProfileResolverShape } from "./profiles/resolver.js";
+export { ProfileResolver } from "./profiles/resolver.js";
 export type {
 	BundleConcept,
 	ConceptFilter,

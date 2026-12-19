@@ -14,6 +14,7 @@ import type {
 	FolderError,
 	FolderInput,
 	LoadedSet,
+	ProfileResolver,
 	ReferenceContext,
 	RevalidateTier,
 } from "@okfit/engine";
@@ -91,7 +92,7 @@ const configRefusal = (cause: FolderError, phase: ResolvePhase): ToolRefusal =>
  */
 export const resolveSet = (
 	projectRoot: string,
-): Effect.Effect<BundleSet, ToolRefusal, FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git> =>
+): Effect.Effect<BundleSet, ToolRefusal, FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver> =>
 	Effect.gen(function* () {
 		const resolved = yield* resolveProjectConfig({
 			pathArg: Option.none(),
@@ -233,7 +234,7 @@ export const loadContext = (
 ): Effect.Effect<
 	ToolContext | BundleRefusalEnvelope,
 	ToolRefusal,
-	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver
 > =>
 	Effect.gen(function* () {
 		const picked = yield* chooseFrom(projectRoot, bundle);
@@ -258,7 +259,7 @@ export const loadContextWithReferences = (
 	| (ToolContext & { readonly set: BundleSet; readonly loaded: LoadedSet; readonly references: ReferenceContext })
 	| BundleRefusalEnvelope,
 	ToolRefusal,
-	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver
 > =>
 	Effect.gen(function* () {
 		const picked = yield* chooseFrom(projectRoot, bundle);
@@ -292,7 +293,11 @@ export const loadContextWithReferences = (
  */
 export const loadOwnContext = (
 	projectRoot: string,
-): Effect.Effect<Option.Option<ToolContext>, ToolRefusal, FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git> =>
+): Effect.Effect<
+	Option.Option<ToolContext>,
+	ToolRefusal,
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver
+> =>
 	Effect.gen(function* () {
 		const set = yield* resolveSet(projectRoot);
 		if (Option.isNone(set.own)) return Option.none();

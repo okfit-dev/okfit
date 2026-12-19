@@ -3,28 +3,32 @@ import type { AppDirs as AppDirsType, Xdg as XdgType } from "@effected/xdg";
 import { AppDirs, Xdg, XdgPaths } from "@effected/xdg";
 import type { FileSystem, Path } from "effect";
 import { Layer } from "effect";
+import type { ProfileResolver } from "../../src/profiles/resolver.js";
+import { testProfiles } from "./profiles.js";
 
 const HOME = "/nonexistent/home";
 
 /**
- * The config-loading test environment: `Xdg.layerFrom` needs no filesystem and never reads `process.env`, and
+ * The config-loading test environment, with the profile resolver the front ends build (`testProfiles`): `Xdg.layerFrom` needs no filesystem and never reads `process.env`, and
  * `AppDirs.layer`'s own requirements are folded in with `provideMerge` over the live Node services.
  */
-export const testEnv: Layer.Layer<AppDirsType | XdgType | FileSystem.FileSystem | Path.Path> = AppDirs.layer({
-	namespace: "okfit",
-}).pipe(
-	Layer.provideMerge(
-		Xdg.layerFrom(
-			XdgPaths.make({
-				home: HOME,
-				configHome: `${HOME}/.config`,
-				dataHome: `${HOME}/.local/share`,
-				cacheHome: `${HOME}/.cache`,
-				stateHome: `${HOME}/.local/state`,
-				configDirs: [],
-				dataDirs: [],
-			}),
+export const testEnv: Layer.Layer<AppDirsType | XdgType | FileSystem.FileSystem | Path.Path | ProfileResolver> =
+	AppDirs.layer({
+		namespace: "okfit",
+	}).pipe(
+		Layer.provideMerge(
+			Xdg.layerFrom(
+				XdgPaths.make({
+					home: HOME,
+					configHome: `${HOME}/.config`,
+					dataHome: `${HOME}/.local/share`,
+					cacheHome: `${HOME}/.cache`,
+					stateHome: `${HOME}/.local/state`,
+					configDirs: [],
+					dataDirs: [],
+				}),
+			),
 		),
-	),
-	Layer.provideMerge(NodeServices.layer),
-);
+		Layer.provideMerge(NodeServices.layer),
+		Layer.provideMerge(testProfiles),
+	);

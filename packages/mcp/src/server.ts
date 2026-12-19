@@ -2,6 +2,7 @@ import { Git } from "@effected/git";
 import { McpStdio, McpToolkit } from "@effected/mcp-kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
 import type { Distribution } from "@okfit/engine";
+import { ProfileResolver, legacyBuiltins } from "@okfit/engine";
 import { GitHistory } from "@okfit/profiles";
 import type { FileSystem, Path, Scope, Stdio } from "effect";
 import { Layer } from "effect";
@@ -98,6 +99,9 @@ export const SERVER_INSTRUCTIONS: string = [
 	"Resources cover the own bundle only: okf://index is its root index.md and okf://concept/<id> is one resource per concept (the list follows the bundle after a tool call that loads it: a new concept is listed, a deleted one is dropped and reads as a resource that does not exist); okf://bundles is the list_bundles payload.",
 ].join(" ");
 
+/** The profiles the server resolves a bundle's `[bundle] profile` against, bound once: a layer memoizes by reference. */
+const profiles = ProfileResolver.layer({ builtins: legacyBuiltins });
+
 /**
  * The whole server as one layer: the toolkit, one literal resource per
  * concept of the own bundle (`okf://concept/<id>`, registered at boot and
@@ -143,7 +147,7 @@ export const ServerLayer = (
 	options: ServerOptions = {},
 ): Layer.Layer<McpServer.McpServer | McpServer.McpRequest<"Requires", Scope.Scope>, never, PlatformServices> => {
 	// One registry for the boot registrations and the toolkit's reconcile hook: the same instance, bound once.
-	const conceptRegistry = conceptRegistryLayer(projectRoot).pipe(Layer.provide(Git.layer));
+	const conceptRegistry = conceptRegistryLayer(projectRoot).pipe(Layer.provide(Layer.mergeAll(Git.layer, profiles)));
 	return McpStdio.layer({
 		name: "okfit",
 		version: MCP_VERSION,
@@ -162,7 +166,7 @@ export const ServerLayer = (
 			// `generated-at-drift` check, so `ToolsLayer` captures `Git | GitHistory`.
 			// `Layer.provide`, not `Layer.provideMerge` — nothing downstream needs
 			// `Git`/`GitHistory` themselves, only the discharge.
-			Layer.provide(Layer.mergeAll(Git.layer, GitHistory.layer, conceptRegistry)),
+			Layer.provide(Layer.mergeAll(Git.layer, GitHistory.layer, conceptRegistry, profiles)),
 		),
 	});
 };

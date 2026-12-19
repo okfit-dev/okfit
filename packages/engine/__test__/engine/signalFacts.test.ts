@@ -1,6 +1,5 @@
 import { NodeCrypto } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
-import { Profiles } from "@okfit/profiles";
 import { Effect, FileSystem, Graph, Layer, Option } from "effect";
 import { Digest } from "effect/crypto";
 import type { EngineShape } from "../../src/engine/Engine.js";
@@ -10,6 +9,7 @@ import type { SnapshotNode } from "../../src/facts/snapshot.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
 import { macrotask, snapshotLabel, snapshotNodes } from "../utils/factGraph.js";
+import { softwareProject } from "../utils/profiles.js";
 
 // A concept's trust signal is a fact keyed on the concept (`signal[root\0file]`): an `edit` event recomputes the signal
 // of the edited concept only, and the digest a bound verification needs is hashed outside the graph (`Digest` is an
@@ -59,12 +59,11 @@ const counted = () => {
 
 const started = (roots: ReadonlyArray<string> = [ROOT]) =>
 	Effect.gen(function* () {
+		const software = yield* softwareProject;
 		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
 		yield* committing(
 			engine,
-			roots.map((root) =>
-				pinned(inputsAt(root, { config: sessionConfig(), profile: Option.some(Profiles.softwareProject) })),
-			),
+			roots.map((root) => pinned(inputsAt(root, { config: sessionConfig(), profile: Option.some(software) }))),
 		);
 		const first = yield* engine.dispatch(eventOf([], { validate: [...roots], tier: "full" }));
 		return { engine, first };

@@ -1,9 +1,9 @@
-import type { AnyCheck } from "@okfit/core";
+import type { AnyCheck, ProfileCodeDefaults } from "@okfit/core";
 import { Profile as CoreProfile, DiagnosticSeverity, OkfitConfig, isLintCode } from "@okfit/core";
-import type { Profile } from "@okfit/profiles";
 import { Option, Schema } from "effect";
 import type { ConfigSourceInfo } from "../config/local.js";
 import type { SourceState } from "../engine/configFiles.js";
+import type { LoadedProfile } from "../profiles/load.js";
 import { untrustedLine } from "../render/plainLine.js";
 import { BUILTIN_CHECKS, profileChecksOf, withoutDisabled } from "./registry.js";
 
@@ -59,21 +59,30 @@ export type CheckStatusEntry = typeof CheckStatusEntry.Type;
  */
 export interface DescribeChecksInput {
 	readonly config: OkfitConfig;
-	readonly profile: Option.Option<Profile>;
+	readonly profile: Option.Option<LoadedProfile>;
 	/** The ids of the checks the front end switched off (`EngineOptions.disabledChecks`). An id that is no registered check disables nothing; the engine logs one warning naming it. */
 	readonly disabledChecks?: ReadonlySet<string> | undefined;
 }
 
 /**
  * The severity one code resolves to under the config: a core lint code reads its `[lint]` key, a profile's code its
- * `[lint.<namespace>]` key (`error` when unset: its declared default is not passed yet), and any other code is an `error`.
+ * `[lint.<namespace>]` key, else the default the profile's manifest declares for it (`error` when it declares none), and
+ * any other code is an `error`.
  */
-const severityOfCode = (config: OkfitConfig, code: string): DiagnosticSeverity | "off" =>
-	isLintCode(code) || CoreProfile.isProfileCode(code) ? OkfitConfig.severityFor(config, code) : "error";
+const severityOfCode = (
+	config: OkfitConfig,
+	code: string,
+	declared: ProfileCodeDefaults | undefined,
+): DiagnosticSeverity | "off" =>
+	isLintCode(code) || CoreProfile.isProfileCode(code) ? OkfitConfig.severityFor(config, code, declared) : "error";
 
 /** The one severity every code shares, or `mixed`. */
-const severityOfCheck = (config: OkfitConfig, check: AnyCheck): CheckStatusEntry["severity"] => {
-	const resolved = new Set(check.codes.map((code) => severityOfCode(config, code)));
+const severityOfCheck = (
+	config: OkfitConfig,
+	check: AnyCheck,
+	declared: ProfileCodeDefaults | undefined,
+): CheckStatusEntry["severity"] => {
+	const resolved = new Set(check.codes.map((code) => severityOfCode(config, code, declared)));
 	const [only] = resolved;
 	return resolved.size === 1 && only !== undefined ? only : "mixed";
 };
@@ -93,7 +102,7 @@ export const describeChecksOver = (
 	// and this marks is the front end's doing.
 	const marked = withoutDisabled(declared, input.disabledChecks);
 	return declared.map((check, at): CheckStatusEntry => {
-		const severity = severityOfCheck(input.config, check);
+		const severity = severityOfCheck(input.config, check, Option.getOrUndefined(input.profile)?.manifest.codes);
 		const switchedOff = check.status === "implemented" && marked[at]?.status === "unavailable";
 		const status: CheckStatusEntry["status"] =
 			check.status === "planned"

@@ -8,6 +8,7 @@ import type {
 	BundlePathChoice,
 	BundleSet,
 	FolderState,
+	ProfileResolver,
 	ReferenceContext,
 	RenderedDiagnostic,
 	RevalidateTier,
@@ -234,7 +235,8 @@ export type SessionRegistryServices =
 	| Xdg
 	| Git
 	| GitHistory
-	| Digest.Digest;
+	| Digest.Digest
+	| ProfileResolver;
 
 /** A live handle and the scope that owns its scheduler. */
 interface Built {

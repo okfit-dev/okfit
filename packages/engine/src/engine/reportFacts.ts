@@ -106,7 +106,9 @@ export const makeReportFacts = (
 		(root) => (read) => {
 			const inputs = read(inputsOf(root));
 			const profile = Option.isSome(inputs) ? inputs.value.profile : Option.none();
-			return Option.isNone(profile) ? [] : profile.value.check(read(documents.bundle(root)));
+			// LEGACY(task-5): the Project rule still runs as a fact; Task 5 registers it as a check and deletes this family.
+			const rule = Option.isNone(profile) ? undefined : profile.value.legacy?.check;
+			return rule === undefined ? [] : rule(read(documents.bundle(root)));
 		},
 		{ equals: sameList },
 	);

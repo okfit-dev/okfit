@@ -1,11 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Profiles } from "@okfit/profiles";
 import { Effect, Graph, Option } from "effect";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { SnapshotNode } from "../../src/facts/snapshot.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { softwareProject } from "../utils/profiles.js";
 
 // What a step's `RunResult` carries besides the lint findings comes from facts of the bundle: `profileDiagnostics`,
 // `legacyKeys` (facts over the bundle fact), `signals` (a source the step stores, because hashing is effectful) and
@@ -26,10 +26,9 @@ const nodeOf = (engine: EngineShape, name: string) =>
 
 const started = () =>
 	Effect.gen(function* () {
+		const software = yield* softwareProject;
 		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-		yield* committing(engine, [
-			pinned(inputsAt(ROOT, { config: sessionConfig(), profile: Option.some(Profiles.softwareProject) })),
-		]);
+		yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), profile: Option.some(software) }))]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return engine;
 	});

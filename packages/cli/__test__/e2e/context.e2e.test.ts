@@ -16,9 +16,9 @@ import { dirname, join, resolve } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { CONFIG_SCHEMA_VERSION, OkfitConfig } from "@okfit/core";
-import { contextEnvelope, describeChecks } from "@okfit/engine";
+import { ProfileResolver, contextEnvelope, describeChecks, legacyBuiltins } from "@okfit/engine";
 import { Profiles } from "@okfit/profiles";
-import { Effect, Option } from "effect";
+import { Effect } from "effect";
 import { humanContext } from "../../src/render/context.js";
 import { copyFixtureInto, makeSandbox } from "./utils/fixtures.js";
 import { runOkfit } from "./utils/okfit.js";
@@ -51,10 +51,13 @@ const EXPECTED_VOCABULARY = contextEnvelope({
 	config: OkfitConfig.merge(OkfitConfig.DEFAULTS, Profiles.softwareProject.config),
 });
 /** The checks the engine registers for the default profile, as `describeChecks` lists them: what the command's `checks` must equal. */
-const SOFTWARE_PROJECT_CHECKS = describeChecks({
-	config: OkfitConfig.merge(OkfitConfig.DEFAULTS, Profiles.softwareProject.config),
-	profile: Option.some(Profiles.softwareProject),
-});
+const softwareProjectChecks = Effect.gen(function* () {
+	const software = yield* (yield* ProfileResolver).resolve("software-project");
+	return describeChecks({
+		config: OkfitConfig.merge(OkfitConfig.DEFAULTS, Profiles.softwareProject.config),
+		profile: software,
+	});
+}).pipe(Effect.provide(ProfileResolver.layer({ builtins: legacyBuiltins })));
 const SOFTWARE_PROJECT_TYPES = EXPECTED_VOCABULARY.types;
 const SOFTWARE_PROJECT_TAGS = EXPECTED_VOCABULARY.tags;
 /** The human renderer's type block (bullets plus constraint lines), between the `types:` and `tags:` headers. */
@@ -64,6 +67,7 @@ const HUMAN_TYPE_LINES = HUMAN_LINES.slice(HUMAN_LINES.indexOf("types:") + 1, HU
 describe("okfit context: human format", () => {
 	it.effect("prints the roots, profile, index.md status, and the full vocabulary", () =>
 		Effect.gen(function* () {
+			const SOFTWARE_PROJECT_CHECKS = yield* softwareProjectChecks;
 			const sandbox = yield* Effect.promise(() => makeSandbox());
 			yield* Effect.promise(() => copyFixtureInto(CLEAN_FIXTURE, sandbox.cwd));
 
@@ -101,6 +105,7 @@ describe("okfit context --format json", () => {
 		"deep-equals a fully specified envelope: schema 1, config_path null, the profile's types with constraints, and its tags",
 		() =>
 			Effect.gen(function* () {
+				const SOFTWARE_PROJECT_CHECKS = yield* softwareProjectChecks;
 				const sandbox = yield* Effect.promise(() => makeSandbox());
 				yield* Effect.promise(() => copyFixtureInto(CLEAN_FIXTURE, sandbox.cwd));
 
@@ -138,6 +143,7 @@ describe("okfit context --format json", () => {
 
 	it.effect("lists a config file as a committed source and a lint set to off as a check disabled by config", () =>
 		Effect.gen(function* () {
+			const SOFTWARE_PROJECT_CHECKS = yield* softwareProjectChecks;
 			const sandbox = yield* Effect.promise(() => makeSandbox());
 			yield* Effect.promise(() => copyFixtureInto(CLEAN_FIXTURE, sandbox.cwd));
 			const config = join(sandbox.cwd, "okfit.toml");

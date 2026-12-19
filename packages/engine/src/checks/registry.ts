@@ -1,8 +1,8 @@
 import type { AnyCheck } from "@okfit/core";
 import { CoreChecks, LINT_CODE_ORDER } from "@okfit/core";
-import type { Profile } from "@okfit/profiles";
-import { PROFILE_NAMES, Profiles, Provenance, Trust } from "@okfit/profiles";
+import { Provenance, Trust } from "@okfit/profiles";
 import { Option } from "effect";
+import type { LoadedProfile } from "../profiles/load.js";
 import { ENGINE_CHECKS } from "./engineChecks.js";
 
 /**
@@ -57,7 +57,7 @@ const NONE: ReadonlyArray<AnyCheck> = [];
  *
  * @internal
  */
-export const profileChecksOf = (profile: Option.Option<Profile>): ReadonlyArray<AnyCheck> =>
+export const profileChecksOf = (profile: Option.Option<LoadedProfile>): ReadonlyArray<AnyCheck> =>
 	Option.getOrUndefined(profile)?.checks ?? NONE;
 
 /**
@@ -78,21 +78,20 @@ export const withoutDisabled = (
 const LOCAL_TRACKED_ID = "config-local-tracked";
 
 /**
- * The ids in `disabled` that name nothing the engine can switch off: no check of `checks`, none of any named profile (its
- * checks are added only for a bundle that has the profile, so a front end may name one before any bundle does) and not
- * the set step's `config-local-tracked`. Sorted. A mistyped id would otherwise leave its check running with no word.
+ * The ids in `disabled` that name nothing the engine can switch off: no check of `checks`, none of `profileChecks` (the
+ * ids of every check a built-in profile adds: they are added only for a bundle that has the profile, so a front end may
+ * name one before any bundle does) and not the set step's `config-local-tracked`. Sorted. A mistyped id would otherwise
+ * leave its check running with no word.
  *
  * @internal
  */
 export const unknownDisabled = (
 	checks: ReadonlyArray<AnyCheck>,
 	disabled: ReadonlySet<string> | undefined,
+	profileChecks: ReadonlySet<string>,
 ): ReadonlyArray<string> => {
 	if (disabled === undefined || disabled.size === 0) return [];
-	const known = new Set<string>([LOCAL_TRACKED_ID, ...checks.map((check) => check.id)]);
-	for (const name of PROFILE_NAMES) {
-		for (const check of profileChecksOf(Profiles.get(name))) known.add(check.id);
-	}
+	const known = new Set<string>([LOCAL_TRACKED_ID, ...checks.map((check) => check.id), ...profileChecks]);
 	return [...disabled].filter((id) => !known.has(id)).toSorted();
 };
 

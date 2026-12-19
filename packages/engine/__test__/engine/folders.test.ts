@@ -17,6 +17,7 @@ import { resolveBundleSet } from "../../src/config/set.js";
 import type { EngineFolderServices } from "../../src/engine/Engine.js";
 import { make as makeEngine } from "../../src/engine/Engine.js";
 import { rejectionDiagnostics } from "../../src/engine/render.js";
+import type { ProfileResolver } from "../../src/profiles/resolver.js";
 import {
 	BROKEN,
 	BROKEN_RANGE,
@@ -50,6 +51,7 @@ import {
 } from "../utils/folders.js";
 import { heldNodes } from "../utils/folderValidate.js";
 import { withDir } from "../utils/git.js";
+import { testProfiles } from "../utils/profiles.js";
 import { touching, writeTree } from "../utils/set.js";
 
 const names = (set: BundleSet) => set.bundles.map((entry) => entry.name).sort();
@@ -985,8 +987,8 @@ describe("the engine's folders", () => {
 });
 
 describe("the engine's folder services", () => {
-	it("EngineFolderServices is exactly the engine's services and the two directories a folder's config discovery reads", () => {
-		type Services = FileSystem.FileSystem | Path.Path | Git | GitHistory | Digest.Digest;
+	it("EngineFolderServices is exactly the engine's services, the profile resolver and the two directories a folder's config discovery reads", () => {
+		type Services = FileSystem.FileSystem | Path.Path | Git | GitHistory | Digest.Digest | ProfileResolver;
 		// Compile-time only: this body asserts nothing at run time, so a green vitest run proves nothing here. `pnpm typecheck`
 		// runs it (it covers `__test__`): the union written by hand in `Engine.ts` drifting from this one fails there.
 		assertSame<EngineFolderServices, Services | AppDirs | Xdg>();
@@ -1065,7 +1067,7 @@ describe("the engine's folders beside pins and validation", () => {
 		Effect.gen(function* () {
 			// `rejectionDiagnostics` reads the severity from `OkfitConfig.DEFAULTS`; the set resolver reads it from
 			// `mergeWithProfile({ extensions: {} })`. They agree for every config key the default profile could move.
-			const resolver = yield* mergeWithProfile({ extensions: {} });
+			const resolver = yield* mergeWithProfile({ extensions: {} }).pipe(Effect.provide(testProfiles));
 			for (const code of ["bundle-config-invalid", "config-misplaced-key"] as const) {
 				assert.strictEqual(
 					OkfitConfig.severityFor(resolver.config, code),

@@ -68,7 +68,7 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 			const [
 				NodeRuntime,
 				{ LspStdio },
-				{ OkfitPlatform, telemetryRequested },
+				{ OkfitPlatform, ProfileResolver, legacyBuiltins, telemetryRequested },
 				{ Git },
 				{ GitHistory },
 				{ Effect, Layer },
@@ -96,6 +96,9 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 			// flushes the exporter on one.
 			if (telemetry !== undefined) guard.useBeforeExit(telemetry.beforeExit);
 
+			// Built once for the process: a layer memoizes by reference, and every window shares the one resolver.
+			const profiles = ProfileResolver.layer({ builtins: legacyBuiltins });
+
 			const program = Effect.gen(function* () {
 				const transport = yield* makeReferenceTransport({ streams: { input: process.stdin, output: process.stdout } });
 				// The transport owns stdin/stdout from here: a stray error now is a
@@ -116,7 +119,7 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 				// to `ProcessTelemetry.make` as `loggers`, and the OTLP logger merges with
 				// those. This provide is the logger of a server that exports nothing.
 				Effect.provide(
-					Layer.mergeAll(Git.layer, GitHistory.layer).pipe(
+					Layer.mergeAll(Git.layer, GitHistory.layer, profiles).pipe(
 						Layer.provideMerge(OkfitPlatform),
 						Layer.provideMerge(telemetry?.layer ?? Layer.empty),
 						Layer.provideMerge(serverLogger),

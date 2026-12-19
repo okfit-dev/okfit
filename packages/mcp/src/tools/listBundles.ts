@@ -1,6 +1,7 @@
 import type { Git } from "@effected/git";
 import type { ToolRefusal } from "@effected/mcp-kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
+import type { ProfileResolver } from "@okfit/engine";
 import type { Effect, FileSystem, Path } from "effect";
 import { Tool } from "effect/ai";
 import { McpToolError } from "../errors.js";
@@ -33,5 +34,5 @@ export const listBundles = Tool.make("list_bundles", {
  */
 export const handleListBundles = (
 	projectRoot: string,
-): Effect.Effect<Listed, ToolRefusal, FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git> =>
+): Effect.Effect<Listed, ToolRefusal, FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver> =>
 	bundleList(projectRoot);

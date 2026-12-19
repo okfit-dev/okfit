@@ -11,6 +11,7 @@ import type { ReferenceContext } from "../../src/validate/references.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { probe } from "../utils/checks.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { testProfiles } from "../utils/profiles.js";
 import { committedTree, unmigratedConcept } from "../utils/provenance.js";
 import { rootOf } from "../utils/references.js";
 
@@ -285,7 +286,7 @@ describe("a check id the engine does not have, asked to be switched off", () => 
 			logged.length = 0;
 			yield* makePinned({ disabledChecks: new Set(["untracked"]) });
 			assert.deepStrictEqual(logged, []);
-		}).pipe(Effect.provide(Logger.layer([capture])), Effect.provide(enginePlatform({})));
+		}).pipe(Effect.provide(Logger.layer([capture])), Effect.provide(testProfiles), Effect.provide(enginePlatform({})));
 	});
 });
 

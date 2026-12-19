@@ -20,6 +20,7 @@ import { readsOlderThan } from "../migrate/findings.js";
 import type { MigrationFixPlan } from "../migrate/fix.js";
 import { planMigrationFixes } from "../migrate/fix.js";
 import { OverlayDocuments, makeOverlayFileSystem } from "../overlay/layer.js";
+import { ProfileResolver } from "../profiles/resolver.js";
 import type { RenderedDiagnostic } from "../render/sort.js";
 import type { DiagnosticsByFile } from "../session/diff.js";
 import { diffDiagnostics, groupByFile } from "../session/diff.js";
@@ -80,7 +81,15 @@ export type EngineServices = FileSystem.FileSystem | Path.Path | Git | GitHistor
  *
  * @public
  */
-export type EngineFolderServices = FileSystem.FileSystem | Path.Path | Git | GitHistory | Digest.Digest | AppDirs | Xdg;
+export type EngineFolderServices =
+	| FileSystem.FileSystem
+	| Path.Path
+	| Git
+	| GitHistory
+	| Digest.Digest
+	| AppDirs
+	| Xdg
+	| ProfileResolver;
 
 /**
  * The services an engine captures when it is built, minus the span the building fiber was in. A step later runs under this
@@ -288,7 +297,14 @@ const build = (
 		// validate`) leaves it unavailable: it never runs, and its codes still count as the check's, so nothing else reports them.
 		const checks = withoutDisabled(allChecks, options.disabledChecks);
 		// An id no check has leaves every check running: say so once, naming the ids (front-end constants, never user text).
-		const unknown = unknownDisabled(allChecks, options.disabledChecks);
+		// The built-in profiles' check ids come from the resolver when the caller provides one (a folder engine always does; a
+		// pinned engine, which resolves no profile, only when asked): without one, only the registry's ids are known.
+		const resolver = yield* Effect.serviceOption(ProfileResolver);
+		const profileChecks =
+			options.disabledChecks === undefined || options.disabledChecks.size === 0 || Option.isNone(resolver)
+				? new Set<string>()
+				: yield* resolver.value.checkIds;
+		const unknown = unknownDisabled(allChecks, options.disabledChecks, profileChecks);
 		if (unknown.length > 0) yield* Effect.logWarning(`disabledChecks names no check: ${unknown.join(", ")}`);
 		const path = yield* Path.Path;
 		const underlying = yield* FileSystem.FileSystem;

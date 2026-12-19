@@ -4,7 +4,7 @@ import type { ToolRefusal } from "@effected/mcp-kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
 import { Bundle } from "@okfit/core";
 
-import type { BundleEntry } from "@okfit/engine";
+import type { BundleEntry, ProfileResolver } from "@okfit/engine";
 import { describeBundle, runContextSet } from "@okfit/engine";
 
 import type { FileSystem } from "effect";
@@ -25,7 +25,11 @@ import { untrustedLine } from "./untrustedText.js";
  */
 export const bundleList = (
 	projectRoot: string,
-): Effect.Effect<ListBundlesSuccess, ToolRefusal, FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git> =>
+): Effect.Effect<
+	ListBundlesSuccess,
+	ToolRefusal,
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver
+> =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
 		const set = yield* resolveSet(projectRoot);

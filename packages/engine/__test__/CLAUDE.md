@@ -20,6 +20,9 @@ __test__/
                         # checks/softwareProjectFixtures.test.ts and checks/presetsLint.test.ts: the lints core defines over the software-project
                         # profile's fixture bundles (read in place from packages/profiles/__test__/fixtures, never written; the engine's
                         # own lints switched off with `ENGINE_LINT_CHECKS`) and over its docs presets; utils/profileFixtures.ts: `runOnDisk`
+  profiles/            # profiles/resolver.test.ts: ProfileResolver over test built-ins (utils/profiles.ts: `fixtureBuiltin`, `resolverOver`, `testProfiles`,
+                        # `softwareProject`, which resolves the loaded profile once per test: two calls are two loaded profiles), loadProfile's refusals,
+                        # a manifest's default severity through the runner and `describeChecks`, and the legacy adapter
   config/              # config/anchor.ts, config/layer.ts, config/resolve.ts
   context/             # context/run.ts
   engine/              # engine/{configFiles,bundleLayer,bundleStep,folders,folderStaging,folderValidate,render,run}.test.ts

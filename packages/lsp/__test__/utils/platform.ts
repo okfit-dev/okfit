@@ -7,6 +7,7 @@ import { Git } from "@effected/git";
 import type { GitRecorder } from "@effected/git/testing";
 import type { AppDirs as AppDirsType, Xdg as XdgType } from "@effected/xdg";
 import { AppDirs, Xdg, XdgPaths } from "@effected/xdg";
+import { ProfileResolver, legacyBuiltins } from "@okfit/engine";
 import { GitHistory } from "@okfit/profiles";
 import type { Path } from "effect";
 import { Effect, FileSystem, Layer, Option } from "effect";
@@ -15,6 +16,7 @@ import type { SessionRegistryServices } from "../../src/session/registry.js";
 
 /** Layers memoize by reference; bind these once per file rather than reconstructing them per call. */
 const gitHistoryTest = GitHistory.layerTest({});
+const profilesTest = ProfileResolver.layer({ builtins: legacyBuiltins });
 
 /**
  * `configGet` always answers `Option.none()`: the real production shape of
@@ -50,7 +52,9 @@ const gitConfigGetDiesTest = Git.layerTest({
 });
 
 /** Fresh, per-call temp XDG directories, mirroring `packages/engine/__test__/config/resolve.test.ts:19-34`. */
-const testEnv = (): Layer.Layer<AppDirsType | XdgType | FileSystem.FileSystem | Path.Path | Digest.Digest> => {
+const testEnv = (): Layer.Layer<
+	AppDirsType | XdgType | FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver
+> => {
 	const home = mkdtempSync(join(tmpdir(), "okfit-lsp-xdg-"));
 	const testXdg: Layer.Layer<XdgType> = Xdg.layerFrom(
 		XdgPaths.make({
@@ -66,7 +70,7 @@ const testEnv = (): Layer.Layer<AppDirsType | XdgType | FileSystem.FileSystem | 
 
 	return AppDirs.layer({ namespace: "okfit" }).pipe(
 		Layer.provideMerge(testXdg),
-		Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest)),
+		Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest, profilesTest)),
 	);
 };
 

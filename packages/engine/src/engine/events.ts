@@ -1,11 +1,11 @@
 import type { ConfigReadError } from "@effected/config-file";
 import type { Access, Diagnostic, DiagnosticRange, LoadedBundle, OkfitConfig } from "@okfit/core";
-import type { Profile } from "@okfit/profiles";
 import type { DateTime, Option, PlatformError } from "effect";
 import type { ResolveProjectConfigInput, ResolvedProjectConfig } from "../config/resolve.js";
 import type { BundleEntry, BundleSet, BundleSetConfigError } from "../config/set.js";
 import type { ConfigMalformedError, ConfigPathNotFoundError } from "../errors.js";
 import type { Recomputed } from "../facts/FactGraph.js";
+import type { LoadedProfile } from "../profiles/load.js";
 import type { RenderedDiagnostic } from "../render/sort.js";
 import type { DiagnosticsByFile } from "../session/diff.js";
 import type { RevalidateError, RevalidateTier } from "../session/tier.js";
@@ -21,7 +21,7 @@ export interface BundleInputs {
 	/** Absolute project root: the only place a repository `resource` is ever checked. */
 	readonly projectRoot: string;
 	readonly config: OkfitConfig;
-	readonly profile: Option.Option<Profile>;
+	readonly profile: Option.Option<LoadedProfile>;
 	/** The config file the project resolved, named in messages about it; omit when none was found. */
 	readonly configPath?: string | undefined;
 	/**

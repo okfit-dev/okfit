@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T00:39:47Z
+  at: 2026-12-19T02:40:46Z
 x-okfit-integrity:
   generated:
-    body: 72aa23a1c6e88a68
+    body: d24cc856252aafb2
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -598,7 +598,7 @@ document cites (a family keyed by root and cited names, so a moved reference mov
 cite it and no other); see [the check contract](../decisions/engine-check-contract.md). `references`
 (`validate/references.ts#referenceFindings`) requires `disk` and reads the set step's
 reference context for the bundle. The software-project profile adds `publications`
-through `Profile.checks`. The `surfaces`
+through its loaded profile's `checks`. The `surfaces`
 walk is breadth-first and depth-bounded to what the glob can match
 (unbounded only under `**`); it skips `node_modules` and dot-directories
 unless the pattern names them (including through braces, classes and
@@ -1077,9 +1077,9 @@ runs it:
 ### Check status
 
 `checks/status.ts` is what a front end shows about the checks (#596). `describeChecks({ config,
-profile, disabledChecks? })` is pure: it lists the built-in registry plus the profile's `Profile.checks`
+profile, disabledChecks? })` is pure: it lists the built-in registry plus the loaded profile's `checks`
 as `CheckStatusEntry` values (id, source, scope, codes, kind, `severity`, `requires`, `status`).
-A code's severity resolves through `OkfitConfig.severityFor`; a check whose codes differ shows
+A code's severity resolves through `OkfitConfig.severityFor`, given the loaded profile's manifest `[codes]` defaults; a check whose codes differ shows
 `mixed`. The status is `planned` or `unavailable` as declared, else `disabled-by-front-end` when
 `disabledChecks` holds it, else `disabled-by-config` when every code is `off`, else
 `implemented`. `config-local-tracked` is a set-step finding and no registered check, so it is never listed.

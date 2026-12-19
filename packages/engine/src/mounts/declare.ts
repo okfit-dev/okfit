@@ -8,6 +8,7 @@ import type { PlatformError } from "effect";
 import { Duration, Effect, FileSystem, Option, Path, Result, Runtime, Schedule, Schema, SchemaIssue } from "effect";
 import type { ResolvedProjectConfig } from "../config/resolve.js";
 import { resolveBundleSet } from "../config/set.js";
+import type { ProfileResolver } from "../profiles/resolver.js";
 import type { MountPlumbing } from "./plumbing.js";
 import type { ProjectGitError, UnknownCheckoutError } from "./run.js";
 import { inspectCheckouts } from "./run.js";
@@ -465,7 +466,7 @@ export const validateDeclaration = (input: {
 }): Effect.Effect<
 	void,
 	DeclareCheckoutError | PlatformError.PlatformError | UnknownCheckoutError | ProjectGitError,
-	FileSystem.FileSystem | Path.Path | Git | MountPlumbing
+	FileSystem.FileSystem | Path.Path | Git | MountPlumbing | ProfileResolver
 > =>
 	Effect.gen(function* () {
 		const { resolved, declaration, local } = input;

@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { CoreChecks } from "@okfit/core";
-import { Profiles, Publications, Trust } from "@okfit/profiles";
+import { Publications, Trust } from "@okfit/profiles";
 import { Effect, Exit, Option } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
@@ -14,13 +14,13 @@ import { macrotask } from "../utils/factGraph.js";
 import { added, changed, folderAt } from "../utils/folders.js";
 import { heldNodes, platformOver } from "../utils/folderValidate.js";
 import { withDir } from "../utils/git.js";
+import { softwareProject } from "../utils/profiles.js";
 import { contextOf, rootOf } from "../utils/references.js";
 import { writeTree } from "../utils/set.js";
 
 // The profiles' lints as registered checks: `verified-drift` is built in under every profile, and `publications` is
 // software-project's own, so it runs for a root only while that root's profile is software-project (R6, Review Focus 5).
 
-const PUBLISHING = Option.some(Profiles.softwareProject);
 const PUBLICATION_CODES = ["publication-drift", "publication-orphan"];
 
 const ran = (outcome: EventOutcome) => outcome.checkRuns.map(({ id, file }) => `${id}:${file ?? ""}`);
@@ -58,16 +58,20 @@ const repin = (engine: EngineShape, inputs: Partial<BundleInputs>) =>
 	});
 
 describe("the profiles' lints as checks", () => {
-	it("registers verified-drift as built in, and publications through software-project alone", () => {
-		assert.isTrue(BUILTIN_CHECKS.includes(Trust.check));
-		assert.isFalse(BUILTIN_CHECKS.includes(Publications.check));
-		assert.deepStrictEqual(Profiles.softwareProject.checks, [Publications.check]);
-		assert.isFalse(Profiles.softwareProject.checks?.some((check) => check.id === Trust.check.id));
-	});
+	it.effect("registers verified-drift as built in, and publications through software-project alone", () =>
+		Effect.gen(function* () {
+			const software = yield* softwareProject;
+			assert.isTrue(BUILTIN_CHECKS.includes(Trust.check));
+			assert.isFalse(BUILTIN_CHECKS.includes(Publications.check));
+			assert.deepStrictEqual(software.checks, [Publications.check]);
+			assert.isFalse(software.checks.some((check) => check.id === Trust.check.id));
+		}),
+	);
 
 	describe("verified-drift", () => {
 		it.effect("reports an unbound verification for every profile, and a keystroke elsewhere reruns nothing of it", () =>
 			Effect.gen(function* () {
+				const PUBLISHING = Option.some(yield* softwareProject);
 				for (const profile of [Option.none(), PUBLISHING]) {
 					const { engine, first } = yield* started({ profile });
 					assert.include(ran(first), "verified-drift:b.md");
@@ -124,6 +128,7 @@ describe("the profiles' lints as checks", () => {
 	describe("publications", () => {
 		it.effect("runs under software-project once, reports each code once, and under no profile does not run", () =>
 			Effect.gen(function* () {
+				const PUBLISHING = Option.some(yield* softwareProject);
 				const none = yield* started({ profile: Option.none() });
 				assert.notInclude(ran(none.first), "publications:");
 				assert.deepStrictEqual(
@@ -142,6 +147,7 @@ describe("the profiles' lints as checks", () => {
 			"switching the profile away drops the findings and releases the stored result; switching back runs it",
 			() =>
 				Effect.gen(function* () {
+					const PUBLISHING = Option.some(yield* softwareProject);
 					const { engine } = yield* started({ profile: PUBLISHING });
 					assert.lengthOf(yield* resultsOf(engine, "publications"), 1);
 					const away = yield* repin(engine, { profile: Option.none() });
@@ -164,6 +170,7 @@ describe("the profiles' lints as checks", () => {
 
 		it.effect("a code set to off drops its findings only; both off stops the check", () =>
 			Effect.gen(function* () {
+				const PUBLISHING = Option.some(yield* softwareProject);
 				const { engine } = yield* started({ profile: PUBLISHING });
 				const driftOff = yield* repin(engine, {
 					profile: PUBLISHING,
@@ -185,7 +192,7 @@ describe("the profiles' lints as checks", () => {
 		it.effect("an id both lists hold is a defect at registration", () =>
 			Effect.gen(function* () {
 				const clash = {
-					...Profiles.softwareProject,
+					...(yield* softwareProject),
 					checks: [CoreChecks.stale],
 				};
 				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
@@ -252,6 +259,7 @@ describe("the profiles' lints as checks", () => {
 
 		it.effect("keeps a Publication's resource findings, then publication findings, then reference findings", () =>
 			Effect.gen(function* () {
+				const PUBLISHING = Option.some(yield* softwareProject);
 				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
 				yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), profile: PUBLISHING }))]);
 				yield* engine.dispatch(

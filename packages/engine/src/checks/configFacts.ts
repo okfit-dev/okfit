@@ -79,7 +79,8 @@ export const makeConfigFacts = (
 		const directories = new Map(
 			Option.match(profile, {
 				onNone: () => [],
-				onSome: ({ layout }) => layout.directories.map(({ directory, type }) => [type, directory] as const),
+				onSome: ({ manifest }) =>
+					(manifest.layout?.directories ?? []).map(({ directory, type }) => [type, directory] as const),
 			}),
 		);
 		return Object.fromEntries(

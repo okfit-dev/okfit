@@ -1,10 +1,10 @@
 import type { ConfigReadError } from "@effected/config-file";
 import { OkfitConfig, OkfitConfigFile } from "@okfit/core";
-import type { Profile } from "@okfit/profiles";
-import { Profiles } from "@okfit/profiles";
 import type { PlatformError } from "effect";
 import { Console, Effect, FileSystem, Option, Path } from "effect";
 import type { ConfigMalformedError } from "../errors.js";
+import type { LoadedProfile } from "../profiles/load.js";
+import { ProfileResolver } from "../profiles/resolver.js";
 import type { DiscoveredConfig } from "./anchor.js";
 import { resolveBundleRoot, resolveProjectRoot } from "./anchor.js";
 import type { ConfigSourceInfo } from "./local.js";
@@ -38,7 +38,7 @@ export interface ResolvedProjectConfig {
 	readonly projectRoot: string;
 	readonly bundleRoot: string;
 	readonly config: OkfitConfig;
-	readonly profile: Option.Option<Profile>;
+	readonly profile: Option.Option<LoadedProfile>;
 	readonly profileName: string;
 	readonly discovered: Option.Option<DiscoveredConfig>;
 	/**
@@ -71,7 +71,7 @@ export interface ResolveProjectConfigInput {
 }
 
 /**
- * `DEFAULTS < the file's profile < the file`: resolves the profile the file names (`bundle.profile`, else the
+ * `DEFAULTS < the file's profile < the file`: resolves the profile the file names through the {@link ProfileResolver} (`bundle.profile`, else the
  * default; `"none"` skips it), warns about an unknown name and continues with defaults (K-4), and merges. The one
  * step `resolveProjectConfig` and a mounted bundle's governing config share.
  *
@@ -79,14 +79,19 @@ export interface ResolveProjectConfigInput {
  */
 export const mergeWithProfile = (
 	file: OkfitConfig,
-): Effect.Effect<{
-	readonly config: OkfitConfig;
-	readonly profile: Option.Option<Profile>;
-	readonly profileName: string;
-}> =>
+): Effect.Effect<
+	{
+		readonly config: OkfitConfig;
+		readonly profile: Option.Option<LoadedProfile>;
+		readonly profileName: string;
+	},
+	never,
+	ProfileResolver
+> =>
 	Effect.gen(function* () {
+		const resolver = yield* ProfileResolver;
 		const profileName = file.bundle?.profile ?? DEFAULT_PROFILE_NAME;
-		const profile = profileName === "none" ? Option.none() : Profiles.get(profileName);
+		const profile = profileName === "none" ? Option.none() : yield* resolver.resolve(profileName);
 		if (profileName !== "none" && Option.isNone(profile)) {
 			yield* Console.error(`warning: unknown profile "${profileName}"; continuing with defaults`);
 		}
@@ -182,7 +187,7 @@ export const resolveProjectConfigFrom = (
 	input: ResolveProjectConfigInput,
 	file: Option.Option<ProjectConfigFile>,
 	local: Option.Option<{ readonly path: string; readonly value: OkfitConfig }>,
-): Effect.Effect<ResolvedProjectConfig, never, Path.Path> =>
+): Effect.Effect<ResolvedProjectConfig, never, Path.Path | ProfileResolver> =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
 		const discoveredSource = Option.getOrUndefined(file);
@@ -259,7 +264,7 @@ export const resolveProjectConfig = (
 ): Effect.Effect<
 	ResolvedProjectConfig,
 	ConfigReadError | ConfigMalformedError | BundleSetConfigError | PlatformError.PlatformError,
-	OkfitConfigFile | Path.Path | FileSystem.FileSystem
+	OkfitConfigFile | Path.Path | FileSystem.FileSystem | ProfileResolver
 > =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;

@@ -5,9 +5,10 @@ import { ErrorText } from "@effected/kit";
 import { descend } from "@effected/walker";
 import type { Access, ContributeConfig } from "@okfit/core";
 import { Diagnostic, OkfitConfig, Reference, RepoIdentity } from "@okfit/core";
-import type { Profile } from "@okfit/profiles";
 import { Effect, FileSystem, Option, Path, PlatformError, Runtime, Schema, Struct } from "effect";
 import { ConfigMalformedError } from "../errors.js";
+import type { LoadedProfile } from "../profiles/load.js";
+import type { ProfileResolver } from "../profiles/resolver.js";
 import { realOrAbsent, withinRoot } from "../validate/repository.js";
 import type { Boundary, BoundaryAnchor, KnownCheckout } from "./boundary.js";
 import { escapeText, resolveBoundary } from "./boundary.js";
@@ -76,7 +77,7 @@ export interface BundleEntry {
 	readonly projectRoot: string;
 	/** `DEFAULTS < profile < the bundle's governing file`. */
 	readonly config: OkfitConfig;
-	readonly profile: Option.Option<Profile>;
+	readonly profile: Option.Option<LoadedProfile>;
 	readonly profileName: string;
 	readonly configPath: string | undefined;
 	readonly access: Access;
@@ -502,7 +503,7 @@ const ownRepository = (
 interface Governing {
 	readonly state: BundleState;
 	readonly config: OkfitConfig;
-	readonly profile: Option.Option<Profile>;
+	readonly profile: Option.Option<LoadedProfile>;
 	readonly profileName: string;
 	readonly configPath: string | undefined;
 	readonly issues: ReadonlyArray<Diagnostic>;
@@ -549,7 +550,7 @@ const readGoverning = (
 		readonly issueConfig: OkfitConfig;
 		readonly untrusted?: CheckoutOrigin & { readonly checkouts: ReadonlyArray<KnownCheckout> };
 	},
-): Effect.Effect<Governing, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
+): Effect.Effect<Governing, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path | ProfileResolver> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
@@ -1080,7 +1081,7 @@ export const resolveBundleSet = (
 ): Effect.Effect<
 	BundleSet,
 	BundleSetConfigError | PlatformError.PlatformError,
-	FileSystem.FileSystem | Path.Path | Git
+	FileSystem.FileSystem | Path.Path | ProfileResolver | Git
 > => resolveBundleSetWith(resolved, readConfigFile);
 
 /**
@@ -1095,7 +1096,7 @@ export const resolveBundleSetWith = (
 ): Effect.Effect<
 	BundleSet,
 	BundleSetConfigError | PlatformError.PlatformError,
-	FileSystem.FileSystem | Path.Path | Git
+	FileSystem.FileSystem | Path.Path | ProfileResolver | Git
 > =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;

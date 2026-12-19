@@ -37,7 +37,8 @@ src/
     choose.ts              -- chooseBundle, BundleChoice (pure): the one bundle a call acts on (`name` exactly, else the own bundle
                               when `preferOwn`, else the only present one), or why none can be chosen (Unknown, NotPresent,
                               Ambiguous, None); the MCP server maps it to refusals as data
-    resolve.ts             -- resolveProjectConfig, DEFAULT_PROFILE_NAME
+    resolve.ts             -- resolveProjectConfig, DEFAULT_PROFILE_NAME (a profile name resolves through `ProfileResolver`, so
+                              `ResolvedProjectConfig.profile` is `Option<LoadedProfile>` and every caller's R carries it)
                               (and mergeWithProfile, `@internal`: DEFAULTS < profile < file, shared with set.ts; resolveProjectConfig
                               is `readProjectConfigFile`, then `readLocalConfigFile` when `projectFilePathOf` names a file and
                               `noLocal` is not set, then `resolveProjectConfigFrom`, which reads no file; all `@internal`)
@@ -47,6 +48,22 @@ src/
                               BundleSetConfigError, UnknownBundleError: one resolved config as the bundles and checkouts it
                               describes, each bundle with its own governing okfit.toml (profile, lint, references), project
                               root, access and state; asks `Git` for the origin remote (never an error)
+  profiles/
+    load.ts                 -- loadProfile (the one loader: the manifest's `[profile] contract` is read first, then `Profile.decodeManifest`,
+                                then, for a profile with code, `register(api)` and a match of the checks it returns to `[checks]`: any
+                                difference refuses the profile whole with ProfileRejected, reasons `contract-unsupported`,
+                                `manifest-invalid`, `code-failed`, `checks-mismatch`), LoadedProfile (name, origin, the decoded
+                                manifest, `config`: its definition tables as a partial OkfitConfig, `checks`: a constant list, `code`),
+                                ProfileSource, ProfileOrigin, ProfileCodeState; LegacyParts is the one place the old `Profile`
+                                value survives (LEGACY, Task 5 deletes it)
+    resolver.ts             -- ProfileResolver (Context.Service; `layer({ builtins })`, bound once at a composition root: a layer
+                                memoizes by reference), BuiltinProfile, ProfileResolverShape: `resolve(name)` is `Option<LoadedProfile>`
+                                (`None` for `none` and any name no built-in has; the caller words the warning), one value per name
+                                (core `Cache`: loaded once for the layer's life, concurrent gets share the load), `checkIds` (every
+                                check any built-in adds, for `unknownDisabled`). A built-in that does not load is a defect of the front
+                                end that listed it. The engine names no profile of its own
+    legacy.ts               -- LEGACY (Task 5 deletes this file): adaptLegacyProfile (`@okfit/profiles`' `Profile` as a manifest plus
+                                LegacyParts, so no report moves), legacyBuiltins (what the front ends hand `ProfileResolver.layer`)
   mounts/
     plumbing.ts             -- MountPlumbing (Context.Service: inspect/mount/update), MountSpec, MountState, MountOutcome, MountGitError:
                                 the only code that runs git commands which change a checkout (clone, submodule add/update --init,
@@ -110,13 +127,13 @@ src/
                                 runEntries and the event and state types) is in the barrel, the rest is internal (see
                                 `okf/modules/engine.md#the-engine`)
     Engine.ts               -- makeEngine (public; `makeForFolders` under its public name), Engine, EngineOptions,
-                                EngineFolderServices, EngineServices (public); make (internal, pins only: the engine's own tests build it), makeForFolders
+                                EngineFolderServices (includes ProfileResolver), EngineServices (public); make (internal, pins only: the engine's own tests build it), makeForFolders
                                 (both take a last `EngineExtra { checks? }` that replaces `BUILTIN_CHECKS`; only tests pass it), EngineShape (internal: Engine plus `snapshot`
                                 and a `dispatch` that answers `recomputed`): events in, two lanes (the edit lane and the step
                                 queue, one apply turn for both), queries from committed state. Both capture the building fiber's
                                 services without its `Tracer.ParentSpan` (`capturedServices`), so a step's spans sit under the
                                 `Engine.dispatch` that asked for it, whatever span the engine was built in
-    events.ts               -- EngineEvent, EngineChange, BundleInputs, FolderInput, FolderState, FailureSite, FolderError,
+    events.ts               -- EngineEvent, EngineChange, BundleInputs (`profile: Option<LoadedProfile>`), FolderInput, FolderState, FailureSite, FolderError,
                                 BundleOutcome, EngineBundle, EngineOutcome (public); EventOutcome (internal: adds `recomputed`)
     run.ts                  -- resolveFolderSet, openDocuments, runEntries: the folder run recipe the CLI and the MCP server
                                 share (add the folder, open the call's documents as buffers, validate the present entries, read
@@ -126,7 +143,7 @@ src/
                                 a file read, so neither is a fact compute: it commits their inputs as sources), and assembles the `RunResult` from the bundle fact,
                                 `Validate.conformance`, and the report facts (the runner's diagnostics are merged in by `Engine`)
     reportFacts.ts          -- makeReportFacts, migrationKey (internal): the facts a `RunResult` is assembled from: `profileDiagnostics[root]`
-                                (`profile.check` over the bundle fact) and `legacyKeys[root]` (the ids that still carry a legacy key
+                                (the legacy `profile.check` over the bundle fact (LEGACY, Task 5)) and `legacyKeys[root]` (the ids that still carry a legacy key
                                 name), families over the root's inputs and the bundle; `signal[root\0file]` (one concept's trust signal without the
                                 clock, a fact over its `signalInput[root\0file]` source and `humans[root]`; `trust` hashes the digest a
                                 bound verification needs outside the graph, only for a concept whose parse changed, and assembles the
@@ -171,7 +188,7 @@ src/
                                 `untracked` reads it and judges a reference only under a root with `ReferenceRoot.own`: the consumer's repository names it
                                 and no declared checkout holds the directory it lands in; a root in a checkout is skipped without asking git),
                                 status.ts (@public, the exception under checks/: CheckStatusEntry, CheckLastRun, DescribeChecksInput,
-                                describeChecks (pure: the built-in registry plus the profile's `Profile.checks`, each with its severity
+                                describeChecks (pure: the built-in registry plus the loaded profile's `checks`, each with its severity (a profile code's default is its manifest's `[codes]` default, passed as `severityFor`'s `declared`; so is the runner's severity family's)
                                 (`mixed` when its codes differ) and status: `planned` or `unavailable` as declared, `disabled-by-front-end`
                                 for a `disabledChecks` id, `disabled-by-config` when every code is `off`, else `implemented`;
                                 `config-local-tracked` is a set-step finding and never listed), ConfigSourceState and
@@ -181,7 +198,7 @@ src/
                                 `Runner.lastRuns(root)`; `okfit context` and `describe_vocabulary` call the pure two),
                                 registry.ts (BUILTIN_CHECKS: the two load-time checks (`load-walk`, `load-document`), then core's checks in `LINT_CODE_ORDER` (`broken-links`, the
                                 per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, both halves of `actor-email`,
-                                `missing-index`) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below); a root's checks are these plus its profile's `Profile.checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
+                                `missing-index`) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below); a root's checks are these plus its loaded profile's `checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
                                 PRODUCER_ORDER: core's LINT_CODE_ORDER then `generated-at-drift`, the order of a file's findings in a report;
                                 rankOf(code, checkId): the load-time codes all rank -1, ahead of every producer, so a file's load findings lead
                                 it in the load's order; core's codes (and `generated-at-drift`) rank by code; the trailing checks (`verified-drift`,
@@ -205,7 +222,7 @@ src/
                                 - the input a memoized check receives names the check's codes that are `off` (`off`); a document-scope
                                   check that fails the same way for several documents is reported once, at the first document by file order
                                 - `EngineOptions.disabledChecks` ids that name no check (of the registry, of any named profile, or the set step's
-                                  `config-local-tracked`) are logged once as a warning when the engine is built (`unknownDisabled`)
+                                  `config-local-tracked`) are logged once as a warning when the engine is built (`unknownDisabled`; the profile check ids come from the resolver's `checkIds` when one is provided: always for a folder engine, optionally (`Effect.serviceOption`) for a pinned one)
                                 - a refresh request on a `full` event also owes every memoized check that requires `git` or `disk`,
                                   and drops what `GitFacts`/`DiskFacts` kept for the root, so each asks afresh
                                 - a result stamped after the event's `now` is owed without asking the policy; a `check`

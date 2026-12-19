@@ -1,10 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
 import { CliExit, CliTheme } from "@effected/cli-kit";
-import { Now, OkfitPlatform } from "@okfit/engine";
+import { Now } from "@okfit/engine";
 import { ConfigProvider, DateTime, Effect, FileSystem, Option, Runtime } from "effect";
 import type { InitInput } from "../src/commands/init.js";
 import { checkFlags, initProgram } from "../src/commands/init.js";
 import { InitAddBundleError, InitUsageError } from "../src/internal/init-usage.js";
+import { cliPlatform } from "../src/internal/platform.js";
 import { failingFileSystem } from "./utils/failingFileSystem.js";
 
 const NONE: InitInput = {
@@ -31,7 +32,7 @@ const ENV = {
 const runOver = (input: InitInput, calls: Array<string>) =>
 	initProgram(input, "/nowhere").pipe(
 		Effect.provideService(FileSystem.FileSystem, failingFileSystem(calls)),
-		Effect.provide(OkfitPlatform),
+		Effect.provide(cliPlatform),
 		Effect.provide(CliTheme.layerTest()),
 		Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: ENV }))),
 		Effect.provide(CliExit.layer),

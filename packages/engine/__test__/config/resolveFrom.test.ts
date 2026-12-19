@@ -13,6 +13,7 @@ import {
 } from "../../src/config/resolve.js";
 import { testEnv } from "../utils/configEnv.js";
 import { withDir } from "../utils/git.js";
+import { testProfiles } from "../utils/profiles.js";
 import { writeTree } from "../utils/set.js";
 
 const inputAt = (dir: string, extra: Partial<ResolveProjectConfigInput> = {}): ResolveProjectConfigInput => ({
@@ -43,7 +44,7 @@ const byHand = (input: ResolveProjectConfigInput) =>
 
 const PROJECT = 'bundle.profile = "none"\n';
 const LOCAL = '[bundle]\npath = "elsewhere"\n';
-const offlineLayer = Layer.merge(Path.layer, MemoryFileSystem.layerDying);
+const offlineLayer = Layer.mergeAll(Path.layer, MemoryFileSystem.layerDying, testProfiles);
 
 describe("resolveProjectConfig is a composition", () => {
 	it.effect("the composition equals resolveProjectConfig", () =>
