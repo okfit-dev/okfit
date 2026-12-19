@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T22:38:43Z
+  at: 2026-12-19T22:39:18Z
 x-okfit-integrity:
   generated:
-    body: 85de3db8fdfd5b0b
+    body: d7fb49ac1c2a5172
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -1030,7 +1030,7 @@ runs it:
   disk revision, which every `full` event moves. A refresh request drops what was kept
   for the root.
 - `runner.ts` decides what is due after a step's bundle is read. It asks only about what moved: the graph's watch
-  (`FactGraph.watch`, which tells a node by `nodeId` when its revision moves or it is released) puts the pairs of a
+  (`FactGraph.watch`, which tells a node by `FactGraph.nodeId` when its revision moves or it is released) puts the pairs of a
   check and a scope key made from that node in question, an `edit` event asks about those pairs, and a `full` event about
   every pair; the pairs are made again only when the registry, the files, a code's severity or whether a file holds a
   parse moved, and the report is read again only for the results that changed (`Runner.stats` counts the stored results

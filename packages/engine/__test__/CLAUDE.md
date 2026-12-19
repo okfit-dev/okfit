@@ -51,8 +51,6 @@ __test__/
                         # and openDocuments (the call's documents as open buffers: the path errors of provideDocuments, nothing
                         # dispatched on failure or for an empty list, the run reads the buffer)
   external/            # external/ExternalReferences.ts
-  facts/               # facts/watch.test.ts (what `FactGraph.watch` tells: a source written to a different value, a fact whose value
-                        # moved, a released member and the same id when it is built afresh); the graph's own suite is `@effected/facts`'s
   init/                # init/scaffold.ts
   migrate/             # migrate/characterization.test.ts pins today's root-fallback reading and report sources
                         # migrate/{findings,fix}.test.ts: the report and the two safe fixes
