@@ -92,6 +92,44 @@ describe("linesFor: what each outcome says", () => {
 		expect(line).toMatch(/okfit bundles settle kb --drop fix-a$/);
 	});
 
+	it("says a failure with no entry, a checkout-level one, names the checkout", () => {
+		const first = run([row([{ status: "failed", topic: "", operation: "fetch" }])]);
+		expect(first.lines).toEqual([`okfit: okfit could not settle kb; ${SETTLE}`]);
+		// once per state: the same failure on the next poll prints nothing
+		expect(run([row([{ status: "failed", topic: "", operation: "fetch" }])], first.next).lines).toEqual([]);
+	});
+
+	it("prints the pull request number of an entry whose topic is a position, and advises dropping it by position", () => {
+		const first = run([row([outcome({ status: "needs-resolution", topic: "#3", pr: 12, next: "drop" })])]);
+		expect(first.lines).toEqual([
+			"okfit: the pull request (#12) for entry 3 in kb needs your resolution; a submit cannot fix it; dropping it is the user's call: okfit bundles settle kb --drop '#3'",
+		]);
+		expect(
+			run([row([outcome({ status: "needs-resolution", topic: "#3", pr: 12, next: "drop" })])], first.next).lines,
+		).toEqual([]);
+		// a submit cannot name an entry that has no topic, so any other next word reads as settle
+		expect(run([row([outcome({ status: "needs-resolution", topic: "#3", pr: 12, next: "submit" })])]).lines).toEqual([
+			`okfit: the pull request (#12) for entry 3 in kb needs your resolution; ${SETTLE}`,
+		]);
+		expect(run([row([{ status: "failed", topic: "#3", operation: "push" }])]).lines).toEqual([
+			`okfit: okfit could not settle entry 3 in kb; ${SETTLE}`,
+		]);
+	});
+
+	it("keeps a position entry and a topic entry apart, and never reads a position as a topic elsewhere", () => {
+		const { next } = run([
+			row([
+				outcome({ status: "needs-resolution", topic: "#3", pr: 12, next: "drop" }),
+				outcome({ status: "needs-resolution", topic: "fix-a", pr: 7, next: "drop" }),
+			]),
+		]);
+		expect([...next.keys()].sort()).toEqual(["kb/#3", "kb/fix-a"]);
+		// a position is only for an entry settle could not read: no other status names one
+		expect(run([row([outcome({ status: "repaired", topic: "#3" })])]).lines).toEqual([]);
+		expect(run([row([outcome({ status: "needs-resolution", topic: "#0", pr: 12 })])]).lines).toEqual([]);
+		expect(run([row([outcome({ status: "needs-resolution", topic: "#3\n", pr: 12 })])]).lines).toEqual([]);
+	});
+
 	it("prints again when only an entry's next word changes", () => {
 		const first = linesFor(new Map(), [row([outcome({ status: "needs-resolution", next: "submit" })])], ALLOWED);
 		const second = linesFor(first.next, [row([outcome({ status: "needs-resolution", next: "drop" })])], ALLOWED);
@@ -258,9 +296,10 @@ describe("linesFor: hostile input", () => {
 		}
 	});
 
-	it("prints a failed entry only with a valid topic", () => {
-		expect(run([row([{ status: "failed", topic: "", operation: "fetch" }])]).lines).toEqual([]);
+	it("prints a failed entry only with a valid topic, a position or no topic at all", () => {
 		expect(run([row([{ status: "failed", topic: FORGED, operation: "fetch" }])]).lines).toEqual([]);
+		expect(run([row([{ status: "failed", topic: "fix-a\n", operation: "fetch" }])]).lines).toEqual([]);
+		expect(run([row([{ status: "failed", topic: ESC, operation: "fetch" }])]).lines).toEqual([]);
 	});
 
 	it("prints nothing for a status or action it does not know, however it is spelled", () => {

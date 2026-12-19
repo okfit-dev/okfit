@@ -4,8 +4,9 @@ import { CHECKOUT_NAME, isTopic } from "../stop/record.js";
 /**
  * The lines the settle monitor prints. The monitor's stdout reaches the model as a notification, so every line is
  * composed here from fixed phrases and three validated values: a checkout name (one `okfit context` reported, in
- * okfit's name shape), a topic (okfit's slug shape) and a pull request number (a positive safe integer), and chosen by
- * the row's status and its `next` word (one of four fixed words, any other value read as `settle`). Nothing else
+ * okfit's name shape), a topic (okfit's slug shape, or `#<n>`, an entry's position, for an entry settle could not
+ * read, or empty for a failure of the checkout itself) and a pull request number (a positive safe integer), and chosen
+ * by the row's status and its `next` word (one of four fixed words, any other value read as `settle`). Nothing else
  * of the settle document ever reaches a line: not a reason, a path, a check name, an operation, a message or any key
  * this module does not name. An entry that fails validation prints nothing.
  */
@@ -29,13 +30,45 @@ type Next = "submit" | "drop" | "settle" | "none";
 const NEXT: ReadonlySet<unknown> = new Set<Next>(["submit", "drop", "settle", "none"]);
 const nextOf = (value: unknown): Next => (NEXT.has(value) ? (value as Next) : "settle");
 
-/** What a needs-resolution entry is told to do, by its `next` word alone. */
-const resolutionStep = (next: Next, topic: string, checkout: string): string =>
-	next === "submit"
-		? `resolve it, then run okfit bundles submit ${checkout} --topic ${topic} --title "<text>"`
-		: next === "drop"
-			? `a submit cannot fix it; dropping it is the user's call: okfit bundles settle ${checkout} --drop ${topic}`
-			: settleCommand(checkout);
+/**
+ * What a row's `topic` names, once validated: an entry by its topic (okfit's slug shape), an entry settle could not
+ * read by its 1-based position in the record (`#<n>`, what `--drop` takes for it), or no entry at all (a failure of the
+ * checkout itself, such as the fetch, whose topic is empty).
+ */
+type Subject =
+	| { readonly kind: "topic"; readonly topic: string }
+	| { readonly kind: "position"; readonly position: string }
+	| { readonly kind: "none" };
+
+const POSITION = /^#[1-9][0-9]{0,8}$/;
+
+const subjectOf = (topic: string): Subject | undefined =>
+	topic === ""
+		? { kind: "none" }
+		: isTopic(topic)
+			? { kind: "topic", topic }
+			: POSITION.test(topic)
+				? { kind: "position", position: topic }
+				: undefined;
+
+/** How a line names an entry: its topic, or `entry <n>` for one known only by its position. */
+const entryOf = (subject: Subject): string =>
+	subject.kind === "topic" ? subject.topic : subject.kind === "position" ? `entry ${subject.position.slice(1)}` : "";
+
+/** What a needs-resolution entry is told to do, by its `next` word alone. Dropping is advised, never ordered: it is the user's call. */
+const resolutionStep = (next: Next, subject: Subject, checkout: string): string => {
+	if (next === "submit" && subject.kind === "topic") {
+		return `resolve it, then run okfit bundles submit ${checkout} --topic ${subject.topic} --title "<text>"`;
+	}
+	const advice = "a submit cannot fix it; dropping it is the user's call:";
+	if (next === "drop" && subject.kind === "topic") {
+		return `${advice} okfit bundles settle ${checkout} --drop ${subject.topic}`;
+	}
+	if (next === "drop" && subject.kind === "position") {
+		return `${advice} okfit bundles settle ${checkout} --drop '${subject.position}'`;
+	}
+	return settleCommand(checkout);
+};
 
 const FOREGROUND = {
 	land: (topic: string, checkout: string, pr: number) =>
@@ -56,21 +89,33 @@ const isForegroundAction = (value: unknown): value is ForegroundAction =>
 	typeof value === "string" && Object.hasOwn(FOREGROUND, value);
 
 /** The verdict on one outcome row of a settled checkout, or `undefined` for a row that is not the expected shape. */
-const verdictOf = (checkout: string, row: unknown): { topic: string; verdict: Verdict } | undefined => {
-	if (!isRecord(row) || typeof row.status !== "string" || typeof row.topic !== "string" || !isTopic(row.topic)) {
-		return undefined;
-	}
-	const topic = row.topic;
-	const quiet = (state: string) => ({ topic, verdict: { state, line: undefined } });
+const verdictOf = (checkout: string, row: unknown): { key: string; verdict: Verdict } | undefined => {
+	if (!isRecord(row) || typeof row.status !== "string" || typeof row.topic !== "string") return undefined;
+	const subject = subjectOf(row.topic);
+	if (subject === undefined) return undefined;
+	const key = `${checkout}/${row.topic}`;
 	if (row.status === "failed") {
+		const where = subject.kind === "none" ? checkout : `${entryOf(subject)} in ${checkout}`;
 		return {
-			topic,
+			key,
+			verdict: { state: "failed", line: `okfit: okfit could not settle ${where}; ${settleCommand(checkout)}` },
+		};
+	}
+	if (row.status === "needs-resolution" && subject.kind === "position") {
+		if (!isPr(row.pr)) return undefined;
+		const next = nextOf(row.next);
+		return {
+			key,
 			verdict: {
-				state: "failed",
-				line: `okfit: okfit could not settle ${topic} in ${checkout}; ${settleCommand(checkout)}`,
+				state: `needs-resolution:${next}:${row.pr}`,
+				line: `okfit: the pull request (#${row.pr}) for ${entryOf(subject)} in ${checkout} needs your resolution; ${resolutionStep(next, subject, checkout)}`,
 			},
 		};
 	}
+	// Every other status is about an entry settle read: one with a topic.
+	if (subject.kind !== "topic") return undefined;
+	const topic = subject.topic;
+	const quiet = (state: string) => ({ key, verdict: { state, line: undefined } });
 	if (!isPr(row.pr)) return undefined;
 	const pr = row.pr;
 	const state = (kind: string) => `${kind}:${pr}`;
@@ -78,7 +123,7 @@ const verdictOf = (checkout: string, row: unknown): { topic: string; verdict: Ve
 		case "needs-foreground":
 			return isForegroundAction(row.action)
 				? {
-						topic,
+						key,
 						verdict: {
 							state: state(`needs-foreground:${row.action}`),
 							line: FOREGROUND[row.action](topic, checkout, pr),
@@ -87,7 +132,7 @@ const verdictOf = (checkout: string, row: unknown): { topic: string; verdict: Ve
 				: quiet(state("needs-foreground"));
 		case "repaired":
 			return {
-				topic,
+				key,
 				verdict: {
 					state: state("repaired"),
 					line: `okfit: okfit rebuilt the pull request for ${topic} in ${checkout} (#${pr}) on the followed branch and pushed it`,
@@ -96,17 +141,17 @@ const verdictOf = (checkout: string, row: unknown): { topic: string; verdict: Ve
 		case "needs-resolution": {
 			const next = nextOf(row.next);
 			return {
-				topic,
+				key,
 				verdict: {
 					state: state(`needs-resolution:${next}`),
-					line: `okfit: the pull request for ${topic} in ${checkout} (#${pr}) needs your resolution; ${resolutionStep(next, topic, checkout)}`,
+					line: `okfit: the pull request for ${topic} in ${checkout} (#${pr}) needs your resolution; ${resolutionStep(next, subject, checkout)}`,
 				},
 			};
 		}
 		case "waiting":
 			return row.on === "approval"
 				? {
-						topic,
+						key,
 						verdict: {
 							state: state("waiting:approval"),
 							line: `okfit: the pull request for ${topic} in ${checkout} (#${pr}) is waiting for a review`,
@@ -146,9 +191,10 @@ export const linesFor = (
 			if (next.size >= MAX_ENTRIES) break;
 			const found = verdictOf(checkout, row);
 			if (found === undefined) continue;
-			const key = `${checkout}/${found.topic}`;
-			next.set(key, found.verdict.state);
-			if (found.verdict.line !== undefined && previous.get(key) !== found.verdict.state) lines.push(found.verdict.line);
+			next.set(found.key, found.verdict.state);
+			if (found.verdict.line !== undefined && previous.get(found.key) !== found.verdict.state) {
+				lines.push(found.verdict.line);
+			}
 		}
 	}
 	return { lines, next };

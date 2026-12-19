@@ -287,7 +287,22 @@ const NEXT = /* @__PURE__ */ new Set([
 	"none"
 ]);
 const nextOf = (value) => NEXT.has(value) ? value : "settle";
-const resolutionStep = (next, topic, checkout) => next === "submit" ? `resolve it, then run okfit bundles submit ${checkout} --topic ${topic} --title "<text>"` : next === "drop" ? `a submit cannot fix it; dropping it is the user's call: okfit bundles settle ${checkout} --drop ${topic}` : settleCommand(checkout);
+const POSITION = /^#[1-9][0-9]{0,8}$/;
+const subjectOf = (topic) => topic === "" ? { kind: "none" } : isTopic(topic) ? {
+	kind: "topic",
+	topic
+} : POSITION.test(topic) ? {
+	kind: "position",
+	position: topic
+} : void 0;
+const entryOf = (subject) => subject.kind === "topic" ? subject.topic : subject.kind === "position" ? `entry ${subject.position.slice(1)}` : "";
+const resolutionStep = (next, subject, checkout) => {
+	if (next === "submit" && subject.kind === "topic") return `resolve it, then run okfit bundles submit ${checkout} --topic ${subject.topic} --title "<text>"`;
+	const advice = "a submit cannot fix it; dropping it is the user's call:";
+	if (next === "drop" && subject.kind === "topic") return `${advice} okfit bundles settle ${checkout} --drop ${subject.topic}`;
+	if (next === "drop" && subject.kind === "position") return `${advice} okfit bundles settle ${checkout} --drop '${subject.position}'`;
+	return settleCommand(checkout);
+};
 const FOREGROUND = {
 	land: (topic, checkout, pr) => `okfit: the pull request for ${topic} in ${checkout} merged (#${pr}); ${settleCommand(checkout)}`,
 	withdraw: (topic, checkout, pr) => `okfit: the pull request for ${topic} in ${checkout} was closed (#${pr}); ${settleCommand(checkout)}`,
@@ -297,35 +312,50 @@ const FOREGROUND = {
 };
 const isForegroundAction = (value) => typeof value === "string" && Object.hasOwn(FOREGROUND, value);
 const verdictOf = (checkout, row) => {
-	if (!isRecord(row) || typeof row.status !== "string" || typeof row.topic !== "string" || !isTopic(row.topic)) return;
-	const topic = row.topic;
+	if (!isRecord(row) || typeof row.status !== "string" || typeof row.topic !== "string") return void 0;
+	const subject = subjectOf(row.topic);
+	if (subject === void 0) return void 0;
+	const key = `${checkout}/${row.topic}`;
+	if (row.status === "failed") return {
+		key,
+		verdict: {
+			state: "failed",
+			line: `okfit: okfit could not settle ${subject.kind === "none" ? checkout : `${entryOf(subject)} in ${checkout}`}; ${settleCommand(checkout)}`
+		}
+	};
+	if (row.status === "needs-resolution" && subject.kind === "position") {
+		if (!isPr(row.pr)) return void 0;
+		const next = nextOf(row.next);
+		return {
+			key,
+			verdict: {
+				state: `needs-resolution:${next}:${row.pr}`,
+				line: `okfit: the pull request (#${row.pr}) for ${entryOf(subject)} in ${checkout} needs your resolution; ${resolutionStep(next, subject, checkout)}`
+			}
+		};
+	}
+	if (subject.kind !== "topic") return void 0;
+	const topic = subject.topic;
 	const quiet = (state) => ({
-		topic,
+		key,
 		verdict: {
 			state,
 			line: void 0
 		}
 	});
-	if (row.status === "failed") return {
-		topic,
-		verdict: {
-			state: "failed",
-			line: `okfit: okfit could not settle ${topic} in ${checkout}; ${settleCommand(checkout)}`
-		}
-	};
 	if (!isPr(row.pr)) return void 0;
 	const pr = row.pr;
 	const state = (kind) => `${kind}:${pr}`;
 	switch (row.status) {
 		case "needs-foreground": return isForegroundAction(row.action) ? {
-			topic,
+			key,
 			verdict: {
 				state: state(`needs-foreground:${row.action}`),
 				line: FOREGROUND[row.action](topic, checkout, pr)
 			}
 		} : quiet(state("needs-foreground"));
 		case "repaired": return {
-			topic,
+			key,
 			verdict: {
 				state: state("repaired"),
 				line: `okfit: okfit rebuilt the pull request for ${topic} in ${checkout} (#${pr}) on the followed branch and pushed it`
@@ -334,15 +364,15 @@ const verdictOf = (checkout, row) => {
 		case "needs-resolution": {
 			const next = nextOf(row.next);
 			return {
-				topic,
+				key,
 				verdict: {
 					state: state(`needs-resolution:${next}`),
-					line: `okfit: the pull request for ${topic} in ${checkout} (#${pr}) needs your resolution; ${resolutionStep(next, topic, checkout)}`
+					line: `okfit: the pull request for ${topic} in ${checkout} (#${pr}) needs your resolution; ${resolutionStep(next, subject, checkout)}`
 				}
 			};
 		}
 		case "waiting": return row.on === "approval" ? {
-			topic,
+			key,
 			verdict: {
 				state: state("waiting:approval"),
 				line: `okfit: the pull request for ${topic} in ${checkout} (#${pr}) is waiting for a review`
@@ -366,9 +396,8 @@ const linesFor = (previous, reports, allowed) => {
 			if (next.size >= MAX_ENTRIES) break;
 			const found = verdictOf(checkout, row);
 			if (found === void 0) continue;
-			const key = `${checkout}/${found.topic}`;
-			next.set(key, found.verdict.state);
-			if (found.verdict.line !== void 0 && previous.get(key) !== found.verdict.state) lines.push(found.verdict.line);
+			next.set(found.key, found.verdict.state);
+			if (found.verdict.line !== void 0 && previous.get(found.key) !== found.verdict.state) lines.push(found.verdict.line);
 		}
 	}
 	return {
