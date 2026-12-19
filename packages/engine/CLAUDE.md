@@ -342,7 +342,7 @@ src/
                                   `written` and `skipped`); a kept future stamp that guards nothing after now is re-stamped to now (`settle`, #509)
     index.ts                   -- syncIndex
     staged.ts                   -- committedView (--staged index mode lists the git index, #142)
-    log.ts                      -- mergeLog, syncLog
+    log.ts                      -- mergeLog (a `## ` section that is not a date stays verbatim after the dated group above it), syncLog
     write.ts                     -- writeConfined (every sync and verify write: `AtomicFile.write` with `confineTo` the bundle root, so
                                   nothing is written through a link; a refusal is the answer `symlinked`, `symlink-escape` or
                                   `changed-during-read`, #534), linkedAt (`classifyLink` as a skip reason; verify and `sync --publication` report it as it is, `symlinked` or `symlink-escape`), readConfined (the read of a file a writer edits: `AtomicFile.readText` with

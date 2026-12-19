@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T23:37:00Z
+  at: 2026-12-19T23:42:36Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: b7d4dfa87ee39ea0
+    body: 43c17f99982cb952
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -598,7 +598,9 @@ subset. `--dry-run` computes every result and writes nothing: its per-file lines
 considers every committed concept dated on or after the newest logged
 date, appending into that day's group unless it already names the concept
 (see [the log decision](../decisions/sync-log-days.md)); the title and any prose
-before the first group are kept as written (#523);
+before the first group are kept as written (#523), and so is every `##` section whose heading is not a date: it stays,
+verbatim, right after the dated group above it (one before the first group is part of the text under the title), never
+reordered or rewritten, however the dated groups around it are added to or sorted;
 `--since` replaces that floor. A `--since` that is not a calendar date in the
 `YYYY-MM-DD` form, an impossible day such as `2026-02-30` included, is a usage error,
 exit `64`. `sync --only

@@ -22,6 +22,11 @@ export interface LogAddition {
 interface DateBucket {
 	/** The existing group's verbatim source slice, or `undefined` for a brand-new date. */
 	readonly verbatim: string | undefined;
+	/**
+	 * The text after the existing group that is not part of any date group: the `## ` sections whose heading is not a
+	 * date, as the author wrote them (LF), up to the next date group or the end. Empty for a new date.
+	 */
+	readonly tail: string;
 	/** Additions not yet rendered into text, kept structured so sorting is by `title` (S-10, judge note 4). */
 	readonly pending: Array<{ readonly title: string; readonly added: boolean }>;
 }
@@ -46,6 +51,13 @@ const renderItem = (item: { readonly title: string; readonly added: boolean }): 
  * inside an existing group survives byte-for-byte (its line endings aside:
  * `mergeLog` works in LF and `syncLog` writes the file's own newline, #505).
  *
+ * A `## ` section whose heading is not a `YYYY-MM-DD` date is an author's text and is never dropped, reordered or
+ * rewritten. The rule: it belongs to the dated group above it and is emitted verbatim right after that group's text, so it
+ * keeps its place among the dated groups around it whatever is added or re-sorted; one before the first dated group is
+ * part of the text under the title (the preamble, #523), and new groups follow it. A group newer or older than every
+ * existing one is placed before the first group or after the last group's own sections; a new date between two groups
+ * goes after the sections of the group above it.
+ *
  * @internal
  */
 export const mergeLog = (
@@ -63,7 +75,8 @@ export const mergeLog = (
 	const byDate = new Map<string, DateBucket>();
 
 	if (existing !== undefined) {
-		for (const group of existing.doc.groups) {
+		const groups = existing.doc.groups.toSorted((a, b) => a.range.offset - b.range.offset);
+		for (const [index, group] of groups.entries()) {
 			// The raw slice exactly as `LogGroup.range` spans it. A non-last group's range spans through the blank
 			// line (or lines, however many an author wrote) separating it from the
 			// next `## ` heading (internal/reserved.ts's own `flush`); that trailer
@@ -72,12 +85,16 @@ export const mergeLog = (
 			// Its line endings are normalised to LF (#505): `mergeLog` works in LF throughout and `syncLog`
 			// converts the result to the file's own newline, so the `/\n+$/` trailer below sees LF.
 			const verbatim = toLf(existing.source.slice(group.range.offset, group.range.offset + group.range.length));
-			byDate.set(group.date, { verbatim, pending: [] });
+			// A group ends where the next `## ` heading begins, a non-date one included: what lies between its end and the
+			// next group's start is the non-date sections that followed it.
+			const end = group.range.offset + group.range.length;
+			const tail = toLf(existing.source.slice(end, groups[index + 1]?.range.offset ?? existing.source.length));
+			byDate.set(group.date, { verbatim, tail, pending: [] });
 		}
 	}
 
 	for (const addition of additions) {
-		const bucket = byDate.get(addition.date) ?? { verbatim: undefined, pending: [] };
+		const bucket = byDate.get(addition.date) ?? { verbatim: undefined, tail: "", pending: [] };
 		bucket.pending.push({ title: addition.title, added: addition.added });
 		byDate.set(addition.date, bucket);
 	}
@@ -125,8 +142,12 @@ export const mergeLog = (
 		// group, or an appended existing one) needs a blank line inserted
 		// before whatever follows it -- except when it is the last piece, where
 		// no trailing blank line belongs at the end of the document.
+		// The group's non-date sections follow it, set off by a blank line like any group.
+		const blankLineAfter = (text: string): string =>
+			text.endsWith("\n\n") ? text : text.endsWith("\n") ? `${text}\n` : `${text}\n\n`;
+		const unit = bucket === undefined || bucket.tail === "" ? piece : `${blankLineAfter(piece)}${bucket.tail}`;
 		const isLast = index === dates.length - 1;
-		return !isLast && !piece.endsWith("\n\n") ? `${piece}\n` : piece;
+		return isLast ? unit : blankLineAfter(unit);
 	});
 
 	// The preamble's own trailing blank lines are the separator before the first group: kept as the author left them
