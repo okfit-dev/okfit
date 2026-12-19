@@ -4,6 +4,7 @@
  *
  * @packageDocumentation
  */
+import type { SourceIndex } from "@effected/source";
 import type { LoadedBundle } from "@okfit/core";
 import { ConceptId } from "@okfit/core";
 import type { RenderedDiagnostic } from "@okfit/engine";
@@ -24,15 +25,20 @@ const ZERO_RANGE: LspDiagnostic["range"] = { start: { line: 0, character: 0 }, e
 
 /**
  * `diagnostic` as an LSP `Diagnostic`. `text` is the source of the file the
- * diagnostic points at; when given and `diagnostic.range` is set, the end
- * position is computed from the text (via `toLspRange`) so it lands
- * correctly across a multi-line span. Without `text`, the end is the start
- * plus the range's length on the same line. A range-less diagnostic gets the
- * zero range.
+ * diagnostic points at, or that source's line index; when given and
+ * `diagnostic.range` is set, the end position is computed from it (via
+ * `toLspRange`) so it lands correctly across a multi-line span. Without
+ * `text`, the end is the start plus the range's length on the same line. A
+ * range-less diagnostic gets the zero range. A caller converting every
+ * diagnostic of one file passes the file's line index ({@link sourceIndexOf}),
+ * so the file is scanned once, not once per diagnostic.
  *
  * @public
  */
-export const toLspDiagnostic = (diagnostic: RenderedDiagnostic, text: string | undefined): LspDiagnostic => {
+export const toLspDiagnostic = (
+	diagnostic: RenderedDiagnostic,
+	text: string | SourceIndex | undefined,
+): LspDiagnostic => {
 	const { range } = diagnostic;
 	let lspRange = ZERO_RANGE;
 	if (range !== undefined) {
@@ -65,4 +71,17 @@ export const sourceTextOf = (bundle: LoadedBundle, file: string): string | undef
 	Option.match(ConceptId.fromPath(file), {
 		onNone: () => undefined,
 		onSome: (id) => bundle.concepts.get(id)?.document.source,
+	});
+
+/**
+ * The line index of the concept at bundle-relative `file`: the loaded document's own, built once by its parse and
+ * shared by every call, so a caller converts all of the file's diagnostics without scanning its text again. `undefined`
+ * under the same conditions as {@link sourceTextOf}.
+ *
+ * @public
+ */
+export const sourceIndexOf = (bundle: LoadedBundle, file: string): SourceIndex | undefined =>
+	Option.match(ConceptId.fromPath(file), {
+		onNone: () => undefined,
+		onSome: (id) => bundle.concepts.get(id)?.document.lineIndex,
 	});

@@ -11,7 +11,7 @@ import type { RenderedDiagnostic, RevalidateTier } from "@okfit/engine";
 import { describeFailure, untrustedLine } from "@okfit/engine";
 import { DateTime, Effect, Fiber, FileSystem, Option, Path } from "effect";
 import { bomAt, toBufferRange } from "../convert/bom.js";
-import { sourceTextOf, toLspDiagnostic } from "../convert/diagnostic.js";
+import { sourceIndexOf, toLspDiagnostic } from "../convert/diagnostic.js";
 import { URI_OPTIONS } from "../convert/platform.js";
 import { logLine, warn } from "../internal/logLine.js";
 import { isUnder, respellUnder } from "../internal/paths.js";
@@ -232,12 +232,12 @@ export const makeRevalidatePublisher = (
 						Effect.gen(function* () {
 							const bom = yield* bomAt(documents, target);
 							const diagnostics = keys.flatMap((key) => {
-								const text = sourceTextOf(bundle, key);
+								const index = sourceIndexOf(bundle, key);
 								return (current.get(key) ?? []).map((diagnostic) => {
 									// Another repository's text: one plain line, never a client's Markdown or a bidi override.
 									const lsp = toLspDiagnostic(
 										handle.own ? diagnostic : { ...diagnostic, message: untrustedLine(diagnostic.message) },
-										text,
+										index,
 									);
 									return bom ? { ...lsp, range: toBufferRange(lsp.range, bom) } : lsp;
 								});

@@ -130,13 +130,16 @@ export const referenceAt = (
 export const definitionOf = (bundle: LoadedBundle, conceptId: ConceptId): Option.Option<Location> => {
 	const concept = bundle.concepts.get(conceptId);
 	if (concept === undefined) return Option.none();
-	const text = concept.document.source;
 	const h1 = concept.document.findAll("heading").find((heading) => heading.depth === 1);
 	const range =
 		h1 !== undefined
-			? DiagnosticRange.fromOffset(text, h1.position.start.offset, h1.position.end.offset - h1.position.start.offset)
+			? DiagnosticRange.fromDocument(
+					concept.document,
+					h1.position.start.offset,
+					h1.position.end.offset - h1.position.start.offset,
+				)
 			: (DiagnosticRange.forFrontmatterPath(concept.document, []) ??
 				DiagnosticRange.make({ offset: 0, length: 0, line: 0, character: 0 }));
 	const uri = LspUri.fromPath(absolutePathOf(bundle.root, ConceptId.toPath(conceptId)), URI_OPTIONS);
-	return Option.some(toLspLocation(uri, text, range));
+	return Option.some(toLspLocation(uri, concept.document.lineIndex, range));
 };

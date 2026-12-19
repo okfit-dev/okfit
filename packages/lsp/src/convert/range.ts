@@ -7,30 +7,41 @@
  *
  * @packageDocumentation
  */
+import type { SourceIndex } from "@effected/source";
 import { DiagnosticRange } from "@okfit/core";
 import type { Location, Range } from "../protocol/types.js";
 
 /**
  * `range` as an LSP `Range` over `text`, the source of the file `range`
- * points into. The start comes straight from `range.line`/`range.character`;
- * the end is computed by re-mapping `range.offset + range.length` through
- * `text` so a multi-line span ends on the correct later line.
+ * points into, or over that source's line index. The start comes straight
+ * from `range.line`/`range.character`; the end is computed by re-mapping
+ * `range.offset + range.length` through `text` so a multi-line span ends on
+ * the correct later line.
+ *
+ * @remarks
+ * Given text, the call scans it for its line starts. A caller converting more
+ * than one range over one file passes the file's line index instead (a parsed
+ * document's `lineIndex`, or `LineIndex.make(text)` once): the answers are the
+ * same and the scan happens once.
  *
  * @public
  */
-export const toLspRange = (text: string, range: DiagnosticRange): Range => {
+export const toLspRange = (text: string | SourceIndex, range: DiagnosticRange): Range => {
 	const start = { line: range.line, character: range.character };
-	const end = DiagnosticRange.fromOffset(text, range.offset + range.length, 0);
+	const end =
+		typeof text === "string"
+			? DiagnosticRange.fromOffset(text, range.offset + range.length, 0)
+			: DiagnosticRange.fromIndex(text, range.offset + range.length, 0);
 	return { start, end: { line: end.line, character: end.character } };
 };
 
 /**
  * `range` as an LSP `Location` at `uri`, over `text`, the source of the file
- * `range` points into.
+ * `range` points into, or over that source's line index; see {@link toLspRange}.
  *
  * @public
  */
-export const toLspLocation = (uri: string, text: string, range: DiagnosticRange): Location => ({
+export const toLspLocation = (uri: string, text: string | SourceIndex, range: DiagnosticRange): Location => ({
 	uri,
 	range: toLspRange(text, range),
 });
