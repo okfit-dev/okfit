@@ -977,57 +977,6 @@ const ownDraft = (resolved: ResolvedProjectConfig, path: Path.Path): Draft => {
 };
 
 /**
- * Where the boundary rule places the consumer's own `[bundle]` bundle, for a front end that serves that bundle alone
- * (the MCP server, the language server) and never resolves the whole set.
- *
- * @public
- */
-export interface OwnBundlePlacement {
-	/** `invalid`: its path goes through a link stored in a declared checkout that leaves it; serve nothing from it. */
-	readonly state: BundleState;
-	/** `read-write` unless a declared checkout contains it; then the narrowest of those checkouts' access. */
-	readonly access: Access;
-	/** The innermost declared checkout that contains it, or the one whose link refused it. */
-	readonly checkout: Option.Option<string>;
-	/** The declared checkouts whose `access = "read"` made it read-only. */
-	readonly readOnlyBy: ReadonlyArray<string>;
-	/** The one `bundle-config-invalid` finding when `invalid`, at the consumer's severity. */
-	readonly issues: ReadonlyArray<Diagnostic>;
-}
-
-/**
- * Places the consumer's own `[bundle]` bundle by the same rule {@link resolveBundleSet} applies, without reading any
- * bundle's config, discovering anything or asking git: the declared checkouts and the bundle's path are walked, and
- * nothing else is touched.
- *
- * @remarks
- * A front end that serves only the `[bundle]` bundle calls it before it loads, reads or writes the bundle: a path that
- * a checkout's link leads out of must not be served, and a bundle a `read` checkout contains must not be written.
- *
- * @public
- */
-export const placeOwnBundle = (
-	resolved: ResolvedProjectConfig,
-): Effect.Effect<
-	OwnBundlePlacement,
-	BundleSetConfigError | PlatformError.PlatformError,
-	FileSystem.FileSystem | Path.Path
-> =>
-	Effect.gen(function* () {
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		const placement = yield* placeCheckouts(resolved.projectRoot, effectiveFileOf(resolved));
-		const draft = yield* placeDraft(placement, resolved.config, ownDraft(resolved, path));
-		return {
-			state: yield* placedState(fs, draft),
-			access: draft.access,
-			checkout: draft.checkout,
-			readOnlyBy: draft.readOnlyBy,
-			issues: Option.isSome(draft.blocked) ? draft.blocked.value.issues : [],
-		};
-	});
-
-/**
  * Where the boundary rule places one path a writer is about to create or stat (`okfit init`'s targets).
  *
  * @public
