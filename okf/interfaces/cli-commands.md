@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T03:01:52Z
+  at: 2026-12-19T23:02:48Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: a249c00c99de0a04
+    body: f0e2a4e27d405160
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -326,7 +326,9 @@ Scaffolds a fresh bundle — config, `index.md`/`log.md`/`project.md` — then
 self-validates the result and exits with `validate`'s own exit code, so a
 scaffold that does not validate clean is treated as a defect. It never
 overwrites: if any target path already exists, nothing is written and it
-exits `3`. `--profile <name>` picks the profile to scaffold; an
+exits `3`. It never writes through a link either: a target that is itself a link, dangling or not, or that sits under
+a link that leaves the project or dangles, is refused on one `error:` line naming the path, with nothing written, exit
+`3` (a directory that is a link to another directory of the project is still followed). `--profile <name>` picks the profile to scaffold; an
 unrecognised name is a warning, not a failure, and `init` continues with
 the default profile (the `okfit init` section of `packages/cli/README.md`). The root `index.md` it writes declares `okf_version` (the config's key, or the spec constant `0.3` when the config sets none), a `title` that is the project directory name and a fixed `description` only when the version it declares is 0.3 or later: a root `title` or `description` is OKF v0.3 (§8.1), so a bundle scaffolded at 0.2 or earlier gets `okf_version` alone.
 `--bundle <dir>` sets the bundle directory (project-relative; default the
@@ -428,7 +430,7 @@ drifted concept of any other type, that does not hold the current binding by
 you (a drifted concept is re-offered); `--type <Type>` (repeatable) narrows or
 replaces that selection, and then only the named types are taken, drifted or not; `status: draft` and `deprecated` concepts and ones you
 already verified are reported as skipped, each line naming its next step (a draft: `okfit verify <id> --stable` to settle it or `--draft` to keep it; a deprecated one: set its status, or `okfit verify <id> --stable`; an already-verified one: nothing to do, and if it is past `stale_after`, `okfit stale --verify` rolls that date forward; an id list attests drafts and deprecated concepts, only a batch skips them; the suggested command works unless the concept is also not current, and then its refusal says what to do) (`VerifyBatchEnvelope.skipped[].reason`
-is `draft`, `deprecated`, `unknown-status`, `already-verified`, `not-current`, `changed-during-read` (a concept that changed while the bundle was being read: it was not considered, run the batch again) or `symlinked` (the concept is, or sits under, a link that stays inside the bundle, so nothing is written through it; verify the file it points to; a file that becomes a link between the plan and its write is skipped the same way, never an error that stops the run half way); `already-verified` now means you hold the current binding, whose entry is current by §5.3, so a verification made before the concept's last change is not skipped). The dry run prints one fragment per concept in write
+is `draft`, `deprecated`, `unknown-status`, `already-verified`, `not-current`, `changed-during-read` (a concept that changed while the bundle was being read: it was not considered, run the batch again) or `symlinked` (the concept is, or sits under, a link that stays inside the bundle, so nothing is written through it; verify the file it points to; a file that becomes a link between the plan and its write is skipped the same way, never an error that stops the run half way; a link swapped in between the kit's last check and its rename call can still redirect that one call); `already-verified` now means you hold the current binding, whose entry is current by §5.3, so a verification made before the concept's last change is not skipped). The dry run prints one fragment per concept in write
 order so the set can be confirmed before anything is spliced; a single
 unsupported `verified` shape fails the whole batch with nothing written.
 `--stable` or `--draft` sets `status` in the same write as the attestation,
@@ -521,7 +523,7 @@ the single-concept envelope gains an optional `prior_integrity`.
 current actor, so it can never remove someone else's attestation. When the
 bound entry is among them it clears `x-okfit-integrity.verified` too (and
 `x-okfit-integrity` when empty); remaining human entries become `unbound`. The JSON
-envelope carries `removed`, `binding_cleared` and `revoked_by`; several targets print an array of those envelopes, and the revoke is all or nothing (one target with nothing to revoke writes none). Exit `3`
+envelope carries `removed`, `binding_cleared` and `revoked_by`; several targets print an array of those envelopes, and every target is planned before the first write (one target with nothing to revoke fails the call and writes none). A file that becomes a link, or changes, between the plan and its write is left alone and named on stderr (`skipped <id>: ...`); the other targets are still revoked and printed, and the exit code is unchanged. A link swapped in between the kit's last check and its rename call can still redirect that one call. Exit `3`
 when the actor has no entries to revoke, `64` when combined with `--all`,
 `--type`, `--stable`, `--draft` or `--at`, or when no target is given. An unknown or reserved target is `64` too.
 `--dry-run` and `--format json` are supported.
@@ -664,8 +666,13 @@ a link that stays inside the bundle (an alias of another file) is not read or wr
 `skipped` with the reason `symlinked`, in plain, dry-run and `--staged` runs (the file it points to is synced under its
 own name), and the exit code is unchanged. `okfit verify` refuses an alias the same way (exit `3` for one id,
 `verify --revoke` included; a `symlinked` skip in a batch or an id list), and `sync --publication` refuses a Publication
-that is a link. Each write is confined to the bundle root, so a link swapped in after the plan is refused when it is
-written, with the file it points to unchanged.
+that is a link. Each write is confined to the bundle root. A link swapped in after the plan is met first by the stale
+check, which reads every target as it now stands, following the link: when the link's destination holds different text
+than the plan was built from, sync fails `SyncPlanStaleError` (exit `3`, nothing written, re-run sync; the check opens
+the destination, so a FIFO or device there can block it). When the destination holds the very text the plan was built
+from, the write itself is refused and the file moves from `written` to `skipped` (`symlink-escape`, or `symlinked` for a
+link that stays inside), with the file it points to unchanged. A link swapped in between the kit's last check and its
+rename call can still redirect that one call, as for `mv`, `verify` and `sync --publication`.
 A root or subdirectory `index.md` that exists but could not be read (its
 frontmatter never closes or does not parse) is never rewritten either: it is
 listed in `skipped` with the reason `index-unparseable`, and the exit code
