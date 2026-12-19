@@ -81,6 +81,12 @@
 				"icon": "$(refresh)"
 			},
 			{
+				"command": "okfit.refresh",
+				"title": "Refresh Checks",
+				"category": "OKF",
+				"icon": "$(sync)"
+			},
+			{
 				"command": "okfit.openConcept",
 				"title": "Open Concept…",
 				"category": "OKF",
@@ -112,6 +118,10 @@
 					"when": "okfit.hasBundle"
 				},
 				{
+					"command": "okfit.refresh",
+					"when": "okfit.hasBundle && okfit.hasRefresh"
+				},
+				{
 					"command": "okfit.openConcept",
 					"when": "okfit.hasBundle"
 				},
@@ -138,6 +148,11 @@
 					"command": "okfit.openConcept",
 					"when": "view == okfit.concepts",
 					"group": "navigation@2"
+				},
+				{
+					"command": "okfit.refresh",
+					"when": "view == okfit.concepts && okfit.hasRefresh",
+					"group": "navigation@3"
 				}
 			],
 			"view/item/context": [

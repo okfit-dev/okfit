@@ -72,6 +72,7 @@ export const OKFIT_COMMANDS = [
 	"okfit.lsp.markVerified",
 	"okfit.lsp.verifyAndMarkStable",
 	"okfit.lsp.revalidate",
+	"okfit.lsp.refresh",
 ] as const;
 
 /**
@@ -80,3 +81,9 @@ export const OKFIT_COMMANDS = [
  * other three, so a server that predates it must not disable them.
  */
 export const VERIFY_AND_MARK_STABLE_COMMAND = "okfit.lsp.verifyAndMarkStable";
+
+/**
+ * The other `OKFIT_COMMANDS` id with its own context key, `okfit.hasRefresh` (#656): `okfit.lsp.refresh` is newer
+ * than the actions too, so a server that predates it must not disable them.
+ */
+export const REFRESH_COMMAND = "okfit.lsp.refresh";
