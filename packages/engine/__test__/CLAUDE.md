@@ -40,16 +40,6 @@ __test__/
                         # and openDocuments (the call's documents as open buffers: the path errors of provideDocuments, nothing
                         # dispatched on failure or for an empty list, the run reads the buffer)
   external/            # external/ExternalReferences.ts
-  facts/               # facts/{FactGraph,cycleRecovery,failure,family,loopDetection,loopFailure,loopFuzz,removeSource,revision,snapshot,sourceFamily}.test.ts
-                        # (revision.test.ts: a fact's revision moves only when a compute's result differs under the fact's equality;
-                        # sourceFamily.test.ts: sources per key, named `name[key]`, created outside a compute and released with removeSource)
-                        # (loopFuzz.test.ts is depth-aware: 250 seeds under `OKFIT_TEST_DEPTH=sample`, 2000 under `full`, which is
-                        # a local run and the `release` tier; the sample is the first 250 seeds of the full run, so a failing seed
-                        # replays at either depth; it reads the depth through utils/testDepth.ts and is named in `DEPTH_AWARE_TESTS`)
-                        # (removeSource.test.ts: a source and the members that read only it leave the registry; a read of a
-                        # removed source is a defect; the registry drops a node on its next scheduler turn, so await `macrotask`),
-                        # facts/registryPins.test.ts (one pin per
-                        # upstream effect/reactivity behaviour the contract relies on), facts/scale.test.ts (counts, never time)
   init/                # init/scaffold.ts
   migrate/             # migrate/characterization.test.ts pins today's root-fallback reading and report sources
                         # migrate/{findings,fix}.test.ts: the report and the two safe fixes
@@ -105,7 +95,8 @@ End-to-end coverage of the assembled program lives in `@okfit/cli`'s and
 - **A depth-aware test is named in `lib/scripts/test-tiers.ts`.** It reads its
   depth through `utils/testDepth.ts`, runs at sample depth on every pull request and at
   full depth in the `release` tier and locally. Add the file to `DEPTH_AWARE_TESTS`
-  (see `okf/decisions/test-tiers.md`).
+  (see `okf/decisions/test-tiers.md`). The list is empty: the one depth-aware test, the
+  fact graph's loop fuzz, moved to `@effected/facts` with the graph.
 - **`boundaries.test.ts` reads built output, so it is named in
   `lib/scripts/test-builds.ts`.** The `fast` tier builds `@okfit/engine` for it. A
   new non-e2e test that builds a path to `dist/prod` from `import.meta` (itself or through

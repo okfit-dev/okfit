@@ -1,5 +1,11 @@
 # Log
 
+## 2026-12-19
+
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated Engine
+* Updated The fact graph is the kit's @effected/facts, a contract over effect/reactivity
+
 ## 2026-12-18
 
 * Updated The fact graph is okfit's own contract over effect/reactivity, kept inside one folder
