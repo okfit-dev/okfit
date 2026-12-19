@@ -550,9 +550,13 @@ const quoted = (names: ReadonlyArray<string>): string => names.map((name) => `"$
 /**
  * The keys of `[lint]` that set no severity, for the `config-unknown-key` finding, in file order: a
  * `[lint.<namespace>]` table when the bundle's profile has another namespace or there is no profile (one finding for
- * the table), a key inside the profile's own table that none of its codes spells, and a stray value left directly under
- * `[lint]`. Core's keys are never reported. Pure: the caller passes the profile (`undefined` for none) and decides the
- * finding's severity from `config_unknown_key`.
+ * the table) and a key inside the profile's own table that none of its codes spells. Core's keys are never reported.
+ *
+ * It reports only what the `lint` value it is given still holds. A stray scalar directly under `[lint]` never reaches
+ * it from a config file or a manifest: the config wire drops it and records it in `OkfitConfig.unknownPaths`
+ * (`lint.<key>`), and a manifest's strict schema refuses it. A non-table value that is not a core key is reported
+ * defensively, for a `lint` built by another route. Pure: the caller passes the profile (`undefined` for none) and
+ * decides the finding's severity from `config_unknown_key`.
  *
  * @public
  */

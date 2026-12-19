@@ -32,7 +32,7 @@ export interface TypeRules {
 }
 
 /**
- * What a check says about the config file itself: the top-level keys it did not recognise, in file order, the
+ * What a check says about the config file itself: the top-level keys it did not recognise, and the keys it ignored under a known table, in file order, the
  * `okf_version` it states and the path it was read from.
  *
  * @public
@@ -40,6 +40,8 @@ export interface TypeRules {
 export interface ConfigFileFacts {
 	/** The keys of `OkfitConfig.extensions`: the unknown top-level keys. */
 	readonly extensionKeys: ReadonlyArray<string>;
+	/** `OkfitConfig.unknownPaths`: the dotted paths of keys under a known table that okfit ignored (`lint.brokn_links`). */
+	readonly unknownPaths: ReadonlyArray<string>;
 	readonly okfVersion: string | undefined;
 	/** The config file's path, printed in messages that name it; `undefined` when no file is known. */
 	readonly path: string | undefined;

@@ -643,3 +643,46 @@ describe("run configPath (#506)", () => {
 		}),
 	);
 });
+
+describe("run, a misspelt [lint] key in the config file", () => {
+	/** The `config-unknown-key` messages of a run over the config a file with the raw table `raw` decodes to. */
+	const unknownKeys = (raw: Record<string, unknown>) =>
+		Effect.gen(function* () {
+			const decoded = yield* Schema.decodeUnknownEffect(OkfitConfig)(raw);
+			const result = yield* run({
+				root: ROOT,
+				projectRoot: "/repo",
+				config: OkfitConfig.merge(sessionConfig(), decoded),
+				profile: Option.none(),
+				now,
+				tier: "edit",
+			});
+			return result.report.lint.filter((d) => d.code === "config-unknown-key").map((d) => d.message);
+		}).pipe(Effect.provide(sessionPlatform(SEED)));
+
+	it.effect("reports a stray core key once, as lint.<key>", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* unknownKeys({ lint: { brokn_links: "off", stale: "info" } }), [
+				'Unknown config key "lint.brokn_links"',
+			]);
+		}),
+	);
+
+	it.effect("reports it after a top-level unknown key, each once", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* unknownKeys({ mystery: 1, lint: { brokn_links: "off" } }), [
+				'Unknown config key "mystery"',
+				'Unknown config key "lint.brokn_links"',
+			]);
+		}),
+	);
+
+	it.effect("reports nothing for a correct [lint] and a [lint.<namespace>] table", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(
+				yield* unknownKeys({ lint: { broken_links: "off", stale: "info", recipes: { missing_photo: "off" } } }),
+				[],
+			);
+		}),
+	);
+});

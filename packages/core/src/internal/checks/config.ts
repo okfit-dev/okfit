@@ -7,9 +7,15 @@ import type { Located } from "./located.js";
  * two cannot drift. A finding names no file (its file is `""`) and has no range.
  */
 
-/** `config-unknown-key`: one finding per top-level key of the config that okfit did not recognise, in file order. */
-export const configUnknownKeyFindings = (extensionKeys: ReadonlyArray<string>): ReadonlyArray<Located> =>
-	extensionKeys.map((key) => ({ message: `Unknown config key "${key}"`, range: undefined }));
+/**
+ * `config-unknown-key`: one finding per top-level key of the config that okfit did not recognise, then one per dotted path
+ * of a key it ignored under a known table (`lint.brokn_links`), each in file order.
+ */
+export const configUnknownKeyFindings = (
+	extensionKeys: ReadonlyArray<string>,
+	unknownPaths: ReadonlyArray<string>,
+): ReadonlyArray<Located> =>
+	[...extensionKeys, ...unknownPaths].map((key) => ({ message: `Unknown config key "${key}"`, range: undefined }));
 
 /**
  * `config-okf-version-stale`: the config's `okf_version` only fills a root index that declares none; once the index

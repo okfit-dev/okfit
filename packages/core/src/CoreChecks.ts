@@ -183,9 +183,9 @@ export const CoreChecks = {
 		({ actors }) => actorEmailConfigFindings(actors),
 		"actor-email-config",
 	),
-	/** `config-unknown-key`: a top-level key of the config okfit did not recognise. Reads `Facts.ConfigFile`. */
+	/** `config-unknown-key`: a top-level key of the config okfit did not recognise, or a key it ignored under a known table. Reads `Facts.ConfigFile`. */
 	configUnknownKey: bundleCheck("config-unknown-key", { configFile: Facts.ConfigFile }, ({ configFile }) =>
-		configUnknownKeyFindings(configFile.extensionKeys),
+		configUnknownKeyFindings(configFile.extensionKeys, configFile.unknownPaths),
 	),
 	/**
 	 * `config-okf-version-stale`: the config's `okf_version` disagrees with the root index's declaration. Reads

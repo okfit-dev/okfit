@@ -15,7 +15,7 @@ export interface ConfigFacts {
 	readonly typeRules: (root: string) => Fact<TypeRules>;
 	/** `Facts.Actors`: the config's `actors` table. */
 	readonly actors: (root: string) => Fact<OkfitConfig["actors"]>;
-	/** `Facts.ConfigFile`: the unknown top-level keys, the stated `okf_version` and the config file's path. */
+	/** `Facts.ConfigFile`: the unknown top-level keys and ignored nested ones, the stated `okf_version` and the config file's path. */
 	readonly configFile: (root: string) => Fact<ConfigFileFacts>;
 	/** `Facts.NonConcepts`: the globs of `[bundle] non_concepts`. */
 	readonly nonConcepts: (root: string) => Fact<ReadonlyArray<string> | undefined>;
@@ -25,7 +25,7 @@ export interface ConfigFacts {
 	readonly release: (root: string) => void;
 }
 
-const NO_CONFIG_FILE: ConfigFileFacts = { extensionKeys: [], okfVersion: undefined, path: undefined };
+const NO_CONFIG_FILE: ConfigFileFacts = { extensionKeys: [], unknownPaths: [], okfVersion: undefined, path: undefined };
 
 /**
  * Builds the config projections over one fact graph. `inputsOf` names the source that holds a bundle's inputs.
@@ -50,6 +50,7 @@ export const makeConfigFacts = (
 	const actors = projection<OkfitConfig["actors"]>("actors", undefined, ({ config }) => config.actors);
 	const configFile = projection<ConfigFileFacts>("configFile", NO_CONFIG_FILE, ({ config, configPath }) => ({
 		extensionKeys: Object.keys(config.extensions),
+		unknownPaths: config.unknownPaths ?? [],
 		okfVersion: config.okf_version,
 		path: configPath,
 	}));

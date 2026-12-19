@@ -160,6 +160,53 @@ describe("[lint.<namespace>] in the config", () => {
 	);
 });
 
+describe("OkfitConfig.unknownPaths, the keys under a known table that the wire dropped", () => {
+	it.effect("records a stray scalar under [lint] as lint.<key>, in file order, whatever its value", () =>
+		Effect.gen(function* () {
+			const config = yield* decodeConfig({
+				lint: { broken_links: "off", brokn_links: "off", other_typo: "nonsense", stale: "info" },
+			});
+			assert.deepStrictEqual(config.unknownPaths, ["lint.brokn_links", "lint.other_typo"]);
+			assert.deepStrictEqual(config.lint, { broken_links: "off", stale: "info" });
+		}),
+	);
+
+	it.effect("records nothing for a correct [lint] and a [lint.<namespace>] table, and sets no key", () =>
+		Effect.gen(function* () {
+			const config = yield* decodeConfig({ lint: { broken_links: "off", recipes: { missing_photo: "off" } } });
+			assert.isFalse(Object.hasOwn(config, "unknownPaths"));
+			assert.isFalse(Object.hasOwn(yield* decodeConfig({}), "unknownPaths"));
+		}),
+	);
+
+	it.effect("is never written back: the encoded table has no such key and the stray stays dropped", () =>
+		Effect.gen(function* () {
+			const config = yield* decodeConfig({ lint: { broken_links: "off", brokn_links: "off" } });
+			const encoded = yield* Schema.encodeEffect(OkfitConfigCodec)(config);
+			assert.deepStrictEqual(encoded, { lint: { broken_links: "off" } });
+			assert.isFalse(Object.hasOwn(config.extensions, "unknownPaths"));
+		}),
+	);
+
+	it.effect("leaves a top-level key spelt unknownPaths an ordinary unknown key", () =>
+		Effect.gen(function* () {
+			const config = yield* decodeConfig({ unknownPaths: ["x"] });
+			assert.isFalse(Object.hasOwn(config, "unknownPaths"));
+			assert.deepStrictEqual({ ...config.extensions }, { unknownPaths: ["x"] });
+			assert.deepStrictEqual(yield* Schema.encodeEffect(OkfitConfigCodec)(config), { unknownPaths: ["x"] });
+		}),
+	);
+
+	it.effect("survives the merge over the defaults", () =>
+		Effect.gen(function* () {
+			const config = yield* decodeConfig({ lint: { brokn_links: "off" } });
+			assert.deepStrictEqual(OkfitConfigCodec.merge(OkfitConfigCodec.DEFAULTS, config).unknownPaths, [
+				"lint.brokn_links",
+			]);
+		}),
+	);
+});
+
 describe("lintKeyFor", () => {
 	it("spells a local code name as its snake_case key", () => {
 		assert.strictEqual(lintKeyFor("missing-photo"), "missing_photo");

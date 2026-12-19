@@ -679,11 +679,16 @@ describe("the check runner", () => {
 				key: Facts.ConfigFile,
 				base: fileBase,
 				inputs: { configPath: "/repo/okfit.toml" },
-				expected: { extensionKeys: ["alpha", "beta"], okfVersion: "0.3", path: "/repo/okfit.toml" },
+				expected: { extensionKeys: ["alpha", "beta"], unknownPaths: [], okfVersion: "0.3", path: "/repo/okfit.toml" },
 				unrelated: [
 					{ config: withLint(fileBase, { stale: "error" }), inputs: { configPath: "/repo/okfit.toml" } },
 					{
 						config: { ...fileBase, types: { Module: { required: ["resource"] } } },
+						inputs: { configPath: "/repo/okfit.toml" },
+					},
+					// The same ignored paths, in a list built again: equal by what it holds.
+					{
+						config: { ...fileBase, unknownPaths: [] },
 						inputs: { configPath: "/repo/okfit.toml" },
 					},
 					// A value of an unknown key is not a key: only the names count.
@@ -693,17 +698,42 @@ describe("the check runner", () => {
 					{
 						config: { ...fileBase, extensions: { alpha: 1, beta: 2, gamma: 3 } },
 						inputs: { configPath: "/repo/okfit.toml" },
-						expected: { extensionKeys: ["alpha", "beta", "gamma"], okfVersion: "0.3", path: "/repo/okfit.toml" },
+						expected: {
+							extensionKeys: ["alpha", "beta", "gamma"],
+							unknownPaths: [],
+							okfVersion: "0.3",
+							path: "/repo/okfit.toml",
+						},
+					},
+					{
+						config: { ...fileBase, unknownPaths: ["lint.brokn_links"] },
+						inputs: { configPath: "/repo/okfit.toml" },
+						expected: {
+							extensionKeys: ["alpha", "beta"],
+							unknownPaths: ["lint.brokn_links"],
+							okfVersion: "0.3",
+							path: "/repo/okfit.toml",
+						},
 					},
 					{
 						config: { ...fileBase, okf_version: "0.2" },
 						inputs: { configPath: "/repo/okfit.toml" },
-						expected: { extensionKeys: ["alpha", "beta"], okfVersion: "0.2", path: "/repo/okfit.toml" },
+						expected: {
+							extensionKeys: ["alpha", "beta"],
+							unknownPaths: [],
+							okfVersion: "0.2",
+							path: "/repo/okfit.toml",
+						},
 					},
 					{
 						config: fileBase,
 						inputs: { configPath: "/repo/.config/okfit.toml" },
-						expected: { extensionKeys: ["alpha", "beta"], okfVersion: "0.3", path: "/repo/.config/okfit.toml" },
+						expected: {
+							extensionKeys: ["alpha", "beta"],
+							unknownPaths: [],
+							okfVersion: "0.3",
+							path: "/repo/.config/okfit.toml",
+						},
 					},
 				],
 			},
@@ -804,7 +834,7 @@ describe("the check runner", () => {
 					{
 						typeRules: { types: undefined, concepts: undefined },
 						actors: undefined,
-						configFile: { extensionKeys: [], okfVersion: undefined, path: undefined },
+						configFile: { extensionKeys: [], unknownPaths: [], okfVersion: undefined, path: undefined },
 						nonConcepts: undefined,
 					},
 				]);

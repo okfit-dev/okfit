@@ -94,6 +94,7 @@ export const lintOf = (
 				if (key === Facts.ConfigFile) {
 					return {
 						extensionKeys: Object.keys(config.extensions),
+						unknownPaths: config.unknownPaths ?? [],
 						okfVersion: config.okf_version,
 						path: options.configPath,
 					};

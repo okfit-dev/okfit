@@ -187,7 +187,7 @@ src/
                                 it in the load's order; core's codes (and `generated-at-drift`) rank by code; the trailing checks (`verified-drift`,
                                 `resources`, `untracked`, `publications`, `surfaces`, `references`: TRAILING_ORDER) rank by the check that reported,
                                 so `resource-outside-project`, which two checks report, sits in each one's own place),
-                                configFacts.ts (makeConfigFacts: `Facts.TypeRules`, `Actors`, `ConfigFile` and `NonConcepts`, each a
+                                configFacts.ts (makeConfigFacts: `Facts.TypeRules`, `Actors`, `ConfigFile` (its `unknownPaths`: `OkfitConfig.unknownPaths`, the dotted keys the config wire ignored under a known table, which `config-unknown-key` reports after the top-level unknown keys) and `NonConcepts`, each a
                                 family fact over the root's inputs source holding only its part of the config, under structural
                                 equality, so another key's change does not move it),
                                 runner.ts (makeRunner: `due` the runs a check owes a root, `run` them (each inside the bundle's `repositoryTrustFor`, which
