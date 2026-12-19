@@ -8,22 +8,28 @@ import type { PathOps } from "./repository.js";
 import { outsideProjectDiagnostic, withinRoot } from "./repository.js";
 import { GLOB_RE } from "./resources.js";
 
-/** The compiled patterns kept, so one pattern value answers every document that writes it and `DiskFacts` keeps its matches. */
-const compiled = new Map<string, ReturnType<typeof GlobPattern.compileResult>>();
+/** The most compiled patterns one cache holds: a source comes from document text, so the cache is bounded. */
 const COMPILED_CAP = 512;
 
+type Compiled = ReturnType<typeof GlobPattern.compileResult>;
+
 /**
- * `GlobPattern.compileResult(rest)`, kept by its source: `DiskFacts.matches` keeps an answer per pattern value, so a
- * pattern compiled once per call would be asked afresh every time. The cache is bounded, as a source comes from
- * document text.
+ * A cache of `GlobPattern.compileResult(rest)` kept by its source: `DiskFacts.matches` keeps an answer per pattern value,
+ * so a pattern compiled once per call would be asked afresh every time. One cache belongs to one disk (one engine), so
+ * two engines never share a pattern value or each other's cap.
+ *
+ * @internal
  */
-const compiledOnce = (rest: string) => {
-	const held = compiled.get(rest);
-	if (held !== undefined) return held;
-	if (compiled.size >= COMPILED_CAP) compiled.clear();
-	const made = GlobPattern.compileResult(rest);
-	compiled.set(rest, made);
-	return made;
+export const patternCache = (): ((rest: string) => Compiled) => {
+	const compiled = new Map<string, Compiled>();
+	return (rest) => {
+		const held = compiled.get(rest);
+		if (held !== undefined) return held;
+		if (compiled.size >= COMPILED_CAP) compiled.clear();
+		const made = GlobPattern.compileResult(rest);
+		compiled.set(rest, made);
+		return made;
+	};
 };
 
 /**
@@ -34,6 +40,8 @@ const compiledOnce = (rest: string) => {
 export interface SurfaceDisk {
 	readonly realPath: (target: string) => Effect.Effect<string, PlatformError.PlatformError>;
 	readonly matches: (pattern: GlobPattern, options: DiskMatchOptions) => Effect.Effect<ReadonlyArray<string>, unknown>;
+	/** The compiled pattern of a glob's source: the one value per source, for as long as this disk is the one asked. */
+	readonly compile: (rest: string) => Compiled;
 }
 
 /** The severities {@link surfaceFindings} reports at: the config's, or `error` for a check the runner re-severities. */
@@ -83,7 +91,7 @@ export const surfaceFindings = (
 		} else {
 			const realProject = yield* disk.realPath(projectRoot).pipe(Effect.orElseSucceed(() => projectRoot));
 			if (!withinRoot(realProject, real, path)) return outside();
-			const pattern = compiledOnce(rest);
+			const pattern = disk.compile(rest);
 			if (Result.isFailure(pattern)) {
 				problem = `: ${pattern.failure.message}`;
 			} else {

@@ -549,18 +549,19 @@ describe("the engine's own lints as checks", () => {
 			engine.dispatch({ ...eventOf([], { validate: [ROOT], tier: "full" }), refresh });
 
 		it.effect(
-			"reruns the git-backed checks and asks git afresh; a plain full event with nothing moved reuses them",
+			"reruns the git-backed checks and asks git afresh; a plain full event with nothing moved reads the disk again and asks git nothing new",
 			() => {
 				const repo = repository(["okf/a.md", "okf/b.md"]);
 				return Effect.gen(function* () {
 					const { engine, first } = yield* started(true);
 					assert.includeMembers(owed(first), [`${GIT_CHECK}:a.md`, "untracked:a.md"]);
-					// A save with nothing moved: the git checks stand (the disk checks are read again on every full event).
+					// A save with nothing moved: both read the disk, which every full event moves, so both run again; git is not asked
+					// again for what it answered at this revision.
 					repo.recorder.clear();
 					const plain = yield* refreshing(engine, false);
 					assert.deepStrictEqual(
 						owed(plain).filter((entry) => entry.startsWith(GIT_CHECK)),
-						[],
+						[`${GIT_CHECK}:a.md`, `${GIT_CHECK}:b.md`],
 					);
 					assert.isFalse(repo.recorder.called("show"));
 					// A refresh request: both run again for every document, and git is asked again for what it answered before.

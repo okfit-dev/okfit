@@ -48,7 +48,7 @@ src/
   CoreChecks.ts (@internal; the per-document checks, one memoized document-scope check per lint code (id = code), and the bundle-scope ones: CoreChecks.brokenLinks,
     unknownType, requiredKeyMissing, fieldValueUnknown, requireVerifiedUnmet (read `Facts.TypeRules`), verifiedBeforeChange, statusMissing,
     actorPrefixUnknown, footnoteSourceUnknown, footnoteUndefined, supersededByOrphan (no fact beside the document), generatedMissing,
-    verifiedActorUnknown (`Actors`), generatedAtFuture, stale (`Now`), supersededByUnresolved (`LinkTargets`, through `Graph.resolveIn`),
+    verifiedActorUnknown (`Actors`), generatedAtFuture, stale (`Now`), supersededByUnresolved (`SupersededByTarget`: how the document's own `superseded_by` resolves, `Graph.supersededBy`, so a heading or an unrelated file does not rerun it),
     computationMissing (`DeclaredVersion`: the bundle's OKF reading words the message), nonConceptUnlisted (a document that is not a concept:
     its own load findings and `NonConcepts`) and actorEmailDocument (id `actor-email-document`, the concept half of `actor-email`). The bundle-scope checks:
     configUnknownKey (`ConfigFile`), configOkfVersionStale (`ConfigFile`, `DeclaredVersion`), actorEmailConfig (id `actor-email-config`, the config half of

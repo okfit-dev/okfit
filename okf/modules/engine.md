@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T00:10:03Z
+  at: 2026-12-19T00:39:47Z
 x-okfit-integrity:
   generated:
-    body: 09c3f2932b13a6c4
+    body: 72aa23a1c6e88a68
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -976,7 +976,13 @@ parses, and `linkTargets[root]` is `Graph.linkTargets` over it, equal under
 project the bundle for the bundle-scope checks: `layout[root]` (the files, the directories
 that owe an index and the index paths read, from `Derive.layout`), `walkFindings[root]` (the
 walk's findings, then each refused read's) and `declaredVersion[root]` (the root index's
-declared version). `checks/configFacts.ts` gives a check only its part of the config
+declared version). A fourth, `supersededBy[root\0file]` (`Facts.SupersededByTarget`, `Graph.supersededBy`), is one
+deprecated document's own `superseded_by` resolved against `linkTargets[root]`, so `superseded-by-unresolved` reruns
+when that resolution moves and not for a heading edit or an unrelated file; it is released before the parse it reads.
+A bundle that declares no reference holds an `undefined` reference context, whatever the set holds, so another
+bundle's edit does not move what its `references` check reads. A project root of `""` stays `""` (never the working
+directory), and the `resources`, `untracked` and `surfaces` checks report nothing for it. The surfaces check's
+compiled glob patterns are kept per engine (one cache for each `DiskFacts`), not at module level. `checks/configFacts.ts` gives a check only its part of the config
 (`Facts.TypeRules`, `Actors`, `ConfigFile`, `NonConcepts`), each under structural equality over
 the root's inputs. A `full`
 step reads the whole bundle through the overlay (`Bundle.read`, whose span sits
@@ -1040,7 +1046,11 @@ runs it:
   overrides the bundle's own. A run that fails, by a
   typed failure or a defect, stores one diagnostic naming the check, so the other
   checks still report; it sits under the first of the check's codes that is not
-  `off`, at that code's configured severity. The cause is logged as a warning and
+  `off`, at that code's configured severity; a document-scope check that fails the same way for several documents
+  (the same check id and the same failure text) is reported once, at the first document by file order, though every
+  document is still owed the run again. The runner also tells a memoized check which of its codes are `off`
+  (`MemoizedInput.off`), so a check that weighs one code at a cost skips it (the `publications` check hashes no source
+  when `publication-drift` is `off`). The cause is logged as a warning and
   ends the `Check.run` span as a failure or a defect, so a bug in a check shows in
   a trace. A typed git failure in the git check is such a diagnostic. A diagnostic
   of a code the check did not declare is dropped and replaced by one such

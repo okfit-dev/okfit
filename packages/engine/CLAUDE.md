@@ -201,6 +201,10 @@ src/
                                   `EngineEvent.refresh` asks, its reads moved, it has no result, or its `refresh` policy
                                   answers refresh (`maxAge`: age at the event's `now` >= it; `check`: asked on every `full`
                                   event over the facts it lists; no policy: every `full` event)
+                                - the input a memoized check receives names the check's codes that are `off` (`off`); a document-scope
+                                  check that fails the same way for several documents is reported once, at the first document by file order
+                                - `EngineOptions.disabledChecks` ids that name no check (of the registry, of any named profile, or the set step's
+                                  `config-local-tracked`) are logged once as a warning when the engine is built (`unknownDisabled`)
                                 - a refresh request on a `full` event also owes every memoized check that requires `git` or `disk`,
                                   and drops what `GitFacts`/`DiskFacts` kept for the root, so each asks afresh
                                 - a result stamped after the event's `now` is owed without asking the policy; a `check`

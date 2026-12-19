@@ -175,6 +175,8 @@ interface StoredResult {
 	 * and the next `full` event runs it again, so a failure that was transient (an `index.lock`, a timeout) does not outlive it.
 	 */
 	readonly failed: boolean;
+	/** What the failure of a failed run said, as one line: the diagnostics of document-scope runs that say the same are reported once. */
+	readonly failure: string | undefined;
 	/**
 	 * Opaque results only: the revision of each file's parse, for each file a diagnostic names, when the check ran. A file
 	 * whose parse has moved since is one the check's diagnostics may no longer be right about.
@@ -280,6 +282,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			},
 		],
 		[Facts.LinkTargets, (root) => documents.linkTargets(root)],
+		[
+			Facts.SupersededByTarget,
+			(root, file) => {
+				if (file === undefined) throw new Error("Facts.SupersededByTarget is read for a document-scope run");
+				return documents.supersededBy(root, file);
+			},
+		],
 		[Facts.Bundle, (root) => documents.bundle(root)],
 		[Facts.Now, () => clock],
 		[Facts.TypeRules, (root) => configFacts.typeRules(root)],
@@ -623,8 +632,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			// in `usage` and stored beside the result.
 			// The bundle's trust is applied inside the captured services: provided context merges, and a trust the engine
 			// captured when it was built would otherwise override the one its repository is granted.
+			const off = new Set(check.codes.filter((code) => severityOf(root, code) === "off"));
 			const served = check
-				.run(inputOf(check, { root, file, values }, now))
+				.run(inputOf(check, { root, file, values, off }, now))
 				.pipe(under, Effect.provideContext(env.context)) as Effect.Effect<ReadonlyArray<Diagnostic>, unknown>;
 			const withGit = requiresOf(check, "git")
 				? Effect.provideService(served, GitFacts, outside().gitFor(root, usage))
@@ -650,6 +660,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			const exit = yield* Effect.exit(attempt);
 			let diagnostics: ReadonlyArray<Diagnostic>;
 			let failed = false;
+			let failureText: string | undefined;
 			if (exit._tag === "Success") {
 				diagnostics = admit(check, root, file, exit.value);
 			} else if (Cause.hasInterruptsOnly(exit.cause)) {
@@ -658,7 +669,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				// A refusal of the repository's git config guards what runs there: it is never a finding about the check.
 				const refusal = refusalOf(exit.cause);
 				if (refusal !== undefined) return yield* Effect.fail(refusal);
-				diagnostics = [aboutCheck(check, root, file, `failed: ${describeCause(exit.cause)}`)];
+				failureText = describeCause(exit.cause);
+				diagnostics = [aboutCheck(check, root, file, `failed: ${failureText}`)];
 				failed = true;
 			}
 			// The check ran all the same; its result says its policy could not be asked, after the run's own findings.
@@ -672,6 +684,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				reason,
 				policyFailed: failure !== undefined,
 				failed,
+				failure: failureText,
 				fileRevisions: keptOnEdit(check) ? parsesOf(root, diagnostics) : new Map(),
 			});
 		});
@@ -727,6 +740,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				readonly file: string;
 				readonly check: number;
 				readonly id: string;
+				/** The failure text a failed document-scope run gave, so one failure every document shares is reported once. */
+				readonly failure: string | undefined;
 			}> = [];
 			const { order } = checksOf(root);
 			for (const key of results.keys()) {
@@ -739,9 +754,17 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				if (stored === undefined) continue;
 				for (const diagnostic of stored.diagnostics) {
 					if (tier === "edit" && movedSince(root, stored, diagnostic.file)) continue;
-					entries.push({ diagnostic, file: parts.file, check: place, id: parts.id });
+					entries.push({
+						diagnostic,
+						file: parts.file,
+						check: place,
+						id: parts.id,
+						failure: parts.file !== "" && diagnostic === stored.diagnostics[0] ? stored.failure : undefined,
+					});
 				}
 			}
+			// A check that fails the same way for every document (git unreachable, say) says it once, at the first document.
+			const said = new Set<string>();
 			return entries
 				.toSorted(
 					(a, b) =>
@@ -749,6 +772,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 						(a.file === b.file ? 0 : a.file < b.file ? -1 : 1) ||
 						a.check - b.check,
 				)
+				.filter((entry) => {
+					if (entry.failure === undefined) return true;
+					const failure = `${entry.id}\0${entry.failure}`;
+					if (said.has(failure)) return false;
+					said.add(failure);
+					return true;
+				})
 				.map((entry) => entry.diagnostic);
 		},
 		prune: (root, files) => {

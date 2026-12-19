@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T00:10:03Z
+  at: 2026-12-19T00:39:47Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: db2b821d78369f0a
+    body: e4aae0bce3120514
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -194,7 +194,8 @@ the walk) and facts over them.
 - **Two checks of one code get distinct ids.** An id is the check's own name
   and equals its code only when it emits one. `generated-at-drift` is two
   checks, `generated-at-drift-body` (tier 1, per document, memoized) and
-  `generated-at-drift-git` (tier 2, per document, memoized, `requires: ["git"]`). The
+  `generated-at-drift-git` (tier 2, per document, memoized, `requires: ["git", "disk"]`: it reads `GitFacts.locate`, which
+  is kept per disk revision, so it runs again on every `full` event and asks git nothing new). The
   runner refuses two checks of one id.
 - **Outside git, tier-1 provenance findings are reported (Spencer).** This is
   the one named exception to "no lint changes what it reports", and it reaches

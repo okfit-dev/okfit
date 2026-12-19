@@ -4,6 +4,7 @@ import type {
 	BundleRead,
 	BundleReadEntry,
 	Diagnostic,
+	LinkResolution,
 	LoadedBundle,
 	ParsedFile,
 } from "@okfit/core";
@@ -48,6 +49,13 @@ const sameLayout = (a: BundleLayout, b: BundleLayout): boolean =>
 	sameSet(a.indexDirs, b.indexDirs) &&
 	sameSet(a.readChangedIndexes, b.readChangedIndexes);
 
+/** Two resolutions of a link are the same when they land on the same node, or both on nothing to resolve. */
+const sameResolution = (a: LinkResolution | undefined, b: LinkResolution | undefined): boolean => {
+	if (a === b) return true;
+	if (a === undefined || b === undefined || a._tag !== b._tag) return false;
+	return a._tag !== "node" || (b._tag === "node" && a.id === b.id && a.kind === b.kind && a.via === b.via);
+};
+
 /** Two reads of one file are the same when they hold the same text, or the same refusal. */
 const sameEntry = (a: BundleReadEntry, b: BundleReadEntry): boolean => {
 	if (a.file !== b.file) return false;
@@ -91,6 +99,12 @@ export interface Documents {
 	readonly bundle: (root: string) => Fact<LoadedBundle>;
 	/** What a document's links resolve against; two values are equal when no link could resolve differently. */
 	readonly linkTargets: (root: string) => Fact<LinkTargets>;
+	/**
+	 * How one document's `superseded_by` resolves in the bundle's link targets (`Graph.supersededBy`): `undefined` for a
+	 * document that is not a deprecated concept with one. A document that has none reads no link target, so only a
+	 * deprecated one is recomputed when the targets move, and the value is equal while the resolution is.
+	 */
+	readonly supersededBy: (root: string, file: string) => Fact<LinkResolution | undefined>;
 	/** `OkfVersion.legacyFallbacks` of the bundle, read from the root index's parse alone. */
 	readonly rootFallback: (root: string) => Fact<boolean>;
 	/** `OkfVersion.declared` of the bundle, read from the root index's parse alone; equal while the version is. */
@@ -193,6 +207,15 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		{ equals: LinkTargets.equals },
 	);
 
+	const supersededByFamily = facts.family<LinkResolution | undefined>(
+		"supersededBy",
+		(key) => (read) => {
+			const concept = read(parsedFamily.get(key))?.concept;
+			return concept === undefined ? undefined : Graph.supersededBy(concept, read(linkTargetsFamily.get(rootOf(key))));
+		},
+		{ equals: sameResolution },
+	);
+
 	const layoutFamily = facts.family<BundleLayout>(
 		"layout",
 		(root) => (read) => Derive.layout(read(bundleFamily.get(root))),
@@ -228,6 +251,7 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		parsed: (root, file) => parsedFamily.get(keyOf(root, file)),
 		bundle: (root) => bundleFamily.get(root),
 		linkTargets: (root) => linkTargetsFamily.get(root),
+		supersededBy: (root, file) => supersededByFamily.get(keyOf(root, file)),
 		rootFallback: (root) => rootFallbackFamily.get(root),
 		declaredVersion: (root) => declaredVersionFamily.get(root),
 		layout: (root) => layoutFamily.get(root),
@@ -235,6 +259,10 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		release: (root, keep) => {
 			// A fact first, then the source it reads: a source a fact still reads is refused. The root's own facts read the
 			// walk and every file, so they go before any of them.
+			const prefix = `${root}\0`;
+			const gone = texts.keys().filter((key) => key.startsWith(prefix) && keep?.has(fileOf(key)) !== true);
+			// A document's resolution reads its parse and the root's link targets, so it goes before either.
+			for (const key of gone) supersededByFamily.remove(key);
 			if (keep === undefined) {
 				layoutFamily.remove(root);
 				walkFindingsFamily.remove(root);
@@ -243,10 +271,8 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 				rootFallbackFamily.remove(root);
 				declaredVersionFamily.remove(root);
 			}
-			const prefix = `${root}\0`;
 			// Every parse before any text: a parse still held reads the root index through `rootFallback`, so the index's text
 			// stays in use until the last parse is gone, whatever order the members were created in.
-			const gone = texts.keys().filter((key) => key.startsWith(prefix) && keep?.has(fileOf(key)) !== true);
 			for (const key of gone) parsedFamily.remove(key);
 			for (const key of gone) texts.remove(key);
 			if (keep === undefined) walks.remove(root);

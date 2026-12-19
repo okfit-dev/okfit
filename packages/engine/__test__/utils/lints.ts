@@ -15,7 +15,7 @@ import {
 import { confinedReal, locateResource, realOrAbsent } from "../../src/validate/repository.js";
 import { resourceFindings } from "../../src/validate/resources.js";
 import type { SurfaceDisk } from "../../src/validate/surfaces.js";
-import { surfaceFindings } from "../../src/validate/surfaces.js";
+import { patternCache, surfaceFindings } from "../../src/validate/surfaces.js";
 import { untrackedFindings } from "../../src/validate/untracked.js";
 
 // The engine's own lints, run over a whole hand-made bundle the way the registered checks run them over each document:
@@ -62,6 +62,7 @@ export const lintSurfaces = (
 		const path = yield* Path.Path;
 		const disk: SurfaceDisk = {
 			realPath: (target) => fs.realPath(target),
+			compile: patternCache(),
 			matches: (pattern, options) =>
 				descend(pattern, options).pipe(
 					Effect.provideService(FileSystem.FileSystem, fs),

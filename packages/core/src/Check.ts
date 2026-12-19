@@ -48,6 +48,12 @@ export interface MemoizedInput<T extends CheckReads> {
 	readonly root: string;
 	readonly file: string | undefined;
 	readonly values: ReadValues<T>;
+	/**
+	 * The codes of the check configured `off` for this root, so a check that weighs one code at a cost (a digest, a
+	 * lookup) can skip it. The runner reruns the check when a code's severity changes, so the set is as current as the
+	 * result. Absent when the caller says nothing, which means none is off.
+	 */
+	readonly off?: ReadonlySet<string> | undefined;
 }
 
 /**

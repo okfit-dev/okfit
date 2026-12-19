@@ -12,7 +12,7 @@ import type { ResourceDisk } from "../validate/repository.js";
 import { locateResourceOn, realOrAbsentOn } from "../validate/repository.js";
 import { resourceFindings } from "../validate/resources.js";
 import type { SurfaceDisk } from "../validate/surfaces.js";
-import { surfaceFindings } from "../validate/surfaces.js";
+import { patternCache, surfaceFindings } from "../validate/surfaces.js";
 import { untrackedFindings } from "../validate/untracked.js";
 import { EngineFacts } from "./engineFacts.js";
 
@@ -25,7 +25,23 @@ const referenceDiskOf = (disk: DiskFactsShape): ReferenceDisk => ({
 	exists: disk.exists,
 });
 
-const surfaceDiskOf = (disk: DiskFactsShape): SurfaceDisk => ({ realPath: disk.realPath, matches: disk.matches });
+/** The surface disk of each engine's `DiskFacts`: one per disk, so its compiled patterns live and die with the engine. */
+const surfaceDisks = new WeakMap<object, SurfaceDisk>();
+
+/** @internal */
+export const surfaceDiskOf = (disk: Pick<DiskFactsShape, "realPath" | "matches">): SurfaceDisk => {
+	const held = surfaceDisks.get(disk);
+	if (held !== undefined) return held;
+	const made: SurfaceDisk = { realPath: disk.realPath, matches: disk.matches, compile: patternCache() };
+	surfaceDisks.set(disk, made);
+	return made;
+};
+
+/**
+ * A project root of nothing names no directory, and `path.resolve("", x)` would take the working directory for it: a
+ * lint that judges a file by where it lies in the project says nothing, as it cannot say what is inside it.
+ */
+const NO_PROJECT = (projectRoot: string): boolean => projectRoot === "";
 
 /** Every finding a check gives is an `error`: the runner re-severities it by code (and drops an `off` one). */
 const AT = "error" as const;
@@ -55,7 +71,7 @@ export const EngineChecks = {
 		run: ({ root, values: { document, projectRoot, declared } }) =>
 			Effect.gen(function* () {
 				const concept = document.concept;
-				if (concept === undefined) return [];
+				if (concept === undefined || NO_PROJECT(projectRoot)) return [];
 				const path = yield* Path.Path;
 				const disk = resourceDiskOf(yield* DiskFacts);
 				const legacyFallbacks = OkfVersion.allowsLegacyFallbacks(declared);
@@ -80,7 +96,7 @@ export const EngineChecks = {
 		run: ({ root, values: { document, projectRoot } }) =>
 			Effect.gen(function* () {
 				const concept = document.concept;
-				if (concept === undefined) return [];
+				if (concept === undefined || NO_PROJECT(projectRoot)) return [];
 				const path = yield* Path.Path;
 				const disk = surfaceDiskOf(yield* DiskFacts);
 				return yield* surfaceFindings(concept, { root, projectRoot, path, disk }, { unmatched: AT, outside: AT });
@@ -111,7 +127,7 @@ export const EngineChecks = {
 		run: ({ root, values: { document, projectRoot, declared, cited } }) =>
 			Effect.gen(function* () {
 				const concept = document.concept;
-				if (concept === undefined) return [];
+				if (concept === undefined || NO_PROJECT(projectRoot)) return [];
 				const path = yield* Path.Path;
 				const git: GitFactsShape = yield* GitFacts;
 				const disk = yield* DiskFacts;

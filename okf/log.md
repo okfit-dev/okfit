@@ -5,6 +5,7 @@
 * Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
 * Updated Engine
 * Updated Reference root
+* Updated Profiles
 
 ## 2026-12-18
 
