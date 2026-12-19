@@ -346,7 +346,7 @@ describe("the checks that read one narrow fact rerun when that fact moves, and o
 			),
 	);
 
-	it.effect("a path change reruns superseded-by-unresolved for every concept, and a prose edit does not", () =>
+	it.effect("a path change reruns superseded-by-unresolved for the new concept alone, and a prose edit does not", () =>
 		Effect.gen(function* () {
 			const { engine } = yield* started();
 			const unresolved = (file: string) =>
@@ -360,17 +360,15 @@ describe("the checks that read one narrow fact rerun when that fact moves, and o
 				runs(prose).filter((entry) => entry.startsWith("superseded-by-unresolved\0")),
 				["superseded-by-unresolved\0b.md"],
 			);
-			// A path the bundle did not have appears: what the replacement resolves against moved.
+			// A path the bundle did not have appears. The check reads its own document's resolution, not the link targets
+			// (`narrowing.test.ts`), so only the new concept is owed a run: `old.md`'s replacement did not move.
 			const added = yield* at(engine, "edit", [
 				{ _tag: "DocumentOpened", path: `${ROOT}/new.md`, text: moduleConcept("New") },
 			]);
-			const ran = runs(added);
-			for (const file of ["a.md", "b.md", "old.md", "new.md"])
-				assert.strictEqual(
-					occurrences(ran, `superseded-by-unresolved\0${file}`),
-					1,
-					`superseded-by-unresolved reran once for ${file}`,
-				);
+			assert.deepStrictEqual(
+				runs(added).filter((entry) => entry.startsWith("superseded-by-unresolved\0")),
+				["superseded-by-unresolved\0new.md"],
+			);
 			// The replacement is still the asset, so the finding stands, once.
 			assert.deepStrictEqual(yield* unresolved("old.md"), ["superseded-by-unresolved"]);
 		}).pipe(
