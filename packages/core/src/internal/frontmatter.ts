@@ -1,5 +1,6 @@
 import type { Frontmatter, MarkdownDocument } from "@effected/markdown";
 import type { SourceIndex } from "@effected/source";
+import { LineIndex } from "@effected/source";
 import { Option } from "effect";
 import type { Concept } from "../Concept.js";
 import type { DiagnosticSeverity } from "../Diagnostic.js";
@@ -30,12 +31,10 @@ const spanToRange = (
 	text: string,
 	path: ReadonlyArray<string | number>,
 	node: Frontmatter,
-	index?: SourceIndex,
+	index: SourceIndex,
 ): DiagnosticRange => {
 	const span = frontmatterAnchorSpan(text, node, path);
-	return index === undefined
-		? DiagnosticRange.fromOffset(text, span.offset, span.length)
-		: DiagnosticRange.fromIndex(index, span.offset, span.length);
+	return DiagnosticRange.fromIndex(index, span.offset, span.length);
 };
 
 /**
@@ -59,7 +58,7 @@ export const frontmatterPathRange = (
 	});
 
 const rangeFor = (context: Context, path: ReadonlyArray<string | number>): DiagnosticRange =>
-	spanToRange(context.text, path, context.node, context.index);
+	spanToRange(context.text, path, context.node, context.index ?? LineIndex.make(context.text));
 
 const toDiagnostic = (context: Context, issue: FamilyIssue): Diagnostic =>
 	Diagnostic.make({
