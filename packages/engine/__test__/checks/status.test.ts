@@ -53,6 +53,56 @@ describe("describeChecks", () => {
 		});
 	});
 
+	it("lists the shape checks with the literal entries `context` shows: `shape` implemented, `shape-words` planned", () => {
+		const entries = describeChecks({ config: DEFAULTS, profile: NO_PROFILE });
+		assert.deepStrictEqual(entryOf(entries, "shape"), {
+			id: "shape",
+			source: "core.lint",
+			scope: "document",
+			codes: [
+				"shape-section-missing",
+				"shape-section-order",
+				"shape-section-content",
+				"shape-section-unexpected",
+				"shape-section-duplicate",
+				"shape-lead-missing",
+			],
+			kind: "memoized",
+			// Its six codes have different default severities.
+			severity: "mixed",
+			status: "implemented",
+			requires: [],
+		});
+		assert.deepStrictEqual(entryOf(entries, "shape-words"), {
+			id: "shape-words",
+			source: "core.lint",
+			scope: "document",
+			codes: ["shape-section-words"],
+			kind: "memoized",
+			severity: "warning",
+			status: "planned",
+			requires: [],
+		});
+		// With every shape code `off` the implemented check is disabled by the config; the planned one stays planned.
+		const off = describeChecks({
+			config: {
+				...DEFAULTS,
+				lint: {
+					...DEFAULTS.lint,
+					shape_section_missing: "off",
+					shape_section_order: "off",
+					shape_section_content: "off",
+					shape_section_unexpected: "off",
+					shape_section_duplicate: "off",
+					shape_lead_missing: "off",
+				},
+			},
+			profile: NO_PROFILE,
+		});
+		assert.strictEqual(entryOf(off, "shape").status, "disabled-by-config");
+		assert.strictEqual(entryOf(off, "shape-words").status, "planned");
+	});
+
 	it("adds the checks of the profile after the built-in ones, and none for a profile that lists none", () => {
 		const software = Option.getOrThrow(Profiles.get("software-project"));
 		const withProfile = describeChecks({ config: DEFAULTS, profile: Option.some(software) });

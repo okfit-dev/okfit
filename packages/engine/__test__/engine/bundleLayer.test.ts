@@ -3,6 +3,7 @@ import { MemoryFileSystem } from "@effected/memfs";
 import { SpanCapture } from "@effected/plugin/testing";
 import { Bundle } from "@okfit/core";
 import { Cause, Deferred, Effect, Exit, Fiber, FileSystem, Graph, Option, Scheduler } from "effect";
+import { keyOf } from "../../src/engine/documents.js";
 import { make as makeEngine } from "../../src/engine/Engine.js";
 import type { EngineChange, EngineEvent } from "../../src/engine/events.js";
 import type { ReferenceContext } from "../../src/validate/references.js";
@@ -359,6 +360,11 @@ describe("the engine's bundle layer", () => {
 			assert.isAbove((yield* engine.bundleDiagnostics(ROOT)).size, 0);
 			const firstRevision = yield* engine.configRevision(ROOT);
 			assert.isAbove(firstRevision, 0);
+			// Control: before the unpin the bundle holds members of its documents, which the filter below sees.
+			assert.isAbove(
+				snapshotNodes(yield* engine.snapshot()).filter((node) => node.key?.startsWith(keyOf(ROOT, "")) === true).length,
+				0,
+			);
 			const outcome = yield* engine.dispatch(eventOf([{ _tag: "BundleUnpinned", root: ROOT }], { validate: [ROOT] }));
 			assert.strictEqual(outcome.bundles.size, 0);
 			assert.isTrue(Option.isNone(yield* engine.result(ROOT)));
@@ -367,7 +373,10 @@ describe("the engine's bundle layer", () => {
 			// The members the bundle held are gone from the graph (the registry drops them on its next turn), and pinning
 			// again starts clean.
 			yield* Effect.promise(macrotask);
-			const held = snapshotNodes(yield* engine.snapshot()).filter((node) => node.key === ROOT);
+			// Every member of the bundle: those keyed by the root, and those of one document (`root\0file`).
+			const heldBy = (nodes: ReadonlyArray<{ readonly key?: string | undefined }>) =>
+				nodes.filter((node) => node.key === ROOT || node.key?.startsWith(keyOf(ROOT, "")) === true);
+			const held = heldBy(snapshotNodes(yield* engine.snapshot()));
 			assert.deepStrictEqual(held, []);
 			const again = validatedOf(
 				(yield* engine.dispatch(eventOf([pinned(inputsAt())], { validate: [ROOT] }))).bundles.get(ROOT),

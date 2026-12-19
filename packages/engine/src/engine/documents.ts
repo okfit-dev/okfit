@@ -58,7 +58,7 @@ const sameEntry = (a: BundleReadEntry, b: BundleReadEntry): boolean => {
 };
 
 /** The key of one file's members: the root and the bundle-relative file, apart by a character no path holds. */
-const keyOf = (root: string, file: string): string => `${root}\0${file}`;
+export const keyOf = (root: string, file: string): string => `${root}\0${file}`;
 const fileOf = (key: string): string => key.slice(key.indexOf("\0") + 1);
 const rootOf = (key: string): string => key.slice(0, key.indexOf("\0"));
 

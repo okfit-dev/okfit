@@ -5,6 +5,7 @@ import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
+import { UNTRUSTED_LINE_CAP, untrustedLine } from "../../src/render/plainLine.js";
 import type { RenderedDiagnostic } from "../../src/render/sort.js";
 import type { DiagnosticsByFile } from "../../src/session/diff.js";
 import { SHAPE_CONFIG_TYPES, SHAPE_DOCUMENTS, SHAPE_OTHER_DOCUMENTS, SHAPE_OTHER_TYPES } from "../fixtures/shapes.js";
@@ -156,6 +157,32 @@ describe("ranges over the file's own text", () => {
 			}).pipe(Effect.provide(enginePlatform({ [`${ROOT}/bom.md`]: text }))),
 		);
 	}
+});
+
+describe("a hostile heading in a message", () => {
+	// A heading is text from another repository. The check puts it into a message as the document wrote it; the front
+	// ends clean a message where they print it (`untrustedLine`, the CLI's renderer), so the raw form is what is pinned here.
+	const RLO = String.fromCodePoint(0x202e);
+	const HEADING = `He said "hi"${RLO}${"x".repeat(300)}`;
+	const text = `---\ntype: Glossary\ntitle: G\n---\n\n# G\n\nLead.\n\n## ${HEADING}\n\nBody.\n`;
+
+	it.effect("passes through the check raw, and the edge's plain line cleans it", () =>
+		Effect.gen(function* () {
+			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+			yield* committing(engine, [pinned(inputsAt(ROOT, { config: configOf(SHAPE_CONFIG_TYPES()) }))]);
+			yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
+			const [found] = ((yield* engine.bundleDiagnostics(ROOT)).get("hostile.md") ?? []).filter(
+				(entry) => entry.code === "shape-section-unexpected",
+			);
+			// Raw at the check: the quote, the override character and all 300 characters are in the message.
+			assert.strictEqual(found?.message, `Type "Glossary" does not declare a section "${HEADING}"`);
+			// Cleaned at the edge: no override character, the quote stays, and the line is within the cap.
+			const cleaned = untrustedLine(found?.message ?? "");
+			assert.isFalse(cleaned.includes(RLO));
+			assert.isTrue(cleaned.includes('"hi"'));
+			assert.isAtMost(cleaned.length, UNTRUSTED_LINE_CAP);
+		}).pipe(Effect.provide(enginePlatform({ [`${ROOT}/hostile.md`]: text }))),
+	);
 });
 
 describe("a type named like a member of Object", () => {
@@ -345,6 +372,39 @@ describe("what a change reruns the shape check for", () => {
 				const outcome = yield* at(engine, [opened(`${ROOT}/runbook-ok.md`, text.replace("Prose.", "More prose."))]);
 				assert.deepStrictEqual(runs(outcome), ["runbook-ok.md"]);
 			}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	it.effect("prose edited in an earlier section moves the range of a later heading's finding", () =>
+		Effect.gen(function* () {
+			const { engine } = yield* started();
+			const file = "runbook-order.md";
+			const text = SHAPE_DOCUMENTS[file] ?? "";
+			const rangeOf = (source: string) =>
+				Effect.gen(function* () {
+					const found = (yield* engine.bundleDiagnostics(ROOT))
+						.get(file)
+						?.find((entry) => entry.code === "shape-section-order");
+					const range = found?.range;
+					return range === undefined ? undefined : source.slice(range.offset, range.offset + range.length);
+				});
+			assert.strictEqual(yield* rangeOf(text), "## Trigger");
+			const before = (yield* engine.bundleDiagnostics(ROOT))
+				.get(file)
+				?.find((entry) => entry.code === "shape-section-order");
+			// The prose of Steps, which comes before the heading the finding is about, grows by two lines.
+			const edited = text.replace(
+				"1. Do it.",
+				"1. Do it, and say so.\n2. Then check that it held.\n3. Then tell someone.",
+			);
+			const outcome = yield* at(engine, [opened(`${ROOT}/${file}`, edited)]);
+			assert.deepStrictEqual(runs(outcome), [file]);
+			assert.strictEqual(yield* rangeOf(edited), "## Trigger");
+			const after = (yield* engine.bundleDiagnostics(ROOT))
+				.get(file)
+				?.find((entry) => entry.code === "shape-section-order");
+			assert.isAbove(after?.range?.offset ?? 0, before?.range?.offset ?? Number.POSITIVE_INFINITY);
+			assert.isAbove(after?.range?.line ?? 0, before?.range?.line ?? Number.POSITIVE_INFINITY);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
 	it.effect("an edit that moves a heading moves the range of its finding, never a stale one", () =>
