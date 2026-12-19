@@ -53,12 +53,13 @@ describe("readOptionalOrSkip: what is not a confinement refusal", () => {
 			const fs = yield* FileSystem.FileSystem;
 			const denied: FileSystem.FileSystem = {
 				...fs,
-				readFile: (path) =>
+				// A confined `AtomicFile.readText` opens the file (it called `readFile` before @effected/files 0.13).
+				open: (path) =>
 					Effect.fail(
 						PlatformError.systemError({
 							_tag: "PermissionDenied",
 							module: "FileSystem",
-							method: "readFile",
+							method: "open",
 							pathOrDescriptor: String(path),
 						}),
 					),

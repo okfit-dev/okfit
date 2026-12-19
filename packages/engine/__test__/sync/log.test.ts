@@ -502,7 +502,7 @@ describe("syncLog: a log.md swapped after the check (OKF 0.3 section 3.2, #460)"
 	for (const [when, reason, swap] of outcomes) {
 		for (const dryRun of [false, true]) {
 			it.effect(`skips it as ${reason} when swapped ${when} the read, writing nothing (dryRun ${dryRun})`, () => {
-				const [layer, trap] = swapOn(seed, "readFile", target, swap, when);
+				const [layer, trap] = swapOn(seed, "open", target, swap, when);
 				return Effect.gen(function* () {
 					const fs = yield* FileSystem.FileSystem;
 					const bundle = yield* Bundle.load({ root: ROOT });
