@@ -30,15 +30,27 @@ const conceptWithLinks = (links: number): string =>
 
 /**
  * The builds the kit's own parse makes over `text`: `parseFile` builds an index through `Bundle.parseDocument`, and
- * okfit's reserved-file parsers add none to it, whatever the entry count.
+ * okfit's reserved-file parsers add none to it, whatever the entry count. The baseline must be above zero, or a spy
+ * that saw nothing would satisfy every `builds === baseline` assertion below.
  */
 const parseBaseline = (text: string): Effect.Effect<number> =>
 	Effect.map(
 		countIndexBuilds(() => Bundle.parseDocument(text)),
-		({ builds }) => builds,
+		({ builds }) => {
+			assert.isAbove(builds, 0);
+			return builds;
+		},
 	);
 
 describe("one line index per document", () => {
+	it.effect("the spy counts a `fromOffset` call as one build, so a count of zero means no build", () =>
+		Effect.gen(function* () {
+			const { builds, value } = yield* countIndexBuilds(() => DiagnosticRange.fromOffset("a\nb\n", 2, 1));
+			assert.strictEqual(builds, 1);
+			assert.strictEqual(value.line, 1);
+		}),
+	);
+
 	for (const entries of [5, 600]) {
 		it.effect(`parseFile of a log with ${entries} entries builds no index beyond the kit's own parse`, () =>
 			Effect.gen(function* () {
