@@ -280,7 +280,8 @@ describe("two folders that read one config file judge it against the record befo
 				const rejection = Option.getOrThrow((yield* sourceAt(engine, project))?.rejection ?? Option.none());
 				// The first folder's message is the one on record; the second folder's names its own directory.
 				assert.include(rejection.message, "bundles share one directory");
-				assert.notInclude(rejection.message, join("b", "okf"));
+				// The whole path, not its tail: `dir` ends in a random `mkdtemp` suffix that may itself end in `b`.
+				assert.notInclude(rejection.message, join(b, "okf"));
 				resolvedOf(yield* engine.folder(dir));
 				resolvedOf(yield* engine.folder(b));
 
