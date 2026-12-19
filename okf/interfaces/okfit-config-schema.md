@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T02:57:25Z
+  at: 2026-12-19T04:34:59Z
 tags:
   - architecture
 verified:
@@ -45,7 +45,7 @@ verified:
     at: 2026-12-03T23:14:35Z
 x-okfit-integrity:
   generated:
-    body: 8c8c76886cc397d8
+    body: faa5fb039ad8d1be
   verified:
     by: human:spencer
     at: 2026-12-03T23:14:35Z
@@ -305,8 +305,8 @@ matching the runtime's D-31 tolerance; every declared table is closed —
 `@effected/schemastore` closes generated objects by default, so no
 `jsonSchema.onExcessProperty` override is needed. `[lint]` is closed by a
 different route, because it also takes one `[lint.<namespace>]` sub-table per
-profile: core's keys are `properties`, the sub-tables are one
-`patternProperties` entry whose key pattern excludes every core key, and
-`additionalProperties` is `false`, so an editor flags a misspelt core key
-(`brokn_links = "off"`) and accepts `[lint.recipes]`. The pattern is generated
-(about a thousand characters) and is not meant to be read or edited.
+profile: it is a `StructWithAdditional`, so core's keys are `properties` and
+every other key is a table, written as `additionalProperties` holding the
+namespace table's schema. An editor flags a misspelt core key
+(`brokn_links = "off"`, a string where a table is wanted) and accepts
+`[lint.recipes]`.

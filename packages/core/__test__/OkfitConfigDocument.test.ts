@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Schema } from "effect";
+import { StoreDocument } from "@effected/schemastore";
+import { Result, Schema } from "effect";
 import { LintTable } from "../src/LintTable.js";
 import {
 	CONFIG_SCHEMA_VERSION,
@@ -104,34 +105,31 @@ describe("okfitConfigDocumentFields", () => {
 		assert.strictEqual(root.definitions, undefined);
 	});
 
-	// What the generator makes of a rest record on a struct is `properties` plus an `allOf` member that holds the rest
-	// schema, and an `additionalProperties` inside `allOf` judges every key, the declared ones too. That would make a
-	// misspelt core key (`brokn_links = "off"`) valid through a bare string branch. So `[lint]` is emitted as one object
-	// with the core keys under `properties` and the namespace tables under `patternProperties`, keyed by a pattern no core
-	// key matches, with `additionalProperties: false` for what is left (see LintTable.ts).
-	describe("[lint]", () => {
-		const lint = () => properties().lint as Record<string, unknown>;
-		const pattern = () => Object.keys(lint().patternProperties as Record<string, unknown>)[0] as string;
+	// `[lint]` is a `StructWithAdditional` (see LintTable.ts): the core keys are `properties` and every other key is a
+	// `[lint.<namespace>]` table, written as `additionalProperties`. The published document is the one the effected tool
+	// builds (`StoreDocument`); core's own generator spells the same rule as a `patternProperties` key that no core key
+	// matches, which is why this reads the published form.
+	describe("[lint], as published", () => {
+		const published = () => {
+			const built = StoreDocument.fromSchemaResult(okfitConfigDocumentFields, { $id: okfitConfigSchemaHost.$id });
+			assert.isTrue(Result.isSuccess(built));
+			return (Result.getOrThrow(built).toJson().properties as Record<string, Record<string, unknown>>).lint as Record<
+				string,
+				unknown
+			>;
+		};
 
-		it("is one object: core keys under properties, namespace tables as the only other keys, nothing under allOf", () => {
-			assert.strictEqual(lint().type, "object");
-			assert.deepStrictEqual(Object.keys(lint().properties as object), Object.keys(LintTable.fields));
-			assert.strictEqual(lint().additionalProperties, false);
-			assert.isUndefined(lint().allOf);
-			const tables = Object.values(lint().patternProperties as Record<string, Record<string, unknown>>);
-			assert.strictEqual(tables.length, 1);
-			assert.strictEqual(tables[0]?.type, "object");
-			const levels = tables[0]?.additionalProperties as Record<string, unknown>;
+		it("is one object: core keys under properties, every other key a namespace table, no pattern", () => {
+			const lint = published();
+			assert.strictEqual(lint.type, "object");
+			assert.deepStrictEqual(Object.keys(lint.properties as object), Object.keys(LintTable.fields));
+			assert.isUndefined(lint.allOf);
+			assert.isUndefined(lint.patternProperties);
+			const table = lint.additionalProperties as Record<string, unknown>;
+			assert.strictEqual(table.type, "object");
+			const levels = table.additionalProperties as Record<string, unknown>;
 			assert.strictEqual(levels.type, "string");
 			assert.deepStrictEqual(levels.enum, ["off", "info", "warn", "error"]);
-		});
-
-		it("has a table pattern that every key but core's matches, so no key is judged twice", () => {
-			const regex = new RegExp(pattern(), "u");
-			for (const core of Object.keys(lint().properties as object)) assert.isFalse(regex.test(core), core);
-			for (const other of ["recipes", "brokn_links", "broken_link", "stale_", "Stale", "x", ""]) {
-				assert.isTrue(regex.test(other), other);
-			}
 		});
 	});
 

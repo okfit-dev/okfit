@@ -1,3 +1,4 @@
+import { StructWithAdditional } from "@effected/schemastore";
 import { Schema } from "effect";
 import { GENERATED_AT_TOLERANCE_TEXT } from "./GeneratedAtFuture.js";
 import { INTEGRITY_KEY, OKFIT_KEY_PREFIX } from "./Integrity.js";
@@ -446,7 +447,7 @@ export type LintNamespaceTable = typeof LintNamespaceTable.Type;
 /**
  * The decoded `[lint]` table: core's keys and one {@link (LintNamespaceTable:type)} per profile namespace. The index signature
  * admits a level as well as a table (and `undefined`, so `Partial` and a spread stay assignable under
- * `exactOptionalPropertyTypes`): Schema's rest record applies to every key, the declared ones included. Read a
+ * `exactOptionalPropertyTypes`): a TypeScript index signature covers the declared keys too. Read a
  * namespace through {@link lintNamespaceTable}, which narrows it.
  *
  * @public
@@ -458,12 +459,10 @@ export type LintConfig = typeof LintTable.Type & {
 /** The `[lint]` keys that are core's own: a name outside them is a profile namespace's, so it names a sub-table. */
 const CORE_KEYS: ReadonlySet<string> = new Set(Object.keys(LintTable.fields));
 
-// The namespace keys are every key but core's. A bare `String` rest would also judge the core keys (Schema applies a
-// rest record to the declared keys too), so the key is a pattern that no core key matches: `properties` judges a core
-// key, the rest judges the others, and a misspelt core key (a scalar) fails as a non-table in the JSON Schema as well.
-const NamespaceKey = Schema.String.check(Schema.isPattern(new RegExp(`^(?!(?:${[...CORE_KEYS].join("|")})$)`, "u")));
-
-const LintConfigSchema = Schema.StructWithRest(LintTable, [Schema.Record(NamespaceKey, LintNamespaceTable)]).annotate({
+// Core's keys are declared; every other key is a profile namespace, so it holds a table. `StructWithAdditional` gives each
+// key exactly one judge (a bare `String` rest would also judge the core keys), and the published JSON Schema is
+// `properties` plus `additionalProperties`. A misspelt core key (a scalar) fails as a non-table.
+const LintConfigSchema = StructWithAdditional(LintTable, LintNamespaceTable).annotate({
 	title: "Lint severities",
 	description:
 		"Per-code severity overrides. Any key omitted keeps its default. A profile's codes are set in a sub-table named by the profile's namespace: [lint.recipes].",
