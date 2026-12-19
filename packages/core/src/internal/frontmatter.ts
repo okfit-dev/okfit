@@ -1,6 +1,5 @@
 import type { Frontmatter, MarkdownDocument } from "@effected/markdown";
 import type { SourceIndex } from "@effected/source";
-import { LineIndex } from "@effected/source";
 import { Option } from "effect";
 import type { Concept } from "../Concept.js";
 import type { DiagnosticSeverity } from "../Diagnostic.js";
@@ -23,8 +22,8 @@ interface Context {
 	readonly file: string;
 	readonly text: string;
 	readonly node: Frontmatter;
-	/** The document's own line index, shared by every range; built over `text` when absent. */
-	readonly index?: SourceIndex;
+	/** The document's own line index over `text`, shared by every range so no diagnostic scans the text. */
+	readonly index: SourceIndex;
 }
 
 const spanToRange = (
@@ -58,7 +57,7 @@ export const frontmatterPathRange = (
 	});
 
 const rangeFor = (context: Context, path: ReadonlyArray<string | number>): DiagnosticRange =>
-	spanToRange(context.text, path, context.node, context.index ?? LineIndex.make(context.text));
+	spanToRange(context.text, path, context.node, context.index);
 
 const toDiagnostic = (context: Context, issue: FamilyIssue): Diagnostic =>
 	Diagnostic.make({
