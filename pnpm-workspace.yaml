@@ -3,7 +3,7 @@ allowBuilds:
   keytar: false
 autoInstallPeers: true
 configDependencies:
-  "@effected/pnpm-plugin-effected": 0.29.16
+  "@effected/pnpm-plugin-effected": 0.30.0
   "@savvy-web/pnpm-plugin-silk": 0.57.9
   "@tsdoctor/pnpm-plugin-tsdoctor": 0.2.14
   "@vitest-agent/pnpm-plugin-vitest-agent": 1.0.7
@@ -13,11 +13,6 @@ minimumReleaseAgeExclude:
   - "@vitest-agent/pnpm-plugin-vitest-agent"
   - "@tsdoctor/pnpm-plugin-tsdoctor"
 nodeOptions: --import=tsx
-overrides:
-  "@effected/config-file": file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/config-file/dist/prod/npm/pkg
-  "@effected/kit": file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/kit/dist/prod/npm/pkg
-  "@effected/plugin": file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/plugin/dist/prod/npm/pkg
-  "@effected/schemastore": file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/schemastore/dist/prod/npm/pkg
 packages:
   - packages/*
   - plugin
