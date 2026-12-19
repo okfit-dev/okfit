@@ -19,10 +19,10 @@ import type { Location, Range } from "../protocol/types.js";
  * the correct later line.
  *
  * @remarks
- * Given text, the call scans it for its line starts. A caller converting more
- * than one range over one file passes the file's line index instead (a parsed
- * document's `lineIndex`, or `LineIndex.make(text)` once): the answers are the
- * same and the scan happens once.
+ * A string is rescanned for its line starts on every call. A caller converting
+ * more than one range over one file passes the file's line index instead (a
+ * parsed document's `lineIndex`, or `LineIndex.make(text)` once): the answers
+ * are the same and the scan happens once.
  *
  * @public
  */
@@ -38,6 +38,7 @@ export const toLspRange = (text: string | SourceIndex, range: DiagnosticRange): 
 /**
  * `range` as an LSP `Location` at `uri`, over `text`, the source of the file
  * `range` points into, or over that source's line index; see {@link toLspRange}.
+ * A string is rescanned on every call.
  *
  * @public
  */

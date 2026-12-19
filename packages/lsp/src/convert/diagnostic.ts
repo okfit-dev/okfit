@@ -31,7 +31,8 @@ const ZERO_RANGE: LspDiagnostic["range"] = { start: { line: 0, character: 0 }, e
  * `text`, the end is the start plus the range's length on the same line. A
  * range-less diagnostic gets the zero range. A caller converting every
  * diagnostic of one file passes the file's line index ({@link sourceIndexOf}),
- * so the file is scanned once, not once per diagnostic.
+ * so the file is scanned once, not once per diagnostic: a string is rescanned on
+ * every call.
  *
  * @public
  */

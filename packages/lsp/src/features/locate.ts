@@ -7,6 +7,7 @@
  */
 
 import { LspUri } from "@effected/lsp";
+import type { SourceIndex } from "@effected/source";
 import { LineIndex } from "@effected/source";
 import type { GraphLink, LinkGraph, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
 import { ConceptId, DiagnosticRange } from "@okfit/core";
@@ -56,7 +57,9 @@ const toInteger = (value: number): number =>
 
 /**
  * `position` (LSP: zero-based line, UTF-16 character) as an offset into
- * `text`. Walks `text` line by line the way core's `DiagnosticRange.fromOffset` (the kit's `LineIndex`) counts
+ * `text`, or into the text a line index was built over. A string is scanned on
+ * every call; a caller answering more than one position over one document
+ * passes the document's `lineIndex` instead. Walks the text line by line the way core's `DiagnosticRange.fromOffset` (the kit's `LineIndex`) counts
  * them -- `\n`, `\r` and `\r\n` each count as one line break -- so this is
  * exactly the inverse of `DiagnosticRange.fromOffset`'s line/character
  * mapping. `position.character` is added as-is, in UTF-16 code units, which
@@ -66,8 +69,11 @@ const toInteger = (value: number): number =>
  *
  * @internal
  */
-export const offsetOf = (text: string, position: Position): number =>
-	LineIndex.make(text).offsetAt({ line: toInteger(position.line), character: toInteger(position.character) });
+export const offsetOf = (text: string | SourceIndex, position: Position): number =>
+	(typeof text === "string" ? LineIndex.make(text) : text).offsetAt({
+		line: toInteger(position.line),
+		character: toInteger(position.character),
+	});
 
 /**
  * The edge, among every outgoing edge of the concept at `bundleRelativePath`,

@@ -136,9 +136,8 @@ export const registerNavigation = (
 				const { handle, config, bundle, graph } = snapshot.value;
 				const concept = conceptAtPath(bundle, path.value);
 				if (Option.isNone(concept)) return null;
-				const text = concept.value.document.source;
 				const position = fromBufferPosition(params.position, yield* bomAt(documents, path.value));
-				const offset = offsetOf(text, position);
+				const offset = offsetOf(concept.value.document.lineIndex, position);
 				// A named reference into another bundle of the set lands in that bundle's file.
 				const crossed = yield* referenceTargetAt(registry, handle, bundle, config, concept.value.path, offset).pipe(
 					Effect.provideContext(platform),

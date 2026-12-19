@@ -191,12 +191,12 @@ export const editTarget = (
 		// A leading BOM reads as no fence by default (effected#1451); `bom: "skip"` steps over it and keeps every offset
 		// relative to `text` as passed, BOM included.
 		const bom = hasBom(text);
-		// An open buffer may differ from the loaded document, so only the unedited case can share the document's index.
-		const index = Option.isSome(open) ? LineIndex.make(text) : concept.value.document.lineIndex;
 		const split = FrontmatterSource.split(text, { bom: "skip" });
 		if (split.frontmatter === undefined) return Option.none();
 		const parsed = yield* Effect.option(YamlDocument.parse(split.frontmatter.value));
 		if (Option.isNone(parsed)) return Option.none();
+		// An open buffer may differ from the loaded document, so only the unedited case can share the document's index.
+		const index = Option.isSome(open) ? LineIndex.make(text) : concept.value.document.lineIndex;
 		const data = parsed.value.toValue();
 		const status = field(data, "status");
 		const verified = field(data, "verified");
