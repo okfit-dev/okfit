@@ -97,7 +97,7 @@ export const registerCommands = (
 		await getProvider()?.refresh();
 	});
 
-	/** Asks the server to rerun every opaque check (`okfit.lsp.refresh`, #656), then re-requests the concept list; `runRefresh` holds the logic. */
+	/** Asks the server to rerun the checks that read git or the disk, plus any opaque check (`okfit.lsp.refresh`, #656), then re-requests the concept list; `runRefresh` holds the logic. */
 	useCommand("okfit.refresh", async () => {
 		const client = getClient();
 		await runRefresh({

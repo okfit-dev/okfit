@@ -58,10 +58,12 @@ export const CONCEPTS_REQUEST = "okfit/concepts";
 export const BUNDLE_CHANGED_NOTIFICATION = "okfit/bundleChanged";
 
 /**
- * Command ids the server advertises in `executeCommandProvider.commands`,
- * copied verbatim from `packages/lsp/src/features/names.ts`'s
+ * The command ids the server advertises in `executeCommandProvider.commands`
+ * that the extension calls, copied from `packages/lsp/src/features/names.ts`'s
  * `OKFIT_COMMANDS` (Task 6) -- same rationale as this file's own header: the
- * extension never imports `@okfit/lsp`. The `okfit.lsp.` namespace is
+ * extension never imports `@okfit/lsp`. The server's list also holds
+ * `okfit.lsp.applyMigrationFix`, which only the server's own code action
+ * reaches, so the extension keeps no copy of it. The `okfit.lsp.` namespace is
  * load-bearing: `vscode-languageclient` registers every advertised id as a
  * VS Code command, so an id the extension also contributes in `package.json`
  * (`okfit.setStatus`, `okfit.markVerified`) would throw "command already

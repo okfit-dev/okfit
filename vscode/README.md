@@ -42,8 +42,8 @@ Format](https://github.com/open-knowledge-format/open-knowledge-format/blob/main
   an older language server that does not advertise `okfit.lsp.revalidate`,
   it falls back to refreshing the tree from the last published result.
 - **OKF: Refresh Checks** (`okfit.refresh`) -- asks the language server to
-  rerun every opaque check (`okfit.lsp.refresh`: the checks that read git or
-  the disk, which a revalidate otherwise answers from what it kept), then
+  rerun the checks that read git or the disk, plus any opaque check
+  (`okfit.lsp.refresh`; a revalidate otherwise answers them from what it kept), then
   refreshes the tree. It is offered only while the server advertises the
   command; an older server leaves it out of the Command Palette and the
   view's title bar.

@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T02:16:29Z
+  at: 2026-12-19T02:33:54Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: d8ab7218467d0082
+    body: 6b12511a635e6b48
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -105,12 +105,13 @@ the walk) and facts over them.
   member that was released and built afresh, and a stored result is never served
   for different content. A check that needs raw I/O the engine cannot see
   (`FileSystem`, `Git`, `HttpClient`) is `opaque`. `Check.make` types a memoized
-  check's requirements down to `Digest`, `Path` (pure arithmetic over strings:
-  it reads no state a stored result could outlive) and the outside-state
-  services the check declares (below), so a memoized check that requires
-  `FileSystem` or `Git` directly does not compile; it throws on a memoized check that declares
-  `refresh`, a check with no code, a namespaced code, and a bundle- or set-scope
-  check that reads a document-scope fact. No built-in check is opaque any more.
+  check's requirements down to `Digest`, `Path` and the outside-state services the
+  check declares (below), so a memoized check that requires `FileSystem` or `Git`
+  directly does not compile (`Path` is pure and fixed for the engine's life, so a
+  check takes its path operations from the service and imports no `node:path`).
+  It throws on a memoized check that declares `refresh`, a check with no code, a
+  namespaced code, and a bundle- or set-scope check that reads a document-scope
+  fact. No built-in check is opaque any more.
 - **The clock is a fact (Spencer).** `Facts.Now` (set scope) is a source the
   engine commits on every `full` event and on the first event that validates
   something, whatever its tier, so a lone `edit` run (`--skip-provenance`) has a
@@ -124,12 +125,12 @@ the walk) and facts over them.
   reads no clock, because the drift decision never uses one.
 - **Outside state is declared and served per revision (Spencer).** A memoized
   check declares `requires: ["git" | "disk"]` (default none), and `Check.make`
-  types its `R` as `Digest | Path | GitFacts | DiskFacts`, the last two limited to what it
-  declares,
-  so a `run` that asks for git without declaring it does not compile. The engine
-  needs the declaration before the first run: an `edit` event never owes a check
-  that requires `git`, even on a fresh engine, and never reads the git revision,
-  so a keystroke spawns no git; the check keeps its last result through it. The
+  types its `R` as `Digest | Path | GitFacts | DiskFacts`, the last two limited to
+  what it declares, so a `run` that asks for git without declaring it does not
+  compile. The engine needs the declaration before the first run: an `edit`
+  event never owes a check that requires `git`, even on a fresh engine, and never
+  reads the git revision, so a keystroke spawns no git; the check keeps its last
+  result through it. The
   services are the engine's (`checks/outside.ts`). `GitFacts` answers
   `repoRoot`, `show`, `log`, `treeIdentity`, `lsFiles`, `checkIgnore`,
   `submoduleStatus`, `untrackedFiles`, `ignoredFiles` and one non-kit member,

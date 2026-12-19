@@ -147,8 +147,8 @@ export interface DiskFactsShape {
 export class DiskFacts extends Context.Service<DiskFacts, DiskFactsShape>()("@okfit/core/DiskFacts") {}
 
 /**
- * The services a memoized check's `run` may require: `Digest`, `Path` (pure string arithmetic, no state a stored result
- * could outlive) and the two outside-state services (a check that uses one declares it in `requires`).
+ * The services a memoized check's `run` may require: `Digest`, `Path` (pure and fixed for the life of the engine) and
+ * the two outside-state services (a check that uses one declares it in `requires`).
  *
  * @public
  */

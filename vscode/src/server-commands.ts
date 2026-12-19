@@ -44,8 +44,8 @@ export interface RefreshDeps {
 }
 
 /**
- * `okfit.refresh`: asks the server to rerun every opaque check (`okfit.lsp.refresh`, which also runs a fresh `full`
- * revalidate), then refreshes the tree. A server that is not running or does not advertise the command is logged, not
+ * `okfit.refresh`: asks the server to rerun the checks that read git or the disk, plus any opaque check (`okfit.lsp.refresh`,
+ * which also runs a fresh `full` revalidate), then refreshes the tree. A server that is not running or does not advertise the command is logged, not
  * reported in a dialog; a failed request is one error dialog. The tree is refreshed either way, as
  * `okfit.validateBundle` does.
  */

@@ -115,10 +115,11 @@ export interface CheckDeclaration<T extends CheckReads, R, I extends MemoizedInp
 /**
  * One check: the diagnostics it may emit, the facts it reads and how it runs. `memoized` runs again only when a
  * fact it read changed; `opaque` reads what the engine cannot see (`FileSystem`, `Git`) and follows `refresh`. The
- * kind is declared: `Check.make` types a memoized check's requirements down to `Digest`, `Path` and the outside-state services it
- * declares in `requires` (`GitFacts` for `git`, `DiskFacts` for `disk`), so a memoized check cannot require `FileSystem`
- * or `Git`, nor `GitFacts` without declaring it. A memoized check's `run` takes a
- * {@link MemoizedInput}, which has no `now`: it reads the clock as the fact `Facts.Now` and reruns when the clock moves.
+ * kind is declared: `Check.make` types a memoized check's requirements down to `Digest`, `Path` and the outside-state
+ * services it declares in `requires` (`GitFacts` for `git`, `DiskFacts` for `disk`), so a memoized check cannot require
+ * `FileSystem` or `Git`, nor `GitFacts` without declaring it. `Path` is pure and fixed for the life of the engine, so a
+ * stored result cannot outlive it. A memoized check's `run` takes a {@link MemoizedInput}, which has no `now`: it reads
+ * the clock as the fact `Facts.Now` and reruns when the clock moves.
  *
  * @public
  */

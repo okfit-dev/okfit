@@ -199,11 +199,12 @@ const declareVersion = Effect.fn("Migrate.declareVersion")(function* (source: st
  * refused with `"<file> is a link to <target>, so it is not written; fix the file it points to"`: nothing is ever
  * written through a link, so a rewrite never changes what the target's links mean (a link loads as its own concept and
  * its links resolve from the link's directory). A refused link with a root-only reference holds the version fix like any
- * unfixed reference. A file that leaves the bundle through a symbolic link (at the file or at a directory above it, including a link
- * added after the load) is refused with `"<file> links out of the bundle, so it is not written"` and never planned,
- * so a dry run reports it (OKF 0.3 section 3.2). Every Markdown file is read confined, so a link out is never
- * followed. Writes are checked again right before each one, and each write is confined to the bundle root; that narrows the window for a link swapped in after the plan to the instant between the
- * write's last check and its rename, and does not close it.
+ * unfixed reference. A file that leaves the bundle through a symbolic link (at the file or at a directory above it,
+ * including a link added after the load) is refused with `"<file> links out of the bundle, so it is not written"` and
+ * never planned, so a dry run reports it (OKF 0.3 section 3.2). Every Markdown file is read confined, so a link out is
+ * never followed. Writes are checked again right before each one, and each write is confined to the bundle root; that
+ * narrows the window for a link swapped in after the plan to the instant between the write's last check and its
+ * rename, and does not close it.
  *
  * A refusal for lost computations also names the way out that is the author's: setting `okf_version` in `index.md` by
  * hand, after which the lint `computation-missing` reports each prose-only section. This plan never makes that edit.
