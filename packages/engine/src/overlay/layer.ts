@@ -186,7 +186,8 @@ const documentAtRealPath = (
  * An open document reads as the same file on disk would. A decoder that drops a leading BOM (the loader's, as
  * Effect's `FileSystem.readFileString` does, a `TextDecoder`) drops one from a file, so `readFileString` of an open
  * buffer drops one too, and `open` serves the plain encoding for the loader's decoder to drop. `readFile` keeps the
- * raw bytes, BOM included: bytes are bytes, and the writers that restore a file's BOM read them. Core's fence
+ * raw bytes, BOM included, as `open` does (a confined `AtomicFile.readText` reads through `open` since @effected/files
+ * 0.13): bytes are bytes, and the writers that restore a file's BOM read them. Core's fence
  * detection treats a leading BOM as "no fence", so keeping the buffer's BOM here made an open BOM buffer
  * `frontmatter-missing` (#532). The editor's own coordinates are the LSP's to map.
  */
