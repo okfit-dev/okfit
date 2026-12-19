@@ -245,9 +245,6 @@ catalogs:
     '@effected/memfs':
       specifier: ^0.35.0
       version: 0.35.0
-    '@effected/plugin':
-      specifier: ^0.14.0
-      version: 0.14.0
     '@effected/shell':
       specifier: ^0.5.0
       version: 0.5.0
@@ -425,6 +422,7 @@ overrides:
   '@effected/config-file': file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/config-file/dist/prod/npm/pkg
   '@effected/files': file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/files/dist/prod/npm/pkg
   '@effected/kit': file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/kit/dist/prod/npm/pkg
+  '@effected/plugin': file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/plugin/dist/prod/npm/pkg
   '@effected/schemastore': file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/schemastore/dist/prod/npm/pkg
 
 pnpmfileChecksum: sha256-oJt+929OOMTbgehVbDwdgRPvaem7/JCjWnJjHRB5Yws=
@@ -434,8 +432,8 @@ importers:
   .:
     devDependencies:
       '@effected/plugin':
-        specifier: catalog:effected
-        version: 0.14.0(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)
+        specifier: file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/plugin/dist/prod/npm/pkg
+        version: file:../../../../effected/.claude/worktrees/pnpm-13/packages/plugin/dist/prod/npm/pkg(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)
       '@okfit/cli':
         specifier: workspace:*
         version: link:packages/cli
@@ -525,8 +523,8 @@ importers:
         specifier: catalog:effected
         version: 0.28.0(effect@4.2.1)
       '@effected/plugin':
-        specifier: catalog:effected
-        version: 0.14.0(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)
+        specifier: file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/plugin/dist/prod/npm/pkg
+        version: file:../../../../effected/.claude/worktrees/pnpm-13/packages/plugin/dist/prod/npm/pkg(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)
       '@effected/workspaces':
         specifier: catalog:effected
         version: 0.53.1(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
@@ -570,8 +568,8 @@ importers:
         specifier: catalog:effected
         version: 0.35.0(effect@4.2.1)
       '@effected/plugin':
-        specifier: catalog:effected
-        version: 0.14.0(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)
+        specifier: file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/plugin/dist/prod/npm/pkg
+        version: file:../../../../effected/.claude/worktrees/pnpm-13/packages/plugin/dist/prod/npm/pkg(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)
       '@effected/schemastore':
         specifier: file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/schemastore/dist/prod/npm/pkg
         version: file:../../../../effected/.claude/worktrees/pnpm-13/packages/schemastore/dist/prod/npm/pkg(effect@4.2.1)
@@ -676,8 +674,8 @@ importers:
         specifier: catalog:effected
         version: 0.35.0(effect@4.2.1)
       '@effected/plugin':
-        specifier: catalog:effected
-        version: 0.14.0(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)
+        specifier: file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/plugin/dist/prod/npm/pkg
+        version: file:../../../../effected/.claude/worktrees/pnpm-13/packages/plugin/dist/prod/npm/pkg(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)
       '@effected/workspaces':
         specifier: catalog:effected
         version: 0.53.1(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
@@ -761,8 +759,8 @@ importers:
         specifier: catalog:effected
         version: 0.35.0(effect@4.2.1)
       '@effected/plugin':
-        specifier: catalog:effected
-        version: 0.14.0(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)
+        specifier: file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/plugin/dist/prod/npm/pkg
+        version: file:../../../../effected/.claude/worktrees/pnpm-13/packages/plugin/dist/prod/npm/pkg(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)
       '@effected/workspaces':
         specifier: catalog:effected
         version: 0.53.1(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
@@ -840,8 +838,8 @@ importers:
         specifier: catalog:effected
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2)
       '@effected/plugin':
-        specifier: catalog:effected
-        version: 0.14.0(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)
+        specifier: file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/plugin/dist/prod/npm/pkg
+        version: file:../../../../effected/.claude/worktrees/pnpm-13/packages/plugin/dist/prod/npm/pkg(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)
       '@effected/workspaces':
         specifier: catalog:effected
         version: 0.53.1(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
@@ -898,8 +896,8 @@ importers:
   packages/pnpm-plugin:
     devDependencies:
       '@effected/plugin':
-        specifier: catalog:effected
-        version: 0.14.0(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)
+        specifier: file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/plugin/dist/prod/npm/pkg
+        version: file:../../../../effected/.claude/worktrees/pnpm-13/packages/plugin/dist/prod/npm/pkg(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)
       '@types/node':
         specifier: catalog:effected
         version: 26.6.12
@@ -1920,8 +1918,8 @@ packages:
     peerDependencies:
       effect: 4.2.1
 
-  '@effected/plugin@0.14.0':
-    resolution: {integrity: sha512-bUEp1gTqByg86OOKOAw/eRiDkyHBrr2VlAxD0SioDNJloY0S/VK+Bq+pUb3RoXAYVlYkDDuhK229h35OY1qZBA==}
+  '@effected/plugin@file:../../../../effected/.claude/worktrees/pnpm-13/packages/plugin/dist/prod/npm/pkg':
+    resolution: {directory: ../../../../effected/.claude/worktrees/pnpm-13/packages/plugin/dist/prod/npm/pkg, type: directory}
     engines: {node: '>=24.11.0'}
     hasBin: true
     peerDependencies:
@@ -7188,7 +7186,7 @@ snapshots:
     transitivePeerDependencies:
       - '@effect/platform-node'
 
-  '@effected/plugin@0.14.0(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)':
+  '@effected/plugin@file:../../../../effected/.claude/worktrees/pnpm-13/packages/plugin/dist/prod/npm/pkg(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)':
     dependencies:
       '@effect/tsgo': 0.74.4
       '@microsoft/api-extractor': 7.61.1(@types/node@26.6.12)
