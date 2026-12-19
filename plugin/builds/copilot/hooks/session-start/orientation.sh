@@ -301,31 +301,42 @@ trust_line=$(jq_ctx '
 # check, paths, operation, code) is read into a line. The lines go into their checkout's entry below, so
 # the 2,000-byte checkouts cap covers them.
 SETTLE_LIMIT_SECONDS=8
+SETTLE_GRACE_TICKS=10
 settle_lines='{}'
 settle_names=$(jq_ctx '[(.checkouts // [])[]? | select(type == "object" and .managed == true and .state == "present" and .access == "read-write" and (.name | type) == "string") | .name] | tojson')
 if [ -n "$settle_names" ] && [ "$settle_names" != "[]" ]; then
 	settle_mode="--remote-only"
 	[ "$(hook_input source 2>/dev/null || true)" = "startup" ] && settle_mode=""
-	# The host's TERM (or INT, HUP) while the child runs: stop its group (TERM, the same one-second grace as the
-	# time limit below, then KILL) and remove its file, then end. Never an EXIT trap: it would replace the hook
-	# library's fail-open one. Exiting non-zero lands in the library's trap, which logs it and lets the host go on.
-	# The trap is in place before the file exists, so no signal finds it half made.
+	# The host's TERM (or INT, HUP) while the child runs: stop its group (settle_end: TERM, a grace period, then KILL)
+	# and remove its file, then end. Never an EXIT trap: it would replace the hook library's fail-open one. Exiting
+	# non-zero lands in the library's trap, which logs it and lets the host go on. The trap is in place before the
+	# file exists, so no signal finds it half made.
 	settle_out=""
 	settle_pid=""
-	settle_stop() {
-		if [ -n "$settle_pid" ]; then
-			kill -TERM -- "-$settle_pid" 2>/dev/null || true
-			kill -TERM "$settle_pid" 2>/dev/null || true
-			settle_grace=0
-			while kill -0 "$settle_pid" 2>/dev/null && [ "$settle_grace" -lt 10 ]; do
-				sleep 0.1
-				settle_grace=$((settle_grace + 1))
-			done
-			if kill -0 "$settle_pid" 2>/dev/null; then
-				kill -KILL -- "-$settle_pid" 2>/dev/null || true
-				kill -KILL "$settle_pid" 2>/dev/null || true
-			fi
+	# Set from just before the child is started until its pid is held, because bash runs a pending trap between the
+	# `&` and the assignment of `$!`: the pid is then `$!`. It is never read once cleared, since after the child is
+	# reaped `$!` still names it and the pid may be another process's.
+	settle_launching=""
+	# settle_end pid — TERM the child's group and the child, give it SETTLE_GRACE_TICKS ticks to end, then always KILL
+	# the group: the leader may have ended on TERM while a grandchild ignored it, and the group kill is harmless when
+	# the group is gone. The leader itself is killed only while it is alive.
+	settle_end() {
+		kill -TERM -- "-$1" 2>/dev/null || true
+		kill -TERM "$1" 2>/dev/null || true
+		settle_grace=0
+		while kill -0 "$1" 2>/dev/null && [ "$settle_grace" -lt "$SETTLE_GRACE_TICKS" ]; do
+			sleep 0.1
+			settle_grace=$((settle_grace + 1))
+		done
+		kill -KILL -- "-$1" 2>/dev/null || true
+		if kill -0 "$1" 2>/dev/null; then
+			kill -KILL "$1" 2>/dev/null || true
+			sleep 0.1
 		fi
+	}
+	settle_stop() {
+		settle_target=${settle_pid:-${settle_launching:+$!}}
+		[ -z "$settle_target" ] || settle_end "$settle_target"
 		[ -z "$settle_out" ] || rm -f "$settle_out" 2>/dev/null || true
 		exit 143
 	}
@@ -336,9 +347,11 @@ if [ -n "$settle_names" ] && [ "$settle_names" != "[]" ]; then
 		# process group (when the shell cannot, the group kill below fails harmlessly and only the child is
 		# signalled), so a grandchild of a multi-word OKFIT_CLI_CMD dies with it.
 		set -m 2>/dev/null || true
+		settle_launching=1
 		# shellcheck disable=SC2086
 		$cli_cmd bundles settle --format json $settle_mode >"$settle_out" 2>/dev/null </dev/null &
 		settle_pid=$!
+		settle_launching=""
 		set +m 2>/dev/null || true
 		settle_ticks=0
 		while kill -0 "$settle_pid" 2>/dev/null && [ "$settle_ticks" -lt $((SETTLE_LIMIT_SECONDS * 10)) ]; do
@@ -347,20 +360,9 @@ if [ -n "$settle_names" ] && [ "$settle_names" != "[]" ]; then
 		done
 		settle_ok=1
 		if kill -0 "$settle_pid" 2>/dev/null; then
-			# Over the limit: TERM the group, give it one second, then KILL. Never wait on a live process.
+			# Over the limit: end the group (TERM, the grace period, KILL). Never wait on a live process.
 			settle_ok=0
-			kill -TERM -- "-$settle_pid" 2>/dev/null || true
-			kill -TERM "$settle_pid" 2>/dev/null || true
-			settle_grace=0
-			while kill -0 "$settle_pid" 2>/dev/null && [ "$settle_grace" -lt 10 ]; do
-				sleep 0.1
-				settle_grace=$((settle_grace + 1))
-			done
-			if kill -0 "$settle_pid" 2>/dev/null; then
-				kill -KILL -- "-$settle_pid" 2>/dev/null || true
-				kill -KILL "$settle_pid" 2>/dev/null || true
-				sleep 0.1
-			fi
+			settle_end "$settle_pid"
 		fi
 		settle_rc=137
 		if ! kill -0 "$settle_pid" 2>/dev/null; then

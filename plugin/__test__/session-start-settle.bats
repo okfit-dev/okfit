@@ -51,9 +51,11 @@ STUB
 
 _stub_checkouts() { _context_json "$1" >"$STUB_DIR/context.json"; }
 
-_run() { # target source
-	HOOK_PROJECT_DIR="$PROJECT_DIR" run_hook "$1" "$SCRIPT" "$(hook_fixture SessionStart "{\"source\":\"$2\",\"cwd\":\"$PROJECT_DIR\"}")" \
-		OKFIT_CLI_CMD="$STUB_DIR/okfit"
+_run() { # target source [VAR=value ...]
+	local target=$1 source=$2
+	shift 2
+	HOOK_PROJECT_DIR="$PROJECT_DIR" run_hook "$target" "$SCRIPT" "$(hook_fixture SessionStart "{\"source\":\"$source\",\"cwd\":\"$PROJECT_DIR\"}")" \
+		OKFIT_CLI_CMD="$STUB_DIR/okfit" "$@"
 }
 
 _settle_calls() { grep -c '^bundles settle' "$STUB_DIR/calls" 2>/dev/null || true; }
@@ -394,8 +396,65 @@ _settle_lines() { context_text | grep '^  okfit settle: ' || true; }
 		wait
 		# the child ran its own TERM handler: it was not killed in the same breath
 		[ -f "$STUB_DIR/term-seen" ]
-		! pgrep -f "sleep 43.17" >/dev/null
+		_gone "sleep 43.17"
 	done
+}
+
+# _stub_child mode — a settle child for the process tests. `context` prints the envelope of _stub_context; `bundles
+# settle` sets its traps, creates $STUB_DIR/ready and then runs as the mode says:
+#   stubborn  survives TERM: it writes the number of ticks the hook had counted when the first TERM landed to
+#             $STUB_DIR/term-ticks, then keeps running until it is killed
+#   orphan    ends on TERM, but leaves a grandchild that ignores TERM (its sleep 37.77)
+_stub_child() {
+	: >"$STUB_DIR/ticks"
+	printf '%s' "$(_doc '[]')" >"$STUB_DIR/settle.json"
+	cat >"$STUB_DIR/okfit" <<STUB
+#!/bin/bash
+echo "\$*" >>"$STUB_DIR/calls"
+case "\$1" in
+context) cat "$STUB_DIR/context.json" ;;
+bundles)
+	case "$1" in
+	stubborn)
+		trap '[ -e "$STUB_DIR/term-ticks" ] || wc -l <"$STUB_DIR/ticks" >"$STUB_DIR/term-ticks"' TERM
+		touch "$STUB_DIR/ready"
+		while :; do sleep 41.31 & wait \$!; done
+		;;
+	orphan)
+		trap 'exit 0' TERM
+		( trap '' TERM; touch "$STUB_DIR/ready"; exec sleep 37.77 ) &
+		sleep 41.31 & wait \$!
+		;;
+	esac
+	;;
+esac
+STUB
+	chmod +x "$STUB_DIR/okfit"
+}
+
+# _tick_shim — a `sleep` first on PATH. A `sleep 0.1` (the hook's polling tick) is appended to $STUB_DIR/ticks and
+# returns at once once the child has said it is ready (until then it really sleeps, so the child's traps are in place
+# before the hook's first signal); every other `sleep` is the real one. Prints the PATH to give the hook.
+_tick_shim() {
+	mkdir -p "$STUB_DIR/shim"
+	cat >"$STUB_DIR/shim/sleep" <<SHIM
+#!/bin/bash
+if [ "\$*" = "0.1" ]; then
+	echo t >>"$STUB_DIR/ticks"
+	[ -e "$STUB_DIR/ready" ] && exit 0
+fi
+exec "$(command -v sleep)" "\$@"
+SHIM
+	chmod +x "$STUB_DIR/shim/sleep"
+	printf '%s' "$STUB_DIR/shim:$PATH"
+}
+
+# _gone pattern — no process matches pattern. A bare `! pgrep` in a test body never fails it, so this says so.
+_gone() {
+	! pgrep -f "$1" >/dev/null || {
+		echo "still running: $(pgrep -fl "$1")" >&2
+		return 1
+	}
 }
 
 # The hook's limit on a settle call is 8 seconds (SETTLE_LIMIT_SECONDS) and a child that ignores TERM gets one more
@@ -429,6 +488,72 @@ SETTLE_LOAD_STRETCH=2
 	[[ "$(context_text)" == *"Checkouts (declared in config"* ]]
 	# its own child (the stub's sleep) died with it: the process group was signalled
 	! pgrep -f "sleep 29.37" >/dev/null
+}
+
+@test "a grandchild that ignores TERM does not outlive a settle call over its limit" {
+	local target
+	for target in $TARGETS; do
+		rm -f "$STUB_DIR/ready" "$STUB_DIR/calls"
+		_stub_child orphan
+		_run "$target" startup PATH="$(_tick_shim)"
+		assert_hook_exit 0
+		one_object
+		[ -z "$(_settle_lines)" ]
+		_gone "sleep 37.77"
+		_gone "sleep 41.31"
+	done
+}
+
+@test "a grandchild that ignores TERM does not outlive a TERM to the hook" {
+	local target pid waited
+	for target in $TARGETS; do
+		rm -f "$STUB_DIR/ready" "$STUB_DIR/calls"
+		_stub_child orphan
+		(HOOK_PROJECT_DIR="$PROJECT_DIR" run_hook "$target" "$SCRIPT" "$(hook_fixture SessionStart "{\"source\":\"startup\",\"cwd\":\"$PROJECT_DIR\"}")" \
+			OKFIT_CLI_CMD="$STUB_DIR/okfit" >/dev/null 2>&1) &
+		waited=0
+		until [ -e "$STUB_DIR/ready" ] && pgrep -f "sleep 37.77" >/dev/null; do
+			sleep 0.1
+			waited=$((waited + 1))
+			[ "$waited" -lt 100 ]
+		done
+		pid=$(pgrep -f "builds/$target/$SCRIPT" | head -1)
+		[ -n "$pid" ]
+		kill -TERM "$pid"
+		wait
+		_gone "sleep 37.77"
+		_gone "sleep 41.31"
+	done
+}
+
+# settle_stop is the trap's handler. A TERM can land between the `&` that starts the child and the assignment of its
+# pid; settle_launching says the pid is `$!` only then. The function is cut out of the built hook and run in a shell
+# of its own, with TERM sent to that shell the moment the child is in the background and nothing else has run.
+_settle_stop_source() { sed -n '/^[[:space:]]*settle_end() {$/,/^[[:space:]]*trap settle_stop TERM INT HUP$/p' "$PLUGIN_DIR/builds/claude/$SCRIPT" | sed '$d'; }
+
+@test "a TERM between the start of the settle child and the assignment of its pid still stops it" {
+	local script="$BATS_TEST_TMPDIR/window.sh"
+	{
+		printf '#!/bin/bash\nset -m\nsettle_out=""\nsettle_pid=""\nsettle_launching=""\n'
+		_settle_stop_source
+		printf 'trap settle_stop TERM INT HUP\nsettle_launching=1\nsleep 55.55 >/dev/null 2>&1 &\nkill -TERM $$\nsleep 5\n'
+	} >"$script"
+	run bash "$script"
+	[ "$status" -eq 143 ]
+	_gone "sleep 55.55"
+}
+
+@test "a TERM after the settle child was reaped signals nothing: the last background pid is not the child" {
+	local script="$BATS_TEST_TMPDIR/reaped.sh"
+	{
+		printf '#!/bin/bash\nset -m\nsettle_out=""\nsettle_pid=""\nsettle_launching=""\n'
+		_settle_stop_source
+		printf 'trap settle_stop TERM INT HUP\nsleep 56.56 >/dev/null 2>&1 &\nkill -TERM $$\nsleep 5\n'
+	} >"$script"
+	run bash "$script"
+	[ "$status" -eq 143 ]
+	pgrep -f "sleep 56.56" >/dev/null
+	pkill -f "sleep 56.56"
 }
 
 @test "a valid shape followed by a newline is not valid: topic, pr and checkout; one bad row never drops another's line" {

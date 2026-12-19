@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T02:07:34Z
+  at: 2026-12-19T02:29:03Z
 tags:
   - architecture
 verified:
@@ -39,7 +39,7 @@ verified:
     at: 2026-12-05T23:43:56Z
 x-okfit-integrity:
   generated:
-    body: 07a4983ab18c668f
+    body: 225cc44896627469
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:56Z
@@ -171,7 +171,7 @@ checkout's files) for `resume`, `clear`, `compact` and any other source. The `so
 values GitHub Copilot sends are not confirmed by a host document, so every value but
 `startup` runs the background mode, whatever it is or when it is missing: the safe side,
 since it never changes a checkout. The call has
-its own 8-second limit, polled in bash because macOS has no `timeout`: past it the hook sends TERM to the call's process group (so a grandchild of a multi-word `OKFIT_CLI_CMD` dies too; where job control is unavailable only the child is signalled), polls one more second, then sends KILL, and never waits on a process that is still alive. A TERM, INT or HUP to the hook itself stops that group the same way (TERM, one second of grace, then KILL), removes the call's temporary file and ends the hook (exit 143, which the hook library logs and fails open on); the hook sets no `EXIT` trap, which would replace the library's. Only exit `0`, `1` or
+its own 8-second limit, polled in bash because macOS has no `timeout`: past it the hook sends TERM to the call's process group (so a grandchild of a multi-word `OKFIT_CLI_CMD` dies too; where job control is unavailable only the child is signalled), polls for up to one more second, then always sends KILL to the group (harmless when the group is gone, and it ends a grandchild that ignored TERM after its parent ended), and never waits on a process that is still alive. A TERM, INT or HUP to the hook itself stops that group the same way (TERM, one second of grace, then KILL), removes the call's temporary file and ends the hook (exit 143, which the hook library logs and fails open on); one landing between the start of the child and the hook holding its pid still stops it. The hook sets no `EXIT` trap, which would replace the library's. A known, negligible limit: the shell reaps the child on its own, so for up to one polling tick a signal could name a pid already reaped, which needs the pid to be reused within that tick. Only exit `0`, `1` or
 `64` with a document of schema `okfit.bundles.settle/1` is read (exit `1` and `64` still
 print one; a `64` that refused one checkout still carries the others' rows, and a refused
 row adds no line); any other exit, a timeout, non-JSON or another schema adds nothing and never
