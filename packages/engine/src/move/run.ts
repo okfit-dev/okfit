@@ -173,7 +173,13 @@ export const planMove = Effect.fn("Move.plan")(function* (
 	if (/\s/.test(options.to)) return yield* new MoveError({ reason: "invalid-name", detail: options.to });
 	const destination = yield* resolveDestination(options.to, options.cwd, bundle, source.path);
 	if (destination === undefined) return yield* new MoveError({ reason: "outside-bundle", detail: options.to });
-	if (ConceptId.isReservedFile(destination)) return yield* new MoveError({ reason: "reserved", detail: destination });
+	// A reserved name in any letter case is refused (as the spelled name too, since `INDEX.MD` is not given a `.md`
+	// suffix): on a case-insensitive file system `Index.md` is `index.md`, which sync writes. Only the destination is
+	// checked this way; `ConceptId.isReservedFile` stays exact-case, so an existing `Index.md` is an ordinary concept.
+	const reservedName = (name: string) =>
+		ConceptId.isReservedFile(posix.basename(name.replace(/\/+$/, "")).toLowerCase());
+	if (reservedName(destination)) return yield* new MoveError({ reason: "reserved", detail: destination });
+	if (reservedName(options.to)) return yield* new MoveError({ reason: "reserved", detail: options.to });
 	if (destination === source.path) return yield* new MoveError({ reason: "same-path" });
 	const toAbsolute = path.join(bundle.root, destination);
 	const taken =

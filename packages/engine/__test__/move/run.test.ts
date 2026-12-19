@@ -196,6 +196,47 @@ describe("runMove", () => {
 	);
 
 	it.effect(
+		"refuses a reserved file name in any letter case as a destination, and moves from an `Index.md` concept",
+		() =>
+			withBundle(
+				(_project, okf) =>
+					Effect.gen(function* () {
+						const before = yield* Effect.promise(() => snapshot(okf));
+						const reason = (to: string, from = "decisions/b") =>
+							refusal(runMove({ ...base(okf, okf, from, to), dryRun: false })).pipe(
+								Effect.map((error) => (error instanceof MoveError ? error.reason : (error as { _tag: string })._tag)),
+							);
+						// The exact-case names are refused, at the root and below it (the control for the rest).
+						for (const to of ["index.md", "log.md", "decisions/index.md", "decisions/log"]) {
+							assert.strictEqual(yield* reason(to), "reserved", to);
+						}
+						// The same names in any other case get the same refusal, whatever the directory.
+						for (const to of [
+							"Index.md",
+							"INDEX.MD",
+							"Index",
+							"LOG.md",
+							"sub/Log.md",
+							"decisions/iNdEx.md",
+							"sub/deep/LOG",
+						]) {
+							assert.strictEqual(yield* reason(to), "reserved", to);
+						}
+						assert.deepStrictEqual(yield* Effect.promise(() => snapshot(okf)), before);
+						// An ordinary destination is unaffected, a near miss included.
+						assert.strictEqual(yield* reason("decisions/a"), "destination-exists");
+						yield* runMove({ ...base(okf, okf, "decisions/b", "decisions/index-of-things"), dryRun: false });
+						// A concept that is already called `Index.md` is an ordinary concept: it can be moved to an ordinary name.
+						yield* runMove({ ...base(okf, okf, "notes/Index", "notes/renamed"), dryRun: false });
+						const after = yield* Effect.promise(() => snapshot(okf));
+						assert.isDefined(after["notes/renamed.md"]);
+						assert.isUndefined(after["notes/Index.md"]);
+					}),
+				{ "notes/Index.md": "---\ntype: Convention\ntitle: Idx\n---\n\n# Idx\n" },
+			),
+	);
+
+	it.effect(
 		"refuses while a bundle Markdown file cannot be read, and writes nothing; the same bundle without it moves",
 		() =>
 			Effect.gen(function* () {
