@@ -3,6 +3,7 @@
 ## 2026-12-19
 
 * Updated Telemetry export at the three entry points
+* Updated Engine
 
 ## 2026-12-18
 

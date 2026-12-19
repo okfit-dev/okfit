@@ -36,6 +36,15 @@ export const reportedCount = (run: RunResult): number =>
 	run.report.conformance.length + run.report.lint.length + run.profileDiagnostics.length;
 
 /**
+ * The findings the caller adds for the bundle's own entry, as the span counts them: `BundleInputs.entryIssues` when it
+ * is a non-negative integer, and none otherwise. A count that is only telemetry must not fail a run or skew the span.
+ */
+export const entryIssueCount = (inputs: BundleInputs): number => {
+	const { entryIssues } = inputs;
+	return entryIssues !== undefined && Number.isInteger(entryIssues) && entryIssues >= 0 ? entryIssues : 0;
+};
+
+/**
  * The owner of one step's `Validate.run` span, from the instant the span opens until it ends, exactly once, whatever
  * way the step leaves.
  *
@@ -76,19 +85,17 @@ export const makeValidateSpan = (): ValidateSpan => {
 					}),
 				),
 			),
+		// The clock is read first: the claim, the count and the end then run as one synchronous step, which no
+		// interruption can split, so a span that is claimed is always ended.
 		end: (exit, count) =>
-			Effect.suspend(() => {
-				if (span === undefined || ended) return Effect.void;
-				// Claimed before the clock is read, so a second caller that races this one finds it taken.
-				ended = true;
-				const open = span;
-				return Effect.flatMap(Clock.currentTimeNanos, (nanos) =>
-					Effect.sync(() => {
-						if (count !== undefined) open.attribute("okfit.diagnostics.count", count);
-						open.end(nanos, exit);
-					}),
-				);
-			}),
+			Effect.flatMap(Clock.currentTimeNanos, (nanos) =>
+				Effect.sync(() => {
+					if (span === undefined || ended) return;
+					ended = true;
+					if (count !== undefined) span.attribute("okfit.diagnostics.count", count);
+					span.end(nanos, exit);
+				}),
+			),
 	};
 };
 

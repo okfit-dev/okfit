@@ -19,9 +19,14 @@ import { TelemetryRedaction } from "@effected/kit";
 import { OtlpCollector } from "@effected/plugin/testing";
 import type { MountSpec } from "@okfit/engine";
 import { MountPlumbing, inspectCheckouts } from "@okfit/engine";
+import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Effect, Layer, Option } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { Otlp } from "effect/observability";
+import { make as makePinned } from "../../src/engine/Engine.js";
+import { ROOT, SEED, sessionConfig } from "../utils/bundle.js";
+import { probe } from "../utils/checks.js";
+import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
 import { withDir } from "../utils/git.js";
 import { LEAK, assertLeaky, assertScrubbed, leakyGitFailure } from "../utils/gitLeak.js";
 import { setAt, writeTree } from "../utils/set.js";
@@ -121,5 +126,38 @@ describe("what a git failure of the mount plumbing and the project root exports"
 				assertScrubbed(held.requests, "the exported spans");
 			}),
 		),
+	);
+});
+
+describe("what a failed bundle exports", () => {
+	// Catches: the engine ending `Validate.run` with the error that failed the bundle, whose message holds a path, and
+	// the exporter letting the message through: only the error's tag may leave.
+	it.live("a Validate.run that a check failed exports the error's tag and not the path its message holds", () =>
+		Effect.gen(function* () {
+			const directory = "/secret/dir/checkout";
+			const failing = new RepositoryConfigRefusedError({ directory, keys: ["core.fsmonitor"] });
+			// The control: the error's own message does name the path.
+			assert.include(failing.message, directory);
+			const refusing = probe({
+				id: "refusing",
+				code: "footnote-undefined",
+				scope: "bundle",
+				reads: {},
+				effect: Effect.fail(failing),
+			}).check;
+
+			const held = yield* exportedBy(
+				Effect.gen(function* () {
+					const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [refusing] });
+					yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
+					yield* Effect.ignore(engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" })));
+				}).pipe(Effect.provide(enginePlatform(SEED))),
+			);
+
+			const failed = held.spans.find((span) => span.name === "Validate.run");
+			assert.isDefined(failed, "no Validate.run span was exported");
+			assert.strictEqual(failed?.status.message, "RepositoryConfigRefusedError");
+			assert.notInclude(held.requests, directory);
+		}),
 	);
 });

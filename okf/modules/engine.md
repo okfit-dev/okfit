@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-18T23:19:01Z
+  at: 2026-12-19T00:35:12Z
 x-okfit-integrity:
   generated:
-    body: 1516396a6e24f273
+    body: 062a9434dac4c3c3
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -916,7 +916,8 @@ own (`BundleInputs.entryIssues`, which the caller appends to the report afterwar
 engine owns the span from the instant the step opens it (`ValidateSpan`) and ends it exactly once:
 as a success when the step and its checks came to a result, as a failure when the bundle failed or
 its checkout was refused (the failure is the error that stopped it), and as the defect or the
-interruption when the event leaves that way, wherever the interruption lands.
+interruption when the event leaves that way, wherever the interruption lands (the end reads the clock first, then
+claims the span, sets the count and ends it in one synchronous step, which an interruption cannot split).
 
 A pinned bundle runs from its pin's inputs and the reference context the event
 passes. A folder bundle runs from its folder entry's inputs, with the loaded

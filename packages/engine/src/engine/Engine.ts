@@ -28,7 +28,7 @@ import type { ReferenceContext } from "../validate/references.js";
 import type { RunResult } from "../validate/run.js";
 import type { SetRunResult } from "../validate/runSet.js";
 import type { StepResult } from "./bundleStep.js";
-import { makeValidateSpan, reportedCount } from "./bundleStep.js";
+import { entryIssueCount, makeValidateSpan, reportedCount } from "./bundleStep.js";
 import type { ConfigDelta, SourceState } from "./configFiles.js";
 import { makeDocumentReads, makeDocuments } from "./documents.js";
 import type {
@@ -652,7 +652,7 @@ const build = (
 							: step;
 					// A bundle that failed or was refused ends the span as a failure; the count is the report's, so it is left off then.
 					yield* stepped._tag === "Stepped"
-						? span.end(Exit.void, reportedCount(stepped.step.run) + (inputs.value.entryIssues ?? 0))
+						? span.end(Exit.void, reportedCount(stepped.step.run) + entryIssueCount(inputs.value))
 						: span.end(Exit.fail(stepped.error));
 					return yield* publishOutcome(root, held, stepped, recomputed);
 				}).pipe(Effect.onExit((exit) => (Exit.isSuccess(exit) ? Effect.void : span.end(exit))));

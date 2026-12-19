@@ -3,7 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemFaults } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import { RepositoryConfigRefusedError, Trust } from "@okfit/profiles";
-import { Deferred, Effect, Fiber, Option, PlatformError } from "effect";
+import { Clock, Deferred, Effect, Fiber, Option, PlatformError } from "effect";
 import { selectBundles } from "../../src/config/set.js";
 import type { EngineExtra } from "../../src/engine/Engine.js";
 import { makeForFolders, make as makePinned } from "../../src/engine/Engine.js";
@@ -24,6 +24,11 @@ import { makeEndCounter, runCountingEnds } from "../utils/spanEnds.js";
 // included. The spans are counted with `utils/spanEnds.ts`, since the core span ignores a second `end`.
 
 const NOTES = `${ROOT}/notes.md`;
+/** A bundle that reports exactly one finding: a concept with a link to nowhere. */
+const WITH_FINDING = {
+	...SEED,
+	[`${ROOT}/c.md`]: "---\ntype: Module\ntitle: C\n---\n\n# C\n\nSee [gone](gone.md).\n",
+};
 /** A Markdown file that is not a concept: the load opens it, and a `target` step opens it again after `Validate.run` began. */
 const WITH_NOTES = { ...SEED, [NOTES]: "# Notes\n\nNo frontmatter.\n" };
 
@@ -82,14 +87,7 @@ describe("the Validate.run span ends with its step's outcome", () => {
 			// The control: a clean bundle would record a zero that any constant satisfies.
 			assert.strictEqual(run.attributes.get("okfit.diagnostics.count"), 1);
 			assert.strictEqual(run.attributes.get("okfit.documents.count"), 3);
-		}).pipe(
-			Effect.provide(
-				enginePlatform({
-					...SEED,
-					[`${ROOT}/c.md`]: "---\ntype: Module\ntitle: C\n---\n\n# C\n\nSee [gone](gone.md).\n",
-				}),
-			),
-		),
+		}).pipe(Effect.provide(enginePlatform(WITH_FINDING))),
 	);
 
 	it.effect("a step that fails in its own read ends it as a failure, once", () =>
@@ -176,6 +174,54 @@ describe("the Validate.run span ends with its step's outcome", () => {
 			assert.strictEqual(run.outcome, "interrupt");
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
+
+	it.effect("an interruption inside the engine's own end of the span cannot leak it", () =>
+		Effect.gen(function* () {
+			// The clock read that stamps the end interrupts the running fiber, once the step has ended: the interruption lands
+			// between the engine's explicit end beginning and the span being ended, the one place a claim made before the end
+			// could strand it.
+			let armed = false;
+			let fiber: Fiber.Fiber<unknown, unknown> | undefined;
+			const base = yield* Clock.Clock;
+			const interrupting: Clock.Clock = Object.assign(Object.create(base) as Clock.Clock, {
+				currentTimeNanos: Effect.suspend(() => {
+					if (armed) {
+						armed = false;
+						fiber?.interruptUnsafe();
+					}
+					return base.currentTimeNanos;
+				}),
+			});
+			const counter = makeEndCounter((name) => {
+				if (name === "Engine.bundleStep") armed = true;
+			});
+			fiber = yield* Effect.forkChild(
+				validateOnce().pipe(Effect.provideService(Clock.Clock, interrupting), Effect.withTracer(counter.tracer)),
+			);
+			const exit = yield* Fiber.await(fiber);
+			// The control: the interruption landed (the clock read disarmed itself), so the run did not finish.
+			assert.isFalse(armed, "the interrupting clock was never read");
+			assert.isTrue(exit._tag === "Failure" && exit.cause.reasons.some((reason) => reason._tag === "Interrupt"));
+			const run = onlyRun(counter.spans());
+			assert.strictEqual(run.outcome, "interrupt");
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	it.effect("an interruption after the explicit end leaves the span ended once, as the success it was", () =>
+		Effect.gen(function* () {
+			// The interruption lands right after the engine ended the span itself, so its `onExit` end runs with an interrupt
+			// exit: the guard must leave the span as it was ended, a success, and not end it a second time.
+			let fiber: Fiber.Fiber<unknown, unknown> | undefined;
+			const counter = makeEndCounter((name) => {
+				if (name === "Validate.run") fiber?.interruptUnsafe();
+			});
+			fiber = yield* Effect.forkChild(validateOnce().pipe(Effect.withTracer(counter.tracer)));
+			const exit = yield* Fiber.await(fiber);
+			assert.isTrue(exit._tag === "Failure" && exit.cause.reasons.some((reason) => reason._tag === "Interrupt"));
+			const run = onlyRun(counter.spans());
+			assert.strictEqual(run.outcome, "success");
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
 });
 
 describe("a declared checkout that is refused", () => {
@@ -205,6 +251,29 @@ describe("a declared checkout that is refused", () => {
 });
 
 describe("okfit.diagnostics.count counts the entry's own findings", () => {
+	it.effect("a BundleInputs.entryIssues that is not a non-negative integer counts as none", () =>
+		Effect.gen(function* () {
+			const countWith = (entryIssues: number | undefined) =>
+				Effect.gen(function* () {
+					const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+					const overrides = entryIssues === undefined ? {} : { entryIssues };
+					const { spans } = yield* runCountingEnds(
+						Effect.gen(function* () {
+							yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), ...overrides }))]);
+							return yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
+						}),
+					);
+					return onlyRun(spans).attributes.get("okfit.diagnostics.count");
+				});
+			const none = yield* countWith(undefined);
+			assert.strictEqual(none, 1);
+			assert.strictEqual(yield* countWith(2), 3, "a valid count is added");
+			for (const bad of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+				assert.strictEqual(yield* countWith(bad), none, `entryIssues ${bad} counts as none`);
+			}
+		}).pipe(Effect.provide(enginePlatform(WITH_FINDING))),
+	);
+
 	const TREE = {
 		"okfit.toml": '[bundles.mm]\npath = "mm"\n',
 		"mm/okfit.toml": 'repo = "o/n"\n[bundle]\npath = "."\nprofile = "none"\n',

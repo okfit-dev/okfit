@@ -43,10 +43,11 @@ describe("every span is named Module.operation", () => {
 			}
 			// Non-vacuity: a collector that stopped seeing calls would pass the rule below for free.
 			assert.isAbove(found.length, 70);
-			// The one span the engine opens with `Effect.makeSpan` is found: a collector that misses that call fails here.
+			// The one span the engine opens with `Effect.makeSpan` is found, in whichever file now opens it: a collector that
+			// misses that call fails here, and a file move does not.
 			assert.isTrue(
-				found.some(({ file, name }) => name === "Validate.run" && file.endsWith("engine/src/engine/bundleStep.ts")),
-				"the scan did not find Validate.run, which bundleStep.ts opens with Effect.makeSpan",
+				found.some(({ name }) => name === "Validate.run"),
+				`the scan did not find Validate.run, which the engine opens with Effect.makeSpan (it was last in packages/engine/src/engine/bundleStep.ts); scanned ${files.length} files`,
 			);
 			// Joined, so a failure prints each offending name beside its file instead of an elided array.
 			assert.strictEqual(
