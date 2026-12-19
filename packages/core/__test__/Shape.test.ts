@@ -42,6 +42,11 @@ heading = "Observable end state"
 aliases = ["End state"]
 `;
 
+const DECISION_TABLE = {
+	order: ["context", "decision"],
+	sections: { context: { heading: "Context" }, decision: { heading: "Decision", aliases: ["Choice"] } },
+} as const;
+
 /** The seven codes of the shape check, each with its `[lint]` key and its default severity (S7). */
 const SHAPE_CODES = [
 	["shape-section-missing", "shape_section_missing", "warning"],
@@ -143,14 +148,18 @@ role = "explanation"
 		}),
 	);
 
-	it("rejects an unknown key in a section table when excess keys are refused", () => {
+	it("drops an unknown key at decode, as every other nested table of the config does", () => {
+		// A plain decode never fails on an unknown key: the load rule is "never a validation error". Shape.unknownKeys reports it.
+		const decode = Schema.decodeUnknownSync(Shape.Declaration);
+		assert.deepStrictEqual<unknown>(decode({ sections: { a: { heading: "A", requried: false } } }), {
+			sections: { a: { heading: "A" } },
+		});
+		assert.deepStrictEqual<unknown>(decode({ section: { a: { heading: "A" } } }), {});
+		// Control: with excess keys refused, the same input fails, which is what the published JSON Schema closes.
 		const strict = Schema.decodeUnknownSync(Shape.Declaration, { onExcessProperty: "error" });
 		assert.doesNotThrow(() => strict({ sections: { a: { heading: "A" } } }));
-		// Control: the same input with a typo'd key fails, in a section and in the table.
-		assert.throws(() => strict({ sections: { a: { heading: "A", requierd: true } } }));
-		assert.throws(() => strict({ section: {} }));
+		assert.throws(() => strict({ sections: { a: { heading: "A", requried: false } } }));
 	});
-
 	it("rejects a value outside a key's vocabulary", () => {
 		const decode = Schema.decodeUnknownSync(Shape.Declaration);
 		for (const bad of [
@@ -179,6 +188,69 @@ role = "explanation"
 		assert.deepStrictEqual<unknown>(decode({ sections: { consequences: { required: false } } }), {
 			sections: { consequences: { required: false } },
 		});
+	});
+});
+
+describe("Shape.unknownKeys", () => {
+	const typos = (types: unknown): ReadonlyArray<string> => Shape.unknownKeys({ types });
+
+	it("names a misspelt key of a section, of the table and a misspelt table, as dotted paths", () => {
+		assert.deepStrictEqual(
+			typos({
+				Decision: {
+					shape: {
+						ordr: ["context"],
+						section: { context: { heading: "Context" } },
+						sections: { context: { heading: "Context", requried: false, alises: ["x"] }, why: { heading: "Why" } },
+					},
+				},
+			}),
+			[
+				"types.Decision.shape.ordr",
+				"types.Decision.shape.section",
+				"types.Decision.shape.sections.context.requried",
+				"types.Decision.shape.sections.context.alises",
+			],
+		);
+	});
+
+	it("names nothing for a correct shape, `shape = false`, a type with no shape or input that is not a table", () => {
+		assert.deepStrictEqual(typos({ Decision: { shape: DECISION_TABLE } }), []);
+		assert.deepStrictEqual(typos({ Decision: { shape: false }, Note: {}, Odd: "text", Other: { shape: [1] } }), []);
+		assert.deepStrictEqual(Shape.unknownKeys(undefined), []);
+		assert.deepStrictEqual(Shape.unknownKeys({ types: [] }), []);
+		assert.deepStrictEqual(Shape.unknownKeys({ types: { Decision: { shape: { sections: [] } } } }), []);
+	});
+
+	it("quotes a key that is not a plain word, and survives a key named like a prototype member", () => {
+		assert.deepStrictEqual(typos({ "A.B": { shape: { x: 1 } } }), ['types."A.B".shape.x']);
+		const hostile = JSON.parse('{"__proto__": {"shape": {"__proto__": 1}}, "constructor": {"shape": {"bad": 1}}}');
+		assert.deepStrictEqual(typos(hostile), ["types.__proto__.shape.__proto__", "types.constructor.shape.bad"]);
+	});
+
+	it("rides the config decode in `unknownKeys`, which merges by path and is never encoded back", () => {
+		const raw = { types: { Decision: { shape: { sections: { context: { heading: "Context", requried: false } } } } } };
+		const config = decodeConfig(raw);
+		assert.deepStrictEqual<unknown>(config.unknownKeys, { "types.Decision.shape.sections.context.requried": true });
+		// The typo is not in the decoded shape, and no key of the config is a typo's.
+		assert.deepStrictEqual<unknown>(config.types?.Decision?.shape, { sections: { context: { heading: "Context" } } });
+		assert.deepStrictEqual(config.extensions, {});
+		// Encoding writes the declared tables only: the typo does not come back and no `unknownKeys` key appears.
+		const encoded = Schema.encodeSync(OkfitConfig)(config);
+		assert.isFalse("unknownKeys" in encoded);
+		assert.deepStrictEqual<unknown>(encoded.types, {
+			Decision: { shape: { sections: { context: { heading: "Context" } } } },
+		});
+		// Layers union: a typo of a lower layer is still reported when a higher layer has its own.
+		const higher = decodeConfig({ types: { Decision: { shape: { lead: "required", ledd: 1 } } } });
+		assert.deepStrictEqual(Object.keys(OkfitConfig.merge(config, higher).unknownKeys ?? {}).sort(), [
+			"types.Decision.shape.ledd",
+			"types.Decision.shape.sections.context.requried",
+		]);
+		// A config with no typo carries no key at all, so every existing config decodes as before.
+		assert.isFalse("unknownKeys" in decodeConfig({ types: { Decision: { shape: DECISION_TABLE } } }));
+		// A user's own top-level `unknownKeys` is an unknown top-level key like any other.
+		assert.deepStrictEqual(Object.keys(decodeConfig({ unknownKeys: { a: true } }).extensions), ["unknownKeys"]);
 	});
 });
 

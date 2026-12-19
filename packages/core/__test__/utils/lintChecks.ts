@@ -94,7 +94,7 @@ export const lintOf = (
 				if (key === Facts.DeclaredVersion) return OkfVersion.declared(bundle);
 				if (key === Facts.ConfigFile) {
 					return {
-						extensionKeys: Object.keys(config.extensions),
+						extensionKeys: [...Object.keys(config.extensions), ...Object.keys(config.unknownKeys ?? {})],
 						okfVersion: config.okf_version,
 						path: options.configPath,
 					};

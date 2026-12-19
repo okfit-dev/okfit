@@ -49,7 +49,10 @@ export type ResolvedShapes = Readonly<Record<string, ResolvedShape>>;
  * @public
  */
 export interface ConfigFileFacts {
-	/** The keys of `OkfitConfig.extensions`: the unknown top-level keys. */
+	/**
+	 * The unknown keys: those of `OkfitConfig.extensions` (top-level, in file order), then the dotted paths of the keys a
+	 * decode dropped from a shape table (`OkfitConfig.unknownKeys`, `types.Decision.shape.sections.context.requried`).
+	 */
 	readonly extensionKeys: ReadonlyArray<string>;
 	readonly okfVersion: string | undefined;
 	/** The config file's path, printed in messages that name it; `undefined` when no file is known. */

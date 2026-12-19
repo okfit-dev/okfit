@@ -7,7 +7,10 @@ import type { Located } from "./located.js";
  * two cannot drift. A finding names no file (its file is `""`) and has no range.
  */
 
-/** `config-unknown-key`: one finding per top-level key of the config that okfit did not recognise, in file order. */
+/**
+ * `config-unknown-key`: one finding per key of the config that okfit did not recognise, in file order: a top-level key, or
+ * the dotted path of a key dropped from a shape table.
+ */
 export const configUnknownKeyFindings = (extensionKeys: ReadonlyArray<string>): ReadonlyArray<Located> =>
 	extensionKeys.map((key) => ({ message: `Unknown config key "${key}"`, range: undefined }));
 

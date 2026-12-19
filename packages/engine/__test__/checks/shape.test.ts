@@ -1,7 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { OkfitConfig } from "@okfit/core";
-import { LINT_CODE_ORDER } from "@okfit/core";
-import { Effect } from "effect";
+import { LINT_CODE_ORDER, OkfitConfig } from "@okfit/core";
+import { Effect, Schema } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
@@ -71,6 +70,61 @@ const at = (engine: EngineShape, changes: Parameters<typeof eventOf>[0]) =>
 	engine.dispatch(eventOf(changes, { validate: [ROOT], tier: "edit" }));
 
 const ALL_FILES = Object.keys(SHAPE_DOCUMENTS).sort();
+
+/** What `config-unknown-key` says for a config decoded from `raw` and merged over the session's, as a project resolves one. */
+const unknownKeysOf = (raw: Record<string, unknown>) =>
+	Effect.gen(function* () {
+		const config = OkfitConfig.merge(sessionConfig(), Schema.decodeUnknownSync(OkfitConfig)(raw));
+		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+		yield* committing(engine, [pinned(inputsAt(ROOT, { config }))]);
+		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
+		const files = yield* engine.bundleDiagnostics(ROOT);
+		return [...files.values()].flat().filter((entry) => entry.code === "config-unknown-key");
+	}).pipe(Effect.provide(enginePlatform(SEED)));
+
+const section = (extra: Record<string, unknown>) => ({
+	Decision: { shape: { sections: { context: { heading: "Context", ...extra } } } },
+});
+
+describe("a typo in a shape table is a config-unknown-key", () => {
+	it.effect("a misspelt key of a section names its dotted path, once", () =>
+		Effect.gen(function* () {
+			const found = yield* unknownKeysOf({ types: section({ requried: false }) });
+			assert.deepStrictEqual(
+				found.map((entry) => [entry.severity, entry.message]),
+				[["warning", 'Unknown config key "types.Decision.shape.sections.context.requried"']],
+			);
+		}),
+	);
+
+	it.effect("a misspelt table and a misspelt alias key are reported, with the top-level keys first", () =>
+		Effect.gen(function* () {
+			const found = yield* unknownKeysOf({
+				"x-top": 1,
+				types: {
+					Decision: { shape: { section: { context: { heading: "Context" } } } },
+					Runbook: { shape: { sections: { steps: { heading: "Steps", alises: ["Do"] } } } },
+				},
+			});
+			assert.deepStrictEqual(
+				found.map((entry) => entry.message),
+				[
+					'Unknown config key "x-top"',
+					'Unknown config key "types.Decision.shape.section"',
+					'Unknown config key "types.Runbook.shape.sections.steps.alises"',
+				],
+			);
+		}),
+	);
+
+	it.effect("a correct shape, and `shape = false`, report nothing (control: the same config with the typo does)", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* unknownKeysOf({ types: section({ required: false }) }), []);
+			assert.deepStrictEqual(yield* unknownKeysOf({ types: { Decision: { shape: false } } }), []);
+			assert.lengthOf(yield* unknownKeysOf({ types: section({ required: false, requried: true }) }), 1);
+		}),
+	);
+});
 
 describe("the shape check is registered", () => {
 	it("is one memoized document-scope core check, with its six codes after every older one in the report order", () => {

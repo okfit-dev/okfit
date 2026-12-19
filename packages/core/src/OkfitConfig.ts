@@ -12,7 +12,7 @@ import { withMergedShapes } from "./internal/shapeMerge.js";
 import { LintLevel, LintTable } from "./LintTable.js";
 import { Reference } from "./Reference.js";
 import { RepoIdentity } from "./RepoIdentity.js";
-import { ShapeDeclaration } from "./Shape.js";
+import { Shape, ShapeDeclaration } from "./Shape.js";
 
 // `LintLevel` and `LintTable` live in ./LintTable.js; they stay reachable from this module.
 export { LintLevel, LintTable };
@@ -659,6 +659,10 @@ export const okfitConfigFields = Schema.Struct({
 		}),
 	),
 	extensions: Schema.Record(Schema.String, Schema.Unknown),
+	// Wire bookkeeping like `extensions`, never written by a human and never encoded: the dotted paths of the keys a
+	// decode dropped from a `[types.<Name>.shape]` table (`Shape.unknownKeys`), by path so that layers union under
+	// `merge`. `config-unknown-key` reports each. Absent when the config has none.
+	unknownKeys: Schema.optionalKey(Schema.Record(Schema.String, Schema.Literal(true))),
 });
 
 /**
@@ -766,7 +770,9 @@ interface RawTable {
 }
 
 const RawTable = Schema.Record(Schema.String, Schema.Unknown);
-const KNOWN_KEYS = new Set(Object.keys(okfitConfigFields.fields).filter((key) => key !== "extensions"));
+const KNOWN_KEYS = new Set(
+	Object.keys(okfitConfigFields.fields).filter((key) => key !== "extensions" && key !== "unknownKeys"),
+);
 
 // Record<string, unknown> <-> struct, partitioning unknown top-level keys into
 // `extensions` (package-json internal/wire.ts precedent; contract deviation 4).
@@ -783,10 +789,15 @@ const OkfitConfigWire = RawTable.pipe(
 					if (KNOWN_KEYS.has(key)) known[key] = value;
 					else extensions[key] = value;
 				}
-				return { ...known, extensions } as unknown as OkfitConfigEncoded;
+				const dropped = Shape.unknownKeys(raw);
+				return {
+					...known,
+					extensions,
+					...(dropped.length === 0 ? {} : { unknownKeys: Object.fromEntries(dropped.map((path) => [path, true])) }),
+				} as unknown as OkfitConfigEncoded;
 			},
 			encode: (encoded: OkfitConfigEncoded): RawTable => {
-				const { extensions, ...known } = encoded;
+				const { extensions, unknownKeys: _dropped, ...known } = encoded;
 				// Typed fields win a collision: `extensions` can never shadow a known key.
 				return { ...extensions, ...known };
 			},

@@ -181,6 +181,42 @@ export const ShapeDeclaration = Schema.Union([
 export type ShapeDeclaration = typeof ShapeDeclaration.Type;
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Keys the schema does not know
+// ---------------------------------------------------------------------------------------------------------------------
+
+const isTable = (value: unknown): value is Readonly<Record<string, unknown>> =>
+	typeof value === "object" && value !== null && !Array.isArray(value);
+
+const PLAIN_KEY_RE = /^[A-Za-z0-9_-]+$/u;
+
+/** One key of a dotted path: a plain word as it is, anything else quoted, so `types."A.B".shape` stays one path. */
+const pathKey = (key: string): string => (PLAIN_KEY_RE.test(key) ? key : JSON.stringify(key));
+
+const SHAPE_KEYS: ReadonlySet<string> = new Set(Object.keys(ShapeTable.fields));
+const SECTION_KEYS: ReadonlySet<string> = new Set(Object.keys(ShapeSection.fields));
+
+const unknownKeys = (raw: unknown): ReadonlyArray<string> => {
+	if (!isTable(raw) || !isTable(raw.types)) return [];
+	const found: Array<string> = [];
+	for (const [type, declaration] of Object.entries(raw.types)) {
+		if (!isTable(declaration) || !isTable(declaration.shape)) continue;
+		const at = `types.${pathKey(type)}.shape`;
+		for (const [key, value] of Object.entries(declaration.shape)) {
+			if (!SHAPE_KEYS.has(key)) found.push(`${at}.${pathKey(key)}`);
+			else if (key === "sections" && isTable(value)) {
+				for (const [id, section] of Object.entries(value)) {
+					if (!isTable(section)) continue;
+					for (const sectionKey of Object.keys(section)) {
+						if (!SECTION_KEYS.has(sectionKey)) found.push(`${at}.sections.${pathKey(id)}.${pathKey(sectionKey)}`);
+					}
+				}
+			}
+		}
+	}
+	return found;
+};
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Resolving a declaration
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -705,6 +741,12 @@ export const Shape: {
 	/** The kinds of block a section may be required to hold. */
 	readonly ContentKind: typeof ShapeContentKind;
 	/**
+	 * The keys of the `types.*.shape` tables of a raw config table that the schema does not know, as dotted paths
+	 * (`types.Decision.shape.sections.context.requried`): what a decode drops without a word. A misspelt table
+	 * (`section` for `sections`) is reported as the table. Pure; input that is not a table names nothing.
+	 */
+	readonly unknownKeys: (raw: unknown) => ReadonlyArray<string>;
+	/**
 	 * The declared shape with its defaults filled and its slugs computed. None for no declaration or `false`. Never
 	 * fails: an `order` entry naming no section, a section with no heading and a second section holding a taken slug
 	 * are set aside and noted.
@@ -739,6 +781,7 @@ export const Shape: {
 	Table: ShapeTable,
 	Section: ShapeSection,
 	ContentKind: ShapeContentKind,
+	unknownKeys,
 	resolve,
 	compare,
 	insertion,
