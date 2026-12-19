@@ -7,8 +7,8 @@ import { detectNewline, stripBom } from "../verify/locate.js";
  * S-33: the plain atomic write over the kit's `AtomicFile.write`: an existing file keeps its mode, a file created for
  * the first time is simply created, and a failure at any step leaves the target untouched with no temp file behind. A
  * target without write permission is refused rather than replaced. It follows a symbolic link at the target and is
- * confined to nothing: sync and verify write through {@link writeConfined} instead, and only `okfit mv` still uses
- * this one.
+ * confined to nothing: every okfit writer (sync, verify and `okfit mv`) writes through {@link writeConfined} instead, so
+ * nothing but its own tests uses this one.
  *
  * @internal
  */
@@ -24,7 +24,7 @@ export const writeAtomic = Effect.fn("Sync.writeAtomic")(function* (target: stri
  * never the text of a file reached through a link (#524; the open-then-check races it leaves are the kit's). A refusal
  * is an answer: `{ refused }` carries the {@link LinkRefusal}, and the file is neither read nor written. The text keeps
  * a leading BOM in `text`, which `readFileString` drops, and `bom` says whether it had one; invalid UTF-8 fails with the
- * `PlatformError` of reason `InvalidData`, as {@link readAtomic} does.
+ * `PlatformError` of reason `InvalidData` as a plain read of the file does.
  *
  * @internal
  */
@@ -89,15 +89,6 @@ export const writeConfined = Effect.fn("Sync.writeConfined")(function* (
 	const path = yield* Path.Path;
 	return (yield* linkedAt(root, path.relative(root, target))) ?? ("changed-during-read" as const);
 });
-
-/**
- * `AtomicFile.readText` of a file the caller has already found, failing with the `PlatformError` the kit's
- * `AtomicFileReadError` wraps: the published sync, move and verify unions carry that error, unchanged. The text keeps a
- * leading BOM, which `readFileString` drops.
- *
- * @internal
- */
-export const readAtomic = (target: string) => AtomicFile.readText(target).pipe(Effect.mapError((error) => error.cause));
 
 /**
  * A line ending sync can keep: LF or CRLF. A lone CR is not one; a file whose only line breaks are lone CRs counts as

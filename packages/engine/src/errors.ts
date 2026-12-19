@@ -468,7 +468,12 @@ export class MigrationWriteError extends Schema.TaggedError<MigrationWriteError>
  * bundle's root project file (`detail` is its path), which must stay at the bundle root;
  * `unloaded-files` lists (one per line) the bundle's Markdown files okfit could not read (unclosed or
  * unparseable frontmatter, or a link out of the bundle), whose links to the moved file could not be rewritten; a file that is merely not a
- * concept (no frontmatter, or no `type`) is scanned and never listed.
+ * concept (no frontmatter, or no `type`) is scanned and never listed. `symlinked` (refused at plan time, nothing
+ * written, dry run included) lists the files the move would have to write that are, or sit under, a link: `okfit mv`
+ * never writes through one, so the moved file or a file with a link to it that is an alias of another file in the bundle
+ * is refused rather than written through to the file it points to. `write-refused` is the same rule met at write time,
+ * a link that appeared after the plan: `detail` is the refused file on its first line, then the files already
+ * rewritten, one per line (nothing was moved: the rename is last).
  *
  * @public
  */
@@ -483,6 +488,8 @@ export class MoveError extends Schema.TaggedError<MoveError>()("MoveError", {
 		"project-file",
 		"unloaded-files",
 		"changed-during-read",
+		"symlinked",
+		"write-refused",
 	]),
 	detail: Schema.optionalKey(Schema.String),
 }) {
@@ -500,6 +507,12 @@ export class MoveError extends Schema.TaggedError<MoveError>()("MoveError", {
 			return `these Markdown files are in the bundle but did not load as concepts, so their links to the moved file cannot be rewritten; run \`okfit validate\` and fix them first:\n${detail}`;
 		if (this.reason === "changed-during-read")
 			return `these files changed while the bundle was being read, so their links to the moved file cannot be rewritten; nothing was moved; run okfit mv again:\n${detail}`;
+		if (this.reason === "symlinked")
+			return `okfit mv never writes through a link, and these files are, or sit under, one (an alias of another file in the bundle); nothing was moved; move or edit the file the link points to instead:\n${detail}`;
+		if (this.reason === "write-refused") {
+			const [refused = "", ...written] = detail.split("\n");
+			return `${refused} became, or now sits under, a link while the move was being written, so it was not written and nothing was moved; ${written.length === 0 ? "no file was written before it" : `these files were already rewritten, so their links now name the destination:\n${written.join("\n")}`}`;
+		}
 		return `these links could not be located for rewriting; nothing was moved:\n${detail}`;
 	}
 }

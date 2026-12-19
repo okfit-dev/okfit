@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:29:58Z
+  at: 2026-12-19T02:39:58Z
 x-okfit-integrity:
   generated:
-    body: 98bdd8afbf51a46c
+    body: f6a87fc222122f34
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -443,7 +443,7 @@ the loader uses) and scanned like a concept body, its links and its core path
 fields rewritten, and it appears in the plan's edits only when it changes. A
 file with an unclosed or unparseable frontmatter block still refuses with
 `MoveError` `unloaded-files`. `mv` writes a rewritten file back with the
-leading UTF-8 byte-order mark it had (read back with `AtomicFile.readText`, which keeps the mark and decodes strictly, so a file that is not valid UTF-8 is refused by name), and re-records a concept's body
+leading UTF-8 byte-order mark it had (read back with `readConfined`, the confined `AtomicFile.readText`, which keeps the mark and decodes strictly, so a file that is not valid UTF-8 is refused by name; a link at the file refuses the plan with `MoveError` `symlinked`, and every write is `writeConfined`, so a link that appears later fails with `write-refused` naming the files already rewritten), and re-records a concept's body
 digest (`rerecordBodyDigest`) only when it matched the body before the move, so the next `sync` keeps
 `generated.at`; a stale or absent digest and a concept on old key names are not re-recorded (once the move is
 committed, the next `sync` re-stamps them, or reports a concept it cannot edit: both key spellings, an old key it cannot rename in place, or an

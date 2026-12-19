@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T02:26:21Z
+  at: 2026-12-19T02:39:58Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 458dadd95b02a8ce
+    body: 2ed7b8cac140811c
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -802,6 +802,17 @@ path holds a space.
 A file that changed while the bundle was being read (`read-changed`) is missing from the load, so its
 links to the moved file would be left behind: `mv` refuses (`MoveError` `changed-during-read`, exit
 `64`, naming the files) and writes nothing; run it again.
+
+`mv` never writes through a link (#534). Every read and write of a file inside the bundle is confined to
+the bundle root. A move whose source is a link that stays inside the bundle (an alias), or that would have to
+rewrite one, is refused at plan time, a dry run included (`MoveError` `symlinked`, exit `64`, naming the
+files, nothing written). The one exception is an alias whose planned text is its target's own planned text
+(an alias beside its target): it is left a link and not written, and it reads through to the target's
+rewrite. A link swapped in after the plan, at a referrer, at the moved file or at the destination
+directory, is refused when the write reaches it (`MoveError` `write-refused`, exit `64`): the first line
+of its detail is the refused file, the rest are the files already rewritten, one per line, and nothing is
+moved, since the rename is last. The files already rewritten stay rewritten; their links name the
+destination. A link swapped in between the kit's last check and its rename call can still redirect that one call.
 
 A rewritten concept that a human had verified drifts by the ordinary rule: `mv` never writes
 `verified`, `x-okfit-integrity.verified` or `generated.at`, and the plan lists the concepts whose current human

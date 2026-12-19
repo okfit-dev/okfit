@@ -235,7 +235,9 @@ export const renderFailure = (error: unknown, details: FailureDetails): Readonly
 	if (error instanceof MoveError) {
 		return error.reason === "unloaded-files" ||
 			error.reason === "changed-during-read" ||
-			error.reason === "unrewritable"
+			error.reason === "unrewritable" ||
+			error.reason === "symlinked" ||
+			error.reason === "write-refused"
 			? failureLines(error.message)
 			: [`error: ${oneLine(error.message)}`];
 	}
