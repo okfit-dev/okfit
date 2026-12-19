@@ -8,6 +8,7 @@ import {
 	ConfigPathNotFoundError,
 	DocumentPathError,
 	InitOverwriteError,
+	MoveError,
 	NotAPublicationError,
 	ProjectGitError,
 	PublicationNotFoundError,
@@ -16,6 +17,7 @@ import {
 	QueryUnknownVocabularyError,
 	SyncPlanStaleError,
 	SyncPublicationConflictError,
+	TargetResolutionError,
 	UnknownBundleError,
 	UnknownCheckoutError,
 	VerifyConceptNotFoundError,
@@ -342,5 +344,78 @@ describe("renderFailure cleans every branch of what a bundle or a repository cou
 		assert.deepStrictEqual(renderTyped(new ValidateUsageError({ reason: "a  padded   reason: 1, 2" })), [
 			"error: a  padded   reason: 1, 2",
 		]);
+	});
+});
+
+/** #521: a line break in an argument (LF, CR or both) must not start a second line, least of all one that begins `error:`. */
+describe("renderFailure keeps a line break taken from an argument on one line (#521)", () => {
+	const forged = "a\nerror: forged\rb\r\nc";
+	const shown = "a error: forged b c";
+	/** Exactly one `error:` line, and no line or character break anywhere in the output but between lines. */
+	const oneErrorLine = (lines: ReadonlyArray<string>) => {
+		assert.strictEqual(lines.filter((line) => line.startsWith("error:")).length, 1, JSON.stringify(lines));
+		for (const line of lines) assert.notMatch(line, /[\r\n\u2028\u2029]/u, JSON.stringify(line));
+	};
+
+	it("QueryConceptNotFoundError", () => {
+		const lines = renderTyped(new QueryConceptNotFoundError({ id: forged, reason: "not-a-concept" }));
+		assert.deepStrictEqual(lines, [`error: no concept "${shown}" in this bundle`]);
+		oneErrorLine(lines);
+	});
+
+	it("QuerySelectionError", () => {
+		const lines = renderTyped(new QuerySelectionError({ reason: "verified-conflict" }));
+		assert.deepStrictEqual(lines, ["error: query list takes --verified or --unverified, not both"]);
+	});
+
+	it("DocumentPathError", () => {
+		const lines = renderTyped(new DocumentPathError({ path: forged, reason: "not-markdown" }));
+		assert.strictEqual(lines.length, 1);
+		assert.include(lines[0] ?? "", `document path "${shown}" `);
+		oneErrorLine(lines);
+	});
+
+	it("PublicationNotFoundError, with and without the hint", () => {
+		const hint = "hint: run okfit query list --type Publication to list publication ids";
+		const plain = renderTyped(new PublicationNotFoundError({ id: forged }));
+		assert.deepStrictEqual(plain, [`error: no concept "${shown}" in the bundle`, hint]);
+		oneErrorLine(plain);
+		const entry = renderTyped(new PublicationNotFoundError({ id: forged, publication: forged }));
+		assert.strictEqual(entry.length, 1);
+		assert.include(entry[0] ?? "", `"${shown}"`);
+		oneErrorLine(entry);
+	});
+
+	it("NotAPublicationError", () => {
+		const lines = renderTyped(new NotAPublicationError({ id: forged, type: forged }));
+		assert.deepStrictEqual(lines[0], `error: "${shown}" is a ${shown}, not a Publication`);
+		oneErrorLine(lines);
+	});
+
+	it("TargetResolutionError: one line per failed argument, the class name gone, each quoted value on one line", () => {
+		const lines = renderTyped(
+			new TargetResolutionError({
+				failures: [
+					{ arg: forged, reason: "not-found", suggestion: "decisions/x" },
+					{ arg: "plain", reason: "not-found" },
+				],
+			}),
+		);
+		assert.deepStrictEqual(lines, [`error: no concept "${shown}" (did you mean decisions/x?)`, 'no concept "plain"']);
+		assert.isFalse(lines.join("\n").includes("TargetResolutionError"));
+		oneErrorLine(lines);
+	});
+
+	it("MoveError: a destination on one line, a list of files kept as lines", () => {
+		const reserved = renderTyped(new MoveError({ reason: "reserved", detail: forged }));
+		assert.deepStrictEqual(reserved, [`error: ${shown} is a reserved file name`]);
+		oneErrorLine(reserved);
+		const outside = renderTyped(new MoveError({ reason: "outside-bundle", detail: forged }));
+		assert.deepStrictEqual(outside, [`error: destination ${shown} is outside the bundle`]);
+		const list = renderTyped(new MoveError({ reason: "unloaded-files", detail: "modules/a.md\nmodules/b.md" }));
+		assert.strictEqual(list.length, 3);
+		assert.deepStrictEqual(list.slice(1), ["modules/a.md", "modules/b.md"]);
+		assert.isTrue((list[0] ?? "").startsWith("error: these Markdown files are in the bundle"));
+		assert.isFalse(list.join("\n").includes("MoveError"));
 	});
 });

@@ -9,6 +9,7 @@ import {
 	DeclareCheckoutError,
 	DocumentPathError,
 	InitOverwriteError,
+	MoveError,
 	NotAPublicationError,
 	ProjectGitError,
 	PublicationNotFoundError,
@@ -17,6 +18,7 @@ import {
 	QueryUnknownVocabularyError,
 	SyncPlanStaleError,
 	SyncPublicationConflictError,
+	TargetResolutionError,
 	UnknownBundleError,
 	UnknownCheckoutError,
 	VerifyConceptNotFoundError,
@@ -143,6 +145,10 @@ const relativeToCwd = (path: string, cwd: string): string => {
  *    included; the loader read it leniently, so the writer's strict read is the first to refuse it) renders as one
  *    `error: <path> is not valid UTF-8, so it was not read as text and was not changed` line naming the file (exit 3:
  *    an infrastructure failure, as for an unreadable bundle file).
+ * 5f. `PublicationNotFoundError`, `NotAPublicationError`, `TargetResolutionError` and `MoveError` quote an argument, so each
+ *    prints through `oneLine` too (#521): a `TargetResolutionError` is one `error:` line then one line per further
+ *    argument that did not resolve, with no class name; a `MoveError` is one line, except the three that list files
+ *    (`unloaded-files`, `changed-during-read`, `unrewritable`), whose lines are kept and each cleaned.
  * 6. A defect (`details.isDefect`: a `die`, a thrown exception, a bug) that no
  *    rule above claimed renders as `error: ` plus the kit's report for the
  *    run without its status marker, then `Please report at <issues URL>`.
@@ -198,19 +204,41 @@ export const renderFailure = (error: unknown, details: FailureDetails): Readonly
 	// `sync --publication`: an unknown id or a non-Publication gets the list hint; a
 	// renders entry that points nowhere is a fix-the-entry error and needs none, and a changed-during-read one is
 	// transient (run again), so neither gets it.
+	// These messages are one line and quote an argument, so each goes through `oneLine` whole (#521): a line feed in the
+	// argument is a space, never a second `error:` line.
 	if (error instanceof PublicationNotFoundError) {
+		const line = `error: ${oneLine(error.message)}`;
 		return error.publication === undefined && error.reason === undefined
-			? [...failureLines(error.message), "hint: run okfit query list --type Publication to list publication ids"]
-			: failureLines(error.message);
+			? [line, "hint: run okfit query list --type Publication to list publication ids"]
+			: [line];
 	}
 	if (error instanceof NotAPublicationError) {
-		return [...failureLines(error.message), "hint: run okfit query list --type Publication to list publication ids"];
+		return [
+			`error: ${oneLine(error.message)}`,
+			"hint: run okfit query list --type Publication to list publication ids",
+		];
 	}
 	if (error instanceof VerifySelectionError) return [`error: ${oneLine(error.message)}`];
-	if (error instanceof QueryUnknownVocabularyError) return failureLines(error.message);
-	if (error instanceof QueryConceptNotFoundError) return failureLines(error.message);
-	if (error instanceof QuerySelectionError) return failureLines(error.message);
-	if (error instanceof DocumentPathError) return failureLines(error.message);
+	if (error instanceof QueryUnknownVocabularyError) return [`error: ${oneLine(error.message)}`];
+	if (error instanceof QueryConceptNotFoundError) return [`error: ${oneLine(error.message)}`];
+	if (error instanceof QuerySelectionError) return [`error: ${oneLine(error.message)}`];
+	if (error instanceof DocumentPathError) return [`error: ${oneLine(error.message)}`];
+	// One line per argument that did not resolve (the message is those lines joined), each through `oneLine` so the
+	// quoted argument cannot forge another; the class name stays off, as for the verify refusals (#521).
+	if (error instanceof TargetResolutionError) {
+		const [first = "", ...rest] = error.failures.map((failure) =>
+			oneLine(new TargetResolutionError({ failures: [failure] }).message),
+		);
+		return [`error: ${first}`, ...rest];
+	}
+	// `mv` refusals: most are one line quoting the destination; the three that list files keep their lines.
+	if (error instanceof MoveError) {
+		return error.reason === "unloaded-files" ||
+			error.reason === "changed-during-read" ||
+			error.reason === "unrewritable"
+			? failureLines(error.message)
+			: [`error: ${oneLine(error.message)}`];
+	}
 	if (error instanceof DocumentStdinIsTerminalError) return failureLines(error.message);
 	// The kit's untrusted mode refused a repository's own git config: the engine's error names the keys redacted, and a
 	// raw kit refusal that reached here anyway is rebuilt the same way, so neither the kit's text nor a credential prints.
