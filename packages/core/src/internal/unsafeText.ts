@@ -38,9 +38,9 @@ const hasJoinerOrSelector = (value: string): boolean => {
 	return false;
 };
 
-const controlOr = (value: string, hidden: boolean): UnsafeTextProblem | undefined => {
+const problemOf = (value: string, hidden: (value: string) => boolean): UnsafeTextProblem | undefined => {
 	if (controlCharacterProblem(value) !== undefined) return "control-character";
-	return hidden ? "invisible-character" : undefined;
+	return hidden(value) ? "invisible-character" : undefined;
 };
 
 /**
@@ -56,7 +56,7 @@ const controlOr = (value: string, hidden: boolean): UnsafeTextProblem | undefine
  * `controlCharacterProblem` stays what the config's paths are held to.
  */
 export const unsafeTextProblem = (value: string): UnsafeTextProblem | undefined =>
-	controlOr(value, hasHazardOtherThan(value, ORTHOGRAPHIC));
+	problemOf(value, (text) => hasHazardOtherThan(text, ORTHOGRAPHIC));
 
 /** The same, for text that may span lines (a body): a tab, a line feed and a CR LF are layout there. */
 export const unsafeBodyProblem = (value: string): UnsafeTextProblem | undefined =>
@@ -69,7 +69,7 @@ export const unsafeBodyProblem = (value: string): UnsafeTextProblem | undefined 
  * name needs them.
  */
 export const unsafePathProblem = (value: string): UnsafeTextProblem | undefined =>
-	controlOr(value, UntrustedText.hazards(value).length > 0 || hasJoinerOrSelector(value));
+	problemOf(value, (text) => UntrustedText.hazards(text).length > 0 || hasJoinerOrSelector(text));
 
 /** How many code units of a hostile text an error message quotes before it cuts the rest with `…`. */
 const SHOWN_LIMIT = 200;
