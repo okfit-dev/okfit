@@ -30,7 +30,8 @@ const REASON_SENTENCE: Record<SkipReason, string> = {
 const humanMode = (name: string, mode: SyncResult["generated"], dryRun: boolean): ReadonlyArray<string> => {
 	if (!mode.selected) return [`${name}: not selected`];
 	const lines: Array<string> = [`${name}:`];
-	for (const id of mode.written) lines.push(`  wrote ${id}`);
+	// A dry run writes nothing: its per-file lines say what the summary line says (#542).
+	for (const id of mode.written) lines.push(`  ${dryRun ? "would write" : "wrote"} ${id}`);
 	for (const id of mode.migrated) lines.push(`  migrated ${id}`);
 	for (const id of mode.unchanged) lines.push(`  unchanged ${id}`);
 	for (const entry of mode.skipped) {

@@ -139,6 +139,19 @@ describe("humanSync", () => {
 		);
 	});
 
+	it("says would write, not wrote, on a dry run's per-file lines, and wrote on a real run (#542)", () => {
+		const real = humanSync(baseResult);
+		assert.include(real, "  wrote decisions/x");
+		assert.include(real, "  wrote log.md");
+		assert.notInclude(real.join("\n"), "would write ");
+		const dry = humanSync({ ...baseResult, dryRun: true });
+		assert.include(dry, "  would write decisions/x");
+		assert.include(dry, "  would write log.md");
+		assert.isFalse(dry.some((line) => line.startsWith("  wrote ")));
+		// The summary line is unchanged.
+		assert.include(dry, "would write 2, migrated 0, unchanged 1, skipped 0 (dry run, nothing written)");
+	});
+
 	it("names what legacy-key-unsupported refuses, and not a top-level merge key", () => {
 		const lines = humanSync({
 			...baseResult,

@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:35:03Z
+  at: 2026-12-19T01:41:42Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 189536aa6fe344fb
+    body: d737818e25bd167b
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -589,7 +589,7 @@ directory that holds a concept, whether or not the profile layout names
 it -- a custom type's directory is indexed the same way), and `log.md` (the root log, curated prose
 topped up by date). It runs all three modes, generated then index then
 log, in that fixed order, unless one or more `--only` flags narrow it to a
-subset. `--dry-run` computes every result and writes nothing. Log mode
+subset. `--dry-run` computes every result and writes nothing: its per-file lines say `would write <id>` where a real run says `wrote <id>`, matching the summary line (#542; the JSON envelope carries `dry_run: true`). Log mode
 considers every committed concept dated on or after the newest logged
 date, appending into that day's group unless it already names the concept
 (see [the log decision](../decisions/sync-log-days.md)); the title and any prose
