@@ -387,6 +387,7 @@ const verdictOf = (checkout, row) => {
 };
 const linesFor = (previous, reports, allowed) => {
 	const lines = [];
+	const printed = /* @__PURE__ */ new Set();
 	const next = /* @__PURE__ */ new Map();
 	for (const report of reports.slice(0, MAX_ROWS)) {
 		if (!isRecord(report) || report.status !== "settled" || !Array.isArray(report.outcomes)) continue;
@@ -397,7 +398,11 @@ const linesFor = (previous, reports, allowed) => {
 			const found = verdictOf(checkout, row);
 			if (found === void 0) continue;
 			next.set(found.key, found.verdict.state);
-			if (found.verdict.line !== void 0 && previous.get(found.key) !== found.verdict.state) lines.push(found.verdict.line);
+			const line = found.verdict.line;
+			if (line !== void 0 && previous.get(found.key) !== found.verdict.state && !printed.has(line)) {
+				printed.add(line);
+				lines.push(line);
+			}
 		}
 	}
 	return {

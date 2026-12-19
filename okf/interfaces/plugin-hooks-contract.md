@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:34:14Z
+  at: 2026-12-19T01:36:37Z
 tags:
   - architecture
 verified:
@@ -39,7 +39,7 @@ verified:
     at: 2026-12-05T23:43:56Z
 x-okfit-integrity:
   generated:
-    body: dddf4a9a27e094cf
+    body: 4c0c44c4bd7e3ec1
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:56Z
@@ -626,7 +626,7 @@ never stdout, and the launcher's exit with node's status.
 
 **State.** The previous poll's per-entry state lives in memory only, so a restart may repeat a line once. The state of
 an entry is its outcome, its `next` word and pull request number, keyed `<checkout>/<topic>`; a line prints when that state differs from
-the last poll's, and an entry absent from a poll is forgotten.
+the last poll's, and an entry absent from a poll is forgotten. A poll prints each distinct line once, so two rows that read the same say it once.
 
 **What a line may hold.** A line is chosen by the row's `status` and its `next` word (one of `submit`, `drop`, `settle`
 or `none`, else read as `settle`), and holds fixed phrases and three validated values: the checkout name (one `okfit context` reported
@@ -650,7 +650,7 @@ fails validation prints nothing. Every line names the checkout in its command.
 | `waiting` on `approval` | `okfit: the pull request for <topic> in <checkout> (#<pr>) is waiting for a review` |
 | `failed` (with a topic) | `okfit: okfit could not settle <topic> in <checkout>; run okfit bundles settle <checkout>` |
 | `failed` (a position topic `#<n>`) | `okfit: okfit could not settle entry <n> in <checkout>; run okfit bundles settle <checkout>` |
-| `failed` (no topic: the checkout itself, the fetch say) | `okfit: okfit could not settle <checkout>; run okfit bundles settle <checkout>` (state key `<checkout>/`) |
+| `failed` (no topic: the failure is the checkout's own, such as its fetch) | `okfit: okfit could not settle <checkout>; run okfit bundles settle <checkout>` (state key `<checkout>/`) |
 
 A position topic is read only for `needs-resolution` and `failed`, and an empty one only for `failed`: no other status is about an entry that has none. Nothing for any other `waiting`, `requeued`, `landed`, `withdrawn`, `dropped`, an unknown `needs-foreground` action, a
 `busy` or `refused` checkout, or the checkout's `saved`, `unapplied`, `leftover` and `conflicted` lists (a remote-only

@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # monitors/settle.sh — the settle monitor. A long-lived process the host starts with the plugin: while okfit pull
 # requests are in flight it polls `okfit bundles settle --remote-only --format json` and prints one fixed-text line when
-# something changes that the agent should act on. settle.mjs does the work; this launcher only finds node.
+# something changes that the agent should act on. settle.mjs does the work; this launcher finds node and the project,
+# hands the user's NODE_OPTIONS to the CLI instead of to node, proves the script loads (`--probe`), then execs it.
 #
 # IMPORTANT: stdout is the notification channel, one line per notification. Nothing here may write to it, and the
-# monitor's own diagnostics go nowhere a model reads. A missing node or the kill switch ends the script quietly.
+# monitor's own diagnostics go nowhere a model reads. A missing node or the kill switch ends the script quietly; a
+# script node cannot load ends it with one line on stderr.
 
 case "$0" in
 */*) dir="${0%/*}" ;;

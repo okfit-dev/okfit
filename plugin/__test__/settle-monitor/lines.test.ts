@@ -130,6 +130,31 @@ describe("linesFor: what each outcome says", () => {
 		expect(run([row([outcome({ status: "needs-resolution", topic: "#3\n", pr: 12 })])]).lines).toEqual([]);
 	});
 
+	it("prints nothing for a position that is not a plain positive number, in a needs-resolution or a failed row", () => {
+		for (const topic of ["#3; rm -rf ~", "#03", "#3'", "#0", " #3", "#3 ", "#-3", "#3.5", "#1234567890"]) {
+			expect(run([row([outcome({ status: "needs-resolution", topic, pr: 12, next: "drop" })])]).lines).toEqual([]);
+			expect(run([row([{ status: "failed", topic, operation: "push" }])]).lines).toEqual([]);
+		}
+	});
+
+	it("prints one line for lines that repeat within a poll, and still remembers each entry", () => {
+		const twice = run([
+			row([
+				{ status: "failed", topic: "", operation: "fetch" },
+				{ status: "failed", topic: "", operation: "push" },
+			]),
+		]);
+		expect(twice.lines).toEqual([`okfit: okfit could not settle kb; ${SETTLE}`]);
+		expect([...twice.next.keys()]).toEqual(["kb/"]);
+		// two rows of one entry and one pull request read the same
+		const same = run([row([outcome({ status: "repaired" }), outcome({ status: "repaired" })])]);
+		expect(same.lines).toHaveLength(1);
+		// lines of different entries are never merged
+		expect(
+			run([row([outcome({ status: "repaired" }), outcome({ status: "repaired", topic: "fix-b" })])]).lines,
+		).toHaveLength(2);
+	});
+
 	it("prints again when only an entry's next word changes", () => {
 		const first = linesFor(new Map(), [row([outcome({ status: "needs-resolution", next: "submit" })])], ALLOWED);
 		const second = linesFor(first.next, [row([outcome({ status: "needs-resolution", next: "drop" })])], ALLOWED);

@@ -182,6 +182,7 @@ export const linesFor = (
 	allowed: ReadonlySet<string>,
 ): { readonly lines: ReadonlyArray<string>; readonly next: ReadonlyMap<string, string> } => {
 	const lines: Array<string> = [];
+	const printed = new Set<string>();
 	const next = new Map<string, string>();
 	for (const report of reports.slice(0, MAX_ROWS)) {
 		if (!isRecord(report) || report.status !== "settled" || !Array.isArray(report.outcomes)) continue;
@@ -192,8 +193,11 @@ export const linesFor = (
 			const found = verdictOf(checkout, row);
 			if (found === undefined) continue;
 			next.set(found.key, found.verdict.state);
-			if (found.verdict.line !== undefined && previous.get(found.key) !== found.verdict.state) {
-				lines.push(found.verdict.line);
+			const line = found.verdict.line;
+			// One line per distinct text in a poll: two rows that read the same (a checkout-level failure listed twice) say it once.
+			if (line !== undefined && previous.get(found.key) !== found.verdict.state && !printed.has(line)) {
+				printed.add(line);
+				lines.push(line);
 			}
 		}
 	}
