@@ -275,7 +275,7 @@ describe("syncIndex: an index.md swapped after the check (OKF 0.3 section 3.2, #
 			it.effect(
 				`skips it as ${reason} (${when}), and never reads or writes the file it was swapped for (dryRun ${dryRun})`,
 				() => {
-					const [layer, trap] = swapOn(seed, "readFile", target, swap, when_);
+					const [layer, trap] = swapOn(seed, "open", target, swap, when_);
 					return Effect.gen(function* () {
 						const fs = yield* FileSystem.FileSystem;
 						const bundle = yield* Bundle.load({ root: ROOT });

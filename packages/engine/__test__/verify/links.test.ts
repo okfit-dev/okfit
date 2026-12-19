@@ -158,11 +158,18 @@ describe("verify reads the file it edits confined (#524)", () => {
 	it.effect(
 		"a file swapped for a link out between the load and the read is refused by the read itself (a dry run writes nothing)",
 		() => {
-			const [layer, trap] = swapOn(seed, "readFile", target, (fs) =>
-				Effect.gen(function* () {
-					yield* fs.remove(target);
-					yield* fs.symlink("/outside/d.md", target);
-				}),
+			// The load opens the file first, so the read under test is the second `open`.
+			const [layer, trap] = swapOn(
+				seed,
+				"open",
+				target,
+				(fs) =>
+					Effect.gen(function* () {
+						yield* fs.remove(target);
+						yield* fs.symlink("/outside/d.md", target);
+					}),
+				"before",
+				2,
 			);
 			return Effect.gen(function* () {
 				const fs = yield* FileSystem.FileSystem;
@@ -176,7 +183,7 @@ describe("verify reads the file it edits confined (#524)", () => {
 	);
 
 	it.effect("control: with nothing swapping, the same verify reads and writes the file", () => {
-		const [layer] = swapOn(seed, "readFile", target, () => Effect.void);
+		const [layer] = swapOn(seed, "open", target, () => Effect.void);
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const result = yield* runVerify({ ...options(ROOT, false), id: "decisions/d" });

@@ -233,7 +233,7 @@ describe("stampPublication: a Publication edited between the load and the write"
 	const seed = { [`${ROOT}/modules/a.md`]: MOD_A, [`${ROOT}/modules/b.md`]: MOD_B, [file]: PUB };
 	const EDITED = `${PUB}\nA note the author typed while sync ran.\n`;
 	const provide = (swap: (fs: FileSystem.FileSystem) => Effect.Effect<void, unknown>) => {
-		const [layer, trap] = swapOn(seed, "readFile", file, swap);
+		const [layer, trap] = swapOn(seed, "open", file, swap, "before", 2);
 		trap.arm();
 		return [Layer.mergeAll(layer, NodeCrypto.layerDigest), trap] as const;
 	};

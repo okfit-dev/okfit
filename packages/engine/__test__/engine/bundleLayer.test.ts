@@ -26,12 +26,13 @@ const OTHER = "/repo/other";
 
 /**
  * How many times one validation of `SEED` looks the bundle's root up (`realPath`): once per concept it holds, because
- * reading a concept resolves the root through the kit's `confineReal` (`readConfinedBytes`). It is not the
+ * reading a concept resolves the root through the kit's `confineReal` (`readConfinedBytes`), plus once for the load
+ * itself, which resolves the root's real path once for all of its reads (`Bundle.read`). It is not the
  * resource-location path (`locateResource` in `validate/repository.ts` resolves the project root and the bundle root,
- * but only for a concept with a `resource` value, and `SEED` has none): a probe with a third concept counted nine
- * lookups over three events, not six. The number moves with the bundle's concept count or with the loader's lookups.
+ * but only for a concept with a `resource` value, and `SEED` has none): a probe with a third concept counted twelve
+ * lookups over three events, not nine. The number moves with the bundle's concept count or with the loader's lookups.
  */
-const ROOT_LOOKUPS_PER_VALIDATION = 2;
+const ROOT_LOOKUPS_PER_VALIDATION = 3;
 const make = () => makeEngine({ disabledChecks: NO_GIT_CHECKS });
 const names = (outcome: {
 	readonly recomputed: ReadonlyArray<{ readonly name: string; readonly key?: string | undefined }>;
