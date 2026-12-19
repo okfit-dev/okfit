@@ -27,6 +27,9 @@ __test__/
                         # supersession, interruption, `configPath`, and the `migrationTarget` report and `planMigration`)
                         # (engine/reportFacts.test.ts: the facts a `RunResult` is assembled from, `legacyKeys`, `profileDiagnostics` and
                         # `signals`, hold after a full event, and a prose keystroke moves none of them);
+                        # (engine/signalFacts.test.ts: a concept's trust signal is a fact of its own: an edit recomputes the edited concept's
+                        # signal only and hashes nothing for the others (a counting `Digest`), an edit that leaves the signal cuts off, a removed
+                        # document releases its members, and two bundles keep theirs apart);
                         # (folderStaging.test.ts: a resolution stages its config reads and records them only once its outcome
                         # is known);
                         # engine/documents.test.ts pins the documents in the graph (a full event commits every file, an edit-tier

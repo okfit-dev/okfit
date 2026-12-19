@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T19:25:02Z
+  at: 2026-12-19T00:39:47Z
 x-okfit-integrity:
   generated:
-    body: da2d6eaf5d798951
+    body: 72aa23a1c6e88a68
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -100,8 +100,8 @@ merge keys and flow mappings, and its zero-length inserts join
 — two zero-length inserts at one offset are the "overlapping edits" case
 `MarkdownEdit.applyAll` treats as a programmer error. Digests that are all
 digits or digits-e-digits are written single-quoted. `Trust.check` reports
-`verified-drift` as a check, and the step computes the per-concept `signals`
-(`Trust.signals`) even when the lint is `off`
+`verified-drift` as a check, and the step assembles the per-concept `signals`
+(from each concept's own `signal` fact, `Trust.parts`, and the staleness at the step's `now`) even when the lint is `off`
 because the editor and agent surfaces need them; the engine keeps the last
 ones of each bundle (`signals(root)`). `ConceptSummary` carries `tier`, `integrity`
 `stale` and `staleness` (`fresh`, `stale`, `unknown` or `malformed`), `TrustDrift` holds `reason`, `edited_by` and `edited_at`, and
@@ -591,8 +591,11 @@ literal `resource` stays `source-resource-missing`'s) require `disk`. `untracked
 but that git ignores or does not track (batched per repository through `GitFacts`,
 submodules resolved against their own index). It never runs on an `edit` event and an engine
 built with `disabledChecks` holding `untracked` (the language server's) does not run it
-at all. It judges only literal resources of this project: a file behind a named reference
-is not judged, since its check reads no reference context. `references`
+at all. It judges the literal resources of this project and the files its named references reach under a root in the
+consumer's own repository and in no declared checkout (`ReferenceRoot.own`); a file behind a reference whose root lies in a
+declared checkout is skipped without asking git. It reads `EngineFacts.CitedReferences`, the declared roots of the names its own
+document cites (a family keyed by root and cited names, so a moved reference moves it for the documents that
+cite it and no other); see [the check contract](../decisions/engine-check-contract.md). `references`
 (`validate/references.ts#referenceFindings`) requires `disk` and reads the set step's
 reference context for the bundle. The software-project profile adds `publications`
 through `Profile.checks`. The `surfaces`
@@ -895,10 +898,15 @@ every open buffer stay.
 `bundleStep.ts` validates one bundle over the overlay file system, on the
 bundle the engine's documents give it (`readBundle`, see [Checks and
 documents](#checks-and-documents)) rather than a `Bundle.load` of its own. It reads the bundle
-fact, computes the signals and the run's migration report (both need `Digest` or a file read, so
-they are sources the step commits and not facts), and assembles the `RunResult`
+fact, computes the run's migration report (it reads a file, so it is a source the step commits and
+not a fact) and the trust signals, and assembles the `RunResult`
 from the bundle fact, `Validate.conformance` and the report facts of `reportFacts.ts`
-(`profileDiagnostics`, `legacyKeys`, `signals`, `migration`); the lint findings are the
+(`profileDiagnostics`, `legacyKeys`, `signals`, `migration`). A concept's trust signal is a fact
+of its own (`signal[root\0file]`), so an edit recomputes the edited concept's signal alone; the one
+effect in it, the content digest of a bound verification (`Digest`), is hashed outside the graph
+for a concept whose parse changed and committed as a source (`signalInput[root\0file]`) the fact
+reads, and `signals` is assembled from the members and the staleness at `now`, which no fact may
+read. The lint findings are the
 checks' (`Engine.withChecks` puts the runner's diagnostics in `report.lint`), and no lint runs
 outside a check. The `edit` tier owes no check that requires `git`
 (the `generated-at-drift-git` and `untracked` checks), so a keystroke asks git nothing;
@@ -968,7 +976,13 @@ parses, and `linkTargets[root]` is `Graph.linkTargets` over it, equal under
 project the bundle for the bundle-scope checks: `layout[root]` (the files, the directories
 that owe an index and the index paths read, from `Derive.layout`), `walkFindings[root]` (the
 walk's findings, then each refused read's) and `declaredVersion[root]` (the root index's
-declared version). `checks/configFacts.ts` gives a check only its part of the config
+declared version). A fourth, `supersededBy[root\0file]` (`Facts.SupersededByTarget`, `Graph.supersededBy`), is one
+deprecated document's own `superseded_by` resolved against `linkTargets[root]`, so `superseded-by-unresolved` reruns
+when that resolution moves and not for a heading edit or an unrelated file; it is released before the parse it reads.
+A bundle that declares no reference holds an `undefined` reference context, whatever the set holds, so another
+bundle's edit does not move what its `references` check reads. A project root of `""` stays `""` (never the working
+directory), and the `resources`, `untracked` and `surfaces` checks report nothing for it. The surfaces check's
+compiled glob patterns are kept per engine (one cache for each `DiskFacts`), not at module level. `checks/configFacts.ts` gives a check only its part of the config
 (`Facts.TypeRules`, `Actors`, `ConfigFile`, `NonConcepts`), each under structural equality over
 the root's inputs. A `full`
 step reads the whole bundle through the overlay (`Bundle.read`, whose span sits
@@ -1032,7 +1046,11 @@ runs it:
   overrides the bundle's own. A run that fails, by a
   typed failure or a defect, stores one diagnostic naming the check, so the other
   checks still report; it sits under the first of the check's codes that is not
-  `off`, at that code's configured severity. The cause is logged as a warning and
+  `off`, at that code's configured severity; a document-scope check that fails the same way for several documents
+  (the same check id and the same failure text) is reported once, at the first document by file order, though every
+  document is still owed the run again. The runner also tells a memoized check which of its codes are `off`
+  (`MemoizedInput.off`), so a check that weighs one code at a cost skips it (the `publications` check hashes no source
+  when `publication-drift` is `off`). The cause is logged as a warning and
   ends the `Check.run` span as a failure or a defect, so a bug in a check shows in
   a trace. A typed git failure in the git check is such a diagnostic. A diagnostic
   of a code the check did not declare is dropped and replaced by one such

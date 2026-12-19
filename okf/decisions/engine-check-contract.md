@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-18T22:35:43Z
+  at: 2026-12-19T00:39:47Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: a5c510b77ca87963
+    body: e4aae0bce3120514
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -194,7 +194,8 @@ the walk) and facts over them.
 - **Two checks of one code get distinct ids.** An id is the check's own name
   and equals its code only when it emits one. `generated-at-drift` is two
   checks, `generated-at-drift-body` (tier 1, per document, memoized) and
-  `generated-at-drift-git` (tier 2, per document, memoized, `requires: ["git"]`). The
+  `generated-at-drift-git` (tier 2, per document, memoized, `requires: ["git", "disk"]`: it reads `GitFacts.locate`, which
+  is kept per disk revision, so it runs again on every `full` event and asks git nothing new). The
   runner refuses two checks of one id.
 - **Outside git, tier-1 provenance findings are reported (Spencer).** This is
   the one named exception to "no lint changes what it reports", and it reaches
@@ -238,9 +239,36 @@ the walk) and facts over them.
   `runSet` are one batch on a fresh engine. The functions that ran the lints
   as one step are gone: `Validate.lint`, `Validate.all`, `Provenance.lint`,
   `Trust.lint` and `Publications.lint` (with `ValidateOptions`), and the
-  engine's `lintReferences`; the other lint functions were internal. One capability went with them:
-  `untracked` no longer judges a file behind a named reference, which today's
-  `run` never passed a reference context for either, so no report changed.
+  engine's `lintReferences`; the other lint functions were internal. The port
+  left one capability out for a while: `untracked` did not judge a file behind a
+  named reference, which `run` never passed a reference context for either, so
+  no report changed. The next bullet gives it back.
+- **`untracked` judges the files named references reach in the consumer's own
+  repository, and skips the rest.** A `resource` or `sources[].resource`
+  written `name:path` is classified as any other cited file: same codes, severity,
+  range on the value and message. Whose file it is decides whether it is judged.
+  A root is judged when it is own (`ReferenceRoot.own`): the consumer's own
+  repository names it, and the directory it lands in is held by no declared
+  checkout (a registered submodule or a `kind = "path"` one). A root in a
+  declared checkout is skipped without asking git, whether its repository is
+  another one or the consumer's own with a `path` that lands inside the checkout,
+  where the superproject's index would delegate into the checkout. A mounted
+  bundle's own roots are the consumer's repository, not its checkout's: its
+  reference to the consumer's repository is judged, and git is asked only where
+  the checkout starts, so a file outside it is not classified; its reference to
+  its own checkout's repository is a checkout root and is skipped. A `resource`
+  written as a plain path is not a reference and keeps its own rule. The finding
+  would be that repository's: the consumer cannot track
+  or un-ignore a file in a checkout, a read-only checkout is not the consumer's
+  to change, and okfit runs git inside a checkout only in the untrusted mode of
+  [Git inside a mounted checkout](untrusted-checkout-git.md), under that bundle's
+  own entry, never from another bundle's check. The check reads a narrow engine
+  fact, `EngineFacts.CitedReferences`: the declared roots of the names its own
+  document cites, compared field by field, with no loaded bundle in it. A moved
+  or dropped reference therefore moves the check for the documents that cite it
+  and for no other. The rule adds a finding where none was reported, so a bundle
+  that cites an untracked file by name now gets `resource-untracked`; no stored
+  parity report cites one.
 - **A check says what state it is in (Spencer).** A planned, disabled or
   unavailable check shows that status: `describeChecks` lists the registry with
   each check's id, source, scope, codes, kind, severity, `requires` and status
@@ -255,6 +283,11 @@ the walk) and facts over them.
 
 ## Alternatives rejected
 
+- **Judge a file behind a reference into a checkout against that checkout.**
+  Rejected for `untracked`. It would run git in another repository from this
+  bundle's check, under this bundle's trust, where the checkout needs the sealed
+  strict mode and its own bundle's entry, and it would report a finding the
+  consumer cannot act on. The checkout's own bundle reports its own files.
 - **A pure function from read values to diagnostics.** It cannot be
   interrupted, cannot reach git or the disk and cannot fail with a type.
   Outside state would be computed by each front end first and passed in, which

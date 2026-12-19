@@ -6,7 +6,7 @@ import type { ConceptSignal, GitHistory } from "@okfit/profiles";
 import type { Graph as EffectGraph, PlatformError, Scope } from "effect";
 import { Context, DateTime, Effect, Exit, FileSystem, Option, Path, Result, Semaphore, Tracer } from "effect";
 import type { Digest } from "effect/crypto";
-import { BUILTIN_CHECKS, withoutDisabled } from "../checks/registry.js";
+import { BUILTIN_CHECKS, unknownDisabled, withoutDisabled } from "../checks/registry.js";
 import { makeRunner } from "../checks/runner.js";
 import type { CheckStatusEntry } from "../checks/status.js";
 import { describeChecksOver } from "../checks/status.js";
@@ -287,6 +287,9 @@ const build = (
 		// A front end that switches a check off (the language server leaves the git-backed one to a save-time `okfit
 		// validate`) leaves it unavailable: it never runs, and its codes still count as the check's, so nothing else reports them.
 		const checks = withoutDisabled(allChecks, options.disabledChecks);
+		// An id no check has leaves every check running: say so once, naming the ids (front-end constants, never user text).
+		const unknown = unknownDisabled(allChecks, options.disabledChecks);
+		if (unknown.length > 0) yield* Effect.logWarning(`disabledChecks names no check: ${unknown.join(", ")}`);
 		const path = yield* Path.Path;
 		const underlying = yield* FileSystem.FileSystem;
 		const context = yield* capturedServices<EngineServices>();
@@ -451,7 +454,9 @@ const build = (
 						switch (change._tag) {
 							case "BundlePinned": {
 								const root = path.resolve(change.inputs.root);
-								const projectRoot = path.resolve(change.inputs.projectRoot);
+								// A project root of nothing stays nothing: resolved, it would be the working directory, and the engine's
+								// lints would judge every cited file against wherever the process happens to run.
+								const projectRoot = change.inputs.projectRoot === "" ? "" : path.resolve(change.inputs.projectRoot);
 								const inputs =
 									root === change.inputs.root && projectRoot === change.inputs.projectRoot
 										? change.inputs

@@ -12,7 +12,7 @@ import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path } from "effect";
 import type { BundleEntry, BundleSet, ReferenceRoot } from "../config/set.js";
 import { fieldPaths, locateDestination } from "../move/references.js";
-import type { PathOps } from "./repository.js";
+import type { PathOps, ResourceLocation } from "./repository.js";
 import { confinedReal, realOrAbsent, stripSuffix, withinRoot } from "./repository.js";
 
 /**
@@ -186,6 +186,49 @@ export const resolveReferenceOn = (
 		if (!(yield* disk.exists(real))) return missing;
 		return (yield* conceptAt(disk, path, context, absolute, real)) ?? ({ _tag: "file", root, absolute } as const);
 	});
+
+/**
+ * The absolute path of the file `value` names as a named reference, when it names one under a root in the consumer's own
+ * repository (`ReferenceRoot.own`): the files the `untracked` check judges. `None` for anything else: not a reference,
+ * undeclared, not mounted, missing, or a root in a declared checkout, whose files belong to another repository.
+ *
+ * @internal
+ */
+export const ownReferenceFileOn = (
+	disk: ReferenceDisk,
+	path: PathOps,
+	context: ReferenceContext,
+	value: string,
+): Effect.Effect<Option.Option<string>, PlatformError.PlatformError> =>
+	Effect.map(resolveReferenceOn(disk, path, context, value), (resolution) =>
+		resolution._tag === "file" && resolution.root.own === true ? Option.some(resolution.absolute) : Option.none(),
+	);
+
+/**
+ * Where the file {@link ownReferenceFileOn} finds ended up, as the `untracked` check wants it: `found` with its absolute
+ * and real path, `missing` for anything else (not one of the consumer's own files, or a path whose real path cannot be
+ * had). The check and the test helper that runs its body both call this, so the two cannot drift.
+ *
+ * @internal
+ */
+export const locateOwnReferenceOn = (
+	disk: ReferenceDisk & { readonly realPath: (target: string) => Effect.Effect<string, PlatformError.PlatformError> },
+	path: PathOps,
+	context: ReferenceContext,
+	value: string,
+): Effect.Effect<ResourceLocation, PlatformError.PlatformError> =>
+	ownReferenceFileOn(disk, path, context, value).pipe(
+		Effect.flatMap(
+			Option.match({
+				onNone: () => Effect.succeed<ResourceLocation>({ _tag: "missing" }),
+				onSome: (absolute) =>
+					disk.realPath(absolute).pipe(
+						Effect.map((real): ResourceLocation => ({ _tag: "found", absolute, real })),
+						Effect.catch(() => Effect.succeed<ResourceLocation>({ _tag: "missing" })),
+					),
+			}),
+		),
+	);
 
 const CODES = {
 	undeclared: "reference-undeclared",

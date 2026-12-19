@@ -259,8 +259,8 @@ describe("documents in the engine's graph", () => {
 				`result[broken-links\0${keyOf("b.md")}]`,
 				`text[${keyOf("b.md")}]`,
 			]);
-			// Every other member is the stored result of another document-scope check.
-			assert.isTrue(before.every((label) => /^(parsed|text|result)\[/.test(label)));
+			// Every other member is the stored result of another document-scope check, the concept's trust signal and its input, or its `superseded_by` resolution.
+			assert.isTrue(before.every((label) => /^(parsed|text|result|signal|signalInput|supersededBy)\[/.test(label)));
 			// An editor holds a buffer on another file, one that is not on disk as it reads there, while b.md is deleted.
 			const buffered = moduleConcept("A", "See [B](b.md). Only in the buffer.");
 			yield* committing(engine, [opened(A, buffered)]);

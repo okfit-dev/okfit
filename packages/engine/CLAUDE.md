@@ -122,14 +122,16 @@ src/
                                 share (add the folder, open the call's documents as buffers, validate the present entries, read
                                 the run); adds no span, `Engine.dispatch` covers it
     bundleStep.ts           -- bundleStep, StepResult: one bundle's validation over the overlay file system: reads the bundle fact,
-                                computes the signals and the run's migration report (both need `Digest` or a file read, so they are not
-                                fact computes: it commits them as sources), and assembles the `RunResult` from the bundle fact,
+                                computes the signals (`ReportFacts.trust`) and the run's migration report (a digest needs `Digest`, a migration
+                                a file read, so neither is a fact compute: it commits their inputs as sources), and assembles the `RunResult` from the bundle fact,
                                 `Validate.conformance`, and the report facts (the runner's diagnostics are merged in by `Engine`)
     reportFacts.ts          -- makeReportFacts, migrationKey (internal): the facts a `RunResult` is assembled from: `profileDiagnostics[root]`
                                 (`profile.check` over the bundle fact) and `legacyKeys[root]` (the ids that still carry a legacy key
-                                name), families over the root's inputs and the bundle; `signals[root]` (`Trust.signals`) and
-                                `migration[root\0target]` (`migrationFindings`) source families the step commits; all compared
-                                structurally, so a prose keystroke moves none of them
+                                name), families over the root's inputs and the bundle; `signal[root\0file]` (one concept's trust signal without the
+                                clock, a fact over its `signalInput[root\0file]` source and `humans[root]`; `trust` hashes the digest a
+                                bound verification needs outside the graph, only for a concept whose parse changed, and assembles the
+                                bundle's `signals[root]` with the staleness at `now`) and `migration[root\0target]` (`migrationFindings`)
+                                source families the step commits; all compared structurally, so a prose keystroke moves none of them
     setStep.ts              -- makeSetSteps: the set step (once per folder per event), reference contexts,
                                 refused checkouts, setRun
     documents.ts            -- makeDocuments, makeDocumentReads (internal): each bundle's walk and each Markdown file's text are
@@ -163,7 +165,11 @@ src/
                                 (`resourceFindings`, `surfaceFindings`, `referenceFindings`, `untrackedFindings`), shared so the two cannot
                                 drift; `EngineOptions.disabledChecks` (check ids) leaves a check unavailable, so it is not run and reports nothing),
                                 engineFacts.ts (EngineFacts.ProjectRoot, the bundle's project root; EngineFacts.References, the set step's
-                                reference context per bundle, a source family compared structurally by `sameReferenceContext`),
+                                reference context per bundle, a source family compared structurally by `sameReferenceContext`;
+                                EngineFacts.CitedReferences, document scope: the declared roots of the names one document's `resource`
+                                values cite (`citedNamesOf`), a family the runner keys by root and names, compared by `sameCitedReferences`;
+                                `untracked` reads it and judges a reference only under a root with `ReferenceRoot.own`: the consumer's repository names it
+                                and no declared checkout holds the directory it lands in; a root in a checkout is skipped without asking git),
                                 status.ts (@public, the exception under checks/: CheckStatusEntry, CheckLastRun, DescribeChecksInput,
                                 describeChecks (pure: the built-in registry plus the profile's `Profile.checks`, each with its severity
                                 (`mixed` when its codes differ) and status: `planned` or `unavailable` as declared, `disabled-by-front-end`
@@ -195,6 +201,10 @@ src/
                                   `EngineEvent.refresh` asks, its reads moved, it has no result, or its `refresh` policy
                                   answers refresh (`maxAge`: age at the event's `now` >= it; `check`: asked on every `full`
                                   event over the facts it lists; no policy: every `full` event)
+                                - the input a memoized check receives names the check's codes that are `off` (`off`); a document-scope
+                                  check that fails the same way for several documents is reported once, at the first document by file order
+                                - `EngineOptions.disabledChecks` ids that name no check (of the registry, of any named profile, or the set step's
+                                  `config-local-tracked`) are logged once as a warning when the engine is built (`unknownDisabled`)
                                 - a refresh request on a `full` event also owes every memoized check that requires `git` or `disk`,
                                   and drops what `GitFacts`/`DiskFacts` kept for the root, so each asks afresh
                                 - a result stamped after the event's `now` is owed without asking the policy; a `check`

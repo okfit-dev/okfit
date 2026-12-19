@@ -2,7 +2,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
 import { Concept, ConceptId, Diagnostic, Facts, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
-import { DateTime, Effect, Option, Result } from "effect";
+import { DateTime, Effect, Layer, Option, Result } from "effect";
+import { Digest } from "effect/crypto";
 import { Derivation } from "../src/Derivation.js";
 import { Publications } from "../src/Publications.js";
 
@@ -410,6 +411,56 @@ describe("Publications.check", () => {
 		Publications.check
 			.run({ root: bundle.root, file: undefined, values: { bundle }, now: DateTime.makeUnsafe(0) })
 			.pipe(Effect.provide(NodeCrypto.layerDigest));
+
+	it.effect("hashes no body when the runner says drift is off, and reports the orphan all the same", () =>
+		Effect.gen(function* () {
+			const hashed: Array<string> = [];
+			const counting = Layer.effect(
+				Digest.Digest,
+				Effect.map(Digest.Digest, (real) =>
+					Digest.Digest.of({
+						digest: (algorithm, data) => {
+							hashed.push(String(algorithm));
+							return real.digest(algorithm, data);
+						},
+						digestHex: (algorithm, data) => {
+							hashed.push(String(algorithm));
+							return real.digestHex(algorithm, data);
+						},
+					}),
+				),
+			).pipe(Layer.provide(NodeCrypto.layerDigest));
+			const drifting = publication(
+				{
+					"x-okfit-surface": "../surfaces/missing.md",
+					"x-okfit-renders": [{ path: "../interfaces/a.md", body: STALE.slice(0, 16) }],
+				},
+				`x-okfit-surface: ../surfaces/missing.md\nx-okfit-renders:\n  - path: ../interfaces/a.md\n    body: ${STALE.slice(0, 16)}\n`,
+			);
+			const bundle = bundleOf(sourceA, surface, drifting);
+			const ask = (off: ReadonlySet<string> | undefined) =>
+				Publications.check
+					.run({
+						root: bundle.root,
+						file: undefined,
+						values: { bundle },
+						now: DateTime.makeUnsafe(0),
+						...(off === undefined ? {} : { off }),
+					})
+					.pipe(Effect.provide(counting));
+			// Control: with nothing off the same bundle is hashed and drifts.
+			const all = yield* ask(undefined);
+			assert.deepStrictEqual(all.map(({ code }) => code).toSorted(), ["publication-drift", "publication-orphan"]);
+			assert.isAbove(hashed.length, 0);
+			hashed.length = 0;
+			const orphanOnly = yield* ask(new Set(["publication-drift"]));
+			assert.deepStrictEqual(
+				orphanOnly.map(({ code }) => code),
+				["publication-orphan"],
+			);
+			assert.deepStrictEqual(hashed, []);
+		}),
+	);
 
 	it("is one memoized bundle check of the two publication codes that reads the bundle, and needs no outside state", () => {
 		const { check } = Publications;

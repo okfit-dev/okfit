@@ -13,6 +13,7 @@ import type {
 import { Diagnostic, DiskFacts, Facts, GitFacts, OkfitConfig, isLintCode } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path, Result } from "effect";
+import type { ReferenceRoot } from "../config/set.js";
 import type { Documents } from "../engine/documents.js";
 import type { EngineServices } from "../engine/Engine.js";
 import type { BundleInputs } from "../engine/events.js";
@@ -23,7 +24,7 @@ import { failureText } from "../failureText.js";
 import type { RevalidateTier } from "../session/tier.js";
 import type { ReferenceContext } from "../validate/references.js";
 import { makeConfigFacts } from "./configFacts.js";
-import { EngineFacts, sameReferenceContext } from "./engineFacts.js";
+import { EngineFacts, citedNamesOf, sameCitedReferences, sameReferenceContext } from "./engineFacts.js";
 import type { GitUsage, Outside } from "./outside.js";
 import { makeOutside } from "./outside.js";
 import { profileChecksOf, rankOf, withoutDisabled } from "./registry.js";
@@ -174,6 +175,8 @@ interface StoredResult {
 	 * and the next `full` event runs it again, so a failure that was transient (an `index.lock`, a timeout) does not outlive it.
 	 */
 	readonly failed: boolean;
+	/** What the failure of a failed run said, as one line: the diagnostics of document-scope runs that say the same are reported once. */
+	readonly failure: string | undefined;
 	/**
 	 * Opaque results only: the revision of each file's parse, for each file a diagnostic names, when the check ran. A file
 	 * whose parse has moved since is one the check's diagnostics may no longer be right about.
@@ -242,6 +245,31 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		equals: sameReferenceContext,
 	});
 
+	// What one document's cited references resolve against, one member per root and set of cited names: it reads the root's
+	// context and keeps only the roots of those names, so a change to any other reference leaves it, and every check that
+	// read it, where it was. Its members read nothing but the context, so releasing the root's context releases them.
+	// A member lives until the root is unpinned, one per distinct set of well-shaped names (declared or not) a document of
+	// the root has cited. That grows only when a `full` event sees text that cites a new set, which is a handful in practice:
+	// `untracked` never runs on an edit event and the language server switches it off, so keystrokes add none.
+	const cited = facts.family<ReadonlyMap<string, ReferenceRoot>>(
+		"citedReferences",
+		(key) => {
+			const split = key.indexOf("\0");
+			const context = references.get(key.slice(0, split));
+			const names = key.slice(split + 1) === "" ? [] : key.slice(split + 1).split(",");
+			return (read) => {
+				const held = read(context)?.references;
+				const roots = new Map<string, ReferenceRoot>();
+				for (const name of names) {
+					const found = held?.get(name);
+					if (found !== undefined) roots.set(name, found);
+				}
+				return roots;
+			};
+		},
+		{ equals: sameCitedReferences },
+	);
+
 	const resolvers = new Map<
 		FactKey<unknown>,
 		(root: string, file: string | undefined) => Fact<unknown> | Source<unknown>
@@ -254,6 +282,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			},
 		],
 		[Facts.LinkTargets, (root) => documents.linkTargets(root)],
+		[
+			Facts.SupersededByTarget,
+			(root, file) => {
+				if (file === undefined) throw new Error("Facts.SupersededByTarget is read for a document-scope run");
+				return documents.supersededBy(root, file);
+			},
+		],
 		[Facts.Bundle, (root) => documents.bundle(root)],
 		[Facts.Now, () => clock],
 		[Facts.TypeRules, (root) => configFacts.typeRules(root)],
@@ -265,6 +300,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		[Facts.Walk, (root) => documents.walkFindings(root)],
 		[EngineFacts.ProjectRoot, (root) => configFacts.projectRoot(root)],
 		[EngineFacts.References, (root) => references.get(root)],
+		[
+			EngineFacts.CitedReferences,
+			(root, file) => {
+				if (file === undefined) throw new Error("EngineFacts.CitedReferences is read for a document-scope run");
+				return cited.get(`${root}\0${citedNamesOf(valueIn(documents.parsed(root, file))?.concept).join(",")}`);
+			},
+		],
 	]);
 
 	/**
@@ -590,8 +632,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			// in `usage` and stored beside the result.
 			// The bundle's trust is applied inside the captured services: provided context merges, and a trust the engine
 			// captured when it was built would otherwise override the one its repository is granted.
+			const off = new Set(check.codes.filter((code) => severityOf(root, code) === "off"));
 			const served = check
-				.run(inputOf(check, { root, file, values }, now))
+				.run(inputOf(check, { root, file, values, off }, now))
 				.pipe(under, Effect.provideContext(env.context)) as Effect.Effect<ReadonlyArray<Diagnostic>, unknown>;
 			const withGit = requiresOf(check, "git")
 				? Effect.provideService(served, GitFacts, outside().gitFor(root, usage))
@@ -617,6 +660,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			const exit = yield* Effect.exit(attempt);
 			let diagnostics: ReadonlyArray<Diagnostic>;
 			let failed = false;
+			let failureText: string | undefined;
 			if (exit._tag === "Success") {
 				diagnostics = admit(check, root, file, exit.value);
 			} else if (Cause.hasInterruptsOnly(exit.cause)) {
@@ -625,7 +669,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				// A refusal of the repository's git config guards what runs there: it is never a finding about the check.
 				const refusal = refusalOf(exit.cause);
 				if (refusal !== undefined) return yield* Effect.fail(refusal);
-				diagnostics = [aboutCheck(check, root, file, `failed: ${describeCause(exit.cause)}`)];
+				failureText = describeCause(exit.cause);
+				diagnostics = [aboutCheck(check, root, file, `failed: ${failureText}`)];
 				failed = true;
 			}
 			// The check ran all the same; its result says its policy could not be asked, after the run's own findings.
@@ -639,6 +684,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				reason,
 				policyFailed: failure !== undefined,
 				failed,
+				failure: failureText,
 				fileRevisions: keptOnEdit(check) ? parsesOf(root, diagnostics) : new Map(),
 			});
 		});
@@ -694,6 +740,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				readonly file: string;
 				readonly check: number;
 				readonly id: string;
+				/** The failure text a failed document-scope run gave, so one failure every document shares is reported once. */
+				readonly failure: string | undefined;
 			}> = [];
 			const { order } = checksOf(root);
 			for (const key of results.keys()) {
@@ -706,9 +754,17 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				if (stored === undefined) continue;
 				for (const diagnostic of stored.diagnostics) {
 					if (tier === "edit" && movedSince(root, stored, diagnostic.file)) continue;
-					entries.push({ diagnostic, file: parts.file, check: place, id: parts.id });
+					entries.push({
+						diagnostic,
+						file: parts.file,
+						check: place,
+						id: parts.id,
+						failure: parts.file !== "" && diagnostic === stored.diagnostics[0] ? stored.failure : undefined,
+					});
 				}
 			}
+			// A check that fails the same way for every document (git unreachable, say) says it once, at the first document.
+			const said = new Set<string>();
 			return entries
 				.toSorted(
 					(a, b) =>
@@ -716,6 +772,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 						(a.file === b.file ? 0 : a.file < b.file ? -1 : 1) ||
 						a.check - b.check,
 				)
+				.filter((entry) => {
+					if (entry.failure === undefined) return true;
+					const failure = `${entry.id}\0${entry.failure}`;
+					if (said.has(failure)) return false;
+					said.add(failure);
+					return true;
+				})
 				.map((entry) => entry.diagnostic);
 		},
 		prune: (root, files) => {

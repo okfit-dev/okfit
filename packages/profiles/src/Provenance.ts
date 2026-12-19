@@ -188,9 +188,11 @@ export class Provenance {
 
 	/**
 	 * Tier 2 as a check: one document with `generated` and no recorded digest, against its git history, asked of
-	 * `GitFacts`. Memoized and declaring `requires: ["git"]`: it reruns for a document when the document's text or the
-	 * repository's `HEAD` or index moved, runs on a `full` event only (a keystroke keeps its last result) and spawns git
-	 * once per question per revision. A document outside git answers `[]`, with no diagnostic.
+	 * `GitFacts`. Memoized and declaring `requires: ["git", "disk"]`: it reruns for a document when the document's text or the
+	 * repository's `HEAD` or index moved, and on every `full` event for the disk it reads (`GitFacts.locate` proves the file
+	 * lies inside the repository, which a link retargeted to the same bytes changes with neither `HEAD` nor the index
+	 * moving). It runs on a `full` event only (a keystroke keeps its last result) and spawns git once per question per
+	 * revision. A document outside git answers `[]`, with no diagnostic.
 	 *
 	 * @internal
 	 */
@@ -201,7 +203,7 @@ export class Provenance {
 		scope: "document",
 		status: "implemented",
 		kind: "memoized",
-		requires: ["git"],
+		requires: ["git", "disk"],
 		reads: { document: Facts.Document },
 		run: ({ root, values: { document } }) =>
 			document.concept === undefined ? Effect.succeed([]) : gitFindingOf(root, document.concept, DEFAULT_SEVERITY),
