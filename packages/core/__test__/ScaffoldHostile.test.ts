@@ -447,3 +447,43 @@ describe("a path segment longer than a file system allows", () => {
 		assert.strictEqual(error._tag === "ScaffoldFileInvalid" ? error.problem : "", "segment-too-long");
 	});
 });
+
+describe("a key a scaffold writes into the frontmatter", () => {
+	const refused = (types: unknown) => Effect.flip(decodeConfig({ types }));
+
+	it.effect(
+		"refuses a bidi override, a TAG character and a joiner in a frontmatter key at decode, and never echoes it raw",
+		() =>
+			Effect.gen(function* () {
+				for (const code of [0x202e, 0xe0041, 0x200d, 0x2060]) {
+					const key = `x-a${at(code)}b`;
+					const error = yield* refused({ Note: { scaffold: { frontmatter: { [key]: "v" } } } });
+					assert.include(String(error), "frontmatter key", code.toString(16));
+					assert.notInclude(String(error), at(code), code.toString(16));
+				}
+			}),
+	);
+
+	it.effect("refuses a control character in a frontmatter key, and a hidden character in a required key", () =>
+		Effect.gen(function* () {
+			assert.include(
+				String(yield* refused({ Note: { scaffold: { frontmatter: { "x\nb": "v" } } } })),
+				"frontmatter key",
+			);
+			for (const code of [0x202e, 0xe0041]) {
+				const error = yield* refused({ Note: { required: ["owner", `x-a${at(code)}b`] } });
+				assert.include(String(error), "required key", code.toString(16));
+				assert.notInclude(String(error), at(code), code.toString(16));
+			}
+		}),
+	);
+
+	it.effect("accepts plain keys, as a control", () =>
+		Effect.gen(function* () {
+			const config = yield* decodeConfig({
+				types: { Note: { required: ["owner", "x-note_1"], scaffold: { frontmatter: { "x-note_1": "v" } } } },
+			});
+			assert.deepStrictEqual(config.types?.Note?.required, ["owner", "x-note_1"]);
+		}),
+	);
+});
