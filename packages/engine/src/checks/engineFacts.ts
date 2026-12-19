@@ -30,20 +30,28 @@ export const EngineFacts = {
 } as const;
 
 /**
+ * How each field of a {@link ReferenceRoot} is compared. The mapped type asks for every field, so a field added to the
+ * root is a type error here until it is compared, and a moved reference cannot be silently ignored.
+ */
+const ROOT_FIELDS: { readonly [K in keyof ReferenceRoot]-?: (a: ReferenceRoot, b: ReferenceRoot) => boolean } = {
+	name: (a, b) => a.name === b.name,
+	repo: (a, b) => a.repo === b.repo,
+	path: (a, b) => a.path === b.path,
+	local: (a, b) =>
+		a.local._tag === b.local._tag &&
+		(a.local._tag === "None" || (b.local._tag === "Some" && a.local.value === b.local.value)),
+	missing: (a, b) => a.missing === b.missing,
+	escapes: (a, b) => a.escapes === b.escapes,
+	unreadable: (a, b) => a.unreadable === b.unreadable,
+	own: (a, b) => a.own === b.own,
+};
+
+/**
  * Two roots resolve a reference alike when every field that decides where it lands is equal; a root rebuilt from an
  * unchanged declaration is the same root.
  */
 const sameRoot = (a: ReferenceRoot, b: ReferenceRoot): boolean =>
-	a === b ||
-	(a.name === b.name &&
-		a.repo === b.repo &&
-		a.path === b.path &&
-		a.missing === b.missing &&
-		a.escapes === b.escapes &&
-		a.unreadable === b.unreadable &&
-		a.own === b.own &&
-		a.local._tag === b.local._tag &&
-		(a.local._tag === "None" || (b.local._tag === "Some" && a.local.value === b.local.value)));
+	a === b || Object.values(ROOT_FIELDS).every((same) => same(a, b));
 
 /**
  * Two cited-reference maps are the same when they name the same roots, each resolving alike.

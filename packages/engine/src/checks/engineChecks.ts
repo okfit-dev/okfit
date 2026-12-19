@@ -1,14 +1,14 @@
 import type { AnyCheck, DiskFactsShape, GitFactsShape } from "@okfit/core";
 import { Check, DiskFacts, Facts, GitFacts, OkfVersion } from "@okfit/core";
-import { Effect, Option, Path } from "effect";
+import { Effect, Path } from "effect";
 import type { ReferenceContext, ReferenceDisk } from "../validate/references.js";
 import {
-	ownReferenceFileOn,
+	locateOwnReferenceOn,
 	referenceFindings,
 	referenceValuesIn,
 	resolveReferenceOn,
 } from "../validate/references.js";
-import type { ResourceDisk, ResourceLocation } from "../validate/repository.js";
+import type { ResourceDisk } from "../validate/repository.js";
 import { locateResourceOn, realOrAbsentOn } from "../validate/repository.js";
 import { resourceFindings } from "../validate/resources.js";
 import type { SurfaceDisk } from "../validate/surfaces.js";
@@ -26,8 +26,6 @@ const referenceDiskOf = (disk: DiskFactsShape): ReferenceDisk => ({
 });
 
 const surfaceDiskOf = (disk: DiskFactsShape): SurfaceDisk => ({ realPath: disk.realPath, matches: disk.matches });
-
-const NOT_FOUND: ResourceLocation = { _tag: "missing" };
 
 /** Every finding a check gives is an `error`: the runner re-severities it by code (and drops an `off` one). */
 const AT = "error" as const;
@@ -136,18 +134,7 @@ export const EngineChecks = {
 						locate: (value) =>
 							locateResourceOn(resourceDisk, path, { root, legacyFallbacks, from: concept.path, value, projectRoot }),
 						locateReference: (value) =>
-							ownReferenceFileOn(referenceDisk, path, context, value).pipe(
-								Effect.flatMap(
-									Option.match({
-										onNone: () => Effect.succeed(NOT_FOUND),
-										onSome: (absolute) =>
-											disk.realPath(absolute).pipe(
-												Effect.map((real): ResourceLocation => ({ _tag: "found", absolute, real })),
-												Effect.catch(() => Effect.succeed(NOT_FOUND)),
-											),
-									}),
-								),
-							),
+							locateOwnReferenceOn({ ...referenceDisk, realPath: disk.realPath }, path, context, value),
 					},
 					{ ignored: AT, untracked: AT },
 				);

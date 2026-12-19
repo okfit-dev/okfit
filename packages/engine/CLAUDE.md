@@ -168,7 +168,8 @@ src/
                                 reference context per bundle, a source family compared structurally by `sameReferenceContext`;
                                 EngineFacts.CitedReferences, document scope: the declared roots of the names one document's `resource`
                                 values cite (`citedNamesOf`), a family the runner keys by root and names, compared by `sameCitedReferences`;
-                                `untracked` reads it and judges a reference only under a root with `ReferenceRoot.own`),
+                                `untracked` reads it and judges a reference only under a root with `ReferenceRoot.own`: the consumer's repository names it
+                                and no declared checkout holds the directory it lands in; a root in a checkout is skipped without asking git),
                                 status.ts (@public, the exception under checks/: CheckStatusEntry, CheckLastRun, DescribeChecksInput,
                                 describeChecks (pure: the built-in registry plus the profile's `Profile.checks`, each with its severity
                                 (`mixed` when its codes differ) and status: `planned` or `unavailable` as declared, `disabled-by-front-end`

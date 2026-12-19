@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-18T22:54:29Z
+  at: 2026-12-19T00:10:03Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 31b6f49d65efc1c9
+    body: db2b821d78369f0a
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -246,10 +246,18 @@ the walk) and facts over them.
   repository, and skips the rest.** A `resource` or `sources[].resource`
   written `name:path` is classified as any other cited file: same codes, severity,
   range on the value and message. Whose file it is decides whether it is judged.
-  A root in the consumer's own repository (`ReferenceRoot.own`, set where the
-  resolver maps a reference to the project root) is judged. A root in a declared
-  checkout, a reference into another bundle's repository, is skipped without
-  asking git. The finding would be that repository's: the consumer cannot track
+  A root is judged when it is own (`ReferenceRoot.own`): the consumer's own
+  repository names it, and the directory it lands in is held by no declared
+  checkout (a registered submodule or a `kind = "path"` one). A root in a
+  declared checkout is skipped without asking git, whether its repository is
+  another one or the consumer's own with a `path` that lands inside the checkout,
+  where the superproject's index would delegate into the checkout. A mounted
+  bundle's own roots are the consumer's repository, not its checkout's: its
+  reference to the consumer's repository is judged, and git is asked only where
+  the checkout starts, so a file outside it is not classified; its reference to
+  its own checkout's repository is a checkout root and is skipped. A `resource`
+  written as a plain path is not a reference and keeps its own rule. The finding
+  would be that repository's: the consumer cannot track
   or un-ignore a file in a checkout, a read-only checkout is not the consumer's
   to change, and okfit runs git inside a checkout only in the untrusted mode of
   [Git inside a mounted checkout](untrusted-checkout-git.md), under that bundle's

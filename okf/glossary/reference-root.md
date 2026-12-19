@@ -11,11 +11,11 @@ sources:
     title: Reference.parse.
 generated:
   by: okfit/claude-code
-  at: 2026-11-29T06:10:17Z
+  at: 2026-12-19T00:10:03Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 759f5533b8e0fe2e
+    body: 17c7c06b4a6a79b8
 ---
 
 # Reference root
@@ -26,6 +26,11 @@ file under that repository (or that directory of it). It is `local` when the
 repository is present here, as a declared checkout or as the consumer's own
 repository, and its real path stays inside that checkout; otherwise it is not
 mounted.
+
+A root is **own** (`ReferenceRoot.own`) when the consumer's own repository names it
+and no declared checkout holds the directory it lands in: only the files under an
+own root are the consumer's, so the `untracked` check judges them and skips the
+rest.
 
 It is not a root in the sense of a project root or a bundle root: those are
 directories okfit reads from, and a reference root is a named entry point into

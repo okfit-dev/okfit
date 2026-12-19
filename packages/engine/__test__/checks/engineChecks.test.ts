@@ -52,12 +52,12 @@ const started = (untracked: boolean, config = CONFIG) =>
  * A repository at `/repo` whose index lists only what `tracked` holds and whose ignore rules cover `ignored`; every call
  * is recorded, and `head.value` is what `HEAD` resolves to now.
  */
-const repository = (tracked: ReadonlyArray<string>, ignored: ReadonlyArray<string> = []) => {
+const repository = (tracked: ReadonlyArray<string>, ignored: ReadonlyArray<string> = [], top = "/repo") => {
 	const recorder = GitFixture.recorder();
 	const head = { value: "aaaa" };
 	const layer: Layer.Layer<Git> = recorder.layerTest({
-		repoRoot: () => Effect.succeed("/repo"),
-		treeIdentity: () => Effect.succeed(Option.some(TreeIdentity.make({ toplevel: "/repo", commonDir: "/repo/.git" }))),
+		repoRoot: () => Effect.succeed(top),
+		treeIdentity: () => Effect.succeed(Option.some(TreeIdentity.make({ toplevel: top, commonDir: `${top}/.git` }))),
 		stamp: () => Effect.sync(() => GitStamp.make({ head: head.value })),
 		submoduleStatus: () => Effect.succeed([]),
 		lsFiles: () => Effect.succeed(tracked.map((path) => ({ path })) as never),
@@ -313,6 +313,76 @@ describe("the engine's own lints as checks", () => {
 			});
 		});
 
+		it.effect("never judges a path that climbs out of the reference's root, whatever it names beyond", () => {
+			// `kit` is rooted at `/repo/other`: `../cited.txt` would be `/repo/cited.txt`, a real untracked file.
+			const roots = [rootOf("kit", "/repo/other", "o/own", "other", false, true)];
+			return Effect.gen(function* () {
+				const control = repository(["okf/a.md"]);
+				const reached = yield* judged({ [A]: cite("kit:theirs.txt") }, control, roots);
+				assert.include(yield* codesOf(reached, "a.md"), "resource-untracked");
+				for (const value of ["kit:../cited.txt", "kit:/../cited.txt", "kit:../../repo/cited.txt"]) {
+					const repo = repository(["okf/a.md"]);
+					const engine = yield* judged({ [A]: cite(value) }, repo, roots);
+					// The `references` check says what it makes of the escape; `untracked` says nothing and asks git nothing.
+					assert.deepStrictEqual(
+						(yield* codesOf(engine, "a.md")).filter((code) => code.startsWith("resource-")),
+						[],
+						value,
+					);
+					assert.isFalse(repo.recorder.called("lsFiles"), value);
+				}
+			});
+		});
+
+		it.effect(
+			"in a mounted bundle, own is the consumer's repository, and neither reference reaches the checkout's index",
+			() => {
+				// The bundle sits in the checkout `/repo/ext` of another repository; `kit` is the consumer's (own), `self` that checkout's.
+				const MOUNTED = "/repo/ext/okf";
+				const mounted = `${MOUNTED}/a.md`;
+				const roots = [rootOf("kit", "/repo", "o/own", "", false, true), rootOf("self", "/repo/ext", "o/ext")];
+				const through = (value: string, repo: ReturnType<typeof repository>) =>
+					Effect.gen(function* () {
+						const engine = yield* makePinned({});
+						yield* committing(engine, [pinned(inputsAt(MOUNTED, { config: CONFIG, projectRoot: "/repo" }))]);
+						yield* engine.dispatch(
+							eventOf([], { validate: [MOUNTED], tier: "full", references: new Map([[MOUNTED, contextOf(roots)]]) }),
+						);
+						return (yield* engine.bundleDiagnostics(MOUNTED)).get("a.md") ?? [];
+					}).pipe(
+						Effect.provide(
+							enginePlatform(
+								{ [mounted]: cite(value), [CITED]: "cited\n", "/repo/ext/inside.txt": "inside\n" },
+								{ git: repo.layer },
+							),
+						),
+					);
+				return Effect.gen(function* () {
+					// The consumer's file lies outside the checkout's work tree: git is asked where the checkout starts, and nothing more.
+					const consumer = repository([], [], "/repo/ext");
+					const found = yield* through("kit:cited.txt", consumer);
+					assert.deepStrictEqual(
+						found.filter(({ code }) => code.startsWith("resource-")),
+						[],
+					);
+					assert.isTrue(consumer.recorder.called("repoRoot"));
+					for (const member of ["submoduleStatus", "lsFiles", "checkIgnore"] as const) {
+						assert.isFalse(consumer.recorder.called(member), member);
+					}
+					// The checkout's own repository is another one's: skipped, git is not asked at all.
+					const checkout = repository([], [], "/repo/ext");
+					const skipped = yield* through("self:inside.txt", checkout);
+					assert.deepStrictEqual(
+						skipped.filter(({ code }) => code.startsWith("resource-")),
+						[],
+					);
+					for (const member of ["repoRoot", "submoduleStatus", "lsFiles", "checkIgnore"] as const) {
+						assert.isFalse(checkout.recorder.called(member), member);
+					}
+				});
+			},
+		);
+
 		it.effect(
 			"skips a file behind a reference into a checkout of another repository, and asks git nothing for it",
 			() => {
@@ -321,11 +391,17 @@ describe("the engine's own lints as checks", () => {
 					const engine = yield* judged({ [A]: cite("ext:theirs.txt") }, repo);
 					// Control: the file is there and the reference resolves, so only the checkout's ownership leaves it out.
 					assert.deepStrictEqual(yield* codesOf(engine, "a.md"), []);
-					assert.isFalse(repo.recorder.called("lsFiles"));
+					for (const member of ["repoRoot", "submoduleStatus", "lsFiles", "checkIgnore"] as const) {
+						assert.isFalse(repo.recorder.called(member), member);
+					}
 					// Control: the same file reached by the own root's name is judged.
 					const own = repository(["okf/a.md"]);
 					const again = yield* judged({ [A]: cite("kit:other/theirs.txt") }, own);
 					assert.include(yield* codesOf(again, "a.md"), "resource-untracked");
+					// ...and it does ask git, so the four calls above are the ones a skip spares.
+					for (const member of ["repoRoot", "submoduleStatus", "lsFiles", "checkIgnore"] as const) {
+						assert.isTrue(own.recorder.called(member), member);
+					}
 				});
 			},
 		);

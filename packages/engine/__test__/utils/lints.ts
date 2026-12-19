@@ -6,9 +6,13 @@ import { inBundleRepository } from "@okfit/profiles";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Path } from "effect";
 import type { ReferenceContext } from "../../src/validate/references.js";
-import { referenceFindings, referenceValues, resolveReference } from "../../src/validate/references.js";
-import type { ResourceLocation } from "../../src/validate/repository.js";
-import { locateResource } from "../../src/validate/repository.js";
+import {
+	locateOwnReferenceOn,
+	referenceFindings,
+	referenceValues,
+	resolveReference,
+} from "../../src/validate/references.js";
+import { confinedReal, locateResource, realOrAbsent } from "../../src/validate/repository.js";
 import { resourceFindings } from "../../src/validate/resources.js";
 import type { SurfaceDisk } from "../../src/validate/surfaces.js";
 import { surfaceFindings } from "../../src/validate/surfaces.js";
@@ -93,6 +97,10 @@ export const lintUntrackedResources = (
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const git = yield* Git;
+		const withServices = <A>(
+			effect: Effect.Effect<A, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path>,
+		): Effect.Effect<A, PlatformError.PlatformError> =>
+			effect.pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.provideService(Path.Path, path));
 		const diagnostics: Array<Diagnostic> = [];
 		for (const [, concept] of bundle.concepts) {
 			diagnostics.push(
@@ -110,20 +118,18 @@ export const lintUntrackedResources = (
 						...(context === undefined
 							? {}
 							: {
+									// The check's own body, over the same disk ports `resolveReference` wires.
 									locateReference: (value: string) =>
-										resolveReference(context, value).pipe(
-											Effect.flatMap(
-												(resolution): Effect.Effect<ResourceLocation, PlatformError.PlatformError> =>
-													resolution._tag === "file" && resolution.root.own === true
-														? Effect.map(fs.realPath(resolution.absolute), (real) => ({
-																_tag: "found",
-																absolute: resolution.absolute,
-																real,
-															}))
-														: Effect.succeed({ _tag: "missing" }),
-											),
-											Effect.provideService(FileSystem.FileSystem, fs),
-											Effect.provideService(Path.Path, path),
+										locateOwnReferenceOn(
+											{
+												realOrAbsent: (target) => withServices(realOrAbsent(target)),
+												confinedReal: (base, candidate) => withServices(confinedReal(base, candidate)),
+												exists: (target) => fs.exists(target),
+												realPath: (target) => fs.realPath(target),
+											},
+											path,
+											context,
+											value,
 										),
 								}),
 					},

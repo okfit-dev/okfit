@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-18T23:45:23Z
+  at: 2026-12-19T00:10:03Z
 x-okfit-integrity:
   generated:
-    body: 8540a7b4b2a8e6e0
+    body: 09c3f2932b13a6c4
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -592,8 +592,8 @@ but that git ignores or does not track (batched per repository through `GitFacts
 submodules resolved against their own index). It never runs on an `edit` event and an engine
 built with `disabledChecks` holding `untracked` (the language server's) does not run it
 at all. It judges the literal resources of this project and the files its named references reach under a root in the
-consumer's own repository (`ReferenceRoot.own`); a file behind a reference into a declared checkout is another
-repository's and is skipped. It reads `EngineFacts.CitedReferences`, the declared roots of the names its own
+consumer's own repository and in no declared checkout (`ReferenceRoot.own`); a file behind a reference whose root lies in a
+declared checkout is skipped without asking git. It reads `EngineFacts.CitedReferences`, the declared roots of the names its own
 document cites (a family keyed by root and cited names, so a moved reference moves it for the documents that
 cite it and no other); see [the check contract](../decisions/engine-check-contract.md). `references`
 (`validate/references.ts#referenceFindings`) requires `disk` and reads the set step's
