@@ -352,8 +352,9 @@ if [ -n "$settle_names" ] && [ "$settle_names" != "[]" ]; then
 				def listed($k): (.[$k] | type) == "array" and (.[$k] | length) > 0;
 				def next: if . == "submit" or . == "drop" or . == "settle" or . == "none" then . else "settle" end;
 				if type != "object" or .schema != "okfit.bundles.settle/1" or (.checkouts | type) != "array" then {} else
-					[.checkouts[:200][] | . as $row | select(type == "object" and .status == "settled" and (.checkout | type) == "string"
-						and (.checkout | test("\\A[a-z][a-z0-9-]{1,31}\\z")) and ($names | index($row.checkout)) != null)
+					[([.checkouts[] | . as $row | select(type == "object" and .status == "settled" and (.checkout | type) == "string"
+						and (.checkout | test("\\A[a-z][a-z0-9-]{1,31}\\z")) and ($names | index($row.checkout)) != null)]
+						| sort_by(if (.outcomes | type) == "array" and any(.outcomes[]; type == "object" and .status == "needs-resolution") then 0 else 1 end))[:200][]
 						| .checkout as $c
 						| ((.outcomes | if type == "array" then map(select(type == "object")) else [] end)) as $o
 						| (first($o[] | select(.status == "needs-resolution")) // null) as $nr
@@ -536,6 +537,8 @@ budget_left=$((TOTAL_BUDGET - $(byte_len "$head_text") - $(byte_len "$tail_text"
 # as `unknown` (or not at all for the optional lines), and anything but the exact
 # string `read-write` is told as read-only. They are sized first: a read-only
 # warning outranks the rest of the map when the budget is short.
+# An entry whose settle line says a pull request needs the user's resolution goes first (the sort
+# is stable, so the rest keep config order), so the cut below never drops it for a later checkout.
 # The entries are built, sized and chosen inside jq, which is handed the byte budget; bash
 # reads back only the entries that fit (at most the cap) and a meta line, and never
 # substitutes, splits or loops over the full text, which is unbounded and, under bash 3.2,
@@ -546,7 +549,8 @@ co_out=$(printf '%s' "$context_json" | jq -r --argjson cap 2000 --argjson left "
 	(.checkouts // []) as $cs
 	| if ($cs | type) != "array" or ($cs | length) == 0 then empty else
 		[$cs[] | select(type == "object" and (.name | str) != "") |
-			(.path | orunknown) as $path
+			((if (.name | type) == "string" and (($settle[.name] // "") | contains("needs your resolution")) then 0 else 1 end)) as $urgent
+			| (.path | orunknown) as $path
 			| (if .access == "read-write" then "read-write" else "read-only" end) as $access
 			| [("- " + (.name | str) + " (" + (.state | orunknown) + ", " + $access + "): " + $path
 				+ " — repo " + (.repo | orunknown)),
@@ -567,7 +571,8 @@ co_out=$(printf '%s' "$context_json" | jq -r --argjson cap 2000 --argjson left "
 			(if (.purpose | str) != "" then "  purpose: " + (.purpose | str) else empty end),
 			(if (.layout | str) != "" then "  layout: " + (.layout | str) else empty end),
 			(if (.start_here | str) != "" then "  start here: " + (.start_here | str) else empty end)]
-			| join("\n")] as $E
+			| {u: $urgent, t: join("\n")}]
+			| (sort_by(.u) | map(.t)) as $E
 		| ($E | length) as $total
 		| if $total == 0 then empty else
 			($E | map(utf8bytelength + 1)) as $L

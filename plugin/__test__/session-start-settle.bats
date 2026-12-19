@@ -309,6 +309,31 @@ _settle_lines() { context_text | grep '^  okfit settle: ' || true; }
 	done
 }
 
+@test "a needs-resolution line survives a cut checkouts block" {
+	# 205 checkouts: the settle rows are read up to 200 and the block is cut at 2000 bytes; only the last one needs the agent
+	local cs doc i
+	cs="[" doc='{"schema":"okfit.bundles.settle/1","checkouts":['
+	for i in $(seq 1 205); do
+		cs="$cs$(_writable "kb$i"),"
+		if [ "$i" = 205 ]; then
+			doc="$doc{\"checkout\":\"kb$i\",\"status\":\"settled\",\"outcomes\":[{\"status\":\"needs-resolution\",\"topic\":\"fix-z\",\"pr\":9,\"next\":\"submit\"}]},"
+		else
+			doc="$doc{\"checkout\":\"kb$i\",\"status\":\"settled\",\"outcomes\":[{\"status\":\"landed\",\"topic\":\"fix-$i\",\"pr\":$i}]},"
+		fi
+	done
+	_stub_checkouts "${cs%,}]"
+	_stub_settle "${doc%,}]}"
+	local target ctx
+	for target in $TARGETS; do
+		_run "$target" startup
+		assert_hook_exit 0
+		one_object
+		ctx="$(context_text)"
+		[[ "$ctx" == *"[truncated at 2000 bytes; "*" of 205 checkouts shown"* ]]
+		[[ "$ctx" == *'  okfit settle: kb205 has a pull request (#9) for fix-z that needs your resolution; run okfit bundles submit kb205 --topic fix-z --title "<text>"'* ]]
+	done
+}
+
 @test "a child that ignores TERM is killed after the limit: the hook returns within 11 seconds, adds no settle line and keeps the block" {
 	_stub_settle "$(_doc '[{"status":"needs-resolution","topic":"fix-a","pr":12}]')" 0 29.37 ignore
 	local start end
