@@ -287,7 +287,7 @@ const NEXT = /* @__PURE__ */ new Set([
 	"none"
 ]);
 const nextOf = (value) => NEXT.has(value) ? value : "settle";
-const resolutionStep = (next, topic, checkout) => next === "submit" ? `resolve it, then run okfit bundles submit ${checkout} --topic ${topic} --title "<text>"` : next === "drop" ? `a submit cannot fix it: run okfit bundles settle ${checkout} --drop ${topic}` : settleCommand(checkout);
+const resolutionStep = (next, topic, checkout) => next === "submit" ? `resolve it, then run okfit bundles submit ${checkout} --topic ${topic} --title "<text>"` : next === "drop" ? `a submit cannot fix it; dropping it is the user's call: okfit bundles settle ${checkout} --drop ${topic}` : settleCommand(checkout);
 const FOREGROUND = {
 	land: (topic, checkout, pr) => `okfit: the pull request for ${topic} in ${checkout} merged (#${pr}); ${settleCommand(checkout)}`,
 	withdraw: (topic, checkout, pr) => `okfit: the pull request for ${topic} in ${checkout} was closed (#${pr}); ${settleCommand(checkout)}`,

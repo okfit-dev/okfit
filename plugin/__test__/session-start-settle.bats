@@ -104,7 +104,7 @@ _settle_lines() { context_text | grep '^  okfit settle: ' || true; }
 	_stub_settle "$(_doc '[{"status":"needs-resolution","topic":"fix-a","pr":12,"next":"drop"}]')"
 	_run claude startup
 	assert_hook_exit 0
-	[ "$(_settle_lines)" = '  okfit settle: kb has a pull request (#12) for fix-a that needs your resolution; a submit cannot fix it: run okfit bundles settle kb --drop fix-a' ]
+	[ "$(_settle_lines)" = "  okfit settle: kb has a pull request (#12) for fix-a that needs your resolution; a submit cannot fix it; dropping it is the user's call: okfit bundles settle kb --drop fix-a" ]
 	local next
 	for next in '"settle"' '"none"' '"bogus"' 'null' '7'; do
 		_stub_settle "$(_doc "[{\"status\":\"needs-resolution\",\"topic\":\"fix-a\",\"pr\":12,\"next\":$next}]")"
@@ -115,6 +115,21 @@ _settle_lines() { context_text | grep '^  okfit settle: ' || true; }
 	_stub_settle "$(_doc '[{"status":"needs-resolution","topic":"fix-a","pr":12}]')"
 	_run claude startup
 	[ "$(_settle_lines)" = '  okfit settle: kb has a pull request (#12) for fix-a that needs your resolution; run okfit bundles settle kb' ]
+}
+
+@test "a drop next step is advised as the user's call" {
+	_stub_settle "$(_doc '[{"status":"needs-resolution","topic":"fix-a","pr":12,"next":"drop"}]')"
+	local target line
+	for target in $TARGETS; do
+		_run "$target" startup
+		assert_hook_exit 0
+		line="$(_settle_lines)"
+		[[ "$line" == *"the user's call"* ]]
+		# the drop command is named, never ordered: nothing says "run" in front of it
+		[[ "$line" != *"run okfit bundles settle kb --drop"* ]]
+		[[ "$line" != *"a submit cannot fix it: run"* ]]
+		[[ "$line" == *"okfit bundles settle kb --drop fix-a" ]]
+	done
 }
 
 @test "landed adds one line, waiting adds none" {

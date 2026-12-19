@@ -34,7 +34,7 @@ const resolutionStep = (next: Next, topic: string, checkout: string): string =>
 	next === "submit"
 		? `resolve it, then run okfit bundles submit ${checkout} --topic ${topic} --title "<text>"`
 		: next === "drop"
-			? `a submit cannot fix it: run okfit bundles settle ${checkout} --drop ${topic}`
+			? `a submit cannot fix it; dropping it is the user's call: okfit bundles settle ${checkout} --drop ${topic}`
 			: settleCommand(checkout);
 
 const FOREGROUND = {

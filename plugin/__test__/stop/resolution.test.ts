@@ -146,7 +146,7 @@ describe("the reminder for an entry settle marked needs-resolution", () => {
 		expect(verdict).toEqual({
 			decision: "block",
 			reason:
-				"okfit: kb: an earlier update's checkout move is unfinished; run okfit bundles settle kb to see why, and if it keeps failing drop the entry with okfit bundles settle kb --drop <topic>.",
+				"okfit: kb: an earlier update's checkout move is unfinished; run okfit bundles settle kb to see why. If it keeps failing, dropping the entry is the user's call: okfit bundles settle kb --drop <topic>.",
 		});
 	});
 	it("ignores an entry that is not needs-resolution", () => {

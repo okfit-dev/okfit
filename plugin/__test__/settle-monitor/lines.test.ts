@@ -75,13 +75,21 @@ describe("linesFor: what each outcome says", () => {
 
 	it("chooses a needs-resolution line by next: drop gives the drop command, anything else the settle command", () => {
 		expect(run([row([outcome({ status: "needs-resolution", next: "drop" })])]).lines).toEqual([
-			"okfit: the pull request for fix-a in kb (#7) needs your resolution; a submit cannot fix it: run okfit bundles settle kb --drop fix-a",
+			"okfit: the pull request for fix-a in kb (#7) needs your resolution; a submit cannot fix it; dropping it is the user's call: okfit bundles settle kb --drop fix-a",
 		]);
 		for (const next of ["settle", "none", "bogus", 7, null, undefined]) {
 			expect(run([row([outcome({ status: "needs-resolution", next })])]).lines, String(next)).toEqual([
 				"okfit: the pull request for fix-a in kb (#7) needs your resolution; run okfit bundles settle kb",
 			]);
 		}
+	});
+
+	it("advises a drop as the user's call: it names the command and never orders it", () => {
+		const [line] = run([row([outcome({ status: "needs-resolution", next: "drop" })])]).lines;
+		expect(line).toContain("the user's call");
+		expect(line).not.toContain("a submit cannot fix it: run");
+		expect(line).not.toMatch(/\brun okfit bundles settle kb --drop\b/);
+		expect(line).toMatch(/okfit bundles settle kb --drop fix-a$/);
 	});
 
 	it("prints again when only an entry's next word changes", () => {

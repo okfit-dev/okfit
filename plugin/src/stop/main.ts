@@ -90,7 +90,7 @@ const readRecords = (request: StopRequest, rows: ReadonlyArray<WouldSubmit>, dep
 		if (view === undefined) continue;
 		if (view.retired) {
 			lines.push(
-				`okfit: ${ref.checkout}: an earlier update's checkout move is unfinished; run okfit bundles settle ${ref.checkout} to see why, and if it keeps failing drop the entry with okfit bundles settle ${ref.checkout} --drop <topic>.`,
+				`okfit: ${ref.checkout}: an earlier update's checkout move is unfinished; run okfit bundles settle ${ref.checkout} to see why. If it keeps failing, dropping the entry is the user's call: okfit bundles settle ${ref.checkout} --drop <topic>.`,
 			);
 			extra.push(`${ref.checkout}\tretired`);
 			covered.add(ref.checkout);
