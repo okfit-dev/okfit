@@ -152,6 +152,15 @@ describe("humanSync", () => {
 		assert.include(dry, "would write 2, migrated 0, unchanged 1, skipped 0 (dry run, nothing written)");
 	});
 
+	it("says would migrate, not migrated, on a dry run's per-file lines, and migrated on a real run", () => {
+		const migrating = { ...baseResult, generated: { ...EMPTY_MODE, migrated: ["decisions/old"] } };
+		assert.include(humanSync(migrating), "  migrated decisions/old");
+		assert.notInclude(humanSync(migrating).join("\n"), "would migrate");
+		const dry = humanSync({ ...migrating, dryRun: true });
+		assert.include(dry, "  would migrate decisions/old");
+		assert.isFalse(dry.some((line) => line.startsWith("  migrated ")));
+	});
+
 	it("names what legacy-key-unsupported refuses, and not a top-level merge key", () => {
 		const lines = humanSync({
 			...baseResult,

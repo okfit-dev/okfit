@@ -32,7 +32,7 @@ const humanMode = (name: string, mode: SyncResult["generated"], dryRun: boolean)
 	const lines: Array<string> = [`${name}:`];
 	// A dry run writes nothing: its per-file lines say what the summary line says (#542).
 	for (const id of mode.written) lines.push(`  ${dryRun ? "would write" : "wrote"} ${id}`);
-	for (const id of mode.migrated) lines.push(`  migrated ${id}`);
+	for (const id of mode.migrated) lines.push(`  ${dryRun ? "would migrate" : "migrated"} ${id}`);
 	for (const id of mode.unchanged) lines.push(`  unchanged ${id}`);
 	for (const entry of mode.skipped) {
 		// A concept that could not be stamped still has its old okfit keys renamed: say so beside the reason.
