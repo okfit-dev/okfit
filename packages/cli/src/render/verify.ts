@@ -126,6 +126,17 @@ const skippedLine = (entry: VerifySkip, input: VerifyBatchLines): string =>
 	`skipped ${entry.id}: ${skippedReason(entry, input)}`;
 
 /**
+ * The line for a concept a `--revoke` of several left alone, because a link stood at it, or it changed, after the plan
+ * was made. The rest of the list was still revoked.
+ *
+ * @internal
+ */
+export const humanRevokeSkipped = (entry: VerifySkip): string =>
+	entry.reason === "symlinked"
+		? `skipped ${entry.id}: is, or sits under, a symbolic link, so okfit never writes through it; revoke from the file it points to`
+		: `skipped ${entry.id}: changed while the bundle was read, so nothing was revoked; run okfit verify --revoke again`;
+
+/**
  * V-11-at-batch-scale (#138): one line per skipped candidate, then one line
  * (or, under `--dry-run`, three) per verified concept, then a trailing tally.
  *

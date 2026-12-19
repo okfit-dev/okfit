@@ -197,12 +197,12 @@ describe("a link that appears after the verify plan moves that file to skipped (
 	const swapBeforeFirstRename = (swap: MemoryFileSystemInterleave) =>
 		Effect.provide(MemoryFileSystem.layerFaulty({ rename: swap }));
 	const swapping = (swap: () => Promise<void>) => MemoryFileSystem.interleave(() => Effect.promise(swap));
-	const withTwo = <A, E, R>(use: (root: string, outside: string) => Effect.Effect<A, E, R>) =>
+	const withTwo = <A, E, R>(use: (root: string, outside: string) => Effect.Effect<A, E, R>, text: string = DECISION) =>
 		Effect.acquireUseRelease(
 			Effect.promise(async () => {
 				const root = await realpath(await mkdtemp(join(tmpdir(), "okfit-verify-swap-")));
-				await writeFile(join(root, "a.md"), DECISION);
-				await writeFile(join(root, "b.md"), DECISION);
+				await writeFile(join(root, "a.md"), text);
+				await writeFile(join(root, "b.md"), text);
 				await writeFile(join(root, "..", `${root.split("/").pop()}-outside.md`), "outside\n");
 				return root;
 			}),
@@ -258,4 +258,43 @@ describe("a link that appears after the verify plan moves that file to skipped (
 			),
 		);
 	}
+
+	const VERIFIED_DECISION = `---\ntype: Decision\ntitle: Real\n${VERIFIED}---\n\n# Real\n`;
+	const revokeIds = (root: string) => runRevokeIds({ ...options(root, false), ids: ["a", "b"] });
+
+	it.effect("a revoke id list: the swapped file is skipped as symlinked, the other is revoked, nothing is thrown", () =>
+		withTwo(
+			(root, outside) =>
+				Effect.gen(function* () {
+					const swap = swapping(swapB(root, outside));
+					const result = yield* revokeIds(root).pipe(swapBeforeFirstRename(swap));
+					assert.strictEqual(swap.ran, 1, "the swap must have run");
+					assert.deepStrictEqual(
+						result.revoked.map((entry) => entry.id),
+						["a"],
+					);
+					assert.deepStrictEqual(result.skipped, [{ id: "b", reason: "symlinked" }]);
+					assert.notInclude(yield* Effect.promise(() => readFile(join(root, "a.md"), "utf8")), "verified:");
+					yield* unchanged(outside, "outside\n");
+				}),
+			VERIFIED_DECISION,
+		),
+	);
+
+	it.effect("a revoke id list, control: with nothing swapped both files are revoked and nothing is skipped", () =>
+		withTwo(
+			(root) =>
+				Effect.gen(function* () {
+					const swap = swapping(() => Promise.resolve());
+					const result = yield* revokeIds(root).pipe(swapBeforeFirstRename(swap));
+					assert.strictEqual(swap.ran, 1, "the write was reached, and nothing was swapped");
+					assert.deepStrictEqual(
+						result.revoked.map((entry) => entry.id),
+						["a", "b"],
+					);
+					assert.deepStrictEqual(result.skipped, []);
+				}),
+			VERIFIED_DECISION,
+		),
+	);
 });

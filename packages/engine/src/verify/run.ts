@@ -524,6 +524,17 @@ export interface RevokeResult {
 	readonly dryRun: boolean;
 }
 
+/**
+ * What {@link runRevokeIds} did: `revoked` holds the concepts whose entries were removed (or, under a dry run, would
+ * be), in the order given; `skipped` the ones a link kept it from writing, after the plan was made.
+ *
+ * @internal
+ */
+export interface RevokeIdsResult {
+	readonly revoked: ReadonlyArray<RevokeResult>;
+	readonly skipped: ReadonlyArray<VerifySkip>;
+}
+
 const prepareRevoke = Effect.fn("Verify.prepareRevoke")(function* (bundle: LoadedBundle, rawId: string, actor: string) {
 	const { id, concept } = yield* resolveConcept(bundle, rawId);
 	yield* refuseLinked(bundle, concept);
@@ -615,10 +626,13 @@ export interface RevokeIdsOptions {
 }
 
 /**
- * {@link runRevoke} for several concepts, all or nothing: every revoke is
- * prepared before the first write, so one concept with nothing to revoke (or an
- * unsupported shape, or an unknown id) fails the call with the tree untouched.
- * Duplicate ids collapse to one. Results come back in the order given.
+ * {@link runRevoke} for several concepts: every revoke is prepared before the
+ * first write, so one concept with nothing to revoke (or an unsupported shape,
+ * or an unknown id) fails the call with the tree untouched. A link that appears
+ * after the plan is not a failure that stops the run half way: that file is
+ * left alone and named in `skipped` (`symlinked`, or `changed-during-read`),
+ * and the rest are written, as in a verify batch. Duplicate ids collapse to
+ * one. `revoked` comes back in the order given.
  *
  * @public
  */
@@ -631,12 +645,19 @@ export const runRevokeIds = Effect.fn("Verify.runRevokeIds")(function* (options:
 		const entry = yield* prepareRevoke(bundle, rawId, actor);
 		if (!prepared.has(entry.result.id)) prepared.set(entry.result.id, entry);
 	}
-	if (!options.dryRun) {
-		for (const entry of prepared.values()) {
-			yield* writeVerified(bundle.root, entry.result.id, entry.absolutePath, entry.finalText);
-		}
-	}
-	return [...prepared.values()].map((entry) => ({ ...entry.result, dryRun: options.dryRun }) satisfies RevokeResult);
+	const planned = [...prepared.values()].map((entry) => ({
+		id: entry.result.id,
+		absolutePath: entry.absolutePath,
+		finalText: entry.finalText,
+		result: entry.result,
+	}));
+	const { written, refused } = options.dryRun
+		? { written: planned, refused: [] }
+		: yield* writePrepared(bundle.root, planned);
+	return {
+		revoked: written.map((entry) => ({ ...entry.result, dryRun: options.dryRun }) satisfies RevokeResult),
+		skipped: refused,
+	} satisfies RevokeIdsResult;
 });
 
 /**

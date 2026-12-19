@@ -3,6 +3,7 @@ import { Render } from "@effected/cli-kit";
 import {
 	humanRevoke,
 	humanRevokeDoc,
+	humanRevokeSkipped,
 	humanVerify,
 	humanVerifyBatch,
 	humanVerifyBatchDoc,
@@ -404,5 +405,18 @@ describe("notCurrentReason (#504)", () => {
 			`skipped decisions/x: generated.at ${g} is later than now, so no verification made now would count; run okfit sync, which re-stamps it to now (commit any edits to it first), then verify it again`,
 			"verified 0, skipped 1",
 		]);
+	});
+});
+
+describe("humanRevokeSkipped", () => {
+	it("names the id and the step that works for a link, and tells a changed file to run again", () => {
+		assert.strictEqual(
+			humanRevokeSkipped({ id: "decisions/alias", reason: "symlinked" }),
+			"skipped decisions/alias: is, or sits under, a symbolic link, so okfit never writes through it; revoke from the file it points to",
+		);
+		assert.strictEqual(
+			humanRevokeSkipped({ id: "decisions/x", reason: "changed-during-read" }),
+			"skipped decisions/x: changed while the bundle was read, so nothing was revoked; run okfit verify --revoke again",
+		);
 	});
 });
