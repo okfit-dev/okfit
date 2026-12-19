@@ -6,6 +6,8 @@
 * Updated Engine
 * Updated okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents
 * Updated VS Code Extension
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated Core
 
 ## 2026-12-18
 

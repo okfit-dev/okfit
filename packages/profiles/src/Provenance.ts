@@ -1,6 +1,6 @@
 import type { DiagnosticSeverity, GitFactsShape, LoadedConcept } from "@okfit/core";
 import { Check, Diagnostic, DiagnosticRange, Facts, GitFacts, INTEGRITY_KEY, Timestamp } from "@okfit/core";
-import { DateTime, Effect, Option, Schema } from "effect";
+import { DateTime, Effect, Option, Path, Schema } from "effect";
 import type { Digest } from "effect/crypto";
 import type { BodyProvenance } from "./BodyProvenance.js";
 import { Derivation } from "./Derivation.js";
@@ -103,10 +103,9 @@ const gitFindingOf = (root: string, concept: LoadedConcept, severity: Diagnostic
 	Effect.gen(function* () {
 		if (!onGitTier(concept)) return [] as ReadonlyArray<Diagnostic>;
 		const git = yield* GitFacts;
-		const slash = concept.path.lastIndexOf("/");
-		const base = root.endsWith("/") ? root : `${root}/`;
-		const file = `${base}${concept.path}`;
-		const dir = slash < 0 ? root : `${base}${concept.path.slice(0, slash)}`;
+		const path = yield* Path.Path;
+		const file = path.join(root, concept.path);
+		const dir = path.dirname(file);
 		if (Option.isNone(yield* treeOf(git, dir))) return [];
 		const found = yield* gitFinding(
 			concept,

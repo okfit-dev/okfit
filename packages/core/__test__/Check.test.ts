@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { DateTime, Duration, Effect, FileSystem } from "effect";
+import { DateTime, Duration, Effect, FileSystem, Path } from "effect";
 import { Digest } from "effect/crypto";
 import type { AnyCheck, CheckReads, Check as CheckType, MemoizedInput, OpaqueInput } from "../src/Check.js";
 import { Check } from "../src/Check.js";
@@ -59,6 +59,18 @@ describe("Check.make", () => {
 				}),
 		});
 		assert.strictEqual(digesting.kind, "memoized");
+		// The path service is pure arithmetic over strings: it reads no state a stored result could outlive, so it needs no declaration.
+		const joining = Check.make({
+			...base,
+			codes: ["broken-links"],
+			kind: "memoized",
+			run: () =>
+				Effect.gen(function* () {
+					const path = yield* Path.Path;
+					return path.join("a", "b") === "a/b" ? [] : [];
+				}),
+		});
+		assert.strictEqual(joining.kind, "memoized");
 		// An opaque check reads what the engine cannot see, so it may require any service.
 		const reading = Check.make({
 			...base,

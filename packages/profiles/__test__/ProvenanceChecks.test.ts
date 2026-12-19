@@ -3,7 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Git, NotARepositoryError, TreeIdentity } from "@effected/git";
 import type { Diagnostic } from "@okfit/core";
 import { Actor, Facts, Generated, GitFacts, Integrity, OkfitConfig } from "@okfit/core";
-import { DateTime, Effect, Layer, Option, Schema } from "effect";
+import { DateTime, Effect, Layer, Option, Path, Schema } from "effect";
 import { Derivation } from "../src/Derivation.js";
 import { Provenance } from "../src/Provenance.js";
 import { F4_ENTRIES, F4_LOG_ORDER, F4_TEXTS } from "./fixtures/history.js";
@@ -173,13 +173,16 @@ describe("the provenance checks", () => {
 				assert.deepStrictEqual(yield* runGit(bundleOfConcepts(unmigrated)), []);
 			}).pipe(
 				Effect.provide(
-					Layer.succeed(GitFacts, {
-						...Git.makeTest({
-							treeIdentity: () => Effect.succeed(Option.some(TreeIdentity.make({ toplevel: ROOT, commonDir: ROOT }))),
-							repoRoot: () => Effect.fail(new NotARepositoryError({ cwd: ROOT })),
+					Layer.mergeAll(
+						Layer.succeed(GitFacts, {
+							...Git.makeTest({
+								treeIdentity: () => Effect.succeed(Option.some(TreeIdentity.make({ toplevel: ROOT, commonDir: ROOT }))),
+								repoRoot: () => Effect.fail(new NotARepositoryError({ cwd: ROOT })),
+							}),
+							locate: () => Effect.die(new Error("locate was reached")),
 						}),
-						locate: () => Effect.die(new Error("locate was reached")),
-					}),
+						Path.layer,
+					),
 				),
 			),
 		);
