@@ -398,16 +398,33 @@ _settle_lines() { context_text | grep '^  okfit settle: ' || true; }
 	done
 }
 
-@test "a child that ignores TERM is killed after the limit: the hook returns within 11 seconds, adds no settle line and keeps the block" {
+# The hook's limit on a settle call is 8 seconds (SETTLE_LIMIT_SECONDS) and a child that ignores TERM gets one more
+# second before KILL. Both are counted in 0.1-second sleeps, so a loaded machine stretches them rather than shortening
+# them. The bounds are the hook's own numbers: at least the limit (the hook waited it out), at most the limit plus the
+# grace under a stated stretch of 2x (a loaded machine measured 1.2x). The child would run for 29.37 seconds, so a limit
+# that does not fire returns at about that time and fails the upper bound; one that fires early fails the lower.
+SETTLE_LIMIT_MS=8000
+SETTLE_GRACE_MS=1000
+SETTLE_LOAD_STRETCH=2
+
+@test "a child that ignores TERM is killed after the limit: the hook returns after the limit and within the limit plus its grace, adds no settle line and keeps the block" {
 	_stub_settle "$(_doc '[{"status":"needs-resolution","topic":"fix-a","pr":12}]')" 0 29.37 ignore
-	local start end
-	start=$SECONDS
+	local start end elapsed
+	start=$(_now_ms)
 	_run claude startup
-	end=$SECONDS
+	end=$(_now_ms)
+	elapsed=$((end - start))
 	assert_hook_exit 0
 	one_object
 	[ -z "$(_settle_lines)" ]
-	[ $((end - start)) -le 11 ]
+	[ "$elapsed" -ge "$SETTLE_LIMIT_MS" ] || {
+		echo "returned after ${elapsed} ms, before the ${SETTLE_LIMIT_MS} ms limit" >&2
+		return 1
+	}
+	[ "$elapsed" -le $(((SETTLE_LIMIT_MS + SETTLE_GRACE_MS) * SETTLE_LOAD_STRETCH)) ] || {
+		echo "returned after ${elapsed} ms, past $(((SETTLE_LIMIT_MS + SETTLE_GRACE_MS) * SETTLE_LOAD_STRETCH)) ms" >&2
+		return 1
+	}
 	[[ "$(context_text)" == *"okfit bundle:"* ]]
 	[[ "$(context_text)" == *"Checkouts (declared in config"* ]]
 	# its own child (the stub's sleep) died with it: the process group was signalled

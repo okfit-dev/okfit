@@ -1595,16 +1595,6 @@ _check_worst() {
 
 # --- the hook stays fast on unbounded input, also under bash 3.2 (task 8b, round 4) ---
 
-# _now_ms — milliseconds since the epoch (EPOCHREALTIME where the shell has it, else whole seconds).
-_now_ms() {
-	if [ -n "${EPOCHREALTIME:-}" ]; then
-		local t=${EPOCHREALTIME/./}
-		echo $((t / 1000))
-	else
-		echo $(($(date +%s) * 1000))
-	fi
-}
-
 # _perf_envelope N bundles — an envelope with N checkouts whose every text field is 320 characters
 # before cleaning, 60 types with long descriptions, 40 tags and a 1.5 MB index of 90 sections. With
 # bundles=1 the project has no bundle of its own and declares 100 bundles with long descriptions.
