@@ -406,11 +406,16 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		const inputs = env.inputsOf(root);
 		// A code is validated where the family is read: only a lint code or a profile's code has a severity. A profile code's
 		// value is its own `[lint.<namespace>]` key, so a namespace's edit moves only its codes' facts, and the checks that
-		// read those. The profile's declared defaults (`[codes]`) are not passed yet: a code with no setting is an `error`.
+		// read those. A profile code with no setting reads the default its manifest declares (`[codes]`), else it is an `error`.
 		return (read) =>
 			Option.match(read(inputs), {
 				onNone: () => "off",
-				onSome: ({ config }) => OkfitConfig.severityFor(config, code as LintCode | ProfileCode),
+				onSome: ({ config, profile }) =>
+					OkfitConfig.severityFor(
+						config,
+						code as LintCode | ProfileCode,
+						Option.getOrUndefined(profile)?.manifest.codes,
+					),
 			});
 	});
 
