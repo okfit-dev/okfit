@@ -562,6 +562,9 @@ importers:
       '@effected/config-file':
         specifier: catalog:effected
         version: 0.42.0(@effected/glob@0.27.0(effect@4.2.1))(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.24.0(effect@4.2.1))(@effected/walker@0.38.0(@effected/glob@0.27.0(effect@4.2.1))(effect@4.2.1))(@effected/yaml@0.34.1(effect@4.2.1))(effect@4.2.1)
+      '@effected/files':
+        specifier: file:/Users/spencer/workspaces/spencerbeggs/effected/.claude/worktrees/pnpm-13/packages/files/dist/prod/npm/pkg
+        version: file:../../../../effected/.claude/worktrees/pnpm-13/packages/files/dist/prod/npm/pkg(effect@4.2.1)
       '@effected/git':
         specifier: catalog:effected
         version: 0.49.1(effect@4.2.1)

@@ -34,6 +34,7 @@
 	"devDependencies": {
 		"@effect/vitest": "catalog:effected",
 		"@effected/config-file": "catalog:effected",
+		"@effected/files": "catalog:effected",
 		"@effected/git": "catalog:effected",
 		"@effected/glob": "catalog:effected",
 		"@effected/jsonc": "catalog:effected",
@@ -54,6 +55,7 @@
 	},
 	"peerDependencies": {
 		"@effected/config-file": "catalog:effected:peers",
+		"@effected/files": "catalog:effected:peers",
 		"@effected/git": "catalog:effected:peers",
 		"@effected/glob": "catalog:effected:peers",
 		"@effected/jsonc": "catalog:effected:peers",

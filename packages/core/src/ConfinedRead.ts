@@ -1,3 +1,4 @@
+import { OpenFile } from "@effected/files";
 import { confineReal } from "@effected/walker";
 import { Effect, FileSystem, Option, Schema } from "effect";
 
@@ -36,21 +37,6 @@ export class ConfinementError extends Schema.TaggedError<ConfinementError>()("Co
 }
 
 const CHUNK = 64 * 1024;
-
-/**
- * Where the open `file` really is, from the platform's own record of the open descriptor: Linux's
- * `readlink("/proc/self/fd/<fd>")` names the file's true path whatever links led to it, so it closes the one gap the
- * path-based checks leave (a link above the file swapped between the open and the checks, #524). `undefined` when the
- * platform gives no answer: the file has no descriptor to ask about (the `FileSystem.File` interface does not expose
- * one; Node's implementation carries it as `fd`), or `/proc/self/fd` cannot be read (macOS, Windows, a container
- * without `/proc`). That is the documented gap on those platforms.
- */
-const openedPath = (fs: FileSystem.FileSystem, file: FileSystem.File) => {
-	const fd: unknown = Reflect.get(file, "fd");
-	return typeof fd !== "number"
-		? Effect.succeed(undefined)
-		: fs.readLink(`/proc/self/fd/${fd}`).pipe(Effect.orElseSucceed(() => undefined));
-};
 
 /**
  * `path` is `root` or under it, as a prefix up to a separator (a root `/a/b` holds `/a/b/x` and `/a/b (deleted)`, never
@@ -116,11 +102,13 @@ export const readConfinedBytes = Effect.fn("ConfinedRead.readConfinedBytes")(fun
 			const again = yield* fs.realPath(target).pipe(Effect.mapError(() => refuse("changed")));
 			if (again !== real) return yield* refuse("changed");
 			// The open file's own true path, where the platform gives it: a link above the file swapped between the open
-			// and the checks above cannot hide where the file really is.
-			const where = yield* openedPath(fs, file);
+			// and the checks above cannot hide where the file really is. `OpenFile.truePath` is `Option.none()` where the
+			// platform does not say (macOS, Windows, a container without `/proc`, a file with no descriptor): the
+			// documented gap there.
+			const where = yield* OpenFile.truePath(file);
 			if (
-				where !== undefined &&
-				!within(options?.realRoot ?? (yield* fs.realPath(root).pipe(Effect.orElseSucceed(() => root))), where)
+				Option.isSome(where) &&
+				!within(options?.realRoot ?? (yield* fs.realPath(root).pipe(Effect.orElseSucceed(() => root))), where.value)
 			) {
 				return yield* refuse("outside");
 			}
