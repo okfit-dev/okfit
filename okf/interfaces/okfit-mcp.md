@@ -7,7 +7,7 @@ resource: ../../packages/mcp/src
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T02:33:00Z
+  at: 2026-12-19T03:32:15Z
 tags:
   - architecture
 verified:
@@ -51,7 +51,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 84f5b593a1641220
+    body: d978694bf83f3f3a
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -98,7 +98,11 @@ Every concept summary carries `tier`, `integrity`, `stale` and `staleness` (`fre
 Resources are the own bundle's, plus `okf://bundles`. A sole mounted bundle that the tools fall back to gets no resources: that would advertise another repository's content before the agent asked.
 
 - `okf://index` — the own bundle's root `index.md`, read from disk on every
-  request; with no own bundle it answers with text that points at `okf://bundles`. A root `index.md` that is a symbolic link out of the bundle, or
+  request. With no own bundle it answers one sentence as the resource's text, a successful
+  read: "This project has no bundle of its own. Read okf://bundles or call list_bundles, then
+  pass a bundle name to the tools." It is text and not a JSON-RPC error on purpose: an error
+  makes a client retry the read or hide the resource, where the text tells the agent what to
+  do next. A root `index.md` that is a symbolic link out of the bundle, or
   dangling, is refused with `index.md links out of the bundle`, never read.
 - `okf://bundles` — the `list_bundles` payload as JSON (mime type `application/json`), computed on each read.
 - `okf://concept/<id>` — one resource per concept of the own bundle, each with its own
@@ -169,7 +173,9 @@ message.
 
 **A resource failure is a JSON-RPC error, not `isError`.** `resources/read`
 has no tool-result shape: a refused or unreadable concept or index resource
-answers with a JSON-RPC `error` response, and the message carries the reason.
+answers with a JSON-RPC `error` response, and the message carries the reason. The one
+exception is `okf://index` in a project with no bundle of its own, which is not a failure and
+reads as the sentence above.
 
 ## Crash policy
 
@@ -201,6 +207,15 @@ that is syntactically JSON but not a JSON-RPC request or response --
 `-32600` (`id: null`) and the server keeps serving. Both replies are
 written before the offending line reaches the tool/resource dispatch this
 table otherwise describes.
+
+## Session-start orientation
+
+The plugin's session-start orientation tells an agent to call `validate_bundle` after
+editing ([the hooks contract](plugin-hooks-contract.md) has the whole block). It does not add
+"(the post-edit hook also validates)": the post-edit hook reports its own findings, and the
+orientation's output is capped at 6000 bytes (`TOTAL_BUDGET` in
+`plugin/hooks/session-start/orientation.sh`), room that is better spent on the bundles than on
+announcing a hook.
 
 ## Server identity
 

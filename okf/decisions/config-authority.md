@@ -14,11 +14,11 @@ sources:
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-11-29T06:10:17Z
+  at: 2026-12-19T01:30:57Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 24de3a0e02fe11bc
+    body: f0d1d674478e951f
 ---
 
 # A bundle's own config governs validation and the consumer's governs presence, location, access and context
@@ -48,13 +48,13 @@ the split has to be one rule.
   (`warn`, at the severity of that bundle's own lint table) naming the file and
   the right place, as an unknown key is reported today. The check lives in the
   engine, above the codec, since core does not know which file a key came from.
-- **A mounted bundle with a missing or malformed config is one finding.** Its
-  `okfit.toml` is absent from a directory that has files, or fails to decode:
-  the bundle's state is `invalid` for a malformed file, it is listed, and one
-  `bundle-config-invalid` finding (`error`) names the file. A directory that is
-  absent or empty, or has no `okfit.toml`, is `not-mounted` (see [A missing
-  mount is not mounted, never an error](missing-mounts.md)). The other bundles
-  still validate.
+- **A mounted bundle with a malformed config is one finding.** Its `okfit.toml`
+  fails to decode (or is a link that leaves the checkout): the bundle's state is
+  `invalid`, it is listed, and one `bundle-config-invalid` finding (`error`)
+  names the file. A directory that is absent or empty, or holds files but has no
+  `okfit.toml`, is `not-mounted` and gives no finding (see [A missing mount is
+  not mounted, never an error](missing-mounts.md)). The other bundles still
+  validate.
 - **A checkout's own root config** is the only way to know which bundles it
   holds. One that cannot be parsed resolves none of its bundles and is reported
   as one `bundle-config-invalid` finding on the set.

@@ -18,11 +18,11 @@ sources:
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-12-05T04:19:47Z
+  at: 2026-12-19T01:30:57Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 6045f80cc094884a
+    body: f38c2bc89e8f19ac
 ---
 
 # Access is read or read-write, and okfit's own writers refuse a read-only bundle
@@ -105,8 +105,9 @@ would let one repository grant itself rights the knowledge repository withheld.
 
 ## Consequences
 
-The engine's `entry` option on each writer stays optional until the front ends
-that call single-bundle writers (MCP, the language server) carry a set, so a
-direct engine caller that omits it is unguarded; every CLI path passes it. A
+The engine's `entry` option on each writer is still optional, so a direct engine
+caller that omits it is unguarded; the CLI and the MCP server's
+`apply_migration_fixes` pass it, and the language server calls no writer (the
+editor applies its edits). A
 mounted bundle with a default checkout access is read-only until the consumer
 writes `access = "read-write"`.

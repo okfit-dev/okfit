@@ -18,11 +18,11 @@ sources:
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-11-29T09:16:56Z
+  at: 2026-12-19T01:30:57Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: ab1e586f187b58ba
+    body: c1cf25f7652be950
 ---
 
 # A bundle's project root is its own, and a reference root widens what okfit may read
@@ -99,8 +99,8 @@ contributes no bundles and one set-level finding. Every discovery walk, the
 consumer's own included, refuses to traverse such a link. A bundle's config must
 also stay inside the bundle's directory when a checkout contains the bundle. No
 front end hands an `invalid` bundle, or a `not-mounted` one, to a loader, a stat
-or a read; the MCP server and the language server, which serve only the
-`[bundle]` bundle, place it by the same rule first, and `okfit init` refuses
+or a read; the MCP server and the language server, which serve every present
+bundle of the set, place each one by the same rule first, and `okfit init` refuses
 such a target (exit 64) before it creates anything. A path a person types on the
 command line (a `verify` or `mv` target) is checked for existence and real path
 only to find the present bundle that holds it. A directory swapped for a link

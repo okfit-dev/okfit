@@ -14,11 +14,11 @@ sources:
     title: A discovered directory whose name is not a valid name is skipped with a finding.
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:11:30Z
+  at: 2026-12-19T03:32:15Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 9bb03999b8bccb17
+    body: d97b782a0485dc8b
 ---
 
 # The terms are bundle set, checkout, knowledge repository and reference root, and a name is two to 32 characters
@@ -46,9 +46,12 @@ A bundle's name is, in order, its `[bundle] name` key, the key of its
 `[bundles.<name>]` table, or the base name of its directory (cleaned of line breaks, controls, bidi controls and TAG characters, and not held to the pattern). The same pattern
 governs a bundle name, a checkout name and a reference name: a lower-case
 letter, then lower-case letters, digits or hyphens, **two to 32 characters in
-all** (`^[a-z][a-z0-9-]{1,31}$`), and **not a URL scheme**. The reserved names
+all** (`^[a-z][a-z0-9-]{1,31}$`), and **not a URL scheme**. The 32 reserved names
 are `http`, `https`, `ftp`, `file`, `mailto`, `git`, `ssh`, `data`, `urn`,
-`tel`, `ws` and `wss`. The pattern is rejected at config decode, naming the key.
+`tel`, `ws`, `wss`, `about`, `javascript`, `magnet`, `sms`, `geo`, `npm`, `doi`,
+`blob`, `chrome`, `vscode`, `slack`, `irc`, `xmpp`, `sip`, `news`, `ldap`, `s3`,
+`gs`, `jar` and `view-source` (`Reference.RESERVED_SCHEMES`). The pattern is
+rejected at config decode, naming the key.
 
 The reasons: a reference is written `<name>:<path>`, so the name is a URI
 scheme and must not collide with a scheme that means something else; two

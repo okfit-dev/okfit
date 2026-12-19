@@ -8,6 +8,15 @@
 * Updated AI Plugins
 * Updated Agent plugin hooks contract
 * Updated okfit bundles settle follows submitted pull requests until they land, repairing by lease-guarded rebuild or handing the conflict to the agent
+* Updated A CLI command with no target acts on every bundle it may act on, and refuses before anything interactive
+* Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context
+* Updated A bundle's project root is its own, and a reference root widens what okfit may read
+* Updated A knowledge repository is flat, one directory per bundle, and one or several repositories are both supported
+* Updated Access is read or read-write, and okfit's own writers refuse a read-only bundle
+* Updated Agents submit per task and generated files are regenerated, not merged
+* Updated Several bundles, mounted bundles and visibility
+* Updated The terms are bundle set, checkout, knowledge repository and reference root, and a name is two to 32 characters
+* Updated okfit-mcp — MCP tool and resource contract
 
 ## 2026-12-14
 

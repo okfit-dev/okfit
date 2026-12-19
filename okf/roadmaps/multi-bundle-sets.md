@@ -1,7 +1,7 @@
 ---
 type: Roadmap
 title: Several bundles, mounted bundles and visibility
-description: "The epic that lets okfit work on more than one bundle and on a bundle in another repository: slice 1 (the bundle set, the local config and named references), slice 2 (mounts) and slice 3 (the access guard hook, okfit bundles submit and okfit bundles settle) are built and released; slice 4 (front ends) is four pieces, of which the MCP server is built and released (pull request 584, release 585), the language server is built and released (pull request 588, release 589), the CLI paths and picker are built and not yet merged or released, and the VS Code extension follows issue 419; the okfit-action repository and code in another repository remain."
+description: "The epic that lets okfit work on more than one bundle and on a bundle in another repository: slice 1 (the bundle set, the local config and named references), slice 2 (mounts) and slice 3 (the access guard hook, okfit bundles submit and okfit bundles settle) are built and released; slice 4 (front ends) is four pieces, of which the MCP server is built and released (pull request 584, release 585), the language server is built and released (pull request 588, release 589), the CLI paths and picker are built and released (cli 0.22.0), and the VS Code extension follows issue 419; the okfit-action repository and code in another repository remain."
 status: draft
 x-okfit-gate: A code repository mounts two bundles from a private knowledge repository, an agent reads both and writes to the one it is allowed to, okfit validate reports on each bundle and on the references between them, and the same repository checked out without the mounts still works.
 stale_after: 2027-02-27T00:00:00Z
@@ -17,10 +17,10 @@ sources:
     title: The bundle set model slice 1 built.
 generated:
   by: okfit/claude-code
-  at: 2026-12-08T17:50:07Z
+  at: 2026-12-19T01:30:57Z
 x-okfit-integrity:
   generated:
-    body: 60a0670969ae3e7b
+    body: b229511cba0d357a
   verified:
     by: human:spencer
     at: 2026-12-08T19:45:53Z
@@ -152,8 +152,8 @@ Slice 4 is four pieces, designed and built one at a time, in this order.
    set's own findings published, no edit offered into a read-only bundle, and a refused
    checkout reported as a finding. See [The language server serves every present bundle,
    one bundle per document, chosen by path](../decisions/lsp-one-bundle-per-document.md).
-3. **The CLI acts on every bundle it may act on (built on `feat/multi-bundle-cli`, not yet
-   merged or released).** Bare `verify`, batch `verify`, `stale --verify`, `validate --fix`,
+3. **The CLI acts on every bundle it may act on (built and released: cli 0.22.0).**
+   Bare `verify`, batch `verify`, `stale --verify`, `validate --fix`,
    `validate --document`, `query browse` and `sync --publication` no longer ask for
    `--bundle` when several are present. One verify picker covers every writable bundle,
    grouped, with each bundle's identity in its heading and its refusals in the footer; a
@@ -161,11 +161,11 @@ Slice 4 is four pieces, designed and built one at a time, in this order.
    drift preview reveals invisible characters. The engine plans (`planVerifySet`) and the
    existing one-bundle writers write. See [A CLI command with no target acts on every
    bundle it may act on](../decisions/cli-acts-on-every-writable-bundle.md) and [okfit
-   CLI](../interfaces/cli-commands.md). Follow-ups, not decided: a config option for what a
-   refused bundle does to the exit code; whether the identity read for a bundle in a
-   declared checkout, run under that checkout's strict git allow-list, is enough; loading
-   the drift previews lazily instead of for every ready bundle at once; and a
-   `perBundle` that returns its results.
+   CLI](../interfaces/cli-commands.md). Follow-ups, not decided: whether the identity read
+   for a bundle in a declared checkout, run under that checkout's strict git allow-list, is
+   enough; and loading the drift previews lazily instead of for every ready bundle at once.
+   What a refused bundle does to the exit code is decided, not a follow-up: there is no
+   config option (see the exit-code consequence in that Decision).
 4. **The VS Code extension** shows bundles, access and state, after issue 419.
 
 Routers, authoring skills and publications learn about bundles along the way. The
