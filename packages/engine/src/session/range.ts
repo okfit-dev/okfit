@@ -29,8 +29,8 @@ export const withFallbackRange = (bundle: LoadedBundle, diagnostic: RenderedDiag
 	if (concept === undefined || node === undefined) return { ...diagnostic, range: FILE_START };
 	return {
 		...diagnostic,
-		range: DiagnosticRange.fromOffset(
-			concept.document.source,
+		range: DiagnosticRange.fromDocument(
+			concept.document,
 			node.position.start.offset,
 			node.position.end.offset - node.position.start.offset,
 		),
