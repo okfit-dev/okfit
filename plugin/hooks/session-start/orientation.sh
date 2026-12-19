@@ -308,6 +308,21 @@ if [ -n "$settle_names" ] && [ "$settle_names" != "[]" ]; then
 	[ "$(hook_input source 2>/dev/null || true)" = "startup" ] && settle_mode=""
 	settle_out=$(mktemp 2>/dev/null || true)
 	if [ -n "$settle_out" ]; then
+		# The host's TERM (or INT, HUP) while the child runs: stop its group and remove its file, then end. Never an
+		# EXIT trap: it would replace the hook library's fail-open one. Exiting non-zero lands in the library's
+		# trap, which logs it and lets the host go on.
+		settle_pid=""
+		settle_stop() {
+			if [ -n "$settle_pid" ]; then
+				kill -TERM -- "-$settle_pid" 2>/dev/null || true
+				kill -TERM "$settle_pid" 2>/dev/null || true
+				kill -KILL -- "-$settle_pid" 2>/dev/null || true
+				kill -KILL "$settle_pid" 2>/dev/null || true
+			fi
+			rm -f "$settle_out" 2>/dev/null || true
+			exit 143
+		}
+		trap settle_stop TERM INT HUP
 		# cli_cmd is deliberately unquoted (see the context call above). Job control gives the child its own
 		# process group (when the shell cannot, the group kill below fails harmlessly and only the child is
 		# signalled), so a grandchild of a multi-word OKFIT_CLI_CMD dies with it.
@@ -384,6 +399,7 @@ if [ -n "$settle_names" ] && [ "$settle_names" != "[]" ]; then
 				end' "$settle_out" 2>/dev/null || true)
 			[ -n "$settle_lines" ] || settle_lines='{}'
 		fi
+		trap - TERM INT HUP
 		rm -f "$settle_out" 2>/dev/null || true
 	fi
 fi

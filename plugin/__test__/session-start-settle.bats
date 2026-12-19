@@ -334,6 +334,36 @@ _settle_lines() { context_text | grep '^  okfit settle: ' || true; }
 	done
 }
 
+@test "a TERM to the hook leaves no settle child and no temporary file" {
+	_stub_settle "$(_doc '[{"status":"needs-resolution","topic":"fix-a","pr":12}]')" 0 41.77
+	mkdir -p "$BATS_TEST_TMPDIR/tmp"
+	local target pid waited
+	for target in $TARGETS; do
+		rm -f "$STUB_DIR/calls"
+		(HOOK_PROJECT_DIR="$PROJECT_DIR" run_hook "$target" "$SCRIPT" "$(hook_fixture SessionStart "{\"source\":\"startup\",\"cwd\":\"$PROJECT_DIR\"}")" \
+			OKFIT_CLI_CMD="$STUB_DIR/okfit" TMPDIR="$BATS_TEST_TMPDIR/tmp" >/dev/null 2>&1) &
+		# the settle call has started: its temporary file exists and the stub's sleep runs
+		waited=0
+		until grep -q '^bundles settle' "$STUB_DIR/calls" 2>/dev/null && pgrep -f "sleep 41.77" >/dev/null; do
+			sleep 0.1
+			waited=$((waited + 1))
+			[ "$waited" -lt 100 ]
+		done
+		pid=$(pgrep -f "builds/$target/$SCRIPT" | head -1)
+		[ -n "$pid" ]
+		[ -n "$(ls -A "$BATS_TEST_TMPDIR/tmp")" ]
+		kill -TERM "$pid"
+		waited=0
+		while pgrep -f "sleep 41.77" >/dev/null; do
+			sleep 0.1
+			waited=$((waited + 1))
+			[ "$waited" -lt 30 ]
+		done
+		wait
+		[ -z "$(ls -A "$BATS_TEST_TMPDIR/tmp")" ]
+	done
+}
+
 @test "a child that ignores TERM is killed after the limit: the hook returns within 11 seconds, adds no settle line and keeps the block" {
 	_stub_settle "$(_doc '[{"status":"needs-resolution","topic":"fix-a","pr":12}]')" 0 29.37 ignore
 	local start end
