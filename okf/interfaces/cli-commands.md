@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:29:58Z
+  at: 2026-12-19T01:35:03Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 56a4dbb6c42a2226
+    body: 189536aa6fe344fb
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -592,7 +592,8 @@ log, in that fixed order, unless one or more `--only` flags narrow it to a
 subset. `--dry-run` computes every result and writes nothing. Log mode
 considers every committed concept dated on or after the newest logged
 date, appending into that day's group unless it already names the concept
-(see [the log decision](../decisions/sync-log-days.md));
+(see [the log decision](../decisions/sync-log-days.md)); the title and any prose
+before the first group are kept as written (#523);
 `--since` replaces that floor. A `--since` that is not a calendar date in the
 `YYYY-MM-DD` form, an impossible day such as `2026-02-30` included, is a usage error,
 exit `64`. `sync --only

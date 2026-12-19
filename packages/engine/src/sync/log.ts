@@ -53,6 +53,13 @@ export const mergeLog = (
 	additions: ReadonlyArray<LogAddition>,
 ): string => {
 	const title = existing?.doc.title ?? "Log";
+	// #523: everything before the first date group (the title as written, and any prose an author put under it) is not
+	// text sync wrote, so it is kept verbatim, in LF like the groups. A log with no group yet is all preamble.
+	const firstGroup = existing?.doc.groups.reduce<number | undefined>(
+		(least, group) => (least === undefined || group.range.offset < least ? group.range.offset : least),
+		undefined,
+	);
+	const preamble = existing === undefined ? "" : toLf(existing.source.slice(0, firstGroup ?? existing.source.length));
 	const byDate = new Map<string, DateBucket>();
 
 	if (existing !== undefined) {
@@ -122,7 +129,13 @@ export const mergeLog = (
 		return !isLast && !piece.endsWith("\n\n") ? `${piece}\n` : piece;
 	});
 
-	return dates.length === 0 ? `# ${title}\n` : `# ${title}\n\n${pieces.join("")}`;
+	// The preamble's own trailing blank lines are the separator before the first group: kept as the author left them
+	// when there is at least one blank line, else one is added. A log without a title gets sync's own.
+	const lead = preamble.replace(/\n+$/, "");
+	const head = lead === "" ? `# ${title}` : existing?.doc.title === undefined ? `# ${title}\n\n${lead}` : lead;
+	if (dates.length === 0) return `${head}\n`;
+	const separator = lead === "" ? "" : (/\n*$/.exec(preamble)?.[0] ?? "");
+	return `${head}${separator.length >= 2 ? separator : "\n\n"}${pieces.join("")}`;
 };
 
 /**

@@ -716,3 +716,78 @@ describe("syncLog line endings (#505)", () => {
 		),
 	);
 });
+
+/** #523: hand-written text before the first `## <date>` group is not text sync wrote, so it survives a rewrite. */
+describe("log.md preamble before the first date group (#523)", () => {
+	const MOD = (title: string) => `---\ntype: Module\ntitle: ${title}\n---\n\n# ${title}\n`;
+	const PREAMBLE = "Hand prose preamble.\n\nSecond paragraph, with a [link](project.md).\n";
+	const LOG = `# Log\n\n${PREAMBLE}\n## 2026-09-01\n\n* Added Old\n`;
+	const mergeOf = (source: string, additions: ReadonlyArray<LogAddition>) => {
+		const doc = LogDocument.make({
+			path: "log.md",
+			dir: "",
+			title: "Log",
+			groups: source.includes("## 2026-09-01") ? [group(source, "2026-09-01", ["Added Old"])] : [],
+			source,
+		});
+		return mergeLog({ doc, source }, additions);
+	};
+	const added: ReadonlyArray<LogAddition> = [{ date: "2026-09-05", title: "Fresh", added: true }];
+
+	it.effect("keeps the title and the prose between it and the first group, verbatim", () =>
+		Effect.sync(() => {
+			assert.strictEqual(
+				mergeOf(LOG, added),
+				`# Log\n\n${PREAMBLE}\n## 2026-09-05\n\n* Added Fresh\n\n## 2026-09-01\n\n* Added Old\n`,
+			);
+		}),
+	);
+
+	it.effect("keeps the prose of a log with no group yet, and adds the first group after it", () =>
+		Effect.sync(() => {
+			assert.strictEqual(
+				mergeOf(`# Log\n\n${PREAMBLE}`, added),
+				`# Log\n\n${PREAMBLE}\n## 2026-09-05\n\n* Added Fresh\n`,
+			);
+			assert.strictEqual(mergeOf(`# Log\n\n${PREAMBLE}`, []), `# Log\n\n${PREAMBLE}`);
+		}),
+	);
+
+	it.effect("control: a log with only its title still merges to the same text as before", () =>
+		Effect.sync(() => {
+			assert.strictEqual(
+				mergeOf("# Log\n\n## 2026-09-01\n\n* Added Old\n", []),
+				"# Log\n\n## 2026-09-01\n\n* Added Old\n",
+			);
+			assert.strictEqual(mergeLog(undefined, []), "# Log\n");
+		}),
+	);
+
+	const files = (log: string) => ({ "fresh.md": MOD("Fresh"), "old.md": MOD("Old"), "log.md": log });
+	const provenance = new Map([
+		[Option.getOrThrow(ConceptId.normalize("fresh.md")), committed("2026-09-05T00:00:00Z", true)],
+	]);
+
+	for (const [name, eol] of [
+		["LF", "\n"],
+		["CRLF", "\r\n"],
+	] as const) {
+		it.effect(`syncLog on a ${name} log.md writes the new entry and keeps the preamble`, () =>
+			withRealBundle(files(LOG.replaceAll("\n", eol)), (root) =>
+				Effect.gen(function* () {
+					const bundle = yield* Bundle.load({ root });
+					const result = yield* syncLog(bundle, provenance, false);
+					assert.deepStrictEqual(result.written, ["log.md"]);
+					const text = yield* Effect.promise(() => readFile(join(root, "log.md"), "utf8"));
+					assert.strictEqual(
+						text,
+						`# Log\n\n${PREAMBLE}\n## 2026-09-05\n\n* Added Fresh\n\n## 2026-09-01\n\n* Added Old\n`.replaceAll(
+							"\n",
+							eol,
+						),
+					);
+				}),
+			),
+		);
+	}
+});

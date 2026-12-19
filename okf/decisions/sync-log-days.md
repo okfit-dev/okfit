@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-10-11T14:44:29Z
+  at: 2026-12-19T01:35:03Z
 status: stable
 verified:
   - by: human:spencer
@@ -17,7 +17,7 @@ verified:
     at: 2026-10-11T15:55:11Z
 x-okfit-integrity:
   generated:
-    body: 4612515e53ba8761
+    body: f41cb6956667c86d
   verified:
     by: human:spencer
     at: 2026-10-11T15:55:11Z
@@ -48,7 +48,7 @@ the group for that date already holds an item whose text is exactly
 writes. Hand-written prose is never parsed or compared. `okfit sync
 --since <YYYY-MM-DD>` replaces the default floor with an explicit one, for
 back-filling an older range on purpose. Existing groups keep every byte
-they had; new items are appended after the last existing item.
+they had, and so does everything before the first group (the title and any prose an author wrote under it, #523); new items are appended after the last existing item.
 
 ## Alternatives rejected
 
