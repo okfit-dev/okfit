@@ -13,7 +13,6 @@ import { DateTime, Effect, FileSystem, Layer } from "effect";
 import { runRevoke, runRevokeIds, runVerify, runVerifyBatch, runVerifyIds } from "../../src/verify/run.js";
 import { ROOT, seedPlatform } from "../utils/bundle.js";
 import { identityConfigGet } from "../utils/gitIdentity.js";
-import { nthCall } from "../utils/nthCall.js";
 import { TestPlatform } from "../utils/platform.js";
 
 /**
@@ -167,7 +166,7 @@ describe("verify reads the file it edits confined (#524)", () => {
 						yield* fs.remove(target);
 						yield* fs.symlink("/outside/d.md", target);
 					}),
-				{ when: nthCall(target, 2) },
+				{ path: target, nth: 2 },
 			);
 			return Effect.gen(function* () {
 				const fs = yield* FileSystem.FileSystem;
@@ -180,7 +179,7 @@ describe("verify reads the file it edits confined (#524)", () => {
 	);
 
 	it.effect("control: with nothing swapping, the same verify reads and writes the file", () => {
-		const swap = MemoryFileSystem.interleave(() => Effect.void, { when: nthCall(target, 2) });
+		const swap = MemoryFileSystem.interleave(() => Effect.void, { path: target, nth: 2 });
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const result = yield* runVerify({ ...options(ROOT, false), id: "decisions/d" });

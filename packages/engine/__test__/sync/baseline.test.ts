@@ -8,7 +8,6 @@ import { Derivation, GitHistory } from "@okfit/profiles";
 import { DateTime, Effect, FileSystem, Layer, Option, Path } from "effect";
 import { applySyncPlan, planSync } from "../../src/sync/run.js";
 import { ROOT } from "../utils/bundle.js";
-import { nthCall } from "../utils/nthCall.js";
 
 const AT = "2026-06-01T08:00:00Z";
 const EDIT = "\n\nAn edit that landed after the load.\n";
@@ -37,7 +36,7 @@ describe("planSync: the baseline is what the load read", () => {
 	const editedOnRead = (seed: MemoryFileSystemSeed, path: string, nth: number) => {
 		const edit = MemoryFileSystem.interleave(
 			(fs) => Effect.flatMap(fs.readFileString(path), (text) => fs.writeFileString(path, text + EDIT)),
-			{ when: nthCall(path, nth) },
+			{ path, nth },
 		);
 		return [MemoryFileSystem.layerWith(seed, { faults: { open: edit } }), edit] as const;
 	};

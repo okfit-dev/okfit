@@ -12,7 +12,6 @@ import { UnsupportedFrontmatterError } from "../../src/edits/FrontmatterEdits.js
 import { SyncPlanStaleError } from "../../src/errors.js";
 import { NotAPublicationError, PublicationNotFoundError, stampPublication } from "../../src/sync/publication.js";
 import { ROOT, seedPlatform } from "../utils/bundle.js";
-import { nthCall } from "../utils/nthCall.js";
 import { TestPlatform } from "../utils/platform.js";
 
 const withBundle = <A, E>(
@@ -233,7 +232,7 @@ describe("stampPublication: a Publication edited between the load and the write"
 	const EDITED = `${PUB}\nA note the author typed while sync ran.\n`;
 	// The load opens the file first, so the write's own confined read is the second `open` of it.
 	const provide = (change: (fs: FileSystem.FileSystem) => Effect.Effect<void, unknown>) => {
-		const swap = MemoryFileSystem.interleave(change, { when: nthCall(file, 2) });
+		const swap = MemoryFileSystem.interleave(change, { path: file, nth: 2 });
 		return [Layer.mergeAll(seedPlatform(seed, { open: swap }), NodeCrypto.layerDigest), swap] as const;
 	};
 
