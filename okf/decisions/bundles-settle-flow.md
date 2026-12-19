@@ -35,11 +35,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:11:20Z
+  at: 2026-12-19T01:53:14Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: b9734efee8e43436
+    body: ec6ce5162b10be47
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:26Z
@@ -313,4 +313,4 @@ interleave on one checkout, a record and the lease route. One half-made state ca
 exist, an update that pushed before its checkout move finished, and the
 unfinished-move gate finishes it first. The lease and the caps mean a stuck pull
 request ends in a reported entry. Settle is
-built and not yet merged or released; submit, which it extends, is released.
+released, in `@okfit/cli` 0.21.0, as is submit, which it extends.
