@@ -24,7 +24,7 @@ import {
 	rendersKeyFor,
 } from "./legacyKeys.js";
 import type { PendingWrite } from "./write.js";
-import { readAtomic, writeAtomic } from "./write.js";
+import { linkedAt, readAtomic, writeConfined } from "./write.js";
 
 /**
  * The `SkipReason` members contract §6.2's algorithm can actually produce — a
@@ -49,6 +49,9 @@ export const GeneratedSkipReason = Schema.Literals([
 	"legacy-key-conflict",
 	"legacy-key-unsupported",
 	"verified-after-now",
+	"symlinked",
+	"symlink-escape",
+	"changed-during-read",
 ]);
 /** @internal */
 export type GeneratedSkipReason = typeof GeneratedSkipReason.Type;
@@ -331,9 +334,27 @@ export const syncGenerated = Effect.fn("Sync.syncGenerated")(function* (
 			continue;
 		}
 
+		// #534: nothing is written through a link. A concept that is, or sits under, one (an alias that stays inside the
+		// bundle loads as a concept of its own) is skipped whole, the key rename included, before its file is opened. The
+		// question is asked once, at the first read for a write: a concept that is skipped before any file is touched is
+		// never asked.
+		const absolutePath = path.join(bundle.root, concept.path);
+		let linkAsked = false;
+		const askLinked = Effect.gen(function* () {
+			if (linkAsked) return undefined;
+			linkAsked = true;
+			return yield* linkedAt(bundle.root, concept.path);
+		});
+
 		// The key rename is a pure token edit: it needs no provenance, no `generated` block and no body check.
 		// So it is planned first, and a concept that cannot be stamped still gets the rename-only write below.
-		const absolutePath = path.join(bundle.root, concept.path);
+		if (keyCandidate) {
+			const linked = yield* askLinked;
+			if (linked !== undefined) {
+				skipped.push({ id, reason: linked });
+				continue;
+			}
+		}
 		const source = keyCandidate ? (yield* readAtomic(absolutePath)).text : undefined;
 		const keyPlan =
 			source === undefined
@@ -380,9 +401,17 @@ export const syncGenerated = Effect.fn("Sync.syncGenerated")(function* (
 								text,
 								edits.toSorted((a, b) => a.offset - b.offset),
 							);
+						if (dryRun) {
+							pending?.push({ target: absolutePath, contents: finalText, before: concept.document.source });
+						} else {
+							// A link that appeared since the check above refuses the write: the concept is skipped instead.
+							const refused = yield* writeConfined(bundle.root, absolutePath, finalText);
+							if (refused !== undefined) {
+								skipped.push({ id, reason: refused });
+								return;
+							}
+						}
 						migrated.push(id);
-						if (!dryRun) yield* writeAtomic(absolutePath, finalText);
-						else pending?.push({ target: absolutePath, contents: finalText, before: concept.document.source });
 					}
 				}
 				skipped.push({ id, reason });
@@ -450,6 +479,11 @@ export const syncGenerated = Effect.fn("Sync.syncGenerated")(function* (
 			encodedAt = encodeAt(settled._tag === "restamp" && nowStamp !== undefined ? nowStamp : final);
 		}
 
+		const linkedNow = yield* askLinked;
+		if (linkedNow !== undefined) {
+			skipped.push({ id, reason: linkedNow });
+			continue;
+		}
 		const fileSource = source ?? (yield* readAtomic(absolutePath)).text;
 		const { text, bom } = stripBom(fileSource);
 		const newline = detectNewline(text);
@@ -530,13 +564,17 @@ export const syncGenerated = Effect.fn("Sync.syncGenerated")(function* (
 			else unchanged.push(id);
 			continue;
 		}
+		if (dryRun) {
+			pending?.push({ target: absolutePath, contents: finalText, before: concept.document.source });
+		} else {
+			const refused = yield* writeConfined(bundle.root, absolutePath, finalText);
+			if (refused !== undefined) {
+				skipped.push({ id, reason: refused });
+				continue;
+			}
+		}
 		if (legacy._tag === "line" || legacyRenders !== undefined || keyPlan._tag === "edits" || legacyKey !== undefined) {
 			migrated.push(id);
-		}
-		if (!dryRun) {
-			yield* writeAtomic(absolutePath, finalText);
-		} else {
-			pending?.push({ target: absolutePath, contents: finalText, before: concept.document.source });
 		}
 		if (!matches || future) written.push(id);
 		reportHeld();

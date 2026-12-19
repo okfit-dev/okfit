@@ -13,11 +13,11 @@ sources:
     title: The test that pins the quieter hook.
 generated:
   by: okfit/claude-code
-  at: 2026-11-26T16:40:43Z
+  at: 2026-12-19T00:41:55Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 235e775d47c49ee5
+    body: a6537b1ed676eb3e
   verified:
     by: human:spencer
     at: 2026-11-27T22:16:13Z
@@ -150,4 +150,8 @@ asks core's load diagnostics first and falls back to `confineReal` on the
 whole path, which also answers for a link that appeared after the load; the
 reads themselves are confined at the moment of reading (open, resolve, compare
 the open file's identity with the resolved path's), and the write that follows
-stays a check then an atomic write.
+is confined to the bundle root too (`AtomicFile.write` with `confineTo`), so
+nothing is written through a link: a file that is, or sits under, a link that
+stays inside the bundle (an alias, which loads as a concept of its own) is
+skipped with the reason `symlinked`, and a link swapped in after the check is
+refused when the file is written.

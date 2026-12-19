@@ -325,11 +325,15 @@ src/
     index.ts                   -- syncIndex
     staged.ts                   -- committedView (--staged index mode lists the git index, #142)
     log.ts                      -- mergeLog, syncLog
-    write.ts                     -- writeAtomic (a writer that edits loader-read text reads the BOM it must give back with
-                                  `AtomicFile.readText`),
-                                  readOptionalOrSkip (`AtomicFile.readText` with `links: "resolve"`: contained by real path,
+    write.ts                     -- writeConfined (every sync and verify write: `AtomicFile.write` with `confineTo` the bundle root, so
+                                  nothing is written through a link; a refusal is the answer `symlinked`, `symlink-escape` or
+                                  `changed-during-read`, #534), linkedAt (`classifyLink` as a skip reason), writeAtomic (the
+                                  unconfined write, `okfit mv` only; a writer that edits loader-read text reads the BOM it must
+                                  give back with `AtomicFile.readText`),
+                                  readOptionalOrSkip (a link at the file or above it is a skip first; then `AtomicFile.readText`
+                                  with `links: "resolve"`: contained by real path,
                                   strict UTF-8; BOM and the file's first newline; a refused read is a `skip` answer,
-                                  symlink-escape or changed-during-read), Newline, withNewline, toLf
+                                  symlinked, symlink-escape or changed-during-read), Newline, withNewline, toLf
     run.ts                        -- SkipReason, SyncMode/Options/Result, runSync
   submit/
     inflight.ts               -- InFlightRecord (`okfit-submit.json` in the checkout's git directory, version 2; reads version 1),

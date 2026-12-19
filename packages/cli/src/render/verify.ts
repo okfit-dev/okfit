@@ -118,7 +118,9 @@ const skippedReason = (entry: VerifySkip, input: VerifyBatchLines): string =>
 						? notCurrentReason(entry.notCurrent)
 						: entry.reason === "changed-during-read"
 							? "changed while the bundle was read, so the batch did not consider it; run okfit verify again"
-							: entry.reason;
+							: entry.reason === "symlinked"
+								? "is, or sits under, a symbolic link, so okfit never writes through it; verify the file it points to"
+								: entry.reason;
 
 const skippedLine = (entry: VerifySkip, input: VerifyBatchLines): string =>
 	`skipped ${entry.id}: ${skippedReason(entry, input)}`;

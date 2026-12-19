@@ -1,4 +1,3 @@
-import { AtomicFile } from "@effected/files";
 import { MarkdownEdit } from "@effected/markdown";
 import type { Actor, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
 import { Bundle, ConceptId, Derive, INTEGRITY_KEY, Timestamp, generatedAtIsFuture } from "@okfit/core";
@@ -17,7 +16,7 @@ import {
 	VerifyStatusUnknownError,
 	VerifyUnsupportedFrontmatterError,
 } from "../errors.js";
-import { readAtomic } from "../sync/write.js";
+import { linkedAt, readAtomic, writeConfined } from "../sync/write.js";
 import type { ChangeSince } from "./diff.js";
 import { changeSince } from "./diff.js";
 import { locateIntegrity, removeIntegrityVerified, spliceIntegrityVerified } from "./integrity.js";
@@ -286,9 +285,40 @@ const prepareVerify = Effect.fn("Verify.prepareVerify")(function* (
 	} satisfies PreparedVerify;
 });
 
-/** The I4/V-16 atomic write: real path, temp beside it, mode preserved, rename. */
-const writeVerified = Effect.fn("Verify.writeVerified")(function* (absolutePath: string, finalText: string) {
-	yield* AtomicFile.write(absolutePath, finalText).pipe(Effect.mapError((error) => error.cause));
+/**
+ * The I4/V-16 atomic write: temp beside the file, mode preserved, rename; confined to the bundle root, so it is never
+ * written through a link (#534). A link in the way, one that appeared after {@link refuseLinked} looked, is refused as
+ * `symlinked`, with the file as it was.
+ */
+const writeVerified = Effect.fn("Verify.writeVerified")(function* (
+	root: string,
+	id: string,
+	absolutePath: string,
+	finalText: string,
+) {
+	const refused = yield* writeConfined(root, absolutePath, finalText);
+	if (refused !== undefined) {
+		return yield* new VerifyConceptNotFoundError({
+			id,
+			root,
+			reason: refused === "changed-during-read" ? "changed-during-read" : "symlinked",
+		});
+	}
+});
+
+/**
+ * Whether `concept` is, or sits under, a link: a link that stays inside the bundle loads as a concept of its own, and
+ * the kit's write rule refuses to write through it. Asked before anything is prepared, so a dry run refuses what the
+ * run would, and so an alias is never read for a verification that lands in another file (#534).
+ */
+const isLinked = (bundle: LoadedBundle, concept: LoadedConcept) =>
+	linkedAt(bundle.root, concept.path).pipe(Effect.map((linked) => linked !== undefined));
+
+/** {@link isLinked} as a refusal: fails `VerifyConceptNotFoundError` (`symlinked`) for a linked concept. */
+const refuseLinked = Effect.fn("Verify.refuseLinked")(function* (bundle: LoadedBundle, concept: LoadedConcept) {
+	if (yield* isLinked(bundle, concept)) {
+		return yield* new VerifyConceptNotFoundError({ id: concept.id, root: bundle.root, reason: "symlinked" });
+	}
 });
 
 /** Steps 7a-7d of runVerify, shared with `runVerifyIds`: tolerant id, reserved file, located concept. */
@@ -349,6 +379,8 @@ export const runVerify = Effect.fn("Verify.runVerify")(function* (options: Verif
 
 	// Steps 7a-7d: tolerant id, reserved files, undecodable concepts.
 	const { id, concept } = yield* resolveConcept(bundle, options.id);
+	// #534: an alias is refused, in a dry run too, before anything is read for it.
+	yield* refuseLinked(bundle, concept);
 
 	// Step 8 (V-7, V-18): once per process, always the git identity (okfit.actor first), allow-listed by [actors].humans.
 	const actor = yield* Derivation.verifier({ cwd: options.projectRoot, config: options.config });
@@ -367,7 +399,7 @@ export const runVerify = Effect.fn("Verify.runVerify")(function* (options: Verif
 
 	// Step 15 (I4/V-16): a temp file beside the real target, then a rename
 	// over it, mode preserved -- see `writeVerified`'s own comments.
-	if (!options.dryRun) yield* writeVerified(prepared.absolutePath, prepared.finalText);
+	if (!options.dryRun) yield* writeVerified(bundle.root, id, prepared.absolutePath, prepared.finalText);
 
 	return {
 		id,
@@ -421,6 +453,7 @@ export const inspectDrift = Effect.fn("Verify.inspectDrift")(function* (options:
 }) {
 	const bundle = yield* Bundle.load({ root: options.bundleRoot });
 	const { id, concept } = yield* resolveConcept(bundle, options.id);
+	yield* refuseLinked(bundle, concept);
 	const refusal = unknownStatusRefusal(concept, options.status);
 	if (refusal !== undefined) return yield* refusal;
 	const stale = notCurrentRefusal(concept, options.now, options.clock);
@@ -471,6 +504,7 @@ export interface RevokeResult {
 
 const prepareRevoke = Effect.fn("Verify.prepareRevoke")(function* (bundle: LoadedBundle, rawId: string, actor: string) {
 	const { id, concept } = yield* resolveConcept(bundle, rawId);
+	yield* refuseLinked(bundle, concept);
 
 	const path = yield* Path.Path;
 	const absolutePath = path.join(bundle.root, concept.path);
@@ -537,7 +571,7 @@ export const runRevoke = Effect.fn("Verify.runRevoke")(function* (options: Revok
 	const bundle = yield* Bundle.load({ root: options.bundleRoot });
 	const actor = yield* Derivation.verifier({ cwd: options.projectRoot, config: options.config });
 	const prepared = yield* prepareRevoke(bundle, options.id, actor);
-	if (!options.dryRun) yield* writeVerified(prepared.absolutePath, prepared.finalText);
+	if (!options.dryRun) yield* writeVerified(bundle.root, prepared.result.id, prepared.absolutePath, prepared.finalText);
 	return { ...prepared.result, dryRun: options.dryRun } satisfies RevokeResult;
 });
 
@@ -574,7 +608,9 @@ export const runRevokeIds = Effect.fn("Verify.runRevokeIds")(function* (options:
 		if (!prepared.has(entry.result.id)) prepared.set(entry.result.id, entry);
 	}
 	if (!options.dryRun) {
-		for (const entry of prepared.values()) yield* writeVerified(entry.absolutePath, entry.finalText);
+		for (const entry of prepared.values()) {
+			yield* writeVerified(bundle.root, entry.result.id, entry.absolutePath, entry.finalText);
+		}
 	}
 	return [...prepared.values()].map((entry) => ({ ...entry.result, dryRun: options.dryRun }) satisfies RevokeResult);
 });
@@ -608,9 +644,15 @@ export const runVerifyBatch = Effect.fn("Verify.runVerifyBatch")(function* (opti
 		...(options.now === undefined ? {} : { now: options.now }),
 	});
 	const prepared: Array<{ readonly id: string; readonly conceptPath: string } & PreparedVerify> = [];
+	const linkedSkips: Array<VerifySkip> = [];
 	// Every concept is located before any is written: one unsupported
 	// shape fails the whole batch with the tree untouched.
 	for (const concept of selection.candidates) {
+		// #534: an alias is never written through: it is passed over, and the file it points to is verified as itself.
+		if (yield* isLinked(bundle, concept)) {
+			linkedSkips.push({ id: concept.id, reason: "symlinked" });
+			continue;
+		}
 		prepared.push({
 			id: concept.id,
 			conceptPath: concept.path,
@@ -619,7 +661,7 @@ export const runVerifyBatch = Effect.fn("Verify.runVerifyBatch")(function* (opti
 	}
 
 	if (!options.dryRun) {
-		for (const entry of prepared) yield* writeVerified(entry.absolutePath, entry.finalText);
+		for (const entry of prepared) yield* writeVerified(bundle.root, entry.id, entry.absolutePath, entry.finalText);
 	}
 
 	return {
@@ -631,6 +673,7 @@ export const runVerifyBatch = Effect.fn("Verify.runVerifyBatch")(function* (opti
 		// A concept that changed under the load was never considered: say so, rather than leave a batch that looks complete.
 		skipped: [
 			...selection.skipped,
+			...linkedSkips,
 			...changedConceptIds(bundle).map((id) => ({ id, reason: "changed-during-read" as const })),
 		],
 	} satisfies VerifyBatchResult;
@@ -708,6 +751,11 @@ export const runVerifyIds = Effect.fn("Verify.runVerifyIds")(function* (options:
 	const prepared: Array<{ readonly id: string; readonly conceptPath: string } & PreparedVerify> = [];
 	const skipped: Array<VerifySkip> = [];
 	for (const [id, concept] of concepts) {
+		// #534: an alias is skipped, never written through; the id of the file it points to verifies it.
+		if (yield* isLinked(bundle, concept)) {
+			skipped.push({ id, reason: "symlinked" });
+			continue;
+		}
 		// An unknown status is never verified here: skip it (#507), before the not-current check, so it is never
 		// written. `okfit verify <one id>` still refuses it, through `runVerify`.
 		if (Derive.status(concept.frontmatter) === "unknown") {
@@ -729,7 +777,7 @@ export const runVerifyIds = Effect.fn("Verify.runVerifyIds")(function* (options:
 	}
 
 	if (!options.dryRun) {
-		for (const entry of prepared) yield* writeVerified(entry.absolutePath, entry.finalText);
+		for (const entry of prepared) yield* writeVerified(bundle.root, entry.id, entry.absolutePath, entry.finalText);
 	}
 
 	return {

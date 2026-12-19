@@ -41,10 +41,11 @@ export class InitOverwriteError extends Schema.TaggedError<InitOverwriteError>()
 /**
  * V-9: `<id>` did not resolve to a verifiable concept. `reason` is
  * `"not-a-concept"` (no such file, or an id that normalises to nothing),
- * `"reserved"` (the id names `index.md` or `log.md`), or `"undecodable"`
+ * `"reserved"` (the id names `index.md` or `log.md`), `"undecodable"`
  * (a file exists but `bundle.diagnostics` names it — `diagnosticCode`
- * carries which), or `"changed-during-read"` (the file changed while the bundle was read, so the
- * load left it out: transient, run again). `root` is the absolute bundle root, kept OFF `message`
+ * carries which), `"changed-during-read"` (the file changed while the bundle was read, so the
+ * load left it out: transient, run again), or `"symlinked"` (the concept is, or sits under, a symbolic link: no writer
+ * goes through a link, so an alias is never verified or revoked, #534). `root` is the absolute bundle root, kept OFF `message`
  * so K-51's relativisation rule has nothing to apply to and the human
  * line and the JSON envelope's `message` are identical.
  *
@@ -55,13 +56,16 @@ export class VerifyConceptNotFoundError extends Schema.TaggedError<VerifyConcept
 	{
 		id: Schema.String,
 		root: Schema.String,
-		reason: Schema.Literals(["not-a-concept", "reserved", "undecodable", "changed-during-read"]),
+		reason: Schema.Literals(["not-a-concept", "reserved", "undecodable", "changed-during-read", "symlinked"]),
 		diagnosticCode: Schema.optionalKey(Schema.String),
 	},
 ) {
 	override readonly [Runtime.errorExitCode] = 3;
 	override get message(): string {
 		if (this.reason === "changed-during-read") return changedWhileRead(`${this.id}.md`);
+		if (this.reason === "symlinked") {
+			return `"${this.id}" is, or sits under, a symbolic link, so okfit never writes through it; name the file it points to`;
+		}
 		const detail = this.diagnosticCode === undefined ? this.reason : `${this.reason}: ${this.diagnosticCode}`;
 		return `no concept "${this.id}" in this bundle (${detail})`;
 	}

@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T18:32:25Z
+  at: 2026-12-19T00:41:55Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: fc62c34494e0f7c4
+    body: 248cfef09137be0f
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -418,7 +418,7 @@ drifted concept of any other type, that does not hold the current binding by
 you (a drifted concept is re-offered); `--type <Type>` (repeatable) narrows or
 replaces that selection, and then only the named types are taken, drifted or not; `status: draft` and `deprecated` concepts and ones you
 already verified are reported as skipped, each line naming its next step (a draft: `okfit verify <id> --stable` to settle it or `--draft` to keep it; a deprecated one: set its status, or `okfit verify <id> --stable`; an already-verified one: nothing to do, and if it is past `stale_after`, `okfit stale --verify` rolls that date forward; an id list attests drafts and deprecated concepts, only a batch skips them; the suggested command works unless the concept is also not current, and then its refusal says what to do) (`VerifyBatchEnvelope.skipped[].reason`
-is `draft`, `deprecated`, `unknown-status`, `already-verified`, `not-current` or `changed-during-read` (a concept that changed while the bundle was being read: it was not considered, run the batch again); `already-verified` now means you hold the current binding, whose entry is current by §5.3, so a verification made before the concept's last change is not skipped). The dry run prints one fragment per concept in write
+is `draft`, `deprecated`, `unknown-status`, `already-verified`, `not-current`, `changed-during-read` (a concept that changed while the bundle was being read: it was not considered, run the batch again) or `symlinked` (the concept is, or sits under, a link that stays inside the bundle, so nothing is written through it; verify the file it points to); `already-verified` now means you hold the current binding, whose entry is current by §5.3, so a verification made before the concept's last change is not skipped). The dry run prints one fragment per concept in write
 order so the set can be confirmed before anything is spliced; a single
 unsupported `verified` shape fails the whole batch with nothing written.
 `--stable` or `--draft` sets `status` in the same write as the attestation,
@@ -648,6 +648,13 @@ object with `selected`, `written`, `unchanged`, `skipped`; plus the optional `cl
 subdirectory `index.md`, or the root `log.md`, that is a symbolic link out of the
 bundle (a dangling link included) is never read or written: it is listed in
 `skipped` with the reason `symlink-escape`, and the exit code is unchanged.
+No write goes through a link: a concept, a root or subdirectory `index.md` or the root `log.md` that is, or sits under,
+a link that stays inside the bundle (an alias of another file) is not read or written either, and is listed in
+`skipped` with the reason `symlinked`, in plain, dry-run and `--staged` runs (the file it points to is synced under its
+own name), and the exit code is unchanged. `okfit verify` refuses an alias the same way (exit `3` for one id,
+`verify --revoke` included; a `symlinked` skip in a batch or an id list), and `sync --publication` refuses a Publication
+that is a link. Each write is confined to the bundle root, so a link swapped in after the plan is refused when it is
+written, with the file it points to unchanged.
 A root or subdirectory `index.md` that exists but could not be read (its
 frontmatter never closes or does not parse) is never rewritten either: it is
 listed in `skipped` with the reason `index-unparseable`, and the exit code

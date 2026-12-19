@@ -20,8 +20,8 @@ import type { LogProvenance, SyncLogResult } from "./log.js";
 import { logWindow, syncLog, wantsLogEntry } from "./log.js";
 import { committedView } from "./staged.js";
 import { unstagedPaths } from "./unstaged.js";
-import type { PendingWrite } from "./write.js";
-import { writeAtomic } from "./write.js";
+import type { LinkRefusal, PendingWrite } from "./write.js";
+import { writeConfined } from "./write.js";
 
 /** The three families `okfit sync` regenerates (contract §5). @public */
 export type SyncMode = "generated" | "index" | "log";
@@ -31,7 +31,8 @@ export type SyncMode = "generated" | "index" | "log";
  * to one fixed sentence (`render/sync.ts#humanSync`); the JSON envelope's
  * `skipped[].reason` is this exact union. `changed-during-read` is the transient one: the file was replaced or
  * removed while sync read it, so it was not rewritten; running sync again reads it afresh. It never means the file
- * leaves the bundle (that is `symlink-escape`).
+ * leaves the bundle (that is `symlink-escape`). `symlinked` is a file that is, or sits under, a link that stays inside
+ * the bundle: sync never writes through a link, so an alias is neither read nor written (#534).
  *
  * @public
  */
@@ -46,6 +47,7 @@ export const SkipReason = Schema.Literals([
 	"log-unparseable",
 	"index-unparseable",
 	"symlink-escape",
+	"symlinked",
 	"changed-during-read",
 	"legacy-key-conflict",
 	"legacy-key-unsupported",
@@ -462,10 +464,51 @@ export const applySyncPlan = Effect.fn("Sync.applySyncPlan")(function* (plan: Sy
 		if (now !== write.before) changed.push(write.target);
 	}
 	if (changed.length > 0) return yield* new SyncPlanStaleError({ paths: changed });
-	for (const write of plan.pending) yield* writeAtomic(write.target, write.contents);
+	// Every write is confined to the bundle root (#534): a file that is, or now sits under, a link is not written. The
+	// plan skipped the links it saw; one swapped in since is refused here and moves from `written` to `skipped`.
+	const path = yield* Path.Path;
+	const refusals: Array<{ readonly relative: string; readonly reason: LinkRefusal }> = [];
+	for (const write of plan.pending) {
+		const reason = yield* writeConfined(plan.result.bundleRoot, write.target, write.contents);
+		if (reason !== undefined) {
+			refusals.push({
+				relative: path.relative(plan.result.bundleRoot, write.target).split(path.sep).join("/"),
+				reason,
+			});
+		}
+	}
 	if (plan.restage !== undefined) yield* (yield* Git).add(plan.restage.repoRoot, [...plan.restage.files]);
-	return { ...plan.result, dryRun: false } satisfies SyncResult;
+	return refuseWrites({ ...plan.result, dryRun: false }, refusals);
 });
+
+/**
+ * `result` with each refused write moved out of its mode's `written` (and `migrated`) into `skipped` under the reason it
+ * was refused. A reserved `index.md`/`log.md` is the `index`/`log` mode's, named by its path; any other file is a
+ * concept of `generated` mode, named by its id (the path without `.md`).
+ */
+const refuseWrites = (
+	result: SyncResult,
+	refusals: ReadonlyArray<{ readonly relative: string; readonly reason: LinkRefusal }>,
+): SyncResult => {
+	if (refusals.length === 0) return result;
+	const modeOf = (relative: string): "index" | "log" | "generated" =>
+		relative === "log.md" ? "log" : relative === "index.md" || relative.endsWith("/index.md") ? "index" : "generated";
+	const idOf = (relative: string): string =>
+		modeOf(relative) === "generated" ? relative.replace(/\.md$/, "") : relative;
+	const moved = (mode: "index" | "log" | "generated"): SyncModeResult => {
+		const own = refusals.filter((entry) => modeOf(entry.relative) === mode);
+		if (own.length === 0) return result[mode];
+		const ids = new Set(own.map((entry) => idOf(entry.relative)));
+		const current = result[mode];
+		return {
+			...current,
+			written: current.written.filter((id) => !ids.has(id)),
+			migrated: current.migrated.filter((id) => !ids.has(id)),
+			skipped: [...current.skipped, ...own.map((entry) => ({ id: idOf(entry.relative), reason: entry.reason }))],
+		};
+	};
+	return { ...result, generated: moved("generated"), index: moved("index"), log: moved("log") };
+};
 
 /**
  * `planSync`, then `applySyncPlan` unless `dryRun`.

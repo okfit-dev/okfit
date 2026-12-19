@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T19:25:02Z
+  at: 2026-12-19T00:41:55Z
 x-okfit-integrity:
   generated:
-    body: da2d6eaf5d798951
+    body: acb0d2e5260ac420
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -346,10 +346,23 @@ back to `escapesRoot`, where `confineReal` judges the whole path, so a link at
 the file or at any directory above it that leads out, or dangles, counts (a
 missing file resolves from its real ancestor, so it is an escape only under
 a link that leaves). That check decides a skip and gates a write: a write is
-checked before it happens, then made atomically. The reads are confined at the moment of reading instead: sync reads
-`index.md` and `log.md` through `readOptionalOrSkip` (`sync/write.ts`), the kit's
+checked before it happens, then made atomically and confined. Sync and verify write nothing through a link
+(#534): every write is `writeConfined` (`sync/write.ts`), the kit's `AtomicFile.write` with `confineTo` the bundle
+root, which refuses a link at the file or at a directory below the root and checks again before the temp is opened and
+just before the rename (a link swapped in between that last check and the rename call can still redirect the rename).
+A refusal is an answer, not a failure: the file is skipped as `symlink-escape` for a link that leaves the bundle or
+cannot be resolved, as `symlinked` for one whose whole real path stays inside (`classifyLink`, so an alias is neither
+read nor written, in a dry run too), or as `changed-during-read` when no link is left to name. An alias that stays
+inside the bundle loads as a concept of its own, so `syncGenerated` skips it `symlinked` (and the file it points to is
+stamped as itself); `applySyncPlan` confines each planned write to the plan's bundle root and moves a write refused
+there from `written` into `skipped`; `verify`, `verify --revoke` and a batch refuse an alias
+(`VerifyConceptNotFoundError` reason `symlinked`, or a `symlinked` skip in a batch or an id list), and
+`sync --publication` refuses one (`PublicationNotFoundError` reason `symlinked`). `okfit mv` still writes through
+`writeAtomic`, unconfined. The reads are confined at the moment of reading instead: sync reads
+`index.md` and `log.md` through `readOptionalOrSkip` (`sync/write.ts`), which first skips a link at the file or
+above it and then reads with the kit's
 `AtomicFile.readText` with `confineTo` the bundle root and `links: "resolve"`. It
-follows a link that stays inside the bundle (sync writes through one), resolves
+resolves
 the target before the read and again after it, and decodes strictly (a file that
 is not valid UTF-8 fails with an `InvalidData` `PlatformError` naming it, and
 nothing is written; see [A file that is not valid UTF-8 is refused by

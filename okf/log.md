@@ -1,5 +1,11 @@
 # Log
 
+## 2026-12-19
+
+* Updated Engine
+* Updated Markdown that is not a concept is skipped, not an error
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+
 ## 2026-12-14
 
 * Updated Tests run in tiers chosen by file name and two named lists, and e2e children run built siblings

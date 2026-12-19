@@ -140,6 +140,20 @@ describe("humanVerifyBatch", () => {
 		]);
 	});
 
+	it("renders a symlinked skip with the step that works (#534)", () => {
+		const lines = humanVerifyBatch({
+			by: "human:ada",
+			at: "2026-09-16T12:00:00Z",
+			dryRun: false,
+			verified: [],
+			skipped: [{ id: "decisions/alias", reason: "symlinked" }],
+		});
+		assert.deepStrictEqual(lines, [
+			"skipped decisions/alias: is, or sits under, a symbolic link, so okfit never writes through it; verify the file it points to",
+			"verified 0, skipped 1",
+		]);
+	});
+
 	it("renders already-verified skips and the real-run tally when not a dry run", () => {
 		const lines = humanVerifyBatch({
 			by: "human:ada",

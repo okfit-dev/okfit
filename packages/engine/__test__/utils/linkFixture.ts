@@ -35,14 +35,15 @@ export const linkFixture = Effect.promise(async () => {
 });
 
 /**
- * The shapes, each with what a confined sync read answers (`sync`) and how `classifyLink` words a refusal
+ * The shapes, each with what a confined sync read answers (`sync`; a link that stays inside is `symlinked` since
+ * sync never writes through a link, #534) and how `classifyLink` words a refusal
  * there (`classify`): the answers the implementation built on `relativeWithin` gave, held when the kit's
  * `AtomicFile.checkReadable` replaced it.
  */
 export const linkCases: ReadonlyArray<{
 	readonly name: string;
 	readonly relative: string;
-	readonly sync: "text" | "absent" | "symlink-escape" | "fails";
+	readonly sync: "text" | "absent" | "symlink-escape" | "symlinked" | "fails";
 	readonly classify: "Confined" | "Outside" | "fails" | string;
 }> = [
 	{ name: "a plain missing file", relative: "plainMissing.md", sync: "absent", classify: "Confined" },
@@ -75,16 +76,16 @@ export const linkCases: ReadonlyArray<{
 	{
 		name: "an existing file under a directory that links in",
 		relative: "indir/f.md",
-		sync: "text",
+		sync: "symlinked",
 		classify: "real/f.md",
 	},
 	{
 		name: "a missing file under a directory that links in",
 		relative: "indir/missing.md",
-		sync: "absent",
+		sync: "symlinked",
 		classify: "real/missing.md",
 	},
-	{ name: "an existing file by a link in", relative: "okIn.md", sync: "text", classify: "real/f.md" },
+	{ name: "an existing file by a link in", relative: "okIn.md", sync: "symlinked", classify: "real/f.md" },
 	{ name: "an existing file by a link out", relative: "okOut.md", sync: "symlink-escape", classify: "Outside" },
 	{ name: "a link loop", relative: "loop1", sync: "fails", classify: "fails" },
 	{

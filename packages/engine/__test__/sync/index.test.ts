@@ -310,7 +310,7 @@ describe("syncIndex: a reserved index.md linked out of the bundle (OKF 0.3 secti
 		...mountProject(V03_PROJECT),
 		[`${ROOT}/index.md`]: MemoryFileSystem.symlink(kinds[kind].root),
 		[`${ROOT}/metrics/index.md`]: MemoryFileSystem.symlink(kinds[kind].sub),
-		// Control: a symlinked index that stays inside the bundle is still synced.
+		// A symlinked index that stays inside the bundle is skipped as `symlinked` (#534): sync never writes through a link.
 		[`${ROOT}/computations/index.md`]: MemoryFileSystem.symlink(`${ROOT}/references/computations-index.md`),
 		[`${ROOT}/references/computations-index.md`]: "# Stale\n",
 		...(kind === "escaping" ? { "/outside/index.md": "# Outside\n", "/outside/metrics-index.md": "# Outside\n" } : {}),
@@ -333,6 +333,7 @@ describe("syncIndex: a reserved index.md linked out of the bundle (OKF 0.3 secti
 					const result = yield* syncIndex(bundle, dryRun, pending);
 					assert.deepStrictEqual(result.skipped, [
 						{ id: "index.md", reason: "symlink-escape" },
+						{ id: "computations/index.md", reason: "symlinked" },
 						{ id: "metrics/index.md", reason: "symlink-escape" },
 					]);
 					assert.isFalse(result.written.includes("index.md"));
@@ -341,10 +342,12 @@ describe("syncIndex: a reserved index.md linked out of the bundle (OKF 0.3 secti
 					assert.isFalse(result.unchanged.includes("metrics/index.md"));
 					assert.deepStrictEqual(touched, []);
 					for (const link of LINKED) assert.isFalse(pending.some((write) => write.target === link));
-					// Control: the in-bundle symlinked index is still synced.
-					assert.isTrue(result.written.includes("computations/index.md"));
-					if (dryRun) assert.isTrue(pending.some((write) => write.target === `${ROOT}/computations/index.md`));
-					else assert.notStrictEqual(yield* fs.readFileString(`${ROOT}/computations/index.md`), "# Stale\n");
+					// The in-bundle symlinked index is skipped, never written through to the file it names.
+					assert.isFalse(result.written.includes("computations/index.md"));
+					assert.isFalse(pending.some((write) => write.target === `${ROOT}/computations/index.md`));
+					assert.strictEqual(yield* fs.readFileString(`${ROOT}/references/computations-index.md`), "# Stale\n");
+					// Control: an index that is no link is written (planned under a dry run).
+					assert.isTrue(result.written.includes("modules/index.md") || result.unchanged.includes("modules/index.md"));
 				}).pipe(Effect.provide(seedPlatform(seedFor(kind), denyAccess(touched, LINKED))));
 			});
 		}
@@ -357,7 +360,7 @@ describe("syncIndex: a reserved index.md linked out of the bundle (OKF 0.3 secti
 			const result = yield* syncIndex(bundle, false);
 			assert.deepStrictEqual(
 				result.skipped.map((entry) => entry.id),
-				["index.md", "metrics/index.md"],
+				["index.md", "computations/index.md", "metrics/index.md"],
 			);
 			assert.strictEqual(yield* fs.readFileString("/outside/index.md"), "# Outside\n");
 			assert.strictEqual(yield* fs.readFileString("/outside/metrics-index.md"), "# Outside\n");

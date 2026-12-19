@@ -12,13 +12,14 @@ import type { BundleEntry } from "../config/set.js";
 import { FrontmatterEdits, UnsupportedFrontmatterError } from "../edits/FrontmatterEdits.js";
 import type { BundleReadOnlyError } from "../errors.js";
 import type { PublicationEnvelope } from "../render/sync.js";
-import { readAtomic, writeAtomic } from "./write.js";
+import { linkedAt, readAtomic, writeConfined } from "./write.js";
 
 /**
  * No concept answers to `id` -- or one of a Publication's `renders` paths
  * resolves to no concept, in which case `id` names that missing source. `reason`
  * is `"changed-during-read"` when the concept exists but changed while the bundle was read, so the load left it out
- * (transient: run again); it is absent for a concept that is not there.
+ * (transient: run again), or `"symlinked"` when the Publication is, or sits under, a link, which sync never writes
+ * through (#534); it is absent for a concept that is not there.
  *
  * @public
  */
@@ -27,12 +28,15 @@ export class PublicationNotFoundError extends Schema.TaggedError<PublicationNotF
 	{
 		id: Schema.String,
 		publication: Schema.optionalKey(Schema.String),
-		reason: Schema.optionalKey(Schema.Literals(["changed-during-read"])),
+		reason: Schema.optionalKey(Schema.Literals(["changed-during-read", "symlinked"])),
 	},
 ) {
 	override readonly [Runtime.errorExitCode] = 64;
 	override get message(): string {
 		if (this.reason === "changed-during-read") return changedWhileRead(`${this.id}.md`);
+		if (this.reason === "symlinked") {
+			return `"${this.id}" is, or sits under, a symbolic link, so okfit never writes through it; name the file it points to`;
+		}
 		return this.publication === undefined
 			? `no concept "${this.id}" in the bundle`
 			: `a ${ProfileKeys.renders} entry of "${this.publication}" points at "${this.id}", which is not a concept in the bundle; fix that ${ProfileKeys.renders} entry`;
@@ -99,6 +103,10 @@ export const stampPublication = (options: {
 		if (concept.frontmatter.type !== PUBLICATION_TYPE) {
 			return yield* new NotAPublicationError({ id, type: concept.frontmatter.type });
 		}
+		// #534: nothing is written through a link, and a dry run refuses what the run would.
+		if ((yield* linkedAt(bundle.root, concept.path)) !== undefined) {
+			return yield* new PublicationNotFoundError({ id, reason: "symlinked" });
+		}
 		const renders = Publications.rendersOf(concept);
 		if (renders === undefined) {
 			return yield* new UnsupportedFrontmatterError({ key: ProfileKeys.renders, shape: "malformed" });
@@ -131,7 +139,13 @@ export const stampPublication = (options: {
 			const target = path.join(bundle.root, concept.path);
 			// The loader's source has no BOM (`readFileString` drops it); give back the one the file had.
 			const { bom } = yield* readAtomic(target);
-			yield* writeAtomic(target, (bom ? "\uFEFF" : "") + next);
+			const refused = yield* writeConfined(bundle.root, target, (bom ? "\uFEFF" : "") + next);
+			if (refused !== undefined) {
+				return yield* new PublicationNotFoundError({
+					id,
+					reason: refused === "changed-during-read" ? "changed-during-read" : "symlinked",
+				});
+			}
 		}
 		return { id, written: true, digests };
 	});

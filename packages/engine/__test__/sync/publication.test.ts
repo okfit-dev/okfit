@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NodeCrypto } from "@effect/platform-node";
@@ -205,4 +205,23 @@ describe("stampPublication: a file that changed during the load", () => {
 			assert.strictEqual(error.message, 'no concept "publications/missing" in the bundle');
 		}).pipe(Effect.provide(Layer.mergeAll(layer, NodeCrypto.layerDigest)));
 	});
+});
+
+describe("stampPublication never writes through a link (#534)", () => {
+	for (const dryRun of [false, true]) {
+		it.effect(`refuses a Publication that is an alias and leaves the file it points to alone (dryRun ${dryRun})`, () =>
+			withBundle({ ...files, "publications/real.md": PUB }, (root) =>
+				Effect.gen(function* () {
+					yield* Effect.promise(() => symlink("real.md", join(root, "publications/alias.md")));
+					const refusal = yield* Effect.flip(stampPublication({ bundleRoot: root, id: "publications/alias", dryRun }));
+					assert.strictEqual(refusal._tag, "PublicationNotFoundError");
+					if (refusal._tag === "PublicationNotFoundError") assert.strictEqual(refusal.reason, "symlinked");
+					assert.strictEqual(yield* Effect.promise(() => readFile(join(root, "publications/real.md"), "utf8")), PUB);
+					// Control: the file's own id is stamped (reported under a dry run).
+					const result = yield* stampPublication({ bundleRoot: root, id: "publications/real", dryRun });
+					assert.isTrue(result.written);
+				}),
+			),
+		);
+	}
 });

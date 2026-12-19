@@ -3,7 +3,7 @@ import { Derive } from "@okfit/core";
 import { DateTime, Effect, Path } from "effect";
 import { escapesBundle } from "./index.js";
 import type { PendingWrite } from "./write.js";
-import { loadedBaseline, readOptionalOrSkip, toLf, withNewline, writeAtomic } from "./write.js";
+import { loadedBaseline, readOptionalOrSkip, toLf, withNewline, writeConfined } from "./write.js";
 
 /**
  * One log item sync would add: `date` is the addition's UTC calendar date
@@ -179,7 +179,7 @@ export interface SyncLogResult {
 	readonly unchanged: ReadonlyArray<string>;
 	readonly skipped: ReadonlyArray<{
 		readonly id: string;
-		readonly reason: "log-unparseable" | "dirty" | "symlink-escape" | "changed-during-read";
+		readonly reason: "log-unparseable" | "dirty" | "symlink-escape" | "symlinked" | "changed-during-read";
 	}>;
 }
 
@@ -219,8 +219,8 @@ export const syncLog = Effect.fn("Sync.syncLog")(function* (
 	// The BOM is kept (#492, D8): merge and compare on the stripped text, write `bom + merged`.
 	// The file's line ending is kept too (#505): merge in LF, write in the file's first newline.
 	// The read is confined (opened, resolved, identity-compared): a log.md swapped for a link out after the check
-	// above is skipped as `symlink-escape`, one that changed under the read as `changed-during-read` (transient:
-	// sync again); neither is read.
+	// above is skipped as `symlink-escape`, an alias that stays inside the bundle as `symlinked`, one that changed under
+	// the read as `changed-during-read` (transient: sync again); none is read. The write is confined too.
 	const read = yield* readOptionalOrSkip(bundle.root, logPath);
 	if ("skip" in read) {
 		return {
@@ -298,7 +298,15 @@ export const syncLog = Effect.fn("Sync.syncLog")(function* (
 	}
 
 	// Step 8: one shared atomic writer across all three sync modes (S-33).
-	yield* writeAtomic(logPath, bom + withNewline(merged, newline));
+	const refused = yield* writeConfined(bundle.root, logPath, bom + withNewline(merged, newline));
+	if (refused !== undefined) {
+		return {
+			selected: true,
+			written: [],
+			unchanged: [],
+			skipped: [{ id: "log.md", reason: refused }],
+		} satisfies SyncLogResult;
+	}
 
 	return { selected: true, written: ["log.md"], unchanged: [], skipped: [] } satisfies SyncLogResult;
 });

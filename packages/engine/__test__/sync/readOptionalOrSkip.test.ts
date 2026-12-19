@@ -23,7 +23,7 @@ describe("readOptionalOrSkip over a real directory", () => {
 				assert.strictEqual(result._tag, "Success");
 				if (result._tag !== "Success") return;
 				const read = result.success;
-				if (sync === "symlink-escape") assert.deepStrictEqual(read, { skip: "symlink-escape" });
+				if (sync === "symlink-escape" || sync === "symlinked") assert.deepStrictEqual(read, { skip: sync });
 				else if (sync === "absent") assert.deepStrictEqual(read, { text: undefined, bom: "", newline: "\n" });
 				else assert.deepStrictEqual(read, { text: "x", bom: "", newline: "\n" });
 			}).pipe(Effect.provide(platform)),

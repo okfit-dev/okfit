@@ -1,14 +1,14 @@
 import { AtomicFile } from "@effected/files";
-import { Effect } from "effect";
+import { Effect, Path } from "effect";
+import { classifyLink } from "../confinement.js";
 import { detectNewline, stripBom } from "../verify/locate.js";
 
 /**
- * S-33: the one atomic write every sync mode shares, over the kit's
- * `AtomicFile.write`. A symlinked `index.md`/`log.md`/concept file is written
- * through its link, an existing file keeps its mode, a file `sync` creates for
- * the first time is simply created, and a failure at any step leaves the
- * target untouched with no temp file behind. A target without write permission
- * is refused rather than replaced.
+ * S-33: the plain atomic write over the kit's `AtomicFile.write`: an existing file keeps its mode, a file created for
+ * the first time is simply created, and a failure at any step leaves the target untouched with no temp file behind. A
+ * target without write permission is refused rather than replaced. It follows a symbolic link at the target and is
+ * confined to nothing: sync and verify write through {@link writeConfined} instead, and only `okfit mv` still uses
+ * this one.
  *
  * @internal
  */
@@ -16,6 +16,55 @@ export const writeAtomic = Effect.fn("Sync.writeAtomic")(function* (target: stri
 	// The kit's `AtomicFileWriteError` names the failed step; the published sync and move unions carry the
 	// `PlatformError` it wraps, unchanged.
 	yield* AtomicFile.write(target, contents).pipe(Effect.mapError((error) => error.cause));
+});
+
+/**
+ * Why sync or verify did not write a file because a link stands at it or at a directory below the root: `symlinked` for
+ * a link whose whole real path stays inside the bundle (an alias), `symlink-escape` for one that leaves it or cannot be
+ * resolved, `changed-during-read` for a file that is no link by the time it is asked (a link swapped in and out).
+ *
+ * @internal
+ */
+export type LinkRefusal = "symlinked" | "symlink-escape" | "changed-during-read";
+
+/**
+ * What stands at `relative` under `root` for a writer, asked with the kit's write rule (`classifyLink`): `undefined`
+ * when no link is in the way, otherwise the {@link LinkRefusal} a writer reports. A failure of the check itself (an
+ * absent root) is the error channel's.
+ *
+ * @internal
+ */
+export const linkedAt = Effect.fn("Sync.linkedAt")(function* (root: string, relative: string) {
+	const classified = yield* classifyLink(root, relative);
+	const refusal: "symlinked" | "symlink-escape" | undefined =
+		classified._tag === "Confined" ? undefined : classified._tag === "Inside" ? "symlinked" : "symlink-escape";
+	return refusal;
+});
+
+/**
+ * The one atomic write every sync mode and verify share, confined to `root` (`AtomicFile.write` with `confineTo`): a
+ * link at the file or at any directory below the root is refused, checked again before the temp is opened and just
+ * before the rename, so nothing is ever written through a link, one that stays inside the bundle included (#534). A
+ * refusal is an answer, not a failure: `undefined` means the file was written, otherwise the {@link LinkRefusal} says
+ * why it was not and the file is as it was. Any other failure is the `PlatformError` the kit wraps. A link swapped in
+ * between the kit's last check and its rename call can still redirect the rename: the file system names files by path.
+ *
+ * @internal
+ */
+export const writeConfined = Effect.fn("Sync.writeConfined")(function* (
+	root: string,
+	target: string,
+	contents: string,
+) {
+	const refused = yield* AtomicFile.write(target, contents, { confineTo: root }).pipe(
+		Effect.as(false),
+		Effect.catchTag("AtomicFileWriteError", (error) =>
+			error.isConfinementRefusal ? Effect.succeed(true) : Effect.fail(error.cause),
+		),
+	);
+	if (!refused) return undefined;
+	const path = yield* Path.Path;
+	return (yield* linkedAt(root, path.relative(root, target))) ?? ("changed-during-read" as const);
 });
 
 /**
@@ -36,24 +85,35 @@ export const readAtomic = (target: string) => AtomicFile.readText(target).pipe(E
 export type Newline = "\n" | "\r\n";
 
 /**
- * Read a file that may not exist yet, confined to `root` by real path (OKF 0.3 section 3.2): `AtomicFile.readText` with
- * `links: "resolve"` follows a link that stays inside the bundle (sync writes through one) and refuses one that leaves
- * it, resolving the target before the read and again after it, so a file swapped for a link out after the caller's
- * `escapesBundle` check is never read. Decoding is strict: a file that is not valid UTF-8 fails with a
+ * Read a file that may not exist yet, confined to `root` by real path (OKF 0.3 section 3.2). A link at the file or at a
+ * directory below the root is a skip before anything is read, `symlinked` when it stays inside the bundle and
+ * `symlink-escape` when it leaves it (sync never writes through a link, #534). The read itself is `AtomicFile.readText`
+ * with `links: "resolve"`, resolving the target before the read and again after it, so a file swapped for a link after
+ * that check is never read. Decoding is strict: a file that is not valid UTF-8 fails with a
  * `PlatformError` of reason `InvalidData` naming it, and nothing is written.
  *
- * A refused read is an answer, not a failure: `{ skip }` carries the `SkipReason` a sync mode records, `symlink-escape`
- * for a file that now leaves `root` (or dangles) and `changed-during-read` for one that changed under the read
- * (transient: sync again). Neither file is read. An absent file is `text: undefined`, unless it is absent because it
+ * A refused read is an answer, not a failure: `{ skip }` carries the `SkipReason` a sync mode records: `symlinked` and
+ * `symlink-escape` as above (the latter also for a file swapped for a link out, or one that dangles), and
+ * `changed-during-read` for one that changed under the read (transient: sync again). Neither file is read. An absent file is `text: undefined`, unless it is absent because it
  * sits behind a dangling link or under a directory that links out, which is an escape. `text` is the content without
  * its leading BOM, `bom` the BOM that was stripped (`""` when none) and `newline` the file's line ending
  * (`detectNewline` of the text: CRLF when its first LF is preceded by CR, otherwise LF, so a file with no LF, or an
  * absent one, is LF), so a writer can work in LF, compare with {@link toLf}, and write
- * `bom + withNewline(contents, newline)`. The write that follows stays a check then `writeAtomic`.
+ * `bom + withNewline(contents, newline)`. The write that follows is `writeConfined`.
  *
  * @internal
  */
 export const readOptionalOrSkip = (root: string, target: string) =>
+	Effect.gen(function* () {
+		// Sync never writes through a link (#534), so a file behind one is not read to be rewritten either: an alias that
+		// stays inside the bundle is `symlinked`, one that leaves it or dangles `symlink-escape`.
+		const path = yield* Path.Path;
+		const linked = yield* linkedAt(root, path.relative(root, target));
+		if (linked !== undefined) return { skip: linked } as const;
+		return yield* readFollowing(root, target);
+	});
+
+const readFollowing = (root: string, target: string) =>
 	AtomicFile.readText(target, { confineTo: root, links: "resolve" }).pipe(
 		Effect.map(({ text: raw }) => {
 			const { text, bom } = stripBom(raw);
