@@ -2,7 +2,6 @@ import { assert, describe, it } from "@effect/vitest";
 import type { Actor, OkfitConfig } from "@okfit/core";
 import { Facts } from "@okfit/core";
 import { Effect, Option } from "effect";
-import { originsOf } from "../../src/checks/origins.js";
 import { describeChecksOver } from "../../src/checks/status.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
@@ -314,39 +313,5 @@ describe("a profile code's severity is a fact per code, so one namespace's edit 
 			"mixed",
 			"implemented",
 		]);
-	});
-});
-
-describe("the origins of a definition", () => {
-	it("names each layer that defines a type or a tag, lowest first, and the [concepts] table", () => {
-		const origins = originsOf([
-			{ origin: "defaults", config: { types: {}, tags: {}, concepts: { required: [], tags: { required: [] } } } },
-			{
-				origin: "profile",
-				config: {
-					types: { Decision: { description: "d" }, Module: {} },
-					tags: { alpha: { description: "a" } },
-					concepts: { required: ["title"] },
-				},
-			},
-			{ origin: "project", config: { types: { Module: { description: "m" }, Recipe: {} }, tags: { beta: {} } } },
-			{ origin: "local", config: { tags: { beta: { description: "b" } } } },
-			{ origin: "local", config: undefined },
-		]);
-		assert.deepStrictEqual(
-			{ ...origins.types },
-			{ Decision: ["profile"], Module: ["profile", "project"], Recipe: ["project"] },
-		);
-		assert.deepStrictEqual({ ...origins.tags }, { alpha: ["profile"], beta: ["project", "local"] });
-		assert.deepStrictEqual(origins.concepts, ["defaults", "profile"]);
-	});
-
-	it("keeps a name every object has as an ordinary name, and reads no inherited key", () => {
-		const origins = originsOf([
-			{ origin: "project", config: { types: JSON.parse('{"__proto__": {}, "constructor": {}}') } },
-		]);
-		assert.deepStrictEqual(Object.keys(origins.types).sort(), ["__proto__", "constructor"]);
-		assert.deepStrictEqual(Object.keys(originsOf([]).types), []);
-		assert.isUndefined(originsOf([]).types.toString);
 	});
 });

@@ -40,7 +40,7 @@ src/
     RefreshPolicy, RefreshAnswer; AnyCheck for registries; a memoized check's `run` takes a MemoizedInput, so one that reads
     `input.now` does not compile: it reads `Facts.Now`)
   Facts.ts (FactKey and the Facts keys: handles a check reads, never values. Document / LinkTargets / Bundle; Now (set scope: the
-    engine's clock); the narrow config projections TypeRules (without a type's `scaffold`: REC-8), Tags, Scaffolds, Actors, ConfigFile, NonConcepts (with TypeRule, TypeRules, TagRules, ScaffoldRules, ConfigFileFacts);
+    engine's clock); the narrow config projections TypeRules (without a type's `scaffold`: REC-8), Tags, Scaffolds, Actors, ConfigFile, NonConcepts (with TypeRule, TypeRules, TagRules, Scaffolds, ConfigFileFacts);
     Layout (BundleLayout, what missing-index reads; `Derive.layout(bundle)` builds it) and DeclaredVersion (the root index's okf_version);
     Walk (bundle scope: the walk's findings and the refused reads, what `load-walk` reads))
   OutsideFacts.ts (GitFacts, DiskFacts: the outside-state services a check declares with `requires: ["git" | "disk"]`; a memoized

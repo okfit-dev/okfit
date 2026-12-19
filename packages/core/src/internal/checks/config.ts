@@ -1,5 +1,6 @@
 import { Option } from "effect";
 import { OkfVersion } from "../../OkfVersion.js";
+import { shown } from "../unsafeText.js";
 import type { Located } from "./located.js";
 
 /**
@@ -9,13 +10,14 @@ import type { Located } from "./located.js";
 
 /**
  * `config-unknown-key`: one finding per top-level key of the config that okfit did not recognise, then one per dotted path
- * of a key it ignored under a known table (`lint.brokn_links`), each in file order.
+ * of a key it ignored under a known table (`lint.brokn_links`), each in file order. A key is another person's text (a
+ * mounted checkout's own file), so the message shows it on one plain line, hidden characters as markers, cut when long.
  */
 export const configUnknownKeyFindings = (
 	extensionKeys: ReadonlyArray<string>,
 	unknownPaths: ReadonlyArray<string>,
 ): ReadonlyArray<Located> =>
-	[...extensionKeys, ...unknownPaths].map((key) => ({ message: `Unknown config key "${key}"`, range: undefined }));
+	[...extensionKeys, ...unknownPaths].map((key) => ({ message: `Unknown config key ${shown(key)}`, range: undefined }));
 
 /**
  * `config-okf-version-stale`: the config's `okf_version` only fills a root index that declares none; once the index

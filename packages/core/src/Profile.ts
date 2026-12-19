@@ -400,7 +400,10 @@ export const Profile: {
 	readonly isNamespacedName: (value: unknown) => value is NamespacedName;
 	/**
 	 * Whether `name` is a namespace no profile may take: `none`, a bare core `[lint]` key (today `stale`) or one of
-	 * `core`, `okf`, `okfit`, `markdown`, `markdownlint`, `shape`, `style`, `security`, `profile`, `migrate`. Case-insensitive.
+	 * `core`, `okf`, `okfit`, `markdown`, `markdownlint`, `shape`, `style`, `security`, `profile`, `migrate`. Compared by lower
+	 * casing, so it assumes a name that already fits the namespace pattern (decode refuses upper case and non-ASCII letters
+	 * before it asks). The bare lint keys grow with `LintTable`: a one-word key added there reserves that namespace, and a
+	 * published profile that used it then fails to decode.
 	 */
 	readonly isReservedNamespace: (name: string) => boolean;
 	/** Whether `value` is a profile code: a namespaced `<namespace>/<name>` or a legacy code. */

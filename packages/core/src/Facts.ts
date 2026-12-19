@@ -67,7 +67,7 @@ export interface TagRules {
  *
  * @public
  */
-export type ScaffoldRules = Readonly<Record<string, Result.Result<ScaffoldDefinition, ScaffoldOptionUnknown>>>;
+export type Scaffolds = Readonly<Record<string, Result.Result<ScaffoldDefinition, ScaffoldOptionUnknown>>>;
 
 /**
  * What a check says about the config file itself: the top-level keys it did not recognise, and the keys it ignored under a known table, in file order, the
@@ -129,7 +129,7 @@ export const Facts = {
 	/** The tag definitions the config declares and the tags every concept must carry. */
 	Tags: key<TagRules>("Tags", "bundle"),
 	/** The scaffold of each declared type, resolved: what `okfit new` makes a concept of the type with. */
-	Scaffolds: key<ScaffoldRules>("Scaffolds", "bundle"),
+	Scaffolds: key<Scaffolds>("Scaffolds", "bundle"),
 	/** The config's actor identities. */
 	Actors: key<OkfitConfig["actors"]>("Actors", "bundle"),
 	/** The config file's own state: its unknown keys, its `okf_version` and its path. */

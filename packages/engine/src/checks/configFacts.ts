@@ -1,4 +1,4 @@
-import type { ConfigFileFacts, OkfitConfig, ScaffoldRules, TagRules, TypeRule, TypeRules } from "@okfit/core";
+import type { ConfigFileFacts, OkfitConfig, Scaffolds, TagRules, TypeRule, TypeRules } from "@okfit/core";
 import { Scaffold, TYPE_RULE_KEYS } from "@okfit/core";
 import { Option } from "effect";
 import type { BundleInputs } from "../engine/events.js";
@@ -17,7 +17,7 @@ export interface ConfigFacts {
 	/** `Facts.Tags`: the tag definitions and the required tags. */
 	readonly tags: (root: string) => Fact<TagRules>;
 	/** `Facts.Scaffolds`: each declared type's scaffold, resolved. */
-	readonly scaffolds: (root: string) => Fact<ScaffoldRules>;
+	readonly scaffolds: (root: string) => Fact<Scaffolds>;
 	/** `Facts.Actors`: the config's `actors` table. */
 	readonly actors: (root: string) => Fact<OkfitConfig["actors"]>;
 	/** `Facts.ConfigFile`: the unknown top-level keys and ignored nested ones, the stated `okf_version` and the config file's path. */
@@ -68,7 +68,7 @@ export const makeConfigFacts = (
 	// Each declared type's scaffold over the derived one. A type the profile's layout puts in a directory gets its derived
 	// file pattern there. A `Result` and the error in it compare by what they hold, so a scaffold rebuilt from the same
 	// declarations (or the same failure) moves nothing.
-	const scaffolds = projection<ScaffoldRules>("scaffolds", {}, ({ config, profile }) => {
+	const scaffolds = projection<Scaffolds>("scaffolds", {}, ({ config, profile }) => {
 		const directories = new Map(
 			Option.match(profile, {
 				onNone: () => [],

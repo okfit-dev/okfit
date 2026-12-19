@@ -103,8 +103,12 @@ export const unsafeBodyProblem = (value: string): UnsafeTextProblem | undefined 
  */
 export const unsafePathProblem = (value: string): UnsafeTextProblem | undefined => problemOf(value, isHiddenInPath);
 
+/** How many code units of a hostile text an error message quotes before it cuts the rest with `…`. */
+const SHOWN_LIMIT = 200;
+
 /**
- * `text` as it is quoted in an error message: one plain line with every character a reader cannot see written as a
+ * `text` as it is quoted in an error message (cut to `limit` code units): one plain line with every character a reader cannot see written as a
  * marker (`<U+202E>`), because `JSON.stringify` escapes neither a bidi control nor a TAG character.
  */
-export const shown = (text: string): string => JSON.stringify(UntrustedText.line(text, { invisible: "reveal" }));
+export const shown = (text: string, limit: number = SHOWN_LIMIT): string =>
+	JSON.stringify(UntrustedText.line(text, { invisible: "reveal", limit }));

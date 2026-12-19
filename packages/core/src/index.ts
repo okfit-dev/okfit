@@ -54,7 +54,7 @@ export type {
 	BundleLayout,
 	ConfigFileFacts,
 	FactKey,
-	ScaffoldRules,
+	Scaffolds,
 	TagRules,
 	TypeRule,
 	TypeRules,

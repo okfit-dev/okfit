@@ -82,10 +82,8 @@ export const LOCAL_NAME_PATTERN: RegExp = /^[a-z][a-z0-9-]{0,63}$/u;
  * The namespaces okfit holds besides `none` and the bare core `[lint]` keys: a later core code family may take either
  * spelling (`markdown/<rule>` or a bare prefix), and a report source (`profile`, `migrate`) must never read like a
  * profile. Profile contract REC-1.
- *
- * @internal
  */
-const HELD_NAMESPACES: ReadonlyArray<string> = Object.freeze([
+const HELD_SET: ReadonlySet<string> = new Set([
 	"core",
 	"okf",
 	"okfit",
@@ -104,11 +102,10 @@ const HELD_NAMESPACES: ReadonlyArray<string> = Object.freeze([
  */
 const BARE_LINT_KEYS: ReadonlySet<string> = new Set(Object.keys(LintTable.fields).filter((key) => !key.includes("_")));
 
-const HELD_SET: ReadonlySet<string> = new Set(HELD_NAMESPACES);
-
 /**
- * Why `name` cannot be a profile's namespace, or `undefined` when it can. Compared without regard to case, though the
- * namespace pattern admits only lower case. Reach it as `Profile.reservedNamespaceReason`.
+ * Why `name` cannot be a profile's namespace, or `undefined` when it can. Compared by lower casing only, which assumes a
+ * name that already fits the namespace pattern (the pattern admits no upper case and no non-ASCII letter, so a fold of
+ * `ＣＯＲＥ` is never needed: decode refuses it first). Reach it as `Profile.reservedNamespaceReason`.
  *
  * @internal
  */

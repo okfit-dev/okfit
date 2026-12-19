@@ -401,6 +401,14 @@ describe("Profile, the reserved names", () => {
 		}
 	});
 
+	it("pins the exact bare [lint] keys that reserve a namespace, so adding one is a visible act", () => {
+		// A one-word lint key reserves that namespace, and a published profile using it then fails to decode whole: a compatibility cost.
+		assert.deepStrictEqual(
+			Object.keys(LintTable.fields).filter((key) => !key.includes("_")),
+			["stale"],
+		);
+	});
+
 	it("compares without regard to case, though the namespace pattern admits none", () => {
 		assert.isTrue(Profile.isReservedNamespace("Markdown"));
 		assert.isTrue(Profile.isReservedNamespace("STYLE"));
