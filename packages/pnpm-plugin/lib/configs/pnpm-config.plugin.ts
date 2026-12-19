@@ -51,8 +51,8 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@okfit/profiles": {
-					dependency: "^0.17.1",
-					peer: { value: "^0.17.0", strategy: "lock-minor" },
+					dependency: "^0.18.0",
+					peer: { value: "^0.18.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 			},
