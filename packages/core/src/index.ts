@@ -112,8 +112,8 @@ export type { NamedReference } from "./Reference.js";
 export { Reference } from "./Reference.js";
 export { RepoIdentity } from "./RepoIdentity.js";
 export type {
-	ResolvedSection,
 	ResolvedShape,
+	ResolvedShapeSection,
 	ShapeContentKind,
 	ShapeDeclaration,
 	ShapeFinding,

@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { OutlinePlace } from "@effected/markdown";
+import type { MarkdownOutline, OutlinePlace } from "@effected/markdown";
 import { Option, Result } from "effect";
 import type { ShapeDeclaration, ShapeFinding } from "../src/Shape.js";
 import { Shape } from "../src/Shape.js";
@@ -128,9 +128,9 @@ describe("Shape.resolve", () => {
 		);
 		// Every heading is claimed before any alias: the heading collision is noted first.
 		assert.deepStrictEqual(shape.notes, [
-			{ _tag: "slug-collision", id: "second", slug: "why", heldBy: "first" },
+			{ _tag: "slug-collision", id: "second", slug: "why", holder: "first" },
 			{ _tag: "alias-empty", id: "first", alias: "???" },
-			{ _tag: "slug-collision", id: "third", slug: "reason", heldBy: "first" },
+			{ _tag: "slug-collision", id: "third", slug: "reason", holder: "first" },
 		]);
 	});
 
@@ -152,7 +152,7 @@ describe("Shape.resolve", () => {
 					["b", ["beta"]],
 				],
 			);
-			assert.deepStrictEqual(aliasFirst.notes, [{ _tag: "slug-collision", id: "a", slug: "beta", heldBy: "b" }]);
+			assert.deepStrictEqual(aliasFirst.notes, [{ _tag: "slug-collision", id: "a", slug: "beta", holder: "b" }]);
 			assert.deepStrictEqual(
 				aliasLast.sections.map((section) => [section.id, section.slugs]),
 				[
@@ -160,7 +160,7 @@ describe("Shape.resolve", () => {
 					["b", ["beta"]],
 				],
 			);
-			assert.deepStrictEqual(aliasLast.notes, [{ _tag: "slug-collision", id: "b", slug: "alpha", heldBy: "a" }]);
+			assert.deepStrictEqual(aliasLast.notes, [{ _tag: "slug-collision", id: "b", slug: "alpha", holder: "a" }]);
 		});
 
 		it("never drops a required section: a document's `## Beta` is the section whose heading it is", () => {
@@ -170,8 +170,8 @@ describe("Shape.resolve", () => {
 			]);
 			assert.deepStrictEqual(compareText(aliasFirst, text), []);
 			// Control: without the Beta section in the text, `b` is reported, which it could not be while set aside.
-			assert.deepStrictEqual(briefs(aliasFirst, body([["Alpha", "One."]])), ["Missing b @ # Title"]);
-			assert.deepStrictEqual(briefs(aliasLast, body([["Beta", "Two."]])), ["Missing a @ # Title"]);
+			assert.deepStrictEqual(briefs(aliasFirst, body([["Alpha", "One."]])), ["missing b @ # Title"]);
+			assert.deepStrictEqual(briefs(aliasLast, body([["Beta", "Two."]])), ["missing a @ # Title"]);
 		});
 	});
 
@@ -194,7 +194,7 @@ describe("Shape.compare", () => {
 		const outline = outlineOf(text);
 		assert.deepStrictEqual(
 			Shape.compare(runbook, outline).map((finding) => brief(text, finding)),
-			["Missing steps @ # Deploy"],
+			["missing steps @ # Deploy"],
 		);
 		const found = Shape.insertion(runbook, outline, "steps");
 		assert.deepStrictEqual(Option.getOrThrow(found), { heading: "Steps", depth: 2, at: { after: "trigger" } });
@@ -214,27 +214,27 @@ describe("Shape.compare", () => {
 			{
 				name: "the last section is missing",
 				text: body(FULL.slice(0, 3)),
-				expected: ["Missing consequences @ # Title"],
+				expected: ["missing consequences @ # Title"],
 			},
 			{
 				name: "the first and a middle section are missing, each reported on the title",
 				text: body([FULL[1], FULL[3]]),
-				expected: ["Missing context @ # Title", "Missing alternatives-rejected @ # Title"],
+				expected: ["missing context @ # Title", "missing alternatives-rejected @ # Title"],
 			},
 			{
 				name: "a section is out of order",
 				text: body([FULL[1], FULL[0], FULL[2], FULL[3]]),
-				expected: ["Order context @ ## Context"],
+				expected: ["order context @ ## Context"],
 			},
 			{
 				name: "a section is empty",
 				text: body([FULL[0], ["Decision", ""], FULL[2], FULL[3]]),
-				expected: ["Content decision @ ## Decision"],
+				expected: ["content decision @ ## Decision"],
 			},
 			{
 				name: "a section appears twice, and the second heading is the one reported",
 				text: body([FULL[0], FULL[1], ["Context", "Again."], FULL[2], FULL[3]]),
-				expected: ["Duplicate context @ ## Context"],
+				expected: ["duplicate context @ ## Context"],
 			},
 			{
 				name: "an extra section is allowed by default",
@@ -244,24 +244,24 @@ describe("Shape.compare", () => {
 			{
 				name: "an extra section is reported when the shape forbids extras",
 				text: body([FULL[0], FULL[1], ["Notes", "Extra."], FULL[2], FULL[3]]),
-				expected: ["Unexpected Notes @ ## Notes"],
+				expected: ["unexpected Notes @ ## Notes"],
 				shape: resolved("Decision", { ...DECISION, extra_sections: "forbid" }),
 			},
 			{
 				name: "text under the title is required and absent",
 				text: body(FULL, ""),
-				expected: ["LeadMissing - @ # Title"],
+				expected: ["lead-missing - @ # Title"],
 				shape: resolved("Decision", { ...DECISION, lead: "required" }),
 			},
 			{
 				name: "no title: a missing section has no range",
 				text: "## Context\n\nWhy.\n\n## Decision\n\nWhat.\n\n## Alternatives rejected\n\nOthers.\n",
-				expected: ["Missing consequences @ none"],
+				expected: ["missing consequences @ none"],
 			},
 			{
 				name: "no title and a required lead: nothing precedes the first section",
 				text: "## Context\n\nWhy.\n\n## Decision\n\nWhat.\n\n## Alternatives rejected\n\nOthers.\n\n## Consequences\n\nAfter.\n",
-				expected: ["LeadMissing - @ none"],
+				expected: ["lead-missing - @ none"],
 				shape: resolved("Decision", { ...DECISION, lead: "required" }),
 			},
 			{
@@ -280,10 +280,10 @@ describe("Shape.compare", () => {
 				name: "a required section that is only a depth-3 heading is still missing",
 				text: "# Title\n\nLead.\n\n### Consequences\n\nDeep.\n",
 				expected: [
-					"Missing context @ # Title",
-					"Missing decision @ # Title",
-					"Missing alternatives-rejected @ # Title",
-					"Missing consequences @ # Title",
+					"missing context @ # Title",
+					"missing decision @ # Title",
+					"missing alternatives-rejected @ # Title",
+					"missing consequences @ # Title",
 				],
 			},
 			{
@@ -315,13 +315,13 @@ describe("Shape.compare", () => {
 	it("reports a Duplicate on the second heading, not the first", () => {
 		const text = body([FULL[0], FULL[1], ["Context", "Again."], FULL[2], FULL[3]]);
 		const [finding] = compareText(decision, text);
-		assert.strictEqual(finding?._tag, "Duplicate");
+		assert.strictEqual(finding?._tag, "duplicate");
 		assert.strictEqual(finding?.range?.offset, text.lastIndexOf("## Context"));
 		// The first heading is the section the other rules read: an empty first one is reported, the second one's text is not read.
 		const emptyFirst = body([["Context", ""], FULL[1], ["Context", "Again."], FULL[2], FULL[3]]);
 		assert.deepStrictEqual(
 			briefs(decision, emptyFirst),
-			["Duplicate context @ ## Context", "Content context @ ## Context"].reverse(),
+			["duplicate context @ ## Context", "content context @ ## Context"].reverse(),
 		);
 	});
 
@@ -332,14 +332,14 @@ describe("Shape.compare", () => {
 		}
 		// Control: a heading that is neither is not that section.
 		const other = body([FULL[0], FULL[1], ["Options considered", "Others."], FULL[3]]);
-		assert.deepStrictEqual(briefs(decision, other), ["Missing alternatives-rejected @ # Title"]);
+		assert.deepStrictEqual(briefs(decision, other), ["missing alternatives-rejected @ # Title"]);
 	});
 
 	it("does not mistake a heading that has no slug for a section", () => {
 		const text = `${body(FULL)}## !!!\n\nNothing.\n`;
 		assert.deepStrictEqual(compareText(decision, text), []);
 		assert.deepStrictEqual(briefs(resolved("Decision", { ...DECISION, extra_sections: "forbid" }), text), [
-			"Unexpected !!! @ ## !!!",
+			"unexpected !!! @ ## !!!",
 		]);
 	});
 
@@ -355,7 +355,7 @@ describe("Shape.compare", () => {
 		const text = (headings: ReadonlyArray<string>) => body(headings.map((heading) => [heading, "x"] as const));
 		const orderFindings = (headings: ReadonlyArray<string>) =>
 			compareText(shape, text(headings)).flatMap((finding) =>
-				finding._tag === "Order" ? [`${finding.section} ${finding.relation} ${finding.target}`] : [],
+				finding._tag === "order" ? [`${finding.section} ${finding.relation} ${finding.target}`] : [],
 			);
 		// One out-of-place section after four in order: it belongs last.
 		assert.deepStrictEqual(orderFindings(["E", "A", "B", "C", "D"]), ["e after d"]);
@@ -376,8 +376,8 @@ describe("Shape.compare", () => {
 	it("reports an Order finding on the section's own heading, naming the heading text the document uses", () => {
 		const text = body([["Decision", "What."], ["context", "Why."], FULL[2], FULL[3]]);
 		const [finding] = compareText(decision, text);
-		assert.strictEqual(finding?._tag, "Order");
-		if (finding?._tag !== "Order") return;
+		assert.strictEqual(finding?._tag, "order");
+		if (finding?._tag !== "order") return;
 		assert.deepStrictEqual(
 			[
 				finding.section,
@@ -397,20 +397,20 @@ describe("Shape.compare", () => {
 
 		it("requires a kind of block, and a numbered list is not a bulleted one", () => {
 			assert.deepStrictEqual(steps("## Steps\n\n1. Build.\n2. Ship.\n"), []);
-			assert.deepStrictEqual(steps("## Steps\n\n- Build.\n- Ship.\n"), ["Content steps @ ## Steps"]);
-			assert.deepStrictEqual(steps("## Steps\n\nBuild, then ship.\n"), ["Content steps @ ## Steps"]);
+			assert.deepStrictEqual(steps("## Steps\n\n- Build.\n- Ship.\n"), ["content steps @ ## Steps"]);
+			assert.deepStrictEqual(steps("## Steps\n\nBuild, then ship.\n"), ["content steps @ ## Steps"]);
 		});
 
 		it("is met by a subsection: a Steps section split into H3 steps holds the lists of its steps", () => {
 			assert.deepStrictEqual(steps("## Steps\n\n### Build\n\n1. Compile.\n\n### Ship\n\nPush.\n"), []);
 			// Control: the same split with no numbered list in any step is unmet.
 			assert.deepStrictEqual(steps("## Steps\n\n### Build\n\nCompile.\n\n### Ship\n\nPush.\n"), [
-				"Content steps @ ## Steps",
+				"content steps @ ## Steps",
 			]);
 			// A section holding only subsections is not empty.
 			const shape = resolved("Doc", { sections: { guide: { heading: "Guide" } } });
 			assert.deepStrictEqual(briefs(shape, "# T\n\n## Guide\n\n### Part\n\nText.\n"), []);
-			assert.deepStrictEqual(briefs(shape, "# T\n\n## Guide\n\n### Part\n"), ["Content guide @ ## Guide"]);
+			assert.deepStrictEqual(briefs(shape, "# T\n\n## Guide\n\n### Part\n"), ["content guide @ ## Guide"]);
 		});
 
 		it("lists everything unmet in one finding per section", () => {
@@ -418,7 +418,7 @@ describe("Shape.compare", () => {
 			const findings = Shape.compare(runbook, outline);
 			assert.lengthOf(findings, 1);
 			const [finding] = findings;
-			assert.deepStrictEqual(finding?._tag === "Content" ? finding.unmet : undefined, [
+			assert.deepStrictEqual(finding?._tag === "content" ? finding.unmet : undefined, [
 				{ _tag: "empty" },
 				{ _tag: "contains", kind: "ordered_list" },
 			]);
@@ -436,7 +436,7 @@ describe("Shape.compare", () => {
 				assert.deepStrictEqual(briefs(shape, `# T\n\n## Part\n\n${holds}`), [], `${kind} met`);
 				assert.deepStrictEqual(
 					briefs(shape, `# T\n\n## Part\n\n${lacks}`),
-					["Content part @ ## Part"],
+					["content part @ ## Part"],
 					`${kind} unmet`,
 				);
 			});
@@ -448,7 +448,7 @@ describe("Shape.compare", () => {
 			assert.deepStrictEqual(briefs(shape, "# T\n\n## Refs\n\n[a](a.md).\n\n### More\n\n[b](b.md).\n"), []);
 			const outline = outlineOf("# T\n\n## Refs\n\n[a](a.md).\n");
 			const [finding] = Shape.compare(shape, outline);
-			assert.deepStrictEqual(finding?._tag === "Content" ? finding.unmet : undefined, [
+			assert.deepStrictEqual(finding?._tag === "content" ? finding.unmet : undefined, [
 				{ _tag: "links", required: 2, actual: 1 },
 			]);
 		});
@@ -456,6 +456,112 @@ describe("Shape.compare", () => {
 		it("does not read the content of a missing section, a duplicate, or min_words", () => {
 			const shape = resolved("Doc", { sections: { part: { heading: "Part", min_words: 500 } } });
 			assert.deepStrictEqual(briefs(shape, "# T\n\n## Part\n\nShort.\n"), []);
+		});
+	});
+
+	describe("documents that are not a plain title and sections", () => {
+		const RULE = "Why.\n\n";
+		const cases: ReadonlyArray<{
+			readonly name: string;
+			readonly text: string;
+			readonly expected: ReadonlyArray<string>;
+		}> = [
+			{
+				name: "every heading at depth 1: the first is the title and no depth-2 section exists",
+				text: `# Context\n\n${RULE}# Decision\n\nWhat.\n\n# Alternatives rejected\n\nOthers.\n\n# Consequences\n\nAfter.\n`,
+				expected: [
+					"missing context @ # Context",
+					"missing decision @ # Context",
+					"missing alternatives-rejected @ # Context",
+					"missing consequences @ # Context",
+				],
+			},
+			{
+				name: "two titles: the first is the title and the sections under either count",
+				text: `${body(FULL.slice(0, 2))}# Another title\n\nLead.\n\n## Alternatives rejected\n\nOthers.\n\n## Consequences\n\nAfter.\n`,
+				expected: [],
+			},
+			{
+				name: "setext headings are headings",
+				text: "Title\n=====\n\nLead.\n\nContext\n-------\n\nWhy.\n\nDecision\n--------\n\nWhat.\n\nAlternatives rejected\n---------------------\n\nOthers.\n\nConsequences\n------------\n\nAfter.\n",
+				expected: [],
+			},
+			{
+				name: "a heading inside a block quote or a list item is not a section",
+				text: `${body(FULL.slice(0, 2))}> ## Alternatives rejected\n>\n> Others.\n\n- ## Consequences\n\n  After.\n`,
+				expected: ["missing alternatives-rejected @ # Title", "missing consequences @ # Title"],
+			},
+			{
+				name: "a heading inside a fence that never closes is code, not a section",
+				text: `${body(FULL.slice(0, 3))}\`\`\`md\n## Consequences\n\nAfter.\n`,
+				expected: ["missing consequences @ # Title"],
+			},
+		];
+		for (const entry of cases) {
+			it(entry.name, () => {
+				assert.deepStrictEqual(briefs(decision, entry.text), entry.expected);
+			});
+		}
+	});
+
+	describe("the match key", () => {
+		it("collapses runs of whitespace and hyphens, so spacing in a heading does not hide a section", () => {
+			for (const heading of [
+				"Alternatives  rejected",
+				"Alternatives - rejected",
+				"Alternatives--rejected",
+				"alternatives \t rejected",
+			]) {
+				const text = body([FULL[0], FULL[1], [heading, "Others."], FULL[3]]);
+				assert.deepStrictEqual(compareText(decision, text), [], heading);
+			}
+			// Control: another word is still another section.
+			const text = body([FULL[0], FULL[1], ["Alternatives not rejected", "Others."], FULL[3]]);
+			assert.deepStrictEqual(briefs(decision, text), ["missing alternatives-rejected @ # Title"]);
+		});
+
+		it("collapses a declared heading the same way", () => {
+			const spaced = resolved("Doc", { sections: { a: { heading: "Why  it   works", aliases: ["Reason -- why"] } } });
+			assert.deepStrictEqual(spaced.sections[0]?.slugs, ["why-it-works", "reason-why"]);
+		});
+
+		it("leaves the outline's own slugs alone: an insertion names a neighbour by the slug the outline gave it", () => {
+			const text = body([FULL[0], FULL[1], ["Alternatives  rejected", "Others."]]);
+			const outline = outlineOf(text);
+			const own = outline.sections[0]?.children.at(-1)?.slug ?? "";
+			assert.deepStrictEqual(Option.getOrThrow(Shape.insertion(decision, outline, "consequences")).at, { after: own });
+			assert.notStrictEqual(own, "alternatives-rejected");
+		});
+	});
+
+	describe("a required heading that sits at another depth", () => {
+		it("carries the depth it was found at, and only when there is one", () => {
+			const text =
+				"# Title\n\nLead.\n\n## Context\n\nWhy.\n\n### Decision\n\nWhat.\n\n## Alternatives rejected\n\nOthers.\n";
+			const missing = Shape.compare(decision, outlineOf(text)).flatMap((finding) =>
+				finding._tag === "missing" ? [[finding.section, finding.foundAtDepth]] : [],
+			);
+			assert.deepStrictEqual(missing, [
+				["decision", 3],
+				["consequences", undefined],
+			]);
+			// The key is absent, not undefined, when the heading is nowhere.
+			const nowhere = Shape.compare(decision, outlineOf(text)).find(
+				(finding) => finding._tag === "missing" && finding.section === "consequences",
+			);
+			assert.isFalse(nowhere !== undefined && "foundAtDepth" in nowhere);
+			// An alias at the wrong depth counts too, and so does a second title.
+			const aliased =
+				"# Title\n\n## Context\n\nWhy.\n\n## Decision\n\nWhat.\n\n#### Rejected\n\nOthers.\n\n# Consequences\n\nAfter.\n";
+			assert.deepStrictEqual(
+				Shape.compare(decision, outlineOf(aliased)).flatMap((finding) =>
+					finding._tag === "missing" ? [[finding.section, finding.foundAtDepth]] : [],
+				),
+				[
+					["alternatives-rejected", 4],
+					["consequences", 1],
+				],
+			);
 		});
 	});
 
@@ -530,7 +636,7 @@ describe("Shape.insertion and Shape.fix", () => {
 			// What is left to report is the new section being empty.
 			assert.deepStrictEqual(
 				Shape.compare(decision, reparsed).map((finding) => brief(after, finding)),
-				[`Content ${entry.id} @ ## ${entry.heading}`],
+				[`content ${entry.id} @ ## ${entry.heading}`],
 			);
 		});
 	}
@@ -565,6 +671,109 @@ describe("Shape.insertion and Shape.fix", () => {
 		assert.include(Result.isFailure(unknown) ? unknown.failure.message : "", "Decision");
 	});
 
+	/** The tree of an outline as nested `depth text`, so a section that moved under another shows. */
+	interface Tree {
+		readonly heading: string;
+		readonly children: ReadonlyArray<Tree>;
+	}
+	const treeOf = (sections: ReadonlyArray<MarkdownOutline["sections"][number]>): ReadonlyArray<Tree> =>
+		sections.map((section) => ({ heading: `${section.depth} ${section.text}`, children: treeOf(section.children) }));
+
+	it("places a section after the whole subtree of its neighbour, and before the neighbour's own subsections", () => {
+		const text =
+			"# Title\n\nLead.\n\n## Context\n\nWhy.\n\n### Background\n\nOne.\n\n### Prior art\n\nTwo.\n\n## Alternatives rejected\n\nOthers.\n\n### Option A\n\nThree.\n\n## Consequences\n\nAfter.\n";
+		const before = treeOf(outlineOf(text).sections);
+		// After the neighbour: `decision` goes after Context's two H3 children, not between them.
+		const after = outlineOf(fixed(decision, text, "decision"));
+		assert.deepStrictEqual(Option.getOrThrow(Shape.insertion(decision, outlineOf(text), "decision")).at, {
+			after: "context",
+		});
+		assert.deepStrictEqual(treeOf(after.sections), [
+			{
+				heading: "1 Title",
+				children: [
+					{
+						heading: "2 Context",
+						children: [
+							{ heading: "3 Background", children: [] },
+							{ heading: "3 Prior art", children: [] },
+						],
+					},
+					{ heading: "2 Decision", children: [] },
+					{
+						heading: "2 Alternatives rejected",
+						children: [{ heading: "3 Option A", children: [] }],
+					},
+					{ heading: "2 Consequences", children: [] },
+				],
+			},
+		]);
+		// Control: the tree before the fix is the same without the new section.
+		assert.deepStrictEqual(
+			before[0]?.children.map((child) => child.heading),
+			["2 Context", "2 Alternatives rejected", "2 Consequences"],
+		);
+		// Before a neighbour that has subsections: Context is missing and Decision, which has them, follows.
+		const first =
+			"# Title\n\nLead.\n\n## Decision\n\nWhat.\n\n### Detail\n\nMore.\n\n## Alternatives rejected\n\nOthers.\n\n## Consequences\n\nAfter.\n";
+		assert.deepStrictEqual(Option.getOrThrow(Shape.insertion(decision, outlineOf(first), "context")).at, {
+			before: "decision",
+		});
+		assert.deepStrictEqual(
+			treeOf(outlineOf(fixed(decision, first, "context")).sections)[0]?.children.map((child) => [
+				child.heading,
+				child.children.length,
+			]),
+			[
+				["2 Context", 0],
+				["2 Decision", 1],
+				["2 Alternatives rejected", 0],
+				["2 Consequences", 0],
+			],
+		);
+	});
+
+	describe("a document with frontmatter or CRLF line ends", () => {
+		// A byte order mark is dropped by the loader's read before anything parses: the engine's test covers a BOM file.
+		const LF =
+			"# Title\n\nLead.\n\n## Context\n\nWhy.\n\n## Alternatives rejected\n\nOthers.\n\n## Consequences\n\nAfter.\n";
+		const FRONT = "---\ntype: Decision\ntitle: Title\n---\n\n";
+		const variants: ReadonlyArray<readonly [string, string]> = [
+			["frontmatter", FRONT + LF],
+			["CRLF", LF.replaceAll("\n", "\r\n")],
+			["frontmatter and CRLF", (FRONT + LF).replaceAll("\n", "\r\n")],
+		];
+		for (const [name, text] of variants) {
+			it(`reports on the title's own text, and the fix inserts one heading once: ${name}`, () => {
+				const outline = outlineOf(text);
+				const found = Shape.compare(decision, outline);
+				assert.deepStrictEqual(
+					found.map((finding) => finding._tag === "missing" && finding.section),
+					["decision"],
+				);
+				// The range is over the text as given: it covers the title's heading, whatever precedes it.
+				const [only] = found;
+				assert.match(textAt(text, only?.range) ?? "", /^# Title/);
+				const after = fixed(decision, text, "decision");
+				const headings = headingsOf(outlineOf(after));
+				assert.strictEqual(headings.filter((line) => line === "2 Decision").length, 1);
+				assert.deepStrictEqual(
+					headings.filter((line) => line !== "2 Decision"),
+					headingsOf(outline),
+				);
+				assert.deepStrictEqual(
+					Shape.compare(decision, outlineOf(after)).map((finding) => brief(after, finding).replace(/ @ .*/, "")),
+					["content decision"],
+				);
+				// What the document had before is kept byte for byte up to the insertion, and after it.
+				const at = after.indexOf("## Decision");
+				assert.isAbove(at, 0);
+				assert.strictEqual(after.slice(0, at), text.slice(0, at));
+				assert.isTrue(after.endsWith(text.slice(text.indexOf("## Alternatives rejected"))));
+			});
+		}
+	});
+
 	it("offers no fix where the kit has no place, and keeps the reason", () => {
 		// The document ends in an HTML comment that never closes, and the new section would go last.
 		const text = "# T\n\n## Context\n\nWhy.\n\n<!-- never closed\n";
@@ -586,10 +795,10 @@ describe("Shape.fix over every arrangement of headings", () => {
 		length === 0 ? [[]] : arrangements(length - 1).flatMap((head) => HEADINGS.map((heading) => [...head, heading]));
 	const ALL = [0, 1, 2, 3, 4].flatMap(arrangements);
 
-	/** The findings other than `Order` ones, as strings: what an insertion must not disturb. */
+	/** The findings other than `order` ones, as strings: what an insertion must not disturb. */
 	const stable = (text: string): ReadonlyArray<string> =>
 		Shape.compare(decision, outlineOf(text))
-			.filter((finding) => finding._tag !== "Order")
+			.filter((finding) => finding._tag !== "order")
 			.map((finding) => brief(text, finding).replace(/ @ .*/, ""));
 
 	it("removes each Missing finding and adds none but the new section being empty", () => {
@@ -597,9 +806,9 @@ describe("Shape.fix over every arrangement of headings", () => {
 		for (const sequence of ALL) {
 			const text = body(sequence.map((heading) => [heading, "Text."] as const));
 			const before = Shape.compare(decision, outlineOf(text));
-			const inOrder = before.every((finding) => finding._tag !== "Order");
+			const inOrder = before.every((finding) => finding._tag !== "order");
 			for (const finding of before) {
-				if (finding._tag !== "Missing") continue;
+				if (finding._tag !== "missing") continue;
 				const edit = Shape.fix(decision, outlineOf(text), finding.section);
 				// Every arrangement here has a place: no unclosed HTML, a depth-2 insertion beside depth-2 sections.
 				assert.isTrue(Result.isSuccess(edit), `${sequence.join(" | ")}: ${finding.section}`);
@@ -607,20 +816,20 @@ describe("Shape.fix over every arrangement of headings", () => {
 				const next = Shape.compare(decision, outlineOf(after));
 				const label = `${sequence.join(" | ")}: ${finding.section}`;
 				assert.isFalse(
-					next.some((item) => item._tag === "Missing" && item.section === finding.section),
+					next.some((item) => item._tag === "missing" && item.section === finding.section),
 					`${label}: the Missing finding stays`,
 				);
 				const added = stable(after).filter((line) => !stable(text).includes(line));
-				assert.deepStrictEqual(added, [`Content ${finding.section}`], label);
+				assert.deepStrictEqual(added, [`content ${finding.section}`], label);
 				assert.deepStrictEqual(
 					stable(text).filter((line) => !stable(after).includes(line)),
-					[`Missing ${finding.section}`],
+					[`missing ${finding.section}`],
 					label,
 				);
 				// A document in order stays in order: the section lands where the order says.
 				if (inOrder)
 					assert.isFalse(
-						next.some((item) => item._tag === "Order"),
+						next.some((item) => item._tag === "order"),
 						`${label}: an Order finding appears`,
 					);
 				// The heading is present once at depth 2, and every old heading is unchanged and in place.
@@ -673,7 +882,7 @@ describe("Shape over real Decision bodies, copied into fixtures", () => {
 				const cut = text.slice(0, section.range.offset) + text.slice(section.range.offset + section.range.length);
 				const cutOutline = outlineOf(cut);
 				const cutFindings = Shape.compare(decision, cutOutline);
-				const missing = cutFindings.find((finding) => finding._tag === "Missing" && finding.section === claimed.id);
+				const missing = cutFindings.find((finding) => finding._tag === "missing" && finding.section === claimed.id);
 				if (missing === undefined) continue; // a duplicate of it remains
 				const edit = Shape.fix(decision, cutOutline, claimed.id);
 				assert.isTrue(Result.isSuccess(edit), `${file}: ${claimed.id}`);
@@ -686,14 +895,14 @@ describe("Shape over real Decision bodies, copied into fixtures", () => {
 				);
 				const nextFindings = Shape.compare(decision, next);
 				assert.isFalse(
-					nextFindings.some((finding) => finding._tag === "Missing" && finding.section === claimed.id),
+					nextFindings.some((finding) => finding._tag === "missing" && finding.section === claimed.id),
 					`${file}: ${claimed.id} is still missing`,
 				);
 				// Nothing new is reported but the empty section.
 				const baseline = cutFindings.filter((finding) => finding !== missing);
 				assert.deepStrictEqual(
 					nextFindings.map((finding) => finding._tag).sort(),
-					[...baseline.map((finding) => finding._tag), "Content"].sort(),
+					[...baseline.map((finding) => finding._tag), "content"].sort(),
 					`${file}: ${claimed.id}`,
 				);
 				const wasHeadings = headingsOf(cutOutline);
@@ -716,7 +925,7 @@ describe("Shape over real Decision bodies, copied into fixtures", () => {
 	it("finds the copies in shape except the two without Consequences", () => {
 		const outOfShape = FIXTURE_DECISIONS.flatMap(([file, text]) =>
 			Shape.compare(decision, outlineOf(text)).flatMap((finding: ShapeFinding) =>
-				finding._tag === "Missing" ? [`${file}: ${finding.section}`] : [],
+				finding._tag === "missing" ? [`${file}: ${finding.section}`] : [],
 			),
 		);
 		assert.deepStrictEqual(outOfShape, [
@@ -725,7 +934,7 @@ describe("Shape over real Decision bodies, copied into fixtures", () => {
 		]);
 		// Nothing else is reported: an extra section, and Rejected for Alternatives rejected, are in shape.
 		const others = FIXTURE_DECISIONS.flatMap(([, text]) =>
-			Shape.compare(decision, outlineOf(text)).filter((finding) => finding._tag !== "Missing"),
+			Shape.compare(decision, outlineOf(text)).filter((finding) => finding._tag !== "missing"),
 		);
 		assert.deepStrictEqual(others, []);
 	});

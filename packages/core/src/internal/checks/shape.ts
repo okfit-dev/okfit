@@ -54,17 +54,19 @@ const lacking = (unmet: ReadonlyArray<ShapeUnmet>): string => {
  */
 const messageOf = (type: string, finding: ShapeFinding): string => {
 	switch (finding._tag) {
-		case "Missing":
-			return `Type "${type}" requires a section "${finding.heading}"`;
-		case "Order":
+		case "missing":
+			return `Type "${type}" requires a section "${finding.heading}"${
+				finding.foundAtDepth === undefined ? "" : ` (found at depth ${finding.foundAtDepth})`
+			}`;
+		case "order":
 			return `Section "${finding.heading}" should come ${finding.relation} "${finding.targetHeading}"`;
-		case "Content":
+		case "content":
 			return `Section "${finding.heading}" ${lacking(finding.unmet)}`;
-		case "Unexpected":
+		case "unexpected":
 			return `Type "${type}" does not declare a section "${finding.heading}"`;
-		case "Duplicate":
+		case "duplicate":
 			return `Section "${finding.heading}" appears more than once`;
-		case "LeadMissing":
+		case "lead-missing":
 			return `Type "${type}" requires text under the title`;
 	}
 };

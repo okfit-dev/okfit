@@ -126,6 +126,38 @@ describe("a typo in a shape table is a config-unknown-key", () => {
 	);
 });
 
+describe("ranges over the file's own text", () => {
+	// A byte order mark is dropped by the read and CRLF line ends stay; the frontmatter is part of what offsets count.
+	const BOM = String.fromCodePoint(0xfeff);
+	const FILE =
+		BOM +
+		"---\ntype: Runbook\ntitle: T\n---\n\n# Deploy\n\nProse.\n\n## Trigger\n\nA tag.\n\n### Steps\n\n1. Do it.\n\n## Observable end state\n\nSee [one](https://example.com/one) and [two](https://example.com/two).\n";
+
+	for (const [name, text] of [
+		["LF", FILE],
+		["CRLF", FILE.replaceAll("\n", "\r\n")],
+	] as const) {
+		it.effect(`a finding is at the heading's line and character of a file with a BOM and frontmatter: ${name}`, () =>
+			Effect.gen(function* () {
+				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+				yield* committing(engine, [pinned(inputsAt(ROOT, { config: configOf(SHAPE_CONFIG_TYPES()) }))]);
+				yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
+				const files = yield* engine.bundleDiagnostics(ROOT);
+				const found = (files.get("bom.md") ?? []).filter((entry) => entry.code.startsWith("shape-"));
+				assert.deepStrictEqual(
+					found.map((entry) => [entry.code, entry.message, entry.range?.line, entry.range?.character]),
+					// `# Deploy` is the sixth line (index 5) once the BOM is gone and the frontmatter counted; a heading at depth 3 is named.
+					[["shape-section-missing", 'Type "Runbook" requires a section "Steps" (found at depth 3)', 5, 0]],
+				);
+				// The offset is over the text the loader parsed, which has no BOM.
+				const range = found[0]?.range;
+				const parsed = text.slice(1);
+				assert.strictEqual(parsed.slice(range?.offset, (range?.offset ?? 0) + (range?.length ?? 0)), "# Deploy");
+			}).pipe(Effect.provide(enginePlatform({ [`${ROOT}/bom.md`]: text }))),
+		);
+	}
+});
+
 describe("the shape check is registered", () => {
 	it("is one memoized document-scope core check, with its six codes after every older one in the report order", () => {
 		const check = BUILTIN_CHECKS.find((entry) => entry.id === "shape");

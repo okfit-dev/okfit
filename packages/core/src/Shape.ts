@@ -225,7 +225,7 @@ const unknownKeys = (raw: unknown): ReadonlyArray<string> => {
  *
  * @public
  */
-export interface ResolvedSection {
+export interface ResolvedShapeSection {
 	/** The id the section is declared under. */
 	readonly id: string;
 	/** The declared heading text: quoted in messages for a missing section and inserted by the fix. */
@@ -245,7 +245,7 @@ export interface ResolvedSection {
  *
  * - `section-heading-missing`: no layer gave the section a heading, or its heading has no slug.
  * - `slug-collision`: the section's heading slug (the whole section is set aside) or an alias slug (the alias is dropped)
- *   is already held by `heldBy`. Every heading is claimed before any alias, so a heading is never lost to an alias.
+ *   is already held by `holder`. Every heading is claimed before any alias, so a heading is never lost to an alias.
  * - `alias-empty`: an alias has no slug (nothing but punctuation); it is dropped.
  * - `order-entry-unknown`: an `order` entry names no declared section; it is dropped. (An entry for a section that was
  *   set aside is not noted again: the note for why it was set aside stands.)
@@ -255,7 +255,7 @@ export interface ResolvedSection {
  */
 export type ShapeNote =
 	| { readonly _tag: "section-heading-missing"; readonly id: string }
-	| { readonly _tag: "slug-collision"; readonly id: string; readonly slug: string; readonly heldBy: string }
+	| { readonly _tag: "slug-collision"; readonly id: string; readonly slug: string; readonly holder: string }
 	| { readonly _tag: "alias-empty"; readonly id: string; readonly alias: string }
 	| { readonly _tag: "order-entry-unknown"; readonly id: string }
 	| { readonly _tag: "order-entry-repeated"; readonly id: string };
@@ -273,12 +273,19 @@ export interface ResolvedShape {
 	/** The kept section ids the shape orders, in order. */
 	readonly order: ReadonlyArray<string>;
 	/** The kept sections: those in `order` first, in that order, then the others by id. This is also the claim order. */
-	readonly sections: ReadonlyArray<ResolvedSection>;
+	readonly sections: ReadonlyArray<ResolvedShapeSection>;
 	/** What was set aside, in the order it was found. */
 	readonly notes: ReadonlyArray<ShapeNote>;
 }
 
 const slugOf = (text: string): string => MarkdownDocument.slug(text);
+
+/**
+ * The key a heading is matched by (S3): the kit's slug with each run of hyphens collapsed to one, since the kit's slug
+ * turns every space into a hyphen and `Alternatives  rejected` is the same heading as `Alternatives rejected`. Only
+ * matching uses it: `insertion` names a neighbour by the outline's own slug.
+ */
+const matchKey = (text: string): string => slugOf(text).replace(/-{2,}/gu, "-");
 
 const resolve = (type: string, declaration: ShapeDeclaration | undefined): Option.Option<ResolvedShape> => {
 	if (declaration === undefined || declaration === false) return Option.none();
@@ -309,7 +316,7 @@ const resolve = (type: string, declaration: ShapeDeclaration | undefined): Optio
 	const setAside = new Set<string>();
 	for (const id of ids) {
 		const section = declared[id] as ShapeSection;
-		const slug = section.heading === undefined ? "" : slugOf(section.heading);
+		const slug = section.heading === undefined ? "" : matchKey(section.heading);
 		if (section.heading === undefined || slug === "") {
 			notes.push({ _tag: "section-heading-missing", id });
 			setAside.add(id);
@@ -317,17 +324,17 @@ const resolve = (type: string, declaration: ShapeDeclaration | undefined): Optio
 		}
 		const holder = holders.get(slug);
 		if (holder !== undefined) {
-			notes.push({ _tag: "slug-collision", id, slug, heldBy: holder });
+			notes.push({ _tag: "slug-collision", id, slug, holder: holder });
 			setAside.add(id);
 			continue;
 		}
 		holders.set(slug, id);
 		heads.push({ id, section, heading: section.heading, slug });
 	}
-	const kept: Array<ResolvedSection> = heads.map(({ id, section, heading, slug }) => {
+	const kept: Array<ResolvedShapeSection> = heads.map(({ id, section, heading, slug }) => {
 		const slugs = [slug];
 		for (const alias of section.aliases ?? []) {
-			const aliasSlug = slugOf(alias);
+			const aliasSlug = matchKey(alias);
 			if (aliasSlug === "") {
 				notes.push({ _tag: "alias-empty", id, alias });
 				continue;
@@ -335,7 +342,7 @@ const resolve = (type: string, declaration: ShapeDeclaration | undefined): Optio
 			if (slugs.includes(aliasSlug)) continue;
 			const aliasHolder = holders.get(aliasSlug);
 			if (aliasHolder !== undefined) {
-				notes.push({ _tag: "slug-collision", id, slug: aliasSlug, heldBy: aliasHolder });
+				notes.push({ _tag: "slug-collision", id, slug: aliasSlug, holder: aliasHolder });
 				continue;
 			}
 			holders.set(aliasSlug, id);
@@ -385,15 +392,18 @@ export type ShapeUnmet =
 
 /**
  * A departure of a body from its type's shape. Each carries its lint code and the range it reports on, taken from the
- * outline: `range` is absent only for `Missing` and `LeadMissing` of a document with no title heading.
+ * outline: `range` is absent only for `missing` and `lead-missing` of a document with no title heading.
  *
- * - `Missing`: a required section has no heading. `range` is the title's heading.
- * - `Order`: a section sits out of order; `relation` says whether it belongs `"after"` or `"before"` the kept section
- *   `target` (whose document heading is `targetHeading`). `range` is the section's heading.
- * - `Content`: a section lacks what the shape requires of its own content or its subsections'; `unmet` lists all of it.
- * - `Unexpected`: a section the shape does not declare, where it forbids extras. It has no declared id.
- * - `Duplicate`: a second heading of a declared section. `range` is the second heading.
- * - `LeadMissing`: the shape requires text under the title and there is none. `range` is the title's heading.
+ * - `missing`: a required section has no heading at depth 2. `range` is the title's heading. `foundAtDepth` is present
+ *   when a heading that would count sits at another depth (the first one in the document), so a message can say where.
+ * - `order`: a section sits out of order; `relation` says whether it belongs `"after"` or `"before"` the kept section
+ *   `target` (whose document heading is `targetHeading`). `range` is the section's heading. Of the sections of
+ *   `order` the longest run that follows it stays; when several longest runs tie, the earliest in document order is
+ *   kept, so the later heading is the one flagged: a swap of two sections flags the second.
+ * - `content`: a section lacks what the shape requires of its own content or its subsections'; `unmet` lists all of it.
+ * - `unexpected`: a section the shape does not declare, where it forbids extras. It has no declared id.
+ * - `duplicate`: a second heading of a declared section. `range` is the second heading.
+ * - `lead-missing`: the shape requires text under the title and there is none. `range` is the title's heading.
  *
  * `heading` is the document's own heading text for a present section and the declared heading for a missing one;
  * `slug` is the outline's own (deduplicated) slug of a present section's heading.
@@ -402,14 +412,15 @@ export type ShapeUnmet =
  */
 export type ShapeFinding =
 	| {
-			readonly _tag: "Missing";
+			readonly _tag: "missing";
 			readonly code: "shape-section-missing";
 			readonly section: string;
 			readonly heading: string;
+			readonly foundAtDepth?: number;
 			readonly range?: MarkdownRange;
 	  }
 	| {
-			readonly _tag: "Order";
+			readonly _tag: "order";
 			readonly code: "shape-section-order";
 			readonly section: string;
 			readonly heading: string;
@@ -420,7 +431,7 @@ export type ShapeFinding =
 			readonly range: MarkdownRange;
 	  }
 	| {
-			readonly _tag: "Content";
+			readonly _tag: "content";
 			readonly code: "shape-section-content";
 			readonly section: string;
 			readonly heading: string;
@@ -429,14 +440,14 @@ export type ShapeFinding =
 			readonly range: MarkdownRange;
 	  }
 	| {
-			readonly _tag: "Unexpected";
+			readonly _tag: "unexpected";
 			readonly code: "shape-section-unexpected";
 			readonly heading: string;
 			readonly slug: string;
 			readonly range: MarkdownRange;
 	  }
 	| {
-			readonly _tag: "Duplicate";
+			readonly _tag: "duplicate";
 			readonly code: "shape-section-duplicate";
 			readonly section: string;
 			readonly heading: string;
@@ -444,7 +455,7 @@ export type ShapeFinding =
 			readonly range: MarkdownRange;
 	  }
 	| {
-			readonly _tag: "LeadMissing";
+			readonly _tag: "lead-missing";
 			readonly code: "shape-lead-missing";
 			readonly range?: MarkdownRange;
 	  };
@@ -540,7 +551,7 @@ const keptRun = (values: ReadonlyArray<number>): ReadonlySet<number> => {
 interface Claimed {
 	readonly section: OutlineSection;
 	/** The declared section the heading's slug matches, the first in claim order; none for an undeclared section. */
-	readonly declared: ResolvedSection | undefined;
+	readonly declared: ResolvedShapeSection | undefined;
 }
 
 /**
@@ -556,7 +567,7 @@ const claimSections = (
 	readonly duplicates: ReadonlySet<Claimed>;
 } => {
 	const claims: Array<Claimed> = bodySections(outline).map((section) => {
-		const slug = slugOf(section.text);
+		const slug = matchKey(section.text);
 		return { section, declared: shape.sections.find((candidate) => candidate.slugs.includes(slug)) };
 	});
 	const first = new Map<string, Claimed>();
@@ -569,6 +580,23 @@ const claimSections = (
 	return { claims, first, duplicates };
 };
 
+/** For each declared section the body lacks at depth 2, the depth of its first heading anywhere else in the outline. */
+const headingsElsewhere = (shape: ResolvedShape, outline: MarkdownOutline): ReadonlyMap<string, number> => {
+	const found = new Map<string, number>();
+	const walk = (sections: ReadonlyArray<OutlineSection>): void => {
+		for (const section of sections) {
+			if (section.depth !== 2) {
+				const key = matchKey(section.text);
+				const owner = shape.sections.find((candidate) => candidate.slugs.includes(key));
+				if (owner !== undefined && !found.has(owner.id)) found.set(owner.id, section.depth);
+			}
+			walk(section.children);
+		}
+	};
+	walk(outline.sections);
+	return found;
+};
+
 const compare = (shape: ResolvedShape, outline: MarkdownOutline): ReadonlyArray<ShapeFinding> => {
 	const title = outline.sections.find((section) => section.depth === 1);
 	const titleRange = title?.headingRange;
@@ -578,20 +606,23 @@ const compare = (shape: ResolvedShape, outline: MarkdownOutline): ReadonlyArray<
 	// Step 5, listed first: the lead sits on the title, as `Missing` does.
 	const leadEmpty = title === undefined ? outline.preamble.content.empty : title.content.empty;
 	if (shape.lead === "required" && leadEmpty) {
-		findings.push({ _tag: "LeadMissing", code: "shape-lead-missing", ...rangeOf(titleRange) });
+		findings.push({ _tag: "lead-missing", code: "shape-lead-missing", ...rangeOf(titleRange) });
 	}
 
 	// Step 1: claim each body section by the slug of its text.
 	const { claims, first, duplicates } = claimSections(shape, outline);
 
 	// Step 2: a required section with no heading is missing.
+	const elsewhere = headingsElsewhere(shape, outline);
 	for (const declared of shape.sections) {
 		if (declared.required && !first.has(declared.id)) {
+			const foundAt = elsewhere.get(declared.id);
 			findings.push({
-				_tag: "Missing",
+				_tag: "missing",
 				code: "shape-section-missing",
 				section: declared.id,
 				heading: declared.heading,
+				...(foundAt === undefined ? {} : { foundAtDepth: foundAt }),
 				...rangeOf(titleRange),
 			});
 		}
@@ -602,13 +633,13 @@ const compare = (shape: ResolvedShape, outline: MarkdownOutline): ReadonlyArray<
 		(claim) =>
 			claim.declared !== undefined && first.get(claim.declared.id) === claim && shape.order.includes(claim.declared.id),
 	);
-	const positions = sequence.map((claim) => shape.order.indexOf((claim.declared as ResolvedSection).id));
+	const positions = sequence.map((claim) => shape.order.indexOf((claim.declared as ResolvedShapeSection).id));
 	const keptIndices = keptRun(positions);
 	const keptByPosition = [...keptIndices].map((index) => ({
 		position: positions[index] as number,
 		claim: sequence[index] as Claimed,
 	}));
-	const misplaced = new Map<Claimed, Extract<ShapeFinding, { _tag: "Order" }>>();
+	const misplaced = new Map<Claimed, Extract<ShapeFinding, { _tag: "order" }>>();
 	sequence.forEach((claim, index) => {
 		if (keptIndices.has(index)) return;
 		const position = positions[index] as number;
@@ -617,13 +648,13 @@ const compare = (shape: ResolvedShape, outline: MarkdownOutline): ReadonlyArray<
 		const anchor = before ?? after;
 		if (anchor === undefined) return;
 		misplaced.set(claim, {
-			_tag: "Order",
+			_tag: "order",
 			code: "shape-section-order",
-			section: (claim.declared as ResolvedSection).id,
+			section: (claim.declared as ResolvedShapeSection).id,
 			heading: claim.section.text,
 			slug: claim.section.slug,
 			relation: before === undefined ? "before" : "after",
-			target: (anchor.claim.declared as ResolvedSection).id,
+			target: (anchor.claim.declared as ResolvedShapeSection).id,
 			targetHeading: anchor.claim.section.text,
 			range: claim.section.headingRange,
 		});
@@ -635,7 +666,7 @@ const compare = (shape: ResolvedShape, outline: MarkdownOutline): ReadonlyArray<
 		if (declared === undefined) {
 			if (shape.extraSections === "forbid") {
 				findings.push({
-					_tag: "Unexpected",
+					_tag: "unexpected",
 					code: "shape-section-unexpected",
 					heading: claim.section.text,
 					slug: claim.section.slug,
@@ -646,7 +677,7 @@ const compare = (shape: ResolvedShape, outline: MarkdownOutline): ReadonlyArray<
 		}
 		if (duplicates.has(claim)) {
 			findings.push({
-				_tag: "Duplicate",
+				_tag: "duplicate",
 				code: "shape-section-duplicate",
 				section: declared.id,
 				heading: claim.section.text,
@@ -667,7 +698,7 @@ const compare = (shape: ResolvedShape, outline: MarkdownOutline): ReadonlyArray<
 		if (held.links < declared.minLinks) unmet.push({ _tag: "links", required: declared.minLinks, actual: held.links });
 		if (unmet.length > 0) {
 			findings.push({
-				_tag: "Content",
+				_tag: "content",
 				code: "shape-section-content",
 				section: declared.id,
 				heading: claim.section.text,
@@ -768,7 +799,9 @@ export const Shape: {
 	readonly resolve: (type: string, declaration: ShapeDeclaration | undefined) => Option.Option<ResolvedShape>;
 	/**
 	 * How a body departs from its type's shape. Pure and synchronous; each finding carries its lint code and a range
-	 * taken from the outline.
+	 * taken from the outline. The sections of `order` keep their longest run in order and each other one is an `order`
+	 * finding; when several longest runs tie the earliest in document order is kept, so the later heading is the one
+	 * flagged (a swap of two sections flags the second).
 	 */
 	readonly compare: (shape: ResolvedShape, outline: MarkdownOutline) => ReadonlyArray<ShapeFinding>;
 	/**
