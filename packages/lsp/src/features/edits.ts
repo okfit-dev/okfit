@@ -243,14 +243,18 @@ const toEditFailure = (error: UnsupportedFrontmatterError | YamlParseError, key:
 		? { _tag: "Unsupported", key: error.key, shape: error.shape }
 		: { _tag: "Unsupported", key, shape: "yaml-parse-error" };
 
-/** `edit` as an LSP `TextEdit` over `source` -- the same whole-file-offset source `FrontmatterEdits` computed `edit` against. */
-const toTextEdit = (source: string, edit: MarkdownEdit): TextEdit => {
-	// One scan of `source` serves both ends of the range.
+/**
+ * `edits` as LSP `TextEdit`s over `source` -- the same whole-file-offset source `FrontmatterEdits` computed them
+ * against. One scan of `source` serves every end of every range in the batch.
+ *
+ * @internal
+ */
+export const toTextEdits = (source: string, edits: ReadonlyArray<MarkdownEdit>): ReadonlyArray<TextEdit> => {
 	const index = LineIndex.make(source);
-	return {
+	return edits.map((edit) => ({
 		range: toLspRange(index, DiagnosticRange.fromIndex(index, edit.offset, edit.length)),
 		newText: edit.content,
-	};
+	}));
 };
 
 /**
@@ -266,7 +270,7 @@ export const statusTextEdits = (
 ): Effect.Effect<ReadonlyArray<TextEdit>, EditFailure> =>
 	FrontmatterEdits.status(target.text, status).pipe(
 		Effect.mapError((error): EditFailure => toEditFailure(error, "status")),
-		Effect.map((edits) => edits.map((edit) => toTextEdit(target.text, edit))),
+		Effect.map((edits) => toTextEdits(target.text, edits)),
 	);
 
 /**
@@ -376,7 +380,7 @@ export const verifiedTextEdits = (
 		const edits = yield* FrontmatterEdits.verified(target.text, { by: actor, at }, content).pipe(
 			Effect.mapError((error): EditFailure => toEditFailure(error, "verified")),
 		);
-		return edits.map((edit) => toTextEdit(target.text, edit));
+		return toTextEdits(target.text, edits);
 	});
 
 /**
@@ -415,7 +419,7 @@ export const verifiedStableTextEdits = (
 		const edits = yield* FrontmatterEdits.verifiedWithStatus(target.text, { by: actor, at }, "stable", content).pipe(
 			Effect.mapError((error): EditFailure => toEditFailure(error, "verified")),
 		);
-		return edits.map((edit) => toTextEdit(target.text, edit));
+		return toTextEdits(target.text, edits);
 	});
 
 /**
