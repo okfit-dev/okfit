@@ -187,7 +187,6 @@ const runs = (tier: Tier | undefined, project: TestProject, file: string): boole
 describe("the real test files of the workspace", () => {
 	it("finds them, so a glob that stopped matching cannot pass vacuously", () => {
 		assert.isAbove(real.length, 300);
-		assert.isTrue(real.some(({ file }) => file === "packages/engine/__test__/facts/loopFuzz.test.ts"));
 		assert.isTrue(real.some(({ file }) => file === "plugin/__test__/guard/real.e2e.test.ts"));
 		for (const file of [...RELEASE_ONLY_TESTS, ...DEPTH_AWARE_TESTS]) {
 			assert.isTrue(

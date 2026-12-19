@@ -1,3 +1,5 @@
+import type { Change, Recomputed, Source, SourceFamily } from "@effected/facts";
+import { FactGraph } from "@effected/facts";
 import type { BundleLoadError, Diagnostic, LoadedBundle } from "@okfit/core";
 import { Bundle } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
@@ -5,8 +7,6 @@ import type { Context, Path } from "effect";
 import { Effect, FileSystem, Option, Result } from "effect";
 import { localTrackedFindings } from "../config/localTracked.js";
 import type { BundleEntry, BundleSet } from "../config/set.js";
-import type { Change, FactGraph, Recomputed, Source, SourceFamily } from "../facts/FactGraph.js";
-import { set } from "../facts/FactGraph.js";
 import type { RevalidateError } from "../session/tier.js";
 import type { LoadedSet, ReferenceContext } from "../validate/references.js";
 import { referenceContextFor } from "../validate/references.js";
@@ -195,7 +195,7 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 				event.tier === "full" && env.options.disabledChecks?.has(LOCAL_TRACKED) !== true
 					? yield* localTrackedFindings(bundleSet).pipe(Effect.provideContext(env.context))
 					: [];
-			facts.commit([set(findingsSource(folder), [...bundleSet.issues, ...tracked])]);
+			facts.commit([FactGraph.set(findingsSource(folder), [...bundleSet.issues, ...tracked])]);
 		});
 
 	const rootPrep = (owner: FolderOwner, parts: Partial<Omit<RootPrep, "owner">>): RootPrep => ({
@@ -343,7 +343,7 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 			// The context the step resolves references against is a source: the `references` check reads it, and it moves only
 			// when the context resolves differently (a keystroke's rebuilt context is the same value).
 			const context = prep === undefined ? references : prep.references;
-			recomputed.push(...facts.commit([set(env.references.get(root), context)]).recomputed);
+			recomputed.push(...facts.commit([FactGraph.set(env.references.get(root), context)]).recomputed);
 			const step = yield* Effect.result(
 				bundleStep({
 					inputs,
@@ -369,12 +369,15 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 			case "Stepped": {
 				const refusal = refusals.get(root);
 				return [
-					set(held.result, Option.some(outcome.step)),
-					...(refusal === undefined ? [] : [set(refusal, Option.none<Diagnostic>())]),
+					FactGraph.set(held.result, Option.some(outcome.step)),
+					...(refusal === undefined ? [] : [FactGraph.set(refusal, Option.none<Diagnostic>())]),
 				];
 			}
 			case "Refused":
-				return [set(held.result, Option.none()), set(refusalSource(root), Option.some(outcome.finding))];
+				return [
+					FactGraph.set(held.result, Option.none()),
+					FactGraph.set(refusalSource(root), Option.some(outcome.finding)),
+				];
 			case "Failed":
 				return [];
 		}
@@ -384,15 +387,15 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 		const changes: Array<Change> = [];
 		for (const root of retired) {
 			const refusal = refusals.get(root);
-			if (refusal !== undefined) changes.push(set(refusal, Option.none<Diagnostic>()));
+			if (refusal !== undefined) changes.push(FactGraph.set(refusal, Option.none<Diagnostic>()));
 		}
 		for (const folder of removed) {
 			const held = findings.get(folder);
-			if (held !== undefined) changes.push(set(held, NO_FINDINGS));
+			if (held !== undefined) changes.push(FactGraph.set(held, NO_FINDINGS));
 		}
 		for (const [folder, state] of resolved) {
 			const held = findings.get(folder);
-			if (state._tag === "Failed" && held !== undefined) changes.push(set(held, NO_FINDINGS));
+			if (state._tag === "Failed" && held !== undefined) changes.push(FactGraph.set(held, NO_FINDINGS));
 		}
 		return changes;
 	};

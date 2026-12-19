@@ -9,11 +9,11 @@ import { Effect } from "effect";
 
 const WORKSPACE = findWorkspaceRootSync(import.meta.dirname, nodeSyncOps) ?? assert.fail("no workspace root found");
 
-/** `effect/reactivity` is the fact graph's own business: no other `src/` in the workspace may import it. */
+/**
+ * `effect/reactivity` is the business of `@effected/facts`, the kit package that runs the engine's fact graph: no
+ * `src/` in the workspace may import it.
+ */
 const REACTIVITY_RULE = { forbidImports: ["effect/reactivity"] };
-
-/** The two files of the fact graph that may import it, relative to the engine's `src`. */
-const WAIVED = ["facts/FactGraph.ts", "facts/snapshot.ts"];
 
 /**
  * The one member left out on purpose: `scratchpad` is the ghost probe workspace (`scratchpad/CLAUDE.md`), where
@@ -33,8 +33,8 @@ const members = () =>
 		.filter((member) => !member.isRootWorkspace)
 		.map((member) => ({ path: member.relativePath, src: join(member.path, "src") }));
 
-describe("effect/reactivity is confined to the fact graph", () => {
-	it.effect("no src/ in the workspace imports effect/reactivity, except the two fact graph files", () =>
+describe("effect/reactivity is imported by no file of the workspace", () => {
+	it.effect("no src/ in the workspace imports effect/reactivity", () =>
 		Effect.gen(function* () {
 			assert.deepStrictEqual(SourceBoundary.verifyFixtures(), []);
 			const all = members();
@@ -53,7 +53,7 @@ describe("effect/reactivity is confined to the fact graph", () => {
 				.filter((member) => !GHOST.includes(member.path) && existsSync(member.src))
 				.map((member) => member.src);
 			// Non-vacuity: a member list that lost the engine, the plugin or the extension would otherwise pass by
-			// scanning less, and the waiver below could match nothing.
+			// scanning less.
 			const covered = roots.map((root) => relative(WORKSPACE, root));
 			for (const required of REQUIRED) {
 				assert.isTrue(
@@ -61,12 +61,10 @@ describe("effect/reactivity is confined to the fact graph", () => {
 					`expected ${required} among the scanned roots: ${covered.join(", ")}`,
 				);
 			}
-			const engineRoot = join(WORKSPACE, "packages/engine/src");
 			const scans = yield* Effect.forEach(roots, (root) =>
 				SourceBoundary.scan({
 					root,
 					rules: [REACTIVITY_RULE],
-					allowRules: { forbidImports: WAIVED },
 				}).pipe(Effect.map((scan) => ({ root, scan }))),
 			);
 			assert.isAbove(
@@ -80,12 +78,6 @@ describe("effect/reactivity is confined to the fact graph", () => {
 					.join("\n"),
 				"",
 			);
-			// The confinement matched: a rule or a waiver that finds nothing would pass the check above for free.
-			const engine = scans.find(({ root }) => root === engineRoot);
-			const waivedFiles = new Set((engine?.scan.waived ?? []).map((offence) => offence.file));
-			for (const file of WAIVED) {
-				assert.isTrue(waivedFiles.has(file), `expected ${file} to be waived, waived: ${[...waivedFiles].join(", ")}`);
-			}
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 

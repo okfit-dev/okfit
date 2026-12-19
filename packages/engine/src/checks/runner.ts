@@ -1,3 +1,5 @@
+import type { Change, Fact, Source, SourceFamily } from "@effected/facts";
+import { FactGraph } from "@effected/facts";
 import { Git } from "@effected/git";
 import type {
 	AnyCheck,
@@ -18,8 +20,6 @@ import type { Documents } from "../engine/documents.js";
 import type { EngineServices } from "../engine/Engine.js";
 import type { BundleInputs } from "../engine/events.js";
 import { identical } from "../engine/same.js";
-import type { Change, Fact, FactGraph, Source, SourceFamily } from "../facts/FactGraph.js";
-import { set } from "../facts/FactGraph.js";
 import { failureText } from "../failureText.js";
 import type { RevalidateTier } from "../session/tier.js";
 import type { ReferenceContext } from "../validate/references.js";
@@ -503,8 +503,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		if (event.refresh && (check.kind === "opaque" || askedOutside(check)))
 			return { refresh: true, reason: "refresh requested" };
 		// Asking whether a result exists must not make one: a member is created only where a run records its result.
-		const held = results.peek(resultKey(check.id, root, file));
-		const stored = held === undefined ? undefined : facts.current(held);
+		const stored = Option.getOrUndefined(
+			Option.map(results.peek(resultKey(check.id, root, file)), (held) => facts.current(held)),
+		);
 		if (stored === undefined || !sameRevisions(stored.revisions, inputsOfRun(check, root, file).revisions)) return OWED;
 		// What the run asked of git was made at a revision: it is owed again when the repository's has moved (or was not read).
 		if (stored.gitRevision !== undefined && stored.gitRevision !== outsideHeld?.peek(root)) return OWED;
@@ -661,7 +662,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			// The check ran all the same; its result says its policy could not be asked, after the run's own findings.
 			if (failure !== undefined)
 				diagnostics = [...diagnostics, aboutCheck(check, root, file, `refresh policy failed: ${failure}`)];
-			return set(results.get(resultKey(check.id, root, file)), {
+			return FactGraph.set(results.get(resultKey(check.id, root, file)), {
 				diagnostics,
 				revisions,
 				ranAt: now,

@@ -1,6 +1,6 @@
+import type { Fact, FactGraph, Source, SourceFamily } from "@effected/facts";
 import type { ConceptSignal, ProfileDiagnostic } from "@okfit/profiles";
 import { Option } from "effect";
-import type { Fact, FactGraph, Source, SourceFamily } from "../facts/FactGraph.js";
 import type { MigrationFinding } from "../migrate/findings.js";
 import { hasLegacyKeyNames, keyRenamesFor } from "../sync/legacyKeys.js";
 import type { Documents } from "./documents.js";

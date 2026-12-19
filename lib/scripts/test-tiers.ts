@@ -44,9 +44,10 @@ export const RELEASE_ONLY_TESTS: ReadonlyArray<string> = [
 
 /**
  * The files whose sample and full runs differ: they read `OKFIT_TEST_DEPTH`. Repo-relative, validated to exist.
- * Each runs in `fast` at sample depth and in `release` at full depth.
+ * Each runs in `fast` at sample depth and in `release` at full depth. None now: the one that did, the fact graph's loop
+ * fuzz, moved to `@effected/facts` with the graph.
  */
-export const DEPTH_AWARE_TESTS: ReadonlyArray<string> = ["packages/engine/__test__/facts/loopFuzz.test.ts"];
+export const DEPTH_AWARE_TESTS: ReadonlyArray<string> = [];
 
 /** The test projects: one per workspace directory that has tests, and the local-only scratchpad. */
 export interface TestProject {

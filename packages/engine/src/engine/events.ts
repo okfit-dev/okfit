@@ -1,11 +1,11 @@
 import type { ConfigReadError } from "@effected/config-file";
+import type { Recomputed } from "@effected/facts";
 import type { Access, Diagnostic, DiagnosticRange, LoadedBundle, OkfitConfig } from "@okfit/core";
 import type { Profile } from "@okfit/profiles";
 import type { DateTime, Option, PlatformError } from "effect";
 import type { ResolveProjectConfigInput, ResolvedProjectConfig } from "../config/resolve.js";
 import type { BundleEntry, BundleSet, BundleSetConfigError } from "../config/set.js";
 import type { ConfigMalformedError, ConfigPathNotFoundError } from "../errors.js";
-import type { Recomputed } from "../facts/FactGraph.js";
 import type { RenderedDiagnostic } from "../render/sort.js";
 import type { DiagnosticsByFile } from "../session/diff.js";
 import type { RevalidateError, RevalidateTier } from "../session/tier.js";

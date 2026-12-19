@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { FactGraph } from "@effected/facts";
 import type { BundleRead } from "@okfit/core";
 import { Bundle, ConceptId, Diagnostic } from "@okfit/core";
 import { Effect, FileSystem, Option, Result } from "effect";
@@ -6,7 +7,6 @@ import { makeDocuments } from "../../src/engine/documents.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
-import { make as makeFactGraph } from "../../src/facts/FactGraph.js";
 import { ROOT, linkOutOnNthOpen, moduleConcept, recordCalls, sourceOf } from "../utils/bundle.js";
 import {
 	NO_GIT_CHECKS,
@@ -296,7 +296,7 @@ describe("makeDocuments over a fact graph of its own", () => {
 			.map(([file, content]) => ({ file, text: content })),
 	});
 	const setup = () => {
-		const facts = makeFactGraph();
+		const facts = FactGraph.make();
 		return { facts, documents: makeDocuments(facts) };
 	};
 
