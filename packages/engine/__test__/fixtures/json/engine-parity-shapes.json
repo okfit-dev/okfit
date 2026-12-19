@@ -1,0 +1,338 @@
+{
+	"report": {
+		"schema": 1,
+		"engine_version": "0.0.0",
+		"okf_version": null,
+		"root": "<root>",
+		"profile": null,
+		"bundles": [
+			{
+				"name": "okf",
+				"path": "okf",
+				"access": "read-write",
+				"state": "present",
+				"declared_in": "project",
+				"concepts": 13,
+				"okf_version": "0.3",
+				"profile": null
+			},
+			{
+				"name": "aa",
+				"path": "aa",
+				"access": "read-write",
+				"state": "present",
+				"declared_in": "project",
+				"concepts": 2,
+				"okf_version": null,
+				"profile": null
+			}
+		],
+		"config_sources": [
+			{
+				"path": "<root>/okfit.toml",
+				"tier": "project"
+			}
+		],
+		"exit_code": 0,
+		"summary": {
+			"conformance_errors": 0,
+			"lint_errors": 0,
+			"lint_warnings": 11,
+			"lint_info": 2,
+			"profile_errors": 0,
+			"migration_findings": 0,
+			"concepts": 15
+		},
+		"diagnostics": [
+			{
+				"source": "core.lint",
+				"file": "runbook.md",
+				"code": "shape-section-missing",
+				"severity": "warning",
+				"message": "Type \"Runbook\" requires a section \"Rollback\"",
+				"range": {
+					"offset": 38,
+					"length": 15,
+					"line": 5,
+					"character": 0
+				},
+				"bundle": "aa"
+			},
+			{
+				"source": "core.lint",
+				"file": "glossary-no-title.md",
+				"code": "shape-lead-missing",
+				"severity": "warning",
+				"message": "Type \"Glossary\" requires text under the title",
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "glossary-notes.md",
+				"code": "shape-lead-missing",
+				"severity": "warning",
+				"message": "Type \"Glossary\" requires text under the title",
+				"range": {
+					"offset": 40,
+					"length": 16,
+					"line": 5,
+					"character": 0
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "glossary-notes.md",
+				"code": "shape-section-unexpected",
+				"severity": "info",
+				"message": "Type \"Glossary\" does not declare a section \"Notes\"",
+				"range": {
+					"offset": 58,
+					"length": 8,
+					"line": 7,
+					"character": 0
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "runbook-content.md",
+				"code": "shape-section-content",
+				"severity": "warning",
+				"message": "Section \"Trigger\" is empty",
+				"range": {
+					"offset": 57,
+					"length": 10,
+					"line": 7,
+					"character": 0
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "runbook-content.md",
+				"code": "shape-section-content",
+				"severity": "warning",
+				"message": "Section \"Steps\" must contain a numbered list",
+				"range": {
+					"offset": 69,
+					"length": 8,
+					"line": 9,
+					"character": 0
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "runbook-content.md",
+				"code": "shape-section-content",
+				"severity": "warning",
+				"message": "Section \"Observable end state\" must contain at least 2 links (it has 1)",
+				"range": {
+					"offset": 95,
+					"length": 23,
+					"line": 13,
+					"character": 0
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "runbook-draft.md",
+				"code": "shape-section-missing",
+				"severity": "warning",
+				"message": "Type \"Runbook\" requires a section \"Steps\"",
+				"range": {
+					"offset": 52,
+					"length": 15,
+					"line": 6,
+					"character": 0
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "runbook-duplicate.md",
+				"code": "shape-section-duplicate",
+				"severity": "warning",
+				"message": "Section \"Trigger\" appears more than once",
+				"range": {
+					"offset": 91,
+					"length": 10,
+					"line": 11,
+					"character": 0
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "runbook-empty-steps.md",
+				"code": "shape-section-content",
+				"severity": "warning",
+				"message": "Section \"Steps\" is empty and must contain a numbered list",
+				"range": {
+					"offset": 93,
+					"length": 8,
+					"line": 11,
+					"character": 0
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "runbook-missing.md",
+				"code": "shape-section-missing",
+				"severity": "warning",
+				"message": "Type \"Runbook\" requires a section \"Steps\"",
+				"range": {
+					"offset": 38,
+					"length": 17,
+					"line": 5,
+					"character": 0
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "runbook-no-title.md",
+				"code": "shape-section-missing",
+				"severity": "warning",
+				"message": "Type \"Runbook\" requires a section \"Observable end state\"",
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "runbook-order.md",
+				"code": "shape-section-order",
+				"severity": "info",
+				"message": "Section \"Trigger\" should come before \"Steps\"",
+				"range": {
+					"offset": 76,
+					"length": 10,
+					"line": 11,
+					"character": 0
+				},
+				"bundle": "okf"
+			}
+		]
+	},
+	"order": [
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "runbook-draft.md",
+			"code": "shape-section-missing",
+			"severity": "warning",
+			"offset": 52,
+			"message": "Type \"Runbook\" requires a section \"Steps\""
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "runbook-missing.md",
+			"code": "shape-section-missing",
+			"severity": "warning",
+			"offset": 38,
+			"message": "Type \"Runbook\" requires a section \"Steps\""
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "runbook-no-title.md",
+			"code": "shape-section-missing",
+			"severity": "warning",
+			"offset": null,
+			"message": "Type \"Runbook\" requires a section \"Observable end state\""
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "runbook-order.md",
+			"code": "shape-section-order",
+			"severity": "info",
+			"offset": 76,
+			"message": "Section \"Trigger\" should come before \"Steps\""
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "runbook-content.md",
+			"code": "shape-section-content",
+			"severity": "warning",
+			"offset": 57,
+			"message": "Section \"Trigger\" is empty"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "runbook-content.md",
+			"code": "shape-section-content",
+			"severity": "warning",
+			"offset": 69,
+			"message": "Section \"Steps\" must contain a numbered list"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "runbook-content.md",
+			"code": "shape-section-content",
+			"severity": "warning",
+			"offset": 95,
+			"message": "Section \"Observable end state\" must contain at least 2 links (it has 1)"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "runbook-empty-steps.md",
+			"code": "shape-section-content",
+			"severity": "warning",
+			"offset": 93,
+			"message": "Section \"Steps\" is empty and must contain a numbered list"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "glossary-notes.md",
+			"code": "shape-section-unexpected",
+			"severity": "info",
+			"offset": 58,
+			"message": "Type \"Glossary\" does not declare a section \"Notes\""
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "runbook-duplicate.md",
+			"code": "shape-section-duplicate",
+			"severity": "warning",
+			"offset": 91,
+			"message": "Section \"Trigger\" appears more than once"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "glossary-no-title.md",
+			"code": "shape-lead-missing",
+			"severity": "warning",
+			"offset": null,
+			"message": "Type \"Glossary\" requires text under the title"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "glossary-notes.md",
+			"code": "shape-lead-missing",
+			"severity": "warning",
+			"offset": 40,
+			"message": "Type \"Glossary\" requires text under the title"
+		},
+		{
+			"bundle": "aa",
+			"tier": "lint",
+			"file": "runbook.md",
+			"code": "shape-section-missing",
+			"severity": "warning",
+			"offset": 38,
+			"message": "Type \"Runbook\" requires a section \"Rollback\""
+		}
+	]
+}

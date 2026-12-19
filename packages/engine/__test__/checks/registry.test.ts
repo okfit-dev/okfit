@@ -42,6 +42,8 @@ describe("the registry", () => {
 			CoreChecks.supersededByUnresolved,
 			CoreChecks.missingIndex,
 			CoreChecks.stale,
+			CoreChecks.shape,
+			CoreChecks.shapeWords,
 			Provenance.bodyCheck,
 			Provenance.gitCheck,
 			Trust.check,
@@ -84,7 +86,10 @@ describe("the registry", () => {
 		assert.deepStrictEqual(PRODUCER_ORDER, [...LINT_CODE_ORDER, "generated-at-drift"]);
 		// Control: the order names real codes, and a code of no check is still placed.
 		assert.isTrue(LINT_CODE_ORDER.every((code) => LintCode.literals.includes(code)));
-		assert.strictEqual(rankOf("stale"), LINT_CODE_ORDER.length - 1);
+		assert.strictEqual(rankOf("stale"), LINT_CODE_ORDER.indexOf("stale"));
+		// The shape codes follow every older one.
+		assert.strictEqual(rankOf("shape-section-missing"), LINT_CODE_ORDER.indexOf("stale") + 1);
+		assert.strictEqual(rankOf("shape-section-words"), LINT_CODE_ORDER.length - 1);
 	});
 
 	describe("the load-time group", () => {

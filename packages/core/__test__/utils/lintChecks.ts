@@ -1,5 +1,6 @@
+import { MarkdownOutline } from "@effected/markdown";
 import type { DateTime } from "effect";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import type { LoadedBundle, ParsedFile } from "../../src/Bundle.js";
 import type { AnyCheck } from "../../src/Check.js";
 import { CoreChecks } from "../../src/CoreChecks.js";
@@ -11,6 +12,7 @@ import { Facts } from "../../src/Facts.js";
 import { Graph } from "../../src/Graph.js";
 import { OkfitConfig } from "../../src/OkfitConfig.js";
 import { OkfVersion } from "../../src/OkfVersion.js";
+import { Shape } from "../../src/Shape.js";
 import type { ValidationReport } from "../../src/Validate.js";
 import { Validate, loadTimeLint } from "../../src/Validate.js";
 
@@ -42,6 +44,8 @@ export const CORE_LINT_CHECKS: ReadonlyArray<AnyCheck> = [
 	CoreChecks.supersededByUnresolved,
 	CoreChecks.missingIndex,
 	CoreChecks.stale,
+	CoreChecks.shape,
+	CoreChecks.shapeWords,
 ];
 
 /** What a run of core's lints is given besides the bundle and the config. */
@@ -96,6 +100,14 @@ export const lintOf = (
 					};
 				}
 				if (key === Facts.Layout) return Derive.layout(bundle);
+				if (key === Facts.Outline)
+					return document?.concept === undefined ? undefined : MarkdownOutline.of(document.concept.document);
+				if (key === Facts.DocumentShape) {
+					const type = document?.concept?.frontmatter.type;
+					return type === undefined || !Object.hasOwn(config.types ?? {}, type)
+						? undefined
+						: Option.getOrUndefined(Shape.resolve(type, config.types?.[type]?.shape));
+				}
 				throw new Error(`no value for ${key.name}`);
 			};
 			for (const check of CORE_LINT_CHECKS) {

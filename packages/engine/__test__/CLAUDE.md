@@ -33,8 +33,8 @@ __test__/
                         # event reparses only the edited one, the root index's okf_version flips computationBody, a refused read
                         # keeps its place and comes back, a deleted file is released);
                         # engine/outline.test.ts: the outline facts (`Facts.Outline`, `Facts.OutlineShape`): a prose or offset-only edit reruns no reader of the shape, a new list does);
-                        # engine/shapes.test.ts: the shape facts (`Facts.Shapes`, `Facts.DocumentShape`): a shape edit moves the shapes and no `TypeRules` reader and reruns a document's reader only for that type, an unrelated or equal config edit reruns none);
-                        # engine/parity.int.test.ts pins the engine's validate report to runSet's, with stored reports that raise every lint code (and smoke-tests this repository's own bundle: no conformance error, at least one concept)
+                        # checks/shape.test.ts: the `shape` check (each code at its range and message, severity, `shape = false`, a second bundle's own shapes, what a change reruns it for; fixtures/shapes.ts); engine/shapes.test.ts: the shape facts (`Facts.Shapes`, `Facts.DocumentShape`): a shape edit moves the shapes and no `TypeRules` reader and reruns a document's reader only for that type, an unrelated or equal config edit reruns none);
+                        # engine/parity.int.test.ts pins the engine's validate report to runSet's, with stored reports that raise every lint code (`SHAPES_TREE` has its own, `fixtures/json/engine-parity-shapes.json`) (and smoke-tests this repository's own bundle: no conformance error, at least one concept)
                         # (fixtures/engine/codes.ts: the trees, and UNCOVERED_CODES for the two a fixture cannot raise; the coverage test
                         # fails when a code is in no stored report; `OKFIT_WRITE_SNAPSHOT=1` rewrites them, only ever once per slice);
                         # engine/run.test.ts

@@ -50,7 +50,7 @@ src/
     actorPrefixUnknown, footnoteSourceUnknown, footnoteUndefined, supersededByOrphan (no fact beside the document), generatedMissing,
     verifiedActorUnknown (`Actors`), generatedAtFuture, stale (`Now`), supersededByUnresolved (`LinkTargets`, through `Graph.resolveIn`),
     computationMissing (`DeclaredVersion`: the bundle's OKF reading words the message), nonConceptUnlisted (a document that is not a concept:
-    its own load findings and `NonConcepts`) and actorEmailDocument (id `actor-email-document`, the concept half of `actor-email`). The bundle-scope checks:
+    its own load findings and `NonConcepts`) and actorEmailDocument (id `actor-email-document`, the concept half of `actor-email`); `shape` (the six implemented `shape-*` codes over one concept: reads `Facts.Outline` and `Facts.DocumentShape`, internal/checks/shape.ts holds the messages; `shapeWords` (id `shape-words`, `shape-section-words`) is planned) are after `stale`. The bundle-scope checks:
     configUnknownKey (`ConfigFile`), configOkfVersionStale (`ConfigFile`, `DeclaredVersion`), actorEmailConfig (id `actor-email-config`, the config half of
     `actor-email`; `Actors`), missingIndex (`Layout`), loadWalk (id `load-walk`: `walk-unreadable`, `symlink-escape`, `read-changed`; `Walk`) and, document scope,
     loadDocument (id `load-document`: the lint-coded findings of one file's parse, `family-invalid` ... `entry-ignored`; `Document`). The conformance-coded

@@ -43,6 +43,8 @@ export const BUILTIN_CHECKS: ReadonlyArray<AnyCheck> = [
 	CoreChecks.supersededByUnresolved,
 	CoreChecks.missingIndex,
 	CoreChecks.stale,
+	CoreChecks.shape,
+	CoreChecks.shapeWords,
 	Provenance.bodyCheck,
 	Provenance.gitCheck,
 	Trust.check,

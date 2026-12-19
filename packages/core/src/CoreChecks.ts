@@ -27,6 +27,7 @@ import { LOAD_DOCUMENT_CODES, LOAD_WALK_CODES, loadFindings } from "./internal/c
 import type { Located } from "./internal/checks/located.js";
 import { missingIndexFindings } from "./internal/checks/missingIndex.js";
 import { nonConceptUnlistedFindings } from "./internal/checks/nonConcept.js";
+import { SHAPE_CODES, shapeFindings } from "./internal/checks/shape.js";
 import { supersededByOrphanFindings, supersededByUnresolvedFindings } from "./internal/checks/supersession.js";
 import {
 	fieldValueUnknownFindings,
@@ -286,4 +287,42 @@ export const CoreChecks = {
 	),
 	/** `stale` for one document: past its `stale_after` at the clock. Reads `Facts.Now`. */
 	stale: conceptCheck("stale", { now: Facts.Now }, (concept, { now }) => staleFindings(concept, now)),
+	/**
+	 * The `shape-*` codes for one document: how its heading outline departs from the shape its type declares (a missing
+	 * or duplicated section, one out of order or unexpected, one that lacks what the shape requires of it, a missing
+	 * lead). Reads the document, its ranged `Facts.Outline` (so a range is never stale) and `Facts.DocumentShape`: a
+	 * document that is no concept, or whose type declares no shape, yields nothing. Drafts are checked like any other.
+	 */
+	shape: Check.make({
+		id: "shape",
+		codes: SHAPE_CODES,
+		source: "core.lint",
+		scope: "document",
+		status: "implemented",
+		kind: "memoized",
+		reads: { document: Facts.Document, outline: Facts.Outline, shape: Facts.DocumentShape },
+		run: ({ values: { document, outline, shape } }) =>
+			Effect.sync(() => {
+				const { concept } = document;
+				return concept === undefined || outline === undefined || shape === undefined
+					? []
+					: shapeFindings(concept, shape, outline).map((entry) =>
+							found(concept.path, entry.code, entry.message, entry.range),
+						);
+			}),
+	}),
+	/**
+	 * `shape-section-words`: a section holding fewer words than its shape asks. Planned: it waits for the prose view of the
+	 * markdown kit, so it never runs.
+	 */
+	shapeWords: Check.make({
+		id: "shape-words",
+		codes: ["shape-section-words"],
+		source: "core.lint",
+		scope: "document",
+		status: "planned",
+		kind: "memoized",
+		reads: { shape: Facts.DocumentShape },
+		run: () => Effect.succeed([]),
+	}),
 };
