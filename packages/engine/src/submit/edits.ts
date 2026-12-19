@@ -4,7 +4,7 @@ import { refusedRepositoryKeys } from "@okfit/profiles";
 import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import type { BundleSet, CheckoutEntry } from "../config/set.js";
 import { escapesRoot } from "../confinement.js";
-import { failureText } from "../failureText.js";
+import { scrubbedFailureText } from "../failureText.js";
 import { CONTROL, MountGitError, escapePattern, refusedConfigKeys } from "../mounts/plumbing.js";
 
 /**
@@ -120,7 +120,7 @@ export const collectEdits = (
 		new MountGitError({
 			checkout: checkout.path,
 			operation,
-			message: failureText(cause).split(dir).join("<checkout>"),
+			message: scrubbedFailureText(cause, [[dir, "<checkout>"]]),
 		});
 	const writable = bundleRootsOf(checkout, set, { writable: true });
 	/** Under a writable root, and not out of it through a link: the root's directory is the checkout's real one joined. */
@@ -457,11 +457,11 @@ export const failWith =
 	(cause: { readonly message: string }) => {
 		const refused = untrustedConfig(checkout, cause);
 		if (refused !== undefined) return refused;
-		const scrubbed = failureText(cause).split(dir).join("<checkout>");
+		const worktree: ReadonlyArray<readonly [string, string]> = tree === "" ? [] : [[tree, "<worktree>"]];
 		return new MountGitError({
 			checkout: checkout.path,
 			operation,
-			message: tree === "" ? scrubbed : scrubbed.split(tree).join("<worktree>"),
+			message: scrubbedFailureText(cause, [...worktree, [dir, "<checkout>"]]),
 		});
 	};
 
