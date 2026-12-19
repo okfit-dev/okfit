@@ -1052,9 +1052,10 @@ describe("migration fixes", () => {
 		/**
 		 * A plan whose read of `sub/b.md` runs `swap` the instant before it reads (after the plan's own link check passed),
 		 * and, when given, `undo` at the verdict's first look at the root. Both points are fixed by the kit's documented call
-		 * order, not by counting: a confined `readText` is `realPath(root)`, the check, `readFile(real)`, the check (it never
-		 * resolves the root again), so the only `readFile` of the file is the read, and the next `realPath` of the root is
-		 * the first call of the `checkConfined` that classifies the refusal. `state` says whether each ran, so a hook that
+		 * order, not by counting: a confined `readText` is `realPath(root)`, the check, `open(real)`, the read, the check
+		 * (it never resolves the root again), so the only `open` of the file is the read (the bundle was loaded before the
+		 * hook was provided), and the next `realPath` of the root is the first call of the `checkConfined` that classifies
+		 * the refusal. `state` says whether each ran, so a hook that
 		 * never fired fails loudly instead of leaving a vacuous test.
 		 */
 		const raceAtPlanRead = (dir: string, swap: (target: string) => void, undo?: (target: string) => void) => {
@@ -1063,7 +1064,7 @@ describe("migration fixes", () => {
 			const state = { fired: false, undone: false };
 			const platform = callHook((method, path) => {
 				if (!state.fired) {
-					if (method === "readFile" && path === target) {
+					if (method === "open" && path === target) {
 						state.fired = true;
 						swap(target);
 					}
