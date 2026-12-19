@@ -245,9 +245,10 @@ export interface ResolvedSection {
  *
  * - `section-heading-missing`: no layer gave the section a heading, or its heading has no slug.
  * - `slug-collision`: the section's heading slug (the whole section is set aside) or an alias slug (the alias is dropped)
- *   is already held by `heldBy`.
+ *   is already held by `heldBy`. Every heading is claimed before any alias, so a heading is never lost to an alias.
  * - `alias-empty`: an alias has no slug (nothing but punctuation); it is dropped.
- * - `order-entry-unknown`: an `order` entry names no kept section; it is dropped.
+ * - `order-entry-unknown`: an `order` entry names no declared section; it is dropped. (An entry for a section that was
+ *   set aside is not noted again: the note for why it was set aside stands.)
  * - `order-entry-repeated`: an `order` entry appears again; the repeat is dropped.
  *
  * @public
@@ -296,21 +297,34 @@ const resolve = (type: string, declaration: ShapeDeclaration | undefined): Optio
 			.filter((id) => !listed.includes(id))
 			.sort(),
 	];
+	// Every heading is claimed before any alias, so a section's own heading always beats another section's alias.
 	const holders = new Map<string, string>();
-	const kept: Array<ResolvedSection> = [];
+	const heads: Array<{
+		readonly id: string;
+		readonly section: ShapeSection;
+		readonly heading: string;
+		readonly slug: string;
+	}> = [];
+	// The ids set aside, each noted once for why: an `order` entry for one of them is not noted again.
+	const setAside = new Set<string>();
 	for (const id of ids) {
 		const section = declared[id] as ShapeSection;
 		const slug = section.heading === undefined ? "" : slugOf(section.heading);
 		if (section.heading === undefined || slug === "") {
 			notes.push({ _tag: "section-heading-missing", id });
+			setAside.add(id);
 			continue;
 		}
 		const holder = holders.get(slug);
 		if (holder !== undefined) {
 			notes.push({ _tag: "slug-collision", id, slug, heldBy: holder });
+			setAside.add(id);
 			continue;
 		}
 		holders.set(slug, id);
+		heads.push({ id, section, heading: section.heading, slug });
+	}
+	const kept: Array<ResolvedSection> = heads.map(({ id, section, heading, slug }) => {
 		const slugs = [slug];
 		for (const alias of section.aliases ?? []) {
 			const aliasSlug = slugOf(alias);
@@ -327,9 +341,9 @@ const resolve = (type: string, declaration: ShapeDeclaration | undefined): Optio
 			holders.set(aliasSlug, id);
 			slugs.push(aliasSlug);
 		}
-		kept.push({
+		return {
 			id,
-			heading: section.heading,
+			heading,
 			slugs,
 			required: section.required ?? true,
 			allowEmpty: section.allow_empty ?? false,
@@ -337,13 +351,13 @@ const resolve = (type: string, declaration: ShapeDeclaration | undefined): Optio
 			minLinks: section.min_links ?? 0,
 			...(section.min_words === undefined ? {} : { minWords: section.min_words }),
 			...(section.role === undefined ? {} : { role: section.role }),
-		});
-	}
+		};
+	});
 	const keptIds = new Set(kept.map((section) => section.id));
 	const order: Array<string> = [];
 	for (const id of listed) {
 		if (keptIds.has(id)) order.push(id);
-		else notes.push({ _tag: "order-entry-unknown", id });
+		else if (!setAside.has(id)) notes.push({ _tag: "order-entry-unknown", id });
 	}
 	return Option.some({
 		type,

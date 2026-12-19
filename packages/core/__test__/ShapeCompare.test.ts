@@ -102,12 +102,12 @@ describe("Shape.resolve", () => {
 			shape.sections.map((section) => section.id),
 			["c"],
 		);
+		// An ordered id that was set aside is noted once, for why it was set aside, not again as an unknown order entry.
 		assert.deepStrictEqual(shape.notes, [
 			{ _tag: "section-heading-missing", id: "a" },
 			{ _tag: "section-heading-missing", id: "b" },
-			{ _tag: "order-entry-unknown", id: "a" },
-			{ _tag: "order-entry-unknown", id: "b" },
 		]);
+		assert.deepStrictEqual(shape.order, []);
 	});
 
 	it("sets aside a second section whose slug is taken, and drops a colliding or empty alias", () => {
@@ -126,12 +126,53 @@ describe("Shape.resolve", () => {
 				["third", ["third"]],
 			],
 		);
+		// Every heading is claimed before any alias: the heading collision is noted first.
 		assert.deepStrictEqual(shape.notes, [
-			{ _tag: "alias-empty", id: "first", alias: "???" },
 			{ _tag: "slug-collision", id: "second", slug: "why", heldBy: "first" },
+			{ _tag: "alias-empty", id: "first", alias: "???" },
 			{ _tag: "slug-collision", id: "third", slug: "reason", heldBy: "first" },
-			{ _tag: "order-entry-unknown", id: "second" },
 		]);
+	});
+
+	describe("a heading beats another section's alias", () => {
+		// `a` is claimed before `b` (ids sort), so an alias of `a` used to win `b`'s own heading and set `b` aside whole.
+		const aliasFirst = resolved("Spec", {
+			sections: { a: { heading: "Alpha", aliases: ["Beta"] }, b: { heading: "Beta" } },
+		});
+		// The other direction: the alias holder is claimed after the heading it collides with.
+		const aliasLast = resolved("Spec", {
+			sections: { a: { heading: "Alpha" }, b: { heading: "Beta", aliases: ["Alpha"] } },
+		});
+
+		it("keeps both sections and drops the alias, whichever claims first", () => {
+			assert.deepStrictEqual(
+				aliasFirst.sections.map((section) => [section.id, section.slugs]),
+				[
+					["a", ["alpha"]],
+					["b", ["beta"]],
+				],
+			);
+			assert.deepStrictEqual(aliasFirst.notes, [{ _tag: "slug-collision", id: "a", slug: "beta", heldBy: "b" }]);
+			assert.deepStrictEqual(
+				aliasLast.sections.map((section) => [section.id, section.slugs]),
+				[
+					["a", ["alpha"]],
+					["b", ["beta"]],
+				],
+			);
+			assert.deepStrictEqual(aliasLast.notes, [{ _tag: "slug-collision", id: "b", slug: "alpha", heldBy: "a" }]);
+		});
+
+		it("never drops a required section: a document's `## Beta` is the section whose heading it is", () => {
+			const text = body([
+				["Alpha", "One."],
+				["Beta", "Two."],
+			]);
+			assert.deepStrictEqual(compareText(aliasFirst, text), []);
+			// Control: without the Beta section in the text, `b` is reported, which it could not be while set aside.
+			assert.deepStrictEqual(briefs(aliasFirst, body([["Alpha", "One."]])), ["Missing b @ # Title"]);
+			assert.deepStrictEqual(briefs(aliasLast, body([["Beta", "Two."]])), ["Missing a @ # Title"]);
+		});
 	});
 
 	it("never throws, whatever the declaration holds", () => {
