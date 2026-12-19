@@ -16,7 +16,8 @@ import {
 	VerifyStatusUnknownError,
 	VerifyUnsupportedFrontmatterError,
 } from "../errors.js";
-import { linkedAt, readAtomic, writeConfined } from "../sync/write.js";
+import type { LinkRefusal } from "../sync/write.js";
+import { linkedAt, readConfined, writeConfined } from "../sync/write.js";
 import type { ChangeSince } from "./diff.js";
 import { changeSince } from "./diff.js";
 import { locateIntegrity, removeIntegrityVerified, spliceIntegrityVerified } from "./integrity.js";
@@ -217,8 +218,10 @@ const prepareVerify = Effect.fn("Verify.prepareVerify")(function* (
 	const path = yield* Path.Path;
 	const absolutePath = path.join(bundle.root, concept.path);
 	// `readFileString` decodes without the BOM, which would make `stripBom` a no-op and silently drop it on write-back;
-	// `readAtomic` (`AtomicFile.readText`) keeps it in `text`.
-	const { text: source } = yield* readAtomic(absolutePath);
+	// `readConfined` (`AtomicFile.readText`, confined to the bundle root) keeps it in `text`.
+	const read = yield* readConfined(bundle.root, absolutePath);
+	if ("refused" in read) return yield* linkRefusal(bundle.root, concept.id, read.refused);
+	const { text: source } = read;
 	const { text, bom } = stripBom(source);
 	const located = yield* locate(text);
 	if (located._tag === "unsupported") {
@@ -285,6 +288,14 @@ const prepareVerify = Effect.fn("Verify.prepareVerify")(function* (
 	} satisfies PreparedVerify;
 });
 
+/** A file that a link kept verify from reading or writing, as the refusal it is: an alias is `symlinked`, no link left is `changed-during-read`. */
+const linkRefusal = (root: string, id: string, refused: LinkRefusal) =>
+	new VerifyConceptNotFoundError({
+		id,
+		root,
+		reason: refused === "changed-during-read" ? "changed-during-read" : "symlinked",
+	});
+
 /**
  * The I4/V-16 atomic write: temp beside the file, mode preserved, rename; confined to the bundle root, so it is never
  * written through a link (#534). A link in the way, one that appeared after {@link refuseLinked} looked, is refused as
@@ -297,13 +308,7 @@ const writeVerified = Effect.fn("Verify.writeVerified")(function* (
 	finalText: string,
 ) {
 	const refused = yield* writeConfined(root, absolutePath, finalText);
-	if (refused !== undefined) {
-		return yield* new VerifyConceptNotFoundError({
-			id,
-			root,
-			reason: refused === "changed-during-read" ? "changed-during-read" : "symlinked",
-		});
-	}
+	if (refused !== undefined) return yield* linkRefusal(root, id, refused);
 });
 
 /**
@@ -508,7 +513,9 @@ const prepareRevoke = Effect.fn("Verify.prepareRevoke")(function* (bundle: Loade
 
 	const path = yield* Path.Path;
 	const absolutePath = path.join(bundle.root, concept.path);
-	const { text: source } = yield* readAtomic(absolutePath);
+	const read = yield* readConfined(bundle.root, absolutePath);
+	if ("refused" in read) return yield* linkRefusal(bundle.root, id, read.refused);
+	const { text: source } = read;
 	const { text, bom } = stripBom(source);
 
 	const entries = yield* locateVerifiedEntries(text, actor);

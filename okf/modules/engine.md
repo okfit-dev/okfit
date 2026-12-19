@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T00:41:55Z
+  at: 2026-12-19T01:25:12Z
 x-okfit-integrity:
   generated:
-    body: acb0d2e5260ac420
+    body: 93c7602115fdb23c
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -371,11 +371,15 @@ skipped as `symlink-escape`, including one swapped in during the read; a file
 that is refused but whose real path still lies inside the root is skipped as
 `changed-during-read`; neither file is read. Bundle loading and the MCP resources
 still read through core's `readConfinedBytes` and `readConfinedString`, which
-open the file and compare its `dev` and `ino` with `lstat` of the real path; a
-race through a directory above the file can still win there, because the open and
-the resolution are separate steps on the path (see spencerbeggs/okfit#524, which
-also lists the reads that are still
-unconfined). A hard link to a file under the root is a file under the
+open the file and compare its `dev` and `ino` with `lstat` of the real path; on
+Linux they also require the open file's true path (`readlink` of
+`/proc/self/fd/<fd>`) to lie under the root, which closes the race through a
+directory above the file, while elsewhere it can still win, because the open and
+the resolution are separate steps on the path (see spencerbeggs/okfit#524). The
+reads that edit a file (`verify`, `verify --revoke`, `sync` and `sync
+--publication`) go through `readConfined` (`sync/write.ts`), the kit's
+`AtomicFile.readText` with `confineTo`, which refuses a link and checks again
+after the read but has no `/proc` check of its own. A hard link to a file under the root is a file under the
 root (OKF 0.3 section 3.2) and is read. `okfit context` uses `escapesRoot`,
 and the MCP `okf://index` and `okf://concept/<id>` resources read confined,
 so an escaping root `index.md` is reported absent and never read. `okfit

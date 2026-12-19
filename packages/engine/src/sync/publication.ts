@@ -12,7 +12,7 @@ import type { BundleEntry } from "../config/set.js";
 import { FrontmatterEdits, UnsupportedFrontmatterError } from "../edits/FrontmatterEdits.js";
 import type { BundleReadOnlyError } from "../errors.js";
 import type { PublicationEnvelope } from "../render/sync.js";
-import { linkedAt, readAtomic, writeConfined } from "./write.js";
+import { linkedAt, readConfined, writeConfined } from "./write.js";
 
 /**
  * No concept answers to `id` -- or one of a Publication's `renders` paths
@@ -138,7 +138,14 @@ export const stampPublication = (options: {
 			const path = yield* Path.Path;
 			const target = path.join(bundle.root, concept.path);
 			// The loader's source has no BOM (`readFileString` drops it); give back the one the file had.
-			const { bom } = yield* readAtomic(target);
+			const read = yield* readConfined(bundle.root, target);
+			if ("refused" in read) {
+				return yield* new PublicationNotFoundError({
+					id,
+					reason: read.refused === "changed-during-read" ? "changed-during-read" : "symlinked",
+				});
+			}
+			const { bom } = read;
 			const refused = yield* writeConfined(bundle.root, target, (bom ? "\uFEFF" : "") + next);
 			if (refused !== undefined) {
 				return yield* new PublicationNotFoundError({

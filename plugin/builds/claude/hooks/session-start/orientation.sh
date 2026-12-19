@@ -3,8 +3,9 @@
 # section 6.1). Registered with no matcher (pluginfinity.config.ts,
 # contract section 4), so it fires on every source: startup, resume, clear, compact.
 #
-# Runs one subprocess, `okfit context --format json --trust` (retried once
-# without --trust only when an older CLI rejects the flag), and turns the
+# Runs one subprocess, `okfit context --format json --trust --index-text` (retried
+# without --index-text, then without --trust, only when an older CLI rejects a
+# flag), and turns the
 # result into one additionalContext block: a header, a short "how to work"
 # instruction block naming the MCP tools (or, when the project has no usable
 # bundle of its own, the CLI commands and a header saying a call names a bundle), a compact map (type names with one-line
@@ -210,8 +211,17 @@ fi
 # command (M-17), and this is the one call site that must word-split it.
 set +e
 # shellcheck disable=SC2086
-context_json=$($cli_cmd context --format json --trust 2>/dev/null)
+# --index-text makes the CLI read the root index.md once, confined to the bundle, and return its text: the one read
+# of a file this hook prints into an agent's context (#524). A second read of index_path from here would be a
+# separate process opening a path the CLI already checked.
+context_json=$($cli_cmd context --format json --trust --index-text 2>/dev/null)
 context_rc=$?
+if [ "$context_rc" -ne 0 ]; then
+	# An older CLI rejects the unknown --index-text flag; retry once without it. Then the file is read below.
+	# shellcheck disable=SC2086
+	context_json=$($cli_cmd context --format json --trust 2>/dev/null)
+	context_rc=$?
+fi
 if [ "$context_rc" -ne 0 ]; then
 	# An older CLI rejects the unknown --trust flag; retry once without it.
 	# shellcheck disable=SC2086
@@ -680,18 +690,30 @@ ${types_note}"
 	# The file is never held in a shell variable: its size comes from wc, and jq reads at most
 	# 2,000,000 bytes of it from head (a plain file read, so no SIGPIPE).
 	index_unreadable=0
-	if [ "$index_exists" = "true" ] && { [ -z "$index_path" ] || [ ! -f "$index_path" ] || [ ! -r "$index_path" ]; }; then
+	# A CLI that returned the index text (`index_text`, read confined) is the only source of it. Only an older CLI,
+	# which has no such key, leaves the file to be read from its path here.
+	index_from_cli=0
+	if printf '%s' "$context_json" | jq -e '.index_text | type == "string"' >/dev/null 2>&1; then
+		index_from_cli=1
+	fi
+	if [ "$index_from_cli" -eq 0 ] && [ "$index_exists" = "true" ] && { [ -z "$index_path" ] || [ ! -f "$index_path" ] || [ ! -r "$index_path" ]; }; then
 		index_exists=false
 		index_unreadable=1
 	fi
 	if [ "$index_exists" = "true" ]; then
-		index_bytes=$(($(wc -c <"$index_path" 2>/dev/null || echo 0)))
+		if [ "$index_from_cli" -eq 1 ]; then
+			index_bytes=$(printf '%s' "$context_json" | jq -r '.index_bytes // 0 | floor' 2>/dev/null || echo 0)
+		else
+			index_bytes=$(($(wc -c <"$index_path" 2>/dev/null || echo 0)))
+		fi
+		index_bytes=$((index_bytes + 0))
 		whole=0
 		[ "$index_bytes" -lt 1500 ] && whole=1
 		# The counts below describe what jq reads: past 2,000,000 bytes only the first part.
 		index_scope=""
 		[ "$index_bytes" -gt 2000000 ] && index_scope=" (first 2 MB)"
-		index_out=$(head -c 2000000 "$index_path" 2>/dev/null | jq -Rrs --arg whole "$whole" --arg scope "$index_scope" "${JQ_LIB}"'
+		# The text is the CLI's `index_text` (at most its first 2,000,000 bytes), or an older CLI's file, cut the same way.
+		index_out=$({ if [ "$index_from_cli" -eq 1 ]; then printf '%s' "$context_json" | jq -j '.index_text'; else head -c 2000000 "$index_path" 2>/dev/null; fi; } | jq -Rrs --arg whole "$whole" --arg scope "$index_scope" "${JQ_LIB}"'
 			def sq: [39] | implode;
 			def unq: if length >= 2 and startswith(sq) and endswith(sq) then .[1:-1] | gsub(sq + sq; sq)
 				elif length >= 2 and startswith("\"") and endswith("\"") then .[1:-1] | gsub("\\\\\""; "\"")

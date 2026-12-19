@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T19:24:54Z
+  at: 2026-12-19T01:25:12Z
 x-okfit-integrity:
   generated:
-    body: 45e98a90f4da2824
+    body: 5de86cd4332e63bf
 ---
 
 # Core
@@ -188,7 +188,7 @@ Core reads OKF v0.3 bundles and still reads v0.2 ones. The pieces:
   identity compare failed) is recorded `read-changed` (a warning, lint key
   `read_changed`), "changed while it
   was read; try again", a transient failure that is never labelled an escape.
-  A race through a directory above the file can still win (spencerbeggs/okfit#524).
+  On Linux the open file's true path (`/proc/self/fd/<fd>`) must also lie under the root, so a race through a directory above the file cannot win there; on other platforms it can still win (spencerbeggs/okfit#524).
   A hard link to a file under the root is a file under the root (OKF 0.3
   section 3.2). Writes stay a check then an atomic write.
 - **Non-concept markdown.** `frontmatter-missing` and `type-missing` are

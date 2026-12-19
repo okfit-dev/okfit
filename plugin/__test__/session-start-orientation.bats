@@ -1763,6 +1763,45 @@ _use_bash32() {
 	done
 }
 
+# #524: the hook prints the index text `okfit context --index-text` returned (one confined read), never a second read of the path.
+@test "the index text comes from the envelope's index_text, never from a second read of index_path" {
+	printf '# DECOY from the file on disk\n' >"$PROJECT_DIR/okf/index.md"
+	_stub_json_file "$(_full_envelope '[]' '[]' '{"index_text":"# From the envelope\n\nConfined prose.\n","index_bytes":36}')"
+	for target in $TARGETS; do
+		_run "$target"
+		assert_hook_exit 0
+		local ctx
+		ctx="$(context_text)"
+		[[ "$ctx" == *"| # From the envelope"* ]]
+		[[ "$ctx" == *"| Confined prose."* ]]
+		[[ "$ctx" != *"DECOY"* ]]
+	done
+}
+
+@test "the hook asks for the index text, and an old CLI that rejects --index-text is asked again without it" {
+	printf '# Index from the file\n' >"$PROJECT_DIR/okf/index.md"
+	local envelope
+	envelope="$(_full_envelope '[]' '[]')"
+	cat >"$STUB_DIR/okfit" <<STUB
+#!/bin/bash
+printf '%s\n' "\$*" >>"$STUB_DIR/calls"
+for arg in "\$@"; do
+	if [ "\$arg" = "--index-text" ]; then
+		echo "unknown flag --index-text" >&2
+		exit 1
+	fi
+done
+printf '%s\n' '$envelope'
+STUB
+	chmod +x "$STUB_DIR/okfit"
+	OKFIT_CLI_CMD="$STUB_DIR/okfit"
+	_run claude
+	assert_hook_exit 0
+	[ "$(sed -n 1p "$STUB_DIR/calls")" = "context --format json --trust --index-text" ]
+	[ "$(sed -n 2p "$STUB_DIR/calls")" = "context --format json --trust" ]
+	[[ "$(context_text)" == *"| # Index from the file"* ]]
+}
+
 @test "an index that exists but is not a readable regular file is reported as unreadable, not as missing" {
 	mkdir -p "$PROJECT_DIR/okf/index.md"
 	_stub_context "$PROJECT_DIR/okf" "$PROJECT_DIR/okf/index.md" true "" software-project ""

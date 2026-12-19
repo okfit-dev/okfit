@@ -38,15 +38,36 @@ export class ConfinementError extends Schema.TaggedError<ConfinementError>()("Co
 const CHUNK = 64 * 1024;
 
 /**
+ * Where the open `file` really is, from the platform's own record of the open descriptor: Linux's
+ * `readlink("/proc/self/fd/<fd>")` names the file's true path whatever links led to it, so it closes the one gap the
+ * path-based checks leave (a link above the file swapped between the open and the checks, #524). `undefined` when the
+ * platform gives no answer: the file has no descriptor to ask about (the `FileSystem.File` interface does not expose
+ * one; Node's implementation carries it as `fd`), or `/proc/self/fd` cannot be read (macOS, Windows, a container
+ * without `/proc`). That is the documented gap on those platforms.
+ */
+const openedPath = (fs: FileSystem.FileSystem, file: FileSystem.File) => {
+	const fd: unknown = Reflect.get(file, "fd");
+	return typeof fd !== "number"
+		? Effect.succeed(undefined)
+		: fs.readLink(`/proc/self/fd/${fd}`).pipe(Effect.orElseSucceed(() => undefined));
+};
+
+/** `path` is `root` or under it; both are real paths, and the check only runs where `/proc` exists, so POSIX separators. */
+const within = (root: string, path: string): boolean =>
+	path === root || path.startsWith(root.endsWith("/") ? root : `${root}/`);
+
+/**
  * Read the file `target` (an absolute path) under `root` confined to it, so a link swapped in after a check is not
  * read: open the file, resolve the path with `confineReal` (every link on it, at the file or at a directory above
  * it), require that the path still exists (`realPath`), then require that the open file is the file the resolved
  * path names (`dev` and `ino` of the open file's `stat` against `lstat` of the real path, which must itself be a
  * file and not a link). The bytes come from the open file, never from a second open of the path.
  *
- * The guarantee is exact about one case: a link at the file itself, swapped in at any moment during the read, is
- * refused. A race through a directory above the file can still win, because the open and the resolution are
- * separate steps on the path (spencerbeggs/okfit#524); there is no retry, which would only widen that window.
+ * A link at the file itself, swapped in at any moment during the read, is refused. A race through a directory above
+ * the file can win where the platform cannot name an open file's true path, because the open and the resolution are
+ * separate steps on the path (spencerbeggs/okfit#524); there is no retry, which would only widen that window. On
+ * Linux the open file's true path (`readlink` of `/proc/self/fd/<fd>`) must itself lie under the root, so there the
+ * race cannot win; elsewhere that is the documented gap.
  *
  * It fails with {@link ConfinementError} (`outside` or `unresolvable` when a link on the path leaves the root or
  * dangles; `changed` when the path no longer names the file that was opened, or either stat lacks an `ino`), and
@@ -54,7 +75,7 @@ const CHUNK = 64 * 1024;
  * unless a link on its path escapes or dangles. A hard link to a file under the root is a file under the root
  * (OKF 0.3 section 3.2) and is read.
  *
- * Only reads are confined this way. A write stays a check followed by `writeAtomic`.
+ * Only reads are confined this way. The engine confines a write with the kit's `AtomicFile.write` and `confineTo`.
  *
  * @public
  */
@@ -82,6 +103,12 @@ export const readConfinedBytes = Effect.fn("ConfinedRead.readConfinedBytes")(fun
 			// resolves elsewhere, and that is a path that changed under the read.
 			const again = yield* fs.realPath(target).pipe(Effect.mapError(() => refuse("changed")));
 			if (again !== real) return yield* refuse("changed");
+			// The open file's own true path, where the platform gives it: a link above the file swapped between the open
+			// and the checks above cannot hide where the file really is.
+			const where = yield* openedPath(fs, file);
+			if (where !== undefined && !within(yield* fs.realPath(root).pipe(Effect.orElseSucceed(() => root)), where)) {
+				return yield* refuse("outside");
+			}
 			const held = yield* file.stat;
 			const named = yield* fs.lstat(real).pipe(Effect.mapError(() => refuse("changed")));
 			if (named.type !== "File") return yield* refuse("changed");

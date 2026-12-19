@@ -24,7 +24,7 @@ import {
 	rendersKeyFor,
 } from "./legacyKeys.js";
 import type { PendingWrite } from "./write.js";
-import { linkedAt, readAtomic, writeConfined } from "./write.js";
+import { readConfined, writeConfined } from "./write.js";
 
 /**
  * The `SkipReason` members contract §6.2's algorithm can actually produce — a
@@ -334,28 +334,19 @@ export const syncGenerated = Effect.fn("Sync.syncGenerated")(function* (
 			continue;
 		}
 
-		// #534: nothing is written through a link. A concept that is, or sits under, one (an alias that stays inside the
-		// bundle loads as a concept of its own) is skipped whole, the key rename included, before its file is opened. The
-		// question is asked once, at the first read for a write: a concept that is skipped before any file is touched is
-		// never asked.
+		// #534, #524: nothing is written through a link, and the file a stamp is built from is read confined to the bundle
+		// root. A concept that is, or sits under, a link (an alias that stays inside the bundle loads as a concept of its
+		// own) is skipped whole, the key rename included; a concept that is skipped before any file is read is never asked.
 		const absolutePath = path.join(bundle.root, concept.path);
-		let linkAsked = false;
-		const askLinked = Effect.gen(function* () {
-			if (linkAsked) return undefined;
-			linkAsked = true;
-			return yield* linkedAt(bundle.root, concept.path);
-		});
 
 		// The key rename is a pure token edit: it needs no provenance, no `generated` block and no body check.
 		// So it is planned first, and a concept that cannot be stamped still gets the rename-only write below.
-		if (keyCandidate) {
-			const linked = yield* askLinked;
-			if (linked !== undefined) {
-				skipped.push({ id, reason: linked });
-				continue;
-			}
+		const sourceRead = keyCandidate ? yield* readConfined(bundle.root, absolutePath) : undefined;
+		if (sourceRead !== undefined && "refused" in sourceRead) {
+			skipped.push({ id, reason: sourceRead.refused });
+			continue;
 		}
-		const source = keyCandidate ? (yield* readAtomic(absolutePath)).text : undefined;
+		const source = sourceRead?.text;
 		const keyPlan =
 			source === undefined
 				? NO_KEY_PLAN
@@ -479,12 +470,12 @@ export const syncGenerated = Effect.fn("Sync.syncGenerated")(function* (
 			encodedAt = encodeAt(settled._tag === "restamp" && nowStamp !== undefined ? nowStamp : final);
 		}
 
-		const linkedNow = yield* askLinked;
-		if (linkedNow !== undefined) {
-			skipped.push({ id, reason: linkedNow });
+		const fileRead = source === undefined ? yield* readConfined(bundle.root, absolutePath) : { text: source };
+		if ("refused" in fileRead) {
+			skipped.push({ id, reason: fileRead.refused });
 			continue;
 		}
-		const fileSource = source ?? (yield* readAtomic(absolutePath)).text;
+		const fileSource = fileRead.text;
 		const { text, bom } = stripBom(fileSource);
 		const newline = detectNewline(text);
 

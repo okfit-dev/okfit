@@ -1,15 +1,29 @@
+import { readConfinedBytes } from "@okfit/core";
 import { Effect, FileSystem, Path } from "effect";
 import { escapesRoot } from "../confinement.js";
 
 /** @public */
 export interface ContextRunOptions {
 	readonly bundleRoot: string;
+	/**
+	 * Also read the root `index.md`, confined to the bundle root (`readConfinedBytes`), and return its text and size.
+	 * The session-start hook prints the index into an agent's context, so it must get the text from the one confined
+	 * read and never open the path again in another process (#524).
+	 */
+	readonly withIndexText?: boolean;
 }
+
+/** The most of an index's text `context` returns: the session-start hook shows a summary of at most this much. */
+const INDEX_TEXT_LIMIT = 2_000_000;
 
 /** @public */
 export interface ContextResult {
 	readonly indexPath: string;
 	readonly indexExists: boolean;
+	/** The first 2,000,000 bytes of the index as UTF-8; only with `withIndexText`, and only when it was read. */
+	readonly indexText?: string;
+	/** The whole size of the index in bytes; present exactly when `indexText` is. */
+	readonly indexBytes?: number;
 }
 
 /**
@@ -30,6 +44,10 @@ export interface ContextResult {
  * check is `escapesRoot`, a real-path confinement of the whole path: still no
  * bundle load, and an escaping link's target is never read (its real path may be resolved to decide containment).
  *
+ * With `withIndexText` the file is also read, confined: a refusal (a link that leaves the bundle, swapped in after the
+ * check above, or a file that changed under the read) or any failure to read leaves the index absent, as the check
+ * above does, and the text is never returned.
+ *
  * `exists` is `(path) => Effect.Effect<boolean, PlatformError>`, so an
  * unreadable parent directory would otherwise fail the command; here it is
  * absorbed to `false`, because "the hook could not stat index.md" and
@@ -47,5 +65,13 @@ export const runContext = (
 		const indexPath = path.join(options.bundleRoot, "index.md");
 		const escapes = yield* escapesRoot(options.bundleRoot, "index.md").pipe(Effect.orElseSucceed(() => true));
 		const indexExists = escapes ? false : yield* fs.exists(indexPath).pipe(Effect.orElseSucceed(() => false));
-		return { indexPath, indexExists };
+		if (!indexExists || options.withIndexText !== true) return { indexPath, indexExists };
+		const bytes = yield* readConfinedBytes(options.bundleRoot, indexPath).pipe(Effect.option);
+		if (bytes._tag === "None") return { indexPath, indexExists: false };
+		return {
+			indexPath,
+			indexExists,
+			indexText: new TextDecoder("utf-8").decode(bytes.value.subarray(0, INDEX_TEXT_LIMIT)),
+			indexBytes: bytes.value.length,
+		};
 	});

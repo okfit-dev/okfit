@@ -8,6 +8,7 @@ import { SourceBoundary } from "@effected/workspaces/testing";
 import { Effect, Layer } from "effect";
 import { runContext } from "../../src/context/run.js";
 import { recordCalls, seedPlatform } from "../utils/bundle.js";
+import { swapOn } from "../utils/swapPlatform.js";
 
 // K-44: no CLI-owned fixture. Profiles' clean bundle is read IN PLACE, by
 // absolute path; this suite only stats a file, it never writes. The "no
@@ -109,4 +110,59 @@ describe("runContext and a symlinked index.md (OKF 0.3 section 3.2)", () => {
 			}
 		}),
 	);
+});
+
+describe("runContext --index-text: the index the hook prints is read confined (#524)", () => {
+	const BUNDLE = "/repo/okf";
+	const INDEX = `${BUNDLE}/index.md`;
+	const text = "---\ntitle: T\n---\n# Index\n\nbody é\n";
+	const run = (seed: Parameters<typeof seedPlatform>[0], withIndexText = true) =>
+		runContext({ bundleRoot: BUNDLE, withIndexText }).pipe(Effect.provide(seedPlatform(seed)));
+
+	it.effect("returns the text and the byte size of a plain index.md, and nothing unless it is asked for", () =>
+		Effect.gen(function* () {
+			const asked = yield* run({ [INDEX]: text });
+			assert.strictEqual(asked.indexText, text);
+			assert.strictEqual(asked.indexBytes, new TextEncoder().encode(text).length);
+			const notAsked = yield* run({ [INDEX]: text }, false);
+			assert.isUndefined(notAsked.indexText);
+			assert.isUndefined(notAsked.indexBytes);
+		}),
+	);
+
+	it.effect("cuts the text at 2,000,000 bytes and reports the whole size", () =>
+		Effect.gen(function* () {
+			const big = `# Index\n${"x".repeat(2_100_000)}\n`;
+			const result = yield* run({ [INDEX]: big });
+			assert.strictEqual(new TextEncoder().encode(result.indexText ?? "").length, 2_000_000);
+			assert.strictEqual(result.indexBytes, new TextEncoder().encode(big).length);
+		}),
+	);
+
+	it.effect("an index.md linked out of the bundle is absent and carries no text", () =>
+		Effect.gen(function* () {
+			const result = yield* run({
+				"/outside/index.md": "# SECRET\n",
+				[INDEX]: MemoryFileSystem.symlink("/outside/index.md"),
+			});
+			assert.isFalse(result.indexExists);
+			assert.isUndefined(result.indexText);
+		}),
+	);
+
+	it.effect("a link swapped in after the existence check is refused by the read: absent, never read", () => {
+		const [layer, trap] = swapOn({ [INDEX]: text, "/outside/index.md": "# SECRET\n" }, "open", INDEX, (fs) =>
+			Effect.gen(function* () {
+				yield* fs.remove(INDEX);
+				yield* fs.symlink("/outside/index.md", INDEX);
+			}),
+		);
+		trap.arm();
+		return Effect.gen(function* () {
+			const result = yield* runContext({ bundleRoot: BUNDLE, withIndexText: true });
+			assert.isTrue(trap.fired());
+			assert.isFalse(result.indexExists);
+			assert.isUndefined(result.indexText);
+		}).pipe(Effect.provide(layer));
+	});
 });

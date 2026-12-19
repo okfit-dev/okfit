@@ -5,6 +5,10 @@
 * Updated Engine
 * Updated Markdown that is not a concept is skipped, not an error
 * Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated Agent plugin hooks contract
+* Updated Core
+* Updated The MCP server writes through one tool, and only the two safe migration fixes
+* Updated okfit-mcp — MCP tool and resource contract
 
 ## 2026-12-14
 

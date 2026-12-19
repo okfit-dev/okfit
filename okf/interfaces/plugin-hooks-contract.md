@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-05T17:25:59Z
+  at: 2026-12-19T01:25:12Z
 tags:
   - architecture
 verified:
@@ -39,7 +39,7 @@ verified:
     at: 2026-12-05T23:43:56Z
 x-okfit-integrity:
   generated:
-    body: 7beb77b700435e85
+    body: 2bc5e41b5690cdf7
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:56Z
@@ -63,13 +63,17 @@ PostToolUse timeout 30, Stop timeout 15) -- the first two contracts are unchange
 
 ## SessionStart contract
 
-Calls `okfit context --trust --format json` once, never `okfit validate`;
+Calls `okfit context --trust --index-text --format json` once, never `okfit validate`;
 `--trust` adds one bundle load for the trust counts, where plain `context`
-never loads the bundle. When drifted plus stale concepts total more than
+never loads the bundle, and `--index-text` makes the CLI return the root
+`index.md` text it read confined (`index_text`, `index_bytes`), which the hook
+prints instead of reading `index_path` again (#524; an older CLI without the key
+leaves the hook reading the file). When drifted plus stale concepts total more than
 zero, the hook prints a trust line right after the config line, naming the
 first three drifted ids and, only when something drifted, the drift legend. On any
-failure of the `--trust` call (an older CLI that rejects the flag) it
-retries plain `okfit context --format json` and prints no trust line. Turns the
+failure of the call (an older CLI that rejects a flag) it retries without
+`--index-text`, then without `--trust` (plain `okfit context --format json`),
+and prints no trust line in the last case. Turns the
 result into one `additionalContext` that leads with instructions and a compact
 map, and leaves deep introspection to the MCP tools (agents read the instructions;
 a full dump of the vocabulary and the index crowded out the index at the host's

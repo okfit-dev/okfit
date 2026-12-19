@@ -19,6 +19,29 @@ export const writeAtomic = Effect.fn("Sync.writeAtomic")(function* (target: stri
 });
 
 /**
+ * `AtomicFile.readText` of a bundle file that a writer will edit and write back, confined to `root` (`confineTo`): a link at
+ * the file or at a directory below the root is refused, checked again after the read, so the text a writer works from is
+ * never the text of a file reached through a link (#524; the open-then-check races it leaves are the kit's). A refusal
+ * is an answer: `{ refused }` carries the {@link LinkRefusal}, and the file is neither read nor written. The text keeps
+ * a leading BOM in `text`, which `readFileString` drops, and `bom` says whether it had one; invalid UTF-8 fails with the
+ * `PlatformError` of reason `InvalidData`, as {@link readAtomic} does.
+ *
+ * @internal
+ */
+export const readConfined = Effect.fn("Sync.readConfined")(function* (root: string, target: string) {
+	const read = yield* AtomicFile.readText(target, { confineTo: root }).pipe(
+		Effect.map((text) => ({ ok: true as const, text })),
+		Effect.catchTag("AtomicFileReadError", (error) =>
+			error.isConfinementRefusal ? Effect.succeed({ ok: false as const }) : Effect.fail(error.cause),
+		),
+	);
+	if (read.ok) return read.text;
+	const path = yield* Path.Path;
+	const refused = (yield* linkedAt(root, path.relative(root, target))) ?? ("changed-during-read" as const);
+	return { refused } as const;
+});
+
+/**
  * Why sync or verify did not write a file because a link stands at it or at a directory below the root: `symlinked` for
  * a link whose whole real path stays inside the bundle (an alias), `symlink-escape` for one that leaves it or cannot be
  * resolved, `changed-during-read` for a file that is no link by the time it is asked (a link swapped in and out).

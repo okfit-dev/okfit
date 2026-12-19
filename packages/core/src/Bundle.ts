@@ -485,7 +485,7 @@ export class Bundle {
 	 * records nothing. Each Markdown file is read confined (`readConfinedString`): a file that becomes a link out of
 	 * the bundle between the link check and the read is refused as `symlink-escape`, and one that changed under the
 	 * read (`changed`) is recorded `read-changed` ("try again") and left out of that load. A race through a directory above
-	 * the file can still win (spencerbeggs/okfit#524).
+	 * the file cannot win on Linux (the open file's true path must lie under the root) and can still win elsewhere (spencerbeggs/okfit#524).
 	 */
 	static readonly load: (
 		options: BundleLoadOptions,

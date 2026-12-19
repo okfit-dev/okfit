@@ -11,7 +11,7 @@ okfit [--help] [--version]
 okfit validate [targets...] [--root <dir>] [--config <file>] [--format human|json] [--skip-provenance] [--document <bundle-path>] [--target 0.3 [--fix [--only okf-version|root-relative-path]... [--dry-run]]] [--help]
 okfit lint [targets...] [--root <dir>] [--config <file>] [--format human|json] [--skip-provenance] [--help]
 okfit init [--root <dir>] [--profile <name>] [--bundle <dir>] [--config-location <name>] [--knowledge-repo | --add-bundle <name>] [--config <file>] [--help]
-okfit context [--root <dir>] [--trust] [--config <file>] [--format human|json] [--help]
+okfit context [--root <dir>] [--trust] [--index-text] [--config <file>] [--format human|json] [--help]
 okfit verify [<target>...] [--root <dir>] [--all] [--type <Type>]... [--stable|--draft] [--revoke] [--no-diff] [--config <file>] [--at <iso>] [--dry-run] [--format human|json] [--help]
 okfit query list [--root <dir>] [--type <Type>]... [--tag <tag>]... [--status draft|stable|deprecated]... [--verified|--unverified] [--drifted] [--stale] [--config <file>] [--format human|json]
 okfit query get <targets...> [--root <dir>] [--config <file>] [--format human|json]
@@ -285,6 +285,11 @@ stale ids, sorted. In human output it is a `trust:` line; in JSON it is the
 `trust` object (`concepts`, `drifted`, `stale`, `unverified`, `drifted_ids`,
 `stale_ids`). Without the flag `context` never loads the bundle and `trust`
 is `null`. The Claude Code session-start hook passes `--trust`.
+
+`okfit context --index-text` also reads the root `index.md`, confined to the
+bundle root, and adds its text (`index_text`, the first 2,000,000 bytes) and
+size (`index_bytes`) to the JSON. The session-start hook passes it, so the
+index it prints into an agent's context is read once, by the CLI.
 
 All paths `humanContext` prints are absolute, exactly as the resolved envelope carries them
 (never relativized to the current directory the way `validate`'s summary line is) — the

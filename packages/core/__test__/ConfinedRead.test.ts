@@ -184,6 +184,72 @@ describe("readConfinedString (OKF 0.3 section 3.2)", () => {
 	});
 });
 
+// #524: a race through a directory above the file. `open` followed a link to an outside directory, the directory was
+// swapped back before `confineReal` and `lstat` looked, and the file the link led to shares its identity with a file
+// under the root (a hard link), so every path-based step answers "inside". Only the open file's own true path, which
+// Linux gives at `/proc/self/fd/<fd>`, says where it really is.
+describe("readConfinedBytes: the open file's true path (Linux /proc/self/fd, #524)", () => {
+	const target = `${MOUNT}/real/a.md`;
+	const FD = 999001;
+	const procSeed = { ...seed, "/outside/dir/a.md": "SECRET\n" };
+	const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+	/** `open` of the target opens the outside file but forges the identity of the file under the root, and reports an fd. */
+	const raced = (
+		trueName: string | undefined,
+		withFd = true,
+	): ((fs: FileSystem.FileSystem) => Partial<FileSystem.FileSystem>) => {
+		return (fs) => ({
+			open: (p, o) =>
+				p !== target
+					? fs.open(p, o)
+					: Effect.gen(function* () {
+							const outside = yield* fs.open("/outside/dir/a.md", o);
+							const inside = yield* fs.stat(target);
+							// A proxy, not a spread: the open file's methods live on its prototype.
+							const overrides: Record<string | symbol, unknown> = {
+								stat: Effect.map(outside.stat, (info) => ({ ...info, dev: inside.dev, ino: inside.ino })),
+								fd: withFd ? FD : undefined,
+							};
+							return new Proxy(outside, {
+								get: (held, key) => {
+									if (key in overrides) return overrides[key];
+									const value = Reflect.get(held, key, held);
+									return typeof value === "function" ? value.bind(held) : value;
+								},
+							});
+						}),
+			readLink: (p) =>
+				p === `/proc/self/fd/${FD}` && trueName !== undefined ? Effect.succeed(trueName) : fs.readLink(p),
+		});
+	};
+
+	it.effect("refuses a file whose true path is outside the root, though every path-based check says inside", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(readConfinedBytes(MOUNT, target));
+			assert.instanceOf(error, ConfinementError);
+			assert.strictEqual((error as ConfinementError).reason, "outside");
+		}).pipe(Effect.provide(overridePlatform(procSeed, raced("/outside/dir/a.md")))),
+	);
+
+	it.effect("control: the same open whose true path is under the root is read", () =>
+		Effect.gen(function* () {
+			assert.strictEqual(text(yield* readConfinedBytes(MOUNT, target)), "SECRET\n");
+		}).pipe(Effect.provide(overridePlatform(procSeed, raced(target)))),
+	);
+
+	it.effect("control: where the open file has no descriptor (the documented gap) the read proceeds as before", () =>
+		Effect.gen(function* () {
+			assert.strictEqual(text(yield* readConfinedBytes(MOUNT, target)), "SECRET\n");
+		}).pipe(Effect.provide(overridePlatform(procSeed, raced("/outside/dir/a.md", false)))),
+	);
+
+	it.effect("control: where /proc/self/fd cannot be read (not Linux) the read proceeds as before", () =>
+		Effect.gen(function* () {
+			assert.strictEqual(text(yield* readConfinedBytes(MOUNT, target)), "SECRET\n");
+		}).pipe(Effect.provide(overridePlatform(procSeed, raced(undefined)))),
+	);
+});
+
 describe("changedWhileRead", () => {
 	it("quotes the subject, and is the wording ConfinementError uses for a changed file", () => {
 		assert.strictEqual(changedWhileRead("a/b.md"), '"a/b.md" changed while it was read; try again');

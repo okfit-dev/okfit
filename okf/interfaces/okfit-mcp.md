@@ -7,7 +7,7 @@ resource: ../../packages/mcp/src
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T18:32:25Z
+  at: 2026-12-19T01:25:12Z
 tags:
   - architecture
 verified:
@@ -51,7 +51,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 7294034c0ce8bc77
+    body: 9ae1f9f66e0f5982
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -119,7 +119,7 @@ Resources are the own bundle's, plus `okf://bundles`. A sole mounted bundle that
   directory above it that leads out of the bundle, or dangles, is refused),
   and the open file's identity compared with the resolved path's. A link at
   the file itself is refused even when it is swapped in during the read; a
-  race through a directory above the file can still win (spencerbeggs/okfit#524).
+  race through a directory above the file cannot win on Linux (the open file's true path must lie under the root) and can still win on other platforms (spencerbeggs/okfit#524).
   The refusal is `<path> links out of the bundle` (the path bundle-relative,
   for example `metrics/revenue.md`) and the outside file is not read. A file
   that was replaced under the read is answered

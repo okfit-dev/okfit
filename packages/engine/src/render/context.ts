@@ -186,6 +186,13 @@ export const ContextEnvelope = Schema.Struct({
 	profile_requested: Schema.NullOr(Schema.String),
 	index_path: Schema.NullOr(Schema.String),
 	index_exists: Schema.Boolean,
+	/**
+	 * The root `index.md`, read once and confined to the bundle (at most its first 2,000,000 bytes), and its whole size.
+	 * Present only when the caller asked for it (`okfit context --index-text`): the session-start hook prints the index
+	 * into an agent's context and must not open the path itself (#524).
+	 */
+	index_text: Schema.optionalKey(Schema.String),
+	index_bytes: Schema.optionalKey(Schema.Number),
 	actors: Schema.Struct({ agent: Schema.NullOr(Schema.String) }),
 	types: Schema.Array(ContextType),
 	tags: Schema.Array(ContextTag),
@@ -225,6 +232,9 @@ export const contextEnvelope = (input: {
 	/** `null` for a config with no bundle of its own. */
 	readonly indexPath: string | null;
 	readonly indexExists: boolean;
+	/** `runContext`'s `indexText` and `indexBytes`; the keys are omitted when absent. */
+	readonly indexText?: string;
+	readonly indexBytes?: number;
 	readonly config: OkfitConfig;
 	/** The running `@okfit/cli` version; absent (an MCP caller) becomes `null` on the wire. */
 	readonly cliVersion?: string;
@@ -251,6 +261,8 @@ export const contextEnvelope = (input: {
 	profile_requested: input.profileRequested,
 	index_path: input.indexPath,
 	index_exists: input.indexExists,
+	...(input.indexText === undefined ? {} : { index_text: input.indexText }),
+	...(input.indexBytes === undefined ? {} : { index_bytes: input.indexBytes }),
 	actors: { agent: input.config.actors?.agent ?? null },
 	types: Object.entries(input.config.types ?? {})
 		.map(([name, decl]) => ({

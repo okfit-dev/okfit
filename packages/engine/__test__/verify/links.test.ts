@@ -1,14 +1,18 @@
 import { lstat, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { NodeCrypto } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
 import type { ActorPattern } from "@okfit/core";
 import { OkfitConfig } from "@okfit/core";
-import { DateTime, Effect, Layer } from "effect";
+import type { Path } from "effect";
+import { DateTime, Effect, FileSystem, Layer } from "effect";
 import { runRevoke, runRevokeIds, runVerify, runVerifyBatch, runVerifyIds } from "../../src/verify/run.js";
+import { ROOT } from "../utils/bundle.js";
 import { identityConfigGet } from "../utils/gitIdentity.js";
 import { TestPlatform } from "../utils/platform.js";
+import { swapOn } from "../utils/swapPlatform.js";
 
 /**
  * #534: no verify writer writes through a link. Real files and a real in-bundle link in a temp directory; the alias is
@@ -22,6 +26,7 @@ const config = OkfitConfig.merge(OkfitConfig.DEFAULTS, {
 	extensions: {},
 });
 const platform = Layer.mergeAll(Git.layerTest({ configGet: identityConfigGet }), TestPlatform);
+const TestPlatformDigest = NodeCrypto.layerDigest;
 const DECISION = "---\ntype: Decision\ntitle: Real\n---\n\n# Real\n";
 const VERIFIED = "verified:\n  - by: human:ada\n    at: 2026-09-01T00:00:00Z\n";
 
@@ -142,4 +147,42 @@ describe("verify never writes through a link (#534)", () => {
 			(root) => Effect.promise(() => rm(root, { recursive: true, force: true })),
 		).pipe(Effect.provide(platform)),
 	);
+});
+
+describe("verify reads the file it edits confined (#524)", () => {
+	const target = `${ROOT}/decisions/d.md`;
+	const seed = { [target]: DECISION, "/outside/d.md": DECISION };
+	const memPlatform = (layer: Layer.Layer<FileSystem.FileSystem | Path.Path>) =>
+		Layer.mergeAll(Git.layerTest({ configGet: identityConfigGet }), layer, TestPlatformDigest);
+
+	it.effect(
+		"a file swapped for a link out between the load and the read is refused by the read itself (a dry run writes nothing)",
+		() => {
+			const [layer, trap] = swapOn(seed, "readFile", target, (fs) =>
+				Effect.gen(function* () {
+					yield* fs.remove(target);
+					yield* fs.symlink("/outside/d.md", target);
+				}),
+			);
+			return Effect.gen(function* () {
+				const fs = yield* FileSystem.FileSystem;
+				trap.arm();
+				const refusal = yield* Effect.flip(runVerify({ ...options(ROOT, true), id: "decisions/d" }));
+				assert.isTrue(trap.fired(), "the swap must have run");
+				assert.strictEqual(refusal._tag, "VerifyConceptNotFoundError");
+				assert.strictEqual(yield* fs.readFileString("/outside/d.md"), DECISION);
+			}).pipe(Effect.provide(memPlatform(layer)));
+		},
+	);
+
+	it.effect("control: with nothing swapping, the same verify reads and writes the file", () => {
+		const [layer] = swapOn(seed, "readFile", target, () => Effect.void);
+		return Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const result = yield* runVerify({ ...options(ROOT, false), id: "decisions/d" });
+			assert.strictEqual(result.id, "decisions/d");
+			assert.include(yield* fs.readFileString(target), "by: human:ada");
+			assert.strictEqual(yield* fs.readFileString("/outside/d.md"), DECISION);
+		}).pipe(Effect.provide(memPlatform(layer)));
+	});
 });
