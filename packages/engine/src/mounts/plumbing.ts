@@ -2,7 +2,7 @@ import type { NotARepositoryError, SparseCheckoutSetResult, SubmoduleState, Unkn
 import { Git, GitCommandError, GitRef, GitRemote, Gitmodules, SparseCheckoutState } from "@effected/git";
 import { refusedRepositoryKeys } from "@okfit/profiles";
 import { Context, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
-import { failureText } from "../failureText.js";
+import { scrubText, scrubbedFailureText } from "../failureText.js";
 
 /**
  * One checkout, described as plain git plumbing: where it comes from, where it lives, how it is placed and which part
@@ -241,6 +241,27 @@ export const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 const redactUrl = (text: string): string => GitRemote.redactText(text);
 
 /**
+ * The checkout's own absolute paths and the label each prints as: the checkout first, since it lies inside the
+ * superproject.
+ *
+ * @internal
+ */
+export const mountPaths = (spec: MountSpec): ReadonlyArray<readonly [string, string]> => [
+	[spec.path, "<checkout>"],
+	[spec.superproject, "<superproject>"],
+];
+
+/**
+ * Strips credentials and the checkout's own absolute paths from text a caller will read.
+ *
+ * @internal
+ */
+export const mountScrubber =
+	(spec: MountSpec) =>
+	(text: string): string =>
+		scrubText(text, { paths: mountPaths(spec) });
+
+/**
  * git's own line for a refusal, from the kit (`GitCommandError.refusal`, credentials already masked, the real line of a
  * `submodule add` rather than its `fatal: clone of ...` trailer), then scrubbed of this checkout's paths.
  */
@@ -369,11 +390,8 @@ const make = Effect.gen(function* () {
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
 
-	/** Strips credentials and the checkout's own absolute paths from text a caller will read. */
-	const scrubber = (spec: MountSpec) => (text: string) =>
-		redactUrl(text).split(spec.path).join("<checkout>").split(spec.superproject).join("<superproject>");
 	const fail = (spec: MountSpec, operation: string) => (cause: { readonly message: string }) =>
-		new MountGitError({ checkout: spec.path, operation, message: scrubber(spec)(failureText(cause)) });
+		new MountGitError({ checkout: spec.path, operation, message: scrubbedFailureText(cause, mountPaths(spec)) });
 	const refuse = (spec: MountSpec, message: string) =>
 		Effect.fail(new MountGitError({ checkout: spec.path, operation: "validate", message }));
 
@@ -386,7 +404,7 @@ const make = Effect.gen(function* () {
 			Effect.map((a): Result.Result<A, string> => Result.succeed(a)),
 			Effect.catch((e) =>
 				e instanceof GitCommandError && e.access !== undefined
-					? Effect.succeed<Result.Result<A, string>>(Result.fail(refusalDetail(e, scrubber(spec))))
+					? Effect.succeed<Result.Result<A, string>>(Result.fail(refusalDetail(e, mountScrubber(spec))))
 					: Effect.fail(e),
 			),
 		);
@@ -1293,8 +1311,8 @@ const make = Effect.gen(function* () {
 									operation: "submodule-add",
 									message:
 										left.length === 0
-											? scrubber(spec)(failureText(error))
-											: `${scrubber(spec)(failureText(error))}; the failed add left ${left.join(" and ")} behind and nothing was removed: ` +
+											? scrubbedFailureText(error, mountPaths(spec))
+											: `${scrubbedFailureText(error, mountPaths(spec))}; the failed add left ${left.join(" and ")} behind and nothing was removed: ` +
 												`clear it with \`git submodule deinit -f -- ${relative}\` and by deleting those paths by hand`,
 								}),
 							),

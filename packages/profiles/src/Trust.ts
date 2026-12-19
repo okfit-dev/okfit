@@ -21,6 +21,7 @@ import {
 } from "@okfit/core";
 import { DateTime, Effect, Result, Schema } from "effect";
 import type { Digest } from "effect/crypto";
+import type { ContentUnhashableError } from "./Canonical.js";
 import { Derivation } from "./Derivation.js";
 
 const encodeAt = Schema.encodeSync(Timestamp);
@@ -110,15 +111,16 @@ export interface EvaluateInput {
 	readonly humans: ReadonlyArray<string>;
 }
 
-/** The {@link EvaluateInput} of a concept under an `[actors]` table: the one thing of the config the integrity decision reads. */
-const inputWith = (concept: LoadedConcept, actors: OkfitConfig["actors"]): EvaluateInput => ({
+/** The {@link EvaluateInput} of a concept under an `[actors].humans` allow-list: the one thing of the config the integrity decision reads. */
+const inputWith = (concept: LoadedConcept, humans: ReadonlyArray<string>): EvaluateInput => ({
 	verified: concept.frontmatter.verified ?? [],
 	binding: concept.frontmatter.integrity?.verified,
 	generated: concept.frontmatter.generated,
-	humans: actors?.humans ?? [],
+	humans,
 });
 
-const inputOf = (concept: LoadedConcept, config: OkfitConfig): EvaluateInput => inputWith(concept, config.actors);
+const inputOf = (concept: LoadedConcept, config: OkfitConfig): EvaluateInput =>
+	inputWith(concept, config.actors?.humans ?? []);
 
 /** What the bound-entry rule reads: the `verified` entries and the binding; no allow-list, no `generated`. */
 type BoundInput = Pick<EvaluateInput, "verified" | "binding">;
@@ -163,42 +165,94 @@ const evaluate = (
 	return { integrity: "drifted", drift: { reason: "content-changed" } };
 };
 
+/** What the integrity decision answers: the state, and why it drifted when it did. */
+interface Integrity {
+	readonly integrity: IntegrityState;
+	readonly drift?: NonNullable<ConceptSignal["drift"]>;
+}
+
+/**
+ * A concept's content digest, or why it cannot be had (an unpaired surrogate, okfit#327). The result of the one effectful
+ * step of the integrity decision, so a caller that keeps it keeps the decision's only cost.
+ *
+ * @public
+ */
+export type ContentDigest = Result.Result<string, ContentUnhashableError>;
+
+/** The content digest of a concept: the hash a bound verification is checked against. */
+const contentDigest = (concept: LoadedConcept): Effect.Effect<ContentDigest, never, Digest.Digest> =>
+	Effect.result(Derivation.contentDigest(concept.frontmatter.raw, concept.document.source));
+
+/**
+ * The integrity decision for one concept, given its content digest when one is needed ({@link needsDigest}). Pure: the
+ * digest is the one input that takes an effect, so the caller supplies it, or none when no human entry is bound.
+ */
+const decide = (input: EvaluateInput, content: ContentDigest | undefined): Integrity => {
+	if (!needsDigest(input)) return evaluate(input, undefined);
+	if (content === undefined) throw new Error("Trust.decide: a bound verification needs a content digest");
+	if (Result.isFailure(content)) {
+		const { detail, path } = content.failure;
+		return {
+			integrity: "drifted",
+			drift: { reason: "content-unhashable", unhashable: { detail, path } },
+		} as const;
+	}
+	return evaluate(input, content.success);
+};
+
 /**
  * The integrity decision for one concept, hashing only when a human entry is bound by an allowed actor. It reads no
  * clock and no more of the config than `[actors].humans`, which is why `verified-drift` is a check of the document and
  * the actors alone.
  */
-const integrityOf = (
-	input: EvaluateInput,
-	concept: LoadedConcept,
-): Effect.Effect<
-	{ readonly integrity: IntegrityState; readonly drift?: NonNullable<ConceptSignal["drift"]> },
-	never,
-	Digest.Digest
-> =>
+const integrityOf = (input: EvaluateInput, concept: LoadedConcept): Effect.Effect<Integrity, never, Digest.Digest> =>
 	Effect.gen(function* () {
-		if (!needsDigest(input)) return evaluate(input, undefined);
-		const content = yield* Effect.result(Derivation.contentDigest(concept.frontmatter.raw, concept.document.source));
-		if (Result.isFailure(content)) {
-			const { detail, path } = content.failure;
-			return {
-				integrity: "drifted",
-				drift: { reason: "content-unhashable", unhashable: { detail, path } },
-			} as const;
-		}
-		return evaluate(input, content.success);
+		return decide(input, needsDigest(input) ? yield* contentDigest(concept) : undefined);
 	});
 
-const signal = Effect.fn("Trust.signal")(function* (concept: LoadedConcept, config: OkfitConfig, now: DateTime.Utc) {
-	const tier = Derive.trustTier(concept.frontmatter);
+/**
+ * The part of a trust signal that does not read the clock: its tier and its integrity decision. Everything in it is a
+ * function of the concept and the `[actors].humans` allow-list (and, for a bound verification, the content digest).
+ *
+ * @public
+ */
+export interface SignalParts {
+	readonly tier: TrustTier;
+	readonly integrity: IntegrityState;
+	readonly drift?: NonNullable<ConceptSignal["drift"]>;
+}
+
+/** The clock-free {@link SignalParts} of a concept: its tier and its integrity decision, from the digest when one is needed. */
+const partsOf = (
+	concept: LoadedConcept,
+	humans: ReadonlyArray<string>,
+	content: ContentDigest | undefined,
+): SignalParts => ({
+	tier: Derive.trustTier(concept.frontmatter),
+	...decide(inputWith(concept, humans), content),
+});
+
+/** The whole signal: the clock-free parts, and the staleness at `now`, which is the one thing that reads a clock. */
+const withClock = (concept: LoadedConcept, parts: SignalParts, now: DateTime.Utc): ConceptSignal => {
 	const staleness = Derive.staleness(concept.frontmatter, now);
-	const stale = staleness === "stale";
-	return { tier, stale, staleness, ...(yield* integrityOf(inputOf(concept, config), concept)) } satisfies ConceptSignal;
+	const { tier, ...integrity } = parts;
+	return { tier, stale: staleness === "stale", staleness, ...integrity };
+};
+
+/** One concept's signal, with no span: `signals` runs it once per concept, and its own span times the whole loop. */
+const signalOf = Effect.fnUntraced(function* (concept: LoadedConcept, config: OkfitConfig, now: DateTime.Utc) {
+	const humans = config.actors?.humans ?? [];
+	const needed = needsDigest(inputWith(concept, humans));
+	return withClock(concept, partsOf(concept, humans, needed ? yield* contentDigest(concept) : undefined), now);
+});
+
+const signal = Effect.fn("Trust.signal")(function* (concept: LoadedConcept, config: OkfitConfig, now: DateTime.Utc) {
+	return yield* signalOf(concept, config, now);
 });
 
 const signals = Effect.fn("Trust.signals")(function* (bundle: LoadedBundle, config: OkfitConfig, now: DateTime.Utc) {
 	const out = new Map<string, ConceptSignal>();
-	for (const [id, concept] of bundle.concepts) out.set(id, yield* signal(concept, config, now));
+	for (const [id, concept] of bundle.concepts) out.set(id, yield* signalOf(concept, config, now));
 	return out;
 });
 
@@ -333,11 +387,36 @@ export class Trust {
 			Effect.gen(function* () {
 				const concept = document.concept;
 				if (concept === undefined || exempt(concept)) return [];
-				const { drift } = yield* integrityOf(inputWith(concept, actors), concept);
+				const { drift } = yield* integrityOf(inputWith(concept, actors?.humans ?? []), concept);
 				const found = driftFinding(concept, drift, "warning");
 				return found === undefined ? [] : [found];
 			}),
 	});
 	/** The {@link EvaluateInput} of a loaded concept. */
 	static readonly inputOf: (concept: LoadedConcept, config: OkfitConfig) => EvaluateInput = inputOf;
+	/** The {@link EvaluateInput} of a loaded concept under an `[actors].humans` allow-list, the one thing of the config the decision reads. */
+	static readonly inputWith: (concept: LoadedConcept, humans: ReadonlyArray<string>) => EvaluateInput = inputWith;
+	/**
+	 * The one effectful step of a signal: the content digest a bound verification is checked against, or why it cannot be had.
+	 * {@link Trust.needsDigest} says whether a concept needs it.
+	 */
+	static readonly contentDigest: (concept: LoadedConcept) => Effect.Effect<ContentDigest, never, Digest.Digest> =
+		contentDigest;
+	/**
+	 * The signal of a concept without the clock: its tier and its integrity decision, a pure function of the concept, the
+	 * `[actors].humans` allow-list and the content digest ({@link Trust.contentDigest}, needed only when
+	 * {@link Trust.needsDigest} says so). {@link Trust.withClock} finishes it into a {@link ConceptSignal}.
+	 *
+	 * Throws an `Error` (a defect, not a typed failure) when `content` is `undefined` for a concept whose
+	 * {@link Trust.needsDigest} holds: the decision cannot be made without the digest, so ask {@link Trust.needsDigest}
+	 * first and pass {@link Trust.contentDigest}'s answer when it is true.
+	 */
+	static readonly parts: (
+		concept: LoadedConcept,
+		humans: ReadonlyArray<string>,
+		content: ContentDigest | undefined,
+	) => SignalParts = partsOf;
+	/** The {@link ConceptSignal} of a concept from its {@link SignalParts}: the staleness at `now` is the only thing added. */
+	static readonly withClock: (concept: LoadedConcept, parts: SignalParts, now: DateTime.Utc) => ConceptSignal =
+		withClock;
 }

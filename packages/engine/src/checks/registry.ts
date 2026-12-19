@@ -1,7 +1,7 @@
 import type { AnyCheck } from "@okfit/core";
 import { CoreChecks, LINT_CODE_ORDER } from "@okfit/core";
 import type { Profile } from "@okfit/profiles";
-import { Provenance, Trust } from "@okfit/profiles";
+import { PROFILE_NAMES, Profiles, Provenance, Trust } from "@okfit/profiles";
 import { Option } from "effect";
 import { ENGINE_CHECKS } from "./engineChecks.js";
 
@@ -73,6 +73,28 @@ export const withoutDisabled = (
 	disabled === undefined || disabled.size === 0
 		? checks
 		: checks.map((check): AnyCheck => (disabled.has(check.id) ? { ...check, status: "unavailable" } : check));
+
+/** The id of the set step's finding that the local config file is tracked: a name a front end may switch off, and no check. */
+const LOCAL_TRACKED_ID = "config-local-tracked";
+
+/**
+ * The ids in `disabled` that name nothing the engine can switch off: no check of `checks`, none of any named profile (its
+ * checks are added only for a bundle that has the profile, so a front end may name one before any bundle does) and not
+ * the set step's `config-local-tracked`. Sorted. A mistyped id would otherwise leave its check running with no word.
+ *
+ * @internal
+ */
+export const unknownDisabled = (
+	checks: ReadonlyArray<AnyCheck>,
+	disabled: ReadonlySet<string> | undefined,
+): ReadonlyArray<string> => {
+	if (disabled === undefined || disabled.size === 0) return [];
+	const known = new Set<string>([LOCAL_TRACKED_ID, ...checks.map((check) => check.id)]);
+	for (const name of PROFILE_NAMES) {
+		for (const check of profileChecksOf(Profiles.get(name))) known.add(check.id);
+	}
+	return [...disabled].filter((id) => !known.has(id)).toSorted();
+};
 
 /**
  * The codes of a report in the order the lint rules gave them: core's `LINT_CODE_ORDER`, then `generated-at-drift`. A

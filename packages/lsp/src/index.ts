@@ -5,7 +5,7 @@
  *
  * @packageDocumentation
  */
-export { SEVERITY, sourceTextOf, toLspDiagnostic } from "./convert/diagnostic.js";
+export { SEVERITY, sourceIndexOf, toLspDiagnostic } from "./convert/diagnostic.js";
 export { toLspLocation, toLspRange } from "./convert/range.js";
 export { LspError } from "./errors.js";
 export type { CodeActionOptions } from "./features/actions.js";

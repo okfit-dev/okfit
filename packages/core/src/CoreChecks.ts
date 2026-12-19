@@ -275,14 +275,14 @@ export const CoreChecks = {
 	/** `superseded-by-orphan` for one document: `superseded_by` set while the status is not deprecated. */
 	supersededByOrphan: conceptCheck("superseded-by-orphan", {}, (concept) => supersededByOrphanFindings(concept)),
 	/**
-	 * `superseded-by-unresolved` for one deprecated document: a replacement that is not a concept. Resolves against
-	 * `Facts.LinkTargets` (`Graph.resolveIn`), not the bundle.
+	 * `superseded-by-unresolved` for one deprecated document: a replacement that is not a concept. Reads
+	 * `Facts.SupersededByTarget`, how this document's own `superseded_by` resolves, so it reruns when that resolution
+	 * moves and not for a heading or a file it does not name.
 	 */
 	supersededByUnresolved: conceptCheck(
 		"superseded-by-unresolved",
-		{ targets: Facts.LinkTargets },
-		(concept, { targets }) =>
-			supersededByUnresolvedFindings(concept, (from, raw, field) => Graph.resolveIn(targets, from, raw, field)),
+		{ resolved: Facts.SupersededByTarget },
+		(concept, { resolved }) => supersededByUnresolvedFindings(concept, resolved),
 	),
 	/** `stale` for one document: past its `stale_after` at the clock. Reads `Facts.Now`. */
 	stale: conceptCheck("stale", { now: Facts.Now }, (concept, { now }) => staleFindings(concept, now)),

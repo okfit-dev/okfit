@@ -43,8 +43,10 @@ const world = () => {
 		},
 		note: () => {},
 	});
-	const stop = (rows: ReadonlyArray<{ checkout: string; path?: string; paths: ReadonlyArray<string> }> = []) =>
-		decideStop({ ...request, project_dir: project }, deps(rows));
+	const stop = (
+		rows: ReadonlyArray<{ checkout: string; path?: string; paths: ReadonlyArray<string> }> = [],
+		over: Partial<StopDeps> = {},
+	) => decideStop({ ...request, project_dir: project }, { ...deps(rows), ...over });
 	return { project, kb, record, file, stop, memory, cleanup: () => rmSync(project, { recursive: true, force: true }) };
 };
 
@@ -146,8 +148,28 @@ describe("the reminder for an entry settle marked needs-resolution", () => {
 		expect(verdict).toEqual({
 			decision: "block",
 			reason:
-				"okfit: kb: an earlier update's checkout move is unfinished; run okfit bundles settle kb to see why, and if it keeps failing drop the entry with okfit bundles settle kb --drop <topic>.",
+				"okfit: kb: an earlier update's checkout move is unfinished; run okfit bundles settle kb to see why. If it keeps failing, dropping the entry is the user's call: okfit bundles settle kb --drop <topic>.",
 		});
+	});
+	it("a project the cache knows has no writable checkout names no checkout, so no record is read and the stop is allowed", () => {
+		const w = world();
+		w.record({ version: 2, entries: [], conflicted: [], retired: [{ topic: "t", commit: "a".repeat(40) }] });
+		let asked = 0;
+		const verdict = w.stop([], {
+			mayHaveEdits: () => false,
+			checkouts: () => [],
+			check: () => {
+				asked += 1;
+				return [];
+			},
+		});
+		expect(verdict).toEqual({ decision: "allow" });
+		expect(asked).toBe(0);
+	});
+	it("a project the cache knows has no writable checkout and no record is still allowed with no note", () => {
+		const w = world();
+		expect(w.stop([], { mayHaveEdits: () => false })).toEqual({ decision: "allow" });
+		expect(w.memory.writes).toBe(0);
 	});
 	it("ignores an entry that is not needs-resolution", () => {
 		const w = world();

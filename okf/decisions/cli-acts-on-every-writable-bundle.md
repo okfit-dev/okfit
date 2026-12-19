@@ -8,7 +8,7 @@ tags:
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-05T23:33:28Z
+  at: 2026-12-19T01:30:57Z
 sources:
   - resource: ../../packages/engine/src/verify/plan.ts
     title: planVerifySet, the per-bundle plan of a verify run.
@@ -20,7 +20,7 @@ sources:
     title: planFor, verifyPicked and verifyBatched.
 x-okfit-integrity:
   generated:
-    body: bd7037fe7ce41d87
+    body: 7ca33a2986db03df
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:57Z
@@ -114,8 +114,12 @@ ask for `--bundle`, because the id alone does not say which bundle is meant.
 ## Consequences
 
 - A read-only bundle is skipped, not an error, in a run over every bundle; a run that
-  names it is refused. A config option for what a refused bundle does to the exit code
-  is not built.
+  names it is refused. There is no config option for what a refused bundle does to the
+  exit code, and none is planned: a read-only skip stays `0`, every other refusal gives its
+  own code, and the run exits with the highest. Verify is a human act at a terminal, and
+  `validate --fix` in CI runs scoped with `--bundle`, so the option has no caller; a
+  per-project key would be a contract to keep with no user. If a caller appears, it is one
+  optional key added then.
 - `sync --publication` resolves a publication's render sources only inside the bundle
   that holds it, so a source in another bundle fails as not found.
 - The picker reads the drift previews of every `Ready` bundle before its first frame.

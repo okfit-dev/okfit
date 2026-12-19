@@ -12,8 +12,10 @@ import {
 	describesOwnBundle,
 	ensureLocalConfigIgnored,
 	files,
+	foldCheckFailures,
 	forDiagnostics,
 	knowledgeRepoTargets,
+	ownNameFromDirectory,
 	provideConfig,
 	repositoryTrustFor,
 	resolveBundleRoot,
@@ -221,7 +223,7 @@ export const initProgram = (input: InitInput, cwd: string) =>
 					// The repository holds no bundle: its root stands in for the bundle root the boundary rule places.
 					yield* placeInitTargets({
 						projectRoot,
-						bundleName: path.basename(projectRoot),
+						bundleName: ownNameFromDirectory(projectRoot, path),
 						bundleRoot: projectRoot,
 						written: [file.path, path.join(projectRoot, ".gitignore")],
 						statted: paths.filter((target) => target !== file.path),
@@ -306,7 +308,7 @@ export const initProgram = (input: InitInput, cwd: string) =>
 				// link leads out of, or that a read checkout contains, is refused (exit 64) and nothing is written.
 				const placement = yield* placeInitTargets({
 					projectRoot,
-					bundleName: merged.bundle?.name ?? path.basename(bundleRoot),
+					bundleName: merged.bundle?.name ?? ownNameFromDirectory(bundleRoot, path),
 					bundleRoot,
 					written: [...written, path.join(projectRoot, ".gitignore")],
 					statted: paths.filter((target) => !written.includes(target)),
@@ -346,7 +348,9 @@ export const initProgram = (input: InitInput, cwd: string) =>
 					repositoryTrustFor(placement),
 					Effect.provide(Layer.mergeAll(Git.layer, GitHistory.layer)),
 				);
-				const diagnostics = collect(result.report.conformance, result.report.lint, result.profileDiagnostics);
+				const diagnostics = foldCheckFailures(
+					collect(result.report.conformance, result.report.lint, result.profileDiagnostics),
+				);
 				const theme = yield* CliTheme;
 				for (const line of human(diagnostics, { paint: theme.paint })) {
 					yield* Console.log(line);

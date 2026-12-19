@@ -2,10 +2,17 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CONFIG_GLOB, LOCAL_CONFIG_GLOB } from "../src/config-glob.js";
-import { OKFIT_COMMANDS, VERIFY_AND_MARK_STABLE_COMMAND } from "../src/tree/wire.js";
+import { OKFIT_COMMANDS, REFRESH_COMMAND, VERIFY_AND_MARK_STABLE_COMMAND } from "../src/tree/wire.js";
 
 const root = join(import.meta.dirname, "..");
 const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as Record<string, unknown>;
+
+/** The ids in the language server's own `OKFIT_COMMANDS`: the extension copies a subset rather than importing @okfit/lsp. */
+const serverCommandIds = (): ReadonlyArray<string> => {
+	const names = readFileSync(join(root, "..", "packages", "lsp", "src", "features", "names.ts"), "utf8");
+	const block = /OKFIT_COMMANDS = \[([^\]]*)\]/.exec(names)?.[1] ?? "";
+	return [...block.matchAll(/"(okfit\.lsp\.[A-Za-z]+)"/g)].map((match) => match[1] as string);
+};
 
 describe("extension manifest", () => {
 	it("carries the Marketplace-required fields", () => {
@@ -108,7 +115,11 @@ describe("extension manifest", () => {
 			(c) => c.command,
 		);
 		expect(contributed.length).toBeGreaterThan(0);
-		for (const id of OKFIT_COMMANDS) expect(contributed).not.toContain(id);
+		// The server's own list, not the extension's copy: a server id the copy omits (`okfit.lsp.applyMigrationFix`) is
+		// registered by the client all the same, so a contributed command with that id would break the start too.
+		const served = serverCommandIds();
+		expect(served.length).toBeGreaterThan(0);
+		for (const id of served) expect(contributed).not.toContain(id);
 	});
 });
 
@@ -142,5 +153,41 @@ describe("okfit.verifyAndMarkStable manifest entries", () => {
 		expect(OKFIT_COMMANDS).toContain("okfit.lsp.verifyAndMarkStable");
 		expect(OKFIT_COMMANDS.indexOf("okfit.lsp.verifyAndMarkStable")).toBe(2);
 		expect(VERIFY_AND_MARK_STABLE_COMMAND).toBe("okfit.lsp.verifyAndMarkStable");
+	});
+});
+
+describe("okfit.refresh manifest entries", () => {
+	const contributes = manifest.contributes as {
+		commands: Array<{ command: string; title?: string; category?: string; icon?: string }>;
+		menus: Record<string, Array<{ command: string; when?: string; group?: string }>>;
+	};
+
+	it("is contributed as `Refresh Checks` under category OKF", () => {
+		const entry = contributes.commands.find((c) => c.command === "okfit.refresh");
+		expect(entry?.title).toBe("Refresh Checks");
+		expect(entry?.category).toBe("OKF");
+		expect(entry?.icon).toBe("$(sync)");
+	});
+
+	it("is gated in the command palette on a live bundle and its own okfit.hasRefresh key", () => {
+		const entry = (contributes.menus.commandPalette ?? []).find((p) => p.command === "okfit.refresh");
+		expect(entry?.when).toBe("okfit.hasBundle && okfit.hasRefresh");
+	});
+
+	it("sits on the OKF Concepts view title bar, gated on okfit.hasRefresh", () => {
+		const entries = (contributes.menus["view/title"] ?? []).filter((e) => e.command === "okfit.refresh");
+		expect(entries.map((e) => e.when)).toEqual(["view == okfit.concepts && okfit.hasRefresh"]);
+		expect(entries[0]?.group).toBe("navigation@3");
+	});
+
+	it("calls a command the language server advertises", () => {
+		const served = serverCommandIds();
+		expect(served).toContain(REFRESH_COMMAND);
+		for (const id of OKFIT_COMMANDS) expect(served).toContain(id);
+	});
+
+	it("is mirrored by the server command it calls in OKFIT_COMMANDS", () => {
+		expect(OKFIT_COMMANDS).toContain("okfit.lsp.refresh");
+		expect(REFRESH_COMMAND).toBe("okfit.lsp.refresh");
 	});
 });

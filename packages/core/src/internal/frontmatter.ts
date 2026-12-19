@@ -1,4 +1,5 @@
 import type { Frontmatter, MarkdownDocument } from "@effected/markdown";
+import type { SourceIndex } from "@effected/source";
 import { Option } from "effect";
 import type { Concept } from "../Concept.js";
 import type { DiagnosticSeverity } from "../Diagnostic.js";
@@ -19,13 +20,19 @@ const FAMILY_ISSUE_SEVERITY: Record<FamilyIssue["code"], DiagnosticSeverity> = {
 
 interface Context {
 	readonly file: string;
-	readonly text: string;
+	/** The parsed document: its `source` is the text every range is read from, its `lineIndex` is shared by all of them. */
+	readonly document: MarkdownDocument;
 	readonly node: Frontmatter;
 }
 
-const spanToRange = (text: string, path: ReadonlyArray<string | number>, node: Frontmatter): DiagnosticRange => {
+const spanToRange = (
+	text: string,
+	path: ReadonlyArray<string | number>,
+	node: Frontmatter,
+	index: SourceIndex,
+): DiagnosticRange => {
 	const span = frontmatterAnchorSpan(text, node, path);
-	return DiagnosticRange.fromOffset(text, span.offset, span.length);
+	return DiagnosticRange.fromIndex(index, span.offset, span.length);
 };
 
 /**
@@ -45,11 +52,11 @@ export const frontmatterPathRange = (
 ): DiagnosticRange | undefined =>
 	Option.match(document.frontmatter, {
 		onNone: () => undefined,
-		onSome: (node) => spanToRange(document.source, path, node),
+		onSome: (node) => spanToRange(document.source, path, node, document.lineIndex),
 	});
 
 const rangeFor = (context: Context, path: ReadonlyArray<string | number>): DiagnosticRange =>
-	spanToRange(context.text, path, context.node);
+	spanToRange(context.document.source, path, context.node, context.document.lineIndex);
 
 const toDiagnostic = (context: Context, issue: FamilyIssue): Diagnostic =>
 	Diagnostic.make({

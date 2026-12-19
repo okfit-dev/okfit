@@ -4,6 +4,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import { Effect, Layer, Option } from "effect";
+import { chooseBundle } from "../../src/config/choose.js";
 import { describeConfigCause } from "../../src/config/issues.js";
 import type { BundleSetConfigError } from "../../src/config/set.js";
 import { describesOwnBundle, resolveBundleSet, selectBundles } from "../../src/config/set.js";
@@ -563,9 +564,38 @@ describe("resolveBundleSet: references and repo", () => {
 					});
 					assert.deepStrictEqual(Option.getOrUndefined(refs.get("self")?.local ?? Option.none()), dir);
 					assert.strictEqual(refs.get("self")?.path, "");
+					// Only the consumer's own repository is `own`: a checkout's files belong to that checkout's repository.
+					assert.strictEqual(refs.get("self")?.own, true);
+					assert.isUndefined(refs.get("kit")?.own);
+					assert.isUndefined(refs.get("far")?.own);
 					assert.isTrue(Option.isNone(refs.get("far")?.local ?? Option.some("wrong")));
 				}),
 			),
+	);
+
+	it.effect("a reference into the consumer's repository is own only where no declared checkout holds the root", () =>
+		withDir("okfit-set-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"okfit.toml":
+						'repo = "https://github.com/o/me.git"\n[bundles.mm]\npath = "mm"\n[checkouts.sb]\nrepo = "o/sandbox"\npath = "sb"\n',
+					"mm/okfit.toml":
+						'[references.plain]\nrepo = "o/me"\npath = "docs"\n[references.held]\nrepo = "o/me"\npath = "sb/kit"\n[references.holder]\nrepo = "o/me"\npath = "sb"\n',
+					"docs/x.md": "x",
+					"sb/index.md": "x",
+					"sb/kit/x.md": "x",
+				});
+				const refs = entryNamed(yield* setAt(dir), "mm").references;
+				// Control: the root is found, in the consumer's repository, and held by no checkout.
+				assert.deepStrictEqual(Option.getOrUndefined(refs.get("plain")?.local ?? Option.none()), join(dir, "docs"));
+				assert.strictEqual(refs.get("plain")?.own, true);
+				// Placed inside (or at) a declared checkout: found, but the checkout's repository judges it, so it is not own.
+				assert.deepStrictEqual(Option.getOrUndefined(refs.get("held")?.local ?? Option.none()), join(dir, "sb", "kit"));
+				assert.isUndefined(refs.get("held")?.own);
+				assert.deepStrictEqual(Option.getOrUndefined(refs.get("holder")?.local ?? Option.none()), join(dir, "sb"));
+				assert.isUndefined(refs.get("holder")?.own);
+			}),
+		),
 	);
 
 	it.effect("a bundle config whose reference path leaves its repository is invalid", () =>
@@ -1452,6 +1482,99 @@ describe("BundleSet.own (M1)", () => {
 				yield* writeTree(dir, { "okfit.toml": '[bundles.bb]\npath = "bb"\n' });
 				assert.isTrue(Option.isNone((yield* setAt(dir)).own));
 				assert.isFalse(describesOwnBundle(yield* resolvedAt(dir)));
+			}),
+		),
+	);
+});
+
+describe("resolveBundleSet: the own bundle named by its directory (#581)", () => {
+	const RLO = String.fromCodePoint(0x202e);
+	const TAG_A = String.fromCodePoint(0xe0041);
+	const NAME_OF = (toml: string, tree: Record<string, string>) =>
+		withDir("okfit-set-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, { "okfit.toml": toml, ...tree });
+				return yield* setAt(dir);
+			}),
+		);
+
+	it.effect("takes the name cleaned of line breaks, controls, bidi and TAG characters, and chooses by that name", () =>
+		Effect.gen(function* () {
+			const set = yield* NAME_OF(`[bundle]\npath = "docs/ok${RLO}${TAG_A}f"\n`, {
+				[`docs/ok${RLO}${TAG_A}f/index.md`]: "x",
+			});
+			assert.deepStrictEqual(
+				set.bundles.map((entry) => entry.name),
+				["okf"],
+			);
+			// control: the entry is the directory that was named, with its real (hostile) root
+			assert.include(set.bundles[0]?.root ?? "", RLO);
+			const choice = chooseBundle(set, Option.some("okf"), { preferOwn: true });
+			assert.strictEqual(choice._tag, "Chosen");
+			if (choice._tag === "Chosen") assert.strictEqual(choice.entry.root, set.bundles[0]?.root);
+		}),
+	);
+
+	it.effect("leaves an ordinary directory name byte-identical", () =>
+		Effect.gen(function* () {
+			for (const name of ["Docs", "my_okf", "okf", "caf\u00e9", "\u65e5\u672c"]) {
+				const set = yield* NAME_OF(`[bundle]\npath = "x/${name}"\n`, { [`x/${name}/index.md`]: "x" });
+				assert.strictEqual(set.bundles[0]?.name, name);
+			}
+		}),
+	);
+
+	it.effect("takes the default name okf when nothing of the directory's name is left", () =>
+		NAME_OF(`[bundle]\npath = "x/${RLO}${TAG_A}"\n`, { [`x/${RLO}${TAG_A}/index.md`]: "x" }).pipe(
+			Effect.map((set) =>
+				assert.deepStrictEqual(
+					set.bundles.map((entry) => entry.name),
+					["okf"],
+				),
+			),
+		),
+	);
+
+	it.effect("fails as a duplicate when the cleaned name is another entry's name", () =>
+		withDir("okfit-set-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"okfit.toml": `[bundle]\npath = "docs/ok${RLO}f"\n[bundles.okf]\npath = "other"\n`,
+					[`docs/ok${RLO}f/index.md`]: "x",
+					"other/okfit.toml": '[bundle]\npath = "."\n',
+				});
+				const resolved = yield* resolvedAt(dir);
+				const error = yield* Effect.flip(resolveBundleSet(resolved)).pipe(
+					Effect.provide(Layer.merge(TestPlatform, gitAnswering(undefined))),
+				);
+				assert.strictEqual(error._tag, "BundleSetConfigError");
+				if (error._tag !== "BundleSetConfigError") return;
+				assert.include(error.reason, 'bundle name "okf" is declared more than once');
+				assert.notInclude(error.reason, RLO);
+				// the own bundle never wrote that name: the error says it came from the directory, and how to set it
+				assert.include(error.declarations[0] ?? "", "[bundle] (named from its directory");
+				assert.include(error.declarations[0] ?? "", "set [bundle] name");
+				assert.strictEqual(error.declarations[1], "[bundles.okf]");
+				assert.notInclude(error.message, RLO);
+			}),
+		),
+	);
+
+	it.effect("names the own bundle plainly in a duplicate when its name is set in the config", () =>
+		withDir("okfit-set-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"okfit.toml": `[bundle]\npath = "docs"\nname = "okf"\n[bundles.okf]\npath = "other"\n`,
+					"docs/index.md": "x",
+					"other/okfit.toml": '[bundle]\npath = "."\n',
+				});
+				const resolved = yield* resolvedAt(dir);
+				const error = yield* Effect.flip(resolveBundleSet(resolved)).pipe(
+					Effect.provide(Layer.merge(TestPlatform, gitAnswering(undefined))),
+				);
+				assert.strictEqual(error._tag, "BundleSetConfigError");
+				if (error._tag !== "BundleSetConfigError") return;
+				assert.deepStrictEqual(error.declarations, ["[bundle]", "[bundles.okf]"]);
 			}),
 		),
 	);

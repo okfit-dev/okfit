@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { BundleRead } from "@okfit/core";
 import { Bundle, ConceptId, Diagnostic } from "@okfit/core";
 import { Effect, FileSystem, Option, Result } from "effect";
+import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import { makeDocuments } from "../../src/engine/documents.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
@@ -19,6 +20,7 @@ import {
 	validatedOf,
 } from "../utils/engine.js";
 import { macrotask, ok, snapshotLabel, snapshotNodes } from "../utils/factGraph.js";
+import { occurrences } from "../utils/occurrences.js";
 
 // The engine's documents as sources and facts: each file's text a keyed source, each parse a fact, the bundle a step
 // validates the fact assembled from them. Driven through `dispatch` over memfs trees and read through `recomputed` and
@@ -77,7 +79,7 @@ describe("documents in the engine's graph", () => {
 				`parsed[${keyOf("b.md")}]`,
 				`bundle[${ROOT}]`,
 			]) {
-				assert.include(labels, label);
+				assert.strictEqual(occurrences(labels, label), 1, label);
 			}
 			// The step's bundle is the fact's own value.
 			assert.strictEqual(Option.getOrThrow(yield* engine.bundle(ROOT)), bundle);
@@ -150,7 +152,7 @@ describe("documents in the engine's graph", () => {
 			]);
 			const bundle = validatedOf(outcome.bundles.get(ROOT)).bundle;
 			assert.strictEqual(bundle.concepts.size, 3);
-			assert.include(yield* labelsOf(engine), `text[${keyOf("c.md")}]`);
+			assert.strictEqual(occurrences(yield* labelsOf(engine), `text[${keyOf("c.md")}]`), 1, `text[${keyOf("c.md")}]`);
 			// Closing the buffer of a file that exists nowhere else drops it from the bundle again.
 			const closed = yield* validateRoot(engine, "edit", [{ _tag: "DocumentClosed", path: C }]);
 			assert.strictEqual(validatedOf(closed.bundles.get(ROOT)).bundle.concepts.size, 2);
@@ -252,15 +254,25 @@ describe("documents in the engine's graph", () => {
 		Effect.gen(function* () {
 			const engine = yield* started;
 			const mine = (labels: ReadonlyArray<string>) => labels.filter((label) => label.includes("b.md"));
-			// Positive control: before the deletion the file's members are in the graph, the stored result of its check among them.
+			// Positive control: before the deletion the file's members are in the graph: its text and its parse, once each, and
+			// the stored result of each document-scope check that ran for it (`broken-links` among them), and the members named below.
 			const before = mine(yield* labelsOf(engine));
-			assert.includeMembers(before, [
-				`parsed[${keyOf("b.md")}]`,
-				`result[broken-links\0${keyOf("b.md")}]`,
-				`text[${keyOf("b.md")}]`,
-			]);
-			// Every other member is the stored result of another document-scope check.
-			assert.isTrue(before.every((label) => /^(parsed|text|result)\[/.test(label)));
+			const documentChecks = new Set(
+				BUILTIN_CHECKS.filter((check) => check.scope === "document").map((check) => check.id),
+			);
+			const resultLabels = [...documentChecks].map((id) => `result[${id}\0${keyOf("b.md")}]`);
+			assert.strictEqual(occurrences(before, `parsed[${keyOf("b.md")}]`), 1);
+			assert.strictEqual(occurrences(before, `text[${keyOf("b.md")}]`), 1);
+			assert.strictEqual(occurrences(before, `result[broken-links\0${keyOf("b.md")}]`), 1);
+			const others = before.filter((label) => !/^(parsed|text)\[/.test(label));
+			assert.isAbove(others.length, 1);
+			// Every other member is the stored result of a document-scope check, the concept's trust signal and its input, or its
+			// `superseded_by` resolution.
+			assert.deepStrictEqual(
+				others.filter((label) => !resultLabels.includes(label) && !/^(signal|signalInput|supersededBy)\[/.test(label)),
+				[],
+			);
+			assert.strictEqual(new Set(others).size, others.length);
 			// An editor holds a buffer on another file, one that is not on disk as it reads there, while b.md is deleted.
 			const buffered = moduleConcept("A", "See [B](b.md). Only in the buffer.");
 			yield* committing(engine, [opened(A, buffered)]);

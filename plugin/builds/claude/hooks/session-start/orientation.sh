@@ -334,6 +334,7 @@ trust_line=$(jq_ctx '
 # check, paths, operation, code) is read into a line. The lines go into their checkout's entry below, so
 # the 2,000-byte checkouts cap covers them.
 SETTLE_LIMIT_SECONDS=8
+SETTLE_GRACE_TICKS=10
 # The most of the root index.md the hook reads: the same 2,000,000 bytes as INDEX_TEXT_LIMIT in the engine's
 # context/run.ts, which cuts the CLI's `index_text` there (packages/engine/src/context/run.ts).
 INDEX_TEXT_LIMIT=2000000
@@ -342,15 +343,51 @@ settle_names=$(jq_ctx '[(.checkouts // [])[]? | select(type == "object" and .man
 if [ -n "$settle_names" ] && [ "$settle_names" != "[]" ]; then
 	settle_mode="--remote-only"
 	[ "$(hook_input source 2>/dev/null || true)" = "startup" ] && settle_mode=""
+	# The host's TERM (or INT, HUP) while the child runs: stop its group (settle_end: TERM, a grace period, then KILL)
+	# and remove its file, then end. Never an EXIT trap: it would replace the hook library's fail-open one. Exiting
+	# non-zero lands in the library's trap, which logs it and lets the host go on. The trap is in place before the
+	# file exists, so no signal finds it half made.
+	settle_out=""
+	settle_pid=""
+	# Set from just before the child is started until its pid is held, because bash runs a pending trap between the
+	# `&` and the assignment of `$!`: the pid is then `$!`. It is never read once cleared, since after the child is
+	# reaped `$!` still names it and the pid may be another process's.
+	settle_launching=""
+	# settle_end pid — TERM the child's group and the child, give it SETTLE_GRACE_TICKS ticks to end, then always KILL
+	# the group: the leader may have ended on TERM while a grandchild ignored it, and the group kill is harmless when
+	# the group is gone. The leader itself is killed only while it is alive.
+	settle_end() {
+		kill -TERM -- "-$1" 2>/dev/null || true
+		kill -TERM "$1" 2>/dev/null || true
+		settle_grace=0
+		while kill -0 "$1" 2>/dev/null && [ "$settle_grace" -lt "$SETTLE_GRACE_TICKS" ]; do
+			sleep 0.1
+			settle_grace=$((settle_grace + 1))
+		done
+		kill -KILL -- "-$1" 2>/dev/null || true
+		if kill -0 "$1" 2>/dev/null; then
+			kill -KILL "$1" 2>/dev/null || true
+			sleep 0.1
+		fi
+	}
+	settle_stop() {
+		settle_target=${settle_pid:-${settle_launching:+$!}}
+		[ -z "$settle_target" ] || settle_end "$settle_target"
+		[ -z "$settle_out" ] || rm -f "$settle_out" 2>/dev/null || true
+		exit 143
+	}
+	trap settle_stop TERM INT HUP
 	settle_out=$(mktemp 2>/dev/null || true)
 	if [ -n "$settle_out" ]; then
 		# cli_cmd is deliberately unquoted (see the context call above). Job control gives the child its own
 		# process group (when the shell cannot, the group kill below fails harmlessly and only the child is
 		# signalled), so a grandchild of a multi-word OKFIT_CLI_CMD dies with it.
 		set -m 2>/dev/null || true
+		settle_launching=1
 		# shellcheck disable=SC2086
 		$cli_cmd bundles settle --format json $settle_mode >"$settle_out" 2>/dev/null </dev/null &
 		settle_pid=$!
+		settle_launching=""
 		set +m 2>/dev/null || true
 		settle_ticks=0
 		while kill -0 "$settle_pid" 2>/dev/null && [ "$settle_ticks" -lt $((SETTLE_LIMIT_SECONDS * 10)) ]; do
@@ -359,25 +396,16 @@ if [ -n "$settle_names" ] && [ "$settle_names" != "[]" ]; then
 		done
 		settle_ok=1
 		if kill -0 "$settle_pid" 2>/dev/null; then
-			# Over the limit: TERM the group, give it one second, then KILL. Never wait on a live process.
+			# Over the limit: end the group (TERM, the grace period, KILL). Never wait on a live process.
 			settle_ok=0
-			kill -TERM -- "-$settle_pid" 2>/dev/null || true
-			kill -TERM "$settle_pid" 2>/dev/null || true
-			settle_grace=0
-			while kill -0 "$settle_pid" 2>/dev/null && [ "$settle_grace" -lt 10 ]; do
-				sleep 0.1
-				settle_grace=$((settle_grace + 1))
-			done
-			if kill -0 "$settle_pid" 2>/dev/null; then
-				kill -KILL -- "-$settle_pid" 2>/dev/null || true
-				kill -KILL "$settle_pid" 2>/dev/null || true
-				sleep 0.1
-			fi
+			settle_end "$settle_pid"
 		fi
 		settle_rc=137
 		if ! kill -0 "$settle_pid" 2>/dev/null; then
 			settle_rc=0
 			wait "$settle_pid" 2>/dev/null || settle_rc=$?
+			# Reaped: a signal from here on has no child to stop, and its pid may belong to another process.
+			settle_pid=""
 		fi
 		if [ "$settle_ok" -eq 1 ] && { [ "$settle_rc" -eq 0 ] || [ "$settle_rc" -eq 1 ] || [ "$settle_rc" -eq 64 ]; } \
 			&& [ "$(($(wc -c <"$settle_out" 2>/dev/null || echo 0)))" -le 1000000 ]; then
@@ -388,8 +416,9 @@ if [ -n "$settle_names" ] && [ "$settle_names" != "[]" ]; then
 				def listed($k): (.[$k] | type) == "array" and (.[$k] | length) > 0;
 				def next: if . == "submit" or . == "drop" or . == "settle" or . == "none" then . else "settle" end;
 				if type != "object" or .schema != "okfit.bundles.settle/1" or (.checkouts | type) != "array" then {} else
-					[.checkouts[:200][] | . as $row | select(type == "object" and .status == "settled" and (.checkout | type) == "string"
-						and (.checkout | test("\\A[a-z][a-z0-9-]{1,31}\\z")) and ($names | index($row.checkout)) != null)
+					[([.checkouts[] | . as $row | select(type == "object" and .status == "settled" and (.checkout | type) == "string"
+						and (.checkout | test("\\A[a-z][a-z0-9-]{1,31}\\z")) and ($names | index($row.checkout)) != null)]
+						| sort_by(if (.outcomes | type) == "array" and any(.outcomes[]; type == "object" and .status == "needs-resolution") then 0 else 1 end))[:200][]
 						| .checkout as $c
 						| ((.outcomes | if type == "array" then map(select(type == "object")) else [] end)) as $o
 						| (first($o[] | select(.status == "needs-resolution")) // null) as $nr
@@ -400,7 +429,7 @@ if [ -n "$settle_names" ] && [ "$settle_names" != "[]" ]; then
 								| "okfit settle: \($c) has a pull request" + (if $p != null then " (#\($p))" else "" end)
 								+ (if $t != null then " for \($t)" else "" end) + " that needs your resolution; "
 								+ (if $t != null and $n == "submit" then "run okfit bundles submit \($c) --topic \($t) --title \"<text>\""
-								   elif $t != null and $n == "drop" then "a submit cannot fix it: run okfit bundles settle \($c) --drop \($t)"
+								   elif $t != null and $n == "drop" then "a submit cannot fix it; run okfit bundles settle \($c) to see why, or dropping it is the user\u0027s call: okfit bundles settle \($c) --drop \($t)"
 								   else "run okfit bundles settle \($c)" end)
 						 elif any($o[]; .status == "needs-foreground") then "okfit settle: \($c) needs a foreground update; run okfit bundles settle \($c)"
 						 elif any($o[]; .status == "failed") then "okfit settle: \($c) could not update a pull request; run okfit bundles settle \($c) to see why"
@@ -421,6 +450,7 @@ if [ -n "$settle_names" ] && [ "$settle_names" != "[]" ]; then
 		fi
 		rm -f "$settle_out" 2>/dev/null || true
 	fi
+	trap - TERM INT HUP
 fi
 
 # --- "how to work" instructions ---------------------------------------------------
@@ -572,6 +602,8 @@ budget_left=$((TOTAL_BUDGET - $(byte_len "$head_text") - $(byte_len "$tail_text"
 # as `unknown` (or not at all for the optional lines), and anything but the exact
 # string `read-write` is told as read-only. They are sized first: a read-only
 # warning outranks the rest of the map when the budget is short.
+# An entry whose settle line says a pull request needs the user's resolution goes first (the sort
+# is stable, so the rest keep config order), so the cut below never drops it for a later checkout.
 # The entries are built, sized and chosen inside jq, which is handed the byte budget; bash
 # reads back only the entries that fit (at most the cap) and a meta line, and never
 # substitutes, splits or loops over the full text, which is unbounded and, under bash 3.2,
@@ -582,7 +614,8 @@ co_out=$(printf '%s' "$context_json" | jq -r --argjson cap 2000 --argjson left "
 	(.checkouts // []) as $cs
 	| if ($cs | type) != "array" or ($cs | length) == 0 then empty else
 		[$cs[] | select(type == "object" and (.name | str) != "") |
-			(.path | orunknown) as $path
+			((if (.name | type) == "string" and (($settle[.name] // "") | contains("needs your resolution")) then 0 else 1 end)) as $urgent
+			| (.path | orunknown) as $path
 			| (if .access == "read-write" then "read-write" else "read-only" end) as $access
 			| [("- " + (.name | str) + " (" + (.state | orunknown) + ", " + $access + "): " + $path
 				+ " — repo " + (.repo | orunknown)),
@@ -603,7 +636,8 @@ co_out=$(printf '%s' "$context_json" | jq -r --argjson cap 2000 --argjson left "
 			(if (.purpose | str) != "" then "  purpose: " + (.purpose | str) else empty end),
 			(if (.layout | str) != "" then "  layout: " + (.layout | str) else empty end),
 			(if (.start_here | str) != "" then "  start here: " + (.start_here | str) else empty end)]
-			| join("\n")] as $E
+			| {u: $urgent, t: join("\n")}]
+			| (sort_by(.u) | map(.t)) as $E
 		| ($E | length) as $total
 		| if $total == 0 then empty else
 			($E | map(utf8bytelength + 1)) as $L

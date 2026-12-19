@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: Agents submit per task and generated files are regenerated, not merged
-description: "Concurrent writers to a knowledge repository are handled by regenerating index.md and log.md rather than merging them, and by agents submitting per task through the flow the knowledge repository declares in [contribute]. okfit bundles submit acts on [contribute]: one pull request in flight per checkout, held while it is queued, and generated files left out of the carried edits. okfit bundles settle follows each submitted pull request, rebuilds a generated-file collision with no agent and hands a real conflict to the agent; it is built and not yet merged or released."
+description: "Concurrent writers to a knowledge repository are handled by regenerating index.md and log.md rather than merging them, and by agents submitting per task through the flow the knowledge repository declares in [contribute]. okfit bundles submit acts on [contribute]: one pull request in flight per checkout, held while it is queued, and generated files left out of the carried edits. okfit bundles settle follows each submitted pull request, rebuilds a generated-file collision with no agent and hands a real conflict to the agent; it is built and released (cli 0.21.0)."
 tags:
   - architecture
   - dx
@@ -18,11 +18,11 @@ sources:
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-12-03T22:22:28Z
+  at: 2026-12-19T01:30:57Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 84a36fd7c320e6fa
+    body: c1007fa81525c162
 ---
 
 # Agents submit per task and generated files are regenerated, not merged
@@ -52,8 +52,7 @@ commits, approvals for some paths. Two branches that each ran `sync` conflict in
   opens the pull request and requests the merge the repository names. The flow is
   in [bundles submit](bundles-submit-flow.md). `okfit bundles settle` is the
   tracker, piece 3 of slice 3 in [the multi-bundle
-  roadmap](../roadmaps/multi-bundle-sets.md), built and not yet merged or
-  released: it returns the checkout to its followed branch once the pull request
+  roadmap](../roadmaps/multi-bundle-sets.md), built and released (cli 0.21.0): it returns the checkout to its followed branch once the pull request
   merged, repairs a generated-file collision by rebuilding the change on the new
   base, regenerating with `sync` and pushing under a lease, re-requests auto-merge
   after a dequeue, hands a real conflict to the agent, and says so when waiting on
@@ -82,6 +81,7 @@ Submitting per edit rather than per task would open a pull request for every fil
 
 ## Consequences
 
-Until `settle` is released, a checkout stays on `okf/local` after a submit and a
-person returns it to its followed branch by hand once the pull request has merged.
+A checkout stays on `okf/local` until `okfit bundles settle` returns it to its followed
+branch, which it does once the pull request has merged; a person who does not run settle
+returns it by hand.
 The `[contribute]` keys are checked at decode and published in the JSON Schema.

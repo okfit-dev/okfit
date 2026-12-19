@@ -4,6 +4,7 @@ import { Duration, Effect, Schema, SchemaIssue } from "effect";
 import type { LintCode } from "../src/Diagnostic.js";
 import { LintCode as LintCodeSchema } from "../src/Diagnostic.js";
 import { Access, LintLevel, OkfitConfig, StaleAfterDuration } from "../src/OkfitConfig.js";
+import { Reference } from "../src/Reference.js";
 import { specExampleToml } from "./utils/configFixtures.js";
 
 const decodeDuration = Schema.decodeUnknownSync(StaleAfterDuration);
@@ -441,6 +442,60 @@ path = "kit"
 		assert.throws(() => decodeConfig({ checkouts: { git: { repo: "a/b", path: "x" } } }), /git/);
 		assert.throws(() => decodeConfig({ bundle: { name: "Not Valid" } }), /name/);
 		assert.strictEqual(decodeConfig({ bundle: { name: "patterns" } }).bundle?.name, "patterns");
+	});
+
+	it("rejects a bundle, checkout or reference name that holds a control, bidi or TAG character, anywhere in it (#581)", () => {
+		// The MCP server returns a declared bundle's name as it stands: this is why it needs no cleaning. Every character of
+		// the hidden classes (C0 and C1 controls, the line and paragraph separators, bidi controls, the TAG block) goes in
+		// the first, a middle and the last position of each of the five places a name is written.
+		const cp = (code: number): string => String.fromCodePoint(code);
+		const range = (from: number, to: number): ReadonlyArray<string> =>
+			Array.from({ length: to - from + 1 }, (_, index) => cp(from + index));
+		const hostile = [
+			...range(0x00, 0x1f),
+			...range(0x7f, 0x9f),
+			...range(0x2028, 0x2029),
+			cp(0x61c),
+			...range(0x200e, 0x200f),
+			...range(0x202a, 0x202e),
+			...range(0x2066, 0x2069),
+			...range(0xe0000, 0xe007f),
+		];
+		const places: ReadonlyArray<readonly [string, (name: string) => unknown]> = [
+			['["bundles"]', (name) => decodeConfig({ bundles: { [name]: { path: "x" } } })],
+			['["checkouts"]', (name) => decodeConfig({ checkouts: { [name]: { repo: "a/b", path: "x" } } })],
+			['["bundle"]["name"]', (name) => decodeConfig({ bundle: { name } })],
+			['["references"]', (name) => decodeConfig({ references: { [name]: { repo: "a/b" } } })],
+			// the fifth: a name a checkout lists in its `bundles` (a `ReferenceName`), which the message reaches by index
+			[
+				'["kit"]["bundles"][0]',
+				(name) => decodeConfig({ checkouts: { kit: { repo: "a/b", path: "x", bundles: [name] } } }),
+			],
+		];
+		// What the schema says when the name rule is what refused: its own pattern, then where.
+		const rule = `Expected a string matching the RegExp ${Reference.NAME_PATTERN.source}`;
+		const refusal = (decode: (name: string) => unknown, name: string): string => {
+			try {
+				decode(name);
+			} catch (error) {
+				return String(error);
+			}
+			return "";
+		};
+		for (const [where, decode] of places) {
+			// control: an ordinary name decodes in this place, so a refusal below is the hidden character's
+			assert.doesNotThrow(() => decode("okf"), undefined, undefined, where);
+			for (const char of hostile) {
+				for (const name of [`${char}okf`, `o${char}kf`, `okf${char}`]) {
+					const label = `${where} ${JSON.stringify(name)}`;
+					// the name rule itself refuses it, so the refusal below is that rule's and no other
+					assert.isFalse(Reference.NAME_PATTERN.test(name), label);
+					const message = refusal(decode, name);
+					assert.include(message, rule, label);
+					assert.include(message, where, label);
+				}
+			}
+		}
 	});
 
 	it("rejects access outside read and read-write", () => {

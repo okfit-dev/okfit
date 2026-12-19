@@ -68,6 +68,16 @@ const runBounded = async (
 	return result._tag === "Exited" ? { status: result.code, stdout: result.stdout } : undefined;
 };
 
+/**
+ * The environment the CLI runs in. The launcher drops the user's `NODE_OPTIONS` for the monitor's own node (an import
+ * of a module the plugin does not ship would end it) and hands it over as `OKFIT_HOST_NODE_OPTIONS`, so the CLI still
+ * runs the way the hooks run it: with `--use-system-ca`, say.
+ */
+export const childEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
+	const { OKFIT_HOST_NODE_OPTIONS: host, ...rest } = env;
+	return host === undefined ? rest : { ...rest, NODE_OPTIONS: host };
+};
+
 const parse = (text: string): unknown => {
 	try {
 		return JSON.parse(text) as unknown;
@@ -202,7 +212,10 @@ const isEntry = (): boolean => {
 	}
 };
 
-if (isEntry()) {
+if (isEntry() && process.argv.includes("--probe")) {
+	// The launcher's check that node can load this script at all: reaching here is the answer, so it runs nothing.
+	process.exitCode = 0;
+} else if (isEntry()) {
 	const controller = new AbortController();
 	const quit = () => controller.abort();
 	process.on("SIGTERM", quit);
@@ -214,7 +227,7 @@ if (isEntry()) {
 	try {
 		await monitor({
 			projectDir: process.cwd(),
-			env: process.env,
+			env: childEnv(process.env),
 			emit: (line) => {
 				process.stdout.write(`${line}\n`);
 			},

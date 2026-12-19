@@ -70,14 +70,15 @@ describe("provenance as checks", () => {
 				);
 				assert.deepStrictEqual(ran(keystroke), [`${BODY}:a.md`]);
 				assert.strictEqual(calls.count, 1);
-				// The git revision did not move: only the document the keystroke edited is owed.
+				// The git revision did not move, but a full event moves the disk the check reads (`requires` names both): each
+				// document is owed.
 				const save = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
-				assert.deepStrictEqual(ran(save), [`${GIT}:a.md`]);
+				assert.deepStrictEqual(ran(save), [`${GIT}:a.md`, `${GIT}:b.md`]);
 				// The check ran again, but `GitFacts` kept the path's history for this revision, so git was not asked twice.
 				assert.strictEqual(calls.count, 1);
-				// And a second save, with nothing edited, reuses both.
+				// And a second save, with nothing edited, reads the disk again and still asks git nothing.
 				const again = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
-				assert.deepStrictEqual(ran(again), []);
+				assert.deepStrictEqual(ran(again), [`${GIT}:a.md`, `${GIT}:b.md`]);
 				assert.strictEqual(calls.count, 1);
 			}).pipe(Effect.provide(platform)),
 		);
@@ -132,7 +133,7 @@ describe("provenance as checks", () => {
 						assert.deepStrictEqual(yield* gitFinding(engine, "b.md"), [b0]);
 						// Save: the git check runs again over the text in the buffer, and a.md's finding is back at its new range.
 						const save = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
-						assert.deepStrictEqual(ran(save), [`${GIT}:a.md`]);
+						assert.deepStrictEqual(ran(save), [`${GIT}:a.md`, `${GIT}:b.md`]);
 						const [a1] = yield* gitFinding(engine, "a.md");
 						assert.isNumber(a1);
 						assert.isAbove(a1 ?? 0, a0 ?? 0);
@@ -176,9 +177,13 @@ describe("provenance as checks", () => {
 					);
 					assert.deepStrictEqual(yield* failureOf(engine), []);
 					assert.isAbove(failing.count, 1);
-					// A result that succeeded is kept again.
+					// The check reads the disk too, so every full event runs it again, a result that succeeded included; but git's
+					// own answers are kept for its unmoved revision, so the rerun asks git nothing more.
+					const asked = failing.count;
 					const again = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
-					assert.deepStrictEqual(ran(again), []);
+					assert.deepStrictEqual(ran(again), [`${GIT}:a.md`, `${GIT}:b.md`]);
+					assert.strictEqual(failing.count, asked);
+					assert.deepStrictEqual(yield* failureOf(engine), []);
 				}).pipe(Effect.provide(flaky)),
 			);
 		});

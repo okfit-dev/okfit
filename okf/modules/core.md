@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:25:12Z
+  at: 2026-12-19T22:17:37Z
 x-okfit-integrity:
   generated:
-    body: 5de86cd4332e63bf
+    body: 8bc2071b96d1c72f
 ---
 
 # Core
@@ -283,7 +283,7 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   that is not a core code (a namespaced code cannot be emitted, since
   `Diagnostic.code` is a closed union, until #598), a memoized check that declares
   `refresh`, and a bundle- or set-scope check that reads a document-scope fact. The
-  types limit a memoized check's requirements to `Digest` plus the `GitFacts` and
+  types limit a memoized check's requirements to `Digest` and `Path` plus the `GitFacts` and
   `DiskFacts` it declares in `requires`, so one that needs `FileSystem` or `Git`
   itself must be opaque, and a `run` that asks for git without declaring it does
   not compile; an opaque check that declares `requires`, or an unknown state,

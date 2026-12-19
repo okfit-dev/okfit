@@ -6,6 +6,7 @@ import { make as makePinned } from "../../src/engine/Engine.js";
 import type { SnapshotNode } from "../../src/facts/snapshot.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { macrotask } from "../utils/factGraph.js";
 
 // What a step's `RunResult` carries besides the lint findings comes from facts of the bundle: `profileDiagnostics`,
 // `legacyKeys` (facts over the bundle fact), `signals` (a source the step stores, because hashing is effectful) and
@@ -75,5 +76,40 @@ describe("the facts a step's report is assembled from", () => {
 			assert.deepStrictEqual(Option.getOrThrow(yield* engine.result(ROOT)).legacyKeys, ["a", "legacy"]);
 			assert.strictEqual((yield* nodeOf(engine, "signals"))?.revision, before.signals);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+	it.effect("a root's migration report is released with the root, and another root's is kept", () =>
+		Effect.gen(function* () {
+			const OTHER = "/repo/okf2";
+			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+			yield* committing(engine, [
+				pinned(inputsAt(ROOT, { config: sessionConfig() })),
+				pinned(inputsAt(OTHER, { config: sessionConfig() })),
+			]);
+			// `validate --target`: the report is stored under the root and the target the event asked for.
+			yield* engine.dispatch(eventOf([], { validate: [ROOT, OTHER], tier: "full", target: "0.3" }));
+			const held = () =>
+				Effect.map(engine.snapshot(), (graph) =>
+					Array.from(Graph.values(Graph.nodes(graph)))
+						.map((node) => node.name)
+						.filter((name) => name.startsWith("migration[")),
+				);
+			// Each root's report is a member named for its root and target; the control that there is something to release.
+			assert.deepStrictEqual((yield* held()).toSorted(), [
+				`migration[${ROOT}\0${"0.3"}]`,
+				`migration[${OTHER}\0${"0.3"}]`,
+			]);
+			yield* engine.dispatch(eventOf([{ _tag: "BundleUnpinned", root: ROOT }], { validate: "none", tier: "full" }));
+			yield* Effect.promise(macrotask);
+			assert.deepStrictEqual(yield* held(), [`migration[${OTHER}\0${"0.3"}]`]);
+		}).pipe(
+			Effect.provide(
+				enginePlatform({
+					...SEED,
+					[`${ROOT}/index.md`]: '---\nokf_version: "0.2"\n---\n\n# Index\n',
+					"/repo/okf2/index.md": '---\nokf_version: "0.2"\n---\n\n# Index\n',
+					"/repo/okf2/a.md": moduleConcept("A"),
+				}),
+			),
+		),
 	);
 });

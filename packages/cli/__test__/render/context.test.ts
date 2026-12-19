@@ -38,6 +38,8 @@ const baseInput = {
 	profileRequested: "software-project",
 	indexPath: "/repo/okf/index.md",
 	indexExists: true,
+	checks: [],
+	configStates: [],
 } as const;
 
 describe("humanContext", () => {
@@ -52,6 +54,8 @@ describe("humanContext", () => {
 				indexPath: "/repo/okf/index.md",
 				indexExists: false,
 				config: { extensions: {} },
+				checks: [],
+				configStates: [],
 			});
 			const lines = humanContext(built);
 			assert.isTrue(lines.includes("config: (none)"));
@@ -72,6 +76,8 @@ describe("humanContext", () => {
 				indexPath: "/repo/okf/index.md",
 				indexExists: false,
 				config: { extensions: {} },
+				checks: [],
+				configStates: [],
 			});
 			const lines = humanContext(built);
 			assert.isTrue(lines.includes("profile: (none) (requested not-a-real-profile, unknown)"));
@@ -89,6 +95,8 @@ describe("humanContext", () => {
 				indexPath: "/repo/okf/index.md",
 				indexExists: false,
 				config: { extensions: {} },
+				checks: [],
+				configStates: [],
 			});
 			assert.isTrue(humanContext(noConfig).includes("profile: (none)"));
 
@@ -101,6 +109,8 @@ describe("humanContext", () => {
 				indexPath: "/repo/okf/index.md",
 				indexExists: false,
 				config: { extensions: {} },
+				checks: [],
+				configStates: [],
 			});
 			assert.isTrue(humanContext(noneProfile).includes("profile: (none)"));
 		}),

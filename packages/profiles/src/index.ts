@@ -46,5 +46,5 @@ export {
 	inBundleRepository,
 	refusedRepositoryKeys,
 } from "./RepositoryGit.js";
-export type { ConceptSignal, EvaluateInput, IntegrityState } from "./Trust.js";
+export type { ConceptSignal, ContentDigest, EvaluateInput, IntegrityState, SignalParts } from "./Trust.js";
 export { DriftReason, Trust } from "./Trust.js";

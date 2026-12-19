@@ -51,8 +51,8 @@ export interface ReservedParse<A> {
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DESCRIPTION_LEAD = /^[-–—:]\s*/;
 
-const rangeOf = (text: string, position: Position): DiagnosticRange =>
-	DiagnosticRange.fromOffset(text, position.start.offset, position.end.offset - position.start.offset);
+const rangeOf = (document: MarkdownDocument, position: Position): DiagnosticRange =>
+	DiagnosticRange.fromDocument(document, position.start.offset, position.end.offset - position.start.offset);
 
 const diagnostic = (
 	file: string,
@@ -79,7 +79,7 @@ export const phrasingText = (nodes: ReadonlyArray<PhrasingContent>): string =>
 
 const isLink = (node: PhrasingContent): node is Link => node.type === "link";
 
-const indexEntry = (text: string, item: ListItem): IndexEntry | undefined => {
+const indexEntry = (document: MarkdownDocument, item: ListItem): IndexEntry | undefined => {
 	const paragraph = item.children[0];
 	if (paragraph === undefined || paragraph.type !== "paragraph") return undefined;
 	const at = paragraph.children.findIndex(isLink);
@@ -89,7 +89,11 @@ const indexEntry = (text: string, item: ListItem): IndexEntry | undefined => {
 		.trim()
 		.replace(DESCRIPTION_LEAD, "")
 		.trim();
-	const fields = { title: phrasingText(link.children).trim(), target: link.url, range: rangeOf(text, item.position) };
+	const fields = {
+		title: phrasingText(link.children).trim(),
+		target: link.url,
+		range: rangeOf(document, item.position),
+	};
 	return IndexEntry.make(description === "" ? fields : { ...fields, description });
 };
 
@@ -125,7 +129,7 @@ export const parseIndex = (
 					"index-frontmatter",
 					"error",
 					"index.md below the bundle root must not carry frontmatter",
-					rangeOf(text, node.position),
+					rangeOf(document, node.position),
 				),
 			);
 		} else if (raw === null) {
@@ -137,7 +141,7 @@ export const parseIndex = (
 					"index-frontmatter",
 					"error",
 					"root index.md frontmatter must be a mapping",
-					rangeOf(text, node.position),
+					rangeOf(document, node.position),
 				),
 			);
 		} else {
@@ -150,7 +154,7 @@ export const parseIndex = (
 						"index-metadata-invalid",
 						"warning",
 						message,
-						DiagnosticRange.forFrontmatterPath(document, [key]) ?? rangeOf(text, node.position),
+						DiagnosticRange.forFrontmatterPath(document, [key]) ?? rangeOf(document, node.position),
 					),
 				);
 			};
@@ -193,7 +197,7 @@ export const parseIndex = (
 			IndexSection.make({
 				heading: phrasingText(current.heading.children).trim(),
 				entries: current.entries,
-				range: DiagnosticRange.fromOffset(text, start, end - start),
+				range: DiagnosticRange.fromDocument(document, start, end - start),
 			}),
 		);
 	};
@@ -212,7 +216,7 @@ export const parseIndex = (
 						"index-malformed",
 						"error",
 						"index entries appear before any section heading",
-						rangeOf(text, block.position),
+						rangeOf(document, block.position),
 					),
 				);
 			continue;
@@ -224,16 +228,16 @@ export const parseIndex = (
 					"index-malformed",
 					"error",
 					`expected a list under "# ${phrasingText(current.heading.children).trim()}", found ${block.type}`,
-					rangeOf(text, block.position),
+					rangeOf(document, block.position),
 				),
 			);
 			continue;
 		}
 		for (const item of block.children) {
-			const entry = indexEntry(text, item);
+			const entry = indexEntry(document, item);
 			if (entry === undefined)
 				diagnostics.push(
-					diagnostic(file, "index-malformed", "error", "index entry has no link", rangeOf(text, item.position)),
+					diagnostic(file, "index-malformed", "error", "index entry has no link", rangeOf(document, item.position)),
 				);
 			else current.entries.push(entry);
 		}
@@ -260,7 +264,7 @@ export const parseLog = (input: ReservedFileInput): ReservedParse<LogDocument> =
 				"log-frontmatter",
 				"warning",
 				"log.md carries frontmatter; the spec defines none",
-				rangeOf(text, document.frontmatter.value.position),
+				rangeOf(document, document.frontmatter.value.position),
 			),
 		);
 	}
@@ -275,7 +279,7 @@ export const parseLog = (input: ReservedFileInput): ReservedParse<LogDocument> =
 			LogGroup.make({
 				date: current.date,
 				items: current.items,
-				range: DiagnosticRange.fromOffset(text, start, end - start),
+				range: DiagnosticRange.fromDocument(document, start, end - start),
 			}),
 		);
 		current = undefined;
@@ -297,7 +301,7 @@ export const parseLog = (input: ReservedFileInput): ReservedParse<LogDocument> =
 						"log-heading-invalid",
 						"error",
 						`log heading "${date}" is not a YYYY-MM-DD date`,
-						rangeOf(text, block.position),
+						rangeOf(document, block.position),
 					),
 				);
 			else current = { heading: block, date, items: [] };
@@ -312,7 +316,7 @@ export const parseLog = (input: ReservedFileInput): ReservedParse<LogDocument> =
 						"log-malformed",
 						"error",
 						"log entries appear before any date heading",
-						rangeOf(text, block.position),
+						rangeOf(document, block.position),
 					),
 				);
 			continue;
@@ -324,7 +328,7 @@ export const parseLog = (input: ReservedFileInput): ReservedParse<LogDocument> =
 					"log-malformed",
 					"error",
 					`expected a list under "## ${current.date}", found ${block.type}`,
-					rangeOf(text, block.position),
+					rangeOf(document, block.position),
 				),
 			);
 			continue;
@@ -333,14 +337,20 @@ export const parseLog = (input: ReservedFileInput): ReservedParse<LogDocument> =
 			const paragraph = item.children[0];
 			if (paragraph === undefined || paragraph.type !== "paragraph") {
 				diagnostics.push(
-					diagnostic(file, "log-malformed", "error", "log item does not start with text", rangeOf(text, item.position)),
+					diagnostic(
+						file,
+						"log-malformed",
+						"error",
+						"log item does not start with text",
+						rangeOf(document, item.position),
+					),
 				);
 				continue;
 			}
 			current.items.push(
 				LogItem.make({
 					text: text.slice(paragraph.position.start.offset, paragraph.position.end.offset),
-					range: rangeOf(text, item.position),
+					range: rangeOf(document, item.position),
 				}),
 			);
 		}

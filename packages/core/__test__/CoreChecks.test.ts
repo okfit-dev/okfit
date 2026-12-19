@@ -89,6 +89,11 @@ const load = (sources: Record<string, string>) => {
 const factValue = (key: FactKey<unknown>, bundle: LoadedBundle, parsed: ParsedFile, config: OkfitConfig): unknown => {
 	if (key === Facts.Document) return parsed;
 	if (key === Facts.LinkTargets) return Graph.linkTargets(bundle);
+	if (key === Facts.SupersededByTarget) {
+		return parsed.concept === undefined
+			? undefined
+			: Graph.supersededBy(parsed.concept, () => Graph.linkTargets(bundle));
+	}
 	if (key === Facts.Now) return NOW;
 	if (key === Facts.TypeRules) return { types: config.types, concepts: config.concepts };
 	if (key === Facts.Actors) return config.actors;
@@ -212,7 +217,7 @@ describe("the per-document core checks", () => {
 		assert.deepStrictEqual(reads(CoreChecks.actorEmailDocument), ["Document"]);
 		assert.deepStrictEqual(reads(CoreChecks.generatedAtFuture), ["Document", "Now"]);
 		assert.deepStrictEqual(reads(CoreChecks.stale), ["Document", "Now"]);
-		assert.deepStrictEqual(reads(CoreChecks.supersededByUnresolved), ["Document", "LinkTargets"]);
+		assert.deepStrictEqual(reads(CoreChecks.supersededByUnresolved), ["Document", "SupersededByTarget"]);
 		assert.deepStrictEqual(reads(CoreChecks.nonConceptUnlisted), ["Document", "NonConcepts"]);
 		for (const check of [
 			CoreChecks.verifiedBeforeChange,

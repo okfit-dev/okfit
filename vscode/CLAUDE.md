@@ -59,8 +59,13 @@ src/
                             finishEditCommand: runEditCommand's post-apply
                             step over injected open/showError/showWarning
   commands.ts             -- registerCommands: okfit.validateBundle,
-                            okfit.openConcept, okfit.setStatus,
-                            okfit.markVerified, okfit.verifyAndMarkStable
+                            okfit.refresh, okfit.openConcept,
+                            okfit.setStatus, okfit.markVerified,
+                            okfit.verifyAndMarkStable
+  server-commands.ts      -- commandSupport: the context keys (hasActions,
+                            hasVerifyAndMarkStable, hasRefresh) read from a
+                            server's advertised commands; runRefresh:
+                            okfit.refresh's logic over injected deps
   serial-queue.ts         -- createSerialQueue: serializes client restarts
   tree/
     model.ts              -- tree node shapes for the OKF Concepts view
@@ -104,7 +109,7 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   workspace link, so no package build has to run first.
 - `src/tree/model.ts`, `src/status.ts`, `src/resolve-server.ts`,
   `src/next-candidate.ts`, `src/status-picks.ts`, `src/save-after-apply.ts`,
-  `src/debounce.ts` and
+  `src/server-commands.ts`, `src/debounce.ts` and
   `src/server-version.ts` never import `vscode`: each is a pure function
   tested without the extension host (`resolveServer`'s inputs are already
   plain strings, callbacks and a per-folder settings array -- including
@@ -122,14 +127,17 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
 - `src/tree/wire.ts` copies two things verbatim from `@okfit/lsp`, rather
   than importing the package: the `okfit/concepts`/`okfit/bundleChanged`
   wire types and method names, and `OKFIT_COMMANDS`
-  (`packages/lsp/src/features/names.ts`) -- the four `workspace/
+  (`packages/lsp/src/features/names.ts`) -- the `workspace/
   executeCommand` ids (`okfit.lsp.setStatus`, `okfit.lsp.markVerified`,
-  `okfit.lsp.verifyAndMarkStable`, `okfit.lsp.revalidate`) the extension
+  `okfit.lsp.verifyAndMarkStable`, `okfit.lsp.revalidate`,
+  `okfit.lsp.refresh`) the extension
   checks the server advertises before enabling `okfit.setStatus`/
   `okfit.markVerified`/a real `okfit.validateBundle` (`okfit.hasActions`).
-  `okfit.lsp.verifyAndMarkStable` is newer than the rest and gates
-  `okfit.verifyAndMarkStable` on its own `okfit.hasVerifyAndMarkStable`
-  key, so a server that predates it leaves the other actions enabled. The server's ids must never equal a command this
+  `okfit.lsp.verifyAndMarkStable` and `okfit.lsp.refresh` are newer than the
+  rest and gate `okfit.verifyAndMarkStable` and `okfit.refresh` on their own
+  `okfit.hasVerifyAndMarkStable` and `okfit.hasRefresh` keys, so a server
+  that predates either leaves the other actions enabled
+  (`server-commands.ts`'s `commandSupport`). The server's ids must never equal a command this
   extension contributes: `vscode-languageclient` registers every advertised
   id itself, and a duplicate throws "command already exists" during client
   initialization. `__test__/manifest.test.ts` guards it.

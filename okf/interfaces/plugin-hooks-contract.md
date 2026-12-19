@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T02:26:21Z
+  at: 2026-12-19T22:17:37Z
 tags:
   - architecture
 verified:
@@ -39,7 +39,7 @@ verified:
     at: 2026-12-05T23:43:56Z
 x-okfit-integrity:
   generated:
-    body: 7a230bb4d5c1cf92
+    body: bd19dafded652a25
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:56Z
@@ -174,8 +174,11 @@ scaffold one (`plugin/README.md:77-87`, `plugin/CLAUDE.md:56-62`).
 **Settle (in-flight pull requests).** When `context` reports a managed, present,
 read-write checkout, the hook makes one more call, `okfit bundles settle --format json`:
 in the foreground for source `startup`, with `--remote-only` (which never changes a
-checkout's files) for `resume`, `clear`, `compact` and any other source. The call has
-its own 8-second limit, polled in bash because macOS has no `timeout`: past it the hook sends TERM to the call's process group (so a grandchild of a multi-word `OKFIT_CLI_CMD` dies too; where job control is unavailable only the child is signalled), polls one more second, then sends KILL, and never waits on a process that is still alive. Only exit `0`, `1` or
+checkout's files) for `resume`, `clear`, `compact` and any other source. The `source`
+values GitHub Copilot sends are not confirmed by a host document, so every value but
+`startup` runs the background mode, whatever it is or when it is missing: the safe side,
+since it never changes a checkout. The call has
+its own 8-second limit, polled in bash because macOS has no `timeout`: past it the hook sends TERM to the call's process group (so a grandchild of a multi-word `OKFIT_CLI_CMD` dies too; where job control is unavailable only the child is signalled), polls for up to one more second, then always sends KILL to the group (harmless when the group is gone, and it ends a grandchild that ignored TERM after its parent ended), and never waits on a process that is still alive. A TERM, INT or HUP to the hook itself stops that group the same way (TERM, one second of grace, then KILL), removes the call's temporary file and ends the hook (exit 143, which the hook library logs and fails open on); one landing between the start of the child and the hook holding its pid still stops it. The hook sets no `EXIT` trap, which would replace the library's. A known, negligible limit: the shell reaps the child on its own, so for up to one polling tick a signal could name a pid already reaped, which needs the pid to be reused within that tick. Only exit `0`, `1` or
 `64` with a document of schema `okfit.bundles.settle/1` is read (exit `1` and `64` still
 print one; a `64` that refused one checkout still carries the others' rows, and a refused
 row adds no line); any other exit, a timeout, non-JSON or another schema adds nothing and never
@@ -186,12 +189,12 @@ a `next` that is not `submit`, `drop`, `settle` or `none` reads as `settle`), it
 `[a-z][a-z0-9-]{1,31}`, else the row is skipped; every shape test is anchored `\A...\z`, so a valid shape plus a trailing newline is invalid), a `topic` (okfit's slug shape, else
 left out) and a `pr` (digits only). No `reason`, `check`, path, `operation`, `code` or
 other string of the document reaches the context. A checkout gets at most one line, the
-first that applies, placed in its entry so the 2,000-byte checkouts cap holds it:
+first that applies, placed in its entry so the 2,000-byte checkouts cap holds it. A dropped entry is advice, never an order: dropping is the user's call, as the `okf-finalize` skill says. Every drop line, in the hook and the monitor, first says how to see why (`run okfit bundles settle <checkout> to see why, or`), since the hook and the monitor cannot tell an unfinished checkout move from any other reason for a drop. When the document or the checkouts block is cut, a checkout whose line says a pull request needs the user's resolution comes first (the settle rows are chosen before the cap of 200, and the entries before the byte cap, with the others keeping their order), so a late checkout never loses that line to an earlier one:
 
 | Row holds | Line |
 | --- | --- |
 | a `needs-resolution` outcome, `next` `submit` | `okfit settle: <checkout> has a pull request (#<pr>) for <topic> that needs your resolution; run okfit bundles submit <checkout> --topic <topic> --title "<text>"` |
-| a `needs-resolution` outcome, `next` `drop` | `okfit settle: <checkout> has a pull request (#<pr>) for <topic> that needs your resolution; a submit cannot fix it: run okfit bundles settle <checkout> --drop <topic>` |
+| a `needs-resolution` outcome, `next` `drop` | `okfit settle: <checkout> has a pull request (#<pr>) for <topic> that needs your resolution; a submit cannot fix it; run okfit bundles settle <checkout> to see why, or dropping it is the user's call: okfit bundles settle <checkout> --drop <topic>` |
 | a `needs-resolution` outcome, any other `next` or no valid topic | `okfit settle: <checkout> has a pull request (#<pr>) that needs your resolution; run okfit bundles settle <checkout>` (with `for <topic>` when the topic is valid) |
 | a `needs-foreground` outcome | `okfit settle: <checkout> needs a foreground update; run okfit bundles settle <checkout>` |
 | a `failed` outcome | `okfit settle: <checkout> could not update a pull request; run okfit bundles settle <checkout> to see why` |
@@ -464,7 +467,7 @@ is to remove or `chmod` the directory. Stamped: the project directory, the
 envelope's project root and `<project>/.config`, each config file and its
 directory, and `<project>/node_modules/.bin/okfit` by `lstat` modification time
 (null when absent). A CLI resolved from `PATH` or `OKFIT_CLI_CMD` that is upgraded
-is noticed only when a config file changes or the snapshot expires. A snapshot from a project with no config files, and
+is noticed only when a config file changes or the snapshot expires. The envelope also keeps the count of writable, managed, present checkouts, which only the Stop hook reads. A snapshot from a project with no config files, and
 a failed CLI answer, expire after 60 seconds. Staleness is by modification-time
 equality, so two edits within one timestamp tick can be missed. This departs from
 the other hooks, which cache nothing across invocations.
@@ -494,9 +497,13 @@ without asking the CLI, so a block never loops.
 
 **What it asks.** One CLI spawn per stop at most. Before it, the hook reads the
 access guard's cached `okfit context` snapshot (same cache directory and
-freshness rules as the guard; it never writes it); when that snapshot counts no
-managed, present, read-write checkout, the stop is allowed without spawning
-anything. With no fresh snapshot, or one written before the count existed, it
+freshness rules as the guard; it never writes it). When that snapshot counts no
+managed, present, read-write checkout, the CLI is not spawned and there is no
+would-submit row. The script names checkouts only from a submit check's answer,
+so with the CLI unspawned it names none and reads no in-flight record: no
+unfinished-move reminder is given in that case. This is acceptable, because with no
+writable checkout settle can act on none, so such a reminder would lead nowhere.
+With no fresh snapshot, or one written before the count existed, the run
 spawns `okfit bundles submit --check --format json` (schema
 `okfit.bundles.submit/1`, 10-second timeout), resolved as the other hooks resolve
 the CLI. In check mode a would-submit outcome is `submitted` with no `pr` and no
@@ -543,7 +550,7 @@ of its own gets no unsubmitted-edits line):
 ```text
 okfit: <checkout> has a resolved conflict for <topic>. Run `okfit bundles submit <checkout> --topic <topic> --title "<text>"`.
 okfit: <checkout> has a change for <topic> that needs a new submit. Run `okfit bundles submit <checkout> --topic <topic> --title "<text>"`.
-okfit: <checkout>: an earlier update's checkout move is unfinished; run okfit bundles settle <checkout> to see why, and if it keeps failing drop the entry with okfit bundles settle <checkout> --drop <topic>.
+okfit: <checkout>: an earlier update's checkout move is unfinished; run okfit bundles settle <checkout> to see why. If it keeps failing, dropping the entry is the user's call: okfit bundles settle <checkout> --drop <topic>.
 ```
 
 **State.** `<$XDG_STATE_HOME or ~/.local/state>/okfit/stop-remind/<session_id>.json`
@@ -596,11 +603,15 @@ group. A `settle` call that prints more than 1,000,000 bytes is stopped and coun
 On SIGTERM, SIGINT or SIGHUP the monitor stops a running child the same way and exits
 0. A monitor killed with SIGKILL cannot stop its child, so a running `settle` call lives until it ends on its own. The three variables are test seams, set only by BATS. `PLUGINFINITY_MONITOR_MAX_TICKS` is honoured (the plugin
 library's contract for a monitor that does not use `monitor_every`). `OKFIT_HOOKS=off` ends the script at once; no
-node ends it quietly.
+node ends it quietly. The launcher drops the user's `NODE_OPTIONS` for its own node, since an import of a module
+the plugin does not ship would end the monitor before it starts, and hands it to the CLI the monitor runs through
+`OKFIT_HOST_NODE_OPTIONS` (the CLI runs as the hooks run it); an `OKFIT_HOST_NODE_OPTIONS` already in the environment is dropped first, so with no `NODE_OPTIONS` the CLI gets none. Before it takes over the process it runs
+`node settle.mjs --probe`, which loads the script and exits 0; a script node cannot load costs one `okfit: the settle monitor could not start` line on stderr,
+never stdout, and the launcher's exit with node's status.
 
 **State.** The previous poll's per-entry state lives in memory only, so a restart may repeat a line once. The state of
 an entry is its outcome, its `next` word and pull request number, keyed `<checkout>/<topic>`; a line prints when that state differs from
-the last poll's, and an entry absent from a poll is forgotten.
+the last poll's, and an entry absent from a poll is forgotten. A poll prints each distinct line once, so two rows that read the same say it once.
 
 **What a line may hold.** A line is chosen by the row's `status` and its `next` word (one of `submit`, `drop`, `settle`
 or `none`, else read as `settle`), and holds fixed phrases and three validated values: the checkout name (one `okfit context` reported
@@ -618,12 +629,15 @@ fails validation prints nothing. Every line names the checkout in its command.
 | `needs-foreground`, `finish` | `okfit: an earlier update's checkout move for <topic> in <checkout> (#<pr>) is unfinished; run okfit bundles settle <checkout>` |
 | `repaired` | `okfit: okfit rebuilt the pull request for <topic> in <checkout> (#<pr>) on the followed branch and pushed it` |
 | `needs-resolution`, `next` `submit` | `okfit: the pull request for <topic> in <checkout> (#<pr>) needs your resolution; resolve it, then run okfit bundles submit <checkout> --topic <topic> --title "<text>"` |
-| `needs-resolution`, `next` `drop` | `okfit: the pull request for <topic> in <checkout> (#<pr>) needs your resolution; a submit cannot fix it: run okfit bundles settle <checkout> --drop <topic>` |
+| `needs-resolution`, `next` `drop` | `okfit: the pull request for <topic> in <checkout> (#<pr>) needs your resolution; a submit cannot fix it; run okfit bundles settle <checkout> to see why, or dropping it is the user's call: okfit bundles settle <checkout> --drop <topic>` |
+| `needs-resolution`, a position topic `#<n>` (an entry settle could not read), `next` `drop` | `okfit: the pull request (#<pr>) for entry <n> in <checkout> needs your resolution; a submit cannot fix it; run okfit bundles settle <checkout> to see why, or dropping it is the user's call: okfit bundles settle <checkout> --drop '#<n>'` (any other `next`: the settle command) |
 | `needs-resolution`, any other `next` | `okfit: the pull request for <topic> in <checkout> (#<pr>) needs your resolution; run okfit bundles settle <checkout>` |
 | `waiting` on `approval` | `okfit: the pull request for <topic> in <checkout> (#<pr>) is waiting for a review` |
 | `failed` (with a topic) | `okfit: okfit could not settle <topic> in <checkout>; run okfit bundles settle <checkout>` |
+| `failed` (a position topic `#<n>`) | `okfit: okfit could not settle entry <n> in <checkout>; run okfit bundles settle <checkout>` |
+| `failed` (no topic: the failure is the checkout's own, such as its fetch) | `okfit: okfit could not settle <checkout>; run okfit bundles settle <checkout>` (state key `<checkout>/`) |
 
-Nothing for any other `waiting`, `requeued`, `landed`, `withdrawn`, `dropped`, an unknown `needs-foreground` action, a
+A position topic is read only for `needs-resolution` and `failed`, and an empty one only for `failed`: no other status is about an entry that has none. Nothing for any other `waiting`, `requeued`, `landed`, `withdrawn`, `dropped`, an unknown `needs-foreground` action, a
 `busy` or `refused` checkout, or the checkout's `saved`, `unapplied`, `leftover` and `conflicted` lists (a remote-only
 run never produces them).
 

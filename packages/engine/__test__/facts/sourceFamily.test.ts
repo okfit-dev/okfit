@@ -127,6 +127,41 @@ describe("FactGraph.sourceFamily", () => {
 		g.dispose();
 	});
 
+	it("peek answers an existing member and never creates one", () => {
+		const seeds: Array<string> = [];
+		const g = FactGraph.make();
+		const docs = g.sourceFamily("docs", (key) => {
+			seeds.push(key);
+			return `title ${key}`;
+		});
+		assert.strictEqual(docs.peek("a"), undefined);
+		// Nothing was created: no seed ran, no member is listed, no node is in the graph and the name is still free.
+		assert.deepStrictEqual(seeds, []);
+		assert.deepStrictEqual(docs.keys(), []);
+		assert.deepStrictEqual(snapshotNodes(g.snapshot()), []);
+		assert.strictEqual(g.source("docs[a]", "free").name, "docs[a]");
+		g.dispose();
+
+		const again = FactGraph.make();
+		const family = again.sourceFamily("docs", (key) => `title ${key}`);
+		assert.strictEqual(family.peek("a"), undefined);
+		const a = family.get("a");
+		assert.strictEqual(family.peek("a"), a);
+		assert.strictEqual(family.peek("b"), undefined);
+		assert.deepStrictEqual(family.keys(), ["a"]);
+		family.remove("a");
+		assert.strictEqual(family.peek("a"), undefined);
+		again.dispose();
+	});
+
+	it("peek is refused inside a compute, where it would record no dependency", () => {
+		const { g, docs } = setup();
+		docs.get("a");
+		const peek = g.fact("peek", () => docs.peek("a"));
+		assert.strictEqual(failureUsageReason(failed(g.get(peek))), "get-inside-compute");
+		g.dispose();
+	});
+
 	it("keys lists members in creation order and drops removed ones", () => {
 		const { g, docs } = setup();
 		docs.get("b");

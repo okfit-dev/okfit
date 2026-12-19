@@ -10,6 +10,7 @@ import type { EventOutcome } from "../../src/engine/events.js";
 import { PUBLISHED_TREE } from "../fixtures/profileChecks.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { NOW, NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { occurrences } from "../utils/occurrences.js";
 
 // The per-document core checks as the engine runs them: what each kind of change reruns, as exact `id\0file` sets.
 
@@ -237,7 +238,7 @@ describe("the per-document core checks, as the engine runs them", () => {
 				const later = DateTime.makeUnsafe("2026-10-05T00:00:00Z");
 				yield* at(engine, "edit", [], later);
 				const codes = ((yield* engine.bundleDiagnostics(ROOT)).get("a.md") ?? []).map(({ code }) => code);
-				assert.include(codes, "stale");
+				assert.strictEqual(occurrences(codes, "stale"), 1, "stale");
 				assert.notInclude(codes, "generated-at-future");
 			}).pipe(
 				Effect.provide(
@@ -277,5 +278,114 @@ describe("the per-document core checks, as the engine runs them", () => {
 						id,
 					);
 			}).pipe(Effect.provide(enginePlatform(PUBLISHED_TREE))),
+	);
+});
+
+// What each fact a core check reads reruns, when only that fact moves: the three checks whose reads are not the document's own text.
+describe("the checks that read one narrow fact rerun when that fact moves, and only then", () => {
+	const INDEX = `${ROOT}/index.md`;
+	const C = `${ROOT}/c.md`;
+	const rootIndex = (declared: string | undefined) =>
+		declared === undefined ? "# Index\n" : `---\nokf_version: "${declared}"\n---\n\n# Index\n`;
+	/** An Attested Computation whose Computation section is prose with no fence: silent under 0.2, a finding under a declared 0.3. */
+	const COMPUTATION =
+		"---\ntype: Attested Computation\ntitle: C\nruntime: bigquery\n---\n\n# Computation\n\nSELECT 1\n";
+	const codesOf = (engine: EngineShape, file: string) =>
+		Effect.map(engine.bundleDiagnostics(ROOT), (files) => (files.get(file) ?? []).map(({ code }) => code));
+
+	it.effect(
+		"a change to the declared OKF version reruns computation-missing for every concept, and the config check that reads it",
+		() =>
+			Effect.gen(function* () {
+				const { engine } = yield* started();
+				assert.notInclude(yield* codesOf(engine, "c.md"), "computation-missing");
+				const outcome = yield* at(engine, "edit", [{ _tag: "DocumentOpened", path: INDEX, text: rootIndex("0.3") }]);
+				const ran = runs(outcome);
+				for (const file of ["a.md", "b.md", "c.md"])
+					assert.strictEqual(
+						occurrences(ran, `computation-missing\0${file}`),
+						1,
+						`computation-missing reran once for ${file}`,
+					);
+				assert.strictEqual(occurrences(ran, "config-okf-version-stale\0"), 1);
+				// The finding is the check's: the declared 0.3 reading flags a prose-only section.
+				assert.strictEqual(occurrences(yield* codesOf(engine, "c.md"), "computation-missing"), 1);
+				// Control: a prose edit to the index that leaves the declaration alone reruns neither.
+				const prose = yield* at(engine, "edit", [
+					{ _tag: "DocumentOpened", path: INDEX, text: `${rootIndex("0.3")}\nMore prose.\n` },
+				]);
+				// (index.md's own checks rerun: its text changed. No other concept's does, and neither does the config's.)
+				const others = runs(prose).filter((entry) => !entry.endsWith("\0index.md"));
+				assert.deepStrictEqual(others, []);
+			}).pipe(Effect.provide(enginePlatform({ ...SEED, [INDEX]: rootIndex(undefined), [C]: COMPUTATION }))),
+	);
+
+	it.effect(
+		"a change to the non_concepts globs reruns non-concept-unlisted for every document, and no other check",
+		() =>
+			Effect.gen(function* () {
+				const { engine } = yield* started();
+				const outcome = yield* at(engine, "edit", [withConfig({ bundle: { non_concepts: ["NOTES.md"] } })]);
+				const ran = runs(outcome);
+				assert.deepStrictEqual(
+					ran.filter((entry) => !entry.startsWith("non-concept-unlisted\0")),
+					[],
+				);
+				for (const file of ["a.md", "b.md", "NOTES.md", "OTHER.md"])
+					assert.strictEqual(occurrences(ran, `non-concept-unlisted\0${file}`), 1, file);
+				// Control: the listed file is silent, and an unlisted typeless one is the finding.
+				const files = yield* engine.bundleDiagnostics(ROOT);
+				const unlisted = (file: string) =>
+					(files.get(file) ?? []).map(({ code }) => code).filter((code) => code === "non-concept-unlisted");
+				assert.deepStrictEqual(unlisted("NOTES.md"), []);
+				assert.deepStrictEqual(unlisted("OTHER.md"), ["non-concept-unlisted"]);
+			}).pipe(
+				Effect.provide(
+					enginePlatform({ ...SEED, [`${ROOT}/NOTES.md`]: "# Notes\n", [`${ROOT}/OTHER.md`]: "# Other\n" }),
+				),
+			),
+	);
+
+	it.effect(
+		"a path change reruns superseded-by-unresolved for the new concept and a document naming it, and a prose edit does not",
+		() =>
+			Effect.gen(function* () {
+				const { engine } = yield* started();
+				const unresolved = (file: string) =>
+					Effect.map(codesOf(engine, file), (codes) => codes.filter((code) => code === "superseded-by-unresolved"));
+				assert.deepStrictEqual(yield* unresolved("old.md"), ["superseded-by-unresolved"]);
+				// A prose edit keeps every path and heading where it was: only the edited document's own run repeats.
+				const prose = yield* at(engine, "edit", [
+					{ _tag: "DocumentOpened", path: B, text: moduleConcept("B", "Other prose.") },
+				]);
+				assert.deepStrictEqual(
+					runs(prose).filter((entry) => entry.startsWith("superseded-by-unresolved\0")),
+					["superseded-by-unresolved\0b.md"],
+				);
+				// A path the bundle did not have appears. The check reads its own document's resolution, not the link targets
+				// (`narrowing.test.ts`), so `old.md`'s replacement did not move and it is not owed a run.
+				const added = yield* at(engine, "edit", [
+					{ _tag: "DocumentOpened", path: `${ROOT}/new.md`, text: moduleConcept("New") },
+				]);
+				// `pointer.md` names the new path as its replacement, so what it resolves to moved from missing to a concept: it is
+				// owed a run too, and a narrowing that skipped a document that reads the moved path would show here.
+				assert.deepStrictEqual(
+					runs(added).filter((entry) => entry.startsWith("superseded-by-unresolved\0")),
+					["superseded-by-unresolved\0new.md", "superseded-by-unresolved\0pointer.md"],
+				);
+				// The replacement is still the asset, so the finding stands, once.
+				assert.deepStrictEqual(yield* unresolved("old.md"), ["superseded-by-unresolved"]);
+			}).pipe(
+				Effect.provide(
+					enginePlatform({
+						...SEED,
+						[`${ROOT}/old.md`]:
+							"---\ntype: Module\ntitle: Old\nstatus: deprecated\nsuperseded_by: logo.png\n---\n\n# Old\n",
+						[`${ROOT}/logo.png`]: "",
+						[`${ROOT}/pointer.md`]:
+							"---\ntype: Module\ntitle: Pointer\nstatus: deprecated\nsuperseded_by: new.md\n---\n\n# Pointer\n",
+					}),
+				),
+			),
 	);
 });

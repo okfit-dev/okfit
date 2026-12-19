@@ -46,7 +46,11 @@ export const RELEASE_ONLY_TESTS: ReadonlyArray<string> = [
  * The files whose sample and full runs differ: they read `OKFIT_TEST_DEPTH`. Repo-relative, validated to exist.
  * Each runs in `fast` at sample depth and in `release` at full depth.
  */
-export const DEPTH_AWARE_TESTS: ReadonlyArray<string> = ["packages/engine/__test__/facts/loopFuzz.test.ts"];
+export const DEPTH_AWARE_TESTS: ReadonlyArray<string> = [
+	"packages/engine/__test__/facts/loopFuzz.test.ts",
+	"packages/engine/__test__/checks/runnerOracle.test.ts",
+	"packages/engine/__test__/checks/runnerOracleSet.test.ts",
+];
 
 /** The test projects: one per workspace directory that has tests, and the local-only scratchpad. */
 export interface TestProject {

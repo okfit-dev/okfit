@@ -12,18 +12,21 @@ import type {
 } from "@okfit/core";
 import { Diagnostic, DiskFacts, Facts, GitFacts, OkfitConfig, isLintCode } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
-import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path, Result } from "effect";
+import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path } from "effect";
+import { checkFailureMessage } from "../checkFailure.js";
+import type { ReferenceRoot } from "../config/set.js";
 import type { Documents } from "../engine/documents.js";
 import type { EngineServices } from "../engine/Engine.js";
 import type { BundleInputs } from "../engine/events.js";
 import { identical } from "../engine/same.js";
 import type { Change, Fact, FactGraph, Source, SourceFamily } from "../facts/FactGraph.js";
-import { set } from "../facts/FactGraph.js";
-import { failureText } from "../failureText.js";
+import { factValue, nodeId, set } from "../facts/FactGraph.js";
+import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
+import { scrubbedFailureText } from "../failureText.js";
 import type { RevalidateTier } from "../session/tier.js";
 import type { ReferenceContext } from "../validate/references.js";
 import { makeConfigFacts } from "./configFacts.js";
-import { EngineFacts, sameReferenceContext } from "./engineFacts.js";
+import { EngineFacts, citedNamesOf, sameCitedReferences, sameReferenceContext } from "./engineFacts.js";
 import type { GitUsage, Outside } from "./outside.js";
 import { makeOutside } from "./outside.js";
 import { profileChecksOf, rankOf, withoutDisabled } from "./registry.js";
@@ -42,7 +45,9 @@ export interface DueRun {
 	readonly file: string | undefined;
 	readonly refresh: boolean;
 	readonly reason: string | undefined;
-	/** What the check's refresh policy threw, when it did: the run goes on and its result carries a diagnostic naming it. */
+	/**
+	 * What the check's refresh policy threw, when it did: the run goes on and its result carries a diagnostic naming it.
+	 */
 	readonly failure: string | undefined;
 }
 
@@ -68,10 +73,12 @@ export interface RunnerEnv {
  * @internal
  */
 export interface Runner {
+	/** What the runner has examined so far; see {@link RunnerStats}. */
+	readonly stats: () => RunnerStats;
 	/**
 	 * The engine's clock, the source `Facts.Now` reads. The engine sets it in an event's commit: on every `full` event,
-	 * and on the first event that validates something, whatever its tier. A memoized check that reads `Facts.Now` is owed a run when it
-	 * moves and by no other event, so a keystroke leaves a result made at the last `full` event's clock.
+	 * and on the first event that validates something, whatever its tier. A memoized check that reads `Facts.Now` is owed
+	 * a run when it moves and by no other event, so a keystroke leaves a result made at the last `full` event's clock.
 	 */
 	readonly clock: Source<DateTime.Utc>;
 	/**
@@ -80,19 +87,19 @@ export interface Runner {
 	 */
 	readonly diskRevision: Source<number>;
 	/**
-	 * What each bundle's named references resolve against, the source `EngineFacts.References` reads: one member per root,
-	 * `undefined` until the set step commits a context for it. The set step writes it, under the queue, on every event that
-	 * runs it; two contexts that resolve alike are the same value (`sameReferenceContext`).
+	 * What each bundle's named references resolve against, the source `EngineFacts.References` reads: one member per
+	 * root, `undefined` until the set step commits a context for it. The set step writes it, under the queue, on every
+	 * event that runs it; two contexts that resolve alike are the same value (`sameReferenceContext`).
 	 */
 	readonly references: SourceFamily<ReferenceContext | undefined>;
 	/**
 	 * Starts a `full` event for a root as far as the outside state goes: the git revision is read afresh the next time
-	 * anything asks for it. It is read here, spawning git, only when a stored result of a check that requires `git` made an
-	 * answer of git (it is owed again if the revision moved); a bundle no such result concerns spawns no git, and cannot
-	 * be refused. Does nothing on an `edit` event, whatever came before: a check that requires git is not owed there, so
-	 * a keystroke (or `--skip-provenance`) never spawns git, even first. A trust refusal of the repository's config fails
-	 * the call. `refresh` is a refresh request: every answer kept for the root, and every disk answer, is forgotten, so the
-	 * checks that read them (which {@link Runner.due} owes again for the same request) ask afresh.
+	 * anything asks for it. It is read here, spawning git, only when a stored result of a check that requires `git` made
+	 * an answer of git (it is owed again if the revision moved); a bundle no such result concerns spawns no git, and
+	 * cannot be refused. Does nothing on an `edit` event, whatever came before: a check that requires git is not owed
+	 * there, so a keystroke (or `--skip-provenance`) never spawns git, even first. A trust refusal of the repository's
+	 * config fails the call. `refresh` is a refresh request: every answer kept for the root, and every disk answer, is
+	 * forgotten, so the checks that read them (which {@link Runner.due} owes again for the same request) ask afresh.
 	 */
 	readonly refreshServices: (
 		root: string,
@@ -100,15 +107,15 @@ export interface Runner {
 		refresh?: boolean,
 	) => Effect.Effect<void, RepositoryConfigRefusedError>;
 	/**
-	 * The runs owed for a root: every implemented check with a code that is not `off`, for each scope key (each document of
-	 * `files` that holds a parse, for a document-scope check; the root, for a bundle-scope one), whose stored revisions
-	 * (the facts it reads, the severity of its codes and the revision of each outside state it requires) moved, or that has no
-	 * result. An opaque check, and a memoized one that requires `git`, is not owed on the `edit` tier, where it keeps its
-	 * last result. On a `full` event it is owed when `event.refresh` asks for it, when its
-	 * reads moved or it has no result, and then by its refresh policy: `maxAge` is owed once the result is that old, a
-	 * `check` policy when it answers refresh (it is asked on every `full` event, with the facts it reads and the result's
-	 * age at `event.now`), and a check with no policy on every `full` event. A result made after `event.now` (the clock
-	 * moved back) has no age: it is owed whatever the policy says, and a `check` policy is not asked.
+	 * The runs owed for a root: every implemented check with a code that is not `off`, for each scope key (each document
+	 * of `files` that holds a parse, for a document-scope check; the root, for a bundle-scope one), whose stored
+	 * revisions (the facts it reads, the severity of its codes and the revision of each outside state it requires) moved,
+	 * or that has no result. An opaque check, and a memoized one that requires `git`, is not owed on the `edit` tier,
+	 * where it keeps its last result. On a `full` event it is owed when `event.refresh` asks for it, when its reads moved
+	 * or it has no result, and then by its refresh policy: `maxAge` is owed once the result is that old, a `check` policy
+	 * when it answers refresh (it is asked on every `full` event, with the facts it reads and the result's age at
+	 * `event.now`), and a check with no policy on every `full` event. A result made after `event.now` (the clock moved
+	 * back) has no age: it is owed whatever the policy says, and a `check` policy is not asked.
 	 */
 	readonly due: (
 		root: string,
@@ -122,10 +129,10 @@ export interface Runner {
 	 * a code the check did not declare (which is dropped), stores one diagnostic naming the check, under the first of its
 	 * codes that is not `off` and at that code's severity; the cause of a failure is logged and ends the `Check.run`
 	 * span, as a failure or a defect. The other runs go on. A run that is refused for the git config of the repository it
-	 * reads (`RepositoryConfigRefusedError`) is no diagnostic: it is a trust refusal, and fails the whole call as it failed
-	 * the step before checks existed. The changes are not committed here. `under` is the trust of the repository the bundle
-	 * sits in (`repositoryTrustFor`): each check runs inside it, and inside the engine's captured services, so a trust the
-	 * engine captured when it was built never overrides the bundle's own.
+	 * reads (`RepositoryConfigRefusedError`) is no diagnostic: it is a trust refusal, and fails the whole call as it
+	 * failed the step before checks existed. The changes are not committed here. `under` is the trust of the repository
+	 * the bundle sits in (`repositoryTrustFor`): each check runs inside it, and inside the engine's captured services, so
+	 * a trust the engine captured when it was built never overrides the bundle's own.
 	 */
 	readonly run: (
 		runs: ReadonlyArray<DueRun>,
@@ -133,10 +140,18 @@ export interface Runner {
 		under?: UnderTrust,
 	) => Effect.Effect<ReadonlyArray<Change>, RepositoryConfigRefusedError>;
 	/**
-	 * Every result stored for the root, as diagnostics in {@link PRODUCER_ORDER} by code (and, for the trailing checks, by
-	 * check) and then by scope key. On the `edit` tier the kept result of an opaque check, or of one that requires `git`,
-	 * withholds the diagnostics of any file whose parse moved since the result was made: they were read from the text of an
-	 * earlier keystroke, and their ranges no longer hold. They come back with the next `full` run of the check.
+	 * Tells the runner the changes `run` answered for `runs` are committed: a pair whose stored result is current then
+	 * stops being in question, so an `edit` event need not ask about it again. It is the caller's to call, in the same
+	 * synchronous block as the commit: a run whose changes are never committed (an interrupted caller) leaves its pair
+	 * owed, because the result it made is lost.
+	 */
+	readonly settle: (runs: ReadonlyArray<DueRun>) => void;
+	/**
+	 * Every result stored for the root, as diagnostics in {@link PRODUCER_ORDER} by code (and, for the trailing checks,
+	 * by check) and then by scope key. On the `edit` tier the kept result of an opaque check, or of one that requires
+	 * `git`, withholds the diagnostics of any file whose parse moved since the result was made: they were read from the
+	 * text of an earlier keystroke, and their ranges no longer hold. They come back with the next `full` run of the
+	 * check.
 	 */
 	readonly diagnosticsOf: (root: string, tier: RevalidateTier) => ReadonlyArray<Diagnostic>;
 	/**
@@ -147,18 +162,30 @@ export interface Runner {
 	/** Drops everything stored or derived for the root. */
 	readonly release: (root: string) => void;
 	/**
-	 * When each check last ran for the root: the newest of its stored results (any scope key), by check id, with the reason
-	 * its run was owed for beyond its reads moving. A check that has no stored result is absent.
+	 * When each check last ran for the root: the newest of its stored results (any scope key), by check id, with the
+	 * reason its run was owed for beyond its reads moving. A check that has no stored result is absent.
 	 */
 	readonly lastRuns: (
 		root: string,
 	) => ReadonlyMap<string, { readonly ranAt: DateTime.Utc; readonly reason: string | undefined }>;
 }
 
+/**
+ * What a runner has looked at, for tests that pin the cost of an event: the stored results it examined (to decide whether a
+ * run is owed, to assemble diagnostics, to drop one), counted and never timed.
+ *
+ * @internal
+ */
+export interface RunnerStats {
+	readonly examined: number;
+}
+
 /** Runs an effect under the git trust of one bundle's repository: `repositoryTrustFor`'s answer. */
 type UnderTrust = <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
 
-/** What one run leaves: the diagnostics it gave, the revisions of everything it read, when it ran and why it was owed. */
+/**
+ * What one run leaves: the diagnostics it gave, the revisions of everything it read, when it ran and why it was owed.
+ */
 interface StoredResult {
 	readonly diagnostics: ReadonlyArray<Diagnostic>;
 	readonly revisions: ReadonlyMap<string, number>;
@@ -167,16 +194,20 @@ interface StoredResult {
 	readonly gitRevision: string | undefined;
 	/** The reason of the refresh request or the policy's answer that owed the run; no report shows it yet. */
 	readonly reason: string | undefined;
-	/** Whether the run's refresh policy threw: the result then carries a diagnostic naming it, and the next full event reruns. */
+	/**
+	 * Whether the run's refresh policy threw: the result then carries a diagnostic naming it, and the next full event
+	 * reruns.
+	 */
 	readonly policyFailed: boolean;
 	/**
-	 * Whether the run itself failed (a typed failure or a defect): the result then carries one diagnostic naming the check,
-	 * and the next `full` event runs it again, so a failure that was transient (an `index.lock`, a timeout) does not outlive it.
+	 * Whether the run itself failed (a typed failure or a defect): the result then carries one diagnostic naming the
+	 * check, and the next `full` event runs it again, so a failure that was transient (an `index.lock`, a timeout) does
+	 * not outlive it.
 	 */
 	readonly failed: boolean;
 	/**
-	 * Opaque results only: the revision of each file's parse, for each file a diagnostic names, when the check ran. A file
-	 * whose parse has moved since is one the check's diagnostics may no longer be right about.
+	 * Opaque results only: the revision of each file's parse, for each file a diagnostic names, when the check ran. A
+	 * file whose parse has moved since is one the check's diagnostics may no longer be right about.
 	 */
 	readonly fileRevisions: ReadonlyMap<string, number>;
 }
@@ -203,7 +234,7 @@ const partsOfKey = (key: string): { readonly id: string; readonly root: string; 
 	return { id, root, file };
 };
 
-const severityKey = (root: string, code: string): string => `${root}\0${code}`;
+const severityKey = memberKey;
 
 const sameRevisions = (a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): boolean => {
 	if (a.size !== b.size) return false;
@@ -212,11 +243,15 @@ const sameRevisions = (a: ReadonlyMap<string, number>, b: ReadonlyMap<string, nu
 };
 
 /** What a throw or a typed failure of a check says, as one line of text. */
-const describeThrown = (found: unknown): string => (found instanceof Error ? failureText(found) : String(found));
+const describeThrown = (found: unknown): string =>
+	found instanceof Error ? scrubbedFailureText(found) : String(found);
 
 const describeCause = (cause: Cause.Cause<unknown>): string => describeThrown(Cause.squash(cause));
 
-/** The refusal of the repository's git config a cause carries, if it does: a trust refusal, never a finding about a check. */
+/**
+ * The refusal of the repository's git config a cause carries, if it does: a trust refusal, never a finding about a
+ * check.
+ */
 const refusalOf = (cause: Cause.Cause<unknown>): RepositoryConfigRefusedError | undefined => {
 	const found = Cause.findErrorOption(cause);
 	return Option.isSome(found) && found.value instanceof RepositoryConfigRefusedError ? found.value : undefined;
@@ -225,10 +260,11 @@ const refusalOf = (cause: Cause.Cause<unknown>): RepositoryConfigRefusedError | 
 /**
  * Builds the runner over one fact graph. A check's `reads` keys resolve by identity to the documents' facts
  * (`Facts.Document` to the document's parse, `Facts.LinkTargets` to the bundle's link targets, `Facts.Bundle` to the
- * assembled bundle, `Facts.Layout`, `Facts.DeclaredVersion` and `Facts.Walk` to its projections, `EngineFacts.ProjectRoot` to the bundle's inputs and `EngineFacts.References` to the set step's context), to the config projections over the
- * bundle's inputs (`TypeRules`, `Actors`, `ConfigFile`, `NonConcepts`) and to the engine's clock (`Facts.Now`); a key it
- * cannot resolve, a set-scope check that is implemented, or two checks with one id is a defect here, not a check that
- * silently never runs.
+ * assembled bundle, `Facts.Layout`, `Facts.DeclaredVersion` and `Facts.Walk` to its projections,
+ * `EngineFacts.ProjectRoot` to the bundle's inputs and `EngineFacts.References` to the set step's context), to the
+ * config projections over the bundle's inputs (`TypeRules`, `Actors`, `ConfigFile`, `NonConcepts`) and to the engine's
+ * clock (`Facts.Now`); a key it cannot resolve, a set-scope check that is implemented, or two checks with one id is a
+ * defect here, not a check that silently never runs.
  *
  * @internal
  */
@@ -242,6 +278,31 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		equals: sameReferenceContext,
 	});
 
+	// What one document's cited references resolve against, one member per root and set of cited names: it reads the root's
+	// context and keeps only the roots of those names, so a change to any other reference leaves it, and every check that
+	// read it, where it was. Its members read nothing but the context, so releasing the root's context releases them.
+	// A member lives until the root is unpinned, one per distinct set of well-shaped names (declared or not) a document of
+	// the root has cited. That grows only when a `full` event sees text that cites a new set, which is a handful in practice:
+	// `untracked` never runs on an edit event and the language server switches it off, so keystrokes add none.
+	const cited = facts.family<ReadonlyMap<string, ReferenceRoot>>(
+		"citedReferences",
+		(key) => {
+			const split = key.indexOf("\0");
+			const context = references.get(key.slice(0, split));
+			const names = key.slice(split + 1) === "" ? [] : key.slice(split + 1).split(",");
+			return (read) => {
+				const held = read(context)?.references;
+				const roots = new Map<string, ReferenceRoot>();
+				for (const name of names) {
+					const found = held?.get(name);
+					if (found !== undefined) roots.set(name, found);
+				}
+				return roots;
+			};
+		},
+		{ equals: sameCitedReferences },
+	);
+
 	const resolvers = new Map<
 		FactKey<unknown>,
 		(root: string, file: string | undefined) => Fact<unknown> | Source<unknown>
@@ -254,6 +315,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			},
 		],
 		[Facts.LinkTargets, (root) => documents.linkTargets(root)],
+		[
+			Facts.SupersededByTarget,
+			(root, file) => {
+				if (file === undefined) throw new Error("Facts.SupersededByTarget is read for a document-scope run");
+				return documents.supersededBy(root, file);
+			},
+		],
 		[Facts.Bundle, (root) => documents.bundle(root)],
 		[Facts.Now, () => clock],
 		[Facts.TypeRules, (root) => configFacts.typeRules(root)],
@@ -265,6 +333,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		[Facts.Walk, (root) => documents.walkFindings(root)],
 		[EngineFacts.ProjectRoot, (root) => configFacts.projectRoot(root)],
 		[EngineFacts.References, (root) => references.get(root)],
+		[
+			EngineFacts.CitedReferences,
+			(root, file) => {
+				if (file === undefined) throw new Error("EngineFacts.CitedReferences is read for a document-scope run");
+				return cited.get(`${root}\0${citedNamesOf(valueIn(documents.parsed(root, file))?.concept).join(",")}`);
+			},
+		],
 	]);
 
 	/**
@@ -349,15 +424,17 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		return outsideHeld;
 	};
 	const requiresOf = (check: AnyCheck, state: "git" | "disk"): boolean => check.requires?.includes(state) === true;
-	/** Whether a check reads the outside state (git, disk): what a refresh request asks afresh besides an opaque check. */
+	/**
+	 * Whether a check reads the outside state (git, disk): what a refresh request asks afresh besides an opaque check.
+	 */
 	const askedOutside = (check: AnyCheck): boolean => requiresOf(check, "git") || requiresOf(check, "disk");
 	/** A check that does not run on the `edit` tier: it keeps its last result through a keystroke. */
 	const keptOnEdit = (check: AnyCheck): boolean => check.kind === "opaque" || requiresOf(check, "git");
 
 	const results = facts.sourceFamily<StoredResult | undefined>("result", () => undefined, { equals: identical });
 	const severities = facts.family<DiagnosticSeverity | "off">("severity", (key) => {
-		const root = key.slice(0, key.indexOf("\0"));
-		const code = key.slice(key.indexOf("\0") + 1);
+		const root = rootOfKey(key);
+		const code = fileOfKey(key);
 		const inputs = env.inputsOf(root);
 		// A code is validated where the family is read: only a lint code has a severity.
 		return (read) =>
@@ -367,32 +444,19 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			});
 	});
 
-	const valueIn = <A>(node: Fact<A> | Source<A>): A => {
-		if (node.kind === "source") return facts.current(node);
-		const read = facts.get(node);
-		// A compute that threw is a bug in the engine, not a result.
-		if (Result.isFailure(read)) throw read.failure;
-		return read.success;
-	};
+	const valueIn = <A>(node: Fact<A> | Source<A>): A =>
+		node.kind === "source" ? facts.current(node) : factValue(facts, node);
 
 	const lintCodesOf = (check: AnyCheck): ReadonlyArray<string> => check.codes.filter((code) => isLintCode(code));
 
 	const severityOf = (root: string, code: string): DiagnosticSeverity | "off" | undefined =>
 		isLintCode(code) ? valueIn(severities.get(severityKey(root, code))) : undefined;
 
-	/** A check is off for a root when every code it may emit is configured `off`; a code with no lint entry is never off. */
+	/**
+	 * A check is off for a root when every code it may emit is configured `off`; a code with no lint entry is never off.
+	 */
 	const disabled = (root: string, check: AnyCheck): boolean =>
 		check.codes.every((code) => severityOf(root, code) === "off");
-
-	/** The scope keys a check runs for: its documents (those that hold a parse), or the root. */
-	const scopeFiles = (
-		check: AnyCheck,
-		root: string,
-		files: ReadonlyArray<string>,
-	): ReadonlyArray<string | undefined> =>
-		check.scope === "document"
-			? files.filter((file) => file.endsWith(".md") && valueIn(documents.parsed(root, file)) !== undefined)
-			: [undefined];
 
 	/** The fact (or source, for the clock) a key reads for one scope key (every key was checked to resolve when the runner was built). */
 	const factOf = (key: FactKey<unknown>, root: string, file: string | undefined): Fact<unknown> | Source<unknown> =>
@@ -405,22 +469,33 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		return values;
 	};
 
-	/** The values a check reads and the revisions of those facts and of the severity of its codes. */
-	const inputsOfRun = (check: AnyCheck, root: string, file: string | undefined) => {
-		const values = valuesOf(check.reads, root, file);
+	/**
+	 * The revisions of the facts a check reads for one scope key, of the severity of its codes and of the outside state it
+	 * requires: what a result is made from, and what it is compared with. Each fact is computed first, so its revision is that
+	 * of the value it holds now.
+	 */
+	const revisionsOf = (check: AnyCheck, root: string, file: string | undefined): Map<string, number> => {
 		const revisions = new Map<string, number>();
 		for (const [name, key] of Object.entries(check.reads)) {
-			revisions.set(`read:${name}`, facts.revision(factOf(key, root, file)));
+			const node = factOf(key, root, file);
+			valueIn(node);
+			revisions.set(`read:${name}`, facts.revision(node));
 		}
 		for (const code of lintCodesOf(check)) {
 			const fact = severities.get(severityKey(root, code));
 			valueIn(fact);
 			revisions.set(`severity:${code}`, facts.revision(fact));
 		}
-		// The disk the check declared: the answers it read are as old as this revision. Git's revision is the run's to note,
-		// since a run that asks git nothing depends on none.
+		// The disk the check declared: the answers it read are as old as this revision. Git's revision is the run's to
+		// note, since a run that asks git nothing depends on none.
 		if (requiresOf(check, "disk")) revisions.set("service:disk", facts.revision(diskRevision));
-		return { values, revisions };
+		return revisions;
+	};
+
+	/** The values a check reads and the revisions of those facts and of the severity of its codes. */
+	const inputsOfRun = (check: AnyCheck, root: string, file: string | undefined) => {
+		const values = valuesOf(check.reads, root, file);
+		return { values, revisions: revisionsOf(check, root, file) };
 	};
 
 	/** What a policy's answer says: a bare boolean has no reason. */
@@ -462,21 +537,281 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		}
 	};
 
+	/**
+	 * One check for one scope key of a root: the unit `due` decides on. A pair is owed a run when it has no result or the
+	 * revisions its result was made from no longer hold.
+	 */
+	interface Pair {
+		readonly table: RootTable;
+		readonly check: AnyCheck;
+		/** The place of the check among the root's implemented checks: the first key of a due list. */
+		readonly at: number;
+		readonly file: string | undefined;
+		/** The key of its result in the `result` family. */
+		readonly key: string;
+		/** The ids of the nodes its result is made from, as they stand in `readers`. */
+		ids: ReadonlyArray<string>;
+	}
+
+	/** One result's diagnostics, each with what the order of a report needs. */
+	interface Entry {
+		readonly diagnostic: Diagnostic;
+		readonly file: string;
+		readonly check: number;
+		readonly rank: number;
+		readonly stored: StoredResult;
+	}
+
+	/**
+	 * What the runner holds for one root besides the results themselves: the pairs it owes runs for, which of them an event
+	 * may owe a run for, the results it stored, and the report assembled from them.
+	 */
+	interface RootTable {
+		readonly root: string;
+		/** The registry the pairs were made for, and the files they were made over; `undefined` until a call syncs them. */
+		checks: RootChecks | undefined;
+		files: ReadonlyArray<string> | undefined;
+		/** The files that hold a parse: the scope keys of a document-scope check. */
+		scoped: ReadonlySet<string>;
+		/** The place of each file in `files`: the second key of a due list. */
+		places: ReadonlyMap<string, number>;
+		/** The pair of every check that is not off, for every scope key, by result key. */
+		pairs: Map<string, Pair>;
+		/**
+		 * The pairs of the checks an `edit` event runs whose result may not be current: new, or one of the nodes it is made
+		 * from moved since it was last found current. A pair that is not here has a result that is current, so an `edit`
+		 * event asks about these and no others.
+		 */
+		dirty: Set<Pair>;
+		/** `pairs` in the order of a due list, made when a `full` event asks. */
+		ordered: ReadonlyArray<Pair> | undefined;
+		/** Files whose parse moved since the pairs were last synced, and whether a severity did. */
+		parsesMoved: Set<string>;
+		severityMoved: boolean;
+		/** The ids this table put in `parseWatch` and `severityWatch`. */
+		watched: ReadonlyArray<string>;
+		/** The results this runner made for the root, by key: the root's members of the `result` family. */
+		stored: Map<string, Source<StoredResult | undefined>>;
+		/** The report: each stored result's entries, all of them in report order, and the diagnostics of that. */
+		report: {
+			checks: RootChecks | undefined;
+			changed: Set<string>;
+			byResult: Map<string, ReadonlyArray<Entry>>;
+			sorted: ReadonlyArray<Entry> | undefined;
+			output: ReadonlyArray<Diagnostic> | undefined;
+		};
+	}
+
+	const tables = new Map<string, RootTable>();
+	const tableOf = (root: string): RootTable => {
+		const held = tables.get(root);
+		if (held !== undefined) return held;
+		const made: RootTable = {
+			root,
+			checks: undefined,
+			files: undefined,
+			scoped: new Set(),
+			places: new Map(),
+			pairs: new Map(),
+			dirty: new Set(),
+			ordered: undefined,
+			parsesMoved: new Set(),
+			severityMoved: false,
+			watched: [],
+			stored: new Map(),
+			report: { checks: undefined, changed: new Set(), byResult: new Map(), sorted: undefined, output: undefined },
+		};
+		tables.set(root, made);
+		return made;
+	};
+
+	/**
+	 * What a move of a node puts in question, by the node's id. The graph's watch tells the runner what moved; these say
+	 * what that means: the pairs made from it, the file a parse is of, the table a severity belongs to, the result stored.
+	 */
+	const readers = new Map<string, Set<Pair>>();
+	const parseWatch = new Map<string, { readonly table: RootTable; readonly file: string }>();
+	const severityWatch = new Map<string, RootTable>();
+	const resultWatch = new Map<string, { readonly table: RootTable; readonly key: string }>();
+	const watch = facts.watch();
+	let examined = 0;
+
+	/** Takes what moved in the graph since the last call and puts it where it matters. */
+	const route = (): void => {
+		for (const id of watch.take()) {
+			const made = readers.get(id);
+			if (made !== undefined) {
+				for (const pair of made) if (!keptOnEdit(pair.check)) pair.table.dirty.add(pair);
+			}
+			const parse = parseWatch.get(id);
+			if (parse !== undefined) parse.table.parsesMoved.add(parse.file);
+			const severity = severityWatch.get(id);
+			if (severity !== undefined) severity.severityMoved = true;
+			const result = resultWatch.get(id);
+			if (result !== undefined) result.table.report.changed.add(result.key);
+		}
+	};
+
+	/** The ids of the nodes a result for the pair's check and scope key is made from. */
+	const idsOf = (check: AnyCheck, root: string, file: string | undefined): ReadonlyArray<string> => {
+		const ids: Array<string> = [];
+		for (const key of Object.values(check.reads)) ids.push(nodeId(factOf(key, root, file)));
+		// What a document cites is a member of a family named by the parse, so a new parse may name another node.
+		if (file !== undefined && readsCited(check)) ids.push(nodeId(documents.parsed(root, file)));
+		for (const code of lintCodesOf(check)) ids.push(nodeId(severities.get(severityKey(root, code))));
+		if (requiresOf(check, "disk")) ids.push(nodeId(diskRevision));
+		return ids;
+	};
+	const readsCited = (check: AnyCheck): boolean => Object.values(check.reads).includes(EngineFacts.CitedReferences);
+
+	const enlist = (pair: Pair, ids: ReadonlyArray<string>): void => {
+		pair.ids = ids;
+		for (const id of ids) {
+			const held = readers.get(id);
+			if (held === undefined) readers.set(id, new Set([pair]));
+			else held.add(pair);
+		}
+	};
+	const delist = (pair: Pair): void => {
+		for (const id of pair.ids) {
+			const held = readers.get(id);
+			held?.delete(pair);
+			if (held?.size === 0) readers.delete(id);
+		}
+		pair.ids = [];
+	};
+
+	/** Drops one stored result: the member leaves the family and the report loses its entries. */
+	const dropResult = (table: RootTable, key: string): void => {
+		const source = table.stored.get(key);
+		if (source === undefined) return;
+		examined++;
+		resultWatch.delete(source.name);
+		table.stored.delete(key);
+		table.report.changed.add(key);
+		results.remove(key);
+	};
+
+	const sameFiles = (a: ReadonlyArray<string> | undefined, b: ReadonlyArray<string>): boolean =>
+		a !== undefined && a.length === b.length && a.every((file, at) => file === b[at]);
+
+	/**
+	 * Makes the table's pairs what the registry, the files and the severities say: one for each check that is not off and
+	 * each scope key. A pair that stays keeps its place in `dirty`; a new one is in it, and a pair that goes takes its
+	 * result with it, which is what pruning is.
+	 */
+	const reconcile = (table: RootTable, rc: RootChecks, files: ReadonlyArray<string>): void => {
+		const { root } = table;
+		const kept = table.checks === rc ? table.pairs : new Map<string, Pair>();
+		if (kept !== table.pairs) {
+			for (const pair of table.pairs.values()) delist(pair);
+			table.dirty.clear();
+		}
+		for (const id of table.watched) {
+			parseWatch.delete(id);
+			severityWatch.delete(id);
+		}
+		const watched: Array<string> = [];
+		const scoped = new Set<string>();
+		for (const file of files) {
+			if (!file.endsWith(".md")) continue;
+			const parse = documents.parsed(root, file);
+			if (valueIn(parse) !== undefined) scoped.add(file);
+			const id = nodeId(parse);
+			parseWatch.set(id, { table, file });
+			watched.push(id);
+		}
+		const wanted = new Map<string, Pair>();
+		rc.active.forEach((check, at) => {
+			for (const code of lintCodesOf(check)) {
+				const id = nodeId(severities.get(severityKey(root, code)));
+				severityWatch.set(id, table);
+				watched.push(id);
+			}
+			if (disabled(root, check)) return;
+			for (const file of check.scope === "document" ? scoped : [undefined]) {
+				const key = resultKey(check.id, root, file);
+				let pair = kept.get(key);
+				if (pair === undefined) {
+					pair = { table, check, at, file, key, ids: [] };
+					enlist(pair, idsOf(check, root, file));
+					if (!keptOnEdit(check)) table.dirty.add(pair);
+				}
+				wanted.set(key, pair);
+			}
+		});
+		for (const [key, pair] of table.pairs) {
+			if (wanted.get(key) === pair) continue;
+			delist(pair);
+			table.dirty.delete(pair);
+		}
+		for (const key of [...table.stored.keys()]) if (!wanted.has(key)) dropResult(table, key);
+		table.checks = rc;
+		table.files = files;
+		table.scoped = scoped;
+		table.places = new Map(files.map((file, at) => [file, at] as const));
+		table.pairs = wanted;
+		table.ordered = undefined;
+		table.watched = watched;
+	};
+
+	/**
+	 * Brings the root's pairs up to date with what moved: the registry, the files, the severity of a code, or whether a file
+	 * still holds a parse. Anything else leaves the pairs as they are, so an event that moves none of those costs what moved.
+	 */
+	const sync = (root: string, files: ReadonlyArray<string>): RootTable => {
+		const table = tableOf(root);
+		route();
+		const rc = checksOf(root);
+		let changed =
+			table.checks !== rc || (table.files !== files && !sameFiles(table.files, files)) || table.severityMoved;
+		if (!changed) {
+			for (const file of table.parsesMoved) {
+				if ((valueIn(documents.parsed(root, file)) !== undefined) !== table.scoped.has(file)) changed = true;
+			}
+		}
+		table.parsesMoved.clear();
+		table.severityMoved = false;
+		if (changed) reconcile(table, rc, files);
+		else table.files = files;
+		return table;
+	};
+
+	const byDue = (table: RootTable) => (a: Pair, b: Pair) =>
+		a.at - b.at ||
+		(a.file === undefined || b.file === undefined
+			? 0
+			: (table.places.get(a.file) ?? 0) - (table.places.get(b.file) ?? 0));
+
+	/** Makes a pair's ids what its check reads now, for the one kind of read that can name another node without moving. */
+	const retarget = (pair: Pair): void => {
+		if (pair.file === undefined || !readsCited(pair.check)) return;
+		const ids = idsOf(pair.check, pair.table.root, pair.file);
+		if (ids.length === pair.ids.length && ids.every((id, at) => id === pair.ids[at])) return;
+		delist(pair);
+		enlist(pair, ids);
+	};
+
 	/** Whether a run is owed for one scope key, and for what beyond its reads moving, or `undefined` to keep the result. */
 	const verdict = (
-		check: AnyCheck,
-		root: string,
-		file: string | undefined,
+		pair: Pair,
 		event: { readonly now: DateTime.Utc; readonly refresh: boolean; readonly full: boolean },
 	): Verdict | undefined => {
+		const { check, file } = pair;
+		const root = pair.table.root;
 		// A refresh request asks what a check cannot see again: an opaque check, and a memoized one that reads the outside state.
 		if (event.refresh && (check.kind === "opaque" || askedOutside(check)))
 			return { refresh: true, reason: "refresh requested" };
-		const stored = facts.current(results.get(resultKey(check.id, root, file)));
-		if (stored === undefined || !sameRevisions(stored.revisions, inputsOfRun(check, root, file).revisions)) return OWED;
+		// Asking whether a result exists must not make one: a member is created only where a run records its result.
+		const held = results.peek(pair.key);
+		const stored = held === undefined ? undefined : facts.current(held);
+		examined++;
+		retarget(pair);
+		if (stored === undefined || !sameRevisions(stored.revisions, revisionsOf(check, root, file))) return OWED;
 		// What the run asked of git was made at a revision: it is owed again when the repository's has moved (or was not read).
 		if (stored.gitRevision !== undefined && stored.gitRevision !== outsideHeld?.peek(root)) return OWED;
-		// A failed run is not one worth keeping past the event that made it: the next `full` event asks again, a keystroke does not.
+		// A failed run is not one worth keeping past the event that made it: the next `full` event asks again, a keystroke
+		// does not.
 		if (stored.failed && event.full) return OWED;
 		if (check.kind === "memoized") return undefined;
 		// An opaque check with no policy runs on every `full` event.
@@ -486,16 +821,18 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	};
 
 	const due: Runner["due"] = (root, tier, files, request) => {
-		// A refresh request is for a `full` event: an `edit` event asks the outside state of no check, and runs no opaque one.
+		// A refresh request is for a `full` event: an `edit` event asks the outside state of no check, and runs no opaque
+		// one.
 		const event = { ...request, refresh: request.refresh && tier === "full", full: tier === "full" };
+		const table = sync(root, files);
 		const owed: Array<DueRun> = [];
-		for (const check of activeFor(root)) {
-			if (keptOnEdit(check) && tier === "edit") continue;
-			if (disabled(root, check)) continue;
-			for (const file of scopeFiles(check, root, files)) {
-				const found = verdict(check, root, file, event);
-				if (found !== undefined) owed.push({ check, root, file, failure: undefined, ...found });
-			}
+		// An `edit` event asks only about the pairs whose result may not be current; a `full` event asks about every pair.
+		if (tier === "full") table.ordered ??= [...table.pairs.values()].toSorted(byDue(table));
+		const asked = tier === "edit" ? [...table.dirty].toSorted(byDue(table)) : (table.ordered ?? []);
+		for (const pair of asked) {
+			const found = verdict(pair, event);
+			if (found === undefined) table.dirty.delete(pair);
+			else owed.push({ check: pair.check, root, file: pair.file, failure: undefined, ...found });
 		}
 		return owed;
 	};
@@ -513,20 +850,20 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	 * An error finding about the check itself, under the first of its codes that is not `off`, at that code's configured
 	 * severity (`error` for a code that has no lint entry).
 	 */
-	const aboutCheck = (check: AnyCheck, root: string, file: string | undefined, what: string): Diagnostic => {
+	const aboutCheck = (check: AnyCheck, root: string, file: string | undefined, message: string): Diagnostic => {
 		const code = check.codes.find((candidate) => severityOf(root, candidate) !== "off") ?? (check.codes[0] as string);
 		const resolved = severityOf(root, code);
 		return Diagnostic.make({
 			file: file ?? "",
 			code: code as Diagnostic["code"],
 			severity: resolved === undefined || resolved === "off" ? "error" : resolved,
-			message: `check "${check.id}" ${what}`,
+			message,
 		});
 	};
 
 	/**
-	 * What a successful run gave: the diagnostics of the codes the check declared, each at its configured severity, and one
-	 * failure naming the check when it gave one of a code it did not declare.
+	 * What a successful run gave: the diagnostics of the codes the check declared, each at its configured severity, and
+	 * one failure naming the check when it gave one of a code it did not declare.
 	 */
 	const admit = (
 		check: AnyCheck,
@@ -544,7 +881,12 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			? kept
 			: [
 					...kept,
-					aboutCheck(check, root, file, `gave a diagnostic with a code it did not declare: ${stray.join(", ")}`),
+					aboutCheck(
+						check,
+						root,
+						file,
+						`check "${check.id}" gave a diagnostic with a code it did not declare: ${stray.join(", ")}`,
+					),
 				];
 	};
 
@@ -567,12 +909,41 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	};
 
 	/**
-	 * What `check.run` receives. A memoized check's input has no `now` at the type level, and none at run time either: its
-	 * result is reused until a fact it read moves, so a clock it took from the event would go stale. An opaque check
+	 * What `check.run` receives. A memoized check's input has no `now` at the type level, and none at run time either:
+	 * its result is reused until a fact it read moves, so a clock it took from the event would go stale. An opaque check
 	 * gets the clock of the event that owes the run.
 	 */
 	const inputOf = (check: AnyCheck, input: MemoizedInput<CheckReads>, now: DateTime.Utc): OpaqueInput<CheckReads> =>
 		check.kind === "opaque" ? { ...input, now } : (input as OpaqueInput<CheckReads>);
+
+	/** The member of the `result` family for a key, made if need be, and noted as one of the root's results. */
+	const track = (root: string, key: string): Source<StoredResult | undefined> => {
+		const table = tableOf(root);
+		const held = table.stored.get(key);
+		if (held !== undefined) return held;
+		const source = results.get(key);
+		table.stored.set(key, source);
+		resultWatch.set(source.name, { table, key });
+		return source;
+	};
+
+	/**
+	 * Takes the pairs of `runs` whose stored result is current out of `dirty`: a result that holds is not in question. It
+	 * reads the result as the graph holds it, so a run whose changes were never committed leaves its pair where it was.
+	 */
+	const settle = (runs: ReadonlyArray<DueRun>): void => {
+		for (const { check, root, file } of runs) {
+			const key = resultKey(check.id, root, file);
+			const table = tables.get(root);
+			const pair = table?.pairs.get(key);
+			if (table === undefined || pair === undefined || !table.dirty.has(pair)) continue;
+			const held = results.peek(key);
+			const stored = held === undefined ? undefined : facts.current(held);
+			if (stored === undefined) continue;
+			retarget(pair);
+			if (sameRevisions(stored.revisions, revisionsOf(check, root, file))) table.dirty.delete(pair);
+		}
+	};
 
 	const execute = (
 		owed: DueRun,
@@ -588,15 +959,17 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			// in `usage` and stored beside the result.
 			// The bundle's trust is applied inside the captured services: provided context merges, and a trust the engine
 			// captured when it was built would otherwise override the one its repository is granted.
+			const off = new Set(check.codes.filter((code) => severityOf(root, code) === "off"));
 			const served = check
-				.run(inputOf(check, { root, file, values }, now))
+				.run(inputOf(check, { root, file, values, off }, now))
 				.pipe(under, Effect.provideContext(env.context)) as Effect.Effect<ReadonlyArray<Diagnostic>, unknown>;
 			const withGit = requiresOf(check, "git")
 				? Effect.provideService(served, GitFacts, outside().gitFor(root, usage))
 				: served;
 			const running = requiresOf(check, "disk") ? Effect.provideService(withGit, DiskFacts, outside().disk) : withGit;
-			// The span ends with the run's own exit, so a typed failure and a defect read as such to a trace, and the cause is
-			// logged: the result below keeps only a message. A trust refusal or an interruption is neither a bug in a check.
+			// The span ends with the run's own exit, so a typed failure and a defect read as such to a trace, and the cause
+			// is logged: the result below keeps only a message. A trust refusal or an interruption is neither a bug in a
+			// check.
 			const attempt = running.pipe(
 				Effect.tapCause((cause) =>
 					Cause.hasInterruptsOnly(cause) || refusalOf(cause) !== undefined
@@ -615,6 +988,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			const exit = yield* Effect.exit(attempt);
 			let diagnostics: ReadonlyArray<Diagnostic>;
 			let failed = false;
+
 			if (exit._tag === "Success") {
 				diagnostics = admit(check, root, file, exit.value);
 			} else if (Cause.hasInterruptsOnly(exit.cause)) {
@@ -623,13 +997,17 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				// A refusal of the repository's git config guards what runs there: it is never a finding about the check.
 				const refusal = refusalOf(exit.cause);
 				if (refusal !== undefined) return yield* Effect.fail(refusal);
-				diagnostics = [aboutCheck(check, root, file, `failed: ${describeCause(exit.cause)}`)];
+				diagnostics = [aboutCheck(check, root, file, checkFailureMessage(check.id, describeCause(exit.cause)))];
 				failed = true;
 			}
 			// The check ran all the same; its result says its policy could not be asked, after the run's own findings.
 			if (failure !== undefined)
-				diagnostics = [...diagnostics, aboutCheck(check, root, file, `refresh policy failed: ${failure}`)];
-			return set(results.get(resultKey(check.id, root, file)), {
+				diagnostics = [
+					...diagnostics,
+					aboutCheck(check, root, file, `check "${check.id}" refresh policy failed: ${failure}`),
+				];
+			const key = resultKey(check.id, root, file);
+			return set(track(root, key), {
 				diagnostics,
 				revisions,
 				ranAt: now,
@@ -642,8 +1020,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		});
 
 	/**
-	 * Whether the parse of `file` moved since an opaque result was made, or the file left the bundle: what the result says
-	 * about it was read from other text.
+	 * Whether the parse of `file` moved since an opaque result was made, or the file left the bundle: what the result
+	 * says about it was read from other text.
 	 */
 	const movedSince = (root: string, stored: StoredResult, file: string): boolean => {
 		const at = stored.fileRevisions.get(file);
@@ -655,20 +1033,70 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const needsGit = (root: string): boolean =>
 		activeFor(root).some((check) => requiresOf(check, "git") && !disabled(root, check));
 
-	/** Whether a result stored for the root holds an answer of git, so the revision it was made at is worth reading now. */
+	/**
+	 * Whether a result stored for the root holds an answer of git, so the revision it was made at is worth reading now.
+	 */
 	const askedGit = (root: string): boolean => {
 		const checks = activeFor(root);
-		for (const key of results.keys()) {
-			const parts = partsOfKey(key);
-			if (parts.root !== root) continue;
-			const check = checks.find((candidate) => candidate.id === parts.id);
+		for (const [key, source] of tables.get(root)?.stored ?? []) {
+			const check = checks.find((candidate) => candidate.id === partsOfKey(key).id);
 			if (check === undefined || !requiresOf(check, "git") || disabled(root, check)) continue;
-			if (facts.current(results.get(key))?.gitRevision !== undefined) return true;
+			if (facts.current(source)?.gitRevision !== undefined) return true;
 		}
 		return false;
 	};
 
+	/** One result's entries of a report, none for a result that is gone, empty or of a check the root no longer runs. */
+	const entriesOf = (table: RootTable, rc: RootChecks, key: string): ReadonlyArray<Entry> | undefined => {
+		const source = table.stored.get(key);
+		const stored = source === undefined ? undefined : facts.current(source);
+		if (stored === undefined) return undefined;
+		const { id, file } = partsOfKey(key);
+		// A result of a check the root no longer runs (its profile changed) is not the root's to report.
+		const check = rc.order.get(id);
+		if (check === undefined) return undefined;
+		return stored.diagnostics.map((diagnostic) => ({
+			diagnostic,
+			file,
+			check,
+			rank: rankOf(diagnostic.code, id),
+			stored,
+		}));
+	};
+
+	const inReportOrder = (a: Entry, b: Entry): number =>
+		a.rank - b.rank || (a.file === b.file ? 0 : a.file < b.file ? -1 : 1) || a.check - b.check;
+
+	/**
+	 * The root's report: each result that changed since the last one is read again, and the rest is as it was. The order is
+	 * a function of each entry's code, file and check, so what is read again lands where a full sort would put it.
+	 */
+	const reportOf = (root: string): RootTable["report"] => {
+		route();
+		const table = tableOf(root);
+		const rc = checksOf(root);
+		const { report } = table;
+		if (report.checks !== rc) {
+			report.checks = rc;
+			report.byResult.clear();
+			for (const key of table.stored.keys()) report.changed.add(key);
+		}
+		for (const key of report.changed) {
+			examined++;
+			const entries = entriesOf(table, rc, key);
+			if (entries === undefined) report.byResult.delete(key);
+			else report.byResult.set(key, entries);
+		}
+		if (report.changed.size > 0 || report.sorted === undefined) {
+			report.changed.clear();
+			report.sorted = [...report.byResult.values()].flat().toSorted(inReportOrder);
+			report.output = undefined;
+		}
+		return report;
+	};
+
 	return {
+		stats: () => ({ examined }),
 		clock,
 		diskRevision,
 		references,
@@ -686,59 +1114,45 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		due,
 		run: (runs, now, under = (self) => self) =>
 			Effect.forEach(runs, (owed) => execute(owed, now, under), { concurrency: CONCURRENCY }),
+		settle,
 		diagnosticsOf: (root, tier) => {
-			const entries: Array<{
-				readonly diagnostic: Diagnostic;
-				readonly file: string;
-				readonly check: number;
-				readonly id: string;
-			}> = [];
-			const { order } = checksOf(root);
-			for (const key of results.keys()) {
-				const parts = partsOfKey(key);
-				if (parts.root !== root) continue;
-				// A result of a check the root no longer runs (its profile changed) is not the root's to report.
-				const place = order.get(parts.id);
-				if (place === undefined) continue;
-				const stored = facts.current(results.get(key));
-				if (stored === undefined) continue;
-				for (const diagnostic of stored.diagnostics) {
-					if (tier === "edit" && movedSince(root, stored, diagnostic.file)) continue;
-					entries.push({ diagnostic, file: parts.file, check: place, id: parts.id });
-				}
+			const report = reportOf(root);
+			const sorted = report.sorted ?? [];
+			// On the `edit` tier a result kept from before a keystroke withholds what it says about a file that keystroke changed.
+			if (tier === "edit") {
+				return sorted
+					.filter((entry) => !movedSince(root, entry.stored, entry.diagnostic.file))
+					.map((entry) => entry.diagnostic);
 			}
-			return entries
-				.toSorted(
-					(a, b) =>
-						rankOf(a.diagnostic.code, a.id) - rankOf(b.diagnostic.code, b.id) ||
-						(a.file === b.file ? 0 : a.file < b.file ? -1 : 1) ||
-						a.check - b.check,
-				)
-				.map((entry) => entry.diagnostic);
+			report.output ??= sorted.map((entry) => entry.diagnostic);
+			return report.output;
 		},
 		prune: (root, files) => {
-			const live = new Set<string>();
-			for (const check of activeFor(root)) {
-				if (disabled(root, check)) continue;
-				for (const file of scopeFiles(check, root, files)) live.add(resultKey(check.id, root, file));
-			}
-			for (const key of results.keys()) if (partsOfKey(key).root === root && !live.has(key)) results.remove(key);
+			sync(root, files);
 		},
 		lastRuns: (root) => {
 			const latest = new Map<string, { readonly ranAt: DateTime.Utc; readonly reason: string | undefined }>();
-			for (const key of results.keys()) {
-				const parts = partsOfKey(key);
-				if (parts.root !== root) continue;
-				const stored = facts.current(results.get(key));
+			for (const [key, source] of tables.get(root)?.stored ?? []) {
+				const stored = facts.current(source);
 				if (stored === undefined) continue;
-				const held = latest.get(parts.id);
+				const { id } = partsOfKey(key);
+				const held = latest.get(id);
 				if (held === undefined || DateTime.isGreaterThan(stored.ranAt, held.ranAt))
-					latest.set(parts.id, { ranAt: stored.ranAt, reason: stored.reason });
+					latest.set(id, { ranAt: stored.ranAt, reason: stored.reason });
 			}
 			return latest;
 		},
 		release: (root) => {
-			for (const key of results.keys()) if (partsOfKey(key).root === root) results.remove(key);
+			const table = tables.get(root);
+			if (table !== undefined) {
+				for (const pair of table.pairs.values()) delist(pair);
+				for (const id of table.watched) {
+					parseWatch.delete(id);
+					severityWatch.delete(id);
+				}
+				for (const key of [...table.stored.keys()]) dropResult(table, key);
+				tables.delete(root);
+			}
 			configFacts.release(root);
 			outsideHeld?.release(root);
 			references.remove(root);

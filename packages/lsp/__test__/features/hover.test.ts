@@ -2,7 +2,9 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { LspUri } from "@effected/lsp";
+import { LineIndex } from "@effected/source";
 import { DateTime, Effect, Option } from "effect";
+import { vi } from "vitest";
 import { URI_OPTIONS } from "../../src/convert/platform.js";
 import { registerHover } from "../../src/features/hover.js";
 import type { Hover, HoverParams } from "../../src/protocol/types.js";
@@ -334,6 +336,40 @@ describe("registerHover", () => {
 			}).pipe(Effect.provide(platform), Effect.scoped),
 		);
 	}
+
+	it.effect("a hover request answers from the document's own line index and builds none", () =>
+		Effect.gen(function* () {
+			const { registry, call, sourcePath } = yield* setup();
+			yield* openAndRevalidate(registry, sourcePath, SOURCE);
+
+			const line = SOURCE.split("\n").findIndex((entry) => entry.startsWith("kind:"));
+			const position = positionOf(SOURCE, "Module\ntitle");
+			const requests = [
+				{ line, character: 1 },
+				{ line: position.line, character: position.character + 1 },
+			];
+			const answers = yield* Effect.acquireUseRelease(
+				Effect.sync(() => vi.spyOn(LineIndex, "make")),
+				(spy) =>
+					Effect.gen(function* () {
+						const out: Array<string> = [];
+						for (const request of requests) {
+							const hover = yield* call<HoverParams, Hover | null>("textDocument/hover", {
+								textDocument: { uri: LspUri.fromPath(sourcePath, URI_OPTIONS) },
+								position: request,
+							});
+							out.push(contentsOf(hover).value);
+						}
+						return { out, builds: spy.mock.calls.length };
+					}),
+				(spy) => Effect.sync(() => spy.mockRestore()),
+			);
+			// Both requests found their hover, so the path under test ran; neither scanned the text again.
+			assert.include(answers.out[0], "Which package shape this module is.");
+			assert.include(answers.out[1], "A packaged unit of code with an owner and a boundary.");
+			assert.strictEqual(answers.builds, 0);
+		}).pipe(Effect.provide(platform), Effect.scoped),
+	);
 
 	it.effect("plain body text answers null (positive control above)", () =>
 		Effect.gen(function* () {

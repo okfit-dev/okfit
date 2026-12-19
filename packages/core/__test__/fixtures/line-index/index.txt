@@ -1,0 +1,15 @@
+---
+okf_version: "0.3"
+title: Fixture 😀
+description: A line index fixture
+---
+
+# Concepts 😀
+
+- [Crlf concept](concept-crlf.md) - a concept 😀 with CRLF
+- [Lf concept](concept-lf.md) - another one
+- [Other](other.md)
+
+# More
+
+- [Again é](other.md) - 😀 trailing
