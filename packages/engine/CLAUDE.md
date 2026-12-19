@@ -187,9 +187,10 @@ src/
                                 it in the load's order; core's codes (and `generated-at-drift`) rank by code; the trailing checks (`verified-drift`,
                                 `resources`, `untracked`, `publications`, `surfaces`, `references`: TRAILING_ORDER) rank by the check that reported,
                                 so `resource-outside-project`, which two checks report, sits in each one's own place),
-                                configFacts.ts (makeConfigFacts: `Facts.TypeRules`, `Actors`, `ConfigFile` (its `unknownPaths`: `OkfitConfig.unknownPaths`, the dotted keys the config wire ignored under a known table, which `config-unknown-key` reports after the top-level unknown keys) and `NonConcepts`, each a
+                                configFacts.ts (makeConfigFacts: `Facts.TypeRules` (REC-8: only `concepts` and, per type, `description`, `guidance`, `required`, `require_verified`, `fields`, an allow-list, so a later `[types.<Name>]` key is left out until it has a projection), `Tags` (the tag definitions and `[concepts.tags] required`), `Scaffolds` (each type's `Scaffold.of` Result, held as a failure rather than reported: a finding for a bad scaffold is the new-codes work, so it waits for a new lint code), `Actors`, `ConfigFile` (its `unknownPaths`: `OkfitConfig.unknownPaths`, the dotted keys the config wire ignored under a known table, which `config-unknown-key` reports after the top-level unknown keys) and `NonConcepts`, each a
                                 family fact over the root's inputs source holding only its part of the config, under structural
                                 equality, so another key's change does not move it),
+                                origins.ts (originsOf: which merge layers, defaults/profile/project/local, define each type and tag; pure, not yet a fact),
                                 runner.ts (makeRunner: `due` the runs a check owes a root, `run` them (each inside the bundle's `repositoryTrustFor`, which
                                 the engine passes as `under`, so a trust captured at build never overrides it), `diagnosticsOf`,
                                 `prune` and `release`; `clock`, the one `now` source behind `Facts.Now`, which the engine sets in

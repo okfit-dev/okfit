@@ -7,10 +7,11 @@ import type {
 	LintCode,
 	MemoizedInput,
 	OpaqueInput,
+	ProfileCode,
 	RefreshAnswer,
 	RefreshPolicy,
 } from "@okfit/core";
-import { Diagnostic, DiskFacts, Facts, GitFacts, OkfitConfig, isLintCode } from "@okfit/core";
+import { Diagnostic, DiskFacts, Facts, GitFacts, OkfitConfig, Profile, isLintCode } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path, Result } from "effect";
 import type { ReferenceRoot } from "../config/set.js";
@@ -229,7 +230,7 @@ const refusalOf = (cause: Cause.Cause<unknown>): RepositoryConfigRefusedError | 
  * Builds the runner over one fact graph. A check's `reads` keys resolve by identity to the documents' facts
  * (`Facts.Document` to the document's parse, `Facts.LinkTargets` to the bundle's link targets, `Facts.Bundle` to the
  * assembled bundle, `Facts.Layout`, `Facts.DeclaredVersion` and `Facts.Walk` to its projections, `EngineFacts.ProjectRoot` to the bundle's inputs and `EngineFacts.References` to the set step's context), to the config projections over the
- * bundle's inputs (`TypeRules`, `Actors`, `ConfigFile`, `NonConcepts`) and to the engine's clock (`Facts.Now`); a key it
+ * bundle's inputs (`TypeRules`, `Tags`, `Scaffolds`, `Actors`, `ConfigFile`, `NonConcepts`) and to the engine's clock (`Facts.Now`); a key it
  * cannot resolve, a set-scope check that is implemented, or two checks with one id is a defect here, not a check that
  * silently never runs.
  *
@@ -292,6 +293,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		[Facts.Bundle, (root) => documents.bundle(root)],
 		[Facts.Now, () => clock],
 		[Facts.TypeRules, (root) => configFacts.typeRules(root)],
+		[Facts.Tags, (root) => configFacts.tags(root)],
+		[Facts.Scaffolds, (root) => configFacts.scaffolds(root)],
 		[Facts.Actors, (root) => configFacts.actors(root)],
 		[Facts.ConfigFile, (root) => configFacts.configFile(root)],
 		[Facts.NonConcepts, (root) => configFacts.nonConcepts(root)],
@@ -401,11 +404,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		const root = key.slice(0, key.indexOf("\0"));
 		const code = key.slice(key.indexOf("\0") + 1);
 		const inputs = env.inputsOf(root);
-		// A code is validated where the family is read: only a lint code has a severity.
+		// A code is validated where the family is read: only a lint code or a profile's code has a severity. A profile code's
+		// value is its own `[lint.<namespace>]` key, so a namespace's edit moves only its codes' facts, and the checks that
+		// read those. The profile's declared defaults (`[codes]`) are not passed yet: a code with no setting is an `error`.
 		return (read) =>
 			Option.match(read(inputs), {
 				onNone: () => "off",
-				onSome: ({ config }) => OkfitConfig.severityFor(config, code as LintCode),
+				onSome: ({ config }) => OkfitConfig.severityFor(config, code as LintCode | ProfileCode),
 			});
 	});
 
@@ -417,10 +422,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		return read.success;
 	};
 
-	const lintCodesOf = (check: AnyCheck): ReadonlyArray<string> => check.codes.filter((code) => isLintCode(code));
+	/** A code whose severity the config sets: a core lint code, or one a profile owns. */
+	const configurable = (code: string): boolean => isLintCode(code) || Profile.isProfileCode(code);
+
+	const configurableCodesOf = (check: AnyCheck): ReadonlyArray<string> => check.codes.filter(configurable);
 
 	const severityOf = (root: string, code: string): DiagnosticSeverity | "off" | undefined =>
-		isLintCode(code) ? valueIn(severities.get(severityKey(root, code))) : undefined;
+		configurable(code) ? valueIn(severities.get(severityKey(root, code))) : undefined;
 
 	/** A check is off for a root when every code it may emit is configured `off`; a code with no lint entry is never off. */
 	const disabled = (root: string, check: AnyCheck): boolean =>
@@ -454,7 +462,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		for (const [name, key] of Object.entries(check.reads)) {
 			revisions.set(`read:${name}`, facts.revision(factOf(key, root, file)));
 		}
-		for (const code of lintCodesOf(check)) {
+		for (const code of configurableCodesOf(check)) {
 			const fact = severities.get(severityKey(root, code));
 			valueIn(fact);
 			revisions.set(`severity:${code}`, facts.revision(fact));
@@ -807,7 +815,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			configFacts.release(root);
 			outsideHeld?.release(root);
 			references.remove(root);
-			for (const check of seen) for (const code of lintCodesOf(check)) severities.remove(severityKey(root, code));
+			for (const check of seen)
+				for (const code of configurableCodesOf(check)) severities.remove(severityKey(root, code));
 		},
 	};
 };

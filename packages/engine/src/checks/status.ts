@@ -1,5 +1,5 @@
 import type { AnyCheck } from "@okfit/core";
-import { DiagnosticSeverity, OkfitConfig, isLintCode } from "@okfit/core";
+import { Profile as CoreProfile, DiagnosticSeverity, OkfitConfig, isLintCode } from "@okfit/core";
 import type { Profile } from "@okfit/profiles";
 import { Option, Schema } from "effect";
 import type { ConfigSourceInfo } from "../config/local.js";
@@ -64,9 +64,12 @@ export interface DescribeChecksInput {
 	readonly disabledChecks?: ReadonlySet<string> | undefined;
 }
 
-/** The severity one code resolves to under the config: `error` for a code that has no lint entry. */
+/**
+ * The severity one code resolves to under the config: a core lint code reads its `[lint]` key, a profile's code its
+ * `[lint.<namespace>]` key (`error` when unset: its declared default is not passed yet), and any other code is an `error`.
+ */
 const severityOfCode = (config: OkfitConfig, code: string): DiagnosticSeverity | "off" =>
-	isLintCode(code) ? OkfitConfig.severityFor(config, code) : "error";
+	isLintCode(code) || CoreProfile.isProfileCode(code) ? OkfitConfig.severityFor(config, code) : "error";
 
 /** The one severity every code shares, or `mixed`. */
 const severityOfCheck = (config: OkfitConfig, check: AnyCheck): CheckStatusEntry["severity"] => {

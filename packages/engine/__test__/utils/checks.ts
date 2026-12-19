@@ -17,6 +17,8 @@ export interface ProbeOptions {
 	readonly code: string;
 	/** More codes the check may emit, after `code`. */
 	readonly alsoCodes?: ReadonlyArray<string>;
+	/** The report source of the check; `core.lint` unless it declares a profile's code. */
+	readonly source?: "core.lint" | "core.conformance" | "profile";
 	readonly scope: CheckScope;
 	readonly reads: CheckReads;
 	readonly status?: CheckStatus;
@@ -41,7 +43,7 @@ export const probe = (options: ProbeOptions): Probe => {
 	const declaration = {
 		id: options.id,
 		codes: [options.code, ...(options.alsoCodes ?? [])],
-		source: "core.lint",
+		source: options.source ?? "core.lint",
 		scope: options.scope,
 		status: options.status ?? "implemented",
 		reads: options.reads,

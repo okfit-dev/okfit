@@ -1,9 +1,10 @@
-import type { DateTime, Option } from "effect";
+import type { DateTime, Option, Result } from "effect";
 import type { LoadedBundle, ParsedFile } from "./Bundle.js";
 import type { CheckScope } from "./Check.js";
 import type { Diagnostic } from "./Diagnostic.js";
 import type { LinkResolution, LinkTargets } from "./Graph.js";
 import type { OkfitConfig } from "./OkfitConfig.js";
+import type { ScaffoldDefinition, ScaffoldOptionUnknown } from "./Scaffold.js";
 
 /**
  * The name of one fact a check reads: a typed handle, never a value. `scope` is the widest unit the fact
@@ -21,15 +22,43 @@ export interface FactKey<A> {
 }
 
 /**
- * What the type rules of a bundle read from its config: the concept types it declares and the requirements every
- * concept meets.
+ * One concept type as the type rules hold it: the keys today's checks read (`description`, `guidance`, `required`,
+ * `require_verified`, `fields`). The type's `scaffold`, and any key a later family adds under `[types.<Name>]`, is not here:
+ * each has a fact of its own, so editing it reruns only what read it.
+ *
+ * @public
+ */
+export type TypeRule = Omit<NonNullable<OkfitConfig["types"]>[string], "scaffold">;
+
+/**
+ * What the type rules of a bundle read from its config: the concept types it declares, each as a {@link TypeRule}, and
+ * the requirements every concept meets.
  *
  * @public
  */
 export interface TypeRules {
-	readonly types: OkfitConfig["types"];
+	readonly types: Readonly<Record<string, TypeRule>> | undefined;
 	readonly concepts: OkfitConfig["concepts"];
 }
+
+/**
+ * What the tags of a bundle read from its config: the tag definitions (name to description) and the tags every concept
+ * must carry (`[concepts.tags] required`; `undefined` when none are set).
+ *
+ * @public
+ */
+export interface TagRules {
+	readonly tags: OkfitConfig["tags"];
+	readonly required: ReadonlyArray<string> | undefined;
+}
+
+/**
+ * The scaffold of each declared concept type, as `Scaffold.of` resolved it: the type's `[types.<Name>.scaffold]` over its
+ * derived scaffold, or the typed failure when the merged pieces do not fit (`ScaffoldOptionUnknown`). Keyed by type name.
+ *
+ * @public
+ */
+export type ScaffoldRules = Readonly<Record<string, Result.Result<ScaffoldDefinition, ScaffoldOptionUnknown>>>;
 
 /**
  * What a check says about the config file itself: the top-level keys it did not recognise, and the keys it ignored under a known table, in file order, the
@@ -86,8 +115,12 @@ export const Facts = {
 	 * check that reads it reruns when a `full` event moves the clock and not on an `edit` event.
 	 */
 	Now: key<DateTime.Utc>("Now", "set"),
-	/** The concept types and concept-level requirements the config declares. */
+	/** The concept types and concept-level requirements the config declares, without a type's scaffold. */
 	TypeRules: key<TypeRules>("TypeRules", "bundle"),
+	/** The tag definitions the config declares and the tags every concept must carry. */
+	Tags: key<TagRules>("Tags", "bundle"),
+	/** The scaffold of each declared type, resolved: what `okfit new` makes a concept of the type with. */
+	Scaffolds: key<ScaffoldRules>("Scaffolds", "bundle"),
 	/** The config's actor identities. */
 	Actors: key<OkfitConfig["actors"]>("Actors", "bundle"),
 	/** The config file's own state: its unknown keys, its `okf_version` and its path. */
