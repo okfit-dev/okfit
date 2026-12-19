@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:26:53Z
+  at: 2026-12-19T02:35:07Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 493dc721a3b6ccf6
+    body: be0770ca2c0bbe2c
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -163,6 +163,20 @@ the walk) and facts over them.
   failure or a defect, such as a transient `git log` failure): the next `full`
   event runs the check again, and an `edit` event does not. A clock behind the result's `ranAt` makes the
   check due, and the policy is not asked.
+- **What an edit asks is what moved.** The runner holds a pair for each check that is not `off` and each scope key (a
+  document that holds a parse, or the root), and the nodes each pair's result was made from (the facts it reads, the
+  severity of its codes, the disk revision a check that requires it records). The graph's watch (`FactGraph.watch`) tells
+  the runner which nodes moved or were released since it last looked, and a move puts the pairs made from that node in
+  question. An `edit` event asks about those pairs and no others, so its work follows what moved and not the size of the
+  bundle; a `full` event asks about every pair, since refresh requests, policies, failed results and git revisions are
+  decided there. The pairs are made again, and the results of the ones that went are dropped, only when the registry, the
+  list of files, a code's severity or whether a file holds a parse moved. The report is kept as each result's entries and
+  read again only for a result that changed; the order is a function of each entry's code, file and check, so what is read
+  again lands where a full sort would put it. The scan this replaced (every check asked for every document on every event,
+  every stored result walked for the report) is kept in the engine's tests as the oracle a fuzz holds the runner to, over
+  random edits, `full` events, refresh requests, documents that come and go and changes of config. Rejected: an index
+  from each fact to the results that read it, kept in the graph, which would have the graph know what a check is; and a
+  per-check vector of the non-document reads, which needs the touched files from somewhere anyway.
 - **Results stay in memory (Spencer).** Each result is a member of the
   `result` source family, keyed by check id, root and file, and holds the
   diagnostics, the revisions the run read, when it ran and the reason. The

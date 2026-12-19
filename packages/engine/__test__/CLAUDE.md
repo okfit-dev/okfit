@@ -13,6 +13,11 @@ __test__/
                         # disk revision; utils/outside.ts: the revision-answering Git double and a git-requiring probe check);
                         # checks/engineChecks.test.ts: the engine's own lints as checks (the registry's four, a keystroke's reruns, `untracked`
                         # on a full event only and outside a repository, and a refresh request's rerun of the git and disk checks);
+                        # checks/runnerCost.test.ts: what an event costs the runner, counted (`Runner.stats`, stored results examined) and never timed:
+                        # an edit examines the same over 8 documents as over 64, an edit that moves the link targets examines what reads them, a `full` event grows with the bundle (so the counter can fail);
+                        # checks/runnerOracle.test.ts (depth-aware): the runner against `utils/scanRunner.ts`, the scan it replaced, over seeded random events
+                        # (edits, `full` events, refresh requests, documents that come and go, config changes) built into two engines (`EngineExtra.runner`), and the cases the fuzz does not reach
+                        # (a reference a document cites moving, a refused read that comes back, the order of findings of one code, an edit while a check runs);
                         # checks/{runner,brokenLinks,provenance,registry}.test.ts: which checks an event reran (`EventOutcome.checkRuns`, over fixture
                         # checks from utils/checks.ts), a code set to `off`, a failed run, a planned check, and `broken-links` as a check
                         # at parity with `runSet` and over a bundle of every kind of finding the rule gives; provenance.test.ts: the two `generated-at-drift` checks (a keystroke
@@ -53,6 +58,7 @@ __test__/
                         # replays at either depth; it reads the depth through utils/testDepth.ts and is named in `DEPTH_AWARE_TESTS`)
                         # (removeSource.test.ts: a source and the members that read only it leave the registry; a read of a
                         # removed source is a defect; the registry drops a node on its next scheduler turn, so await `macrotask`),
+                        # facts/watch.test.ts (what `FactGraph.watch` tells: a source written to a different value, a fact whose value moved, a released member and the same id when it is built afresh),
                         # facts/registryPins.test.ts (one pin per
                         # upstream effect/reactivity behaviour the contract relies on), facts/scale.test.ts (counts, never time)
   init/                # init/scaffold.ts

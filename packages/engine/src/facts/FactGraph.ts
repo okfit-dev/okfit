@@ -260,6 +260,25 @@ export interface FactGraph {
 	readonly dispose: () => void;
 	/** How much loop detection has walked so far. For tests that pin its cost; nothing else reads it. */
 	readonly walkStats: () => WalkStats;
+	/**
+	 * Opens a watch on the graph: from now on it notes every node whose revision moves (a source written to a different
+	 * value, a fact that computes a value unequal to the one before, a fact's first value) and every node released with
+	 * its family. A node is told by its {@link nodeId}, so a member released and built afresh under the same key is the
+	 * same node to the watch. The runner decides what is owed from it.
+	 */
+	readonly watch: () => Watch;
+}
+
+/**
+ * What a {@link FactGraph.watch} saw since it was last taken.
+ *
+ * @internal
+ */
+export interface Watch {
+	/** The ids of the nodes that moved or were released since the last `take` (or since the watch opened), each once. */
+	readonly take: () => ReadonlyArray<string>;
+	/** Stops the watch noting anything. */
+	readonly close: () => void;
 }
 
 /**
@@ -271,6 +290,15 @@ export interface WalkStats {
 	readonly walks: number;
 	readonly visits: number;
 }
+
+/**
+ * The id a {@link Watch} tells a node by: a source's name (a source family's member is `name[key]`), a plain fact's
+ * name, and a family member's name and key.
+ *
+ * @internal
+ */
+export const nodeId = (node: { readonly name: string; readonly key?: string | undefined }): string =>
+	node.key === undefined ? node.name : `${node.name}\0${node.key}`;
 
 interface SourceRecord {
 	readonly kind: "source";
@@ -415,6 +443,14 @@ export const make = (options?: MakeOptions): FactGraph => {
 		byAtom.set(record.atom, record);
 	};
 	let buffer: Array<Recomputed> = [];
+	/** The open watches, each with the ids it has not been told yet. */
+	const watches = new Set<{ readonly pending: Set<string> }>();
+	/** Tells every open watch that a node's revision moved, or that the node was released. */
+	const moved = (record: SourceRecord | FactRecord): void => {
+		if (watches.size === 0) return;
+		const id = nodeId(record.kind === "fact" ? record : { name: record.name });
+		for (const watch of watches) watch.pending.add(id);
+	};
 	/**
 	 * The one counter every revision is drawn from. A node's revision is the value of this clock at its last change, so
 	 * a number is never repeated across the graph: a member released and built afresh cannot reproduce a revision its
@@ -611,7 +647,10 @@ export const make = (options?: MakeOptions): FactGraph => {
 					if (result._tag === "Failure" && result.failure.cause instanceof FactCycle) looped.add(record);
 					else looped.delete(record);
 					// The registry's own cutoff test, so the revision moves exactly when dependents are told.
-					if (record.last === undefined || !same(record.last, result)) record.revision = ++revisionClock;
+					if (record.last === undefined || !same(record.last, result)) {
+						record.revision = ++revisionClock;
+						moved(record);
+					}
 					record.last = result;
 					return result;
 				};
@@ -721,6 +760,7 @@ export const make = (options?: MakeOptions): FactGraph => {
 					drop: () => {
 						if (members.get(key) === entry) members.delete(key);
 						record.dropped = true;
+						moved(record);
 						looped.delete(record);
 						entry.release();
 						entry.release = () => {};
@@ -827,6 +867,7 @@ export const make = (options?: MakeOptions): FactGraph => {
 						if (record.equals(registry.get(record.atom), value)) continue;
 						registry.set(record.atom, value);
 						record.revision = ++revisionClock;
+						moved(record);
 						changed.push(record.name);
 					}
 				});
@@ -911,6 +952,7 @@ export const make = (options?: MakeOptions): FactGraph => {
 			member.drop?.();
 		}
 		record.removed = true;
+		moved(record);
 		record.release();
 		names.delete(record.name);
 		record.drop?.();
@@ -936,6 +978,22 @@ export const make = (options?: MakeOptions): FactGraph => {
 		snapshot,
 		removeSource,
 		walkStats: () => ({ walks, visits }),
+		watch: () => {
+			live();
+			const open = { pending: new Set<string>() };
+			watches.add(open);
+			return {
+				take: () => {
+					const out = [...open.pending];
+					open.pending.clear();
+					return out;
+				},
+				close: () => {
+					watches.delete(open);
+					open.pending.clear();
+				},
+			};
+		},
 		takeLog: () => {
 			live();
 			outsideCompute("takeLog", "it would swap out the buffer of a running commit");

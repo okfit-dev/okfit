@@ -20,7 +20,7 @@ import type { EngineServices } from "../engine/Engine.js";
 import type { BundleInputs } from "../engine/events.js";
 import { identical } from "../engine/same.js";
 import type { Change, Fact, FactGraph, Source, SourceFamily } from "../facts/FactGraph.js";
-import { set } from "../facts/FactGraph.js";
+import { nodeId, set } from "../facts/FactGraph.js";
 import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
 import { failureText } from "../failureText.js";
 import type { RevalidateTier } from "../session/tier.js";
@@ -71,6 +71,8 @@ export interface RunnerEnv {
  * @internal
  */
 export interface Runner {
+	/** What the runner has examined so far; see {@link RunnerStats}. */
+	readonly stats: () => RunnerStats;
 	/**
 	 * The engine's clock, the source `Facts.Now` reads. The engine sets it in an event's commit: on every `full` event,
 	 * and on the first event that validates something, whatever its tier. A memoized check that reads `Facts.Now` is owed a run when it
@@ -156,6 +158,16 @@ export interface Runner {
 	readonly lastRuns: (
 		root: string,
 	) => ReadonlyMap<string, { readonly ranAt: DateTime.Utc; readonly reason: string | undefined }>;
+}
+
+/**
+ * What a runner has looked at, for tests that pin the cost of an event: the stored results it examined (to decide whether a
+ * run is owed, to assemble diagnostics, to drop one), counted and never timed.
+ *
+ * @internal
+ */
+export interface RunnerStats {
+	readonly examined: number;
 }
 
 /** Runs an effect under the git trust of one bundle's repository: `repositoryTrustFor`'s answer. */
@@ -426,16 +438,6 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const disabled = (root: string, check: AnyCheck): boolean =>
 		check.codes.every((code) => severityOf(root, code) === "off");
 
-	/** The scope keys a check runs for: its documents (those that hold a parse), or the root. */
-	const scopeFiles = (
-		check: AnyCheck,
-		root: string,
-		files: ReadonlyArray<string>,
-	): ReadonlyArray<string | undefined> =>
-		check.scope === "document"
-			? files.filter((file) => file.endsWith(".md") && valueIn(documents.parsed(root, file)) !== undefined)
-			: [undefined];
-
 	/** The fact (or source, for the clock) a key reads for one scope key (every key was checked to resolve when the runner was built). */
 	const factOf = (key: FactKey<unknown>, root: string, file: string | undefined): Fact<unknown> | Source<unknown> =>
 		(resolvers.get(key) as (root: string, file: string | undefined) => Fact<unknown> | Source<unknown>)(root, file);
@@ -447,12 +449,17 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		return values;
 	};
 
-	/** The values a check reads and the revisions of those facts and of the severity of its codes. */
-	const inputsOfRun = (check: AnyCheck, root: string, file: string | undefined) => {
-		const values = valuesOf(check.reads, root, file);
+	/**
+	 * The revisions of the facts a check reads for one scope key, of the severity of its codes and of the outside state it
+	 * requires: what a result is made from, and what it is compared with. Each fact is computed first, so its revision is that
+	 * of the value it holds now.
+	 */
+	const revisionsOf = (check: AnyCheck, root: string, file: string | undefined): Map<string, number> => {
 		const revisions = new Map<string, number>();
 		for (const [name, key] of Object.entries(check.reads)) {
-			revisions.set(`read:${name}`, facts.revision(factOf(key, root, file)));
+			const node = factOf(key, root, file);
+			valueIn(node);
+			revisions.set(`read:${name}`, facts.revision(node));
 		}
 		for (const code of lintCodesOf(check)) {
 			const fact = severities.get(severityKey(root, code));
@@ -462,7 +469,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		// The disk the check declared: the answers it read are as old as this revision. Git's revision is the run's to note,
 		// since a run that asks git nothing depends on none.
 		if (requiresOf(check, "disk")) revisions.set("service:disk", facts.revision(diskRevision));
-		return { values, revisions };
+		return revisions;
+	};
+
+	/** The values a check reads and the revisions of those facts and of the severity of its codes. */
+	const inputsOfRun = (check: AnyCheck, root: string, file: string | undefined) => {
+		const values = valuesOf(check.reads, root, file);
+		return { values, revisions: revisionsOf(check, root, file) };
 	};
 
 	/** What a policy's answer says: a bare boolean has no reason. */
@@ -504,20 +517,277 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		}
 	};
 
+	/**
+	 * One check for one scope key of a root: the unit `due` decides on. A pair is owed a run when it has no result or the
+	 * revisions its result was made from no longer hold.
+	 */
+	interface Pair {
+		readonly table: RootTable;
+		readonly check: AnyCheck;
+		/** The place of the check among the root's implemented checks: the first key of a due list. */
+		readonly at: number;
+		readonly file: string | undefined;
+		/** The key of its result in the `result` family. */
+		readonly key: string;
+		/** The ids of the nodes its result is made from, as they stand in `readers`. */
+		ids: ReadonlyArray<string>;
+	}
+
+	/** One result's diagnostics, each with what the order of a report needs. */
+	interface Entry {
+		readonly diagnostic: Diagnostic;
+		readonly file: string;
+		readonly check: number;
+		readonly rank: number;
+		readonly stored: StoredResult;
+	}
+
+	/**
+	 * What the runner holds for one root besides the results themselves: the pairs it owes runs for, which of them an event
+	 * may owe a run for, the results it stored, and the report assembled from them.
+	 */
+	interface RootTable {
+		readonly root: string;
+		/** The registry the pairs were made for, and the files they were made over; `undefined` until a call syncs them. */
+		checks: RootChecks | undefined;
+		files: ReadonlyArray<string> | undefined;
+		/** The files that hold a parse: the scope keys of a document-scope check. */
+		scoped: ReadonlySet<string>;
+		/** The place of each file in `files`: the second key of a due list. */
+		places: ReadonlyMap<string, number>;
+		/** The pair of every check that is not off, for every scope key, by result key. */
+		pairs: Map<string, Pair>;
+		/**
+		 * The pairs of the checks an `edit` event runs whose result may not be current: new, or one of the nodes it is made
+		 * from moved since it was last found current. A pair that is not here has a result that is current, so an `edit`
+		 * event asks about these and no others.
+		 */
+		dirty: Set<Pair>;
+		/** `pairs` in the order of a due list, made when a `full` event asks. */
+		ordered: ReadonlyArray<Pair> | undefined;
+		/** Files whose parse moved since the pairs were last synced, and whether a severity did. */
+		parsesMoved: Set<string>;
+		severityMoved: boolean;
+		/** The ids this table put in `parseWatch` and `severityWatch`. */
+		watched: ReadonlyArray<string>;
+		/** The results this runner made for the root, by key: the root's members of the `result` family. */
+		stored: Map<string, Source<StoredResult | undefined>>;
+		/** The report: each stored result's entries, all of them in report order, and the diagnostics of that. */
+		report: {
+			checks: RootChecks | undefined;
+			changed: Set<string>;
+			byResult: Map<string, ReadonlyArray<Entry>>;
+			sorted: ReadonlyArray<Entry> | undefined;
+			output: ReadonlyArray<Diagnostic> | undefined;
+		};
+	}
+
+	const tables = new Map<string, RootTable>();
+	const tableOf = (root: string): RootTable => {
+		const held = tables.get(root);
+		if (held !== undefined) return held;
+		const made: RootTable = {
+			root,
+			checks: undefined,
+			files: undefined,
+			scoped: new Set(),
+			places: new Map(),
+			pairs: new Map(),
+			dirty: new Set(),
+			ordered: undefined,
+			parsesMoved: new Set(),
+			severityMoved: false,
+			watched: [],
+			stored: new Map(),
+			report: { checks: undefined, changed: new Set(), byResult: new Map(), sorted: undefined, output: undefined },
+		};
+		tables.set(root, made);
+		return made;
+	};
+
+	/**
+	 * What a move of a node puts in question, by the node's id. The graph's watch tells the runner what moved; these say
+	 * what that means: the pairs made from it, the file a parse is of, the table a severity belongs to, the result stored.
+	 */
+	const readers = new Map<string, Set<Pair>>();
+	const parseWatch = new Map<string, { readonly table: RootTable; readonly file: string }>();
+	const severityWatch = new Map<string, RootTable>();
+	const resultWatch = new Map<string, { readonly table: RootTable; readonly key: string }>();
+	const watch = facts.watch();
+	let examined = 0;
+
+	/** Takes what moved in the graph since the last call and puts it where it matters. */
+	const route = (): void => {
+		for (const id of watch.take()) {
+			const made = readers.get(id);
+			if (made !== undefined) {
+				for (const pair of made) if (!keptOnEdit(pair.check)) pair.table.dirty.add(pair);
+			}
+			const parse = parseWatch.get(id);
+			if (parse !== undefined) parse.table.parsesMoved.add(parse.file);
+			const severity = severityWatch.get(id);
+			if (severity !== undefined) severity.severityMoved = true;
+			const result = resultWatch.get(id);
+			if (result !== undefined) result.table.report.changed.add(result.key);
+		}
+	};
+
+	/** The ids of the nodes a result for the pair's check and scope key is made from. */
+	const idsOf = (check: AnyCheck, root: string, file: string | undefined): ReadonlyArray<string> => {
+		const ids: Array<string> = [];
+		for (const key of Object.values(check.reads)) ids.push(nodeId(factOf(key, root, file)));
+		// What a document cites is a member of a family named by the parse, so a new parse may name another node.
+		if (file !== undefined && readsCited(check)) ids.push(nodeId(documents.parsed(root, file)));
+		for (const code of lintCodesOf(check)) ids.push(nodeId(severities.get(severityKey(root, code))));
+		if (requiresOf(check, "disk")) ids.push(nodeId(diskRevision));
+		return ids;
+	};
+	const readsCited = (check: AnyCheck): boolean => Object.values(check.reads).includes(EngineFacts.CitedReferences);
+
+	const enlist = (pair: Pair, ids: ReadonlyArray<string>): void => {
+		pair.ids = ids;
+		for (const id of ids) {
+			const held = readers.get(id);
+			if (held === undefined) readers.set(id, new Set([pair]));
+			else held.add(pair);
+		}
+	};
+	const delist = (pair: Pair): void => {
+		for (const id of pair.ids) {
+			const held = readers.get(id);
+			held?.delete(pair);
+			if (held?.size === 0) readers.delete(id);
+		}
+		pair.ids = [];
+	};
+
+	/** Drops one stored result: the member leaves the family and the report loses its entries. */
+	const dropResult = (table: RootTable, key: string): void => {
+		const source = table.stored.get(key);
+		if (source === undefined) return;
+		examined++;
+		resultWatch.delete(source.name);
+		table.stored.delete(key);
+		table.report.changed.add(key);
+		results.remove(key);
+	};
+
+	const sameFiles = (a: ReadonlyArray<string> | undefined, b: ReadonlyArray<string>): boolean =>
+		a !== undefined && a.length === b.length && a.every((file, at) => file === b[at]);
+
+	/**
+	 * Makes the table's pairs what the registry, the files and the severities say: one for each check that is not off and
+	 * each scope key. A pair that stays keeps its place in `dirty`; a new one is in it, and a pair that goes takes its
+	 * result with it, which is what pruning is.
+	 */
+	const reconcile = (table: RootTable, rc: RootChecks, files: ReadonlyArray<string>): void => {
+		const { root } = table;
+		const kept = table.checks === rc ? table.pairs : new Map<string, Pair>();
+		if (kept !== table.pairs) {
+			for (const pair of table.pairs.values()) delist(pair);
+			table.dirty.clear();
+		}
+		for (const id of table.watched) {
+			parseWatch.delete(id);
+			severityWatch.delete(id);
+		}
+		const watched: Array<string> = [];
+		const scoped = new Set<string>();
+		for (const file of files) {
+			if (!file.endsWith(".md")) continue;
+			const parse = documents.parsed(root, file);
+			if (valueIn(parse) !== undefined) scoped.add(file);
+			const id = nodeId(parse);
+			parseWatch.set(id, { table, file });
+			watched.push(id);
+		}
+		const wanted = new Map<string, Pair>();
+		rc.active.forEach((check, at) => {
+			for (const code of lintCodesOf(check)) {
+				const id = nodeId(severities.get(severityKey(root, code)));
+				severityWatch.set(id, table);
+				watched.push(id);
+			}
+			if (disabled(root, check)) return;
+			for (const file of check.scope === "document" ? scoped : [undefined]) {
+				const key = resultKey(check.id, root, file);
+				let pair = kept.get(key);
+				if (pair === undefined) {
+					pair = { table, check, at, file, key, ids: [] };
+					enlist(pair, idsOf(check, root, file));
+					if (!keptOnEdit(check)) table.dirty.add(pair);
+				}
+				wanted.set(key, pair);
+			}
+		});
+		for (const [key, pair] of table.pairs) {
+			if (wanted.get(key) === pair) continue;
+			delist(pair);
+			table.dirty.delete(pair);
+		}
+		for (const key of [...table.stored.keys()]) if (!wanted.has(key)) dropResult(table, key);
+		table.checks = rc;
+		table.files = files;
+		table.scoped = scoped;
+		table.places = new Map(files.map((file, at) => [file, at] as const));
+		table.pairs = wanted;
+		table.ordered = undefined;
+		table.watched = watched;
+	};
+
+	/**
+	 * Brings the root's pairs up to date with what moved: the registry, the files, the severity of a code, or whether a file
+	 * still holds a parse. Anything else leaves the pairs as they are, so an event that moves none of those costs what moved.
+	 */
+	const sync = (root: string, files: ReadonlyArray<string>): RootTable => {
+		const table = tableOf(root);
+		route();
+		const rc = checksOf(root);
+		let changed =
+			table.checks !== rc || (table.files !== files && !sameFiles(table.files, files)) || table.severityMoved;
+		if (!changed) {
+			for (const file of table.parsesMoved) {
+				if ((valueIn(documents.parsed(root, file)) !== undefined) !== table.scoped.has(file)) changed = true;
+			}
+		}
+		table.parsesMoved.clear();
+		table.severityMoved = false;
+		if (changed) reconcile(table, rc, files);
+		else table.files = files;
+		return table;
+	};
+
+	const byDue = (table: RootTable) => (a: Pair, b: Pair) =>
+		a.at - b.at ||
+		(a.file === undefined || b.file === undefined
+			? 0
+			: (table.places.get(a.file) ?? 0) - (table.places.get(b.file) ?? 0));
+
+	/** Makes a pair's ids what its check reads now, for the one kind of read that can name another node without moving. */
+	const retarget = (pair: Pair): void => {
+		if (pair.file === undefined || !readsCited(pair.check)) return;
+		const ids = idsOf(pair.check, pair.table.root, pair.file);
+		if (ids.length === pair.ids.length && ids.every((id, at) => id === pair.ids[at])) return;
+		delist(pair);
+		enlist(pair, ids);
+	};
+
 	/** Whether a run is owed for one scope key, and for what beyond its reads moving, or `undefined` to keep the result. */
 	const verdict = (
-		check: AnyCheck,
-		root: string,
-		file: string | undefined,
+		pair: Pair,
 		event: { readonly now: DateTime.Utc; readonly refresh: boolean; readonly full: boolean },
 	): Verdict | undefined => {
+		const { check, file } = pair;
+		const root = pair.table.root;
 		// A refresh request asks what a check cannot see again: an opaque check, and a memoized one that reads the outside state.
 		if (event.refresh && (check.kind === "opaque" || askedOutside(check)))
 			return { refresh: true, reason: "refresh requested" };
 		// Asking whether a result exists must not make one: a member is created only where a run records its result.
-		const held = results.peek(resultKey(check.id, root, file));
+		const held = results.peek(pair.key);
 		const stored = held === undefined ? undefined : facts.current(held);
-		if (stored === undefined || !sameRevisions(stored.revisions, inputsOfRun(check, root, file).revisions)) return OWED;
+		examined++;
+		retarget(pair);
+		if (stored === undefined || !sameRevisions(stored.revisions, revisionsOf(check, root, file))) return OWED;
 		// What the run asked of git was made at a revision: it is owed again when the repository's has moved (or was not read).
 		if (stored.gitRevision !== undefined && stored.gitRevision !== outsideHeld?.peek(root)) return OWED;
 		// A failed run is not one worth keeping past the event that made it: the next `full` event asks again, a keystroke does not.
@@ -532,14 +802,15 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const due: Runner["due"] = (root, tier, files, request) => {
 		// A refresh request is for a `full` event: an `edit` event asks the outside state of no check, and runs no opaque one.
 		const event = { ...request, refresh: request.refresh && tier === "full", full: tier === "full" };
+		const table = sync(root, files);
 		const owed: Array<DueRun> = [];
-		for (const check of activeFor(root)) {
-			if (keptOnEdit(check) && tier === "edit") continue;
-			if (disabled(root, check)) continue;
-			for (const file of scopeFiles(check, root, files)) {
-				const found = verdict(check, root, file, event);
-				if (found !== undefined) owed.push({ check, root, file, failure: undefined, ...found });
-			}
+		// An `edit` event asks only about the pairs whose result may not be current; a `full` event asks about every pair.
+		if (tier === "full") table.ordered ??= [...table.pairs.values()].toSorted(byDue(table));
+		const asked = tier === "edit" ? [...table.dirty].toSorted(byDue(table)) : (table.ordered ?? []);
+		for (const pair of asked) {
+			const found = verdict(pair, event);
+			if (found === undefined) table.dirty.delete(pair);
+			else owed.push({ check: pair.check, root, file: pair.file, failure: undefined, ...found });
 		}
 		return owed;
 	};
@@ -623,10 +894,39 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const inputOf = (check: AnyCheck, input: MemoizedInput<CheckReads>, now: DateTime.Utc): OpaqueInput<CheckReads> =>
 		check.kind === "opaque" ? { ...input, now } : (input as OpaqueInput<CheckReads>);
 
+	/** The member of the `result` family for a key, made if need be, and noted as one of the root's results. */
+	const track = (root: string, key: string): Source<StoredResult | undefined> => {
+		const table = tableOf(root);
+		const held = table.stored.get(key);
+		if (held !== undefined) return held;
+		const source = results.get(key);
+		table.stored.set(key, source);
+		resultWatch.set(source.name, { table, key });
+		return source;
+	};
+
+	/** Takes the pairs whose results were just made, and still hold, out of `dirty`: a result that is current is not in question. */
+	const settle = (
+		made: ReadonlyArray<{
+			readonly root: string;
+			readonly key: string;
+			readonly revisions: ReadonlyMap<string, number>;
+		}>,
+	): void => {
+		for (const { root, key, revisions } of made) {
+			const table = tables.get(root);
+			const pair = table?.pairs.get(key);
+			if (table === undefined || pair === undefined || !table.dirty.has(pair)) continue;
+			retarget(pair);
+			if (sameRevisions(revisions, revisionsOf(pair.check, root, pair.file))) table.dirty.delete(pair);
+		}
+	};
+
 	const execute = (
 		owed: DueRun,
 		now: DateTime.Utc,
 		under: UnderTrust,
+		made: Array<{ readonly root: string; readonly key: string; readonly revisions: ReadonlyMap<string, number> }>,
 	): Effect.Effect<Change, RepositoryConfigRefusedError> =>
 		Effect.gen(function* () {
 			const { check, root, file, reason, failure } = owed;
@@ -683,7 +983,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 					...diagnostics,
 					aboutCheck(check, root, file, `check "${check.id}" refresh policy failed: ${failure}`),
 				];
-			return set(results.get(resultKey(check.id, root, file)), {
+			const key = resultKey(check.id, root, file);
+			made.push({ root, key, revisions });
+			return set(track(root, key), {
 				diagnostics,
 				revisions,
 				ranAt: now,
@@ -712,17 +1014,65 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	/** Whether a result stored for the root holds an answer of git, so the revision it was made at is worth reading now. */
 	const askedGit = (root: string): boolean => {
 		const checks = activeFor(root);
-		for (const key of results.keys()) {
-			const parts = partsOfKey(key);
-			if (parts.root !== root) continue;
-			const check = checks.find((candidate) => candidate.id === parts.id);
+		for (const [key, source] of tables.get(root)?.stored ?? []) {
+			const check = checks.find((candidate) => candidate.id === partsOfKey(key).id);
 			if (check === undefined || !requiresOf(check, "git") || disabled(root, check)) continue;
-			if (facts.current(results.get(key))?.gitRevision !== undefined) return true;
+			if (facts.current(source)?.gitRevision !== undefined) return true;
 		}
 		return false;
 	};
 
+	/** One result's entries of a report, none for a result that is gone, empty or of a check the root no longer runs. */
+	const entriesOf = (table: RootTable, rc: RootChecks, key: string): ReadonlyArray<Entry> | undefined => {
+		const source = table.stored.get(key);
+		const stored = source === undefined ? undefined : facts.current(source);
+		if (stored === undefined) return undefined;
+		const { id, file } = partsOfKey(key);
+		// A result of a check the root no longer runs (its profile changed) is not the root's to report.
+		const check = rc.order.get(id);
+		if (check === undefined) return undefined;
+		return stored.diagnostics.map((diagnostic) => ({
+			diagnostic,
+			file,
+			check,
+			rank: rankOf(diagnostic.code, id),
+			stored,
+		}));
+	};
+
+	const inReportOrder = (a: Entry, b: Entry): number =>
+		a.rank - b.rank || (a.file === b.file ? 0 : a.file < b.file ? -1 : 1) || a.check - b.check;
+
+	/**
+	 * The root's report: each result that changed since the last one is read again, and the rest is as it was. The order is
+	 * a function of each entry's code, file and check, so what is read again lands where a full sort would put it.
+	 */
+	const reportOf = (root: string): RootTable["report"] => {
+		route();
+		const table = tableOf(root);
+		const rc = checksOf(root);
+		const { report } = table;
+		if (report.checks !== rc) {
+			report.checks = rc;
+			report.byResult.clear();
+			for (const key of table.stored.keys()) report.changed.add(key);
+		}
+		for (const key of report.changed) {
+			examined++;
+			const entries = entriesOf(table, rc, key);
+			if (entries === undefined) report.byResult.delete(key);
+			else report.byResult.set(key, entries);
+		}
+		if (report.changed.size > 0 || report.sorted === undefined) {
+			report.changed.clear();
+			report.sorted = [...report.byResult.values()].flat().toSorted(inReportOrder);
+			report.output = undefined;
+		}
+		return report;
+	};
+
 	return {
+		stats: () => ({ examined }),
 		clock,
 		diskRevision,
 		references,
@@ -738,66 +1088,52 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				return askedGit(root) ? Effect.asVoid(services.revisionNow(root)) : Effect.void;
 			}),
 		due,
-		run: (runs, now, under = (self) => self) =>
-			Effect.forEach(runs, (owed) => execute(owed, now, under), { concurrency: CONCURRENCY }),
+		run: (runs, now, under = (self) => self) => {
+			const made: Array<{ root: string; key: string; revisions: ReadonlyMap<string, number> }> = [];
+			return Effect.forEach(runs, (owed) => execute(owed, now, under, made), { concurrency: CONCURRENCY }).pipe(
+				// The changes are the caller's to commit, and are not lost once this returns: a result whose revisions still hold
+				// is current, so an edit event need not ask about it again. A failed call returns no changes, and keeps the pairs.
+				Effect.tap(() => Effect.sync(() => settle(made))),
+			);
+		},
 		diagnosticsOf: (root, tier) => {
-			const entries: Array<{
-				readonly diagnostic: Diagnostic;
-				readonly file: string;
-				readonly check: number;
-				readonly id: string;
-			}> = [];
-			const { order } = checksOf(root);
-			for (const key of results.keys()) {
-				const parts = partsOfKey(key);
-				if (parts.root !== root) continue;
-				// A result of a check the root no longer runs (its profile changed) is not the root's to report.
-				const place = order.get(parts.id);
-				if (place === undefined) continue;
-				const stored = facts.current(results.get(key));
-				if (stored === undefined) continue;
-				for (const diagnostic of stored.diagnostics) {
-					if (tier === "edit" && movedSince(root, stored, diagnostic.file)) continue;
-					entries.push({
-						diagnostic,
-						file: parts.file,
-						check: place,
-						id: parts.id,
-					});
-				}
+			const report = reportOf(root);
+			const sorted = report.sorted ?? [];
+			// On the `edit` tier a result kept from before a keystroke withholds what it says about a file that keystroke changed.
+			if (tier === "edit") {
+				return sorted
+					.filter((entry) => !movedSince(root, entry.stored, entry.diagnostic.file))
+					.map((entry) => entry.diagnostic);
 			}
-			return entries
-				.toSorted(
-					(a, b) =>
-						rankOf(a.diagnostic.code, a.id) - rankOf(b.diagnostic.code, b.id) ||
-						(a.file === b.file ? 0 : a.file < b.file ? -1 : 1) ||
-						a.check - b.check,
-				)
-				.map((entry) => entry.diagnostic);
+			report.output ??= sorted.map((entry) => entry.diagnostic);
+			return report.output;
 		},
 		prune: (root, files) => {
-			const live = new Set<string>();
-			for (const check of activeFor(root)) {
-				if (disabled(root, check)) continue;
-				for (const file of scopeFiles(check, root, files)) live.add(resultKey(check.id, root, file));
-			}
-			for (const key of results.keys()) if (partsOfKey(key).root === root && !live.has(key)) results.remove(key);
+			sync(root, files);
 		},
 		lastRuns: (root) => {
 			const latest = new Map<string, { readonly ranAt: DateTime.Utc; readonly reason: string | undefined }>();
-			for (const key of results.keys()) {
-				const parts = partsOfKey(key);
-				if (parts.root !== root) continue;
-				const stored = facts.current(results.get(key));
+			for (const [key, source] of tables.get(root)?.stored ?? []) {
+				const stored = facts.current(source);
 				if (stored === undefined) continue;
-				const held = latest.get(parts.id);
+				const { id } = partsOfKey(key);
+				const held = latest.get(id);
 				if (held === undefined || DateTime.isGreaterThan(stored.ranAt, held.ranAt))
-					latest.set(parts.id, { ranAt: stored.ranAt, reason: stored.reason });
+					latest.set(id, { ranAt: stored.ranAt, reason: stored.reason });
 			}
 			return latest;
 		},
 		release: (root) => {
-			for (const key of results.keys()) if (partsOfKey(key).root === root) results.remove(key);
+			const table = tables.get(root);
+			if (table !== undefined) {
+				for (const pair of table.pairs.values()) delist(pair);
+				for (const id of table.watched) {
+					parseWatch.delete(id);
+					severityWatch.delete(id);
+				}
+				for (const key of [...table.stored.keys()]) dropResult(table, key);
+				tables.delete(root);
+			}
 			configFacts.release(root);
 			outsideHeld?.release(root);
 			references.remove(root);

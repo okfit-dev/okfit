@@ -196,7 +196,10 @@ src/
                                 `apply` on every `full` event and on the first event of either tier that validates something; a memoized check's `run`
                                 input carries no `now`):
                                 - owed: a check whose read facts' revisions, or whose codes' `severity[<root>\0<code>]`
-                                  facts, moved, or with no stored result; a check whose codes are all `off` is not run
+                                  facts, moved, or with no stored result; a check whose codes are all `off` is not run.
+                                  An `edit` event asks only about the pairs (check x scope key) whose nodes the graph's
+                                  `watch` told the runner moved; a `full` event asks about every pair (`Runner.stats`
+                                  counts the stored results examined; `__test__/utils/scanRunner.ts` is the old scan, the fuzz's oracle)
                                 - an opaque check never runs on an `edit` event; on a `full` one it runs when
                                   `EngineEvent.refresh` asks, its reads moved, it has no result, or its `refresh` policy
                                   answers refresh (`maxAge`: age at the event's `now` >= it; `check`: asked on every `full`
@@ -223,7 +226,7 @@ src/
                                 `RunResult.report.lint`: a step's lint is the runner's diagnostics and nothing else
   facts/                    -- the fact graph (FactGraph.ts, snapshot.ts, errors.ts, keys.ts: `memberKey`/`rootOfKey`/`fileOfKey`/`inRoot`, the one
                                 format of a `root\0file` member key, pure strings): internal, not in the barrel; the only
-                                code that may import `effect/reactivity`; sources, facts, families and source families
+                                code that may import `effect/reactivity`; `watch` (the ids of the nodes whose revision moved or that were released since the last `take`, `nodeId`: the runner's one way to know what moved); sources, facts, families and source families
                                 (keyed sources, `peek` answers a member without making it, `remove` releases a member), a revision for every node (a fact's moves only
                                 when its value changes; every revision is drawn from one counter for the graph, so a number is
                                 never repeated across a member's lifetimes); see `okf/decisions/fact-graph-on-effect-reactivity.md`

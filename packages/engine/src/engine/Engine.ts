@@ -7,6 +7,7 @@ import type { Graph as EffectGraph, PlatformError, Scope } from "effect";
 import { Context, DateTime, Effect, Exit, FileSystem, Option, Path, Result, Semaphore, Tracer } from "effect";
 import type { Digest } from "effect/crypto";
 import { BUILTIN_CHECKS, unknownDisabled, withoutDisabled } from "../checks/registry.js";
+import type { RunnerStats } from "../checks/runner.js";
 import { makeRunner } from "../checks/runner.js";
 import type { CheckStatusEntry } from "../checks/status.js";
 import { describeChecksOver } from "../checks/status.js";
@@ -217,6 +218,8 @@ export interface EngineShape extends Engine {
 	readonly dispatch: (event: EngineEvent) => Effect.Effect<EventOutcome>;
 	/** The live graph, for tests and debugging. */
 	readonly snapshot: () => Effect.Effect<EffectGraph.DirectedGraph<SnapshotNode, "feeds">>;
+	/** What the check runner has examined so far (stored results looked at, never time), for tests that pin an event's cost. */
+	readonly runnerStats: () => Effect.Effect<RunnerStats>;
 }
 
 /**
@@ -226,6 +229,8 @@ export interface EngineShape extends Engine {
  */
 export interface EngineExtra {
 	readonly checks?: ReadonlyArray<AnyCheck>;
+	/** The runner to build in place of the engine's own: the fuzz test passes the scan it compares the real one with. */
+	readonly runner?: typeof makeRunner;
 }
 
 /**
@@ -282,6 +287,7 @@ const build = (
 	options: EngineOptions,
 	folderContext: Option.Option<Context.Context<EngineFolderServices>>,
 	allChecks: ReadonlyArray<AnyCheck>,
+	runnerOf: typeof makeRunner = makeRunner,
 ): Effect.Effect<EngineShape, never, EngineServices | Scope.Scope> =>
 	Effect.gen(function* () {
 		// A front end that switches a check off (the language server leaves the git-backed one to a save-time `okfit
@@ -386,7 +392,7 @@ const build = (
 		};
 		/** Every root with inputs that encloses the file, in the order the roots were first seen. */
 		const ownersOf = (file: string): ReadonlyArray<string> => rootsWithInputs().filter((root) => owns(root, file));
-		const runner = makeRunner({
+		const runner = runnerOf({
 			facts,
 			documents: documentFacts,
 			checks,
@@ -871,6 +877,7 @@ const build = (
 					return [...inBundle, ...rejection.success];
 				}),
 			snapshot: () => Effect.sync(() => facts.snapshot()),
+			runnerStats: () => Effect.sync(() => runner.stats()),
 		};
 	});
 
@@ -886,7 +893,7 @@ export const make = (
 	options: EngineOptions,
 	extra: EngineExtra = {},
 ): Effect.Effect<EngineShape, never, EngineServices | Scope.Scope> =>
-	build(options, Option.none(), extra.checks ?? BUILTIN_CHECKS);
+	build(options, Option.none(), extra.checks ?? BUILTIN_CHECKS, extra.runner);
 
 /**
  * Builds an engine that also takes `FolderAdded`, `FolderRemoved` and project and local config changes: it resolves each
@@ -900,7 +907,7 @@ export const makeForFolders = (
 ): Effect.Effect<EngineShape, never, EngineFolderServices | Scope.Scope> =>
 	Effect.gen(function* () {
 		const captured = yield* capturedServices<EngineFolderServices>();
-		return yield* build(options, Option.some(captured), extra.checks ?? BUILTIN_CHECKS);
+		return yield* build(options, Option.some(captured), extra.checks ?? BUILTIN_CHECKS, extra.runner);
 	});
 
 /**

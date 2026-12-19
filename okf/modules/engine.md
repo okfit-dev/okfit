@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:26:53Z
+  at: 2026-12-19T02:35:07Z
 x-okfit-integrity:
   generated:
-    body: 54f8386e55f18c62
+    body: c49a2cf5cb6ff699
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -1021,7 +1021,12 @@ runs it:
   git (`untrackedFiles`, `ignoredFiles`, `checkIgnore`, `submoduleStatus`), are kept per
   disk revision, which every `full` event moves. A refresh request drops what was kept
   for the root.
-- `runner.ts` decides what is due after a step's bundle is read. A check is owed
+- `runner.ts` decides what is due after a step's bundle is read. It asks only about what moved: the graph's watch
+  (`FactGraph.watch`, which tells a node by `nodeId` when its revision moves or it is released) puts the pairs of a
+  check and a scope key made from that node in question, an `edit` event asks about those pairs, and a `full` event about
+  every pair; the pairs are made again only when the registry, the files, a code's severity or whether a file holds a
+  parse moved, and the report is read again only for the results that changed (`Runner.stats` counts the stored results
+  examined, for the tests that pin it). The old scan lives in the tests as the oracle. A check is owed
   a run for a scope key (each document, or the root) that has no result, whose
   read facts' revisions moved (the clock `Facts.Now` among them), or whose codes' severities
   moved, and a check that requires `git` or `disk` also records the revision of that
