@@ -82,10 +82,10 @@ export const buildPackages = (tier: Tier | undefined): ReadonlyArray<string> | u
 	}
 };
 
-/** The `turbo run build` filters for `tier`: its packages, or every package but the docs site. */
+/** The `turbo run build` filters for `tier`: its packages, or none for the whole workspace. */
 export const buildFilters = (tier: Tier | undefined): ReadonlyArray<string> => {
 	const packages = buildPackages(tier);
-	return packages === undefined ? ["--filter=!docs"] : packages.map((name) => `--filter=${name}`);
+	return packages === undefined ? [] : packages.map((name) => `--filter=${name}`);
 };
 
 /** How turbo reports a build: the output of a failed task alone, grouped, with no prefix on its lines. */

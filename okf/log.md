@@ -30,6 +30,10 @@
 * Updated Engine
 * Updated The fact graph is the kit's @effected/facts, a contract over effect/reactivity
 * Updated Tests run in tiers chosen by file name and two named lists, and e2e children run built siblings
+* Updated A documentation site at okfit.dev
+* Updated Sub-package READMEs
+* Updated Workspace
+* Removed Website, User docs live under /docs; package hierarchies live at the site root beside their generated API and Documentation site: the in-repo RSPress site is gone and okfit-dev/website will rebuild it
 
 ## 2026-12-18
 

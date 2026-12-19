@@ -9,7 +9,6 @@
 * [Plugin](plugin.md) - The meta-package a consuming repository installs to get the okfit CLI, okfit-mcp, and okfit-lsp bins on PATH.
 * [Profiles](profiles.md) - The opinionated layer over core -- named okfit config profiles plus derivation rules for generated.at and generated.by.
 * [VS Code Extension](vscode-extension.md) - The okfit VS Code extension -- a language client for @okfit/lsp plus a concept explorer, Language Status item and commands, publishable to the Marketplace and Open VSX (first release pending).
-* [Website](website.md) - The okfit documentation site -- an RSPress 2 workspace member at website/ that serves user docs under /docs and a technical page hierarchy per package beside each package's generated API reference.
 * [Workspace](workspace.md) - The monorepo root -- workspace layout, shared rules, and the build, lint, and release commands every package uses.
 * [pnpm Plugin](pnpm-plugin.md) - The @okfit/pnpm-plugin-okfit config dependency, serving catalog:okfit and catalog:okfit:peers so a consumer pins every okfit package through one plugin version.
 * [scratchpad](scratchpad.md) - A committed but never-published pnpm workspace member that lets agents write typed probes fast against the kit's own @okfit packages and the catalog effect prerelease.

@@ -23,7 +23,7 @@
 		}
 	],
 	"commit": false,
-	"ignore": ["scratchpad", "docs"],
+	"ignore": ["scratchpad"],
 	"privatePackages": {
 		"tag": true,
 		"version": true

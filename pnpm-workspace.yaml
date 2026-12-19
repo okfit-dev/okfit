@@ -6,7 +6,7 @@ configDependencies:
   "@effected/pnpm-plugin-effected": 0.30.0
   "@savvy-web/pnpm-plugin-silk": 0.57.9
   "@tsdoctor/pnpm-plugin-tsdoctor": 0.2.14
-  "@vitest-agent/pnpm-plugin-vitest-agent": 1.0.7
+  "@vitest-agent/pnpm-plugin-vitest-agent": 1.0.8
 minimumReleaseAgeExclude:
   - "@effected/pnpm-plugin-effected"
   - "@savvy-web/pnpm-plugin-silk"
@@ -21,10 +21,7 @@ packages:
   - plugin
   - scratchpad
   - vscode
-  - website
 permissions:
-  "@rspress/core":
-    skills: false
   rolldown-pnpm-config:
     skills: true
   tsdown:

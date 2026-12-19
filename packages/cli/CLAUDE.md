@@ -294,7 +294,7 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
 - Relative imports use `.js` extensions; built-ins use `node:`. Type imports
   are separate `import type` statements. TSDoc `@public` on every `src/`
   export. Tab indentation.
-- `effected.toml` sets only `meta.localPaths`. The bundler's default
+- There is no `effected.toml`. The bundler's default
   suppression (`ae-forgotten-export` matching `_base`) is all this package
   needs; `"Now"` moved to `@okfit/engine` with the symbol, and
   `dist/prod/issues.json`'s `warnings` array stays empty.

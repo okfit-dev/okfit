@@ -21,8 +21,8 @@ const REACTIVITY_RULE = { forbidImports: ["effect/reactivity"] };
  */
 const GHOST = ["scratchpad"];
 
-/** Members with no `src/` to scan, besides the root and the ghost: the documentation site (`website`) is all pages. */
-const WITHOUT_SRC = ["website"];
+/** Members with no `src/` to scan, besides the root and the ghost: none today. */
+const WITHOUT_SRC: ReadonlyArray<string> = [];
 
 /** The roots a scan must cover at minimum, relative to the workspace root. */
 const REQUIRED = [
