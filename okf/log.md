@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-19
+
+* Updated Telemetry export at the three entry points
+
 ## 2026-12-18
 
 * Updated Engine

@@ -7,7 +7,7 @@ resource: ../../packages/engine/src/telemetry.ts
 status: draft
 generated:
   by: okfit/claude-code
-  at: 2026-12-18T23:19:01Z
+  at: 2026-12-19T00:13:28Z
 tags:
   - observability
 sources:
@@ -23,6 +23,9 @@ sources:
   - id: engine-telemetry-off-test
     resource: ../../packages/engine/__test__/telemetryOff.test.ts
     title: The telemetryOffLine tests
+  - id: engine-mounts-telemetry
+    resource: ../../packages/engine/__test__/mounts/telemetry.test.ts
+    title: The mount and project-root git failure span test
   - id: lsp-logger
     resource: ../../packages/lsp/__test__/telemetryLogger.test.ts
     title: The language server logger-set and redaction test
@@ -70,7 +73,7 @@ sources:
     title: The refresh policy and Check.run span tests
 x-okfit-integrity:
   generated:
-    body: 53c376ee32eef262
+    body: 5f9c70140afd42fc
   verified:
     by: human:spencer
     at: 2026-12-09T21:25:34Z
@@ -123,7 +126,7 @@ Stdout stays the JSON-RPC wire in the MCP server and the framed wire in the lang
 
 okfit redacts the error detail a failed span or a logged cause carries, and nothing else the exporter records. What follows is what leaves the machine.
 
-**A span that fails.** Effect's exporter records the error's message in the span's status and adds an `exception` event with the message and a stack trace, for okfit's own spans and the kit's. Each entry point wraps its finished telemetry layer in the kit's `TelemetryRedaction.layer` with the default redactor, so the exporter reads the error's tag in their place. The status message is the tag (`ConfigMalformedError`), the `exception` event's type and message are the tag, its stack trace is the one line `ConfigMalformedError: ConfigMalformedError`, and the cause chain is dropped. A span that succeeds, one only interrupted, the span names, parents, attributes and sampling are untouched. `error.type` beside the status is the same tag or class name. The CLI suite pins this for a run that fails on a malformed config: the status message and the `exception` event of the CLI's run span and of `Okfit.run` hold the tag and no path, nothing the collector received holds the config file's path, and the CLI's own stderr still names the file.[^cli-e2e] The MCP server and the language server wrap the same way in their own `telemetry.ts`. A unit test of each builds that exported layer against a loopback collector, fails a span whose message holds a path, and asserts the collector received the tag and not the path; neither server's e2e suite forces a failing span.[^mcp-redaction][^lsp-logger]
+**A span that fails.** Effect's exporter records the error's message in the span's status and adds an `exception` event with the message and a stack trace, for okfit's own spans and the kit's. Each entry point wraps its finished telemetry layer in the kit's `TelemetryRedaction.layer` with the default redactor, so the exporter reads the error's tag in their place. The status message is the tag (`ConfigMalformedError`), the `exception` event's type and message are the tag, its stack trace is the one line `ConfigMalformedError: ConfigMalformedError`, and the cause chain is dropped. A span that succeeds, one only interrupted, the span names, parents, attributes and sampling are untouched. `error.type` beside the status is the same tag or class name. The CLI suite pins this for a run that fails on a malformed config: the status message and the `exception` event of the CLI's run span and of `Okfit.run` hold the tag and no path, nothing the collector received holds the config file's path, and the CLI's own stderr still names the file.[^cli-e2e] The MCP server and the language server wrap the same way in their own `telemetry.ts`. A unit test of each builds that exported layer against a loopback collector, fails a span whose message holds a path, and asserts the collector received the tag and not the path; neither server's e2e suite forces a failing span.[^mcp-redaction][^lsp-logger] The engine's two git errors, a `MountGitError` from the mount plumbing and a `ProjectGitError` from the project-root read, hold git's output in their messages by contract; a unit test builds the same exporter over the loopback collector, fails each under its real span and asserts the collector received the tag and none of the output.[^engine-mounts-telemetry]
 
 The redaction rewrites causes, not the text of a log line: an error message that okfit or a library puts into a log message still exports with `OTEL_LOGS_EXPORTER=otlp`. A custom redactor sees the name, the message, the full stack and the original value, and if it throws only the name is exported; okfit uses none.
 
@@ -225,6 +228,7 @@ Delivery can delay exit. The exporter's finalizer drains for up to its shutdown 
 [^engine-telemetry-off]: `packages/engine/src/telemetryOff.ts`
 [^engine-telemetry-test]: `packages/engine/__test__/telemetry.test.ts`
 [^engine-telemetry-off-test]: `packages/engine/__test__/telemetryOff.test.ts`
+[^engine-mounts-telemetry]: `packages/engine/__test__/mounts/telemetry.test.ts`
 [^lsp-logger]: `packages/lsp/__test__/telemetryLogger.test.ts`
 [^mcp-redaction]: `packages/mcp/__test__/telemetryRedaction.test.ts`
 [^span-names]: `packages/plugin/__test__/spanNames.test.ts`
