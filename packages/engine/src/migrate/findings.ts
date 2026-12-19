@@ -142,7 +142,6 @@ const rootRelativeFindings = (
 ): ReadonlyArray<MigrationFinding> => {
 	const found: Array<MigrationFinding> = [];
 	for (const concept of [...bundle.concepts.values(), ...others]) {
-		const source = concept.document.source;
 		for (const reference of referencesOf(concept, config).references) {
 			const raw = reference.raw.trim();
 			const legacy = Graph.resolve(bundle, concept.path, raw, reference.field, "legacy");
@@ -154,7 +153,7 @@ const rootRelativeFindings = (
 			if (!lost) continue;
 			found.push({
 				file: concept.path,
-				range: DiagnosticRange.fromOffset(source, reference.offset, reference.length),
+				range: DiagnosticRange.fromDocument(concept.document, reference.offset, reference.length),
 				code: "root-relative-path",
 				severity: "warning",
 				message: `${reference.field ?? "link"} "${reference.raw}" resolves only from the bundle root, which OKF ${target} does not do (§6.2); write it as "/${raw}"`,
@@ -197,8 +196,8 @@ const computationFinding = (concept: LoadedConcept, target: string): MigrationFi
 	const range = Option.match(heading, {
 		onNone: () => undefined,
 		onSome: ({ heading: node }) =>
-			DiagnosticRange.fromOffset(
-				concept.document.source,
+			DiagnosticRange.fromDocument(
+				concept.document,
 				node.position.start.offset,
 				node.position.end.offset - node.position.start.offset,
 			),

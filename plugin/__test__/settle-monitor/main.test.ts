@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkoutsOf, millis, settleReports, waitAfter } from "../../src/settle-monitor/main.js";
+import { checkoutsOf, childEnv, millis, settleReports, waitAfter } from "../../src/settle-monitor/main.js";
 
 describe("waitAfter", () => {
 	it("is the poll interval after a good call, doubles for each failure in a row, and stops at five minutes", () => {
@@ -75,5 +75,21 @@ describe("settleReports", () => {
 		expect(settleReports({ status: 0, stdout: '{"schema":"x/1","checkouts":[]}' })).toBeUndefined();
 		expect(settleReports({ status: 0, stdout: '{"schema":"okfit.bundles.settle/1"}' })).toBeUndefined();
 		expect(settleReports(undefined)).toBeUndefined();
+	});
+});
+
+describe("childEnv", () => {
+	it("hands the CLI the NODE_OPTIONS the launcher took away from node, and never the carrier variable", () => {
+		expect(childEnv({ PATH: "/bin", OKFIT_HOST_NODE_OPTIONS: "--use-system-ca" })).toEqual({
+			PATH: "/bin",
+			NODE_OPTIONS: "--use-system-ca",
+		});
+	});
+	it("leaves an environment the launcher did not touch as it is", () => {
+		expect(childEnv({ PATH: "/bin" })).toEqual({ PATH: "/bin" });
+		expect(childEnv({ PATH: "/bin", NODE_OPTIONS: "--max-old-space-size=300" })).toEqual({
+			PATH: "/bin",
+			NODE_OPTIONS: "--max-old-space-size=300",
+		});
 	});
 });

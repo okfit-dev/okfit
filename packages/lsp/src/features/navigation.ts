@@ -67,7 +67,6 @@ const documentLinksOf = (
 	const concept = conceptAtPath(bundle, path);
 	if (Option.isNone(concept)) return [];
 	const { id, document } = concept.value;
-	const text = document.source;
 	const links: Array<{ readonly range: DiagnosticRange; readonly target: string }> = [];
 
 	for (const edge of graph.edges) {
@@ -86,12 +85,15 @@ const documentLinksOf = (
 		if (!isUrlLike(trimmed)) continue;
 		const { start, end } = link.node.position;
 		links.push({
-			range: DiagnosticRange.fromOffset(text, start.offset, end.offset - start.offset),
+			range: DiagnosticRange.fromDocument(document, start.offset, end.offset - start.offset),
 			target: link.url,
 		});
 	}
 
-	return links.map(({ range, target }) => ({ range: toBufferRange(toLspRange(text, range), bom), target }));
+	return links.map(({ range, target }) => ({
+		range: toBufferRange(toLspRange(document.lineIndex, range), bom),
+		target,
+	}));
 };
 
 /**
@@ -134,9 +136,8 @@ export const registerNavigation = (
 				const { handle, config, bundle, graph } = snapshot.value;
 				const concept = conceptAtPath(bundle, path.value);
 				if (Option.isNone(concept)) return null;
-				const text = concept.value.document.source;
 				const position = fromBufferPosition(params.position, yield* bomAt(documents, path.value));
-				const offset = offsetOf(text, position);
+				const offset = offsetOf(concept.value.document.lineIndex, position);
 				// A named reference into another bundle of the set lands in that bundle's file.
 				const crossed = yield* referenceTargetAt(registry, handle, bundle, config, concept.value.path, offset).pipe(
 					Effect.provideContext(platform),
@@ -188,7 +189,7 @@ export const registerNavigation = (
 					locations.push(
 						yield* toBufferLocation(documents, {
 							uri: LspUri.fromPath(absolutePathOf(bundle.root, `${edge.from}.md`), URI_OPTIONS),
-							range: toLspRange(referrer.document.source, position),
+							range: toLspRange(referrer.document.lineIndex, position),
 						}),
 					);
 				}

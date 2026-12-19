@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-04T18:52:00Z
+  at: 2026-12-19T01:11:20Z
 x-okfit-integrity:
   generated:
-    body: c2a6c4fa2018939c
+    body: 00f3bab5b232bd65
 ---
 
 # AI Plugins
@@ -168,7 +168,8 @@ record holds an entry or a retired commit and prints one fixed-text line per cha
 of state (a repair, a needed resolution, a failure, a wait for review, or work for a foreground run). The bundled script never runs git; its launcher runs `git rev-parse
 --show-toplevel` once at start, only when `CLAUDE_PROJECT_DIR` is unset. The
 `okf-finalize` skill says what to do with a `needs-resolution` or `needs-foreground`
-outcome. See [the settle Decision](../decisions/bundles-settle-flow.md).
+outcome. Every line for an entry whose next step is a drop advises it as the user's
+call and never orders it, in the hook, the monitor and the `Stop` reminder alike. See [the settle Decision](../decisions/bundles-settle-flow.md).
 
 ## Distribution, MCP and LSP
 

@@ -148,7 +148,7 @@ export const registerInlayHints = (
 			const signals = Option.isSome(owner) ? Option.getOrUndefined(yield* owner.value.session.signals()) : undefined;
 			const integrity = signals?.get(concept.id)?.integrity;
 			const now = yield* DateTimeService.now;
-			const source = concept.document.source;
+			const index = concept.document.lineIndex;
 			const bom = yield* bomAt(documents, path.value);
 			const whole = DiagnosticRange.forFrontmatterPath(concept.document, []);
 
@@ -157,7 +157,7 @@ export const registerInlayHints = (
 				const range = DiagnosticRange.forFrontmatterPath(concept.document, spec.path);
 				if (range === undefined || isFallback(range, whole)) continue;
 				hints.push({
-					position: toBufferPosition(toLspRange(source, range).end, bom),
+					position: toBufferPosition(toLspRange(index, range).end, bom),
 					// A hint names the verifying actor, which another repository wrote.
 					label: Option.isSome(owner) && !owner.value.own ? untrustedLine(spec.label) : spec.label,
 					kind: INLAY_HINT_KIND_TYPE,

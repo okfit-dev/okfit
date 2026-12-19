@@ -1102,7 +1102,7 @@ describe("the check runner", () => {
 				yield* started({ checks: [gitProbe(runs)] });
 				assert.deepStrictEqual(runs, ["a.md", "b.md"]);
 				assert.isTrue(working.recorder.called("treeIdentity"));
-				assert.isTrue(working.recorder.called("revParse"));
+				assert.isTrue(working.recorder.called("stamp"));
 			}).pipe(Effect.provide(enginePlatform(SEED, { git: working.layer })));
 		});
 
@@ -1166,15 +1166,15 @@ describe("the check runner", () => {
 				const runs: Array<string> = [];
 				return Effect.gen(function* () {
 					const engine = yield* started({ checks: [gitProbe(runs, "git-probe", (file) => file === "a.md")] });
-					assert.lengthOf(working.recorder.callsTo("revParse"), 1);
+					assert.lengthOf(working.recorder.callsTo("stamp"), 1);
 					// Nothing moved: the revision is read (a result made at one is held), and nothing reruns.
 					const unchanged = yield* validateRoot(engine, "full");
 					assert.deepStrictEqual(ran(unchanged), []);
-					assert.lengthOf(working.recorder.callsTo("revParse"), 2);
+					assert.lengthOf(working.recorder.callsTo("stamp"), 2);
 					working.head.value = "bbbb";
 					const moved = yield* validateRoot(engine, "full");
 					assert.deepStrictEqual(ran(moved), ["git-probe:a.md"]);
-					assert.lengthOf(working.recorder.callsTo("revParse"), 3);
+					assert.lengthOf(working.recorder.callsTo("stamp"), 3);
 				}).pipe(Effect.provide(enginePlatform(SEED, { git: working.layer })));
 			},
 		);
@@ -1186,12 +1186,12 @@ describe("the check runner", () => {
 				const engine = yield* started({ checks: [worktreeProbe(seen)] });
 				assert.deepStrictEqual(seen, [[], []]);
 				working.untracked.push("okf/new.md");
-				const revParses = working.recorder.callsTo("revParse").length;
+				const stamps = working.recorder.callsTo("stamp").length;
 				const later = yield* validateRoot(engine, "full");
 				// The git revision did not move, yet the check that reads the work tree runs again and sees the new file.
 				assert.deepStrictEqual(ran(later), ["worktree-probe:a.md", "worktree-probe:b.md"]);
 				assert.deepStrictEqual(seen.slice(2), [["okf/new.md"], ["okf/new.md"]]);
-				assert.lengthOf(working.recorder.callsTo("revParse"), revParses + 1);
+				assert.lengthOf(working.recorder.callsTo("stamp"), stamps + 1);
 			}).pipe(Effect.provide(enginePlatform(SEED, { git: working.layer })));
 		});
 

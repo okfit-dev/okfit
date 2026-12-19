@@ -215,7 +215,12 @@ reason, check name or path, and the CLI's stderr is discarded. Each call runs th
 120 s, SIGTERM then SIGKILL after a second), a failure doubles the wait up to 5 minutes, and `previous` lives in memory
 only. `OKFIT_SETTLE_IDLE_MS`, `OKFIT_SETTLE_POLL_MS` and `OKFIT_SETTLE_CALL_MS` are test seams. The contract is in
 `okf/interfaces/plugin-hooks-contract.md`. The bundle is written to `monitors/settle.mjs`, so `OKFIT_HOOKS_OUT` holds
-paths relative to the plugin root (`hooks/stop/remind.mjs`, `monitors/settle.mjs`), not to `hooks/`.
+paths relative to the plugin root (`hooks/stop/remind.mjs`, `monitors/settle.mjs`), not to `hooks/`. The launcher drops
+`NODE_OPTIONS` for its own node (the CLI it runs gets it back through `OKFIT_HOST_NODE_OPTIONS`), runs
+`node settle.mjs --probe` to prove the script loads (one stderr line if it does not), then `exec`s it. A `needs-resolution`
+entry whose next step is a drop is advised as the user's call, never ordered: that is the wording of every host line
+(hook, monitor and Stop reminder), and every drop line in the hook and the monitor says first how to see why
+(`run okfit bundles settle <checkout> to see why, or`).
 
 Run the BATS suite with `pnpm test:bats` from the repo root, or one file
 with `pnpm exec bats plugin/__test__/<file>`.

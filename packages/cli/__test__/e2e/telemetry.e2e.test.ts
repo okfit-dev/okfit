@@ -61,9 +61,12 @@ const exportEnv = (url: string): Record<string, string> => ({
 	OTEL_BSP_SCHEDULE_DELAY: TEN_MINUTES_MS,
 });
 
+/** The loopback server a collector serves on, which `OtlpCollector.refusingEndpoint()` builds another of. */
+const CollectorServer = OtlpCollector.layerServer(NodeHttpServer.layerTest);
+
 /** Runs `body` with a collector on its own loopback server, which stops serving when `body` ends. */
 const withCollector = <A, E, R>(body: (collector: OtlpCollector) => Effect.Effect<A, E, R>) =>
-	OtlpCollector.with(body).pipe(Effect.provide(NodeHttpServer.layerTest), Effect.provide(TestPlatform));
+	OtlpCollector.with(body).pipe(Effect.provide(CollectorServer), Effect.provide(TestPlatform));
 
 /** A sandbox holding the clean software-project fixture as its project. */
 const cleanSandbox = Effect.promise(async (): Promise<Sandbox> => {
@@ -188,14 +191,14 @@ describe("okfit telemetry export", () => {
 				env: { ...sandbox.env, OKFIT_NOW: FIXED_NOW },
 			});
 			// A loopback port nothing listens on, so every post is refused. The exporter may write a line to stderr.
-			const down = yield* OtlpCollector.refusingEndpoint(NodeHttpServer.layerTest);
+			const down = yield* OtlpCollector.refusingEndpoint();
 			const result = yield* runOkfit(["validate", "--format", "json"], {
 				cwd: sandbox.cwd,
 				env: { ...sandbox.env, OKFIT_NOW: FIXED_NOW, ...exportEnv(down) },
 			});
 			assert.strictEqual(result.stdout, plain.stdout);
 			assert.strictEqual(result.exitCode, plain.exitCode);
-		}).pipe(Effect.provide(TestPlatform)),
+		}).pipe(Effect.provide(CollectorServer), Effect.provide(TestPlatform)),
 	);
 
 	it.effect("a run that fails still exports", () =>

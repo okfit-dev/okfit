@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { CommitLogEntry, Git } from "@effected/git";
-import { NotARepositoryError, TreeIdentity } from "@effected/git";
+import { GitStamp, NotARepositoryError, TreeIdentity } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import type { Layer } from "effect";
 import { DateTime, Effect, FileSystem, Option } from "effect";
@@ -53,8 +53,7 @@ const repository = (tracked: ReadonlyArray<string>, ignored: ReadonlyArray<strin
 	const layer: Layer.Layer<Git> = recorder.layerTest({
 		repoRoot: () => Effect.succeed("/repo"),
 		treeIdentity: () => Effect.succeed(Option.some(TreeIdentity.make({ toplevel: "/repo", commonDir: "/repo/.git" }))),
-		revParse: () => Effect.succeed(head.value),
-		gitDir: () => Effect.succeed("/repo/.git"),
+		stamp: () => Effect.sync(() => GitStamp.make({ head: head.value })),
 		submoduleStatus: () => Effect.succeed([]),
 		lsFiles: () => Effect.succeed(tracked.map((path) => ({ path })) as never),
 		checkIgnore: (_cwd, paths) => Effect.succeed(paths.filter((path) => ignored.includes(path))),
@@ -224,8 +223,6 @@ describe("the engine's own lints as checks", () => {
 			const layer = recorder.layerTest({
 				repoRoot: () => Effect.fail(new NotARepositoryError({ cwd: "/repo/okf" })),
 				treeIdentity: () => Effect.succeed(Option.none()),
-				revParse: () => Effect.succeed("aaaa"),
-				gitDir: () => Effect.succeed("/repo/.git"),
 			});
 			return Effect.gen(function* () {
 				const { engine, first } = yield* started(true);
@@ -285,7 +282,7 @@ describe("the engine's own lints as checks", () => {
 						"untracked:a.md",
 						"untracked:b.md",
 					]);
-					for (const member of ["revParse", "show", "lsFiles", "checkIgnore"] as const) {
+					for (const member of ["stamp", "show", "lsFiles", "checkIgnore"] as const) {
 						assert.isTrue(repo.recorder.called(member), member);
 					}
 				}).pipe(Effect.provide(enginePlatform(SEEDED, { git: repo.layer })));

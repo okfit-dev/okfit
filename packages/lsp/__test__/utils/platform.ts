@@ -161,8 +161,9 @@ export const identityReads = (recorder: GitRecorder): number =>
 
 /**
  * As {@link testPlatform}, but every `open`, `readFile` and `realPath` of a path runs `before(path, operation)` first (a test
- * changing the file on disk at a chosen read). The loader and the core confined read `open` a file; `AtomicFile.readText`
- * reads through `readFile`. Test-only.
+ * changing the file on disk at a chosen read). The loader, the core confined read and a confined
+ * `AtomicFile.readText` (since @effected/files 0.13) all `open` a file; an unconfined `readText` reads through `readFile`.
+ * Test-only.
  */
 export const testPlatformWithReadHook = (
 	before: (path: string, operation: "open" | "readFile" | "realPath") => void,

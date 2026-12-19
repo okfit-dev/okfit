@@ -1,7 +1,7 @@
 import { ConfigFileReadError } from "@effected/config-file";
 import { Git } from "@effected/git";
 import { GlobPattern } from "@effected/glob";
-import { ErrorText } from "@effected/kit";
+import { ErrorText, UntrustedText } from "@effected/kit";
 import { descend } from "@effected/walker";
 import type { Access, ContributeConfig } from "@okfit/core";
 import { Diagnostic, OkfitConfig, Reference, RepoIdentity } from "@okfit/core";
@@ -930,15 +930,39 @@ const placedState = (
 			? Effect.succeed("not-mounted")
 			: Effect.map(isDirectory(fs, draft.real.value), (dir) => (dir ? "present" : "not-mounted"));
 
+/** The name an own bundle takes when its directory's name has nothing left once cleaned: the default bundle directory. */
+const DEFAULT_OWN_NAME = "okf";
+
+/**
+ * The own bundle's name when `[bundle] name` is not set: its directory's base name, cleaned by `UntrustedText.verbatim`
+ * (line breaks, controls, bidi controls and TAG characters removed, everything else as it was). The config schema holds
+ * every other name to `Reference.NAME_PATTERN`, so this is the one name that can hold such a character; a
+ * directory is not held to the pattern (`Docs` and `my_okf` stay as they are). A name with nothing left is
+ * `okf`; one that equals another entry's name fails as a duplicate, as any two equal names do.
+ * Exported for `okfit init`, which names the bundle it refuses by the same rule so that `--bundle` reaches it.
+ *
+ * @public
+ */
+export const ownNameFromDirectory = (bundleRoot: string, path: Path.Path): string =>
+	UntrustedText.verbatim(path.basename(bundleRoot)) || DEFAULT_OWN_NAME;
+
+/**
+ * How a duplicate-name error names the own bundle when `[bundle] name` is not set: the name is the directory's, not
+ * one the config wrote, so the error says so and says how to set it.
+ */
+const OWN_DECLARATION_FROM_DIRECTORY = "[bundle] (named from its directory; set [bundle] name to choose another)";
+
 /** The own `[bundle]` bundle's draft, before it is placed. */
-const ownDraft = (resolved: ResolvedProjectConfig, path: Path.Path): Draft =>
-	draftOf({
-		name: effectiveFileOf(resolved).bundle?.name ?? path.basename(resolved.bundleRoot),
+const ownDraft = (resolved: ResolvedProjectConfig, path: Path.Path): Draft => {
+	const named = effectiveFileOf(resolved).bundle?.name;
+	return draftOf({
+		name: named ?? ownNameFromDirectory(resolved.bundleRoot, path),
 		root: resolved.bundleRoot,
 		access: "read-write",
 		declaredIn: "project",
-		declaration: "[bundle]",
+		declaration: named === undefined ? OWN_DECLARATION_FROM_DIRECTORY : "[bundle]",
 	});
+};
 
 /**
  * Where the boundary rule places the consumer's own `[bundle]` bundle, for a front end that serves that bundle alone

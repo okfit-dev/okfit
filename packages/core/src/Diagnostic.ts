@@ -1,4 +1,5 @@
 import type { MarkdownDocument } from "@effected/markdown";
+import type { SourceIndex } from "@effected/source";
 import { LineIndex } from "@effected/source";
 import { Option, Schema } from "effect";
 import { findFrontmatterKeySpan, frontmatterPathSpan } from "./internal/yamlPathSpan.js";
@@ -102,11 +103,41 @@ export class DiagnosticRange extends Schema.Class<DiagnosticRange>("DiagnosticRa
 	line: Schema.Number,
 	character: Schema.Number,
 }) {
-	/** Builds a range from an offset over the file text; line breaks are the LSP rule (`\n`, `\r\n`, lone `\r`). */
-	static readonly fromOffset = (text: string, offset: number, length: number): DiagnosticRange => {
-		const { line, character } = LineIndex.make(text).positionAt(offset);
+	/**
+	 * Builds a range from an offset over the file text; line breaks are the LSP rule (`\n`, `\r\n`, lone `\r`).
+	 *
+	 * @remarks
+	 * Scans `text` for its line starts on every call. A caller that holds a parsed document, or that builds more than
+	 * one range over one text, passes the document's index to {@link DiagnosticRange.fromDocument} or
+	 * {@link DiagnosticRange.fromIndex} instead; the answers are identical.
+	 *
+	 * @public
+	 */
+	static readonly fromOffset = (text: string, offset: number, length: number): DiagnosticRange =>
+		DiagnosticRange.fromIndex(LineIndex.make(text), offset, length);
+
+	/**
+	 * Builds a range from an offset over an already built line index, so many ranges over one text share one scan. It
+	 * answers exactly what {@link DiagnosticRange.fromOffset} answers for the index's own text, and it takes the kit's
+	 * structural `SourceIndex`, so an index from another installed copy of `@effected/source` type-checks.
+	 *
+	 * @public
+	 */
+	static readonly fromIndex = (index: SourceIndex, offset: number, length: number): DiagnosticRange => {
+		const { line, character } = index.positionAt(offset);
 		return DiagnosticRange.make({ offset, length, line, character });
 	};
+
+	/**
+	 * Builds a range from an offset over `document.source`, through the document's own line index. A parsed document
+	 * carries the index its parse built and shares it with every later call, so this is the call for a check that holds
+	 * a parsed document and builds many ranges over it: no scan of the text per range. It answers exactly what
+	 * {@link DiagnosticRange.fromOffset} answers over `document.source`.
+	 *
+	 * @public
+	 */
+	static readonly fromDocument = (document: MarkdownDocument, offset: number, length: number): DiagnosticRange =>
+		DiagnosticRange.fromIndex(document.lineIndex, offset, length);
 
 	/**
 	 * Maps a frontmatter YAML path to the range of its own value inside `document.source`
@@ -128,7 +159,7 @@ export class DiagnosticRange extends Schema.Class<DiagnosticRange>("DiagnosticRa
 		const node = Option.getOrUndefined(document.frontmatter);
 		if (node === undefined) return undefined;
 		const span = frontmatterPathSpan(document.source, node, path);
-		return DiagnosticRange.fromOffset(document.source, span.offset, span.length);
+		return DiagnosticRange.fromDocument(document, span.offset, span.length);
 	};
 
 	/**
@@ -145,7 +176,7 @@ export class DiagnosticRange extends Schema.Class<DiagnosticRange>("DiagnosticRa
 	): DiagnosticRange | undefined => {
 		const node = Option.getOrUndefined(document.frontmatter);
 		const span = node === undefined ? undefined : findFrontmatterKeySpan(document.source, node, path);
-		return span === undefined ? undefined : DiagnosticRange.fromOffset(document.source, span.offset, span.length);
+		return span === undefined ? undefined : DiagnosticRange.fromDocument(document, span.offset, span.length);
 	};
 }
 

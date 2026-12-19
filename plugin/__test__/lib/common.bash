@@ -63,3 +63,13 @@ barebin() {
 		ln -sf "$(command -v "$tool")" "$dir/$tool"
 	done
 }
+
+# _now_ms — milliseconds since the epoch (EPOCHREALTIME where the shell has it, else whole seconds).
+_now_ms() {
+	if [ -n "${EPOCHREALTIME:-}" ]; then
+		local t=${EPOCHREALTIME/./}
+		echo $((t / 1000))
+	else
+		echo $(($(date +%s) * 1000))
+	fi
+}

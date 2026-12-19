@@ -23,6 +23,7 @@ import { LspEdit } from "@effected/lsp";
 import type { MarkdownEdit } from "@effected/markdown";
 import { FrontmatterSource, MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
 import { YamlFrontmatter } from "@effected/markdown/yaml";
+import { LineIndex } from "@effected/source";
 import type { YamlParseError } from "@effected/yaml";
 import { YamlDocument } from "@effected/yaml";
 import type { Actor, DerivedStatus, LoadedConcept, OkfitConfig } from "@okfit/core";
@@ -194,6 +195,8 @@ export const editTarget = (
 		if (split.frontmatter === undefined) return Option.none();
 		const parsed = yield* Effect.option(YamlDocument.parse(split.frontmatter.value));
 		if (Option.isNone(parsed)) return Option.none();
+		// An open buffer may differ from the loaded document, so only the unedited case can share the document's index.
+		const index = Option.isSome(open) ? LineIndex.make(text) : concept.value.document.lineIndex;
 		const data = parsed.value.toValue();
 		const status = field(data, "status");
 		const verified = field(data, "verified");
@@ -230,7 +233,7 @@ export const editTarget = (
 			verified: verifiedEntries,
 			bom,
 			// A hit-test only (never an edit range): a BOM buffer's block starts at 0:0, so a cursor at the very start of the file is inside it.
-			frontmatter: toLspRange(text, DiagnosticRange.fromOffset(text, 0, split.bodyOffset)),
+			frontmatter: toLspRange(index, DiagnosticRange.fromIndex(index, 0, split.bodyOffset)),
 		});
 	});
 
@@ -240,11 +243,19 @@ const toEditFailure = (error: UnsupportedFrontmatterError | YamlParseError, key:
 		? { _tag: "Unsupported", key: error.key, shape: error.shape }
 		: { _tag: "Unsupported", key, shape: "yaml-parse-error" };
 
-/** `edit` as an LSP `TextEdit` over `source` -- the same whole-file-offset source `FrontmatterEdits` computed `edit` against. */
-const toTextEdit = (source: string, edit: MarkdownEdit): TextEdit => ({
-	range: toLspRange(source, DiagnosticRange.fromOffset(source, edit.offset, edit.length)),
-	newText: edit.content,
-});
+/**
+ * `edits` as LSP `TextEdit`s over `source` -- the same whole-file-offset source `FrontmatterEdits` computed them
+ * against. One scan of `source` serves every end of every range in the batch.
+ *
+ * @internal
+ */
+export const toTextEdits = (source: string, edits: ReadonlyArray<MarkdownEdit>): ReadonlyArray<TextEdit> => {
+	const index = LineIndex.make(source);
+	return edits.map((edit) => ({
+		range: toLspRange(index, DiagnosticRange.fromIndex(index, edit.offset, edit.length)),
+		newText: edit.content,
+	}));
+};
 
 /**
  * `TextEdit`s over `target.text` that set its top-level `status` to
@@ -259,7 +270,7 @@ export const statusTextEdits = (
 ): Effect.Effect<ReadonlyArray<TextEdit>, EditFailure> =>
 	FrontmatterEdits.status(target.text, status).pipe(
 		Effect.mapError((error): EditFailure => toEditFailure(error, "status")),
-		Effect.map((edits) => edits.map((edit) => toTextEdit(target.text, edit))),
+		Effect.map((edits) => toTextEdits(target.text, edits)),
 	);
 
 /**
@@ -369,7 +380,7 @@ export const verifiedTextEdits = (
 		const edits = yield* FrontmatterEdits.verified(target.text, { by: actor, at }, content).pipe(
 			Effect.mapError((error): EditFailure => toEditFailure(error, "verified")),
 		);
-		return edits.map((edit) => toTextEdit(target.text, edit));
+		return toTextEdits(target.text, edits);
 	});
 
 /**
@@ -408,7 +419,7 @@ export const verifiedStableTextEdits = (
 		const edits = yield* FrontmatterEdits.verifiedWithStatus(target.text, { by: actor, at }, "stable", content).pipe(
 			Effect.mapError((error): EditFailure => toEditFailure(error, "verified")),
 		);
-		return edits.map((edit) => toTextEdit(target.text, edit));
+		return toTextEdits(target.text, edits);
 	});
 
 /**

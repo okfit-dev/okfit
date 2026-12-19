@@ -49,10 +49,16 @@ src/
                       malformed URI); @internal, not in the barrel
     diagnostic.ts  -- SEVERITY, toLspDiagnostic: RenderedDiagnostic (engine) ->
                       LSP Diagnostic (data: source, plus fix on a fixable
-                      migrate finding); sourceTextOf: a bundle concept's source text
+                      migrate finding); sourceIndexOf: a bundle concept's own
+                      line index (the loaded document's, built once by its
+                      parse), which the publisher converts every diagnostic
+                      of a file through
     range.ts       -- toLspRange, toLspLocation: DiagnosticRange (core) -> LSP
                       Range/Location, end position re-mapped through the file
-                      text the same way toLspDiagnostic's does
+                      text or its line index (`string | SourceIndex`) the
+                      same way toLspDiagnostic's does; asSourceIndex: the
+                      @internal string-or-index to index step they and
+                      features/locate.ts's offsetOf share
     bom.ts         -- hasBom, toBufferPosition/fromBufferPosition/toBufferRange/
                       toBufferLocation, bomAt: loaded-bundle ranges (BOM-less)
                       to the editor's coordinates (line 0 one character
@@ -443,7 +449,10 @@ every bundle root all answer `null`/`[]` -- never a hang.
 Bundle-relative and absolute paths round-trip through `LspUri` (`@effected/lsp`, with `convert/platform.ts`'s `URI_OPTIONS`) only;
 range conversion goes through `convert/range.ts`'s `toLspRange`/
 `toLspLocation`, which re-map a `DiagnosticRange`'s end position through the
-file text the same way `convert/diagnostic.ts`'s `toLspDiagnostic` does.
+file's line index the same way `convert/diagnostic.ts`'s `toLspDiagnostic`
+does. Each takes `string | SourceIndex`: pass the loaded document's own
+`lineIndex` (built once by its parse) wherever a document is held, so a file's
+ranges share one scan; a string is scanned on every call.
 Those ranges are computed over the loaded source, which never has a BOM (the
 engine's overlay reads an open document as its file on disk would), but the
 editor's buffer keeps it as one character on line 0. So every range sent
@@ -545,7 +554,8 @@ below) also shares:
 - `statusTextEdits(target, status)` and `verifiedTextEdits(target, actor,
   now)` wrap `@okfit/engine`'s `FrontmatterEdits.status`/`.verified`: each
   `MarkdownEdit`'s whole-file offset into `target.text` becomes an LSP range
-  with `DiagnosticRange.fromOffset` then `toLspRange` over that same text.
+  through one `LineIndex` built over that text for the whole batch
+  (`toTextEdits`: `DiagnosticRange.fromIndex` then `toLspRange` over it).
   `FrontmatterEdits` keeps a BOM in its offsets, so these are the editor's
   offsets already and need no shift; `editTarget` splits the buffer after its
   BOM (`EditTarget.bom`, core's fence detection reads a leading BOM as no

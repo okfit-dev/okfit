@@ -531,8 +531,15 @@ describe("okfit.lsp.refresh", () => {
 	);
 });
 
-/** The 1-based `readFile` of the file after the command starts that is its own re-read: the plan's confined read (through the overlay), then this. */
-const FIRE_AT_REREAD = 2;
+/**
+ * The 1-based `open` of the file after the command starts that is the plan's own confined read, and then its own re-read.
+ * A confined `AtomicFile.readText` opens the file (it called `readFile` before @effected/files 0.13), and the loader opens
+ * it too: the command's two loads come first, then the plan's confined read (through the overlay), then the re-read. A
+ * hook that lands on the wrong `open` fails its `race.fired` assertion, or the assertion on what the swap was for.
+ */
+const COMMAND_LOADS = 2;
+const FIRE_AT_PLAN_READ = COMMAND_LOADS + 1;
+const FIRE_AT_REREAD = COMMAND_LOADS + 2;
 
 /** A path's real path, or the path itself when it cannot be resolved (so a missing file never throws in a hook). */
 const realOf = (path: string): string => {
@@ -544,7 +551,7 @@ const realOf = (path: string): string => {
 };
 
 /**
- * A read hook for one file: once armed, the `fireAt`-th `readFile` of the file (matched by REAL path, since a confined
+ * A read hook for one file: once armed, the `fireAt`-th `open` of the file (matched by REAL path, since a confined
  * read opens the real one) runs `swap` first. `fired` says whether it did, so a test whose hook never landed fails
  * loudly instead of passing vacuously.
  */
@@ -569,7 +576,7 @@ const makeReadRace = () => {
 			}
 			return;
 		}
-		if (!race.armed || operation !== "readFile" || realOf(path) !== race.target) return;
+		if (!race.armed || operation !== "open" || realOf(path) !== race.target) return;
 		race.reads++;
 		if (race.reads === race.fireAt) {
 			race.fired = true;
@@ -1014,13 +1021,13 @@ describe("okfit.lsp.applyMigrationFix (#489)", () => {
 			yield* h.nextPublish();
 			yield* h.close(ALPHA);
 			yield* executeCommand(h.client, "okfit.lsp.revalidate", []);
-			// the plan's own confined read is the first `readFile` of the file after the command starts (the loads
-			// `open` it): make the file a link out just before it, after the plan's own link check passed.
+			// the plan's own confined read is the first `open` of the file after the command's loads: make the file a link
+			// out just before it, after the plan's own link check passed.
 			race.swap = (path) => {
 				unlinkSync(path);
 				symlinkSync(outside, path);
 			};
-			race.fireAt = 1;
+			race.fireAt = FIRE_AT_PLAN_READ;
 			race.armed = true;
 			const failure = yield* executeCommandFailure(h.client, COMMAND, [h.uriOf(ALPHA), "root-relative-path"]);
 			assert.isTrue(race.fired, "the swap must land at the plan's read");

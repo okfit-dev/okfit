@@ -1,14 +1,18 @@
 import { readFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
 import { LspEdit } from "@effected/lsp";
+import { MarkdownEdit } from "@effected/markdown";
+import { LineIndex } from "@effected/source";
 import { Concept, Derive, Status } from "@okfit/core";
 import { Cause, DateTime, Effect, Exit, Option, Schema } from "effect";
+import { vi } from "vitest";
 import {
 	derivedStatusOf,
 	describeFailure,
 	editTarget,
 	resolveActor,
 	statusTextEdits,
+	toTextEdits,
 	verifiedStableTextEdits,
 	verifiedTextEdits,
 } from "../../src/features/edits.js";
@@ -641,5 +645,35 @@ describe("the migration fix edit, LspEdit.replacement (#489)", () => {
 		const multi = replacementEdit(before, after);
 		assert.deepStrictEqual(multi.range, { start: { line: 1, character: 0 }, end: { line: 2, character: 5 } });
 		assert.strictEqual(applyTextEdit(before, multi), after);
+	});
+});
+
+describe("toTextEdits", () => {
+	const edit = (offset: number, length: number, content: string): MarkdownEdit =>
+		MarkdownEdit.make({ offset, length, content });
+
+	it.effect("maps every edit of a batch over one line index, so a batch scans its text once", () =>
+		Effect.gen(function* () {
+			const source = "---\ntype: Note\nstatus: draft\n---\n\nbody\n";
+			const edits = [edit(4, 4, "kind"), edit(15, 6, "status"), edit(source.length, 0, "tail")];
+			const { builds, out } = yield* Effect.acquireUseRelease(
+				Effect.sync(() => vi.spyOn(LineIndex, "make")),
+				(spy) => Effect.sync(() => ({ out: toTextEdits(source, edits), builds: spy.mock.calls.length })),
+				(spy) => Effect.sync(() => spy.mockRestore()),
+			);
+			assert.deepStrictEqual(
+				out.map((entry) => [entry.range, entry.newText]),
+				[
+					[{ start: { line: 1, character: 0 }, end: { line: 1, character: 4 } }, "kind"],
+					[{ start: { line: 2, character: 0 }, end: { line: 2, character: 6 } }, "status"],
+					[{ start: { line: 6, character: 0 }, end: { line: 6, character: 0 } }, "tail"],
+				],
+			);
+			assert.strictEqual(builds, 1);
+		}),
+	);
+
+	it("an empty batch maps to no edit", () => {
+		assert.deepStrictEqual(toTextEdits("anything\n", []), []);
 	});
 });

@@ -25,7 +25,6 @@
  */
 
 import { LspUri } from "@effected/lsp";
-import { LineIndex } from "@effected/source";
 import type { ConceptId, LinkGraph, LoadedBundle, LoadedConcept, OkfitConfig, TypeDeclaration } from "@okfit/core";
 import { Derive, DiagnosticRange } from "@okfit/core";
 import { untrustedLine } from "@okfit/engine";
@@ -156,12 +155,11 @@ interface Snapshot {
 
 /** The frontmatter key at `position` on its own top-level line, when `position` sits over the key name inside the frontmatter block. */
 const fieldKeyAt = (concept: LoadedConcept, position: HoverParams["position"]): string | undefined => {
-	const text = concept.document.source;
+	const index = concept.document.lineIndex;
 	const block = DiagnosticRange.forFrontmatterPath(concept.document, []);
 	if (block === undefined) return undefined;
-	const offset = offsetOf(text, position);
+	const offset = offsetOf(index, position);
 	if (offset < block.offset || offset >= block.offset + block.length) return undefined;
-	const index = LineIndex.make(text);
 	if (!Number.isInteger(position.line) || position.line < 0 || position.line >= index.lineCount) return undefined;
 	const line = index.lineText(position.line);
 	const match = TOP_LEVEL_KEY_RE.exec(line);
@@ -174,7 +172,7 @@ const fieldKeyAt = (concept: LoadedConcept, position: HoverParams["position"]): 
 const onTypeValue = (concept: LoadedConcept, position: HoverParams["position"]): boolean => {
 	const range = DiagnosticRange.forFrontmatterPath(concept.document, ["type"]);
 	if (range === undefined) return false;
-	const offset = offsetOf(concept.document.source, position);
+	const offset = offsetOf(concept.document.lineIndex, position);
 	return offset >= range.offset && offset < range.offset + range.length;
 };
 
@@ -227,10 +225,9 @@ export const registerHover = (
 				const concept = conceptAtPath(bundle, path.value);
 				if (Option.isNone(concept)) return null;
 
-				const text = concept.value.document.source;
 				// The request position is the editor's; the loaded source has no BOM.
 				const position = fromBufferPosition(params.position, yield* bomAt(documents, path.value));
-				const offset = offsetOf(text, position);
+				const offset = offsetOf(concept.value.document.lineIndex, position);
 
 				// A named reference into another bundle of the set, resolved against the last full revalidate's context.
 				const crossed = yield* referenceTargetAt(registry, handle, bundle, config, concept.value.path, offset);

@@ -122,9 +122,10 @@ export interface Outside {
 	 */
 	readonly begin: (root: string) => void;
 	/**
-	 * The git revision of the repository a root sits in, read once per event: the work tree's physical identity, `HEAD`
-	 * and the index file's stamp. `outside` for a root in no work tree. A git that cannot answer (not a refusal) gives a
-	 * revision no other read gives, so the next `full` event asks again. A refusal of the repository's own config fails.
+	 * The git revision of the repository a root sits in, read once per event: the work tree's physical identity and the
+	 * kit's stamp of it (`HEAD`, the branch it points at and the index file's stat). `outside` for a root in no work
+	 * tree. A git that cannot answer (not a refusal) gives a revision no other read gives, so the next `full` event asks
+	 * again. A refusal of the repository's own config fails.
 	 * Spawns git, on the first ask of an event.
 	 */
 	readonly revisionNow: (root: string) => Effect.Effect<string, RepositoryConfigRefusedError>;
@@ -143,7 +144,7 @@ export interface Outside {
 
 /**
  * Builds the outside-state services over a fact graph. `GitFacts` and `DiskFacts` answer on demand and keep each answer
- * for as long as the revision of its source stays: a repository's (its `HEAD` and index stamp, read by
+ * for as long as the revision of its source stays: a repository's (the kit's stamp of its `HEAD` and index, read by
  * {@link Outside.readGitRevision}) or the disk's (the engine's `diskRevision`). Git answers run under the trust of the
  * calling scope (`inBundleRepository`), which is part of what an answer is kept under.
  *
@@ -263,16 +264,6 @@ export const makeOutside = (env: OutsideEnv): Outside => {
 			),
 	};
 
-	/** `mtime`, size and inode of the index file: git replaces it on every change, so any of them moving says it did. */
-	const indexStamp = (gitDir: string) =>
-		fileSystem.stat(path.join(gitDir, "index")).pipe(
-			Effect.map(
-				(info) =>
-					`${Option.match(info.mtime, { onNone: () => "?", onSome: (at) => at.getTime() })}:${info.size}:${Option.getOrElse(info.ino, () => "?")}`,
-			),
-			Effect.orElseSucceed(() => "no-index"),
-		);
-
 	const readGitRevision = (root: string): Effect.Effect<string, RepositoryConfigRefusedError> =>
 		Effect.gen(function* () {
 			// As `Derivation.generatedAt` locates the repository: from the directory alone, then as the environment says.
@@ -280,12 +271,9 @@ export const makeOutside = (env: OutsideEnv): Outside => {
 			const tree = Option.isSome(clean) ? clean : yield* git.treeIdentity(root);
 			if (Option.isNone(tree)) return OUTSIDE;
 			const options = Option.isSome(clean) ? CLEAN : {};
-			const head = yield* git
-				.revParse(root, "HEAD")
-				.pipe(Effect.catchTag("UnknownRefError", () => Effect.succeed("unborn")));
-			const gitDir = yield* git.gitDir(root, options);
-			const index = yield* indexStamp(gitDir);
-			return [tree.value.toplevel, tree.value.commonDir, head, index].join("\0");
+			// Stamped with the options it was located with, so `HEAD` and the index are read from the same repository.
+			const { key } = yield* git.stamp(root, options);
+			return [tree.value.toplevel, tree.value.commonDir, key].join("\0");
 		}).pipe(
 			inBundleRepository,
 			Effect.catchTag("NotARepositoryError", () => Effect.succeed(OUTSIDE)),

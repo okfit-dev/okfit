@@ -7,13 +7,13 @@
  */
 
 import { LspUri } from "@effected/lsp";
-import { LineIndex } from "@effected/source";
+import type { SourceIndex } from "@effected/source";
 import type { GraphLink, LinkGraph, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
 import { ConceptId, DiagnosticRange } from "@okfit/core";
 import { conceptFor, referenceValues } from "@okfit/engine";
 import { Option } from "effect";
 import { URI_OPTIONS } from "../convert/platform.js";
-import { toLspLocation } from "../convert/range.js";
+import { asSourceIndex, toLspLocation } from "../convert/range.js";
 import type { Location, Position } from "../protocol/types.js";
 
 /** Drops every trailing `/` without a regex (a `/\/+$/` pattern is quadratic on a long run of slashes). */
@@ -55,19 +55,23 @@ const toInteger = (value: number): number =>
 	Number.isNaN(value) ? 0 : Math.trunc(Math.max(Number.MIN_SAFE_INTEGER, Math.min(Number.MAX_SAFE_INTEGER, value)));
 
 /**
- * `position` (LSP: zero-based line, UTF-16 character) as an offset into
- * `text`. Walks `text` line by line the way core's `DiagnosticRange.fromOffset` (the kit's `LineIndex`) counts
- * them -- `\n`, `\r` and `\r\n` each count as one line break -- so this is
- * exactly the inverse of `DiagnosticRange.fromOffset`'s line/character
- * mapping. `position.character` is added as-is, in UTF-16 code units, which
- * is how a JavaScript string already indexes, so an astral character
- * earlier on the line needs no special handling. A character past the end
- * of its line clamps to that line's end, never the next line's start.
+ * `position` (LSP: zero-based line, UTF-16 character) as an offset into `text`, or into the text a line index was built
+ * over. A string is scanned on every call; a caller answering more than one position over one document passes the
+ * document's `lineIndex` instead.
+ *
+ * Lines are counted the way core's `DiagnosticRange.fromOffset` (the kit's `LineIndex`) counts them -- `\n`, `\r` and
+ * `\r\n` each count as one line break -- so this is exactly the inverse of `DiagnosticRange.fromOffset`'s
+ * line/character mapping. `position.character` is added as-is, in UTF-16 code units, which is how a JavaScript string
+ * already indexes, so an astral character earlier on the line needs no special handling. A character past the end of
+ * its line clamps to that line's end, never the next line's start.
  *
  * @internal
  */
-export const offsetOf = (text: string, position: Position): number =>
-	LineIndex.make(text).offsetAt({ line: toInteger(position.line), character: toInteger(position.character) });
+export const offsetOf = (text: string | SourceIndex, position: Position): number =>
+	asSourceIndex(text).offsetAt({
+		line: toInteger(position.line),
+		character: toInteger(position.character),
+	});
 
 /**
  * The edge, among every outgoing edge of the concept at `bundleRelativePath`,
@@ -130,13 +134,16 @@ export const referenceAt = (
 export const definitionOf = (bundle: LoadedBundle, conceptId: ConceptId): Option.Option<Location> => {
 	const concept = bundle.concepts.get(conceptId);
 	if (concept === undefined) return Option.none();
-	const text = concept.document.source;
 	const h1 = concept.document.findAll("heading").find((heading) => heading.depth === 1);
 	const range =
 		h1 !== undefined
-			? DiagnosticRange.fromOffset(text, h1.position.start.offset, h1.position.end.offset - h1.position.start.offset)
+			? DiagnosticRange.fromDocument(
+					concept.document,
+					h1.position.start.offset,
+					h1.position.end.offset - h1.position.start.offset,
+				)
 			: (DiagnosticRange.forFrontmatterPath(concept.document, []) ??
 				DiagnosticRange.make({ offset: 0, length: 0, line: 0, character: 0 }));
 	const uri = LspUri.fromPath(absolutePathOf(bundle.root, ConceptId.toPath(conceptId)), URI_OPTIONS);
-	return Option.some(toLspLocation(uri, text, range));
+	return Option.some(toLspLocation(uri, concept.document.lineIndex, range));
 };

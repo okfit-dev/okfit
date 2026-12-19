@@ -19,7 +19,6 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { NodeHttpServer } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import type { OtlpExportedSpan } from "@effected/plugin/testing";
 import { OtlpCollector } from "@effected/plugin/testing";
@@ -150,7 +149,7 @@ describe("okfit-lsp telemetry", () => {
 	// is down and the batch delay is short, so the exporter fails while the server runs.
 	it.live("the wire stays clean with an unreachable collector", () =>
 		Effect.gen(function* () {
-			const down = yield* OtlpCollector.refusingEndpoint(NodeHttpServer.layerTest);
+			const down = yield* OtlpCollector.refusingEndpoint();
 			const sandbox = yield* makeSandbox();
 			const server = yield* spawnLsp({ ...sandbox.env, ...exportTo(down), OTEL_BSP_SCHEDULE_DELAY: "100" });
 			yield* start(server, sandbox);

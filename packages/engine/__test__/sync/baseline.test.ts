@@ -28,10 +28,10 @@ describe("planSync: the baseline is what the load read", () => {
 	});
 
 	/**
-	 * memfs whose `readFile` of `path` edits the file first on its `nth` call. The load reads through `open`; the plan-time
-	 * read (`AtomicFile.readText` with `links: "resolve"`) is `realPath(root)`, `realPath(path)`, `readFile(real)`,
-	 * `realPath(path)`, so its `readFile` is the first one: the edit lands after the read is judged inside the root and
-	 * before it returns the bytes.
+	 * memfs whose `open` of `path` edits the file first on its `nth` call. The load opens the file (the first `open`), and
+	 * the plan-time read (`AtomicFile.readText` with `links: "resolve"`) is `realPath(root)`, `realPath(path)`,
+	 * `open(real)`, the read, `realPath(path)`, so its `open` is the second: the edit lands after the read is judged
+	 * inside the root and before it opens the file.
 	 */
 	const editedOnRead = (seed: MemoryFileSystemSeed, path: string, nth: number) => {
 		let calls = 0;
@@ -40,12 +40,12 @@ describe("planSync: the baseline is what the load read", () => {
 				FileSystem.FileSystem,
 				(fs): FileSystem.FileSystem => ({
 					...fs,
-					readFile: (target) =>
+					open: (target, options) =>
 						target === path && ++calls === nth
 							? Effect.gen(function* () {
 									yield* fs.writeFileString(path, (yield* fs.readFileString(path)) + EDIT);
-								}).pipe(Effect.orDie, Effect.andThen(fs.readFile(target)))
-							: fs.readFile(target),
+								}).pipe(Effect.orDie, Effect.andThen(fs.open(target, options)))
+							: fs.open(target, options),
 				}),
 			),
 		).pipe(Layer.provide(MemoryFileSystem.layerWith(seed)));
@@ -98,8 +98,8 @@ describe("planSync: the baseline is what the load read", () => {
 	const digestOf = Derivation.bodyDigest(stampedBody).pipe(Effect.provide(NodeCrypto.layerDigest));
 
 	for (const [mode, file, nth] of [
-		["index", "index.md", 1],
-		["log", "log.md", 1],
+		["index", "index.md", 2],
+		["log", "log.md", 2],
 	] as const) {
 		it.effect(`${mode}: an edit between the load and the plan-time read is refused at apply`, () =>
 			Effect.gen(function* () {

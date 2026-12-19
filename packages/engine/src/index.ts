@@ -50,6 +50,7 @@ export {
 	BundleSetConfigError,
 	UnknownBundleError,
 	describesOwnBundle,
+	ownNameFromDirectory,
 	placeOwnBundle,
 	placePaths,
 	resolveBundleSet,

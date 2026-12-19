@@ -2,7 +2,6 @@ import type { Frontmatter, MarkdownParseError } from "@effected/markdown";
 import { MarkdownDocument, MarkdownVisitor } from "@effected/markdown";
 import { YamlFrontmatter } from "@effected/markdown/yaml";
 import { DescendError, PosixPath, confineReal } from "@effected/walker";
-import { YamlParseError } from "@effected/yaml";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path, Result, Schema } from "effect";
 import { Concept } from "./Concept.js";
@@ -173,8 +172,12 @@ const fencedComputation = (document: MarkdownDocument): Option.Option<string> =>
 		return undefined;
 	});
 
-const blockRange = (text: string, node: Frontmatter): DiagnosticRange =>
-	DiagnosticRange.fromOffset(text, node.position.start.offset, node.position.end.offset - node.position.start.offset);
+const blockRange = (document: MarkdownDocument, node: Frontmatter): DiagnosticRange =>
+	DiagnosticRange.fromDocument(
+		document,
+		node.position.start.offset,
+		node.position.end.offset - node.position.start.offset,
+	);
 
 /** Group A's `dirname` returns `"."` for a bundle-root file; `LoadedBundle` keys the root `""`. */
 const directoryKey = (relativePath: string): string => {
@@ -195,7 +198,7 @@ interface Decoded {
  * error is mapped to its first diagnostic's range; the other failures (a capture in another format, a YAML error with
  * no diagnostic) keep the kit's own message, so the text stays the kit's.
  */
-const readFrontmatter = (file: string, text: string, node: Frontmatter): Decoded => {
+const readFrontmatter = (file: string, document: MarkdownDocument, node: Frontmatter): Decoded => {
 	const fail = (message: string, range: DiagnosticRange): Decoded => ({
 		raw: Option.none(),
 		diagnostics: [diagnostic(file, "frontmatter-unparseable", "error", message, range)],
@@ -203,13 +206,13 @@ const readFrontmatter = (file: string, text: string, node: Frontmatter): Decoded
 	const result = YamlFrontmatter.decodeResult(node);
 	if (Result.isSuccess(result)) return { raw: Option.some(result.success), diagnostics: [] };
 	const error = result.failure;
-	const yaml =
-		error._tag === "FrontmatterDecodeError" && error.cause instanceof YamlParseError
-			? error.cause.diagnostics[0]
-			: undefined;
+	const yaml = error._tag === "FrontmatterDecodeError" ? error.diagnostics[0] : undefined;
 	return yaml === undefined
-		? fail(error.message, blockRange(text, node))
-		: fail(yaml.message, DiagnosticRange.fromOffset(text, toFileOffset(text, yaml.offset), yaml.length));
+		? fail(error.message, blockRange(document, node))
+		: fail(
+				yaml.message,
+				DiagnosticRange.fromDocument(document, toFileOffset(document.source, yaml.offset), yaml.length),
+			);
 };
 
 /**
@@ -310,13 +313,13 @@ const parseMarkdown = (file: string, text: string): ParsedFile => {
 	}
 	const node = Option.getOrUndefined(document.frontmatter);
 	const decoded: Decoded =
-		node === undefined ? { raw: Option.none(), diagnostics: [] } : readFrontmatter(file, text, node);
+		node === undefined ? { raw: Option.none(), diagnostics: [] } : readFrontmatter(file, document, node);
 	if (reserved) {
 		const result = parseIndex({ file, dir, document, frontmatter: decoded.raw });
 		return { file, diagnostics: [...decoded.diagnostics, ...result.diagnostics], index: result.document };
 	}
 	if (node === undefined || Option.isNone(decoded.raw)) return { file, diagnostics: decoded.diagnostics };
-	const result = decodeConcept(decoded.raw.value, { file, text, node });
+	const result = decodeConcept(decoded.raw.value, { file, document, node });
 	const diagnostics = [...decoded.diagnostics, ...result.diagnostics];
 	const id = ConceptId.fromPath(file);
 	if (Option.isNone(result.concept) || Option.isNone(id)) return { file, diagnostics };
