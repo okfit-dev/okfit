@@ -22,8 +22,8 @@ export const computationMissingFindings = (concept: LoadedConcept, legacy: boole
 	const range = Option.match(heading, {
 		onNone: () => frontmatterPathRange(concept.document, []),
 		onSome: ({ heading: node }) =>
-			DiagnosticRange.fromOffset(
-				concept.document.source,
+			DiagnosticRange.fromDocument(
+				concept.document,
 				node.position.start.offset,
 				node.position.end.offset - node.position.start.offset,
 			),

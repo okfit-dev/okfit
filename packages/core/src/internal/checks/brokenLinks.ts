@@ -84,7 +84,7 @@ export const selfAnchorFindings = (
 			: [
 					{
 						message,
-						position: DiagnosticRange.fromOffset(concept.document.source, start.offset, end.offset - start.offset),
+						position: DiagnosticRange.fromDocument(concept.document, start.offset, end.offset - start.offset),
 					},
 				];
 	});

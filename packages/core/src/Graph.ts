@@ -133,12 +133,13 @@ interface PendingEdge {
 
 const edgesOf = (concept: LoadedConcept, lookup: BundleIndex): ReadonlyArray<PendingEdge> => {
 	const out: Array<PendingEdge> = [];
-	const text = concept.document.source;
+	const { document } = concept;
 	for (const ref of pathFieldsOf(concept.frontmatter)) {
 		const resolved = resolvePathField(concept.path, ref.field, ref.raw, lookup);
 		if (resolved._tag !== "node") continue;
 		const span = frontmatterFieldSpan(concept.document, ref);
-		const position = span === undefined ? {} : { position: DiagnosticRange.fromOffset(text, span.offset, span.length) };
+		const position =
+			span === undefined ? {} : { position: DiagnosticRange.fromDocument(document, span.offset, span.length) };
 		out.push({
 			to: resolved.id,
 			kind: resolved.kind,
@@ -150,7 +151,7 @@ const edgesOf = (concept: LoadedConcept, lookup: BundleIndex): ReadonlyArray<Pen
 		const resolved = resolveTarget(concept.path, link.url, lookup);
 		if (resolved._tag !== "node") continue;
 		const { start, end } = link.node.position;
-		const position = DiagnosticRange.fromOffset(text, start.offset, end.offset - start.offset);
+		const position = DiagnosticRange.fromDocument(document, start.offset, end.offset - start.offset);
 		out.push({ to: resolved.id, kind: resolved.kind, data: { source: "body", raw: link.url, position } });
 	}
 	return out;
