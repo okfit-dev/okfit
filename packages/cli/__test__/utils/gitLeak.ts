@@ -1,3 +1,4 @@
+// A copy of packages/engine/__test__/utils/gitLeak.ts (test helpers never cross packages, as utils/remotes.ts says): keep the two in step.
 import { assert } from "@effect/vitest";
 import { GitCommandError } from "@effected/git";
 
