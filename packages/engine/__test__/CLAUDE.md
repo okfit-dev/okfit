@@ -29,7 +29,9 @@ __test__/
                         # `signals`, hold after a full event, and a prose keystroke moves none of them);
                         # (engine/signalFacts.test.ts: a concept's trust signal is a fact of its own: an edit recomputes the edited concept's
                         # signal only and hashes nothing for the others (a counting `Digest`), an edit that leaves the signal cuts off, a removed
-                        # document releases its members, and two bundles keep theirs apart);
+                        # or renamed document and an unpinned bundle release their members, two bundles keep theirs apart, and over a concept
+                        # bound to the real digest of its bytes (utils/signals.ts: `boundTo`) a stale digest, a changed `[actors].humans`, an
+                        # unhashable value and `ownParse` are pinned);
                         # (folderStaging.test.ts: a resolution stages its config reads and records them only once its outcome
                         # is known);
                         # engine/documents.test.ts pins the documents in the graph (a full event commits every file, an edit-tier

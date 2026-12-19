@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T00:39:47Z
+  at: 2026-12-19T01:03:19Z
 x-okfit-integrity:
   generated:
-    body: 771b28b203abbe91
+    body: 348a588a8b44700f
 ---
 
 # Profiles
@@ -148,7 +148,10 @@ concept at the configured severity (default `warn`) and does no hashing when
 the level is `off`.
 `Trust.evaluate` and `Trust.needsDigest` are pure and shared: the check,
 the engine's summaries and the language server's already-verified check all
-call them. Machine entries neither bind nor break a binding. Profiles holds this,
+call them. `Trust.signal` is those pieces composed: `Trust.parts`
+(tier and integrity, a pure function of the concept, the `[actors].humans` list and the digest `Trust.contentDigest`
+hashes when `Trust.needsDigest` says so) and `Trust.withClock` (adds the staleness at `now`), which
+the engine calls itself so a concept's signal can be a fact of its own. Machine entries neither bind nor break a binding. Profiles holds this,
 not core, because binding content to a verification is an okfit opinion
 the spec does not make. See [A verification is bound to the content it
 covered](../decisions/verification-binds-content.md) and [Verification

@@ -125,12 +125,12 @@ src/
                                 computes the signals (`ReportFacts.trust`) and the run's migration report (a digest needs `Digest`, a migration
                                 a file read, so neither is a fact compute: it commits their inputs as sources), and assembles the `RunResult` from the bundle fact,
                                 `Validate.conformance`, and the report facts (the runner's diagnostics are merged in by `Engine`)
-    reportFacts.ts          -- makeReportFacts, migrationKey (internal): the facts a `RunResult` is assembled from: `profileDiagnostics[root]`
+    reportFacts.ts          -- makeReportFacts, migrationKey, ownParse, factValue (internal): the facts a `RunResult` is assembled from: `profileDiagnostics[root]`
                                 (`profile.check` over the bundle fact) and `legacyKeys[root]` (the ids that still carry a legacy key
                                 name), families over the root's inputs and the bundle; `signal[root\0file]` (one concept's trust signal without the
                                 clock, a fact over its `signalInput[root\0file]` source and `humans[root]`; `trust` hashes the digest a
                                 bound verification needs outside the graph, only for a concept whose parse changed, and assembles the
-                                bundle's `signals[root]` with the staleness at `now`) and `migration[root\0target]` (`migrationFindings`)
+                                bundle's `signals[root]` with the staleness at `now`; `ownParse` takes the documents fact's parse only when it is the bundle's own document and frontmatter) and `migration[root\0target]` (`migrationFindings`)
                                 source families the step commits; all compared structurally, so a prose keystroke moves none of them
     setStep.ts              -- makeSetSteps: the set step (once per folder per event), reference contexts,
                                 refused checkouts, setRun
@@ -220,7 +220,8 @@ src/
                                   event an opaque result withholds the diagnostics of a file whose parse moved since it ran
                                 The engine runs it after each step and merges the diagnostics into the published
                                 `RunResult.report.lint`: a step's lint is the runner's diagnostics and nothing else
-  facts/                    -- the fact graph (FactGraph.ts, snapshot.ts, errors.ts): internal, not in the barrel; the only
+  facts/                    -- the fact graph (FactGraph.ts, snapshot.ts, errors.ts, keys.ts: `memberKey`/`rootOfKey`/`fileOfKey`/`inRoot`, the one
+                                format of a `root\0file` member key, pure strings): internal, not in the barrel; the only
                                 code that may import `effect/reactivity`; sources, facts, families and source families
                                 (keyed sources, `peek` answers a member without making it, `remove` releases a member), a revision for every node (a fact's moves only
                                 when its value changes; every revision is drawn from one counter for the graph, so a number is

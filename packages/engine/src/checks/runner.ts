@@ -20,6 +20,7 @@ import type { BundleInputs } from "../engine/events.js";
 import { identical } from "../engine/same.js";
 import type { Change, Fact, FactGraph, Source, SourceFamily } from "../facts/FactGraph.js";
 import { set } from "../facts/FactGraph.js";
+import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
 import { failureText } from "../failureText.js";
 import type { RevalidateTier } from "../session/tier.js";
 import type { ReferenceContext } from "../validate/references.js";
@@ -206,7 +207,7 @@ const partsOfKey = (key: string): { readonly id: string; readonly root: string; 
 	return { id, root, file };
 };
 
-const severityKey = (root: string, code: string): string => `${root}\0${code}`;
+const severityKey = memberKey;
 
 const sameRevisions = (a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): boolean => {
 	if (a.size !== b.size) return false;
@@ -398,8 +399,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 
 	const results = facts.sourceFamily<StoredResult | undefined>("result", () => undefined, { equals: identical });
 	const severities = facts.family<DiagnosticSeverity | "off">("severity", (key) => {
-		const root = key.slice(0, key.indexOf("\0"));
-		const code = key.slice(key.indexOf("\0") + 1);
+		const root = rootOfKey(key);
+		const code = fileOfKey(key);
 		const inputs = env.inputsOf(root);
 		// A code is validated where the family is read: only a lint code has a severity.
 		return (read) =>
