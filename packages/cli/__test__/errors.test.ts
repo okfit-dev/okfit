@@ -575,6 +575,21 @@ describe("renderFailure: no refusal starts a line from a break inside a value (#
 		),
 	);
 	check("a typed failure no branch claims", (v) => renderTyped(new Error(v("a"))));
-	// A defect is a bug report, not a refusal: the kit prints its message and stack as its own report, which is not
-	// cleaned here (a follow-up).
+
+	// A defect is a bug report, not a refusal, so the kit prints its message's lines as written, but each line after
+	// the first indented by two spaces (@effected/cli-kit 0.42.1): a value the message quotes cannot start a line at the
+	// first column, where a reader looks for the program's own lines.
+	for (const [kind, brk] of breaks) {
+		it(`a defect: a ${kind} inside the message stays indented under the first line`, () => {
+			const lines = renderDefect(new Error(valueWith(brk, "a")));
+			assert.strictEqual(lines[0], "error: Error: lead-a", JSON.stringify(lines));
+			assert.strictEqual(lines[1], "  FORGED-a tail", JSON.stringify(lines));
+			assert.isFalse(
+				lines.some((line) => line.startsWith("FORGED")),
+				JSON.stringify(lines),
+			);
+			assert.strictEqual(lines.filter((line) => line.startsWith("error:")).length, 1, JSON.stringify(lines));
+			assert.strictEqual(lines.at(-1), "Please report at https://github.com/spencerbeggs/okfit/issues");
+		});
+	}
 });
