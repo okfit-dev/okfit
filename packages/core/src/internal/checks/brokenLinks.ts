@@ -75,7 +75,7 @@ export const selfAnchorFindings = (
 			? [{ url: link.url, position: link.node.position }]
 			: [],
 	);
-	// `headingSlugs` is computed on each read, so it is read once, and not at all for a document with no self-anchor.
+	// `headingSlugs` is computed once per document and kept with it; a document with no self-anchor never asks for it.
 	const slugs = anchors.length === 0 ? [] : concept.document.headingSlugs;
 	return anchors.flatMap(({ url, position: { start, end } }) => {
 		const message = anchorMessage(url, slugs);

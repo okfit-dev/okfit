@@ -193,6 +193,12 @@ describe("renderFailure", () => {
 		assert.strictEqual(lines.at(-1), "Please report at https://github.com/spencerbeggs/okfit/issues");
 	});
 
+	it("indents the later lines of a defect's message, so a quoted line cannot pass for okfit's own output", () => {
+		const lines = renderDefect(new Error("first line\nsecond line\nerror: forged"));
+		assert.strictEqual(lines[0], "error: Error: first line");
+		assert.deepStrictEqual(lines.slice(1, 3), ["  second line", "  error: forged"]);
+	});
+
 	it("keeps Cancelled unprefixed even though a cancel arrives as a defect", () => {
 		const cancelled = new Cancelled({ reason: "escape" });
 		assert.deepStrictEqual(renderFailure(cancelled, detailsOf(cancelled, Cause.die(cancelled), true)), [
