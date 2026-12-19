@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { StopDeps } from "../../src/stop/main.js";
-import { decideStop, mergeCheckouts } from "../../src/stop/main.js";
+import { decideStop } from "../../src/stop/main.js";
 
 const MARKED = "a\n<<<<<<< ours\nb\n=======\nc\n>>>>>>> theirs\n";
 const request = { stop_hook_active: false, session_id: "s1", project_dir: "" };
@@ -151,22 +151,20 @@ describe("the reminder for an entry settle marked needs-resolution", () => {
 				"okfit: kb: an earlier update's checkout move is unfinished; run okfit bundles settle kb to see why. If it keeps failing, dropping the entry is the user's call: okfit bundles settle kb --drop <topic>.",
 		});
 	});
-	it("an unfinished move is reminded even when the guard cache saw no edits", () => {
+	it("a project the cache knows has no writable checkout names no checkout, so no record is read and the stop is allowed", () => {
 		const w = world();
 		w.record({ version: 2, entries: [], conflicted: [], retired: [{ topic: "t", commit: "a".repeat(40) }] });
 		let asked = 0;
 		const verdict = w.stop([], {
 			mayHaveEdits: () => false,
+			checkouts: () => [],
 			check: () => {
 				asked += 1;
 				return [];
 			},
 		});
-		expect(verdict.decision).toBe("block");
-		// the shortcut still spares the CLI: no submit check ran
+		expect(verdict).toEqual({ decision: "allow" });
 		expect(asked).toBe(0);
-		// once per state
-		expect(w.stop([], { mayHaveEdits: () => false })).toEqual({ decision: "allow" });
 	});
 	it("a project the cache knows has no writable checkout and no record is still allowed with no note", () => {
 		const w = world();
@@ -243,37 +241,5 @@ describe("hostile record content never reaches the reminder", () => {
 			conflicted: [],
 		});
 		expect(w.stop()).toEqual({ decision: "allow" });
-	});
-});
-
-describe("the checkouts the reminder reads records of", () => {
-	const snapshot = [
-		{ checkout: "kb", path: "/p/kb" },
-		{ checkout: "docs", path: "/p/docs" },
-	];
-	it("are the submit check's, with the snapshot's directory where the check gave none", () => {
-		expect(mergeCheckouts([{ checkout: "kb" }, { checkout: "other", path: "o" }], snapshot)).toEqual([
-			{ checkout: "kb", path: "/p/kb" },
-			{ checkout: "other", path: "o" },
-			{ checkout: "docs", path: "/p/docs" },
-		]);
-	});
-	it("keep the directory the submit check gave over the snapshot's", () => {
-		expect(mergeCheckouts([{ checkout: "kb", path: "elsewhere" }], [{ checkout: "kb", path: "/p/kb" }])).toEqual([
-			{ checkout: "kb", path: "elsewhere" },
-		]);
-	});
-	it("are the snapshot's alone when the check did not run, and none when neither names one", () => {
-		expect(mergeCheckouts([], snapshot)).toEqual(snapshot);
-		expect(mergeCheckouts([], [])).toEqual([]);
-	});
-	it("name no checkout in a shape okfit does not accept, so no command is built from it", () => {
-		const w = world();
-		w.record({ version: 2, entries: [], conflicted: [], retired: [{ topic: "t", commit: "a".repeat(40) }] });
-		const verdict = w.stop([], {
-			checkouts: () => mergeCheckouts([], [{ checkout: "kb; rm -rf ~", path: "kb" }]),
-		});
-		expect(verdict).toEqual({ decision: "allow" });
-		w.cleanup();
 	});
 });

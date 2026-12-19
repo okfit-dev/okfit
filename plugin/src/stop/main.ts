@@ -13,7 +13,6 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { stdin, stdout } from "node:process";
 import { fileURLToPath } from "node:url";
-import type { Snapshot } from "../guard/cache.js";
 import { cachedSnapshot, defaultCacheDir, runCli } from "../guard/cache.js";
 import { isRecord } from "../guard/roots.js";
 import type { WouldSubmit } from "./fingerprint.js";
@@ -123,25 +122,6 @@ const readRecords = (request: StopRequest, rows: ReadonlyArray<WouldSubmit>, dep
 	return { lines, covered, marked, extra };
 };
 
-/**
- * The checkouts to read in-flight records of: every one the submit check answered for, given the directory the
- * snapshot knows where the check gave none, plus the snapshot's others. The check's own directory wins, and a
- * snapshot's checkout is named by `okfit context`, so both are validated alike when a record is read.
- */
-export const mergeCheckouts = (
-	seen: ReadonlyArray<CheckoutRef>,
-	snapshot: ReadonlyArray<CheckoutRef>,
-): ReadonlyArray<CheckoutRef> => {
-	const known = new Map(snapshot.map((ref) => [ref.checkout, ref]));
-	const merged = seen.map((ref) => (ref.path === undefined ? (known.get(ref.checkout) ?? ref) : ref));
-	const named = new Set(seen.map((ref) => ref.checkout));
-	return [...merged, ...snapshot.filter((ref) => !named.has(ref.checkout))];
-};
-
-/** The writable checkouts the cached guard snapshot names; none when there is no usable snapshot or it predates the refs. */
-const snapshotCheckouts = (snapshot: Snapshot | undefined): ReadonlyArray<CheckoutRef> =>
-	snapshot?.envelope.writableCheckoutRefs?.map((ref) => ({ checkout: ref.name, path: ref.path })) ?? [];
-
 /** Allow the stop, or block it once per distinct set of unsubmitted edits and unresolved-entry states. Never throws: anything unexpected is an allow. */
 export const decideStop = (request: StopRequest, deps: StopDeps): StopVerdict => {
 	try {
@@ -150,9 +130,10 @@ export const decideStop = (request: StopRequest, deps: StopDeps): StopVerdict =>
 			deps.note("okfit: the stop hook was given no session id; not reminding about unsubmitted edits.");
 			return ALLOW;
 		}
-		// A project the cache knows to have no writable checkout has nothing to submit, so the CLI is not asked; the
-		// in-flight records of the checkouts `deps.checkouts` still names are read all the same, since an unfinished
-		// move needs a reminder whatever the edits.
+		// A project the cache knows to have no writable checkout has nothing to submit, so the CLI is not asked. The
+		// records of the checkouts `deps.checkouts` names are still read, but the script names checkouts only from the
+		// submit check's answer, so with the CLI unspawned it names none and no record is read. That is acceptable:
+		// with no writable checkout, settle can act on none, so an unfinished-move reminder would lead nowhere.
 		const pending = deps.mayHaveEdits?.(request.project_dir) === false ? [] : deps.check(request.project_dir);
 		if (pending === undefined) {
 			deps.note("okfit: could not ask the okfit CLI what a submit would send; not reminding.");
@@ -308,18 +289,11 @@ const run = async (): Promise<void> => {
 		const request = asRequest(parseJson(await readStdin()));
 		if (request !== undefined) {
 			let seen: ReadonlyArray<CheckoutRef> = [];
-			// Read at most once, by whichever of the two deps below asks first.
-			let snapshot: Snapshot | undefined;
-			let snapshotRead = false;
-			const cached = (projectDir: string): Snapshot | undefined => {
-				if (!snapshotRead) {
-					snapshot = cachedSnapshot(projectDir, defaultCacheDir());
-					snapshotRead = true;
-				}
-				return snapshot;
-			};
 			verdict = decideStop(request, {
-				mayHaveEdits: (projectDir) => cached(projectDir)?.envelope.writableCheckouts !== 0,
+				mayHaveEdits: (projectDir) => {
+					const snapshot = cachedSnapshot(projectDir, defaultCacheDir());
+					return snapshot?.envelope.writableCheckouts !== 0;
+				},
 				check: (projectDir) => {
 					const checked = runCli(projectDir, process.env, ["bundles", "submit", "--check", "--format", "json"], 10000);
 					if (checked === undefined) return undefined;
@@ -327,7 +301,7 @@ const run = async (): Promise<void> => {
 					seen = readCheckouts(document);
 					return readOutcomes(document, note);
 				},
-				checkouts: (projectDir) => mergeCheckouts(seen, snapshotCheckouts(cached(projectDir))),
+				checkouts: () => seen,
 				state: fileState(defaultStateDir(process.env)),
 				note,
 			});

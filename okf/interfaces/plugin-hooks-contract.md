@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:36:37Z
+  at: 2026-12-19T02:07:34Z
 tags:
   - architecture
 verified:
@@ -39,7 +39,7 @@ verified:
     at: 2026-12-05T23:43:56Z
 x-okfit-integrity:
   generated:
-    body: 4c0c44c4bd7e3ec1
+    body: 07a4983ab18c668f
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:56Z
@@ -460,8 +460,7 @@ is to remove or `chmod` the directory. Stamped: the project directory, the
 envelope's project root and `<project>/.config`, each config file and its
 directory, and `<project>/node_modules/.bin/okfit` by `lstat` modification time
 (null when absent). A CLI resolved from `PATH` or `OKFIT_CLI_CMD` that is upgraded
-is noticed only when a config file changes or the snapshot expires. The envelope also keeps the count of writable, managed, present checkouts and their names and
-directories, which only the Stop hook reads. A snapshot from a project with no config files, and
+is noticed only when a config file changes or the snapshot expires. The envelope also keeps the count of writable, managed, present checkouts, which only the Stop hook reads. A snapshot from a project with no config files, and
 a failed CLI answer, expire after 60 seconds. Staleness is by modification-time
 equality, so two edits within one timestamp tick can be missed. This departs from
 the other hooks, which cache nothing across invocations.
@@ -493,31 +492,10 @@ without asking the CLI, so a block never loops.
 access guard's cached `okfit context` snapshot (same cache directory and
 freshness rules as the guard; it never writes it). When that snapshot counts no
 managed, present, read-write checkout, the CLI is not spawned and there is no
-would-submit row. The in-flight records of the checkouts the run knows are read
-all the same, so an unfinished checkout move is reminded whatever the edits.
-
-The run knows a checkout from two places: the submit check's answer (the name, and
-the directory when the CLI gave one) and the snapshot, which names each writable
-checkout and its directory (`writableCheckoutRefs`: at most 200, each directory made
-absolute against the snapshot's project root). The check's directory wins; the
-snapshot's fills in where the check gave none (an older CLI) and adds a checkout the
-check did not answer for. A snapshot written before the refs existed carries none,
-which means none is known, not that there is none, and the run behaves as it did.
-A snapshot whose refs are malformed (not a list, over 200, a ref with a name or a
-directory that is not a string, an empty directory or one holding a NUL) is not read
-at all: the guard runs `okfit context` again and the Stop hook spawns the submit
-check. A directory from the snapshot reaches the same record reader as one from the
-check and is read the same way (its `.git`, the record there as a regular file of at
-most 1 MiB and never a link, and conflicted paths only beneath its real path), and
-the name must match `[a-z][a-z0-9-]{1,31}` before it enters a line. The cache file is
-owner-only, as the guard requires.
-
-Known limit: a snapshot that counts no writable checkout names none, so with the CLI
-unspawned the run reads no record. A checkout that became present or writable after
-the snapshot was taken is unknown until the snapshot is refreshed (a stamped file or
-directory changes, or 60 seconds pass for a project with no config file); its
-unfinished move is reminded from then on.
-
+would-submit row. The script names checkouts only from a submit check's answer,
+so with the CLI unspawned it names none and reads no in-flight record: no
+unfinished-move reminder is given in that case. This is acceptable, because with no
+writable checkout settle can act on none, so such a reminder would lead nowhere.
 With no fresh snapshot, or one written before the count existed, the run
 spawns `okfit bundles submit --check --format json` (schema
 `okfit.bundles.submit/1`, 10-second timeout), resolved as the other hooks resolve

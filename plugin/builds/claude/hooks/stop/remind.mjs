@@ -10,9 +10,7 @@ const isRecord = (value) => typeof value === "object" && value !== null && !Arra
 // src/guard/cache.ts
 const TTL_MS = 6e4;
 const isStringArray = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
-const isCheckoutRef = (value) => isRecord(value) && typeof value.name === "string" && typeof value.path === "string" && value.path !== "" && !value.path.includes("\0");
-const isRefList = (value) => value === void 0 || Array.isArray(value) && value.length <= 200 && value.every(isCheckoutRef);
-const isEnvelope = (value) => isRecord(value) && typeof value.projectRoot === "string" && typeof value.cliVersion === "string" && isStringArray(value.configFiles) && isRefList(value.writableCheckoutRefs) && Array.isArray(value.roots) && value.roots.every((root) => isRecord(root) && typeof root.path === "string" && (root.kind === "checkout" || root.kind === "bundle") && typeof root.name === "string" && typeof root.where === "string");
+const isEnvelope = (value) => isRecord(value) && typeof value.projectRoot === "string" && typeof value.cliVersion === "string" && isStringArray(value.configFiles) && Array.isArray(value.roots) && value.roots.every((root) => isRecord(root) && typeof root.path === "string" && (root.kind === "checkout" || root.kind === "bundle") && typeof root.name === "string" && typeof root.where === "string");
 const isStored = (value) => isRecord(value) && value.version === 1 && typeof value.at === "number" && (value.envelope === null || isEnvelope(value.envelope)) && Array.isArray(value.stamps) && value.stamps.every((stamp) => isRecord(stamp) && typeof stamp.path === "string" && (stamp.mtimeMs === null || typeof stamp.mtimeMs === "number"));
 const mtimeOf = (path, link = false) => {
 	try {
@@ -306,16 +304,6 @@ const readRecords = (request, rows, deps) => {
 		extra
 	};
 };
-const mergeCheckouts = (seen, snapshot) => {
-	const known = new Map(snapshot.map((ref) => [ref.checkout, ref]));
-	const merged = seen.map((ref) => ref.path === void 0 ? known.get(ref.checkout) ?? ref : ref);
-	const named = new Set(seen.map((ref) => ref.checkout));
-	return [...merged, ...snapshot.filter((ref) => !named.has(ref.checkout))];
-};
-const snapshotCheckouts = (snapshot) => snapshot?.envelope.writableCheckoutRefs?.map((ref) => ({
-	checkout: ref.name,
-	path: ref.path
-})) ?? [];
 const decideStop = (request, deps) => {
 	try {
 		if (request.stop_hook_active) return ALLOW;
@@ -466,17 +454,10 @@ const run = async () => {
 		const request = asRequest(parseJson(await readStdin()));
 		if (request !== void 0) {
 			let seen = [];
-			let snapshot;
-			let snapshotRead = false;
-			const cached = (projectDir) => {
-				if (!snapshotRead) {
-					snapshot = cachedSnapshot(projectDir, defaultCacheDir());
-					snapshotRead = true;
-				}
-				return snapshot;
-			};
 			verdict = decideStop(request, {
-				mayHaveEdits: (projectDir) => cached(projectDir)?.envelope.writableCheckouts !== 0,
+				mayHaveEdits: (projectDir) => {
+					return cachedSnapshot(projectDir, defaultCacheDir())?.envelope.writableCheckouts !== 0;
+				},
 				check: (projectDir) => {
 					const checked = runCli(projectDir, process.env, [
 						"bundles",
@@ -490,7 +471,7 @@ const run = async () => {
 					seen = readCheckouts(document);
 					return readOutcomes(document, note);
 				},
-				checkouts: (projectDir) => mergeCheckouts(seen, snapshotCheckouts(cached(projectDir))),
+				checkouts: () => seen,
 				state: fileState(defaultStateDir(process.env)),
 				note
 			});
@@ -518,4 +499,4 @@ if (isEntry()) {
 	await run();
 	process.exitCode = 0;
 }
-export { decideStop, fileState, mergeCheckouts, readOutcomes, safeSessionFile };
+export { decideStop, fileState, readOutcomes, safeSessionFile };
