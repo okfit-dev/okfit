@@ -1778,6 +1778,33 @@ _use_bash32() {
 	done
 }
 
+# #524 review: the index text rides in the envelope, so it must not count toward the hook's 1 MB "too large" rule, which drops the
+# types, tags and checkouts.
+@test "a 1.2 MB index_text does not trip the too-large rule: types, tags and checkouts are still listed" {
+	local text_file="$STUB_DIR/index-text.md" base envelope
+	jq -nr '"# Big\n", (range(1; 91) as $i | "# Section \($i)\n", (range(0; 150) as $j | "* [item \($i)-\($j)](s\($i)/item\($j).md) - what it is in some words and a little more text"))' >"$text_file"
+	[ "$(wc -c <"$text_file" | tr -d ' ')" -gt 1000000 ]
+	[ "$(wc -c <"$text_file" | tr -d ' ')" -lt 2000000 ]
+	base="$(_full_envelope '[{"name":"Module","description":"A module","guidance":"","required":[],"require_verified":false,"fields":[]}]' '[{"name":"alpha-tag","description":"d"}]' \
+		'{"checkouts":[{"name":"other","repo":"github.com/o/other","path":"/tmp/other","kind":"path","managed":false,"access":"read","state":"present","declared_in":"project","purpose":"p","layout":"l","start_here":"s"}]}')"
+	envelope="$(printf '%s' "$base" | jq -c --rawfile t "$text_file" '. + {index_text: $t, index_bytes: ($t | utf8bytelength)}')"
+	[ "$(printf '%s' "$envelope" | wc -c | tr -d ' ')" -gt 1000000 ]
+	_stub_json_file "$envelope"
+	for target in $TARGETS; do
+		_run "$target"
+		assert_hook_exit 0
+		local ctx
+		ctx="$(context_text)"
+		[[ "$ctx" != *"The context was too large to list here"* ]]
+		[[ "$ctx" == *"Types ("* && "$ctx" == *"- Module"* ]]
+		[[ "$ctx" == *"Checkouts (declared"* && "$ctx" == *"- other "* ]]
+		[[ "$ctx" == *"alpha-tag"* ]]
+		[[ "$ctx" == *"| Sections ("* ]]
+		[[ "$ctx" == *"| # Section 1"* ]]
+		[ "$(_bytes "$ctx")" -le 6000 ]
+	done
+}
+
 @test "the hook asks for the index text, and an old CLI that rejects --index-text is asked again without it" {
 	printf '# Index from the file\n' >"$PROJECT_DIR/okf/index.md"
 	local envelope

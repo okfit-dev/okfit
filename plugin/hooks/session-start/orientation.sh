@@ -251,6 +251,23 @@ if [ "$context_rc" -ne 0 ] || ! printf '%s' "$context_json" | jq -e . >/dev/null
 	exit 0
 fi
 
+# The index text (`--index-text`, up to 2,000,000 bytes) rides in the envelope but is not part of the orientation's
+# detail: lift it out into shell variables now, so neither the size test below nor any of the later jq passes over
+# the envelope carries it. An older CLI has no `index_text`; then the index is read from its path further down.
+index_from_cli=0
+index_text=""
+cli_index_bytes=0
+if printf '%s' "$context_json" | jq -e '.index_text | type == "string"' >/dev/null 2>&1; then
+	index_from_cli=1
+	# The trailing "x" keeps the text's own trailing newlines through the command substitution.
+	index_text=$(printf '%s' "$context_json" | jq -j '.index_text, "x"' 2>/dev/null || true)
+	index_text=${index_text%x}
+	cli_index_bytes=$(printf '%s' "$context_json" | jq -r '.index_bytes // 0 | floor' 2>/dev/null || echo 0)
+	cli_index_bytes=$((cli_index_bytes + 0))
+	stripped_json=$(printf '%s' "$context_json" | jq -c 'del(.index_text, .index_bytes)' 2>/dev/null || true)
+	[ -n "$stripped_json" ] && context_json=$stripped_json
+fi
+
 # A very large envelope (a config with hundreds of checkouts or types) would spend tens of
 # seconds in the jq passes below. Past 1 MB the detail lists are dropped (one jq pass) and one
 # line says so; every scalar the header needs is kept.
@@ -687,22 +704,18 @@ ${types_note}"
 	# whole; a larger one is reduced to a list of ALL its headings (setext ones too; text in
 	# fenced code blocks is ignored), then its links grouped under their headings.
 	index_section=""
-	# The file is never held in a shell variable: its size comes from wc, and jq reads at most
+	# An older CLI's file is never held in a shell variable: its size comes from wc, and jq reads at most
 	# 2,000,000 bytes of it from head (a plain file read, so no SIGPIPE).
 	index_unreadable=0
 	# A CLI that returned the index text (`index_text`, read confined) is the only source of it. Only an older CLI,
 	# which has no such key, leaves the file to be read from its path here.
-	index_from_cli=0
-	if printf '%s' "$context_json" | jq -e '.index_text | type == "string"' >/dev/null 2>&1; then
-		index_from_cli=1
-	fi
 	if [ "$index_from_cli" -eq 0 ] && [ "$index_exists" = "true" ] && { [ -z "$index_path" ] || [ ! -f "$index_path" ] || [ ! -r "$index_path" ]; }; then
 		index_exists=false
 		index_unreadable=1
 	fi
 	if [ "$index_exists" = "true" ]; then
 		if [ "$index_from_cli" -eq 1 ]; then
-			index_bytes=$(printf '%s' "$context_json" | jq -r '.index_bytes // 0 | floor' 2>/dev/null || echo 0)
+			index_bytes=$cli_index_bytes
 		else
 			index_bytes=$(($(wc -c <"$index_path" 2>/dev/null || echo 0)))
 		fi
@@ -713,7 +726,7 @@ ${types_note}"
 		index_scope=""
 		[ "$index_bytes" -gt 2000000 ] && index_scope=" (first 2 MB)"
 		# The text is the CLI's `index_text` (at most its first 2,000,000 bytes), or an older CLI's file, cut the same way.
-		index_out=$({ if [ "$index_from_cli" -eq 1 ]; then printf '%s' "$context_json" | jq -j '.index_text'; else head -c 2000000 "$index_path" 2>/dev/null; fi; } | jq -Rrs --arg whole "$whole" --arg scope "$index_scope" "${JQ_LIB}"'
+		index_out=$({ if [ "$index_from_cli" -eq 1 ]; then printf '%s' "$index_text"; else head -c 2000000 "$index_path" 2>/dev/null; fi; } | jq -Rrs --arg whole "$whole" --arg scope "$index_scope" "${JQ_LIB}"'
 			def sq: [39] | implode;
 			def unq: if length >= 2 and startswith(sq) and endswith(sq) then .[1:-1] | gsub(sq + sq; sq)
 				elif length >= 2 and startswith("\"") and endswith("\"") then .[1:-1] | gsub("\\\\\""; "\"")
