@@ -347,7 +347,7 @@ describe("syncIndex: a reserved index.md linked out of the bundle (OKF 0.3 secti
 					assert.isFalse(pending.some((write) => write.target === `${ROOT}/computations/index.md`));
 					assert.strictEqual(yield* fs.readFileString(`${ROOT}/references/computations-index.md`), "# Stale\n");
 					// Control: an index that is no link is written (planned under a dry run).
-					assert.isTrue(result.written.includes("modules/index.md") || result.unchanged.includes("modules/index.md"));
+					assert.isTrue(result.written.includes("modules/index.md"));
 				}).pipe(Effect.provide(seedPlatform(seedFor(kind), denyAccess(touched, LINKED))));
 			});
 		}
@@ -365,7 +365,7 @@ describe("syncIndex: a reserved index.md linked out of the bundle (OKF 0.3 secti
 			assert.strictEqual(yield* fs.readFileString("/outside/index.md"), "# Outside\n");
 			assert.strictEqual(yield* fs.readFileString("/outside/metrics-index.md"), "# Outside\n");
 			// Control: the same call writes the indexes that do not link out.
-			assert.isTrue(result.written.includes("modules/index.md") || result.unchanged.includes("modules/index.md"));
+			assert.isTrue(result.written.includes("modules/index.md"));
 		}).pipe(Effect.provide(seedPlatform(seedFor("escaping")))),
 	);
 });
