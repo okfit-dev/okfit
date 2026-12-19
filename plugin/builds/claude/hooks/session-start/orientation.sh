@@ -334,6 +334,9 @@ trust_line=$(jq_ctx '
 # check, paths, operation, code) is read into a line. The lines go into their checkout's entry below, so
 # the 2,000-byte checkouts cap covers them.
 SETTLE_LIMIT_SECONDS=8
+# The most of the root index.md the hook reads: the same 2,000,000 bytes as INDEX_TEXT_LIMIT in the engine's
+# context/run.ts, which cuts the CLI's `index_text` there (packages/engine/src/context/run.ts).
+INDEX_TEXT_LIMIT=2000000
 settle_lines='{}'
 settle_names=$(jq_ctx '[(.checkouts // [])[]? | select(type == "object" and .managed == true and .state == "present" and .access == "read-write" and (.name | type) == "string") | .name] | tojson')
 if [ -n "$settle_names" ] && [ "$settle_names" != "[]" ]; then
@@ -733,9 +736,9 @@ ${types_note}"
 		[ "$index_bytes" -lt 1500 ] && whole=1
 		# The counts below describe what jq reads: past 2,000,000 bytes only the first part.
 		index_scope=""
-		[ "$index_bytes" -gt 2000000 ] && index_scope=" (first 2 MB)"
+		[ "$index_bytes" -gt "$INDEX_TEXT_LIMIT" ] && index_scope=" (first 2 MB)"
 		# The text is the CLI's `index_text` (at most its first 2,000,000 bytes), or an older CLI's file, cut the same way.
-		index_out=$({ if [ "$index_from_cli" -eq 1 ]; then printf '%s' "$index_text"; else head -c 2000000 "$index_path" 2>/dev/null; fi; } | jq -Rrs --arg whole "$whole" --arg scope "$index_scope" "${JQ_LIB}"'
+		index_out=$({ if [ "$index_from_cli" -eq 1 ]; then printf '%s' "$index_text"; else head -c "$INDEX_TEXT_LIMIT" "$index_path" 2>/dev/null; fi; } | jq -Rrs --arg whole "$whole" --arg scope "$index_scope" "${JQ_LIB}"'
 			def sq: [39] | implode;
 			def unq: if length >= 2 and startswith(sq) and endswith(sq) then .[1:-1] | gsub(sq + sq; sq)
 				elif length >= 2 and startswith("\"") and endswith("\"") then .[1:-1] | gsub("\\\\\""; "\"")
