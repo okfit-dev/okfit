@@ -81,8 +81,11 @@ src/
                        `Profile.CONTRACT` and `Profile.supports`; `Profile.LEGACY_CODES` (frozen: the five bare profile codes; the loader enforces that no two profiles of a set lend one);
                        `Profile.qualify`, `resolveCodes`, `reportSource`, `isProfileCode`, `isLegacyCode`, `isNamespacedName`, `NAMESPACE_PATTERN`, `LOCAL_NAME_PATTERN`;
                        `ProfileApi` (what `register(api)` receives: contract, Check, Facts, Diagnostic, DiagnosticRange, Effect, Path, Digest), `ProfileModule`, `ProfileRegister`.
-                       A namespace may not spell a core `[lint]` key (`stale`) or be `none`; a code or check name may not be an `Object.prototype` member; a check's codes are declared codes or core
-                       lint codes, never conformance codes. ProfileCode.ts is the leaf `Diagnostic.ts` imports (`ProfileCode`, `LegacyCode`).
+                       Reserved names (REC-1, REC-2; one list in ProfileCode.ts, `Profile.isReservedNamespace`, compared case-insensitively): a namespace may not be `none`, a core `[lint]` key with no underscore
+                       (derived from `LintTable`, today `stale`) or one of `core`, `okf`, `okfit`, `markdown`, `markdownlint`, `shape`, `style`, `security`, `profile`, `migrate`, and a reserved namespace is never a
+                       `ProfileCode` (`markdown/x` is not one: `isNamespacedName` refuses it, so `DiagnosticCode` has no overlap with a later `markdown/<rule>` family); `default` is a reserved local name in
+                       every namespace (no `[codes]` or `[checks]` key, no `<ns>/default` code) because `[lint.<ns>] default` is a group key. A code or check name may not be an `Object.prototype` member; a check's codes are declared codes or core
+                       lint codes, never conformance codes. ProfileCode.ts is the leaf `Diagnostic.ts` imports (`ProfileCode`, `LegacyCode`); it imports `LintTable` for the reserved-key derivation.
   internal/         -- engine: position, fence, yamlPathSpan (YAML path to file span, shared by frontmatter.ts and Diagnostic.ts), frontmatter, reserved, links, templates;
                        walk.ts is a thin adapter over @effected/walker's descend (record mode for
                        unreadable directories and the `links` it passes over), not a hand-rolled recursive walker.

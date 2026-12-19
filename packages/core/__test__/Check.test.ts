@@ -63,6 +63,12 @@ describe("Check.make", () => {
 		}
 	});
 
+	it("refuses a code in a reserved namespace, however well formed", () => {
+		for (const code of ["markdown/x", "style/avoid", "security/leak", "core/x", "okfit/x", "none/x", "stale/x"]) {
+			assert.throws(() => Check.make({ ...base, codes: [code], kind: "memoized" }), new RegExp(code));
+		}
+	});
+
 	it("a memoized check may require the engine's Digest and no other service", () => {
 		const digesting = Check.make({
 			...base,

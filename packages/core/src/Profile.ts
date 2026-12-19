@@ -5,10 +5,18 @@ import type { AnyCheck, Check } from "./Check.js";
 import type { Diagnostic, DiagnosticCode, DiagnosticRange } from "./Diagnostic.js";
 import { ConformanceCode, isLintCode } from "./Diagnostic.js";
 import type { Facts } from "./Facts.js";
-import { LintLevel, LintTable, unknownLintKeys } from "./LintTable.js";
+import { LintLevel, unknownLintKeys } from "./LintTable.js";
 import { OkfitConfig, okfitConfigFields } from "./OkfitConfig.js";
 import type { LegacyCode, LegacyCodeEntry, NamespacedName, ProfileCode } from "./ProfileCode.js";
-import { LEGACY_CODES, LOCAL_NAME_PATTERN, isLegacyCode, isNamespacedName } from "./ProfileCode.js";
+import {
+	LEGACY_CODES,
+	LOCAL_NAME_PATTERN,
+	RESERVED_LOCAL_NAMES,
+	isLegacyCode,
+	isNamespacedName,
+	isReservedNamespace,
+	reservedNamespaceReason,
+} from "./ProfileCode.js";
 import { Reference } from "./Reference.js";
 
 /**
@@ -38,6 +46,11 @@ const LocalName = Schema.String.annotate({
 			!(name in Object.prototype) ||
 			`"${name}" is a name every object already has (constructor, toString, ...); choose another`,
 	),
+	Schema.makeFilter(
+		(name: string) =>
+			!RESERVED_LOCAL_NAMES.includes(name) ||
+			`"${name}" is reserved: it names the group key of a [lint.<namespace>] table, so no code or check may take it`,
+	),
 );
 
 const Namespace = Schema.String.annotate({
@@ -47,14 +60,7 @@ const Namespace = Schema.String.annotate({
 	examples: ["recipes", "software-project"],
 }).check(
 	Schema.isPattern(Reference.NAME_PATTERN),
-	Schema.makeFilter(
-		(name: string) =>
-			!Object.hasOwn(LintTable.fields, name) ||
-			`"${name}" is a core [lint] key, so a [lint.${name}] sub-table could not exist beside it; choose another name`,
-	),
-	Schema.makeFilter(
-		(name: string) => name !== "none" || '"none" is reserved: `[bundle] profile = "none"` means no profile at all',
-	),
+	Schema.makeFilter((name: string) => reservedNamespaceReason(name) ?? true),
 );
 
 const OUTSIDE_STATE = Schema.Literals(["git", "disk"]);
@@ -392,6 +398,11 @@ export const Profile: {
 	readonly isLegacyCode: (value: unknown) => value is LegacyCode;
 	/** Whether `value` is a `<namespace>/<name>` name. */
 	readonly isNamespacedName: (value: unknown) => value is NamespacedName;
+	/**
+	 * Whether `name` is a namespace no profile may take: `none`, a bare core `[lint]` key (today `stale`) or one of
+	 * `core`, `okf`, `okfit`, `markdown`, `markdownlint`, `shape`, `style`, `security`, `profile`, `migrate`. Case-insensitive.
+	 */
+	readonly isReservedNamespace: (name: string) => boolean;
 	/** Whether `value` is a profile code: a namespaced `<namespace>/<name>` or a legacy code. */
 	readonly isProfileCode: (value: unknown) => value is ProfileCode;
 	/** Whether this okfit loads a profile written for contract major `contract`. */
@@ -415,6 +426,7 @@ export const Profile: {
 	NAMESPACE_PATTERN: Reference.NAME_PATTERN,
 	isLegacyCode,
 	isNamespacedName,
+	isReservedNamespace,
 	isProfileCode: (value: unknown): value is ProfileCode => isLegacyCode(value) || isNamespacedName(value),
 	supports: (contract: number): boolean =>
 		Number.isInteger(contract) && contract >= CONTRACT.supported[0] && contract <= CONTRACT.supported[1],

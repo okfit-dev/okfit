@@ -6,7 +6,7 @@ import { Digest } from "effect/crypto";
 import { Check } from "../src/Check.js";
 import { Diagnostic, DiagnosticCode, DiagnosticRange } from "../src/Diagnostic.js";
 import { Facts } from "../src/Facts.js";
-import { lintNamespaceTable } from "../src/LintTable.js";
+import { LintTable, lintNamespaceTable } from "../src/LintTable.js";
 import { okfitConfigFields } from "../src/OkfitConfig.js";
 import type { ProfileApi } from "../src/Profile.js";
 import { Profile } from "../src/Profile.js";
@@ -377,6 +377,94 @@ describe("Profile.Manifest, the namespace", () => {
 			);
 		}),
 	);
+});
+
+/** The namespaces core holds, besides `none` and the bare core `[lint]` keys (`stale`). */
+const HELD = ["core", "okf", "okfit", "markdown", "markdownlint", "shape", "style", "security", "profile", "migrate"];
+
+describe("Profile, the reserved names", () => {
+	it("refuses each reserved namespace at [profile] name, with its path and its name in the message", () => {
+		for (const name of ["none", "stale", ...HELD]) {
+			const problems = problemsOf({ profile: { name, contract: 1 } });
+			assert.strictEqual(problems.length, 1, `${name}: ${problems.join(" | ")}`);
+			assert.isTrue(problems[0]?.startsWith("profile.name:"), problems[0]);
+			assert.include(problems[0], `"${name}"`);
+		}
+	});
+
+	it("reserves every bare core [lint] key, derived from the table so a later key is held with no edit here", () => {
+		const bare = Object.keys(LintTable.fields).filter((key) => !key.includes("_"));
+		assert.include(bare, "stale");
+		for (const name of bare) {
+			assert.isTrue(Result.isFailure(Profile.decodeManifest({ profile: { name, contract: 1 } })), name);
+			assert.isTrue(Profile.isReservedNamespace(name), name);
+		}
+	});
+
+	it("compares without regard to case, though the namespace pattern admits none", () => {
+		assert.isTrue(Profile.isReservedNamespace("Markdown"));
+		assert.isTrue(Profile.isReservedNamespace("STYLE"));
+		assert.isFalse(Profile.isReservedNamespace("markdowns"));
+	});
+
+	it.effect("admits a namespace that only contains a reserved name", () =>
+		Effect.gen(function* () {
+			for (const name of ["markdowns", "mystyle", "shape-up", "okfit-extra", "not-core", "profiles", "security2"]) {
+				assert.strictEqual(
+					(yield* decode({ profile: { name, contract: 1 } })).profile.name,
+					name,
+					`${name} is an ordinary namespace`,
+				);
+			}
+		}),
+	);
+
+	it("is never a profile code: markdown/x, style/avoid and none/x are not namespaced names", () => {
+		for (const code of ["markdown/x", "style/avoid", "security/leak", "profile/x", "migrate/x", "none/x", "stale/x"]) {
+			assert.isFalse(Profile.isNamespacedName(code), code);
+			assert.isFalse(Profile.isProfileCode(code), code);
+			assert.isFalse(Schema.is(DiagnosticCode)(code), code);
+		}
+		assert.isTrue(Profile.isProfileCode("markdowns/x"));
+		assert.isTrue(Profile.isProfileCode("mystyle/x"));
+	});
+
+	it.effect("refuses default as a code and as a check name, in every namespace", () =>
+		Effect.gen(function* () {
+			for (const namespace of ["recipes", "tiny", "markdowns"]) {
+				const asCode = problemsOf({
+					profile: { name: namespace, contract: 1 },
+					codes: { default: { description: "x", default: "warn" } },
+				});
+				assert.isTrue(
+					asCode.some((line) => line.startsWith("codes.default:") && line.includes("default")),
+					`${namespace} code: ${asCode.join(" | ")}`,
+				);
+				const asCheck = problemsOf({
+					profile: { name: namespace, contract: 1 },
+					checks: { default: { codes: ["broken-links"], scope: "document", kind: "memoized" } },
+				});
+				assert.isTrue(
+					asCheck.some((line) => line.startsWith("checks.default:") && line.includes("default")),
+					`${namespace} check: ${asCheck.join(" | ")}`,
+				);
+			}
+			// A name that merely contains it is an ordinary local name.
+			assert.isTrue(
+				Result.isSuccess(
+					Profile.decodeManifest({
+						profile: { name: "recipes", contract: 1 },
+						codes: { "default-photo": { description: "x", default: "warn" } },
+					}),
+				),
+			);
+		}),
+	);
+
+	it("is not a namespaced name either when its local part is default", () => {
+		assert.isFalse(Profile.isNamespacedName("recipes/default"));
+		assert.isTrue(Profile.isNamespacedName("recipes/default-photo"));
+	});
 });
 
 describe("Profile.Header and Profile.decodeManifest", () => {
