@@ -3,6 +3,8 @@
 ## 2026-12-19
 
 * Updated okfit-mcp — MCP tool and resource contract
+* Updated The terms are bundle set, checkout, knowledge repository and reference root, and a name is two to 32 characters
+* Updated okfit config file schema
 
 ## 2026-12-14
 

@@ -1,7 +1,7 @@
 import { ConfigFileReadError } from "@effected/config-file";
 import { Git } from "@effected/git";
 import { GlobPattern } from "@effected/glob";
-import { ErrorText } from "@effected/kit";
+import { ErrorText, UntrustedText } from "@effected/kit";
 import { descend } from "@effected/walker";
 import type { Access, ContributeConfig } from "@okfit/core";
 import { Diagnostic, OkfitConfig, Reference, RepoIdentity } from "@okfit/core";
@@ -930,10 +930,23 @@ const placedState = (
 			? Effect.succeed("not-mounted")
 			: Effect.map(isDirectory(fs, draft.real.value), (dir) => (dir ? "present" : "not-mounted"));
 
+/** The name an own bundle takes when its directory's name has nothing left once cleaned: the default bundle directory. */
+const DEFAULT_OWN_NAME = "okf";
+
+/**
+ * The own bundle's name when `[bundle] name` is not set: its directory's base name, cleaned by `UntrustedText.verbatim`
+ * (line breaks, controls, bidi controls and TAG characters removed, everything else as it was). The config schema holds
+ * every other name to {@link Reference.NAME_PATTERN}, so this is the one name that can hold such a character; a
+ * directory is not held to the pattern (`Docs` and `my_okf` stay as they are). A name with nothing left is
+ * {@link DEFAULT_OWN_NAME}; one that equals another entry's name fails as a duplicate, as any two equal names do.
+ */
+const ownNameFromDirectory = (bundleRoot: string, path: Path.Path): string =>
+	UntrustedText.verbatim(path.basename(bundleRoot)) || DEFAULT_OWN_NAME;
+
 /** The own `[bundle]` bundle's draft, before it is placed. */
 const ownDraft = (resolved: ResolvedProjectConfig, path: Path.Path): Draft =>
 	draftOf({
-		name: effectiveFileOf(resolved).bundle?.name ?? path.basename(resolved.bundleRoot),
+		name: effectiveFileOf(resolved).bundle?.name ?? ownNameFromDirectory(resolved.bundleRoot, path),
 		root: resolved.bundleRoot,
 		access: "read-write",
 		declaredIn: "project",
