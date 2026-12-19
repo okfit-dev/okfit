@@ -159,6 +159,42 @@ describe("sync never writes through a link (#534)", () => {
 			);
 		it.effect("refuses a link out of the bundle and reports it as symlink-escape", () => planAndSwap("outside"));
 		it.effect("refuses a link that stays inside the bundle and reports it as symlinked", () => planAndSwap("inside"));
+
+		it.effect("a --staged run does not git add a file whose write was refused, and still adds the others", () =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const root = yield* repo;
+					const outside = yield* outsideDir;
+					const a = join(root, "okf", "a.md");
+					const b = join(root, "okf", "b.md");
+					yield* Effect.promise(async () => {
+						await writeFile(a, CONCEPT("A"));
+						await writeFile(b, CONCEPT("B"));
+					});
+					git(root, ["add", "okf/a.md", "okf/b.md"]);
+					const plan = yield* planSync({
+						bundleRoot: join(root, "okf"),
+						config: OkfitConfig.DEFAULTS,
+						modes: new Set(["generated"]),
+						dryRun: false,
+						staged: { at: STAMP },
+					});
+					assert.deepStrictEqual(plan.result.generated.written, ["a", "b"]);
+					const destination = join(outside, "b.md");
+					yield* Effect.promise(async () => {
+						await writeFile(destination, await readFile(b, "utf8"));
+						await rm(b);
+						await symlink(destination, b);
+					});
+					const result = yield* applySyncPlan(plan);
+					assert.deepStrictEqual(result.generated.written, ["a"]);
+					assert.deepStrictEqual(result.generated.skipped, [{ id: "b", reason: "symlink-escape" }]);
+					// Control: the written file's stamp is staged. The refused one is not re-added as a link (mode 120000).
+					assert.include(git(root, ["show", ":okf/a.md"]), "at: 2026-09-16T10:00:00Z");
+					assert.match(git(root, ["ls-files", "-s", "okf/b.md"]), /^100644 /);
+				}).pipe(Effect.provide(live)),
+			),
+		);
 	});
 });
 

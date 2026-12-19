@@ -378,8 +378,8 @@ export const planSync: (
 			const writtenIds = new Set([...generated.written, ...generated.migrated]);
 			// index.md and log.md get the same realpath treatment, so every staged path
 			// shares repoRoot's physical spelling: through the bundle root's real path
-			// when the file is new, and through the file's own when it exists, which is
-			// where writeAtomic writes a symlinked index.md or log.md.
+			// when the file is new, and through the file's own when it exists (a link is
+			// never written, so that is the file itself).
 			const fs = yield* FileSystem.FileSystem;
 			const realBundle = yield* fs.realPath(bundle.root);
 			const reserved: Array<string> = [];
@@ -477,7 +477,14 @@ export const applySyncPlan = Effect.fn("Sync.applySyncPlan")(function* (plan: Sy
 			});
 		}
 	}
-	if (plan.restage !== undefined) yield* (yield* Git).add(plan.restage.repoRoot, [...plan.restage.files]);
+	if (plan.restage !== undefined) {
+		// A file whose write was refused is not re-added: it may now be the very link the refusal was about, and git would
+		// stage the link. The staged paths carry the bundle root's real spelling.
+		const realRoot = refusals.length === 0 ? "" : yield* fs.realPath(plan.result.bundleRoot);
+		const refused = new Set(refusals.map((entry) => path.join(realRoot, entry.relative)));
+		const files = plan.restage.files.filter((file) => !refused.has(file));
+		if (files.length > 0) yield* (yield* Git).add(plan.restage.repoRoot, files);
+	}
 	return refuseWrites({ ...plan.result, dryRun: false }, refusals);
 });
 
