@@ -8,13 +8,12 @@
 
 import { LspUri } from "@effected/lsp";
 import type { SourceIndex } from "@effected/source";
-import { LineIndex } from "@effected/source";
 import type { GraphLink, LinkGraph, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
 import { ConceptId, DiagnosticRange } from "@okfit/core";
 import { conceptFor, referenceValues } from "@okfit/engine";
 import { Option } from "effect";
 import { URI_OPTIONS } from "../convert/platform.js";
-import { toLspLocation } from "../convert/range.js";
+import { asSourceIndex, toLspLocation } from "../convert/range.js";
 import type { Location, Position } from "../protocol/types.js";
 
 /** Drops every trailing `/` without a regex (a `/\/+$/` pattern is quadratic on a long run of slashes). */
@@ -56,21 +55,20 @@ const toInteger = (value: number): number =>
 	Number.isNaN(value) ? 0 : Math.trunc(Math.max(Number.MIN_SAFE_INTEGER, Math.min(Number.MAX_SAFE_INTEGER, value)));
 
 /**
- * `position` (LSP: zero-based line, UTF-16 character) as an offset into
- * `text`, or into the text a line index was built over. A string is scanned on
- * every call; a caller answering more than one position over one document
- * passes the document's `lineIndex` instead. Walks the text line by line the way core's `DiagnosticRange.fromOffset` (the kit's `LineIndex`) counts
- * them -- `\n`, `\r` and `\r\n` each count as one line break -- so this is
- * exactly the inverse of `DiagnosticRange.fromOffset`'s line/character
- * mapping. `position.character` is added as-is, in UTF-16 code units, which
- * is how a JavaScript string already indexes, so an astral character
- * earlier on the line needs no special handling. A character past the end
- * of its line clamps to that line's end, never the next line's start.
+ * `position` (LSP: zero-based line, UTF-16 character) as an offset into `text`, or into the text a line index was built
+ * over. A string is scanned on every call; a caller answering more than one position over one document passes the
+ * document's `lineIndex` instead.
+ *
+ * Lines are counted the way core's `DiagnosticRange.fromOffset` (the kit's `LineIndex`) counts them -- `\n`, `\r` and
+ * `\r\n` each count as one line break -- so this is exactly the inverse of `DiagnosticRange.fromOffset`'s
+ * line/character mapping. `position.character` is added as-is, in UTF-16 code units, which is how a JavaScript string
+ * already indexes, so an astral character earlier on the line needs no special handling. A character past the end of
+ * its line clamps to that line's end, never the next line's start.
  *
  * @internal
  */
 export const offsetOf = (text: string | SourceIndex, position: Position): number =>
-	(typeof text === "string" ? LineIndex.make(text) : text).offsetAt({
+	asSourceIndex(text).offsetAt({
 		line: toInteger(position.line),
 		character: toInteger(position.character),
 	});

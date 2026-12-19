@@ -8,8 +8,17 @@
  * @packageDocumentation
  */
 import type { SourceIndex } from "@effected/source";
-import { DiagnosticRange } from "@okfit/core";
+import { LineIndex } from "@effected/source";
+import type { DiagnosticRange } from "@okfit/core";
 import type { Location, Range } from "../protocol/types.js";
+
+/**
+ * `text` as a line index: a string is scanned for its line starts now, an index is returned as it is.
+ *
+ * @internal
+ */
+export const asSourceIndex = (text: string | SourceIndex): SourceIndex =>
+	typeof text === "string" ? LineIndex.make(text) : text;
 
 /**
  * `range` as an LSP `Range` over `text`, the source of the file `range`
@@ -28,10 +37,7 @@ import type { Location, Range } from "../protocol/types.js";
  */
 export const toLspRange = (text: string | SourceIndex, range: DiagnosticRange): Range => {
 	const start = { line: range.line, character: range.character };
-	const end =
-		typeof text === "string"
-			? DiagnosticRange.fromOffset(text, range.offset + range.length, 0)
-			: DiagnosticRange.fromIndex(text, range.offset + range.length, 0);
+	const end = asSourceIndex(text).positionAt(range.offset + range.length);
 	return { start, end: { line: end.line, character: end.character } };
 };
 

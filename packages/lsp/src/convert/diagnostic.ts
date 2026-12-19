@@ -63,21 +63,9 @@ export const toLspDiagnostic = (
 };
 
 /**
- * The loaded source text of the concept at bundle-relative `file`, or
- * `undefined` when `file` is not a concept id or is not in `bundle`.
- *
- * @public
- */
-export const sourceTextOf = (bundle: LoadedBundle, file: string): string | undefined =>
-	Option.match(ConceptId.fromPath(file), {
-		onNone: () => undefined,
-		onSome: (id) => bundle.concepts.get(id)?.document.source,
-	});
-
-/**
  * The line index of the concept at bundle-relative `file`: the loaded document's own, built once by its parse and
  * shared by every call, so a caller converts all of the file's diagnostics without scanning its text again. `undefined`
- * under the same conditions as {@link sourceTextOf}.
+ * when `file` is not a concept id or is not in `bundle`.
  *
  * @public
  */
