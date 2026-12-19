@@ -35,11 +35,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-05T05:40:16Z
+  at: 2026-12-19T01:11:20Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: cbd692bbfeb3aa6c
+    body: b9734efee8e43436
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:26Z
@@ -260,7 +260,8 @@ okfit's fixed phrases plus validated values: a topic, a pull request number, a
 sanitized one-line check name, and paths made printable and relative to the
 checkout. The session-start line, the Stop reminder and the monitor print fixed
 phrases plus a checkout name, a topic and a pull request number only: no check name,
-reason or path. Diagnostic text goes to the CLI's stderr, never into JSON, and no
+reason or path. A line for an entry whose next step is a drop advises it: dropping is
+the user's call, so the line names the command and never orders it. Diagnostic text goes to the CLI's stderr, never into JSON, and no
 hook or monitor relays it. `settle` is a reserved
 checkout name.
 
@@ -283,14 +284,12 @@ flow.
   content is); a same-size, same-inode write that restores an older mtime within
   the second of the file's previous ctime; and an ignored file at a path expected
   absent. Hooks, fsmonitor and repository filters never run.
-- A hook the host kills can leave a foreground settle running. Settle is safe to
+- A hook the host kills with SIGKILL can leave a foreground settle running (a TERM,
+  INT or HUP stops its group and removes its output). Settle is safe to
   interrupt: each move builds to the side and switches once, and a run that stops
   is repeated by the next one.
 - GitHub Copilot's session-start `source` values are unconfirmed. An unknown value
   runs the background mode, which never changes the checkout.
-- The monitor's launcher fails silently when `NODE_OPTIONS` imports a module the
-  plugin does not ship, so a user with such an option has no monitor and the hooks
-  cover them.
 
 ## Alternatives rejected
 

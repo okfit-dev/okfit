@@ -5,6 +5,9 @@
 * Updated okfit-mcp — MCP tool and resource contract
 * Updated The terms are bundle set, checkout, knowledge repository and reference root, and a name is two to 32 characters
 * Updated okfit config file schema
+* Updated AI Plugins
+* Updated Agent plugin hooks contract
+* Updated okfit bundles settle follows submitted pull requests until they land, repairing by lease-guarded rebuild or handing the conflict to the agent
 
 ## 2026-12-14
 
