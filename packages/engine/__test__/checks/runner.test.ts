@@ -686,9 +686,9 @@ describe("the check runner", () => {
 						config: { ...fileBase, types: { Module: { required: ["resource"] } } },
 						inputs: { configPath: "/repo/okfit.toml" },
 					},
-					// The same ignored paths, in a list built again: equal by what it holds.
+					// The same ignored paths, in a record built again: equal by what it holds.
 					{
-						config: { ...fileBase, unknownPaths: [] },
+						config: { ...fileBase, unknownPaths: {} },
 						inputs: { configPath: "/repo/okfit.toml" },
 					},
 					// A value of an unknown key is not a key: only the names count.
@@ -706,7 +706,7 @@ describe("the check runner", () => {
 						},
 					},
 					{
-						config: { ...fileBase, unknownPaths: ["lint.brokn_links"] },
+						config: { ...fileBase, unknownPaths: { "lint.brokn_links": true } },
 						inputs: { configPath: "/repo/okfit.toml" },
 						expected: {
 							extensionKeys: ["alpha", "beta"],

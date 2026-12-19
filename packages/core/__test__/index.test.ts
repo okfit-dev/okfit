@@ -94,6 +94,7 @@ const VALUES = [
 	"lintKeyFor",
 	"lintNamespaceTable",
 	"unknownLintKeys",
+	"unknownPathsOf",
 	"OkfitConfig",
 	"okfitConfigDocumentFields",
 	"okfitConfigSchemaHost",

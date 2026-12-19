@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:44:01Z
+  at: 2026-12-19T02:57:25Z
 tags:
   - architecture
 verified:
@@ -45,7 +45,7 @@ verified:
     at: 2026-12-03T23:14:35Z
 x-okfit-integrity:
   generated:
-    body: e523097c0979a541
+    body: 8c8c76886cc397d8
   verified:
     by: human:spencer
     at: 2026-12-03T23:14:35Z
@@ -260,9 +260,12 @@ An unrecognised top-level TOML key decodes into `extensions` and produces
 lint `config-unknown-key` at its default severity `warn`, never an error —
 config only ever tightens the spec (`packages/core/CLAUDE.md:32`).
 A stray scalar under `[lint]` (`brokn_links = "off"`) is dropped, as it always
-was, and reported the same way as `lint.brokn_links`: the config decode names
-it in `OkfitConfig.unknownPaths`, a list that is never written back to the
-file.
+was, and reported as `lint.brokn_links`, after the top-level keys, from
+whichever config file holds it (the project file, the local overlay or a mounted
+checkout's own file): the config decode names it in `OkfitConfig.unknownPaths`, a
+record keyed by dotted path that the merge unions across files and that is never
+written back to a file or published in the JSON Schema. A key that is no plain
+word is quoted in its path (`lint."a.b"`).
 
 ## Published JSON Schema
 

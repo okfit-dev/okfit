@@ -1,0 +1,51 @@
+import { LintTable, isTable } from "../LintTable.js";
+
+/** A raw TOML table: what a parser hands the config wire before any schema has judged it. */
+interface RawTable {
+	readonly [key: string]: unknown;
+}
+
+const PLAIN_KEY = /^[A-Za-z0-9_-]+$/u;
+
+/** One key of a dotted path: a plain word as it is, anything else quoted, so `lint."a.b"` stays one path. */
+const pathKey = (key: string): string => (PLAIN_KEY.test(key) ? key : JSON.stringify(key));
+
+/**
+ * Whether a `[lint]` entry is no key okfit knows: a value that is no table and no core key. A table is a
+ * `[lint.<namespace>]`, and a core key is a level. The wire drops a stray, and {@link unknownPathsOf} names it.
+ */
+export const isLintStray = (key: string, value: unknown): boolean =>
+	!Object.hasOwn(LintTable.fields, key) && !isTable(value);
+
+/** The paths a walker finds ignored under one known table of the raw document, in file order. */
+type Walker = (raw: RawTable) => ReadonlyArray<string>;
+
+const lintStrays: Walker = (raw) =>
+	isTable(raw.lint)
+		? Object.entries(raw.lint as RawTable)
+				.filter(([key, value]) => isLintStray(key, value))
+				.map(([key]) => `lint.${pathKey(key)}`)
+		: [];
+
+/**
+ * The walkers, one per known table that ignores a key it does not know. A table that gains one adds it here: the wire,
+ * the local overlay and every other reader of a raw document then agree on what was ignored.
+ */
+const WALKERS: ReadonlyArray<Walker> = [lintStrays];
+
+/**
+ * The dotted paths of the keys under a known table of the raw config document that okfit ignores, as a record keyed by
+ * path (`lint.brokn_links`), so the config merge unions the layers' records with no code of its own. Empty for a value
+ * that is no table. The one walker: the config wire calls it once per decode, and the local overlay calls it over the
+ * local file's own document, which the merged decode cannot attribute to a file.
+ *
+ * @internal
+ */
+export const unknownPathsOf = (raw: unknown): Record<string, true> => {
+	const found: Record<string, true> = {};
+	if (!isTable(raw)) return found;
+	for (const walker of WALKERS) {
+		for (const path of walker(raw as RawTable)) found[path] = true;
+	}
+	return found;
+};

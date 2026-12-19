@@ -8,7 +8,7 @@ import {
 	MergeStrategy,
 } from "@effected/config-file";
 import { TomlCodec } from "@effected/config-file/toml";
-import { OkfitConfig } from "@okfit/core";
+import { OkfitConfig, unknownPathsOf } from "@okfit/core";
 import type { FileSystem, Path } from "effect";
 import { Effect, Option } from "effect";
 import { ConfigMalformedError } from "../errors.js";
@@ -31,7 +31,8 @@ const put = (target: Raw, key: string, value: unknown): void => {
  * is kept when the file holds it (so an empty table the file wrote survives); an array or a scalar is kept whole when
  * the file's value won. A top-level key the schema does not know lives in `extensions` in the decoded value and at the
  * top level in the raw document, so that one level is translated. A key the decode dropped, or that no file holds, has
- * no origin and is left out. The kit's `originOf` replays the merge's own rules, so it is prototype-safe: `__proto__`,
+ * no origin and is left out (`unknownPaths` is restored by {@link readLocalOverlay} from the file's own document). The kit's
+ * `originOf` replays the merge's own rules, so it is prototype-safe: `__proto__`,
  * `constructor` and `prototype` are dropped where files merge and read as own properties only, and every write here
  * defines an own property.
  */
@@ -45,6 +46,8 @@ const contribution = (
 	const out: Raw = {};
 	for (const key of Object.keys(decoded)) {
 		const value = decoded[key];
+		// The record of ignored paths belongs to the decode, not to any file: a top-level key so spelt is in `extensions`.
+		if (topLevel && key === "unknownPaths") continue;
 		if (topLevel && key === "extensions" && isTable(value)) {
 			// Unknown top-level keys: `extensions.<k>` here is `<k>` in the file.
 			const into: Raw = {};
@@ -112,7 +115,12 @@ export const readLocalOverlay = (
 		// Nothing was written locally: the file vanished between the caller's existence check and this read.
 		if (local < 0) return { extensions: {} };
 		const documents = sources.map((source) => source.document);
-		return contribution(value as unknown as Raw, [], documents, local, true) as unknown as OkfitConfig;
+		const contributed = contribution(value as unknown as Raw, [], documents, local, true);
+		// A key the wire dropped has no origin in any document, so the merged decode's record names nothing of the local
+		// file's: its own paths come from walking its own document.
+		const unknownPaths = unknownPathsOf(documents[local]);
+		if (Object.keys(unknownPaths).length > 0) put(contributed, "unknownPaths", unknownPaths);
+		return contributed as unknown as OkfitConfig;
 	}).pipe(
 		// Both files vanished between the caller's existence check and this read: nothing was written locally.
 		Effect.catchIf(

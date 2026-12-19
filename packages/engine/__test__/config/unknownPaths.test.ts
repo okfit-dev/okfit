@@ -1,0 +1,139 @@
+import { join } from "node:path";
+import { assert, describe, it } from "@effect/vitest";
+import { Git } from "@effected/git";
+import { GitFixture } from "@effected/git/testing";
+import { GitHistory } from "@okfit/profiles";
+import { DateTime, Effect, Layer, Option } from "effect";
+import { readLocalOverlay } from "../../src/config/overlay.js";
+import { selectBundles } from "../../src/config/set.js";
+import { run } from "../../src/validate/run.js";
+import { runSet } from "../../src/validate/runSet.js";
+import { withDir } from "../utils/git.js";
+import { TestPlatform } from "../utils/platform.js";
+import { resolvedAt, resultOf, setAt, writeTree } from "../utils/set.js";
+
+const now = DateTime.makeUnsafe("2026-09-05T00:00:00Z");
+const platform = Layer.mergeAll(Git.layer, GitFixture.layer, GitHistory.layer).pipe(Layer.provideMerge(TestPlatform));
+
+const unknownKeyMessages = (diagnostics: ReadonlyArray<{ readonly code: string; readonly message: string }>) =>
+	diagnostics.filter((d) => d.code === "config-unknown-key").map((d) => d.message);
+
+describe("a misspelt [lint] key, whichever config file holds it", () => {
+	it.effect("the local file's own typo is in the overlay it contributes", () =>
+		withDir("okfit-unknown-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"okfit.toml": '[lint]\nzeta_typo = "off"\n',
+					"okfit.local.toml": '[lint]\nalpha_typo = "off"\n',
+				});
+				const overlay = yield* readLocalOverlay(join(dir, "okfit.toml"), join(dir, "okfit.local.toml"));
+				assert.deepStrictEqual(overlay.unknownPaths, { "lint.alpha_typo": true });
+			}).pipe(Effect.provide(TestPlatform)),
+		),
+	);
+
+	it.effect("a top-level unknownPaths key in the local file does not take over the project file's record", () =>
+		withDir("okfit-unknown-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"okfit.toml": '[lint]\nzeta_typo = "off"\n',
+					"okfit.local.toml": 'unknownPaths = ["x"]\n',
+				});
+				const overlay = yield* readLocalOverlay(join(dir, "okfit.toml"), join(dir, "okfit.local.toml"));
+				assert.isUndefined(overlay.unknownPaths);
+				assert.deepStrictEqual({ ...overlay.extensions }, { unknownPaths: ["x"] });
+			}).pipe(Effect.provide(TestPlatform)),
+		),
+	);
+
+	it.effect("a typo in the project file and a different one in the local file are each reported once, sorted", () =>
+		withDir("okfit-unknown-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"okfit.toml": '[bundle]\npath = "okf"\n\n[lint]\nzeta_typo = "off"\nstale = "info"\n',
+					"okfit.local.toml": '[lint]\nalpha_typo = "off"\n',
+					"okf/index.md": "# Okf\n",
+				});
+				const resolved = yield* resolvedAt(dir);
+				assert.deepStrictEqual(Object.keys(resolved.config.unknownPaths ?? {}).sort(), [
+					"lint.alpha_typo",
+					"lint.zeta_typo",
+				]);
+				const result = yield* run({
+					root: resolved.bundleRoot,
+					projectRoot: resolved.projectRoot,
+					config: resolved.config,
+					profile: resolved.profile,
+					configPath: resolved.configPath,
+					now,
+					tier: "edit",
+				}).pipe(Effect.provide(platform));
+				assert.deepStrictEqual(unknownKeyMessages(result.report.lint), [
+					'Unknown config key "lint.alpha_typo"',
+					'Unknown config key "lint.zeta_typo"',
+				]);
+			}),
+		),
+	);
+
+	it.effect("the same typo in both files is one path, reported once", () =>
+		withDir("okfit-unknown-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"okfit.toml": '[lint]\nbrokn_links = "off"\n',
+					"okfit.local.toml": '[lint]\nbrokn_links = "info"\n',
+				});
+				assert.deepStrictEqual((yield* resolvedAt(dir)).config.unknownPaths, { "lint.brokn_links": true });
+			}),
+		),
+	);
+
+	it.effect("a top-level key named unknownPaths is an ordinary unknown key, and a clean config has no record", () =>
+		withDir("okfit-unknown-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"okf/index.md": "# Okf\n",
+					"okfit.toml": 'unknownPaths = ["x"]\n',
+					"okfit.local.toml": '[lint]\nstale = "info"\n',
+				});
+				const resolved = yield* resolvedAt(dir);
+				assert.isUndefined(resolved.config.unknownPaths);
+				assert.deepStrictEqual(Object.keys(resolved.config.extensions), ["unknownPaths"]);
+				const result = yield* run({
+					root: resolved.bundleRoot,
+					projectRoot: resolved.projectRoot,
+					config: resolved.config,
+					profile: resolved.profile,
+					configPath: resolved.configPath,
+					now,
+					tier: "edit",
+				}).pipe(Effect.provide(platform));
+				assert.deepStrictEqual(unknownKeyMessages(result.report.lint), ['Unknown config key "unknownPaths"']);
+				// control: a config with no typo anywhere has no record, not an empty one
+				yield* writeTree(dir, { "okfit.toml": '[lint]\nstale = "info"\n' });
+				assert.isFalse(Object.hasOwn((yield* resolvedAt(dir)).config, "unknownPaths"));
+			}),
+		),
+	);
+
+	it.effect("a mounted checkout's own okfit.toml typo reaches that bundle's report, and not its neighbour's", () =>
+		withDir("okfit-unknown-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"okfit.toml": '[bundles.aa]\npath = "aa"\n[bundles.bb]\npath = "bb"\n',
+					"aa/okfit.toml": '[bundle]\npath = "."\n[lint]\nbrokn_links = "off"\n',
+					"aa/index.md": "# Aa\n",
+					"bb/okfit.toml": '[bundle]\npath = "."\n',
+					"bb/index.md": "# Bb\n",
+				});
+				const set = yield* setAt(dir);
+				const bundles = yield* selectBundles(set, Option.none());
+				const runs = yield* runSet({ set, bundles, now, tier: "edit" });
+				assert.deepStrictEqual(unknownKeyMessages(resultOf(runs.runs, "aa").report.lint), [
+					'Unknown config key "lint.brokn_links"',
+				]);
+				assert.deepStrictEqual(unknownKeyMessages(resultOf(runs.runs, "bb").report.lint), []);
+			}).pipe(Effect.provide(platform)),
+		),
+	);
+});

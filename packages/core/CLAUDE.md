@@ -61,8 +61,8 @@ src/
   OkfVersion.ts (OkfVersion.parse/compare/declared/legacyFallbacks: the one declared-version gate)
   GeneratedAtFuture.ts (GENERATED_AT_TOLERANCE and its text GENERATED_AT_TOLERANCE_TEXT, generatedAtIsFuture, verificationBlockingRestamp)
   OkfitConfig.ts    -- spec 4.2 struct, DEFAULTS, merge, severityFor, read, OkfitConfigFile tag
-                       (the wire keeps a stray scalar under `[lint]` out of the config and names it `lint.<key>` in `OkfitConfig.unknownPaths`, a decode-only list the encoder never writes back and the merge carries; the `config-unknown-key`
-                       check reports it after the top-level unknown keys. One list for every ignored key under a known table: a later family appends its dotted paths to it, never a second channel)
+                       (the wire keeps a stray scalar under `[lint]` out of the config and names it `lint.<key>` in `OkfitConfig.unknownPaths`, a decode-only record keyed by dotted path (so the merge unions layers) that the encoder never writes back and the published schema omits; the `config-unknown-key`
+                       check reports it after the top-level unknown keys. ONE walker, `unknownPathsOf(raw)` (internal/unknownPaths.ts, `@internal` in the barrel; the wire calls it once, the engine's local overlay calls it over the local file's own document): a later family adds its walker to `WALKERS`, never a second channel; a key that is no plain word is quoted in its path, `lint."a.b"`)
                        (a `[types.<Name>.scaffold]` table: ScaffoldDeclaration, ScaffoldOption; a plain optional field, read as `declaration.scaffold`. The key is not `constructor`
                        because a property of that name is `Object` on every plain object. `severityFor(config, code, declared?)` also resolves a `<namespace>/<name>` profile code: `[lint.<namespace>]`, else the manifest default, else error)
   LintTable.ts      -- LintLevel, LintTable (core's `[lint]` keys), LintConfig (those plus the `[lint.<namespace>]` sub-tables: a struct whose rest is keyed by a pattern no core key matches, so the

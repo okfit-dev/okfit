@@ -11,6 +11,7 @@ import type { DiagnosticSeverity, LintCode } from "./Diagnostic.js";
 import { isLintCode } from "./Diagnostic.js";
 import { controlCharacterProblem } from "./internal/controlCharacter.js";
 import { PLACEHOLDER_NAME_PATTERN, placeholdersIn } from "./internal/placeholders.js";
+import { isLintStray, unknownPathsOf } from "./internal/unknownPaths.js";
 import type { UnsafeTextProblem } from "./internal/unsafeText.js";
 import { unsafeBodyProblem, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
 import {
@@ -823,10 +824,14 @@ export const okfitConfigFields = Schema.Struct({
 		}),
 	),
 	extensions: Schema.Record(Schema.String, Schema.Unknown),
+	// Wire bookkeeping, not a key a human writes: set by a decode (`unknownPathsOf` over the raw document) when a known table
+	// held a key okfit ignored, stripped by the encode, and absent from the published document (`okfitConfigDocumentFields`
+	// lists its fields by name). A record keyed by dotted path, so the merge unions the layers; a rebuild of a config that
+	// does not carry the field loses it.
 	unknownPaths: Schema.optionalKey(
-		Schema.Array(Schema.String).annotate({
+		Schema.Record(Schema.String, Schema.Literal(true)).annotate({
 			description:
-				"Wire bookkeeping, never written back: the dotted paths of keys under a known table that okfit ignored (`lint.brokn_links`), in file order. The `config-unknown-key` check reports each.",
+				"Wire bookkeeping, set by a decode and never written back: the dotted paths of keys under a known table that okfit ignored (`lint.brokn_links`), each mapped to true. The `config-unknown-key` check reports each.",
 		}),
 	),
 });
@@ -912,8 +917,10 @@ export const okfitConfigDocumentFields = Schema.StructWithRest(
 
 /**
  * The decoded config: spec 4.2's shape as a plain object (D-28). Every key is
- * optional except `extensions`, which holds unknown top-level keys verbatim (D-31). `unknownPaths`, set only when the
- * decode dropped something, names the keys under a known table that okfit ignored.
+ * optional except `extensions`, which holds unknown top-level keys verbatim (D-31). `unknownPaths`, set by a decode and
+ * only when it dropped something, is a record keyed by the dotted path of each key under a known table that okfit
+ * ignored (`lint.brokn_links`). It is read evidence, not content: the encode never writes it, a config built any other way
+ * does not have it, and the merge unions the records of its layers.
  * @public
  */
 export type OkfitConfig = typeof okfitConfigFields.Type;
@@ -943,13 +950,12 @@ const KNOWN_KEYS = new Set(Object.keys(okfitConfigFields.fields).filter((key) =>
 
 // `[lint]` once ignored a key it did not know. It now keeps a table (`[lint.<namespace>]`), so a value that is no table
 // and no core key is dropped here, as it always was, rather than failing the load or surviving into the config. The
-// dropped keys are named in `strays` (`lint.<key>`, in file order) so `config-unknown-key` can report them.
-const withoutLintStrays = (lint: unknown, strays: Array<string>): unknown => {
+// dropped keys are named by `unknownPathsOf`, so `config-unknown-key` can report them.
+const withoutLintStrays = (lint: unknown): unknown => {
 	if (!isTable(lint)) return lint;
 	const kept: Record<string, unknown> = Object.create(null);
 	for (const [key, value] of Object.entries(lint as RawTable)) {
-		if (Object.hasOwn(LintTable.fields, key) || isTable(value)) kept[key] = value;
-		else strays.push(`lint.${key}`);
+		if (!isLintStray(key, value)) kept[key] = value;
 	}
 	return kept;
 };
@@ -965,16 +971,16 @@ const OkfitConfigWire = RawTable.pipe(
 				// Null prototype: `extensions["__proto__"] = v` on a plain object would
 				// reassign the prototype instead of storing the key.
 				const extensions: Record<string, unknown> = Object.create(null);
-				const unknownPaths: Array<string> = [];
 				for (const [key, value] of Object.entries(raw)) {
-					if (key === "lint") known[key] = withoutLintStrays(value, unknownPaths);
+					if (key === "lint") known[key] = withoutLintStrays(value);
 					else if (KNOWN_KEYS.has(key)) known[key] = value;
 					else extensions[key] = value;
 				}
+				const unknownPaths = unknownPathsOf(raw);
 				return {
 					...known,
 					extensions,
-					...(unknownPaths.length === 0 ? {} : { unknownPaths }),
+					...(Object.keys(unknownPaths).length === 0 ? {} : { unknownPaths }),
 				} as unknown as OkfitConfigEncoded;
 			},
 			encode: (encoded: OkfitConfigEncoded): RawTable => {

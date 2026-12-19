@@ -93,7 +93,7 @@ export const makeConfigFacts = (
 	const actors = projection<OkfitConfig["actors"]>("actors", undefined, ({ config }) => config.actors);
 	const configFile = projection<ConfigFileFacts>("configFile", NO_CONFIG_FILE, ({ config, configPath }) => ({
 		extensionKeys: Object.keys(config.extensions),
-		unknownPaths: config.unknownPaths ?? [],
+		unknownPaths: Object.keys(config.unknownPaths ?? {}).sort(),
 		okfVersion: config.okf_version,
 		path: configPath,
 	}));

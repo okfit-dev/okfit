@@ -4,6 +4,7 @@ import { Toml } from "@effected/toml";
 import { Effect, Schema } from "effect";
 import type { LintCode } from "../src/Diagnostic.js";
 import { LintCode as LintCodeSchema } from "../src/Diagnostic.js";
+import { unknownPathsOf } from "../src/internal/unknownPaths.js";
 import { LintTable, lintKeyFor, lintNamespaceTable, unknownLintKeys } from "../src/LintTable.js";
 import type { OkfitConfig } from "../src/OkfitConfig.js";
 import { OkfitConfig as OkfitConfigCodec } from "../src/OkfitConfig.js";
@@ -185,8 +186,20 @@ describe("OkfitConfig.unknownPaths, the keys under a known table that the wire d
 			const config = yield* decodeConfig({
 				lint: { broken_links: "off", brokn_links: "off", other_typo: "nonsense", stale: "info" },
 			});
-			assert.deepStrictEqual(config.unknownPaths, ["lint.brokn_links", "lint.other_typo"]);
+			assert.deepStrictEqual(config.unknownPaths, { "lint.brokn_links": true, "lint.other_typo": true });
+			assert.deepStrictEqual(Object.keys(config.unknownPaths ?? {}), ["lint.brokn_links", "lint.other_typo"]);
 			assert.deepStrictEqual(config.lint, { broken_links: "off", stale: "info" });
+		}),
+	);
+
+	it.effect("quotes a key that is not a plain word, so one dotted path stays one key", () =>
+		Effect.gen(function* () {
+			const config = yield* decodeConfig({ lint: { "a.b": "off", "with space": "off", "ok-key_1": "off" } });
+			assert.deepStrictEqual(Object.keys(config.unknownPaths ?? {}), [
+				'lint."a.b"',
+				'lint."with space"',
+				"lint.ok-key_1",
+			]);
 		}),
 	);
 
@@ -207,7 +220,7 @@ describe("OkfitConfig.unknownPaths, the keys under a known table that the wire d
 		}),
 	);
 
-	it.effect("leaves a top-level key spelt unknownPaths an ordinary unknown key", () =>
+	it.effect("leaves a top-level key spelt unknownPaths an ordinary unknown key, and sets no record for it", () =>
 		Effect.gen(function* () {
 			const config = yield* decodeConfig({ unknownPaths: ["x"] });
 			assert.isFalse(Object.hasOwn(config, "unknownPaths"));
@@ -216,14 +229,30 @@ describe("OkfitConfig.unknownPaths, the keys under a known table that the wire d
 		}),
 	);
 
-	it.effect("survives the merge over the defaults", () =>
+	it.effect("unions across layers in the merge, and survives the merge over the defaults", () =>
 		Effect.gen(function* () {
-			const config = yield* decodeConfig({ lint: { brokn_links: "off" } });
-			assert.deepStrictEqual(OkfitConfigCodec.merge(OkfitConfigCodec.DEFAULTS, config).unknownPaths, [
-				"lint.brokn_links",
-			]);
+			const project = yield* decodeConfig({ lint: { typo_a: "off" } });
+			const local = yield* decodeConfig({ lint: { typo_b: "off" } });
+			assert.deepStrictEqual(OkfitConfigCodec.merge(OkfitConfigCodec.DEFAULTS, project).unknownPaths, {
+				"lint.typo_a": true,
+			});
+			assert.deepStrictEqual(OkfitConfigCodec.merge(project, local).unknownPaths, {
+				"lint.typo_a": true,
+				"lint.typo_b": true,
+			});
 		}),
 	);
+});
+
+describe("unknownPathsOf, the one walker over a raw config table", () => {
+	it("names what the wire would drop, and nothing for a value that is not a table or has none", () => {
+		assert.deepStrictEqual(unknownPathsOf({ lint: { brokn_links: "off", recipes: { x: "off" }, stale: "info" } }), {
+			"lint.brokn_links": true,
+		});
+		assert.deepStrictEqual(unknownPathsOf({}), {});
+		assert.deepStrictEqual(unknownPathsOf({ lint: "off" }), {});
+		assert.deepStrictEqual(unknownPathsOf("not a table"), {});
+	});
 });
 
 describe("lintKeyFor", () => {
