@@ -25,7 +25,8 @@ export interface UncoveredCode {
 }
 
 /**
- * The codes a fixture tree cannot raise deterministically. Later tasks never add to this list.
+ * The codes a fixture tree cannot raise deterministically. Later tasks never add to this list, except the shape codes below,
+ * which stand here only until the shape check is registered (the document shapes design, task 4, removes them).
  */
 export const UNCOVERED_CODES: ReadonlyArray<UncoveredCode> = [
 	{
@@ -39,6 +40,48 @@ export const UNCOVERED_CODES: ReadonlyArray<UncoveredCode> = [
 		test: "packages/core/__test__/Bundle.test.ts",
 		reason:
 			"a file that changes while it is read is a race; core's test swaps the file at the moment of the read through a trap on the file system",
+	},
+	{
+		code: "shape-section-missing",
+		test: "packages/core/__test__/Shape.test.ts",
+		reason:
+			"the shape check that raises it is not registered yet (document shapes, task 4 of the design, removes this entry); core's test pins the code and its default severity",
+	},
+	{
+		code: "shape-section-order",
+		test: "packages/core/__test__/Shape.test.ts",
+		reason:
+			"the shape check that raises it is not registered yet (document shapes, task 4 of the design, removes this entry); core's test pins the code and its default severity",
+	},
+	{
+		code: "shape-section-content",
+		test: "packages/core/__test__/Shape.test.ts",
+		reason:
+			"the shape check that raises it is not registered yet (document shapes, task 4 of the design, removes this entry); core's test pins the code and its default severity",
+	},
+	{
+		code: "shape-section-unexpected",
+		test: "packages/core/__test__/Shape.test.ts",
+		reason:
+			"the shape check that raises it is not registered yet (document shapes, task 4 of the design, removes this entry); core's test pins the code and its default severity",
+	},
+	{
+		code: "shape-section-duplicate",
+		test: "packages/core/__test__/Shape.test.ts",
+		reason:
+			"the shape check that raises it is not registered yet (document shapes, task 4 of the design, removes this entry); core's test pins the code and its default severity",
+	},
+	{
+		code: "shape-lead-missing",
+		test: "packages/core/__test__/Shape.test.ts",
+		reason:
+			"the shape check that raises it is not registered yet (document shapes, task 4 of the design, removes this entry); core's test pins the code and its default severity",
+	},
+	{
+		code: "shape-section-words",
+		test: "packages/core/__test__/Shape.test.ts",
+		reason:
+			"the shape check that raises it is not registered yet (document shapes, task 4 of the design, removes this entry); core's test pins the code and its default severity",
 	},
 ];
 

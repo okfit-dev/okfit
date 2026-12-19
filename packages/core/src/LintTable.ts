@@ -420,6 +420,61 @@ export const LintTable = Schema.Struct({
 			default: "warn",
 		}),
 	),
+	shape_section_missing: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "shape-section-missing",
+			description:
+				'A concept\'s type declares a section in its shape ([types.<Name>.shape]) that is required, and the body has no heading for it. A fix can insert the heading. Default "warn".',
+			default: "warn",
+		}),
+	),
+	shape_section_order: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "shape-section-order",
+			description: 'A section sits out of the relative order its type\'s shape declares in `order`. Default "info".',
+			default: "info",
+		}),
+	),
+	shape_section_content: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "shape-section-content",
+			description:
+				'A section its type\'s shape declares is empty, holds none of a kind of block its shape requires (a numbered list, a table, a code block), or holds fewer links than its shape requires. Its subsections count as its content. Default "warn".',
+			default: "warn",
+		}),
+	),
+	shape_section_unexpected: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "shape-section-unexpected",
+			description:
+				'A section its type\'s shape does not declare, where the shape sets extra_sections = "forbid". Default "info".',
+			default: "info",
+		}),
+	),
+	shape_section_duplicate: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "shape-section-duplicate",
+			description:
+				'A second heading of a section its type\'s shape declares; the first one is the section. Default "warn".',
+			default: "warn",
+		}),
+	),
+	shape_lead_missing: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "shape-lead-missing",
+			description:
+				'A concept\'s type declares lead = "required" in its shape, and no text sits under the title before the first section. Default "warn".',
+			default: "warn",
+		}),
+	),
+	shape_section_words: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "shape-section-words",
+			description:
+				"A section holds fewer words than its shape's min_words. Planned: nothing raises it until the kit's prose view lands. Default \"warn\".",
+			default: "warn",
+		}),
+	),
 }).annotate({
 	title: "Lint severities",
 	description: "Per-code severity overrides. Any key omitted keeps its default.",

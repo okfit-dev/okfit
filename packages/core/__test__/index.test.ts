@@ -65,6 +65,7 @@ const VALUES = [
 	"OkfVersion",
 	"Reference",
 	"RepoIdentity",
+	"Shape",
 	"Staleness",
 	"TrustTier",
 	"Validate",

@@ -1613,6 +1613,160 @@
 							]
 						}
 					}
+				},
+				"shape_section_missing": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "shape-section-missing",
+					"description": "A concept's type declares a section in its shape ([types.<Name>.shape]) that is required, and the body has no heading for it. A fix can insert the heading. Default \"warn\".",
+					"default": "warn",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"shape_section_order": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "shape-section-order",
+					"description": "A section sits out of the relative order its type's shape declares in `order`. Default \"info\".",
+					"default": "info",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"shape_section_content": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "shape-section-content",
+					"description": "A section its type's shape declares is empty, holds none of a kind of block its shape requires (a numbered list, a table, a code block), or holds fewer links than its shape requires. Its subsections count as its content. Default \"warn\".",
+					"default": "warn",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"shape_section_unexpected": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "shape-section-unexpected",
+					"description": "A section its type's shape does not declare, where the shape sets extra_sections = \"forbid\". Default \"info\".",
+					"default": "info",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"shape_section_duplicate": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "shape-section-duplicate",
+					"description": "A second heading of a section its type's shape declares; the first one is the section. Default \"warn\".",
+					"default": "warn",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"shape_lead_missing": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "shape-lead-missing",
+					"description": "A concept's type declares lead = \"required\" in its shape, and no text sits under the title before the first section. Default \"warn\".",
+					"default": "warn",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"shape_section_words": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "shape-section-words",
+					"description": "A section holds fewer words than its shape's min_words. Planned: nothing raises it until the kit's prose view lands. Default \"warn\".",
+					"default": "warn",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
 				}
 			},
 			"additionalProperties": false,
@@ -1679,6 +1833,173 @@
 							"description": "One `[types.<Name>.fields.<key>]` declaration."
 						},
 						"description": "Extension fields this type's frontmatter may declare."
+					},
+					"shape": {
+						"anyOf": [
+							{
+								"type": "boolean",
+								"enum": [
+									false
+								],
+								"description": "false turns the type's shape off."
+							},
+							{
+								"type": "object",
+								"properties": {
+									"order": {
+										"type": "array",
+										"title": "Section order",
+										"description": "The relative order of the listed sections when they are present. A list replaces the one a lower layer wrote.",
+										"default": [],
+										"examples": [
+											[
+												"context",
+												"decision",
+												"consequences"
+											]
+										],
+										"items": {
+											"type": "string",
+											"title": "Section id",
+											"description": "A section's id: lower-case words joined by hyphens. `order` and `sections` name a section by it.",
+											"examples": [
+												"context",
+												"alternatives-rejected"
+											],
+											"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+										}
+									},
+									"lead": {
+										"type": "string",
+										"enum": [
+											"optional",
+											"required"
+										],
+										"title": "Lead",
+										"description": "Whether text must sit under the title before the first section.",
+										"default": "optional"
+									},
+									"extra_sections": {
+										"type": "string",
+										"enum": [
+											"allow",
+											"forbid"
+										],
+										"title": "Extra sections",
+										"description": "Whether a section the shape does not declare is reported.",
+										"default": "allow"
+									},
+									"sections": {
+										"type": "object",
+										"additionalProperties": {
+											"type": "object",
+											"properties": {
+												"heading": {
+													"type": "string",
+													"title": "Heading",
+													"description": "The heading text: matched (by slug, so case and punctuation do not matter), quoted in messages and inserted by the fix. Required once the layers are merged.",
+													"examples": [
+														"Alternatives rejected"
+													]
+												},
+												"aliases": {
+													"type": "array",
+													"title": "Aliases",
+													"description": "Other heading texts that count as this section.",
+													"default": [],
+													"examples": [
+														[
+															"Rejected",
+															"Alternatives considered"
+														]
+													],
+													"items": {
+														"type": "string"
+													}
+												},
+												"required": {
+													"type": "boolean",
+													"title": "Required",
+													"description": "Whether the section must be present.",
+													"default": true
+												},
+												"allow_empty": {
+													"type": "boolean",
+													"title": "Allow empty",
+													"description": "Whether a present section may hold nothing. Its subsections count as its content.",
+													"default": false
+												},
+												"contains": {
+													"type": "array",
+													"title": "Must contain",
+													"description": "Kinds of block the section must hold, itself or in a subsection: ordered_list, unordered_list, list (either kind), table, code_fence.",
+													"default": [],
+													"examples": [
+														[
+															"ordered_list"
+														]
+													],
+													"items": {
+														"type": "string",
+														"enum": [
+															"ordered_list",
+															"unordered_list",
+															"list",
+															"table",
+															"code_fence"
+														]
+													}
+												},
+												"min_links": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 9007199254740991,
+													"title": "Minimum links",
+													"description": "How many links the section must hold, itself or in its subsections.",
+													"default": 0
+												},
+												"min_words": {
+													"type": "integer",
+													"minimum": 1,
+													"maximum": 9007199254740991,
+													"title": "Minimum words",
+													"description": "How many words the section must hold. Declared now; nothing checks it until the prose view of the kit lands."
+												},
+												"role": {
+													"type": "string",
+													"enum": [
+														"procedure",
+														"explanation"
+													],
+													"title": "Role",
+													"description": "Data for the style rules: whether the section's text is a procedure or an explanation. Nothing checks it."
+												}
+											},
+											"additionalProperties": false,
+											"title": "Section",
+											"description": "One `[types.<Name>.shape.sections.<id>]` table."
+										},
+										"propertyNames": {
+											"type": "string",
+											"title": "Section id",
+											"description": "A section's id: lower-case words joined by hyphens. `order` and `sections` name a section by it.",
+											"examples": [
+												"context",
+												"alternatives-rejected"
+											],
+											"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+										},
+										"title": "Sections",
+										"description": "The declared sections, keyed by id. A layer adds to the table and may change one key of a section."
+									}
+								},
+								"additionalProperties": false,
+								"title": "Document shape",
+								"description": "One `[types.<Name>.shape]` table: the structure a concept body of this type holds."
+							}
+						],
+						"title": "Document shape",
+						"description": "The structure a concept body of this type holds: a table of sections, or false to turn the shape off at this layer."
 					}
 				},
 				"additionalProperties": false,

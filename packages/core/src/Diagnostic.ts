@@ -73,6 +73,13 @@ export const LintCode = Schema.Literals([
 	"config-misplaced-key",
 	"config-local-tracked",
 	"bundle-config-invalid",
+	"shape-section-missing",
+	"shape-section-order",
+	"shape-section-content",
+	"shape-section-unexpected",
+	"shape-section-duplicate",
+	"shape-lead-missing",
+	"shape-section-words",
 ]);
 /** @public */
 export type LintCode = typeof LintCode.Type;

@@ -11,6 +11,7 @@ import type { DiagnosticSeverity, LintCode } from "./Diagnostic.js";
 import { LintLevel, LintTable } from "./LintTable.js";
 import { Reference } from "./Reference.js";
 import { RepoIdentity } from "./RepoIdentity.js";
+import { ShapeDeclaration } from "./Shape.js";
 
 // `LintLevel` and `LintTable` live in ./LintTable.js; they stay reachable from this module.
 export { LintLevel, LintTable };
@@ -157,6 +158,7 @@ export const TypeDeclaration = Schema.Struct({
 			description: "Extension fields this type's frontmatter may declare.",
 		}),
 	),
+	shape: Schema.optionalKey(ShapeDeclaration),
 }).annotate({
 	title: "Concept type",
 	description: "One `[types.<Name>]` declaration.",
@@ -849,6 +851,13 @@ const LINT_KEY: Record<LintCode, LintTableKey> = {
 	"config-misplaced-key": "config_misplaced_key",
 	"config-local-tracked": "config_local_tracked",
 	"bundle-config-invalid": "bundle_config_invalid",
+	"shape-section-missing": "shape_section_missing",
+	"shape-section-order": "shape_section_order",
+	"shape-section-content": "shape_section_content",
+	"shape-section-unexpected": "shape_section_unexpected",
+	"shape-section-duplicate": "shape_section_duplicate",
+	"shape-lead-missing": "shape_lead_missing",
+	"shape-section-words": "shape_section_words",
 };
 
 // D-34 defaults, keyed by the [lint] table spelling.
@@ -904,6 +913,13 @@ const DEFAULT_LINT: Required<typeof LintTable.Type> = {
 	config_misplaced_key: "warn",
 	config_local_tracked: "warn",
 	bundle_config_invalid: "error",
+	shape_section_missing: "warn",
+	shape_section_order: "info",
+	shape_section_content: "warn",
+	shape_section_unexpected: "info",
+	shape_section_duplicate: "warn",
+	shape_lead_missing: "warn",
+	shape_section_words: "warn",
 };
 
 const toSeverity = (level: LintLevel): DiagnosticSeverity | "off" => (level === "warn" ? "warning" : level);

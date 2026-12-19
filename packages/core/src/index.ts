@@ -111,6 +111,8 @@ export { DiskFacts, GitFacts } from "./OutsideFacts.js";
 export type { NamedReference } from "./Reference.js";
 export { Reference } from "./Reference.js";
 export { RepoIdentity } from "./RepoIdentity.js";
+export type { ShapeContentKind, ShapeDeclaration, ShapeSection, ShapeTable } from "./Shape.js";
+export { Shape } from "./Shape.js";
 export { Source, UsageWindow } from "./Source.js";
 export { DerivedStatus, Status } from "./Status.js";
 export { Timestamp } from "./Timestamp.js";
