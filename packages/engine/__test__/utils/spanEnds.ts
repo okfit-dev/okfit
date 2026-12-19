@@ -1,5 +1,6 @@
+import type { CapturedSpan } from "@effected/plugin/testing";
 import type { Exit } from "effect";
-import { Effect, Tracer } from "effect";
+import { Tracer } from "effect";
 
 /** A span that counts the calls made to `end`, and tells `onEnd` its name first: the core span ignores a second call. */
 class CountingSpan extends Tracer.NativeSpan {
@@ -13,18 +14,10 @@ class CountingSpan extends Tracer.NativeSpan {
 	}
 }
 
-/** How a span ended, as the kit's `SpanCapture` names it. */
-export type EndedAs = "success" | "failure" | "defect" | "interrupt" | "unended";
+/** One span a program started, as much of the kit's `CapturedSpan` as a counting test reads: a `SpanCapture` span fits it. */
+export type EndedSpan = Pick<CapturedSpan, "name" | "timesEnded" | "outcome" | "attributes">;
 
-/** One span a program started: its name, how many times `end` was called, how it ended and what it recorded. */
-export interface EndedSpan {
-	readonly name: string;
-	readonly ends: number;
-	readonly outcome: EndedAs;
-	readonly attributes: ReadonlyMap<string, unknown>;
-}
-
-const outcomeOf = (span: Tracer.NativeSpan): EndedAs => {
+const outcomeOf = (span: Tracer.NativeSpan): EndedSpan["outcome"] => {
 	if (span.status._tag !== "Ended") return "unended";
 	const { exit } = span.status;
 	if (exit._tag === "Success") return "success";
@@ -40,9 +33,9 @@ export interface EndCounter {
 }
 
 /**
- * A tracer whose spans count their `end` calls, which the kit's `SpanCapture` cannot answer: use it for "ended exactly
- * once" and keep `SpanCapture` for names, parents and attributes. `onEnd` runs inside each span's `end`, before it
- * records the end, with the span's name: a test uses it to land an interruption at a chosen point.
+ * A tracer whose spans count their `end` calls and tell `onEnd` their name first, which the kit's `SpanCapture` has no
+ * hook for: `onEnd` runs inside each span's `end`, before it records the end, so a test uses it to land an interruption
+ * at a chosen point. Without that need, run the program under `SpanCapture.run`, whose spans carry `timesEnded`.
  */
 export const makeEndCounter = (onEnd?: (name: string) => void): EndCounter => {
 	const started: Array<CountingSpan> = [];
@@ -58,19 +51,9 @@ export const makeEndCounter = (onEnd?: (name: string) => void): EndCounter => {
 		spans: () =>
 			started.map((span) => ({
 				name: span.name,
-				ends: span.ends,
+				timesEnded: span.ends,
 				outcome: outcomeOf(span),
 				attributes: new Map(span.attributes),
 			})),
 	};
 };
-
-/** Runs `program` under a counting tracer and answers its exit with the spans it started. */
-export const runCountingEnds = <A, E, R>(program: Effect.Effect<A, E, R>) =>
-	Effect.suspend(() => {
-		const counter = makeEndCounter();
-		return Effect.exit(program).pipe(
-			Effect.withTracer(counter.tracer),
-			Effect.map((exit) => ({ exit, spans: counter.spans() })),
-		);
-	});
