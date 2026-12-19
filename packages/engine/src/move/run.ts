@@ -184,16 +184,12 @@ export const planMove = Effect.fn("Move.plan")(function* (
 			.split("/")
 			.filter((segment) => segment !== "")
 			.some((segment) => ConceptId.isReservedFile(segment.toLowerCase()));
-	const reservedBasename = (name: string) =>
-		ConceptId.isReservedFile(posix.basename(name.replace(/\/+$/, "")).toLowerCase());
 	// An absolute spelling names directories above the bundle too; its resolved path is checked below.
 	if (!path.isAbsolute(options.to) && reservedName(options.to))
 		return yield* new MoveError({ reason: "reserved", detail: options.to });
 	const destination = yield* resolveDestination(options.to, options.cwd, bundle, source.path);
 	if (destination === undefined) return yield* new MoveError({ reason: "outside-bundle", detail: options.to });
-	if (reservedName(destination) || reservedBasename(destination))
-		return yield* new MoveError({ reason: "reserved", detail: destination });
-	if (reservedBasename(options.to)) return yield* new MoveError({ reason: "reserved", detail: options.to });
+	if (reservedName(destination)) return yield* new MoveError({ reason: "reserved", detail: destination });
 	if (destination === source.path) return yield* new MoveError({ reason: "same-path" });
 	const toAbsolute = path.join(bundle.root, destination);
 	const taken =
