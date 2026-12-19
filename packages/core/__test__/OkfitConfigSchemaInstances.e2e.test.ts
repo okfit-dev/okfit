@@ -1,3 +1,7 @@
+/**
+ * @module-tag e2e
+ */
+
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";

@@ -469,10 +469,13 @@ describe("a declared piece over derived pieces", () => {
 			}),
 		);
 		assert.isTrue(Result.isFailure(result));
-		if (Result.isFailure(result) && result.failure._tag === "ScaffoldOptionMissing") {
-			assert.strictEqual(result.failure.option, "title");
+		// Not `ScaffoldOptionMissing`: a front end would prompt for a `title` option the scaffold does not take.
+		if (Result.isFailure(result) && result.failure._tag === "ScaffoldOptionUnknown") {
+			assert.strictEqual(result.failure.option, "slug");
+			assert.strictEqual(result.failure.where, "template");
+			assert.include(result.failure.message, "title");
 		} else {
-			assert.fail("expected ScaffoldOptionMissing");
+			assert.fail("expected ScaffoldOptionUnknown");
 		}
 	});
 

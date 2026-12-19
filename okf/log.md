@@ -6,6 +6,7 @@
 * Updated Engine
 * Updated Reference root
 * Updated Profiles
+* Updated okfit config file schema
 
 ## 2026-12-18
 

@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-03T08:44:15Z
+  at: 2026-12-19T01:44:01Z
 tags:
   - architecture
 verified:
@@ -45,7 +45,7 @@ verified:
     at: 2026-12-03T23:14:35Z
 x-okfit-integrity:
   generated:
-    body: 30e02891cbe36c0b
+    body: e523097c0979a541
   verified:
     by: human:spencer
     at: 2026-12-03T23:14:35Z
@@ -259,6 +259,10 @@ The three docs-surface lints are named in core but run in `@okfit/profiles` (`pu
 An unrecognised top-level TOML key decodes into `extensions` and produces
 lint `config-unknown-key` at its default severity `warn`, never an error —
 config only ever tightens the spec (`packages/core/CLAUDE.md:32`).
+A stray scalar under `[lint]` (`brokn_links = "off"`) is dropped, as it always
+was, and reported the same way as `lint.brokn_links`: the config decode names
+it in `OkfitConfig.unknownPaths`, a list that is never written back to the
+file.
 
 ## Published JSON Schema
 
@@ -296,4 +300,10 @@ system-level files are not catalogued and should carry a `#:schema`
 directive instead. Unknown top-level keys are permitted by the document,
 matching the runtime's D-31 tolerance; every declared table is closed —
 `@effected/schemastore` closes generated objects by default, so no
-`jsonSchema.onExcessProperty` override is needed.
+`jsonSchema.onExcessProperty` override is needed. `[lint]` is closed by a
+different route, because it also takes one `[lint.<namespace>]` sub-table per
+profile: core's keys are `properties`, the sub-tables are one
+`patternProperties` entry whose key pattern excludes every core key, and
+`additionalProperties` is `false`, so an editor flags a misspelt core key
+(`brokn_links = "off"`) and accepts `[lint.recipes]`. The pattern is generated
+(about a thousand characters) and is not meant to be read or edited.

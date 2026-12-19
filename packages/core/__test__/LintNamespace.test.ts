@@ -4,7 +4,7 @@ import { Toml } from "@effected/toml";
 import { Effect, Schema } from "effect";
 import type { LintCode } from "../src/Diagnostic.js";
 import { LintCode as LintCodeSchema } from "../src/Diagnostic.js";
-import { lintKeyFor, lintNamespaceTable, unknownLintKeys } from "../src/LintTable.js";
+import { LintTable, lintKeyFor, lintNamespaceTable, unknownLintKeys } from "../src/LintTable.js";
 import type { OkfitConfig } from "../src/OkfitConfig.js";
 import { OkfitConfig as OkfitConfigCodec } from "../src/OkfitConfig.js";
 import { Profile } from "../src/Profile.js";
@@ -99,8 +99,9 @@ describe("severityFor, every existing key", () => {
 	});
 
 	it("answers, for every lint code at the defaults, what the function did before profiles existed", () => {
-		// The table was computed from `severityFor` as it stood at 4477ec47 (before the lint table gained sub-tables): the
-		// default level of the code's key, as a diagnostic severity, and `off` for `unknown-type` while no type is declared.
+		// The table was transcribed by hand from `LINT_KEY` and `DEFAULT_LINT` as they stood at 4477ec47 (before the lint
+		// table gained sub-tables), not produced by running the old build: the default level of the code's key, as a
+		// diagnostic severity, and `off` for `unknown-type` while no type is declared.
 		const frozen = JSON.parse(
 			readFileSync(new URL("./fixtures/severity-defaults.json", import.meta.url), "utf8"),
 		) as Record<string, string>;
@@ -108,6 +109,24 @@ describe("severityFor, every existing key", () => {
 		for (const code of codes) {
 			assert.strictEqual(OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, code), frozen[code], code);
 			assert.strictEqual(OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, code, declared), frozen[code], code);
+		}
+	});
+
+	it("turns off exactly the code whose key is set to off, for every lint code in turn", () => {
+		// `broken-links` and `missing-index` share a default, so the defaults alone cannot show a swapped key.
+		for (const code of codes) {
+			const key = code.replaceAll("-", "_");
+			assert.isTrue(Object.hasOwn(LintTable.fields, key), `${code} has the key ${key}`);
+			const config = withLint({ [key]: "off" });
+			assert.strictEqual(OkfitConfigCodec.severityFor(config, code), "off", code);
+			for (const other of codes) {
+				if (other === code) continue;
+				assert.strictEqual(
+					OkfitConfigCodec.severityFor(config, other),
+					OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, other),
+					`${key} = off moved ${other}`,
+				);
+			}
 		}
 	});
 

@@ -395,3 +395,55 @@ describe("the {{ escape", () => {
 		assert.include(out.text, "\n{title}} {title} Hi\n");
 	});
 });
+
+describe("pending, the required keys a rendered concept still lacks", () => {
+	const required = ["x-area", "x-literal", "x-list"];
+
+	it("counts a key that is present but empty as pending, as required-key-missing does", () => {
+		const definition = plain({
+			options: {
+				...plain().options,
+				a: { description: "first half" },
+				b: { description: "second half" },
+			},
+			frontmatter: { title: "{title}", "x-area": "{a}{b}", "x-literal": "", "x-list": [] },
+			required,
+		});
+		const out = ok(run(definition, { title: "T", description: "D" }));
+		assert.deepStrictEqual(out.pending, required);
+		// The same keys, filled in, are not pending.
+		const filled = ok(run(definition, { title: "T", description: "D", a: "x", b: "y" }));
+		assert.deepStrictEqual(filled.pending, ["x-literal", "x-list"]);
+	});
+
+	it("does not count a key that holds a value", () => {
+		const definition = plain({ frontmatter: { title: "{title}", "x-area": "{title}" }, required: ["x-area"] });
+		assert.deepStrictEqual(ok(run(definition, { title: "T", description: "D" })).pending, []);
+	});
+});
+
+describe("a path segment longer than a file system allows", () => {
+	const fileFor = (title: string) => run(plain(), { title, description: "D" });
+
+	it("accepts a name of exactly 255 UTF-8 bytes and refuses one more byte", () => {
+		// 84 CJK characters are 252 bytes, and ".md" makes 255.
+		assert.strictEqual(ok(fileFor("日".repeat(84))).file, `notes/${"日".repeat(84)}.md`);
+		const error = failure(fileFor("日".repeat(85)));
+		assert.strictEqual(error._tag, "ScaffoldFileInvalid");
+		if (error._tag === "ScaffoldFileInvalid") {
+			assert.strictEqual(error.problem, "segment-too-long");
+			assert.include(error.message, "255");
+		}
+	});
+
+	it("measures bytes, not characters: 90 CJK characters are refused, 255 ASCII ones too", () => {
+		assert.strictEqual(failure(fileFor("日".repeat(90)))._tag, "ScaffoldFileInvalid");
+		assert.strictEqual(ok(fileFor("a".repeat(252))).file, `notes/${"a".repeat(252)}.md`);
+		assert.strictEqual(failure(fileFor("a".repeat(253)))._tag, "ScaffoldFileInvalid");
+	});
+
+	it("applies to a directory segment as well", () => {
+		const error = failure(run(plain({ file: `${"d".repeat(256)}/x.md` }), { title: "T", description: "D" }));
+		assert.strictEqual(error._tag === "ScaffoldFileInvalid" ? error.problem : "", "segment-too-long");
+	});
+});

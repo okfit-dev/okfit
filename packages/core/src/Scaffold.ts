@@ -3,6 +3,7 @@ import { YamlFrontmatter } from "@effected/markdown/yaml";
 import type { DateTime } from "effect";
 import { Result, Schema } from "effect";
 import type { Actor } from "./Actor.js";
+import { Concept } from "./Concept.js";
 import { PLACEHOLDER_NAME_PATTERN, parseTemplate, placeholdersIn } from "./internal/placeholders.js";
 import { shown, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
 import type { OkfitConfig, TypeDeclaration } from "./OkfitConfig.js";
@@ -61,8 +62,7 @@ export interface RenderContext {
 }
 
 /**
- * A required option has no value (absent or empty), or a template needs one the scaffold does not take (`{slug}`
- * with no `title` option).
+ * A required option the scaffold takes has no value (absent or empty). A front end asks the user for `option`.
  * @public
  */
 export class ScaffoldOptionMissing extends Schema.TaggedError<ScaffoldOptionMissing>()("ScaffoldOptionMissing", {
@@ -75,7 +75,8 @@ export class ScaffoldOptionMissing extends Schema.TaggedError<ScaffoldOptionMiss
 }
 
 /**
- * An option, or a template's `{placeholder}`, names an option the scaffold does not take. `where` says which.
+ * An option, or a template's `{placeholder}`, names an option the scaffold does not take. `where` says which. A `{slug}`
+ * in a template with no `title` option is this too (`option` is `slug`): the scaffold takes no option to prompt for.
  * @public
  */
 export class ScaffoldOptionUnknown extends Schema.TaggedError<ScaffoldOptionUnknown>()("ScaffoldOptionUnknown", {
@@ -86,9 +87,14 @@ export class ScaffoldOptionUnknown extends Schema.TaggedError<ScaffoldOptionUnkn
 }) {
 	override get message(): string {
 		const known = this.known.length === 0 ? "none" : this.known.join(", ");
-		return this.where === "options"
-			? `Cannot make a ${this.type}: it takes no option ${shown(this.option)} (it takes: ${known})`
-			: `Cannot make a ${this.type}: its template uses {${this.option}}, which is no option it takes (it takes: ${known})`;
+		if (this.where === "options") {
+			return `Cannot make a ${this.type}: it takes no option ${shown(this.option)} (it takes: ${known})`;
+		}
+		// `{slug}` is the slug of the `title` option, so a scaffold with none cannot fill it in.
+		if (this.option === "slug") {
+			return `Cannot make a ${this.type}: its template uses {slug}, which is the slug of a \`title\` option, and it takes none (it takes: ${known})`;
+		}
+		return `Cannot make a ${this.type}: its template uses {${this.option}}, which is no option it takes (it takes: ${known})`;
 	}
 }
 
@@ -133,6 +139,7 @@ export class ScaffoldFileInvalid extends Schema.TaggedError<ScaffoldFileInvalid>
 		"bad-segment",
 		"not-markdown",
 		"reserved-name",
+		"segment-too-long",
 		"control-character",
 		"invisible-character",
 	]),
@@ -145,6 +152,7 @@ export class ScaffoldFileInvalid extends Schema.TaggedError<ScaffoldFileInvalid>
 				'has an empty, "." or ".." segment, a backslash, a segment that ends in a space or a dot or holds ":", or a segment that is a Windows device name (con, prn, aux, nul, com1 to com9, lpt1 to lpt9)',
 			"not-markdown": "does not end in .md",
 			"reserved-name": "is index.md or log.md (in any letter case), which are not concepts",
+			"segment-too-long": `has a name of more than ${MAX_SEGMENT_BYTES} bytes in UTF-8, which file systems refuse`,
 			"control-character": "holds a control character",
 			"invisible-character": "holds a bidi, zero-width or other invisible character",
 		}[this.problem];
@@ -247,7 +255,7 @@ const derive = (typeName: string, config: OkfitConfig, directory: string | undef
  * answers (the definition's fault, found before any value is looked at), or `{slug}` with no `title` option to take
  * the slug of.
  */
-const templateProblem = (definition: ScaffoldDefinition): ScaffoldOptionUnknown | ScaffoldOptionMissing | undefined => {
+const templateProblem = (definition: ScaffoldDefinition): ScaffoldOptionUnknown | undefined => {
 	const { type } = definition;
 	const used = new Set(placeholdersIn(definition));
 	for (const name of used) {
@@ -261,7 +269,7 @@ const templateProblem = (definition: ScaffoldDefinition): ScaffoldOptionUnknown 
 		}
 	}
 	return used.has("slug") && !Object.hasOwn(definition.options, "title")
-		? new ScaffoldOptionMissing({ type, option: "title" })
+		? new ScaffoldOptionUnknown({ type, option: "slug", where: "template", known: Object.keys(definition.options) })
 		: undefined;
 };
 
@@ -278,7 +286,7 @@ const scaffoldOf = (
 	typeName: string,
 	config: OkfitConfig,
 	options: { readonly directory?: string } = {},
-): Result.Result<ScaffoldDefinition, ScaffoldOptionUnknown | ScaffoldOptionMissing> => {
+): Result.Result<ScaffoldDefinition, ScaffoldOptionUnknown> => {
 	const base = derive(typeName, config, options.directory);
 	const declared = declarationOf(config, typeName)?.scaffold;
 	const definition: ScaffoldDefinition =
@@ -309,6 +317,10 @@ const badSegment = (segment: string): boolean =>
 
 const RESERVED_NAMES = new Set(["index.md", "log.md"]);
 
+/** The longest file or directory name, in UTF-8 bytes, that the common file systems (ext4, APFS, NTFS) accept. */
+const MAX_SEGMENT_BYTES = 255;
+const encoder = new TextEncoder();
+
 const fileProblem = (file: string): typeof ScaffoldFileInvalid.Type.problem | undefined => {
 	if (file === "") return "empty";
 	const unsafe = unsafePathProblem(file);
@@ -316,6 +328,7 @@ const fileProblem = (file: string): typeof ScaffoldFileInvalid.Type.problem | un
 	if (file.startsWith("/") || /^[A-Za-z]:/u.test(file)) return "not-relative";
 	const segments = file.split("/");
 	if (file.includes("\\") || segments.some(badSegment)) return "bad-segment";
+	if (segments.some((segment) => encoder.encode(segment).length > MAX_SEGMENT_BYTES)) return "segment-too-long";
 	// A letter-case variant is the reserved file on a case-insensitive file system (macOS, Windows).
 	if (RESERVED_NAMES.has((segments.at(-1) ?? "").toLowerCase())) return "reserved-name";
 	return file.endsWith(".md") ? undefined : "not-markdown";
@@ -418,7 +431,7 @@ const renderConcept = (
 	return Result.succeed({
 		file,
 		text: `---\n${yaml.success}---\n${closedBody === "" ? "" : `\n${closedBody}`}`,
-		pending: definition.required.filter((key) => !Object.hasOwn(frontmatter, key)),
+		pending: definition.required.filter((key) => Concept.isAbsent(frontmatter[key])),
 	});
 };
 
@@ -428,9 +441,9 @@ const renderConcept = (
  * the derived scaffold every type gets, and `render` is the pure function that fills it in.
  *
  * - `of(typeName, config, { directory? })`: the scaffold of a type, the declared pieces over the derived ones, as a
- *   `Result`: it fails with `ScaffoldOptionUnknown` (a template uses an option the scaffold does not take) or
- *   `ScaffoldOptionMissing` (`{slug}` with no `title` option) when the merged pieces do not fit, so the fault is found
- *   when the definition is built.
+ *   `Result`: it fails with `ScaffoldOptionUnknown` when the merged pieces do not fit (a template uses an option the
+ *   scaffold does not take, or `{slug}` with no `title` option: `option` is `slug`), so the fault is found when the
+ *   definition is built.
  * - `render(definition, options, context)`: fill a scaffold in. Returns the new file's path (relative to the bundle
  *   root, `/`-separated, ending in `.md`, never `index.md` or `log.md` in any letter case, never leaving the bundle, no
  *   segment a Windows device name) and its text, or the first problem: a template naming an option the scaffold does
@@ -451,7 +464,7 @@ export const Scaffold: {
 		typeName: string,
 		config: OkfitConfig,
 		options?: { readonly directory?: string },
-	) => Result.Result<ScaffoldDefinition, ScaffoldOptionUnknown | ScaffoldOptionMissing>;
+	) => Result.Result<ScaffoldDefinition, ScaffoldOptionUnknown>;
 	readonly render: (
 		definition: ScaffoldDefinition,
 		options: Readonly<Record<string, string>>,
