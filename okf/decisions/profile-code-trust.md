@@ -15,11 +15,11 @@ sources:
     title: ProfileScope.code withholds the module; the manifest still loads.
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T23:48:08Z
+  at: 2026-12-20T23:49:49Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: ed54dc5c06fad2a7
+    body: 7bedb43737c37696
 ---
 
 # Profile code runs only where the consumer's own config lets it, and false wins
@@ -102,7 +102,7 @@ consumer's own config files.
   the real working directory to stand in; that is the weaker check, and a hold for ownership it decided says
   so in the finding (`ResolvedProjectConfig.codeOwnerNote`). The CLI, the MCP server and the language server
   all provide it from `process.getuid?.()`. A
-  foreign-owned `.git` means no trusted repository at all. Otherwise the code is held as `untrusted` (the
+  foreign-owned `.git` means no trusted repository at all, and so does a `.git` that is a symlink: the marker is judged as the entry it is (`lstat`), a real directory or the file a linked worktree and a submodule have, so a link cannot borrow the owner of whatever it points at. Otherwise the code is held as `untrusted` (the
   status is `checkout-untrusted`, though no checkout is involved: it means the code's source is not trusted
   to run) and one `profile-code-skipped` finding says which of these failed. An explicit `--config` is not
   exempt. The repository root is the nearest directory with a `.git` entry, found by walking the file system,

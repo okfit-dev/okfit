@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, symlink } from "node:fs/promises";
+import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
@@ -224,6 +224,49 @@ describe("who owns what runs", () => {
 				assert.include(planted.configHeld ?? "", "repository marker");
 				assert.include(planted.configHeld ?? "", "owned by another user");
 				// control: the user's own marker runs it
+				const own = yield* resolveFrom(cwd, join(dir, "okfit.toml"));
+				assert.strictEqual(Option.getOrThrow(own.profile).code, "ran");
+				assert.strictEqual(loadsOf(key), 1);
+			}),
+		),
+	);
+
+	it.effect("a .git that is a symlink is no repository root, whoever owns what it points at", () =>
+		withDir("okfit-workrepo-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				// the user's own directory, reached through a link a planter could have put in a shared directory
+				yield* project(dir, key, { "elsewhere/HEAD": "ref: refs/heads/main\n", "work/keep": "" });
+				yield* Effect.promise(() => symlink(join(dir, "elsewhere"), join(dir, ".git")));
+				const cwd = join(dir, "work");
+				const linked = yield* resolveFrom(cwd, join(dir, "okfit.toml"));
+				assert.strictEqual(Option.getOrThrow(linked.profile).code, "untrusted");
+				assert.strictEqual(loadsOf(key), 0);
+				assert.include(linked.configHeld ?? "", "repository marker");
+				assert.include(linked.configHeld ?? "", "link");
+				// control: the same tree with a real directory, which the user owns, runs the code
+				yield* Effect.promise(async () => {
+					await rm(join(dir, ".git"));
+					await mkdir(join(dir, ".git"));
+					await writeFile(join(dir, ".git", "HEAD"), "ref: refs/heads/main\n");
+				});
+				const real = yield* resolveFrom(cwd, join(dir, "okfit.toml"));
+				assert.strictEqual(Option.getOrThrow(real.profile).code, "ran");
+				assert.strictEqual(loadsOf(key), 1);
+			}),
+		),
+	);
+
+	it.effect("a .git file, as a linked worktree and a submodule have, is a repository root the user owns", () =>
+		withDir("okfit-workrepo-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* project(dir, key, { ".git": "gitdir: /elsewhere/.git/worktrees/w\n", "work/keep": "" });
+				const cwd = join(dir, "work");
+				const planted = yield* resolveFrom(cwd, join(dir, "okfit.toml"), Option.none(), namedEntry(".git"));
+				assert.strictEqual(Option.getOrThrow(planted.profile).code, "untrusted");
+				assert.include(planted.configHeld ?? "", "owned by another user");
+				assert.strictEqual(loadsOf(key), 0);
 				const own = yield* resolveFrom(cwd, join(dir, "okfit.toml"));
 				assert.strictEqual(Option.getOrThrow(own.profile).code, "ran");
 				assert.strictEqual(loadsOf(key), 1);

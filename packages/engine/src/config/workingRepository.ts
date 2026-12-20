@@ -1,5 +1,5 @@
 import { Walker } from "@effected/walker";
-import { Effect, FileSystem, Path } from "effect";
+import { Effect, FileSystem, Option, Path } from "effect";
 import { untrustedLine } from "../render/plainLine.js";
 import { withinRoot } from "../validate/repository.js";
 import { expectedOwner, ownerOf } from "./owner.js";
@@ -32,7 +32,8 @@ export const WORKING_DIRECTORY_OWNER_NOTE =
  * repository that holds the working directory (the repository root or below, where the root is the nearest directory at or
  * above `cwd` that holds a `.git`, a directory or the file a linked worktree and a submodule have) or, when no repository
  * holds `cwd`, in `cwd` itself; and the `.git` taken as the root (else the working directory) and each config file are
- * owned by the current user.
+ * owned by the current user. The `.git` is judged as the entry it is (`lstat`): a real directory, or the file a linked
+ * worktree and a submodule have, and not a link.
  *
  * @remarks
  * Decided by real paths, so a link neither lets a config outside the repository pass for one inside it nor hides that a
@@ -76,7 +77,15 @@ export const judgeWorkingRepository = (
 			);
 		}
 		if (repository) {
-			if ((yield* ownerOf(path.join(top, ".git"))) !== owner) {
+			// The marker itself, not what it points at: a link planted as `.git` would otherwise borrow the owner of any
+			// directory the user owns. A real directory, or the file a linked worktree and a submodule have, owned by the user.
+			const marker = yield* fs.lstat(path.join(top, ".git")).pipe(Effect.option);
+			if (Option.isNone(marker) || (marker.value.type !== "Directory" && marker.value.type !== "File")) {
+				return held(
+					"the git repository marker (.git) of the working repository is a link or cannot be inspected, so it is not trusted as a repository root",
+				);
+			}
+			if (Option.getOrUndefined(marker.value.uid) !== owner) {
 				return heldForOwner(
 					"the git repository marker (.git) of the working repository is owned by another user, so it is not trusted as a repository root",
 				);

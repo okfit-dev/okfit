@@ -2,20 +2,24 @@ import { Effect, FileSystem, Layer, Option } from "effect";
 import { ProcessOwner, processOwnerOf } from "../../src/config/owner.js";
 
 /**
- * Runs `effect` over a file system that reports every path `foreign` accepts as owned by another user: its `stat` answers
- * the real owner plus one. A test cannot `chown`, so ownership is injected where the engine asks for it; nothing else
- * about the file system changes. `foreign` sees the path as the engine passes it (a real path for anything it resolved).
+ * Runs `effect` over a file system that reports every path `foreign` accepts as owned by another user: its `stat` and its
+ * `lstat` answer the real owner plus one. A test cannot `chown`, so ownership is injected where the engine asks for it
+ * (`stat` follows a link and `lstat` does not, and the engine uses each where it matters); nothing else about the file
+ * system changes, so a real symlink in a test directory is still a symlink to `lstat`. `foreign` sees the path as the
+ * engine passes it (a real path for anything it resolved).
  */
 export const ownedByAnother =
 	(foreign: (path: string) => boolean) =>
 	<A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R | FileSystem.FileSystem> =>
-		Effect.updateService(effect, FileSystem.FileSystem, (fs) => ({
-			...fs,
-			stat: (path: string) =>
-				Effect.map(fs.stat(path), (info) =>
-					foreign(path) ? { ...info, uid: Option.map(info.uid, (uid) => uid + 1) } : info,
-				),
-		}));
+		Effect.updateService(effect, FileSystem.FileSystem, (fs) => {
+			const another = (path: string, info: FileSystem.File.Info): FileSystem.File.Info =>
+				foreign(path) ? { ...info, uid: Option.map(info.uid, (uid) => uid + 1) } : info;
+			return {
+				...fs,
+				stat: (path: string) => Effect.map(fs.stat(path), (info) => another(path, info)),
+				lstat: (path: string) => Effect.map(fs.lstat(path), (info) => another(path, info)),
+			};
+		});
 
 /** A path that is the entry `name` inside any directory. */
 export const entryNamed = (name: string) => (path: string) => path.endsWith(`/${name}`);
