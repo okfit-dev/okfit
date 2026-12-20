@@ -349,6 +349,8 @@ export const planMove = Effect.fn("Move.plan")(function* (
  * because the rename is last. A link swapped in between the kit's last check and its rename call can still redirect that
  * one call: the file system names files by path. A link swapped into the destination's path after the first check and before
  * its directories are made can still have them made through it; the check after refuses, but those empty directories stay.
+ * The final rename acts on both paths and is checked on the destination side only: a parent of the source swapped for a link
+ * after the confined write of the moved file is the same class of race.
  * An alias of the moved file is refused at plan time ({@link MoveError} `aliased`).
  *
  * @public

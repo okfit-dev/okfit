@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T04:15:53Z
+  at: 2026-12-20T04:20:03Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 6be34d353f4375f0
+    body: a1c5bf2535b8e434
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -832,7 +832,9 @@ destination. The destination's directory, and every directory above it, is check
 made (the nearest one that exists is asked when it is not made yet), so a link swapped in after the plan has nothing
 created through it; a link swapped in between that check and the directories being made is still caught by the check
 after, which leaves only empty directories. A link swapped in between the kit's last check and its rename call can still
-redirect that one call.
+redirect that one call. The final rename acts on both the source and the destination path and is confined only on the
+destination side (the directory check just before it): a parent of the source swapped for a link after the confined
+write of the moved file is the same class of race.
 
 A move whose file is named by an alias (a link inside the bundle whose real path is the moved file) is refused at plan
 time, a dry run included (`MoveError` `aliased`, exit `64` as the other refusals, nothing written): the alias would be left
