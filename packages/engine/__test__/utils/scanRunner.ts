@@ -392,9 +392,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		if (event.refresh && (check.kind === "opaque" || askedOutside(check)))
 			return { refresh: true, reason: "refresh requested" };
 		// Asking whether a result exists must not make one: a member is created only where a run records its result.
-		const stored = Option.getOrUndefined(
-			Option.map(results.peek(resultKey(check.id, root, file)), (held) => facts.current(held)),
-		);
+		const stored = Option.getOrUndefined(results.current(resultKey(check.id, root, file)));
 		if (stored === undefined || !sameRevisions(stored.revisions, inputsOfRun(check, root, file).revisions)) return OWED;
 		// What the run asked of git was made at a revision: it is owed again when the repository's has moved (or was not read).
 		if (stored.gitRevision !== undefined && stored.gitRevision !== outsideHeld?.peek(root)) return OWED;
