@@ -24,7 +24,8 @@ export const UNPLACED = "";
  * Every set-level finding of `resolution`, and the rejections of config files in the window's record, grouped by the
  * absolute file each is published on (`""` for a finding no file can carry, which the caller logs).
  *
- * A resolved set contributes `setLevelFindings` and the issues of every `invalid` entry; a failed one a single
+ * A resolved set contributes `setLevelFindings` and the issues of every entry (an `invalid` entry's refusal, a present
+ * one's notes about its config, such as a profile that did not load); a failed one a single
  * `config-invalid` error, on the range the failure points at when it has one. A finding goes on the file it names when
  * that file (resolved against the set's project root) is under `folder`, otherwise on the consumer's config file (the
  * project source of the set, or the `configPath` a failure names). A rejection of `rejections` belongs to the folder
@@ -72,9 +73,9 @@ export const setReportFor = (
 		for (const entry of set.bundles) if (entry.configPath !== undefined) configFiles.add(entry.configPath);
 		const findings = [
 			...setLevelFindings(set, false),
-			...set.bundles.flatMap((entry) =>
-				entry.state === "invalid" ? collect([], entry.issues, [], [], entry.name) : [],
-			),
+			// Every entry's own findings: an `invalid` entry's refusal, and a present one's notes about its config (a profile that
+			// did not load, a profile whose code did not run, a key in the wrong place), which the CLI reports in its run.
+			...set.bundles.flatMap((entry) => collect([], entry.issues, [], [], entry.name)),
 		];
 		for (const finding of findings) {
 			const named = finding.file === "" ? undefined : path.resolve(set.projectRoot, finding.file);

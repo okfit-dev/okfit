@@ -149,6 +149,12 @@ export interface WindowEngine {
 	 * repository's content, and the front end decides what to show of them.
 	 */
 	readonly rejections: () => Effect.Effect<ReadonlyArray<RenderedDiagnostic>>;
+	/**
+	 * The files the engine's loaded profiles were read from, by real path: each manifest and code module (config sources of
+	 * role `profile`). The engine confined every one to the repository of the config that names the profile before it read
+	 * it, so a front end that watches exactly these watches nothing a profile merely asked for.
+	 */
+	readonly profileFiles: () => Effect.Effect<ReadonlyArray<string>>;
 }
 
 /**
@@ -266,8 +272,14 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 				return found;
 			});
 
+		const profileFiles: WindowEngine["profileFiles"] = () =>
+			Effect.map(engine.sources(), (sources) =>
+				sources.flatMap((source) => (source.kind === "config" && source.digest !== undefined ? [source.path] : [])),
+			);
+
 		return {
 			resolve,
+			profileFiles,
 			remove: (folder) =>
 				exclusive(Effect.asVoid(Effect.andThen(commit([{ _tag: "FolderRemoved", folder }]), forgetLeft))),
 			folder: (folder) => engine.folder(folder),

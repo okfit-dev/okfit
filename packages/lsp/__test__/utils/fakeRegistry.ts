@@ -74,6 +74,7 @@ export const makeFakeRegistry = (
 		warm: unused("warm"),
 		referenceContext: unused("referenceContext"),
 		failed: Effect.succeed([]),
+		profileFiles: Effect.succeed([]),
 	};
 	return { registry, calls };
 };

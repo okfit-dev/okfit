@@ -6,8 +6,8 @@
 
 import { LspTrace, LspUri } from "@effected/lsp";
 import type { Distribution } from "@okfit/engine";
-import type { Duration, Scope } from "effect";
-import { Cause, Deferred, Effect, Exit, Option, Queue } from "effect";
+import type { Duration } from "effect";
+import { Cause, Deferred, Effect, Exit, Option, Queue, Scope } from "effect";
 import { URI_OPTIONS } from "./convert/platform.js";
 import { registerCodeActions } from "./features/actions.js";
 import { registerCommands } from "./features/commands.js";
@@ -18,6 +18,7 @@ import { registerHover } from "./features/hover.js";
 import { registerInlayHints } from "./features/inlayHints.js";
 import { OKFIT_CODE_ACTION_KINDS, OKFIT_COMMANDS } from "./features/names.js";
 import { registerNavigation } from "./features/navigation.js";
+import { makeProfileWatchers } from "./features/profileWatchers.js";
 import { registerWorkspaceSymbols } from "./features/symbols.js";
 import type { ListenOutcome, LspTransportShape } from "./protocol/LspTransport.js";
 import { withMessageSpans } from "./protocol/messageSpans.js";
@@ -146,6 +147,9 @@ export const serve = (
 		// A full revalidate resolves its folder through the registry, built after the publisher: until it is set a
 		// revalidate validates what the window holds.
 		const linksBox: { registry: SessionRegistryShape | undefined } = { registry: undefined };
+		// The profile watchers need the registry, built after the publisher whose callback asks them to sync.
+		const watchersBox: { sync: Effect.Effect<void> | undefined } = { sync: undefined };
+		const serveScope = yield* Scope.Scope;
 		const publisher = yield* makeRevalidatePublisher(
 			traced,
 			{ get: (path) => memoryBox.documents?.get(path) ?? Effect.succeed(Option.none()) },
@@ -165,7 +169,15 @@ export const serve = (
 		const registry = yield* makeSessionRegistry({
 			delay,
 			maxWait,
-			onResolve: publisher.publishSet,
+			// A resolution may have moved the profile files; the client is asked in a fiber of its own, never in the caller's.
+			onResolve: (folder, resolution, rejections) =>
+				Effect.andThen(
+					publisher.publishSet(folder, resolution, rejections),
+					Effect.forkIn(
+						Effect.suspend(() => watchersBox.sync ?? Effect.void),
+						serveScope,
+					),
+				),
 			onFolderDropped: publisher.clearSet,
 			// A root whose entry changed, or whose config an event accepted, is warmed up afresh by the next `okfit/concepts`.
 			onEntryChanged: (handle) => forgetWarmup(handle.bundleRoot),
@@ -202,18 +214,36 @@ export const serve = (
 			enqueue(method === UNSPANNED_NOTIFICATION ? unit : LspTrace.notification(unit, method));
 
 		// Whether the client declared `textDocument.codeAction.disabledSupport`; set in `onInitialize`, read per request.
-		const capabilityBox = { disabledSupport: false };
+		// `watchProfiles`: whether it can register file watchers by relative pattern, which the profile files are watched by.
+		const capabilityBox = { disabledSupport: false, watchProfiles: false, initialized: false };
+		const watchers = yield* makeProfileWatchers(
+			traced,
+			registry,
+			// A client takes no request from the server before it has sent `initialized`.
+			() => capabilityBox.watchProfiles && capabilityBox.initialized,
+		);
+		watchersBox.sync = watchers.sync;
 		yield* traced.onInitialize((params) =>
 			Effect.suspend(() => {
 				capabilityBox.disabledSupport = params.capabilities.textDocument?.codeAction?.disabledSupport === true;
+				const watching = params.capabilities.workspace?.didChangeWatchedFiles;
+				capabilityBox.watchProfiles =
+					watching?.dynamicRegistration === true && watching.relativePatternSupport === true;
 				return Effect.as(registry.setFolders(initialFolders(params)), INITIALIZE_RESULT);
 			}),
 		);
 		yield* traced.onInitialized(() =>
-			Effect.logInfo(
-				distribution === undefined
-					? `okfit-lsp ${LSP_VERSION}`
-					: `okfit-lsp ${LSP_VERSION} via ${distribution.name} ${distribution.version}`,
+			Effect.andThen(
+				Effect.logInfo(
+					distribution === undefined
+						? `okfit-lsp ${LSP_VERSION}`
+						: `okfit-lsp ${LSP_VERSION} via ${distribution.name} ${distribution.version}`,
+				),
+				// The folders resolved during `initialize`, before the client could take a registration.
+				Effect.suspend(() => {
+					capabilityBox.initialized = true;
+					return Effect.forkIn(watchers.sync, serveScope);
+				}),
 			),
 		);
 		yield* traced.onNotification<DidChangeWorkspaceFoldersParams>(DID_CHANGE_WORKSPACE_FOLDERS, ({ event }) =>
