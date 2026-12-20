@@ -2,6 +2,8 @@ import { StructWithAdditional } from "@effected/schemastore";
 import { Schema } from "effect";
 import { GENERATED_AT_TOLERANCE_TEXT } from "./GeneratedAtFuture.js";
 import { INTEGRITY_KEY, OKFIT_KEY_PREFIX } from "./Integrity.js";
+import { keysAreVisible } from "./internal/hiddenNames.js";
+import { unsafePathProblem } from "./internal/unsafeText.js";
 
 /**
  * Severity a lint rule is configured to. `"info"` extends spec 4.2's
@@ -432,11 +434,13 @@ export const LintTable = Schema.Struct({
  *
  * @public
  */
-export const LintNamespaceTable = Schema.Record(Schema.String, LintLevel).annotate({
-	title: "Profile lint severities",
-	description:
-		'`[lint.<namespace>]`: severity overrides for the codes of the profile named <namespace>, keyed by the code name without the namespace and with hyphens written as underscores: `[lint.recipes] missing_photo = "off"` sets `recipes/missing-photo`.',
-});
+export const LintNamespaceTable = Schema.Record(Schema.String, LintLevel)
+	.annotate({
+		title: "Profile lint severities",
+		description:
+			'`[lint.<namespace>]`: severity overrides for the codes of the profile named <namespace>, keyed by the code name without the namespace and with hyphens written as underscores: `[lint.recipes] missing_photo = "off"` sets `recipes/missing-photo`.',
+	})
+	.check(keysAreVisible("[lint] code key", unsafePathProblem));
 
 /**
  * The type of a `[lint.<namespace>]` sub-table.
@@ -462,11 +466,13 @@ const CORE_KEYS: ReadonlySet<string> = new Set(Object.keys(LintTable.fields));
 // Core's keys are declared; every other key is a profile namespace, so it holds a table. `StructWithAdditional` gives each
 // key exactly one judge (a bare `String` rest would also judge the core keys), and the published JSON Schema is
 // `properties` plus `additionalProperties`. A misspelt core key (a scalar) fails as a non-table.
-const LintConfigSchema = StructWithAdditional(LintTable, LintNamespaceTable).annotate({
-	title: "Lint severities",
-	description:
-		"Per-code severity overrides. Any key omitted keeps its default. A profile's codes are set in a sub-table named by the profile's namespace: [lint.recipes].",
-});
+const LintConfigSchema = StructWithAdditional(LintTable, LintNamespaceTable)
+	.annotate({
+		title: "Lint severities",
+		description:
+			"Per-code severity overrides. Any key omitted keeps its default. A profile's codes are set in a sub-table named by the profile's namespace: [lint.recipes].",
+	})
+	.check(keysAreVisible("[lint] namespace", unsafePathProblem));
 
 /**
  * The whole `[lint]` table: core's keys ({@link (LintTable:variable)}) and one `[lint.<namespace>]` sub-table per

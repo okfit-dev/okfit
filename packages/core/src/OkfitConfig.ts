@@ -10,10 +10,11 @@ import { Actor, ActorPattern } from "./Actor.js";
 import type { DiagnosticSeverity, LintCode } from "./Diagnostic.js";
 import { isLintCode } from "./Diagnostic.js";
 import { controlCharacterProblem } from "./internal/controlCharacter.js";
+import { hiddenIssue, keysAreVisible, nameIsVisible, namesAreVisible } from "./internal/hiddenNames.js";
 import { PLACEHOLDER_NAME_PATTERN, placeholdersIn } from "./internal/placeholders.js";
 import { isLintStray, unknownPathsOf } from "./internal/unknownPaths.js";
 import type { UnsafeTextProblem } from "./internal/unsafeText.js";
-import { shown, unsafeBodyProblem, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
+import { unsafeBodyProblem, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
 import {
 	LintConfig,
 	LintLevel,
@@ -272,10 +273,7 @@ export const ScaffoldDeclaration = Schema.Struct({
 			// shown, never echoed, in the problem: the key is the one thing that is hostile.
 			for (const key of Object.keys(declaration.frontmatter ?? {})) {
 				if (unsafePathProblem(key) !== undefined) {
-					problems.push({
-						path: ["frontmatter"],
-						issue: `the frontmatter key ${shown(key)} may not hold a control, bidi, zero-width or other invisible character`,
-					});
+					problems.push(hiddenIssue(["frontmatter"], "frontmatter key", key));
 				}
 			}
 			// What a template writes is what a reader sees: no bidi, invisible or control character in a literal either.
@@ -345,9 +343,11 @@ export const TypeDeclaration = Schema.Struct({
 		}),
 	),
 	fields: Schema.optionalKey(
-		Schema.Record(Schema.String, FieldDeclaration).annotate({
-			description: "Extension fields this type's frontmatter may declare.",
-		}),
+		Schema.Record(Schema.String, FieldDeclaration)
+			.annotate({
+				description: "Extension fields this type's frontmatter may declare.",
+			})
+			.check(keysAreVisible("field key", unsafePathProblem)),
 	),
 	scaffold: Schema.optionalKey(ScaffoldDeclaration),
 })
@@ -360,14 +360,7 @@ export const TypeDeclaration = Schema.Struct({
 			// A required key is spelt out as a frontmatter key by a scaffold, so it is held to the same strict rule.
 			(declaration.required ?? []).flatMap(
 				(key): Array<Schema.FilterIssue> =>
-					unsafePathProblem(key) === undefined
-						? []
-						: [
-								{
-									path: ["required"],
-									issue: `the required key ${shown(key)} may not hold a control, bidi, zero-width or other invisible character`,
-								},
-							],
+					unsafePathProblem(key) === undefined ? [] : [hiddenIssue(["required"], "required key", key)],
 			),
 		),
 	);
@@ -557,7 +550,7 @@ export const okfitConfigFields = Schema.Struct({
 						'The named profile merged under `DEFAULTS < profile < file`, or "none" to disable profile merging.',
 					default: "software-project",
 					examples: ["software-project", "none"],
-				}),
+				}).check(nameIsVisible("profile name", unsafePathProblem)),
 			),
 			non_concepts: Schema.optionalKey(
 				Schema.Array(
@@ -586,20 +579,24 @@ export const okfitConfigFields = Schema.Struct({
 	concepts: Schema.optionalKey(
 		Schema.Struct({
 			required: Schema.optionalKey(
-				Schema.Array(Schema.String).annotate({
-					title: "Required frontmatter keys",
-					description: "Frontmatter keys every concept must carry, beyond the spec's required set.",
-					default: [],
-				}),
+				Schema.Array(Schema.String)
+					.annotate({
+						title: "Required frontmatter keys",
+						description: "Frontmatter keys every concept must carry, beyond the spec's required set.",
+						default: [],
+					})
+					.check(namesAreVisible("required key", unsafePathProblem)),
 			),
 			tags: Schema.optionalKey(
 				Schema.Struct({
 					required: Schema.optionalKey(
-						Schema.Array(Schema.String).annotate({
-							title: "Required tags",
-							description: "Tags every concept must carry.",
-							default: [],
-						}),
+						Schema.Array(Schema.String)
+							.annotate({
+								title: "Required tags",
+								description: "Tags every concept must carry.",
+								default: [],
+							})
+							.check(namesAreVisible("required tag", unsafeTextProblem)),
 					),
 				}),
 			),
@@ -638,16 +635,20 @@ export const okfitConfigFields = Schema.Struct({
 	),
 	lint: Schema.optionalKey(LintConfig),
 	types: Schema.optionalKey(
-		Schema.Record(Schema.String, TypeDeclaration).annotate({
-			title: "Concept type declarations",
-			description: "One entry per concept type, keyed by type name.",
-		}),
+		Schema.Record(Schema.String, TypeDeclaration)
+			.annotate({
+				title: "Concept type declarations",
+				description: "One entry per concept type, keyed by type name.",
+			})
+			.check(keysAreVisible("type name", unsafeTextProblem)),
 	),
 	tags: Schema.optionalKey(
-		Schema.Record(Schema.String, TagDeclaration).annotate({
-			title: "Tag declarations",
-			description: "One entry per tag, keyed by tag name.",
-		}),
+		Schema.Record(Schema.String, TagDeclaration)
+			.annotate({
+				title: "Tag declarations",
+				description: "One entry per tag, keyed by tag name.",
+			})
+			.check(keysAreVisible("tag name", unsafeTextProblem)),
 	),
 	bundle_set: Schema.optionalKey(
 		Schema.Struct({
