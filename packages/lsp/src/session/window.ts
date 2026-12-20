@@ -9,6 +9,7 @@ import type {
 	FolderState,
 	MigrationFixKind,
 	MigrationFixPlan,
+	ProfileProse,
 	RenderedDiagnostic,
 	RevalidateError,
 	RevalidateTier,
@@ -45,6 +46,8 @@ export interface RootSession {
 	readonly signals: () => Effect.Effect<Option.Option<ReadonlyMap<string, ConceptSignal>>>;
 	/** The config the caller holds for the root (the bundle entry's), handed back as given. */
 	readonly config: () => OkfitConfig;
+	/** The strings of {@link RootSession.config} a profile wrote and the bundle's own files did not override. */
+	readonly profileProse: () => ProfileProse;
 	/**
 	 * Asks for a refresh: the root's next `full` revalidate is dispatched with `refresh: true`, so every opaque check runs
 	 * again whatever its policy says, once. An `edit` revalidate leaves the request for the `full` one. The request is the
@@ -135,7 +138,7 @@ export interface WindowEngine {
 	/** Validates one bundle root on `tier`; `now` is read once by the caller. */
 	readonly revalidate: (root: string, tier: RevalidateTier, now: DateTime.Utc) => Effect.Effect<RootOutcome>;
 	/** The view of one root; `config` is the entry's config the caller holds. */
-	readonly session: (root: string, config: OkfitConfig) => RootSession;
+	readonly session: (root: string, config: OkfitConfig, profileProse?: ProfileProse) => RootSession;
 	/**
 	 * The rejection of every config file on record, as the engine renders it: one diagnostic per file, `file` the absolute
 	 * path of the config file, only for a file that still has a last good value in force (a file that was never good is
@@ -280,7 +283,7 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 					}),
 				),
 			revalidate,
-			session: (root, config): RootSession => {
+			session: (root, config, profileProse = new Set<string>()): RootSession => {
 				const key = path.resolve(root);
 				return {
 					root: key,
@@ -293,6 +296,7 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 					graph: () => engine.graph(key),
 					signals: () => engine.signals(key),
 					config: () => config,
+					profileProse: () => profileProse,
 					requestRefresh: () => Effect.sync(() => void refreshing.add(key)),
 					revalidate: ({ now, tier }) => revalidate(key, tier, now),
 					planMigration: (options) => engine.planMigration(key, options),

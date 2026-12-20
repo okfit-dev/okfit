@@ -14,6 +14,7 @@ export const entryOf = (root: string, access: Access, over: Partial<BundleEntry>
 	config: OkfitConfig.DEFAULTS,
 	profile: Option.none(),
 	profileName: "default",
+	profileProse: new Set<string>(),
 	configPath: undefined,
 	access,
 	state: "present",

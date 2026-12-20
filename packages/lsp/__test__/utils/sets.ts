@@ -37,6 +37,7 @@ export const entryAt = (root: string, over: Partial<BundleEntry> = {}): BundleEn
 	config: OkfitConfig.DEFAULTS,
 	profile: Option.none(),
 	profileName: "none",
+	profileProse: new Set<string>(),
 	configPath: undefined,
 	access: "read-write",
 	state: "present",

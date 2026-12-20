@@ -28,6 +28,8 @@ export { provideConfig } from "./config/layer.js";
 export type { ConfigSourceInfo } from "./config/local.js";
 export { localConfigPath } from "./config/local.js";
 export { localTrackedFindings } from "./config/localTracked.js";
+export type { ProfileProse } from "./config/prose.js";
+export { isProfileProse } from "./config/prose.js";
 export { repositoryTrustFor } from "./config/repositoryTrust.js";
 export type { ResolveProjectConfigInput, ResolvedProjectConfig } from "./config/resolve.js";
 export { resolveProjectConfig } from "./config/resolve.js";

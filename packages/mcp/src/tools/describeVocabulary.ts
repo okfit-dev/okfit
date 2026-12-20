@@ -1,6 +1,6 @@
 import { UntrustedText } from "@effected/kit";
-import type { ContextTag, ContextType } from "@okfit/engine";
-import { contextEnvelope, describeChecks, describeConfigStates } from "@okfit/engine";
+import type { ContextTag, ContextType, ProfileProse } from "@okfit/engine";
+import { contextEnvelope, describeChecks, describeConfigStates, isProfileProse } from "@okfit/engine";
 
 import { Effect, Option } from "effect";
 
@@ -43,38 +43,45 @@ const nullable = <A, B>(value: A | null, map: (value: A) => B): B | null => (val
 /**
  * The vocabulary a config declares, made safe to hand an agent. Every name (a type, a tag, a field, a required field,
  * an allowed value) is something an agent passes back, so it goes through `UntrustedText.verbatim`, whichever bundle's config
- * it is. The prose (descriptions and authoring guidance) of the project's own config stays as written; a mounted
- * bundle's is another repository's text: descriptions are one plain line of at most 500 characters, guidance one plain
- * line of at most 2000.
+ * it is. The prose (descriptions and authoring guidance) the project's own config wrote stays as written; a mounted
+ * bundle's is another repository's text, and so is any prose a profile wrote, in the project's own bundle too
+ * (`prose`, which entries a profile contributed): descriptions are one plain line of at most 500 characters, guidance
+ * one plain line of at most 2000.
  */
 const cleanVocabulary = (
 	types: ReadonlyArray<ContextType>,
 	tags: ReadonlyArray<ContextTag>,
 	own: boolean,
+	prose: ProfileProse,
 ): { readonly types: ReadonlyArray<ContextType>; readonly tags: ReadonlyArray<ContextTag> } => {
-	const description = (text: string): string => (own ? text : untrustedLine(text));
+	/** Whether the string at `path` is the project's own words: its own bundle's, and no profile's. */
+	const ours = (...path: ReadonlyArray<string>): boolean => own && !isProfileProse(prose, ...path);
+	const description = (text: string, ...path: ReadonlyArray<string>): string =>
+		ours(...path) ? text : untrustedLine(text);
 	return {
 		types: types.map((type) => ({
 			name: UntrustedText.verbatim(type.name),
-			description: nullable(type.description, description),
-			guidance: nullable(type.guidance, (text) => (own ? text : unattributedLine(text))),
+			description: nullable(type.description, (text) => description(text, "types", type.name, "description")),
+			guidance: nullable(type.guidance, (text) =>
+				ours("types", type.name, "guidance") ? text : unattributedLine(text),
+			),
 			required: nullable(type.required, (names) => names.map(UntrustedText.verbatim)),
 			require_verified: type.require_verified,
 			fields: type.fields.map((field) => ({
 				name: UntrustedText.verbatim(field.name),
-				description: description(field.description),
+				description: description(field.description, "types", type.name, "fields", field.name, "description"),
 				kind: field.kind,
 				values: nullable(field.values, (values) =>
 					values.map((value) => ({
 						name: UntrustedText.verbatim(value.name),
-						description: description(value.description),
+						description: description(value.description, "types", type.name, "fields", field.name, "values", value.name),
 					})),
 				),
 			})),
 		})),
 		tags: tags.map((tag) => ({
 			name: UntrustedText.verbatim(tag.name),
-			description: nullable(tag.description, description),
+			description: nullable(tag.description, (text) => description(text, "tags", tag.name, "description")),
 		})),
 	};
 };
@@ -102,7 +109,7 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 			checks,
 			configStates,
 		});
-		const vocabulary = cleanVocabulary(envelope.types, envelope.tags, isOwnName(set, entry.name));
+		const vocabulary = cleanVocabulary(envelope.types, envelope.tags, isOwnName(set, entry.name), entry.profileProse);
 		// LEGACY(task-5): the typed presets ride on the legacy parts until the manifest's `[[docs_presets]]` is the source.
 		const docsPresets = Option.match(entry.profile, { onNone: () => [], onSome: (p) => p.legacy?.docsPresets ?? [] });
 		return {

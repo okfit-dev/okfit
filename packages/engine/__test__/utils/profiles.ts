@@ -143,3 +143,30 @@ export const hostileBuiltin = (
 		],
 	}),
 });
+
+/** Text with an escape sequence, a right-to-left override and a line break: what a profile's prose must not carry to a reader raw. */
+export const HOSTILE_PROSE = `${String.fromCodePoint(0x1b)}[31m${String.fromCodePoint(0x202e)} x\ny`;
+
+/**
+ * A built-in `hx` that contributes the type `Note` (description, guidance and a field with a value described), the tag
+ * `hx-tag` and the code `c`, every description holding {@link HOSTILE_PROSE} after `label`.
+ */
+export const hostileProseBuiltin = (label: string): BuiltinProfile => ({
+	manifest: {
+		profile: { name: "hx", contract: 1, description: `${label} ${HOSTILE_PROSE}` },
+		types: {
+			Note: {
+				description: `${label} ${HOSTILE_PROSE}`,
+				guidance: `${label} ${HOSTILE_PROSE}`,
+				fields: {
+					owner: {
+						description: `${label} ${HOSTILE_PROSE}`,
+						values: { gold: `${label} ${HOSTILE_PROSE}` },
+					},
+				},
+			},
+		},
+		tags: { "hx-tag": { description: `${label} ${HOSTILE_PROSE}` } },
+		codes: { c: { description: `${label} ${HOSTILE_PROSE}`, default: "error" as const } },
+	},
+});

@@ -428,7 +428,7 @@ export const makeSessionRegistry = (
 				return accessBox.current;
 			},
 			entry,
-			session: window.session(entry.root, entry.config),
+			session: window.session(entry.root, entry.config, entry.profileProse),
 			scheduler,
 		});
 

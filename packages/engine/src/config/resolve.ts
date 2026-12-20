@@ -11,6 +11,8 @@ import { resolveBundleRoot, resolveProjectRoot } from "./anchor.js";
 import type { ConfigSourceInfo } from "./local.js";
 import { localConfigPath, tierOfResolver } from "./local.js";
 import { readLocalOverlay } from "./overlay.js";
+import type { ProfileProse } from "./prose.js";
+import { NO_PROFILE_PROSE, profileProseOf } from "./prose.js";
 import type { BundleSetConfigError } from "./set.js";
 
 /**
@@ -41,6 +43,8 @@ export interface ResolvedProjectConfig {
 	readonly config: OkfitConfig;
 	readonly profile: Option.Option<LoadedProfile>;
 	readonly profileName: string;
+	/** The strings of `config` the profile wrote and the project's files did not override: another author's text. */
+	readonly profileProse: ProfileProse;
 	readonly discovered: Option.Option<DiscoveredConfig>;
 	/**
 	 * `discovered`'s path, or `undefined` when no config file was found; what `RunOptions.configPath` and
@@ -85,6 +89,8 @@ export const mergeWithProfile = (
 		readonly config: OkfitConfig;
 		readonly profile: Option.Option<LoadedProfile>;
 		readonly profileName: string;
+		/** The strings of `config` the profile wrote and `file` did not override. */
+		readonly profileProse: ProfileProse;
 	},
 	never,
 	ProfileResolver
@@ -102,7 +108,11 @@ export const mergeWithProfile = (
 			onNone: () => OkfitConfig.DEFAULTS,
 			onSome: (p) => OkfitConfig.merge(OkfitConfig.DEFAULTS, p.config),
 		});
-		return { config: OkfitConfig.merge(base, file), profile, profileName };
+		const profileProse = Option.match(profile, {
+			onNone: () => NO_PROFILE_PROSE,
+			onSome: (p) => profileProseOf(p.config, file),
+		});
+		return { config: OkfitConfig.merge(base, file), profile, profileName, profileProse };
 	});
 
 /**
@@ -216,7 +226,7 @@ export const resolveProjectConfigFrom = (
 			onSome: (overlay) => OkfitConfig.merge(fileConfig, overlay),
 		});
 
-		const { config: merged, profile, profileName } = yield* mergeWithProfile(effectiveFile);
+		const { config: merged, profile, profileName, profileProse } = yield* mergeWithProfile(effectiveFile);
 
 		const discovered: Option.Option<DiscoveredConfig> =
 			discoveredSource === undefined
@@ -241,6 +251,7 @@ export const resolveProjectConfigFrom = (
 			config: merged,
 			profile,
 			profileName,
+			profileProse,
 			discovered,
 			configPath: discoveredSource?.path,
 			sources: loaded,

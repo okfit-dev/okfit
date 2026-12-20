@@ -13,6 +13,7 @@ import { realOrAbsent, withinRoot } from "../validate/repository.js";
 import type { Boundary, BoundaryAnchor, KnownCheckout } from "./boundary.js";
 import { escapeText, resolveBoundary } from "./boundary.js";
 import type { ConfigSourceInfo } from "./local.js";
+import type { ProfileProse } from "./prose.js";
 import type { ResolvedProjectConfig } from "./resolve.js";
 import { mergeWithProfile } from "./resolve.js";
 
@@ -79,6 +80,11 @@ export interface BundleEntry {
 	readonly config: OkfitConfig;
 	readonly profile: Option.Option<LoadedProfile>;
 	readonly profileName: string;
+	/**
+	 * The strings of `config` the profile wrote and the bundle's own files did not override: another author's text, so a
+	 * front end shows it as it shows another repository's, even for the project's own bundle.
+	 */
+	readonly profileProse: ProfileProse;
 	readonly configPath: string | undefined;
 	readonly access: Access;
 	/**
@@ -505,6 +511,7 @@ interface Governing {
 	readonly config: OkfitConfig;
 	readonly profile: Option.Option<LoadedProfile>;
 	readonly profileName: string;
+	readonly profileProse: ProfileProse;
 	readonly configPath: string | undefined;
 	readonly issues: ReadonlyArray<Diagnostic>;
 }
@@ -1434,6 +1441,7 @@ export const resolveBundleSetWith = (
 					config: resolved.config,
 					profile: resolved.profile,
 					profileName: resolved.profileName,
+					profileProse: resolved.profileProse,
 					configPath: resolved.configPath,
 					access: draft.access,
 					...(draft.readOnlyBy.length > 0 ? { readOnlyBy: draft.readOnlyBy } : {}),
@@ -1457,6 +1465,7 @@ export const resolveBundleSetWith = (
 				config: governing.config,
 				profile: governing.profile,
 				profileName: governing.profileName,
+				profileProse: governing.profileProse,
 				configPath: governing.configPath,
 				access: draft.access,
 				...(draft.readOnlyBy.length > 0 ? { readOnlyBy: draft.readOnlyBy } : {}),

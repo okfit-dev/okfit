@@ -139,6 +139,28 @@ describe("humanContext", () => {
 			}),
 	);
 
+	it.effect("prints a type and a tag description of a profile as one plain line, whichever profile wrote it", () =>
+		Effect.sync(() => {
+			// A profile's prose is another author's text: an escape, a bidi override and a line break in it never reach a terminal.
+			const hostile = `${String.fromCodePoint(0x1b)}[31m${String.fromCodePoint(0x202e)} x\ny`;
+			const built = contextEnvelope({
+				...baseInput,
+				config: {
+					extensions: {},
+					types: { Note: { description: hostile, guidance: hostile } },
+					tags: { hx: { description: hostile } },
+				},
+			});
+			const lines = humanContext(built);
+			// control: both bullets are there, so what follows is about their text
+			assert.isTrue(lines.some((line) => line.startsWith("  Note ") && line.endsWith("x y")));
+			assert.isTrue(lines.some((line) => line.startsWith("  hx ") && line.endsWith("x y")));
+			assert.isTrue(
+				lines.every((line) => !line.includes("\u001b") && !line.includes("\u202e") && !line.includes("\n")),
+			);
+		}),
+	);
+
 	it.effect("renders one bullet per type and per tag, in the envelope's already-sorted order", () =>
 		Effect.sync(() => {
 			const built = contextEnvelope({ ...baseInput, config: fullConfig });

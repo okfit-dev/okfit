@@ -130,9 +130,11 @@ export const StaleAfterDuration: Schema.Codec<Duration.Duration, string> = Schem
 export const FieldDeclaration = Schema.Struct({
 	description: Schema.String.annotate({ description: "What this extension field means." }),
 	values: Schema.optionalKey(
-		Schema.Record(Schema.String, Schema.String).annotate({
-			description: "The allowed values, each with a one-sentence description.",
-		}),
+		Schema.Record(Schema.String, Schema.String)
+			.annotate({
+				description: "The allowed values, each with a one-sentence description.",
+			})
+			.check(keysAreVisible("allowed value", unsafeTextProblem)),
 	),
 	kind: Schema.optionalKey(
 		Schema.Literal("path").annotate({

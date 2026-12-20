@@ -16,6 +16,7 @@ const entryAt = (root: string): BundleEntry => ({
 	config: {} as BundleEntry["config"],
 	profile: Option.none(),
 	profileName: "none",
+	profileProse: new Set<string>(),
 	configPath: undefined,
 	access: "read-write",
 	state: "present",

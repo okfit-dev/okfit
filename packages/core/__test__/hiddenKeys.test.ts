@@ -21,6 +21,10 @@ const positions: ReadonlyArray<readonly [string, (name: string) => unknown]> = [
 	["a [lint] namespace name", (name) => ({ lint: { [name]: { some_code: "off" } } })],
 	["a [lint.<ns>] key", (name) => ({ lint: { recipes: { [name]: "off" } } })],
 	["bundle.profile", (name) => ({ bundle: { profile: name } })],
+	[
+		"a types.<T>.fields.<f>.values key",
+		(name) => ({ types: { Note: { fields: { owner: { description: "d", values: { [name]: "d" } } } } } }),
+	],
 	["a types.<T>.fields key", (name) => ({ types: { Note: { fields: { [name]: { description: "d" } } } } })],
 ];
 
