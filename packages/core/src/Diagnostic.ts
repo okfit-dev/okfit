@@ -76,6 +76,7 @@ export const LintCode = Schema.Literals([
 	"bundle-config-invalid",
 	"profile-unloadable",
 	"profile-contract-unsupported",
+	"profile-code-skipped",
 ]);
 /** @public */
 export type LintCode = typeof LintCode.Type;

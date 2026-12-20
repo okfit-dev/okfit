@@ -48,6 +48,7 @@ describe("which core codes a profile may default", () => {
 			"bundle_config_invalid",
 			"profile_unloadable",
 			"profile_contract_unsupported",
+			"profile_code_skipped",
 			"non_concept_unlisted",
 			"actor_email",
 			"scaffold_invalid",

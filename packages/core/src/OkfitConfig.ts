@@ -759,6 +759,14 @@ export const okfitConfigFields = Schema.Struct({
 					}),
 				),
 				access: Schema.optionalKey(Access),
+				trusted: Schema.optionalKey(
+					Schema.Boolean.annotate({
+						title: "Trusted checkout",
+						description:
+							"Whether okfit may run the code of a profile that a bundle in this checkout names. Absent means false: the profile's manifest still loads, its code module is never imported, and its checks are listed as `checkout-untrusted`. Setting it to true runs that code on this machine with your permissions, whenever okfit validates the project. It never covers the checkout's git configuration, which stays in untrusted mode. Only this config file (the project's config or its local overlay) can grant it; a bundle's own config cannot.",
+						examples: [true],
+					}),
+				),
 				purpose: Schema.optionalKey(
 					Schema.String.annotate({
 						title: "Purpose",
@@ -881,6 +889,22 @@ export const okfitConfigFields = Schema.Struct({
 			description: "How okfit bundles settle behaves for this project.",
 		}),
 	),
+	profiles: Schema.optionalKey(
+		Schema.Struct({
+			allow_code: Schema.optionalKey(
+				Schema.Boolean.annotate({
+					title: "Allow profile code",
+					description:
+						"Whether okfit may import and run the code module of a profile named by [bundle.profile] path or package. Absent means true: the project's own profile, and one a bundle in this repository names (outside a declared checkout), run on this machine with your permissions whenever okfit validates the project. Set false to load manifests only: each declared check is listed as `profile-code-disallowed` and nothing is imported. False wins: it counts if either the project's config or its local overlay (okfit.local.toml) sets it, so a tracked true never undoes an untracked false. Only those two files are read: a user-level config cannot set it, and a bundle's own config cannot (config-misplaced-key). Profiles that ship with okfit are unaffected. The 5 second limit on an import covers only its promise: a module that blocks the thread or keeps the event loop alive (a timer, an open handle) can hang okfit when code is allowed.",
+					examples: [false],
+				}),
+			),
+		}).annotate({
+			title: "Profiles",
+			description:
+				"How okfit treats the code of profiles that are not built in. Read from the project's config and its local overlay only.",
+		}),
+	),
 	extensions: Schema.Record(Schema.String, Schema.Unknown),
 	// Wire bookkeeping, not a key a human writes: set by a decode (`unknownPathsOf` over the raw document) when a known table
 	// held a key okfit ignored, stripped by the encode, and absent from the published document (`okfitConfigDocumentFields`
@@ -958,6 +982,7 @@ export const okfitConfigDocumentFields = Schema.StructWithRest(
 		contribute: okfitConfigFields.fields.contribute,
 		submit: okfitConfigFields.fields.submit,
 		settle: okfitConfigFields.fields.settle,
+		profiles: okfitConfigFields.fields.profiles,
 		concepts: okfitConfigFields.fields.concepts,
 		lifecycle: okfitConfigFields.fields.lifecycle,
 		actors: okfitConfigFields.fields.actors,
@@ -1110,6 +1135,7 @@ const LINT_KEY: Record<LintCode, LintTableKey> = {
 	"bundle-config-invalid": "bundle_config_invalid",
 	"profile-unloadable": "profile_unloadable",
 	"profile-contract-unsupported": "profile_contract_unsupported",
+	"profile-code-skipped": "profile_code_skipped",
 };
 
 // D-34 defaults, keyed by the [lint] table spelling.
@@ -1166,6 +1192,7 @@ const DEFAULT_LINT: Required<typeof LintTable.Type> = {
 	bundle_config_invalid: "error",
 	profile_unloadable: "error",
 	profile_contract_unsupported: "error",
+	profile_code_skipped: "info",
 };
 
 const toSeverity = (level: LintLevel): DiagnosticSeverity | "off" => (level === "warn" ? "warning" : level);

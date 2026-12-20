@@ -67,11 +67,21 @@ const profileStrays: Walker = (raw) => {
 		: [];
 };
 
+/** The keys of a `[profiles]` table that okfit reads: anything else is ignored, and named, so a misspelt switch is not silent. */
+const PROFILES_TABLE_KEYS: ReadonlySet<string> = new Set(["allow_code"]);
+
+const profilesStrays: Walker = (raw) =>
+	isTable(raw.profiles)
+		? Object.keys(raw.profiles as RawTable)
+				.filter((key) => !PROFILES_TABLE_KEYS.has(key))
+				.map((key) => `profiles.${pathKey(key)}`)
+		: [];
+
 /**
  * The walkers, one per known table that ignores a key it does not know. A table that gains one adds it here: the wire,
  * the local overlay and every other reader of a raw document then agree on what was ignored.
  */
-const WALKERS: ReadonlyArray<Walker> = [lintStrays, profileStrays];
+const WALKERS: ReadonlyArray<Walker> = [lintStrays, profileStrays, profilesStrays];
 
 /**
  * The dotted paths of the keys under a known table of the raw config document that okfit ignores, as a record keyed by

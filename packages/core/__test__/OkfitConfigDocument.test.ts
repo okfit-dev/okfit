@@ -41,7 +41,7 @@ const document = () =>
 const properties = () => document().properties as Record<string, Record<string, unknown>>;
 
 describe("okfitConfigDocumentFields", () => {
-	it("drops extensions and keeps the other fourteen top-level keys", () => {
+	it("drops extensions and keeps the other fifteen top-level keys", () => {
 		assert.deepStrictEqual(Object.keys(properties()).sort(), [
 			"actors",
 			"bundle",
@@ -53,6 +53,7 @@ describe("okfitConfigDocumentFields", () => {
 			"lifecycle",
 			"lint",
 			"okf_version",
+			"profiles",
 			"references",
 			"repo",
 			"settle",
@@ -215,6 +216,7 @@ describe("okfitConfigDocumentFields", () => {
 				["bundle_config_invalid", "bundle-config-invalid"],
 				["profile_unloadable", "profile-unloadable"],
 				["profile_contract_unsupported", "profile-contract-unsupported"],
+				["profile_code_skipped", "profile-code-skipped"],
 				["surface_unmatched", "surface-unmatched"],
 				["index_metadata_invalid", "index-metadata-invalid"],
 				["entry_ignored", "entry-ignored"],

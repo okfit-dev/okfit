@@ -385,6 +385,14 @@ export const LintTable = Schema.Struct({
 			default: "error",
 		}),
 	),
+	profile_code_skipped: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "profile-code-skipped",
+			description:
+				'A profile named by [bundle.profile] path or package has code that did not run, because [profiles] allow_code is false or the checkout that holds the bundle is not trusted. The finding says why and how many declared checks did not run. Default "info".',
+			default: "info",
+		}),
+	),
 	surface_unmatched: Schema.optionalKey(
 		LintLevel.annotate({
 			title: "surface-unmatched",
@@ -515,6 +523,7 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	bundle_config_invalid: false,
 	profile_unloadable: false,
 	profile_contract_unsupported: false,
+	profile_code_skipped: false,
 });
 
 /**

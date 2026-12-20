@@ -257,6 +257,14 @@
 							"read-write"
 						]
 					},
+					"trusted": {
+						"type": "boolean",
+						"title": "Trusted checkout",
+						"description": "Whether okfit may run the code of a profile that a bundle in this checkout names. Absent means false: the profile's manifest still loads, its code module is never imported, and its checks are listed as `checkout-untrusted`. Setting it to true runs that code on this machine with your permissions, whenever okfit validates the project. It never covers the checkout's git configuration, which stays in untrusted mode. Only this config file (the project's config or its local overlay) can grant it; a bundle's own config cannot.",
+						"examples": [
+							true
+						]
+					},
 					"purpose": {
 						"type": "string",
 						"title": "Purpose",
@@ -422,6 +430,22 @@
 			"additionalProperties": false,
 			"title": "Settle",
 			"description": "How okfit bundles settle behaves for this project."
+		},
+		"profiles": {
+			"type": "object",
+			"properties": {
+				"allow_code": {
+					"type": "boolean",
+					"title": "Allow profile code",
+					"description": "Whether okfit may import and run the code module of a profile named by [bundle.profile] path or package. Absent means true: the project's own profile, and one a bundle in this repository names (outside a declared checkout), run on this machine with your permissions whenever okfit validates the project. Set false to load manifests only: each declared check is listed as `profile-code-disallowed` and nothing is imported. False wins: it counts if either the project's config or its local overlay (okfit.local.toml) sets it, so a tracked true never undoes an untracked false. Only those two files are read: a user-level config cannot set it, and a bundle's own config cannot (config-misplaced-key). Profiles that ship with okfit are unaffected. The 5 second limit on an import covers only its promise: a module that blocks the thread or keeps the event loop alive (a timer, an open handle) can hang okfit when code is allowed.",
+					"examples": [
+						false
+					]
+				}
+			},
+			"additionalProperties": false,
+			"title": "Profiles",
+			"description": "How okfit treats the code of profiles that are not built in. Read from the project's config and its local overlay only."
 		},
 		"concepts": {
 			"type": "object",
@@ -1523,6 +1547,28 @@
 					"title": "profile-contract-unsupported",
 					"description": "A profile named by [bundle.profile] path or package was written for a profile contract this okfit does not support, so the bundle validates against the defaults. Default \"error\".",
 					"default": "error",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"profile_code_skipped": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "profile-code-skipped",
+					"description": "A profile named by [bundle.profile] path or package has code that did not run, because [profiles] allow_code is false or the checkout that holds the bundle is not trusted. The finding says why and how many declared checks did not run. Default \"info\".",
+					"default": "info",
 					"x-taplo": {
 						"docs": {
 							"enumValues": [

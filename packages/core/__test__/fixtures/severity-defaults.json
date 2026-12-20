@@ -50,5 +50,6 @@
  "config-local-tracked": "warning",
  "bundle-config-invalid": "error",
  "profile-unloadable": "error",
- "profile-contract-unsupported": "error"
+ "profile-contract-unsupported": "error",
+ "profile-code-skipped": "info"
 }
