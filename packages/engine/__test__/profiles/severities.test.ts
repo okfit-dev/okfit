@@ -6,7 +6,7 @@ import { make as makePinned } from "../../src/engine/Engine.js";
 import { ProfileResolver } from "../../src/profiles/resolver.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
-import { probe } from "../utils/profiles.js";
+import { gated, probe } from "../utils/profiles.js";
 
 describe("a profile manifest's default severity", () => {
 	const tree = { [`${ROOT}/a.md`]: moduleConcept("A") };
@@ -39,5 +39,31 @@ describe("describeChecks over a profile's manifest defaults", () => {
 			assert.strictEqual(severityOf(sessionConfig()), "warning");
 			assert.strictEqual(severityOf(sessionConfig({ probe: { late: "info" } })), "info");
 		}).pipe(Effect.provide(ProfileResolver.layer({ builtins: [probe()] }))),
+	);
+});
+
+describe("a code whose manifest default is off", () => {
+	const tree = { [`${ROOT}/a.md`]: moduleConcept("A") };
+
+	/** What a full event over the `fz` profile ran and reported, under `lint`. */
+	const eventUnder = (lint: Parameters<typeof sessionConfig>[0]) =>
+		Effect.gen(function* () {
+			const profile = yield* ProfileResolver.use((resolver) => resolver.resolve("fz"));
+			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(lint), profile }))]);
+			const outcome = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
+			const found = (yield* engine.bundleDiagnostics(ROOT)).get("a.md") ?? [];
+			return {
+				ran: outcome.checkRuns.some(({ id }) => id === "fz/gate"),
+				codes: found.filter(({ code }) => code === "fz/gate").map(({ severity }) => severity),
+			};
+		}).pipe(Effect.provide(Layer.mergeAll(enginePlatform(tree), ProfileResolver.layer({ builtins: [gated()] }))));
+
+	it.effect("does not run and reports nothing until the config turns it on", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* eventUnder({}), { ran: false, codes: [] });
+			// The control: the same check runs and reports once the config sets a level.
+			assert.deepStrictEqual(yield* eventUnder({ fz: { gate: "warn" } }), { ran: true, codes: ["warning"] });
+		}),
 	);
 });

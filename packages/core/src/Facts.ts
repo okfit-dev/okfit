@@ -70,7 +70,8 @@ export interface TagRules {
 export type Scaffolds = Readonly<Record<string, Result.Result<ScaffoldDefinition, ScaffoldOptionUnknown>>>;
 
 /**
- * What a check says about the config file itself: the top-level keys it did not recognise, and the keys it ignored under a known table, in file order, the
+ * What a check says about the config file itself: the top-level keys it did not recognise (in the order the file gave
+ * them), the dotted paths of the keys it ignored under a known table (sorted, one record across every layer), the
  * `okf_version` it states and the path it was read from.
  *
  * @public

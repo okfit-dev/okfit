@@ -10,7 +10,8 @@ import type { Located } from "./located.js";
 
 /**
  * `config-unknown-key`: one finding per top-level key of the config that okfit did not recognise, then one per dotted path
- * of a key it ignored under a known table (`lint.brokn_links`), each in file order. A key is another person's text (a
+ * of a key it ignored under a known table (`lint.brokn_links`). The top-level keys come in the order the file gave them,
+ * the dotted paths sorted (they are a record merged across layers, so a file order does not survive). A key is another person's text (a
  * mounted checkout's own file), so the message shows it on one plain line, hidden characters as markers, cut when long.
  */
 export const configUnknownKeyFindings = (
