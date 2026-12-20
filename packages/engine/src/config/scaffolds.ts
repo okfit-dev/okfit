@@ -10,18 +10,20 @@ import type { LoadedProfile } from "../profiles/load.js";
  *
  * @internal
  */
-export const scaffoldsOf = (config: OkfitConfig, profile: Option.Option<LoadedProfile>): Scaffolds => {
-	const directories = new Map(
-		Option.match(profile, {
-			onNone: () => [],
-			onSome: ({ manifest }) =>
-				(manifest.layout?.directories ?? []).map(({ directory, type }) => [type, directory] as const),
-		}),
-	);
-	return Object.fromEntries(
-		Object.keys(config.types ?? {}).map((name) => {
-			const directory = directories.get(name);
-			return [name, Scaffold.of(name, config, directory === undefined ? {} : { directory })];
-		}),
-	);
+export const scaffoldsOf = (config: OkfitConfig, profile: Option.Option<LoadedProfile>): Scaffolds =>
+	Object.fromEntries(Object.keys(config.types ?? {}).map((name) => [name, scaffoldOf(config, profile, name)]));
+
+/**
+ * The scaffold of the one declared type `name`, as {@link scaffoldsOf} builds it for the type: the declared pieces over the
+ * derived ones, the derived file pattern under the directory the profile's layout puts the type in. What `okfit new` makes a
+ * concept with. The caller has checked that `config` declares `name`.
+ *
+ * @internal
+ */
+export const scaffoldOf = (config: OkfitConfig, profile: Option.Option<LoadedProfile>, name: string) => {
+	const directory = Option.match(profile, {
+		onNone: () => undefined,
+		onSome: ({ manifest }) => manifest.layout?.directories.findLast((entry) => entry.type === name)?.directory,
+	});
+	return Scaffold.of(name, config, directory === undefined ? {} : { directory });
 };

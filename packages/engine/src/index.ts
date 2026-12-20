@@ -71,6 +71,7 @@ export {
 	InitOverwriteError,
 	MigrationWriteError,
 	MoveError,
+	NewError,
 	QueryConceptNotFoundError,
 	QuerySelectionError,
 	QueryUnknownVocabularyError,
@@ -128,6 +129,8 @@ export {
 } from "./mounts/run.js";
 export type { MovePlan, PlanError, PlanMoveOptions, RunMoveOptions } from "./move/run.js";
 export { planMove, runMove } from "./move/run.js";
+export type { NewFailure, NewPlan, PlanNewOptions, RunNewOptions } from "./new/run.js";
+export { planNew, runNew } from "./new/run.js";
 export type { DocumentInput } from "./overlay/documents.js";
 export { provideDocuments, resolveDocumentPath } from "./overlay/documents.js";
 export { OkfitPlatform } from "./platform.js";
@@ -180,6 +183,7 @@ export {
 	setDiagnostics,
 } from "./render/json.js";
 export { MoveEnvelope, moveEnvelope } from "./render/move.js";
+export { NewEnvelope, newEnvelope } from "./render/new.js";
 export { UNTRUSTED_LINE_CAP, plainLine, untrustedLine } from "./render/plainLine.js";
 export {
 	ConceptSummary,
