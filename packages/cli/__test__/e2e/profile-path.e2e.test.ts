@@ -289,6 +289,41 @@ describe("the switch for profile code, through the built bin", () => {
 			}).pipe(Effect.provide(NodeServices.layer)),
 	);
 	it.effect(
+		"a user-level allow_code = false holds the module under --config too, and the control without it runs the module",
+		() =>
+			Effect.gen(function* () {
+				const sandbox = yield* Effect.promise(() => makeSandbox());
+				const marker = join(sandbox.cwd, "marker.txt");
+				const xdgConfig = join(sandbox.env.XDG_CONFIG_HOME ?? "", "okfit", "config.toml");
+				yield* Effect.promise(async () => {
+					await seed(sandbox.cwd);
+					await write(xdgConfig, "[profiles]\nallow_code = false\n");
+					await cp(join(RECIPES, "okfit-profile.toml"), join(sandbox.cwd, "prof", "okfit-profile.toml"));
+					await write(
+						join(sandbox.cwd, "prof", "checks.js"),
+						`import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "ran");\nexport default () => ({ checks: [] });\n`,
+					);
+				});
+				const explicit = ["--config", join(sandbox.cwd, "okfit.toml")];
+				const refused = yield* runOkfit(["validate", ...explicit, "--format", "json", "--skip-provenance"], sandbox);
+				const report = JSON.parse(refused.stdout) as {
+					diagnostics: ReadonlyArray<{ code: string; message: string }>;
+				};
+				const skipped = report.diagnostics.filter((d) => d.code === "profile-code-skipped");
+				assert.strictEqual(skipped.length, 1, refused.stdout);
+				assert.include(skipped[0]?.message ?? "", "user-level config");
+				assert.isFalse(
+					yield* Effect.promise(() => exists(marker)),
+					"--config ran the module the user's config forbade",
+				);
+
+				// Control: with no refusal the same command runs the module, so the marker can appear.
+				yield* Effect.promise(() => rm(xdgConfig));
+				yield* runOkfit(["validate", ...explicit, "--format", "json", "--skip-provenance"], sandbox);
+				assert.strictEqual(yield* Effect.promise(() => readFile(marker, "utf8")), "ran");
+			}).pipe(Effect.provide(NodeServices.layer)),
+	);
+	it.effect(
 		"--no-local does not undo a local allow_code = false, and a control without the local file runs the module",
 		() =>
 			Effect.gen(function* () {

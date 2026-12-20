@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T15:17:45Z
+  at: 2026-12-20T23:31:39Z
 x-okfit-integrity:
   generated:
-    body: b41b4d12b0eff804
+    body: 7e26dcbc9a3ec5a9
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -204,7 +204,8 @@ chain with a conditional resolver list (K-10/K-57), assembled in
 `AppConfig.layer(OkfitConfigFile, ...)` call varying only the chain
 options: `--config <file>` given -- the path is statted first, then the
 layer carries only `resolvers: [ConfigResolver.explicitPath(path)]` and
-`xdg: false`, no upward walk, no XDG probe. No `--config` -- the layer
+`xdg: false`, no upward walk, no XDG probe (the user, native and system tiers are still read for
+a `[profiles] allow_code = false`, which holds profile code whatever the flag says). No `--config` -- the layer
 carries `resolvers: [ConfigResolver.upwardWalk({ filenames: [".okfit.toml",
 "okfit.toml", ".config/okfit.toml"], name: "project" })]` and
 `systemEtc: true`, landing personal defaults at

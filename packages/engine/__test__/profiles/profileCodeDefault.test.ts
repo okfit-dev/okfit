@@ -3,8 +3,9 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { AppDirs, Xdg, XdgPaths } from "@effected/xdg";
+import { OkfitConfigFile } from "@okfit/core";
 import { Effect, Layer, Option } from "effect";
-import { buildConfigLayer } from "../../src/config/layer.js";
+import { buildConfigLayer, machineConfigLayer } from "../../src/config/layer.js";
 import { HostRestriction } from "../../src/config/owner.js";
 import type { ProjectConfigFile } from "../../src/config/resolve.js";
 import { resolveProjectConfig, resolveProjectConfigFrom } from "../../src/config/resolve.js";
@@ -231,6 +232,96 @@ describe("a user-level or system config can only withhold", () => {
 				assert.strictEqual(misplaced.length, 1);
 				assert.include(misplaced[0]?.message ?? "", "only allow_code = false is honoured");
 			}).pipe(Effect.provide(testProfiles)),
+		),
+	);
+});
+
+/** Resolves with `--config <file>`: the explicit path is the only project config, and the user and system tiers are not read for content. */
+const resolveExplicit = (dir: string, file: string) =>
+	resolveProjectConfig({ pathArg: Option.none(), explicitConfigPath: Option.some(file), cwd: dir }).pipe(
+		Effect.provide(
+			buildConfigLayer({
+				explicitConfigPath: Option.some(file),
+				discoveryCwd: dir,
+				systemConfigDir: join(dir, "etc"),
+			}),
+		),
+		Effect.provide(envWith(dir)),
+	);
+
+describe("a user-level config's allow_code = false under --config", () => {
+	it.effect("holds the code of the explicit file, names the refusing file, and the control without it runs", () =>
+		withDir("okfit-codedefault-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* writeTree(dir, project(key, "[profiles]\nallow_code = true\n"));
+				const explicit = join(dir, "okfit.toml");
+				const user = join(dir, "xdg", "okfit", "config.toml");
+				yield* writeTree(dir, { "xdg/okfit/config.toml": "[profiles]\nallow_code = false\n" });
+				const held = yield* resolveExplicit(dir, explicit);
+				assert.strictEqual(held.profileCode, "disallowed");
+				assert.strictEqual(Option.getOrThrow(held.profile).code, "disallowed");
+				assert.include(held.profileCodeOff ?? "", user);
+				assert.strictEqual(loadsOf(key), 0);
+				// control: the same explicit file with no refusal runs the module
+				yield* writeTree(dir, { "xdg/okfit/config.toml": "# nothing\n" });
+				const on = yield* resolveExplicit(dir, explicit);
+				assert.strictEqual(on.profileCode, "run");
+				assert.strictEqual(Option.getOrThrow(on.profile).code, "ran");
+				assert.strictEqual(loadsOf(key), 1);
+			}),
+		),
+	);
+
+	it.effect("reads nothing but the refusal: the user tier's other keys and a true grant nothing", () =>
+		withDir("okfit-codedefault-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* writeTree(dir, project(key, ""));
+				yield* writeTree(dir, {
+					"xdg/okfit/config.toml": '[bundle]\npath = "elsewhere"\n[profiles]\nallow_code = true\n',
+				});
+				const resolved = yield* resolveExplicit(dir, join(dir, "okfit.toml"));
+				assert.strictEqual(resolved.profileCode, "disallowed");
+				assert.strictEqual(loadsOf(key), 0);
+				assert.strictEqual(resolved.config.bundle?.path, "okf");
+				assert.deepStrictEqual(
+					resolved.sources.map((source) => source.tier),
+					["project"],
+				);
+			}),
+		),
+	);
+
+	it.effect("a malformed allow_code in the user tier fails the load naming that file, and nothing is imported", () =>
+		withDir("okfit-codedefault-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* writeTree(dir, project(key, "[profiles]\nallow_code = true\n"));
+				yield* writeTree(dir, { "xdg/okfit/config.toml": '[profiles]\nallow_code = "no"\n' });
+				const failure = yield* Effect.flip(resolveExplicit(dir, join(dir, "okfit.toml")));
+				assert.strictEqual(failure._tag, "ConfigValidationError");
+				assert.include(JSON.stringify(failure), "xdg/okfit/config.toml");
+				assert.strictEqual(loadsOf(key), 0);
+			}),
+		),
+	);
+
+	it.effect("a system-tier allow_code = false is probed by the same layer", () =>
+		withDir("okfit-codedefault-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, { "etc/okfit/config.toml": "[profiles]\nallow_code = false\n" });
+				const sources = yield* Effect.gen(function* () {
+					return yield* (yield* OkfitConfigFile).discover;
+				}).pipe(
+					Effect.provide(machineConfigLayer({ systemConfigDir: join(dir, "etc") })),
+					Effect.provide(envWith(dir)),
+				);
+				assert.deepStrictEqual(
+					sources.map((source) => [source.path, source.resolver]),
+					[[join(dir, "etc", "okfit", "config.toml"), "system"]],
+				);
+			}),
 		),
 	);
 });

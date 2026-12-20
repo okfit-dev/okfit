@@ -1,5 +1,6 @@
 import type { ConfigReadError } from "@effected/config-file";
 import { UntrustedText } from "@effected/kit";
+import type { AppDirs, Xdg } from "@effected/xdg";
 import { OkfitConfig, OkfitConfigFile } from "@okfit/core";
 import type { PlatformError } from "effect";
 import { Console, Effect, FileSystem, Option, Path, Struct } from "effect";
@@ -11,6 +12,7 @@ import { ProfileResolver } from "../profiles/resolver.js";
 import { untrustedLine } from "../render/plainLine.js";
 import type { DiscoveredConfig } from "./anchor.js";
 import { resolveBundleRoot, resolveProjectRoot } from "./anchor.js";
+import { machineConfigLayer } from "./layer.js";
 import type { ConfigSourceInfo } from "./local.js";
 import { localConfigPath, tierOfResolver } from "./local.js";
 import { readLocalOverlay } from "./overlay.js";
@@ -284,33 +286,47 @@ export interface ProjectConfigFile {
 	readonly refusedBy?: string;
 }
 
+/** The machine's own tiers, built once: what {@link readProjectConfigFile} asks when `--config` leaves them out of its own chain. */
+const MACHINE_TIERS = machineConfigLayer();
+
 /**
  * Discovers the config file and decodes the winner; `None` when discovery found no config file.
+ *
+ * @remarks
+ * Also finds the machine-wide refusal (`ProjectConfigFile.refusedBy`). Without `--config` it is in the sources discovery
+ * returned below the winner. With `--config` the chain is the one explicit path alone, so the user, native and system
+ * tiers are asked separately, for the refusal and nothing else: what they say is not merged, and a file there that does
+ * not parse fails the read as it does without the flag.
  *
  * @internal
  */
 export const readProjectConfigFile: Effect.Effect<
 	Option.Option<ProjectConfigFile>,
 	ConfigReadError,
-	OkfitConfigFile
+	OkfitConfigFile | FileSystem.FileSystem | Path.Path | AppDirs | Xdg
 > = Effect.gen(function* () {
 	const okfitConfigFile = yield* OkfitConfigFile;
 	const sources = yield* okfitConfigFile.discover;
 	const source = sources[0];
+	if (source === undefined) return Option.none();
+	const below =
+		source.resolver === "explicit"
+			? yield* Effect.gen(function* () {
+					return yield* (yield* OkfitConfigFile).discover;
+				}).pipe(Effect.provide(MACHINE_TIERS))
+			: sources.slice(1);
 	// A user-level or system config can only withhold: its `allow_code = false` holds profile code on this machine, whatever
 	// the project says. Its `true` grants nothing, and is not looked at.
-	const refusing = sources
-		.slice(1)
-		.find((other) => tierOfResolver(other.resolver) !== "project" && other.value.profiles?.allow_code === false);
-	return source === undefined
-		? Option.none()
-		: Option.some({
-				path: source.path,
-				resolver: source.resolver,
-				...(source.match?.dir !== undefined ? { dir: source.match.dir } : {}),
-				value: source.value,
-				...(refusing === undefined ? {} : { refusedBy: refusing.path }),
-			});
+	const refusing = below.find(
+		(other) => tierOfResolver(other.resolver) !== "project" && other.value.profiles?.allow_code === false,
+	);
+	return Option.some({
+		path: source.path,
+		resolver: source.resolver,
+		...(source.match?.dir !== undefined ? { dir: source.match.dir } : {}),
+		value: source.value,
+		...(refusing === undefined ? {} : { refusedBy: refusing.path }),
+	});
 });
 
 /**
@@ -584,7 +600,7 @@ export const resolveProjectConfig = (
 ): Effect.Effect<
 	ResolvedProjectConfig,
 	ConfigReadError | ConfigMalformedError | BundleSetConfigError | PlatformError.PlatformError,
-	OkfitConfigFile | Path.Path | FileSystem.FileSystem | Digest.Digest | ProfileResolver
+	OkfitConfigFile | Path.Path | FileSystem.FileSystem | Digest.Digest | ProfileResolver | AppDirs | Xdg
 > =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;

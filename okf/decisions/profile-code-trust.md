@@ -15,11 +15,11 @@ sources:
     title: ProfileScope.code withholds the module; the manifest still loads.
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T22:42:51Z
+  at: 2026-12-20T23:31:39Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 100532f06279dbd3
+    body: f2dfa4ba64fea408
 ---
 
 # Profile code runs only where the consumer's own config lets it, and false wins
@@ -49,7 +49,10 @@ consumer's own config files.
   known about what it forbids; without the flag it fails the command as before.
 - **A user-level or system config can only withhold.** `allow_code = false` there holds profile
   code in every project on the machine, and the finding names the file that said so; any `false`
-  at any tier wins. `allow_code = true` there grants nothing and is reported as
+  at any tier wins. That holds under `--config <file>` too: the explicit file is the only project
+  config, but the user, native and system tiers are still read for the refusal alone (nothing else
+  in them is used), so a hook that passes `--config` cannot lift a machine-wide refusal.
+  `allow_code = true` there grants nothing and is reported as
   `config-misplaced-key`, as is any other key under `[profiles]`. A value there that is not a
   boolean fails the load of the config (exit 3), never an allow. A config outside the project
   also cannot name a profile by path or package at all, and cannot trust a checkout (see

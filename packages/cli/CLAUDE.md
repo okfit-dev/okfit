@@ -27,7 +27,12 @@ resolver chain:
 - **`--config <file>` given:** the path is statted first (`FileSystem.exists`,
   before any layer is built — K-1), then `AppConfig.layer` is built with
   `resolvers: [ConfigResolver.explicitPath(path)]` and `xdg: false`. No
-  upward walk, no XDG probe, no `systemEtc` tier.
+  upward walk, no XDG probe, no `systemEtc` tier. The one exception is a
+  refusal: `readProjectConfigFile` (`config/resolve.ts`) still reads the user,
+  native and system tiers through `machineConfigLayer` to find a
+  `[profiles] allow_code = false` there (`refusedBy`), and reads nothing else
+  from them. A file there that does not parse fails the run, as it does without
+  the flag.
 - **No `--config`:** `AppConfig.layer` with
   `resolvers: [ConfigResolver.upwardWalk({ filenames: [".okfit.toml",
   "okfit.toml", ".config/okfit.toml"], cwd, name: "project" })]` (C-1/C-2,

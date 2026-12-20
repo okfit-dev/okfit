@@ -45,6 +45,7 @@
 * Added Profile code runs only where the consumer's own config lets it, and false wins
 * Updated The local config file is a project-tier overlay, never part of discovery
 * Updated LSP
+* Updated Config discovery is assembled through AppConfig.layer, not a hand-rolled resolver chain
 
 ## 2026-12-19
 
