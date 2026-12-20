@@ -109,9 +109,9 @@ End-to-end coverage of the assembled program lives in `@okfit/cli`'s and
 - **A depth-aware test is named in `lib/scripts/test-tiers.ts`.** It reads its
   depth through `utils/testDepth.ts`, runs at sample depth on every pull request and at
   full depth in the `release` tier and locally. Add the file to `DEPTH_AWARE_TESTS`
-  (see `okf/decisions/test-tiers.md`). The list is empty: the one depth-aware test, the
-  fact graph's loop fuzz, moved to `@effected/facts` with the graph, so `utils/testDepth.ts`
-  has no reader today. It stays for the next test that needs a depth.
+  (see `okf/decisions/test-tiers.md`). Today that is the two runner oracle fuzzes,
+  `checks/runnerOracle.test.ts` and `checks/runnerOracleSet.test.ts`; the fact graph's own
+  loop fuzz moved to `@effected/facts` with the graph.
 - **`boundaries.test.ts` reads built output, so it is named in
   `lib/scripts/test-builds.ts`.** The `fast` tier builds `@okfit/engine` for it. A
   new non-e2e test that builds a path to `dist/prod` from `import.meta` (itself or through

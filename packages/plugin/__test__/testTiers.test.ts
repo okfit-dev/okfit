@@ -234,8 +234,8 @@ describe("the real test files of the workspace", () => {
 		assert.deepStrictEqual(untagged, []);
 	});
 
-	// The list is empty today, so "every listed file reads it" holds for free: the control proves the detection sees a
-	// reader, and the guard above it cannot go quiet by a regex that matches nothing.
+	// The control for the guard below: the detection sees a reader and spares a non-reader, so that guard cannot go quiet
+	// by a regex that matches nothing.
 	it("detects a source that reads the depth, and spares one that does not", () => {
 		assert.isTrue(readsDepth('import { testDepth } from "./utils/testDepth.js";'));
 		assert.isTrue(readsDepth("const depth = process.env.OKFIT_TEST_DEPTH;"));
