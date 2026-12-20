@@ -6,7 +6,9 @@ import { MemoryFileSystem } from "@effected/memfs";
 import type { Actor, OkfitConfig as OkfitConfigType } from "@okfit/core";
 import { Bundle, OkfitConfig } from "@okfit/core";
 import { DateTime, Effect, Layer, Option, Path } from "effect";
-import { NewError } from "../../src/errors.js";
+import { NO_PROFILE_PROSE } from "../../src/config/prose.js";
+import type { BundleEntry } from "../../src/config/set.js";
+import { BundleReadOnlyError, NewError } from "../../src/errors.js";
 import { planNew, runNew } from "../../src/new/run.js";
 import { HANG_TIMEOUT } from "../utils/linkFixture.js";
 import type { TestServices } from "../utils/platform.js";
@@ -598,6 +600,143 @@ describe("a link is never written through", () => {
 			),
 	);
 
+	it.effect(
+		"a directory of a multi-level path value swapped for a link out before the directories are made: no directory is made through it",
+		() =>
+			withBundle((okf, project) =>
+				Effect.gen(function* () {
+					const where: OkfitConfigType = {
+						types: {
+							Note: {
+								scaffold: {
+									file: "{where}/{slug}.md",
+									options: {
+										title: { description: "The title.", required: true },
+										where: { description: "Where.", required: true, kind: "path" },
+									},
+									frontmatter: { title: "{title}" },
+								},
+							},
+						},
+						extensions: {},
+					};
+					const [provide, change] = swapBefore("makeDirectory", async () => {
+						await symlink(join(project, "outside"), join(okf, "deep"));
+					});
+					const error = yield* refusal(
+						Effect.gen(function* () {
+							return yield* runNew({
+								type: "Note",
+								options: { title: "T", where: "deep/er/still" },
+								bundleRoot: okf,
+								config: yield* configWith(where),
+								profile: yield* profile,
+								now: NOW,
+								dryRun: false,
+							});
+						}).pipe(provide),
+					);
+					assert.strictEqual(change.ran, 1, "the swap must have run");
+					assert.strictEqual(error.reason, "symlink-escape");
+					assert.deepStrictEqual(yield* Effect.promise(() => treeOf(join(project, "outside"))), {
+						"keep.md": "keep\n",
+					});
+				}),
+			),
+	);
+
+	it.effect("a file that appears after the plan is refused as already there, and left as it is", () =>
+		withBundle((okf) =>
+			Effect.gen(function* () {
+				const target = join(okf, "decisions", "use-effect.md");
+				const [provide, change] = swapBefore("open", () => writeFile(target, "mine\n"));
+				const error = yield* refusal(attempt(okf).pipe(provide));
+				assert.strictEqual(change.ran, 1, "the swap must have run");
+				assert.strictEqual(error.reason, "destination-exists");
+				assert.strictEqual(error.file, "decisions/use-effect.md");
+				assert.strictEqual(yield* Effect.promise(() => readFile(target, "utf8")), "mine\n");
+			}),
+		),
+	);
+
+	it.effect(
+		"a directory swapped for a link that stays inside the bundle is refused as symlinked, not as an escape",
+		() =>
+			withBundle((okf, project) =>
+				Effect.gen(function* () {
+					const [provide, change] = swapBefore("open", async () => {
+						await mkdir(join(okf, "real"));
+						await rm(join(okf, "decisions"), { recursive: true });
+						await symlink(join(okf, "real"), join(okf, "decisions"));
+					});
+					const before = yield* Effect.promise(() => treeOf(join(project, "outside")));
+					const error = yield* refusal(attempt(okf).pipe(provide));
+					assert.strictEqual(change.ran, 1, "the swap must have run");
+					assert.strictEqual(error.reason, "symlinked");
+					assert.deepStrictEqual(yield* Effect.promise(() => treeOf(join(okf, "real"))), {});
+					assert.deepStrictEqual(yield* Effect.promise(() => treeOf(join(project, "outside"))), before);
+				}),
+			),
+	);
+
+	describe("a dry run through a linked directory", () => {
+		const dry = (okf: string) =>
+			Effect.gen(function* () {
+				return yield* runNew({
+					type: "Decision",
+					options: DECISION,
+					bundleRoot: okf,
+					config: yield* configWith(),
+					profile: yield* profile,
+					now: NOW,
+					dryRun: true,
+				});
+			});
+		for (const [name, reason, setup] of [
+			[
+				"out of the bundle",
+				"symlink-escape",
+				async (okf: string, project: string) => {
+					await rm(join(okf, "decisions"), { recursive: true });
+					await symlink(join(project, "outside"), join(okf, "decisions"));
+				},
+			],
+			[
+				"to a directory inside it",
+				"symlinked",
+				async (okf: string) => {
+					await mkdir(join(okf, "real"));
+					await rm(join(okf, "decisions"), { recursive: true });
+					await symlink(join(okf, "real"), join(okf, "decisions"));
+				},
+			],
+			[
+				"above a directory that is not made yet",
+				"symlink-escape",
+				async (okf: string, project: string) => {
+					await rm(join(okf, "decisions"), { recursive: true });
+					await symlink(join(project, "outside"), join(okf, "decisions"));
+					await mkdir(join(project, "outside", "nested"));
+				},
+			],
+		] as const) {
+			it.effect(
+				`reports the refusal when the directory is a link ${name}, and writes nothing`,
+				() =>
+					withBundle((okf, project) =>
+						Effect.gen(function* () {
+							yield* Effect.promise(() => setup(okf, project));
+							const before = yield* Effect.promise(() => treeOf(project));
+							const error = yield* refusal(dry(okf));
+							assert.strictEqual(error.reason, reason);
+							assert.deepStrictEqual(yield* Effect.promise(() => treeOf(project)), before);
+						}),
+					),
+				HANG_TIMEOUT,
+			);
+		}
+	});
+
 	it.effect("control: the same runs with a no-op swap write the file", () =>
 		withBundle((okf) =>
 			Effect.gen(function* () {
@@ -666,5 +805,62 @@ describe("a name that differs only in letter case or Unicode form", () => {
 			const elsewhere = yield* planOver({ ...seedOf(), [`${ROOT}/topics/Use-Effect.md`]: "x" }, "Use Effect");
 			assert.strictEqual(elsewhere.file, "decisions/use-effect.md");
 		}),
+	);
+});
+
+describe("a read-only bundle", () => {
+	const entryOf = (okf: string, access: "read" | "read-write"): BundleEntry => ({
+		name: "kit",
+		root: okf,
+		projectRoot: join(okf, ".."),
+		config: OkfitConfig.DEFAULTS,
+		profile: Option.none(),
+		profileName: "none",
+		profileProse: NO_PROFILE_PROSE,
+		configPath: undefined,
+		access,
+		readOnlyBy: access === "read" ? ["shared"] : [],
+		state: "present",
+		declaredIn: "project",
+		checkout: Option.some("shared"),
+		purpose: Option.none(),
+		references: new Map(),
+		issues: [],
+	});
+	const make = (okf: string, access: "read" | "read-write", dryRun: boolean) =>
+		Effect.gen(function* () {
+			return yield* runNew({
+				type: "Decision",
+				options: DECISION,
+				bundleRoot: okf,
+				config: yield* configWith(),
+				profile: yield* profile,
+				now: NOW,
+				dryRun,
+				entry: entryOf(okf, access),
+			});
+		});
+
+	it.effect("refuses before anything is made, names the bundle and the checkout, and a dry run is allowed", () =>
+		withBundle((okf, project) =>
+			Effect.gen(function* () {
+				const before = yield* Effect.promise(() => treeOf(project));
+				const error = yield* Effect.flip(make(okf, "read", false));
+				if (!(error instanceof BundleReadOnlyError))
+					throw new Error(`expected BundleReadOnlyError, got ${String(error)}`);
+				assert.strictEqual(error.bundle, "kit");
+				assert.strictEqual(error.checkout, "shared");
+				assert.deepStrictEqual(yield* Effect.promise(() => treeOf(project)), before);
+				const dry = yield* make(okf, "read", true);
+				assert.strictEqual(dry.plan.file, "decisions/use-effect.md");
+				assert.deepStrictEqual(yield* Effect.promise(() => treeOf(project)), before);
+				// control: the same call into a read-write bundle writes the file
+				yield* make(okf, "read-write", false);
+				assert.include(
+					yield* Effect.promise(() => readFile(join(okf, "decisions", "use-effect.md"), "utf8")),
+					"type: Decision",
+				);
+			}),
+		),
 	);
 });
