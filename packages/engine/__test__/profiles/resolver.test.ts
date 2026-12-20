@@ -48,6 +48,21 @@ describe("ProfileResolver", () => {
 		}),
 	);
 
+	it.effect(
+		"an unknown profile name is shown through the cleaning of any untrusted name: no raw ESC reaches stderr",
+		() =>
+			Effect.gen(function* () {
+				const esc = String.fromCodePoint(0x1b);
+				yield* mergeWithProfile({ extensions: {}, bundle: { profile: `made${esc}[31m-up` } }).pipe(
+					Effect.provide(resolverOver([fixtureBuiltin("fixture")])),
+				);
+				const lines = yield* TestConsole.errorLines;
+				assert.lengthOf(lines, 1);
+				assert.notInclude(String(lines[0]), esc);
+				assert.include(String(lines[0]), "warning: unknown profile");
+			}),
+	);
+
 	it.effect('"none" is a profile no built-in has, and says nothing', () =>
 		Effect.gen(function* () {
 			const merged = yield* mergeWithProfile({ extensions: {}, bundle: { profile: "none" } }).pipe(

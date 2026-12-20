@@ -1,4 +1,5 @@
 import type { ConfigReadError } from "@effected/config-file";
+import { UntrustedText } from "@effected/kit";
 import { OkfitConfig, OkfitConfigFile } from "@okfit/core";
 import type { PlatformError } from "effect";
 import { Console, Effect, FileSystem, Option, Path } from "effect";
@@ -93,7 +94,9 @@ export const mergeWithProfile = (
 		const profileName = file.bundle?.profile ?? DEFAULT_PROFILE_NAME;
 		const profile = profileName === "none" ? Option.none() : yield* resolver.resolve(profileName);
 		if (profileName !== "none" && Option.isNone(profile)) {
-			yield* Console.error(`warning: unknown profile "${profileName}"; continuing with defaults`);
+			yield* Console.error(
+				`warning: unknown profile "${UntrustedText.verbatim(profileName)}"; continuing with defaults`,
+			);
 		}
 		const base = Option.match(profile, {
 			onNone: () => OkfitConfig.DEFAULTS,
