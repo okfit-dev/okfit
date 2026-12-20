@@ -213,29 +213,15 @@ const textOf = (found: unknown): string => {
 };
 
 /**
- * Why what `register` returned is not `{ checks: [...] }` of checks the loader can match, or `undefined` when it is: a
- * module is third-party code, so its answer is checked as data before the manifest is compared with it.
- */
-const registeredProblem = (value: unknown): string | undefined => {
-	if (!isRecord(value) || !Array.isArray(value.checks)) return "register did not return { checks: [...] }";
-	for (const check of value.checks) {
-		if (!isRecord(check) || typeof check.id !== "string") return "register returned a check with no string id";
-		if (!Array.isArray(check.codes) || check.codes.some((code) => typeof code !== "string"))
-			return `register returned the check "${check.id}" with no list of codes`;
-	}
-	return undefined;
-};
-
-/**
- * The one way a profile loads: decode the manifest (an unsupported `contract` is named as such before the rest of the
- * manifest is judged), then, when the profile has code, call its `register(api)` and match the checks it returns to the
- * manifest. Any difference refuses the profile whole with {@link ProfileRejected}.
+ * Judges the manifest of a profile that has not been loaded: an unsupported `contract` is named as such before the rest of
+ * the manifest is judged, then the whole manifest is decoded (strict: an unknown key is a problem). Runs nothing the
+ * manifest names, so a caller can refuse a manifest before it imports the module it points at.
  *
- * @public
+ * @internal
  */
-export const loadProfile = (source: ProfileSource): Effect.Effect<LoadedProfile, ProfileRejected> =>
+export const judgeManifest = (manifest: unknown): Effect.Effect<ProfileManifest, ProfileRejected> =>
 	Effect.gen(function* () {
-		const { contract, label } = headerOf(source.manifest);
+		const { contract, label } = headerOf(manifest);
 		if (contract !== undefined && !Profile.supports(contract)) {
 			const [lowest, highest] = Profile.CONTRACT.supported;
 			return yield* refuse(label, "contract-unsupported", [
@@ -244,11 +230,54 @@ export const loadProfile = (source: ProfileSource): Effect.Effect<LoadedProfile,
 				}`,
 			]);
 		}
-		const decoded = Profile.decodeManifest(source.manifest);
+		const decoded = Profile.decodeManifest(manifest);
 		if (Result.isFailure(decoded)) {
 			return yield* refuse(label, "manifest-invalid", decoded.failure.map(lineOf));
 		}
-		const manifest = decoded.success;
+		return decoded.success;
+	});
+
+/**
+ * What `register` answered, read once into plain values: its checks as copies (so a getter or a Proxy the module handed
+ * back is read here and never again), or why the answer is not `{ checks: [...] }` of checks the loader can match. Throws
+ * when the module's own object throws while it is read; the caller turns that into a refusal.
+ */
+const inspectRegistered = (
+	value: unknown,
+): { readonly problem: string } | { readonly checks: ReadonlyArray<AnyCheck> } => {
+	if (!isRecord(value)) return { problem: "register did not return { checks: [...] }" };
+	const listed: unknown = value.checks;
+	if (!Array.isArray(listed)) return { problem: "register did not return { checks: [...] }" };
+	const checks: Array<AnyCheck> = [];
+	for (const item of listed) {
+		if (!isRecord(item)) return { problem: "register returned a check with no string id" };
+		const copy = { ...item };
+		if (typeof copy.id !== "string") return { problem: "register returned a check with no string id" };
+		const codes: unknown = copy.codes;
+		if (!Array.isArray(codes) || codes.some((code) => typeof code !== "string")) {
+			return { problem: `register returned the check "${copy.id}" with no list of codes` };
+		}
+		const requires: unknown = copy.requires;
+		checks.push({
+			...copy,
+			codes: [...codes],
+			...(Array.isArray(requires) ? { requires: [...requires] } : {}),
+		} as unknown as AnyCheck);
+	}
+	return { checks };
+};
+
+/**
+ * The one way a profile loads: judge the manifest ({@link judgeManifest}), then, when the profile has code, call its
+ * `register(api)` and match the checks it returns to the manifest. Any difference refuses the profile whole with
+ * {@link ProfileRejected}. Total over a module that hands back hostile objects: what it returns is read once, inside one
+ * guard, so a throwing getter or a Proxy is a `code-failed` refusal.
+ *
+ * @public
+ */
+export const loadProfile = (source: ProfileSource): Effect.Effect<LoadedProfile, ProfileRejected> =>
+	Effect.gen(function* () {
+		const manifest = yield* judgeManifest(source.manifest);
 		const name = manifest.profile.name;
 		const declares = Object.keys(manifest.checks ?? {}).length > 0;
 		const register = source.codeWithheld === undefined ? source.register : undefined;
@@ -260,14 +289,18 @@ export const loadProfile = (source: ProfileSource): Effect.Effect<LoadedProfile,
 				try: () => register(Object.freeze({ ...api })),
 				catch: (cause) => refuse(name, "code-failed", [`register threw: ${textOf(cause)}`]),
 			});
-			const unusable = registeredProblem(registered);
-			if (unusable !== undefined) {
-				return yield* refuse(name, "code-failed", [unusable]);
-			}
-			const modules = (registered as { readonly checks: ReadonlyArray<AnyCheck> }).checks;
-			const problems = mismatches(manifest, modules);
-			if (problems.length > 0) return yield* refuse(name, "checks-mismatch", problems);
-			checks = modules;
+			const inspected = yield* Effect.try({
+				try: () => {
+					const answer = inspectRegistered(registered);
+					return "problem" in answer
+						? answer
+						: { checks: answer.checks, problems: mismatches(manifest, answer.checks) };
+				},
+				catch: (cause) => refuse(name, "code-failed", [`what register returned could not be read: ${textOf(cause)}`]),
+			});
+			if ("problem" in inspected) return yield* refuse(name, "code-failed", [inspected.problem]);
+			if (inspected.problems.length > 0) return yield* refuse(name, "checks-mismatch", inspected.problems);
+			checks = inspected.checks;
 			code = "ran";
 		} else if (source.codeWithheld !== undefined) {
 			code = source.codeWithheld;

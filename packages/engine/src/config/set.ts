@@ -659,6 +659,19 @@ const severityIssue = (
 	return severity === "off" ? [] : [Diagnostic.make({ file, code, severity, message })];
 };
 
+/**
+ * The file of the project's own config that names the profile: its local overlay when that wrote `[bundle.profile]` (the
+ * overlay wins the merge), else the config file that won discovery.
+ */
+const profileFileOf = (
+	resolved: Pick<ResolvedProjectConfig, "configPath" | "sources" | "localConfig">,
+): string | undefined => {
+	const local = resolved.sources.find((source) => source.tier === "local");
+	return local !== undefined && Option.exists(resolved.localConfig, (config) => config.bundle?.profile !== undefined)
+		? local.path
+		: resolved.configPath;
+};
+
 /** The findings for a profile a config file names and that did not load, on that file, at the severity `config` gives each code. */
 const profileIssues = (
 	config: OkfitConfig,
@@ -1481,7 +1494,7 @@ export const resolveBundleSetWith = (
 					references: yield* referencesOf(resolved.config, project, repo, presentCheckouts, known),
 					issues: [
 						...(Option.isSome(draft.blocked) ? draft.blocked.value.issues : []),
-						...profileIssues(resolved.config, resolved.configPath, resolved.profileFindings),
+						...profileIssues(resolved.config, profileFileOf(resolved), resolved.profileFindings),
 					],
 				};
 				bundles.push(ownEntry);

@@ -465,6 +465,269 @@ describe("a profile's code module is loaded totally", () => {
 	);
 });
 
+describe("a hostile module's answer is read defensively", () => {
+	const loadModule = (dir: string, body: string) =>
+		Effect.gen(function* () {
+			yield* writeTree(dir, { "m/okfit-profile.toml": manifestOf("mod", "./checks.js"), "m/checks.js": body });
+			const resolver = yield* freshResolver;
+			return yield* load(resolver, { path: "m" }, owned(dir));
+		});
+
+	const shapes: ReadonlyArray<readonly [string, string]> = [
+		[
+			"a getter on checks that throws",
+			'export default () => ({ get checks() { throw new Error("getter boom at /Users/someone/x.js"); } });',
+		],
+		[
+			"a Proxy whose every read throws",
+			'export default () => new Proxy({}, { get() { throw new Error("proxy boom"); } });',
+		],
+		["a revoked Proxy", "const r = Proxy.revocable({}, {}); r.revoke(); export default () => r.proxy;"],
+		[
+			"a check whose id getter throws",
+			'export default () => ({ checks: [{ get id() { throw new Error("id boom"); } }] });',
+		],
+		[
+			"a check whose codes getter throws",
+			'export default () => ({ checks: [{ id: "mod/x", get codes() { throw new Error("codes boom"); } }] });',
+		],
+		[
+			"a checks array that is a Proxy",
+			'export default () => ({ checks: new Proxy([], { get() { throw new Error("array boom"); } }) });',
+		],
+		[
+			"a check that is a Proxy",
+			'export default () => ({ checks: [new Proxy({}, { ownKeys() { throw new Error("keys boom"); }, get() { throw new Error("get boom"); } })] });',
+		],
+		["a thrown value with no text form", "export default () => { throw Object.create(null); };"],
+		[
+			"a thrown Error whose message getter throws",
+			'export default () => { const e = new Error("x"); Object.defineProperty(e, "message", { get() { throw new Error("nested"); } }); throw e; };',
+		],
+	];
+
+	for (const [label, body] of shapes) {
+		it.effect(`${label} is one cleaned profile-unloadable finding, never a defect, a stack or an absolute path`, () =>
+			withDir("okfit-extprofile-", (dir) =>
+				Effect.gen(function* () {
+					const refusal = refusalOf(yield* loadModule(dir, `${body}\n// ${label}\n`));
+					assert.strictEqual(refusal.code, "profile-unloadable", label);
+					assert.isFalse(hasHidden(refusal.message), JSON.stringify(refusal.message));
+					assert.notInclude(refusal.message, dir, label);
+					assert.notInclude(refusal.message, "/Users/someone", label);
+					assert.isFalse(/\bat\s.*:\d+/u.test(refusal.message), `a stack frame: ${refusal.message}`);
+				}),
+			),
+		);
+	}
+
+	it.effect("a home path with non-ASCII letters in a thrown message leaves no tail of it", () =>
+		withDir("okfit-extprofile-", (dir) =>
+			Effect.gen(function* () {
+				const refusal = refusalOf(
+					yield* loadModule(
+						dir,
+						`export default () => { throw new Error("boom at /Users/jos\u00e9/\u00fcber/secret.txt and C:\\Users\\\u00e9l\\x"); };\n`,
+					),
+				);
+				assert.include(refusal.message, "boom");
+				assert.notInclude(refusal.message, "jos");
+				assert.notInclude(refusal.message, "\u00fcber");
+				assert.notInclude(refusal.message, "secret.txt");
+				assert.notInclude(refusal.message, "\u00e9l");
+			}),
+		),
+	);
+
+	it.effect("a module whose answer reads differently the second time is read once", () =>
+		withDir("okfit-extprofile-", (dir) =>
+			Effect.gen(function* () {
+				const manifest = `${manifestOf("mod", "./checks.js")}\n[codes.missing-photo]\ndescription = "x"\ndefault = "warn"\n\n[checks.photos]\ncodes = ["missing-photo"]\nscope = "document"\nkind = "memoized"\n`;
+				yield* writeTree(dir, {
+					"m/okfit-profile.toml": manifest,
+					"m/checks.js": `export default (api) => {
+	const check = api.Check.make({ id: "mod/photos", codes: ["mod/missing-photo"], source: "profile", scope: "document", status: "implemented", kind: "memoized", reads: { document: api.Facts.Document }, run: () => api.Effect.succeed([]) });
+	let reads = 0;
+	return { checks: [new Proxy(check, { get(target, key) { if (key === "id") { reads += 1; if (reads > 1) throw new Error("second read"); } return target[key]; } })] };
+};
+`,
+				});
+				const resolver = yield* freshResolver;
+				const profile = profileOf(yield* load(resolver, { path: "m" }, owned(dir)));
+				// the loaded check is a plain snapshot: reading it again never reaches the module's object
+				assert.strictEqual(profile.checks[0]?.id, "mod/photos");
+				assert.strictEqual(profile.checks[0]?.id, "mod/photos");
+			}),
+		),
+	);
+});
+
+describe("a manifest is judged before its module is imported", () => {
+	it.effect("a manifest that does not decode never runs the module's top-level code", () =>
+		withDir("okfit-extprofile-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* writeTree(dir, {
+					"unknown/okfit-profile.toml": `${manifestOf("unknown", "./checks.js")}\n[surprise]\nx = 1\n`,
+					"unknown/checks.js": countingModule(key, "// unknown key"),
+					"invalid/okfit-profile.toml": '[profile]\nname = "Not A Name"\ncontract = 1\nchecks = "./checks.js"\n',
+					"invalid/checks.js": countingModule(key, "// invalid name"),
+					// a module that would throw on import: the finding must be the manifest's, not the import's
+					"throws/okfit-profile.toml": `${manifestOf("throws", "./checks.js")}\n[surprise]\nx = 1\n`,
+					"throws/checks.js": 'throw new Error("module ran");\nexport default () => ({ checks: [] });\n',
+				});
+				const resolver = yield* freshResolver;
+				for (const path of ["unknown", "invalid", "throws"]) {
+					const refusal = refusalOf(yield* load(resolver, { path }, owned(dir)));
+					assert.strictEqual(refusal.code, "profile-unloadable", path);
+					assert.notInclude(refusal.message, "module ran", path);
+					assert.notInclude(refusal.message, "importing the code module", path);
+				}
+				assert.strictEqual(loadsOf(key), 0);
+				// control: the same module under a manifest that decodes is imported
+				yield* writeTree(dir, {
+					"fine/okfit-profile.toml": manifestOf("fine", "./checks.js"),
+					"fine/checks.js": countingModule(key),
+				});
+				profileOf(yield* load(resolver, { path: "fine" }, owned(dir)));
+				assert.strictEqual(loadsOf(key), 1);
+			}),
+		),
+	);
+});
+
+describe("a result is kept per code trust, whichever is asked first", () => {
+	it.effect("a profile that ran is not handed to a request whose code may not run, and the reverse", () =>
+		withDir("okfit-extprofile-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* writeTree(dir, {
+					"p/okfit-profile.toml": manifestOf("order", "./checks.js"),
+					"p/checks.js": countingModule(key),
+				});
+				const resolver = yield* freshResolver;
+				const ran = profileOf(yield* load(resolver, { path: "p" }, owned(dir)));
+				assert.strictEqual(ran.code, "ran");
+				assert.strictEqual(loadsOf(key), 1);
+				// the same manifest and revision, now asked by a request whose code may not run
+				const held = profileOf(yield* load(resolver, { path: "p" }, { ...owned(dir), codeMayRun: false }));
+				assert.strictEqual(held.code, "untrusted");
+				assert.deepStrictEqual(held.checks, []);
+				assert.notStrictEqual(held, ran);
+				assert.strictEqual(loadsOf(key), 1);
+				// and the first answer is still the one a request that may run gets
+				assert.strictEqual(profileOf(yield* load(resolver, { path: "p" }, owned(dir))), ran);
+			}),
+		),
+	);
+
+	it.effect("a profile held first is not handed to a request whose code may run", () =>
+		withDir("okfit-extprofile-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* writeTree(dir, {
+					"p/okfit-profile.toml": manifestOf("order2", "./checks.js"),
+					"p/checks.js": countingModule(key),
+				});
+				const resolver = yield* freshResolver;
+				const held = profileOf(yield* load(resolver, { path: "p" }, { ...owned(dir), codeMayRun: false }));
+				assert.strictEqual(held.code, "untrusted");
+				assert.strictEqual(loadsOf(key), 0);
+				const ran = profileOf(yield* load(resolver, { path: "p" }, owned(dir)));
+				assert.strictEqual(ran.code, "ran");
+				assert.strictEqual(loadsOf(key), 1);
+			}),
+		),
+	);
+});
+
+describe("what a profile path may name, and what its failures may say", () => {
+	const SECRET = "sk-live-ABCDEF123456";
+	const everything = (refusal: ProfileRefusal): string => `${refusal.code} ${refusal.message}`;
+
+	it.effect("a file that is not okfit-profile.toml is refused before it is read, so its content is never echoed", () =>
+		withDir("okfit-extprofile-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"secret.env": `API_TOKEN = ${SECRET} and more\n`,
+					"d/keep.txt": "x",
+				});
+				yield* Effect.promise(async () => {
+					await mkdir(join(dir, "linked"));
+					await symlink(join(dir, "secret.env"), join(dir, "linked/okfit-profile.toml"));
+				});
+				const resolver = yield* freshResolver;
+				for (const path of ["secret.env", "linked", "linked/okfit-profile.toml", "d"]) {
+					const refusal = refusalOf(yield* load(resolver, { path }, owned(dir)));
+					assert.strictEqual(refusal.code, "profile-unloadable", path);
+					assert.notInclude(everything(refusal), SECRET, path);
+					assert.notInclude(everything(refusal), "API_TOKEN", path);
+				}
+				const file = refusalOf(yield* load(resolver, { path: "secret.env" }, owned(dir)));
+				assert.include(file.message, "okfit-profile.toml");
+			}),
+		),
+	);
+
+	it.effect("a manifest that is not valid TOML says where, never what", () =>
+		withDir("okfit-extprofile-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, { "bad/okfit-profile.toml": `API_TOKEN = ${SECRET} and more\n` });
+				const resolver = yield* freshResolver;
+				const refusal = refusalOf(yield* load(resolver, { path: "bad" }, owned(dir)));
+				assert.strictEqual(refusal.code, "profile-unloadable");
+				assert.include(refusal.message, "not valid TOML");
+				assert.match(refusal.message, /line 1, column 13/u);
+				assert.notInclude(everything(refusal), SECRET);
+				assert.notInclude(everything(refusal), "API_TOKEN");
+			}),
+		),
+	);
+
+	it.effect("a manifest whose value is a secret and does not decode does not echo the value", () =>
+		withDir("okfit-extprofile-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"bad/okfit-profile.toml": `[profile]\nname = "${SECRET}"\ncontract = 1\n`,
+				});
+				const resolver = yield* freshResolver;
+				const refusal = refusalOf(yield* load(resolver, { path: "bad" }, owned(dir)));
+				assert.strictEqual(refusal.code, "profile-unloadable");
+				assert.notInclude(everything(refusal), SECRET);
+			}),
+		),
+	);
+
+	it.effect("a package.json that is not JSON says nothing of its content", () =>
+		withDir("okfit-extprofile-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, { "node_modules/leaky/package.json": `{ "token": ${SECRET} and more` });
+				const resolver = yield* freshResolver;
+				const refusal = refusalOf(yield* load(resolver, { package: "leaky" }, owned(dir)));
+				assert.strictEqual(refusal.code, "profile-unloadable");
+				assert.notInclude(everything(refusal), SECRET);
+				assert.notInclude(everything(refusal), "token");
+			}),
+		),
+	);
+
+	it.effect("a package whose package.json names a file that is not okfit-profile.toml is refused unread", () =>
+		withDir("okfit-extprofile-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"node_modules/named/package.json": JSON.stringify({ name: "named", okfit: { profile: "./secret.env" } }),
+					"node_modules/named/secret.env": `API_TOKEN = ${SECRET}\n`,
+				});
+				const resolver = yield* freshResolver;
+				const refusal = refusalOf(yield* load(resolver, { package: "named" }, owned(dir)));
+				assert.strictEqual(refusal.code, "profile-unloadable");
+				assert.notInclude(everything(refusal), SECRET);
+				assert.include(refusal.message, "okfit-profile.toml");
+			}),
+		),
+	);
+});
+
 describe("a loaded profile is kept per revision", () => {
 	it.effect(
 		"an unchanged profile is imported once however many bundles name it, and two bundles share one frozen value",
@@ -516,6 +779,29 @@ describe("a loaded profile is kept per revision", () => {
 				yield* writeTree(dir, { "p/okfit-profile.toml": `${manifestOf("changing", "./checks.js")}version = "2"\n` });
 				const reread = profileOf(yield* load(resolver, { path: "p" }, owned(dir)));
 				assert.strictEqual(reread.manifest.profile.version, "2");
+			}),
+		),
+	);
+
+	it.effect("a manifest keeps only its current revision: an older one is loaded again when it comes back", () =>
+		withDir("okfit-extprofile-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				const textOne = countingModule(key, "// one");
+				yield* writeTree(dir, {
+					"p/okfit-profile.toml": manifestOf("evicted", "./checks.js"),
+					"p/checks.js": textOne,
+				});
+				const resolver = yield* freshResolver;
+				const one = profileOf(yield* load(resolver, { path: "p" }, owned(dir)));
+				assert.strictEqual(profileOf(yield* load(resolver, { path: "p" }, owned(dir))), one);
+				yield* writeTree(dir, { "p/checks.js": countingModule(key, "// two") });
+				profileOf(yield* load(resolver, { path: "p" }, owned(dir)));
+				yield* writeTree(dir, { "p/checks.js": textOne });
+				// the first revision was evicted when the second was asked for: it is a new value, though Node serves its module from cache
+				const again = profileOf(yield* load(resolver, { path: "p" }, owned(dir)));
+				assert.notStrictEqual(again, one);
+				assert.strictEqual(loadsOf(key), 2);
 			}),
 		),
 	);
@@ -747,6 +1033,57 @@ describe("a [bundle.profile] table in the bundle set", () => {
 				] as const) {
 					yield* writeTree(dir, { "okfit.toml": `[lint]\n${lint}\n${CONFIG('path = "nope"')}` });
 					const issues = Option.getOrThrow((yield* setAt(dir)).own).issues;
+					assert.strictEqual(issues[0]?.severity, expected, lint);
+				}
+			}),
+		),
+	);
+
+	it.effect("the finding is on the file that names the profile: the local overlay, or the bundle's own config", () =>
+		withDir("okfit-extprofile-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"okfit.toml": '[bundle]\npath = "okf"\n',
+					"okfit.local.toml": '[bundle.profile]\npath = "nope"\n',
+				});
+				const own = Option.getOrThrow((yield* setAt(dir)).own);
+				assert.strictEqual(own.issues.length, 1);
+				assert.strictEqual(own.issues[0]?.code, "profile-unloadable");
+				assert.strictEqual(own.issues[0]?.file, join(dir, "okfit.local.toml"));
+				// control: a project file that names it keeps the finding on the project file, and so does a mounted bundle's own config
+				yield* writeTree(dir, {
+					"okfit.toml": '[bundles.mm]\npath = "mm"\n[bundle.profile]\npath = "nope"\n',
+					"okfit.local.toml": "",
+					"mm/okfit.toml": '[bundle]\npath = "."\n[bundle.profile]\npath = "alsonope"\n',
+					"mm/index.md": INDEX,
+				});
+				const set = yield* setAt(dir);
+				assert.strictEqual(Option.getOrThrow(set.own).issues[0]?.file, join(dir, "okfit.toml"));
+				assert.strictEqual(entryNamed(set, "mm").issues[0]?.file, join(dir, "mm/okfit.toml"));
+			}),
+		),
+	);
+
+	it.effect("profile_contract_unsupported is a lint code at the severity the config gives it: warn, or off", () =>
+		withDir("okfit-extprofile-", (dir) =>
+			Effect.gen(function* () {
+				yield* copyFixture(dir, "recipes", "profiles/recipes");
+				const manifest = join(dir, "profiles/recipes/okfit-profile.toml");
+				yield* Effect.promise(async () => {
+					const { readFile } = await import("node:fs/promises");
+					await writeFile(manifest, (await readFile(manifest, "utf8")).replace("contract = 1", "contract = 2"));
+				});
+				for (const [lint, expected] of [
+					['profile_contract_unsupported = "warn"', "warning"],
+					['profile_contract_unsupported = "off"', undefined],
+					["", "error"],
+				] as const) {
+					yield* writeTree(dir, { "okfit.toml": `[lint]\n${lint}\n${CONFIG('path = "profiles/recipes"')}` });
+					const issues = Option.getOrThrow((yield* setAt(dir)).own).issues;
+					assert.strictEqual(
+						issues[0]?.code ?? undefined,
+						expected === undefined ? undefined : "profile-contract-unsupported",
+					);
 					assert.strictEqual(issues[0]?.severity, expected, lint);
 				}
 			}),

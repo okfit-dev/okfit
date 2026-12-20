@@ -8,7 +8,7 @@ import { Digest } from "effect/crypto";
 import { scrubText } from "../failureText.js";
 import { untrustedLine } from "../render/plainLine.js";
 import type { LoadedProfile, ProfileRejected } from "./load.js";
-import { loadProfile } from "./load.js";
+import { judgeManifest, loadProfile } from "./load.js";
 
 /**
  * The most bytes of a profile's manifest the loader reads: a manifest is data a repository or a dependency wrote, so its
@@ -135,8 +135,8 @@ const cleaned = (scope: ProfileScope, known: ReadonlyArray<string>, text: string
 	return untrustedLine(
 		labelled
 			.replace(/file:\/\/\S*/gu, "<path>")
-			.replace(/(?<![\w.@~-])(?:[A-Za-z]:\\|\\\\)[^\s'"`)]*/gu, "<path>")
-			.replace(/(?<![\w.@~-])\/(?:[\w.@~+ -]+\/)+[\w.@~+-]*/gu, "<path>"),
+			.replace(/(?<![\p{L}\p{N}_.@~-])(?:[A-Za-z]:\\|\\\\)[^\s'"`)]*/gu, "<path>")
+			.replace(/(?<![\p{L}\p{N}_.@~-])\/(?:[\p{L}\p{N}_.@~+ -]+\/)+[\p{L}\p{N}_.@~+-]*/gu, "<path>"),
 	);
 };
 
@@ -184,7 +184,17 @@ const errorReason = (error: unknown): string => {
 	return "_tag" in error ? String(error._tag) : "unreadable";
 };
 
-/** The manifest's file for a `path` spec: the directory's `okfit-profile.toml`, or the file the path names. */
+/** Refuses a manifest file that is not named `okfit-profile.toml`, before it is read: a profile never reads some other file. */
+const named = (manifest: string, what: string) =>
+	Effect.gen(function* () {
+		const path = yield* Path.Path;
+		if (path.basename(manifest) !== MANIFEST_FILE) {
+			return yield* new Stop({ message: `${what} must be ${MANIFEST_FILE}, or a directory that holds it` });
+		}
+		return manifest;
+	});
+
+/** The manifest's file for a `path` spec: the directory's `okfit-profile.toml`, or that file named directly. */
 const locatePath = (spec: string, scope: ProfileScope) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
@@ -199,7 +209,7 @@ const locatePath = (spec: string, scope: ProfileScope) =>
 			info.value.type === "Directory"
 				? yield* confined(scope.confineRoot, path.join(real, MANIFEST_FILE), `${MANIFEST_FILE} of the path`)
 				: real;
-		return { manifest, base: scope.confineRoot };
+		return { manifest: yield* named(manifest, "the path"), base: scope.confineRoot };
 	});
 
 /** The manifest's file for a `package` spec: found among the project's dependencies, then named by its `package.json`. */
@@ -217,12 +227,12 @@ const locatePackage = (name: string, scope: ProfileScope) =>
 			const pkg = yield* confined(scope.confineRoot, candidate, "the package");
 			const text = yield* readText(pkg, path.join(pkg, "package.json"), MAX_MODULE_BYTES, "its package.json");
 			const decoded = Schema.decodeUnknownResult(PackageField)(text);
-			const named = Result.isSuccess(decoded) ? decoded.success.okfit?.profile : undefined;
-			if (named === undefined || named === "" || path.isAbsolute(named)) {
+			const manifestName = Result.isSuccess(decoded) ? decoded.success.okfit?.profile : undefined;
+			if (manifestName === undefined || manifestName === "" || path.isAbsolute(manifestName)) {
 				return yield* new Stop({ message: 'its package.json names no manifest under "okfit": { "profile": ... }' });
 			}
-			const manifest = yield* confined(pkg, path.resolve(pkg, named), "the manifest the package names");
-			return { manifest, base: pkg };
+			const manifest = yield* confined(pkg, path.resolve(pkg, manifestName), "the manifest the package names");
+			return { manifest: yield* named(manifest, "the manifest the package names"), base: pkg };
 		}
 		return yield* new Stop({ message: "the package is not installed among the project's dependencies" });
 	});
@@ -280,17 +290,24 @@ const readTexts = (spec: ProfileSpec, scope: ProfileScope) =>
 		} satisfies ProfileTexts;
 	});
 
+/** The manifest as TOML. A failure says where (line and column) and which kind of failure, never a fragment of the text. */
 const parseManifest = (text: string) =>
 	Toml.parse(text).pipe(
-		Effect.mapError(
-			(error) => new Stop({ message: `the manifest is not valid TOML: ${untrustedLine(error.message)}` }),
-		),
+		Effect.mapError((error) => {
+			const where = error.diagnostics
+				.slice(0, 3)
+				.map((d) => `${d.code} at line ${d.line + 1}, column ${d.character + 1}`)
+				.join("; ");
+			return new Stop({ message: `the manifest is not valid TOML (${where})` });
+		}),
 	);
 
 /** A profile code module's `register`, imported by a URL that carries the revision, so a changed module is a new import. */
 const importRegister = (real: string, revision: string) =>
 	Effect.tryPromise({
-		try: () => import(`${pathToFileURL(real).href}?okfit=${revision}`) as Promise<{ readonly default?: unknown }>,
+		// The default export is read inside the guard: a module namespace's binding can throw (a binding read before it is set).
+		try: async () =>
+			((await import(`${pathToFileURL(real).href}?okfit=${revision}`)) as { readonly default?: unknown }).default,
 		catch: textOf,
 	}).pipe(
 		Effect.timeoutOption(PROFILE_IMPORT_TIMEOUT),
@@ -302,7 +319,7 @@ const importRegister = (real: string, revision: string) =>
 					problem: `the code module did not finish importing within ${Duration.toSeconds(PROFILE_IMPORT_TIMEOUT)} seconds`,
 				};
 			}
-			const exported = result.success.value.default;
+			const exported = result.success.value;
 			return typeof exported === "function"
 				? { register: exported as ProfileRegister }
 				: { problem: "the code module has no default export that is a function" };
@@ -310,21 +327,36 @@ const importRegister = (real: string, revision: string) =>
 	);
 
 /**
- * Loads the profile `texts` hold: parses the manifest, imports the code module when the scope lets it run, and gives the
- * loader both. Total: every refusal is the outcome, never a failure or a defect.
+ * Loads the profile `texts` hold: judges the manifest first (a manifest that is refused never has its module imported),
+ * imports the code module when the scope lets it run, and gives the loader both. Total: every refusal is the outcome, and a
+ * defect anywhere in the load (a module's own objects can throw when read) is one too, never a failure.
  *
  * @internal
  */
-export const loadTexts = (scope: ProfileScope, texts: ProfileTexts, revision: string): Effect.Effect<ExternalOutcome> =>
-	Effect.gen(function* () {
+export const loadTexts = (
+	scope: ProfileScope,
+	texts: ProfileTexts,
+	revision: string,
+): Effect.Effect<ExternalOutcome> => {
+	const refuse = (code: ProfileRefusal["code"], detail: string): ExternalOutcome => ({
+		_tag: "Refused",
+		refusal: {
+			code,
+			message: `[bundle.profile] ${texts.origin} "${texts.display}": ${cleaned(scope, texts.known, detail)}`,
+		},
+	});
+	const rejected = (failure: ProfileRejected): ExternalOutcome =>
+		refuse(
+			failure.reason === "contract-unsupported" ? "profile-contract-unsupported" : "profile-unloadable",
+			failure.reason === "contract-unsupported"
+				? failure.problems.join("; ")
+				: `${failure.reason}: ${failure.problems.join("; ")}`,
+		);
+	return Effect.gen(function* () {
 		const { manifest } = texts;
-		const refuse = (code: ProfileRefusal["code"], detail: string): ExternalOutcome => ({
-			_tag: "Refused",
-			refusal: {
-				code,
-				message: `[bundle.profile] ${texts.origin} "${texts.display}": ${cleaned(scope, texts.known, detail)}`,
-			},
-		});
+		// The manifest is judged before anything it names is run: a refused manifest means its module never ran.
+		const judged = yield* Effect.result(judgeManifest(manifest));
+		if (Result.isFailure(judged)) return rejected(judged.failure);
 		let register: ProfileRegister | undefined;
 		if (texts.entry !== undefined && scope.codeMayRun) {
 			const imported = yield* importRegister(texts.entry.real, revision);
@@ -342,15 +374,13 @@ export const loadTexts = (scope: ProfileScope, texts: ProfileTexts, revision: st
 				freeze: true,
 			}),
 		);
-		if (Result.isSuccess(loaded)) return { _tag: "Loaded", profile: loaded.success } as const;
-		const failure: ProfileRejected = loaded.failure;
-		return refuse(
-			failure.reason === "contract-unsupported" ? "profile-contract-unsupported" : "profile-unloadable",
-			failure.reason === "contract-unsupported"
-				? failure.problems.join("; ")
-				: `${failure.reason}: ${failure.problems.join("; ")}`,
-		);
-	});
+		return Result.isSuccess(loaded) ? ({ _tag: "Loaded", profile: loaded.success } as const) : rejected(loaded.failure);
+	}).pipe(
+		Effect.catchDefect((defect) =>
+			Effect.succeed(refuse("profile-unloadable", `the profile could not be loaded: ${textOf(defect)}`)),
+		),
+	);
+};
 
 /**
  * Reads the texts of the profile `spec` names and its revision: the digest of the manifest text and the entry module's
