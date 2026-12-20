@@ -8,7 +8,7 @@ import { Diagnostic, OkfitConfig, Reference, RepoIdentity } from "@okfit/core";
 import { Effect, FileSystem, Option, Path, PlatformError, Runtime, Schema, Struct } from "effect";
 import type { Digest } from "effect/crypto";
 import { ConfigMalformedError } from "../errors.js";
-import type { ProfileRefusal, ProfileScope } from "../profiles/external.js";
+import type { ProfileRefusal, ProfileScope, ProfileSourceNote } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import type { ProfileResolver } from "../profiles/resolver.js";
 import { untrustedLine } from "../render/plainLine.js";
@@ -88,6 +88,8 @@ export interface BundleEntry {
 	 * front end shows it as it shows another repository's, even for the project's own bundle.
 	 */
 	readonly profileProse: ProfileProse;
+	/** The files the bundle's profile (by `path` or `package`) was read from, and why its current text is not in force when it is not: what the engine records as `profile` config sources. */
+	readonly profileSources: ReadonlyArray<ProfileSourceNote>;
 	readonly configPath: string | undefined;
 	readonly access: Access;
 	/**
@@ -516,6 +518,7 @@ interface Governing {
 	readonly profile: Option.Option<LoadedProfile>;
 	readonly profileName: string;
 	readonly profileFindings: ReadonlyArray<ProfileRefusal>;
+	readonly profileSources: ReadonlyArray<ProfileSourceNote>;
 	readonly profileProse: ProfileProse;
 	readonly configPath: string | undefined;
 	readonly issues: ReadonlyArray<Diagnostic>;
@@ -1584,6 +1587,7 @@ export const resolveBundleSetWith = (
 					profile: resolved.profile,
 					profileName: resolved.profileName,
 					profileProse: resolved.profileProse,
+					profileSources: resolved.profileSources,
 					configPath: resolved.configPath,
 					access: draft.access,
 					...(draft.readOnlyBy.length > 0 ? { readOnlyBy: draft.readOnlyBy } : {}),
@@ -1612,6 +1616,7 @@ export const resolveBundleSetWith = (
 				profile: governing.profile,
 				profileName: governing.profileName,
 				profileProse: governing.profileProse,
+				profileSources: governing.profileSources,
 				configPath: governing.configPath,
 				access: draft.access,
 				...(draft.readOnlyBy.length > 0 ? { readOnlyBy: draft.readOnlyBy } : {}),

@@ -15,6 +15,7 @@ export const entryOf = (root: string, access: Access, over: Partial<BundleEntry>
 	profile: Option.none(),
 	profileName: "default",
 	profileProse: new Set<string>(),
+	profileSources: [],
 	configPath: undefined,
 	access,
 	state: "present",

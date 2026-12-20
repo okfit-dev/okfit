@@ -1,10 +1,10 @@
 import { Deferred, Effect, Exit } from "effect";
-import type { ExternalOutcome } from "./external.js";
+import type { TextsOutcome } from "./external.js";
 
 /** One manifest's held results: the revision they are for, and an outcome per code state. */
 interface Held {
 	readonly revision: string;
-	readonly outcomes: Map<string, Deferred.Deferred<ExternalOutcome>>;
+	readonly outcomes: Map<string, Deferred.Deferred<TextsOutcome>>;
 }
 
 /**
@@ -24,8 +24,8 @@ export interface ExternalCache {
 		manifest: string,
 		revision: string,
 		code: string,
-		load: Effect.Effect<ExternalOutcome>,
-	) => Effect.Effect<ExternalOutcome>;
+		load: Effect.Effect<TextsOutcome>,
+	) => Effect.Effect<TextsOutcome>;
 	/** What is held, least recently asked first. */
 	readonly held: () => ReadonlyArray<{
 		readonly manifest: string;
@@ -57,7 +57,7 @@ export const makeExternalCache = (capacity: number): Effect.Effect<ExternalCache
 					const answered = held.outcomes.get(code);
 					if (answered !== undefined) return Deferred.await(answered);
 					// Registered before anything can yield, so a second request that arrives at once finds it and waits.
-					const outcome = Deferred.makeUnsafe<ExternalOutcome>();
+					const outcome = Deferred.makeUnsafe<TextsOutcome>();
 					held.outcomes.set(code, outcome);
 					return Effect.forkDetach(
 						load.pipe(

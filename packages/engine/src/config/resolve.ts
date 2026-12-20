@@ -5,7 +5,7 @@ import type { PlatformError } from "effect";
 import { Console, Effect, FileSystem, Option, Path, Struct } from "effect";
 import type { Digest } from "effect/crypto";
 import type { ConfigMalformedError } from "../errors.js";
-import type { ProfileRefusal, ProfileScope } from "../profiles/external.js";
+import type { ExternalOutcome, ProfileRefusal, ProfileScope, ProfileSourceNote } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import { ProfileResolver } from "../profiles/resolver.js";
 import { untrustedLine } from "../render/plainLine.js";
@@ -55,6 +55,8 @@ export interface ResolvedProjectConfig {
 	readonly profileProse: ProfileProse;
 	/** Why a profile the config names by `path` or `package` did not load: at most one; the bundle then validates against the defaults. */
 	readonly profileFindings: ReadonlyArray<ProfileRefusal>;
+	/** The files the profile was read from (none for a built-in or one that was refused before its files were read): what a front end watches. */
+	readonly profileSources: ReadonlyArray<ProfileSourceNote>;
 	readonly discovered: Option.Option<DiscoveredConfig>;
 	/**
 	 * `discovered`'s path, or `undefined` when no config file was found; what `RunOptions.configPath` and
@@ -147,6 +149,8 @@ export const mergeWithProfile = (
 		readonly profileProse: ProfileProse;
 		/** What went wrong loading a profile the file names by `path` or `package`: at most one, as the finding to report. */
 		readonly profileFindings: ReadonlyArray<ProfileRefusal>;
+		/** The files a profile named by `path` or `package` was read from (none for a built-in), and why its current text is not in force. */
+		readonly profileSources: ReadonlyArray<ProfileSourceNote>;
 	},
 	never,
 	ProfileResolver | FileSystem.FileSystem | Path.Path | Digest.Digest
@@ -157,6 +161,7 @@ export const mergeWithProfile = (
 		let profile: Option.Option<LoadedProfile>;
 		let profileName: string;
 		let profileFindings: ReadonlyArray<ProfileRefusal> = [];
+		let profileSources: ReadonlyArray<ProfileSourceNote> = [];
 		if (typeof requested === "string") {
 			profileName = requested;
 			profile = requested === "none" ? Option.none() : yield* resolver.resolve(requested);
@@ -169,7 +174,9 @@ export const mergeWithProfile = (
 			profileName = profileLabel(requested);
 			const outcome = yield* externalProfile(resolver, requested, scope);
 			profile = outcome._tag === "Loaded" ? Option.some(outcome.profile) : Option.none();
-			profileFindings = outcome._tag === "Loaded" ? [] : [outcome.refusal];
+			const refusal = outcome._tag === "Loaded" ? outcome.retained : outcome.refusal;
+			profileFindings = refusal === undefined ? [] : [refusal];
+			profileSources = outcome.sources === undefined ? [] : [{ ...outcome.sources, refusal: refusal?.message }];
 		}
 		const base = Option.match(profile, {
 			onNone: () => OkfitConfig.DEFAULTS,
@@ -179,7 +186,14 @@ export const mergeWithProfile = (
 			onNone: () => NO_PROFILE_PROSE,
 			onSome: (p) => profileProseOf(p.config, file),
 		});
-		return { config: OkfitConfig.merge(base, file), profile, profileName, profileProse, profileFindings };
+		return {
+			config: OkfitConfig.merge(base, file),
+			profile,
+			profileName,
+			profileProse,
+			profileFindings,
+			profileSources,
+		};
 	});
 
 /**
@@ -218,11 +232,11 @@ const externalProfile = (
 	table: ProfileTable,
 	scope: ProfileScope | typeof NOT_A_PROJECT_CONFIG | undefined,
 ) => {
-	const refused = (message: string) =>
+	const refused = (message: string): Effect.Effect<ExternalOutcome> =>
 		Effect.succeed({
 			_tag: "Refused",
 			refusal: { code: "profile-unloadable", message: `[bundle.profile] ${message}` },
-		} as const);
+		});
 	if ((table.path === undefined) === (table.package === undefined)) {
 		return refused('the table must set exactly one of "path" and "package"');
 	}
@@ -429,6 +443,7 @@ export const resolveProjectConfigFrom = (
 			profileName,
 			profileProse,
 			profileFindings,
+			profileSources,
 		} = yield* mergeWithProfile(
 			effectiveFile,
 			ownsProject
@@ -467,6 +482,7 @@ export const resolveProjectConfigFrom = (
 			profileName,
 			profileProse,
 			profileFindings,
+			profileSources,
 			discovered,
 			configPath: discoveredSource?.path,
 			sources: loaded,

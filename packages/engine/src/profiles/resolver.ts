@@ -1,15 +1,25 @@
+import { confineReal } from "@effected/walker";
 import type { ProfileManifest, ProfileRegister } from "@okfit/core";
-import type { FileSystem, Path } from "effect";
-import { Cache, Context, Effect, Layer, Option } from "effect";
+import type { FileSystem } from "effect";
+import { Cache, Context, Effect, Layer, Option, Path } from "effect";
 import type { Digest } from "effect/crypto";
-import type { ExternalOutcome, ProfileScope, ProfileSpec } from "./external.js";
-import { loadTexts, readProfile } from "./external.js";
+import type { ExternalOutcome, ProfileRefusal, ProfileScope, ProfileSources, ProfileSpec } from "./external.js";
+import { loadTexts, readProfile, sourcesOf } from "./external.js";
 import { makeExternalCache } from "./externalCache.js";
 import type { LoadedProfile } from "./load.js";
 import { loadProfile } from "./load.js";
 
 /** How many external profiles (by real path and revision) one resolver keeps loaded. */
 const EXTERNAL_CAPACITY = 64;
+
+/** What the resolver keeps of the last profile that loaded from a manifest, per code state: one value, replaced by the next good load. */
+interface LastGood {
+	readonly profile: LoadedProfile;
+	readonly sources: ProfileSources;
+}
+
+/** The number of last-good profiles one resolver keeps: a manifest has at most one per code state. */
+const LAST_GOOD_CAPACITY = EXTERNAL_CAPACITY * 3;
 
 /**
  * One profile the okfit distribution ships, handed to the resolver by the front end: the manifest as a typed literal and
@@ -52,6 +62,13 @@ export interface ProfileResolverShape {
 		spec: ProfileSpec,
 		scope: ProfileScope,
 	) => Effect.Effect<ExternalOutcome, never, FileSystem.FileSystem | Path.Path | Digest.Digest>;
+	/**
+	 * What the resolver holds of external profiles: loads kept (one revision per manifest) and last-good profiles kept (one
+	 * per manifest and code state). Both are bounded, and a long-lived process that sees any number of edits holds the same.
+	 *
+	 * @internal
+	 */
+	readonly held: () => { readonly loads: number; readonly lastGood: number };
 	/** The name of every built-in profile, in the order the front end listed them: what a prompt may offer. */
 	readonly names: ReadonlyArray<string>;
 	/** The id of every check any built-in profile adds: what a front end may name in `disabledChecks` before a bundle has the profile. */
@@ -93,15 +110,73 @@ export class ProfileResolver extends Context.Service<ProfileResolver, ProfileRes
 					},
 				});
 				const external = yield* makeExternalCache(EXTERNAL_CAPACITY);
+				// Least recently set first; a manifest's good load replaces its own entry, so a long-lived process holds one per
+				// (manifest, code state) however many times the files change.
+				const lastGood = new Map<string, LastGood>();
+				const keyOf = (manifest: string, code: ProfileScope["code"]) => `${code}\0${manifest}`;
+				const remember = (code: ProfileScope["code"], good: LastGood) => {
+					const key = keyOf(good.sources.manifest, code);
+					lastGood.delete(key);
+					lastGood.set(key, good);
+					for (const old of lastGood.keys()) {
+						if (lastGood.size <= LAST_GOOD_CAPACITY) break;
+						lastGood.delete(old);
+					}
+				};
+				/**
+				 * The outcome for a refusal that came from what the files say. The last profile that loaded from this manifest under
+				 * this code state stays in force when it is still where it was: the manifest resolved to the same real path (the
+				 * caller's key) and the module's real path, resolved again now, is the one it was imported from and still inside the
+				 * manifest's directory. A module that moved, or leaves, is a refusal with no profile: its code does not keep running.
+				 * Code is never carried across a code state, because the state is part of the key.
+				 */
+				const retain = (
+					scope: ProfileScope,
+					refusal: ProfileRefusal,
+					sources: ProfileSources,
+				): Effect.Effect<ExternalOutcome, never, FileSystem.FileSystem | Path.Path> =>
+					Effect.gen(function* () {
+						const good = lastGood.get(keyOf(sources.manifest, scope.code));
+						if (good === undefined) return { _tag: "Refused", refusal, sources } as const;
+						const path = yield* Path.Path;
+						if (good.sources.module !== undefined) {
+							const moduleReal = good.sources.module;
+							const again = yield* Effect.result(
+								confineReal(path.dirname(sources.manifest), moduleReal, { allowBase: false }),
+							);
+							if (again._tag === "Failure" || again.success !== moduleReal) {
+								return { _tag: "Refused", refusal, sources } as const;
+							}
+						}
+						// The module the last good profile was imported from is still the one in force: it stays a source.
+						const held = { ...sources, module: sources.module ?? good.sources.module };
+						return { _tag: "Loaded", profile: good.profile, sources: held, retained: refusal } as const;
+					});
 				return ProfileResolver.of({
 					resolveExternal: (spec, scope) =>
 						Effect.gen(function* () {
 							const read = yield* readProfile(spec, scope);
-							if (read._tag === "Refused") return { _tag: "Refused", refusal: read.refusal } as const;
+							if (read._tag === "Refused") {
+								return read.sources === undefined
+									? ({ _tag: "Refused", refusal: read.refusal } as const)
+									: yield* retain(scope, read.refusal, read.sources);
+							}
 							const { texts, revision } = read;
+							const sources = sourcesOf(texts, revision);
 							// The texts go to the load alone and nothing holds them: the cache keeps outcomes.
-							return yield* external.get(texts.manifestReal, revision, scope.code, loadTexts(scope, texts, revision));
+							const outcome = yield* external.get(
+								texts.manifestReal,
+								revision,
+								scope.code,
+								loadTexts(scope, texts, revision),
+							);
+							if (outcome._tag === "Loaded") {
+								remember(scope.code, { profile: outcome.profile, sources });
+								return { ...outcome, sources } as const;
+							}
+							return yield* retain(scope, outcome.refusal, sources);
 						}),
+					held: () => ({ loads: external.held().length, lastGood: lastGood.size }),
 					names: [...byName.keys()],
 					resolve: (name) =>
 						byName.has(name) ? Effect.map(Cache.get(loaded, name), Option.some) : Effect.succeed(Option.none()),

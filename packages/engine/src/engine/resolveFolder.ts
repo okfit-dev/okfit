@@ -18,6 +18,7 @@ import type { ConfigRead, ConfigReader } from "../config/set.js";
 import { BundleSetConfigError, resolveBundleSetWith } from "../config/set.js";
 import type { ConfigPathNotFoundError } from "../errors.js";
 import { ConfigMalformedError } from "../errors.js";
+import type { ProfileSourceNote } from "../profiles/external.js";
 import type { ConfigAction, ConfigReads, Fate, Staged } from "./configFiles.js";
 import { decodeWhileSettled, locationOf, stagedActions } from "./configFiles.js";
 import type { EngineFolderServices } from "./Engine.js";
@@ -34,6 +35,12 @@ export interface FolderRecord {
 	readonly local: Option.Option<string>;
 	/** The files of the set (checkout roots, bundles' own) that the set resolver read, after it placed them. */
 	readonly reads: ReadonlySet<string>;
+	/**
+	 * What the resolution read of each external profile it loaded: the manifest and module real paths (config sources of role
+	 * `profile`), their revision, and why the current text is not in force when it is not. A change to one of these files
+	 * resolves the folders that hold it again, through the same gate as the first load.
+	 */
+	readonly profiles: ReadonlyArray<ProfileSourceNote>;
 }
 
 /**
@@ -42,7 +49,12 @@ export interface FolderRecord {
  * @internal
  */
 export const pathsOf = (record: FolderRecord): ReadonlySet<string> =>
-	new Set([...Option.toArray(record.project), ...Option.toArray(record.local), ...record.reads]);
+	new Set([
+		...Option.toArray(record.project),
+		...Option.toArray(record.local),
+		...record.reads,
+		...record.profiles.flatMap((note) => [note.manifest, ...(note.module === undefined ? [] : [note.module])]),
+	]);
 
 /**
  * What resolving one folder came to: the state, the record behind it, and the project file it was resolved from.
@@ -94,6 +106,7 @@ interface Made {
 	readonly resolved: Extract<FolderState, { readonly _tag: "Resolved" }>["resolved"];
 	readonly set: Extract<FolderState, { readonly _tag: "Resolved" }>["set"];
 	readonly reads: ReadonlySet<string>;
+	readonly profiles: ReadonlyArray<ProfileSourceNote>;
 }
 
 const NO_READS: ReadonlySet<string> = new Set();
@@ -229,10 +242,14 @@ export const resolveFolder = (
 		/** The error of a local file that does not decode itself (not one the merged decode blames on the project file). */
 		let localFailure: ConfigMalformedError | undefined;
 		/** The record of the files read now: the bundle files are those of the one attempt whose set is in force, if any. */
-		const recordNow = (reads: ReadonlySet<string> = NO_READS): FolderRecord => ({
+		const recordNow = (
+			reads: ReadonlySet<string> = NO_READS,
+			profiles: ReadonlyArray<ProfileSourceNote> = [],
+		): FolderRecord => ({
 			project: Option.fromNullishOr(projectVerdict?.path),
 			local: Option.fromNullishOr(localVerdict?.path),
 			reads,
+			profiles,
 		});
 
 		/**
@@ -425,7 +442,7 @@ export const resolveFolder = (
 				return {
 					state:
 						same && Option.isSome(held) ? held.value : { _tag: "Resolved", resolved: made.resolved, set: made.set },
-					record: recordNow(made.reads),
+					record: recordNow(made.reads, made.profiles),
 					lastProject: project,
 				};
 			};
@@ -464,7 +481,13 @@ export const resolveFolder = (
 								: ({ ok: false, message: error.message, cause: error } satisfies ConfigRead);
 						});
 					const config = yield* resolveProjectConfigFrom(resolveInput, project, local);
-					return { resolved: config, set: yield* resolveBundleSetWith(config, reader), reads } satisfies Made;
+					const set = yield* resolveBundleSetWith(config, reader);
+					// One note per manifest, whichever bundles name it; the project's own profile first.
+					const noted = new Map<string, ProfileSourceNote>();
+					for (const note of [...config.profileSources, ...set.bundles.flatMap((entry) => entry.profileSources)]) {
+						if (!noted.has(note.manifest)) noted.set(note.manifest, note);
+					}
+					return { resolved: config, set, reads, profiles: [...noted.values()] } satisfies Made;
 				});
 
 			// The same for a local override that does not decode, in a folder that has no set to fall back to.

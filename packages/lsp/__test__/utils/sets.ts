@@ -38,6 +38,7 @@ export const entryAt = (root: string, over: Partial<BundleEntry> = {}): BundleEn
 	profile: Option.none(),
 	profileName: "none",
 	profileProse: new Set<string>(),
+	profileSources: [],
 	configPath: undefined,
 	access: "read-write",
 	state: "present",

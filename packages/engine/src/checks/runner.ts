@@ -199,6 +199,11 @@ type UnderTrust = <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E,
  * What one run leaves: the diagnostics it gave, the revisions of everything it read, when it ran and why it was owed.
  */
 interface StoredResult {
+	/**
+	 * The check object that made the result. A profile that was loaded again brings new check objects under the same ids,
+	 * and code that changed is not the code whose answer was kept, whatever its reads did.
+	 */
+	readonly check: AnyCheck;
 	readonly diagnostics: ReadonlyArray<Diagnostic>;
 	readonly revisions: ReadonlyMap<string, number>;
 	readonly ranAt: DateTime.Utc;
@@ -871,7 +876,12 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		const stored = Option.getOrUndefined(results.current(pair.key));
 		examined++;
 		retarget(pair);
-		if (stored === undefined || !sameRevisions(stored.revisions, revisionsOf(check, root, file))) return OWED;
+		if (
+			stored === undefined ||
+			stored.check !== check ||
+			!sameRevisions(stored.revisions, revisionsOf(check, root, file))
+		)
+			return OWED;
 		// What the run asked of git was made at a revision: it is owed again when the repository's has moved (or was not read).
 		if (stored.gitRevision !== undefined && stored.gitRevision !== outsideHeld?.peek(root)) return OWED;
 		// A failed run is not one worth keeping past the event that made it: the next `full` event asks again, a keystroke
@@ -1111,6 +1121,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				];
 			const key = resultKey(check.id, root, file);
 			return FactGraph.set(track(root, key), {
+				check,
 				diagnostics,
 				revisions,
 				ranAt: now,

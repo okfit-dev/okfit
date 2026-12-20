@@ -15,6 +15,7 @@ export const entryOf = (root: string, access: Access = "read-write", over: Parti
 	profile: Option.none(),
 	profileName: "default",
 	profileProse: new Set<string>(),
+	profileSources: [],
 	configPath: undefined,
 	access,
 	state: "present",

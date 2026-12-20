@@ -85,8 +85,57 @@ export interface ProfileRefusal {
  * @public
  */
 export type ExternalOutcome =
+	| {
+			readonly _tag: "Loaded";
+			readonly profile: LoadedProfile;
+			readonly sources: ProfileSources;
+			/**
+			 * Set when the profile in force is the last good one and the files now say something else: the refusal of the
+			 * current text, which the caller reports as a finding while the last good profile stays in force.
+			 */
+			readonly retained?: ProfileRefusal | undefined;
+	  }
+	| {
+			readonly _tag: "Refused";
+			readonly refusal: ProfileRefusal;
+			/** The files the refusal came from, when it came from their content: watching them is how a fix is seen. */
+			readonly sources?: ProfileSources | undefined;
+	  };
+
+/**
+ * What loading the texts of one profile came to, before the files it was read from are attached.
+ *
+ * @internal
+ */
+export type TextsOutcome =
 	| { readonly _tag: "Loaded"; readonly profile: LoadedProfile }
 	| { readonly _tag: "Refused"; readonly refusal: ProfileRefusal };
+
+/**
+ * The files one external profile was read from, by real path, and the revision they make: what a profile is as a config
+ * source (role `profile`). Every path was confined to the repository that holds the config naming the profile before it
+ * was read, so a front end that watches them watches nothing outside it.
+ *
+ * @public
+ */
+export interface ProfileSources {
+	/** The manifest's real path. */
+	readonly manifest: string;
+	/** The code module's real path, when the manifest names one and the contract is supported. */
+	readonly module?: string | undefined;
+	/** The revision: the sha256 of the manifest text and the module text that were read. */
+	readonly digest: string;
+}
+
+/**
+ * What a bundle's resolution read of one profile, as the engine records it: the files, and why the current text is not in
+ * force when it is not (one cleaned line, no absolute path).
+ *
+ * @public
+ */
+export interface ProfileSourceNote extends ProfileSources {
+	readonly refusal?: string | undefined;
+}
 
 /**
  * The texts a profile is made of, read once: what its revision is the digest of, and what the loader parses and imports.
@@ -107,8 +156,21 @@ export interface ProfileTexts {
 	readonly known: ReadonlyArray<string>;
 }
 
-/** An early exit with the line to report; every branch of the loader ends in one of these or in a profile. */
-class Stop extends Schema.TaggedError<Stop>()("ProfileStop", { message: Schema.String }) {}
+/**
+ * An early exit with the line to report; every branch of the loader ends in one of these or in a profile.
+ *
+ * `soft` marks a failure in what the files say (a manifest that is too large, not TOML, or names a module it may not), as
+ * against one in where they are (a path that leaves the repository, a package that is not installed, a file that cannot be
+ * resolved). `readTexts` turns a soft stop into `content` once the manifest is located and confined: the files read so
+ * far. Only a stop with `content` may leave a last good profile in force.
+ */
+class Stop extends Schema.TaggedError<Stop>()("ProfileStop", {
+	message: Schema.String,
+	soft: Schema.optionalKey(Schema.Boolean),
+	content: Schema.optionalKey(
+		Schema.Struct({ manifest: Schema.String, module: Schema.optionalKey(Schema.String), text: Schema.String }),
+	),
+}) {}
 
 const ENTRY_EXTENSIONS: ReadonlyArray<string> = [".js", ".mjs", ".ts", ".mts"];
 
@@ -168,7 +230,7 @@ const readText = (base: string, real: string, max: number, what: string) =>
 	readConfinedPrefix(base, real, max).pipe(
 		Effect.flatMap((read) =>
 			read.size > max
-				? Effect.fail(new Stop({ message: `${what} is larger than ${max} bytes` }))
+				? Effect.fail(new Stop({ message: `${what} is larger than ${max} bytes`, soft: true }))
 				: Effect.succeed(new TextDecoder("utf-8").decode(read.bytes)),
 		),
 		Effect.mapError((error) =>
@@ -242,15 +304,16 @@ const locateEntry = (named: string, manifest: string) =>
 		const path = yield* Path.Path;
 		const dir = path.dirname(manifest);
 		if (named === "" || path.isAbsolute(named)) {
-			return yield* new Stop({ message: "[profile] checks must be a path relative to the manifest" });
+			return yield* new Stop({ message: "[profile] checks must be a path relative to the manifest", soft: true });
 		}
 		const real = yield* confined(dir, path.resolve(dir, named), "the code module");
 		if (!ENTRY_EXTENSIONS.includes(path.extname(real))) {
-			return yield* new Stop({ message: "the code module must be an ES module: .js, .mjs, .ts or .mts" });
+			return yield* new Stop({ message: "the code module must be an ES module: .js, .mjs, .ts or .mts", soft: true });
 		}
 		if (path.extname(real).endsWith("ts") && real.split(path.sep).includes("node_modules")) {
 			return yield* new Stop({
 				message: "a TypeScript code module cannot be loaded from node_modules; ship JavaScript",
+				soft: true,
 			});
 		}
 		const text = yield* readText(dir, real, MAX_MODULE_BYTES, "the code module");
@@ -268,15 +331,22 @@ const readTexts = (spec: ProfileSpec, scope: ProfileScope) =>
 		const display = displayOf(spec, scope);
 		const located =
 			spec.path === undefined ? yield* locatePackage(spec.package ?? "", scope) : yield* locatePath(spec.path, scope);
-		const manifestText = yield* readText(located.base, located.manifest, MAX_MANIFEST_BYTES, "the manifest");
-		const manifest = yield* parseManifest(manifestText);
+		// From here the manifest is located and confined: a failure in what the files say carries the files read so far.
+		const soft = (text: string) =>
+			Effect.mapError((stop: Stop) =>
+				stop.soft === true ? new Stop({ message: stop.message, content: { manifest: located.manifest, text } }) : stop,
+			);
+		const manifestText = yield* readText(located.base, located.manifest, MAX_MANIFEST_BYTES, "the manifest").pipe(
+			soft(""),
+		);
+		const manifest = yield* parseManifest(manifestText).pipe(soft(`${manifestText}\0`));
 		const header = Schema.decodeUnknownResult(Profile.Header)(manifest);
 		const known = [located.manifest, located.base];
 		const named = Result.isSuccess(header) ? header.success.profile.checks : undefined;
 		// A manifest of a contract this okfit does not support is judged by the loader before anything it names is touched.
 		const entry =
 			named !== undefined && Result.isSuccess(header) && Profile.supports(header.success.profile.contract)
-				? yield* locateEntry(named, located.manifest)
+				? yield* locateEntry(named, located.manifest).pipe(soft(`${manifestText}\0`))
 				: undefined;
 		return {
 			origin,
@@ -297,7 +367,7 @@ const parseManifest = (text: string) =>
 				.slice(0, 3)
 				.map((d) => `${d.code} at line ${d.line + 1}, column ${d.character + 1}`)
 				.join("; ");
-			return new Stop({ message: `the manifest is not valid TOML (${where})` });
+			return new Stop({ message: `the manifest is not valid TOML (${where})`, soft: true });
 		}),
 	);
 
@@ -332,19 +402,15 @@ const importRegister = (real: string, revision: string) =>
  *
  * @internal
  */
-export const loadTexts = (
-	scope: ProfileScope,
-	texts: ProfileTexts,
-	revision: string,
-): Effect.Effect<ExternalOutcome> => {
-	const refuse = (code: ProfileRefusal["code"], detail: string): ExternalOutcome => ({
+export const loadTexts = (scope: ProfileScope, texts: ProfileTexts, revision: string): Effect.Effect<TextsOutcome> => {
+	const refuse = (code: ProfileRefusal["code"], detail: string): TextsOutcome => ({
 		_tag: "Refused",
 		refusal: {
 			code,
 			message: `[bundle.profile] ${texts.origin} "${texts.display}": ${cleaned(scope, texts.known, detail)}`,
 		},
 	});
-	const rejected = (failure: ProfileRejected): ExternalOutcome =>
+	const rejected = (failure: ProfileRejected): TextsOutcome =>
 		refuse(
 			failure.reason === "contract-unsupported" ? "profile-contract-unsupported" : "profile-unloadable",
 			failure.reason === "contract-unsupported"
@@ -392,23 +458,37 @@ export const readProfile = (
 	scope: ProfileScope,
 ): Effect.Effect<
 	| { readonly _tag: "Read"; readonly texts: ProfileTexts; readonly revision: string }
-	| { readonly _tag: "Refused"; readonly refusal: ProfileRefusal },
+	| { readonly _tag: "Refused"; readonly refusal: ProfileRefusal; readonly sources?: ProfileSources | undefined },
 	never,
 	FileSystem.FileSystem | Path.Path | Digest.Digest
 > =>
 	Effect.gen(function* () {
 		const texts = yield* readTexts(spec, scope);
-		const bytes = new TextEncoder().encode(`${texts.manifestText}\0${texts.entry?.text ?? ""}`);
-		const revision = yield* Digest.Digest.use((digest) => digest.digestHex(Digest.sha256, bytes));
-		return { _tag: "Read", texts, revision } as const;
+		return { _tag: "Read", texts, revision: yield* revisionOf(texts.manifestText, texts.entry?.text ?? "") } as const;
 	}).pipe(
 		Effect.catchTag("ProfileStop", (stop) =>
-			Effect.succeed({
-				_tag: "Refused",
-				refusal: {
+			Effect.gen(function* () {
+				const refusal = {
 					code: "profile-unloadable",
 					message: `[bundle.profile] ${spec.path === undefined ? "package" : "path"} "${displayOf(spec, scope)}": ${cleaned(scope, [], stop.message)}`,
-				},
-			} as const),
+				} as const;
+				const { content } = stop;
+				if (content === undefined) return { _tag: "Refused", refusal } as const;
+				const digest = yield* revisionOf(content.text, "");
+				return { _tag: "Refused", refusal, sources: { manifest: content.manifest, digest } } as const;
+			}),
 		),
 	);
+
+/** The revision of a profile read from `manifestText` and `moduleText`: their digest, the one a load is cached under. */
+const revisionOf = (manifestText: string, moduleText: string) =>
+	Digest.Digest.use((digest) =>
+		digest.digestHex(Digest.sha256, new TextEncoder().encode(`${manifestText}\0${moduleText}`)),
+	);
+
+/** The files `texts` were read from, and the revision they make. */
+export const sourcesOf = (texts: ProfileTexts, digest: string): ProfileSources => ({
+	manifest: texts.manifestReal,
+	...(texts.entry === undefined ? {} : { module: texts.entry.real }),
+	digest,
+});
