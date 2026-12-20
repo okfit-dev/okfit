@@ -5,6 +5,7 @@ import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import { describeChecks, describeChecksOver, describeConfigStates } from "../../src/checks/status.js";
 import type { Rejection, SourceState } from "../../src/engine/configFiles.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
+import type { LoadedProfile } from "../../src/profiles/load.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { probe } from "../utils/checks.js";
 import { NOW, NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
@@ -283,4 +284,61 @@ describe("Engine.checkStatus", () => {
 			assert.strictEqual(NOW.epochMilliseconds + 14 * 60_000, after(14).epochMilliseconds);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
+});
+
+describe("describeChecks for a profile whose code did not load", () => {
+	/** A profile that declares one check and one code, as it stands when the switch kept its module from loading. */
+	const notLoaded = (code: "disallowed" | "untrusted"): LoadedProfile => ({
+		name: "recipes",
+		origin: "builtin",
+		manifest: {
+			profile: { name: "recipes", contract: 1, checks: "./checks.js" },
+			lint: {},
+			codes: { "missing-photo": { description: "A Recipe has no photo.", default: "warn" } },
+			checks: {
+				photos: { codes: ["missing-photo", "broken-links"], scope: "document", kind: "memoized", requires: ["disk"] },
+			},
+		},
+		config: { extensions: {} },
+		checks: [],
+		code,
+	});
+
+	it("lists a declared check as profile-code-disallowed when the config disallowed the code, with its declaration", () => {
+		// The project made the core code an error, so the check's two codes resolve differently (`warn` by the manifest).
+		const config: OkfitConfig = { ...DEFAULTS, lint: { ...DEFAULTS.lint, broken_links: "error" } };
+		const entries = describeChecks({ config, profile: Option.some(notLoaded("disallowed")) });
+		const bare = describeChecks({ config, profile: NO_PROFILE });
+		assert.deepStrictEqual(
+			entries.slice(0, bare.length).map((entry) => entry.id),
+			bare.map((entry) => entry.id),
+		);
+		assert.deepStrictEqual(entries.slice(bare.length), [
+			{
+				id: "recipes/photos",
+				source: "profile",
+				scope: "document",
+				codes: ["recipes/missing-photo", "broken-links"],
+				kind: "memoized",
+				severity: "mixed",
+				status: "profile-code-disallowed",
+				requires: ["disk"],
+			},
+		]);
+	});
+
+	it("lists it as checkout-untrusted when the profile's checkout is not trusted", () => {
+		const entries = describeChecks({ config: DEFAULTS, profile: Option.some(notLoaded("untrusted")) });
+		assert.strictEqual(entryOf(entries, "recipes/photos").status, "checkout-untrusted");
+	});
+
+	it("lists no check for a profile that has none, and keeps a loaded profile's checks as they were", () => {
+		const bare = describeChecks({ config: DEFAULTS, profile: NO_PROFILE });
+		const loaded = {
+			...notLoaded("disallowed"),
+			code: "none" as const,
+			manifest: { profile: { name: "recipes", contract: 1 } },
+		};
+		assert.strictEqual(describeChecks({ config: DEFAULTS, profile: Option.some(loaded) }).length, bare.length);
+	});
 });

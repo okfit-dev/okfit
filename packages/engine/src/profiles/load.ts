@@ -29,12 +29,15 @@ export class ProfileRejected extends Schema.TaggedError<ProfileRejected>()("Prof
 export type ProfileOrigin = "builtin";
 
 /**
- * Whether the profile's code ran: `ran` (its module was registered and its checks are installed) or `none` (it has no
- * code, so it declares no checks).
+ * Whether the profile's code ran: `ran` (its module was registered and its checks are installed), `none` (it has no code, so
+ * it declares no checks), `disallowed` (the config switched profile code off) or `untrusted` (the profile lives in a
+ * checkout that is not trusted). In the last two the module is never imported and `checks` is empty; the manifest still
+ * declares the checks, and `okfit context` lists them with that reason. The loader of built-in profiles only produces
+ * `ran` and `none`; the switch that produces the others is the resolver's, when profiles can come from a path.
  *
  * @public
  */
-export type ProfileCodeState = "ran" | "none";
+export type ProfileCodeState = "ran" | "none" | "disallowed" | "untrusted";
 
 /**
  * What the loader is given: a profile found, not yet decoded. `manifest` is a parsed manifest document (a TOML value, or
