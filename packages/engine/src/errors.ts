@@ -574,6 +574,9 @@ const KNOWN_TYPES_SHOWN = 40;
  *   value cleaned.
  * - `destination-exists`: a file or link already stands at `file` (bundle-relative), possibly one created after the
  *   plan; `okfit new` never overwrites.
+ * - `name-clash`: the directory of `file` already holds `detail`, a name that is equal to the file's name once letter
+ *   case is folded and both are normalized to Unicode NFC (`Use-Effect.md` beside `use-effect.md`). On a case-sensitive
+ *   file system that is a second file, and on macOS or Windows the same one; `okfit new` makes neither.
  * - `symlinked`: `file`, or a directory above it, is a link that stays inside the bundle; nothing is written through a
  *   link.
  * - `symlink-escape`: `file`, or a directory above it, is a link that leaves the bundle or cannot be resolved.
@@ -583,7 +586,14 @@ const KNOWN_TYPES_SHOWN = 40;
  * @public
  */
 export class NewError extends Schema.TaggedError<NewError>()("NewError", {
-	reason: Schema.Literals(["unknown-type", "scaffold", "destination-exists", "symlinked", "symlink-escape"]),
+	reason: Schema.Literals([
+		"unknown-type",
+		"scaffold",
+		"destination-exists",
+		"name-clash",
+		"symlinked",
+		"symlink-escape",
+	]),
 	type: Schema.String,
 	file: Schema.optionalKey(Schema.String),
 	problem: Schema.optionalKey(Schema.String),
@@ -604,6 +614,8 @@ export class NewError extends Schema.TaggedError<NewError>()("NewError", {
 				return this.detail ?? `Cannot make a ${quoted(this.type)}`;
 			case "destination-exists":
 				return `${file} already exists; okfit new never overwrites a file`;
+			case "name-clash":
+				return `${file} would sit beside ${quoted(this.detail ?? "")}, a name that differs only in letter case or Unicode form; the two are one file on a case-insensitive file system, so okfit new makes neither`;
 			case "symlinked":
 				return `${file} is, or sits under, a link inside the bundle; okfit new never writes through a link, so nothing was written`;
 			default:

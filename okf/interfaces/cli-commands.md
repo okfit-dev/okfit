@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T15:17:45Z
+  at: 2026-12-20T16:21:56Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 38ad275689c3ccec
+    body: 1fb8dbdfb4f1b5fb
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -927,7 +927,7 @@ an option the scaffold does not take, a value outside its `values`, a value that
 holds a control, bidi or invisible character, a `/` in a value placed in the file name unless its option is
 `kind = "path"`, a file name that is absolute, climbs with `..`, holds a NUL or a Windows device name, or is
 `index.md` or `log.md` in any letter case); a link at the destination or in a directory above it
-(`symlinked` inside the bundle, `symlink-escape` out of it); a file already there. A link or file swapped in
+(`symlinked` inside the bundle, `symlink-escape` out of it); a file already there, or a file in the destination directory whose name differs from the new one only in letter case or Unicode form (`name-clash`: NFC-normalized, then lower-cased, so `Use-Effect.md` beside `use-effect.md` and an NFD `café.md` beside an NFC one; only the destination directory is read, and a case-folded twin of a directory further up is not looked for). A link or file swapped in
 after the plan is refused when the write reaches it; directories made before that refusal stay. The kit publishes
 the file with a hard link, so the file system must support them. A link swapped in between the kit's last check and
 its write call can still redirect that one call.

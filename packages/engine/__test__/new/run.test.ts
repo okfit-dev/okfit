@@ -5,7 +5,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import type { Actor, OkfitConfig as OkfitConfigType } from "@okfit/core";
 import { Bundle, OkfitConfig } from "@okfit/core";
-import { DateTime, Effect, Option } from "effect";
+import { DateTime, Effect, Layer, Option, Path } from "effect";
 import { NewError } from "../../src/errors.js";
 import { planNew, runNew } from "../../src/new/run.js";
 import { HANG_TIMEOUT } from "../utils/linkFixture.js";
@@ -610,5 +610,61 @@ describe("a link is never written through", () => {
 				);
 			}),
 		),
+	);
+});
+
+describe("a name that differs only in letter case or Unicode form", () => {
+	const ROOT = "/project/okf";
+	// memfs is case-sensitive, like ext4: the exact-path check alone finds nothing at a twin's name
+	const planOver = (seed: Record<string, string>, title: string) =>
+		Effect.gen(function* () {
+			return yield* planNew({
+				type: "Decision",
+				options: { title, description: "D" },
+				bundleRoot: ROOT,
+				config: yield* configWith(),
+				profile: yield* profile,
+				now: NOW,
+			});
+		}).pipe(Effect.provide(Layer.mergeAll(MemoryFileSystem.layerWith(seed), Path.layer)));
+	const seedOf = (...names: ReadonlyArray<string>): Record<string, string> =>
+		Object.fromEntries([
+			[`${ROOT}/index.md`, "# Index\n"],
+			...names.map((name) => [`${ROOT}/decisions/${name}`, "mine\n"] as const),
+		]);
+
+	it.effect("an existing Use-Effect.md refuses use-effect.md, naming the file that is there", () =>
+		Effect.gen(function* () {
+			const error = yield* refusal(planOver(seedOf("Use-Effect.md"), "Use Effect"));
+			assert.strictEqual(error.reason, "name-clash");
+			assert.strictEqual(error.file, "decisions/use-effect.md");
+			assert.include(error.message, "Use-Effect.md");
+			assert.deepStrictEqual(hiddenIn(error.message), []);
+		}),
+	);
+
+	it.effect("an NFD twin of the file name refuses an NFC name, and the other way round", () =>
+		Effect.gen(function* () {
+			const nfc = "caf\u00e9";
+			const nfd = "cafe\u0301";
+			assert.notStrictEqual(nfc, nfd);
+			const slugged = yield* planOver(seedOf("other.md"), nfc);
+			const stem = slugged.file.replace(/^decisions\//u, "");
+			const twin = stem.normalize("NFD");
+			assert.notStrictEqual(twin, stem, "the slug keeps the accent, so the twin differs");
+			const error = yield* refusal(planOver(seedOf(twin), nfc));
+			assert.strictEqual(error.reason, "name-clash");
+			const reverse = yield* refusal(planOver(seedOf(stem), nfd));
+			assert.strictEqual(reverse.reason, "name-clash");
+		}),
+	);
+
+	it.effect("control: a file that is no twin, and a file in another directory, are no clash", () =>
+		Effect.gen(function* () {
+			const plan = yield* planOver(seedOf("use-effects.md", "other.md"), "Use Effect");
+			assert.strictEqual(plan.file, "decisions/use-effect.md");
+			const elsewhere = yield* planOver({ ...seedOf(), [`${ROOT}/topics/Use-Effect.md`]: "x" }, "Use Effect");
+			assert.strictEqual(elsewhere.file, "decisions/use-effect.md");
+		}),
 	);
 });

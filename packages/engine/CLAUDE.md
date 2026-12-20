@@ -319,7 +319,8 @@ src/
   new/
     run.ts                  -- NewPlan, planNew, runNew: `okfit new`'s plan/apply: renders the type's scaffold (`scaffoldOf`, the
                                 same resolver `scaffoldsOf` and `okfit context` use) with the options, the config's agent and
-                                the clock, checks the destination (a link at or above it, or an existing entry, refuses),
+                                the clock, checks the destination (a link at or above it, an existing entry, or a sibling whose name differs only in letter
+                                case or NFC form, refuses),
                                 then `AtomicFile.makeParents` and `AtomicFile.create` confined to the bundle root; guardWrite
                                 on the optional `entry`
   move/

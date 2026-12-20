@@ -74,6 +74,27 @@ const classifyNearest = (
 		),
 	);
 
+/** A name as a case-insensitive, normalizing file system (macOS, Windows) compares it: Unicode NFC, then lower case. */
+const folded = (name: string): string => name.normalize("NFC").toLowerCase();
+
+/**
+ * The entry of `directory` whose name is `name` in another letter case or Unicode form, or `undefined`: the kit has no
+ * such check, so the directory is read and each name compared folded. An absent directory has none. A name equal to
+ * `name` itself is the exists refusal's, not a twin.
+ */
+const twinOf = (
+	fs: FileSystem.FileSystem,
+	directory: string,
+	name: string,
+): Effect.Effect<string | undefined, PlatformError.PlatformError> =>
+	fs.readDirectory(directory).pipe(
+		Effect.catchIf(
+			(error) => error.reason._tag === "NotFound",
+			() => Effect.succeed([] as ReadonlyArray<string>),
+		),
+		Effect.map((names) => names.find((other) => other !== name && folded(other) === folded(name))),
+	);
+
 const scaffoldFailure = (type: string, failure: ScaffoldError): NewError =>
 	new NewError({ reason: "scaffold", type, problem: failure._tag, detail: failure.message });
 
@@ -83,7 +104,9 @@ const scaffoldFailure = (type: string, failure: ScaffoldError): NewError =>
  * with {@link NewError}: a type the config does not declare, a scaffold that cannot make the concept (a required option
  * left out, an option it does not take, a value it refuses, a file name that cannot be written: `index.md` or `log.md`
  * in any letter case, a segment that climbs out of the bundle, an absolute path, a control character), a link at the
- * destination or above it, or a file already there. Never reads a concept: the destination is looked at, nothing else.
+ * destination or above it, a file already there, or one in the destination directory whose name differs only in letter
+ * case or Unicode form (NFC, then lower case: the same file on macOS and Windows). Never reads a concept: the destination
+ * and its directory are looked at, nothing else.
  *
  * @public
  */
@@ -112,6 +135,8 @@ export const planNew = Effect.fn("New.plan")(function* (
 	if (classified._tag === "Outside") return yield* new NewError({ reason: "symlink-escape", type, file });
 	const target = path.join(options.bundleRoot, file);
 	if (yield* fs.exists(target)) return yield* new NewError({ reason: "destination-exists", type, file });
+	const twin = yield* twinOf(fs, path.dirname(target), path.basename(target));
+	if (twin !== undefined) return yield* new NewError({ reason: "name-clash", type, file, detail: twin });
 	return { type, file, path: target, text, pending, ...(actor === undefined ? {} : { generatedBy: actor }) };
 });
 
