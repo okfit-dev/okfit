@@ -8,7 +8,7 @@ import { resolveProjectConfigFrom } from "../../src/config/resolve.js";
 import { resolveBundleSet } from "../../src/config/set.js";
 import { describeProfile } from "../../src/render/context.js";
 import { withDir } from "../utils/git.js";
-import { TestPlatform } from "../utils/platform.js";
+import { ResolvingPlatform, TestPlatform } from "../utils/platform.js";
 import { testProfiles } from "../utils/profiles.js";
 import { entryNamed, gitAnswering, setAt, writeTree } from "../utils/set.js";
 
@@ -205,7 +205,7 @@ describe("[profiles] allow_code in the project's own config", () => {
 				{ pathArg: Option.none(), explicitConfigPath: Option.none(), cwd: "/repo" },
 				Option.some(winner),
 				Option.none(),
-			).pipe(Effect.provide(TestPlatform));
+			).pipe(Effect.provide(ResolvingPlatform));
 			assert.strictEqual(resolved.profileCode, "disallowed");
 			const profile = Option.getOrThrow(resolved.profile);
 			assert.strictEqual(profile.name, "software-project");
@@ -235,7 +235,7 @@ describe("[profiles] outside the project's own config", () => {
 					{ pathArg: Option.some(dir), explicitConfigPath: Option.none(), cwd: dir },
 					Option.some(winner),
 					Option.none(),
-				).pipe(Effect.provide(TestPlatform));
+				).pipe(Effect.provide(ResolvingPlatform));
 				assert.isFalse(resolved.projectTier);
 				assert.strictEqual(resolved.profileCode, "disallowed");
 				assert.isUndefined(resolved.config.profiles);
@@ -265,7 +265,7 @@ describe("[profiles] outside the project's own config", () => {
 					{ pathArg: Option.none(), explicitConfigPath: Option.none(), cwd: "/repo" },
 					Option.some(winner),
 					Option.none(),
-				).pipe(Effect.provide(TestPlatform));
+				).pipe(Effect.provide(ResolvingPlatform));
 				assert.isUndefined(resolved.config.profiles);
 				assert.isFalse(resolved.projectTier);
 			}).pipe(Effect.provide(testProfiles)),

@@ -92,7 +92,7 @@
 			"file": "okfit.local.toml",
 			"code": "config-local-tracked",
 			"severity": "warning",
-			"message": "okfit.local.toml is tracked by git, but it names bundles private to this machine; untrack it (git rm --cached okfit.local.toml) and add it to .gitignore"
+			"message": "okfit.local.toml is tracked by git, but it names bundles private to this machine; untrack it (git rm --cached okfit.local.toml) and add it to .gitignore. While it is tracked, its [profiles] allow_code = true and [checkouts.<name>] trusted = true grant nothing, because a clone brings them (only a false in it still holds code back)"
 		},
 		{
 			"source": "core.lint",

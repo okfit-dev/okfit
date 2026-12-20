@@ -18,11 +18,11 @@ sources:
     title: The --no-local and --verbose flags.
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T19:18:51Z
+  at: 2026-12-20T23:40:19Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 7204660448887adf
+    body: 75d2109c1a45946e
 ---
 
 # The local config file is a project-tier overlay, never part of discovery
@@ -71,7 +71,9 @@ and it must not change how config discovery works for everyone else.
   count as ignoring); a step it cannot complete warns on stderr and `init` goes
   on. `config-local-tracked` (`warn`) is a finding of the set, raised by the
   engine's `runSet`, when git lists the local file in its index; it is skipped
-  under `--skip-provenance` because it asks git.
+  under `--skip-provenance` because it asks git. A tracked local file also loses
+  its grants of profile code and checkout trust, whatever the severity
+  ([who may run profile code](profile-code-trust.md)).
 - **The language server and the VS Code client reload** when the local file
   changes, as for a project config change.
 

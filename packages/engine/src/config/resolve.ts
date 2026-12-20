@@ -1,4 +1,5 @@
 import type { ConfigReadError } from "@effected/config-file";
+import type { Git } from "@effected/git";
 import { UntrustedText } from "@effected/kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
 import { OkfitConfig, OkfitConfigFile } from "@okfit/core";
@@ -15,6 +16,7 @@ import { resolveBundleRoot, resolveProjectRoot } from "./anchor.js";
 import { machineConfigLayer } from "./layer.js";
 import type { ConfigSourceInfo } from "./local.js";
 import { localConfigPath, tierOfResolver } from "./local.js";
+import { isTrackedByGit } from "./localTracked.js";
 import { readLocalOverlay } from "./overlay.js";
 import { HostRestriction } from "./owner.js";
 import type { ProfileProse } from "./prose.js";
@@ -402,7 +404,11 @@ export const resolveProjectConfigFrom = (
 	input: ResolveProjectConfigInput,
 	file: Option.Option<ProjectConfigFile>,
 	found: Option.Option<LocalConfigFile>,
-): Effect.Effect<ResolvedProjectConfig, never, Path.Path | FileSystem.FileSystem | Digest.Digest | ProfileResolver> =>
+): Effect.Effect<
+	ResolvedProjectConfig,
+	never,
+	Path.Path | FileSystem.FileSystem | Digest.Digest | ProfileResolver | Git
+> =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
 		const discoveredSource = Option.getOrUndefined(file);
@@ -410,7 +416,14 @@ export const resolveProjectConfigFrom = (
 		const discoveredPath = discoveredSource === undefined ? undefined : path.resolve(input.cwd, discoveredSource.path);
 		// A file read for its refusals alone (`--no-local`) is no source: its content and its grants are not in the config.
 		const local = Option.filter(found, (file) => file.refusalsOnly !== true);
-		const localConfig: Option.Option<OkfitConfig> = Option.map(local, (file) => file.value);
+		// A local file that git tracks is no longer private to this machine: a clone brings it, so its grants count for
+		// nothing, as under `--no-local`, while the rest of it applies and a refusal in it still holds. Git is asked only
+		// when the file grants something, and an unanswerable question (no repository) is no tracking.
+		const localTracked =
+			Option.isSome(local) && grantsOf(local.value.value) ? yield* isTrackedByGit(local.value.path) : false;
+		const localConfig: Option.Option<OkfitConfig> = Option.map(local, (file) =>
+			localTracked ? withoutGrants(file.value) : file.value,
+		);
 		const withheld: Option.Option<OkfitConfig> = Option.map(found, (file) => file.value);
 		const loaded: ReadonlyArray<ConfigSourceInfo> = [
 			...(discoveredSource === undefined
@@ -532,7 +545,9 @@ export const resolveProjectConfigFrom = (
 							})
 						: refusedBy !== undefined
 							? `[profiles] allow_code is false in the user-level config ${untrustedLine(refusedBy)}, which holds profile code on this machine`
-							: "[profiles] allow_code is not set, so profile code stays off; set [profiles] allow_code = true in the project's config (okfit.toml or okfit.local.toml) to run it";
+							: localTracked && Option.exists(local, (file) => file.value.profiles?.allow_code === true)
+								? `[profiles] allow_code = true in ${shown(Option.getOrThrow(local).path)} grants nothing, because git tracks that file and a clone would bring it; set it in the project's okfit.toml, or untrack the local file, to run profile code`
+								: "[profiles] allow_code is not set, so profile code stays off; set [profiles] allow_code = true in the project's config (okfit.toml or okfit.local.toml) to run it";
 
 		return {
 			projectRoot,
@@ -558,6 +573,27 @@ export const resolveProjectConfigFrom = (
 			trustedCheckouts: ownsProject ? trustedCheckoutsOf(fileConfig, localConfig, withheld) : [],
 		};
 	});
+
+/** Whether `config` grants something: `[profiles] allow_code = true`, or a checkout's `trusted = true`. */
+const grantsOf = (config: OkfitConfig): boolean =>
+	config.profiles?.allow_code === true ||
+	Object.values(config.checkouts ?? {}).some((checkout) => checkout.trusted === true);
+
+/** `config` without its grants: a `true` is dropped and a `false`, which only refuses, stays. */
+const withoutGrants = (config: OkfitConfig): OkfitConfig => ({
+	...config,
+	...(config.profiles?.allow_code === true ? { profiles: Struct.omit(config.profiles, ["allow_code"]) } : {}),
+	...(config.checkouts === undefined
+		? {}
+		: {
+				checkouts: Object.fromEntries(
+					Object.entries(config.checkouts).map(([name, checkout]) => [
+						name,
+						checkout.trusted === true ? Struct.omit(checkout, ["trusted"]) : checkout,
+					]),
+				),
+			}),
+});
 
 /**
  * The checkouts the project's config trusts, from its files alone: the project file's `trusted = true`, then the local
@@ -600,7 +636,7 @@ export const resolveProjectConfig = (
 ): Effect.Effect<
 	ResolvedProjectConfig,
 	ConfigReadError | ConfigMalformedError | BundleSetConfigError | PlatformError.PlatformError,
-	OkfitConfigFile | Path.Path | FileSystem.FileSystem | Digest.Digest | ProfileResolver | AppDirs | Xdg
+	OkfitConfigFile | Path.Path | FileSystem.FileSystem | Digest.Digest | ProfileResolver | AppDirs | Xdg | Git
 > =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;

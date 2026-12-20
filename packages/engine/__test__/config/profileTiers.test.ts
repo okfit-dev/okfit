@@ -2,12 +2,13 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { NodeCrypto } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
+import { Git } from "@effected/git";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Layer, Option, Path } from "effect";
 import type { ProjectConfigFile } from "../../src/config/resolve.js";
 import { resolveProjectConfigFrom } from "../../src/config/resolve.js";
 import { withDir } from "../utils/git.js";
-import { TestPlatform } from "../utils/platform.js";
+import { ResolvingPlatform } from "../utils/platform.js";
 import { testProfiles } from "../utils/profiles.js";
 import { writeTree } from "../utils/set.js";
 
@@ -37,7 +38,13 @@ const input = (cwd: string, explicit: Option.Option<string> = Option.none()) => 
 });
 
 /** No file system at all: reading through it dies, so a refusal that touches the disk is a defect. */
-const dying = Layer.mergeAll(Path.layer, MemoryFileSystem.layerDying, NodeCrypto.layerDigest, testProfiles);
+const dying = Layer.mergeAll(
+	Path.layer,
+	MemoryFileSystem.layerDying,
+	NodeCrypto.layerDigest,
+	testProfiles,
+	Git.layerTest(),
+);
 
 describe("a profile by path or package is named only by a project's config", () => {
 	for (const [resolver, label] of [
@@ -87,7 +94,7 @@ describe("a profile by path or package is named only by a project's config", () 
 					input(dir),
 					Option.some(winner("xdg", join(dir, "xdg/okfit/config.toml"), { path: "prof" })),
 					Option.none(),
-				).pipe(Effect.provide(TestPlatform));
+				).pipe(Effect.provide(ResolvingPlatform));
 				assert.isTrue(Option.isNone(resolved.profile));
 				assert.strictEqual(resolved.profileFindings[0]?.code, "profile-unloadable");
 				assert.strictEqual(loadsOf(key), 0);
@@ -96,7 +103,7 @@ describe("a profile by path or package is named only by a project's config", () 
 					input(dir),
 					Option.some(winner("project", join(dir, "okfit.toml"), { path: "prof" })),
 					Option.none(),
-				).pipe(Effect.provide(TestPlatform));
+				).pipe(Effect.provide(ResolvingPlatform));
 				assert.isTrue(Option.isSome(own.profile));
 				assert.strictEqual(loadsOf(key), 1);
 				// control: an explicit --config names a project's config, whatever the file is called
@@ -105,7 +112,7 @@ describe("a profile by path or package is named only by a project's config", () 
 					input(dir, Option.some(explicit)),
 					Option.some(winner("explicit", explicit, { path: "prof" })),
 					Option.none(),
-				).pipe(Effect.provide(TestPlatform));
+				).pipe(Effect.provide(ResolvingPlatform));
 				assert.isTrue(Option.isSome(named.profile));
 			}),
 		),

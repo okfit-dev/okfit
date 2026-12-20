@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
+import { Git } from "@effected/git";
 import {
 	ContextEnvelope,
 	OkfitPlatform,
@@ -58,6 +59,7 @@ const envelopeOver = (toml: string) =>
 					}),
 				});
 			}).pipe(
+				Effect.provide(Git.layer),
 				Effect.provide(OkfitPlatform),
 				Effect.provide(ProfileResolver.layer({ builtins: [hostileBuiltin] })),
 				Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: root, XDG_CONFIG_HOME: root } }))),

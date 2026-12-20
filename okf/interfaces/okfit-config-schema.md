@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T22:42:51Z
+  at: 2026-12-20T23:40:19Z
 tags:
   - architecture
 verified:
@@ -45,7 +45,7 @@ verified:
     at: 2026-12-03T23:14:35Z
 x-okfit-integrity:
   generated:
-    body: 50c60fb4bfed7f04
+    body: 182f3f9b6154c165
   verified:
     by: human:spencer
     at: 2026-12-03T23:14:35Z
@@ -129,7 +129,7 @@ resolves against that config's project root.
 | `[bundle_set] discover` | Globs, relative to the project root (for a config at `.config/okfit.toml`, the directory that holds `.config`, not `.config` itself), naming the `okfit.toml` of each bundle the repository holds. |
 | `[bundles.<name>]` | A bundle declared directly: `path`, optional `access`. Every bundle other than `[bundle]` carries its own `okfit.toml`. |
 | `[checkouts.<name>]` | A repository present here: `repo`, `path`, optional `kind` (`submodule`, `clone` or `path`; default `path`), `url` (where to fetch from), `bundles` (which of its bundles to take; default every one its root config discovers), `access` (default `read`), `trusted` (default `false`: whether the code of a profile a bundle in it names may run), `purpose`, `layout`, `start_here`. |
-| `[profiles]` | `allow_code` (boolean, default `false`): whether okfit may import the code module of a profile named by `[bundle.profile]` `path` or `package`; it does so only when the project file or the local overlay says `true`, and `false` in either wins over a `true` in the other. `false` in a user-level or system config also holds the code on this machine (the finding names the file); `true` there grants nothing, and any `[profiles]` key there is `config-misplaced-key`. A value there that is not a boolean fails the load. Another key under `[profiles]` is `config-unknown-key` naming `profiles.<key>`. A built-in profile is exempt. See [who may run profile code](../decisions/profile-code-trust.md). |
+| `[profiles]` | `allow_code` (boolean, default `false`): whether okfit may import the code module of a profile named by `[bundle.profile]` `path` or `package`; it does so only when the project file or the local overlay says `true` (a local overlay that git tracks grants nothing), and `false` in either wins over a `true` in the other. `false` in a user-level or system config also holds the code on this machine (the finding names the file); `true` there grants nothing, and any `[profiles]` key there is `config-misplaced-key`. A value there that is not a boolean fails the load. Another key under `[profiles]` is `config-unknown-key` naming `profiles.<key>`. A built-in profile is exempt. See [who may run profile code](../decisions/profile-code-trust.md). |
 | `[references.<name>]` | What `<name>:` means in this bundle: `repo`, and an optional `path`, a relative directory inside that repository (no leading `/`, drive letter, backslash, `.` or `..` segment). |
 | `[contribute]` | How to contribute to a knowledge repository: `flow` (`pull-request` or `push`), `branch`, `merge` (`auto-squash`, `squash` or `none`), `signed`, `needs_approval`. `okfit bundles submit` reads it from a checkout's root config (`CheckoutEntry.contribute`). |
 | `[submit]` | How `okfit bundles submit` behaves for this project: `sign` (boolean), sign submitted commits even when the knowledge repository does not require it. |

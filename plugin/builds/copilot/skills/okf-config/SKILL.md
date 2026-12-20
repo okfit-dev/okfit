@@ -56,12 +56,13 @@ validation on the file without any further setup.
 - `[profiles]` -- `allow_code` (boolean, default `false`): whether okfit may import
   the code of a profile named by `[bundle.profile]` `path` or `package`. It runs
   only when the project file or `okfit.local.toml` says `true`; `false` in either
-  wins over a `true` in the other. A user-level or system config can only withhold:
+  wins over a `true` in the other. A local file that git tracks grants nothing (a
+  clone would bring it), `config-local-tracked` says so. A user-level or system config can only withhold:
   `false` there holds the code in every project, `true` there grants nothing and is
   `config-misplaced-key`, and so is a `[profiles]` in a mounted bundle's own config.
   Profiles that ship with okfit are unaffected. `[checkouts.<name>] trusted`
   (default `false`) lets the code of a profile a bundle in that checkout names
-  run; only the project's config or its local file can set it. A profile whose
+  run; only the project's config or its (untracked) local file can set it. A profile whose
   code did not run still loads its manifest, `okfit context` lists its checks as
   `profile-code-disallowed` or `checkout-untrusted`, and one
   `profile_code_skipped` finding (`info`) says why. Turn the code on with

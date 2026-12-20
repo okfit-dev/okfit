@@ -15,11 +15,11 @@ sources:
     title: ProfileScope.code withholds the module; the manifest still loads.
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T23:31:39Z
+  at: 2026-12-20T23:40:19Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: f2dfa4ba64fea408
+    body: 1380af64856c06df
 ---
 
 # Profile code runs only where the consumer's own config lets it, and false wins
@@ -47,6 +47,14 @@ consumer's own config files.
   `allow_code = true` or `trusted = true` grants nothing. A local file that cannot be read is no
   failure under the flag (that is what the flag is for) but it holds the code, since nothing is
   known about what it forbids; without the flag it fails the command as before.
+- **A local file that git tracks grants nothing.** `okfit.local.toml` is private to the machine only
+  while git does not track it; a tracked one comes with every clone, so its `allow_code = true` and
+  `[checkouts.<name>] trusted = true` are withheld exactly as under `--no-local` (its content
+  otherwise applies, and a `false` in it still refuses). Config resolution asks git
+  (`isTrackedByGit`, the question `config-local-tracked` asks) only when the file grants something; a
+  question git cannot answer (no repository, no git) is not tracking, so outside a repository the local
+  file is honoured. The `config-local-tracked` finding says so, and so does the finding that says why the
+  code stayed off.
 - **A user-level or system config can only withhold.** `allow_code = false` there holds profile
   code in every project on the machine, and the finding names the file that said so; any `false`
   at any tier wins. That holds under `--config <file>` too: the explicit file is the only project
@@ -127,10 +135,18 @@ unloaded; it stays in the process (see [how a profile resolves](profile-resoluti
 `allow_code` defaults to `false`. Cloning a repository and running okfit in it runs nothing of the
 profile its `okfit.toml` names until the project's config says `[profiles] allow_code = true`, and a
 user can withhold the code of every project on the machine with `allow_code = false` in a user-level
-config. Turning it on is a decision about one repository, made in that repository's own config (or its
-untracked local overlay, which a clone does not bring); it is not a sandbox, because once the switch is on
-the module runs with your permissions. A built-in profile and a manifest-only profile (no code module)
-need no switch.
+config. Turning it on is a decision about one repository, made in that repository's own config or its
+local overlay when git does not track the overlay (a tracked overlay comes with a clone and grants
+nothing); it is not a sandbox, because once the switch is on the module runs with your permissions. A
+built-in profile and a manifest-only profile (no code module) need no switch.
+
+The limit that remains: a committed `okfit.toml` that says `allow_code = true` turns its own code on.
+The switch is the project's statement about itself, not the user's consent to run it, so cloning a
+repository whose own config opts in and running okfit in it runs that repository's profile code. The
+default protects the implicit case (a profile named, nothing said), a user's `false` protects every
+project on the machine, and the ownership check above protects a shared directory; none of them
+protects against a repository that asks for its own code to run. A grant the repository cannot write
+(a user-side allowlist of repositories) is a separate decision and is not built.
 
 ## A host can hold all code
 

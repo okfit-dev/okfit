@@ -5,6 +5,7 @@ import { join } from "node:path";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
+import { Git } from "@effected/git";
 import type { AppDirs as AppDirsType, Xdg as XdgType } from "@effected/xdg";
 import { AppDirs, Xdg, XdgPaths } from "@effected/xdg";
 import { OkfitConfig } from "@okfit/core";
@@ -36,11 +37,12 @@ const testXdg = (): Layer.Layer<XdgType> =>
 	);
 
 const testEnv: Layer.Layer<
-	AppDirsType | XdgType | FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver
+	AppDirsType | XdgType | FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | Git
 > = AppDirs.layer({
 	namespace: "okfit",
 }).pipe(
 	Layer.provideMerge(testXdg()),
+	Layer.provideMerge(Git.layer),
 	Layer.provideMerge(NodeServices.layer),
 	Layer.provideMerge(NodeCrypto.layerDigest),
 	Layer.provideMerge(testProfiles),
@@ -278,6 +280,7 @@ describe("resolveProjectConfig", () => {
 								}),
 							),
 						),
+						Layer.provideMerge(Git.layer),
 						Layer.provideMerge(NodeServices.layer),
 						Layer.provideMerge(NodeCrypto.layerDigest),
 						Layer.provideMerge(testProfiles),

@@ -2,6 +2,7 @@ import { join } from "node:path";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
+import { Git } from "@effected/git";
 import { AppDirs, Xdg, XdgPaths } from "@effected/xdg";
 import { OkfitConfigFile } from "@okfit/core";
 import { Effect, Layer, Option } from "effect";
@@ -11,7 +12,7 @@ import type { ProjectConfigFile } from "../../src/config/resolve.js";
 import { resolveProjectConfig, resolveProjectConfigFrom } from "../../src/config/resolve.js";
 import { resolveBundleSet } from "../../src/config/set.js";
 import { withDir } from "../utils/git.js";
-import { TestPlatform } from "../utils/platform.js";
+import { ResolvingPlatform, TestPlatform } from "../utils/platform.js";
 import { loadsOf, uniqueKey } from "../utils/profileReload.js";
 import { testProfiles } from "../utils/profiles.js";
 import { entryNamed, gitAnswering, writeTree } from "../utils/set.js";
@@ -48,6 +49,7 @@ const envWith = (dir: string) =>
 				}),
 			),
 		),
+		Layer.provideMerge(Git.layer),
 		Layer.provideMerge(NodeServices.layer),
 		Layer.provideMerge(NodeCrypto.layerDigest),
 		Layer.provideMerge(testProfiles),
@@ -133,7 +135,7 @@ describe("profile code is off by default", () => {
 					{ pathArg: Option.none(), explicitConfigPath: Option.none(), cwd: dir },
 					Option.some(builtin),
 					Option.none(),
-				).pipe(Effect.provide(TestPlatform));
+				).pipe(Effect.provide(ResolvingPlatform));
 				assert.strictEqual(Option.getOrThrow(named.profile).name, "software-project");
 				assert.deepStrictEqual(named.profileFindings, []);
 			}),
@@ -221,7 +223,7 @@ describe("a user-level or system config can only withhold", () => {
 							{ pathArg: Option.some(dir), explicitConfigPath: Option.none(), cwd: dir },
 							Option.some(winner),
 							Option.none(),
-						).pipe(Effect.provide(TestPlatform));
+						).pipe(Effect.provide(ResolvingPlatform));
 						const set = yield* resolveBundleSet(resolved).pipe(
 							Effect.provide(Layer.merge(TestPlatform, gitAnswering(undefined))),
 						);
@@ -370,7 +372,7 @@ describe("a host that holds profile code", () => {
 					{ pathArg: Option.none(), explicitConfigPath: Option.none(), cwd: dir },
 					Option.some(builtin),
 					Option.none(),
-				).pipe(Effect.provide(TestPlatform), Effect.provideService(HostRestriction, { reason: () => RESTRICTED }));
+				).pipe(Effect.provide(ResolvingPlatform), Effect.provideService(HostRestriction, { reason: () => RESTRICTED }));
 				assert.strictEqual(Option.getOrThrow(resolved.profile).name, "software-project");
 				assert.deepStrictEqual(resolved.profileFindings, []);
 			}),

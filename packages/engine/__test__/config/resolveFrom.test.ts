@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
+import { Git } from "@effected/git";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Layer, Option, Path } from "effect";
 import { buildConfigLayer } from "../../src/config/layer.js";
@@ -45,7 +46,13 @@ const byHand = (input: ResolveProjectConfigInput) =>
 
 const PROJECT = 'bundle.profile = "none"\n';
 const LOCAL = '[bundle]\npath = "elsewhere"\n';
-const offlineLayer = Layer.mergeAll(Path.layer, MemoryFileSystem.layerDying, NodeCrypto.layerDigest, testProfiles);
+const offlineLayer = Layer.mergeAll(
+	Path.layer,
+	MemoryFileSystem.layerDying,
+	NodeCrypto.layerDigest,
+	testProfiles,
+	Git.layerTest(),
+);
 
 /**
  * The live file system with every read of a file's content or a directory's entries dying: resolving from what was read
@@ -60,6 +67,7 @@ const contentDying = Layer.mergeAll(
 	Path.layer,
 	NodeCrypto.layerDigest,
 	testProfiles,
+	Git.layerTest(),
 );
 
 describe("resolveProjectConfig is a composition", () => {

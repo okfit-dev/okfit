@@ -9,7 +9,7 @@ import { resolveProjectConfigFrom } from "../../src/config/resolve.js";
 import { resolveBundleSet } from "../../src/config/set.js";
 import { withDir } from "../utils/git.js";
 import { entryNamed as namedEntry, ownedByAnother } from "../utils/owner.js";
-import { TestPlatform } from "../utils/platform.js";
+import { ResolvingPlatform, TestPlatform } from "../utils/platform.js";
 import { testProfiles } from "../utils/profiles.js";
 import { entryNamed, gitAnswering, writeTree } from "../utils/set.js";
 
@@ -52,7 +52,7 @@ const resolveFrom = (
 		{ pathArg: Option.none(), explicitConfigPath: explicit, cwd },
 		Option.some(found(file)),
 		Option.none(),
-	).pipe(ownedByAnother(foreign), Effect.provide(TestPlatform));
+	).pipe(ownedByAnother(foreign), Effect.provide(ResolvingPlatform));
 
 describe("a config found above the working directory", () => {
 	it.effect(
@@ -193,7 +193,7 @@ describe("what the held code state does to the set", () => {
 						{ pathArg: Option.none(), explicitConfigPath: Option.none(), cwd: join(dir, "work") },
 						Option.some(winner),
 						Option.none(),
-					).pipe(Effect.provide(TestPlatform));
+					).pipe(Effect.provide(ResolvingPlatform));
 					const set = yield* resolveBundleSet(resolved).pipe(
 						Effect.provide(Layer.merge(TestPlatform, gitAnswering(undefined))),
 					);
@@ -299,7 +299,7 @@ describe("who owns what runs", () => {
 							{ pathArg: Option.none(), explicitConfigPath: Option.none(), cwd: dir },
 							Option.some(found(join(dir, "okfit.toml"))),
 							Option.none(),
-						).pipe(Effect.provideService(ProcessOwner, { uid }), Effect.provide(TestPlatform));
+						).pipe(Effect.provideService(ProcessOwner, { uid }), Effect.provide(ResolvingPlatform));
 					const wrong = yield* run(real + 1);
 					assert.strictEqual(Option.getOrThrow(wrong.profile).code, "untrusted");
 					assert.strictEqual(loadsOf(key), 0);
@@ -332,7 +332,7 @@ describe("where a table profile's path is anchored", () => {
 					{ pathArg: Option.some(hostile), explicitConfigPath: Option.none(), cwd: hostile },
 					Option.some(found(join(dir, "okfit.toml"))),
 					Option.none(),
-				).pipe(Effect.provide(TestPlatform));
+				).pipe(Effect.provide(ResolvingPlatform));
 				// the project the command acts on is the one `--root` names; the profile is the config's own
 				assert.strictEqual(resolved.projectRoot, hostile);
 				assert.strictEqual(Option.getOrThrow(resolved.profile).code, "ran");
