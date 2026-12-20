@@ -12,6 +12,7 @@ const VALUES = [
 	"InitAddBundleError",
 	"InitBoundaryError",
 	"InitBundleDirError",
+	"InitLinkError",
 	"InitNestedError",
 	"InitUsageError",
 	"ValidateUsageError",

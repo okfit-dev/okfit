@@ -372,7 +372,7 @@ describe("runRevoke", () => {
 		it.effect("revokes every named concept and returns the results in order", () =>
 			withThree((root, file) =>
 				Effect.gen(function* () {
-					const results = yield* revokeIds(root, ["decisions/a", "decisions/b"]);
+					const { revoked: results } = yield* revokeIds(root, ["decisions/a", "decisions/b"]);
 					assert.deepStrictEqual(
 						results.map((result) => result.id),
 						["decisions/a", "decisions/b"],
@@ -390,7 +390,7 @@ describe("runRevoke", () => {
 					const before = yield* Effect.promise(() =>
 						Promise.all(["a", "b"].map((name) => readFile(file(name), "utf8"))),
 					);
-					const results = yield* runRevokeIds({
+					const { revoked: results } = yield* runRevokeIds({
 						ids: ["decisions/a", "decisions/b"],
 						bundleRoot: root,
 						projectRoot: root,
@@ -421,7 +421,7 @@ describe("runRevoke", () => {
 		it.effect("collapses a duplicate id to one result", () =>
 			withThree((root) =>
 				Effect.gen(function* () {
-					const results = yield* revokeIds(root, ["decisions/a", "/decisions/a.md"]);
+					const { revoked: results } = yield* revokeIds(root, ["decisions/a", "/decisions/a.md"]);
 					assert.strictEqual(results.length, 1);
 				}),
 			),

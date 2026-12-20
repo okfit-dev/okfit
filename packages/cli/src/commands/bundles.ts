@@ -36,7 +36,8 @@ import { resolveSet } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
 import { MountLayer } from "../internal/mount-layer.js";
 import { rootFlag } from "../internal/root.js";
-import { ValidateUsageError } from "../internal/validate-usage.js";
+import type { ValidateUsageError } from "../internal/validate-usage.js";
+import { usageError } from "../internal/validate-usage.js";
 import type { BundlesMode } from "../render/bundles.js";
 import { REASON_WORDS, humanBundles } from "../render/bundles.js";
 import type { SettleView } from "../render/settle.js";
@@ -666,7 +667,7 @@ export const submitUsage = (input: {
 	readonly title: Option.Option<string>;
 	readonly check: boolean;
 }): Effect.Effect<{ readonly topic: string; readonly title: string }, ValidateUsageError> => {
-	const refuse = (reason: string) => Effect.fail(new ValidateUsageError({ reason }));
+	const refuse = (reason: string) => Effect.fail(usageError(reason));
 	const topic = Option.getOrElse(input.topic, () => "");
 	const title = Option.getOrElse(input.title, () => "").trim();
 	if (!input.check && topic === "") return refuse("okfit bundles submit needs --topic <slug> (or --check)");
@@ -808,7 +809,7 @@ export const settleUsage = (input: {
 	readonly drop: ReadonlyArray<string>;
 	readonly names: ReadonlyArray<string>;
 }): Effect.Effect<SettleMode, ValidateUsageError> => {
-	const refuse = (reason: string) => Effect.fail(new ValidateUsageError({ reason }));
+	const refuse = (reason: string) => Effect.fail(usageError(reason));
 	if (input.check && input.remoteOnly) {
 		return refuse(
 			"okfit bundles settle: --check and --remote-only cannot be combined (--check changes nothing, --remote-only may push)",

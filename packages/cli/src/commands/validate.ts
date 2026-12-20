@@ -42,7 +42,8 @@ import { failureMessage, reportFailure } from "../internal/report-failure.js";
 import { reportEnvelope, reportOf } from "../internal/report-set.js";
 import { rootFlag } from "../internal/root.js";
 import { readDocumentText } from "../internal/stdin.js";
-import { ValidateUsageError } from "../internal/validate-usage.js";
+import type { ValidateUsageError } from "../internal/validate-usage.js";
+import { usageError } from "../internal/validate-usage.js";
 import { oneLine } from "../render/text.js";
 import { CLI_VERSION } from "../version.js";
 
@@ -107,7 +108,7 @@ const checkUsage = (input: {
 	readonly dryRun: boolean;
 	readonly document: Option.Option<string>;
 }): Effect.Effect<void, ValidateUsageError> => {
-	const refuse = (reason: string) => Effect.fail(new ValidateUsageError({ reason }));
+	const refuse = (reason: string) => Effect.fail(usageError(reason));
 	if (Option.isSome(input.target) && input.target.value !== OKF_SPEC_VERSION) {
 		return refuse(`--target accepts only "${OKF_SPEC_VERSION}", the OKF version this okfit implements`);
 	}
@@ -305,9 +306,9 @@ export const validateCommand = Command.make(
 							? { writable: inScope.map((run) => run.entry), skipped: [] }
 							: writablePresent(inScope.map((run) => run.entry));
 						if (scopes !== undefined && inScope.length > 0 && writable.length === 0) {
-							return yield* new ValidateUsageError({
-								reason: `--fix cannot write ${skipped.map((entry) => oneLine(entry.name)).join(", ")}: the bundle(s) that hold the target(s) are read-only (--dry-run shows the plan)`,
-							});
+							return yield* usageError(
+								`--fix cannot write ${skipped.map((entry) => entry.name).join(", ")}: the bundle(s) that hold the target(s) are read-only (--dry-run shows the plan)`,
+							);
 						}
 						yield* printSkipped(skipped);
 						// Each job carries its own loaded bundle and files, so a write can never run with another bundle's.

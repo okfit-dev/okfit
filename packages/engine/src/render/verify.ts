@@ -102,6 +102,8 @@ export const VerifyBatchEnvelope = Schema.Struct({
 				"already-verified",
 				"not-current",
 				"changed-during-read",
+				"symlinked",
+				"symlink-escape",
 			]),
 		}),
 	),

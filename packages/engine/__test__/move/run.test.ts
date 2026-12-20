@@ -1,12 +1,14 @@
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NodeCrypto } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
+import type { MemoryFileSystemFaults, MemoryFileSystemInterleave } from "@effected/memfs";
+import { MemoryFileSystem } from "@effected/memfs";
 import type { ActorPattern, LoadedBundle } from "@okfit/core";
 import { Bundle, Graph, OkfitConfig } from "@okfit/core";
 import { Trust } from "@okfit/profiles";
-import { DateTime, Effect, Exit, FileSystem, Layer } from "effect";
+import { DateTime, Effect, Exit, FileSystem, Layer, Runtime } from "effect";
 import { MoveError } from "../../src/errors.js";
 import { planMove, runMove } from "../../src/move/run.js";
 import { syncGenerated } from "../../src/sync/generated.js";
@@ -15,6 +17,7 @@ import type { ProjectSeed } from "../fixtures/bundles.js";
 import { V02_PROJECT, V03_PROJECT } from "../fixtures/bundles.js";
 import { BODY, DIGEST, bindBodies, bindFixtures } from "../utils/binding.js";
 import { projectPlatform } from "../utils/bundle.js";
+import { HANG_TIMEOUT } from "../utils/linkFixture.js";
 import type { TestServices } from "../utils/platform.js";
 import { TestPlatform } from "../utils/platform.js";
 
@@ -193,6 +196,62 @@ describe("runMove", () => {
 				assert.deepStrictEqual(yield* Effect.promise(() => snapshot(okf)), before);
 			}),
 		),
+	);
+
+	it.effect(
+		"refuses a reserved file name in any letter case as a destination, and moves from an `Index.md` concept",
+		() =>
+			withBundle(
+				(_project, okf) =>
+					Effect.gen(function* () {
+						const before = yield* Effect.promise(() => snapshot(okf));
+						const reason = (to: string, from = "decisions/b") =>
+							refusal(runMove({ ...base(okf, okf, from, to), dryRun: false })).pipe(
+								Effect.map((error) => (error instanceof MoveError ? error.reason : (error as { _tag: string })._tag)),
+							);
+						// The exact-case names are refused, at the root and below it (the control for the rest).
+						for (const to of ["index.md", "log.md", "decisions/index.md", "decisions/log"]) {
+							assert.strictEqual(yield* reason(to), "reserved", to);
+						}
+						// The same names in any other case get the same refusal, whatever the directory.
+						for (const to of [
+							"Index.md",
+							"INDEX.MD",
+							"Index",
+							"LOG.md",
+							"sub/Log.md",
+							"decisions/iNdEx.md",
+							"sub/deep/LOG",
+						]) {
+							assert.strictEqual(yield* reason(to), "reserved", to);
+						}
+						// A directory named like a reserved file, in any case, is refused as `index.md/` already is.
+						for (const to of [
+							"index.md/",
+							"INDEX.MD/",
+							"log.md/",
+							"index.md/x",
+							"sub/INDEX.md/x",
+							"LOG.MD/x",
+							"decisions/Log.md/deep/x",
+						]) {
+							assert.strictEqual(yield* reason(to), "reserved", to);
+						}
+						assert.deepStrictEqual(yield* Effect.promise(() => snapshot(okf)), before);
+						// An ordinary destination is unaffected, a near miss included.
+						assert.strictEqual(yield* reason("decisions/a"), "destination-exists");
+						yield* runMove({ ...base(okf, okf, "decisions/b", "decisions/index-of-things"), dryRun: false });
+						// Control: a directory whose name only starts like a reserved file is an ordinary directory.
+						yield* runMove({ ...base(okf, okf, "decisions/d", "index.mdx/x"), dryRun: false });
+						// A concept that is already called `Index.md` is an ordinary concept: it can be moved to an ordinary name.
+						yield* runMove({ ...base(okf, okf, "notes/Index", "notes/renamed"), dryRun: false });
+						const after = yield* Effect.promise(() => snapshot(okf));
+						assert.isDefined(after["notes/renamed.md"]);
+						assert.isDefined(after["index.mdx/x.md"]);
+						assert.isUndefined(after["notes/Index.md"]);
+					}),
+				{ "notes/Index.md": "---\ntype: Convention\ntitle: Idx\n---\n\n# Idx\n" },
+			),
 	);
 
 	it.effect(
@@ -407,6 +466,31 @@ describe("runMove", () => {
 			}),
 		),
 	);
+
+	// A dangling link whose text leads back to itself (`missing` is absent): a walk that follows the text to find where
+	// it leads used to never return. The move must fail, quickly and writing nothing, whether it is planned or run.
+	for (const [name, text] of [
+		["alias", "missing/../alias"],
+		["grow", "missing/../grow/x"],
+	] as const) {
+		it.effect(
+			`a destination under a dangling link whose text leads back to itself (${name} -> ${text}) fails the move before any write`,
+			() =>
+				withBundle((project, okf) =>
+					Effect.gen(function* () {
+						yield* Effect.promise(() => symlink(text, join(okf, name)));
+						const before = yield* Effect.promise(() => snapshot(project));
+						for (const dryRun of [true, false]) {
+							const error = yield* refusal(runMove({ ...base(okf, okf, "decisions/b", `${name}/x`), dryRun }));
+							assert.instanceOf(error, MoveError, `dryRun ${dryRun}`);
+							if (error instanceof MoveError) assert.strictEqual(error.reason, "outside-bundle", `dryRun ${dryRun}`);
+						}
+						assert.deepStrictEqual(yield* Effect.promise(() => snapshot(project)), before);
+					}),
+				),
+			HANG_TIMEOUT,
+		);
+	}
 
 	it.effect("a destination naming an existing bundle directory, or ending in a slash, moves into it", () =>
 		withBundle((project, okf) =>
@@ -801,4 +885,322 @@ describe("mv re-records the body digest of a concept it only re-links (#488)", (
 			{ [REF]: concept(`integrity:\n  generated:\n    body: ${BODY}\n${block(BODY)}`) },
 		),
 	);
+});
+
+// `okfit mv` never writes through a link: an alias is refused at plan time, and a link that appears after the plan is
+// refused at write time with the files already written named.
+describe("mv never writes through a link", () => {
+	const real = "---\ntype: Convention\ntitle: Real\n---\n\n# Real\n\nSee [c](c.md).\n";
+	const c = "---\ntype: Convention\ntitle: C\n---\n\n# C\n";
+	const docs = { "docs/real.md": real, "docs/c.md": c };
+	const alias = (okf: string) => Effect.promise(() => symlink("real.md", join(okf, "docs/alias.md")));
+	const moveError = (effect: Effect.Effect<unknown, unknown, TestServices>) =>
+		refusal(effect).pipe(
+			Effect.map((error) => {
+				assert.instanceOf(error, MoveError);
+				return error as MoveError;
+			}),
+		);
+
+	it.effect("refuses to move an in-bundle alias, and writes nothing (its target would get the alias's links)", () =>
+		withBundle(
+			(_project, okf) =>
+				Effect.gen(function* () {
+					yield* alias(okf);
+					const before = yield* Effect.promise(() => snapshot(okf));
+					const error = yield* moveError(runMove({ ...base(okf, okf, "docs/alias", "deep/er/alias2"), dryRun: false }));
+					assert.strictEqual(error.reason, "symlinked");
+					assert.include(error.detail, "docs/alias.md");
+					assert.deepStrictEqual(yield* Effect.promise(() => snapshot(okf)), before);
+				}),
+			docs,
+		),
+	);
+
+	it.effect("control: the same move of the file the alias points to rewrites its links as usual", () =>
+		withBundle(
+			(_project, okf) =>
+				Effect.gen(function* () {
+					yield* runMove({ ...base(okf, okf, "docs/real", "deep/er/real2"), dryRun: false });
+					const moved = yield* Effect.promise(() => readFile(join(okf, "deep/er/real2.md"), "utf8"));
+					assert.include(moved, "[c](../../docs/c.md)");
+				}),
+			docs,
+		),
+	);
+
+	it.effect("an alias beside its target reads through to the target's rewrite and is left a link", () =>
+		withBundle(
+			(_project, okf) =>
+				Effect.gen(function* () {
+					yield* alias(okf);
+					yield* runMove({ ...base(okf, okf, "docs/c", "docs/c2"), dryRun: false });
+					assert.include(yield* Effect.promise(() => readFile(join(okf, "docs/real.md"), "utf8")), "[c](c2.md)");
+					assert.isTrue(
+						yield* Effect.promise(() => lstat(join(okf, "docs/alias.md")).then((info) => info.isSymbolicLink())),
+					);
+					assert.include(yield* Effect.promise(() => readFile(join(okf, "docs/alias.md"), "utf8")), "[c](c2.md)");
+				}),
+			docs,
+		),
+	);
+
+	it.effect("refuses a move whose links an alias in another directory would get differently, a dry run included", () =>
+		withBundle(
+			(_project, okf) =>
+				Effect.gen(function* () {
+					// `../c.md` from a/ and from b/ both name the top-level c.md; once c moves into a/, each needs its own spelling.
+					yield* Effect.promise(() => symlink("../a/real.md", join(okf, "b/alias.md")));
+					const before = yield* Effect.promise(() => snapshot(okf));
+					for (const dryRun of [true, false]) {
+						const error = yield* moveError(runMove({ ...base(okf, okf, "c", "a/c"), dryRun }));
+						assert.strictEqual(error.reason, "symlinked");
+						assert.strictEqual(error.detail, "b/alias.md");
+					}
+					assert.deepStrictEqual(yield* Effect.promise(() => snapshot(okf)), before);
+				}),
+			{ "a/real.md": "---\ntype: Convention\ntitle: Real\n---\n\nSee [c](../c.md).\n", "b/keep.md": c, "c.md": c },
+		),
+	);
+
+	it.effect("control: without the alias the same move rewrites the referrer", () =>
+		withBundle(
+			(_project, okf) =>
+				Effect.gen(function* () {
+					yield* runMove({ ...base(okf, okf, "c", "a/c"), dryRun: false });
+					assert.include(yield* Effect.promise(() => readFile(join(okf, "a/real.md"), "utf8")), "[c](c.md)");
+				}),
+			{ "a/real.md": "---\ntype: Convention\ntitle: Real\n---\n\nSee [c](../c.md).\n", "b/keep.md": c, "c.md": c },
+		),
+	);
+
+	it.effect(
+		"refuses to move a file that an alias names, listing each alias, a dry run included (it would be left dangling)",
+		() =>
+			withBundle(
+				(_project, okf) =>
+					Effect.gen(function* () {
+						// Neither alias needs a link rewritten: the move used to go ahead and leave both pointing at nothing.
+						yield* alias(okf);
+						yield* Effect.promise(() => symlink("../docs/real.md", join(okf, "b/alias2.md")));
+						const before = yield* Effect.promise(() => snapshot(okf));
+						for (const dryRun of [true, false]) {
+							const error = yield* moveError(runMove({ ...base(okf, okf, "docs/real", "deep/er/real2"), dryRun }));
+							assert.strictEqual(error.reason, "aliased");
+							assert.strictEqual(error.detail, "b/alias2.md\ndocs/alias.md");
+							assert.strictEqual(error[Runtime.errorExitCode], 64);
+							assert.strictEqual(error.message.split("\n").length, 3, "the sentence, then one line per alias");
+						}
+						assert.deepStrictEqual(yield* Effect.promise(() => snapshot(okf)), before);
+					}),
+				{ ...docs, "b/keep.md": c },
+			),
+	);
+
+	it.effect("refuses the same when the alias would also need a link rewritten", () =>
+		withBundle(
+			(_project, okf) =>
+				Effect.gen(function* () {
+					// `real.md` links to itself, so the alias (same text, read from its own path) has a link to the moved file too.
+					yield* alias(okf);
+					const before = yield* Effect.promise(() => snapshot(okf));
+					const error = yield* moveError(runMove({ ...base(okf, okf, "docs/real", "deep/er/real2"), dryRun: false }));
+					assert.strictEqual(error.reason, "aliased");
+					assert.strictEqual(error.detail, "docs/alias.md");
+					assert.deepStrictEqual(yield* Effect.promise(() => snapshot(okf)), before);
+				}),
+			{ ...docs, "docs/real.md": `${real}\nSee [self](real.md).\n` },
+		),
+	);
+
+	it.effect("control: an alias of another file does not stop the move of this one", () =>
+		withBundle(
+			(_project, okf) =>
+				Effect.gen(function* () {
+					yield* alias(okf);
+					yield* runMove({ ...base(okf, okf, "docs/c", "deep/er/c2"), dryRun: false });
+					assert.include(yield* Effect.promise(() => readFile(join(okf, "deep/er/c2.md"), "utf8")), "# C");
+				}),
+			docs,
+		),
+	);
+
+	// `swap` runs once, just before the first `makeDirectory` (the destination's directory, the first call runMove makes
+	// after the plan) or the first `rename` (the atomic replacement of the first referrer, so after the writes began).
+	// The interleave sits in `layerFaulty` over the real file system.
+	const swapBefore = (method: "makeDirectory" | "rename", swap: () => Promise<void>) => {
+		const change = MemoryFileSystem.interleave(() => Effect.promise(swap));
+		const faults = method === "makeDirectory" ? { makeDirectory: change } : { rename: change };
+		return [Effect.provide(MemoryFileSystem.layerFaulty(faults)), change] as const;
+	};
+	const referrers = ["conventions/c.md", "decisions/a.md", "decisions/d.md", "decisions/f.md", "publications/p.md"];
+	const cases = [
+		{
+			name: "a referrer",
+			method: "makeDirectory",
+			to: "decisions/beta",
+			link: "okf/publications/p.md",
+			refused: "publications/p.md",
+			written: referrers.slice(0, -1),
+		},
+		{
+			name: "the moved file",
+			method: "makeDirectory",
+			to: "decisions/beta",
+			link: "okf/decisions/b.md",
+			refused: "decisions/b.md",
+			written: referrers,
+		},
+		{
+			name: "the destination directory before the writes",
+			method: "makeDirectory",
+			to: "notes/b2",
+			link: "okf/notes",
+			refused: "notes/b2.md",
+			written: [],
+		},
+		{
+			name: "the destination directory during the writes",
+			method: "rename",
+			to: "notes/b2",
+			link: "okf/notes",
+			refused: "notes/b2.md",
+			written: [...referrers, "decisions/b.md"],
+		},
+	] as const;
+
+	for (const item of cases) {
+		it.effect(`a link swapped in at ${item.name} after the plan is refused, and the error lists what was written`, () =>
+			withBundle(
+				(project, okf) =>
+					Effect.gen(function* () {
+						const outsideDir = join(project, "elsewhere");
+						yield* Effect.promise(() => mkdir(outsideDir));
+						const swap = async () => {
+							const target = join(project, item.link);
+							await rename(target, `${target}.moved`);
+							await symlink(item.link === "okf/notes" ? outsideDir : join(project, "outside.md"), target);
+						};
+						const [provide, change] = swapBefore(item.method, swap);
+						const error = yield* moveError(
+							runMove({ ...base(okf, okf, "decisions/b", item.to), dryRun: false }).pipe(provide),
+						);
+						assert.strictEqual(change.ran, 1, "the swap must have run");
+						assert.strictEqual(error.reason, "write-refused");
+						assert.deepStrictEqual(error.detail?.split("\n"), [item.refused, ...item.written]);
+						assert.strictEqual(
+							yield* Effect.promise(() => readFile(join(project, "outside.md"), "utf8")),
+							"# outside\n",
+						);
+						assert.deepStrictEqual(yield* Effect.promise(() => readdir(outsideDir)), []);
+						// Nothing was moved: the source is still where it was, and nothing exists at the destination.
+						const exists = (file: string) =>
+							Effect.promise(() =>
+								readFile(join(okf, file), "utf8").then(
+									() => true,
+									() => false,
+								),
+							);
+						assert.isTrue(
+							yield* exists(item.link === "okf/decisions/b.md" ? "decisions/b.md.moved" : "decisions/b.md"),
+						);
+						assert.isFalse(yield* exists(`${item.to}.md`));
+					}),
+				{ "notes/readme.md": "# Notes\n" },
+			),
+		);
+	}
+
+	// The swap that matters for the directories lands right after the plan, before the first call runMove makes: that call is
+	// the destination's link check, or (in a run that makes the directories first) `makeDirectory`. Every file system method
+	// is counted: a first run plans only (a dry run), and the real run changes the file system just before the call that
+	// follows the plan's last one.
+	const everyCall = [
+		"access",
+		"exists",
+		"lstat",
+		"stat",
+		"realPath",
+		"readLink",
+		"readDirectory",
+		"readFile",
+		"makeDirectory",
+		"open",
+		"rename",
+		"writeFile",
+		"remove",
+		"symlink",
+		"copy",
+	] as const;
+	const onEveryCall = (change: MemoryFileSystemInterleave) =>
+		Effect.provide(
+			MemoryFileSystem.layerFaulty(
+				Object.fromEntries(everyCall.map((method) => [method, change])) as MemoryFileSystemFaults,
+			),
+		);
+
+	it.effect(
+		"a link swapped in right after the plan, before the destination's directories are made, gets nothing made through it",
+		() =>
+			withBundle(
+				(project, okf) =>
+					Effect.gen(function* () {
+						const outsideDir = join(project, "elsewhere");
+						yield* Effect.promise(() => mkdir(outsideDir));
+						const options = base(okf, okf, "decisions/b", "notes/fresh/deeper/b2");
+						let planned = 0;
+						const counting = MemoryFileSystem.interleave(() => Effect.void, {
+							when: () => {
+								planned++;
+								return false;
+							},
+						});
+						yield* runMove({ ...options, dryRun: true }).pipe(onEveryCall(counting));
+						assert.isAbove(planned, 0, "the plan's calls must have been counted");
+						let seen = 0;
+						const swap = MemoryFileSystem.interleave(
+							() =>
+								Effect.promise(async () => {
+									await rename(join(okf, "notes"), join(okf, "notes.moved"));
+									await symlink(outsideDir, join(okf, "notes"));
+								}),
+							{ when: () => ++seen === planned + 1 },
+						);
+						const error = yield* moveError(runMove({ ...options, dryRun: false }).pipe(onEveryCall(swap)));
+						assert.strictEqual(swap.ran, 1, "the swap must have run");
+						assert.strictEqual(error.reason, "write-refused");
+						assert.strictEqual(error.detail, "notes/fresh/deeper/b2.md");
+						// Nothing was made outside the bundle, through the link: not a directory, not a file.
+						assert.deepStrictEqual(yield* Effect.promise(() => readdir(outsideDir)), []);
+					}),
+				{ "notes/readme.md": "# Notes\n" },
+			),
+	);
+
+	for (const method of ["makeDirectory", "rename"] as const) {
+		it.effect(`control: the same run with a no-op before ${method} moves the file`, () =>
+			withBundle(
+				(_project, okf) =>
+					Effect.gen(function* () {
+						const [provide, change] = swapBefore(method, () => Promise.resolve());
+						yield* runMove({ ...base(okf, okf, "decisions/b", "notes/b2"), dryRun: false }).pipe(provide);
+						assert.strictEqual(change.ran, 1, "the call was reached, and nothing was swapped");
+						assert.include(yield* Effect.promise(() => readFile(join(okf, "notes/b2.md"), "utf8")), "# B");
+					}),
+				{ "notes/readme.md": "# Notes\n" },
+			),
+		);
+	}
+});
+
+describe("MoveError.list", () => {
+	it("keeps one item per line and turns a line break inside an item into a space", () => {
+		assert.strictEqual(
+			MoveError.list(["a.md", "b\nerror: forged.md", "c\r\nd\re\u2028f"]),
+			"a.md\nb error: forged.md\nc d e f",
+		);
+		// Control: items with no break are joined as they are.
+		assert.strictEqual(MoveError.list(["a.md", "b.md"]), "a.md\nb.md");
+		assert.strictEqual(MoveError.list([]), "");
+	});
 });

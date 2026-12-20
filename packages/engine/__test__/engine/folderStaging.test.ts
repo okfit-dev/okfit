@@ -279,8 +279,10 @@ describe("two folders that read one config file judge it against the record befo
 				assert.deepStrictEqual(outcome.rejected, [project]);
 				const rejection = Option.getOrThrow((yield* sourceAt(engine, project))?.rejection ?? Option.none());
 				// The first folder's message is the one on record; the second folder's names its own directory.
-				assert.include(rejection.message, "bundles share one directory");
-				assert.notInclude(rejection.message, join("b", "okf"));
+				// Compared as whole absolute paths: the folder's own directory is `<dir>/okf` and the second folder's `<dir>/b/okf`.
+				// A relative fragment such as `b/okf` can also be the tail of a random temp-directory name (`...b` + `/okf`).
+				assert.include(rejection.message, `bundles share one directory (${join(dir, "okf")})`);
+				assert.notInclude(rejection.message, join(dir, "b", "okf"));
 				resolvedOf(yield* engine.folder(dir));
 				resolvedOf(yield* engine.folder(b));
 

@@ -31,7 +31,7 @@ import { Console, Effect, FileSystem, Option, Path, Result } from "effect";
 import { displayRoot, line } from "../render/human.js";
 import { oneLine } from "../render/text.js";
 import { scopeTo } from "./scope.js";
-import { ValidateUsageError } from "./validate-usage.js";
+import { usageError } from "./validate-usage.js";
 
 /**
  * What every command that reads config needs, resolved once: the merged config, the bundle set it describes and
@@ -279,7 +279,7 @@ export const writablePresent = (entries: ReadonlyArray<BundleEntry>) => writable
 export const presentOf = (entries: ReadonlyArray<BundleEntry>): ReadonlyArray<BundleEntry> =>
 	entries.filter((entry) => entry.state === "present");
 
-const usage = (reason: string) => new ValidateUsageError({ reason });
+const usage = usageError;
 
 /**
  * A command that needs one bundle found none: a set that holds no bundle says so and why (there is no bundle to

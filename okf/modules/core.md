@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T20:30:07Z
+  at: 2026-12-20T00:23:55Z
 x-okfit-integrity:
   generated:
-    body: 1df99b7e227cdac2
+    body: 0a6240fc45347d58
 ---
 
 # Core
@@ -176,8 +176,13 @@ Core reads OKF v0.3 bundles and still reads v0.2 ones. The pieces:
   `x-okfit-integrity`; `Concept.entries` (`EntryPaths`) and `Concept.entryPath` give
   a kept entry's YAML path ([Loading never fails a concept for a bad
   family](../decisions/content-tolerant-loading.md)).
-- **Confined reads.** `readConfinedBytes` and `readConfinedString`
-  (`ConfinedRead.ts`) open a file, resolve its path with `confineReal` and
+- **Confined reads.** `readConfinedBytes`, `readConfinedPrefix` (the first
+  `maxBytes` of a file and its whole size, never holding more; it stays okfit's
+  own read rather than the kit's `AtomicFile.readPrefix`, which cannot say
+  `unresolvable` (a dangling link that stays inside the root is a plain
+  `NotFound`, one that points out is `outside`) and does not compare the open
+  file's `dev` and `ino` with the path) and
+  `readConfinedString` (`ConfinedRead.ts`) open a file, resolve its path with `confineReal` and
   compare the open file's `dev` and `ino` with `lstat` of the real path, so a
   path swapped for a link out of the root, at the file or at a directory above
   it, is refused when it is read (`ConfinementError`), not only when it is
@@ -188,7 +193,7 @@ Core reads OKF v0.3 bundles and still reads v0.2 ones. The pieces:
   identity compare failed) is recorded `read-changed` (a warning, lint key
   `read_changed`), "changed while it
   was read; try again", a transient failure that is never labelled an escape.
-  A race through a directory above the file can still win (spencerbeggs/okfit#524).
+  On Linux the open file's true path (`/proc/self/fd/<fd>`) must also lie under the root, so a race through a directory above the file cannot win there; on other platforms it can still win (spencerbeggs/okfit#524).
   A hard link to a file under the root is a file under the root (OKF 0.3
   section 3.2). Writes stay a check then an atomic write.
 - **Non-concept markdown.** `frontmatter-missing` and `type-missing` are

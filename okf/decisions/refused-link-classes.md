@@ -12,13 +12,17 @@ sources:
     title: The migration planner's three refusal texts, worded from the classification.
   - resource: ../../packages/lsp/src/features/commands.ts
     title: The language server's re-read refusal texts.
+  - resource: ../../packages/engine/src/sync/write.ts
+    title: writeConfined and readConfined, which read the kind off the refusal itself.
+  - resource: ../../packages/engine/__test__/linkLeadsParity.test.ts
+    title: The kit's linkLeads against classifyLink, case by case, and the two differences.
 generated:
   by: okfit/claude-code
-  at: 2026-11-29T16:33:22Z
+  at: 2026-12-20T02:19:21Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: c33bcd64f7fd2601
+    body: 1f17696d5775d19f
 ---
 
 # A refused link is classified by the file's whole real path
@@ -36,9 +40,9 @@ really leaves the bundle.
 
 ## Decision
 
-`classifyLink(root, file)` asks the kit whether a write is confined, and when it
-is refused classifies by **the file's full real path** (`AtomicFile.checkReadable` with
-`links: "resolve"`: its `resolved`, else `wouldResolve`, links resolved at every level):
+`classifyLink(root, file)` asks the kit whether a write is confined (one `AtomicFile.checkConfined` call), and when it
+is refused classifies by **the file's full real path**, which the refusal itself judges (`linkLeads`) and locates
+(`resolved`, else `wouldResolve`, links resolved at every level):
 
 - **Confined**: no link at the file or below the root, so the write is not
   refused (the file may have changed since, or vanished).
@@ -46,7 +50,7 @@ is refused classifies by **the file's full real path** (`AtomicFile.checkReadabl
   under the root; the classification carries that root-relative location so the
   refusal can say where the link leads.
 - **Outside**: a link refuses the write and the full real location leaves the
-  root, or cannot be resolved (a dangling link, a loop, a permission failure).
+  root, or cannot be resolved (a dangling link, a link loop, a dangling link whose text leads back to itself).
   Containment that cannot be proved is a link out.
 
 The migration planner words three distinct refusals from it: an in-bundle link
@@ -54,11 +58,38 @@ The migration planner words three distinct refusals from it: an in-bundle link
 and no link now (the file changed while it was read, try again, not escaped). The
 language server's re-read gives the same three texts.
 
+## The kit's own answer
+
+`classifyLink` is the kit's own answer, taken as it is: the `linkLeads` (`inside` or `outside`), `resolved` and
+`wouldResolve` that `AtomicFile.checkConfined` puts on a refusal, judged on the file's whole real path against the root's
+real path. It asks the kit once and nothing a second time. After a refusal, `writeConfined`, `readConfined` and
+`readOptionalOrSkip` read the refusal's `linkLeads` and do not ask again. `classifyLink` and `linkedAt` serve the callers
+that classify before any kit operation has refused anything (the sync and verify pre-checks, `okfit init`, `mv`'s
+directory check), and the refusals that name where an alias leads (the migration planner, `mv`, the language server):
+the location is `resolved`, else `wouldResolve`, on the same refusal.
+
+A link loop, and a dangling link whose text leads back to itself (`alias -> missing/../alias`), are a link out
+(`Outside`, `symlink-escape`) on every route. They are not a failure: okfit's own classifier used to fail with the
+`PlatformError` of the loop, and for the self-leading dangling link with its `NotFound`, which a pre-check surfaced as a
+failed command. The kit once walked the second shape for ever; since its fix it answers `outside`, and
+`linkLeadsParity.test.ts` holds both shapes through a write, a confined read, `checkConfined`, `classifyLink`,
+`linkedAt`, the sync read, `escapesRoot` and core's `readConfinedBytes`, each under a test timeout so a hang fails fast.
+
+`linkLeadsParity.test.ts` holds the kit and `classifyLink` to the same answer over every link shape okfit tests (a link in
+or out at the file or at a directory, dangling links, a link loop, a link to the root itself, a link to a directory that
+holds a link out, a missing file under a link, and a link swapped in after the check). One difference is known and
+pinned: a path that is no link and lies outside the root (`../x`, a sibling, the root itself) is `Outside` for
+`classifyLink`, while the kit refuses it as `outside` with no `linkLeads`, which okfit words as `symlink-escape`. No
+caller passes one.
+
 ## Alternatives rejected
 
 Classifying by the first refusing entry's target, as the planner first did, calls
 the nested case an alias and would write through it. Collapsing the three
 refusals into one text would lose the one the user can fix by trying again.
+
+Using the refusal's answer means a link that was swapped away again before the answer was read is still reported as
+the link it was (`symlinked` or `symlink-escape`), where asking again could find nothing and say `changed-during-read`.
 
 ## Consequences
 

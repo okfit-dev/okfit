@@ -6,19 +6,23 @@ import { Derivation, PUBLICATION_TYPE, ProfileKeys, Publications } from "@okfit/
 import type { FileSystem, PlatformError } from "effect";
 import { Effect, Option, Path, Runtime, Schema } from "effect";
 import type { Digest } from "effect/crypto";
-import { changedConceptIds } from "../changedDuringLoad.js";
+import { changedConceptIds, escapedConceptIds } from "../changedDuringLoad.js";
 import { guardWrite } from "../config/access.js";
 import type { BundleEntry } from "../config/set.js";
 import { FrontmatterEdits, UnsupportedFrontmatterError } from "../edits/FrontmatterEdits.js";
 import type { BundleReadOnlyError } from "../errors.js";
+import { SyncPlanStaleError, symlinkEscapeMessage, symlinkedMessage } from "../errors.js";
 import type { PublicationEnvelope } from "../render/sync.js";
-import { readAtomic, writeAtomic } from "./write.js";
+import { stripBom } from "../verify/locate.js";
+import { linkedAt, readConfined, writeConfined } from "./write.js";
 
 /**
  * No concept answers to `id` -- or one of a Publication's `renders` paths
  * resolves to no concept, in which case `id` names that missing source. `reason`
  * is `"changed-during-read"` when the concept exists but changed while the bundle was read, so the load left it out
- * (transient: run again); it is absent for a concept that is not there.
+ * (transient: run again), `"symlinked"` when the Publication is, or sits under, a link that stays inside the bundle, or
+ * `"symlink-escape"` when that link leaves it (the loader drops such a file, so it is not a concept): sync never writes
+ * through a link (#534). It is absent for a concept that is not there.
  *
  * @public
  */
@@ -27,12 +31,17 @@ export class PublicationNotFoundError extends Schema.TaggedError<PublicationNotF
 	{
 		id: Schema.String,
 		publication: Schema.optionalKey(Schema.String),
-		reason: Schema.optionalKey(Schema.Literals(["changed-during-read"])),
+		reason: Schema.optionalKey(Schema.Literals(["changed-during-read", "symlinked", "symlink-escape"])),
 	},
 ) {
-	override readonly [Runtime.errorExitCode] = 64;
+	/** `3` for a refused link (`symlinked`, `symlink-escape`): the file exists and is refused, as in verify. Any other reason is a bad request, `64`. */
+	override get [Runtime.errorExitCode](): number {
+		return this.reason === "symlinked" || this.reason === "symlink-escape" ? 3 : 64;
+	}
 	override get message(): string {
 		if (this.reason === "changed-during-read") return changedWhileRead(`${this.id}.md`);
+		if (this.reason === "symlinked") return symlinkedMessage(this.id);
+		if (this.reason === "symlink-escape") return symlinkEscapeMessage(this.id);
 		return this.publication === undefined
 			? `no concept "${this.id}" in the bundle`
 			: `a ${ProfileKeys.renders} entry of "${this.publication}" points at "${this.id}", which is not a concept in the bundle; fix that ${ProfileKeys.renders} entry`;
@@ -59,7 +68,8 @@ export class NotAPublicationError extends Schema.TaggedError<NotAPublicationErro
  * body of each rendered source concept, writing the Publication file
  * atomically unless `dryRun`. `written` is whether the text changed (so a
  * `dryRun` that would change the file reports `true` without writing).
- * A malformed `renders` fails `UnsupportedFrontmatterError`.
+ * A malformed `renders` fails `UnsupportedFrontmatterError`. A Publication that changed since the load read it fails
+ * `SyncPlanStaleError` (nothing written, so the edit stands): the restamp is of the text the load read.
  *
  * @public
  */
@@ -77,6 +87,7 @@ export const stampPublication = (options: {
 	| YamlParseError
 	| UnsupportedFrontmatterError
 	| BundleReadOnlyError
+	| SyncPlanStaleError
 	| PlatformError.PlatformError,
 	FileSystem.FileSystem | Path.Path | Digest.Digest
 > =>
@@ -85,6 +96,7 @@ export const stampPublication = (options: {
 		const bundle = yield* Bundle.load({ root: options.bundleRoot });
 		// A concept the load dropped because it changed under the read is not missing; say so (transient).
 		const changed = new Set(changedConceptIds(bundle));
+		const escaped = new Set(escapedConceptIds(bundle));
 		const normalized = ConceptId.normalize(options.id);
 		const id = Option.getOrElse(normalized, () => options.id);
 		const concept = Option.isSome(normalized) ? bundle.concepts.get(normalized.value) : undefined;
@@ -93,11 +105,18 @@ export const stampPublication = (options: {
 				id,
 				...(Option.isSome(normalized) && changed.has(normalized.value)
 					? { reason: "changed-during-read" as const }
-					: {}),
+					: Option.isSome(normalized) && escaped.has(normalized.value)
+						? { reason: "symlink-escape" as const }
+						: {}),
 			});
 		}
 		if (concept.frontmatter.type !== PUBLICATION_TYPE) {
 			return yield* new NotAPublicationError({ id, type: concept.frontmatter.type });
+		}
+		// #534: nothing is written through a link, and a dry run refuses what the run would.
+		const linked = yield* linkedAt(bundle.root, concept.path);
+		if (linked !== undefined) {
+			return yield* new PublicationNotFoundError({ id, reason: linked });
 		}
 		const renders = Publications.rendersOf(concept);
 		if (renders === undefined) {
@@ -130,8 +149,24 @@ export const stampPublication = (options: {
 			const path = yield* Path.Path;
 			const target = path.join(bundle.root, concept.path);
 			// The loader's source has no BOM (`readFileString` drops it); give back the one the file had.
-			const { bom } = yield* readAtomic(target);
-			yield* writeAtomic(target, (bom ? "\uFEFF" : "") + next);
+			const read = yield* readConfined(bundle.root, target);
+			if ("refused" in read) {
+				return yield* new PublicationNotFoundError({
+					id,
+					reason: read.refused,
+				});
+			}
+			// The baseline is the text the load read, as `applySyncPlan`'s is the text the plan read: a Publication edited
+			// since is not overwritten with the restamp of the old text.
+			const { text: now, bom } = stripBom(read.text);
+			if (now !== original) return yield* new SyncPlanStaleError({ paths: [target] });
+			const refused = yield* writeConfined(bundle.root, target, bom + next);
+			if (refused !== undefined) {
+				return yield* new PublicationNotFoundError({
+					id,
+					reason: refused,
+				});
+			}
 		}
 		return { id, written: true, digests };
 	});

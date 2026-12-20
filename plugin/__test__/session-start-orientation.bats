@@ -7,6 +7,9 @@ load lib/common
 
 SCRIPT=hooks/session-start/orientation.sh
 
+# What a current CLI prints on stdout for a flag it does not know, with --format json (its exit code is 64).
+UNKNOWN_FLAG_ENVELOPE='{"schema":1,"exit_code":64,"error":{"tag":"UnrecognizedOption","message":"Unrecognized flag: --index-text in command okfit context"}}'
+
 setup() {
 	STUB_DIR="$BATS_TEST_TMPDIR/stub"
 	PROJECT_DIR="$BATS_TEST_TMPDIR/proj"
@@ -348,7 +351,8 @@ _trust_json='{"concepts":9,"drifted":2,"stale":1,"unverified":4,"drifted_ids":["
 for arg in "\$@"; do
 	if [ "\$arg" = "--trust" ]; then
 		echo "unknown flag --trust" >&2
-		exit 1
+		printf '%s\n' '$UNKNOWN_FLAG_ENVELOPE'
+		exit 64
 	fi
 done
 printf '%s\n' '{"schema":1,"project_root":"$PROJECT_DIR","bundle_root":"$PROJECT_DIR/okf","config_path":null,"profile":"software-project","profile_requested":"software-project","index_path":"$PROJECT_DIR/okf/index.md","index_exists":false,"actors":{"agent":null},"types":[],"tags":[]}'
@@ -1753,6 +1757,172 @@ _use_bash32() {
 	done
 }
 
+# #524: the hook prints the index text `okfit context --index-text` returned (one confined read), never a second read of the path.
+@test "the index text comes from the envelope's index_text, never from a second read of index_path" {
+	printf '# DECOY from the file on disk\n' >"$PROJECT_DIR/okf/index.md"
+	_stub_json_file "$(_full_envelope '[]' '[]' '{"index_text":"# From the envelope\n\nConfined prose.\n","index_bytes":36}')"
+	for target in $TARGETS; do
+		_run "$target"
+		assert_hook_exit 0
+		local ctx
+		ctx="$(context_text)"
+		[[ "$ctx" == *"| # From the envelope"* ]]
+		[[ "$ctx" == *"| Confined prose."* ]]
+		[[ "$ctx" != *"DECOY"* ]]
+	done
+}
+
+# #524 review: the index text rides in the envelope, so it must not count toward the hook's 1 MB "too large" rule, which drops the
+# types, tags and checkouts.
+@test "a 1.2 MB index_text does not trip the too-large rule: types, tags and checkouts are still listed" {
+	local text_file="$STUB_DIR/index-text.md" base envelope
+	jq -nr '"# Big\n", (range(1; 91) as $i | "# Section \($i)\n", (range(0; 150) as $j | "* [item \($i)-\($j)](s\($i)/item\($j).md) - what it is in some words and a little more text"))' >"$text_file"
+	[ "$(wc -c <"$text_file" | tr -d ' ')" -gt 1000000 ]
+	[ "$(wc -c <"$text_file" | tr -d ' ')" -lt 2000000 ]
+	base="$(_full_envelope '[{"name":"Module","description":"A module","guidance":"","required":[],"require_verified":false,"fields":[]}]' '[{"name":"alpha-tag","description":"d"}]' \
+		'{"checkouts":[{"name":"other","repo":"github.com/o/other","path":"/tmp/other","kind":"path","managed":false,"access":"read","state":"present","declared_in":"project","purpose":"p","layout":"l","start_here":"s"}]}')"
+	envelope="$(printf '%s' "$base" | jq -c --rawfile t "$text_file" '. + {index_text: $t, index_bytes: ($t | utf8bytelength)}')"
+	[ "$(printf '%s' "$envelope" | wc -c | tr -d ' ')" -gt 1000000 ]
+	_stub_json_file "$envelope"
+	for target in $TARGETS; do
+		_run "$target"
+		assert_hook_exit 0
+		local ctx
+		ctx="$(context_text)"
+		[[ "$ctx" != *"The context was too large to list here"* ]]
+		[[ "$ctx" == *"Types ("* && "$ctx" == *"- Module"* ]]
+		[[ "$ctx" == *"Checkouts (declared"* && "$ctx" == *"- other "* ]]
+		[[ "$ctx" == *"alpha-tag"* ]]
+		[[ "$ctx" == *"| Sections ("* ]]
+		[[ "$ctx" == *"| # Section 1"* ]]
+		[ "$(_bytes "$ctx")" -le 6000 ]
+	done
+}
+
+@test "the hook asks for the index text, and an old CLI that rejects --index-text is asked again without it" {
+	printf '# Index from the file\n' >"$PROJECT_DIR/okf/index.md"
+	local envelope
+	envelope="$(_full_envelope '[]' '[]')"
+	cat >"$STUB_DIR/okfit" <<STUB
+#!/bin/bash
+printf '%s\n' "\$*" >>"$STUB_DIR/calls"
+for arg in "\$@"; do
+	if [ "\$arg" = "--index-text" ]; then
+		echo "unknown flag --index-text" >&2
+		printf '%s\n' '$UNKNOWN_FLAG_ENVELOPE'
+		exit 64
+	fi
+done
+printf '%s\n' '$envelope'
+STUB
+	chmod +x "$STUB_DIR/okfit"
+	OKFIT_CLI_CMD="$STUB_DIR/okfit"
+	_run claude
+	assert_hook_exit 0
+	[ "$(sed -n 1p "$STUB_DIR/calls")" = "context --format json --trust --index-text" ]
+	[ "$(sed -n 2p "$STUB_DIR/calls")" = "context --format json --trust" ]
+	[[ "$(context_text)" == *"| # Index from the file"* ]]
+}
+
+# #524 review: the hook's own read of the index is for an older CLI only, one the CLI itself shows by rejecting the flag: exit 64 and
+# the UnrecognizedOption tag its usage-error envelope carries. A CLI older than that envelope exits 64 and prints nothing on stdout.
+@test "an old CLI that rejects --index-text and prints no envelope is still recognised: the index is read through the fallback" {
+	printf '# Index from the file\n' >"$PROJECT_DIR/okf/index.md"
+	local envelope
+	envelope="$(_full_envelope '[]' '[]')"
+	cat >"$STUB_DIR/okfit" <<STUB
+#!/bin/bash
+for arg in "\$@"; do
+	if [ "\$arg" = "--index-text" ]; then
+		echo "unknown flag --index-text" >&2
+		exit 64
+	fi
+done
+printf '%s\n' '$envelope'
+STUB
+	chmod +x "$STUB_DIR/okfit"
+	OKFIT_CLI_CMD="$STUB_DIR/okfit"
+	for target in $TARGETS; do
+		_run "$target"
+		assert_hook_exit 0
+		[[ "$(context_text)" == *"| # Index from the file"* ]]
+	done
+}
+
+# _failing_new_cli envelope fail_re — a stub for a CLI that knows --index-text: any call whose arguments match fail_re exits 3 with a
+# JSON error envelope, any other call prints the envelope.
+_failing_new_cli() {
+	local envelope="$1" fail_re="$2"
+	cat >"$STUB_DIR/okfit" <<STUB
+#!/bin/bash
+printf '%s\n' "\$*" >>"$STUB_DIR/calls"
+if [[ "\$*" =~ $fail_re ]]; then
+	printf '%s\n' '{"schema":1,"exit_code":3,"error":{"tag":"BundleReadError","message":"boom"}}'
+	exit 3
+fi
+printf '%s\n' '$envelope'
+STUB
+	chmod +x "$STUB_DIR/okfit"
+	OKFIT_CLI_CMD="$STUB_DIR/okfit"
+}
+
+# _outside_index_link — okf/index.md is a link to a file outside the project that holds a marker line.
+_outside_index_link() {
+	mkdir -p "$BATS_TEST_TMPDIR/outside"
+	printf '# OUTSIDE-MARKER-9c2e from beyond the bundle\n' >"$BATS_TEST_TMPDIR/outside/secret.md"
+	ln -s "$BATS_TEST_TMPDIR/outside/secret.md" "$PROJECT_DIR/okf/index.md"
+}
+
+@test "a new CLI whose --trust --index-text call fails never has its index read by the hook: could not be read, and a link is not followed" {
+	_outside_index_link
+	# The first call fails for a reason that is not a rejected flag; the call without --index-text then succeeds, with no index_text.
+	_failing_new_cli "$(_full_envelope '[]' '[]')" '--index-text'
+	for target in $TARGETS; do
+		_run "$target"
+		assert_hook_exit 0
+		local ctx
+		ctx="$(context_text)"
+		[[ "$ctx" == *"index.md could not be read at $PROJECT_DIR/okf/index.md"* ]]
+		[[ "$ctx" != *"No index.md yet"* ]]
+		[[ "$ctx" != *"OUTSIDE-MARKER"* ]]
+	done
+}
+
+@test "a new CLI whose --trust call fails too: the third call's envelope still gets no read of the index by the hook" {
+	_outside_index_link
+	_failing_new_cli "$(_full_envelope '[]' '[]')" '--trust'
+	for target in $TARGETS; do
+		: >"$STUB_DIR/calls"
+		_run "$target"
+		assert_hook_exit 0
+		local ctx
+		ctx="$(context_text)"
+		[ "$(wc -l <"$STUB_DIR/calls" | tr -d ' ')" -eq 3 ]
+		[[ "$ctx" == *"index.md could not be read at $PROJECT_DIR/okf/index.md"* ]]
+		[[ "$ctx" != *"OUTSIDE-MARKER"* ]]
+	done
+}
+
+@test "a usage error that is not a rejected flag (exit 64, another tag) does not mark the CLI as old" {
+	_outside_index_link
+	local envelope
+	envelope="$(_full_envelope '[]' '[]')"
+	cat >"$STUB_DIR/okfit" <<STUB
+#!/bin/bash
+if [[ "\$*" =~ --index-text ]]; then
+	printf '%s\n' '{"schema":1,"exit_code":64,"error":{"tag":"UnknownBundle","message":"no such bundle"}}'
+	exit 64
+fi
+printf '%s\n' '$envelope'
+STUB
+	chmod +x "$STUB_DIR/okfit"
+	OKFIT_CLI_CMD="$STUB_DIR/okfit"
+	_run claude
+	assert_hook_exit 0
+	[[ "$(context_text)" == *"index.md could not be read at $PROJECT_DIR/okf/index.md"* ]]
+	[[ "$(context_text)" != *"OUTSIDE-MARKER"* ]]
+}
+
 @test "an index that exists but is not a readable regular file is reported as unreadable, not as missing" {
 	mkdir -p "$PROJECT_DIR/okf/index.md"
 	_stub_context "$PROJECT_DIR/okf" "$PROJECT_DIR/okf/index.md" true "" software-project ""
@@ -1763,6 +1933,22 @@ _use_bash32() {
 		ctx="$(context_text)"
 		[[ "$ctx" == *"index.md could not be read at $PROJECT_DIR/okf/index.md"* ]]
 		[[ "$ctx" != *"No index.md yet"* ]]
+	done
+}
+
+# #524 review: a CLI that answered --index-text and says the index exists but could not be read confined (index_unreadable) gets
+# the "could not be read" line, and the hook never opens the path itself, even when the file looks readable from here.
+@test "an index the CLI reports as unreadable is not read from its path and is not reported as missing" {
+	printf '# DECOY from the file on disk\n' >"$PROJECT_DIR/okf/index.md"
+	_stub_json_file "$(_full_envelope '[]' '[]' '{"index_unreadable":true}')"
+	for target in $TARGETS; do
+		_run "$target"
+		assert_hook_exit 0
+		local ctx
+		ctx="$(context_text)"
+		[[ "$ctx" == *"index.md could not be read at $PROJECT_DIR/okf/index.md"* ]]
+		[[ "$ctx" != *"No index.md yet"* ]]
+		[[ "$ctx" != *"DECOY"* ]]
 	done
 }
 

@@ -29,6 +29,7 @@ import { Console, DateTime, Effect, FileSystem, Layer, Option, Path, Result } fr
 import { Command, Flag } from "effect/cli";
 import { InitAddBundleError, InitNestedError, InitUsageError } from "../internal/init-usage.js";
 import { placeInitTargets } from "../internal/initBoundary.js";
+import { refuseLinkedTargets } from "../internal/initLinks.js";
 import type { InitConfigLocation } from "../internal/initWizard.js";
 import { INIT_CONFIG_LOCATIONS, InitBundleDirError, checkBundleDir, initWizard } from "../internal/initWizard.js";
 import { rootFlag } from "../internal/root.js";
@@ -229,6 +230,7 @@ export const initProgram = (input: InitInput, cwd: string) =>
 						statted: paths.filter((target) => target !== file.path),
 						resolve: { pathArg: input.root, explicitConfigPath: input.config, cwd },
 					});
+					yield* refuseLinkedTargets(projectRoot, paths, cwd);
 					const existing = yield* existingOf(paths);
 					if (existing.length > 0) return yield* new InitOverwriteError({ paths: existing, cwd });
 					yield* fs.makeDirectory(projectRoot, { recursive: true });
@@ -315,6 +317,7 @@ export const initProgram = (input: InitInput, cwd: string) =>
 					resolve: { pathArg: input.root, explicitConfigPath: input.config, cwd },
 				});
 
+				yield* refuseLinkedTargets(projectRoot, paths, cwd);
 				const existing = yield* existingOf(paths);
 				if (existing.length > 0) {
 					return yield* new InitOverwriteError({ paths: existing, cwd });

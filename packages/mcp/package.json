@@ -35,6 +35,7 @@
 	"dependencies": {
 		"@effect/platform-node": "catalog:effected:exact",
 		"@effected/config-file": "catalog:effected:exact",
+		"@effected/files": "catalog:effected:exact",
 		"@effected/git": "catalog:effected:exact",
 		"@effected/glob": "catalog:effected:exact",
 		"@effected/jsonc": "catalog:effected:exact",
