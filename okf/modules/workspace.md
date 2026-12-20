@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-10T03:07:43Z
+  at: 2026-12-19T22:35:43Z
 x-okfit-integrity:
   generated:
-    body: 26a1c57982d9726b
+    body: cc5f10ce530e3121
   verified:
     by: human:spencer
     at: 2026-12-10T03:07:43Z
@@ -30,7 +30,7 @@ verified:
 
 okfit's monorepo root holds the seven `packages/*` workspace packages (`core`,
 `profiles`, `engine`, `cli`, `mcp`, `lsp`, `plugin`) plus `plugin`,
-`vscode`, `website`, and
+`vscode`, and
 `.repos/effect`: read-only vendored Effect v4 source that is never written to
 (`CLAUDE.md:16-27`). Each package has its own `CLAUDE.md` and
 `__test__/CLAUDE.md` (`CLAUDE.md:30`).
@@ -46,9 +46,6 @@ okfit's monorepo root holds the seven `packages/*` workspace packages (`core`,
 - `vscode` -- the `okfit` VS Code extension (`@okfit/vscode-extension`),
   tagged but never published to npm; see [VS Code
   Extension](vscode-extension.md).
-- `website` -- the RSPress documentation site (package `docs`, private,
-  never published), fed by each package's prod-build API models; see
-  [Website](website.md).
 - `.repos/effect` -- read-only vendored Effect v4 source.
 - `scratchpad/` -- a ghost workspace member: a private typed-probe venue,
   never published, excluded from changesets, CI and coverage; see
@@ -77,7 +74,7 @@ okfit's monorepo root holds the seven `packages/*` workspace packages (`core`,
 
 ## Commands
 
-- `pnpm build` -- `effected package build` per package via Turbo (`--filter=!docs`).
+- `pnpm build` -- `effected package build` per package via Turbo.
 - `pnpm typecheck` -- `effect-tsgo tsc --noEmit` per package via Turbo: the
   Effect language service (`@effect/tsgo`) with the kit's rule profile,
   `@effected/plugin/tsconfig/effect.json`, extended after the kit preset; an
@@ -85,7 +82,7 @@ okfit's monorepo root holds the seven `packages/*` workspace packages (`core`,
 - `pnpm lint` -- Biome.
 - `pnpm lint:md` -- markdownlint.
 - `pnpm test` -- Vitest across the monorepo: every test file, at full depth,
-  after a whole-workspace `turbo run build --filter=!docs`, which
+  after a whole-workspace `turbo run build`, which
   `vitest.setup.ts` runs as the global setup. `OKFIT_TEST_TIER` selects a
   narrower run and a narrower build (see [Tests run in
   tiers](../decisions/test-tiers.md)): `pnpm test:fast`, `pnpm test:e2e` and
@@ -109,9 +106,9 @@ okfit's monorepo root holds the seven `packages/*` workspace packages (`core`,
     installs it); locally they run whichever of npm, pnpm and bun are
     installed.
   - `Build` is not a tier: the `Build` job in the same workflow runs `ci:build`
-    on every pull request, which type-checks and builds every package but the
-    docs site. The tiers build only what their tests read, so this job is what
-    covers the rest.
+    on every pull request, which type-checks and builds every package. The
+    tiers build only what their tests read, so this job is what covers the
+    rest.
   - The rules are in `lib/scripts/test-tiers.ts` and are pinned by
     `packages/plugin/__test__/testTiers.test.ts`; the builds are in
     `lib/scripts/test-builds.ts`, pinned by `testBuilds.test.ts` beside it.
@@ -123,8 +120,6 @@ okfit's monorepo root holds the seven `packages/*` workspace packages (`core`,
   (fails when sync would write anything). Bundle content is gated here, not in
   the dogfood e2e suite, which is only a structural smoke check (#381).
 - `pnpm claude` -- Claude Code with the local plugin loaded.
-- `pnpm dev` and `pnpm preview` -- the documentation site's dev server and
-  built-site preview, run through Turbo filtered to `docs`.
 
 Scope a single package's tests with `pnpm vitest run packages/core`
 (`CLAUDE.md:55`).
@@ -132,14 +127,13 @@ Scope a single package's tests with `pnpm vitest run packages/core`
 ## Build and release
 
 `effected package build` (from `@effected/plugin`, configured per package
-by `effected.toml`) writes `dist/prod` and flips `private` in the built
+by `effected.toml` where a package needs more than the defaults) writes `dist/prod` and flips `private` in the built
 manifest. There is no dev build and no link directory: a workspace link
 resolves through `exports` to a sibling's `src/`, so `pnpm-workspace.yaml`
 sets `nodeOptions: --import=tsx` and every source bin registers tsx itself
 for a run outside pnpm (a git hook, an MCP loader). The e2e tests' spawned
 bins are the exception: they load their `@okfit/*` siblings from the siblings'
-builds through `lib/test/built-siblings.mjs`, with no tsx. The website's scripts
-clear `NODE_OPTIONS`, since RSPress loads its own bundles; a source `package.json` never sets
+builds through `lib/test/built-siblings.mjs`, with no tsx. A source `package.json` never sets
 `"private": false"` directly. Changesets, with `@savvy-web/changelog`,
 version everything. `plugin/` (`@okfit/ai-plugins`) is tagged but never published to
 npm, and both built `plugin.json` versions are mirrored from its own `package.json`

@@ -6,7 +6,6 @@ status: draft
 x-okfit-kind: readme
 x-okfit-audience: users
 resource: ../../packages/*/README.md
-x-okfit-links-to: site.md
 generated:
   by: okfit/claude-code
   at: 2026-10-03T00:23:03Z
