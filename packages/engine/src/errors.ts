@@ -574,9 +574,10 @@ const KNOWN_TYPES_SHOWN = 40;
  *   value cleaned.
  * - `destination-exists`: a file or link already stands at `file` (bundle-relative), possibly one created after the
  *   plan; `okfit new` never overwrites.
- * - `name-clash`: the directory of `file` already holds `detail`, a name that is equal to the file's name once letter
- *   case is folded and both are normalized to Unicode NFC (`Use-Effect.md` beside `use-effect.md`). On a case-sensitive
- *   file system that is a second file, and on macOS or Windows the same one; `okfit new` makes neither.
+ * - `name-clash`: the bundle already holds `detail` (a bundle-relative path), an entry that is equal to the file's own
+ *   name or to the name of a directory above it once letter case is folded and both are normalized to Unicode NFC
+ *   (`decisions/Use-Effect.md` beside `use-effect.md`, or `Decisions` beside `decisions`). On a case-sensitive file
+ *   system that is a second file or directory, and on macOS or Windows the same one; `okfit new` makes neither.
  * - `path-unusable`: the path cannot be made on this file system: a regular file stands where one of its directories
  *   is needed, or the path is longer than the file system allows. The message never names the machine's absolute path.
  * - `symlinked`: `file`, or a directory above it, is a link that stays inside the bundle; nothing is written through a

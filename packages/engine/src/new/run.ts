@@ -95,6 +95,28 @@ const twinOf = (
 		Effect.map((names) => names.find((other) => other !== name && folded(other) === folded(name))),
 	);
 
+/**
+ * The first twin along `file` (bundle-relative, `/`-separated) under `root`: at each segment, the entry of the directory
+ * above it that differs from it only in letter case or Unicode form, as its bundle-relative path. A directory that does
+ * not exist yet has no entries, so only the twin of the first missing segment can be found; one beside the file or beside
+ * any directory the file would need to make is.
+ */
+const firstTwin = (
+	fs: FileSystem.FileSystem,
+	path: Path.Path,
+	root: string,
+	file: string,
+): Effect.Effect<string | undefined, PlatformError.PlatformError> =>
+	Effect.gen(function* () {
+		const segments = file.split("/");
+		for (let depth = 0; depth < segments.length; depth += 1) {
+			const above = segments.slice(0, depth);
+			const twin = yield* twinOf(fs, path.join(root, ...above), segments[depth] ?? "");
+			if (twin !== undefined) return [...above, twin].join("/");
+		}
+		return undefined;
+	});
+
 const scaffoldFailure = (type: string, failure: ScaffoldError): NewError =>
 	new NewError({ reason: "scaffold", type, problem: failure._tag, detail: failure.message });
 
@@ -166,7 +188,7 @@ export const planNew = Effect.fn("New.plan")(function* (
 	if (classified._tag === "Outside") return yield* new NewError({ reason: "symlink-escape", type, file });
 	const target = path.join(options.bundleRoot, file);
 	if (yield* fs.exists(target).pipe(unusable)) return yield* new NewError({ reason: "destination-exists", type, file });
-	const twin = yield* twinOf(fs, path.dirname(target), path.basename(target)).pipe(unusable);
+	const twin = yield* firstTwin(fs, path, options.bundleRoot, file).pipe(unusable);
 	if (twin !== undefined) return yield* new NewError({ reason: "name-clash", type, file, detail: twin });
 	return { type, file, path: target, text, pending, ...(actor === undefined ? {} : { generatedBy: actor }) };
 });

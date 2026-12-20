@@ -843,6 +843,19 @@ describe("a name that differs only in letter case or Unicode form", () => {
 		}),
 	);
 
+	it.effect("a directory above the file that has a twin refuses it: Decisions beside decisions", () =>
+		Effect.gen(function* () {
+			const error = yield* refusal(planOver({ ...seedOf(), [`${ROOT}/Decisions/other.md`]: "mine\n" }, "Use Effect"));
+			assert.strictEqual(error.reason, "name-clash");
+			assert.strictEqual(error.file, "decisions/use-effect.md");
+			assert.strictEqual(error.detail, "Decisions");
+			assert.include(error.message, "Decisions");
+			// control: no directory of that name at all is no clash
+			const none = yield* planOver({ [`${ROOT}/index.md`]: "# Index\n" }, "Use Effect");
+			assert.strictEqual(none.file, "decisions/use-effect.md");
+		}),
+	);
+
 	it.effect("control: a file that is no twin, and a file in another directory, are no clash", () =>
 		Effect.gen(function* () {
 			const plan = yield* planOver(seedOf("use-effects.md", "other.md"), "Use Effect");
