@@ -933,8 +933,10 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		file: string | undefined,
 		given: ReadonlyArray<Diagnostic>,
 	): ReadonlyArray<Diagnostic> => {
-		const outside = given.find((entry) => entry.file !== "" && Profile.bundlePathProblem(entry.file) !== undefined);
-		if (outside !== undefined && !builtinChecks.has(check)) {
+		const outside = builtinChecks.has(check)
+			? undefined
+			: given.find((entry) => entry.file !== "" && Profile.bundlePathProblem(entry.file) !== undefined);
+		if (outside !== undefined) {
 			return [
 				aboutCheck(
 					check,
