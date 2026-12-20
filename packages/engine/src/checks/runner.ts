@@ -923,7 +923,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 
 	/**
 	 * What a successful run gave: the diagnostics of the codes the check declared, each at its configured severity, and
-	 * one failure naming the check when it gave one of a code it did not declare.
+	 * one failure naming the check when it gave one of a code it did not declare. A profile's check that names a file
+	 * that is no place in the bundle (absolute, climbing out, with a backslash or a hidden character) gives that one
+	 * failure and nothing else: a front end opens the file a finding names.
 	 */
 	const admit = (
 		check: AnyCheck,
@@ -931,6 +933,17 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		file: string | undefined,
 		given: ReadonlyArray<Diagnostic>,
 	): ReadonlyArray<Diagnostic> => {
+		const outside = given.find((entry) => entry.file !== "" && Profile.bundlePathProblem(entry.file) !== undefined);
+		if (outside !== undefined && !builtinChecks.has(check)) {
+			return [
+				aboutCheck(
+					check,
+					root,
+					file,
+					`check "${check.id}" gave a diagnostic for a file that is no place in the bundle: ${JSON.stringify(outside.file)}`,
+				),
+			];
+		}
 		const declared = new Set<string>(check.codes);
 		const stray = [...new Set(given.filter((entry) => !declared.has(entry.code)).map((entry) => entry.code))];
 		const kept = atConfiguredSeverity(

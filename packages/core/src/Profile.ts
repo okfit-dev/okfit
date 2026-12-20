@@ -458,6 +458,13 @@ export const Profile: {
 	 * and a core code stays as written.
 	 */
 	readonly resolveCodes: (manifest: ProfileManifest, codes: ReadonlyArray<string>) => ReadonlyArray<string>;
+	/**
+	 * Why `value` is no place inside a bundle, or `undefined`: the rule the manifest's `[layout]` and preset paths are
+	 * held to. A path must be relative, with `/` separators and no empty, `.` or `..` segment, and hold no control,
+	 * bidi or other hidden character; the empty string is refused here too, so a caller that allows it (a finding with
+	 * no file) tests for it first.
+	 */
+	readonly bundlePathProblem: (value: string) => string | undefined;
 	/** Where a finding with `code` renders in the JSON report: its `source`. */
 	readonly reportSource: (code: DiagnosticCode) => "core.conformance" | "core.lint" | "profile";
 } = Object.freeze({
@@ -479,6 +486,7 @@ export const Profile: {
 			if (!declared) return code;
 			return `${manifest.profile.name}/${code}`;
 		}),
+	bundlePathProblem,
 	reportSource: (code: DiagnosticCode): "core.conformance" | "core.lint" | "profile" => {
 		if (isConformanceCode(code)) return "core.conformance";
 		return isLintCode(code) ? "core.lint" : "profile";

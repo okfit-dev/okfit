@@ -273,6 +273,16 @@ describe("Profile codes", () => {
 		}),
 	);
 
+	it("names a place inside a bundle, and refuses every other path", () => {
+		for (const ok of ["a.md", "notes/deep/a.md", "caf\u00e9.md", "with space.md"]) {
+			assert.isUndefined(Profile.bundlePathProblem(ok), ok);
+		}
+		const hidden = [0x1b, 0x202e, 0x200b, 0].map((code) => `a${String.fromCodePoint(code)}.md`);
+		for (const bad of ["", "/etc/x", "../x", "a/../x", "a//b", "a/", "./a", "a\\b", "C:\\x", "a\nb.md", ...hidden]) {
+			assert.isString(Profile.bundlePathProblem(bad), JSON.stringify(bad));
+		}
+	});
+
 	it("names the report source by code", () => {
 		assert.strictEqual(Profile.reportSource("broken-links"), "core.lint");
 		assert.strictEqual(Profile.reportSource("frontmatter-unclosed"), "core.conformance");
