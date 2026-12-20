@@ -91,8 +91,8 @@ src/
                        lint codes, never conformance codes. ProfileCode.ts is the leaf `Diagnostic.ts` imports (`ProfileCode`, `LegacyCode`); it imports `LintTable` for the reserved-key derivation.
   LintTable.ts also holds `PROFILE_MAY_DEFAULT` (`@public`): every `[lint]` key classified, `true` for a core code about a bundle's content a profile manifest may default,
                        `false` for a trust, provenance, confinement or config code; `Profile.Manifest` refuses a `[lint]` key set to a level that is `false`, naming the code; a new key must be classified or core does not compile and `profileLintDefaults` fails
-                       internal/hiddenNames.ts: `keysAreVisible`, `namesAreVisible`, `nameIsVisible`, `hiddenIssue`: the one guard for a hidden character in a name or key position of the config (`concepts.required` and field keys by the path rule; tag, type and
-                       required-tag names, `[lint]` namespaces and keys, `bundle.profile` and an allowed value's name by the path rule or the text rule), shown (`shown`) never echoed
+                       internal/hiddenNames.ts: `keysAreVisible`, `namesAreVisible`, `nameIsVisible`, `hiddenIssue`: the one guard for a hidden character in a name or key position of the config (`concepts.required`, `[lint]` namespaces and keys and `bundle.profile` by the path rule, required-tag names by the text rule), shown (`shown`) never echoed.
+                       A type name, a tag name, a field key and an allowed value are NOT guarded: `packages/mcp/__test__/hostileNames.test.ts` (#581) declares hostile ones in a mounted bundle on purpose, and every front end cleans a name it shows
   internal/         -- engine: position, fence, yamlPathSpan (YAML path to file span, shared by frontmatter.ts and Diagnostic.ts), frontmatter, reserved, links, templates;
                        walk.ts is a thin adapter over @effected/walker's descend (record mode for
                        unreadable directories and the `links` it passes over), not a hand-rolled recursive walker.
