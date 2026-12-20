@@ -132,8 +132,8 @@ const INITIALIZE_RESULT: InitializeResult = {
  * `didOpen`, `didSave` or `didClose` whose URI is not `file:` (it enqueues
  * nothing).
  *
- * The client's `initializationOptions.workspaceTrusted` set to `false` (a restricted-mode workspace; absent means trusted)
- * holds the code of every path or package profile in every project, whatever the config says, and the finding says so.
+ * The client's `initializationOptions.workspaceTrusted` set to anything but `true` (a restricted-mode workspace sends
+ * `false`; absent means trusted) holds the code of every path or package profile in every project, whatever the config says, and the finding says so.
  *
  * @public
  */
@@ -154,12 +154,17 @@ interface HostBox {
 	reason: string | undefined;
 }
 
-/** Why the host holds profile code: `workspaceTrusted: false` among the client's `initializationOptions`; absent means trusted. */
+/**
+ * Why the host holds profile code: a `workspaceTrusted` among the client's `initializationOptions` that is anything but
+ * boolean `true`. Only an absent key (no options, or options without it) or `true` is trusted, so a client that sends
+ * `"false"`, `0`, `{}` or `null` holds the code instead of running it by a misreading.
+ */
 const restrictionOf = (params: InitializeParams): string | undefined => {
-	const options = params.initializationOptions as { readonly workspaceTrusted?: unknown } | null | undefined;
-	return options?.workspaceTrusted === false
-		? "the editor is in restricted mode (the workspace is not trusted)"
-		: undefined;
+	const options = params.initializationOptions as unknown;
+	if (typeof options !== "object" || options === null || !("workspaceTrusted" in options)) return undefined;
+	return options.workspaceTrusted === true
+		? undefined
+		: "the editor is in restricted mode (the workspace is not trusted)";
 };
 
 const serveUnder = (

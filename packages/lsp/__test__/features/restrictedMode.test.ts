@@ -4,7 +4,8 @@ import { makeServeHarness } from "../utils/harness.js";
 import { addPathProfile, loadsOf, uniqueKey } from "../utils/pathProfile.js";
 
 // An editor whose workspace the user has not trusted tells the server so at `initialize`; the server then holds the code of
-// every path or package profile, whatever the project's config says, and says why. Absent, the workspace is trusted.
+// every path or package profile, whatever the project's config says, and says why. Only an absent `workspaceTrusted` or a
+// boolean `true` is trusted: a server that cannot read what the editor said holds the code, it does not run it.
 
 const OPEN = "okf/modules/alpha.md";
 
@@ -30,6 +31,33 @@ describe("a workspace in restricted mode", () => {
 				assert.strictEqual(loadsOf(key), 0);
 			}),
 		60_000,
+	);
+
+	it.live(
+		"holds the code for any workspaceTrusted that is present and is not true: false, a string, a number, an object, null",
+		() =>
+			Effect.gen(function* () {
+				for (const workspaceTrusted of [false, "false", "true", 0, 1, {}, null]) {
+					const key = uniqueKey();
+					const h = yield* makeServeHarness({ initializationOptions: { workspaceTrusted } });
+					yield* addPathProfile(h.root, key);
+					yield* h.initialize;
+					yield* h.open(OPEN);
+					const config = yield* h.drainUntil(
+						(publish) =>
+							publish.uri === h.uriOf(".okfit.toml") &&
+							publish.diagnostics.some((diagnostic) => diagnostic.code === "profile-code-skipped"),
+						"20 seconds",
+					);
+					assert.include(
+						String(config.diagnostics.find((diagnostic) => diagnostic.code === "profile-code-skipped")?.message),
+						"restricted mode",
+						JSON.stringify(workspaceTrusted),
+					);
+					assert.strictEqual(loadsOf(key), 0, JSON.stringify(workspaceTrusted));
+				}
+			}),
+		180_000,
 	);
 
 	it.live(

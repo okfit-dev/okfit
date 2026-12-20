@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T22:42:51Z
+  at: 2026-12-20T23:51:13Z
 x-okfit-integrity:
   generated:
-    body: 24d3ec8fa173f041
+    body: 6d507b6d22ad1ab0
 ---
 
 # LSP
@@ -114,7 +114,7 @@ and watches nothing outside the files the engine confined. A watched change reac
 `ConfigChanged` for the file, which reloads the profile through the gate the first load went through
 (no module is imported when `allow_code` is now not true or the checkout is untrusted, and no restart
 is needed). The change events for a profile's files are gathered until 200 ms pass with none (`session/coalesce.ts`, `makeCoalescer`) and read as one, and a client that
-sends `initializationOptions.workspaceTrusted: false` (VS Code's restricted mode) has all path and package profile code held, with a finding naming restricted mode. A profile that no longer loads keeps its last good checks and findings when the refusal
+sends `initializationOptions.workspaceTrusted` that is anything but `true` (VS Code's restricted mode sends `false`; an absent key is trusted) has all path and package profile code held, with a finding naming restricted mode. A profile that no longer loads keeps its last good checks and findings when the refusal
 is about content and puts `profile-unloadable` on the config file; see
 [how a profile resolves](../decisions/profile-resolution.md). Without client support a profile is
 read again only when its config file changes.

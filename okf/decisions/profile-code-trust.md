@@ -15,11 +15,11 @@ sources:
     title: ProfileScope.code withholds the module; the manifest still loads.
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T23:49:49Z
+  at: 2026-12-20T23:51:13Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 7bedb43737c37696
+    body: 22f4ad00dc0e755c
 ---
 
 # Profile code runs only where the consumer's own config lets it, and false wins
@@ -158,7 +158,7 @@ A front end whose host has its own notion of an untrusted workspace holds every 
 without reading a config. The engine takes a `HostRestriction` reference (its `reason()` is read at each
 resolution; `undefined` is the default and holds nothing back), and the code is `disallowed` in every
 scope the resolution builds, with the host's reason in the finding. The language server reads
-`initializationOptions.workspaceTrusted` (`false` means restricted; absent means trusted) and the VS Code
+`initializationOptions.workspaceTrusted` (absent or boolean `true` means trusted; any other present value, `false`, `"false"`, `0`, `{}` or `null`, means restricted) and the VS Code
 extension sends `vscode.workspace.isTrusted` and restarts the client when the workspace is trusted.
 
 ## Consequences
