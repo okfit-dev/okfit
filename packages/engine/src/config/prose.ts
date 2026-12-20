@@ -5,7 +5,7 @@ import type { OkfitConfig } from "@okfit/core";
  * profile is third-party code and data, so what it says is another author's text, where the project's own is its
  * own. The config merges `DEFAULTS < profile < file`, so a string the file defines is the project's whatever the profile
  * said, and one it does not is the profile's. The record keeps that: one key per profile string that survived the
- * merge, spelt by {@link profileProseKey}; read it with {@link isProfileProse}.
+ * merge, spelt as the JSON of its path; read it with {@link isProfileProse}.
  *
  * It lists strings by path, never the strings: nothing here changes what the config says.
  *

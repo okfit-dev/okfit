@@ -414,7 +414,11 @@ export const LintTable = Schema.Struct({
 	description: "Per-code severity overrides. Any key omitted keeps its default.",
 });
 
-/** A `[lint]` key of core's own: the snake_case spelling of a core lint code. */
+/**
+ * A `[lint]` key of core's own: the snake_case spelling of a core lint code.
+ *
+ * @public
+ */
 export type LintKey = keyof typeof LintTable.fields;
 
 /**
