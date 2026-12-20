@@ -78,10 +78,40 @@ const profilesStrays: Walker = (raw) =>
 		: [];
 
 /**
+ * The keys a `[checkouts.<name>]` table reads. A test holds this list to the keys the published schema declares, so a key
+ * added to the schema and not here fails there rather than being reported as a stray.
+ */
+export const CHECKOUT_KEYS: ReadonlyArray<string> = [
+	"repo",
+	"path",
+	"kind",
+	"branch",
+	"url",
+	"bundles",
+	"access",
+	"trusted",
+	"purpose",
+	"layout",
+	"start_here",
+];
+
+/** The keys of each `[checkouts.<name>]` table that okfit does not read: ignored, and named, so a misspelt `trusted` is not silent. */
+const checkoutStrays: Walker = (raw) =>
+	isTable(raw.checkouts)
+		? Object.entries(raw.checkouts as RawTable).flatMap(([name, checkout]) =>
+				isTable(checkout)
+					? Object.keys(checkout as RawTable)
+							.filter((key) => !CHECKOUT_KEYS.includes(key))
+							.map((key) => `checkouts.${pathKey(name)}.${pathKey(key)}`)
+					: [],
+			)
+		: [];
+
+/**
  * The walkers, one per known table that ignores a key it does not know. A table that gains one adds it here: the wire,
  * the local overlay and every other reader of a raw document then agree on what was ignored.
  */
-const WALKERS: ReadonlyArray<Walker> = [lintStrays, profileStrays, profilesStrays];
+const WALKERS: ReadonlyArray<Walker> = [lintStrays, profileStrays, profilesStrays, checkoutStrays];
 
 /**
  * The dotted paths of the keys under a known table of the raw config document that okfit ignores, as a record keyed by

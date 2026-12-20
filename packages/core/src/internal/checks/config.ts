@@ -21,7 +21,9 @@ const MOVED_LINT_KEYS: Readonly<Record<string, string>> = Object.freeze({
 const unknownPathMessage = (path: string): string =>
 	Object.hasOwn(MOVED_LINT_KEYS, path)
 		? `Unknown config key ${shown(path)}: it is now ${MOVED_LINT_KEYS[path]}`
-		: `Unknown config key ${shown(path)}`;
+		: path.startsWith("profiles.")
+			? `Unknown config key ${shown(path)}: it is ignored, so the switch was not applied and profile code stays allowed unless [profiles] allow_code = false is set`
+			: `Unknown config key ${shown(path)}`;
 
 /**
  * `config-unknown-key`: one finding per top-level key of the config that okfit did not recognise, then one per dotted path

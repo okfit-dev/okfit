@@ -1209,6 +1209,20 @@ export const resolveBundleSetWith = (
 				),
 			);
 		}
+		// So is a checkout's `trusted` there: only the project's config can grant it.
+		if (!resolved.projectTier && resolved.configPath !== undefined) {
+			for (const [name, checkout] of Object.entries(resolved.fileConfig.checkouts ?? {})) {
+				if (checkout.trusted === undefined) continue;
+				issues.push(
+					...severityIssue(
+						consumerConfig,
+						"config-misplaced-key",
+						resolved.configPath,
+						`"trusted" of checkout "${untrustedLine(name)}" in ${resolved.configPath} is ignored; it belongs in the project's config (okfit.toml or okfit.local.toml), which is the only place that can trust a checkout`,
+					),
+				);
+			}
+		}
 
 		// The one rule (boundary.ts): a symbolic link that physically lives inside a declared checkout may not lead
 		// outside that checkout; a link stored anywhere else belongs to the consumer and is followed. Every path this

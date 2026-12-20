@@ -1,7 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
-import { unknownPathsOf } from "../src/internal/unknownPaths.js";
-import { OkfitConfig as OkfitConfigCodec } from "../src/OkfitConfig.js";
+import { configUnknownKeyFindings } from "../src/internal/checks/config.js";
+import { CHECKOUT_KEYS, unknownPathsOf } from "../src/internal/unknownPaths.js";
+import { OkfitConfig as OkfitConfigCodec, okfitConfigDocumentFields } from "../src/OkfitConfig.js";
 
 // `[profiles] allow_code` is the switch for the code of a profile that is not built in; `[checkouts.<name>] trusted` is
 // the grant for a checkout. Both are booleans of the consumer's own config.
@@ -61,4 +62,50 @@ describe("[checkouts.<name>] trusted", () => {
 			assert.isString(String(error));
 		}),
 	);
+});
+
+describe("a stray key under [checkouts.<name>]", () => {
+	it("is named, so a misspelt trust key is not silent", () => {
+		assert.deepStrictEqual(
+			Object.keys(
+				unknownPathsOf({ checkouts: { kit: { repo: "acme/kit", path: "kit", trustd: true, trusted: true } } }),
+			),
+			["checkouts.kit.trustd"],
+		);
+		// control: every key the schema reads names nothing
+		assert.deepStrictEqual(
+			unknownPathsOf({ checkouts: { kit: Object.fromEntries(CHECKOUT_KEYS.map((key) => [key, true])) } }),
+			{},
+		);
+		assert.deepStrictEqual(unknownPathsOf({ checkouts: { kit: "not a table" } }), {});
+	});
+
+	it("the list of keys it accepts is the keys the published schema declares", () => {
+		const checkouts = (
+			Schema.toJsonSchemaDocument(okfitConfigDocumentFields, { onExcessProperty: "error" }).schema as {
+				properties: { checkouts: { additionalProperties: { properties: Record<string, unknown> } } };
+			}
+		).properties.checkouts;
+		assert.deepStrictEqual([...CHECKOUT_KEYS].sort(), Object.keys(checkouts.additionalProperties.properties).sort());
+	});
+
+	it.effect("the decode drops it and records it under unknownPaths", () =>
+		Effect.gen(function* () {
+			const config = yield* decodeConfig({ checkouts: { kit: { repo: "acme/kit", path: "kit", trustd: true } } });
+			assert.deepStrictEqual(Object.keys(config.unknownPaths ?? {}), ["checkouts.kit.trustd"]);
+			assert.isUndefined(config.checkouts?.kit?.trusted);
+		}),
+	);
+});
+
+describe("the config-unknown-key message for a stray key under [profiles]", () => {
+	it("says the switch was was not applied", () => {
+		const [message] = configUnknownKeyFindings([], ["profiles.allow_cod"]).map((found) => found.message);
+		assert.include(message ?? "", "profiles.allow_cod");
+		assert.include(message ?? "", "was not applied");
+		assert.include(message ?? "", "allow_code");
+		// control: another stray key's message does not claim a switch
+		const [other] = configUnknownKeyFindings([], ["lint.brokn_links"]).map((found) => found.message);
+		assert.notInclude(other ?? "", "was not applied");
+	});
 });

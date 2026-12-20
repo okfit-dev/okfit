@@ -240,9 +240,10 @@ describe("[profiles] outside the project's own config", () => {
 				);
 				assert.strictEqual(loadsOf(key), 0);
 				const reported = set.issues.filter((d) => d.code === "config-misplaced-key");
-				assert.strictEqual(reported.length, 1);
-				assert.strictEqual(reported[0]?.file, file);
-				assert.include(reported[0]?.message ?? "", '"profiles"');
+				assert.strictEqual(reported.length, 2);
+				assert.isTrue(reported.every((d) => d.file === file));
+				assert.isTrue(reported.some((d) => d.message.includes('"profiles"')));
+				assert.isTrue(reported.some((d) => d.message.includes('"trusted" of checkout "ss"')));
 			}).pipe(Effect.provide(testProfiles)),
 		),
 	);
