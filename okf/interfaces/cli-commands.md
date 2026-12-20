@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T16:26:15Z
+  at: 2026-12-20T16:30:45Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 4b1ad6b510096238
+    body: cff9764d9ddaec84
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -333,7 +333,7 @@ other than "nothing is there yet" (a directory okfit may not search, a name too 
 written. The check and the writes are not one step: a link swapped in between them, by another process on the same
 machine, can still redirect a write. `--profile <name>` picks the profile to scaffold; an
 unrecognised name is a warning, not a failure, and `init` continues with
-the default profile (the `okfit init` section of `packages/cli/README.md`). The directories it creates come from the profile's manifest (`[layout]`). `init` still writes `project.md` itself, from its own copy of the text; a test pins that copy byte for byte to the `Project` scaffold the `software-project` manifest declares, so the two cannot drift apart. Reading `project.md` from the manifest is still to do. The root `index.md` it writes declares `okf_version` (the config's key, or the spec constant `0.3` when the config sets none), a `title` that is the project directory name and a fixed `description` only when the version it declares is 0.3 or later: a root `title` or `description` is OKF v0.3 (§8.1), so a bundle scaffolded at 0.2 or earlier gets `okf_version` alone.
+the default profile (the `okfit init` section of `packages/cli/README.md`). The directories it creates come from the profile's manifest (`[layout]`). `init` writes `project.md` through the `Project` scaffold of the resolved config (see `okfit new` below): the one the profile or the config declares, else the built-in template, which a test pins byte for byte to the `software-project` manifest's own scaffold so the two cannot drift apart. The root `index.md` it writes declares `okf_version` (the config's key, or the spec constant `0.3` when the config sets none), a `title` that is the project directory name and a fixed `description` only when the version it declares is 0.3 or later: a root `title` or `description` is OKF v0.3 (§8.1), so a bundle scaffolded at 0.2 or earlier gets `okf_version` alone.
 `--bundle <dir>` sets the bundle directory (project-relative; default the
 resolved `bundle.path`, `okf`) and `--config-location
 <.config/okfit.toml|okfit.toml|.okfit.toml>` sets where the config file is
