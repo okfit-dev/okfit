@@ -121,7 +121,7 @@ export type ContextTag = typeof ContextTag.Type;
  * (`null` for a built-in), whether its code module `ran`, the profile has `none`, or the code was `disallowed` by the
  * config or its checkout is `untrusted`, and whether its manifest is `committed` or `rejected`. Only `builtin`, `ran` or
  * `none`, and `committed` are produced today; the other values are reserved for profiles loaded from elsewhere, and
- * `path` is always `null`. `code_state` is the loader's {@link ProfileCodeState}; `origin` stays its own union, wider than
+ * `path` is always `null`. `code_state` is the loader's `ProfileCodeState`; `origin` stays its own union, wider than
  * the loader's `ProfileOrigin` (which is `builtin` alone) so the wire shape ships once.
  *
  * @public
