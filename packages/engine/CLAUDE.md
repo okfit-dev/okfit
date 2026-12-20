@@ -72,6 +72,16 @@ src/
                                 A module that returns anything but `{ checks: [...] }` of checks with string ids and codes is `code-failed` (never a
                                 defect), a registered check is matched on status (`implemented`) and source (`profile`) too, codes and requires compare
                                 as sets. The thrown text is one plain line (`plainLine`), total over a value with no text form
+    external.ts             -- readProfile / loadTexts (internal), MAX_MANIFEST_BYTES, MAX_MODULE_BYTES, PROFILE_IMPORT_TIMEOUT, MANIFEST_FILE, ProfileSpec,
+                                ProfileScope, ProfileRefusal, ExternalOutcome: a profile a `[bundle.profile]` table names, by `path` or `package`. Locates it
+                                (a path relative to the project root; a package under `node_modules` from the project root up to, never past, the
+                                repository root, its `package.json` `okfit.profile` naming the manifest), reads manifest, `package.json` and entry module
+                                confined by real path (`confineReal`, `readConfinedPrefix`) under size bounds, takes a sha256 revision over the manifest
+                                and module text, and imports the module as `<file url>?okfit=<revision>` bounded by `PROFILE_IMPORT_TIMEOUT`, only when
+                                `scope.codeMayRun`. Total: every refusal is a `ProfileRefusal` (`profile-unloadable`, `profile-contract-unsupported`)
+                                with one cleaned line that names no absolute path, never a failure or defect. `ProfileResolver.resolveExternal` keeps one
+                                deep-frozen result per (manifest real path, revision, codeMayRun); `mergeWithProfile` returns the refusals as
+                                `profileFindings`, which `set.ts` turns into findings on the config file
   mounts/
     plumbing.ts             -- MountPlumbing (Context.Service: inspect/mount/update), MountSpec, MountState, MountOutcome, MountGitError:
                                 the only code that runs git commands which change a checkout (clone, submodule add/update --init,

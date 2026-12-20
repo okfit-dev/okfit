@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T08:04:35Z
+  at: 2026-12-20T17:27:39Z
 x-okfit-integrity:
   generated:
-    body: 319f2bee8dd8e87e
+    body: cadad88946c02187
 ---
 
 # Core
@@ -312,7 +312,7 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   supersession lints, `computation-missing`, `non-concept-unlisted`,
   `generated-missing`, `generated-at-future`, `stale`), the bundle-level ones
   (`config-unknown-key`, `config-okf-version-stale`, `scaffold-invalid`, `actor-email` in two halves,
-  `missing-index`) and the two load-time ones, `load-walk` and `load-document`.
+  `missing-index`) and the two load-time ones, `load-walk` and `load-document`. `profile-unloadable` and `profile-contract-unsupported` are lint codes about the config with no check of their own: the engine's set step reports them on the config file that names a profile by table.
   Each body is a `*Findings` function in `internal/checks/` that the check calls,
   and `LINT_CODE_ORDER` is the order the codes report in. Core exports no
   function that runs every lint; `Validate.conformance` is the conformance tier

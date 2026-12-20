@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T16:36:06Z
+  at: 2026-12-20T17:27:39Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: f1c28f7635a380e0
+    body: 7a9b261acfeaa154
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -407,8 +407,8 @@ profile, in report order: per check `id`, `source` (`core.lint`, `core.conforman
 `planned`, `unavailable`, `disabled-by-config` when every code is `off`, and, for a check a profile's
 manifest declares whose code module was not loaded, `profile-code-disallowed` when the config switched profile
 code off or `checkout-untrusted` when the profile's checkout is not trusted; such a check is listed from the
-manifest, so the reason is visible; both statuses are reserved, and nothing produces them yet, because the built-in
-loader never leaves a profile's code `disallowed` or `untrusted`) and `requires` (`git`, `disk`). `config_states` lists each config file the command read as `{ path, tier,
+manifest, so the reason is visible; `checkout-untrusted` is produced for a profile a mounted bundle's own config names (its
+manifest is read, its code never runs); `profile-code-disallowed` is reserved, and nothing produces it yet) and `requires` (`git`, `disk`). `config_states` lists each config file the command read as `{ path, tier,
 state, reason }`, `state` being `committed` or `rejected`; a malformed file stops `context`
 before it can print, so every entry is `committed` today. A set with no bundle of its own,
 or an invalid bundle, answers `checks: []`. The human output prints one line `check <id>: <status>`
@@ -418,12 +418,9 @@ so it is unaffected.
 
 The envelope also says where its vocabulary came from, with additions only (every field above is unchanged).
 `profile_source` is `null` when `profile` is, else `{ origin, name, version, description, contract, path,
-code_state, state }`: `origin` is `builtin` (the only one produced today; `path` and `package` are for profiles
-loaded from elsewhere), `version` and `description` the profile's own and `null` when it states none, `contract`
-the manifest's contract major, `path` the manifest's path (`null` for a built-in), `code_state` `ran`, `none`
-(the profile has no code), `disallowed` or `untrusted`, and `state` `committed` or `rejected`; `disallowed`,
-`untrusted`, `rejected` and the `path` and `package` origins are reserved, and nothing produces them yet (`path` is
-always `null`). `codes` lists the codes
+code_state, state }`: `origin` is `builtin`, `path` or `package` (the last two for a profile a `[bundle.profile]` table names), `version` and `description` the profile's own and `null` when it states none, `contract`
+the manifest's contract major, `path` where it was read from (`null` for a built-in; for a table, the `path` as the config wrote it, relative to the project and never absolute, or the package's name; cleaned by the front end), `code_state` `ran`, `none`
+(the profile has no code), `disallowed` or `untrusted` (a mounted bundle's profile: manifest read, code never run), and `state` `committed` or `rejected`; `disallowed` and `rejected` are reserved, and nothing produces them yet (a profile that does not load is a `profile-unloadable` or `profile-contract-unsupported` finding on the config file, and the bundle has no `profile_source`; `profile_requested` shows `path:<path>` or `package:<name>`). `codes` lists the codes
 the profile declares, sorted, each `{ code, owner, source, default, severity, description }`: `code` is namespaced
 (`software-project/publication-drift`), `default` the manifest's level, `severity` what it resolves to under the
 config (`off` when the project turned it off) and `source` where a finding with it reports; it is `[]` with no profile.

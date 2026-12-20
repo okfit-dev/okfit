@@ -41,6 +41,7 @@
 * Updated okfit-mcp — MCP tool and resource contract
 * Updated Tests run in tiers chosen by file name and two named lists, and e2e children run built siblings
 * Updated The fact graph is the kit's @effected/facts, a contract over effect/reactivity
+* Added A profile resolves from a path or a package, inside the repository that names it
 
 ## 2026-12-19
 

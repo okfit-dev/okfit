@@ -48,7 +48,10 @@ validation on the file without any further setup.
   declares a different version, the lint `config-okf-version-stale` reports
   the config value as stale; okfit never edits the config file.
 - `[bundle]` -- `path` (default `"okf"`), `profile` (default
-  `"software-project"`), and `non_concepts`, an array of globs naming the
+  `"software-project"`; or a table, `[bundle.profile]` with exactly one of
+  `path = "tools/profile"` (a directory holding `okfit-profile.toml`, inside
+  the project) or `package = "@acme/okfit-profile"` (a dependency of the
+  project), whose own code runs only for the project's own bundles), and `non_concepts`, an array of globs naming the
   typeless or frontmatter-less `.md` files the bundle allows (OKF 0.3 §3.2
   lets such files exist; this is okfit's opinion). Core has no default; the
   software-project profile sets `**/README.md`, `**/AGENTS.md`,
@@ -94,6 +97,8 @@ validation on the file without any further setup.
   | `config_unknown_key` | `warn` |
   | `config_okf_version_stale` | `warn` |
   | `scaffold_invalid` | `warn` |
+  | `profile_unloadable` | `error` |
+  | `profile_contract_unsupported` | `error` |
   | `stale` | `info` |
   | `walk_unreadable` | `warn` |
   | `read_changed` | `warn` |
