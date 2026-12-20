@@ -65,7 +65,10 @@ const Namespace = Schema.String.annotate({
 
 const OUTSIDE_STATE = Schema.Literals(["git", "disk"]);
 
-/** One `[codes.<name>]` declaration. */
+/**
+ * One `[codes.<name>]` declaration. `description` is a profile's own prose and no front end prints it today: whatever
+ * prints it must clean it first (the engine's `untrustedLine`), as for a type's or a tag's description.
+ */
 const ProfileCodeDeclaration = Schema.Struct({
 	description: Schema.String.annotate({ description: "What a finding with this code means." }),
 	default: LintLevel.annotate({
@@ -183,7 +186,10 @@ const manifestProblems = (manifest: ManifestShape): ReadonlyArray<Schema.FilterI
 	return problems;
 };
 
-/** `[[docs_presets]]`: one docs-surface preset, as data. */
+/**
+ * `[[docs_presets]]`: one docs-surface preset, as data. `name` and `description` are a profile's own prose: a printer
+ * cleans them (`describe_vocabulary` does, with `untrustedLine`), so a new one must too.
+ */
 const ProfileDocsPreset = Schema.Struct({
 	name: Schema.String.annotate({
 		description: "The preset's name, unique within the profile.",
@@ -244,6 +250,8 @@ export const ProfileHeader = Schema.Struct({
 			description: "The profile contract major this manifest was written for.",
 			examples: [1],
 		}),
+		// `version` and `description` are a profile's own prose and no front end prints either today: whatever prints
+		// one must clean it first (the engine's `untrustedLine`).
 		version: Schema.optionalKey(
 			Schema.String.annotate({ description: "The profile's own version, informational; shown by okfit context." }),
 		),

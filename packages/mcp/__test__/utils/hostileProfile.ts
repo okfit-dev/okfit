@@ -6,11 +6,12 @@ export const HOSTILE_PROSE = `${String.fromCodePoint(0x1b)}[31m${RLO} x\ny`;
 
 /**
  * A built-in `hx` that writes a type `Note` (description, guidance, a described field with a described value), a tag
- * `hx-tag` and a code `c`, each description holding {@link HOSTILE_PROSE}.
+ * `hx-tag`, a code `c` and a docs preset, each description (and the profile's own `description`, `version` and the
+ * preset's name) holding {@link HOSTILE_PROSE}.
  */
 export const hostileBuiltin: BuiltinProfile = {
 	manifest: {
-		profile: { name: "hx", contract: 1 },
+		profile: { name: "hx", contract: 1, description: HOSTILE_PROSE, version: HOSTILE_PROSE },
 		types: {
 			Note: {
 				description: HOSTILE_PROSE,
@@ -20,5 +21,15 @@ export const hostileBuiltin: BuiltinProfile = {
 		},
 		tags: { "hx-tag": { description: HOSTILE_PROSE } },
 		codes: { c: { description: HOSTILE_PROSE, default: "error" as const } },
+		docs_presets: [
+			{
+				name: HOSTILE_PROSE,
+				description: HOSTILE_PROSE,
+				additive: false,
+				surfaces: [
+					{ file: "surfaces/readme.md", frontmatter: { type: "Surface", title: "Readme" }, body: "# Readme\n" },
+				],
+			},
+		],
 	},
 };

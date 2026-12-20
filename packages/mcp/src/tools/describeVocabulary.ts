@@ -128,8 +128,9 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 				path: UntrustedText.verbatim(state.path),
 			})),
 			docs_presets: docsPresets.map((preset) => ({
-				name: preset.name,
-				description: preset.description,
+				// A preset is a profile's data, third-party text whichever bundle it is shown for.
+				name: untrustedLine(preset.name),
+				description: untrustedLine(preset.description),
 				additive: preset.additive,
 				surfaces: preset.surfaces.map((s) => ({ file: s.file, frontmatter: { ...s.frontmatter }, body: s.body })),
 			})),
