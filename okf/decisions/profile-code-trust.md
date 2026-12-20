@@ -15,11 +15,11 @@ sources:
     title: ProfileScope.code withholds the module; the manifest still loads.
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T19:18:51Z
+  at: 2026-12-20T19:50:19Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: e98cbe5551f62014
+    body: bace15fa2620e223
 ---
 
 # Profile code runs only where the consumer's own config lets it, and false wins
@@ -97,6 +97,14 @@ consumer's own config files.
   run. Its severity, and that of `profile-unloadable` and `profile-contract-unsupported` for a bundle in
   a checkout, come from the consumer's `[lint]`, never the checkout's own: a checkout cannot silence
   the note that its code did not run.
+
+## A reload is judged again
+
+A profile whose manifest or module is edited is read, confined and judged again against all of the
+above on the next run, with no restart: `allow_code = false` written after a profile loaded stops
+every later import of its module and, because the retained "last good" profile is kept per code
+state, a held state never runs the code a run state kept. Code that was already imported cannot be
+unloaded; it stays in the process (see [how a profile resolves](profile-resolution.md)).
 
 ## The default is on
 

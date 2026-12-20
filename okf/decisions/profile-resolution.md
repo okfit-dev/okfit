@@ -10,18 +10,20 @@ sources:
   - resource: ../../packages/engine/src/profiles/external.ts
     title: Locating, reading, importing and refusing an external profile.
   - resource: ../../packages/engine/src/profiles/resolver.ts
-    title: The resolver keeps one load per manifest and code state, at the current revision.
+    title: The resolver keeps one load per manifest and code state, at the current revision, and the last good one beside it.
+  - resource: ../../packages/lsp/src/features/profileWatchers.ts
+    title: The one dynamic registration that watches a loaded profile's real files.
   - resource: ../../packages/engine/src/config/resolve.ts
     title: mergeWithProfile reads the string form and the table form of [bundle] profile.
   - resource: ../../docs/superpowers/specs/2026-12-18-profiles-public-contract-design.md
     title: The design, section (d).
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T19:18:51Z
+  at: 2026-12-20T19:50:19Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 2a0856eedb14ded2
+    body: 25a8a6e9a834cdda
 ---
 
 # A profile resolves from a path or a package, inside the repository that names it
@@ -84,6 +86,41 @@ needs a way to be named too, and it is data and code from outside the program.
 - `ProfileResolver.resolveExternal` and its `ProfileScope` are `@internal`: the engine's
   own resolution is the only caller, so the scope (which holds the trust decision) is never
   built by a front end.
+
+## A profile is a config source, and a reload goes through the gate
+
+A loaded path or package profile makes its manifest and its entry module config sources of role
+`profile` on the engine's record: each has a revision (one more per accepted change of the
+profile's digest) and `okfit context` lists a rejected one with tier `profile`. An editor or the
+language server that sees either file change sends a `ConfigChanged` for it; only the folders
+whose record holds the file resolve again, and the resolution reads the profile through the same
+loader as the first time: read again, confined again, and judged again against `allow_code`, the
+checkout's trust and the working-repository rule. No reload path imports a module the current
+config would hold. The module is imported as `?okfit=<digest>`, the entry module only: a file the
+module imports is not read again, and Node keeps the module of every earlier revision in its
+cache, so code that was imported once cannot be unloaded. Turning `allow_code` off therefore
+stops every later import, but the code already running in the process runs until the process ends.
+
+**What "last good" covers.** One load of a profile is kept per (manifest real path, code state)
+beside the current one. When the manifest or the module changes to text that is refused for its
+content (a manifest that is not TOML or fails its schema, a contract this okfit does not
+support, a module that does not import, register or match the manifest's checks, an entry that is
+no `.js`), the profile that last loaded under the same code state stays in force and the
+config file that names it gets one `profile-unloadable` finding. It never covers:
+
+- a location or confinement failure (the manifest or module path now leaves the repository, a
+  link out, a package that is gone): the profile is dropped with the refusal;
+- a different code state: a run-state load is never served when the current state is `disallowed`
+  or `untrusted`, so last good code never runs where the current state holds it;
+- a module that now fails confinement: the recorded module path is confined again inside the
+  manifest's directory before the retained profile is returned.
+
+A long-lived process keeps one revision per manifest (the cache bound holds through reloads), and
+the retained loads are bounded the same way. The language server asks the client to watch the real
+manifest and module of each loaded profile (one dynamic `workspace/didChangeWatchedFiles`
+registration, relative patterns, resolved real paths inside the confinement root only, never
+text from a manifest; none when the client does not support them, and then a profile is read again
+when its config file changes).
 
 ## Consequences
 

@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T19:18:51Z
+  at: 2026-12-20T19:50:19Z
 x-okfit-integrity:
   generated:
-    body: 2c60299834e7542e
+    body: f1b34eab0c84edc4
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -1232,6 +1232,16 @@ rejection on the record and the last good value keeps serving the folder; the
 window reads the rejections back and the language server publishes each on its
 config file (see [The language server keeps serving from the last good
 config](../decisions/lsp-keeps-last-good-config.md)).
+
+A loaded path or package profile is a config source of role `profile` (`engine/folders.ts`,
+`FolderRecord.profiles`): each folder's record holds the real manifest and module paths the
+resolution read, a `ConfigChanged` for one resolves only the folders that hold it, and each file is
+listed among `sources()` with a revision that moves once per accepted change of the profile's
+digest. A refused manifest or module puts `profile-unloadable` on the config file and, for a content
+refusal under the same code state, the last good profile keeps serving; location and confinement
+failures, and a different code state, never do (see [how a profile
+resolves](../decisions/profile-resolution.md)). A stored check result is also kept with the check
+object that made it, so a profile loaded again whose checks read the same facts still reruns them.
 
 `__test__/engine/parity.int.test.ts` pins the engine's `okfit validate --format json`
 report to stored ones under `__test__/fixtures/json/`: a single bundle, a set with mounted

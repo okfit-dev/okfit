@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T18:52:23Z
+  at: 2026-12-20T19:50:19Z
 x-okfit-integrity:
   generated:
-    body: 3dcef806a75b8ca8
+    body: b5b273120858f2d2
 ---
 
 # LSP
@@ -100,6 +100,23 @@ config that never loaded is reported at the configured severity, as `okfit valid
 reports it. The CLI and the MCP server fail on the same edit instead, because a run has no last
 good config to fall back on. See [The language server keeps serving from the
 last good config](../decisions/lsp-keeps-last-good-config.md).
+
+## Profile files
+
+A path or package profile is a config source: the engine records its real manifest and module per
+folder. When the client declares `workspace.didChangeWatchedFiles.dynamicRegistration` and
+`relativePatternSupport`, the server registers one `workspace/didChangeWatchedFiles` registration
+(id `okfit-profile-files`, `features/profileWatchers.ts`) whose patterns are relative to each
+file's own directory and name the engine's resolved real paths, never text from a manifest; it
+is made after `initialized`, moved when the set of files moves, and capped at 256 files. A file whose
+name holds a glob character is not watched. A client that refuses it is asked once. The server reads
+and watches nothing outside the files the engine confined. A watched change reaches the engine as a
+`ConfigChanged` for the file, which reloads the profile through the gate the first load went through
+(no module is imported when `allow_code` is now false or the checkout is untrusted, and no restart
+is needed). A profile that no longer loads keeps its last good checks and findings when the refusal
+is about content and puts `profile-unloadable` on the config file; see
+[how a profile resolves](../decisions/profile-resolution.md). Without client support a profile is
+read again only when its config file changes.
 
 ## Code actions, commands, and inlay hints
 
