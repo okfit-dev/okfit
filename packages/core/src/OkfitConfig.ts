@@ -26,7 +26,6 @@ import {
 	lintNamespaceTable,
 } from "./LintTable.js";
 import type { ProfileCode } from "./ProfileCode.js";
-import { LEGACY_CODES, isLegacyCode } from "./ProfileCode.js";
 import { Reference } from "./Reference.js";
 import { RepoIdentity } from "./RepoIdentity.js";
 
@@ -1063,8 +1062,6 @@ const LINT_KEY: Record<LintCode, LintTableKey> = {
 	"generated-missing": "generated_missing",
 	"computation-missing": "computation_missing",
 	"generated-at-future": "generated_at_future",
-	"publication-drift": "publication_drift",
-	"publication-orphan": "publication_orphan",
 	"surface-unmatched": "surface_unmatched",
 	"index-metadata-invalid": "index_metadata_invalid",
 	"entry-ignored": "entry_ignored",
@@ -1118,8 +1115,6 @@ const DEFAULT_LINT: Required<typeof LintTable.Type> = {
 	generated_missing: "warn",
 	computation_missing: "warn",
 	generated_at_future: "warn",
-	publication_drift: "warn",
-	publication_orphan: "error",
 	surface_unmatched: "warn",
 	index_metadata_invalid: "warn",
 	entry_ignored: "warn",
@@ -1142,25 +1137,17 @@ const toSeverity = (level: LintLevel): DiagnosticSeverity | "off" => (level === 
 
 /**
  * The defaults a profile's manifest declares for its codes: its `[codes]` table, keyed by the code's local name (the
- * part after the namespace; a legacy code by its bare spelling).
+ * part after the namespace).
  *
  * @public
  */
 export type ProfileCodeDefaults = Readonly<Record<string, { readonly default: LintLevel }>>;
-
-const isLintTableKey = (key: string): key is LintTableKey => Object.hasOwn(DEFAULT_LINT, key);
 
 const severityFor = (
 	config: OkfitConfig,
 	code: LintCode | ProfileCode,
 	declared?: ProfileCodeDefaults,
 ): DiagnosticSeverity | "off" => {
-	// A legacy code keeps the top-level key it has always had, and nothing else moves it (no manifest default, no sub-table).
-	if (isLegacyCode(code)) {
-		const key = LEGACY_CODES[code].lintKey;
-		if (key === null) return toSeverity(declared?.[code]?.default ?? "error");
-		if (isLintTableKey(key)) return toSeverity(config.lint?.[key] ?? DEFAULT_LINT[key]);
-	}
 	if (isLintCode(code)) {
 		if (code === "unknown-type" && Object.keys(config.types ?? {}).length === 0) return "off";
 		const key = LINT_KEY[code];

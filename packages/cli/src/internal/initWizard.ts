@@ -1,7 +1,6 @@
 import { posix } from "node:path";
 import type { Cancelled, CliTheme, NotInteractive } from "@effected/cli-kit";
 import { CliUi, Select, TextInput } from "@effected/cli-kit/ui";
-import { PROFILE_NAMES } from "@okfit/profiles";
 import { Effect, Option, Runtime, Schema } from "effect";
 
 /**
@@ -68,7 +67,7 @@ export interface InitGiven {
 /**
  * The `okfit init` wizard: profile, bundle directory, config location, in
  * that order. A setting is prompted for only when its flag was not given and
- * the run is interactive (the profile also needs more than one registered: a
+ * the run is interactive (the profile also needs more than one in `profileNames`, the profiles this distribution ships: a
  * lone profile is used without a screen); otherwise its flag value or default is used
  * (`CliUi.prompt`'s `otherwise`, so a non-interactive run never loads Ink).
  *
@@ -85,6 +84,7 @@ export interface InitGiven {
 export const initWizard = (
 	given: InitGiven,
 	defaults: InitDefaults,
+	profileNames: ReadonlyArray<string>,
 ): Effect.Effect<InitDefaults, Cancelled | NotInteractive | InitBundleDirError, CliTheme> =>
 	Effect.gen(function* () {
 		let flagBundle: string | undefined;
@@ -97,7 +97,6 @@ export const initWizard = (
 		// One registered profile is not a question: a one-choice screen asks for
 		// nothing, so the prompt is skipped and the default (the config's profile,
 		// else the lone one) is used (#232).
-		const profileNames: ReadonlyArray<string> = PROFILE_NAMES;
 		const profile = Option.isSome(given.profile)
 			? given.profile.value
 			: profileNames.length === 1

@@ -16,9 +16,9 @@ import { dirname, join, resolve } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { CONFIG_SCHEMA_VERSION, OkfitConfig } from "@okfit/core";
-import { ProfileResolver, contextEnvelope, describeChecks, legacyBuiltins } from "@okfit/engine";
-import { Profiles } from "@okfit/profiles";
-import { Effect } from "effect";
+import { ProfileResolver, contextEnvelope, describeChecks } from "@okfit/engine";
+import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";
+import { Effect, Option } from "effect";
 import { humanContext } from "../../src/render/context.js";
 import { copyFixtureInto, makeSandbox } from "./utils/fixtures.js";
 import { runOkfit } from "./utils/okfit.js";
@@ -40,6 +40,11 @@ const writeFileDeep = async (path: string, contents: string): Promise<void> => {
  * that drifts every time the profile grows. `OkfitConfig.merge` mirrors the
  * `DEFAULTS < profile` merge the CLI applies when no config file exists.
  */
+const SOFTWARE_PROJECT = Effect.runSync(
+	Effect.gen(function* () {
+		return Option.getOrThrow(yield* (yield* ProfileResolver).resolve("software-project"));
+	}).pipe(Effect.provide(ProfileResolver.layer({ builtins: BUILTIN_PROFILES }))),
+);
 const EXPECTED_VOCABULARY = contextEnvelope({
 	projectRoot: "",
 	bundleRoot: "",
@@ -48,7 +53,7 @@ const EXPECTED_VOCABULARY = contextEnvelope({
 	profileRequested: null,
 	indexPath: "",
 	indexExists: false,
-	config: OkfitConfig.merge(OkfitConfig.DEFAULTS, Profiles.softwareProject.config),
+	config: OkfitConfig.merge(OkfitConfig.DEFAULTS, SOFTWARE_PROJECT.config),
 	checks: [],
 	configStates: [],
 });
@@ -56,10 +61,10 @@ const EXPECTED_VOCABULARY = contextEnvelope({
 const softwareProjectChecks = Effect.gen(function* () {
 	const software = yield* (yield* ProfileResolver).resolve("software-project");
 	return describeChecks({
-		config: OkfitConfig.merge(OkfitConfig.DEFAULTS, Profiles.softwareProject.config),
+		config: OkfitConfig.merge(OkfitConfig.DEFAULTS, SOFTWARE_PROJECT.config),
 		profile: software,
 	});
-}).pipe(Effect.provide(ProfileResolver.layer({ builtins: legacyBuiltins })));
+}).pipe(Effect.provide(ProfileResolver.layer({ builtins: BUILTIN_PROFILES })));
 const SOFTWARE_PROJECT_TYPES = EXPECTED_VOCABULARY.types;
 const SOFTWARE_PROJECT_TAGS = EXPECTED_VOCABULARY.tags;
 /** The human renderer's type block (bullets plus constraint lines), between the `types:` and `tags:` headers. */

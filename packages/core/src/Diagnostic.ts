@@ -47,8 +47,6 @@ export const LintCode = Schema.Literals([
 	"status-missing",
 	"source-resource-missing",
 	"generated-missing",
-	"publication-drift",
-	"publication-orphan",
 	"surface-unmatched",
 	"verified-drift",
 	"actor-email",
@@ -90,8 +88,8 @@ const LINT_CODES: ReadonlySet<string> = new Set(LintCode.literals);
 export const isLintCode = (value: unknown): value is LintCode => typeof value === "string" && LINT_CODES.has(value);
 
 /**
- * Every code a diagnostic may carry: a conformance code, a lint code, or a profile code (`<namespace>/<name>`, or one
- * of the five legacy profile codes). Core's own codes stay a closed list; a profile's are open.
+ * Every code a diagnostic may carry: a conformance code, a lint code, or a profile code (`<namespace>/<name>`). Core's
+ * own codes stay a closed list; a profile's are open.
  *
  * @public
  */

@@ -108,8 +108,6 @@ validation on the file without any further setup.
   | `generated_missing` | `warn` |
   | `computation_missing` | `warn` |
   | `generated_at_future` | `warn` |
-  | `publication_drift` | `warn` |
-  | `publication_orphan` | `error` |
   | `surface_unmatched` | `warn` |
   | `index_metadata_invalid` | `warn` |
   | `entry_ignored` | `warn` |
@@ -131,6 +129,14 @@ validation on the file without any further setup.
   merged config declares no types at all, and `status_missing` (a concept
   with neither `status` nor `verified`, which the spec reads as `stable`)
   is the one severity the software-project profile raises, to `warn`.
+
+  A profile's own codes are written `<profile>/<name>` and are set in a
+  sub-table, `[lint.<profile>]`, under the name with its hyphens turned to
+  underscores. `software-project` has five: `project_missing`,
+  `project_multiple` and `project_not_at_root` (default `error`),
+  `publication_drift` (default `warn`) and `publication_orphan` (default
+  `error`). The last two used to be keys of `[lint]` itself; set there now,
+  they draw `config_unknown_key`, which names the table they moved to.
 - `[types.<Name>]` -- `description?`, `guidance?`, `required?: string[]`,
   `require_verified?: boolean`, and a `fields.<key>` sub-map (each field is
   `{description, values?, kind?: "path"}`).
@@ -281,7 +287,7 @@ Details that surprise:
   is exempt from `require-verified-unmet`, so a freshly authored bundle
   can validate clean before anyone has run `okfit verify`.
 
-The profile also carries a `layout` (`root.{index,log,project}` plus nineteen
+The profile also carries a `layout` (nineteen
 directories: `modules/`, `decisions/`, `conventions/`, `interfaces/`,
 `references/`, `runbooks/`, `glossary/`, `limitations/`, `models/`,
 `gotchas/`, `consumers/`, `roadmaps/`, `measurements/`, `invariants/`,

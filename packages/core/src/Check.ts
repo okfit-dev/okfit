@@ -154,7 +154,7 @@ const assertValid = (
 	for (const code of spec.codes) {
 		if (!isCode(code)) {
 			throw new Error(
-				`Check "${spec.id}" declares code "${code}", which is neither a core code nor a profile code ("<namespace>/<name>" or a legacy profile code)`,
+				`Check "${spec.id}" declares code "${code}", which is neither a core code nor a profile code ("<namespace>/<name>")`,
 			);
 		}
 	}
@@ -183,7 +183,7 @@ const assertValid = (
 export const Check = {
 	/**
 	 * Declares a check. Throws (a programming error) when `codes` is empty, a code is not a core `LintCode` or
-	 * `ConformanceCode` and not a profile code (`<namespace>/<name>`, or one of the five legacy profile codes), a memoized
+	 * `ConformanceCode` and not a profile code (`<namespace>/<name>`), a memoized
 	 * check declares `refresh`, or a bundle- or set-scope check reads a document-scope fact (a document-scope check
 	 * may read a fact of any scope, and a set-scope check may read bundle- and set-scope facts). A memoized check's
 	 * requirements are limited to the engine services core can name (`Digest.Digest` and `Path.Path`) at the type level, and its

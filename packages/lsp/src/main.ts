@@ -68,9 +68,10 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 			const [
 				NodeRuntime,
 				{ LspStdio },
-				{ OkfitPlatform, ProfileResolver, legacyBuiltins, telemetryRequested },
+				{ OkfitPlatform, ProfileResolver, telemetryRequested },
 				{ Git },
 				{ GitHistory },
+				{ BUILTIN_PROFILES },
 				{ Effect, Layer },
 				{ serverLogger },
 				{ makeReferenceTransport },
@@ -81,6 +82,7 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 				import("@okfit/engine"),
 				import("@effected/git"),
 				import("@okfit/profiles"),
+				import("@okfit/profiles/builtin"),
 				import("effect"),
 				import("./internal/serverLogger.js"),
 				import("./protocol/reference.js"),
@@ -97,7 +99,7 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 			if (telemetry !== undefined) guard.useBeforeExit(telemetry.beforeExit);
 
 			// Built once for the process: a layer memoizes by reference, and every window shares the one resolver.
-			const profiles = ProfileResolver.layer({ builtins: legacyBuiltins });
+			const profiles = ProfileResolver.layer({ builtins: BUILTIN_PROFILES });
 
 			const program = Effect.gen(function* () {
 				const transport = yield* makeReferenceTransport({ streams: { input: process.stdin, output: process.stdout } });

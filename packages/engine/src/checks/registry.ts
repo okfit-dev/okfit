@@ -13,7 +13,7 @@ import { ENGINE_CHECKS } from "./engineChecks.js";
  * `verified-drift` (`Trust.check`, one per document, under every profile), then the engine's own lints: `resources`,
  * `untracked`, `surfaces` and `references`. Every code a core rule reports, and every code of the engine's four lints,
  * is a code of a check here, so no rule runs outside the registry. The conformance tier is not a check. A profile adds
- * its own checks for the roots it governs (`Profile.checks`: software-project's `publications`); they are not listed here.
+ * its own checks for the roots it governs (`LoadedProfile.checks`, such as the `software-project` profile's two); they are not listed here.
  *
  * @internal
  */
@@ -107,17 +107,10 @@ export const PRODUCER_ORDER: ReadonlyArray<string> = [...LINT_CODE_ORDER, "gener
 
 /**
  * The checks after those, in the order their lints ran: trust, then the engine's four and the profile's publications,
- * as the old report gave them (resources, untracked, publications, surfaces, references). They are placed by the id of
+ * as the old report gave them (resources, untracked, surfaces, references). They are placed by the id of
  * the check that reported, not by code, because `resource-outside-project` is reported by two of them, at two places.
  */
-const TRAILING_ORDER: ReadonlyArray<string> = [
-	"verified-drift",
-	"resources",
-	"untracked",
-	"publications",
-	"surfaces",
-	"references",
-];
+const TRAILING_ORDER: ReadonlyArray<string> = ["verified-drift", "resources", "untracked", "surfaces", "references"];
 
 /** The lint-coded findings of a load: the codes of the two load-time checks. */
 const LOAD_CODES: ReadonlySet<string> = new Set([...CoreChecks.loadWalk.codes, ...CoreChecks.loadDocument.codes]);

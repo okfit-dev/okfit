@@ -1,5 +1,8 @@
-import type { SurfaceTemplate } from "../Profile.js";
-import { ProfileKeys } from "../ProfileKeys.js";
+import type { ProfileManifest } from "@okfit/core";
+import { ProfileKeys } from "../../ProfileKeys.js";
+
+/** One Surface concept a docs preset writes: a bundle-relative `file`, its frontmatter and its body. */
+export type SurfaceTemplate = NonNullable<ProfileManifest["docs_presets"]>[number]["surfaces"][number];
 
 const FENCE = "```";
 

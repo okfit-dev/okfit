@@ -1,12 +1,12 @@
 # @okfit/profiles
 
-Named configuration profiles for [okfit](https://github.com/spencerbeggs/okfit). A profile is a complete `OkfitConfig` value plus derivation rules for `generated.at` and `generated.by`. The first profile, `software-project`, describes a software repository's knowledge bundle.
+Profiles for [okfit](https://github.com/spencerbeggs/okfit), and the derivation rules for `generated.at` and `generated.by`. A profile is a manifest (`okfit-profile.toml`, decoded by `Profile.decodeManifest` from `@okfit/core`) plus, when it has checks, a code module whose `register(api)` returns them. The one profile okfit ships, `software-project`, describes a software repository's knowledge bundle; it is written on that contract like any other profile and handed to the engine by the front ends from `@okfit/profiles/builtin`.
 
 > **Pre-release.** Part of the `@okfit/*` kit, in early development.
 
 ## The `software-project` profile
 
-`Profiles.softwareProject.config` is a hand-authored `OkfitConfig` (P-25) that sets only `bundle.non_concepts` (the four names OKF 0.3 §3.2 lists), `concepts`, `types`, `tags`, `extensions: {}`, and one `lint` opinion (`status_missing = "warn"`, so a concept with neither `status` nor `verified` is reported instead of silently reading as stable); `okf_version`, `bundle.path` and `bundle.profile`, `lifecycle`, `actors`, and every other `lint` severity are inherited from `OkfitConfig.DEFAULTS` by whoever merges it (the CLI applies `DEFAULTS < profile < file` with `OkfitConfig.merge`). `Profiles.get(name)` resolves a profile by its exact name and answers `Option.none` for `"none"` and unknown names. The TOML below decodes to the exact same value and is checked against the literal by `__test__/SoftwareProject.test.ts`:
+`@okfit/profiles/software-project` exports its `manifest` (a typed literal of `Profile.Manifest`) and, as its default export, the `register` of its code module; `@okfit/profiles/builtin` exports `BUILTIN_PROFILES`, the list a front end gives the engine's `ProfileResolver`. The manifest's definition tables are a hand-authored `OkfitConfig` fragment (P-25) that sets only `bundle.non_concepts` (the four names OKF 0.3 §3.2 lists), `concepts`, `types`, `tags`, `extensions: {}`, and one `lint` opinion (`status_missing = "warn"`, so a concept with neither `status` nor `verified` is reported instead of silently reading as stable); `okf_version`, `bundle.path` and `bundle.profile`, `lifecycle`, `actors`, and every other `lint` severity are inherited from `OkfitConfig.DEFAULTS` by whoever merges it (the CLI applies `DEFAULTS < profile < file` with `OkfitConfig.merge`). The engine's `ProfileResolver` resolves a profile by its exact name and answers `Option.none` for `"none"` and unknown names. The TOML below decodes to the exact same value and is checked against the literal by `__test__/SoftwareProject.test.ts`:
 
 ```toml
 [bundle]
@@ -22,6 +22,32 @@ status_missing = "warn"
 [types.Project]
 description = "The repository's root concept: its purpose, boundaries, and non-goals."
 guidance = "Exactly one Project exists and it lives at the bundle root as the project file. State the purpose in one paragraph and list what is deliberately out of scope so a reader never infers boundaries from silence."
+
+[types.Project.scaffold]
+file = "project.md"
+body = """# {title}
+
+## Purpose
+
+Describe what this project is for in one paragraph.
+
+## Boundaries
+
+Describe what this project owns and what it deliberately leaves to others.
+
+## Non-goals
+
+List what this project will not do, so a reader never infers it from silence.
+"""
+
+[types.Project.scaffold.options.title]
+description = "The project's name: the title of the project file."
+required = true
+
+[types.Project.scaffold.frontmatter]
+title = "{title}"
+description = "What this project is, its boundaries, and its non-goals."
+status = "draft"
 
 [types.Module]
 description = "A unit of code with an owner and a boundary."
@@ -288,18 +314,23 @@ description = "Concerns the project's own user-facing configuration: file format
 
 Only `concepts`, `types`, and `tags` carry real vocabulary; the literal's `extensions: {}` is `OkfitConfig`'s one required key and never appears on disk, since the codec folds unknown top-level keys into it (P-24: `fields.<k>.kind = "path"` and the `tags` table are vocabulary only — core enforces none of it yet). `Reference.required = ["sources"]` checks presence only: `sources = []` passes, and each entry's shape is core's `family-invalid` (P-23).
 
-`Profiles.softwareProject.check(bundle)` additionally enforces, outside `OkfitConfig` entirely, that exactly one `Project` concept exists and lives at the bundle root (P-21): zero `Project`s is `project-missing`, more than one is `project-multiple` (one diagnostic per `Project` concept), and a `Project` whose path contains `/` is `project-not-at-root`. All three are severity `error` and are not configurable.
+The profile's two checks run through the engine like core's: `software-project/project` enforces, outside `OkfitConfig` entirely, that exactly one `Project` concept exists and lives at the bundle root (P-21), and `software-project/publications` compares a Publication with what it renders. Their codes are namespaced under the profile's name, and a project configures them in `[lint.software-project]`, with the key the code's hyphens turned to underscores:
+
+| Code | `[lint.software-project]` key | Default | Reports |
+| :-- | :-- | :-- | :-- |
+| `software-project/project-missing` | `project_missing` | `error` | no `Project` in the bundle |
+| `software-project/project-multiple` | `project_multiple` | `error` | more than one `Project`, one diagnostic per extra concept |
+| `software-project/project-not-at-root` | `project_not_at_root` | `error` | a `Project` whose path contains `/` |
+| `software-project/publication-drift` | `publication_drift` | `warn` | a source changed since the Publication was rendered |
+| `software-project/publication-orphan` | `publication_orphan` | `error` | a Publication names a surface or source that is no concept of the right type |
+
+`publication_drift` and `publication_orphan` were once keys of core's `[lint]` table; they are not any more, and a config that still sets one there gets a `config-unknown-key` warning that names the new home.
 
 ## Layout
 
-`Profiles.softwareProject.layout` is scaffolding data for `okfit init`, never part of `OkfitConfig` (P-26):
+The manifest's `[layout]` is scaffolding data for `okfit init`, never part of `OkfitConfig` (P-26); the bundle root's `index.md` and `log.md` are `okfit init`'s own, and the project file is the `Project` type's scaffold `file`:
 
 ```text
-root:
-  index.md      -- bundle index
-  log.md        -- bundle log
-  project.md    -- the one Project concept, at the bundle root
-
 directories:
   modules/       -> Module
   decisions/     -> Decision

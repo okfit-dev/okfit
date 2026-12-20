@@ -63,7 +63,6 @@ const VALUES = [
 	"Derive",
 	"DerivedStatus",
 	"OkfVersion",
-	"LegacyCode",
 	"Profile",
 	"ProfileCode",
 	"ProfileHeader",

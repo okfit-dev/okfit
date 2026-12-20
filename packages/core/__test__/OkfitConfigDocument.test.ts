@@ -212,8 +212,6 @@ describe("okfitConfigDocumentFields", () => {
 				["config_misplaced_key", "config-misplaced-key"],
 				["config_local_tracked", "config-local-tracked"],
 				["bundle_config_invalid", "bundle-config-invalid"],
-				["publication_drift", "publication-drift"],
-				["publication_orphan", "publication-orphan"],
 				["surface_unmatched", "surface-unmatched"],
 				["index_metadata_invalid", "index-metadata-invalid"],
 				["entry_ignored", "entry-ignored"],

@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ProfileKeys } from "../src/ProfileKeys.js";
-import { softwareProject } from "../src/SoftwareProject.js";
+import { softwareProject } from "./utils/softwareProject.js";
 
 describe("software-project docs types", () => {
 	it("declares Surface with kind and audience enums", () => {

@@ -7,13 +7,11 @@ import { ConformanceCode, isLintCode } from "./Diagnostic.js";
 import type { Facts } from "./Facts.js";
 import type { LintKey } from "./LintTable.js";
 import { LintLevel, PROFILE_MAY_DEFAULT, unknownLintKeys } from "./LintTable.js";
-import { OkfitConfig, okfitConfigFields } from "./OkfitConfig.js";
-import type { LegacyCode, LegacyCodeEntry, NamespacedName, ProfileCode } from "./ProfileCode.js";
+import { okfitConfigFields } from "./OkfitConfig.js";
+import type { NamespacedName, ProfileCode } from "./ProfileCode.js";
 import {
-	LEGACY_CODES,
 	LOCAL_NAME_PATTERN,
 	RESERVED_LOCAL_NAMES,
-	isLegacyCode,
 	isNamespacedName,
 	isReservedNamespace,
 	reservedNamespaceReason,
@@ -73,13 +71,6 @@ const ProfileCodeDeclaration = Schema.Struct({
 		title: "Default severity",
 		description: "The severity this code has when `[lint]` does not set one.",
 	}),
-	legacy: Schema.optionalKey(
-		Schema.Boolean.annotate({
-			title: "Legacy code",
-			description:
-				"True to keep one of the five legacy spellings (publication-drift, publication-orphan, project-missing, project-multiple, project-not-at-root) bare instead of under the profile's namespace. Any other code may not set it.",
-		}),
-	),
 }).annotate({ title: "Profile code", description: "One `[codes.<name>]` declaration." });
 
 /** One `[checks.<name>]` declaration: what the profile's code module must provide under that name. */
@@ -121,27 +112,11 @@ interface ManifestShape {
 const manifestProblems = (manifest: ManifestShape): ReadonlyArray<Schema.FilterIssue> => {
 	const problems: Array<Schema.FilterIssue> = [];
 	const codes = manifest.codes ?? {};
-	for (const [name, declaration] of Object.entries(codes)) {
-		if (declaration.legacy === true && !isLegacyCode(name)) {
-			problems.push({
-				path: ["codes", name, "legacy"],
-				issue: `"${name}" is not one of the five legacy codes, so it may not set legacy = true`,
-			});
-		}
-		if (declaration.legacy === true && isLegacyCode(name)) {
-			const key = LEGACY_CODES[name].lintKey;
-			const expected = key === null ? "error" : OkfitConfig.DEFAULTS.lint?.[key];
-			if (declaration.default !== expected) {
-				problems.push({
-					path: ["codes", name, "default"],
-					issue: `legacy code "${name}" must declare default = "${String(expected)}", the severity it has today`,
-				});
-			}
-		}
-		if (declaration.legacy !== true && (isLintCode(name) || isConformanceCode(name))) {
+	for (const name of Object.keys(codes)) {
+		if (isLintCode(name) || isConformanceCode(name)) {
 			problems.push({
 				path: ["codes", name],
-				issue: `"${name}" is a core code; to keep a legacy spelling set legacy = true, otherwise choose another name`,
+				issue: `"${name}" is a core code; choose another name (a profile's codes are written with no namespace and okfit adds yours)`,
 			});
 		}
 	}
@@ -330,10 +305,9 @@ const decodeManifest = (input: unknown): Result.Result<ProfileManifest, Readonly
 		);
 	}
 	const manifest = decoded.success;
-	const owned = Object.entries(manifest.codes ?? {}).filter(([, declaration]) => declaration.legacy !== true);
 	const unknown = unknownLintKeys(manifest.lint, {
 		namespace: manifest.profile.name,
-		codes: owned.map(([name]) => name),
+		codes: Object.keys(manifest.codes ?? {}),
 	});
 	return unknown.length === 0
 		? Result.succeed(manifest)
@@ -380,8 +354,7 @@ export type ProfileRegister = (api: ProfileApi) => ProfileModule;
 const CONTRACT: ProfileContract = Object.freeze({ current: 1, supported: Object.freeze([1, 1] as const) });
 
 /**
- * The profile contract: the manifest schema, the contract version, the frozen legacy-code table and the helpers that
- * read a code. Frozen: a member cannot be reassigned.
+ * The profile contract: the manifest schema, the contract version and the helpers that read a code. Frozen: a member cannot be reassigned.
  *
  * @public
  */
@@ -397,18 +370,10 @@ export const Profile: {
 	readonly decodeManifest: (input: unknown) => Result.Result<ProfileManifest, ReadonlyArray<ManifestProblem>>;
 	/** The contract majors: the one this okfit writes and the inclusive range it loads. */
 	readonly CONTRACT: ProfileContract;
-	/**
-	 * The five legacy profile codes and what each reports today. Frozen; it names no profile and gains no entry. A
-	 * manifest's `default` for one must agree with it (the schema enforces that); the loader must also reject two
-	 * profiles of one set that both lend the same bare code.
-	 */
-	readonly LEGACY_CODES: Readonly<Record<LegacyCode, LegacyCodeEntry>>;
 	/** The shape of a local name, after the namespace, in a code or check id. */
 	readonly LOCAL_NAME_PATTERN: RegExp;
 	/** The shape of a profile's namespace: the pattern of `Reference.NAME_PATTERN`. */
 	readonly NAMESPACE_PATTERN: RegExp;
-	/** Whether `value` is one of the five legacy profile codes. */
-	readonly isLegacyCode: (value: unknown) => value is LegacyCode;
 	/** Whether `value` is a `<namespace>/<name>` name. */
 	readonly isNamespacedName: (value: unknown) => value is NamespacedName;
 	/**
@@ -419,15 +384,15 @@ export const Profile: {
 	 * published profile that used it then fails to decode.
 	 */
 	readonly isReservedNamespace: (name: string) => boolean;
-	/** Whether `value` is a profile code: a namespaced `<namespace>/<name>` or a legacy code. */
+	/** Whether `value` is a profile code: a namespaced `<namespace>/<name>`. */
 	readonly isProfileCode: (value: unknown) => value is ProfileCode;
 	/** Whether this okfit loads a profile written for contract major `contract`. */
 	readonly supports: (contract: number) => boolean;
 	/** A code or check id under a namespace: `qualify("recipes", "photos")` is `recipes/photos`. */
 	readonly qualify: (namespace: string, name: string) => NamespacedName;
 	/**
-	 * A check's declared codes as the diagnostics spell them: a code the manifest declares `legacy` stays bare, any other
-	 * declared code takes the profile's namespace, and a core code stays as written.
+	 * A check's declared codes as the diagnostics spell them: a code the manifest declares takes the profile's namespace,
+	 * and a core code stays as written.
 	 */
 	readonly resolveCodes: (manifest: ProfileManifest, codes: ReadonlyArray<string>) => ReadonlyArray<string>;
 	/** Where a finding with `code` renders in the JSON report: its `source`. */
@@ -437,24 +402,21 @@ export const Profile: {
 	Header: ProfileHeader,
 	decodeManifest,
 	CONTRACT,
-	LEGACY_CODES,
 	LOCAL_NAME_PATTERN,
 	NAMESPACE_PATTERN: Reference.NAME_PATTERN,
-	isLegacyCode,
 	isNamespacedName,
 	isReservedNamespace,
-	isProfileCode: (value: unknown): value is ProfileCode => isLegacyCode(value) || isNamespacedName(value),
+	isProfileCode: (value: unknown): value is ProfileCode => isNamespacedName(value),
 	supports: (contract: number): boolean =>
 		Number.isInteger(contract) && contract >= CONTRACT.supported[0] && contract <= CONTRACT.supported[1],
 	qualify: (namespace: string, name: string): NamespacedName => `${namespace}/${name}`,
 	resolveCodes: (manifest: ProfileManifest, codes: ReadonlyArray<string>): ReadonlyArray<string> =>
 		codes.map((code) => {
 			const declared = manifest.codes !== undefined && Object.hasOwn(manifest.codes, code);
-			if (!declared || manifest.codes?.[code]?.legacy === true) return code;
+			if (!declared) return code;
 			return `${manifest.profile.name}/${code}`;
 		}),
 	reportSource: (code: DiagnosticCode): "core.conformance" | "core.lint" | "profile" => {
-		if (isLegacyCode(code)) return LEGACY_CODES[code].source;
 		if (isConformanceCode(code)) return "core.conformance";
 		return isLintCode(code) ? "core.lint" : "profile";
 	},

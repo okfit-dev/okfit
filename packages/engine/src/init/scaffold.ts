@@ -1,9 +1,8 @@
 import type { FrontmatterWriteError, MarkdownParseError } from "@effected/markdown";
 import { MarkdownDocument, MarkdownFrontmatter, MarkdownParseOptions } from "@effected/markdown";
 import { YamlFrontmatter } from "@effected/markdown/yaml";
-import type { OkfitConfig } from "@okfit/core";
+import type { OkfitConfig, ProfileManifest } from "@okfit/core";
 import { Concept, ConceptId, Derive, LoadedConcept, OkfVersion, SCHEMA_DIRECTIVE } from "@okfit/core";
-import type { Layout } from "@okfit/profiles";
 import { Effect, Option, Schema } from "effect";
 
 /** `.config/okfit.toml`, relative to the project root (C-10). @public */
@@ -22,14 +21,25 @@ export const CONFIG_RELATIVE_PATH = ".config/okfit.toml";
  */
 export const PROJECT_CONFIG_NAMES = [".okfit.toml", "okfit.toml", ".config/okfit.toml"] as const;
 
+/**
+ * What `init` scaffolds from a profile: the manifest's `[layout]`, the concept directories the bundle starts with, each
+ * with its own `index.md`.
+ *
+ * @public
+ */
+export type ScaffoldLayout = NonNullable<ProfileManifest["layout"]>;
+
+/** The three files at a bundle's root that `init` writes: the same for every profile (OKF 0.3 reserves `index.md` and `log.md`). */
+const ROOT_FILES = { index: "index.md", log: "log.md", project: "project.md" } as const;
+
 /** @public */
 export interface ScaffoldOptions {
 	/** Absolute. */
 	readonly projectRoot: string;
 	/** Absolute; `<projectRoot>/<bundle.path>`. */
 	readonly bundleRoot: string;
-	/** The resolved profile's `layout` (`PROFILES/Profile.ts:35-38`, P-26). */
-	readonly layout: Layout;
+	/** The resolved profile's `[layout]`. */
+	readonly layout: ScaffoldLayout;
 	/** The name written into the config and the log entry. */
 	readonly profileName: string;
 	/** `basename(projectRoot)` — `project.md`'s `title` (K-26). */
@@ -73,12 +83,10 @@ export const configValue = (options: ScaffoldOptions & { readonly bundlePath: st
  */
 export const targetPaths = (options: ScaffoldOptions): ReadonlyArray<string> => [
 	...PROJECT_CONFIG_NAMES.map((name) => `${options.projectRoot}/${name}`),
-	`${options.bundleRoot}/${options.layout.root.index}`,
-	`${options.bundleRoot}/${options.layout.root.log}`,
-	`${options.bundleRoot}/${options.layout.root.project}`,
-	...options.layout.directories.map(
-		(directory) => `${options.bundleRoot}/${directory.directory}/${options.layout.root.index}`,
-	),
+	`${options.bundleRoot}/${ROOT_FILES.index}`,
+	`${options.bundleRoot}/${ROOT_FILES.log}`,
+	`${options.bundleRoot}/${ROOT_FILES.project}`,
+	...options.layout.directories.map((directory) => `${options.bundleRoot}/${directory.directory}/${ROOT_FILES.index}`),
 ];
 
 /**
@@ -231,14 +239,14 @@ export const files = (
 		]);
 
 		const directoryFiles: ReadonlyArray<ScaffoldFile> = layout.directories.map((directory) => ({
-			path: `${bundleRoot}/${directory.directory}/${layout.root.index}`,
+			path: `${bundleRoot}/${directory.directory}/${ROOT_FILES.index}`,
 			contents: `# ${capitalize(directory.directory)}\n`,
 		}));
 
 		return [
-			{ path: `${bundleRoot}/${layout.root.index}`, contents: rootIndexText },
-			{ path: `${bundleRoot}/${layout.root.log}`, contents: logText },
-			{ path: `${bundleRoot}/${layout.root.project}`, contents: projectText },
+			{ path: `${bundleRoot}/${ROOT_FILES.index}`, contents: rootIndexText },
+			{ path: `${bundleRoot}/${ROOT_FILES.log}`, contents: logText },
+			{ path: `${bundleRoot}/${ROOT_FILES.project}`, contents: projectText },
 			...directoryFiles,
 		];
 	});

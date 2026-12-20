@@ -3,75 +3,6 @@ import { LintTable } from "./LintTable.js";
 import { Reference } from "./Reference.js";
 
 /**
- * The five profile codes that keep their bare spelling, and what each reports today (profile contract, R5). The table
- * is frozen: it names no profile and gains no entry. A profile manifest declares one of these with
- * `[codes.<code>] legacy = true`, which lends the spelling to that profile. Reach it as `Profile.LEGACY_CODES`.
- *
- * Two rules the loader enforces:
- *
- * 1. A legacy declaration's `default` must agree with the table: `error` for a code with no `[lint]` key, and the
- *    key's own default (`OkfitConfig.DEFAULTS.lint`) for the others. `Profile.Manifest` already refuses a
- *    disagreement, so a loader that decodes with it enforces this one; it must not decode around it.
- * 2. Two profiles in one set may not both lend the same bare code: a bare code names one profile's findings, and the
- *    report source and `[lint]` key it carries belong to one owner. The loader rejects the second profile whole: a set
- *    (the engine's `ProfileResolver`) hands `loadProfile` the codes its earlier profiles lend (`ProfileSource.lentBy`).
- *
- * `source` is the JSON `source` the code's findings render under; `lintKey` is its snake-case key in the top-level
- * `[lint]` table, or `null` for a code that is always an `error`.
- *
- * @public
- */
-export const LEGACY_CODES: Readonly<Record<LegacyCode, LegacyCodeEntry>> = Object.freeze({
-	"publication-drift": Object.freeze({ source: "core.lint", lintKey: "publication_drift" }),
-	"publication-orphan": Object.freeze({ source: "core.lint", lintKey: "publication_orphan" }),
-	"project-missing": Object.freeze({ source: "profile", lintKey: null }),
-	"project-multiple": Object.freeze({ source: "profile", lintKey: null }),
-	"project-not-at-root": Object.freeze({ source: "profile", lintKey: null }),
-});
-
-/**
- * One legacy code: where its findings render and which `[lint]` key sets its severity.
- *
- * @public
- */
-export interface LegacyCodeEntry {
-	readonly source: "core.lint" | "profile";
-	readonly lintKey: string | null;
-}
-
-/**
- * One of the five legacy profile codes.
- *
- * @public
- */
-export const LegacyCode = Schema.Literals([
-	"publication-drift",
-	"publication-orphan",
-	"project-missing",
-	"project-multiple",
-	"project-not-at-root",
-]).annotate({
-	title: "Legacy profile code",
-	description:
-		"A profile code that keeps its bare spelling: publication-drift, publication-orphan or a project-* code.",
-});
-
-/**
- * The type of {@link (LegacyCode:variable)}.
- *
- * @public
- */
-export type LegacyCode = typeof LegacyCode.Type;
-
-/**
- * Whether `value` is one of the five legacy profile codes. Reach it as `Profile.isLegacyCode`.
- *
- * @internal
- */
-export const isLegacyCode = (value: unknown): value is LegacyCode =>
-	typeof value === "string" && Object.hasOwn(LEGACY_CODES, value);
-
-/**
  * The shape of the name after a namespace, in a code or a check id: a lower-case letter, then lower-case letters,
  * digits or hyphens, up to 64 characters. Unicode mode, so a JSON Schema `pattern` can be derived from it.
  *
@@ -177,19 +108,16 @@ const profileCodeProblem = (value: string): string => {
 };
 
 /**
- * A code a profile owns: `<namespace>/<name>`, or one of the five legacy codes.
+ * A code a profile owns: `<namespace>/<name>`.
  *
  * @public
  */
-export const ProfileCode = Schema.Union([
-	LegacyCode,
-	Schema.TemplateLiteral([Schema.String, "/", Schema.String]).check(
-		Schema.makeFilter((value: string) => isNamespacedName(value) || profileCodeProblem(value)),
-	),
-]).annotate({
-	title: "Profile code",
-	description: 'A code a profile owns: "<namespace>/<name>", or one of the five legacy profile codes.',
-});
+export const ProfileCode = Schema.TemplateLiteral([Schema.String, "/", Schema.String])
+	.check(Schema.makeFilter((value: string) => isNamespacedName(value) || profileCodeProblem(value)))
+	.annotate({
+		title: "Profile code",
+		description: 'A code a profile owns: "<namespace>/<name>".',
+	});
 
 /**
  * The type of {@link (ProfileCode:variable)}.

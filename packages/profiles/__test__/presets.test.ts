@@ -5,11 +5,12 @@ import { NodeFileSystem, NodePath } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { Bundle, Validate } from "@okfit/core";
 import { Effect, Layer } from "effect";
-import type { DocsPreset, SurfaceTemplate } from "../src/Profile.js";
 import { ProfileKeys } from "../src/ProfileKeys.js";
-import { Profiles } from "../src/Profiles.js";
+import type { SurfaceTemplate } from "../src/software-project/presets/surfaces.js";
+import { softwareProject } from "./utils/softwareProject.js";
 
-const profile = Profiles.softwareProject;
+type DocsPreset = (typeof softwareProject.docsPresets)[number];
+const profile = softwareProject;
 const platform = Layer.mergeAll(NodeFileSystem.layer, NodePath.layer);
 const presets = profile.docsPresets;
 const RULE_PHRASES = [
@@ -98,7 +99,7 @@ describe("softwareProject.docsPresets", () => {
 				Effect.gen(function* () {
 					const root = yield* Effect.promise(() => writeBundle(preset));
 					const bundle = yield* Bundle.load({ root }).pipe(Effect.provide(platform));
-					const noisy = [...Validate.conformance(bundle), ...profile.check(bundle)].filter(
+					const noisy = [...Validate.conformance(bundle), ...(yield* profile.check(bundle))].filter(
 						(d) => d.severity === "error" || d.severity === "warning",
 					);
 					assert.deepStrictEqual(noisy, []);

@@ -16,18 +16,19 @@ import { NO_PROFILE_PROSE, profileProseOf } from "./prose.js";
 import type { BundleSetConfigError } from "./set.js";
 
 /**
- * `OkfitConfig.DEFAULTS.bundle.profile` is `"software-project"` at runtime
+ * The profile name core's `OkfitConfig.DEFAULTS.bundle.profile` sets at runtime
  * (the frozen literal always sets it), but `bundle` and `profile` are both
  * `optionalKey` in the schema, so the type checker sees `string | undefined`
- * two levels deep. The `?? "software-project"` fallback here is unreachable
+ * two levels deep. The `?? "none"` fallback here is unreachable
  * in practice; it exists only to satisfy `noUncheckedIndexedAccess`-style
- * strictness without a non-null assertion. Formerly duplicated identically
+ * strictness without a non-null assertion. The engine names no profile of its
+ * own: the built-in ones are handed to its resolver by the front end. Formerly duplicated identically
  * in `commands/validate.ts` and `commands/context.ts`; this is its one home
  * now that both commands delegate to {@link resolveProjectConfig}.
  *
  * @public
  */
-export const DEFAULT_PROFILE_NAME = OkfitConfig.DEFAULTS.bundle?.profile ?? "software-project";
+export const DEFAULT_PROFILE_NAME = OkfitConfig.DEFAULTS.bundle?.profile ?? "none";
 
 /**
  * Everything `validate` and `context`'s handlers derive from config

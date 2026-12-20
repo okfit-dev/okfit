@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import type { AnyCheck } from "@okfit/core";
 import { Bundle, CoreChecks, LINT_CODE_ORDER, LintCode, OkfitConfig, isLintCode, loadTimeLint } from "@okfit/core";
-import { Profiles, Provenance, Trust } from "@okfit/profiles";
+import { Provenance, Trust } from "@okfit/profiles";
 import { Effect, Layer, Path } from "effect";
 import { ENGINE_CHECKS, EngineChecks } from "../../src/checks/engineChecks.js";
 import { BUILTIN_CHECKS, PRODUCER_ORDER, rankOf } from "../../src/checks/registry.js";
@@ -137,13 +137,12 @@ describe("the registry", () => {
 	});
 
 	describe("the trailing checks", () => {
-		it("rank the lints that follow core's in the order the report gave them: trust, resources, untracked, publications, surfaces, references", () => {
+		it("rank the lints that follow core's in the order the report gave them: trust, resources, untracked, surfaces, references", () => {
 			const ranked = [
 				rankOf("generated-at-drift", "generated-at-drift-git"),
 				rankOf("verified-drift", "verified-drift"),
 				rankOf("source-resource-missing", "resources"),
 				rankOf("resource-ignored", "untracked"),
-				rankOf("publication-drift", "publications"),
 				rankOf("surface-unmatched", "surfaces"),
 				rankOf("reference-missing", "references"),
 			];
@@ -155,14 +154,21 @@ describe("the registry", () => {
 		});
 
 		it("rank a code two checks report by the check that reported it", () => {
-			assert.isBelow(rankOf("resource-outside-project", "resources"), rankOf("publication-orphan", "publications"));
-			assert.isAbove(rankOf("resource-outside-project", "surfaces"), rankOf("publication-orphan", "publications"));
+			assert.isBelow(rankOf("resource-outside-project", "resources"), rankOf("resource-ignored", "untracked"));
+			assert.isAbove(rankOf("resource-outside-project", "surfaces"), rankOf("resource-ignored", "untracked"));
+		});
+
+		it("place no check of a profile: its findings are the profile's, not core's lint", () => {
+			assert.strictEqual(
+				rankOf("resource-outside-project", "software-project/publications"),
+				rankOf("resource-outside-project", "no-such-check"),
+			);
 		});
 	});
 
 	describe("each lint code and the checks that cover it", () => {
-		/** Every check a root can run: the built-in ones and the software-project profile's own. */
-		const declared = [...BUILTIN_CHECKS, ...(Profiles.softwareProject.checks ?? [])];
+		/** Every check core and the engine run for a root under any profile: a profile's own checks declare profile codes, never a lint code. */
+		const declared = BUILTIN_CHECKS;
 		const checksOf = (code: string) => declared.filter((check) => check.codes.includes(code)).map((check) => check.id);
 
 		it("every lint code is the code of a check, bar the three findings the set and the config layer make", () => {

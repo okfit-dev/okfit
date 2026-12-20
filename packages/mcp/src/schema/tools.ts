@@ -10,7 +10,7 @@ import {
 	StaleEnvelope,
 	TrustDrift,
 } from "@okfit/engine";
-import { DriftReason, ProfileKeys } from "@okfit/profiles";
+import { DriftReason } from "@okfit/profiles";
 import { Schema } from "effect";
 import { BundleRefusalMembers } from "../internal/bundleRefusal.js";
 import { ConceptSummary } from "./ConceptSummary.js";
@@ -18,17 +18,9 @@ import { ConceptSummary } from "./ConceptSummary.js";
 /** One Surface template inside a docs preset, as `describe_vocabulary` reports it. @public */
 export const DocsPresetSurface = Schema.Struct({
 	file: Schema.String,
-	frontmatter: Schema.Struct({
-		type: Schema.Literal("Surface"),
-		status: Schema.Literal("draft"),
-		title: Schema.String,
-		description: Schema.String,
-		[ProfileKeys.kind]: Schema.Literals(["site", "repo", "readme"]),
-		[ProfileKeys.audience]: Schema.Literals(["users", "contributors", "agents"]),
-		resource: Schema.String,
-		[ProfileKeys.links_to]: Schema.optionalKey(Schema.String),
-		[ProfileKeys.url]: Schema.optionalKey(Schema.String),
-	}),
+	// The frontmatter to write, key by key: a profile manifest's own shape (`[[docs_presets]]`), so a profile that is not
+	// a built-in may carry keys of its own.
+	frontmatter: Schema.Record(Schema.String, Schema.String),
 	body: Schema.String,
 });
 /** @public */

@@ -1,5 +1,4 @@
 import type { Diagnostic, DiagnosticRange, DiagnosticSeverity } from "@okfit/core";
-import type { ProfileDiagnostic } from "@okfit/profiles";
 import type { MigrationFinding, MigrationFixKind } from "../migrate/findings.js";
 
 /** Which producer a diagnostic came from; the JSON envelope's `source` (K-21). @public */
@@ -9,10 +8,8 @@ export type DiagnosticSource = "core.conformance" | "core.lint" | "profile" | "m
  * The one shape both renderers consume. `file` is the bundle-relative posix
  * path core produced, `""` for a bundle-level finding. `range` is core's own
  * zero-based `DiagnosticRange` instance, passed through untouched (K-21).
- * `code` is widened to `string`: core's `DiagnosticCode`
- * (`CORE/Diagnostic.ts:45-46`) and profiles' `ProfileDiagnosticCode`
- * (`PROFILES/Profile.ts:47`) are disjoint closed unions and this carries
- * either.
+ * `code` is widened to `string`: core's `DiagnosticCode` is core's closed codes and every profile's namespaced ones, and this
+ * carries any of them.
  *
  * @public
  */
@@ -51,7 +48,8 @@ const toRendered =
 	});
 
 /**
- * Tag core's two arrays, profiles' one and, when given, the migration findings, in producer order. With `bundle`, each
+ * Tag core's two arrays, the profile's one (the findings whose code a profile owns) and, when given, the migration findings, in
+ * producer order. With `bundle`, each
  * entry names the bundle it came from. Not named `merge`: `OkfitConfig.merge` already owns that word in this codebase.
  *
  * @public
@@ -59,7 +57,7 @@ const toRendered =
 export const collect = (
 	conformance: ReadonlyArray<Diagnostic>,
 	lint: ReadonlyArray<Diagnostic>,
-	profile: ReadonlyArray<ProfileDiagnostic>,
+	profile: ReadonlyArray<Diagnostic>,
 	migration: ReadonlyArray<MigrationFinding> = [],
 	bundle?: string,
 ): ReadonlyArray<RenderedDiagnostic> => [
@@ -80,8 +78,7 @@ const compareRange = (a: RenderedDiagnostic, b: RenderedDiagnostic): number => {
 /**
  * Findings of no bundle lead, then each bundle by name, and within one K-17: `file` ascending (so `""` — the bundle-level finding — leads), then
  * range-less before ranged within a file, then `range.offset` ascending, then
- * `code`. Plain code-unit comparison, never locale-dependent (the same rule
- * profiles' own `check` sorts by, `PROFILES/SoftwareProject.ts:119`). Stable:
+ * `code`. Plain code-unit comparison, never locale-dependent. Stable:
  * implemented with `toSorted`, which is specified as stable.
  *
  * @public

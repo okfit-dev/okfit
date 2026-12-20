@@ -114,7 +114,7 @@ describe("OkfitConfig", () => {
 		assert.deepStrictEqual([d.actors, d.types, d.tags, d.extensions], [{ humans: [] }, {}, {}, {}]);
 		assert.deepStrictEqual(
 			[d.lint!.broken_links, d.lint!.unknown_type, d.lint!.legacy_timestamp, Object.keys(d.lint!).length],
-			["warn", "error", "info", 51],
+			["warn", "error", "info", 49],
 		);
 		assert.strictEqual(d.lint!.computation_missing, "warn");
 		assert.strictEqual(d.lint!.generated_at_future, "warn");
@@ -208,19 +208,12 @@ describe("OkfitConfig", () => {
 		);
 	});
 
-	it("defaults the docs-surface lints", () => {
-		assert.strictEqual(OkfitConfig.severityFor(OkfitConfig.DEFAULTS, "publication-drift"), "warning");
-		assert.strictEqual(OkfitConfig.severityFor(OkfitConfig.DEFAULTS, "publication-orphan"), "error");
+	it("defaults the docs-surface lint", () => {
 		assert.strictEqual(OkfitConfig.severityFor(OkfitConfig.DEFAULTS, "surface-unmatched"), "warning");
 	});
 
 	it("verified-drift defaults to warning", () => {
 		assert.strictEqual(OkfitConfig.severityFor(OkfitConfig.DEFAULTS, "verified-drift"), "warning");
-	});
-
-	it("lets [lint] override publication_drift", () => {
-		const config = OkfitConfig.merge(OkfitConfig.DEFAULTS, { lint: { publication_drift: "error" }, extensions: {} });
-		assert.strictEqual(OkfitConfig.severityFor(config, "publication-drift"), "error");
 	});
 
 	it("actor-email and verified-actor-unknown default to warning", () => {

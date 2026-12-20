@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { CoreChecks } from "@okfit/core";
-import { Publications, Trust } from "@okfit/profiles";
+import { Trust } from "@okfit/profiles";
 import { DateTime, Effect, Exit, Option } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
@@ -22,7 +22,10 @@ import { writeTree } from "../utils/set.js";
 // The profiles' lints as registered checks: `verified-drift` is built in under every profile, and `publications` is
 // software-project's own, so it runs for a root only while that root's profile is software-project (R6, Review Focus 5).
 
-const PUBLICATION_CODES = ["publication-drift", "publication-orphan"];
+const PUBLICATIONS = "software-project/publications";
+const PUBLICATION_CODES = ["software-project/publication-drift", "software-project/publication-orphan"];
+/** What `ran` calls the one run of the profile's `publications` check: its id, then no file (it is a bundle check). */
+const PUBLICATIONS_RUN = `${PUBLICATIONS}:`;
 
 const ran = (outcome: EventOutcome) => outcome.checkRuns.map(({ id, file }) => `${id}:${file ?? ""}`);
 
@@ -63,8 +66,11 @@ describe("the profiles' lints as checks", () => {
 		Effect.gen(function* () {
 			const software = yield* softwareProject;
 			assert.isTrue(BUILTIN_CHECKS.includes(Trust.check));
-			assert.isFalse(BUILTIN_CHECKS.includes(Publications.check));
-			assert.deepStrictEqual(software.checks, [Publications.check]);
+			assert.isFalse(BUILTIN_CHECKS.some((check) => check.id === PUBLICATIONS));
+			assert.deepStrictEqual(
+				software.checks.map((check) => check.id),
+				["software-project/project", PUBLICATIONS],
+			);
 			assert.isFalse(software.checks.some((check) => check.id === Trust.check.id));
 		}),
 	);
@@ -131,16 +137,16 @@ describe("the profiles' lints as checks", () => {
 			Effect.gen(function* () {
 				const PUBLISHING = Option.some(yield* softwareProject);
 				const none = yield* started({ profile: Option.none() });
-				assert.notInclude(ran(none.first), "publications:");
+				assert.notInclude(ran(none.first), PUBLICATIONS_RUN);
 				assert.deepStrictEqual(
 					(yield* codesOf(none.engine, PUBLICATION_FILE)).filter((code) => PUBLICATION_CODES.includes(code)),
 					[],
 				);
 				const { engine, first } = yield* started({ profile: PUBLISHING });
-				assert.strictEqual(occurrences(ran(first), "publications:"), 1, "publications:");
+				assert.strictEqual(occurrences(ran(first), PUBLICATIONS_RUN), 1, PUBLICATIONS_RUN);
 				const codes = (yield* codesOf(engine, PUBLICATION_FILE)).filter((code) => PUBLICATION_CODES.includes(code));
-				assert.deepStrictEqual(codes.toSorted(), ["publication-drift", "publication-orphan"]);
-				assert.lengthOf(yield* resultsOf(engine, "publications"), 1);
+				assert.deepStrictEqual(codes.toSorted(), PUBLICATION_CODES);
+				assert.lengthOf(yield* resultsOf(engine, PUBLICATIONS), 1);
 			}).pipe(Effect.provide(enginePlatform(PUBLISHED_TREE))),
 		);
 
@@ -150,21 +156,21 @@ describe("the profiles' lints as checks", () => {
 				Effect.gen(function* () {
 					const PUBLISHING = Option.some(yield* softwareProject);
 					const { engine } = yield* started({ profile: PUBLISHING });
-					assert.lengthOf(yield* resultsOf(engine, "publications"), 1);
+					assert.lengthOf(yield* resultsOf(engine, PUBLICATIONS), 1);
 					const away = yield* repin(engine, { profile: Option.none() });
-					assert.notInclude(ran(away), "publications:");
+					assert.notInclude(ran(away), PUBLICATIONS_RUN);
 					assert.deepStrictEqual(
 						(yield* codesOf(engine, PUBLICATION_FILE)).filter((code) => PUBLICATION_CODES.includes(code)),
 						[],
 					);
-					assert.deepStrictEqual(yield* resultsOf(engine, "publications"), []);
+					assert.deepStrictEqual(yield* resultsOf(engine, PUBLICATIONS), []);
 					// Everything that was not the profile's still holds: the built-in checks are not rerun for it.
 					assert.deepStrictEqual(ranBeyondDisk(away), []);
 					const back = yield* repin(engine, { profile: PUBLISHING });
-					assert.strictEqual(occurrences(ran(back), "publications:"), 1, "publications:");
+					assert.strictEqual(occurrences(ran(back), PUBLICATIONS_RUN), 1, PUBLICATIONS_RUN);
 					assert.deepStrictEqual(
 						(yield* codesOf(engine, PUBLICATION_FILE)).filter((code) => PUBLICATION_CODES.includes(code)).toSorted(),
-						["publication-drift", "publication-orphan"],
+						PUBLICATION_CODES,
 					);
 				}).pipe(Effect.provide(enginePlatform(PUBLISHED_TREE))),
 		);
@@ -175,18 +181,18 @@ describe("the profiles' lints as checks", () => {
 				const { engine } = yield* started({ profile: PUBLISHING });
 				const driftOff = yield* repin(engine, {
 					profile: PUBLISHING,
-					config: sessionConfig({ publication_drift: "off" }),
+					config: sessionConfig({ "software-project": { publication_drift: "off" } }),
 				});
-				assert.deepStrictEqual(ranBeyondDisk(driftOff), ["publications:"]);
+				assert.deepStrictEqual(ranBeyondDisk(driftOff), [PUBLICATIONS_RUN]);
 				assert.deepStrictEqual(
 					(yield* codesOf(engine, PUBLICATION_FILE)).filter((code) => PUBLICATION_CODES.includes(code)),
-					["publication-orphan"],
+					[PUBLICATION_CODES[1]],
 				);
 				yield* repin(engine, {
 					profile: PUBLISHING,
-					config: sessionConfig({ publication_drift: "off", publication_orphan: "off" }),
+					config: sessionConfig({ "software-project": { publication_drift: "off", publication_orphan: "off" } }),
 				});
-				assert.deepStrictEqual(yield* resultsOf(engine, "publications"), []);
+				assert.deepStrictEqual(yield* resultsOf(engine, PUBLICATIONS), []);
 			}).pipe(Effect.provide(enginePlatform(PUBLISHED_TREE))),
 		);
 
@@ -226,23 +232,23 @@ describe("the profiles' lints as checks", () => {
 						);
 					const roots = (yield* engine.bundles()).map((bundle) => bundle.root);
 					const first = yield* engine.dispatch(eventOf([], { validate: roots, tier: "full" }));
-					assert.strictEqual(occurrences(ran(first), `publications:`), 1, `publications:`);
-					assert.deepStrictEqual(yield* publication(), ["publication-drift", "publication-orphan"]);
+					assert.strictEqual(occurrences(ran(first), PUBLICATIONS_RUN), 1, PUBLICATIONS_RUN);
+					assert.deepStrictEqual(yield* publication(), PUBLICATION_CODES);
 
 					yield* writeTree(dir, { "okfit.toml": projectWith("none") });
 					const away = yield* engine.dispatch(eventOf([changed(toml)], { tier: "full" }));
-					assert.notInclude(ran(away), "publications:");
+					assert.notInclude(ran(away), PUBLICATIONS_RUN);
 					assert.deepStrictEqual(yield* publication(), []);
 
 					yield* writeTree(dir, { "okfit.toml": projectWith("software-project") });
 					const back = yield* engine.dispatch(eventOf([changed(toml)], { tier: "full" }));
-					assert.strictEqual(occurrences(ran(back), "publications:"), 1, "publications:");
-					assert.deepStrictEqual(yield* publication(), ["publication-drift", "publication-orphan"]);
+					assert.strictEqual(occurrences(ran(back), PUBLICATIONS_RUN), 1, PUBLICATIONS_RUN);
+					assert.deepStrictEqual(yield* publication(), PUBLICATION_CODES);
 
 					yield* writeTree(dir, { "okfit.toml": "this = is = not toml\n" });
 					const rejected = yield* engine.dispatch(eventOf([changed(toml)], { tier: "full" }));
 					assert.deepStrictEqual(rejected.rejected, [toml]);
-					assert.deepStrictEqual(yield* publication(), ["publication-drift", "publication-orphan"]);
+					assert.deepStrictEqual(yield* publication(), PUBLICATION_CODES);
 				}),
 			).pipe(Effect.provide(platformOver())),
 		);
@@ -258,29 +264,41 @@ describe("the profiles' lints as checks", () => {
 			"sources:\n  - resource: nope:file.md\n---\n\n# Page",
 		);
 
-		it.effect("keeps a Publication's resource findings, then publication findings, then reference findings", () =>
-			Effect.gen(function* () {
-				const PUBLISHING = Option.some(yield* softwareProject);
-				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-				yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), profile: PUBLISHING }))]);
-				yield* engine.dispatch(
-					eventOf([], {
-						validate: [ROOT],
-						tier: "full",
-						references: new Map([[ROOT, contextOf([rootOf("kit", undefined)])]]),
-					}),
-				);
-				const lint = Option.getOrThrow(yield* engine.result(ROOT)).report.lint;
-				const own = lint.filter(({ file }) => file === PUBLICATION_FILE).map(({ code }) => code);
-				// Non-vacuity: both kinds are reported in the file, so the order says something.
-				assert.deepStrictEqual(
-					own.filter(
-						(code) =>
-							code.startsWith("source-resource-") || code.startsWith("publication-") || code.startsWith("reference-"),
-					),
-					["source-resource-missing", "publication-drift", "publication-orphan", "reference-undeclared"],
-				);
-			}).pipe(Effect.provide(enginePlatform({ ...PUBLISHED_TREE, [`${ROOT}/publications/page.md`]: CITING }))),
+		it.effect(
+			"keeps a Publication's resource findings, then reference findings in core's lint, and its publication findings in the profile's",
+			() =>
+				Effect.gen(function* () {
+					const PUBLISHING = Option.some(yield* softwareProject);
+					const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+					yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), profile: PUBLISHING }))]);
+					yield* engine.dispatch(
+						eventOf([], {
+							validate: [ROOT],
+							tier: "full",
+							references: new Map([[ROOT, contextOf([rootOf("kit", undefined)])]]),
+						}),
+					);
+					const run = Option.getOrThrow(yield* engine.result(ROOT));
+					const own = (found: ReadonlyArray<{ readonly file: string; readonly code: string }>) =>
+						found.filter(({ file }) => file === PUBLICATION_FILE).map(({ code }) => code);
+					// Core's lint findings of the file keep their order: the resource findings, then the reference findings.
+					assert.deepStrictEqual(
+						own(run.report.lint).filter((code) => code.startsWith("source-resource-") || code.startsWith("reference-")),
+						["source-resource-missing", "reference-undeclared"],
+					);
+					// The profile's own findings are the run's `profileDiagnostics`, not core's lint, and come in code order.
+					assert.deepStrictEqual(own(run.profileDiagnostics), PUBLICATION_CODES);
+					// The session shows them together, sorted by file, range and code.
+					assert.deepStrictEqual(
+						(yield* codesOf(engine, PUBLICATION_FILE)).filter(
+							(code) =>
+								code.startsWith("source-resource-") ||
+								code.startsWith("software-project/") ||
+								code.startsWith("reference-"),
+						),
+						["source-resource-missing", ...PUBLICATION_CODES, "reference-undeclared"],
+					);
+				}).pipe(Effect.provide(enginePlatform({ ...PUBLISHED_TREE, [`${ROOT}/publications/page.md`]: CITING }))),
 		);
 	});
 	it.effect("a full event that moves nothing the two read keeps their results and reruns neither", () =>
@@ -288,7 +306,7 @@ describe("the profiles' lints as checks", () => {
 			const PUBLISHING = Option.some(yield* softwareProject);
 			const { engine } = yield* started({ profile: PUBLISHING });
 			const held = (id: string) => resultsOf(engine, id);
-			const before = { publications: yield* held("publications"), drift: yield* held("verified-drift") };
+			const before = { publications: yield* held(PUBLICATIONS), drift: yield* held("verified-drift") };
 			assert.lengthOf(before.publications, 1);
 			assert.isAbove(before.drift.length, 0);
 			const found = (file: string) =>
@@ -303,10 +321,10 @@ describe("the profiles' lints as checks", () => {
 			});
 			assert.isTrue(ran(again).some((entry) => entry.startsWith("generated-at-future:")));
 			assert.deepStrictEqual(
-				ran(again).filter((entry) => entry.startsWith("publications:") || entry.startsWith("verified-drift:")),
+				ran(again).filter((entry) => entry.startsWith(PUBLICATIONS_RUN) || entry.startsWith("verified-drift:")),
 				[],
 			);
-			assert.deepStrictEqual(yield* held("publications"), before.publications);
+			assert.deepStrictEqual(yield* held(PUBLICATIONS), before.publications);
 			assert.deepStrictEqual(yield* held("verified-drift"), before.drift);
 			assert.deepStrictEqual([yield* found("b.md"), yield* found(PUBLICATION_FILE)], findingsBefore);
 			assert.strictEqual(findingsBefore.flat().length, 3);
@@ -346,14 +364,14 @@ describe("the profiles' lints as checks", () => {
 			() =>
 				Effect.gen(function* () {
 					const { engine, first } = yield* started;
-					assert.deepStrictEqual(runsOf(first, "publications", ROOT), [""]);
-					assert.deepStrictEqual(runsOf(first, "publications", OTHER), []);
+					assert.deepStrictEqual(runsOf(first, PUBLICATIONS, ROOT), [""]);
+					assert.deepStrictEqual(runsOf(first, PUBLICATIONS, OTHER), []);
 					// Control: a check every profile has ran for both, so the second root was validated at all.
 					assert.isTrue(runsOf(first, "verified-drift", ROOT).includes("b.md"));
 					assert.isTrue(runsOf(first, "verified-drift", OTHER).includes("b.md"));
 					assert.deepStrictEqual((yield* publicationCodes(engine, ROOT)).toSorted(), PUBLICATION_CODES);
 					assert.deepStrictEqual(yield* publicationCodes(engine, OTHER), []);
-					assert.deepStrictEqual(yield* results(engine, "publications"), [ROOT]);
+					assert.deepStrictEqual(yield* results(engine, PUBLICATIONS), [ROOT]);
 				}).pipe(Effect.provide(enginePlatform(SET_TREE))),
 		);
 
@@ -363,16 +381,16 @@ describe("the profiles' lints as checks", () => {
 				// The second root takes the profile: its publications run, the first root's is not rerun.
 				yield* committing(engine, [pinned(inputsAt(OTHER, { config: sessionConfig(), profile: PUBLISHING }))]);
 				const gained = yield* both(engine);
-				assert.deepStrictEqual(runsOf(gained, "publications", OTHER), [""]);
-				assert.deepStrictEqual(runsOf(gained, "publications", ROOT), []);
-				assert.deepStrictEqual((yield* results(engine, "publications")).toSorted(), [ROOT, OTHER]);
+				assert.deepStrictEqual(runsOf(gained, PUBLICATIONS, OTHER), [""]);
+				assert.deepStrictEqual(runsOf(gained, PUBLICATIONS, ROOT), []);
+				assert.deepStrictEqual((yield* results(engine, PUBLICATIONS)).toSorted(), [ROOT, OTHER]);
 				assert.deepStrictEqual((yield* publicationCodes(engine, OTHER)).toSorted(), PUBLICATION_CODES);
 				// The first root drops it: its result is released, the second's stays and is not rerun.
 				yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), profile: Option.none() }))]);
 				const lost = yield* both(engine);
-				assert.deepStrictEqual(runsOf(lost, "publications", ROOT), []);
-				assert.deepStrictEqual(runsOf(lost, "publications", OTHER), []);
-				assert.deepStrictEqual(yield* results(engine, "publications"), [OTHER]);
+				assert.deepStrictEqual(runsOf(lost, PUBLICATIONS, ROOT), []);
+				assert.deepStrictEqual(runsOf(lost, PUBLICATIONS, OTHER), []);
+				assert.deepStrictEqual(yield* results(engine, PUBLICATIONS), [OTHER]);
 				assert.deepStrictEqual(yield* publicationCodes(engine, ROOT), []);
 				assert.deepStrictEqual((yield* publicationCodes(engine, OTHER)).toSorted(), PUBLICATION_CODES);
 			}).pipe(Effect.provide(enginePlatform(SET_TREE))),

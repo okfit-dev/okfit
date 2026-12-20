@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
 import { CoreChecks, OkfitConfig } from "@okfit/core";
-import { Publications } from "@okfit/profiles";
 import { DateTime, Duration, Effect, Option } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import { describeChecks, describeChecksOver, describeConfigStates } from "../../src/checks/status.js";
@@ -13,6 +12,7 @@ import { softwareProject } from "../utils/profiles.js";
 
 const DEFAULTS: OkfitConfig = OkfitConfig.DEFAULTS;
 const NO_PROFILE = Option.none();
+const PUBLICATIONS = "software-project/publications";
 
 /** `NOW` moved on by `minutes`. */
 const after = (minutes: number) => DateTime.add(NOW, { minutes });
@@ -65,10 +65,10 @@ describe("describeChecks", () => {
 			);
 			assert.deepStrictEqual(
 				withProfile.slice(bare.length).map((entry) => entry.id),
-				[Publications.check.id],
+				["software-project/project", PUBLICATIONS],
 			);
 			assert.isAbove(bare.length, 0);
-			assert.strictEqual(entryOf(withProfile, Publications.check.id).source, "profile");
+			assert.strictEqual(entryOf(withProfile, PUBLICATIONS).source, "profile");
 		}),
 	);
 
@@ -143,9 +143,9 @@ describe("describeChecks", () => {
 				const publications = describeChecks({
 					config: DEFAULTS,
 					profile: software,
-					disabledChecks: new Set([Publications.check.id]),
+					disabledChecks: new Set([PUBLICATIONS]),
 				});
-				assert.strictEqual(entryOf(publications, Publications.check.id).status, "disabled-by-front-end");
+				assert.strictEqual(entryOf(publications, PUBLICATIONS).status, "disabled-by-front-end");
 			}),
 	);
 

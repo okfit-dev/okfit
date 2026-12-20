@@ -1,4 +1,4 @@
-import type { DocsPreset } from "../Profile.js";
+import type { ProfileManifest } from "@okfit/core";
 import {
 	CONTRIBUTOR_GUIDES,
 	DOCS_PACKAGE,
@@ -21,7 +21,7 @@ import {
  *
  * @public
  */
-export const DOCS_PRESETS: ReadonlyArray<DocsPreset> = [
+export const DOCS_PRESETS: NonNullable<ProfileManifest["docs_presets"]> = [
 	{
 		name: "npm-package",
 		description: "A single package published to npm: a README surface that links to a docs/ folder surface.",

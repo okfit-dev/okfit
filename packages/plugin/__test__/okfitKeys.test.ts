@@ -172,12 +172,12 @@ const NOT_A_KEY: ReadonlyArray<Allowed> = [
 	},
 	{ file: "packages/profiles/src/Canonical.ts", line: /\(renders: unknown\)/, reason: "a parameter name" },
 	{
-		file: "packages/profiles/src/SoftwareProject.ts",
+		file: "packages/profiles/src/software-project/manifest.ts",
 		line: /directory: "runbooks"/,
 		reason: "a layout directory, not a field",
 	},
 	{
-		file: "packages/profiles/src/presets/surfaces.ts",
+		file: "packages/profiles/src/software-project/presets/surfaces.ts",
 		line: /placeholder `url`/,
 		reason: "prose in the preset body",
 	},

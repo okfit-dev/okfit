@@ -4,16 +4,15 @@ import { assert, describe, it } from "@effect/vitest";
 import type { Diagnostic } from "@okfit/core";
 import { Bundle, Validate } from "@okfit/core";
 import { Effect, Layer } from "effect";
-import type { ProfileDiagnostic } from "../src/Profile.js";
-import { Profiles } from "../src/Profiles.js";
+import { softwareProject } from "./utils/softwareProject.js";
 
 const FIXTURES = resolve(import.meta.dirname, "fixtures");
 /** Real disk, read-only static fixtures (P-49). Module-scoped so the layer is built once. */
 const platform = Layer.mergeAll(NodeFileSystem.layer, NodePath.layer);
-const profile = Profiles.softwareProject;
+const profile = softwareProject;
 
 const load = (relative: string) => Bundle.load({ root: resolve(FIXTURES, relative) }).pipe(Effect.provide(platform));
-const codes = (diagnostics: ReadonlyArray<Diagnostic | ProfileDiagnostic>): ReadonlyArray<[string, string]> =>
+const codes = (diagnostics: ReadonlyArray<Diagnostic>): ReadonlyArray<[string, string]> =>
 	diagnostics.map((d): [string, string] => [d.code, d.file]); // (checked) tuple annotation: an unannotated callback infers string[]
 
 interface BadCase {
@@ -32,20 +31,20 @@ const BAD_CASES: ReadonlyArray<BadCase> = [
 	{
 		name: "two-projects",
 		check: [
-			["project-multiple", "platform.md"],
-			["project-multiple", "project.md"],
+			["software-project/project-multiple", "platform.md"],
+			["software-project/project-multiple", "project.md"],
 		],
 	},
-	{ name: "project-in-subdir", check: [["project-not-at-root", "modules/project.md"]] },
+	{ name: "project-in-subdir", check: [["software-project/project-not-at-root", "modules/project.md"]] },
 	// Positive control for the breaking rename: the pre-x-okfit spellings are unknown extras, which the lints report.
 	{ name: "publication-legacy-keys", check: [] },
-	{ name: "no-project", check: [["project-missing", ""]] },
+	{ name: "no-project", check: [["software-project/project-missing", ""]] },
 	{
 		name: "project-multiple-nested",
 		check: [
-			["project-multiple", "modules/project.md"],
-			["project-not-at-root", "modules/project.md"],
-			["project-multiple", "project.md"],
+			["software-project/project-multiple", "modules/project.md"],
+			["software-project/project-not-at-root", "modules/project.md"],
+			["software-project/project-multiple", "project.md"],
 		],
 	},
 ];
@@ -84,7 +83,7 @@ describe("software-project clean fixture", () => {
 				]);
 				assert.strictEqual(bundle.indexes.get("")?.okfVersion, "0.2");
 				assert.deepStrictEqual(Validate.conformance(bundle), []);
-				assert.deepStrictEqual(profile.check(bundle), []);
+				assert.deepStrictEqual(yield* profile.check(bundle), []);
 			}),
 	);
 
@@ -109,13 +108,13 @@ describe("software-project bad fixtures", () => {
 			Effect.gen(function* () {
 				const bundle = yield* load(`bad/${bad.name}`);
 				assert.deepStrictEqual(Validate.conformance(bundle), []);
-				const found = profile.check(bundle);
+				const found = yield* profile.check(bundle);
 				assert.deepStrictEqual(codes(found), bad.check);
 				for (const d of found) {
 					assert.strictEqual(d.severity, "error");
 					// decision 2: project-multiple and project-not-at-root range at the misplaced
 					// concept's `type` value; project-missing is bundle-level and stays range-less.
-					if (d.code === "project-missing") {
+					if (d.code === "software-project/project-missing") {
 						assert.isFalse("range" in d);
 					} else {
 						assert.isDefined(d.range);
@@ -127,26 +126,26 @@ describe("software-project bad fixtures", () => {
 
 	it.effect("project-multiple names the other Projects; project-missing is bundle-level", () =>
 		Effect.gen(function* () {
-			const two = profile.check(yield* load("bad/two-projects"));
+			const two = yield* profile.check(yield* load("bad/two-projects"));
 			assert.match(two[0]?.message ?? "", /"platform\.md" is one of 2; .*others: project\.md\)$/); // (checked) matches decision 5's `; ` and the closing paren
 			assert.match(two[1]?.message ?? "", /"project\.md" is one of 2; .*others: platform\.md\)$/); // (checked)
-			const none = profile.check(yield* load("bad/no-project"));
+			const none = yield* profile.check(yield* load("bad/no-project"));
 			assert.strictEqual(none[0]?.file, "");
 			assert.match(none[0]?.message ?? "", /No Project concept .*project\.md/);
-			const nested = profile.check(yield* load("bad/project-in-subdir"));
+			const nested = yield* profile.check(yield* load("bad/project-in-subdir"));
 			assert.match(nested[0]?.message ?? "", /"modules\/project\.md" is below the bundle root/);
 		}),
 	);
 
 	it.effect("project-multiple and project-not-at-root range at the misplaced concept's type value", () =>
 		Effect.gen(function* () {
-			const two = profile.check(yield* load("bad/two-projects"));
+			const two = yield* profile.check(yield* load("bad/two-projects"));
 			for (const d of two) {
 				assert.isDefined(d.range);
 				assert.strictEqual(d.range!.length, "Project".length);
 			}
-			const nested = profile.check(yield* load("bad/project-in-subdir"));
-			const notAtRoot = nested.find((d) => d.code === "project-not-at-root");
+			const nested = yield* profile.check(yield* load("bad/project-in-subdir"));
+			const notAtRoot = nested.find((d) => d.code === "software-project/project-not-at-root");
 			assert.isDefined(notAtRoot?.range);
 			assert.strictEqual(notAtRoot!.range!.length, "Project".length);
 		}),
@@ -154,8 +153,8 @@ describe("software-project bad fixtures", () => {
 
 	it.effect("check is independent of the lints: a bundle failing a lint still passes check and vice versa", () =>
 		Effect.gen(function* () {
-			assert.deepStrictEqual(profile.check(yield* load("bad/module-no-kind")), []);
-			assert.strictEqual(profile.check(yield* load("bad/no-project")).length, 1);
+			assert.deepStrictEqual(yield* profile.check(yield* load("bad/module-no-kind")), []);
+			assert.strictEqual((yield* profile.check(yield* load("bad/no-project"))).length, 1);
 		}),
 	);
 });

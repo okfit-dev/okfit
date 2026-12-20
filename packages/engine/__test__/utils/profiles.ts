@@ -1,7 +1,7 @@
-import type { AnyCheck, ProfileApi, ProfileManifest, ProfileRegister } from "@okfit/core";
+import type { AnyCheck, OkfitConfig, ProfileApi, ProfileManifest, ProfileRegister } from "@okfit/core";
+import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";
 import type { Layer } from "effect";
 import { Effect, Option } from "effect";
-import { legacyBuiltins } from "../../src/profiles/legacy.js";
 import type { LoadedProfile } from "../../src/profiles/load.js";
 import type { BuiltinProfile } from "../../src/profiles/resolver.js";
 import { ProfileResolver } from "../../src/profiles/resolver.js";
@@ -24,8 +24,8 @@ export const fixtureBuiltin = (name: string, overrides: Partial<ProfileManifest>
 export const resolverOver = (builtins: ReadonlyArray<BuiltinProfile>): Layer.Layer<ProfileResolver> =>
 	ProfileResolver.layer({ builtins });
 
-/** The resolver the engine suites share: the front ends' list, today `software-project` through the legacy adapter. */
-export const testProfiles: Layer.Layer<ProfileResolver> = ProfileResolver.layer({ builtins: legacyBuiltins });
+/** The resolver the engine suites share: the front ends' list, `BUILTIN_PROFILES` of `@okfit/profiles/builtin`. */
+export const testProfiles: Layer.Layer<ProfileResolver> = ProfileResolver.layer({ builtins: BUILTIN_PROFILES });
 
 /**
  * `software-project` as the resolver loads it, for a test that pins a bundle with a profile. Each run builds a resolver of
@@ -35,6 +35,30 @@ export const softwareProject: Effect.Effect<LoadedProfile> = Effect.gen(function
 	const resolver = yield* ProfileResolver;
 	return Option.getOrThrow(yield* resolver.resolve("software-project"));
 }).pipe(Effect.provide(testProfiles));
+
+/** The tables `software-project` contributes to a config (its types, tags, `[lint]`...), as the resolver loads them. */
+export const softwareProjectConfig: OkfitConfig = Effect.runSync(softwareProject).config;
+
+/** The `[layout]` of the `software-project` manifest: what `okfit init` scaffolds under it. */
+export const softwareProjectLayout = Option.getOrThrow(
+	Option.fromNullishOr(Effect.runSync(softwareProject).manifest.layout),
+);
+
+/**
+ * `value` with every function replaced by the text `"[function]"`, arrays, plain objects, Maps and Sets copied through.
+ * Two resolvers load a profile twice and `register(api)` builds its checks anew each time, so two loaded profiles are
+ * equal in everything but the closures of their checks: this is what a test that compares two resolutions compares.
+ */
+export const withoutFunctions = (value: unknown): unknown => {
+	if (typeof value === "function") return "[function]";
+	if (Array.isArray(value)) return value.map(withoutFunctions);
+	if (value instanceof Map) return [...value].map(([key, entry]) => [withoutFunctions(key), withoutFunctions(entry)]);
+	if (value instanceof Set) return [...value].map(withoutFunctions);
+	if (typeof value === "object" && value !== null) {
+		return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, withoutFunctions(entry)]));
+	}
+	return value;
+};
 
 /** A built-in whose code module registers one probe check, `probe/late`, whose manifest default severity is `warn`. */
 export const probe = () => {

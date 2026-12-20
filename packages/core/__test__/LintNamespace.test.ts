@@ -8,7 +8,6 @@ import { unknownPathSource, unknownPathsOf } from "../src/internal/unknownPaths.
 import { LintTable, lintKeyFor, lintNamespaceTable, unknownLintKeys } from "../src/LintTable.js";
 import type { OkfitConfig } from "../src/OkfitConfig.js";
 import { OkfitConfig as OkfitConfigCodec } from "../src/OkfitConfig.js";
-import { Profile } from "../src/Profile.js";
 import type { ProfileCode } from "../src/ProfileCode.js";
 
 const decodeConfig = Schema.decodeUnknownEffect(OkfitConfigCodec);
@@ -75,13 +74,17 @@ describe("severityFor, a profile's code", () => {
 		assert.strictEqual(OkfitConfigCodec.severityFor(config, "" as ProfileCode), "error");
 	});
 
-	it("gives a legacy code without a lint key its declared default, else error", () => {
+	it("gives software-project's codes their declared default, a [lint.software-project] key over it, else error", () => {
 		const config = OkfitConfigCodec.DEFAULTS;
-		assert.strictEqual(OkfitConfigCodec.severityFor(config, "project-missing"), "error");
-		assert.strictEqual(
-			OkfitConfigCodec.severityFor(config, "project-missing", { "project-missing": { default: "warn" } }),
-			"warning",
-		);
+		const defaults = {
+			"project-missing": { default: "warn" as const },
+			"publication-orphan": { default: "error" as const },
+		};
+		assert.strictEqual(OkfitConfigCodec.severityFor(config, "software-project/project-missing"), "error");
+		assert.strictEqual(OkfitConfigCodec.severityFor(config, "software-project/project-missing", defaults), "warning");
+		const set = withLint({ "software-project": { project_missing: "off", publication_orphan: "info" } });
+		assert.strictEqual(OkfitConfigCodec.severityFor(set, "software-project/project-missing", defaults), "off");
+		assert.strictEqual(OkfitConfigCodec.severityFor(set, "software-project/publication-orphan", defaults), "info");
 	});
 });
 
@@ -95,7 +98,6 @@ describe("severityFor, every existing key", () => {
 		}
 		assert.strictEqual(OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, "broken-links"), "warning");
 		assert.strictEqual(OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, "unknown-type"), "off");
-		assert.strictEqual(OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, "publication-orphan"), "error");
 		assert.strictEqual(OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, "status-missing"), "off");
 	});
 
@@ -131,11 +133,14 @@ describe("severityFor, every existing key", () => {
 		}
 	});
 
-	it("keeps a legacy publication code on its top-level key", () => {
-		const config = withLint({ publication_drift: "off", publication_orphan: "info" });
-		assert.strictEqual(OkfitConfigCodec.severityFor(config, "publication-drift"), "off");
-		assert.strictEqual(OkfitConfigCodec.severityFor(config, "publication-orphan"), "info");
-		assert.strictEqual(Profile.LEGACY_CODES["publication-drift"].lintKey, "publication_drift");
+	it("has no top-level key for the codes that were once bare: publication_drift and publication_orphan are not core keys", () => {
+		for (const key of ["publication_drift", "publication_orphan"]) {
+			assert.isFalse(Object.hasOwn(LintTable.fields, key), key);
+			assert.isFalse(Object.hasOwn(OkfitConfigCodec.DEFAULTS.lint ?? {}, key), key);
+		}
+		for (const code of ["publication-drift", "publication-orphan"]) {
+			assert.isFalse((LintCodeSchema.literals as ReadonlyArray<string>).includes(code), code);
+		}
 	});
 
 	it("is unmoved by a sub-table beside the top-level keys", () => {

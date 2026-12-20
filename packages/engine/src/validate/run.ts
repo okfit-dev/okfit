@@ -1,5 +1,5 @@
-import type { LoadedBundle, OkfitConfig, ValidationReport } from "@okfit/core";
-import type { ConceptSignal, ProfileDiagnostic } from "@okfit/profiles";
+import type { Diagnostic, LoadedBundle, OkfitConfig, ValidationReport } from "@okfit/core";
+import type { ConceptSignal } from "@okfit/profiles";
 import type { DateTime } from "effect";
 import { Context, Effect, Option, Path } from "effect";
 import type { EngineServices } from "../engine/Engine.js";
@@ -78,8 +78,11 @@ export interface RunOptions {
 export interface RunResult {
 	readonly bundle: LoadedBundle;
 	readonly report: ValidationReport;
-	/** `[]` when `profile` is `None`. */
-	readonly profileDiagnostics: ReadonlyArray<ProfileDiagnostic>;
+	/**
+	 * The findings of the checks a profile owns: those whose code is `<namespace>/<name>` (report source `profile`). They are
+	 * not in `report.lint`. `[]` when `profile` is `None`.
+	 */
+	readonly profileDiagnostics: ReadonlyArray<Diagnostic>;
 	/** The trust signal of every concept, keyed by concept id; computed once per run by `Trust.signals`. */
 	readonly signals: ReadonlyMap<string, ConceptSignal>;
 	/** What reads differently under `RunOptions.target`; `[]` without a target. Never counted in an exit code (R50). */

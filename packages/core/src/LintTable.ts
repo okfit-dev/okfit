@@ -1,7 +1,7 @@
 import { StructWithAdditional } from "@effected/schemastore";
 import { Schema } from "effect";
 import { GENERATED_AT_TOLERANCE_TEXT } from "./GeneratedAtFuture.js";
-import { INTEGRITY_KEY, OKFIT_KEY_PREFIX } from "./Integrity.js";
+import { INTEGRITY_KEY } from "./Integrity.js";
 import { keysAreVisible } from "./internal/hiddenNames.js";
 import { unsafePathProblem } from "./internal/unsafeText.js";
 
@@ -361,20 +361,6 @@ export const LintTable = Schema.Struct({
 			default: "error",
 		}),
 	),
-	publication_drift: Schema.optionalKey(
-		LintLevel.annotate({
-			title: "publication-drift",
-			description: `A Publication's ${OKFIT_KEY_PREFIX}renders[].body is missing or no longer matches the current body of the concept it names, so the published page may restate stale facts. Default "warn".`,
-			default: "warn",
-		}),
-	),
-	publication_orphan: Schema.optionalKey(
-		LintLevel.annotate({
-			title: "publication-orphan",
-			description: `A Publication's ${OKFIT_KEY_PREFIX}surface or ${OKFIT_KEY_PREFIX}renders[].path does not resolve to a concept, or ${OKFIT_KEY_PREFIX}renders is not a list of { path, body } entries. Default "error".`,
-			default: "error",
-		}),
-	),
 	surface_unmatched: Schema.optionalKey(
 		LintLevel.annotate({
 			title: "surface-unmatched",
@@ -458,9 +444,6 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	superseded_by_unresolved: true,
 	surface_unmatched: true,
 	index_metadata_invalid: true,
-	// A profile's own legacy codes (Task 5 renames them to namespaced codes, and these two keys go).
-	publication_drift: true,
-	publication_orphan: true,
 	// Trust and provenance: who verified what, and what the stamps say.
 	require_verified_unmet: false,
 	verified_before_change: false,
@@ -605,7 +588,7 @@ export const lintNamespaceTable = (
 
 /**
  * The bundle's profile as `unknownLintKeys` needs it: its namespace and the local names of the codes whose severity
- * `[lint.<namespace>]` may set (not the legacy codes, which keep their top-level key).
+ * `[lint.<namespace>]` may set.
  *
  * @public
  */

@@ -1,4 +1,5 @@
-import { OkfitPlatform, ProfileResolver, legacyBuiltins } from "@okfit/engine";
+import { OkfitPlatform, ProfileResolver } from "@okfit/engine";
+import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";
 import { Layer } from "effect";
 
 /**
@@ -7,4 +8,4 @@ import { Layer } from "effect";
  *
  * @internal
  */
-export const cliPlatform = Layer.merge(OkfitPlatform, ProfileResolver.layer({ builtins: legacyBuiltins }));
+export const cliPlatform = Layer.merge(OkfitPlatform, ProfileResolver.layer({ builtins: BUILTIN_PROFILES }));

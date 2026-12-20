@@ -32,8 +32,6 @@
  "generated-missing": "warning",
  "computation-missing": "warning",
  "generated-at-future": "warning",
- "publication-drift": "warning",
- "publication-orphan": "error",
  "surface-unmatched": "warning",
  "index-metadata-invalid": "warning",
  "entry-ignored": "warning",

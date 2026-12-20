@@ -1,8 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Bundle } from "@okfit/core";
-import { Profiles } from "@okfit/profiles";
-import { Effect, Layer, Option, Path } from "effect";
+import { Bundle, OkfitConfig, Scaffold } from "@okfit/core";
+import { DateTime, Effect, Layer, Option, Path, Result } from "effect";
 import type { ScaffoldOptions } from "../../src/init/scaffold.js";
 import {
 	CONFIG_RELATIVE_PATH,
@@ -13,12 +12,13 @@ import {
 	targetPaths,
 } from "../../src/init/scaffold.js";
 import { withDir } from "../utils/git.js";
+import { softwareProjectConfig, softwareProjectLayout } from "../utils/profiles.js";
 import { setAt, tryResolvedAt, writeTree } from "../utils/set.js";
 
 const OPTIONS: ScaffoldOptions = {
 	projectRoot: "/tmp/my-repo",
 	bundleRoot: "/tmp/my-repo/okf",
-	layout: Profiles.softwareProject.layout,
+	layout: softwareProjectLayout,
 	profileName: "software-project",
 	projectTitle: "my-repo",
 	today: "2026-09-05",
@@ -60,7 +60,7 @@ describe("targetPaths", () => {
 			"/tmp/my-repo/okf/flows/index.md",
 			"/tmp/my-repo/okf/fixtures/index.md",
 		]);
-		assert.strictEqual(targetPaths(OPTIONS).length, 6 + Profiles.softwareProject.layout.directories.length);
+		assert.strictEqual(targetPaths(OPTIONS).length, 6 + softwareProjectLayout.directories.length);
 	});
 });
 
@@ -74,6 +74,20 @@ describe("configValue", () => {
 });
 
 describe("files", () => {
+	it.effect("project.md is what the software-project manifest's Project scaffold renders, byte for byte", () =>
+		Effect.gen(function* () {
+			const written = (yield* files(OPTIONS)).find((entry) => entry.path === "/tmp/my-repo/okf/project.md");
+			const config = OkfitConfig.merge(OkfitConfig.DEFAULTS, softwareProjectConfig);
+			const definition = Result.getOrThrow(Scaffold.of("Project", config));
+			const rendered = Result.getOrThrow(
+				Scaffold.render(definition, { title: "my-repo" }, { now: DateTime.makeUnsafe("2026-09-05T00:00:00Z") }),
+			);
+			assert.strictEqual(rendered.file, "project.md");
+			assert.deepStrictEqual(rendered.pending, []);
+			assert.strictEqual(rendered.text, written?.contents);
+		}),
+	);
+
 	it.effect("renders project.md's frontmatter with exactly four keys, byte-for-byte (K-26)", () =>
 		files(OPTIONS).pipe(
 			Effect.map((entries) => {

@@ -199,7 +199,7 @@ CLEAN='{"schema":1,"exit_code":0,"diagnostics":[]}'
 
 @test "is silent on a profile diagnostic for the edited file (LSP phase 4, decision 8)" {
 	_stub_cli "$(_ctx "$REPO_ROOT/okf" "$REPO_ROOT")" \
-		'{"schema":1,"exit_code":1,"diagnostics":[{"source":"profile","file":"modules/example.md","code":"project-missing","severity":"error","message":"missing Project"}]}' 1
+		'{"schema":1,"exit_code":1,"diagnostics":[{"source":"profile","file":"modules/example.md","code":"software-project/project-missing","severity":"error","message":"missing Project"}]}' 1
 	_run claude "$(render posttooluse.write-clean.json)"
 	assert_hook_noop
 }

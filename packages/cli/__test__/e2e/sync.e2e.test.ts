@@ -1041,7 +1041,7 @@ const seededPublication = async () => {
 const driftCount = async (cwd: string, env: Record<string, string>): Promise<number> => {
 	const run = await withServices(runOkfit(["validate", "--format", "json"], { cwd, env }));
 	const envelope = JSON.parse(run.stdout) as { readonly diagnostics: ReadonlyArray<{ readonly code: string }> };
-	return envelope.diagnostics.filter((d) => d.code === "publication-drift").length;
+	return envelope.diagnostics.filter((d) => d.code === "software-project/publication-drift").length;
 };
 
 /** Append the canonical `x-okfit-integrity.generated.body` block as the last frontmatter key. */

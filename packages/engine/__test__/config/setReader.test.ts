@@ -6,6 +6,7 @@ import { readConfigFile, resolveBundleSet, resolveBundleSetWith } from "../../sr
 import { ConfigMalformedError } from "../../src/errors.js";
 import { withDir } from "../utils/git.js";
 import { TestPlatform } from "../utils/platform.js";
+import { withoutFunctions } from "../utils/profiles.js";
 import { entryNamed, gitAnswering, resolvedAt, writeTree } from "../utils/set.js";
 
 const OWN = '[bundle]\npath = "."\n';
@@ -33,7 +34,7 @@ describe("resolveBundleSetWith", () => {
 				};
 				const through = yield* resolveBundleSetWith(resolved, recording).pipe(Effect.provide(platform));
 				const direct = yield* resolveBundleSet(resolved).pipe(Effect.provide(platform));
-				assert.deepStrictEqual(through, direct);
+				assert.deepStrictEqual(withoutFunctions(through), withoutFunctions(direct));
 				assert.deepStrictEqual(
 					[...seen].sort(),
 					[

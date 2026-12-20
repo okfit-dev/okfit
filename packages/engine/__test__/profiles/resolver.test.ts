@@ -1,16 +1,15 @@
 import { assert, describe, it } from "@effect/vitest";
-import { OkfitConfig, Profile } from "@okfit/core";
-import { Profiles } from "@okfit/profiles";
-import { Effect, Exit, Layer, Option } from "effect";
+import { OkfitConfig } from "@okfit/core";
+import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";
+import { Effect, Layer, Option } from "effect";
 import { TestConsole } from "effect/testing";
 import { mergeWithProfile } from "../../src/config/resolve.js";
 import { resolveBundleSet } from "../../src/config/set.js";
-import { adaptLegacyProfile } from "../../src/profiles/legacy.js";
 import { loadProfile } from "../../src/profiles/load.js";
 import { ProfileResolver } from "../../src/profiles/resolver.js";
 import { withDir } from "../utils/git.js";
 import { TestPlatform } from "../utils/platform.js";
-import { fixtureBuiltin, probe, resolverOver } from "../utils/profiles.js";
+import { fixtureBuiltin, probe, resolverOver, testProfiles } from "../utils/profiles.js";
 import { entryNamed, gitAnswering, resolvedAt, writeTree } from "../utils/set.js";
 
 describe("ProfileResolver", () => {
@@ -343,42 +342,6 @@ describe("loadProfile", () => {
 		);
 	});
 
-	describe("a bare legacy code is lent to one profile of a set", () => {
-		const adapted = adaptLegacyProfile(Profiles.softwareProject);
-		const second = {
-			...adapted,
-			manifest: { ...adapted.manifest, profile: { name: "second", contract: 1 } },
-		};
-
-		it.effect("refuses the profile that lends a code another already lends, naming both", () =>
-			Effect.gen(function* () {
-				const [why, problems] = yield* reason({
-					origin: "builtin",
-					...second,
-					lentBy: new Map([["publication-drift", "software-project"]]),
-				});
-				assert.strictEqual(why, "manifest-invalid");
-				assert.deepStrictEqual(problems, [
-					'codes.publication-drift: the bare code is already lent to profile "software-project"',
-				]);
-				// control: nobody lends it elsewhere, and it loads
-				assert.strictEqual((yield* loadProfile({ origin: "builtin", ...second })).name, "second");
-			}),
-		);
-
-		it.effect("is a defect of the front end when a resolver's built-ins both lend one, and the first still loads", () =>
-			Effect.gen(function* () {
-				const resolver = yield* ProfileResolver.use((found) => Effect.succeed(found)).pipe(
-					Effect.provide(resolverOver([adapted, second])),
-				);
-				const first = yield* resolver.resolve("software-project");
-				assert.isTrue(Option.isSome(first));
-				const exit = yield* Effect.exit(resolver.resolve("second"));
-				assert.isTrue(Exit.isFailure(exit) && Exit.hasDies(exit));
-			}),
-		);
-	});
-
 	it.effect("loads a module whose checks match, under the id qualified with the profile's name", () =>
 		Effect.gen(function* () {
 			const counted = probe();
@@ -392,16 +355,45 @@ describe("loadProfile", () => {
 	);
 });
 
-describe("the legacy adapter", () => {
-	const adapted = adaptLegacyProfile(Profiles.softwareProject);
+describe("the software-project built-in", () => {
+	const [builtin] = BUILTIN_PROFILES;
 
-	it.effect("builds a manifest the contract decodes, and a loaded profile whose config is today's, unchanged", () =>
+	it.effect("loads through the one loader: its manifest, its two checks and the tables as its config", () =>
 		Effect.gen(function* () {
-			assert.isTrue(Profile.decodeManifest(adapted.manifest)._tag === "Success");
-			const loaded = yield* loadProfile({ origin: "builtin", ...adapted });
-			assert.deepStrictEqual(loaded.config, Profiles.softwareProject.config);
-			assert.strictEqual(loaded.checks, Profiles.softwareProject.checks ?? []);
+			assert.isDefined(builtin);
+			const loaded = yield* loadProfile({ origin: "builtin", ...builtin! });
 			assert.strictEqual(loaded.name, "software-project");
+			assert.strictEqual(loaded.code, "ran");
+			assert.deepStrictEqual(
+				loaded.checks.map((check) => check.id),
+				["software-project/project", "software-project/publications"],
+			);
+			assert.deepStrictEqual(loaded.config.types, builtin!.manifest.types);
+			assert.deepStrictEqual(loaded.config.tags, builtin!.manifest.tags);
+			assert.deepStrictEqual(loaded.config.concepts, builtin!.manifest.concepts);
+			assert.deepStrictEqual(loaded.config.bundle, builtin!.manifest.bundle);
+			assert.deepStrictEqual(loaded.config.lint, builtin!.manifest.lint);
 		}),
+	);
+
+	it.effect("is a name the resolver lists, and no legacy bare code is declared", () =>
+		Effect.gen(function* () {
+			const resolver = yield* ProfileResolver;
+			assert.deepStrictEqual(resolver.names, ["software-project"]);
+			const loaded = Option.getOrThrow(yield* resolver.resolve("software-project"));
+			for (const code of Object.keys(loaded.manifest.codes ?? {})) {
+				assert.isFalse(Object.hasOwn(loaded.manifest.codes?.[code] ?? {}, "legacy"), code);
+			}
+			assert.deepStrictEqual(
+				loaded.checks.flatMap((check) => check.codes),
+				[
+					"software-project/project-missing",
+					"software-project/project-multiple",
+					"software-project/project-not-at-root",
+					"software-project/publication-drift",
+					"software-project/publication-orphan",
+				],
+			);
+		}).pipe(Effect.provide(testProfiles)),
 	);
 });

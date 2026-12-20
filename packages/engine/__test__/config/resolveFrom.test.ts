@@ -13,7 +13,7 @@ import {
 } from "../../src/config/resolve.js";
 import { testEnv } from "../utils/configEnv.js";
 import { withDir } from "../utils/git.js";
-import { testProfiles } from "../utils/profiles.js";
+import { testProfiles, withoutFunctions } from "../utils/profiles.js";
 import { writeTree } from "../utils/set.js";
 
 const inputAt = (dir: string, extra: Partial<ResolveProjectConfigInput> = {}): ResolveProjectConfigInput => ({
@@ -61,7 +61,7 @@ describe("resolveProjectConfig is a composition", () => {
 						const input = inputAt(dir);
 						const whole = yield* withConfig(dir, resolveProjectConfig(input));
 						const pieces = yield* withConfig(dir, byHand(input));
-						assert.deepStrictEqual(pieces, whole);
+						assert.deepStrictEqual(withoutFunctions(pieces), withoutFunctions(whole));
 						assert.strictEqual(Option.isSome(whole.localConfig), "okfit.local.toml" in tree);
 						assert.strictEqual(Option.isSome(whole.discovered), "okfit.toml" in tree);
 					}),
@@ -83,7 +83,7 @@ describe("resolveProjectConfig is a composition", () => {
 				const real = yield* withConfig(dir, resolveProjectConfig(input));
 
 				const offline = yield* resolveProjectConfigFrom(input, file, local).pipe(Effect.provide(offlineLayer));
-				assert.deepStrictEqual(offline, real);
+				assert.deepStrictEqual(withoutFunctions(offline), withoutFunctions(real));
 			}),
 		),
 	);

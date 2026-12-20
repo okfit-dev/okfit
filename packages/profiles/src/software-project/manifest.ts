@@ -1,26 +1,46 @@
-import type { LoadedBundle, OkfitConfig } from "@okfit/core";
-import { DiagnosticRange } from "@okfit/core";
-import type { Layout, Profile, ProfileDiagnostic, ProfileDiagnosticCode } from "./Profile.js"; // (checked) contract section 2 lists Layout, Profile, ProfileDiagnostic; ProfileDiagnosticCode is added type-only for the local `diagnostic` helper and changes no exported surface
-import { ProfileKeys } from "./ProfileKeys.js";
-import { Publications } from "./Publications.js";
+import type { ProfileManifest } from "@okfit/core";
+import { ProfileKeys } from "../ProfileKeys.js";
 import { DOCS_PRESETS } from "./presets/index.js";
 
+/** The `[types.Project.scaffold]` body: the text `okfit init` has always written into `project.md`, under `# {title}`. */
+const PROJECT_BODY = [
+	"# {title}",
+	"",
+	"## Purpose",
+	"",
+	"Describe what this project is for in one paragraph.",
+	"",
+	"## Boundaries",
+	"",
+	"Describe what this project owns and what it deliberately leaves to others.",
+	"",
+	"## Non-goals",
+	"",
+	"List what this project will not do, so a reader never infers it from silence.",
+	"",
+].join("\n");
+
 /**
- * Hand-authored, typed `OkfitConfig` (P-25). Sets ONLY `bundle.non_concepts`
- * (the four names OKF 0.3 §3.2 lists, each matched at any depth including the bundle root), `concepts`, `types`,
- * `tags`, `extensions: {}` and one `lint` opinion (`status_missing = "warn"`,
- * issue #110: a software project wants every concept's status written down
- * rather than read from silence); `okf_version`, `bundle.path`, `bundle.profile`, `lifecycle`,
- * `actors` and the rest of `lint` are inherited from `OkfitConfig.DEFAULTS`
- * by whoever merges.
- * `actors.agent` is deliberately unset (P-17): which agent writes is a fact
- * about the repository, not about the software-project shape. Every string
- * obeys P-42 (one-sentence descriptions, at most two-sentence guidance, plain
- * text). No explicit `required = []` anywhere (P-20). The literal type-checks
- * as `OkfitConfig` without a decode step because no branded `Actor` is set
- * (`CORE/OkfitConfig.ts:172`; `OkfitConfig.test.ts:102-107` precedent).
+ * The `software-project` profile's manifest: a typed literal of `Profile.Manifest`, loaded by the one loader like any
+ * other profile (`@okfit/profiles/software-project`). Its definition tables set ONLY `bundle.non_concepts` (the four
+ * names OKF 0.3 section 3.2 lists, each matched at any depth including the bundle root), `concepts`, `types`, `tags`
+ * and one `lint` opinion (`status_missing = "warn"`: a software project wants every concept's status written down
+ * rather than read from silence); `okf_version`, `bundle.path`, `bundle.profile`, `lifecycle`, `actors` and the rest of
+ * `lint` are inherited from `OkfitConfig.DEFAULTS` by whoever merges. `actors.agent` is deliberately unset: which agent
+ * writes is a fact about the repository, not about the software-project shape. Every string is plain text, a
+ * one-sentence description and at most two-sentence guidance. No explicit `required = []` anywhere.
+ *
+ * Its codes are `software-project/<name>`: the three `project-*` codes (the one-Project-at-the-root rule) and the two
+ * `publication-*` codes (a Publication's rendered page against the concepts it renders).
+ *
+ * @public
  */
-const config: OkfitConfig = {
+export const manifest: ProfileManifest = {
+	profile: {
+		name: "software-project",
+		contract: 1,
+		description: "A software repository: its modules, decisions, conventions, interfaces and published docs.",
+	},
 	concepts: { required: ["title", "description"], tags: { required: [] } },
 	bundle: { non_concepts: ["**/README.md", "**/AGENTS.md", "**/CONTRIBUTING.md", "**/SKILL.md"] },
 	lint: { status_missing: "warn" },
@@ -29,6 +49,16 @@ const config: OkfitConfig = {
 			description: "The repository's root concept: its purpose, boundaries, and non-goals.",
 			guidance:
 				"Exactly one Project exists and it lives at the bundle root as the project file. State the purpose in one paragraph and list what is deliberately out of scope so a reader never infers boundaries from silence.",
+			scaffold: {
+				options: { title: { description: "The project's name: the title of the project file.", required: true } },
+				frontmatter: {
+					title: "{title}",
+					description: "What this project is, its boundaries, and its non-goals.",
+					status: "draft",
+				},
+				body: PROJECT_BODY,
+				file: "project.md",
+			},
 		},
 		Module: {
 			description: "A unit of code with an owner and a boundary.",
@@ -352,124 +382,46 @@ const config: OkfitConfig = {
 				"Concerns the project's own user-facing configuration: file format, discovery and resolution, schema validation, defaults, and drift between config and behavior.",
 		},
 	},
-	extensions: {},
-};
-
-/** Spec 5.2 as data (P-26); consumed by `okfit init`, never by validation. */
-const layout: Layout = {
-	root: { index: "index.md", log: "log.md", project: "project.md" },
-	directories: [
-		{ directory: "modules", type: "Module" },
-		{ directory: "decisions", type: "Decision" },
-		{ directory: "conventions", type: "Convention" },
-		{ directory: "interfaces", type: "Interface" },
-		{ directory: "references", type: "Reference" },
-		{ directory: "runbooks", type: "Runbook" },
-		{ directory: "glossary", type: "Glossary" },
-		{ directory: "limitations", type: "Limitation" },
-		{ directory: "models", type: "DataModel" },
-		{ directory: "gotchas", type: "Gotcha" },
-		{ directory: "consumers", type: "Consumer" },
-		{ directory: "roadmaps", type: "Roadmap" },
-		{ directory: "measurements", type: "Measurement" },
-		{ directory: "invariants", type: "Invariant" },
-		{ directory: "incidents", type: "Incident" },
-		{ directory: "surfaces", type: "Surface" },
-		{ directory: "publications", type: "Publication" },
-		{ directory: "flows", type: "Flow" },
-		{ directory: "fixtures", type: "Fixture" },
-	],
-};
-
-const PROJECT_TYPE = "Project";
-
-const diagnostic = (
-	file: string,
-	code: ProfileDiagnosticCode,
-	message: string,
-	range?: DiagnosticRange,
-): ProfileDiagnostic => ({
-	file,
-	code,
-	severity: "error",
-	message,
-	...(range === undefined ? {} : { range }),
-});
-
-/** Plain code-unit order on `file` then `code` (decision 6); never locale-dependent. */
-const compare = (a: ProfileDiagnostic, b: ProfileDiagnostic): number => {
-	if (a.file < b.file) return -1;
-	if (a.file > b.file) return 1;
-	if (a.code < b.code) return -1;
-	if (a.code > b.code) return 1;
-	return 0;
-};
-
-/**
- * Exactly one `Project`, at the bundle root (P-21). Pure over `bundle.concepts`
- * (`CORE/Bundle.ts:98`; `Concept.type` `CORE/Concept.ts:27`). The rules are
- * independent: two Projects with one nested yield three diagnostics. The file
- * name `project.md` is layout guidance, not checked. Severity is always
- * `error`. `project-multiple` and `project-not-at-root` range at the
- * misplaced concept's `type` value (phase 4 decision 2, via
- * `DiagnosticRange.forFrontmatterPath`); `project-missing` is bundle-level
- * (`file: ""`) and stays range-less. Output is sorted by `file` then `code`.
- */
-const check = (bundle: LoadedBundle): ReadonlyArray<ProfileDiagnostic> => {
-	const projects = [...bundle.concepts.values()].filter((concept) => concept.frontmatter.type === PROJECT_TYPE);
-	const out: Array<ProfileDiagnostic> = [];
-	if (projects.length === 0) {
-		out.push(
-			diagnostic(
-				"",
-				"project-missing",
-				`No Project concept in the bundle; software-project expects exactly one at the bundle root (${layout.root.project})`,
-			),
-		);
-	}
-	if (projects.length > 1) {
-		for (const project of projects) {
-			const others = projects
-				.filter((other) => other !== project)
-				.map((other) => other.path)
-				.sort();
-			out.push(
-				diagnostic(
-					project.path,
-					"project-multiple",
-					`Project concept "${project.path}" is one of ${projects.length}; software-project expects exactly one (others: ${others.join(", ")})`,
-					DiagnosticRange.forFrontmatterPath(project.document, ["type"]),
-				),
-			);
-		}
-	}
-	for (const project of projects) {
-		if (project.path.includes("/")) {
-			out.push(
-				diagnostic(
-					project.path,
-					"project-not-at-root",
-					`Project concept "${project.path}" is below the bundle root; software-project expects it beside ${layout.root.index}`,
-					DiagnosticRange.forFrontmatterPath(project.document, ["type"]),
-				),
-			);
-		}
-	}
-	return out.sort(compare);
-};
-
-/**
- * The `software-project` profile (spec 5; P-20 to P-26, P-42). Reachable
- * publicly only as `Profiles.softwareProject` (P-38).
- *
- * @public
- */
-export const softwareProject: Profile = {
-	name: "software-project",
-	config,
-	layout,
-	docsPresets: DOCS_PRESETS,
-	check,
-	// Publication concepts are this profile's: under another profile `Publication` may mean something else (R6).
-	checks: [Publications.check],
+	codes: {
+		"project-missing": { description: "The bundle has no Project concept.", default: "error" },
+		"project-multiple": { description: "The bundle has more than one Project concept.", default: "error" },
+		"project-not-at-root": { description: "A Project concept is not at the bundle root.", default: "error" },
+		"publication-drift": {
+			description: "A Publication's rendered page no longer matches the concepts it renders.",
+			default: "warn",
+		},
+		"publication-orphan": { description: "A Publication names a source that no longer exists.", default: "error" },
+	},
+	checks: {
+		project: {
+			codes: ["project-missing", "project-multiple", "project-not-at-root"],
+			scope: "bundle",
+			kind: "memoized",
+		},
+		publications: { codes: ["publication-drift", "publication-orphan"], scope: "bundle", kind: "memoized" },
+	},
+	docs_presets: DOCS_PRESETS,
+	layout: {
+		directories: [
+			{ directory: "modules", type: "Module" },
+			{ directory: "decisions", type: "Decision" },
+			{ directory: "conventions", type: "Convention" },
+			{ directory: "interfaces", type: "Interface" },
+			{ directory: "references", type: "Reference" },
+			{ directory: "runbooks", type: "Runbook" },
+			{ directory: "glossary", type: "Glossary" },
+			{ directory: "limitations", type: "Limitation" },
+			{ directory: "models", type: "DataModel" },
+			{ directory: "gotchas", type: "Gotcha" },
+			{ directory: "consumers", type: "Consumer" },
+			{ directory: "roadmaps", type: "Roadmap" },
+			{ directory: "measurements", type: "Measurement" },
+			{ directory: "invariants", type: "Invariant" },
+			{ directory: "incidents", type: "Incident" },
+			{ directory: "surfaces", type: "Surface" },
+			{ directory: "publications", type: "Publication" },
+			{ directory: "flows", type: "Flow" },
+			{ directory: "fixtures", type: "Fixture" },
+		],
+	},
 };

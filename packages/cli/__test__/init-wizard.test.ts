@@ -28,7 +28,7 @@ describe("init wizard (CliUiTest.session driving the real handler)", () => {
 				Effect.scoped(
 					Effect.gen(function* () {
 						const { session, fiber } = yield* start(project);
-						// `PROFILE_NAMES` holds one profile, so no Profile screen mounts: the
+						// The built-in profiles hold one profile, so no Profile screen mounts: the
 						// first screen is the bundle directory.
 						const two = yield* session.next({ contains: "Bundle directory" });
 						assert.notInclude(yield* two.plainFrame, "Profile to scaffold with");

@@ -1,7 +1,7 @@
 import type { Git } from "@effected/git";
 import type { AppDirs, Xdg } from "@effected/xdg";
-import type { AnyCheck, BundleLoadError, LinkGraph, LoadedBundle } from "@okfit/core";
-import { Bundle, Graph, OkfitConfig } from "@okfit/core";
+import type { AnyCheck, BundleLoadError, Diagnostic, LinkGraph, LoadedBundle } from "@okfit/core";
+import { Bundle, Graph, OkfitConfig, Profile } from "@okfit/core";
 import type { ConceptSignal, GitHistory } from "@okfit/profiles";
 import type { Graph as EffectGraph, PlatformError, Scope } from "effect";
 import { Context, DateTime, Effect, Exit, FileSystem, Option, Path, Result, Semaphore, Tracer } from "effect";
@@ -661,9 +661,19 @@ const build = (
 				recomputed.push(...facts.takeLog());
 				if (diagnostics.length === 0) return step;
 				const { run } = step.step;
+				// A finding whose code is a profile's reports under source `profile`: it is the run's `profileDiagnostics`, and
+				// every other finding is core's `lint`.
+				const ownedByProfile = (diagnostic: Diagnostic): boolean => Profile.reportSource(diagnostic.code) === "profile";
 				return {
 					_tag: "Stepped",
-					step: { ...step.step, run: { ...run, report: { ...run.report, lint: diagnostics } } },
+					step: {
+						...step.step,
+						run: {
+							...run,
+							report: { ...run.report, lint: diagnostics.filter((diagnostic) => !ownedByProfile(diagnostic)) },
+							profileDiagnostics: diagnostics.filter(ownedByProfile),
+						},
+					},
 				};
 			});
 

@@ -25,9 +25,9 @@ const lint = [
 	// Bundle-level: never given a range.
 	Diagnostic.make({ file: "", code: "missing-index", severity: "info", message: "no index" }),
 ];
-const profile = [
-	{ file: "", code: "project-missing", severity: "error", message: "no project" },
-] as const satisfies RunResult["profileDiagnostics"];
+const profile: RunResult["profileDiagnostics"] = [
+	Diagnostic.make({ file: "", code: "software-project/project-missing", severity: "error", message: "no project" }),
+];
 const sessionMigration: ReadonlyArray<MigrationFinding> = [
 	{ file: "index.md", code: "okf-version-undeclared", severity: "info", message: "undeclared", fix: "okf-version" },
 ];

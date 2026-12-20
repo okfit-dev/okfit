@@ -34,6 +34,12 @@ const FACTS_EXPORT_RULE = { forbidImports: ["./facts"] };
 /** K-9: no file under `src/` may import these three names from `@effected/app`. */
 const APP_RULE = { forbidImportedNames: { from: "@effected/app", names: ["App", "AppStore", "AppCache"] } };
 
+/**
+ * The engine names no profile: a built-in profile reaches it only as a value the front end hands to the resolver, so
+ * `src/` imports neither of the built-in subpaths of `@okfit/profiles`.
+ */
+const BUILTIN_PROFILE_RULE = { forbidImports: ["@okfit/profiles/software-project", "@okfit/profiles/builtin"] };
+
 describe("@okfit/engine boundaries", () => {
 	// `@effected/workspaces/testing`'s `SourceBoundary` replaces this
 	// package's own hand-rolled comment-stripping `process` scanner (K-32):
@@ -60,6 +66,27 @@ describe("@okfit/engine boundaries", () => {
 				assert.deepStrictEqual(scan.violations, []);
 			}).pipe(Effect.provide(NodeServices.layer)),
 	);
+
+	it.effect("no file under src/ imports a built-in profile, and none names `software-project` in a string", () =>
+		Effect.gen(function* () {
+			const scan = yield* SourceBoundary.scan({ root: SRC_ROOT, rules: [BUILTIN_PROFILE_RULE] });
+			assert.isAbove(scan.files.length, 0);
+			assert.deepStrictEqual(scan.violations, []);
+			// A token rule never reads inside a string, so a profile named in a literal is looked for as text.
+			const named = scan.files.filter((file) =>
+				/["']software-project["']/.test(readFileSync(join(SRC_ROOT, file), "utf8")),
+			);
+			assert.deepStrictEqual(named, []);
+		}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
+	it("the built-in profile rule flags both subpaths and lets the package root through", () => {
+		const flagged = (source: string) => SourceBoundary.check("x.ts", source, [BUILTIN_PROFILE_RULE]).length;
+		assert.isAbove(flagged('import { manifest } from "@okfit/profiles/software-project";'), 0);
+		assert.isAbove(flagged('import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";'), 0);
+		assert.isAbove(flagged('export * from "@okfit/profiles/builtin";'), 0);
+		assert.strictEqual(flagged('import { Trust } from "@okfit/profiles";'), 0);
+	});
 
 	// A positive control for the `"node:process"` rule: the `"process"` rule
 	// alone misses a named/default/namespace import of the `node:process`

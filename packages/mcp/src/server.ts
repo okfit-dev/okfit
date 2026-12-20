@@ -2,8 +2,9 @@ import { Git } from "@effected/git";
 import { McpStdio, McpToolkit } from "@effected/mcp-kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
 import type { Distribution } from "@okfit/engine";
-import { ProfileResolver, legacyBuiltins } from "@okfit/engine";
+import { ProfileResolver } from "@okfit/engine";
 import { GitHistory } from "@okfit/profiles";
+import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";
 import type { FileSystem, Path, Scope, Stdio } from "effect";
 import { Layer } from "effect";
 import type { McpServer } from "effect/ai";
@@ -100,7 +101,7 @@ export const SERVER_INSTRUCTIONS: string = [
 ].join(" ");
 
 /** The profiles the server resolves a bundle's `[bundle] profile` against, bound once: a layer memoizes by reference. */
-const profiles = ProfileResolver.layer({ builtins: legacyBuiltins });
+const profiles = ProfileResolver.layer({ builtins: BUILTIN_PROFILES });
 
 /**
  * The whole server as one layer: the toolkit, one literal resource per

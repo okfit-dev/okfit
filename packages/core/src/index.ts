@@ -141,8 +141,8 @@ export type {
 	ProfileRegister,
 } from "./Profile.js";
 export { Profile, ProfileHeader, ProfileManifest } from "./Profile.js";
-export type { LegacyCodeEntry, NamespacedName } from "./ProfileCode.js";
-export { LegacyCode, ProfileCode } from "./ProfileCode.js";
+export type { NamespacedName } from "./ProfileCode.js";
+export { ProfileCode } from "./ProfileCode.js";
 export type { NamedReference } from "./Reference.js";
 export { Reference } from "./Reference.js";
 export { RepoIdentity } from "./RepoIdentity.js";

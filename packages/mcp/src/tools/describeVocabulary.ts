@@ -110,8 +110,7 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 			configStates,
 		});
 		const vocabulary = cleanVocabulary(envelope.types, envelope.tags, isOwnName(set, entry.name), entry.profileProse);
-		// LEGACY(task-5): the typed presets ride on the legacy parts until the manifest's `[[docs_presets]]` is the source.
-		const docsPresets = Option.match(entry.profile, { onNone: () => [], onSome: (p) => p.legacy?.docsPresets ?? [] });
+		const docsPresets = Option.match(entry.profile, { onNone: () => [], onSome: (p) => p.manifest.docs_presets ?? [] });
 		return {
 			ok: true as const,
 			bundle: entry.name,
@@ -132,7 +131,7 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 				name: preset.name,
 				description: preset.description,
 				additive: preset.additive,
-				surfaces: preset.surfaces.map((s) => ({ file: s.file, frontmatter: s.frontmatter, body: s.body })),
+				surfaces: preset.surfaces.map((s) => ({ file: s.file, frontmatter: { ...s.frontmatter }, body: s.body })),
 			})),
 		};
 	});

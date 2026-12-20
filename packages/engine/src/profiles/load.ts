@@ -1,6 +1,5 @@
-import type { AnyCheck, LoadedBundle, OkfitConfig, ProfileApi, ProfileManifest, ProfileRegister } from "@okfit/core";
+import type { AnyCheck, OkfitConfig, ProfileApi, ProfileManifest, ProfileRegister } from "@okfit/core";
 import { Check, Diagnostic, DiagnosticRange, Facts, Profile } from "@okfit/core";
-import type { DocsPreset, ProfileDiagnostic } from "@okfit/profiles";
 import { Effect, Path, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { plainLine } from "../render/plainLine.js";
@@ -20,20 +19,6 @@ export class ProfileRejected extends Schema.TaggedError<ProfileRejected>()("Prof
 	override get message(): string {
 		return `profile "${this.profile}" was refused (${this.reason}): ${this.problems.join("; ")}`;
 	}
-}
-
-/**
- * LEGACY (Task 5 deletes this interface, `LoadedProfile.legacy` and `ProfileSource.legacy`): what today's
- * `@okfit/profiles` `Profile` carries that the contract does not yet hold. `checks` are installed as they are (their ids
- * are bare, so the matching of a module's checks to the manifest does not apply to them), `check` is the Project rule
- * that still runs as a fact, and `docsPresets` is read by `describe_vocabulary` in its typed form.
- *
- * @public
- */
-export interface LegacyParts {
-	readonly checks: ReadonlyArray<AnyCheck>;
-	readonly check: (bundle: LoadedBundle) => ReadonlyArray<ProfileDiagnostic>;
-	readonly docsPresets: ReadonlyArray<DocsPreset>;
 }
 
 /**
@@ -61,10 +46,6 @@ export interface ProfileSource {
 	readonly origin: ProfileOrigin;
 	readonly manifest: unknown;
 	readonly register?: ProfileRegister | undefined;
-	/** The bare legacy codes other profiles of the same set already lend, each with the profile that lends it. */
-	readonly lentBy?: ReadonlyMap<string, string> | undefined;
-	/** LEGACY (Task 5 deletes it): today's `Profile` parts, for a built-in loaded through the adapter. */
-	readonly legacy?: LegacyParts | undefined;
 }
 
 /**
@@ -84,8 +65,6 @@ export interface LoadedProfile {
 	/** The checks the profile adds, each under the id the engine runs it by. A constant list. */
 	readonly checks: ReadonlyArray<AnyCheck>;
 	readonly code: ProfileCodeState;
-	/** LEGACY (Task 5 deletes it): present for a built-in loaded through the adapter. */
-	readonly legacy?: LegacyParts | undefined;
 }
 
 /**
@@ -137,8 +116,8 @@ const sameSet = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean =>
 
 /**
  * Matches the checks a module registered to the manifest's declarations: the same ids (qualified with the profile's
- * name), and for each the same codes, scope, kind and requires (codes and requires as sets: a legacy code is bare, any
- * other declared code qualified). A manifest declares no status and no source, so a registered check is `implemented`
+ * name), and for each the same codes, scope, kind and requires (codes and requires as sets: a declared code is qualified
+ * with the profile's name, a core code is not). A manifest declares no status and no source, so a registered check is `implemented`
  * and its source is `profile`: a profile's check never claims core's. Every difference is a problem; an empty list is a
  * match.
  */
@@ -215,32 +194,10 @@ const registeredProblem = (value: unknown): string | undefined => {
 	return undefined;
 };
 
-/** The bare legacy codes a manifest lends its profile. */
-const lentBy = (manifest: ProfileManifest): ReadonlyArray<string> =>
-	Object.entries(manifest.codes ?? {})
-		.filter(([, declaration]) => declaration.legacy === true)
-		.map(([code]) => code);
-
-/**
- * The bare legacy codes `manifests` lend, each with the profile that lends it first: what a set hands the loader of its
- * next profile, so a code lent twice is refused in the second.
- *
- * @internal
- */
-export const lentCodesOf = (manifests: ReadonlyArray<ProfileManifest>): ReadonlyMap<string, string> => {
-	const lent = new Map<string, string>();
-	for (const manifest of manifests) {
-		for (const code of lentBy(manifest)) if (!lent.has(code)) lent.set(code, manifest.profile.name);
-	}
-	return lent;
-};
-
 /**
  * The one way a profile loads: decode the manifest (an unsupported `contract` is named as such before the rest of the
  * manifest is judged), then, when the profile has code, call its `register(api)` and match the checks it returns to the
  * manifest. Any difference refuses the profile whole with {@link ProfileRejected}.
- *
- * A source with `legacy` parts installs those checks as they are, and does not call `register`.
  *
  * @public
  */
@@ -269,20 +226,11 @@ export const loadProfile = (source: ProfileSource): Effect.Effect<LoadedProfile,
 		}
 		const manifest = decoded.success;
 		const name = manifest.profile.name;
-		const taken = lentBy(manifest).flatMap((code) => {
-			const owner = source.lentBy?.get(code);
-			return owner === undefined ? [] : [`codes.${code}: the bare code is already lent to profile "${owner}"`];
-		});
-		if (taken.length > 0)
-			return yield* new ProfileRejected({ profile: name, reason: "manifest-invalid", problems: taken });
 		const declares = Object.keys(manifest.checks ?? {}).length > 0;
-		const { legacy, register } = source;
+		const { register } = source;
 		let checks: ReadonlyArray<AnyCheck> = [];
 		let code: ProfileCodeState = "none";
-		if (legacy !== undefined) {
-			checks = legacy.checks;
-			code = checks.length > 0 ? "ran" : "none";
-		} else if (register !== undefined) {
+		if (register !== undefined) {
 			const registered: unknown = yield* Effect.try({
 				try: () => register(api),
 				catch: (cause) =>
@@ -317,6 +265,5 @@ export const loadProfile = (source: ProfileSource): Effect.Effect<LoadedProfile,
 			config: configOf(manifest),
 			checks,
 			code,
-			...(legacy === undefined ? {} : { legacy }),
 		};
 	});

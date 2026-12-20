@@ -255,7 +255,7 @@ describe("the per-document core checks, as the engine runs them", () => {
 		() =>
 			Effect.gen(function* () {
 				// The session as the language server builds it: `disabledChecks` leaves `untracked` and the tracked-local finding to a
-				// save-time validate, and a keystroke is the `edit` tier. software-project adds the bundle-scope `publications`.
+				// save-time validate, and a keystroke is the `edit` tier. software-project adds the bundle-scope `project` and `publications`, both of which read the bundle.
 				const software = yield* softwareProject;
 				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
 				yield* committing(engine, [pinned(inputsAt(ROOT, { config: config(), profile: Option.some(software) }))]);
@@ -267,7 +267,7 @@ describe("the per-document core checks, as the engine runs them", () => {
 					runs(outcome),
 					[
 						...expectedRuns([...PORTED, ...ALSO_PER_DOCUMENT, ...ENGINE_PER_DOCUMENT, "broken-links"], ["a.md"]),
-						...expectedRuns(["publications"], [""]),
+						...expectedRuns(["software-project/project", "software-project/publications"], [""]),
 					].sort(),
 				);
 				// Control: no git check ran, the disabled one included, and a bundle check that reads no bundle did not rerun.

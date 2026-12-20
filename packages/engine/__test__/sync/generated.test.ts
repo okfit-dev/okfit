@@ -20,7 +20,7 @@ import {
 	OkfitConfig,
 } from "@okfit/core";
 import type { BodyProvenance } from "@okfit/profiles";
-import { Derivation, ProfileKeys, Profiles, Publications, Trust } from "@okfit/profiles";
+import { Derivation, ProfileKeys, Publications, Trust } from "@okfit/profiles";
 import { DateTime, Effect, FileSystem, Layer, Option, Path, Result } from "effect";
 import type { GeneratedProvenance } from "../../src/sync/generated.js";
 import { syncGenerated } from "../../src/sync/generated.js";
@@ -35,10 +35,11 @@ import {
 import { spliceGenerated, spliceGeneratedBlock } from "../../src/verify/splice.js";
 import { ROOT, seedPlatform } from "../utils/bundle.js";
 import { TestPlatform } from "../utils/platform.js";
+import { softwareProject, softwareProjectConfig } from "../utils/profiles.js";
 
 const RENAMES = keyRenamesFor(OkfitConfig.DEFAULTS);
 /** The renames the real merged config (software-project profile) licenses: the profile fields as well as the integrity key. */
-const FIELD_RENAMES = keyRenamesFor(OkfitConfig.merge(OkfitConfig.DEFAULTS, Profiles.softwareProject.config));
+const FIELD_RENAMES = keyRenamesFor(OkfitConfig.merge(OkfitConfig.DEFAULTS, softwareProjectConfig));
 
 const FIXTURES = join(import.meta.dirname, "..", "fixtures", "sync", "generated");
 
@@ -1800,7 +1801,10 @@ describe("syncGenerated: the x-okfit-integrity migration (#478)", () => {
 								`---\ntype: Publication\nresource: page.md\n${ProfileKeys.surface}: s\n${ProfileKeys.renders}:\n${entries}${tail}---${BODY}`,
 							);
 							const bundle = yield* Bundle.load({ root });
-							const found = yield* Publications.check.run({
+							const publications = (yield* softwareProject).checks.find(
+								(check) => check.id === "software-project/publications",
+							)!;
+							const found = yield* publications.run({
 								root,
 								file: undefined,
 								values: { bundle },
@@ -1808,7 +1812,7 @@ describe("syncGenerated: the x-okfit-integrity migration (#478)", () => {
 							});
 							assert.notInclude(
 								found.map((d) => d.code),
-								"publication-drift",
+								"software-project/publication-drift",
 							);
 							assert.isDefined(
 								Publications.rendersOf([...bundle.concepts.values()].find((c) => c.path === "page.md")!),

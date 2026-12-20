@@ -127,8 +127,6 @@ describe("Diagnostic", () => {
 				"status-missing",
 				"source-resource-missing",
 				"generated-missing",
-				"publication-drift",
-				"publication-orphan",
 				"surface-unmatched",
 				"verified-drift",
 				"actor-email",

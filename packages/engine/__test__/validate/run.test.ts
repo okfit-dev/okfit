@@ -7,7 +7,7 @@ import type { CommitLogEntry } from "@effected/git";
 import { Git, GitStamp, TreeIdentity } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import { ActorPattern, BundleRootNotFoundError, OkfitConfig } from "@okfit/core";
-import { GitHistory, PathHistoryEntry, Profiles } from "@okfit/profiles";
+import { GitHistory, PathHistoryEntry } from "@okfit/profiles";
 import { DateTime, Effect, FileSystem, Layer, Option, Schema } from "effect";
 import { Now, run } from "../../src/validate/run.js";
 import { V03_PROJECT } from "../fixtures/bundles.js";
@@ -22,7 +22,7 @@ import {
 	sessionPlatform,
 } from "../utils/bundle.js";
 import { TestPlatform } from "../utils/platform.js";
-import { softwareProject } from "../utils/profiles.js";
+import { softwareProject, softwareProjectConfig } from "../utils/profiles.js";
 import { ConsumerTrust } from "../utils/trust.js";
 
 // K-44: no CLI-owned fixtures. Profiles' clean bundle is read IN PLACE, by
@@ -40,7 +40,7 @@ const platform = Layer.mergeAll(Git.layer, GitFixture.layer, GitHistory.layer, C
 	Layer.provideMerge(TestPlatform),
 );
 const now = DateTime.makeUnsafe("2026-09-05T00:00:00Z");
-const merged = OkfitConfig.merge(OkfitConfig.DEFAULTS, Profiles.softwareProject.config);
+const merged = OkfitConfig.merge(OkfitConfig.DEFAULTS, softwareProjectConfig);
 /**
  * This suite is about `run`'s own tier/profile-check plumbing, not the
  * `generated-at-drift` or `source-resource-missing` lints themselves. The
@@ -389,8 +389,7 @@ describe("run — publication-drift lint", () => {
 					lint: {
 						...ONLY_DRIFT_LINT,
 						generated_at_drift: "off",
-						publication_drift: "warn",
-						publication_orphan: "off",
+						"software-project": { publication_drift: "warn", publication_orphan: "off" },
 						surface_unmatched: "off",
 					},
 				};
@@ -401,9 +400,14 @@ describe("run — publication-drift lint", () => {
 					profile: Option.some(profile),
 					now,
 				}).pipe(Effect.provide(Layer.mergeAll(Git.layerTest({}), GitHistory.layerTest({}))));
-				assert.strictEqual(result.report.lint.length, 1);
-				assert.strictEqual(result.report.lint[0]?.code, "publication-drift");
-				assert.strictEqual(result.report.lint[0]?.file, "pub.md");
+				// A profile's finding is the run's `profileDiagnostics` and not core's `lint` (report source `profile`).
+				assert.deepStrictEqual(result.report.lint, []);
+				// (The bundle has no Project either, which the profile's other check reports; this test is about the drift.)
+				const drift = result.profileDiagnostics.filter(({ code }) => code.startsWith("software-project/publication-"));
+				assert.deepStrictEqual(
+					drift.map(({ code, file }) => [code, file]),
+					[["software-project/publication-drift", "pub.md"]],
+				);
 			} finally {
 				yield* Effect.promise(() => rm(root, { recursive: true, force: true }));
 			}
@@ -429,8 +433,7 @@ describe("run — publication-drift lint", () => {
 					lint: {
 						...ONLY_DRIFT_LINT,
 						generated_at_drift: "off",
-						publication_drift: "error",
-						publication_orphan: "error",
+						"software-project": { publication_drift: "error", publication_orphan: "error" },
 						surface_unmatched: "off",
 					},
 				};
@@ -438,6 +441,7 @@ describe("run — publication-drift lint", () => {
 					Effect.provide(Layer.mergeAll(Git.layerTest({}), GitHistory.layerTest({}))),
 				);
 				assert.deepStrictEqual(result.report.lint, []);
+				assert.deepStrictEqual(result.profileDiagnostics, []);
 			} finally {
 				yield* Effect.promise(() => rm(root, { recursive: true, force: true }));
 			}

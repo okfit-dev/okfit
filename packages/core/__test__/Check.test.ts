@@ -47,14 +47,19 @@ describe("Check.make", () => {
 		assert.deepStrictEqual(mixed.codes, ["broken-links", "software-project/example"]);
 	});
 
-	it("accepts a legacy profile code", () => {
-		const made = Check.make({
-			...base,
-			source: "profile",
-			codes: ["project-missing", "publication-drift"],
-			kind: "memoized",
-		});
-		assert.deepStrictEqual(made.codes, ["project-missing", "publication-drift"]);
+	it("refuses the five spellings that were once bare profile codes", () => {
+		for (const code of [
+			"project-missing",
+			"project-multiple",
+			"project-not-at-root",
+			"publication-drift",
+			"publication-orphan",
+		]) {
+			assert.throws(
+				() => Check.make({ ...base, source: "profile", codes: [code], kind: "memoized" }),
+				new RegExp(code),
+			);
+		}
 	});
 
 	it("still refuses a bare namespace, a malformed namespaced code and any other bare code", () => {

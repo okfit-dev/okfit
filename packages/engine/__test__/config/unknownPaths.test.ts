@@ -76,6 +76,31 @@ describe("a misspelt [lint] key, whichever config file holds it", () => {
 		),
 	);
 
+	it.effect("a [lint] key that moved into software-project's table is reported with where it lives now", () =>
+		withDir("okfit-unknown-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"okfit.toml": '[bundle]\npath = "okf"\n\n[lint]\npublication_drift = "off"\npublication_orphan = "warn"\n',
+					"okf/index.md": "# Okf\n",
+				});
+				const resolved = yield* resolvedAt(dir);
+				const result = yield* run({
+					root: resolved.bundleRoot,
+					projectRoot: resolved.projectRoot,
+					config: resolved.config,
+					profile: resolved.profile,
+					configPath: resolved.configPath,
+					now,
+					tier: "edit",
+				}).pipe(Effect.provide(platform));
+				assert.deepStrictEqual(unknownKeyMessages(result.report.lint), [
+					'Unknown config key "lint.publication_drift": it is now publication_drift in [lint.software-project]',
+					'Unknown config key "lint.publication_orphan": it is now publication_orphan in [lint.software-project]',
+				]);
+			}),
+		),
+	);
+
 	it.effect("the same typo in both files is one path, reported once", () =>
 		withDir("okfit-unknown-", (dir) =>
 			Effect.gen(function* () {

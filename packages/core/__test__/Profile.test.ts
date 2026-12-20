@@ -81,28 +81,27 @@ describe("Profile.Manifest", () => {
 		}),
 	);
 
-	it.effect("admits a legacy code that is in the frozen table", () =>
+	it.effect("has no legacy flag: a code's `legacy` is an unknown key, and a bare profile code cannot be declared", () =>
 		Effect.gen(function* () {
-			const decoded = yield* decode({
+			const flagged = Profile.decodeManifest({
 				profile: { name: "software-project", contract: 1 },
 				codes: { "publication-drift": { description: "x", default: "warn", legacy: true } },
 			});
-			assert.isTrue(decoded.codes?.["publication-drift"]?.legacy);
-		}),
-	);
-
-	it.effect("refuses legacy = true on a code outside the frozen table", () =>
-		Effect.gen(function* () {
-			const error = yield* Effect.flip(
-				decode(
-					yield* manifest((value) => {
-						value.codes["missing-photo"]!.legacy = true;
-					}),
-				),
-			);
-			assert.strictEqual(error._tag, "SchemaError");
-			assert.include(error.message, "missing-photo");
-			assert.include(error.message, "legacy");
+			assert.isTrue(Result.isFailure(flagged));
+			if (Result.isFailure(flagged)) {
+				assert.deepStrictEqual(
+					flagged.failure.map((problem) => problem.path),
+					[["codes", "publication-drift", "legacy"]],
+				);
+			}
+			// Without the flag, "publication-drift" is an ordinary local name, qualified under the profile's namespace.
+			const decoded = yield* decode({
+				profile: { name: "software-project", contract: 1 },
+				codes: { "publication-drift": { description: "x", default: "warn" } },
+			});
+			assert.deepStrictEqual(Profile.resolveCodes(decoded, ["publication-drift"]), [
+				"software-project/publication-drift",
+			]);
 		}),
 	);
 
@@ -131,7 +130,7 @@ describe("Profile.Manifest", () => {
 		}),
 	);
 
-	it.effect("refuses a non-legacy code that spells a core code", () =>
+	it.effect("refuses a code that spells a core code", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(
 				decode(
@@ -225,21 +224,23 @@ describe("Profile.Manifest, definitions it shares with OkfitConfig", () => {
 });
 
 describe("Profile codes", () => {
-	it("freezes the five legacy codes with their source and [lint] key", () => {
-		assert.deepStrictEqual(Profile.LEGACY_CODES, {
-			"publication-drift": { source: "core.lint", lintKey: "publication_drift" },
-			"publication-orphan": { source: "core.lint", lintKey: "publication_orphan" },
-			"project-missing": { source: "profile", lintKey: null },
-			"project-multiple": { source: "profile", lintKey: null },
-			"project-not-at-root": { source: "profile", lintKey: null },
-		});
-		assert.isTrue(Object.isFrozen(Profile.LEGACY_CODES));
+	it("keeps no table of bare profile codes: every profile code is namespaced", () => {
+		assert.isUndefined((Profile as unknown as Record<string, unknown>).LEGACY_CODES);
+		assert.isUndefined((Profile as unknown as Record<string, unknown>).isLegacyCode);
+		for (const bare of [
+			"publication-drift",
+			"publication-orphan",
+			"project-missing",
+			"project-multiple",
+			"project-not-at-root",
+		]) {
+			assert.isFalse(Profile.isProfileCode(bare), bare);
+		}
 	});
 
 	it("tells a profile code from anything else", () => {
 		assert.isTrue(Profile.isProfileCode("recipes/missing-photo"));
-		assert.isTrue(Profile.isProfileCode("project-missing"));
-		assert.isTrue(Profile.isProfileCode("publication-drift"));
+		assert.isTrue(Profile.isProfileCode("software-project/project-missing"));
 		assert.isFalse(Profile.isProfileCode("broken-links"));
 		assert.isFalse(Profile.isProfileCode("recipes"));
 		assert.isFalse(Profile.isProfileCode("Recipes/x"));
@@ -252,12 +253,12 @@ describe("Profile codes", () => {
 		assert.strictEqual(Profile.qualify("recipes", "missing-photo"), "recipes/missing-photo");
 	});
 
-	it.effect("resolves a check's codes: declared are qualified, legacy and core stay bare", () =>
+	it.effect("resolves a check's codes: declared are qualified and core stay bare", () =>
 		Effect.gen(function* () {
 			const decoded = yield* decode({
 				profile: { name: "software-project", contract: 1 },
 				codes: {
-					"project-missing": { description: "x", default: "error", legacy: true },
+					"project-missing": { description: "x", default: "error" },
 					"missing-photo": { description: "x", default: "warn" },
 				},
 				checks: {
@@ -265,7 +266,7 @@ describe("Profile codes", () => {
 				},
 			});
 			assert.deepStrictEqual(Profile.resolveCodes(decoded, decoded.checks?.project?.codes ?? []), [
-				"project-missing",
+				"software-project/project-missing",
 				"software-project/missing-photo",
 				"broken-links",
 			]);
@@ -275,8 +276,8 @@ describe("Profile codes", () => {
 	it("names the report source by code", () => {
 		assert.strictEqual(Profile.reportSource("broken-links"), "core.lint");
 		assert.strictEqual(Profile.reportSource("frontmatter-unclosed"), "core.conformance");
-		assert.strictEqual(Profile.reportSource("publication-drift"), "core.lint");
-		assert.strictEqual(Profile.reportSource("project-missing"), "profile");
+		assert.strictEqual(Profile.reportSource("software-project/publication-drift"), "profile");
+		assert.strictEqual(Profile.reportSource("software-project/project-missing"), "profile");
 		assert.strictEqual(Profile.reportSource("recipes/missing-photo"), "profile");
 	});
 
@@ -284,8 +285,16 @@ describe("Profile codes", () => {
 		Effect.gen(function* () {
 			const decodeCode = Schema.decodeUnknownEffect(DiagnosticCode);
 			assert.strictEqual(yield* decodeCode("recipes/missing-photo"), "recipes/missing-photo");
-			assert.strictEqual(yield* decodeCode("project-multiple"), "project-multiple");
-			for (const bad of ["not-a-code", "Recipes/x", "recipes/", "/x", "a/b/c"]) {
+			assert.strictEqual(yield* decodeCode("software-project/project-multiple"), "software-project/project-multiple");
+			for (const bad of [
+				"not-a-code",
+				"Recipes/x",
+				"recipes/",
+				"/x",
+				"a/b/c",
+				"publication-drift",
+				"project-missing",
+			]) {
 				assert.strictEqual((yield* Effect.flip(decodeCode(bad)))._tag, "SchemaError", bad);
 			}
 			const made = Diagnostic.make({
@@ -581,7 +590,7 @@ describe("Profile.Manifest, codes and checks", () => {
 		}),
 	);
 
-	it.effect("refuses a non-legacy code that spells a conformance code, as it does a lint code", () =>
+	it.effect("refuses a code that spells a conformance code, as it does a lint code", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(
 				decode(
@@ -629,33 +638,6 @@ describe("Profile.Manifest, codes and checks", () => {
 					});
 				});
 				assert.strictEqual((yield* Effect.flip(decode(asCheck)))._tag, "SchemaError", `check ${name}`);
-			}
-		}),
-	);
-
-	it.effect("requires a legacy declaration's default to agree with the table", () =>
-		Effect.gen(function* () {
-			const legacy = (code: string, level: string) => ({
-				profile: { name: "software-project", contract: 1 },
-				codes: { [code]: { description: "x", default: level, legacy: true } },
-			});
-			for (const [code, level] of [
-				["project-missing", "warn"],
-				["project-multiple", "off"],
-				["publication-drift", "error"],
-				["publication-orphan", "warn"],
-			] as const) {
-				const error = yield* Effect.flip(decode(legacy(code, level)));
-				assert.include(error.message, code);
-				assert.include(error.message, "default");
-			}
-			for (const [code, level] of [
-				["project-missing", "error"],
-				["project-not-at-root", "error"],
-				["publication-drift", "warn"],
-				["publication-orphan", "error"],
-			] as const) {
-				assert.strictEqual((yield* decode(legacy(code, level))).codes?.[code]?.default, level);
 			}
 		}),
 	);
