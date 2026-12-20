@@ -159,7 +159,7 @@ export class ScaffoldFileInvalid extends Schema.TaggedError<ScaffoldFileInvalid>
 			empty: "is empty",
 			"not-relative": "is not a path relative to the bundle root",
 			"bad-segment":
-				'has an empty, "." or ".." segment, a backslash, a segment that ends in a space or a dot or holds ":", or a segment that is a Windows device name (con, prn, aux, nul, com1 to com9, lpt1 to lpt9)',
+				'has an empty, "." or ".." segment, a backslash, a segment that starts with a dot (a hidden name such as .git), ends in a space or a dot or holds ":", or a segment that is a Windows device name (con, prn, aux, nul, com1 to com9, lpt1 to lpt9)',
 			"not-markdown": "does not end in .md",
 			"reserved-name": "is index.md or log.md (in any letter case), which are not concepts",
 			"segment-too-long": `has a name of more than ${MAX_SEGMENT_BYTES} bytes in UTF-8, which file systems refuse`,
@@ -320,6 +320,8 @@ const WINDOWS_DEVICE = /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9]|lpt[1-9])$
 /** Why one path segment cannot be a file or directory name on every platform a bundle is checked out on. */
 const badSegment = (segment: string): boolean =>
 	segment === "" ||
+	// a hidden name (`.git/hooks`, `.hidden.md`): the walk never reads it, and a hook directory is no place for a concept
+	segment.startsWith(".") ||
 	segment.endsWith(" ") ||
 	segment.endsWith(".") ||
 	segment.includes(":") ||

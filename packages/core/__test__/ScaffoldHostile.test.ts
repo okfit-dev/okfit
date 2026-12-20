@@ -92,6 +92,39 @@ describe("a file name that cannot be written", () => {
 		assert.strictEqual(problemOf("notes./a.md"), "bad-segment");
 	});
 
+	it("refuses a segment that starts with a dot: a hidden file or directory, .git/hooks included", () => {
+		for (const file of [
+			".hidden.md",
+			"notes/.hidden.md",
+			".git/hooks/a.md",
+			"notes/.git/a.md",
+			"..md",
+			"notes/..a.md",
+		]) {
+			assert.strictEqual(problemOf(file), "bad-segment", file);
+		}
+		const viaPath = (value: string) =>
+			failure(
+				run(
+					plain({
+						file: "{area}/{slug}.md",
+						options: {
+							title: { description: "The title.", required: true },
+							description: { description: "One sentence.", required: true },
+							area: { description: "A path.", kind: "path" },
+						},
+					}),
+					{ title: "T", description: "D", area: value },
+				),
+			);
+		for (const value of [".git/hooks", "a/.git", ".", ".hidden"]) {
+			const error = viaPath(value);
+			assert.strictEqual(error._tag === "ScaffoldFileInvalid" ? error.problem : error._tag, "bad-segment", value);
+		}
+		// the dot inside a name is fine
+		assert.isTrue(Result.isSuccess(run(plain({ file: "notes/v1.2/a.b.md" }), { title: "T", description: "D" })));
+	});
+
 	it("refuses a colon in any segment (an NTFS alternate stream)", () => {
 		assert.strictEqual(problemOf("notes/a:stream.md"), "bad-segment");
 		assert.strictEqual(problemOf("notes/a.md:stream"), "bad-segment");
