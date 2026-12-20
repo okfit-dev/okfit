@@ -4,7 +4,7 @@ import { Git } from "@effected/git";
 import { ProfileResolver } from "@okfit/engine";
 import { Effect, Layer } from "effect";
 import { handleDescribeVocabulary } from "../src/tools/describeVocabulary.js";
-import { copyFixtureProject } from "./utils/fixtureProject.js";
+import { copyFixtureProject, copyMountedSetProject } from "./utils/fixtureProject.js";
 import { PlatformLayer } from "./utils/harness.js";
 import { HOSTILE_PROSE, hostileBuiltin } from "./utils/hostileProfile.js";
 import { UNSAFE, stringsOf } from "./utils/unsafeText.js";
@@ -23,9 +23,24 @@ const vocabulary = (extra: string) =>
 		return yield* handleDescribeVocabulary(root, {}).pipe(Effect.provide(Hostile), Effect.provide(Services));
 	}).pipe(Effect.scoped);
 
+interface ScaffoldOptions {
+	readonly name: string;
+	readonly description: string;
+	readonly values: ReadonlyArray<{ readonly name: string; readonly description: string }> | null;
+}
+
 interface Found {
+	readonly profile_source: {
+		readonly name: string;
+		readonly version: string | null;
+		readonly description: string | null;
+		readonly code_state: string;
+	} | null;
+	readonly codes: ReadonlyArray<{ readonly code: string; readonly description: string }>;
 	readonly types: ReadonlyArray<{
 		readonly name: string;
+		readonly origin: string;
+		readonly scaffold: { readonly file: string; readonly options: ReadonlyArray<ScaffoldOptions> } | null;
 		readonly description: string | null;
 		readonly guidance: string | null;
 		readonly fields: ReadonlyArray<{
@@ -69,8 +84,8 @@ describe("describe_vocabulary over the project's own bundle", () => {
 				assert.notMatch(String(text), UNSAFE);
 				assert.include(String(text), "[31m x y");
 			}
-			// The profile's own `description`, `version` and its code's description have no field in the answer; were one
-			// added, it would carry the hostile text here.
+			// The profile's `description`, `version`, a code's description and a scaffold's text are in the answer too
+			// (`profile_source`, `codes`, `types[].scaffold`); no string of it carries a control either.
 			// A preset body is Markdown to write (its own guards run at decode), so its lines are the one exception.
 			for (const text of stringsOf(result, ["body"])) assert.notMatch(text, UNSAFE);
 		}),
@@ -90,5 +105,87 @@ describe("describe_vocabulary over the project's own bundle", () => {
 			assert.notMatch(String(note?.guidance), UNSAFE);
 			assert.notEqual(note?.guidance, HOSTILE_PROSE);
 		}),
+	);
+});
+
+describe("describe_vocabulary's profile fields", () => {
+	it.effect("hands the profile's source, version, description and each code's description cleaned", () =>
+		Effect.gen(function* () {
+			const found = (yield* vocabulary("")) as unknown as Found;
+			// control: the profile loaded, and the fields are there
+			assert.strictEqual(found.profile_source?.name, "hx");
+			assert.strictEqual(found.profile_source?.code_state, "none");
+			assert.deepStrictEqual(
+				found.codes.map((code) => code.code),
+				["hx/c"],
+			);
+			const texts = [found.profile_source?.version, found.profile_source?.description, found.codes[0]?.description];
+			for (const text of texts) {
+				assert.isString(text);
+				assert.notMatch(String(text), UNSAFE);
+				assert.include(String(text), "[31m x y");
+			}
+		}),
+	);
+
+	it.effect(
+		"hands a scaffold's options cleaned: one the profile declares, and one derived from a field it described",
+		() =>
+			Effect.gen(function* () {
+				const found = (yield* vocabulary("")) as unknown as Found;
+				const options = (type: string) => found.types.find((entry) => entry.name === type)?.scaffold?.options ?? [];
+				const texts = [
+					options("Menu").find((option) => option.name === "title")?.description,
+					options("Menu").find((option) => option.name === "kind")?.description,
+					options("Menu").find((option) => option.name === "kind")?.values?.[0]?.description,
+					options("Recipe").find((option) => option.name === "owner")?.description,
+					options("Recipe").find((option) => option.name === "owner")?.values?.[0]?.description,
+				];
+				assert.lengthOf(texts, 5);
+				for (const text of texts) {
+					assert.isString(text);
+					assert.notMatch(String(text), UNSAFE);
+					assert.include(String(text), "[31m x y");
+				}
+				assert.strictEqual(found.types.find((entry) => entry.name === "Menu")?.origin, "profile");
+			}),
+	);
+
+	it.effect("leaves what the project wrote of a scaffold as it wrote it", () =>
+		Effect.gen(function* () {
+			const raw = String.fromCodePoint(0x1b);
+			const found = (yield* vocabulary(
+				`[types.Menu.scaffold.options.title]\ndescription = "mine \\u001b[1m"\nrequired = true\n`,
+			)) as unknown as Found;
+			const menu = found.types.find((entry) => entry.name === "Menu");
+			assert.strictEqual(menu?.origin, "both");
+			assert.strictEqual(
+				menu?.scaffold?.options.find((option) => option.name === "title")?.description,
+				`mine ${raw}[1m`,
+			);
+			assert.notMatch(String(menu?.scaffold?.options.find((option) => option.name === "kind")?.description), UNSAFE);
+		}),
+	);
+});
+
+describe("describe_vocabulary over a mounted bundle's scaffold", () => {
+	it.effect("hands every scaffold description of another repository's config as one plain line", () =>
+		Effect.gen(function* () {
+			const root = yield* copyMountedSetProject();
+			writeFileSync(
+				`${root}/mounts/notes/api/okfit.toml`,
+				`[bundle]\nprofile = "none"\n\n[types.Note]\ndescription = "A note."\n\n[types.Note.scaffold.options.title]\ndescription = "t \\u001b[31m\\u202e x\\ny"\nrequired = true\n\n[types.Note.scaffold.options.description]\ndescription = "d"\nrequired = true\n`,
+			);
+			const found = (yield* handleDescribeVocabulary(root, { bundle: "api" }).pipe(
+				Effect.provide(Hostile),
+				Effect.provide(Services),
+			)) as unknown as Found;
+			const title = found.types
+				.find((entry) => entry.name === "Note")
+				?.scaffold?.options.find((option) => option.name === "title");
+			// control: the option is there and its text survived as text
+			assert.include(String(title?.description), "[31m x y");
+			assert.notMatch(String(title?.description), UNSAFE);
+		}).pipe(Effect.scoped),
 	);
 });
