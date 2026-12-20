@@ -199,6 +199,8 @@ export interface ServeHarnessOptions {
 	 * identity, say) passes its own layer here instead.
 	 */
 	readonly platform?: Layer.Layer<ServeServices>;
+	/** The `initializationOptions` `initialize` sends; defaults to `{}`. `{ workspaceTrusted: false }` is a restricted-mode workspace. */
+	readonly initializationOptions?: Readonly<Record<string, unknown>>;
 	/** The client capabilities `initialize` sends; defaults to `{}` (a client that supports nothing optional). */
 	readonly clientCapabilities?: ClientCapabilities;
 	/** The logger `serve` runs under; defaults to none, so nothing reaches the console. A test capturing the server's log passes `captureLogs().layer`. */
@@ -225,7 +227,7 @@ export const makeServeHarness = (options: ServeHarnessOptions = {}): Effect.Effe
 				rootUri: LspUri.fromPath(root, URI_OPTIONS),
 				capabilities: options.clientCapabilities ?? {},
 				workspaceFolders: [{ uri: LspUri.fromPath(root, URI_OPTIONS), name: "project" }],
-				initializationOptions: {},
+				initializationOptions: options.initializationOptions ?? {},
 			});
 			yield* notify(harness.client, "initialized", {});
 			return result;

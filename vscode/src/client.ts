@@ -9,6 +9,7 @@ import { resolveServer } from "./resolve-server.js";
 import type { ServerVersionDeps } from "./server-version.js";
 import { readWorkspaceServerVersion as pureReadWorkspaceServerVersion } from "./server-version.js";
 import { MIN_SERVER_VERSION } from "./versions.js";
+import { initializationOptionsOf } from "./workspace-trust.js";
 
 // vscode-languageclient@10.1.1's package.json `exports` map only declares
 // "./node" (types + a "node" condition), not "./node.js" -- so the bare
@@ -57,6 +58,8 @@ const clientOptions = (fileEvents: ReadonlyArray<vscode.FileSystemWatcher>): Lan
 	],
 	synchronize: { fileEvents: [...fileEvents] },
 	outputChannelName: "okfit language server",
+	// A workspace in restricted mode is told to the server, which then runs no profile code (workspace-trust.ts).
+	initializationOptions: initializationOptionsOf(vscode.workspace.isTrusted),
 });
 
 export interface ClientDeps {

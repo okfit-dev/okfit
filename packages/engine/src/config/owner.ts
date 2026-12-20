@@ -13,6 +13,19 @@ export const ProcessOwner = Context.Reference<{ readonly uid: number | undefined
 });
 
 /**
+ * Why the host holds all profile code, when it does: a front end whose host runs it in a restricted mode (an editor whose
+ * workspace the user has not trusted) provides one line that says so, and no path or package profile's module is imported in
+ * any project, whatever the config says. `reason` is read at each resolution, so a host that learns its state after the
+ * engine was built still holds the code; `undefined` means the host holds nothing back, which is the default.
+ *
+ * @public
+ */
+export const HostRestriction = Context.Reference<{ readonly reason: () => string | undefined }>(
+	"okfit/HostRestriction",
+	{ defaultValue: () => ({ reason: () => undefined }) },
+);
+
+/**
  * The user id that owns `file`, following links; `undefined` when the file cannot be inspected or the platform reports no
  * owner, so a caller compares it against a known id and fails closed.
  *

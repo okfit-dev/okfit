@@ -6,6 +6,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { AppDirs, Xdg, XdgPaths } from "@effected/xdg";
 import { Effect, Layer, Option } from "effect";
 import { buildConfigLayer } from "../../src/config/layer.js";
+import { HostRestriction } from "../../src/config/owner.js";
 import type { ProjectConfigFile } from "../../src/config/resolve.js";
 import { resolveProjectConfig, resolveProjectConfigFrom } from "../../src/config/resolve.js";
 import { resolveBundleSet } from "../../src/config/set.js";
@@ -232,6 +233,58 @@ describe("a user-level or system config can only withhold", () => {
 				assert.strictEqual(misplaced.length, 1);
 				assert.include(misplaced[0]?.message ?? "", "only allow_code = false is honoured");
 			}).pipe(Effect.provide(testProfiles)),
+		),
+	);
+});
+
+describe("a host that holds profile code", () => {
+	const RESTRICTED = "VS Code is in restricted mode (the workspace is not trusted)";
+
+	it.effect(
+		"holds the code of a project that allows it, names the host in the finding, and holds nothing back by default",
+		() =>
+			withDir("okfit-codedefault-", (dir) =>
+				Effect.gen(function* () {
+					const key = uniqueKey();
+					yield* writeTree(dir, project(key, "[profiles]\nallow_code = true\n"));
+					const held = yield* skippedOf(dir).pipe(Effect.provideService(HostRestriction, { reason: () => RESTRICTED }));
+					assert.strictEqual(held.resolved.profileCode, "disallowed");
+					assert.strictEqual(Option.getOrThrow(held.resolved.profile).code, "disallowed");
+					assert.strictEqual(loadsOf(key), 0);
+					assert.strictEqual(held.skipped.length, 1);
+					assert.include(held.skipped[0]?.message ?? "", "restricted mode");
+					// the host's answer is read when the project is resolved: lifting it runs the code, with the same config
+					let restricted: string | undefined = RESTRICTED;
+					const host = { reason: () => restricted };
+					const still = yield* resolveAt(dir).pipe(Effect.provideService(HostRestriction, host));
+					assert.strictEqual(still.profileCode, "disallowed");
+					restricted = undefined;
+					const lifted = yield* resolveAt(dir).pipe(Effect.provideService(HostRestriction, host));
+					assert.strictEqual(lifted.profileCode, "run");
+					assert.strictEqual(loadsOf(key), 1);
+					// control: with no host restriction provided at all, the same tree runs the code
+					assert.strictEqual((yield* resolveAt(dir)).profileCode, "run");
+				}),
+			),
+	);
+
+	it.effect("leaves a built-in profile alone", () =>
+		withDir("okfit-codedefault-", (dir) =>
+			Effect.gen(function* () {
+				const builtin: ProjectConfigFile = {
+					path: join(dir, "okfit.toml"),
+					resolver: "project",
+					dir,
+					value: { extensions: {}, bundle: { profile: "software-project" } },
+				};
+				const resolved = yield* resolveProjectConfigFrom(
+					{ pathArg: Option.none(), explicitConfigPath: Option.none(), cwd: dir },
+					Option.some(builtin),
+					Option.none(),
+				).pipe(Effect.provide(TestPlatform), Effect.provideService(HostRestriction, { reason: () => RESTRICTED }));
+				assert.strictEqual(Option.getOrThrow(resolved.profile).name, "software-project");
+				assert.deepStrictEqual(resolved.profileFindings, []);
+			}),
 		),
 	);
 });

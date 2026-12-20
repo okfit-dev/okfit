@@ -337,6 +337,9 @@ export const { activate, deactivate } = defineExtension(async (context) => {
 	// `okfit.lsp.serverPath` into the candidate list `startClient` builds from
 	// `vscode.workspace.workspaceFolders` -- restart to re-resolve it.
 	useDisposable(vscode.workspace.onDidChangeWorkspaceFolders(restart));
+	// The server was told at `initialize` whether the workspace is trusted (client.ts), and holds no profile code while it is
+	// not: trusting the workspace restarts it, so it is told again.
+	useDisposable(vscode.workspace.onDidGrantWorkspaceTrust(restart));
 	// The first start runs through the same queue as every restart, and never
 	// rejects out of it -- `startClient` already logs and shows its own
 	// failure dialog -- so activation always resolves; the listener above,

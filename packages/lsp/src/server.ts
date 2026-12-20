@@ -6,6 +6,7 @@
 
 import { LspTrace, LspUri } from "@effected/lsp";
 import type { Distribution } from "@okfit/engine";
+import { HostRestriction } from "@okfit/engine";
 import type { Duration } from "effect";
 import { Cause, Deferred, Effect, Exit, Option, Queue, Scope } from "effect";
 import { URI_OPTIONS } from "./convert/platform.js";
@@ -131,11 +132,40 @@ const INITIALIZE_RESULT: InitializeResult = {
  * `didOpen`, `didSave` or `didClose` whose URI is not `file:` (it enqueues
  * nothing).
  *
+ * The client's `initializationOptions.workspaceTrusted` set to `false` (a restricted-mode workspace; absent means trusted)
+ * holds the code of every path or package profile in every project, whatever the config says, and the finding says so.
+ *
  * @public
  */
 export const serve = (
 	transport: LspTransportShape,
 	options?: ServeOptions,
+): Effect.Effect<ListenOutcome, never, ServeServices | Scope.Scope> =>
+	Effect.suspend(() => {
+		// What the client said of its workspace at `initialize`, read by the engine each time it resolves a project.
+		const host: HostBox = { reason: undefined };
+		return serveUnder(transport, options, host).pipe(
+			Effect.provideService(HostRestriction, { reason: () => host.reason }),
+		);
+	});
+
+/** What the client's `initializationOptions` said about the workspace: the reason profile code is held, once it is known. */
+interface HostBox {
+	reason: string | undefined;
+}
+
+/** Why the host holds profile code: `workspaceTrusted: false` among the client's `initializationOptions`; absent means trusted. */
+const restrictionOf = (params: InitializeParams): string | undefined => {
+	const options = params.initializationOptions as { readonly workspaceTrusted?: unknown } | null | undefined;
+	return options?.workspaceTrusted === false
+		? "the editor is in restricted mode (the workspace is not trusted)"
+		: undefined;
+};
+
+const serveUnder = (
+	transport: LspTransportShape,
+	options: ServeOptions | undefined,
+	host: HostBox,
 ): Effect.Effect<ListenOutcome, never, ServeServices | Scope.Scope> =>
 	Effect.gen(function* () {
 		// Every request handler (and `initialized`) is registered on this wrapped transport, so the one wrap runs each in its span.
@@ -229,6 +259,7 @@ export const serve = (
 		watchersBox.sync = watchers.sync;
 		yield* traced.onInitialize((params) =>
 			Effect.suspend(() => {
+				host.reason = restrictionOf(params);
 				capabilityBox.disabledSupport = params.capabilities.textDocument?.codeAction?.disabledSupport === true;
 				const watching = params.capabilities.workspace?.didChangeWatchedFiles;
 				capabilityBox.watchProfiles =

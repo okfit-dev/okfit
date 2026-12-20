@@ -22,6 +22,8 @@ __test__/
   status-model.test.ts    # statusFor's Language Status item text/detail/severity
   status-picks.test.ts    # statusPicks and conceptUriFrom
   tree-model.test.ts      # tree node shape helpers for the OKF Concepts view
+  workspace-trust.test.ts # initializationOptionsOf, the `untrustedWorkspaces: limited` manifest declaration, and the two
+                           # lines of wiring (client option, restart on trust) that cannot run outside the extension host
 ```
 
 ## Rules

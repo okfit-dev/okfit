@@ -14,6 +14,7 @@ import { resolveBundleRoot, resolveProjectRoot } from "./anchor.js";
 import type { ConfigSourceInfo } from "./local.js";
 import { localConfigPath, tierOfResolver } from "./local.js";
 import { readLocalOverlay } from "./overlay.js";
+import { HostRestriction } from "./owner.js";
 import type { ProfileProse } from "./prose.js";
 import { NO_PROFILE_PROSE, profileProseOf } from "./prose.js";
 import type { BundleSetConfigError } from "./set.js";
@@ -424,9 +425,12 @@ export const resolveProjectConfigFrom = (
 		// grants nothing.
 		const ownsProject = projectTier || discoveredSource === undefined;
 		const refusedBy = discoveredSource?.refusedBy;
+		// A host that runs the front end in a restricted mode holds all profile code, whatever any config says.
+		const hostHeld = (yield* HostRestriction).reason();
 		const refused =
 			ownsProject &&
-			(fileConfig.profiles?.allow_code === false ||
+			(hostHeld !== undefined ||
+				fileConfig.profiles?.allow_code === false ||
 				refusedBy !== undefined ||
 				Option.exists(found, (file) => file.unreadable === true || file.value.profiles?.allow_code === false));
 		const codeSwitchedOff = ownsProject && (refused || overlaid.profiles?.allow_code !== true);
@@ -498,19 +502,21 @@ export const resolveProjectConfigFrom = (
 		};
 		const codeOff = !codeSwitchedOff
 			? undefined
-			: fileConfig.profiles?.allow_code === false
-				? `[profiles] allow_code is false in ${shown(discoveredPath ?? discoveredSource?.path ?? "")}`
-				: Option.exists(found, (file) => file.unreadable === true || file.value.profiles?.allow_code === false)
-					? Option.match(found, {
-							onNone: () => "[profiles] allow_code is false in the project's config",
-							onSome: (file) =>
-								file.unreadable === true
-									? `${shown(file.path)} could not be read, so it is not known whether it forbids profile code`
-									: `[profiles] allow_code is false in ${shown(file.path)}`,
-						})
-					: refusedBy !== undefined
-						? `[profiles] allow_code is false in the user-level config ${untrustedLine(refusedBy)}, which holds profile code on this machine`
-						: "[profiles] allow_code is not set, so profile code stays off; set [profiles] allow_code = true in the project's config (okfit.toml or okfit.local.toml) to run it";
+			: hostHeld !== undefined
+				? `${untrustedLine(hostHeld)}, which holds profile code (trust the workspace to run it)`
+				: fileConfig.profiles?.allow_code === false
+					? `[profiles] allow_code is false in ${shown(discoveredPath ?? discoveredSource?.path ?? "")}`
+					: Option.exists(found, (file) => file.unreadable === true || file.value.profiles?.allow_code === false)
+						? Option.match(found, {
+								onNone: () => "[profiles] allow_code is false in the project's config",
+								onSome: (file) =>
+									file.unreadable === true
+										? `${shown(file.path)} could not be read, so it is not known whether it forbids profile code`
+										: `[profiles] allow_code is false in ${shown(file.path)}`,
+							})
+						: refusedBy !== undefined
+							? `[profiles] allow_code is false in the user-level config ${untrustedLine(refusedBy)}, which holds profile code on this machine`
+							: "[profiles] allow_code is not set, so profile code stays off; set [profiles] allow_code = true in the project's config (okfit.toml or okfit.local.toml) to run it";
 
 		return {
 			projectRoot,
