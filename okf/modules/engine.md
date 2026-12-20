@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T22:39:18Z
+  at: 2026-12-20T05:36:43Z
 x-okfit-integrity:
   generated:
-    body: d7fb49ac1c2a5172
+    body: 6c60e40e7a3fa2e8
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -259,7 +259,7 @@ from the target (`null` = the load saw no such file, so it must still be absent;
 a write with no baseline is read by `planSync` itself); `applySyncPlan` re-reads every target
 first and fails `SyncPlanStaleError` (exit `3`, nothing written) if one
 changed, so a file edited, or an `index.md` or `log.md` created, between the load and the apply is never overwritten (a `log.md` that appeared after the load is skipped `changed-during-read`, not `log-unparseable`).
-`runSync` composes the two and behaves as before.
+`runSync` composes the two and behaves as before. `stampPublication` (`sync --publication`) has no plan, so it takes the same baseline from the text the load read: it re-reads the Publication (confined) just before its write and fails `SyncPlanStaleError` when that differs, so an edit made since is never overwritten (#526).
 
 `sync/run.ts#planSync` walks git lazily now: a concept whose recorded
 body digest (`x-okfit-integrity.generated.body`, or a legacy `generated.body_sha256`)
@@ -346,27 +346,53 @@ back to `escapesRoot`, where `confineReal` judges the whole path, so a link at
 the file or at any directory above it that leads out, or dangles, counts (a
 missing file resolves from its real ancestor, so it is an escape only under
 a link that leaves). That check decides a skip and gates a write: a write is
-checked before it happens, then made atomically. The reads are confined at the moment of reading instead: sync reads
-`index.md` and `log.md` through `readOptionalOrSkip` (`sync/write.ts`), the kit's
+checked before it happens, then made atomically and confined. Sync and verify write nothing through a link
+(#534): every write is `writeConfined` (`sync/write.ts`), the kit's `AtomicFile.write` with `confineTo` the bundle
+root, which refuses a link at the file or at a directory below the root and checks again before the temp is opened and
+just before the rename (a link swapped in between that last check and the rename call can still redirect the rename).
+A refusal is an answer, not a failure, and it says what kind of link it was itself: the kit's `linkLeads` on the
+refusal, judged on the file's whole real path, so the file is skipped as `symlink-escape` for a link that leaves the
+bundle or cannot be resolved, and as `symlinked` for one whose whole real path stays inside (an alias, neither read nor
+written, in a dry run too). Nothing is asked a second time after a refusal. An alias that stays
+inside the bundle loads as a concept of its own, so `syncGenerated` skips it `symlinked` (and the file it points to is
+stamped as itself); `applySyncPlan` confines each planned write to the plan's bundle root and moves a write refused
+there from `written` into `skipped`; `verify`, `verify --revoke` and a batch refuse an alias
+(`VerifyConceptNotFoundError` reason `symlinked`, or a `symlinked` skip in a batch or an id list), and
+`sync --publication` refuses one (`PublicationNotFoundError` reason `symlinked`). A link that leaves the bundle is told
+from an alias the same way sync tells them apart (the refusal's `linkLeads` after a refusal, `linkedAt` before a write or read that has no refusal to read yet, and the two agree: `linkLeadsParity.test.ts`; a link loop, and a dangling link whose text leads back to itself, are `symlink-escape` on both routes, never a failure or a hang): the same errors
+and skips carry `symlink-escape`, for a file the load dropped (`escapedConceptIds`) or one a link replaced after the plan. `okfit mv` writes through
+`writeConfined` as well (see its paragraph below); no okfit writer is unconfined. The reads are confined at the moment of reading too: sync reads
+`index.md` and `log.md` through `readOptionalOrSkip` (`sync/write.ts`), which first skips a link at the file or
+above it and then reads with the kit's
 `AtomicFile.readText` with `confineTo` the bundle root and `links: "resolve"`. It
-follows a link that stays inside the bundle (sync writes through one), resolves
+resolves
 the target before the read and again after it, and decodes strictly (a file that
 is not valid UTF-8 fails with an `InvalidData` `PlatformError` naming it, and
 nothing is written; see [A file that is not valid UTF-8 is refused by
 name](../decisions/invalid-utf8-files.md)). A link out at the file or above it is
-skipped as `symlink-escape`, including one swapped in during the read; a file
-that is refused but whose real path still lies inside the root is skipped as
-`changed-during-read`; neither file is read. Bundle loading and the MCP resources
+skipped as `symlink-escape`, including one swapped in during the read; a path that
+resolved elsewhere between the two resolutions, with nothing now that leads out, is
+skipped as `changed-during-read` (the refusal's `changed` reason); neither file is read. Bundle loading and the MCP resources
 still read through core's `readConfinedBytes` and `readConfinedString`, which
-open the file and compare its `dev` and `ino` with `lstat` of the real path; a
-race through a directory above the file can still win there, because the open and
-the resolution are separate steps on the path (see spencerbeggs/okfit#524, which
-also lists the reads that are still
-unconfined). A hard link to a file under the root is a file under the
-root (OKF 0.3 section 3.2) and is read. `okfit context` uses `escapesRoot`,
-and the MCP `okf://index` and `okf://concept/<id>` resources read confined,
-so an escaping root `index.md` is reported absent and never read. `okfit
-context` is not a confined read: it only checks. `sync --staged` never stamps a concept file
+open the file and compare its `dev` and `ino` with `lstat` of the real path; on
+Linux they also require the open file's true path (`readlink` of
+`/proc/self/fd/<fd>`) to lie under the root, which closes the race through a
+directory above the file, while elsewhere it can still win, because the open and
+the resolution are separate steps on the path (see spencerbeggs/okfit#524). The
+reads that edit a file (`verify`, `verify --revoke`, `sync`, `sync
+--publication` and `mv`) go through `readConfined` (`sync/write.ts`), the kit's
+`AtomicFile.readText` with `confineTo`, which refuses a link and checks again
+after the read; on Linux, where `/proc` is mounted, it also asks the open file
+where it is (`OpenFile.truePath`) and refuses one outside the root, which closes the race
+through a directory above the file there, and elsewhere that race can still win, as
+for core's reads (see [a confined read can be redirected on macOS and
+Windows](../limitations/confined-read-race-off-linux.md)). A hard link to a file under the root is a file under the
+root (OKF 0.3 section 3.2) and is read. `okfit context` uses `escapesRoot`
+to say whether the root `index.md` is there, and the MCP `okf://index` and `okf://concept/<id>` resources read
+confined, so an escaping root `index.md` is reported absent and never read. With `--index-text`, `okfit context` is
+a confined read too: `runContext` reads the index through core's `readConfinedPrefix`, which holds at most the first
+2,000,000 bytes however large the file is and reports the whole size from the open file's `stat`. Without it,
+`context` only checks. `sync --staged` never stamps a concept file
 that is a symlink out of the bundle, because core does not load one, and it
 skips an escaping `log.md` instead of failing;
 `ConceptOutsideRepositoryError` still covers a concept that resolves outside
@@ -426,12 +452,19 @@ the loader uses) and scanned like a concept body, its links and its core path
 fields rewritten, and it appears in the plan's edits only when it changes. A
 file with an unclosed or unparseable frontmatter block still refuses with
 `MoveError` `unloaded-files`. `mv` writes a rewritten file back with the
-leading UTF-8 byte-order mark it had (read back with `AtomicFile.readText`, which keeps the mark and decodes strictly, so a file that is not valid UTF-8 is refused by name), and re-records a concept's body
+leading UTF-8 byte-order mark it had (read back with `readConfined`, the confined `AtomicFile.readText`, which keeps the mark and decodes strictly, so a file that is not valid UTF-8 is refused by name; a link at the file refuses the plan with `MoveError` `symlinked`, and every write is `writeConfined`, so a link that appears later fails with `write-refused` naming the files already rewritten), and re-records a concept's body
 digest (`rerecordBodyDigest`) only when it matched the body before the move, so the next `sync` keeps
 `generated.at`; a stale or absent digest and a concept on old key names are not re-recorded (once the move is
 committed, the next `sync` re-stamps them, or reports a concept it cannot edit: both key spellings, an old key it cannot rename in place, or an
 uneditable integrity layout; `mv` also lists a concept whose `x-okfit-integrity` block has such a layout in `drifts`
-when its digest matched before the move).
+when its digest matched before the move). `runMove` checks the destination's directory (the nearest one that exists)
+for a link before it makes any directory, so a link swapped in after the plan has nothing created through it; a link swapped in
+between that check and the directories being made can still have them made through it (the check after refuses, but the
+empty directories stay). The last `fs.rename` is okfit's own and acts on both paths: it is checked on the destination side
+only, so a parent of the source swapped for a link after the confined write of the moved file is the same class of race.
+`planMove`
+refuses a move whose file is named by an alias (`MoveError` `aliased`, listing each), since the alias would be left
+dangling.
 
 ## Bundle sets
 

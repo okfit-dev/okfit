@@ -3,7 +3,7 @@ import { Derive } from "@okfit/core";
 import { Effect, Path } from "effect";
 import { escapesBundle } from "../confinement.js";
 import type { PendingWrite } from "./write.js";
-import { loadedBaseline, readOptionalOrSkip, toLf, withNewline, writeAtomic } from "./write.js";
+import { loadedBaseline, readOptionalOrSkip, toLf, withNewline, writeConfined } from "./write.js";
 
 /** @internal */
 export interface SyncIndexResult {
@@ -12,7 +12,7 @@ export interface SyncIndexResult {
 	readonly unchanged: ReadonlyArray<string>;
 	readonly skipped: ReadonlyArray<{
 		readonly id: string;
-		readonly reason: "symlink-escape" | "index-unparseable" | "changed-during-read";
+		readonly reason: "symlink-escape" | "symlinked" | "index-unparseable" | "changed-during-read";
 	}>;
 }
 
@@ -61,8 +61,8 @@ const writeOrCompare = Effect.fn("SyncIndex.writeOrCompare")(function* (
 	// with its endings ignored (a file that differs only in endings is unchanged), and write `bom + expected`,
 	// the render in the file's first newline.
 	// The read is confined (opened, resolved, identity-compared): a file swapped for a link out after the caller's
-	// `escapesBundle` check is skipped as `symlink-escape`, one that changed under the read as `changed-during-read`
-	// (transient: sync again); neither is read.
+	// `escapesBundle` check is skipped as `symlink-escape`, an alias that stays inside the bundle as `symlinked`, one that
+	// changed under the read as `changed-during-read` (transient: sync again); none is read. The write is confined too.
 	const read = yield* readOptionalOrSkip(root, targetPath);
 	if ("skip" in read) {
 		skipped.push({ id: relativeId, reason: read.skip });
@@ -86,7 +86,11 @@ const writeOrCompare = Effect.fn("SyncIndex.writeOrCompare")(function* (
 		written.push(relativeId);
 		return;
 	}
-	yield* writeAtomic(targetPath, bom + expected);
+	const refused = yield* writeConfined(root, targetPath, bom + expected);
+	if (refused !== undefined) {
+		skipped.push({ id: relativeId, reason: refused });
+		return;
+	}
 	written.push(relativeId);
 });
 

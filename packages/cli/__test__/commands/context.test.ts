@@ -23,7 +23,7 @@ describe("contextCommand", () => {
 		assert.deepStrictEqual(contextCommand.subcommands, []);
 	});
 
-	it("declares no positionals and the root/ the config/format/trust flags, by name; no --profile (M-15)", () => {
+	it("declares no positionals and the root/ the config/format/trust/index-text flags, by name; no --profile (M-15)", () => {
 		const config = configOf(contextCommand);
 		assert.deepStrictEqual(
 			config.arguments.map((argument) => nameOf(argument)),
@@ -31,7 +31,7 @@ describe("contextCommand", () => {
 		);
 		assert.deepStrictEqual(
 			config.flags.map((flag) => nameOf(flag)),
-			["root", "config", "bundle", "no-local", "verbose", "trust"],
+			["root", "config", "bundle", "no-local", "verbose", "trust", "index-text"],
 		);
 	});
 

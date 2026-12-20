@@ -52,8 +52,15 @@ const trustFlag = Flag.Boolean("trust").pipe(
 	Flag.withDescription("also load the bundle and summarize drifted, stale and unverified concepts"),
 );
 
+const indexTextFlag = Flag.Boolean("index-text").pipe(
+	Flag.withDefault(false),
+	Flag.withDescription(
+		"also read the root index.md, confined to the bundle, and put its text in the JSON (the session-start hook's one read of it)",
+	),
+);
+
 /**
- * `okfit context [--root <dir>] [--config <file>] [--format human|json] [--trust]`.
+ * `okfit context [--root <dir>] [--config <file>] [--format human|json] [--trust] [--index-text]`.
  *
  * Handler order fixed by the contract (§8.3): steps 1–7 are
  * `validateCommand`'s handler in substance (both now share
@@ -77,6 +84,7 @@ export const contextCommand = Command.make(
 		noLocal: noLocalFlag,
 		verbose: verboseFlag,
 		trust: trustFlag,
+		indexText: indexTextFlag,
 	},
 	withFormat((input) =>
 		Effect.gen(function* () {
@@ -118,9 +126,15 @@ export const contextCommand = Command.make(
 				const unloadable = ownless || primary?.state === "invalid";
 				// Only a present bundle is statted. Any other has no index to report: `index_exists: false`, no trust.
 				const loadable = !ownless && (primary === undefined || primary.state === "present");
-				const { indexPath, indexExists } = loadable
-					? yield* runContext({ bundleRoot })
-					: { indexPath: path.join(bundleRoot, "index.md"), indexExists: false };
+				const { indexPath, indexExists, indexText, indexBytes, indexUnreadable } = loadable
+					? yield* runContext({ bundleRoot, withIndexText: input.indexText })
+					: {
+							indexPath: path.join(bundleRoot, "index.md"),
+							indexExists: false,
+							indexText: undefined,
+							indexBytes: undefined,
+							indexUnreadable: undefined,
+						};
 
 				// Decision 4: discoveredSource.path when discovery found something
 				// (this also covers the --config branch: the explicit-path resolver
@@ -188,6 +202,9 @@ export const contextCommand = Command.make(
 					profileRequested: ownless ? null : profileRequested,
 					indexPath: unloadable ? null : indexPath,
 					indexExists: unloadable ? false : indexExists,
+					...(unloadable || indexText === undefined ? {} : { indexText }),
+					...(unloadable || indexBytes === undefined ? {} : { indexBytes }),
+					...(unloadable || indexUnreadable === undefined ? {} : { indexUnreadable }),
 					// No bundle, no vocabulary: only the project-level actors survive.
 					config: ownless
 						? { extensions: {}, ...(resolved.config.actors === undefined ? {} : { actors: resolved.config.actors }) }

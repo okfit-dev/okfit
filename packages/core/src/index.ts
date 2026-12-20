@@ -37,7 +37,13 @@ export { Check } from "./Check.js";
 export type { EntryFamily } from "./Concept.js";
 export { ATTESTED_COMPUTATION_TYPE, Concept, EntryPaths } from "./Concept.js";
 export { ConceptId } from "./ConceptId.js";
-export { ConfinementError, changedWhileRead, readConfinedBytes, readConfinedString } from "./ConfinedRead.js";
+export {
+	ConfinementError,
+	changedWhileRead,
+	readConfinedBytes,
+	readConfinedPrefix,
+	readConfinedString,
+} from "./ConfinedRead.js";
 export { CoreChecks } from "./CoreChecks.js";
 export type { LogEntry, MalformedStaleAfter, RenderIndexOptions, StaleConcept } from "./Derive.js";
 export { Derive, Staleness, TrustTier } from "./Derive.js";

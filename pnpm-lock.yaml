@@ -227,6 +227,9 @@ catalogs:
     '@effected/config-file':
       specifier: ^0.43.1
       version: 0.43.1
+    '@effected/files':
+      specifier: ^0.15.0
+      version: 0.15.0
     '@effected/git':
       specifier: ^0.49.3
       version: 0.49.3
@@ -318,9 +321,6 @@ catalogs:
     '@effected/env':
       specifier: 0.15.1
       version: 0.15.1
-    '@effected/facts':
-      specifier: 0.2.0
-      version: 0.2.0
     '@effected/files':
       specifier: 0.15.0
       version: 0.15.0
@@ -465,6 +465,9 @@ importers:
       '@effected/env':
         specifier: catalog:effected:exact
         version: 0.15.1(effect@4.2.1)
+      '@effected/files':
+        specifier: catalog:effected:exact
+        version: 0.15.0(effect@4.2.1)
       '@effected/git':
         specifier: catalog:effected:exact
         version: 0.49.3(effect@4.2.1)
@@ -547,6 +550,9 @@ importers:
       '@effected/config-file':
         specifier: catalog:effected
         version: 0.43.1(@effected/glob@0.27.1(effect@4.2.1))(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.24.0(effect@4.2.1))(@effected/walker@0.38.1(@effected/glob@0.27.1(effect@4.2.1))(effect@4.2.1))(@effected/yaml@0.34.2(effect@4.2.1))(effect@4.2.1)
+      '@effected/files':
+        specifier: catalog:effected
+        version: 0.15.0(effect@4.2.1)
       '@effected/git':
         specifier: catalog:effected
         version: 0.49.3(effect@4.2.1)
@@ -610,9 +616,6 @@ importers:
       '@effected/config-file':
         specifier: catalog:effected:exact
         version: 0.43.1(@effected/glob@0.27.1(effect@4.2.1))(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.24.0(effect@4.2.1))(@effected/walker@0.38.1(@effected/glob@0.27.1(effect@4.2.1))(effect@4.2.1))(@effected/yaml@0.34.2(effect@4.2.1))(effect@4.2.1)
-      '@effected/facts':
-        specifier: catalog:effected:exact
-        version: 0.2.0(effect@4.2.1)
       '@effected/files':
         specifier: catalog:effected:exact
         version: 0.15.0(effect@4.2.1)
@@ -786,6 +789,9 @@ importers:
       '@effected/config-file':
         specifier: catalog:effected:exact
         version: 0.43.1(@effected/glob@0.27.1(effect@4.2.1))(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.24.0(effect@4.2.1))(@effected/walker@0.38.1(@effected/glob@0.27.1(effect@4.2.1))(effect@4.2.1))(@effected/yaml@0.34.2(effect@4.2.1))(effect@4.2.1)
+      '@effected/files':
+        specifier: catalog:effected:exact
+        version: 0.15.0(effect@4.2.1)
       '@effected/git':
         specifier: catalog:effected:exact
         version: 0.49.3(effect@4.2.1)
@@ -1580,12 +1586,6 @@ packages:
 
   '@effected/env@0.15.1':
     resolution: {integrity: sha512-BYaZGsaAFUQRagT2HPl6arQBroDuMCzc0EU34VXIH1j57C//XKxI4o+JQz2l4tre2cTrdA1IECBrzls1pi483A==}
-    engines: {node: '>=24.11.0'}
-    peerDependencies:
-      effect: ~4.2.0
-
-  '@effected/facts@0.2.0':
-    resolution: {integrity: sha512-aKkAg4jz9XGiEgy5iX0g7ryJPYMMioX5joOThsk6xX01AiAirhSNTqIKYxttY7vJG6RRujxSpTwXArx6ktYFkA==}
     engines: {node: '>=24.11.0'}
     peerDependencies:
       effect: ~4.2.0
@@ -5472,10 +5472,6 @@ snapshots:
       effect: 4.2.1
 
   '@effected/env@0.15.1(effect@4.2.1)':
-    dependencies:
-      effect: 4.2.1
-
-  '@effected/facts@0.2.0(effect@4.2.1)':
     dependencies:
       effect: 4.2.1
 

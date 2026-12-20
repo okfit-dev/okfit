@@ -31,24 +31,14 @@ describe("planSync: the baseline is what the load read", () => {
 	 * memfs whose `open` of `path` edits the file first on its `nth` call. The load opens the file (the first `open`), and
 	 * the plan-time read (`AtomicFile.readText` with `links: "resolve"`) is `realPath(root)`, `realPath(path)`,
 	 * `open(real)`, the read, `realPath(path)`, so its `open` is the second: the edit lands after the read is judged
-	 * inside the root and before it opens the file.
+	 * inside the root and before it opens the file. `edit.ran` says it landed.
 	 */
 	const editedOnRead = (seed: MemoryFileSystemSeed, path: string, nth: number) => {
-		let calls = 0;
-		return Layer.effect(FileSystem.FileSystem)(
-			Effect.map(
-				FileSystem.FileSystem,
-				(fs): FileSystem.FileSystem => ({
-					...fs,
-					open: (target, options) =>
-						target === path && ++calls === nth
-							? Effect.gen(function* () {
-									yield* fs.writeFileString(path, (yield* fs.readFileString(path)) + EDIT);
-								}).pipe(Effect.orDie, Effect.andThen(fs.open(target, options)))
-							: fs.open(target, options),
-				}),
-			),
-		).pipe(Layer.provide(MemoryFileSystem.layerWith(seed)));
+		const edit = MemoryFileSystem.interleave(
+			(fs) => Effect.flatMap(fs.readFileString(path), (text) => fs.writeFileString(path, text + EDIT)),
+			{ path, nth },
+		);
+		return [MemoryFileSystem.layerWith(seed, { faults: { open: edit } }), edit] as const;
 	};
 	const platform = (
 		fsLayer: Layer.Layer<FileSystem.FileSystem>,
@@ -104,10 +94,12 @@ describe("planSync: the baseline is what the load read", () => {
 		it.effect(`${mode}: an edit between the load and the plan-time read is refused at apply`, () =>
 			Effect.gen(function* () {
 				const seed = baseSeed(yield* digestOf);
-				const layer = platform(editedOnRead(seed, `${ROOT}/${file}`, nth));
+				const [fsLayer, edit] = editedOnRead(seed, `${ROOT}/${file}`, nth);
+				const layer = platform(fsLayer);
 				yield* Effect.gen(function* () {
 					const fs = yield* FileSystem.FileSystem;
 					const plan = yield* planSync(options([mode]));
+					assert.strictEqual(edit.ran, 1, "the edit must have landed");
 					assert.isTrue(plan.pending.some((write) => write.target === `${ROOT}/${file}`));
 					assert.include(yield* fs.readFileString(`${ROOT}/${file}`), "An edit that landed");
 					const error = yield* Effect.flip(applySyncPlan(plan));
@@ -141,31 +133,11 @@ describe("planSync: the baseline is what the load read", () => {
 	const without = (seed: MemoryFileSystemSeed, file: string): MemoryFileSystemSeed =>
 		Object.fromEntries(Object.entries(seed).filter(([key]) => key !== `${ROOT}/${file}`));
 
-	/** memfs where `method` of `path` creates the file with `HAND` first, once, if it is absent: a person making it. */
+	/** memfs where `method` of `path` creates the file with `HAND` first, once: a person making it. `made.ran` says so. */
 	const createdOn = (seed: MemoryFileSystemSeed, method: "realPath" | "readFileString", path: string) => {
-		let done = false;
-		return Layer.effect(FileSystem.FileSystem)(
-			Effect.map(FileSystem.FileSystem, (fs): FileSystem.FileSystem => {
-				const create = Effect.suspend(() => {
-					if (done) return Effect.void;
-					done = true;
-					return fs.writeFileString(path, HAND);
-				}).pipe(Effect.orDie);
-				return method === "realPath"
-					? {
-							...fs,
-							realPath: (target) =>
-								target === path ? create.pipe(Effect.andThen(fs.realPath(target))) : fs.realPath(target),
-						}
-					: {
-							...fs,
-							readFileString: (target, encoding) =>
-								target === path
-									? create.pipe(Effect.andThen(fs.readFileString(target, encoding)))
-									: fs.readFileString(target, encoding),
-						};
-			}),
-		).pipe(Layer.provide(MemoryFileSystem.layerWith(seed)));
+		const made = MemoryFileSystem.interleave((fs) => fs.writeFileString(path, HAND), { path });
+		const faults = method === "realPath" ? { realPath: made } : { readFileString: made };
+		return [MemoryFileSystem.layerWith(seed, { faults }), made] as const;
 	};
 
 	it.effect(
@@ -173,10 +145,12 @@ describe("planSync: the baseline is what the load read", () => {
 		() =>
 			Effect.gen(function* () {
 				const seed = without(baseSeed(yield* digestOf), "index.md");
-				const layer = platform(createdOn(seed, "realPath", `${ROOT}/index.md`));
+				const [fsLayer, made] = createdOn(seed, "realPath", `${ROOT}/index.md`);
+				const layer = platform(fsLayer);
 				yield* Effect.gen(function* () {
 					const fs = yield* FileSystem.FileSystem;
 					const plan = yield* planSync(options(["index"]));
+					assert.strictEqual(made.ran, 1, "the file must have been created");
 					const write = plan.pending.find((entry) => entry.target === `${ROOT}/index.md`);
 					assert.isDefined(write);
 					assert.strictEqual(write?.before, null);
@@ -191,7 +165,8 @@ describe("planSync: the baseline is what the load read", () => {
 	it.effect("index: an index.md absent through the plan read but created before the plan's snapshot is refused", () =>
 		Effect.gen(function* () {
 			const seed = without(baseSeed(yield* digestOf), "index.md");
-			const layer = platform(createdOn(seed, "readFileString", `${ROOT}/index.md`));
+			const [fsLayer, made] = createdOn(seed, "readFileString", `${ROOT}/index.md`);
+			const layer = platform(fsLayer);
 			yield* Effect.gen(function* () {
 				const fs = yield* FileSystem.FileSystem;
 				const plan = yield* planSync(options(["index"]));
@@ -199,6 +174,7 @@ describe("planSync: the baseline is what the load read", () => {
 				if (error._tag !== "SyncPlanStaleError") return assert.fail(`unexpected ${error._tag}`);
 				assert.deepStrictEqual(error.paths, [`${ROOT}/index.md`]);
 				assert.strictEqual(yield* fs.readFileString(`${ROOT}/index.md`), HAND);
+				assert.strictEqual(made.ran, 1, "the file must have been created");
 			}).pipe(Effect.provide(layer));
 		}),
 	);
@@ -206,10 +182,12 @@ describe("planSync: the baseline is what the load read", () => {
 	it.effect("log: a log.md created after the load is not read as unparseable and not rewritten: sync again", () =>
 		Effect.gen(function* () {
 			const seed = without(baseSeed(yield* digestOf), "log.md");
-			const layer = platform(createdOn(seed, "realPath", `${ROOT}/log.md`));
+			const [fsLayer, made] = createdOn(seed, "realPath", `${ROOT}/log.md`);
+			const layer = platform(fsLayer);
 			yield* Effect.gen(function* () {
 				const fs = yield* FileSystem.FileSystem;
 				const plan = yield* planSync(options(["log"]));
+				assert.strictEqual(made.ran, 1, "the file must have been created");
 				assert.deepStrictEqual(plan.result.log.skipped, [{ id: "log.md", reason: "changed-during-read" }]);
 				assert.isFalse(plan.pending.some((entry) => entry.target === `${ROOT}/log.md`));
 				assert.strictEqual(yield* fs.readFileString(`${ROOT}/log.md`), HAND);
@@ -220,7 +198,8 @@ describe("planSync: the baseline is what the load read", () => {
 	it.effect("log: a log.md absent through the plan read but created before the plan's snapshot is refused", () =>
 		Effect.gen(function* () {
 			const seed = without(baseSeed(yield* digestOf), "log.md");
-			const layer = platform(createdOn(seed, "readFileString", `${ROOT}/log.md`));
+			const [fsLayer, made] = createdOn(seed, "readFileString", `${ROOT}/log.md`);
+			const layer = platform(fsLayer);
 			yield* Effect.gen(function* () {
 				const fs = yield* FileSystem.FileSystem;
 				const plan = yield* planSync(options(["log"]));
@@ -230,6 +209,7 @@ describe("planSync: the baseline is what the load read", () => {
 				if (error._tag !== "SyncPlanStaleError") return assert.fail(`unexpected ${error._tag}`);
 				assert.deepStrictEqual(error.paths, [`${ROOT}/log.md`]);
 				assert.strictEqual(yield* fs.readFileString(`${ROOT}/log.md`), HAND);
+				assert.strictEqual(made.ran, 1, "the file must have been created");
 			}).pipe(Effect.provide(layer));
 		}),
 	);

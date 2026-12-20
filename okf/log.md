@@ -1,7 +1,31 @@
 # Log
 
+## 2026-12-20
+
+* Updated A refused link is classified by the file's whole real path
+* Updated Core
+* Updated Engine
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Added A confined read can still be redirected on macOS and Windows
+* Updated Agent plugin hooks contract
+* Updated CLI
+* Updated Exit codes are a fixed six-value total order
+* Updated Markdown that is not a concept is skipped, not an error
+* Updated The MCP server writes through one tool, and only the two safe migration fixes
+* Updated okfit sync's log mode appends into the newest logged day and dedupes on its own spellings
+* Updated okfit-mcp — MCP tool and resource contract
+
 ## 2026-12-19
 
+* Updated Engine
+* Updated Markdown that is not a concept is skipped, not an error
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated Agent plugin hooks contract
+* Updated Core
+* Updated The MCP server writes through one tool, and only the two safe migration fixes
+* Updated okfit-mcp — MCP tool and resource contract
+* Updated okfit sync's log mode appends into the newest logged day and dedupes on its own spellings
+* Updated CLI
 * Updated okfit-mcp — MCP tool and resource contract
 * Updated The terms are bundle set, checkout, knowledge repository and reference root, and a name is two to 32 characters
 * Updated okfit config file schema
@@ -30,6 +54,8 @@
 * Updated Engine
 * Updated The fact graph is the kit's @effected/facts, a contract over effect/reactivity
 * Updated Tests run in tiers chosen by file name and two named lists, and e2e children run built siblings
+* Added A confined read can still be redirected on macOS and Windows
+* Updated Exit codes are a fixed six-value total order
 * Updated A documentation site at okfit.dev
 * Updated Sub-package READMEs
 * Updated Workspace

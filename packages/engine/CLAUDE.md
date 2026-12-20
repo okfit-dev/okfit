@@ -93,7 +93,10 @@ src/
                                instead of writing something silently incomplete
   confinement.ts           -- escapesRoot, escapesBundle (a check, for a write or a skip decision; reads use core readConfinedBytes): a reserved index.md/log.md that leaves the
                                bundle by a link at the file or any directory above it (confineReal on the whole path; a missing file
-                               resolves from its real ancestor; a dangling link counts); shared by sync and context
+                               resolves from its real ancestor; a dangling link counts); shared by sync and context. classifyLink (the one
+                               `AtomicFile.checkConfined` call: Confined, Inside with the real location `resolved` or `wouldResolve`, or Outside
+                               by the refusal's own `linkLeads`; a link loop and a dangling link whose text leads back to itself are Outside,
+                               never a failure or a hang)
   context/
     run.ts                 -- runContext: index.md escapesRoot/stat only, never Bundle.load; an escaping index is absent
   trust/
@@ -343,12 +346,18 @@ src/
                                   `written` and `skipped`); a kept future stamp that guards nothing after now is re-stamped to now (`settle`, #509)
     index.ts                   -- syncIndex
     staged.ts                   -- committedView (--staged index mode lists the git index, #142)
-    log.ts                      -- mergeLog, syncLog
-    write.ts                     -- writeAtomic (a writer that edits loader-read text reads the BOM it must give back with
-                                  `AtomicFile.readText`),
-                                  readOptionalOrSkip (`AtomicFile.readText` with `links: "resolve"`: contained by real path,
-                                  strict UTF-8; BOM and the file's first newline; a refused read is a `skip` answer,
-                                  symlink-escape or changed-during-read), Newline, withNewline, toLf
+    log.ts                      -- mergeLog (a `## ` section that is not a date stays verbatim after the dated group above it), syncLog
+    write.ts                     -- writeConfined (every sync and verify write: `AtomicFile.write` with `confineTo` the bundle root, so
+                                  nothing is written through a link; a refusal is the answer `symlinked` or `symlink-escape`, read off the
+                                  refusal's own `linkLeads`, never asked a second time, #534), linkedAt (`classifyLink` as a skip reason, for the
+                                  pre-checks that have no refusal to read; verify and `sync --publication` report it as it is, `symlinked` or `symlink-escape`; a link cycle is a `symlink-escape` skip), readConfined (the read of a file a writer edits: `AtomicFile.readText` with
+                                  `confineTo`, a link is a `refused` answer, #524), writeAtomic (the
+                                  unconfined write, used by no writer, only its own tests; a writer that edits loader-read text reads the BOM it must
+                                  give back with `AtomicFile.readText`),
+                                  readOptionalOrSkip (a link at the file or above it is a skip first; then `AtomicFile.readText`
+                                  with `links: "resolve"`: contained by real path,
+                                  strict UTF-8; BOM and the file's first newline; a refused read is a `skip` answer from the refusal's
+                                  own `linkLeads` and `changed` reason, symlinked, symlink-escape or changed-during-read), Newline, withNewline, toLf
     run.ts                        -- SkipReason, SyncMode/Options/Result, runSync
   submit/
     inflight.ts               -- InFlightRecord (`okfit-submit.json` in the checkout's git directory, version 2; reads version 1),

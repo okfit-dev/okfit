@@ -2,7 +2,7 @@
  * @module-tag e2e
  */
 
-import { symlinkSync } from "node:fs";
+import { lstatSync, readlinkSync, symlinkSync } from "node:fs";
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
@@ -822,15 +822,13 @@ describe("okfit verify (e2e)", () => {
 		}
 	});
 
-	it("verifies a symlinked concept by rewriting its target, keeping the link intact (I4)", async () => {
+	it("refuses an alias with exit 3 and leaves the link and the file it points to alone (#534)", async () => {
 		const { sandbox, cwd, env } = await seeded();
 		try {
-			// `okf/linked.md` is a symlink to a real file INSIDE the bundle
-			// (a link that leaves the bundle is never loaded, OKF 0.3 3.2), so
-			// it decodes as the concept id "linked".
+			// `okf/linked.md` is a symlink to a real file INSIDE the bundle: it loads as the concept "linked", and okfit
+			// never writes through a link.
 			const targetPath = join(cwd, "okf", "linked-target.md");
 			const before = await readProject(cwd);
-			const content = await digestOf(cwd, "project");
 			await writeFile(targetPath, before, "utf8");
 			const linkPath = join(cwd, "okf", "linked.md");
 			symlinkSync(targetPath, linkPath);
@@ -839,20 +837,11 @@ describe("okfit verify (e2e)", () => {
 				runOkfit(["verify", "linked"], { cwd, env: { ...env, OKFIT_NOW: "2026-09-07T00:00:00.000Z" } }),
 			);
 
-			assert.strictEqual(run.exitCode, 0);
-			assert.strictEqual(run.stdout, "verified linked by human:ada at 2026-09-07T00:00:00Z\n");
-
-			// The symlink itself is untouched; its target carries the write.
+			assert.strictEqual(run.exitCode, 3, run.stderr);
+			assert.match(run.stderr, /"linked" is, or sits under, a symbolic link, so okfit never writes through it/);
 			const { lstatSync } = await import("node:fs");
 			assert.isTrue(lstatSync(linkPath).isSymbolicLink());
-			const target = await readFile(targetPath, "utf8");
-			assert.strictEqual(
-				target,
-				before.replace(
-					"status: draft\n",
-					`status: draft\nverified:\n  - by: human:ada\n    at: 2026-09-07T00:00:00Z\n${binding(content)}`,
-				),
-			);
+			assert.strictEqual(await readFile(targetPath, "utf8"), before);
 		} finally {
 			await removeSandbox(sandbox);
 		}
@@ -1221,6 +1210,47 @@ describe("okfit verify (e2e)", () => {
 			await removeSandbox(sandbox);
 		}
 	});
+});
+
+/**
+ * A dangling link whose text leads back to itself (`missing` is absent), at a concept path. A walk that followed the text to
+ * find where the link leads once never returned, so the command never exited. The load drops it with a `symlink-escape`
+ * warning, `verify` of its id finds no concept, a batch leaves it out, and nothing is written through it.
+ */
+describe("okfit verify over a dangling link whose text leads back to itself", () => {
+	for (const [name, text] of [
+		["alias", "missing/../alias"],
+		["grow", "missing/../grow/x"],
+	] as const) {
+		it(`returns for ${name} -> ${text}: no such concept, left out of a batch, a symlink-escape warning, the link untouched`, async () => {
+			const { sandbox, cwd, env } = await seeded();
+			try {
+				await writeTwoDecisions(cwd);
+				const linkPath = join(cwd, "okf", "decisions", `${name}.md`);
+				symlinkSync(text, linkPath);
+				const one = await withServices(runOkfit(["verify", `decisions/${name}`], { cwd, env }));
+				assert.strictEqual(one.exitCode, 64, one.stderr);
+				assert.match(one.stderr, new RegExp(`no concept "decisions/${name}"`));
+				const all = await withServices(runOkfit(["verify", "--all", "--dry-run", "--format", "json"], { cwd, env }));
+				assert.strictEqual(all.exitCode, 0, all.stderr);
+				const envelope = JSON.parse(all.stdout) as { concepts: Array<{ id: string }> };
+				assert.deepStrictEqual(
+					envelope.concepts.map((entry) => entry.id),
+					["decisions/a", "decisions/b"],
+				);
+				const validated = await withServices(runOkfit(["validate", "--format", "json"], { cwd, env }));
+				const report = JSON.parse(validated.stdout) as { diagnostics: Array<{ file?: string; code: string }> };
+				assert.isTrue(
+					report.diagnostics.some((entry) => entry.code === "symlink-escape" && entry.file === `decisions/${name}.md`),
+					validated.stdout,
+				);
+				assert.isTrue(lstatSync(linkPath).isSymbolicLink());
+				assert.strictEqual(readlinkSync(linkPath), text);
+			} finally {
+				await removeSandbox(sandbox);
+			}
+		}, 60_000);
+	}
 });
 
 describe("okfit verify on a status outside the vocabulary (e2e, OKF 0.3 5.4, R7/R11)", () => {

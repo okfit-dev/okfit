@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Option } from "effect";
 import { Bundle } from "../src/Bundle.js";
 import type { ConceptId } from "../src/ConceptId.js";
@@ -11,7 +12,7 @@ import {
 	okfBundleAtRootPlatform,
 	platform,
 } from "./utils/fixtures.js";
-import { swapPlatform } from "./utils/swapPlatform.js";
+import { platformWithFaults } from "./utils/memPlatform.js";
 
 /** What `Bundle.load` does, spelled out in its three steps. */
 const splitLoad = (root: string) =>
@@ -67,21 +68,22 @@ describe("Bundle.read", () => {
 
 describe("a refused read keeps its finding in file order", () => {
 	const text = { a: "no frontmatter\n", b: "---\ntype: Note\n---\n", c: "---\nnever closed\n" };
-	const [layer, trap] = swapPlatform(
-		{ [`${MOUNT}/a.md`]: text.a, [`${MOUNT}/b.md`]: text.b, [`${MOUNT}/c.md`]: text.c },
-		"open",
-		"after",
-		`${MOUNT}/b.md`,
+	const swap = MemoryFileSystem.interleave(
 		(fs) =>
 			Effect.gen(function* () {
 				yield* fs.remove(`${MOUNT}/b.md`);
 				yield* fs.writeFileString(`${MOUNT}/b.md`, "---\ntype: Note\n---\n\nSWAPPED\n");
 			}),
+		{ path: `${MOUNT}/b.md`, at: "after" },
+	);
+	const layer = platformWithFaults(
+		{ [`${MOUNT}/a.md`]: text.a, [`${MOUNT}/b.md`]: text.b, [`${MOUNT}/c.md`]: text.c },
+		{ open: swap },
 	);
 	it.effect("the read-changed finding sits between a.md's and c.md's parse findings, and b.md drops out", () =>
 		Effect.gen(function* () {
 			const read = yield* Bundle.read({ root: MOUNT });
-			assert.isTrue(trap.fired(), "the swap must have run");
+			assert.strictEqual(swap.ran, 1, "the swap must have run");
 			const refused = read.entries[1];
 			assert.isTrue(refused !== undefined && "refused" in refused && refused.refused.code === "read-changed");
 			const assembled = Bundle.assemble(read, parseEntries(read));

@@ -337,11 +337,11 @@ const parseMarkdown = (file: string, text: string): ParsedFile => {
  * One confined read of a Markdown file as `Bundle.read` does it for each entry: its text, or the finding of a read
  * that was refused. Content never fails; only a platform failure does.
  */
-const readEntry = Effect.fnUntraced(function* (root: string, file: string) {
+const readEntry = Effect.fnUntraced(function* (root: string, file: string, realRoot?: string) {
 	const path = yield* Path.Path;
 	// Read confined: the file is opened, its path resolved and the two compared, so a file that became a
 	// link out between the link check and this read is refused, not read.
-	return yield* readConfinedString(root, path.join(root, file)).pipe(
+	return yield* readConfinedString(root, path.join(root, file), realRoot === undefined ? undefined : { realRoot }).pipe(
 		Effect.map((text): BundleReadEntry => ({ file, text })),
 		Effect.catchTag("ConfinementError", (error) =>
 			Effect.succeed<BundleReadEntry>({
@@ -441,8 +441,10 @@ const readBundle = Effect.fnUntraced(function* (options: BundleLoadOptions) {
 	});
 	for (const link of links) walkDiagnostics.push(diagnostic(link.file, "symlink-escape", "warning", link.message));
 	const entries: Array<BundleReadEntry> = [];
+	// The root's real path is the same for every read of this load: resolve it once.
+	const realRoot = yield* fs.realPath(root).pipe(Effect.orElseSucceed(() => root));
 	for (const file of files) {
-		if (file.endsWith(".md")) entries.push(yield* readEntry(root, file));
+		if (file.endsWith(".md")) entries.push(yield* readEntry(root, file, realRoot));
 	}
 	return { root, files, walk: walkDiagnostics, entries } satisfies BundleRead;
 });
@@ -492,7 +494,7 @@ export class Bundle {
 	 * records nothing. Each Markdown file is read confined (`readConfinedString`): a file that becomes a link out of
 	 * the bundle between the link check and the read is refused as `symlink-escape`, and one that changed under the
 	 * read (`changed`) is recorded `read-changed` ("try again") and left out of that load. A race through a directory above
-	 * the file can still win (spencerbeggs/okfit#524).
+	 * the file cannot win on Linux (the open file's true path must lie under the root) and can still win elsewhere (spencerbeggs/okfit#524).
 	 */
 	static readonly load: (
 		options: BundleLoadOptions,

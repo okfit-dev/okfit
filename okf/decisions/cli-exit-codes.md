@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: human:spencer
-  at: 2026-11-30T06:57:03Z
+  at: 2026-12-19T23:30:47Z
 status: stable
 verified:
   - by: human:spencer
@@ -17,7 +17,7 @@ verified:
     at: 2026-11-30T20:00:57Z
 x-okfit-integrity:
   generated:
-    body: 0157e97483020e84
+    body: d27320af89bea8c6
   verified:
     by: human:spencer
     at: 2026-11-30T20:00:57Z
@@ -44,7 +44,10 @@ profile diagnostics fold into tier 1
 A request okfit refuses because of what the caller asked is `64`, not `3`: an
 unknown `--bundle` name, a write that names a read-only bundle, and a config
 that describes a bundle set that cannot exist (two bundles with one name or one
-real directory) each carry exit `64` on their own error. An unreadable local
+real directory) each carry exit `64` on their own error. A file that exists and that
+okfit refuses to read or write because a symbolic link stands at it (`verify`, `verify --revoke` and `sync --publication`,
+reason `symlinked` or `symlink-escape`) is exit `3` in all three, one condition and one code; `okfit mv` refuses its links
+as a bad move request, `64`, like its other refusals. An unreadable local
 config file and a file that is not valid UTF-8 where a command must read it as
 text are infrastructure failures, `3`. A bundle that is not mounted never moves
 the code. `okfit bundles`, `bundles mount` and `bundles update` run no lint or conformance tier: they use `1` for a git failure

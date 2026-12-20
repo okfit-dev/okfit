@@ -25,7 +25,6 @@ import type { PendingWrite } from "../../src/sync/write.js";
 import { V03_PROJECT } from "../fixtures/bundles.js";
 import { ROOT, denyAccess, mountProject, seedPlatform } from "../utils/bundle.js";
 import { withRealBundle } from "../utils/realBundle.js";
-import { swapOn } from "../utils/swapPlatform.js";
 
 /**
  * One `## <date>` group as it would come out of `Bundle.load`'s
@@ -502,14 +501,17 @@ describe("syncLog: a log.md swapped after the check (OKF 0.3 section 3.2, #460)"
 	for (const [when, reason, swap] of outcomes) {
 		for (const dryRun of [false, true]) {
 			it.effect(`skips it as ${reason} when swapped ${when} the read, writing nothing (dryRun ${dryRun})`, () => {
-				const [layer, trap] = swapOn(seed, "open", target, swap, when);
+				// The load opens the file too, so the swap waits until it is done.
+				let armed = false;
+				const change = MemoryFileSystem.interleave(swap, { path: target, at: when, when: () => armed });
+				const layer = seedPlatform(seed, { open: change });
 				return Effect.gen(function* () {
 					const fs = yield* FileSystem.FileSystem;
 					const bundle = yield* Bundle.load({ root: ROOT });
-					trap.arm();
+					armed = true;
 					const pending: Array<{ target: string; contents: string }> = [];
 					const result = yield* syncLog(bundle, provenance, dryRun, undefined, pending);
-					assert.isTrue(trap.fired(), "the swap must have run");
+					assert.strictEqual(change.ran, 1, "the swap must have run");
 					assert.notInclude(JSON.stringify([result, pending]), "LEAKED-FROM-OUTSIDE");
 					assert.deepStrictEqual(result.skipped, [{ id: "log.md", reason }]);
 					assert.deepStrictEqual(result.written, []);
@@ -715,4 +717,199 @@ describe("syncLog line endings (#505)", () => {
 			}),
 		),
 	);
+});
+
+/** #523: hand-written text before the first `## <date>` group is not text sync wrote, so it survives a rewrite. */
+describe("log.md preamble before the first date group (#523)", () => {
+	const MOD = (title: string) => `---\ntype: Module\ntitle: ${title}\n---\n\n# ${title}\n`;
+	const PREAMBLE = "Hand prose preamble.\n\nSecond paragraph, with a [link](project.md).\n";
+	const LOG = `# Log\n\n${PREAMBLE}\n## 2026-09-01\n\n* Added Old\n`;
+	const mergeOf = (source: string, additions: ReadonlyArray<LogAddition>) => {
+		const doc = LogDocument.make({
+			path: "log.md",
+			dir: "",
+			title: "Log",
+			groups: source.includes("## 2026-09-01") ? [group(source, "2026-09-01", ["Added Old"])] : [],
+			source,
+		});
+		return mergeLog({ doc, source }, additions);
+	};
+	const added: ReadonlyArray<LogAddition> = [{ date: "2026-09-05", title: "Fresh", added: true }];
+
+	it.effect("keeps the title and the prose between it and the first group, verbatim", () =>
+		Effect.sync(() => {
+			assert.strictEqual(
+				mergeOf(LOG, added),
+				`# Log\n\n${PREAMBLE}\n## 2026-09-05\n\n* Added Fresh\n\n## 2026-09-01\n\n* Added Old\n`,
+			);
+		}),
+	);
+
+	it.effect("keeps the prose of a log with no group yet, and adds the first group after it", () =>
+		Effect.sync(() => {
+			assert.strictEqual(
+				mergeOf(`# Log\n\n${PREAMBLE}`, added),
+				`# Log\n\n${PREAMBLE}\n## 2026-09-05\n\n* Added Fresh\n`,
+			);
+			assert.strictEqual(mergeOf(`# Log\n\n${PREAMBLE}`, []), `# Log\n\n${PREAMBLE}`);
+		}),
+	);
+
+	it.effect("control: a log with only its title still merges to the same text as before", () =>
+		Effect.sync(() => {
+			assert.strictEqual(
+				mergeOf("# Log\n\n## 2026-09-01\n\n* Added Old\n", []),
+				"# Log\n\n## 2026-09-01\n\n* Added Old\n",
+			);
+			assert.strictEqual(mergeLog(undefined, []), "# Log\n");
+		}),
+	);
+
+	const files = (log: string) => ({ "fresh.md": MOD("Fresh"), "old.md": MOD("Old"), "log.md": log });
+	const provenance = new Map([
+		[Option.getOrThrow(ConceptId.normalize("fresh.md")), committed("2026-09-05T00:00:00Z", true)],
+	]);
+
+	for (const [name, eol] of [
+		["LF", "\n"],
+		["CRLF", "\r\n"],
+	] as const) {
+		it.effect(`syncLog on a ${name} log.md writes the new entry and keeps the preamble`, () =>
+			withRealBundle(files(LOG.replaceAll("\n", eol)), (root) =>
+				Effect.gen(function* () {
+					const bundle = yield* Bundle.load({ root });
+					const result = yield* syncLog(bundle, provenance, false);
+					assert.deepStrictEqual(result.written, ["log.md"]);
+					const text = yield* Effect.promise(() => readFile(join(root, "log.md"), "utf8"));
+					assert.strictEqual(
+						text,
+						`# Log\n\n${PREAMBLE}\n## 2026-09-05\n\n* Added Fresh\n\n## 2026-09-01\n\n* Added Old\n`.replaceAll(
+							"\n",
+							eol,
+						),
+					);
+				}),
+			),
+		);
+	}
+});
+
+/**
+ * A `## ` section whose heading is not a `YYYY-MM-DD` date is an author's text: `mergeLog` keeps it verbatim, right after
+ * the dated group it followed (before the first dated group it is part of the text under the title), and never reorders or
+ * rewrites it. The dated groups around it are merged and sorted as before.
+ */
+describe("log.md sections whose heading is not a date", () => {
+	const A = "## 2026-09-03\n\n* Added A\n\n";
+	const NOTES = "## Notes\n\nSome hand-written notes, with a [link](project.md).\n\n* not a log entry\n\n";
+	const B = "## 2026-09-01\n\n* Added B\n";
+	const add = (date: string, title: string): LogAddition => ({ date, title, added: true });
+	/** The log as `Bundle.load` parses it (real group ranges), merged with `additions`. */
+	const mergeText = (source: string, additions: ReadonlyArray<LogAddition>) =>
+		withRealBundle({ "log.md": source }, (root) =>
+			Effect.gen(function* () {
+				const bundle = yield* Bundle.load({ root });
+				const doc = bundle.logs.get("");
+				if (doc === undefined) return yield* Effect.die("the log did not parse");
+				return mergeLog({ doc, source }, additions);
+			}),
+		);
+
+	it.effect("a section between two dated groups survives untouched, with no additions", () =>
+		mergeText(`# Log\n\n${A}${NOTES}${B}`, []).pipe(
+			Effect.map((text) => assert.strictEqual(text, `# Log\n\n${A}${NOTES}${B}`)),
+		),
+	);
+
+	it.effect("it stays after the group it followed when additions land above it, below it and in both groups", () =>
+		mergeText(`# Log\n\n${A}${NOTES}${B}`, [
+			add("2026-09-05", "Newest"),
+			add("2026-09-03", "Fresh1"),
+			add("2026-09-01", "Fresh2"),
+			add("2026-08-01", "Oldest"),
+		]).pipe(
+			Effect.map((text) =>
+				assert.strictEqual(
+					text,
+					`# Log\n\n## 2026-09-05\n\n* Added Newest\n\n## 2026-09-03\n\n* Added A\n* Added Fresh1\n\n${NOTES}## 2026-09-01\n\n* Added B\n* Added Fresh2\n\n## 2026-08-01\n\n* Added Oldest\n`,
+				),
+			),
+		),
+	);
+
+	it.effect(
+		"a new date between the two groups goes after the section, which stays right after the group above it",
+		() =>
+			mergeText(`# Log\n\n${A}${NOTES}${B}`, [add("2026-09-02", "Between")]).pipe(
+				Effect.map((text) => assert.strictEqual(text, `# Log\n\n${A}${NOTES}## 2026-09-02\n\n* Added Between\n\n${B}`)),
+			),
+	);
+
+	it.effect("a section at the top, before every group, stays in place and new groups follow it", () =>
+		mergeText(`# Log\n\n${NOTES}${A}${B}`, [add("2026-09-05", "Newest")]).pipe(
+			Effect.map((text) => assert.strictEqual(text, `# Log\n\n${NOTES}## 2026-09-05\n\n* Added Newest\n\n${A}${B}`)),
+		),
+	);
+
+	it.effect("a section at the end stays after the last dated group, and an addition to that group lands above it", () =>
+		mergeText(`# Log\n\n${A}${B}\n${NOTES.trimEnd()}\n`, [
+			add("2026-09-01", "Fresh"),
+			add("2026-09-05", "Newest"),
+		]).pipe(
+			Effect.map((text) =>
+				assert.strictEqual(
+					text,
+					`# Log\n\n## 2026-09-05\n\n* Added Newest\n\n${A}## 2026-09-01\n\n* Added B\n* Added Fresh\n\n${NOTES.trimEnd()}\n`,
+				),
+			),
+		),
+	);
+
+	it.effect("several sections, one at each place, all survive in order, and a second merge changes nothing", () => {
+		const TOP = "## Top\n\nIntro prose.\n\n";
+		const END = "## Archive\n\nOld things.\n";
+		const source = `# Log\n\n${TOP}${A}${NOTES}${B}\n${END}`;
+		return Effect.gen(function* () {
+			const once = yield* mergeText(source, [add("2026-09-03", "Fresh")]);
+			for (const section of [TOP, NOTES, END]) assert.include(once, section.trimEnd());
+			assert.isBelow(once.indexOf("## Top"), once.indexOf("## 2026-09-03"));
+			assert.isBelow(once.indexOf("## 2026-09-03"), once.indexOf("## Notes"));
+			assert.isBelow(once.indexOf("## Notes"), once.indexOf("## 2026-09-01"));
+			assert.isBelow(once.indexOf("## 2026-09-01"), once.indexOf("## Archive"));
+			// The same document merged again with nothing to add is unchanged.
+			const twice = yield* mergeText(once, []);
+			assert.strictEqual(twice, once);
+			// And so is merging the same addition again: the item is already there, so the caller asks for no addition; with
+			// none, the text is the same.
+			const thrice = yield* mergeText(twice, []);
+			assert.strictEqual(thrice, once);
+		});
+	});
+
+	it.effect("control: with no non-date section the merge is what it always was", () =>
+		mergeText(`# Log\n\n${A}${B}`, [add("2026-09-05", "Newest")]).pipe(
+			Effect.map((text) => assert.strictEqual(text, `# Log\n\n## 2026-09-05\n\n* Added Newest\n\n${A}${B}`)),
+		),
+	);
+
+	it.effect("syncLog keeps the sections in a CRLF log.md, in its own line endings", () => {
+		const source = `# Log\n\n${A}${NOTES}${B}`.replaceAll("\n", "\r\n");
+		const mod = "---\ntype: Module\ntitle: Fresh\n---\n\n# Fresh\n";
+		return withRealBundle({ "fresh.md": mod, "log.md": source }, (root) =>
+			Effect.gen(function* () {
+				const bundle = yield* Bundle.load({ root });
+				const result = yield* syncLog(
+					bundle,
+					new Map([[Option.getOrThrow(ConceptId.normalize("fresh.md")), committed("2026-09-05T00:00:00Z", true)]]),
+					false,
+				);
+				assert.deepStrictEqual(result.written, ["log.md"]);
+				const text = yield* Effect.promise(() => readFile(join(root, "log.md"), "utf8"));
+				assert.strictEqual(
+					text,
+					`# Log\n\n## 2026-09-05\n\n* Added Fresh\n\n${A}${NOTES}${B}`.replaceAll("\n", "\r\n"),
+				);
+			}),
+		);
+	});
 });
