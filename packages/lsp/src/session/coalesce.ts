@@ -9,8 +9,8 @@ import { Effect, Fiber, Scope } from "effect";
 export interface Coalescer {
 	/** Adds `paths` to what is pending and restarts the quiet period. */
 	readonly offer: (paths: ReadonlyArray<string>) => Effect.Effect<void>;
-	/** Hands over what is pending now, without waiting out the quiet period; a no-op when nothing is. Shutdown uses it. */
-	readonly flush: Effect.Effect<void>;
+	/** Forgets what is pending and ends the quiet period that was running, delivering nothing; a no-op when nothing is. Shutdown uses it. */
+	readonly discard: Effect.Effect<void>;
 }
 
 /**
@@ -20,7 +20,7 @@ export interface Coalescer {
  *
  * @remarks
  * `deliver` runs in a fiber the scope owns, never interrupted by a later offer: an offer that arrives while it runs is the
- * start of the next burst. An offer that arrives while the quiet period is running restarts it, so a burst that never
+ * start of the next burst. A burst still gathering when the scope ends is not delivered; `discard` drops it earlier. An offer that arrives while the quiet period is running restarts it, so a burst that never
  * quiets is not delivered until it does.
  *
  * @public
@@ -49,7 +49,12 @@ export const makeCoalescer = (
 			return waiting === undefined ? Effect.void : Fiber.interrupt(waiting);
 		});
 		return {
-			flush: Effect.andThen(stop, deliverPending),
+			discard: Effect.andThen(
+				stop,
+				Effect.sync(() => {
+					pending = new Set();
+				}),
+			),
 			offer: (paths) =>
 				Effect.gen(function* () {
 					for (const path of paths) pending.add(path);

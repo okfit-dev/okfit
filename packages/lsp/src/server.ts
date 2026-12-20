@@ -326,8 +326,9 @@ const serveUnder = (
 		yield* registerInlayHints(traced, registry, feature.documents);
 		yield* traced.onShutdown(() =>
 			Effect.gen(function* () {
-				// What a burst of profile file events has gathered is queued before the marker, so it is read before the answer.
-				yield* profileChanges.flush;
+				// What a burst of profile file events has gathered is dropped, not queued: a server that is going away does not
+				// import a module version for an edit nobody will see the result of.
+				yield* profileChanges.discard;
 				// A marker unit: once it runs, every unit queued before shutdown has run and scheduled its revalidate.
 				const drained = yield* Deferred.make<void>();
 				yield* enqueue(Deferred.succeed(drained, undefined));

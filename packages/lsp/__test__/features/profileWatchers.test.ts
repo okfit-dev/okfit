@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { LspUri } from "@effected/lsp";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import { URI_OPTIONS } from "../../src/convert/platform.js";
-import { makeServeHarness, notify } from "../utils/harness.js";
+import { makeServeHarness, notify, request } from "../utils/harness.js";
 import {
 	MANIFEST,
 	WATCHING_CLIENT,
@@ -169,6 +169,34 @@ describe("watching a profile's files", () => {
 				yield* watched(h, [manifest]);
 				yield* h.drainUntil((publish) => publish.uri === h.uriOf(OPEN), "20 seconds");
 				assert.lengthOf(registrations(h.serverRequests), 1);
+			}),
+		60_000,
+	);
+});
+
+describe("a profile edited just before shutdown", () => {
+	it.live(
+		"is not read again: the events still gathered are dropped, not flushed into a reload",
+		() =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				const h = yield* makeServeHarness({ clientCapabilities: WATCHING_CLIENT });
+				h.onServerRequest(REGISTER, () => null);
+				yield* addPathProfile(h.root, key);
+				yield* h.initialize;
+				yield* h.open(OPEN);
+				yield* h.drainUntil((publish) => publish.uri === h.uriOf(OPEN) && noteOn(publish).length > 0, "20 seconds");
+				assert.strictEqual(loadsOf(key), 1);
+				const module = yield* realOf(join(h.root, "prof", "checks.js"));
+				yield* rewrite(module, moduleText(key, "second text"));
+				// the burst is still inside its quiet period when the client asks the server to shut down
+				yield* watched(h, [module]);
+				yield* request(h.client, "shutdown", null);
+				yield* notify(h.client, "exit", null);
+				yield* Fiber.join(h.listening);
+				// longer than the quiet period: a delivery that was only deferred would have landed by now
+				yield* Effect.sleep("600 millis");
+				assert.strictEqual(loadsOf(key), 1);
 			}),
 		60_000,
 	);

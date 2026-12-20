@@ -36,31 +36,34 @@ describe("makeCoalescer", () => {
 		}).pipe(Effect.scoped),
 	);
 
-	it.effect("flush delivers what is pending at once, and the quiet period then delivers nothing more", () =>
+	it.effect("discard drops what is pending, and the quiet period then delivers nothing", () =>
 		Effect.gen(function* () {
 			const { deliveries, coalescer } = yield* recorded;
-			yield* coalescer.flush;
+			yield* coalescer.discard;
 			assert.deepStrictEqual(yield* Ref.get(deliveries), []);
 			yield* coalescer.offer(["/a"]);
-			yield* coalescer.flush;
-			assert.deepStrictEqual(yield* Ref.get(deliveries), [["/a"]]);
+			yield* coalescer.discard;
 			yield* TestClock.adjust("400 millis");
-			assert.deepStrictEqual(yield* Ref.get(deliveries), [["/a"]]);
+			assert.deepStrictEqual(yield* Ref.get(deliveries), []);
+			// control: an offer after the discard is delivered as the start of the next burst
+			yield* coalescer.offer(["/b"]);
+			yield* TestClock.adjust("400 millis");
+			assert.deepStrictEqual(yield* Ref.get(deliveries), [["/b"]]);
 		}).pipe(Effect.scoped),
 	);
 
-	it.effect("a flush ends the quiet period that was running, so a later burst is not delivered early", () =>
+	it.effect("a discard ends the quiet period that was running, so a later burst is not delivered early", () =>
 		Effect.gen(function* () {
 			const { deliveries, coalescer } = yield* recorded;
 			yield* coalescer.offer(["/a"]);
 			yield* TestClock.adjust("150 millis");
-			yield* coalescer.flush;
+			yield* coalescer.discard;
 			yield* coalescer.offer(["/b"]);
 			// 100 ms after the second offer, 250 after the first: the first's quiet period would have ended
 			yield* TestClock.adjust("100 millis");
-			assert.deepStrictEqual(yield* Ref.get(deliveries), [["/a"]]);
+			assert.deepStrictEqual(yield* Ref.get(deliveries), []);
 			yield* TestClock.adjust("100 millis");
-			assert.deepStrictEqual(yield* Ref.get(deliveries), [["/a"], ["/b"]]);
+			assert.deepStrictEqual(yield* Ref.get(deliveries), [["/b"]]);
 		}).pipe(Effect.scoped),
 	);
 });
