@@ -320,6 +320,26 @@ describe("a refusal writes nothing", () => {
 		),
 	);
 
+	it.effect("a scaffold failure for a hostile declared type name reaches the refusal cleaned, message and detail", () =>
+		withBundle((okf) =>
+			Effect.gen(function* () {
+				const hostileType = `Bad${hex(0x1b)}[31m${hex(0x202e)}Type${hex(0x0a)}x`;
+				const declared: OkfitConfigType = { types: { [hostileType]: {} }, extensions: {} };
+				for (const options of [
+					{},
+					{ title: "T", description: "D", colour: "red" },
+					{ title: "T", description: hex(0x202e) },
+				]) {
+					const error = yield* refusal(attempt(okf, hostileType, options, declared));
+					assert.strictEqual(error.reason, "scaffold");
+					assert.deepStrictEqual(hiddenIn(error.message), []);
+					assert.deepStrictEqual(hiddenIn(error.detail ?? ""), []);
+					assert.include(error.message, "Bad");
+				}
+			}),
+		),
+	);
+
 	it.effect("a value that is not text or would not stay one name, built from code points", () =>
 		withBundle((okf, project) =>
 			Effect.gen(function* () {

@@ -541,3 +541,42 @@ describe("a key a scaffold writes into the frontmatter", () => {
 		}),
 	);
 });
+
+describe("a declared type name that is hostile text", () => {
+	const hostileType = `Bad${at(0x1b)}[31m${at(0x202e)}Type${at(0x0a)}x`;
+	const hiddenIn = (text: string) =>
+		[...text].filter((char) => {
+			const code = char.codePointAt(0) ?? 0;
+			return code < 0x20 || code === 0x7f || code === 0x202e || (code >= 0xe0000 && code <= 0xe007f);
+		});
+
+	it("every scaffold failure names the type cleaned, in the failure's own message", () => {
+		const definition = plain({ type: hostileType });
+		const failures = [
+			failure(run(definition, { title: "T" })),
+			failure(run(definition, { title: "T", description: "D", colour: "red" })),
+			failure(run(definition, { title: "T", description: `a${at(0x202e)}b` })),
+			failure(run(plain({ type: hostileType, file: "/etc/x.md" }), { title: "T", description: "D" })),
+			failure(run(plain({ type: hostileType, file: "notes/{color}.md" }), { title: "T", description: "D" })),
+		];
+		assert.deepStrictEqual(
+			failures.map((error) => error._tag),
+			[
+				"ScaffoldOptionMissing",
+				"ScaffoldOptionUnknown",
+				"ScaffoldOptionInvalid",
+				"ScaffoldFileInvalid",
+				"ScaffoldOptionUnknown",
+			],
+		);
+		for (const error of failures) {
+			assert.deepStrictEqual(hiddenIn(error.message), [], error._tag);
+			assert.include(error.message, "Bad", error._tag);
+		}
+	});
+
+	it("keeps the plain wording for a plain type name", () => {
+		const error = failure(run(plain({ type: "Note" }), { title: "T" }));
+		assert.strictEqual(error.message, 'Cannot make a Note: the option "description" is required');
+	});
+});

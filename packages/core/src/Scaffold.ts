@@ -5,7 +5,7 @@ import { Result, Schema } from "effect";
 import type { Actor } from "./Actor.js";
 import { Concept } from "./Concept.js";
 import { PLACEHOLDER_NAME_PATTERN, parseTemplate, placeholdersIn, placeholdersOf } from "./internal/placeholders.js";
-import { shown, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
+import { named, shown, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
 import type { OkfitConfig, TypeDeclaration } from "./OkfitConfig.js";
 import { ScaffoldFrontmatterValue, ScaffoldOption } from "./OkfitConfig.js";
 import { Timestamp } from "./Timestamp.js";
@@ -70,7 +70,7 @@ export class ScaffoldOptionMissing extends Schema.TaggedError<ScaffoldOptionMiss
 	option: Schema.String,
 }) {
 	override get message(): string {
-		return `Cannot make a ${this.type}: the option ${shown(this.option)} is required`;
+		return `Cannot make a ${named(this.type)}: the option ${shown(this.option)} is required`;
 	}
 }
 
@@ -86,15 +86,15 @@ export class ScaffoldOptionUnknown extends Schema.TaggedError<ScaffoldOptionUnkn
 	known: Schema.Array(Schema.String),
 }) {
 	override get message(): string {
-		const known = this.known.length === 0 ? "none" : this.known.join(", ");
+		const known = this.known.length === 0 ? "none" : this.known.map((option) => named(option)).join(", ");
 		if (this.where === "options") {
-			return `Cannot make a ${this.type}: it takes no option ${shown(this.option)} (it takes: ${known})`;
+			return `Cannot make a ${named(this.type)}: it takes no option ${shown(this.option)} (it takes: ${known})`;
 		}
 		// `{slug}` is the slug of the `title` option, so a scaffold with none cannot fill it in.
 		if (this.option === "slug") {
-			return `Cannot make a ${this.type}: its template uses {slug}, which is the slug of a \`title\` option, and it takes none (it takes: ${known})`;
+			return `Cannot make a ${named(this.type)}: its template uses {slug}, which is the slug of a \`title\` option, and it takes none (it takes: ${known})`;
 		}
-		return `Cannot make a ${this.type}: its template uses {${this.option}}, which is no option it takes (it takes: ${known})`;
+		return `Cannot make a ${named(this.type)}: its template uses {${named(this.option)}}, which is no option it takes (it takes: ${known})`;
 	}
 }
 
@@ -119,7 +119,7 @@ export class ScaffoldOptionInvalid extends Schema.TaggedError<ScaffoldOptionInva
 	allowed: Schema.Array(Schema.String),
 }) {
 	override get message(): string {
-		const head = `Cannot make a ${this.type}: the option ${shown(this.option)}`;
+		const head = `Cannot make a ${named(this.type)}: the option ${shown(this.option)}`;
 		switch (this.problem) {
 			case "not-in-values":
 				return `${head} is ${shown(this.value)}, which is not one of ${this.allowed.map((value) => shown(value)).join(", ")}`;
@@ -165,7 +165,7 @@ export class ScaffoldFileInvalid extends Schema.TaggedError<ScaffoldFileInvalid>
 			"control-character": "holds a control character",
 			"invisible-character": "holds a bidi, zero-width or other invisible character",
 		}[this.problem];
-		return `Cannot make a ${this.type}: the file ${shown(this.file)} ${why}`;
+		return `Cannot make a ${named(this.type)}: the file ${shown(this.file)} ${why}`;
 	}
 }
 
@@ -178,7 +178,7 @@ export class ScaffoldEncodeFailed extends Schema.TaggedError<ScaffoldEncodeFaile
 	error: Schema.Defect(),
 }) {
 	override get message(): string {
-		return `Cannot make a ${this.type}: its frontmatter could not be written`;
+		return `Cannot make a ${named(this.type)}: its frontmatter could not be written`;
 	}
 }
 

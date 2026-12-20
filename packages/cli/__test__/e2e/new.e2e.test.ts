@@ -246,6 +246,36 @@ describe("okfit new refuses, and a refusal changes nothing", () => {
 	);
 });
 
+describe("okfit new, a hostile type the config declares", () => {
+	it.effect("a scaffold failure names it cleaned, in the message and in the JSON", () =>
+		cleaned(project(), ({ run, sandbox }) =>
+			Effect.gen(function* () {
+				// the TOML escapes stand for ESC, RLO and a line feed: the key reaches the config as hostile text
+				const configPath = join(sandbox.cwd, ".config", "okfit.toml");
+				const config = yield* Effect.promise(() => readFile(configPath, "utf8"));
+				yield* Effect.promise(() =>
+					writeFile(configPath, `${config}\n[types."Bad\\u001B[31m\\u202EType\\u000Ax"]\n`, "utf8"),
+				);
+				const hostile = `Bad${ESC}[31m${RLO}Type${at(10)}x`;
+				const before = yield* Effect.promise(() => snapshot(sandbox.cwd));
+				const asText = yield* run(["new", hostile, "--set", "title=T"]);
+				const asJson = yield* run(["new", hostile, "--set", "title=T", "--format", "json"]);
+				for (const result of [asText, asJson]) {
+					assert.strictEqual(result.exitCode, 64, result.stderr + result.stdout);
+					for (const text of [result.stderr, result.stdout]) {
+						assert.notInclude(text, ESC);
+						assert.notInclude(text, RLO);
+					}
+				}
+				assert.include(asText.stderr, "Cannot make a Bad");
+				assert.strictEqual(asJson.stdout.trim().split("\n").length, 1);
+				assert.include(asJson.stdout, "Cannot make a Bad");
+				assert.deepStrictEqual(yield* Effect.promise(() => snapshot(sandbox.cwd)), before);
+			}),
+		),
+	);
+});
+
 describe("okfit new never writes through a link", () => {
 	const linked = (name: string, setup: (okf: string, outside: string) => Promise<void>) =>
 		it.effect(`refuses when ${name}, and nothing under the project or beside it changes`, () =>

@@ -80,3 +80,10 @@ const SHOWN_LIMIT = 200;
  */
 export const shown = (text: string, limit: number = SHOWN_LIMIT): string =>
 	JSON.stringify(UntrustedText.line(text, { invisible: "reveal", limit }));
+
+/**
+ * `text` named in the middle of a sentence: {@link shown} without the quotes (cut to `limit` code units), so a plain name
+ * reads as it is written and a hostile one reads as one plain line with its hidden characters as markers.
+ */
+export const named = (text: string, limit: number = SHOWN_LIMIT): string =>
+	UntrustedText.line(text, { invisible: "reveal", limit });
