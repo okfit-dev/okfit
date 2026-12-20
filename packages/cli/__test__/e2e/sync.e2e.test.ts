@@ -2,7 +2,7 @@
  * @module-tag e2e
  */
 
-import { symlinkSync } from "node:fs";
+import { lstatSync, readlinkSync, symlinkSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
@@ -1119,6 +1119,39 @@ describe("okfit sync line endings (#505)", () => {
 			await removeSandbox(sandbox);
 		}
 	});
+});
+
+/**
+ * A dangling link whose text leads back to itself (`missing` is absent), at a concept path. A walk that followed the text to
+ * find where the link leads once never returned, so the command never exited. The load drops the link, so `sync` returns
+ * without it: it is no concept, listed nowhere, and the link is left as it was.
+ */
+describe("okfit sync over a dangling link whose text leads back to itself", () => {
+	for (const [name, text] of [
+		["alias", "missing/../alias"],
+		["grow", "missing/../grow/x"],
+	] as const) {
+		it(`returns for ${name} -> ${text}: exit 0, the link is no concept and is left alone`, async () => {
+			const { sandbox, cwd, env } = await seeded();
+			try {
+				await writeFile(decisionPath(cwd, "a"), decisionWithGeneratedBy("A", "A decision."), "utf8");
+				const linkPath = decisionPath(cwd, name);
+				symlinkSync(text, linkPath);
+				const run = await withServices(runOkfit(["sync", "--format", "json"], { cwd, env }));
+				assert.strictEqual(run.exitCode, 0, run.stderr);
+				const envelope = JSON.parse(run.stdout) as { bundles: Array<{ concepts: number }> };
+				assert.deepStrictEqual(
+					envelope.bundles.map((entry) => entry.concepts),
+					[2],
+				);
+				assert.notInclude(run.stdout, `decisions/${name}`);
+				assert.isTrue(lstatSync(linkPath).isSymbolicLink());
+				assert.strictEqual(readlinkSync(linkPath), text);
+			} finally {
+				await removeSandbox(sandbox);
+			}
+		}, 60_000);
+	}
 });
 
 describe("okfit sync --publication", () => {

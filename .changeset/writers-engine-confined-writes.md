@@ -48,6 +48,7 @@ const { revoked, skipped } = yield* runRevokeIds(options);
 
 * `mergeLog` keeps what an author wrote in `log.md` that is not a dated day: the title and any text under it, and every `##` section whose heading is not a date, which stays as written right after the dated group above it. It used to drop those sections when sync rewrote the file.
 * A write or a confined read that a link refuses says whether the link leads inside the bundle (`symlinked`) or out of it (`symlink-escape`) from the refusal itself, so a link loop on such a file is a `symlink-escape` skip rather than a failure, and a link swapped away again before the refusal is reported is no longer called `changed-during-read`.
+* A link loop, and a dangling link whose text leads back to itself (`alias -> missing/../alias`), is a `symlink-escape` skip everywhere, `classifyLink` and the pre-checks that use it included: it used to fail the call with the `PlatformError` of the loop or a `NotFound`. `classifyLink` now reads the answer and the real location off one `checkConfined` call.
 * A read that would otherwise take a whole very large `index.md` into memory stops at 2,000,000 bytes.
 
 ## Other

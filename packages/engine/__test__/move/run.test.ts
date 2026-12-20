@@ -17,6 +17,7 @@ import type { ProjectSeed } from "../fixtures/bundles.js";
 import { V02_PROJECT, V03_PROJECT } from "../fixtures/bundles.js";
 import { BODY, DIGEST, bindBodies, bindFixtures } from "../utils/binding.js";
 import { projectPlatform } from "../utils/bundle.js";
+import { HANG_TIMEOUT } from "../utils/linkFixture.js";
 import type { TestServices } from "../utils/platform.js";
 import { TestPlatform } from "../utils/platform.js";
 
@@ -465,6 +466,31 @@ describe("runMove", () => {
 			}),
 		),
 	);
+
+	// A dangling link whose text leads back to itself (`missing` is absent): a walk that follows the text to find where
+	// it leads used to never return. The move must fail, quickly and writing nothing, whether it is planned or run.
+	for (const [name, text] of [
+		["alias", "missing/../alias"],
+		["grow", "missing/../grow/x"],
+	] as const) {
+		it.effect(
+			`a destination under a dangling link whose text leads back to itself (${name} -> ${text}) fails the move before any write`,
+			() =>
+				withBundle((project, okf) =>
+					Effect.gen(function* () {
+						yield* Effect.promise(() => symlink(text, join(okf, name)));
+						const before = yield* Effect.promise(() => snapshot(project));
+						for (const dryRun of [true, false]) {
+							const error = yield* refusal(runMove({ ...base(okf, okf, "decisions/b", `${name}/x`), dryRun }));
+							assert.instanceOf(error, MoveError, `dryRun ${dryRun}`);
+							if (error instanceof MoveError) assert.strictEqual(error.reason, "outside-bundle", `dryRun ${dryRun}`);
+						}
+						assert.deepStrictEqual(yield* Effect.promise(() => snapshot(project)), before);
+					}),
+				),
+			HANG_TIMEOUT,
+		);
+	}
 
 	it.effect("a destination naming an existing bundle directory, or ending in a slash, moves into it", () =>
 		withBundle((project, okf) =>

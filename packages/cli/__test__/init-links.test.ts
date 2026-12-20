@@ -93,6 +93,30 @@ describe("okfit init refuses to write a scaffold file through a link", () => {
 		),
 	);
 
+	// `missing` is absent, so the link dangles and its text leads back to itself: Node answers `NotFound` for every path
+	// under it, and a walk that follows the text never returns. It is a link out, refused like any other.
+	for (const [name, text] of [
+		["okf", "missing/../okf"],
+		["okf", "missing/../okf/x"],
+	] as const) {
+		it.effect(
+			`a bundle directory that is a dangling link whose text leads back to itself (${text}) is refused`,
+			() =>
+				initOver(
+					async (cwd) => {
+						await symlink(text, `${cwd}/${name}`);
+					},
+					({ failure, project }) =>
+						Effect.gen(function* () {
+							assert.instanceOf(failure, InitLinkError);
+							assert.isTrue((yield* Effect.promise(() => lstat(`${project.cwd}/${name}`))).isSymbolicLink());
+							assert.isFalse(yield* Effect.promise(() => exists(`${project.cwd}/okfit.toml`)));
+						}),
+				),
+			10_000,
+		);
+	}
+
 	it.effect("control: with no link anywhere init scaffolds", () =>
 		Effect.acquireUseRelease(
 			Effect.promise(makeInitProject),

@@ -4,12 +4,13 @@ import { NodeFileSystem, NodePath } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { AtomicFile } from "@effected/files";
 import { MemoryFileSystem } from "@effected/memfs";
+import { ConfinementError, readConfinedBytes } from "@okfit/core";
 import type { FileSystem } from "effect";
 import { Effect, Layer, Option } from "effect";
-import { classifyLink } from "../src/confinement.js";
-import { readConfined, writeConfined } from "../src/sync/write.js";
+import { classifyLink, escapesRoot } from "../src/confinement.js";
+import { linkedAt, readConfined, readOptionalOrSkip, writeConfined } from "../src/sync/write.js";
 import { ROOT, seedPlatform } from "./utils/bundle.js";
-import { linkCases, linkFixture } from "./utils/linkFixture.js";
+import { HANG_TIMEOUT, linkCases, linkFixture } from "./utils/linkFixture.js";
 
 const platform = Layer.mergeAll(NodeFileSystem.layer, NodePath.layer);
 
@@ -19,12 +20,14 @@ const platform = Layer.mergeAll(NodeFileSystem.layer, NodePath.layer);
  * a link out (`symlink-escape`); the kit now says it on the refusal, and `writeConfined` and `readConfined` use that
  * answer. This table is what that rests on: a case where the two differ names itself.
  *
- * Two rows differ on purpose, and are pinned as differences so they cannot drift unseen:
- * - a link loop: `classifyLink` fails with the `PlatformError` of the loop, the kit says `outside` (a link that cannot
- *   be resolved is a link out, which is also what `classifyLink`'s own TSDoc promises);
- * - a path that is no link at all but lies outside the root (`../x`, a sibling, the root itself): `classifyLink` says
- *   `Outside`, the kit refuses it as `outside` and says nothing about a link (`linkLeads` is none), which okfit words
- *   as `symlink-escape` as before. No okfit caller passes such a path (concept paths are under their root).
+ * `classifyLink` is itself `checkConfined`'s refusal read the same way, so the table is also what keeps the three
+ * routes of the kit (write, read, check) agreeing. A link loop, and a dangling link whose text leads back to itself, are
+ * rows like any other: a link out.
+ *
+ * One kind of row differs on purpose, and is pinned as a difference so it cannot drift unseen: a path that is no link at
+ * all but lies outside the root (`../x`, a sibling, the root itself). `classifyLink` says `Outside`, the kit refuses it
+ * as `outside` and says nothing about a link (`linkLeads` is none), which okfit words as `symlink-escape` as before. No
+ * okfit caller passes such a path (concept paths are under their root).
  */
 
 type Answer = "confined" | "inside" | "outside" | "none" | `failed ${string}`;
@@ -122,33 +125,98 @@ const skipOf = (ours: Answer) =>
 
 describe("the kit's linkLeads against classifyLink, over a real directory", () => {
 	const rows = [
-		...linkCases.map(({ name, relative, classify }) => ({ name, relative, loop: classify === "fails", extra: false })),
-		...extraCases.map(({ name, relative }) => ({ name, relative, loop: false, extra: true })),
+		...linkCases.map(({ name, relative }) => ({ name, relative, extra: false })),
+		...extraCases.map(({ name, relative }) => ({ name, relative, extra: true })),
 	];
-	for (const { name, relative, loop, extra } of rows) {
-		it.effect(name, () =>
-			Effect.gen(function* () {
-				const { root } = yield* extra ? extraFixture : linkFixture;
-				const ours = yield* okfitAnswer(root, relative);
-				const kit = yield* kitAnswers(root, relative);
-				if (loop) {
-					// the documented difference: okfit's classifier fails, the kit says a link that cannot be resolved leads out
-					assert.match(ours, /^failed /, `${name}: okfit's classifier fails`);
-					assert.deepStrictEqual(kit, { write: "outside", read: "outside", check: "outside" }, `${name}: the kit`);
-					return;
-				}
-				assert.deepStrictEqual(kit, { write: ours, read: ours, check: ours }, `${name}: okfit says ${ours}`);
-			}).pipe(Effect.provide(platform)),
+	for (const { name, relative, extra } of rows) {
+		it.effect(
+			name,
+			() =>
+				Effect.gen(function* () {
+					const { root } = yield* extra ? extraFixture : linkFixture;
+					const ours = yield* okfitAnswer(root, relative);
+					const kit = yield* kitAnswers(root, relative);
+					assert.deepStrictEqual(kit, { write: ours, read: ours, check: ours }, `${name}: okfit says ${ours}`);
+				}).pipe(Effect.provide(platform)),
+			HANG_TIMEOUT,
 		);
-		it.effect(`${name}: the writers report what the classifier does`, () =>
-			Effect.gen(function* () {
-				const { root } = yield* extra ? extraFixture : linkFixture;
-				const ours = yield* okfitAnswer(root, relative);
-				const writers = yield* writerAnswers(root, relative);
-				// a loop: the classifier fails; the writers read the kit's answer, a link out
-				const expected = loop ? "symlink-escape" : skipOf(ours);
-				assert.deepStrictEqual(writers, { write: expected, read: expected }, `${name}: okfit says ${ours}`);
-			}).pipe(Effect.provide(platform)),
+		it.effect(
+			`${name}: the writers report what the classifier does`,
+			() =>
+				Effect.gen(function* () {
+					const { root } = yield* extra ? extraFixture : linkFixture;
+					const ours = yield* okfitAnswer(root, relative);
+					const writers = yield* writerAnswers(root, relative);
+					const expected = skipOf(ours);
+					assert.deepStrictEqual(writers, { write: expected, read: expected }, `${name}: okfit says ${ours}`);
+				}).pipe(Effect.provide(platform)),
+			HANG_TIMEOUT,
+		);
+	}
+});
+
+/**
+ * A dangling link whose text leads back to itself. With `missing` absent, `alias -> missing/../alias` and
+ * `grow -> missing/../grow/x` answer `NotFound` (never `ELOOP`), so a walk that follows the link text to find where it
+ * leads, and retries on `NotFound`, never returned. Every route a sync, verify or mv takes to such a path must return
+ * `outside` or a refusal: the kit's three routes, okfit's classifier and `linkedAt`, the sync read, `escapesRoot`, and
+ * core's `readConfinedBytes`. Each test has an explicit timeout so a hang fails fast and says which route.
+ */
+describe("a dangling link whose text leads back to itself", () => {
+	const shapes = [
+		["alias -> missing/../alias", "alias"],
+		["grow -> missing/../grow/x", "grow"],
+		["a file under alias", "alias/x.md"],
+		["a file under grow", "grow/x.md"],
+	] as const;
+	for (const [name, relative] of shapes) {
+		it.effect(
+			`${name}: the kit refuses a write, a confined read and checkConfined as outside`,
+			() =>
+				Effect.gen(function* () {
+					const { root } = yield* linkFixture;
+					assert.deepStrictEqual(yield* kitAnswers(root, relative), {
+						write: "outside",
+						read: "outside",
+						check: "outside",
+					});
+				}).pipe(Effect.provide(platform)),
+			HANG_TIMEOUT,
+		);
+		it.effect(
+			`${name}: okfit's classifyLink and linkedAt say a link out`,
+			() =>
+				Effect.gen(function* () {
+					const { root } = yield* linkFixture;
+					assert.deepStrictEqual(yield* classifyLink(root, relative), { _tag: "Outside" });
+					assert.strictEqual(yield* linkedAt(root, relative), "symlink-escape");
+				}).pipe(Effect.provide(platform)),
+			HANG_TIMEOUT,
+		);
+		it.effect(
+			`${name}: the sync read skips it, the writers refuse it, escapesRoot says it escapes`,
+			() =>
+				Effect.gen(function* () {
+					const { root } = yield* linkFixture;
+					assert.deepStrictEqual(yield* readOptionalOrSkip(root, join(root, relative)), { skip: "symlink-escape" });
+					assert.deepStrictEqual(yield* writerAnswers(root, relative), {
+						write: "symlink-escape",
+						read: "symlink-escape",
+					});
+					assert.strictEqual(yield* escapesRoot(root, relative), true);
+				}).pipe(Effect.provide(platform)),
+			HANG_TIMEOUT,
+		);
+		it.effect(
+			`${name}: core's confined read refuses it`,
+			() =>
+				Effect.gen(function* () {
+					const { root } = yield* linkFixture;
+					const error = yield* Effect.flip(readConfinedBytes(root, join(root, relative)));
+					assert.instanceOf(error, ConfinementError);
+					assert.match((error as ConfinementError).reason, /^(outside|unresolvable)$/);
+				}).pipe(Effect.provide(platform)),
+			HANG_TIMEOUT,
 		);
 	}
 });

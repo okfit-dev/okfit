@@ -27,6 +27,7 @@ Every file okfit reads or writes under a bundle is now confined to the bundle ro
 
 * A dry-run `okfit sync` says `would write <id>` and `would migrate <id>` on its per-file lines, where it said `wrote` and `migrated`.
 * A refusal whose message quotes a value taken from an argument or a file name now prints on one line, and `TargetResolutionError` no longer prints its class name.
+* A link loop, or a dangling link whose text leads back to itself, at a path `okfit verify`, `okfit sync --publication` or `okfit mv` checks is refused as a link that leaves the bundle, where the check used to fail with the loop's error. `okfit init` refuses one above a file it would write, where it used to let it pass.
 
 ## Other
 
