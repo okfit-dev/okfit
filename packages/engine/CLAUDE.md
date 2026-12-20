@@ -86,7 +86,7 @@ src/
                                 (a path relative to the project root; a package under `node_modules` from the project root up to, never past, the
                                 repository root, its `package.json` `okfit.profile` naming the manifest), reads manifest, `package.json` and entry module
                                 confined by real path (`confineReal`, `readConfinedPrefix`) under size bounds, takes a sha256 revision over the manifest
-                                and module text, and imports the module as `<file url>?okfit=<digest of the module text>` bounded by `PROFILE_IMPORT_TIMEOUT` and, per manifest, by `PROFILE_IMPORT_LIMIT` (64 distinct versions per process; past it, no import: last good or a `profile-unloadable` that asks for a restart), only when
+                                and module text, and imports the module as `<file url>?okfit=<digest of the module text>` bounded by `PROFILE_IMPORT_TIMEOUT` and, per manifest, by `PROFILE_IMPORT_LIMIT` (64 distinct versions per process, a failed import included, and `PROFILE_IMPORT_MANIFEST_LIMIT` (256) manifests; past it, no import: last good or a `profile-unloadable` that asks for a restart), only when
                                 `scope.code` is `run`. Total: every refusal is a `ProfileRefusal` (`profile-unloadable`, `profile-contract-unsupported`)
                                 with one cleaned line that names no absolute path, never a failure or defect. `ProfileResolver.resolveExternal` keeps one
                                 deep-frozen result per (manifest real path, code state), holding only the current revision (externalCache.ts); `mergeWithProfile` returns the refusals as

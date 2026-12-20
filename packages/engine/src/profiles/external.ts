@@ -41,9 +41,24 @@ export const PROFILE_IMPORT_TIMEOUT = Duration.seconds(5);
  * module is not imported again (an earlier version still loads: it is already imported), the last good profile stays in
  * force when there is one, and the profile is refused with a reason that asks for a restart when there is not.
  *
+ * @remarks
+ * The count is of imports attempted, not of imports that worked: a version whose module throws when it loads is imported
+ * all the same (Node keeps what it started), so a failed import counts against the bound and a module that is edited into
+ * and out of a broken state uses it up as one that works does. The first version is the first import, so the refusal comes
+ * with the 65th distinct version, the 64th edit.
+ *
  * @public
  */
 export const PROFILE_IMPORT_LIMIT = 64;
+
+/**
+ * How many distinct manifests (by real path) a process counts imports for. The count behind {@link PROFILE_IMPORT_LIMIT} is
+ * kept per manifest for the life of the process, so the number of manifests it holds is bounded too: a profile never
+ * imported before is refused past this number, as the version bound refuses, and a manifest already counted still loads.
+ *
+ * @internal
+ */
+export const PROFILE_IMPORT_MANIFEST_LIMIT = 256;
 
 /**
  * The file a profile directory holds.
@@ -390,19 +405,24 @@ const parseManifest = (text: string) =>
 		}),
 	);
 
-/** The digests of the module versions this process imported, per manifest real path: what {@link PROFILE_IMPORT_LIMIT} counts. */
+/**
+ * The digests of the module versions this process imported, per manifest real path: what {@link PROFILE_IMPORT_LIMIT} counts,
+ * at most {@link PROFILE_IMPORT_MANIFEST_LIMIT} manifests of it.
+ */
 const importedVersions = new Map<string, Set<string>>();
 
 /**
- * Takes one import of the module version `moduleDigest` of the profile at `manifest`: `true` when it is already imported or
- * there is room for it, `false` (and nothing taken) once the manifest has {@link PROFILE_IMPORT_LIMIT} other versions.
+ * Takes one import of the module version `moduleDigest` of the profile at `manifest`: `undefined` when it is already
+ * imported or there is room for it, else why not (and nothing taken): the manifest has {@link PROFILE_IMPORT_LIMIT} other
+ * versions, or the process counts {@link PROFILE_IMPORT_MANIFEST_LIMIT} other manifests.
  */
-const takeImport = (manifest: string, moduleDigest: string): boolean => {
-	const versions = importedVersions.get(manifest) ?? new Set<string>();
-	if (versions.has(moduleDigest)) return true;
-	if (versions.size >= PROFILE_IMPORT_LIMIT) return false;
-	importedVersions.set(manifest, versions.add(moduleDigest));
-	return true;
+const takeImport = (manifest: string, moduleDigest: string): "versions" | "manifests" | undefined => {
+	const counted = importedVersions.get(manifest);
+	if (counted?.has(moduleDigest) === true) return undefined;
+	if (counted === undefined && importedVersions.size >= PROFILE_IMPORT_MANIFEST_LIMIT) return "manifests";
+	if (counted !== undefined && counted.size >= PROFILE_IMPORT_LIMIT) return "versions";
+	importedVersions.set(manifest, (counted ?? new Set<string>()).add(moduleDigest));
+	return undefined;
 };
 
 /**
@@ -465,10 +485,13 @@ export const loadTexts = (
 		if (Result.isFailure(judged)) return rejected(judged.failure);
 		let register: ProfileRegister | undefined;
 		if (texts.entry !== undefined && scope.code === "run") {
-			if (!takeImport(texts.manifestReal, moduleDigest)) {
+			const full = takeImport(texts.manifestReal, moduleDigest);
+			if (full !== undefined) {
 				return refuse(
 					"profile-unloadable",
-					`the code module has been edited more than ${PROFILE_IMPORT_LIMIT} times in this process, so this version is not imported: restart the process to load further edits`,
+					full === "versions"
+						? `this process has imported ${PROFILE_IMPORT_LIMIT} versions of the code module already, so this one is not imported: restart the process to load further edits`
+						: `this process has imported the code of ${PROFILE_IMPORT_MANIFEST_LIMIT} profiles already, so this one is not imported: restart the process to load it`,
 				);
 			}
 			const imported = yield* importRegister(texts.entry.real, moduleDigest);

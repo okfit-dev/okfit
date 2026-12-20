@@ -65,11 +65,44 @@ describe("the imports of a profile's code module", () => {
 				const refusal = last._tag === "Loaded" ? last.retained : undefined;
 				assert.strictEqual(refusal?.code, "profile-unloadable");
 				assert.include(refusal?.message ?? "", "restart");
+				// the message says what is true at the first version past the bound: that many are imported, this is another
+				assert.include(refusal?.message ?? "", `imported ${PROFILE_IMPORT_LIMIT} versions of the code module`);
+				assert.notInclude(refusal?.message ?? "", "edited more than");
 				// control: a version that was imported before is no new import, so it loads as itself
 				yield* edit(dir, key, 3);
 				const again = yield* resolve(dir);
 				assert.strictEqual(again._tag, "Loaded");
 				assert.isUndefined(again._tag === "Loaded" ? again.retained : "x");
+				assert.strictEqual(loadsOf(key), PROFILE_IMPORT_LIMIT);
+			}).pipe(Effect.provide(resolverOver([]))),
+		),
+	);
+
+	it.effect("an import that fails still counts against the bound", () =>
+		withDir("okfit-import-bound-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* writeTree(dir, { "prof/okfit-profile.toml": manifestText("warn") });
+				const broken = (version: number) =>
+					Effect.promise(() =>
+						writeFile(
+							join(dir, "prof", "checks.js"),
+							`globalThis[${JSON.stringify(key)}] = (globalThis[${JSON.stringify(key)}] ?? 0) + 1;\nthrow new Error("version ${version}");\n`,
+							"utf8",
+						),
+					);
+				const resolver = yield* ProfileResolver;
+				for (let version = 1; version <= PROFILE_IMPORT_LIMIT; version++) {
+					yield* broken(version);
+					const outcome = yield* resolver
+						.resolveExternal({ path: "prof" }, owned(dir))
+						.pipe(Effect.provide(PlainPlatform));
+					assert.strictEqual(outcome._tag, "Refused", `version ${version}`);
+				}
+				yield* broken(PROFILE_IMPORT_LIMIT + 1);
+				const past = yield* resolver.resolveExternal({ path: "prof" }, owned(dir)).pipe(Effect.provide(PlainPlatform));
+				const refusal = past._tag === "Refused" ? past.refusal : undefined;
+				assert.include(refusal?.message ?? "", "restart");
 				assert.strictEqual(loadsOf(key), PROFILE_IMPORT_LIMIT);
 			}).pipe(Effect.provide(resolverOver([]))),
 		),

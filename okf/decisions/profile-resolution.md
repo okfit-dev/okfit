@@ -19,11 +19,11 @@ sources:
     title: The design, section (d).
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T22:42:51Z
+  at: 2026-12-20T23:56:49Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 1f5a5e96c7984c09
+    body: 30b77e6bf375117d
 ---
 
 # A profile resolves from a path or a package, inside the repository that names it
@@ -78,7 +78,10 @@ needs a way to be named too, and it is data and code from outside the program.
   manifest says. A process imports at most 64 distinct digests per manifest real path
   (`PROFILE_IMPORT_LIMIT`, beside `PROFILE_IMPORT_TIMEOUT`): past it nothing is imported, the last
   good profile stays in force when there is one for the code state, else the profile is dropped,
-  and either way `profile-unloadable` says to restart the process. The load itself is cached under
+  and either way `profile-unloadable` says to restart the process. The refusal comes with the 65th
+  distinct version. An import that throws counts like one that works, because Node keeps what it
+  started. The map of counts holds at most 256 manifests (a profile never imported before is refused
+  past that, the same way). The load itself is cached under
   the digest of both texts (manifest and module), one per (manifest real path, code state), holding only the current
   revision: a changed manifest evicts the older revision, and nothing the loader read outlives
   the lookup. The loaded profile is deep-frozen, so two bundles that share it share no
