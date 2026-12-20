@@ -22,6 +22,7 @@ const VALUES = [
 	"humanDoc",
 	"humanMalformed",
 	"humanMoveDoc",
+	"humanNewDoc",
 	"humanRevoke",
 	"humanRevokeDoc",
 	"humanStale",

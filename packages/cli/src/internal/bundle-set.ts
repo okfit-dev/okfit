@@ -412,6 +412,33 @@ export const actingBundles = (project: ProjectSet, cwd: string) =>
 	});
 
 /**
+ * The one bundle a command that makes a new file goes into: the one `--bundle` names (it must be present), else the
+ * project's own bundle when it is present, else the only present one. With several present and none the project's own,
+ * the target is a choice for the person, so it is a usage error naming the bundles.
+ *
+ * @remarks
+ * Nothing is loaded: a new file has no id to look up, so the bundle cannot be found from it. The engine refuses a
+ * read-only bundle.
+ */
+export const creatingBundle = (project: ProjectSet, cwd: string) =>
+	Effect.gen(function* () {
+		const named = namedOf(project);
+		if (named !== undefined) {
+			if (named.state !== "present") return yield* notMountedHere(named);
+			return named;
+		}
+		const own = Option.filter(project.own, (entry) => entry.state === "present");
+		if (Option.isSome(own)) return own.value;
+		const present = presentOf(project.selected);
+		const [only] = present;
+		if (only === undefined) return yield* noneAvailable(project, cwd, "to make the concept in");
+		if (present.length === 1) return only;
+		return yield* usage(
+			`this project has no bundle of its own and holds several (${present.map((entry) => oneLine(entry.name)).join(", ")}); name one with --bundle`,
+		);
+	});
+
+/**
  * A browse over several bundles reads them all or none (the set loader fails on one unreadable bundle). This probes each
  * of `acting` on its own and answers the set and the acting bundles without the ones that do not load, and those that
  * do not.

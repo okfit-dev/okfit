@@ -20,6 +20,8 @@ export type { Counts, HumanDocOptions, SeverityPaint } from "./render/human.js";
 export { annotationDir, human, humanDoc, line, summary } from "./render/human.js";
 export type { MoveLines } from "./render/move.js";
 export { humanMoveDoc } from "./render/move.js";
+export type { NewLines } from "./render/new.js";
+export { humanNewDoc } from "./render/new.js";
 export { humanMalformed, humanStale, humanStaleDoc } from "./render/stale.js";
 export type { RevokeLines, VerifyBatchLines, VerifyLines } from "./render/verify.js";
 export {
