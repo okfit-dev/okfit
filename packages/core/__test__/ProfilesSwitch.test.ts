@@ -99,7 +99,7 @@ describe("a stray key under [checkouts.<name>]", () => {
 });
 
 describe("the config-unknown-key message for a stray key under [profiles]", () => {
-	it("says the switch was was not applied", () => {
+	it("says the switch was not applied", () => {
 		const [message] = configUnknownKeyFindings([], ["profiles.allow_cod"]).map((found) => found.message);
 		assert.include(message ?? "", "profiles.allow_cod");
 		assert.include(message ?? "", "was not applied");
