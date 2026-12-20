@@ -599,7 +599,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 	};
 
 	return {
-		stats: () => ({ examined: 0 }),
+		stats: () => ({ examined: 0, held: { readers: 0, parseWatch: 0, severityWatch: 0, resultWatch: 0 } }),
 		clock,
 		diskRevision,
 		references,

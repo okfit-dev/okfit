@@ -178,6 +178,16 @@ export interface Runner {
  */
 export interface RunnerStats {
 	readonly examined: number;
+	/**
+	 * The entries held in each of the runner's tables keyed by a node's id: what a move of a node puts in question. A
+	 * table that grows with the documents that came and went is a leak, so a test pins that it returns to its size.
+	 */
+	readonly held: {
+		readonly readers: number;
+		readonly parseWatch: number;
+		readonly severityWatch: number;
+		readonly resultWatch: number;
+	};
 }
 
 /** Runs an effect under the git trust of one bundle's repository: `repositoryTrustFor`'s answer. */
@@ -1097,7 +1107,15 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	};
 
 	return {
-		stats: () => ({ examined }),
+		stats: () => ({
+			examined,
+			held: {
+				readers: readers.size,
+				parseWatch: parseWatch.size,
+				severityWatch: severityWatch.size,
+				resultWatch: resultWatch.size,
+			},
+		}),
 		clock,
 		diskRevision,
 		references,
