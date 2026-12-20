@@ -12,7 +12,7 @@ Every file `@okfit/engine` reads or writes under a bundle is now confined to the
 * `VerifyBatchSkipReason`, and the `skipped[].reason` of `VerifyBatchEnvelope`, gain `"symlinked"` and `"symlink-escape"`, as sync's skips do: `symlinked` for a file that is, or sits under, a link that stays inside the bundle, `symlink-escape` for one that leaves it or cannot be resolved. A verify batch never lists a link out of the bundle (the loader drops it), so `symlink-escape` there means a link swapped in after the plan.
 * `VerifyConceptNotFoundError.reason` gains `"symlinked"` and `"symlink-escape"` (exit 3). A single id, an id list or a revoke that names a link out of the bundle now gets `symlink-escape`, where it got `not-a-concept`; its message does not send the person to a file the link points to, because there is none inside the bundle.
 * `PublicationNotFoundError.reason` gains `"symlinked"` and `"symlink-escape"`, and both exit 3 where every other reason of this error stays 64: a Publication that is refused because of a link is a file that exists, the same exit as verify gives for a link.
-* `runRevokeIds`' `skipped` entries can carry `"symlink-escape"` as well as `"symlinked"` and `"changed-during-read"`.
+* `runRevokeIds`' `skipped` entries can carry `"symlinked"` or `"symlink-escape"`.
 * `MoveError.reason` gains `"symlinked"` (a file the move would write is, or sits under, a link; refused at plan time, dry runs included), `"write-refused"` (a link appeared after the plan; nothing was moved) and `"aliased"` (a file in the bundle is a link to the file being moved, so the move would leave it pointing at nothing; refused at plan time, dry runs included, with the aliases listed one per line). `MoveError.list` is a new static helper that turns a list of paths into the one-item-per-line `detail` those reasons use.
 * The error union of `stampPublication` gains `SyncPlanStaleError`: the Publication changed between the load and the write, nothing was written, and the edit stands.
 
@@ -29,13 +29,13 @@ const results = yield* runRevokeIds(options);
 const { revoked, skipped } = yield* runRevokeIds(options);
 ```
 
-**Migration:** read `revoked` where you read the array. Report `skipped`, whose entries are `{ id, reason }` with `reason` `"symlinked"` or `"changed-during-read"`.
+**Migration:** read `revoked` where you read the array. Report `skipped`, whose entries are `{ id, reason }` with `reason` `"symlinked"` or `"symlink-escape"`.
 
 ## Features
 
 ### Writes never go through a link
 
-* `sync` (concepts, index, log), `sync --publication`, `verify` and `verify --revoke`, and `mv` write through a confined, atomic write. A file that is, or sits under, a link is a skip with a reason (`symlinked`, `symlink-escape` or `changed-during-read`), including a link that appears after the plan was made.
+* `sync` (concepts, index, log), `sync --publication`, `verify` and `verify --revoke`, and `mv` write through a confined, atomic write. A file that is, or sits under, a link is a skip with a reason (`symlinked` or `symlink-escape`), including a link that appears after the plan was made.
 * `applySyncPlan` moves a refused write out of `written` into `skipped` under its reason. `--staged` no longer stages a file whose write was refused.
 * In a verify batch or an id list, a file that became a link after the plan is a skip and the rest are written. It is not a failure that stops the run half way.
 * `mv` reads the files it rewrites confined, refuses a source or a file with a link to it that is an alias, and checks the destination directory, and every directory above it, for a link before it creates any directory, then again after creating them and just before the rename. It refuses to move a file that an in-bundle link names (`aliased`). It also refuses a reserved name (`index.md`, `log.md`) in any letter case, as a destination file or as a directory of the destination.

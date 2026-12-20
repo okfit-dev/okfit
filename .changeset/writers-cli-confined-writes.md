@@ -4,7 +4,7 @@
 
 ## Features
 
-Every file okfit reads or writes under a bundle is now confined to the bundle root, so a symbolic link cannot lead a read or a write outside it. A file the CLI refuses because of a link is a skip with a reason (`symlinked`, `symlink-escape`, `changed-during-read`), and is never written through the link.
+Every file okfit reads or writes under a bundle is now confined to the bundle root, so a symbolic link cannot lead a read or a write outside it. A file the CLI refuses because of a link is a skip with a reason (`symlinked` or `symlink-escape`), and is never written through the link.
 
 ### Link refusals in `sync`, `verify` and `mv`
 

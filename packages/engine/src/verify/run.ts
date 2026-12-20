@@ -312,7 +312,7 @@ const writeVerified = Effect.fn("Verify.writeVerified")(function* (
 
 /**
  * Writes each prepared file of a batch or an id list, confined. A link that appeared after the plan was made is not an
- * error that stops the run half way: that file is skipped (`symlinked`, `symlink-escape`, or `changed-during-read`), as sync skips a refused
+ * error that stops the run half way: that file is skipped (`symlinked` or `symlink-escape`), as sync skips a refused
  * write, and the rest are written. `written` holds the entries that landed, in order; `refused` the skips.
  */
 const writePrepared = Effect.fn("Verify.writePrepared")(function* <
@@ -635,7 +635,7 @@ export interface RevokeIdsOptions {
  * first write, so one concept with nothing to revoke (or an unsupported shape,
  * or an unknown id) fails the call with the tree untouched. A link that appears
  * after the plan is not a failure that stops the run half way: that file is
- * left alone and named in `skipped` (`symlinked`, `symlink-escape`, or `changed-during-read`),
+ * left alone and named in `skipped` (`symlinked` or `symlink-escape`),
  * and the rest are written, as in a verify batch. Duplicate ids collapse to
  * one. `revoked` comes back in the order given.
  *
