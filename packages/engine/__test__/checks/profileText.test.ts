@@ -83,6 +83,39 @@ describe("the text of a profile check's findings", () => {
 		}),
 	);
 
+	it.effect("a failure with a value that is no Error names the bundle, never the root", () =>
+		Effect.gen(function* () {
+			const messages = yield* messagesOf(() => Effect.fail(`cannot read ${ROOT}/a.md`));
+			assert.deepStrictEqual(messages, ['check "hx/c" failed: cannot read <bundle>/a.md']);
+		}),
+	);
+
+	it.effect("the finding for an undeclared code names the bundle, never the root", () =>
+		Effect.gen(function* () {
+			const messages = yield* messagesOf((api) =>
+				Effect.succeed([
+					api.Diagnostic.make({ file: "", code: "hx/c", severity: "error", message: "fine" }),
+					{ file: "", code: `${ROOT}/a.md`, severity: "error", message: "stray" } as never,
+				]),
+			);
+			assert.isTrue(
+				messages.some((message) => message.includes("did not declare: <bundle>/a.md")),
+				messages.join(" | "),
+			);
+			assert.isFalse(
+				messages.some((message) => message.includes(ROOT)),
+				messages.join(" | "),
+			);
+		}),
+	);
+
+	it.effect("a message that already says <bundle> reads the same once scrubbed again", () =>
+		Effect.gen(function* () {
+			const messages = yield* messagesOf(() => Effect.fail(new Error(`cannot read <bundle>/a.md under ${ROOT}`)));
+			assert.deepStrictEqual(messages, ['check "hx/c" failed: cannot read <bundle>/a.md under <bundle>']);
+		}),
+	);
+
 	it.effect("the finding for a result that is not a list names the check and quotes nothing of it", () =>
 		Effect.gen(function* () {
 			const messages = yield* messagesOf(() => Effect.succeed(NOTHING as never));

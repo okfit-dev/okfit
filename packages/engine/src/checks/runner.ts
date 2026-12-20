@@ -23,7 +23,7 @@ import type { EngineServices } from "../engine/Engine.js";
 import type { BundleInputs } from "../engine/events.js";
 import { identical } from "../engine/same.js";
 import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
-import { scrubbedFailureText } from "../failureText.js";
+import { scrubText, scrubbedFailureText } from "../failureText.js";
 import { plainLine } from "../render/plainLine.js";
 import type { RevalidateTier } from "../session/tier.js";
 import type { ReferenceContext } from "../validate/references.js";
@@ -263,7 +263,9 @@ const NO_TEXT = "a value with no text form";
  */
 const describeThrown = (found: unknown, root: string): string => {
 	try {
-		return found instanceof Error ? scrubbedFailureText(found, [[root, "<bundle>"]]) : String(found);
+		return found instanceof Error
+			? scrubbedFailureText(found, [[root, "<bundle>"]])
+			: scrubText(String(found), { paths: [[root, "<bundle>"]] });
 	} catch {
 		return NO_TEXT;
 	}
@@ -922,7 +924,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	 * severity (`error` for a code that has no lint entry).
 	 */
 	const aboutCheck = (check: AnyCheck, root: string, file: string | undefined, text: string): Diagnostic => {
-		const message = plain(check, text);
+		// Every message about a check passes the root scrub here, whatever built it: a file a check named, a code it gave,
+		// a value it failed with. A text scrubbed already reads the same.
+		const message = plain(check, scrubText(text, { paths: [[root, "<bundle>"]] }));
 		const code = check.codes.find((candidate) => severityOf(root, candidate) !== "off") ?? (check.codes[0] as string);
 		const resolved = severityOf(root, code);
 		return Diagnostic.make({

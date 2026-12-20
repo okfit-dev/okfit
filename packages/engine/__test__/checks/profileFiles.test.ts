@@ -69,6 +69,19 @@ describe("the file of a profile check's finding", () => {
 		);
 	}
 
+	it.effect("a file under the bundle's root names the bundle, never the root", () =>
+		Effect.gen(function* () {
+			const files = yield* filesOf((api) =>
+				Effect.succeed([
+					api.Diagnostic.make({ file: `${ROOT}/a.md`, code: "hx/c", severity: "error", message: "elsewhere" }),
+				]),
+			);
+			const [failure] = files.get("") ?? [];
+			assert.isTrue((failure?.message ?? "").includes("<bundle>/a.md"), failure?.message);
+			assert.isFalse((failure?.message ?? "").includes(ROOT), failure?.message);
+		}),
+	);
+
 	it.effect("a place inside the bundle, and the empty file of a bundle-level finding, stand", () =>
 		Effect.gen(function* () {
 			const files = yield* filesOf((api) =>
