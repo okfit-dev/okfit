@@ -48,6 +48,7 @@ describe("which core codes a profile may default", () => {
 			"bundle_config_invalid",
 			"non_concept_unlisted",
 			"actor_email",
+			"scaffold_invalid",
 		] as const) {
 			assert.isFalse(PROFILE_MAY_DEFAULT[key], key);
 		}
@@ -58,6 +59,7 @@ describe("which core codes a profile may default", () => {
 			["verified_drift", "verified-drift"],
 			["symlink_escape", "symlink-escape"],
 			["config_local_tracked", "config-local-tracked"],
+			["scaffold_invalid", "scaffold-invalid"],
 		] as const) {
 			const problems = problemsOf(manifestWith({ [key]: "off" }));
 			assert.lengthOf(problems, 1, key);
