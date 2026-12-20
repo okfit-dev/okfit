@@ -8,4 +8,4 @@
 
 | Dependency | Type | Action | From | To |
 | --- | --- | --- | --- | --- |
-| @effected/files | peerDependency | added | — | ^0.14.0 |
+| @effected/files | peerDependency | added | — | ^0.15.0 |
