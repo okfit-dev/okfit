@@ -1,3 +1,5 @@
+import type { Change, Fact, Read, Recomputed } from "@effected/facts";
+import { FactGraph } from "@effected/facts";
 import type {
 	BundleLayout,
 	BundleLoadError,
@@ -11,8 +13,6 @@ import type {
 import { Bundle, Derive, Graph, LinkTargets, LoadedConcept, OkfVersion } from "@okfit/core";
 import type { Context, FileSystem, Path } from "effect";
 import { Effect, Equal, Option, Result } from "effect";
-import type { Change, Fact, FactGraph, Read, Recomputed } from "../facts/FactGraph.js";
-import { set } from "../facts/FactGraph.js";
 import { fileOfKey, inRoot, memberKey, rootOfKey } from "../facts/keys.js";
 import type { RevalidateTier } from "../session/tier.js";
 import { relativeInside } from "../targets/inside.js";
@@ -232,11 +232,16 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 	);
 
 	const entryChanges = (root: string, entries: ReadonlyArray<BundleReadEntry>): Array<Change> =>
-		entries.map((entry) => set(texts.get(memberKey(root, entry.file)), entry));
+		entries.map((entry) => FactGraph.set(texts.get(memberKey(root, entry.file)), entry));
 
 	return {
 		commitRead: (root, read) => [
-			set(walks.get(root), { root: read.root, files: read.files, fileSet: new Set(read.files), walk: read.walk }),
+			FactGraph.set(walks.get(root), {
+				root: read.root,
+				files: read.files,
+				fileSet: new Set(read.files),
+				walk: read.walk,
+			}),
 			...entryChanges(root, read.entries),
 		],
 		commitFiles: entryChanges,
@@ -268,10 +273,7 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 			for (const key of gone) texts.remove(key);
 			if (keep === undefined) walks.remove(root);
 		},
-		files: (root) => {
-			const walked = walks.peek(root);
-			return walked === undefined ? undefined : facts.current(walked).fileSet;
-		},
+		files: (root) => Option.getOrUndefined(Option.map(walks.current(root), (walked) => walked.fileSet)),
 	};
 };
 

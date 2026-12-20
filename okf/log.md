@@ -6,6 +6,14 @@
 * Updated Core
 * Updated Engine
 * Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Added A confined read can still be redirected on macOS and Windows
+* Updated Agent plugin hooks contract
+* Updated CLI
+* Updated Exit codes are a fixed six-value total order
+* Updated Markdown that is not a concept is skipped, not an error
+* Updated The MCP server writes through one tool, and only the two safe migration fixes
+* Updated okfit sync's log mode appends into the newest logged day and dedupes on its own spellings
+* Updated okfit-mcp — MCP tool and resource contract
 
 ## 2026-12-19
 
@@ -42,6 +50,10 @@
 * Updated Telemetry export at the three entry points
 * Updated VS Code Extension
 * Updated okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated Engine
+* Updated The fact graph is the kit's @effected/facts, a contract over effect/reactivity
+* Updated Tests run in tiers chosen by file name and two named lists, and e2e children run built siblings
 * Added A confined read can still be redirected on macOS and Windows
 * Updated Exit codes are a fixed six-value total order
 * Updated A documentation site at okfit.dev

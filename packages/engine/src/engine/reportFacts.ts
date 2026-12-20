@@ -1,11 +1,11 @@
+import type { Change, Fact, Recomputed, Source, SourceFamily } from "@effected/facts";
+import { FactGraph } from "@effected/facts";
 import type { LoadedBundle, LoadedConcept } from "@okfit/core";
 import type { ConceptSignal, ContentDigest, ProfileDiagnostic, SignalParts } from "@okfit/profiles";
 import { Trust } from "@okfit/profiles";
 import type { DateTime } from "effect";
 import { Effect, Option } from "effect";
 import type { Digest } from "effect/crypto";
-import type { Change, Fact, FactGraph, Recomputed, Source, SourceFamily } from "../facts/FactGraph.js";
-import { factValue, set } from "../facts/FactGraph.js";
 import { inRoot, memberKey, rootOfKey } from "../facts/keys.js";
 import type { MigrationFinding } from "../migrate/findings.js";
 import { hasLegacyKeyNames, keyRenamesFor } from "../sync/legacyKeys.js";
@@ -175,7 +175,7 @@ export const makeReportFacts = (
 	/** One span times the whole step, as `Trust.signals` does: the signal of each concept is a fact, with no span of its own. */
 	const trust: ReportFacts["trust"] = ({ root, bundle, now, recomputed }) =>
 		Effect.gen(function* () {
-			const allowed = factValue(facts, humans.get(root));
+			const allowed = facts.getOrThrow(humans.get(root));
 			const held = new Set<string>();
 			const changes: Array<Change> = [];
 			for (const assembled of bundle.concepts.values()) {
@@ -183,14 +183,14 @@ export const makeReportFacts = (
 				held.add(key);
 				// The parse the document fact holds, not the bundle's copy: `Bundle.assemble` makes every concept anew when the
 				// bundle reads the current computation, so only the parse keeps its identity while the file is unchanged.
-				const concept = ownParse(factValue(facts, documents.parsed(root, assembled.path))?.concept, assembled);
+				const concept = ownParse(facts.getOrThrow(documents.parsed(root, assembled.path))?.concept, assembled);
 				// The member exists before the signal that reads it does: a fact cannot create one.
 				const member = signalInputs.get(key);
 				const had = facts.current(member);
 				const needed = Trust.needsDigest(Trust.inputWith(concept, allowed));
 				if (had.concept === concept && (!needed || had.digest !== undefined)) continue;
 				const digest = needed ? yield* Trust.contentDigest(concept) : undefined;
-				changes.push(set(member, { concept, digest }));
+				changes.push(FactGraph.set(member, { concept, digest }));
 			}
 			if (changes.length > 0) recomputed.push(...facts.commit(changes).recomputed);
 			// A concept the bundle no longer has: its signal first, then the input it read.
@@ -198,7 +198,7 @@ export const makeReportFacts = (
 			releaseFrom(signalInputs, root, held);
 			const out = new Map<string, ConceptSignal>();
 			for (const [id, concept] of bundle.concepts) {
-				const parts = factValue(facts, signalParts.get(memberKey(root, concept.path)));
+				const parts = facts.getOrThrow(signalParts.get(memberKey(root, concept.path)));
 				if (parts === undefined) {
 					throw new Error(`the trust signal of ${concept.path} was read before its digest was hashed`);
 				}

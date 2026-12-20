@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { FactGraph } from "@effected/facts";
 import type { BundleRead } from "@okfit/core";
 import { Bundle, ConceptId, Diagnostic } from "@okfit/core";
 import { Effect, FileSystem, Option, Result } from "effect";
@@ -7,7 +8,6 @@ import { makeDocuments } from "../../src/engine/documents.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
-import { make as makeFactGraph } from "../../src/facts/FactGraph.js";
 import { ROOT, linkOutOnNthOpen, moduleConcept, recordCalls, sourceOf } from "../utils/bundle.js";
 import {
 	NO_GIT_CHECKS,
@@ -19,7 +19,7 @@ import {
 	pinned,
 	validatedOf,
 } from "../utils/engine.js";
-import { macrotask, ok, snapshotLabel, snapshotNodes } from "../utils/factGraph.js";
+import { macrotask, snapshotNodes } from "../utils/factGraph.js";
 import { occurrences } from "../utils/occurrences.js";
 
 // The engine's documents as sources and facts: each file's text a keyed source, each parse a fact, the bundle a step
@@ -53,7 +53,7 @@ const started = Effect.gen(function* () {
 });
 
 const labelsOf = (engine: EngineShape) =>
-	Effect.map(engine.snapshot(), (graph) => snapshotNodes(graph).map(snapshotLabel));
+	Effect.map(engine.snapshot(), (graph) => snapshotNodes(graph).map(FactGraph.label));
 
 /** Whether the event recomputed the fact `name` of `key`. */
 const recomputedOf = (outcome: EventOutcome, name: string, file: string) =>
@@ -308,7 +308,7 @@ describe("makeDocuments over a fact graph of its own", () => {
 			.map(([file, content]) => ({ file, text: content })),
 	});
 	const setup = () => {
-		const facts = makeFactGraph();
+		const facts = FactGraph.make();
 		return { facts, documents: makeDocuments(facts) };
 	};
 
@@ -332,11 +332,11 @@ describe("makeDocuments over a fact graph of its own", () => {
 	it("rootFallback follows the root index's declared version, and an absent index reads as legacy", () => {
 		const { facts, documents } = setup();
 		facts.commit(documents.commitRead("/r", read({ "a.md": text("A", "x") })));
-		assert.strictEqual(ok(facts.get(documents.rootFallback("/r"))), true);
+		assert.strictEqual(facts.getOrThrow(documents.rootFallback("/r")), true);
 		facts.commit(documents.commitRead("/r", read({ "a.md": text("A", "x"), "index.md": rootIndex("0.3") })));
-		assert.strictEqual(ok(facts.get(documents.rootFallback("/r"))), false);
+		assert.strictEqual(facts.getOrThrow(documents.rootFallback("/r")), false);
 		facts.commit(documents.commitRead("/r", read({ "a.md": text("A", "x"), "index.md": rootIndex("0.2") })));
-		assert.strictEqual(ok(facts.get(documents.rootFallback("/r"))), true);
+		assert.strictEqual(facts.getOrThrow(documents.rootFallback("/r")), true);
 		facts.dispose();
 	});
 
@@ -354,8 +354,8 @@ describe("makeDocuments over a fact graph of its own", () => {
 				],
 			}),
 		);
-		assert.isUndefined(ok(facts.get(documents.parsed("/r", "a.md"))));
-		const bundle = ok(facts.get(documents.bundle("/r")));
+		assert.isUndefined(facts.getOrThrow(documents.parsed("/r", "a.md")));
+		const bundle = facts.getOrThrow(documents.bundle("/r"));
 		assert.deepStrictEqual([...bundle.concepts.keys()].map(String), ["b"]);
 		assert.deepStrictEqual(bundle.files, ["b.md"]);
 		assert.deepStrictEqual(bundle.diagnostics, [refused]);
@@ -365,13 +365,13 @@ describe("makeDocuments over a fact graph of its own", () => {
 	it("release keeps the files it is told to keep, and with none drops the whole root", async () => {
 		const { facts, documents } = setup();
 		facts.commit(documents.commitRead("/r", read({ "a.md": text("A", "x"), "b.md": text("B", "x") })));
-		ok(facts.get(documents.bundle("/r")));
-		ok(facts.get(documents.linkTargets("/r")));
+		facts.getOrThrow(documents.bundle("/r"));
+		facts.getOrThrow(documents.linkTargets("/r"));
 		assert.deepStrictEqual([...(documents.files("/r") ?? [])], ["a.md", "b.md"]);
 		facts.commit(documents.commitRead("/r", read({ "a.md": text("A", "x") })));
 		documents.release("/r", new Set(["a.md"]));
 		await macrotask();
-		const labels = () => snapshotNodes(facts.snapshot()).map(snapshotLabel);
+		const labels = () => snapshotNodes(facts.snapshot()).map(FactGraph.label);
 		assert.isFalse(labels().some((label) => label.includes("b.md")));
 		assert.isTrue(labels().some((label) => label.includes("a.md")));
 		documents.release("/r");
@@ -388,12 +388,12 @@ describe("makeDocuments over a fact graph of its own", () => {
 		const { facts, documents } = setup();
 		const files = { "index.md": rootIndex("0.3"), "m.md": text("A", "x"), "n.md": text("B", "x") };
 		facts.commit(documents.commitRead("/r", read(files)));
-		for (const file of Object.keys(files)) ok(facts.get(documents.parsed("/r", file)));
-		ok(facts.get(documents.bundle("/r")));
-		ok(facts.get(documents.linkTargets("/r")));
+		for (const file of Object.keys(files)) facts.getOrThrow(documents.parsed("/r", file));
+		facts.getOrThrow(documents.bundle("/r"));
+		facts.getOrThrow(documents.linkTargets("/r"));
 		assert.doesNotThrow(() => documents.release("/r"));
 		await macrotask();
-		assert.deepStrictEqual(snapshotNodes(facts.snapshot()).map(snapshotLabel), []);
+		assert.deepStrictEqual(snapshotNodes(facts.snapshot()).map(FactGraph.label), []);
 		assert.isUndefined(documents.files("/r"));
 		facts.dispose();
 	});
@@ -406,11 +406,11 @@ describe("makeDocuments over a fact graph of its own", () => {
 				read({ "index.md": rootIndex("0.3"), "m.md": text("A", "x"), "n.md": text("B", "x") }),
 			),
 		);
-		ok(facts.get(documents.bundle("/r")));
+		facts.getOrThrow(documents.bundle("/r"));
 		facts.commit(documents.commitRead("/r", read({ "m.md": text("A", "x"), "n.md": text("B", "x") })));
 		assert.doesNotThrow(() => documents.release("/r", new Set(["m.md", "n.md"])));
 		await macrotask();
-		const labels = snapshotNodes(facts.snapshot()).map(snapshotLabel);
+		const labels = snapshotNodes(facts.snapshot()).map(FactGraph.label);
 		assert.isFalse(labels.some((label) => label.includes("index.md")));
 		assert.isTrue(labels.some((label) => label.startsWith("parsed[") && label.includes("m.md")));
 		facts.dispose();

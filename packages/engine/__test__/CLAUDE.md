@@ -19,6 +19,7 @@ __test__/
                         # (edits, `full` events, refresh requests, documents that come and go, config changes) built into two engines (`EngineExtra.runner`), and the cases the fuzz does not reach
                         # (a reference a document cites moving, a refused read that comes back, the order of findings of one code, an edit while a check runs);
                         # checks/runnerOracleSet.test.ts (depth-aware): the same comparison over two roots that events validate in turn, a config repinned to any projection and a profile swapped (a changed registry);
+                        # checks/readded.test.ts: a document removed and added back with other text reruns its checks and keeps none of the old findings (the graph's `nodeId` names a name and key, so the runner's id-keyed watches must not outlive the document);
                         # checks/{runner,brokenLinks,provenance,registry}.test.ts: which checks an event reran (`EventOutcome.checkRuns`, over fixture
                         # checks from utils/checks.ts), a code set to `off`, a failed run, a planned check, and `broken-links` as a check
                         # at parity with `runSet` and over a bundle of every kind of finding the rule gives; provenance.test.ts: the two `generated-at-drift` checks (a keystroke
@@ -51,17 +52,6 @@ __test__/
                         # and openDocuments (the call's documents as open buffers: the path errors of provideDocuments, nothing
                         # dispatched on failure or for an empty list, the run reads the buffer)
   external/            # external/ExternalReferences.ts
-  facts/               # facts/{FactGraph,cycleRecovery,failure,family,loopDetection,loopFailure,loopFuzz,removeSource,revision,snapshot,sourceFamily}.test.ts
-                        # (revision.test.ts: a fact's revision moves only when a compute's result differs under the fact's equality;
-                        # sourceFamily.test.ts: sources per key, named `name[key]`, created outside a compute and released with removeSource)
-                        # (loopFuzz.test.ts is depth-aware: 250 seeds under `OKFIT_TEST_DEPTH=sample`, 2000 under `full`, which is
-                        # a local run and the `release` tier; the sample is the first 250 seeds of the full run, so a failing seed
-                        # replays at either depth; it reads the depth through utils/testDepth.ts and is named in `DEPTH_AWARE_TESTS`)
-                        # (removeSource.test.ts: a source and the members that read only it leave the registry; a read of a
-                        # removed source is a defect; the registry drops a node on its next scheduler turn, so await `macrotask`),
-                        # facts/watch.test.ts (what `FactGraph.watch` tells: a source written to a different value, a fact whose value moved, a released member and the same id when it is built afresh),
-                        # facts/registryPins.test.ts (one pin per
-                        # upstream effect/reactivity behaviour the contract relies on), facts/scale.test.ts (counts, never time)
   init/                # init/scaffold.ts
   migrate/             # migrate/characterization.test.ts pins today's root-fallback reading and report sources
                         # migrate/{findings,fix}.test.ts: the report and the two safe fixes
@@ -72,7 +62,9 @@ __test__/
                         # cover only the envelope halves this package owns)
   sync/                # sync/{generated,index,log,write}.ts, sync/run.ts
   validate/            # validate/run.ts; validate/spans.test.ts pins the validate path's spans with the kit's
-                        # `SpanCapture` (`@effected/plugin/testing`); never hand-write a capturing tracer
+                        # `SpanCapture` (`@effected/plugin/testing`); never hand-write a capturing tracer. A test that must land an
+                        # interruption inside a span's `end` forks the program inside `SpanCapture.run(effect, { onEnd })` and
+                        # interrupts that fiber from `onEnd` (engine/validateSpan.test.ts's `interruptedAt`)
   verify/              # verify/{locate,splice}.ts; verify/currency.test.ts pins today's verify-then-sync
                         # sequence (generated.at lands after the verification; Tasks 2, 5, 7 flip marked lines)
   utils/               # Shared mocks, helpers, and type utilities (lints.ts: lintResources, lintSurfaces, lintUntrackedResources and
@@ -117,7 +109,9 @@ End-to-end coverage of the assembled program lives in `@okfit/cli`'s and
 - **A depth-aware test is named in `lib/scripts/test-tiers.ts`.** It reads its
   depth through `utils/testDepth.ts`, runs at sample depth on every pull request and at
   full depth in the `release` tier and locally. Add the file to `DEPTH_AWARE_TESTS`
-  (see `okf/decisions/test-tiers.md`).
+  (see `okf/decisions/test-tiers.md`). Today that is the two runner oracle fuzzes,
+  `checks/runnerOracle.test.ts` and `checks/runnerOracleSet.test.ts`; the fact graph's own
+  loop fuzz moved to `@effected/facts` with the graph.
 - **`boundaries.test.ts` reads built output, so it is named in
   `lib/scripts/test-builds.ts`.** The `fast` tier builds `@okfit/engine` for it. A
   new non-e2e test that builds a path to `dist/prod` from `import.meta` (itself or through

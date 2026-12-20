@@ -17,7 +17,7 @@ name: Tier Tests
 #   builds the three bin packages and the packages they depend on (core, engine, profiles; see
 #   E2E_BUILDS in lib/scripts/test-builds.ts). On every pull request.
 # - Release Tests: the packed-install e2e tests of the cli, mcp and plugin packages, and the
-#   depth-aware tests at full depth, the loop fuzz of the fact graph (OKFIT_TEST_TIER=release). The
+#   depth-aware tests at full depth (OKFIT_TEST_TIER=release). The
 #   packed-install tests pack several packages and install them under npm, pnpm and bun, so this job
 #   builds the whole workspace. Only on the release PR (changeset-release/main) and on dispatch:
 #   what they check gates a release, not an ordinary merge, and on every pull request they would

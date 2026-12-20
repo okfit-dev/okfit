@@ -112,7 +112,10 @@ src/
                                cannot edit is `unrecordable`, never forged
   engine/                   -- the engine over the fact graph; its public surface (makeEngine, Engine, resolveFolderSet,
                                 runEntries and the event and state types) is in the barrel, the rest is internal (see
-                                `okf/modules/engine.md#the-engine`)
+                                `okf/modules/engine.md#the-engine`). The fact graph is the kit package `@effected/facts`
+                                (`FactGraph.make()`, `FactGraph.set`, `family.peek` answering an `Option`), not code in this
+                                package: it is internal here, `src/index.ts` names nothing from it, and no file in the
+                                workspace imports `effect/reactivity` (see `okf/decisions/fact-graph-on-effect-reactivity.md`)
     Engine.ts               -- makeEngine (public; `makeForFolders` under its public name), Engine, EngineOptions,
                                 EngineFolderServices, EngineServices (public); make (internal, pins only: the engine's own tests build it), makeForFolders
                                 (both take a last `EngineExtra { checks? }` that replaces `BUILTIN_CHECKS`; only tests pass it), EngineShape (internal: Engine plus `snapshot`
@@ -230,12 +233,10 @@ src/
                                   event an opaque result withholds the diagnostics of a file whose parse moved since it ran
                                 The engine runs it after each step and merges the diagnostics into the published
                                 `RunResult.report.lint`: a step's lint is the runner's diagnostics and nothing else
-  facts/                    -- the fact graph (FactGraph.ts, snapshot.ts, errors.ts, keys.ts: `memberKey`/`rootOfKey`/`fileOfKey`/`inRoot`, the one
-                                format of a `root\0file` member key, pure strings): internal, not in the barrel; the only
-                                code that may import `effect/reactivity`; `watch` (the ids of the nodes whose revision moved or that were released since the last `take`, `nodeId`: the runner's one way to know what moved); sources, facts, families and source families
-                                (keyed sources, `peek` answers a member without making it, `remove` releases a member), a revision for every node (a fact's moves only
-                                when its value changes; every revision is drawn from one counter for the graph, so a number is
-                                never repeated across a member's lifetimes); see `okf/decisions/fact-graph-on-effect-reactivity.md`
+  facts/
+    keys.ts                 -- `memberKey`/`rootOfKey`/`fileOfKey`/`inRoot`, the one format of a `root\0file` member key (pure strings); the
+                                graph itself is `@effected/facts` (its `FactGraph.watch` and `FactGraph.nodeId` tell the runner what
+                                moved), see `okf/decisions/fact-graph-on-effect-reactivity.md`
   external/
     ExternalReferences.ts    -- ReferenceState, ReferenceCheck, ExternalReferences.layerNoop
                                  (phase 7 adds layerHttp)

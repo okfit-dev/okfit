@@ -1,5 +1,7 @@
 import { NodeCrypto } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
+import type { SnapshotNode } from "@effected/facts";
+import { FactGraph } from "@effected/facts";
 import type { MemoryFileSystemSeed } from "@effected/memfs";
 import type { ActorPattern } from "@okfit/core";
 import { Bundle, LoadedConcept } from "@okfit/core";
@@ -10,10 +12,9 @@ import type { EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { ownParse } from "../../src/engine/reportFacts.js";
-import type { SnapshotNode } from "../../src/facts/snapshot.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
-import { macrotask, snapshotLabel, snapshotNodes } from "../utils/factGraph.js";
+import { macrotask, snapshotNodes } from "../utils/factGraph.js";
 import { boundText, boundTo } from "../utils/signals.js";
 
 // A concept's trust signal is a fact keyed on the concept (`signal[root\0file]`): an `edit` event recomputes the signal
@@ -168,7 +169,7 @@ describe("a concept's trust signal is a fact of its own", () => {
 		Effect.gen(function* () {
 			const { engine } = yield* started();
 			const mine = (labels: ReadonlyArray<string>) => labels.filter((label) => label.includes("w.md"));
-			const labelsOf = Effect.map(engine.snapshot(), (graph) => snapshotNodes(graph).map(snapshotLabel));
+			const labelsOf = Effect.map(engine.snapshot(), (graph) => snapshotNodes(graph).map(FactGraph.label));
 			// Positive control: the bound concept has both a signal and a digest in the graph.
 			const before = mine(yield* labelsOf);
 			assert.includeMembers(before, [`signal[${keyOf(ROOT, "w.md")}]`, `signalInput[${keyOf(ROOT, "w.md")}]`]);
@@ -348,7 +349,7 @@ describe("a signal over a real digest", () => {
 	it.effect("a renamed document leaves no member under its old name", () =>
 		Effect.gen(function* () {
 			const { engine } = yield* started();
-			const labelsOf = Effect.map(engine.snapshot(), (graph) => snapshotNodes(graph).map(snapshotLabel));
+			const labelsOf = Effect.map(engine.snapshot(), (graph) => snapshotNodes(graph).map(FactGraph.label));
 			const old = [`signal[${keyOf(ROOT, "r.md")}]`, `signalInput[${keyOf(ROOT, "r.md")}]`];
 			assert.includeMembers(yield* labelsOf, old);
 			const fs = yield* FileSystem.FileSystem;
@@ -375,7 +376,7 @@ describe("a signal over a real digest", () => {
 						snapshotNodes(graph)
 							.filter((node) => ["signal", "signalInput", "humans"].includes(node.name))
 							.filter((node) => node.key === root || node.key?.startsWith(`${root}\0`) === true)
-							.map(snapshotLabel),
+							.map(FactGraph.label),
 					);
 				assert.isAbove((yield* held(ROOT)).length, 0);
 				assert.isAbove((yield* held(OTHER)).length, 0);

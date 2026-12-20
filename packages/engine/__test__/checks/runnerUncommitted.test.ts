@@ -1,9 +1,9 @@
 import { assert, it } from "@effect/vitest";
+import { FactGraph } from "@effected/facts";
 import { Bundle, Facts } from "@okfit/core";
 import { Context, Effect, Option } from "effect";
 import { makeRunner } from "../../src/checks/runner.js";
 import { makeDocuments } from "../../src/engine/documents.js";
-import { make as makeFactGraph } from "../../src/facts/FactGraph.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
 import { NOW, enginePlatform, inputsAt } from "../utils/engine.js";
@@ -30,7 +30,7 @@ it.effect("a run whose result is never committed leaves the pair owed on the nex
 			],
 		});
 		const read = yield* Bundle.read({ root: ROOT });
-		const facts = makeFactGraph();
+		const facts = FactGraph.make();
 		const documents = makeDocuments(facts);
 		const inputs = facts.source("inputs", Option.some(inputsAt(ROOT, { config: sessionConfig() })));
 		const runner = makeRunner({
