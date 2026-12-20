@@ -153,7 +153,7 @@
 			"file": "<root>/extra/okfit.toml",
 			"code": "profile-code-skipped",
 			"severity": "info",
-			"message": "the code of profile \"held\" did not run: [profiles] allow_code is false in the project's config; 1 declared check does not run (okfit context lists it)",
+			"message": "the code of profile \"held\" did not run: [profiles] allow_code is false in okfit.toml; 1 declared check does not run (okfit context lists it)",
 			"bundle": "extra"
 		},
 		{

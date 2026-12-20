@@ -6,11 +6,12 @@ import type { PlatformError } from "effect";
 import { Effect, Equal, FileSystem, Option, Path, Result } from "effect";
 import { provideConfig } from "../config/layer.js";
 import { localConfigPath } from "../config/local.js";
-import type { ProjectConfigFile } from "../config/resolve.js";
+import type { LocalConfigFile, ProjectConfigFile } from "../config/resolve.js";
 import {
 	projectFilePathOf,
 	readLocalConfigFile,
 	readProjectConfigFile,
+	readWithheldLocalFile,
 	resolveProjectConfigFrom,
 } from "../config/resolve.js";
 import type { ConfigRead, ConfigReader } from "../config/set.js";
@@ -336,7 +337,11 @@ export const resolveFolder = (
 					? Option.some({ ...verdict.file.value, value: value.value })
 					: fallbackProject();
 			};
-			const localFile = (demoted: boolean): Option.Option<{ readonly path: string; readonly value: OkfitConfig }> => {
+			// `--no-local` reads the overlay for what it withholds alone (`readWithheldLocalFile`), outside the verdicts: it is no
+			// source of this folder and nothing watches it.
+			let withheldLocal: Option.Option<LocalConfigFile> = Option.none();
+			const localFile = (demoted: boolean): Option.Option<LocalConfigFile> => {
+				if (resolveInput.noLocal === true) return withheldLocal;
 				const verdict = localVerdict;
 				return verdict === undefined
 					? Option.none()
@@ -353,7 +358,9 @@ export const resolveFolder = (
 
 			// 2. The local override beside the project file in force.
 			const projectPath = projectFilePathOf(resolveInput, projectFile(false), path);
-			if (projectPath !== undefined && resolveInput.noLocal !== true) {
+			if (projectPath !== undefined && resolveInput.noLocal === true) {
+				withheldLocal = yield* readWithheldLocalFile(projectPath);
+			} else if (projectPath !== undefined) {
 				const at = localConfigPath(projectPath);
 				if (yield* fs.exists(at)) {
 					const examined = yield* examine(at, Option.none(), Effect.result(readLocalConfigFile(projectPath)));
@@ -440,7 +447,7 @@ export const resolveFolder = (
 			 */
 			const attempt = (
 				project: Option.Option<ProjectConfigFile>,
-				local: Option.Option<{ readonly path: string; readonly value: OkfitConfig }>,
+				local: Option.Option<LocalConfigFile>,
 				reads: Set<string>,
 				rejectedForSet: ReadonlyMap<string, BundleSetConfigError>,
 			) =>

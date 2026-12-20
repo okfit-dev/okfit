@@ -76,6 +76,33 @@ export interface ResolvedProjectConfig {
 	 * project's file or its local overlay (false wins from either) or the winning config is not a project's, else `run`.
 	 */
 	readonly profileCode: "run" | "disallowed";
+	/**
+	 * Why the code switch is off, as the words a finding gives: which file says `[profiles] allow_code = false` (the
+	 * project's, else its local overlay, named relative to the project root and cleaned), or that the local file could not
+	 * be read under `--no-local`. Absent when profile code is not switched off.
+	 */
+	readonly profileCodeOff?: string;
+	/**
+	 * The names of the declared checkouts the project's config trusts: `trusted = true` in the project's file or its local
+	 * overlay (the overlay's value wins, so it can withdraw a grant), and a local `trusted = false` withdraws one even under
+	 * `--no-local`. Read from those files alone, never from the profile-merged config. Empty when the winning config is not
+	 * a project's.
+	 */
+	readonly trustedCheckouts: ReadonlyArray<string>;
+}
+
+/**
+ * The local overlay as {@link resolveProjectConfigFrom} takes it. With `refusalsOnly` (`--no-local`) the file's content and
+ * its grants are dropped and only what it withholds counts: `[profiles] allow_code = false` and `trusted = false`.
+ *
+ * @internal
+ */
+export interface LocalConfigFile {
+	readonly path: string;
+	readonly value: OkfitConfig;
+	readonly refusalsOnly?: boolean;
+	/** The file could not be read (`--no-local` only): nothing can be said about what it withholds, so code is withheld. */
+	readonly unreadable?: boolean;
 }
 
 /**
@@ -249,7 +276,7 @@ export const readProjectConfigFile: Effect.Effect<
 export const readLocalConfigFile = (
 	projectFilePath: string,
 ): Effect.Effect<
-	Option.Option<{ readonly path: string; readonly value: OkfitConfig }>,
+	Option.Option<LocalConfigFile>,
 	ConfigMalformedError | ConfigReadError | PlatformError.PlatformError,
 	FileSystem.FileSystem | Path.Path
 > =>
@@ -259,6 +286,30 @@ export const readLocalConfigFile = (
 		if (!(yield* fs.exists(candidate))) return Option.none();
 		return Option.some({ path: candidate, value: yield* readLocalOverlay(projectFilePath, candidate) });
 	});
+
+/**
+ * The local override read for what it withholds alone (`--no-local`): its content and grants are dropped (`refusalsOnly`),
+ * and a file that cannot be read does not fail the command, which is what the flag is for, but withholds profile code
+ * (`unreadable`), since nothing is known about what it forbids.
+ *
+ * @internal
+ */
+export const readWithheldLocalFile = (
+	projectFilePath: string,
+): Effect.Effect<Option.Option<LocalConfigFile>, never, FileSystem.FileSystem | Path.Path> =>
+	readLocalConfigFile(projectFilePath).pipe(
+		Effect.map(Option.map((found): LocalConfigFile => ({ ...found, refusalsOnly: true }))),
+		Effect.catch(() =>
+			Effect.succeed(
+				Option.some<LocalConfigFile>({
+					path: localConfigPath(projectFilePath),
+					value: { extensions: {} },
+					refusalsOnly: true,
+					unreadable: true,
+				}),
+			),
+		),
+	);
 
 /**
  * Which file, if any, takes a local override: the absolute path of a project-tier or `--config` winner. The path comes
@@ -286,14 +337,17 @@ export const projectFilePathOf = (
 export const resolveProjectConfigFrom = (
 	input: ResolveProjectConfigInput,
 	file: Option.Option<ProjectConfigFile>,
-	local: Option.Option<{ readonly path: string; readonly value: OkfitConfig }>,
+	found: Option.Option<LocalConfigFile>,
 ): Effect.Effect<ResolvedProjectConfig, never, Path.Path | FileSystem.FileSystem | Digest.Digest | ProfileResolver> =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
 		const discoveredSource = Option.getOrUndefined(file);
 		const fileConfig: OkfitConfig = discoveredSource === undefined ? { extensions: {} } : discoveredSource.value;
 		const discoveredPath = discoveredSource === undefined ? undefined : path.resolve(input.cwd, discoveredSource.path);
-		const localConfig: Option.Option<OkfitConfig> = Option.map(local, (found) => found.value);
+		// A file read for its refusals alone (`--no-local`) is no source: its content and its grants are not in the config.
+		const local = Option.filter(found, (file) => file.refusalsOnly !== true);
+		const localConfig: Option.Option<OkfitConfig> = Option.map(local, (file) => file.value);
+		const withheld: Option.Option<OkfitConfig> = Option.map(found, (file) => file.value);
 		const loaded: ReadonlyArray<ConfigSourceInfo> = [
 			...(discoveredSource === undefined
 				? []
@@ -323,7 +377,7 @@ export const resolveProjectConfigFrom = (
 		const codeSwitchedOff =
 			ownsProject &&
 			(fileConfig.profiles?.allow_code === false ||
-				Option.exists(localConfig, (overlay) => overlay.profiles?.allow_code === false));
+				Option.exists(found, (file) => file.unreadable === true || file.value.profiles?.allow_code === false));
 		const effectiveFile: OkfitConfig = !ownsProject
 			? Struct.omit(overlaid, ["profiles"])
 			: codeSwitchedOff
@@ -358,6 +412,24 @@ export const resolveProjectConfigFrom = (
 				: NOT_A_PROJECT_CONFIG,
 		);
 		const bundleRoot = resolveBundleRoot(projectRoot, merged, path);
+		// The file named in the finding that says why profile code did not run: relative to the project root, and cleaned.
+		const shown = (file: string): string => {
+			const relative = path.relative(projectRoot, file);
+			return untrustedLine(
+				relative === "" || relative.startsWith("..") || path.isAbsolute(relative) ? path.basename(file) : relative,
+			);
+		};
+		const codeOff = !codeSwitchedOff
+			? undefined
+			: fileConfig.profiles?.allow_code === false
+				? `[profiles] allow_code is false in ${shown(discoveredPath ?? discoveredSource?.path ?? "")}`
+				: Option.match(found, {
+						onNone: () => "[profiles] allow_code is false in the project's config",
+						onSome: (file) =>
+							file.unreadable === true
+								? `${shown(file.path)} could not be read, so it is not known whether it forbids profile code`
+								: `[profiles] allow_code is false in ${shown(file.path)}`,
+					});
 
 		return {
 			projectRoot,
@@ -374,8 +446,33 @@ export const resolveProjectConfigFrom = (
 			localConfig,
 			projectTier: ownsProject,
 			profileCode: ownsProject && !codeSwitchedOff ? "run" : "disallowed",
+			...(codeOff === undefined ? {} : { profileCodeOff: codeOff }),
+			trustedCheckouts: ownsProject ? trustedCheckoutsOf(fileConfig, localConfig, withheld) : [],
 		};
 	});
+
+/**
+ * The checkouts the project's config trusts, from its files alone: the project file's `trusted = true`, then the local
+ * overlay's value over it (a grant or a withdrawal), then what the local file withholds when it is read for its refusals
+ * only (`--no-local`): a `trusted = false` there still withdraws, and a `trusted = true` there grants nothing.
+ */
+const trustedCheckoutsOf = (
+	file: OkfitConfig,
+	overlay: Option.Option<OkfitConfig>,
+	withheld: Option.Option<OkfitConfig>,
+): ReadonlyArray<string> => {
+	const trusted = new Set<string>();
+	const entries = (config: OkfitConfig | undefined) => Object.entries(config?.checkouts ?? {});
+	for (const [name, checkout] of entries(file)) if (checkout.trusted === true) trusted.add(name);
+	for (const [name, checkout] of entries(Option.getOrUndefined(overlay))) {
+		if (checkout.trusted === true) trusted.add(name);
+		else if (checkout.trusted === false) trusted.delete(name);
+	}
+	for (const [name, checkout] of entries(Option.getOrUndefined(withheld))) {
+		if (checkout.trusted === false) trusted.delete(name);
+	}
+	return [...trusted];
+};
 
 /**
  * The config-resolution step byte-identical between `validate` and
@@ -401,11 +498,15 @@ export const resolveProjectConfig = (
 		const path = yield* Path.Path;
 		const file = yield* readProjectConfigFile;
 		// The overlay applies only when the winning source is a project file (discovered by the "project" resolver, or
-		// named with --config), and sits beside that file.
+		// named with --config), and sits beside that file. `--no-local` drops what it says and what it grants but reads it
+		// all the same, for what it withholds (`allow_code = false`, `trusted = false`): a flag that skips the overlay must
+		// not undo a protection written there, and a local file that does not parse still fails the command.
 		const projectFilePath = projectFilePathOf(input, file, path);
 		const local =
-			projectFilePath !== undefined && input.noLocal !== true
-				? yield* readLocalConfigFile(projectFilePath)
-				: Option.none();
+			projectFilePath === undefined
+				? Option.none()
+				: input.noLocal === true
+					? yield* readWithheldLocalFile(projectFilePath)
+					: yield* readLocalConfigFile(projectFilePath);
 		return yield* resolveProjectConfigFrom(input, file, local);
 	}).pipe(Effect.withSpan("ProjectConfig.resolve"));

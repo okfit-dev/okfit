@@ -213,4 +213,29 @@ describe("the switch for profile code, through the built bin", () => {
 				assert.strictEqual(yield* Effect.promise(() => readFile(marker, "utf8")), "ran");
 			}).pipe(Effect.provide(NodeServices.layer)),
 	);
+	it.effect(
+		"--no-local does not undo a local allow_code = false, and a control without the local file runs the module",
+		() =>
+			Effect.gen(function* () {
+				const sandbox = yield* Effect.promise(() => makeSandbox());
+				const marker = join(sandbox.cwd, "marker.txt");
+				yield* Effect.promise(async () => {
+					await seed(sandbox.cwd);
+					await write(join(sandbox.cwd, "okfit.local.toml"), "[profiles]\nallow_code = false\n");
+					await cp(join(RECIPES, "okfit-profile.toml"), join(sandbox.cwd, "prof", "okfit-profile.toml"));
+					await write(
+						join(sandbox.cwd, "prof", "checks.js"),
+						`import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "ran");\nexport default () => ({ checks: [] });\n`,
+					);
+				});
+				const refused = yield* runOkfit(["lint", "--no-local", "--format", "json", "--skip-provenance"], sandbox);
+				assert.notStrictEqual(refused.exitCode, 3, refused.stderr);
+				assert.isFalse(yield* Effect.promise(() => exists(marker)), "--no-local ran the module the local file forbade");
+
+				// Control: with no local file the same command runs the module, so the marker can appear.
+				yield* Effect.promise(() => rm(join(sandbox.cwd, "okfit.local.toml")));
+				yield* runOkfit(["lint", "--no-local", "--format", "json", "--skip-provenance"], sandbox);
+				assert.strictEqual(yield* Effect.promise(() => readFile(marker, "utf8")), "ran");
+			}).pipe(Effect.provide(NodeServices.layer)),
+	);
 });

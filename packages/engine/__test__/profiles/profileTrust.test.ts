@@ -411,3 +411,125 @@ describe("what a profile's own manifest may say", () => {
 			),
 	);
 });
+
+describe("nested checkouts", () => {
+	/** `outer` at `a` and `inner` at `a/b` (holding the bundle `aa` and its profile), each trusted or not. */
+	const nested = (outer: boolean, inner: boolean, key: string) => ({
+		"okfit.toml": [
+			`[checkouts.outer]\nrepo = "o/outer"\npath = "a"\nkind = "path"\ntrusted = ${outer}\n`,
+			`[checkouts.inner]\nrepo = "o/inner"\npath = "a/b"\nkind = "path"\nbundles = ["aa"]\ntrusted = ${inner}\n`,
+		].join("\n"),
+		"a/b/aa/okfit.toml": '[bundle]\npath = "."\n[bundle.profile]\npath = "../prof"\n',
+		"a/b/aa/index.md": INDEX,
+		"a/b/prof/okfit-profile.toml": QUIET,
+		"a/b/prof/checks.js": counting(key),
+	});
+
+	it.effect("code in a bundle runs only when every checkout that holds it is trusted", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				for (const [outer, inner, expected] of [
+					[false, true, "untrusted"],
+					[true, false, "untrusted"],
+					[true, true, "ran"],
+				] as const) {
+					const key = uniqueKey();
+					yield* writeTree(dir, nested(outer, inner, key));
+					const aa = entryNamed(yield* setAt(dir), "aa");
+					assert.strictEqual(Option.getOrThrow(aa.profile).code, expected, `outer=${outer} inner=${inner}`);
+					assert.strictEqual(loadsOf(key), expected === "ran" ? 1 : 0, `outer=${outer} inner=${inner}`);
+				}
+			}),
+		),
+	);
+
+	it.effect("the finding names the checkout that is not trusted", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, nested(false, true, uniqueKey()));
+				const aa = entryNamed(yield* setAt(dir), "aa");
+				assert.include(aa.issues.find((d) => d.code === "profile-code-skipped")?.message ?? "", 'checkout "outer"');
+			}),
+		),
+	);
+});
+
+describe("a checkout cannot quiet the findings about its own profile", () => {
+	it.effect("profile-code-skipped takes its severity from the consumer's config, not the bundle's own [lint]", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, mounted("", DECLARING, throwing(uniqueKey()), '[lint]\nprofile_code_skipped = "off"\n'));
+				const quiet = entryNamed(yield* setAt(dir), "aa");
+				assert.deepStrictEqual(
+					quiet.issues.filter((d) => d.code === "profile-code-skipped").map((d) => d.severity),
+					["info"],
+				);
+				// the consumer can turn it off, or raise it
+				for (const [level, expected] of [
+					["off", [] as Array<string>],
+					["warn", ["warning"]],
+				] as const) {
+					yield* writeTree(
+						dir,
+						mounted("", DECLARING, throwing(uniqueKey()), "", {
+							"okfit.toml": `[lint]\nprofile_code_skipped = "${level}"\n[checkouts.ss]\nrepo = "o/n"\npath = "ss"\nkind = "path"\nbundles = ["aa"]\n`,
+						}),
+					);
+					assert.deepStrictEqual(
+						entryNamed(yield* setAt(dir), "aa")
+							.issues.filter((d) => d.code === "profile-code-skipped")
+							.map((d) => d.severity),
+						expected,
+						level,
+					);
+				}
+			}),
+		),
+	);
+
+	it.effect("profile-unloadable and profile-contract-unsupported follow the consumer's config too", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(
+					dir,
+					mounted(
+						"",
+						QUIET.replace("contract = 1", "contract = 7"),
+						counting(uniqueKey()),
+						'[lint]\nprofile_contract_unsupported = "off"\n',
+					),
+				);
+				const unsupported = entryNamed(yield* setAt(dir), "aa").issues.filter(
+					(d) => d.code === "profile-contract-unsupported",
+				);
+				assert.strictEqual(unsupported.length, 1);
+				yield* writeTree(
+					dir,
+					mounted("", QUIET, counting(uniqueKey()), '[lint]\nprofile_unloadable = "off"\n', {
+						"ss/prof/okfit-profile.toml": "[profile\n",
+					}),
+				);
+				const unloadable = entryNamed(yield* setAt(dir), "aa").issues.filter((d) => d.code === "profile-unloadable");
+				assert.strictEqual(unloadable.length, 1);
+			}),
+		),
+	);
+});
+
+describe("the skip message names the file that said false", () => {
+	it.effect("the project's file, its local overlay, and the local file even under --no-local", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				const message = (entry: ReturnType<typeof entryNamed>) =>
+					entry.issues.find((d) => d.code === "profile-code-skipped")?.message ?? "";
+				yield* writeTree(dir, own("[profiles]\nallow_code = false\n", DECLARING, throwing(uniqueKey())));
+				assert.include(message(entryNamed(yield* setAt(dir), "okf")), "allow_code is false in okfit.toml");
+				yield* writeTree(
+					dir,
+					own("", DECLARING, throwing(uniqueKey()), { "okfit.local.toml": "[profiles]\nallow_code = false\n" }),
+				);
+				assert.include(message(entryNamed(yield* setAt(dir), "okf")), "allow_code is false in okfit.local.toml");
+			}),
+		),
+	);
+});

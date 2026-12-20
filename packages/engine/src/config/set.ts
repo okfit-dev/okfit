@@ -647,8 +647,10 @@ const readGoverning = (
 					`"${key}" in ${file} is ignored; it belongs in the ${where}`,
 				),
 			),
-			...profileIssues(merged.config, file, merged.profileFindings),
-			...skippedIssues(merged.config, file, merged.profile, options.withheldBecause),
+			// The consumer decides how loudly a mounted bundle's profile problems are told: a checkout's own `[lint]` must not
+			// be able to silence the note that its code did not run, or that its profile did not load.
+			...profileIssues(options.issueConfig, file, merged.profileFindings),
+			...skippedIssues(options.issueConfig, file, merged.profile, options.withheldBecause),
 		];
 		return { state: "present", ...merged, configPath: file, issues } satisfies Governing;
 	});
@@ -702,29 +704,31 @@ const skippedIssues = (
 	});
 
 /**
- * What the consumer's own config lets the code of a profile run, for a bundle in the declared checkout `innermost` (or in
- * none, when `undefined`), and the words that say why it does not. Only the consumer's config decides: its `[profiles]
- * allow_code` (false wins) and the `trusted` of the checkout, both read from the project's file or its local overlay and
- * never from anything the checkout or the profile supplies.
+ * What the consumer's own config lets the code of a profile run, for a bundle inside the declared checkouts `within`
+ * (outermost first; none for a bundle outside every checkout), and the words that say why it does not. Only the
+ * consumer's config decides: its `[profiles] allow_code` (false wins) and the `trusted` of each checkout, read from the
+ * project's file or its local overlay and never from anything the checkout or the profile supplies. Code in a nested
+ * checkout runs only when every checkout that holds it is trusted: the owner of an outer repository controls what lies
+ * inside it.
  */
 const codeFor = (
-	resolved: Pick<ResolvedProjectConfig, "profileCode" | "projectTier" | "config">,
-	innermost: string | undefined,
+	resolved: Pick<ResolvedProjectConfig, "profileCode" | "profileCodeOff" | "projectTier" | "trustedCheckouts">,
+	within: ReadonlyArray<string>,
 ): { readonly code: ProfileScope["code"]; readonly because: string } => {
 	if (resolved.profileCode === "disallowed") {
 		return {
 			code: "disallowed",
 			because: resolved.projectTier
-				? "[profiles] allow_code is false in the project's config"
+				? (resolved.profileCodeOff ?? "[profiles] allow_code is false in the project's config")
 				: "the config that governs this run is not a project's config, which cannot allow profile code",
 		};
 	}
-	if (innermost === undefined) return { code: "run", because: "" };
-	return resolved.config.checkouts?.[innermost]?.trusted === true
+	const untrusted = within.find((name) => !resolved.trustedCheckouts.includes(name));
+	return untrusted === undefined
 		? { code: "run", because: "" }
 		: {
 				code: "untrusted",
-				because: `checkout "${untrustedLine(innermost)}" is not trusted (set trusted = true on [checkouts.${untrustedLine(innermost)}] in the project's config to run it)`,
+				because: `checkout "${untrustedLine(untrusted)}" is not trusted (set trusted = true on [checkouts.${untrustedLine(untrusted)}] in the project's config to run it)`,
 			};
 };
 
@@ -1482,11 +1486,11 @@ export const resolveBundleSetWith = (
 		// Read every bundle's governing config first: whether git is asked about the consumer's repository depends on them.
 		const governings = new Map<Draft, Governing>();
 		const defaultGoverning = yield* mergeWithProfile({ extensions: {} });
-		const ownCode = codeFor(resolved, undefined);
+		const ownCode = codeFor(resolved, []);
 		for (const draft of drafts) {
 			if (draft === own) continue;
 			const innermost = draft.within.at(-1);
-			const code = innermost === undefined ? ownCode : codeFor(resolved, innermost);
+			const code = innermost === undefined ? ownCode : codeFor(resolved, draft.within);
 			governings.set(
 				draft,
 				Option.isSome(draft.blocked) || Option.isNone(draft.real)
