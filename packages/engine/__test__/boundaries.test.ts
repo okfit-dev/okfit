@@ -107,8 +107,9 @@ describe("@okfit/engine boundaries", () => {
 });
 
 /**
- * What the fact graph names and the public engine surface must not: a type from `src/facts/` in the built entry. `Source<`
- * is bounded on the left so a name that merely ends in it (`ConfigSource<...>`, in a comment) is not one.
+ * What the fact graph names and the public engine surface must not: a type of the fact graph, or an internal engine shape,
+ * in the built entry. `Source<` is bounded on the left so a name that merely ends in it (`ConfigSource<...>`, in a comment)
+ * is not one.
  */
 const FACT_GRAPH_NAMES =
 	/\bSource<|\bSnapshotNode\b|\bRecomputed\b|\bFactFailure\b|\bAtomRegistry\b|\bEventOutcome\b|\bEngineShape\b|\bsnapshot\??:/g;
