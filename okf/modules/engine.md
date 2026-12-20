@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T07:09:53Z
+  at: 2026-12-20T07:52:19Z
 x-okfit-integrity:
   generated:
-    body: a5a0e9b9f7f2d9ac
+    body: 631340620c6ced76
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -1141,14 +1141,22 @@ runs it:
 profile, disabledChecks? })` is pure: it lists the built-in registry plus the loaded profile's `checks`
 as `CheckStatusEntry` values (id, source, scope, codes, kind, `severity`, `requires`, `status`).
 A code's severity resolves through `OkfitConfig.severityFor`, given the loaded profile's manifest `[codes]` defaults; a check whose codes differ shows
-`mixed`. The status is `planned` or `unavailable` as declared, else `disabled-by-front-end` when
+`mixed`. A check the profile's manifest declares whose code module did not load is listed after those, from the
+manifest (`unloadedChecksOf`), as `profile-code-disallowed` (the config switched profile code off) or
+`checkout-untrusted` (the checkout holds no trust); the loader of built-ins yields neither today. The status is `planned` or `unavailable` as declared, else `disabled-by-front-end` when
 `disabledChecks` holds it, else `disabled-by-config` when every code is `off`, else
 `implemented`. `config-local-tracked` is a set-step finding and no registered check, so it is never listed.
 `describeConfigStates(sources, recorded?)` gives each config source the command read as `committed`,
 and a source the engine rejected as `rejected` with its reason as one plain line. It
 needs no live engine, so `okfit context` and `describe_vocabulary` call both from the resolved config
 and answer `checks` and `config_states`; the CLI and the MCP server stop on a malformed config as
-before, so there a source is only ever `committed`. `Engine.checkStatus(root)` adds `last_run`
+before, so there a source is only ever `committed`. `describeProfile({ config, profile, profileProse })` (`render/context.ts`) is the same kind of pure function for the rest of
+what `okfit context` and `describe_vocabulary` say about a profile: `profile_source`, the profile's declared `codes` with their
+resolved severity, and per type and tag where it came from (`origin`: `profile`, `project` or `both`, by structural comparison with
+the profile's own config) and the type's `scaffold` (`scaffoldsOf`, the projection `Facts.Scaffolds` holds too). The profile's
+own words in it (version, description, a code's description, scaffold option text, a scaffold failure's message) leave it as one
+`untrustedLine`; the project's own text is passed on as written. `contextEnvelope` takes it as `profileDescription`.
+`Engine.checkStatus(root)` adds `last_run`
 (`age_seconds` against the engine's clock and the stored refresh `reason`) for a check with a result;
 no front end shows it, since only the language server keeps results.
 

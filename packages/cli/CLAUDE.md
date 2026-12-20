@@ -14,7 +14,8 @@ may act on is `okf/decisions/cli-acts-on-every-writable-bundle.md`.
 
 `okfit context` prints the same orientation data (project root, bundle
 root, config path, profile, vocabulary, and the engine's `checks` with each
-one's status and the `config_states`) without loading the bundle — cheap
+one's status, the `config_states`, `profile_source`, the profile's `codes`, and each type's `origin` and `scaffold`)
+without loading the bundle — cheap
 enough for a Claude Code hook to call on every session and every in-bundle
 write.
 
@@ -184,7 +185,8 @@ src/
     context.ts                  -- humanContext (human half; the envelope half is
                                     @okfit/engine's ContextEnvelope/contextEnvelope; prints a `check <id>: <status>`
                                     line per check that is not implemented, a `config rejected` line per rejected
-                                    source and `checks: <n> implemented`)
+                                    source and `checks: <n> implemented`; `profile source:`/`profile description:`,
+                                    a `codes:` block and a `scaffold:` line per type, every string through `oneLine`)
     human.ts                     -- Counts, line, human, humanDoc (the Doc form, with
                                     GitHub annotations), annotationDir, summary
     sync.ts                       -- humanSync (human half of @okfit/engine's SyncEnvelope), humanClockWarning (the one stderr line for

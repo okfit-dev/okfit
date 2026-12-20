@@ -355,6 +355,10 @@ directories:
 
 Each directory carries its own `index.md`. What `okfit init` writes into these files is the CLI plan's concern, not this package's.
 
+## What a front end shows of a profile
+
+`okfit context` and the MCP server's `describe_vocabulary` say where a profile's vocabulary came from, so a reader sees what a profile adds to the project and what the project changed. Both answer `profile_source` (the manifest's `name`, `version`, `description` and `contract`, and whether its code ran), `codes` (each `[codes.<name>]` entry namespaced as `<profile>/<name>`, with its default level, the level the config resolves it to and its `description`), and, per type, `origin` (`profile`, `project` or `both`) and `scaffold` (the file pattern and options `okfit new` takes, with the ones a required key derives from `fields` listed too). The profile's own strings (`version`, `description`, a code's `description`, a scaffold option's `description` and `values`) are written by whoever wrote the manifest, so a front end prints each as one plain line: no control character, bidi override or line break reaches a terminal or an agent. Keep that in mind when you write one; a manifest needs no escaping of its own.
+
 ## Derivation
 
 `Derivation` is package-global, not per profile:

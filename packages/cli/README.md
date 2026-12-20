@@ -739,6 +739,7 @@ one above:
  "config_path": null,
  "profile": "software-project",
  "profile_requested": null,
+ "profile_source": { "origin": "builtin", "name": "software-project", "version": null, "description": "...", "contract": 1, "path": null, "code_state": "ran", "state": "committed" },
  "index_path": "/abs/path/to/my-repo/okf/index.md",
  "index_exists": true,
  "actors": { "agent": null },
@@ -765,6 +766,15 @@ profile `okfit` does not recognise — `profile` is `null` but
 `profile_requested` still names what was asked for, so `okfit context
 --format human` prints `profile: (none) (requested <name>, unknown)` in
 that one case.
+
+`profile_source` is `null` when `profile` is. `codes` lists the codes the profile
+declares (`{ code, owner, source, default, severity, description }`, sorted by code), and
+each entry of `types` carries `origin` (`profile`, `project` or `both`), `scaffold`
+(`{ file, options }`, how `okfit new` makes the type; `null` with `scaffold_error` saying why
+when it does not fit) and each entry of `tags` an `origin`. A profile's own text in these
+(`version`, `description`, a code's and a scaffold option's description) is one plain line of at
+most 500 characters; the human format adds a `profile source:` line, a `codes:` block and a
+`scaffold:` line under each type.
 
 ## Message conventions
 

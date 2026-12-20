@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T07:09:53Z
+  at: 2026-12-20T07:52:19Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: e67c734ea234a7bc
+    body: d6e0417afebd7226
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -404,14 +404,38 @@ without running any. The JSON envelope's `checks` lists the registry for the bun
 profile, in report order: per check `id`, `source` (`core.lint`, `core.conformance` or
 `profile`), `scope`, `codes`, `kind`, `severity` (the code's configured level, or
 `mixed` when its codes differ, `off` when all are off), `status` (`implemented`,
-`planned`, `unavailable`, `disabled-by-config` when every code is `off`) and `requires`
-(`git`, `disk`). `config_states` lists each config file the command read as `{ path, tier,
+`planned`, `unavailable`, `disabled-by-config` when every code is `off`, and, for a check a profile's
+manifest declares whose code module was not loaded, `profile-code-disallowed` when the config switched profile
+code off or `checkout-untrusted` when the profile's checkout is not trusted; such a check is listed from the
+manifest, so the reason is visible) and `requires` (`git`, `disk`). `config_states` lists each config file the command read as `{ path, tier,
 state, reason }`, `state` being `committed` or `rejected`; a malformed file stops `context`
 before it can print, so every entry is `committed` today. A set with no bundle of its own,
 or an invalid bundle, answers `checks: []`. The human output prints one line `check <id>: <status>`
 for each check that does not run as implemented (none by default), a `config rejected (<tier>): <path>: <reason>` line per rejected
 source, and `checks: <n> implemented`. The SessionStart hook reads the JSON and picks its fields,
-so it is unaffected. The language server's `untracked` and `config-local-tracked` checks are
+so it is unaffected.
+
+The envelope also says where its vocabulary came from, with additions only (every field above is unchanged).
+`profile_source` is `null` when `profile` is, else `{ origin, name, version, description, contract, path,
+code_state, state }`: `origin` is `builtin` (the only one produced today; `path` and `package` are for profiles
+loaded from elsewhere), `version` and `description` the profile's own and `null` when it states none, `contract`
+the manifest's contract major, `path` the manifest's path (`null` for a built-in), `code_state` `ran`, `none`
+(the profile has no code), `disallowed` or `untrusted`, and `state` `committed` or `rejected`. `codes` lists the codes
+the profile declares, sorted, each `{ code, owner, source, default, severity, description }`: `code` is namespaced
+(`software-project/publication-drift`), `default` the manifest's level, `severity` what it resolves to under the
+config (`off` when the project turned it off) and `source` where a finding with it reports; it is `[]` with no profile.
+Each `types[]` entry gains `origin` (`profile` when the profile declares the type and the project's files change
+nothing of it, `project` when only the project's files declare it or there is no profile, `both` when the project
+changes what the profile declares), `scaffold` (how `okfit new` makes a concept of the type: `{ file, options }`, the
+file pattern relative to the bundle root and each option as `{ name, description, required, kind, values }` in the
+order the scaffold declares them; `null` when the type's scaffold does not fit its derived pieces) and
+`scaffold_error` (then one plain line saying why, else `null`). Each `tags[]` entry gains `origin`. A profile's own
+words in these fields (`version`, `description`, a code's description and a scaffold option's description) come back
+as one plain line of at most 500 characters in both formats, whichever bundle they are shown for; the project's own
+scaffold text is printed as written in JSON. The human output adds `profile source:` and `profile description:`
+lines under `profile:`, a `codes:` block after the checks, and a `scaffold: <file> (<option>*, ...)` line under each
+type (`*` marks a required option, and every string is one plain line); a type or tag the project's files declare or
+change carries `(this project's)` or `(changed here)` when the bundle has a profile. The language server's `untracked` and `config-local-tracked` checks are
 not shown here: `context` lists what the CLI runs.
 
 ## okfit verify

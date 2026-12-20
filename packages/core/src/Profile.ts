@@ -66,8 +66,9 @@ const Namespace = Schema.String.annotate({
 const OUTSIDE_STATE = Schema.Literals(["git", "disk"]);
 
 /**
- * One `[codes.<name>]` declaration. `description` is a profile's own prose and no front end prints it today: whatever
- * prints it must clean it first (the engine's `untrustedLine`), as for a type's or a tag's description.
+ * One `[codes.<name>]` declaration. `description` is a profile's own prose; `okfit context` and `describe_vocabulary`
+ * print it (`codes`), cleaned with the engine's `untrustedLine` as a type's or a tag's description is, and whatever else
+ * prints it must clean it the same way.
  */
 const ProfileCodeDeclaration = Schema.Struct({
 	description: Schema.String.annotate({ description: "What a finding with this code means." }),
@@ -250,8 +251,8 @@ export const ProfileHeader = Schema.Struct({
 			description: "The profile contract major this manifest was written for.",
 			examples: [1],
 		}),
-		// `version` and `description` are a profile's own prose and no front end prints either today: whatever prints
-		// one must clean it first (the engine's `untrustedLine`).
+		// `version` and `description` are a profile's own prose; `okfit context` and `describe_vocabulary` print them
+		// (`profile_source`), cleaned with the engine's `untrustedLine`, and whatever else prints one must clean it too.
 		version: Schema.optionalKey(
 			Schema.String.annotate({ description: "The profile's own version, informational; shown by okfit context." }),
 		),
