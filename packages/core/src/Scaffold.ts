@@ -5,6 +5,7 @@ import { Result, Schema } from "effect";
 import type { Actor } from "./Actor.js";
 import { Concept } from "./Concept.js";
 import { PLACEHOLDER_NAME_PATTERN, parseTemplate, placeholdersIn, placeholdersOf } from "./internal/placeholders.js";
+import { SCAFFOLD_RESERVED_KEYS } from "./internal/scaffoldKeys.js";
 import { named, shown, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
 import type { OkfitConfig, TypeDeclaration } from "./OkfitConfig.js";
 import { ScaffoldFrontmatterValue, ScaffoldOption } from "./OkfitConfig.js";
@@ -429,7 +430,7 @@ const renderConcept = (
 	const frontmatter: Record<string, unknown> = Object.create(null);
 	frontmatter.type = type;
 	for (const [key, value] of Object.entries(definition.frontmatter)) {
-		if (key === "type" || key === "generated") continue;
+		if (SCAFFOLD_RESERVED_KEYS.includes(key)) continue;
 		if (typeof value === "string") {
 			if (!isUnset(value)) frontmatter[key] = expand(value);
 		} else if (Array.isArray(value)) {

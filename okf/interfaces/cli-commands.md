@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T16:21:56Z
+  at: 2026-12-20T16:26:15Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 1fb8dbdfb4f1b5fb
+    body: 4b1ad6b510096238
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -934,7 +934,7 @@ its write call can still redirect that one call.
 
 The file is stamped by the clock and the config: with `[actors] agent` set, its `generated` block is
 `by` that actor and `at` the clock's time (`OKFIT_NOW` in tests); with none, there is no `generated` block. It never
-writes `verified`, `x-okfit-integrity` or an index entry: run `okfit sync` next to regenerate `index.md` and the
+writes `verified`, `x-okfit-integrity` or an index entry (a scaffold that sets `verified`, `x-okfit-integrity`, `type` or `generated` in its frontmatter is refused when the config or the profile manifest is read, so `okfit init` refuses it too): run `okfit sync` next to regenerate `index.md` and the
 stamps (bundle edit, commit, `pnpm exec okfit sync`, commit the stamps), and `okfit validate`. A key the type
 requires that the file lacks (a list or structured key, such as a Reference's `sources` or a Publication's
 `x-okfit-renders`, or a key the scaffold does not write) is listed as "still to add by hand" and in `pending`; until it is added

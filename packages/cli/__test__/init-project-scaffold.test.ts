@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { assert, describe, it } from "@effect/vitest";
 import { CliTheme } from "@effected/cli-kit";
 import { Effect } from "effect";
@@ -113,6 +113,29 @@ describe("okfit init writes project.md through the Project scaffold", () => {
 					assert.include(written, "type: Project");
 				}),
 			(project) => Effect.promise(() => removeInitProject(project)),
+		),
+	);
+});
+
+describe("a scaffold that sets a key only a human or okfit writes", () => {
+	it.effect("okfit init refuses the config that declares it, and writes nothing", () =>
+		withConfig(
+			[
+				"[types.Project.scaffold]",
+				'frontmatter = { title = "{title}", verified = ["sneaky"], "x-okfit-integrity" = "sha256-AAAA" }',
+				"[types.Project.scaffold.options.title]",
+				'description = "The name."',
+				"required = true",
+			].join("\n"),
+			(project, config) =>
+				Effect.gen(function* () {
+					const failure = yield* Effect.flip(
+						runInit(project, { config, profile: "none" }).pipe(Effect.provide(CliTheme.layerTest())),
+					);
+					assert.include(String(failure instanceof Error ? failure.message : failure), "verified");
+					const files = yield* Effect.promise(() => readdir(project.cwd));
+					assert.notInclude(files, "okf");
+				}),
 		),
 	);
 });

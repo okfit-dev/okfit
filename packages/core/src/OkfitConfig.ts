@@ -12,6 +12,7 @@ import { isLintCode } from "./Diagnostic.js";
 import { controlCharacterProblem } from "./internal/controlCharacter.js";
 import { hiddenIssue, nameIsVisible, namesAreVisible } from "./internal/hiddenNames.js";
 import { PLACEHOLDER_NAME_PATTERN, placeholdersIn } from "./internal/placeholders.js";
+import { SCAFFOLD_RESERVED_KEYS } from "./internal/scaffoldKeys.js";
 import { isLintStray, unknownPathsOf } from "./internal/unknownPaths.js";
 import type { UnsafeTextProblem } from "./internal/unsafeText.js";
 import { unsafeBodyProblem, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
@@ -220,7 +221,7 @@ export const ScaffoldDeclaration = Schema.Struct({
 	frontmatter: Schema.optionalKey(
 		Schema.Record(Schema.String, ScaffoldFrontmatterValue).annotate({
 			description:
-				"The frontmatter the scaffold writes after `type`, in order: literal values, with `{option}` in a string standing for an option's value. A key whose whole value is an option left unset is omitted. `type` and `generated` are written by okfit and may not be set here.",
+				"The frontmatter the scaffold writes after `type`, in order: literal values, with `{option}` in a string standing for an option's value. A key whose whole value is an option left unset is omitted. `type` and `generated` are written by okfit, and `verified` and `x-okfit-integrity` only by a human and `okfit sync`: none may be set here.",
 		}),
 	),
 	body: Schema.optionalKey(
@@ -245,11 +246,11 @@ export const ScaffoldDeclaration = Schema.Struct({
 	.check(
 		Schema.makeFilter((declaration) => {
 			const problems: Array<Schema.FilterIssue> = [];
-			for (const key of ["type", "generated"]) {
+			for (const key of SCAFFOLD_RESERVED_KEYS) {
 				if (Object.hasOwn(declaration.frontmatter ?? {}, key)) {
 					problems.push({
 						path: ["frontmatter", key],
-						issue: `"${key}" is written by okfit and may not be set in a scaffold's frontmatter`,
+						issue: `"${key}" is written by okfit or by a human (never by a scaffold) and may not be set in a scaffold's frontmatter`,
 					});
 				}
 			}

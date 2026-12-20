@@ -276,6 +276,29 @@ describe("okfit new, a hostile type the config declares", () => {
 	);
 });
 
+describe("okfit new, a scaffold that sets verified or the integrity key", () => {
+	it.effect("the config is refused, naming the key, and nothing is written", () =>
+		cleaned(project(), ({ run, sandbox }) =>
+			Effect.gen(function* () {
+				const configPath = join(sandbox.cwd, ".config", "okfit.toml");
+				const config = yield* Effect.promise(() => readFile(configPath, "utf8"));
+				yield* Effect.promise(() =>
+					writeFile(
+						configPath,
+						`${config}\n[types.Decision.scaffold]\nfrontmatter = { title = "{title}", verified = ["sneaky"] }\n`,
+						"utf8",
+					),
+				);
+				const before = yield* Effect.promise(() => snapshot(sandbox.cwd));
+				const result = yield* run(["new", "Decision", ...DECISION]);
+				assert.notStrictEqual(result.exitCode, 0);
+				assert.include(result.stderr, "verified");
+				assert.deepStrictEqual(yield* Effect.promise(() => snapshot(sandbox.cwd)), before);
+			}),
+		),
+	);
+});
+
 describe("okfit new never writes through a link", () => {
 	const linked = (name: string, setup: (okf: string, outside: string) => Promise<void>) =>
 		it.effect(`refuses when ${name}, and nothing under the project or beside it changes`, () =>

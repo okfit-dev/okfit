@@ -1757,7 +1757,7 @@
 										}
 									]
 								},
-								"description": "The frontmatter the scaffold writes after `type`, in order: literal values, with `{option}` in a string standing for an option's value. A key whose whole value is an option left unset is omitted. `type` and `generated` are written by okfit and may not be set here."
+								"description": "The frontmatter the scaffold writes after `type`, in order: literal values, with `{option}` in a string standing for an option's value. A key whose whole value is an option left unset is omitted. `type` and `generated` are written by okfit, and `verified` and `x-okfit-integrity` only by a human and `okfit sync`: none may be set here."
 							},
 							"body": {
 								"type": "string",

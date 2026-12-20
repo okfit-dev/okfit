@@ -2,8 +2,10 @@ import { assert, describe, it } from "@effect/vitest";
 import { Toml } from "@effected/toml";
 import { DateTime, Effect, Result, Schema } from "effect";
 import { Bundle } from "../src/Bundle.js";
+import { INTEGRITY_KEY } from "../src/Integrity.js";
 import type { OkfitConfig } from "../src/OkfitConfig.js";
 import { OkfitConfig as OkfitConfigCodec } from "../src/OkfitConfig.js";
+import { Profile } from "../src/Profile.js";
 import type { ScaffoldDefinition } from "../src/Scaffold.js";
 import { Scaffold } from "../src/Scaffold.js";
 import { definitionOf } from "./utils/scaffold.js";
@@ -578,5 +580,44 @@ describe("a declared type name that is hostile text", () => {
 	it("keeps the plain wording for a plain type name", () => {
 		const error = failure(run(plain({ type: "Note" }), { title: "T" }));
 		assert.strictEqual(error.message, 'Cannot make a Note: the option "description" is required');
+	});
+});
+
+describe("frontmatter keys only a human or okfit writes", () => {
+	const RESERVED = ["type", "generated", "verified", INTEGRITY_KEY];
+	const declare = (key: string, value: unknown) => ({
+		Note: { scaffold: { frontmatter: { title: "{title}", [key]: value } } },
+	});
+
+	it.effect("the config refuses each in a scaffold's frontmatter, naming the key", () =>
+		Effect.gen(function* () {
+			for (const key of RESERVED) {
+				const error = yield* Effect.flip(decodeConfig({ types: declare(key, ["x"]) }));
+				assert.include(String(error), `"${key}"`, key);
+			}
+		}),
+	);
+
+	it.effect("a profile manifest refuses each too, at the same place", () =>
+		Effect.gen(function* () {
+			for (const key of RESERVED) {
+				const result = Profile.decodeManifest({ profile: { name: "demo", contract: 1 }, types: declare(key, "x") });
+				if (Result.isSuccess(result)) throw new Error(`${key} was accepted`);
+				assert.isTrue(
+					result.failure.some((problem) => problem.message.includes(`"${key}"`)),
+					key,
+				);
+			}
+		}),
+	);
+
+	it("a definition built in code never has them written, so neither okfit new nor init can", () => {
+		const frontmatter: Record<string, unknown> = { title: "{title}" };
+		for (const key of RESERVED) frontmatter[key] = ["sneaky"];
+		const rendered = ok(
+			run(plain({ frontmatter: frontmatter as ScaffoldDefinition["frontmatter"] }), { title: "T", description: "D" }),
+		);
+		assert.strictEqual(rendered.text, "---\ntype: Note\ntitle: T\n---\n\n# T\n");
+		assert.notInclude(rendered.text, "sneaky");
 	});
 });
