@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T23:37:00Z
+  at: 2026-12-20T00:23:55Z
 x-okfit-integrity:
   generated:
-    body: e6ec15f62f3065e7
+    body: 1bca218676f19020
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -350,15 +350,16 @@ checked before it happens, then made atomically and confined. Sync and verify wr
 (#534): every write is `writeConfined` (`sync/write.ts`), the kit's `AtomicFile.write` with `confineTo` the bundle
 root, which refuses a link at the file or at a directory below the root and checks again before the temp is opened and
 just before the rename (a link swapped in between that last check and the rename call can still redirect the rename).
-A refusal is an answer, not a failure: the file is skipped as `symlink-escape` for a link that leaves the bundle or
-cannot be resolved, as `symlinked` for one whose whole real path stays inside (`classifyLink`, so an alias is neither
-read nor written, in a dry run too), or as `changed-during-read` when no link is left to name. An alias that stays
+A refusal is an answer, not a failure, and it says what kind of link it was itself: the kit's `linkLeads` on the
+refusal, judged on the file's whole real path, so the file is skipped as `symlink-escape` for a link that leaves the
+bundle or cannot be resolved, and as `symlinked` for one whose whole real path stays inside (an alias, neither read nor
+written, in a dry run too). Nothing is asked a second time after a refusal. An alias that stays
 inside the bundle loads as a concept of its own, so `syncGenerated` skips it `symlinked` (and the file it points to is
 stamped as itself); `applySyncPlan` confines each planned write to the plan's bundle root and moves a write refused
 there from `written` into `skipped`; `verify`, `verify --revoke` and a batch refuse an alias
 (`VerifyConceptNotFoundError` reason `symlinked`, or a `symlinked` skip in a batch or an id list), and
 `sync --publication` refuses one (`PublicationNotFoundError` reason `symlinked`). A link that leaves the bundle is told
-from an alias the same way sync tells them apart (`linkedAt` is the one classification, no second one): the same errors
+from an alias the same way sync tells them apart (the refusal's `linkLeads` after a refusal, `linkedAt` before a write or read that has no refusal to read yet, and the two agree: `linkLeadsParity.test.ts`): the same errors
 and skips carry `symlink-escape`, for a file the load dropped (`escapedConceptIds`) or one a link replaced after the plan. `okfit mv` writes through
 `writeConfined` as well (see its paragraph below); no okfit writer is unconfined. The reads are confined at the moment of reading too: sync reads
 `index.md` and `log.md` through `readOptionalOrSkip` (`sync/write.ts`), which first skips a link at the file or
@@ -369,9 +370,9 @@ the target before the read and again after it, and decodes strictly (a file that
 is not valid UTF-8 fails with an `InvalidData` `PlatformError` naming it, and
 nothing is written; see [A file that is not valid UTF-8 is refused by
 name](../decisions/invalid-utf8-files.md)). A link out at the file or above it is
-skipped as `symlink-escape`, including one swapped in during the read; a file
-that is refused but whose real path still lies inside the root is skipped as
-`changed-during-read`; neither file is read. Bundle loading and the MCP resources
+skipped as `symlink-escape`, including one swapped in during the read; a path that
+resolved elsewhere between the two resolutions, with nothing now that leads out, is
+skipped as `changed-during-read` (the refusal's `changed` reason); neither file is read. Bundle loading and the MCP resources
 still read through core's `readConfinedBytes` and `readConfinedString`, which
 open the file and compare its `dev` and `ino` with `lstat` of the real path; on
 Linux they also require the open file's true path (`readlink` of

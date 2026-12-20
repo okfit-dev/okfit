@@ -1,5 +1,11 @@
 # Log
 
+## 2026-12-20
+
+* Updated A refused link is classified by the file's whole real path
+* Updated Core
+* Updated Engine
+
 ## 2026-12-19
 
 * Updated Engine

@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T23:02:41Z
+  at: 2026-12-20T00:23:55Z
 x-okfit-integrity:
   generated:
-    body: 5cf1c4584f3b1d3f
+    body: 0a6240fc45347d58
 ---
 
 # Core
@@ -177,7 +177,11 @@ Core reads OKF v0.3 bundles and still reads v0.2 ones. The pieces:
   a kept entry's YAML path ([Loading never fails a concept for a bad
   family](../decisions/content-tolerant-loading.md)).
 - **Confined reads.** `readConfinedBytes`, `readConfinedPrefix` (the first
-  `maxBytes` of a file and its whole size, never holding more) and
+  `maxBytes` of a file and its whole size, never holding more; it stays okfit's
+  own read rather than the kit's `AtomicFile.readPrefix`, which cannot say
+  `unresolvable` (a dangling link that stays inside the root is a plain
+  `NotFound`, one that points out is `outside`) and does not compare the open
+  file's `dev` and `ino` with the path) and
   `readConfinedString` (`ConfinedRead.ts`) open a file, resolve its path with `confineReal` and
   compare the open file's `dev` and `ino` with `lstat` of the real path, so a
   path swapped for a link out of the root, at the file or at a directory above
