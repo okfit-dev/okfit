@@ -1216,9 +1216,8 @@ export const OkfitConfig: Schema.Codec<OkfitConfig, Record<string, unknown>> & {
 	readonly DEFAULTS: OkfitConfig;
 	readonly merge: (base: OkfitConfig, override: OkfitConfig) => OkfitConfig;
 	/**
-	 * The severity a code reports at, or `"off"`. A core code reads its `[lint]` key; a legacy profile code keeps its
-	 * top-level key (`project-*` has none: its declared default, else error); a `<namespace>/<name>` code reads
-	 * `[lint.<namespace>]`, else `declared[<name>].default`, else error. `declared` is the profile manifest's `[codes]`.
+	 * The severity a code reports at, or `"off"`. A core code reads its `[lint]` key; a profile's code is always
+	 * `<namespace>/<name>` and reads `[lint.<namespace>]`, else `declared[<name>].default`, else error. `declared` is the profile manifest's `[codes]`.
 	 */
 	readonly severityFor: (
 		config: OkfitConfig,

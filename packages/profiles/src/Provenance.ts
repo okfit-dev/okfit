@@ -125,12 +125,11 @@ const gitFindingOf = (root: string, concept: LoadedConcept, severity: Diagnostic
 	});
 
 /**
- * A profiles-owned lint over committed provenance (S-8). NOT a `Profile`
- * member and NOT a `ProfileDiagnostic` -- it returns core `Diagnostic`s with
- * code `"generated-at-drift"`, a real `LintCode` member, so `severityFor`,
- * the `[lint]` table, the renderers, the hook, and the MCP tool treat it
- * like every other lint (S-7). `Profile.check` and `ProfileDiagnosticCode`
- * are unchanged.
+ * A profiles-owned lint over committed provenance (S-8). It is no profile's
+ * check: it returns core `Diagnostic`s with code `"generated-at-drift"`, a real
+ * `LintCode` member, so `severityFor`, the `[lint]` table, the renderers, the
+ * hook, and the MCP tool treat it like every other lint (S-7), under every
+ * profile.
  *
  * Two tiers per concept (issue #19, body-digest design): when a body digest
  * is recorded (`x-okfit-integrity.generated.body`, else the 16-hex prefix of a legacy

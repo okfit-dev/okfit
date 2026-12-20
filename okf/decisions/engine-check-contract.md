@@ -18,8 +18,8 @@ sources:
     title: bodyCheck and gitCheck (both memoized), the two checks of generated-at-drift.
   - resource: ../../packages/profiles/src/Trust.ts
     title: Trust.check, verified-drift as a built-in memoized check.
-  - resource: ../../packages/profiles/src/Publications.ts
-    title: Publications.check, registered by the software-project profile.
+  - resource: ../../packages/profiles/src/software-project/publications.ts
+    title: The software-project profile's publications check (publication-drift and publication-orphan), registered through the profile's code module.
   - resource: ../../packages/engine/src/checks/runner.ts
     title: What is due, how a run is stored, how a failure and a throwing refresh policy become diagnostics.
   - resource: ../../packages/engine/src/checks/registry.ts

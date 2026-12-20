@@ -23,7 +23,7 @@ A `name:path` resource that reaches a file in the project's own repository is no
 * After an edit, the check runner reruns only the checks whose inputs changed, instead of asking every check about every document. A typical edit in this repository's own bundle took roughly a quarter of the time in our measurement on one machine.
 * `superseded-by-unresolved` reads only its own document's `superseded_by`, so a heading edit or an unrelated file no longer reruns it.
 * A bundle that declares no reference no longer reruns `references` when another bundle is edited.
-* `publication-drift` hashes no source while that code is `off`.
+* `software-project/publication-drift` hashes no source while that code is `off`.
 * A concept's trust signal is computed once and kept, so an edit recomputes the edited concept's signal only.
 
 ## Bug Fixes
