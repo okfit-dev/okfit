@@ -25,7 +25,7 @@ import { LspUri } from "@effected/lsp";
 import type { DerivedStatus, LoadedBundle, TrustTier } from "@okfit/core";
 import { Derive } from "@okfit/core";
 
-import { rawStatusOf, untrustedLine } from "@okfit/engine";
+import { profileLabel, rawStatusOf, untrustedLine } from "@okfit/engine";
 import type { ConceptSignal, IntegrityState } from "@okfit/profiles";
 import { DateTime, Effect, Option, Ref } from "effect";
 
@@ -112,7 +112,7 @@ const summarise = (
 /** `config.bundle.profile`, mapping the documented `"none"` sentinel (profile merging disabled) to `undefined`. */
 const profileOf = (handle: SessionHandle): string | undefined => {
 	const profile = handle.session.config().bundle?.profile;
-	return profile === "none" ? undefined : profile;
+	return profile === undefined || profile === "none" ? undefined : profileLabel(profile);
 };
 
 const bundleSummary = (handle: SessionHandle, now: DateTime.Utc): Effect.Effect<Option.Option<BundleSummary>> =>

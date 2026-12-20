@@ -4,6 +4,7 @@ import type { ProfileResolver } from "@okfit/engine";
 import type { Context, FileSystem } from "effect";
 import { Effect, Layer, Option, Path } from "effect";
 import { McpServer } from "effect/ai";
+import type { Digest } from "effect/crypto";
 import { readResourceText } from "../internal/confinedText.js";
 import { loadOwnContext } from "../internal/servedSet.js";
 
@@ -52,11 +53,11 @@ export const IndexResource = (
 ): Layer.Layer<
 	never,
 	never,
-	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | McpServer.McpServer
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | Digest.Digest | McpServer.McpServer
 > =>
 	Layer.unwrap(
 		Effect.map(
-			Effect.context<FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver>(),
+			Effect.context<FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | Digest.Digest>(),
 			(services) => indexResource(projectRoot, services),
 		),
 	);
@@ -67,7 +68,7 @@ const NO_OWN_BUNDLE =
 
 const indexResource = (
 	projectRoot: string,
-	services: Context.Context<FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver>,
+	services: Context.Context<FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | Digest.Digest>,
 ) =>
 	McpServer.resource({
 		uri: "okf://index",

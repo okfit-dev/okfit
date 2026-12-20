@@ -9,6 +9,7 @@ import { describeBundle, runContextSet } from "@okfit/engine";
 
 import type { FileSystem } from "effect";
 import { Effect, Option, Path } from "effect";
+import type { Digest } from "effect/crypto";
 
 import type { ListBundlesSuccess } from "../schema/tools.js";
 import { resolveSet } from "./servedSet.js";
@@ -28,7 +29,7 @@ export const bundleList = (
 ): Effect.Effect<
 	ListBundlesSuccess,
 	ToolRefusal,
-	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | Digest.Digest
 > =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;

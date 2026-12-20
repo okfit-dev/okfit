@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { NodeCrypto } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Layer, Option, Path } from "effect";
@@ -44,7 +45,7 @@ const byHand = (input: ResolveProjectConfigInput) =>
 
 const PROJECT = 'bundle.profile = "none"\n';
 const LOCAL = '[bundle]\npath = "elsewhere"\n';
-const offlineLayer = Layer.mergeAll(Path.layer, MemoryFileSystem.layerDying, testProfiles);
+const offlineLayer = Layer.mergeAll(Path.layer, MemoryFileSystem.layerDying, NodeCrypto.layerDigest, testProfiles);
 
 describe("resolveProjectConfig is a composition", () => {
 	it.effect("the composition equals resolveProjectConfig", () =>

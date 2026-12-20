@@ -8,7 +8,7 @@ import { resolveBundleSet } from "../../src/config/set.js";
 import { loadProfile } from "../../src/profiles/load.js";
 import { ProfileResolver } from "../../src/profiles/resolver.js";
 import { withDir } from "../utils/git.js";
-import { TestPlatform } from "../utils/platform.js";
+import { PlainPlatform, TestPlatform } from "../utils/platform.js";
 import { fixtureBuiltin, probe, resolverOver, testProfiles } from "../utils/profiles.js";
 import { entryNamed, gitAnswering, resolvedAt, writeTree } from "../utils/set.js";
 
@@ -17,6 +17,7 @@ describe("ProfileResolver", () => {
 		Effect.gen(function* () {
 			const merged = yield* mergeWithProfile({ extensions: {}, bundle: { profile: "fixture" } }).pipe(
 				Effect.provide(resolverOver([fixtureBuiltin("fixture")])),
+				Effect.provide(PlainPlatform),
 			);
 			assert.strictEqual(merged.profileName, "fixture");
 			assert.isTrue(Option.isSome(merged.profile));
@@ -32,6 +33,7 @@ describe("ProfileResolver", () => {
 		Effect.gen(function* () {
 			const merged = yield* mergeWithProfile({ extensions: {}, bundle: { profile: "made-up" } }).pipe(
 				Effect.provide(resolverOver([fixtureBuiltin("fixture")])),
+				Effect.provide(PlainPlatform),
 			);
 			assert.strictEqual(merged.profileName, "made-up");
 			assert.isTrue(Option.isNone(merged.profile));
@@ -42,6 +44,7 @@ describe("ProfileResolver", () => {
 			// control: a known name says nothing
 			yield* mergeWithProfile({ extensions: {}, bundle: { profile: "fixture" } }).pipe(
 				Effect.provide(resolverOver([fixtureBuiltin("fixture")])),
+				Effect.provide(PlainPlatform),
 			);
 			assert.lengthOf(yield* TestConsole.errorLines, 1);
 		}),
@@ -54,6 +57,7 @@ describe("ProfileResolver", () => {
 				const esc = String.fromCodePoint(0x1b);
 				yield* mergeWithProfile({ extensions: {}, bundle: { profile: `made${esc}[31m-up` } }).pipe(
 					Effect.provide(resolverOver([fixtureBuiltin("fixture")])),
+					Effect.provide(PlainPlatform),
 				);
 				const lines = yield* TestConsole.errorLines;
 				assert.lengthOf(lines, 1);
@@ -66,6 +70,7 @@ describe("ProfileResolver", () => {
 		Effect.gen(function* () {
 			const merged = yield* mergeWithProfile({ extensions: {}, bundle: { profile: "none" } }).pipe(
 				Effect.provide(resolverOver([fixtureBuiltin("fixture")])),
+				Effect.provide(PlainPlatform),
 			);
 			assert.isTrue(Option.isNone(merged.profile));
 			assert.deepStrictEqual(yield* TestConsole.errorLines, []);
@@ -82,6 +87,7 @@ describe("ProfileResolver", () => {
 				});
 				const set = yield* resolveBundleSet(yield* resolvedAt(dir)).pipe(
 					Effect.provide(resolverOver([fixtureBuiltin("fixture"), fixtureBuiltin("other")])),
+					Effect.provide(PlainPlatform),
 					Effect.provide(Layer.merge(TestPlatform, gitAnswering(undefined))),
 				);
 				const aa = entryNamed(set, "aa");

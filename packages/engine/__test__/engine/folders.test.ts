@@ -51,6 +51,7 @@ import {
 } from "../utils/folders.js";
 import { heldNodes } from "../utils/folderValidate.js";
 import { withDir } from "../utils/git.js";
+import { PlainPlatform } from "../utils/platform.js";
 import { testProfiles } from "../utils/profiles.js";
 import { touching, writeTree } from "../utils/set.js";
 
@@ -1067,7 +1068,10 @@ describe("the engine's folders beside pins and validation", () => {
 		Effect.gen(function* () {
 			// `rejectionDiagnostics` reads the severity from `OkfitConfig.DEFAULTS`; the set resolver reads it from
 			// `mergeWithProfile({ extensions: {} })`. They agree for every config key the default profile could move.
-			const resolver = yield* mergeWithProfile({ extensions: {} }).pipe(Effect.provide(testProfiles));
+			const resolver = yield* mergeWithProfile({ extensions: {} }).pipe(
+				Effect.provide(testProfiles),
+				Effect.provide(PlainPlatform),
+			);
 			for (const code of ["bundle-config-invalid", "config-misplaced-key"] as const) {
 				assert.strictEqual(
 					OkfitConfig.severityFor(resolver.config, code),

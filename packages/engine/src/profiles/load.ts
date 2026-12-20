@@ -22,18 +22,20 @@ export class ProfileRejected extends Schema.TaggedError<ProfileRejected>()("Prof
 }
 
 /**
- * Where a profile came from. Only the built-in list exists so far.
+ * Where a profile came from: the front end's built-in list, a directory of the project (`[bundle.profile] path`) or a
+ * package among the project's dependencies (`[bundle.profile] package`).
  *
  * @public
  */
-export type ProfileOrigin = "builtin";
+export type ProfileOrigin = "builtin" | "path" | "package";
 
 /**
  * Whether the profile's code ran: `ran` (its module was registered and its checks are installed), `none` (it has no code, so
  * it declares no checks), `disallowed` (the config switched profile code off) or `untrusted` (the profile lives in a
  * checkout that is not trusted). In the last two the module is never imported and `checks` is empty; the manifest still
- * declares the checks, and `okfit context` lists them with that reason. The loader of built-in profiles only produces
- * `ran` and `none`; the switch that produces the others is the resolver's, when profiles can come from a path.
+ * declares the checks, and `okfit context` lists them with that reason. The loader produces `disallowed` or `untrusted`
+ * only when its caller withholds the code (`ProfileSource.codeWithheld`); the resolver withholds the code of a profile that
+ * a mounted bundle names (`untrusted`). Nothing produces `disallowed` yet: its switch is a later task's.
  *
  * @public
  */
@@ -51,6 +53,12 @@ export interface ProfileSource {
 	readonly origin: ProfileOrigin;
 	readonly manifest: unknown;
 	readonly register?: ProfileRegister | undefined;
+	/** Where the profile was read from, as it is shown: a path inside the project or a package name (never absolute). Absent for a built-in. */
+	readonly path?: string | undefined;
+	/** The profile's code module is not to run: its state is this, `register` is ignored and the declared checks stay unloaded. */
+	readonly codeWithheld?: "disallowed" | "untrusted" | undefined;
+	/** Freeze the loaded profile deeply, so two bundles that share it share no mutable state. For a profile read from outside the program. */
+	readonly freeze?: boolean | undefined;
 }
 
 /**
@@ -64,6 +72,8 @@ export interface LoadedProfile {
 	/** The manifest's `[profile] name`: what a report names. */
 	readonly name: string;
 	readonly origin: ProfileOrigin;
+	/** Where the profile was read from, as it is shown (a path inside the project, or a package name); absent for a built-in. */
+	readonly path?: string;
 	readonly manifest: ProfileManifest;
 	/** The manifest's definition tables (`concepts`, `bundle.non_concepts`, `lint`, `types`, `tags`) as the partial config merged as `DEFAULTS < profile < file`. */
 	readonly config: OkfitConfig;
@@ -174,6 +184,16 @@ const mismatches = (manifest: ProfileManifest, checks: ReadonlyArray<AnyCheck>):
 	return problems;
 };
 
+/** `value` and everything reachable through plain objects and arrays, frozen. A function and a class instance are left as they are. */
+const freezeDeep = <T>(value: T): T => {
+	if (typeof value !== "object" || value === null || Object.isFrozen(value)) return value;
+	const prototype = Object.getPrototypeOf(value);
+	if (!Array.isArray(value) && prototype !== Object.prototype && prototype !== null) return value;
+	Object.freeze(value);
+	for (const item of Object.values(value)) freezeDeep(item);
+	return value;
+};
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
 /**
@@ -231,12 +251,13 @@ export const loadProfile = (source: ProfileSource): Effect.Effect<LoadedProfile,
 		const manifest = decoded.success;
 		const name = manifest.profile.name;
 		const declares = Object.keys(manifest.checks ?? {}).length > 0;
-		const { register } = source;
+		const register = source.codeWithheld === undefined ? source.register : undefined;
 		let checks: ReadonlyArray<AnyCheck> = [];
 		let code: ProfileCodeState = "none";
 		if (register !== undefined) {
 			const registered: unknown = yield* Effect.try({
-				try: () => register(api),
+				// A copy nobody else holds, frozen: a module that assigns to what it is given throws, and is refused.
+				try: () => register(Object.freeze({ ...api })),
 				catch: (cause) => refuse(name, "code-failed", [`register threw: ${textOf(cause)}`]),
 			});
 			const unusable = registeredProblem(registered);
@@ -248,17 +269,21 @@ export const loadProfile = (source: ProfileSource): Effect.Effect<LoadedProfile,
 			if (problems.length > 0) return yield* refuse(name, "checks-mismatch", problems);
 			checks = modules;
 			code = "ran";
+		} else if (source.codeWithheld !== undefined) {
+			code = source.codeWithheld;
 		} else if (declares) {
 			return yield* refuse(name, "checks-mismatch", [
 				"the manifest declares [checks] but the profile has no code module",
 			]);
 		}
-		return {
+		const loaded: LoadedProfile = {
 			name,
 			origin: source.origin,
+			...(source.path === undefined ? {} : { path: source.path }),
 			manifest,
 			config: configOf(manifest),
-			checks,
+			checks: source.freeze === true ? Object.freeze(checks.map((check) => Object.freeze(check))) : checks,
 			code,
 		};
+		return source.freeze === true ? freezeDeep(loaded) : loaded;
 	});

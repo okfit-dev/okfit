@@ -4,6 +4,7 @@ import type { AppDirs, Xdg } from "@effected/xdg";
 import type { ProfileResolver } from "@okfit/engine";
 import type { Effect, FileSystem, Path } from "effect";
 import { Tool } from "effect/ai";
+import type { Digest } from "effect/crypto";
 import { McpToolError } from "../errors.js";
 import { bundleList } from "../internal/bundleList.js";
 import type { ListBundlesSuccess as Listed } from "../schema/tools.js";
@@ -34,5 +35,8 @@ export const listBundles = Tool.make("list_bundles", {
  */
 export const handleListBundles = (
 	projectRoot: string,
-): Effect.Effect<Listed, ToolRefusal, FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver> =>
-	bundleList(projectRoot);
+): Effect.Effect<
+	Listed,
+	ToolRefusal,
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | Digest.Digest
+> => bundleList(projectRoot);

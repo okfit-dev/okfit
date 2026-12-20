@@ -14,17 +14,21 @@ const PARITY_SET_LOCAL = '[bundles.extra]\npath = "extra"\n';
 /**
  * A set of every kind of entry: an own bundle with a broken link, a checkout whose `aa` references a concept of `bb`
  * (one that is there, one that is not) and whose `bb` holds a key that belongs in the consumer's config (an entry
- * finding on a present bundle), an `invalid` and a `not-mounted` bundle, and `extra`, declared by the local file. Without the local file the tree is the project's own.
+ * finding on a present bundle) and names a profile that is not there, `aa` naming one of a contract this okfit does not
+ * support (neither changes what either bundle validates against: no profile), an `invalid` and a `not-mounted` bundle, and `extra`, declared by the local file. Without the local file the tree is the project's own.
  */
 export const PARITY_SET_FILES: Readonly<Record<string, string>> = {
 	"okfit.toml": PARITY_SET_PROJECT,
 	"okf/index.md": '---\nokf_version: "0.3"\n---\n\n# Index\n',
 	"okf/idea.md": note("", "See [gone](missing.md)."),
-	"cc/aa/okfit.toml": OWN('\n[references.bb]\nrepo = "o/n"\npath = "bb"\n'),
+	// `aa` names a profile of a contract this okfit does not support: `profile-contract-unsupported` on its config.
+	"cc/aa/okfit.toml": '[bundle]\npath = "."\n\n[bundle.profile]\npath = "prof"\n\n[references.bb]\nrepo = "o/n"\npath = "bb"\n',
+	"cc/aa/prof/okfit-profile.toml": '[profile]\nname = "later"\ncontract = 2\n',
 	"cc/aa/index.md": "# Index\n",
 	"cc/aa/idea.md": note("resource: bb:ideas/x.md\nsources:\n  - resource: bb:ideas/gone.md\n"),
 	// `repo` belongs in the consumer's config: the set reports `config-misplaced-key` against this present bundle.
-	"cc/bb/okfit.toml": `repo = "o/n"\n${OWN()}`,
+	// It also names a profile directory that is not there: `profile-unloadable` on its config.
+	"cc/bb/okfit.toml": 'repo = "o/n"\n[bundle]\npath = "."\n\n[bundle.profile]\npath = "nowhere"\n',
 	"cc/bb/index.md": "# Index\n",
 	"cc/bb/ideas/x.md": note(),
 	"cc/bad/okfit.toml": "[lint\n",

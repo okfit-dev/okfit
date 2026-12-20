@@ -6,7 +6,9 @@ import { descend } from "@effected/walker";
 import type { Access, ContributeConfig } from "@okfit/core";
 import { Diagnostic, OkfitConfig, Reference, RepoIdentity } from "@okfit/core";
 import { Effect, FileSystem, Option, Path, PlatformError, Runtime, Schema, Struct } from "effect";
+import type { Digest } from "effect/crypto";
 import { ConfigMalformedError } from "../errors.js";
+import type { ProfileRefusal, ProfileScope } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import type { ProfileResolver } from "../profiles/resolver.js";
 import { realOrAbsent, withinRoot } from "../validate/repository.js";
@@ -511,6 +513,7 @@ interface Governing {
 	readonly config: OkfitConfig;
 	readonly profile: Option.Option<LoadedProfile>;
 	readonly profileName: string;
+	readonly profileFindings: ReadonlyArray<ProfileRefusal>;
 	readonly profileProse: ProfileProse;
 	readonly configPath: string | undefined;
 	readonly issues: ReadonlyArray<Diagnostic>;
@@ -556,8 +559,14 @@ const readGoverning = (
 	options: {
 		readonly issueConfig: OkfitConfig;
 		readonly untrusted?: CheckoutOrigin & { readonly checkouts: ReadonlyArray<KnownCheckout> };
+		/** The repository a profile this bundle's config names may not leave, and whether its code may run there. */
+		readonly profileScope: Pick<ProfileScope, "confineRoot" | "codeMayRun">;
 	},
-): Effect.Effect<Governing, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path | ProfileResolver> =>
+): Effect.Effect<
+	Governing,
+	PlatformError.PlatformError,
+	FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver
+> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
@@ -624,28 +633,39 @@ const readGoverning = (
 			parsed,
 			MISPLACED_KEYS.map(([key]) => key),
 		);
-		const merged = yield* mergeWithProfile(own);
-		const issues = MISPLACED_KEYS.filter(([key]) => parsed[key] !== undefined).flatMap(([key, where]) =>
-			severityIssue(
-				merged.config,
-				"config-misplaced-key",
-				file,
-				`"${key}" in ${file} is ignored; it belongs in the ${where}`,
+		const merged = yield* mergeWithProfile(own, { projectRoot: root, ...options.profileScope });
+		const issues = [
+			...MISPLACED_KEYS.filter(([key]) => parsed[key] !== undefined).flatMap(([key, where]) =>
+				severityIssue(
+					merged.config,
+					"config-misplaced-key",
+					file,
+					`"${key}" in ${file} is ignored; it belongs in the ${where}`,
+				),
 			),
-		);
+			...profileIssues(merged.config, file, merged.profileFindings),
+		];
 		return { state: "present", ...merged, configPath: file, issues } satisfies Governing;
 	});
 
 /** One diagnostic at the severity the config gives `code`, or none when it is `off`. */
 const severityIssue = (
 	config: OkfitConfig,
-	code: "config-misplaced-key" | "bundle-config-invalid",
+	code: "config-misplaced-key" | "bundle-config-invalid" | ProfileRefusal["code"],
 	file: string,
 	message: string,
 ): ReadonlyArray<Diagnostic> => {
 	const severity = OkfitConfig.severityFor(config, code);
 	return severity === "off" ? [] : [Diagnostic.make({ file, code, severity, message })];
 };
+
+/** The findings for a profile a config file names and that did not load, on that file, at the severity `config` gives each code. */
+const profileIssues = (
+	config: OkfitConfig,
+	file: string | undefined,
+	findings: ReadonlyArray<ProfileRefusal>,
+): ReadonlyArray<Diagnostic> =>
+	findings.flatMap((finding) => severityIssue(config, finding.code, file ?? "", finding.message));
 
 const rejectedIssues = (
 	config: OkfitConfig,
@@ -1061,7 +1081,7 @@ export const resolveBundleSet = (
 ): Effect.Effect<
 	BundleSet,
 	BundleSetConfigError | PlatformError.PlatformError,
-	FileSystem.FileSystem | Path.Path | ProfileResolver | Git
+	FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | Git
 > => resolveBundleSetWith(resolved, readConfigFile);
 
 /**
@@ -1076,7 +1096,7 @@ export const resolveBundleSetWith = (
 ): Effect.Effect<
 	BundleSet,
 	BundleSetConfigError | PlatformError.PlatformError,
-	FileSystem.FileSystem | Path.Path | ProfileResolver | Git
+	FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | Git
 > =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
@@ -1395,12 +1415,21 @@ export const resolveBundleSetWith = (
 							issues: Option.isSome(draft.blocked) ? draft.blocked.value.issues : [],
 						}
 					: innermost === undefined
-						? yield* readGoverning(read, draft.root, draft.real.value, { issueConfig: consumerConfig })
+						? yield* readGoverning(read, draft.root, draft.real.value, {
+								issueConfig: consumerConfig,
+								// The consumer's own repository holds it: its profile code is the consumer's to run.
+								profileScope: { confineRoot: projectRoot, codeMayRun: true },
+							})
 						: // A read the checkout makes fail (an unreadable directory or config) cannot be judged: the bundle is
 							// invalid with the finding and the rest of the set goes on.
 							yield* readGoverning(read, draft.root, draft.real.value, {
 								issueConfig: consumerConfig,
 								untrusted: { checkout: innermost, bundle: draft.name, checkouts: known },
+								// A checkout's profile is another repository's: it stays inside that repository and its code never runs.
+								profileScope: {
+									confineRoot: known.find((c) => c.name === innermost)?.real ?? draft.real.value,
+									codeMayRun: false,
+								},
 							}).pipe(
 								Effect.catch(() =>
 									Effect.succeed<Governing>({
@@ -1450,7 +1479,10 @@ export const resolveBundleSetWith = (
 					checkout: draft.checkout,
 					purpose: draft.purpose,
 					references: yield* referencesOf(resolved.config, project, repo, presentCheckouts, known),
-					issues: Option.isSome(draft.blocked) ? draft.blocked.value.issues : [],
+					issues: [
+						...(Option.isSome(draft.blocked) ? draft.blocked.value.issues : []),
+						...profileIssues(resolved.config, resolved.configPath, resolved.profileFindings),
+					],
 				};
 				bundles.push(ownEntry);
 				continue;

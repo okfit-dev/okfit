@@ -16,6 +16,7 @@ import {
 } from "@okfit/engine";
 import type { FileSystem, Path } from "effect";
 import { Effect, Layer, Option, Result } from "effect";
+import type { Digest } from "effect/crypto";
 import { initRepo, withDir } from "../utils/git.js";
 import { GitAndPlatform, recordingMounts } from "../utils/mountRun.js";
 import { resolvedAt, setAt, writeTree } from "../utils/set.js";
@@ -177,7 +178,11 @@ const GitLayer = GitAndPlatform;
 
 /** Runs `effect` with the recording plumbing (no git writes) over the real Git and platform. */
 const provided = <A, E>(
-	effect: Effect.Effect<A, E, MountPlumbing | Git | FileSystem.FileSystem | Path.Path | ProfileResolver>,
+	effect: Effect.Effect<
+		A,
+		E,
+		MountPlumbing | Git | FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver
+	>,
 ) => effect.pipe(Effect.provide(Layer.mergeAll(recordingMounts().layer, GitLayer)));
 
 const PROJECT = '[bundle]\npath = "okf"\nprofile = "none"\n';

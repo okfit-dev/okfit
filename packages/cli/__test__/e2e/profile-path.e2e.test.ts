@@ -1,0 +1,117 @@
+/**
+ * @module-tag e2e
+ */
+
+// A project that names a profile by path (`[bundle.profile] path`), through the built bin: `okfit context` says where
+// the profile came from and what its code did, `okfit validate` runs the profile's check, and a profile whose module
+// fails to load is one cleaned finding, never a crash. The profile is the engine's `recipes` fixture.
+
+import { cp, mkdir, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, describe, it } from "@effect/vitest";
+import { Effect } from "effect";
+import { makeSandbox } from "./utils/fixtures.js";
+import { runOkfit } from "./utils/okfit.js";
+
+const RECIPES = resolve(import.meta.dirname, "..", "..", "..", "engine", "__test__", "fixtures", "profiles", "recipes");
+
+const write = async (path: string, text: string): Promise<void> => {
+	await mkdir(dirname(path), { recursive: true });
+	await writeFile(path, text, "utf8");
+};
+
+/** A project whose own bundle `okf` holds one Recipe with no photo and names the profile directory `prof`. */
+const seed = async (cwd: string, profile = "prof"): Promise<void> => {
+	await write(join(cwd, "okfit.toml"), `[bundle]\npath = "okf"\n\n[bundle.profile]\npath = "${profile}"\n`);
+	await write(join(cwd, "okf", "index.md"), '---\nokf_version: "0.3"\n---\n\n# Index\n');
+	await write(
+		join(cwd, "okf", "dish.md"),
+		"---\ntype: Recipe\ntitle: Dish\ndescription: A dish.\ngenerated:\n  by: okfit/claude-code\n  at: 2026-01-01T00:00:00Z\n---\n\nBody\n",
+	);
+};
+
+const copyRecipes = (cwd: string): Promise<void> =>
+	Promise.all(["okfit-profile.toml", "checks.js"].map((file) => cp(join(RECIPES, file), join(cwd, "prof", file)))).then(
+		() => undefined,
+	);
+
+interface Source {
+	readonly origin: string;
+	readonly name: string;
+	readonly path: string | null;
+	readonly code_state: string;
+	readonly state: string;
+}
+
+describe("a profile named by path, through the built bin", () => {
+	it.effect("context names the origin, the path and that the code ran", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* Effect.promise(() => makeSandbox());
+			yield* Effect.promise(async () => {
+				await seed(sandbox.cwd);
+				await copyRecipes(sandbox.cwd);
+			});
+			const result = yield* runOkfit(["context", "--format", "json"], sandbox);
+			assert.strictEqual(result.exitCode, 0, result.stderr);
+			const envelope = JSON.parse(result.stdout) as {
+				profile: string;
+				profile_requested: string;
+				profile_source: Source;
+				checks: ReadonlyArray<{ id: string; source: string; status: string }>;
+			};
+			assert.strictEqual(envelope.profile, "recipes");
+			assert.strictEqual(envelope.profile_source.origin, "path");
+			assert.strictEqual(envelope.profile_source.name, "recipes");
+			assert.strictEqual(envelope.profile_source.code_state, "ran");
+			assert.strictEqual(envelope.profile_source.state, "committed");
+			// Never absolute: no part of the user's home or temp directory reaches the envelope's profile source.
+			assert.isFalse(String(envelope.profile_source.path).startsWith("/"));
+			assert.include(String(envelope.profile_source.path), "prof");
+			const own = envelope.checks.find((check) => check.id === "recipes/photos");
+			assert.strictEqual(own?.status, "implemented");
+		}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
+	it.effect("validate runs the profile's check", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* Effect.promise(() => makeSandbox());
+			yield* Effect.promise(async () => {
+				await seed(sandbox.cwd);
+				await copyRecipes(sandbox.cwd);
+			});
+			const result = yield* runOkfit(["validate", "--format", "json", "--skip-provenance"], sandbox);
+			const report = JSON.parse(result.stdout) as { diagnostics: ReadonlyArray<{ code: string }> };
+			assert.include(
+				report.diagnostics.map((d) => d.code),
+				"recipes/missing-photo",
+			);
+		}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
+	it.effect("a module that throws on import is one cleaned finding on the config file", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* Effect.promise(() => makeSandbox());
+			yield* Effect.promise(async () => {
+				await seed(sandbox.cwd);
+				await cp(join(RECIPES, "okfit-profile.toml"), join(sandbox.cwd, "prof", "okfit-profile.toml"));
+				await write(
+					join(sandbox.cwd, "prof", "checks.js"),
+					`throw new Error("boom \\u001b[31m\\u202e\\nsecond line in ${sandbox.cwd}");\n`,
+				);
+			});
+			const result = yield* runOkfit(["validate", "--format", "json", "--skip-provenance"], sandbox);
+			const report = JSON.parse(result.stdout) as {
+				diagnostics: ReadonlyArray<{ code: string; message: string }>;
+			};
+			const found = report.diagnostics.filter((d) => d.code === "profile-unloadable");
+			assert.strictEqual(found.length, 1);
+			const message = found[0]?.message ?? "";
+			assert.include(message, "boom");
+			// Neither a control, a bidi override nor the sandbox's absolute path is in what the front end printed.
+			assert.isFalse([...message].some((ch) => ch.charCodeAt(0) < 0x20 || ch === "\u007f" || ch === "\u202e"));
+			assert.notInclude(message, sandbox.cwd);
+			assert.notInclude(result.stdout, "\u202e");
+		}).pipe(Effect.provide(NodeServices.layer)),
+	);
+});

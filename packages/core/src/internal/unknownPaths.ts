@@ -53,11 +53,25 @@ const lintStrays: Walker = (raw) =>
 				.map(([key]) => `lint.${pathKey(key)}`)
 		: [];
 
+/** The keys of a `[bundle.profile]` table that are neither `path` nor `package`: ignored, and named. */
+const PROFILE_TABLE_KEYS: ReadonlySet<string> = new Set(["path", "package"]);
+
+const profileStrays: Walker = (raw) => {
+	const bundle = raw.bundle;
+	if (!isTable(bundle)) return [];
+	const profile = (bundle as RawTable).profile;
+	return isTable(profile)
+		? Object.keys(profile as RawTable)
+				.filter((key) => !PROFILE_TABLE_KEYS.has(key))
+				.map((key) => `bundle.profile.${pathKey(key)}`)
+		: [];
+};
+
 /**
  * The walkers, one per known table that ignores a key it does not know. A table that gains one adds it here: the wire,
  * the local overlay and every other reader of a raw document then agree on what was ignored.
  */
-const WALKERS: ReadonlyArray<Walker> = [lintStrays];
+const WALKERS: ReadonlyArray<Walker> = [lintStrays, profileStrays];
 
 /**
  * The dotted paths of the keys under a known table of the raw config document that okfit ignores, as a record keyed by

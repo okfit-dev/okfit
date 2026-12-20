@@ -155,6 +155,8 @@ describe("Diagnostic", () => {
 				"config-misplaced-key",
 				"config-local-tracked",
 				"bundle-config-invalid",
+				"profile-unloadable",
+				"profile-contract-unsupported",
 			];
 			assert.deepStrictEqual([...codes].sort(), [...LintCode.literals].sort());
 			for (const code of codes) {

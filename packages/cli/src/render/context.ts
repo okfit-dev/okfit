@@ -198,7 +198,9 @@ const humanBundle = (envelope: ContextEnvelope, bundleRoot: string, notMounted?:
 	`bundle root: ${bundleRoot}`,
 	`config: ${envelope.config_path ?? "(none)"}`,
 	envelope.profile === null && envelope.profile_requested !== null && envelope.profile_requested !== "none"
-		? `profile: (none) (requested ${oneLine(envelope.profile_requested)}, unknown)`
+		? `profile: (none) (requested ${oneLine(envelope.profile_requested)}, ${
+				/^(?:path|package):/u.test(envelope.profile_requested) ? "not loaded; see the config finding" : "unknown"
+			})`
 		: `profile: ${envelope.profile ?? "(none)"}`,
 	...profileSourceLines(envelope),
 	`index.md: ${envelope.index_path ?? "(none)"} (${envelope.index_exists ? "exists" : "missing"})`,

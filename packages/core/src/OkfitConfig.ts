@@ -546,13 +546,41 @@ export const okfitConfigFields = Schema.Struct({
 				}).check(noControlCharacters),
 			),
 			profile: Schema.optionalKey(
-				Schema.String.annotate({
-					title: "Profile name",
+				Schema.Union([
+					Schema.String.annotate({
+						title: "Profile name",
+						description:
+							'The named profile merged under `DEFAULTS < profile < file`, or "none" to disable profile merging.',
+						examples: ["software-project", "none"],
+					}).check(nameIsVisible("profile name", unsafePathProblem)),
+					Schema.Struct({
+						path: Schema.optionalKey(
+							Schema.String.annotate({
+								title: "Profile path",
+								description:
+									"A directory holding okfit-profile.toml, relative to the project root. It must resolve, through any link, inside the project.",
+								examples: ["profiles/recipes"],
+							}).check(nameIsVisible("profile path", unsafePathProblem)),
+						),
+						package: Schema.optionalKey(
+							Schema.String.annotate({
+								title: "Profile package",
+								description:
+									"An npm package among the project's own dependencies whose package.json names the manifest in `okfit.profile`.",
+								examples: ["@acme/okfit-profile"],
+							}).check(nameIsVisible("profile package", unsafePathProblem)),
+						),
+					}).annotate({
+						title: "Profile from a path or a package",
+						description:
+							"A profile that is not built in: set exactly one of `path` and `package`. Its code module runs only in the project's own bundle.",
+					}),
+				]).annotate({
+					title: "Profile",
 					description:
-						'The named profile merged under `DEFAULTS < profile < file`, or "none" to disable profile merging.',
+						'The profile merged under `DEFAULTS < profile < file`: a built-in profile\'s name, "none" to disable profile merging, or a table naming a `path` or a `package`.',
 					default: "software-project",
-					examples: ["software-project", "none"],
-				}).check(nameIsVisible("profile name", unsafePathProblem)),
+				}),
 			),
 			non_concepts: Schema.optionalKey(
 				Schema.Array(
@@ -1080,6 +1108,8 @@ const LINT_KEY: Record<LintCode, LintTableKey> = {
 	"config-misplaced-key": "config_misplaced_key",
 	"config-local-tracked": "config_local_tracked",
 	"bundle-config-invalid": "bundle_config_invalid",
+	"profile-unloadable": "profile_unloadable",
+	"profile-contract-unsupported": "profile_contract_unsupported",
 };
 
 // D-34 defaults, keyed by the [lint] table spelling.
@@ -1134,6 +1164,8 @@ const DEFAULT_LINT: Required<typeof LintTable.Type> = {
 	config_misplaced_key: "warn",
 	config_local_tracked: "warn",
 	bundle_config_invalid: "error",
+	profile_unloadable: "error",
+	profile_contract_unsupported: "error",
 };
 
 const toSeverity = (level: LintLevel): DiagnosticSeverity | "off" => (level === "warn" ? "warning" : level);

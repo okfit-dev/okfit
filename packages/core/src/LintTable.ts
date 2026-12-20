@@ -369,6 +369,22 @@ export const LintTable = Schema.Struct({
 			default: "error",
 		}),
 	),
+	profile_unloadable: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "profile-unloadable",
+			description:
+				'A profile named by [bundle.profile] path or package could not be loaded (not found, outside the project, too large, not a valid manifest, or its code module failed), so the bundle validates against the defaults. Default "error".',
+			default: "error",
+		}),
+	),
+	profile_contract_unsupported: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "profile-contract-unsupported",
+			description:
+				'A profile named by [bundle.profile] path or package was written for a profile contract this okfit does not support, so the bundle validates against the defaults. Default "error".',
+			default: "error",
+		}),
+	),
 	surface_unmatched: Schema.optionalKey(
 		LintLevel.annotate({
 			title: "surface-unmatched",
@@ -497,6 +513,8 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	config_misplaced_key: false,
 	config_local_tracked: false,
 	bundle_config_invalid: false,
+	profile_unloadable: false,
+	profile_contract_unsupported: false,
 });
 
 /**

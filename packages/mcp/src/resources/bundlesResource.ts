@@ -4,6 +4,7 @@ import type { ProfileResolver } from "@okfit/engine";
 import type { FileSystem, Path } from "effect";
 import { Effect, Layer } from "effect";
 import { McpServer } from "effect/ai";
+import type { Digest } from "effect/crypto";
 import { bundleList } from "../internal/bundleList.js";
 
 /**
@@ -17,11 +18,11 @@ export const BundlesResource = (
 ): Layer.Layer<
 	never,
 	never,
-	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | McpServer.McpServer
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | Digest.Digest | McpServer.McpServer
 > =>
 	Layer.unwrap(
 		Effect.map(
-			Effect.context<FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver>(),
+			Effect.context<FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | Digest.Digest>(),
 			(services) =>
 				McpServer.resource({
 					uri: "okf://bundles",

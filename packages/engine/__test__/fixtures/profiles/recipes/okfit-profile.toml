@@ -1,0 +1,18 @@
+[profile]
+name = "recipes"
+contract = 1
+version = "0.3.0"
+description = "A recipe collection."
+checks = "./checks.js"
+
+[types.Recipe]
+description = "One dish."
+
+[codes.missing-photo]
+description = "A Recipe has no photo."
+default = "warn"
+
+[checks.photos]
+codes = ["missing-photo"]
+scope = "document"
+kind = "memoized"

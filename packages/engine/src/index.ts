@@ -32,7 +32,7 @@ export type { ProfileProse } from "./config/prose.js";
 export { isProfileProse } from "./config/prose.js";
 export { repositoryTrustFor } from "./config/repositoryTrust.js";
 export type { ResolveProjectConfigInput, ResolvedProjectConfig } from "./config/resolve.js";
-export { resolveProjectConfig } from "./config/resolve.js";
+export { profileLabel, resolveProjectConfig } from "./config/resolve.js";
 export type { BundleEntry, BundleSet, BundleState, CheckoutEntry, PathPlacement, ReferenceRoot } from "./config/set.js";
 export {
 	BundleSetConfigError,
@@ -134,6 +134,13 @@ export { planNew, runNew } from "./new/run.js";
 export type { DocumentInput } from "./overlay/documents.js";
 export { provideDocuments, resolveDocumentPath } from "./overlay/documents.js";
 export { OkfitPlatform } from "./platform.js";
+export type {
+	ExternalOutcome,
+	ProfileRefusal,
+	ProfileScope,
+	ProfileSpec,
+} from "./profiles/external.js";
+export { MANIFEST_FILE, MAX_MANIFEST_BYTES, MAX_MODULE_BYTES, PROFILE_IMPORT_TIMEOUT } from "./profiles/external.js";
 export type {
 	LoadedProfile,
 	ProfileCodeState,

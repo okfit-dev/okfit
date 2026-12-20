@@ -42,14 +42,44 @@
 					]
 				},
 				"profile": {
-					"type": "string",
-					"title": "Profile name",
-					"description": "The named profile merged under `DEFAULTS < profile < file`, or \"none\" to disable profile merging.",
-					"default": "software-project",
-					"examples": [
-						"software-project",
-						"none"
-					]
+					"anyOf": [
+						{
+							"type": "string",
+							"title": "Profile name",
+							"description": "The named profile merged under `DEFAULTS < profile < file`, or \"none\" to disable profile merging.",
+							"examples": [
+								"software-project",
+								"none"
+							]
+						},
+						{
+							"type": "object",
+							"properties": {
+								"path": {
+									"type": "string",
+									"title": "Profile path",
+									"description": "A directory holding okfit-profile.toml, relative to the project root. It must resolve, through any link, inside the project.",
+									"examples": [
+										"profiles/recipes"
+									]
+								},
+								"package": {
+									"type": "string",
+									"title": "Profile package",
+									"description": "An npm package among the project's own dependencies whose package.json names the manifest in `okfit.profile`.",
+									"examples": [
+										"@acme/okfit-profile"
+									]
+								}
+							},
+							"additionalProperties": false,
+							"title": "Profile from a path or a package",
+							"description": "A profile that is not built in: set exactly one of `path` and `package`. Its code module runs only in the project's own bundle."
+						}
+					],
+					"title": "Profile",
+					"description": "The profile merged under `DEFAULTS < profile < file`: a built-in profile's name, \"none\" to disable profile merging, or a table naming a `path` or a `package`.",
+					"default": "software-project"
 				},
 				"non_concepts": {
 					"type": "array",
@@ -1448,6 +1478,50 @@
 					],
 					"title": "bundle-config-invalid",
 					"description": "A mounted bundle's own okfit.toml is missing or fails to decode, or a checkout's bundle (or its okfit.toml) is a link that leaves the checkout, so the bundle cannot be validated. Default \"error\".",
+					"default": "error",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"profile_unloadable": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "profile-unloadable",
+					"description": "A profile named by [bundle.profile] path or package could not be loaded (not found, outside the project, too large, not a valid manifest, or its code module failed), so the bundle validates against the defaults. Default \"error\".",
+					"default": "error",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"profile_contract_unsupported": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "profile-contract-unsupported",
+					"description": "A profile named by [bundle.profile] path or package was written for a profile contract this okfit does not support, so the bundle validates against the defaults. Default \"error\".",
 					"default": "error",
 					"x-taplo": {
 						"docs": {

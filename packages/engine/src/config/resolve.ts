@@ -3,7 +3,9 @@ import { UntrustedText } from "@effected/kit";
 import { OkfitConfig, OkfitConfigFile } from "@okfit/core";
 import type { PlatformError } from "effect";
 import { Console, Effect, FileSystem, Option, Path } from "effect";
+import type { Digest } from "effect/crypto";
 import type { ConfigMalformedError } from "../errors.js";
+import type { ProfileRefusal, ProfileScope } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import { ProfileResolver } from "../profiles/resolver.js";
 import type { DiscoveredConfig } from "./anchor.js";
@@ -28,7 +30,10 @@ import type { BundleSetConfigError } from "./set.js";
  *
  * @public
  */
-export const DEFAULT_PROFILE_NAME = OkfitConfig.DEFAULTS.bundle?.profile ?? "none";
+export const DEFAULT_PROFILE_NAME: string = (() => {
+	const profile = OkfitConfig.DEFAULTS.bundle?.profile;
+	return typeof profile === "string" ? profile : "none";
+})();
 
 /**
  * Everything `validate` and `context`'s handlers derive from config
@@ -46,6 +51,8 @@ export interface ResolvedProjectConfig {
 	readonly profileName: string;
 	/** The strings of `config` the profile wrote and the project's files did not override: another author's text. */
 	readonly profileProse: ProfileProse;
+	/** Why a profile the config names by `path` or `package` did not load: at most one; the bundle then validates against the defaults. */
+	readonly profileFindings: ReadonlyArray<ProfileRefusal>;
 	readonly discovered: Option.Option<DiscoveredConfig>;
 	/**
 	 * `discovered`'s path, or `undefined` when no config file was found; what `RunOptions.configPath` and
@@ -85,6 +92,7 @@ export interface ResolveProjectConfigInput {
  */
 export const mergeWithProfile = (
 	file: OkfitConfig,
+	scope?: ProfileScope,
 ): Effect.Effect<
 	{
 		readonly config: OkfitConfig;
@@ -92,18 +100,31 @@ export const mergeWithProfile = (
 		readonly profileName: string;
 		/** The strings of `config` the profile wrote and `file` did not override. */
 		readonly profileProse: ProfileProse;
+		/** What went wrong loading a profile the file names by `path` or `package`: at most one, as the finding to report. */
+		readonly profileFindings: ReadonlyArray<ProfileRefusal>;
 	},
 	never,
-	ProfileResolver
+	ProfileResolver | FileSystem.FileSystem | Path.Path | Digest.Digest
 > =>
 	Effect.gen(function* () {
 		const resolver = yield* ProfileResolver;
-		const profileName = file.bundle?.profile ?? DEFAULT_PROFILE_NAME;
-		const profile = profileName === "none" ? Option.none() : yield* resolver.resolve(profileName);
-		if (profileName !== "none" && Option.isNone(profile)) {
-			yield* Console.error(
-				`warning: unknown profile "${UntrustedText.verbatim(profileName)}"; continuing with defaults`,
-			);
+		const requested = file.bundle?.profile ?? DEFAULT_PROFILE_NAME;
+		let profile: Option.Option<LoadedProfile>;
+		let profileName: string;
+		let profileFindings: ReadonlyArray<ProfileRefusal> = [];
+		if (typeof requested === "string") {
+			profileName = requested;
+			profile = requested === "none" ? Option.none() : yield* resolver.resolve(requested);
+			if (requested !== "none" && Option.isNone(profile)) {
+				yield* Console.error(
+					`warning: unknown profile "${UntrustedText.verbatim(requested)}"; continuing with defaults`,
+				);
+			}
+		} else {
+			profileName = profileLabel(requested);
+			const outcome = yield* externalProfile(resolver, requested, scope);
+			profile = outcome._tag === "Loaded" ? Option.some(outcome.profile) : Option.none();
+			profileFindings = outcome._tag === "Loaded" ? [] : [outcome.refusal];
 		}
 		const base = Option.match(profile, {
 			onNone: () => OkfitConfig.DEFAULTS,
@@ -113,8 +134,47 @@ export const mergeWithProfile = (
 			onNone: () => NO_PROFILE_PROSE,
 			onSome: (p) => profileProseOf(p.config, file),
 		});
-		return { config: OkfitConfig.merge(base, file), profile, profileName, profileProse };
+		return { config: OkfitConfig.merge(base, file), profile, profileName, profileProse, profileFindings };
 	});
+
+/** The table form of `[bundle] profile`, as the config decodes it. */
+type ProfileTable = Exclude<NonNullable<NonNullable<OkfitConfig["bundle"]>["profile"]>, string>;
+
+/**
+ * What `[bundle] profile` is called where a name is shown (`profile_requested`, the language server's bundle summary): a
+ * name as written, or `path:<path>` / `package:<name>` for a table. The text is the config's own and an untrusted
+ * string: whatever shows it cleans it.
+ *
+ * @public
+ */
+export const profileLabel = (
+	profile: string | { readonly path?: string | undefined; readonly package?: string | undefined },
+): string =>
+	typeof profile === "string"
+		? profile
+		: profile.path !== undefined && profile.package === undefined
+			? `path:${profile.path}`
+			: profile.package !== undefined && profile.path === undefined
+				? `package:${profile.package}`
+				: "(unresolved profile table)";
+
+/** The profile a table names, or the refusal: both or neither of `path` and `package`, and no scope to resolve from, are refusals. */
+const externalProfile = (
+	resolver: ProfileResolver["Service"],
+	table: ProfileTable,
+	scope: ProfileScope | undefined,
+) => {
+	const refused = (message: string) =>
+		Effect.succeed({
+			_tag: "Refused",
+			refusal: { code: "profile-unloadable", message: `[bundle.profile] ${message}` },
+		} as const);
+	if ((table.path === undefined) === (table.package === undefined)) {
+		return refused('the table must set exactly one of "path" and "package"');
+	}
+	if (scope === undefined) return refused("there is no project root to resolve the profile from");
+	return resolver.resolveExternal(table, scope);
+};
 
 /**
  * The winning discovered config file, decoded.
@@ -201,7 +261,7 @@ export const resolveProjectConfigFrom = (
 	input: ResolveProjectConfigInput,
 	file: Option.Option<ProjectConfigFile>,
 	local: Option.Option<{ readonly path: string; readonly value: OkfitConfig }>,
-): Effect.Effect<ResolvedProjectConfig, never, Path.Path | ProfileResolver> =>
+): Effect.Effect<ResolvedProjectConfig, never, Path.Path | FileSystem.FileSystem | Digest.Digest | ProfileResolver> =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
 		const discoveredSource = Option.getOrUndefined(file);
@@ -227,8 +287,6 @@ export const resolveProjectConfigFrom = (
 			onSome: (overlay) => OkfitConfig.merge(fileConfig, overlay),
 		});
 
-		const { config: merged, profile, profileName, profileProse } = yield* mergeWithProfile(effectiveFile);
-
 		const discovered: Option.Option<DiscoveredConfig> =
 			discoveredSource === undefined
 				? Option.none()
@@ -244,6 +302,15 @@ export const resolveProjectConfigFrom = (
 			cwd: input.cwd,
 			path,
 		});
+		// The project's own config names the profile: it resolves from the project root, is confined to it, and its code may
+		// run (the project is the one that chose it).
+		const {
+			config: merged,
+			profile,
+			profileName,
+			profileProse,
+			profileFindings,
+		} = yield* mergeWithProfile(effectiveFile, { projectRoot, confineRoot: projectRoot, codeMayRun: true });
 		const bundleRoot = resolveBundleRoot(projectRoot, merged, path);
 
 		return {
@@ -253,6 +320,7 @@ export const resolveProjectConfigFrom = (
 			profile,
 			profileName,
 			profileProse,
+			profileFindings,
 			discovered,
 			configPath: discoveredSource?.path,
 			sources: loaded,
@@ -279,7 +347,7 @@ export const resolveProjectConfig = (
 ): Effect.Effect<
 	ResolvedProjectConfig,
 	ConfigReadError | ConfigMalformedError | BundleSetConfigError | PlatformError.PlatformError,
-	OkfitConfigFile | Path.Path | FileSystem.FileSystem | ProfileResolver
+	OkfitConfigFile | Path.Path | FileSystem.FileSystem | Digest.Digest | ProfileResolver
 > =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;

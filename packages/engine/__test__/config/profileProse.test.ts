@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
 import { isProfileProse, profileProseOf } from "../../src/config/prose.js";
 import { mergeWithProfile } from "../../src/config/resolve.js";
+import { PlainPlatform } from "../utils/platform.js";
 import { fixtureBuiltin, hostileProseBuiltin, resolverOver } from "../utils/profiles.js";
 
 // Which strings of a resolved config a profile wrote. The merge is `DEFAULTS < profile < file`: an entry the file did
@@ -14,7 +15,7 @@ describe("the profile prose of a resolved config", () => {
 				extensions: {},
 				bundle: { profile: "hx" },
 				types: { Note: { description: "The project's own words." } },
-			}).pipe(Effect.provide(resolverOver([hostileProseBuiltin("x")])));
+			}).pipe(Effect.provide(resolverOver([hostileProseBuiltin("x")])), Effect.provide(PlainPlatform));
 			const prose = merged.profileProse;
 			// The profile's, not overridden
 			assert.isTrue(isProfileProse(prose, "types", "Note", "guidance"));
@@ -50,7 +51,7 @@ describe("the profile prose of a resolved config", () => {
 					extensions: {},
 					bundle: { profile: "hx" },
 					types: { Note: { scaffold: { options: { title: { description: "the project's title" } } } } },
-				}).pipe(Effect.provide(resolverOver([withScaffold])));
+				}).pipe(Effect.provide(resolverOver([withScaffold])), Effect.provide(PlainPlatform));
 				const prose = merged.profileProse;
 				assert.isTrue(isProfileProse(prose, "types", "Note", "scaffold", "options", "kind", "description"));
 				assert.isTrue(isProfileProse(prose, "types", "Note", "scaffold", "options", "kind", "values", "a"));
@@ -66,6 +67,7 @@ describe("the profile prose of a resolved config", () => {
 		Effect.gen(function* () {
 			const none = yield* mergeWithProfile({ extensions: {}, bundle: { profile: "none" } }).pipe(
 				Effect.provide(resolverOver([hostileProseBuiltin("x")])),
+				Effect.provide(PlainPlatform),
 			);
 			assert.strictEqual(none.profileProse.size, 0);
 			assert.strictEqual(profileProseOf({ extensions: {} }, { extensions: {} }).size, 0);

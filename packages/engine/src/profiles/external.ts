@@ -1,0 +1,385 @@
+import { pathToFileURL } from "node:url";
+import { Toml } from "@effected/toml";
+import { Walker, confineReal } from "@effected/walker";
+import type { ProfileRegister } from "@okfit/core";
+import { Profile, readConfinedPrefix } from "@okfit/core";
+import { Duration, Effect, FileSystem, Option, Path, Result, Schema } from "effect";
+import { Digest } from "effect/crypto";
+import { scrubText } from "../failureText.js";
+import { untrustedLine } from "../render/plainLine.js";
+import type { LoadedProfile, ProfileRejected } from "./load.js";
+import { loadProfile } from "./load.js";
+
+/**
+ * The most bytes of a profile's manifest the loader reads: a manifest is data a repository or a dependency wrote, so its
+ * size is bounded before it is parsed. `okfit-profile.toml` of the largest built-in profile is under a tenth of it.
+ *
+ * @public
+ */
+export const MAX_MANIFEST_BYTES = 256 * 1024;
+
+/**
+ * The most bytes of a profile's code module (and of a package's `package.json`) the loader reads.
+ *
+ * @public
+ */
+export const MAX_MODULE_BYTES = 1024 * 1024;
+
+/**
+ * How long a profile's code module may take to finish importing before the profile is refused. A module that never
+ * resolves (a top-level `await` on something that never settles) is abandoned at this bound; a module that blocks the
+ * thread with a synchronous loop cannot be interrupted by any timer and is not covered.
+ *
+ * @public
+ */
+export const PROFILE_IMPORT_TIMEOUT = Duration.seconds(5);
+
+/**
+ * The file a profile directory holds.
+ *
+ * @public
+ */
+export const MANIFEST_FILE = "okfit-profile.toml";
+
+/**
+ * What the config names: one of `path` and `package`, as the config table decoded.
+ *
+ * @public
+ */
+export interface ProfileSpec {
+	readonly path?: string | undefined;
+	readonly package?: string | undefined;
+}
+
+/**
+ * Where a profile is resolved from and what its code may do.
+ *
+ * - `projectRoot`: the directory a `path` is relative to and a `package` is searched upward from.
+ * - `confineRoot`: the repository that holds the config naming the profile (the consumer's project root, or a checkout's
+ *   root for a bundle in one). Nothing a profile names resolves, through a link or not, outside it.
+ * - `codeState`: `ran` when the profile's code module may be imported, `untrusted` when it may not (a bundle read from
+ *   a checkout the consumer does not own): then only the manifest is read.
+ *
+ * (`codeMayRun` is that choice: `true` for `ran`, `false` for `untrusted`.)
+ *
+ * @public
+ */
+export interface ProfileScope {
+	readonly projectRoot: string;
+	readonly confineRoot: string;
+	readonly codeMayRun: boolean;
+}
+
+/**
+ * A profile that did not load: the finding it becomes and the one line that says why (cleaned, no absolute path).
+ *
+ * @public
+ */
+export interface ProfileRefusal {
+	readonly code: "profile-unloadable" | "profile-contract-unsupported";
+	readonly message: string;
+}
+
+/**
+ * What `ProfileResolver.resolveExternal` answers: the profile, or the refusal to report (and to validate against the defaults).
+ *
+ * @public
+ */
+export type ExternalOutcome =
+	| { readonly _tag: "Loaded"; readonly profile: LoadedProfile }
+	| { readonly _tag: "Refused"; readonly refusal: ProfileRefusal };
+
+/**
+ * The texts a profile is made of, read once: what its revision is the digest of, and what the loader parses and imports.
+ *
+ * @internal
+ */
+export interface ProfileTexts {
+	readonly origin: "path" | "package";
+	readonly display: string;
+	readonly manifestText: string;
+	/** The manifest text, parsed as TOML. */
+	readonly manifest: unknown;
+	/** The manifest's real path. */
+	readonly manifestReal: string;
+	/** The entry module's real path and text, when the manifest names one and the contract is supported. */
+	readonly entry?: { readonly real: string; readonly text: string } | undefined;
+	/** Real paths to take out of any text a profile's code produces. */
+	readonly known: ReadonlyArray<string>;
+}
+
+/** An early exit with the line to report; every branch of the loader ends in one of these or in a profile. */
+class Stop extends Schema.TaggedError<Stop>()("ProfileStop", { message: Schema.String }) {}
+
+const ENTRY_EXTENSIONS: ReadonlyArray<string> = [".js", ".mjs", ".ts", ".mts"];
+
+/** An npm package name, scoped or not: lowercase words, so nothing that reads as a URL, a path or a specifier. */
+const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/u;
+
+/** `package.json` as far as the loader reads it: the manifest it names under `okfit.profile`. */
+const PackageField = Schema.fromJsonString(
+	Schema.Struct({
+		okfit: Schema.optionalKey(Schema.Struct({ profile: Schema.optionalKey(Schema.String) })),
+	}),
+);
+
+/** A path, a message or a thrown value from a profile's own code, as one cleaned line with no absolute path in it. */
+const cleaned = (scope: ProfileScope, known: ReadonlyArray<string>, text: string): string => {
+	const labelled = scrubText(text, {
+		paths: [
+			...[...known].sort((a, b) => b.length - a.length).map((path) => [path, "<profile>"] as const),
+			[scope.projectRoot, "<project>"],
+			[scope.confineRoot, "<repository>"],
+		],
+	});
+	return untrustedLine(
+		labelled
+			.replace(/file:\/\/\S*/gu, "<path>")
+			.replace(/(?<![\w.@~-])(?:[A-Za-z]:\\|\\\\)[^\s'"`)]*/gu, "<path>")
+			.replace(/(?<![\w.@~-])\/(?:[\w.@~+ -]+\/)+[\w.@~+-]*/gu, "<path>"),
+	);
+};
+
+const textOf = (found: unknown): string => {
+	try {
+		return found instanceof Error ? found.message : String(found);
+	} catch {
+		return "a value with no text form";
+	}
+};
+
+/** The real path of `candidate` when it stays inside `base`'s real path, else the reason it is refused, worded for a person. */
+const confined = (base: string, candidate: string, what: string) =>
+	confineReal(base, candidate, { allowBase: true }).pipe(
+		Effect.mapError(
+			(error) =>
+				new Stop({
+					message:
+						error.reason === "outside"
+							? `${what} resolves outside the repository`
+							: error.reason === "empty" || error.reason === "absolute" || error.reason === "nulByte"
+								? `${what} is not a usable relative path`
+								: `${what} could not be resolved, so it cannot be shown to stay inside the repository`,
+				}),
+		),
+	);
+
+/** `real`'s bytes as text, at most `max` of them, through the confined read; a file larger than `max` is refused whole. */
+const readText = (base: string, real: string, max: number, what: string) =>
+	readConfinedPrefix(base, real, max).pipe(
+		Effect.flatMap((read) =>
+			read.size > max
+				? Effect.fail(new Stop({ message: `${what} is larger than ${max} bytes` }))
+				: Effect.succeed(new TextDecoder("utf-8").decode(read.bytes)),
+		),
+		Effect.mapError((error) =>
+			error instanceof Stop ? error : new Stop({ message: `${what} could not be read (${errorReason(error)})` }),
+		),
+	);
+
+/** The refusal's own reason word (`unresolvable`, `outside`, ...), or its tag, never its text (which may name a path). */
+const errorReason = (error: unknown): string => {
+	if (typeof error !== "object" || error === null) return "unreadable";
+	if ("reason" in error && typeof error.reason === "string") return error.reason;
+	return "_tag" in error ? String(error._tag) : "unreadable";
+};
+
+/** The manifest's file for a `path` spec: the directory's `okfit-profile.toml`, or the file the path names. */
+const locatePath = (spec: string, scope: ProfileScope) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		if (spec === "" || path.isAbsolute(spec)) {
+			return yield* new Stop({ message: "the path must be a path relative to the project root" });
+		}
+		const real = yield* confined(scope.confineRoot, path.resolve(scope.projectRoot, spec), "the path");
+		const info = yield* fs.stat(real).pipe(Effect.option);
+		if (Option.isNone(info)) return yield* new Stop({ message: "no such path" });
+		const manifest =
+			info.value.type === "Directory"
+				? yield* confined(scope.confineRoot, path.join(real, MANIFEST_FILE), `${MANIFEST_FILE} of the path`)
+				: real;
+		return { manifest, base: scope.confineRoot };
+	});
+
+/** The manifest's file for a `package` spec: found among the project's dependencies, then named by its `package.json`. */
+const locatePackage = (name: string, scope: ProfileScope) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		if (!PACKAGE_NAME.test(name)) {
+			return yield* new Stop({ message: "the package name is not an npm package name" });
+		}
+		const dirs = yield* Walker.ascend(scope.projectRoot, { stopAt: scope.confineRoot });
+		for (const dir of dirs) {
+			const candidate = path.join(dir, "node_modules", name);
+			if (!(yield* fs.exists(candidate).pipe(Effect.orElseSucceed(() => false)))) continue;
+			const pkg = yield* confined(scope.confineRoot, candidate, "the package");
+			const text = yield* readText(pkg, path.join(pkg, "package.json"), MAX_MODULE_BYTES, "its package.json");
+			const decoded = Schema.decodeUnknownResult(PackageField)(text);
+			const named = Result.isSuccess(decoded) ? decoded.success.okfit?.profile : undefined;
+			if (named === undefined || named === "" || path.isAbsolute(named)) {
+				return yield* new Stop({ message: 'its package.json names no manifest under "okfit": { "profile": ... }' });
+			}
+			const manifest = yield* confined(pkg, path.resolve(pkg, named), "the manifest the package names");
+			return { manifest, base: pkg };
+		}
+		return yield* new Stop({ message: "the package is not installed among the project's dependencies" });
+	});
+
+/** The entry module the manifest names, resolved inside the manifest's own directory. */
+const locateEntry = (named: string, manifest: string) =>
+	Effect.gen(function* () {
+		const path = yield* Path.Path;
+		const dir = path.dirname(manifest);
+		if (named === "" || path.isAbsolute(named)) {
+			return yield* new Stop({ message: "[profile] checks must be a path relative to the manifest" });
+		}
+		const real = yield* confined(dir, path.resolve(dir, named), "the code module");
+		if (!ENTRY_EXTENSIONS.includes(path.extname(real))) {
+			return yield* new Stop({ message: "the code module must be an ES module: .js, .mjs, .ts or .mts" });
+		}
+		if (path.extname(real).endsWith("ts") && real.split(path.sep).includes("node_modules")) {
+			return yield* new Stop({
+				message: "a TypeScript code module cannot be loaded from node_modules; ship JavaScript",
+			});
+		}
+		const text = yield* readText(dir, real, MAX_MODULE_BYTES, "the code module");
+		return { real, text };
+	});
+
+/** What a spec is called in a message: the text the config wrote, cleaned, and with any absolute path it holds taken out. */
+const displayOf = (spec: ProfileSpec, scope: ProfileScope): string =>
+	cleaned(scope, [], spec.path ?? spec.package ?? "");
+
+/** Reads the texts of the profile `spec` names, confined, bounded and unparsed. */
+const readTexts = (spec: ProfileSpec, scope: ProfileScope) =>
+	Effect.gen(function* () {
+		const origin = spec.path === undefined ? "package" : "path";
+		const display = displayOf(spec, scope);
+		const located =
+			spec.path === undefined ? yield* locatePackage(spec.package ?? "", scope) : yield* locatePath(spec.path, scope);
+		const manifestText = yield* readText(located.base, located.manifest, MAX_MANIFEST_BYTES, "the manifest");
+		const manifest = yield* parseManifest(manifestText);
+		const header = Schema.decodeUnknownResult(Profile.Header)(manifest);
+		const known = [located.manifest, located.base];
+		const named = Result.isSuccess(header) ? header.success.profile.checks : undefined;
+		// A manifest of a contract this okfit does not support is judged by the loader before anything it names is touched.
+		const entry =
+			named !== undefined && Result.isSuccess(header) && Profile.supports(header.success.profile.contract)
+				? yield* locateEntry(named, located.manifest)
+				: undefined;
+		return {
+			origin,
+			display,
+			manifestText,
+			manifest,
+			manifestReal: located.manifest,
+			...(entry === undefined ? {} : { entry }),
+			known: entry === undefined ? known : [...known, entry.real],
+		} satisfies ProfileTexts;
+	});
+
+const parseManifest = (text: string) =>
+	Toml.parse(text).pipe(
+		Effect.mapError(
+			(error) => new Stop({ message: `the manifest is not valid TOML: ${untrustedLine(error.message)}` }),
+		),
+	);
+
+/** A profile code module's `register`, imported by a URL that carries the revision, so a changed module is a new import. */
+const importRegister = (real: string, revision: string) =>
+	Effect.tryPromise({
+		try: () => import(`${pathToFileURL(real).href}?okfit=${revision}`) as Promise<{ readonly default?: unknown }>,
+		catch: textOf,
+	}).pipe(
+		Effect.timeoutOption(PROFILE_IMPORT_TIMEOUT),
+		Effect.result,
+		Effect.map((result): { readonly register: ProfileRegister } | { readonly problem: string } => {
+			if (Result.isFailure(result)) return { problem: `importing the code module threw: ${result.failure}` };
+			if (Option.isNone(result.success)) {
+				return {
+					problem: `the code module did not finish importing within ${Duration.toSeconds(PROFILE_IMPORT_TIMEOUT)} seconds`,
+				};
+			}
+			const exported = result.success.value.default;
+			return typeof exported === "function"
+				? { register: exported as ProfileRegister }
+				: { problem: "the code module has no default export that is a function" };
+		}),
+	);
+
+/**
+ * Loads the profile `texts` hold: parses the manifest, imports the code module when the scope lets it run, and gives the
+ * loader both. Total: every refusal is the outcome, never a failure or a defect.
+ *
+ * @internal
+ */
+export const loadTexts = (scope: ProfileScope, texts: ProfileTexts, revision: string): Effect.Effect<ExternalOutcome> =>
+	Effect.gen(function* () {
+		const { manifest } = texts;
+		const refuse = (code: ProfileRefusal["code"], detail: string): ExternalOutcome => ({
+			_tag: "Refused",
+			refusal: {
+				code,
+				message: `[bundle.profile] ${texts.origin} "${texts.display}": ${cleaned(scope, texts.known, detail)}`,
+			},
+		});
+		let register: ProfileRegister | undefined;
+		if (texts.entry !== undefined && scope.codeMayRun) {
+			const imported = yield* importRegister(texts.entry.real, revision);
+			if ("problem" in imported) return refuse("profile-unloadable", imported.problem);
+			register = imported.register;
+		}
+		const withheld = texts.entry !== undefined && !scope.codeMayRun ? ("untrusted" as const) : undefined;
+		const loaded = yield* Effect.result(
+			loadProfile({
+				origin: texts.origin,
+				manifest,
+				register,
+				path: texts.display,
+				codeWithheld: withheld,
+				freeze: true,
+			}),
+		);
+		if (Result.isSuccess(loaded)) return { _tag: "Loaded", profile: loaded.success } as const;
+		const failure: ProfileRejected = loaded.failure;
+		return refuse(
+			failure.reason === "contract-unsupported" ? "profile-contract-unsupported" : "profile-unloadable",
+			failure.reason === "contract-unsupported"
+				? failure.problems.join("; ")
+				: `${failure.reason}: ${failure.problems.join("; ")}`,
+		);
+	});
+
+/**
+ * Reads the texts of the profile `spec` names and its revision: the digest of the manifest text and the entry module's
+ * text. A `Refused` outcome is final; `texts` is what `loadTexts` loads under the revision.
+ *
+ * @internal
+ */
+export const readProfile = (
+	spec: ProfileSpec,
+	scope: ProfileScope,
+): Effect.Effect<
+	| { readonly _tag: "Read"; readonly texts: ProfileTexts; readonly revision: string }
+	| { readonly _tag: "Refused"; readonly refusal: ProfileRefusal },
+	never,
+	FileSystem.FileSystem | Path.Path | Digest.Digest
+> =>
+	Effect.gen(function* () {
+		const texts = yield* readTexts(spec, scope);
+		const bytes = new TextEncoder().encode(`${texts.manifestText}\0${texts.entry?.text ?? ""}`);
+		const revision = yield* Digest.Digest.use((digest) => digest.digestHex(Digest.sha256, bytes));
+		return { _tag: "Read", texts, revision } as const;
+	}).pipe(
+		Effect.catchTag("ProfileStop", (stop) =>
+			Effect.succeed({
+				_tag: "Refused",
+				refusal: {
+					code: "profile-unloadable",
+					message: `[bundle.profile] ${spec.path === undefined ? "package" : "path"} "${displayOf(spec, scope)}": ${cleaned(scope, [], stop.message)}`,
+				},
+			} as const),
+		),
+	);

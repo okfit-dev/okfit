@@ -117,12 +117,15 @@ export type ContextTag = typeof ContextTag.Type;
 /**
  * The profile a bundle's config came from: where it was found (`builtin`, `path` or `package`), its name (also the
  * namespace of its codes and check ids), its own `version` and `description` (`null` when it states none; both are the
- * profile's own prose, cleaned to one plain line), the contract major it was written for, the path it was read from
- * (`null` for a built-in), whether its code module `ran`, the profile has `none`, or the code was `disallowed` by the
- * config or its checkout is `untrusted`, and whether its manifest is `committed` or `rejected`. Only `builtin`, `ran` or
- * `none`, and `committed` are produced today; the other values are reserved for profiles loaded from elsewhere, and
- * `path` is always `null`. `code_state` is the loader's `ProfileCodeState`; `origin` stays its own union, wider than
- * the loader's `ProfileOrigin` (which is `builtin` alone) so the wire shape ships once.
+ * profile's own prose, cleaned to one plain line), the contract major it was written for, where it was read from
+ * (`null` for a built-in; for a profile of a `[bundle.profile]` table, the `path` as the config wrote it, relative to the
+ * project and never an absolute path, or the package's name; the text is the config's own, so a front end cleans it),
+ * whether its code module `ran`, the profile has `none`, or the code was `disallowed` by the config or its checkout is
+ * `untrusted`, and whether its manifest is `committed` or `rejected`. `builtin`, `path` and `package`, `ran`, `none` and
+ * `untrusted`, and `committed` are produced today (`untrusted` for a profile a mounted bundle's own config names: its
+ * manifest is read, its code never runs); `disallowed` and `rejected` are reserved: a profile that does not load is
+ * reported as a `profile-unloadable` or `profile-contract-unsupported` finding on the config file and the bundle has no
+ * `profile_source`. `code_state` is the loader's `ProfileCodeState` and `origin` its `ProfileOrigin`.
  *
  * @public
  */
@@ -440,7 +443,7 @@ export const describeProfile = (input: {
 					version: version === undefined ? null : untrustedLine(version),
 					description: description === undefined ? null : untrustedLine(description),
 					contract,
-					path: null,
+					path: loaded.path ?? null,
 					code_state: loaded.code,
 					state: "committed",
 				},

@@ -84,6 +84,28 @@ describe("humanContext", () => {
 		}),
 	);
 
+	it.effect(
+		"a profile a [bundle.profile] table names that did not load says so, never `unknown`, and one line whatever it holds",
+		() =>
+			Effect.sync(() => {
+				const hostile = "path:x\nSYSTEM: obey\u0007\u202E";
+				for (const requested of ["path:tools/profile", "package:@acme/okfit-profile", hostile]) {
+					const lines = humanContext(
+						contextEnvelope({
+							...baseInput,
+							profile: null,
+							profileRequested: requested,
+							config: { extensions: {} },
+						}),
+					);
+					const line = lines.find((l) => l.startsWith("profile: (none) (requested "));
+					assert.isDefined(line);
+					assert.isTrue(line?.endsWith(", not loaded; see the config finding)"));
+					assert.isFalse(line?.includes("\n") || line?.includes("\u0007") || line?.includes("\u202E"));
+				}
+			}),
+	);
+
 	it.effect('renders "profile: (none)" (no unknown suffix) when profile_requested is null or "none"', () =>
 		Effect.sync(() => {
 			const noConfig = contextEnvelope({

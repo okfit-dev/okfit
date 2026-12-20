@@ -172,13 +172,19 @@ describe("the registry", () => {
 		const declared = BUILTIN_CHECKS;
 		const checksOf = (code: string) => declared.filter((check) => check.codes.includes(code)).map((check) => check.id);
 
-		it("every lint code is the code of a check, bar the three findings the set and the config layer make", () => {
-			// `config-misplaced-key` and `bundle-config-invalid` are what a config file's read finds, and `config-local-tracked`
-			// is the set step's: findings of the front end's own, which no check of a bundle owns.
+		it("every lint code is the code of a check, bar the five findings the set and the config layer make", () => {
+			// `config-misplaced-key`, `bundle-config-invalid`, `profile-unloadable` and `profile-contract-unsupported` are what a config
+			// file's read finds, and `config-local-tracked` is the set step's: findings of the front end's own, which no check of a bundle owns.
 			const uncovered = LintCode.literals.filter((code) => checksOf(code).length === 0);
 			assert.deepStrictEqual(
 				uncovered,
-				["config-misplaced-key", "config-local-tracked", "bundle-config-invalid"],
+				[
+					"config-misplaced-key",
+					"config-local-tracked",
+					"bundle-config-invalid",
+					"profile-unloadable",
+					"profile-contract-unsupported",
+				],
 				"a new lint code needs a check that declares it, or an entry in this exception list",
 			);
 			// Control: the lookup finds a check for a code that has one, and the check names the code back.

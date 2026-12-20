@@ -46,6 +46,8 @@ describe("which core codes a profile may default", () => {
 			"config_okf_version_stale",
 			"config_misplaced_key",
 			"bundle_config_invalid",
+			"profile_unloadable",
+			"profile_contract_unsupported",
 			"non_concept_unlisted",
 			"actor_email",
 			"scaffold_invalid",

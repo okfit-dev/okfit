@@ -79,7 +79,7 @@
 	"exit_code": 1,
 	"summary": {
 		"conformance_errors": 0,
-		"lint_errors": 1,
+		"lint_errors": 3,
 		"lint_warnings": 5,
 		"lint_info": 0,
 		"profile_errors": 0,
@@ -93,6 +93,14 @@
 			"code": "config-local-tracked",
 			"severity": "warning",
 			"message": "okfit.local.toml is tracked by git, but it names bundles private to this machine; untrack it (git rm --cached okfit.local.toml) and add it to .gitignore"
+		},
+		{
+			"source": "core.lint",
+			"file": "<root>/cc/aa/okfit.toml",
+			"code": "profile-contract-unsupported",
+			"severity": "error",
+			"message": "[bundle.profile] path \"prof\": the profile was written for contract 2; this okfit supports 1",
+			"bundle": "aa"
 		},
 		{
 			"source": "core.lint",
@@ -122,6 +130,14 @@
 			"code": "config-misplaced-key",
 			"severity": "warning",
 			"message": "\"repo\" in <root>/cc/bb/okfit.toml is ignored; it belongs in the consumer's config (the project's okfit.toml)",
+			"bundle": "bb"
+		},
+		{
+			"source": "core.lint",
+			"file": "<root>/cc/bb/okfit.toml",
+			"code": "profile-unloadable",
+			"severity": "error",
+			"message": "[bundle.profile] path \"nowhere\": no such path",
 			"bundle": "bb"
 		},
 		{

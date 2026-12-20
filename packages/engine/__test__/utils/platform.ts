@@ -17,3 +17,12 @@ export const TestPlatform: Layer.Layer<TestServices> = Layer.mergeAll(
 
 /** The services {@link TestPlatform} provides. */
 export type TestServices = NodeServices.NodeServices | Digest.Digest | ProfileResolver;
+
+/**
+ * The services a profile load needs from the platform and nothing else: the live Node file system and path, and the digest.
+ * For a test that calls `mergeWithProfile` over a resolver of its own (`resolverOver`), which {@link TestPlatform} would shadow.
+ */
+export const PlainPlatform: Layer.Layer<NodeServices.NodeServices | Digest.Digest> = Layer.mergeAll(
+	NodeServices.layer,
+	NodeCrypto.layerDigest,
+);
