@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T16:30:45Z
+  at: 2026-12-20T16:36:06Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: cff9764d9ddaec84
+    body: f1c28f7635a380e0
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -920,15 +920,15 @@ any bundle.
 The file is written whole or not at all, inside the bundle, with the kit's confined exclusive create
 (`AtomicFile.create`, after `AtomicFile.makeParents` for the directories above it): never over an existing
 entry (a dangling link included), never through a link, never outside the bundle root. The plan checks the
-destination first, and a dry run reports the same refusals. Every refusal is exit `64`, an error line on
-stderr (an error envelope on stdout with `--format json`), and nothing written (no file, no directory):
+destination first, and a dry run reports the same refusals. Every refusal is exit `64` (a `NewError`, or `BundleReadOnlyError`),
+an error line on stderr (an error envelope on stdout with `--format json`), and no file written:
 a type the config does not declare; a scaffold that cannot be built or rendered (a required option left out,
 an option the scaffold does not take, a value outside its `values`, a value that is not one line of text or
 holds a control, bidi or invisible character, a `/` in a value placed in the file name unless its option is
 `kind = "path"`, a file name that is absolute, climbs with `..`, holds a NUL or a Windows device name, or is
 `index.md` or `log.md` in any letter case); a link at the destination or in a directory above it
-(`symlinked` inside the bundle, `symlink-escape` out of it); a file already there, or a file in the destination directory whose name differs from the new one only in letter case or Unicode form (`name-clash`: NFC-normalized, then lower-cased, so `Use-Effect.md` beside `use-effect.md` and an NFD `café.md` beside an NFC one; only the destination directory is read, and a case-folded twin of a directory further up is not looked for). A link or file swapped in
-after the plan is refused when the write reaches it; directories made before that refusal stay. The kit publishes
+(`symlinked` inside the bundle, `symlink-escape` out of it); a file already there, or a path that cannot be made on this file system (`path-unusable`: a regular file stands where a directory is needed, or the path is longer than the file system allows), or a file in the destination directory whose name differs from the new one only in letter case or Unicode form (`name-clash`: NFC-normalized, then lower-cased, so `Use-Effect.md` beside `use-effect.md` and an NFD `café.md` beside an NFC one; only the destination directory is read, and a case-folded twin of a directory further up is not looked for). A refusal the plan finds writes nothing at all, not a directory. A link or file swapped in
+after the plan is refused when the write reaches it, and no file is written, but directories made before that refusal stay. A file system failure that is none of these refusals (a directory okfit may not write, a file system with no hard links) is exit `3` with the platform error's own message, not `64`. The commands differ on a link: `okfit new` and `okfit mv` refuse it with exit `64`, `okfit init` with exit `3`. The kit publishes
 the file with a hard link, so the file system must support them. A link swapped in between the kit's last check and
 its write call can still redirect that one call.
 

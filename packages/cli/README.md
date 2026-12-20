@@ -528,7 +528,8 @@ existing file, through a link, or as `index.md` or `log.md`. When the config set
 `generated` block names that actor and the clock; `verified` is never written. A key the type requires that the
 scaffold cannot write (a list such as `sources`) is listed as "still to add by hand". `--dry-run` prints the file
 it would make and writes nothing. Every refusal (an undeclared type, a missing or unknown option, a bad value, a
-link, an existing file, a read-only bundle) is exit `64` with nothing written; run `okfit sync` and
+link, an existing file or one that differs from it only in letter case or Unicode form, a path the file system cannot hold, a
+read-only bundle) is exit `64` and writes no file; run `okfit sync` and
 `okfit validate` afterwards. Example:
 
 ```bash

@@ -99,6 +99,36 @@ const scaffoldFailure = (type: string, failure: ScaffoldError): NewError =>
 	new NewError({ reason: "scaffold", type, problem: failure._tag, detail: failure.message });
 
 /**
+ * Whether the path itself cannot be used, as a refusal and not an infrastructure failure: a regular file where a directory
+ * is needed (`BadResource`, ENOTDIR) or a path over the file system's limit (`ENAMETOOLONG`, which Node reports as
+ * `Unknown`, or as `NotFound` where the system answers ENOENT: the next check then sees it). Nothing else is claimed: a
+ * directory okfit may not write stays the raw failure it is.
+ */
+const unusablePath = (error: PlatformError.PlatformError): boolean => {
+	if (error.reason._tag === "BadResource") return true;
+	const { cause } = error.reason;
+	return (
+		error.reason._tag === "Unknown" &&
+		typeof cause === "object" &&
+		cause !== null &&
+		"code" in cause &&
+		cause.code === "ENAMETOOLONG"
+	);
+};
+
+/** A failure of the destination or the write as the {@link NewError} that says it, `undefined` for any other failure. */
+const refusalOf = (type: string, file: string, error: PlatformError.PlatformError): NewError | undefined => {
+	if (AtomicFile.isConfinementRefusal(error)) {
+		return new NewError({
+			reason: Option.contains(AtomicFile.linkLeads(error), "inside") ? "symlinked" : "symlink-escape",
+			type,
+			file,
+		});
+	}
+	return unusablePath(error) ? new NewError({ reason: "path-unusable", type, file }) : undefined;
+};
+
+/**
  * Plan making one concept: the type's scaffold (the declared pieces over the derived ones, `Facts.Scaffolds`' own),
  * rendered with the options, the config's actor and the clock, and the destination checked, with nothing written. Refuses
  * with {@link NewError}: a type the config does not declare, a scaffold that cannot make the concept (a required option
@@ -130,25 +160,16 @@ export const planNew = Effect.fn("New.plan")(function* (
 	const { file, text, pending } = rendered.success;
 
 	// A link at the destination or at a directory above it is refused, whatever it leads to: okfit new never writes through one.
-	const classified = yield* classifyNearest(options.bundleRoot, file);
+	const unusable = Effect.mapError((error: PlatformError.PlatformError) => refusalOf(type, file, error) ?? error);
+	const classified = yield* classifyNearest(options.bundleRoot, file).pipe(unusable);
 	if (classified._tag === "Inside") return yield* new NewError({ reason: "symlinked", type, file });
 	if (classified._tag === "Outside") return yield* new NewError({ reason: "symlink-escape", type, file });
 	const target = path.join(options.bundleRoot, file);
-	if (yield* fs.exists(target)) return yield* new NewError({ reason: "destination-exists", type, file });
-	const twin = yield* twinOf(fs, path.dirname(target), path.basename(target));
+	if (yield* fs.exists(target).pipe(unusable)) return yield* new NewError({ reason: "destination-exists", type, file });
+	const twin = yield* twinOf(fs, path.dirname(target), path.basename(target)).pipe(unusable);
 	if (twin !== undefined) return yield* new NewError({ reason: "name-clash", type, file, detail: twin });
 	return { type, file, path: target, text, pending, ...(actor === undefined ? {} : { generatedBy: actor }) };
 });
-
-/** A confinement refusal of a write as the {@link NewError} that says it, `undefined` for any other failure. */
-const refusalOf = (type: string, file: string, error: PlatformError.PlatformError): NewError | undefined =>
-	AtomicFile.isConfinementRefusal(error)
-		? new NewError({
-				reason: Option.contains(AtomicFile.linkLeads(error), "inside") ? "symlinked" : "symlink-escape",
-				type,
-				file,
-			})
-		: undefined;
 
 /**
  * Plan the concept, then (unless `dryRun`) write it: the missing directories above it, then the file itself, both confined

@@ -86,6 +86,8 @@ describe("okfit init writes project.md through the Project scaffold", () => {
 					assert.strictEqual(notes.length, 1);
 					assert.include(notes[0] ?? "", 'the option "owner" is required');
 					assert.include(notes[0] ?? "", "wrote the built-in project.md");
+					assert.include(notes[0] ?? "", "could not make project.md");
+					assert.notInclude(notes[0] ?? "", "directory");
 					assert.notInclude(notes[0] ?? "", ESC);
 				}),
 		),
@@ -108,6 +110,9 @@ describe("okfit init writes project.md through the Project scaffold", () => {
 					assert.notInclude(notes[0] ?? "", ESC);
 					assert.notInclude(notes[0] ?? "", String.fromCodePoint(0x202e));
 					assert.include(notes[0] ?? "", "wrote the built-in project.md");
+					// the cause is the directory's name, so the note says that and does not blame the scaffold's own definition
+					assert.include(notes[0] ?? "", "the project directory's name");
+					assert.notInclude(notes[0] ?? "", "could not make");
 					// the file is the one init always wrote: the template, whatever the directory is called
 					const written = yield* Effect.promise(() => readText(`${project.cwd}/okf/project.md`));
 					assert.include(written, "type: Project");

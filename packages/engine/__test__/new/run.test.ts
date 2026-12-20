@@ -425,6 +425,51 @@ describe("a refusal writes nothing", () => {
 		),
 	);
 
+	it.effect(
+		"a file where a directory is needed, and a path too long for the file system, are refusals, not raw failures",
+		() =>
+			withBundle((okf, project) =>
+				Effect.gen(function* () {
+					// `decisions` is a regular file here, so the file cannot be made in it
+					yield* Effect.promise(async () => {
+						await rm(join(okf, "decisions"), { recursive: true });
+						await writeFile(join(okf, "decisions"), "a file\n");
+					});
+					const before = yield* Effect.promise(() => treeOf(project));
+					const blocked = yield* refusal(attempt(okf, "Decision", DECISION));
+					assert.strictEqual(blocked.reason, "path-unusable");
+					assert.strictEqual(blocked.file, "decisions/use-effect.md");
+					assert.deepStrictEqual(yield* Effect.promise(() => treeOf(project)), before);
+					// a path of 25 segments of 200 characters is over every common PATH_MAX
+					const where: OkfitConfigType = {
+						types: {
+							Note: {
+								scaffold: {
+									file: "{where}/{slug}.md",
+									options: {
+										title: { description: "The title.", required: true },
+										where: { description: "Where.", required: true, kind: "path" },
+									},
+									frontmatter: { title: "{title}" },
+								},
+							},
+						},
+						extensions: {},
+					};
+					const long = Array.from({ length: 25 }, () => "d".repeat(200)).join("/");
+					const tooLong = yield* refusal(attempt(okf, "Note", { title: "T", where: long }, where));
+					assert.strictEqual(tooLong.reason, "path-unusable");
+					for (const error of [blocked, tooLong]) {
+						// one clean line that names the file as the bundle knows it and never an absolute path of the machine
+						assert.notInclude(error.message, project);
+						assert.notInclude(error.message, "\n");
+						assert.isBelow(error.message.length, 600);
+					}
+					assert.deepStrictEqual(yield* Effect.promise(() => treeOf(project)), before);
+				}),
+			),
+	);
+
 	it.effect("a file already there, any content, and a second run over the same options", () =>
 		withBundle((okf, project) =>
 			Effect.gen(function* () {

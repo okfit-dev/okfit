@@ -577,6 +577,8 @@ const KNOWN_TYPES_SHOWN = 40;
  * - `name-clash`: the directory of `file` already holds `detail`, a name that is equal to the file's name once letter
  *   case is folded and both are normalized to Unicode NFC (`Use-Effect.md` beside `use-effect.md`). On a case-sensitive
  *   file system that is a second file, and on macOS or Windows the same one; `okfit new` makes neither.
+ * - `path-unusable`: the path cannot be made on this file system: a regular file stands where one of its directories
+ *   is needed, or the path is longer than the file system allows. The message never names the machine's absolute path.
  * - `symlinked`: `file`, or a directory above it, is a link that stays inside the bundle; nothing is written through a
  *   link.
  * - `symlink-escape`: `file`, or a directory above it, is a link that leaves the bundle or cannot be resolved.
@@ -591,6 +593,7 @@ export class NewError extends Schema.TaggedError<NewError>()("NewError", {
 		"scaffold",
 		"destination-exists",
 		"name-clash",
+		"path-unusable",
 		"symlinked",
 		"symlink-escape",
 	]),
@@ -616,6 +619,8 @@ export class NewError extends Schema.TaggedError<NewError>()("NewError", {
 				return `${file} already exists; okfit new never overwrites a file`;
 			case "name-clash":
 				return `${file} would sit beside ${quoted(this.detail ?? "")}, a name that differs only in letter case or Unicode form; the two are one file on a case-insensitive file system, so okfit new makes neither`;
+			case "path-unusable":
+				return `${file} cannot be made: a file stands where one of its directories is needed, or the path is longer than the file system allows`;
 			case "symlinked":
 				return `${file} is, or sits under, a link inside the bundle; okfit new never writes through a link, so nothing was written`;
 			default:

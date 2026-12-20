@@ -365,9 +365,13 @@ export const initProgram = (input: InitInput, cwd: string) =>
 
 				yield* Console.log(`Initialized ${displayRoot(cwd, bundleRoot)} with the ${profileName} profile`);
 				if (scaffoldRefusal !== undefined) {
-					yield* Console.error(
-						`note: the Project scaffold could not make project.md (${oneLine(scaffoldRefusal.message)}); wrote the built-in project.md`,
-					);
+					// The scaffold took the project directory's name as the title: when it is that value the scaffold refuses, the
+					// scaffold is not at fault, so the note says whose text it was.
+					const cause =
+						scaffoldRefusal._tag === "ScaffoldOptionInvalid" && scaffoldRefusal.value === projectTitle
+							? "the Project scaffold was not used, because the project directory's name cannot be a title"
+							: "the Project scaffold could not make project.md";
+					yield* Console.error(`note: ${cause} (${oneLine(scaffoldRefusal.message)}); wrote the built-in project.md`);
 				}
 
 				yield* reportGitignore(cwd, projectRoot);
