@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T22:42:51Z
+  at: 2026-12-20T23:58:39Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 76f390b8611eeef7
+    body: 0e7ed1975b808088
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -413,7 +413,7 @@ manifest, so the reason is visible (its manifest is read, its code never runs, a
 state, reason }`, `state` being `committed` or `rejected`; a malformed config file stops `context`
 before it can print, so every config file is `committed`. A path or package profile whose current text was refused
 (a manifest that is not valid, a module that does not load) is listed `rejected` with tier `profile`, its manifest's
-path and the reason as one plain line. `codes` lists core's lint codes (`owner: "core"`, `source: "core.lint"`, with their default
+path (cleaned of control characters and line breaks as the MCP server cleans every path it prints, because a profile's directory is another party's name; the paths of the other tiers are the project's own and are printed as read) and the reason as one plain line. `codes` lists core's lint codes (`owner: "core"`, `source: "core.lint"`, with their default
 and description) beside the profile's own (the human output prints only the profile's). A set with no bundle of its own,
 or an invalid bundle, answers `checks: []`. The human output prints one line `check <id>: <status>`
 for each check that does not run as implemented (none by default), a `config rejected (<tier>): <path>: <reason>` line per rejected

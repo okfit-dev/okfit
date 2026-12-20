@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { UntrustedText } from "@effected/kit";
 import type { LintCode as LintCodeName } from "@okfit/core";
 import { Actor, CONFIG_SCHEMA_VERSION, LintCode, OkfitConfig } from "@okfit/core";
 import { Effect, Option, Schema } from "effect";
@@ -177,6 +178,27 @@ describe("contextEnvelope", () => {
 			assert.deepStrictEqual(contextEnvelope({ ...baseInput, config: fullConfig, checks: ran }).checks, ran);
 		}),
 	);
+
+	it("cleans the path of a profile source as the MCP does, and leaves every other tier's path as it was", () => {
+		// a profile directory is another party's name: it may carry an escape sequence or a line break
+		const hostile = "/repo/prof\u001b[31m\nowned/okfit-profile.toml";
+		const configStates = [
+			{ path: hostile, tier: "project", state: "committed", reason: null },
+			{ path: hostile, tier: "profile", state: "rejected", reason: "the manifest is not valid TOML" },
+		] as const;
+		const built = contextEnvelope({ ...baseInput, config: fullConfig, configStates });
+		assert.strictEqual(built.config_states[0]?.path, hostile);
+		assert.strictEqual(built.config_states[1]?.path, UntrustedText.verbatim(hostile));
+		assert.notInclude(built.config_states[1]?.path ?? "", "\u001b");
+		assert.notInclude(built.config_states[1]?.path ?? "", "\n");
+		// control: a plain path passes through unchanged
+		const plain = contextEnvelope({
+			...baseInput,
+			config: fullConfig,
+			configStates: [{ path: "/repo/prof/okfit-profile.toml", tier: "profile", state: "committed", reason: null }],
+		});
+		assert.strictEqual(plain.config_states[0]?.path, "/repo/prof/okfit-profile.toml");
+	});
 
 	it("requires checks and configStates: a call without either does not compile", () => {
 		const { checks: _checks, ...withoutChecks } = baseInput;

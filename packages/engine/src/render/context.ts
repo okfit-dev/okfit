@@ -1,3 +1,4 @@
+import { UntrustedText } from "@effected/kit";
 import type { Access, ScaffoldDefinition } from "@okfit/core";
 import { CONFIG_SCHEMA_VERSION, DiagnosticSeverity, LintCode, LintLevel, OkfitConfig, Profile } from "@okfit/core";
 import { Equal, Option, Result, Schema } from "effect";
@@ -627,6 +628,10 @@ export const contextEnvelope = (input: {
 			requires: [...check.requires],
 			...(check.last_run === undefined ? {} : { last_run: { ...check.last_run } }),
 		})),
-		config_states: input.configStates.map((state) => ({ ...state })),
+		// A profile source is named by the path of a profile's own directory, another party's words: it is cleaned as the MCP
+		// cleans every path it prints (`UntrustedText.verbatim`). The other tiers' paths are the project's own and stay as read.
+		config_states: input.configStates.map((state) =>
+			state.tier === "profile" ? { ...state, path: UntrustedText.verbatim(state.path) } : { ...state },
+		),
 	};
 };
