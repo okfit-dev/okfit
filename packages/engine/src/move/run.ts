@@ -269,7 +269,6 @@ export const planMove = Effect.fn("Move.plan")(function* (
 	// An alias whose planned text is the target's own planned text (the target is rewritten anyway, and the alias reads
 	// through to it) is left out of the edits; any other refuses the plan.
 	const linked: Array<string> = [];
-	const changedNow: Array<string> = [];
 	const aliases: Array<{ readonly path: string; readonly target: string; readonly text: string }> = [];
 	for (const { concept, isConcept, references } of found) {
 		const isMoved = concept.path === source.path;
@@ -314,7 +313,7 @@ export const planMove = Effect.fn("Move.plan")(function* (
 		// is confined: a link at the file (it appeared since the load) is a refusal, never followed.
 		const read = yield* readConfined(bundle.root, path.join(bundle.root, concept.path));
 		if ("refused" in read) {
-			(read.refused === "changed-during-read" ? changedNow : linked).push(concept.path);
+			linked.push(concept.path);
 			continue;
 		}
 		const { bom } = read;
@@ -327,8 +326,6 @@ export const planMove = Effect.fn("Move.plan")(function* (
 	}
 	if (linked.length > 0)
 		return yield* new MoveError({ reason: "symlinked", detail: MoveError.list(linked.toSorted()) });
-	if (changedNow.length > 0)
-		return yield* new MoveError({ reason: "changed-during-read", detail: MoveError.list(changedNow.toSorted()) });
 	edits.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 	return {
 		from: source.path,

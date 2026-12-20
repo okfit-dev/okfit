@@ -44,7 +44,9 @@ export const escapesBundle = Effect.fn("Confinement.escapesBundle")(function* (b
  * - `Inside`: a link refuses the write, and the file's full real location stays under the root; `inside` is that
  *   location, root-relative with `/` separators, so a refusal can name where the link really leads.
  * - `Outside`: a link refuses the write and the file's full real location leaves the root, or cannot be resolved (a
- *   dangling link anywhere on the way, a loop, a permission error): containment that cannot be proved is a link out.
+ *   dangling link anywhere on the way): containment that cannot be proved is a link out. A link loop is the one
+ *   exception: the kit's read rule fails on it, so {@link classifyLink} fails with that `PlatformError`, where the
+ *   kit's own `linkLeads` on the refusal says `outside` (`__test__/linkLeadsParity.test.ts` pins the difference).
  *
  * @public
  */
