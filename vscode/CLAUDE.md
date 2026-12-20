@@ -41,8 +41,10 @@ src/
                             fallbacks; client.ts supplies the real node:fs
                             implementations, no vscode import here
   workspace-trust.ts      -- initializationOptionsOf: the `workspaceTrusted` option the client sends at `initialize`; the
-                              server holds all path/package profile code while it is `false` (package.json declares
-                              `capabilities.untrustedWorkspaces` as `limited`, and `onDidGrantWorkspaceTrust` restarts the client)
+                              server holds all path/package profile code while it is `false`. restartOnTrustGrant restarts the
+                              client when the user trusts the workspace. package.json declares
+                              `capabilities.untrustedWorkspaces` as `limited` with `okfit.lsp.serverPath` restricted, and
+                              `resolveServer` returns only the bundled server while the workspace is not trusted
   debounce.ts             -- createDebouncer: a tiny trailing-edge debounce
                             with no vscode import, used by tree/provider.ts
                             to coalesce a burst of bundleChanged

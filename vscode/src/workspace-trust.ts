@@ -12,3 +12,21 @@
 export const initializationOptionsOf = (trusted: boolean): { readonly workspaceTrusted: boolean } => ({
 	workspaceTrusted: trusted,
 });
+
+/**
+ * The one `vscode.workspace` member the restart wiring needs, so it can be driven by a fake in a test.
+ */
+export interface TrustGrantHost {
+	/** Fires once when the user trusts a workspace that was restricted. */
+	readonly onDidGrantWorkspaceTrust: (listener: () => unknown) => { dispose(): unknown };
+}
+
+/**
+ * Restarts the language server when the user trusts the workspace. The server was started in restricted mode (the bundled
+ * server only, told `workspaceTrusted: false`), so the restart re-resolves the candidates and tells the new server the
+ * workspace is trusted. Returns the subscription to dispose with the extension.
+ */
+export const restartOnTrustGrant = (host: TrustGrantHost, restart: () => void): { dispose(): unknown } =>
+	host.onDidGrantWorkspaceTrust(() => {
+		restart();
+	});

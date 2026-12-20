@@ -10,10 +10,10 @@ tags:
   - release
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:25:45Z
+  at: 2026-12-20T23:23:47Z
 x-okfit-integrity:
   generated:
-    body: 04b943b38626944e
+    body: dd63bcbf51c222fe
 ---
 
 # VS Code Extension
@@ -160,6 +160,14 @@ tries each in turn:
 3. The server bundled into the extension itself, `dist/server.js`, built
    from `server/main.ts` -- always available, no installation required;
    always the last candidate, so the list is never empty.
+
+In a workspace that VS Code has not trusted (restricted mode), sources 1 and 2 are not candidates: both
+are code the repository's author could have put there, so `resolveServer` takes `trusted`
+(`vscode.workspace.isTrusted`, read at every start) and returns only the bundled server, without
+looking at the folders at all. `package.json` also lists `okfit.lsp.serverPath` in
+`capabilities.untrustedWorkspaces.restrictedConfigurations`, so VS Code ignores a workspace's value
+of it until the workspace is trusted. Trusting the workspace restarts the client (`restartOnTrustGrant`),
+which resolves again and now sees all three sources.
 
 When `resolveServer` drops at least one source-2 candidate, `extension.ts`
 shows one `window.showInformationMessage` per window per activation

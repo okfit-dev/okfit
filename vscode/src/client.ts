@@ -51,7 +51,10 @@ const disposeAll = (disposables: ReadonlyArray<vscode.Disposable>): void => {
 	for (const disposable of disposables) disposable.dispose();
 };
 
-const clientOptions = (fileEvents: ReadonlyArray<vscode.FileSystemWatcher>): LanguageClientOptions => ({
+const clientOptions = (
+	fileEvents: ReadonlyArray<vscode.FileSystemWatcher>,
+	trusted: boolean,
+): LanguageClientOptions => ({
 	documentSelector: [
 		{ scheme: "file", language: "markdown" },
 		{ scheme: "file", pattern: CONFIG_GLOB },
@@ -59,7 +62,7 @@ const clientOptions = (fileEvents: ReadonlyArray<vscode.FileSystemWatcher>): Lan
 	synchronize: { fileEvents: [...fileEvents] },
 	outputChannelName: "okfit language server",
 	// A workspace in restricted mode is told to the server, which then runs no profile code (workspace-trust.ts).
-	initializationOptions: initializationOptionsOf(vscode.workspace.isTrusted),
+	initializationOptions: initializationOptionsOf(trusted),
 });
 
 export interface ClientDeps {
@@ -124,7 +127,9 @@ const readWorkspaceServerVersion = (folderPath: string): string | undefined =>
 	pureReadWorkspaceServerVersion(serverVersionDeps, folderPath);
 
 /**
- * Builds and starts the one language client for this window. Tries
+ * Builds and starts the one language client for this window. In a workspace
+ * that is not trusted the only candidate is the bundled server, and it is told
+ * so (`initializationOptions.workspaceTrusted`). Tries
  * `resolveServer`'s candidates in priority order: a candidate that throws
  * on `start()`, or a `"workspace"`-sourced candidate that starts but lacks
  * the `okfit/concepts` capability, is logged and abandoned in favor of the
@@ -137,12 +142,16 @@ const readWorkspaceServerVersion = (folderPath: string): string | undefined =>
  * `synchronize.fileEvents` watcher itself (see `createWatchers`).
  */
 export const startClient = async (deps: ClientDeps): Promise<StartedClient> => {
+	// Read at every start, never cached: trusting the workspace restarts the client (extension.ts), and that restart must
+	// see the new answer both for the candidates and for the server's `initializationOptions`.
+	const trusted = vscode.workspace.isTrusted;
 	const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => ({
 		path: folder.uri.fsPath,
 		settingPath: vscode.workspace.getConfiguration("okfit.lsp", folder.uri).get<string>("serverPath"),
 	}));
 	const bundledModule = vscode.Uri.joinPath(deps.extensionUri, "dist", "server.js").fsPath;
 	const { candidates, notes, outdated } = resolveServer({
+		trusted,
 		folders,
 		bundledModule,
 		exists: existsSync,
@@ -166,7 +175,7 @@ export const startClient = async (deps: ClientDeps): Promise<StartedClient> => {
 			"okfit.lsp",
 			"okfit language server",
 			serverOptions(launch),
-			clientOptions(watchers),
+			clientOptions(watchers, trusted),
 		);
 		try {
 			await client.start();

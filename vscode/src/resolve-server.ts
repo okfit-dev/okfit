@@ -17,6 +17,12 @@ export interface ResolveFolder {
 }
 
 export interface ResolveInput {
+	/**
+	 * Whether the window's workspace is trusted (`vscode.workspace.isTrusted`). A workspace that is not trusted supplies
+	 * no server: only the bundled one is a candidate, because a setting path or a `node_modules/.bin/okfit-lsp` is code
+	 * the repository's author put there. Required, so a caller cannot forget it.
+	 */
+	readonly trusted: boolean;
 	readonly folders: ReadonlyArray<ResolveFolder>;
 	readonly bundledModule: string;
 	readonly exists: (path: string) => boolean;
@@ -93,15 +99,18 @@ const atLeast = (version: string, floor: string): boolean => {
  * two folders pointed at the same setting value -- or two paths that
  * resolve to the same on-disk binary -- only candidate once), then every
  * folder's `node_modules/.bin/okfit-lsp` that exists (window order, deduped
- * by real path), then the bundled launch. Pure; never returns an empty
- * list.
+ * by real path), then the bundled launch. In a workspace that is not trusted
+ * (`input.trusted` false) the folders are not consulted and the bundled launch
+ * is the only candidate. Pure; never returns an empty list.
  */
 export const resolveServer = (input: ResolveInput): Resolution => {
 	const notes: Array<string> = [];
 	const candidates: Array<ServerLaunch> = [];
+	// An untrusted workspace is never searched: no existence check, no version read, no launch from its files.
+	const folders = input.trusted ? input.folders : [];
 
 	const seenSettingRealPaths = new Set<string>();
-	for (const folder of input.folders) {
+	for (const folder of folders) {
 		const setting = folder.settingPath?.trim();
 		if (setting === undefined || setting === "") continue;
 		if (!input.exists(setting)) {
@@ -116,7 +125,7 @@ export const resolveServer = (input: ResolveInput): Resolution => {
 
 	const seenRealPaths = new Set<string>();
 	const outdated: Array<{ folder: string; version: string }> = [];
-	for (const folder of input.folders) {
+	for (const folder of folders) {
 		const local = join(folder.path, "node_modules", ".bin", "okfit-lsp");
 		if (!input.exists(local)) continue;
 		const real = input.realPath(local);
