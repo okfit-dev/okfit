@@ -48,6 +48,30 @@ describe("the text of a profile check's findings", () => {
 		}),
 	);
 
+	it.effect(
+		"a long message keeps its whole tail, and a hostile one of the same length is clean all the way through",
+		() =>
+			Effect.gen(function* () {
+				const TAIL = "; re-render it, then run okfit sync --publication publications/page";
+				const long = `${"stale ".repeat(200)}${TAIL}`;
+				const hostileLong = `${HOSTILE} ${long.replaceAll("stale", `st${String.fromCodePoint(0x1b)}al${String.fromCodePoint(0x202e)}e`)}`;
+				assert.isAbove(long.length, 1000);
+				const [kept] = yield* messagesOf((api) =>
+					Effect.succeed([api.Diagnostic.make({ file: "", code: "hx/c", severity: "error", message: long })]),
+				);
+				assert.strictEqual(kept, long.trim());
+				const [cleaned] = yield* messagesOf((api) =>
+					Effect.succeed([api.Diagnostic.make({ file: "", code: "hx/c", severity: "error", message: hostileLong })]),
+				);
+				assert.isAbove((cleaned ?? "").length, 1000);
+				assert.isTrue((cleaned ?? "").endsWith(TAIL), (cleaned ?? "").slice(-80));
+				assertPlain(cleaned ?? "");
+				// Unlike the first, a failure's own text (an `aboutCheck` finding) is not cut either.
+				const [failed] = yield* messagesOf(() => Effect.fail(long));
+				assert.isTrue((failed ?? "").endsWith(TAIL), (failed ?? "").slice(-80));
+			}),
+	);
+
 	it.effect("a failure with a string, and a failure with an Error, are one plain line each", () =>
 		Effect.gen(function* () {
 			for (const failure of [HOSTILE, new Error(HOSTILE)]) {

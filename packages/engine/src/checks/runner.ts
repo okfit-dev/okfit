@@ -24,7 +24,7 @@ import type { Change, Fact, FactGraph, Source, SourceFamily } from "../facts/Fac
 import { factValue, nodeId, set } from "../facts/FactGraph.js";
 import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
 import { scrubbedFailureText } from "../failureText.js";
-import { untrustedLine } from "../render/plainLine.js";
+import { plainLine } from "../render/plainLine.js";
 import type { RevalidateTier } from "../session/tier.js";
 import type { ReferenceContext } from "../validate/references.js";
 import { makeConfigFacts } from "./configFacts.js";
@@ -899,10 +899,11 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	/**
 	 * The text of a finding of `check` as a report carries it. A check that is not built in is a profile's, third-party
 	 * code: what it says (a message it returned, the text of its failure) is one plain line, so no front end meets an
-	 * escape sequence, a bidi control or a line break of a profile's, whichever bundle the check ran over. A built-in
-	 * check's text is the engine's own and stays as it was written.
+	 * escape sequence, a bidi control or a line break of a profile's, whichever bundle the check ran over. It is cleaned
+	 * and never cut: the default profile's own messages end in their remediation, and a bound belongs to the front end that
+	 * prints the line. A built-in check's text is the engine's own and stays as it was written.
 	 */
-	const plain = (check: AnyCheck, text: string): string => (builtinChecks.has(check) ? text : untrustedLine(text));
+	const plain = (check: AnyCheck, text: string): string => (builtinChecks.has(check) ? text : plainLine(text));
 
 	/**
 	 * An error finding about the check itself, under the first of its codes that is not `off`, at that code's configured

@@ -8,7 +8,7 @@ import type { EngineShape } from "../../src/engine/Engine.js";
 import { makeForFolders, make as makePinned } from "../../src/engine/Engine.js";
 import type { BundleInputs, EventOutcome } from "../../src/engine/events.js";
 import { PUBLICATION_FILE, PUBLISHED_PROJECT, PUBLISHED_TREE, projectWith } from "../fixtures/profileChecks.js";
-import { ROOT, sessionConfig } from "../utils/bundle.js";
+import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
 import { macrotask } from "../utils/factGraph.js";
 import { added, changed, folderAt } from "../utils/folders.js";
@@ -251,6 +251,37 @@ describe("the profiles' lints as checks", () => {
 					assert.deepStrictEqual(yield* publication(), PUBLICATION_CODES);
 				}),
 			).pipe(Effect.provide(platformOver())),
+		);
+	});
+
+	describe("a long drift message", () => {
+		// Thirty renders, each a stale concept: the one drift message passes 500 characters. A profile's text is cleaned of
+		// control and bidi characters but never cut, so the remediation at the tail of the built-in profile's message stays.
+		const SOURCES = Array.from({ length: 30 }, (_, index) => `source-${String(index).padStart(2, "0")}`);
+		const LONG_PUBLICATION = `---\ntype: Publication\ntitle: Page\nresource: ../README.md\nx-okfit-surface: ../surfaces/readme.md\nx-okfit-renders:\n${SOURCES.map(
+			(name) => `  - path: ../${name}.md\n    body: "0000000000000000"\n`,
+		).join("")}---\n\n# Page\n`;
+		const LONG_TREE = {
+			...PUBLISHED_TREE,
+			[`${ROOT}/publications/page.md`]: LONG_PUBLICATION,
+			...Object.fromEntries(SOURCES.map((name) => [`${ROOT}/${name}.md`, moduleConcept(name)])),
+		};
+
+		it.effect("keeps the whole message, the remediation at its tail included", () =>
+			Effect.gen(function* () {
+				const PUBLISHING = Option.some(yield* softwareProject);
+				const { engine } = yield* started({ profile: PUBLISHING });
+				const drift = ((yield* engine.bundleDiagnostics(ROOT)).get(PUBLICATION_FILE) ?? []).find(
+					({ code }) => code === "software-project/publication-drift",
+				);
+				assert.isDefined(drift);
+				const message = drift?.message ?? "";
+				assert.isAbove(message.length, 500);
+				assert.isTrue(
+					message.endsWith("; re-render it, then run okfit sync --publication publications/page"),
+					message.slice(-120),
+				);
+			}).pipe(Effect.provide(enginePlatform(LONG_TREE))),
 		);
 	});
 
