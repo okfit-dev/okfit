@@ -3,7 +3,7 @@ import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";
 import type { Layer } from "effect";
 import { Effect, Option } from "effect";
 import type { LoadedProfile } from "../../src/profiles/load.js";
-import type { BuiltinProfile } from "../../src/profiles/resolver.js";
+import type { BuiltinProfile, ProfileResolverShape } from "../../src/profiles/resolver.js";
 import { ProfileResolver } from "../../src/profiles/resolver.js";
 
 /**
@@ -45,20 +45,19 @@ export const softwareProjectLayout = Option.getOrThrow(
 );
 
 /**
- * `value` with every function replaced by the text `"[function]"`, arrays, plain objects, Maps and Sets copied through.
- * Two resolvers load a profile twice and `register(api)` builds its checks anew each time, so two loaded profiles are
- * equal in everything but the closures of their checks: this is what a test that compares two resolutions compares.
+ * One resolver over the front ends' list, for a test that resolves a profile along two paths and compares the results:
+ * each `Effect.provide(testProfiles)` builds a resolver of its own that loads the profile anew (its checks are new
+ * closures), so give both paths this one value with {@link withResolver} and the loaded profile is the same object.
  */
-export const withoutFunctions = (value: unknown): unknown => {
-	if (typeof value === "function") return "[function]";
-	if (Array.isArray(value)) return value.map(withoutFunctions);
-	if (value instanceof Map) return [...value].map(([key, entry]) => [withoutFunctions(key), withoutFunctions(entry)]);
-	if (value instanceof Set) return [...value].map(withoutFunctions);
-	if (typeof value === "object" && value !== null) {
-		return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, withoutFunctions(entry)]));
-	}
-	return value;
-};
+export const sharedResolver: Effect.Effect<ProfileResolverShape> = ProfileResolver.use(Effect.succeed).pipe(
+	Effect.provide(testProfiles),
+);
+
+/** `program` with `resolver` as its profile resolver, taking precedence over one an outer layer provides. */
+export const withResolver =
+	(resolver: ProfileResolverShape) =>
+	<A, E, R>(program: Effect.Effect<A, E, R>): Effect.Effect<A, E, Exclude<R, ProfileResolver>> =>
+		Effect.provideService(program, ProfileResolver, resolver);
 
 /** A built-in whose code module registers one probe check, `probe/late`, whose manifest default severity is `warn`. */
 export const probe = () => {

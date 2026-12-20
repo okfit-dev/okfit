@@ -13,7 +13,7 @@ import {
 } from "../../src/config/resolve.js";
 import { testEnv } from "../utils/configEnv.js";
 import { withDir } from "../utils/git.js";
-import { testProfiles, withoutFunctions } from "../utils/profiles.js";
+import { sharedResolver, testProfiles, withResolver } from "../utils/profiles.js";
 import { writeTree } from "../utils/set.js";
 
 const inputAt = (dir: string, extra: Partial<ResolveProjectConfigInput> = {}): ResolveProjectConfigInput => ({
@@ -54,14 +54,16 @@ describe("resolveProjectConfig is a composition", () => {
 				{ "okfit.toml": PROJECT },
 				{ "okfit.toml": PROJECT, "okfit.local.toml": LOCAL },
 			];
+			// One resolver, so the profile the default config names is one loaded object on both sides.
+			const resolver = yield* sharedResolver;
 			for (const tree of trees) {
 				yield* withDir("okfit-resolve-from-", (dir) =>
 					Effect.gen(function* () {
 						yield* writeTree(dir, tree);
 						const input = inputAt(dir);
-						const whole = yield* withConfig(dir, resolveProjectConfig(input));
-						const pieces = yield* withConfig(dir, byHand(input));
-						assert.deepStrictEqual(withoutFunctions(pieces), withoutFunctions(whole));
+						const whole = yield* withConfig(dir, resolveProjectConfig(input).pipe(withResolver(resolver)));
+						const pieces = yield* withConfig(dir, byHand(input).pipe(withResolver(resolver)));
+						assert.deepStrictEqual(pieces, whole);
 						assert.strictEqual(Option.isSome(whole.localConfig), "okfit.local.toml" in tree);
 						assert.strictEqual(Option.isSome(whole.discovered), "okfit.toml" in tree);
 					}),
@@ -83,7 +85,7 @@ describe("resolveProjectConfig is a composition", () => {
 				const real = yield* withConfig(dir, resolveProjectConfig(input));
 
 				const offline = yield* resolveProjectConfigFrom(input, file, local).pipe(Effect.provide(offlineLayer));
-				assert.deepStrictEqual(withoutFunctions(offline), withoutFunctions(real));
+				assert.deepStrictEqual(offline, real);
 			}),
 		),
 	);
