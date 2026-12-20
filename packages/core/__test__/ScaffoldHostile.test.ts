@@ -125,6 +125,60 @@ describe("a file name that cannot be written", () => {
 	});
 });
 
+describe("an option value that is placed in the file name", () => {
+	const area = (file: string, kind?: "path") =>
+		plain({
+			file,
+			options: {
+				...plain().options,
+				area: { description: "Free text, used in the path.", ...(kind === undefined ? {} : { kind }) },
+			},
+		});
+
+	it("is one name: a path separator is refused, so a value never adds or climbs out of a directory", () => {
+		for (const value of ["a/b", "/etc", "../x", "x/", "a//b", "/"]) {
+			const error = failure(run(area("notes/{area}/n.md"), { title: "T", description: "D", area: value }));
+			assert.strictEqual(error._tag, "ScaffoldOptionInvalid", value);
+			assert.strictEqual(error._tag === "ScaffoldOptionInvalid" ? error.problem : "", "path-separator", value);
+			assert.strictEqual(error._tag === "ScaffoldOptionInvalid" ? error.option : "", "area", value);
+		}
+		// control: a plain name is fine, and so is a value with a separator that lands in the frontmatter, not the file name
+		assert.strictEqual(
+			ok(run(area("notes/{area}/n.md"), { title: "T", description: "D", area: "ok" })).file,
+			"notes/ok/n.md",
+		);
+		const inFrontmatter = plain({ frontmatter: { title: "{title}", area: "{area}" } });
+		assert.strictEqual(ok(run(inFrontmatter, { title: "T", description: "D", area: "a/b" })).file, "notes/t.md");
+	});
+
+	it("may be a path when its option says kind = path, and is still held to the file name rules", () => {
+		assert.strictEqual(
+			ok(run(area("notes/{area}/n.md", "path"), { title: "T", description: "D", area: "a/b" })).file,
+			"notes/a/b/n.md",
+		);
+		for (const value of ["..", "../x", "a/../b", "/etc", "a//b", "./x", `a/${at(0)}`]) {
+			const error = failure(run(area("notes/{area}/n.md", "path"), { title: "T", description: "D", area: value }));
+			assert.isTrue(
+				error._tag === "ScaffoldFileInvalid" || error._tag === "ScaffoldOptionInvalid",
+				`${JSON.stringify(value)} was ${error._tag}`,
+			);
+		}
+		for (const value of ["index", "LOG", "sub/Index"]) {
+			const error = failure(run(area("notes/{area}.md", "path"), { title: "T", description: "D", area: value }));
+			assert.strictEqual(error._tag, "ScaffoldFileInvalid", value);
+		}
+	});
+
+	it("says what is wrong without printing the hidden characters of the value", () => {
+		const error = failure(run(area("notes/{area}/n.md"), { title: "T", description: "D", area: `a/${at(0x1b)}x` }));
+		// the control character is refused first, as it is anywhere
+		assert.strictEqual(error._tag === "ScaffoldOptionInvalid" ? error.problem : "", "control-character");
+		const slash = failure(run(area("notes/{area}/n.md"), { title: "T", description: "D", area: "a/b" }));
+		assert.include(slash.message, '"a/b"');
+		assert.include(slash.message, "one name");
+	});
+});
+
 describe("an option value that reads differently from how it is written", () => {
 	// Refused everywhere: bidi embeddings, overrides and isolates, the zero-width space, the word joiner and the
 	// invisible operators and deprecated format controls, the BOM, the soft hyphen, blank fillers and TAG characters.

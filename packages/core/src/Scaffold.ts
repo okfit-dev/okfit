@@ -4,7 +4,7 @@ import type { DateTime } from "effect";
 import { Result, Schema } from "effect";
 import type { Actor } from "./Actor.js";
 import { Concept } from "./Concept.js";
-import { PLACEHOLDER_NAME_PATTERN, parseTemplate, placeholdersIn } from "./internal/placeholders.js";
+import { PLACEHOLDER_NAME_PATTERN, parseTemplate, placeholdersIn, placeholdersOf } from "./internal/placeholders.js";
 import { shown, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
 import type { OkfitConfig, TypeDeclaration } from "./OkfitConfig.js";
 import { ScaffoldFrontmatterValue, ScaffoldOption } from "./OkfitConfig.js";
@@ -100,15 +100,22 @@ export class ScaffoldOptionUnknown extends Schema.TaggedError<ScaffoldOptionUnkn
 
 /**
  * An option's value is refused: outside its enum, holding a control character (a newline included) or a character a
- * reader cannot see or that reorders text (bidi controls, zero-width characters), or (for `title`) with no slug.
- * `allowed` is the enum when `problem` is `not-in-values`, else empty.
+ * reader cannot see or that reorders text (bidi controls, zero-width characters), or (for `title`) with no slug, or
+ * holding a `/` where the file pattern places it, so it is more than one name (`path-separator`; an option of
+ * `kind = "path"` may hold one). `allowed` is the enum when `problem` is `not-in-values`, else empty.
  * @public
  */
 export class ScaffoldOptionInvalid extends Schema.TaggedError<ScaffoldOptionInvalid>()("ScaffoldOptionInvalid", {
 	type: Schema.String,
 	option: Schema.String,
 	value: Schema.String,
-	problem: Schema.Literals(["not-in-values", "control-character", "invisible-character", "empty-slug"]),
+	problem: Schema.Literals([
+		"not-in-values",
+		"control-character",
+		"invisible-character",
+		"empty-slug",
+		"path-separator",
+	]),
 	allowed: Schema.Array(Schema.String),
 }) {
 	override get message(): string {
@@ -120,6 +127,8 @@ export class ScaffoldOptionInvalid extends Schema.TaggedError<ScaffoldOptionInva
 				return `${head} holds a control character (a newline included); a value is one line of text`;
 			case "invisible-character":
 				return `${head} is ${shown(this.value)}, which holds a bidi, zero-width or other invisible character`;
+			case "path-separator":
+				return `${head} is ${shown(this.value)}, which holds a "/" where the file name is made; a value there is one name`;
 			default:
 				return `${head} is ${shown(this.value)}, which has no letters or digits to make a file name from`;
 		}
@@ -385,6 +394,17 @@ const renderConcept = (
 		if (slug === "") {
 			return Result.fail(
 				new ScaffoldOptionInvalid({ type, option: "title", value: title, problem: "empty-slug", allowed: [] }),
+			);
+		}
+	}
+
+	// A value placed in the file name is one name: a `/` would add a directory (or, with `..`, climb out of one), so only an
+	// option declared `kind = "path"` may hold one, and what it makes is held to the file name rules below all the same.
+	for (const name of placeholdersOf(definition.file)) {
+		const value = values[name];
+		if (name !== "slug" && value !== undefined && value.includes("/") && definition.options[name]?.kind !== "path") {
+			return Result.fail(
+				new ScaffoldOptionInvalid({ type, option: name, value, problem: "path-separator", allowed: [] }),
 			);
 		}
 	}
