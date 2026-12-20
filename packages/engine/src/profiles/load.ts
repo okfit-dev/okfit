@@ -171,10 +171,17 @@ const mismatches = (manifest: ProfileManifest, checks: ReadonlyArray<AnyCheck>):
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
-/** What a thrown or returned value says, as one plain line: total, because a profile's code may throw anything. */
+/**
+ * A refusal of the profile `profile` for `reason`. The one place a {@link ProfileRejected} is built, so every problem line
+ * of every branch is one plain line however it was found (a key the manifest chose, a message the module threw).
+ */
+const refuse = (profile: string, reason: ProfileRejected["reason"], problems: ReadonlyArray<string>): ProfileRejected =>
+	new ProfileRejected({ profile: plainLine(profile), reason, problems: problems.map(plainLine) });
+
+/** What a thrown or returned value says: total, because a profile's code may throw anything. {@link refuse} cleans it. */
 const textOf = (found: unknown): string => {
 	try {
-		return plainLine(found instanceof Error ? found.message : String(found));
+		return found instanceof Error ? found.message : String(found);
 	} catch {
 		return "a value with no text form";
 	}
@@ -189,7 +196,7 @@ const registeredProblem = (value: unknown): string | undefined => {
 	for (const check of value.checks) {
 		if (!isRecord(check) || typeof check.id !== "string") return "register returned a check with no string id";
 		if (!Array.isArray(check.codes) || check.codes.some((code) => typeof code !== "string"))
-			return `register returned the check "${plainLine(check.id)}" with no list of codes`;
+			return `register returned the check "${check.id}" with no list of codes`;
 	}
 	return undefined;
 };
@@ -206,23 +213,15 @@ export const loadProfile = (source: ProfileSource): Effect.Effect<LoadedProfile,
 		const { contract, label } = headerOf(source.manifest);
 		if (contract !== undefined && !Profile.supports(contract)) {
 			const [lowest, highest] = Profile.CONTRACT.supported;
-			return yield* new ProfileRejected({
-				profile: label,
-				reason: "contract-unsupported",
-				problems: [
-					`the profile was written for contract ${contract}; this okfit supports ${
-						lowest === highest ? `${lowest}` : `${lowest} to ${highest}`
-					}`,
-				],
-			});
+			return yield* refuse(label, "contract-unsupported", [
+				`the profile was written for contract ${contract}; this okfit supports ${
+					lowest === highest ? `${lowest}` : `${lowest} to ${highest}`
+				}`,
+			]);
 		}
 		const decoded = Profile.decodeManifest(source.manifest);
 		if (Result.isFailure(decoded)) {
-			return yield* new ProfileRejected({
-				profile: label,
-				reason: "manifest-invalid",
-				problems: decoded.failure.map(lineOf),
-			});
+			return yield* refuse(label, "manifest-invalid", decoded.failure.map(lineOf));
 		}
 		const manifest = decoded.success;
 		const name = manifest.profile.name;
@@ -233,30 +232,21 @@ export const loadProfile = (source: ProfileSource): Effect.Effect<LoadedProfile,
 		if (register !== undefined) {
 			const registered: unknown = yield* Effect.try({
 				try: () => register(api),
-				catch: (cause) =>
-					new ProfileRejected({
-						profile: name,
-						reason: "code-failed",
-						problems: [`register threw: ${textOf(cause)}`],
-					}),
+				catch: (cause) => refuse(name, "code-failed", [`register threw: ${textOf(cause)}`]),
 			});
 			const unusable = registeredProblem(registered);
 			if (unusable !== undefined) {
-				return yield* new ProfileRejected({ profile: name, reason: "code-failed", problems: [unusable] });
+				return yield* refuse(name, "code-failed", [unusable]);
 			}
 			const modules = (registered as { readonly checks: ReadonlyArray<AnyCheck> }).checks;
-			const problems = mismatches(manifest, modules).map(plainLine);
-			if (problems.length > 0) {
-				return yield* new ProfileRejected({ profile: name, reason: "checks-mismatch", problems });
-			}
+			const problems = mismatches(manifest, modules);
+			if (problems.length > 0) return yield* refuse(name, "checks-mismatch", problems);
 			checks = modules;
 			code = "ran";
 		} else if (declares) {
-			return yield* new ProfileRejected({
-				profile: name,
-				reason: "checks-mismatch",
-				problems: ["the manifest declares [checks] but the profile has no code module"],
-			});
+			return yield* refuse(name, "checks-mismatch", [
+				"the manifest declares [checks] but the profile has no code module",
+			]);
 		}
 		return {
 			name,
