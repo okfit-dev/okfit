@@ -10,7 +10,7 @@ import { Actor, ActorPattern } from "./Actor.js";
 import type { DiagnosticSeverity, LintCode } from "./Diagnostic.js";
 import { isLintCode } from "./Diagnostic.js";
 import { controlCharacterProblem } from "./internal/controlCharacter.js";
-import { hiddenIssue, keysAreVisible, nameIsVisible, namesAreVisible } from "./internal/hiddenNames.js";
+import { hiddenIssue, nameIsVisible, namesAreVisible } from "./internal/hiddenNames.js";
 import { PLACEHOLDER_NAME_PATTERN, placeholdersIn } from "./internal/placeholders.js";
 import { isLintStray, unknownPathsOf } from "./internal/unknownPaths.js";
 import type { UnsafeTextProblem } from "./internal/unsafeText.js";
@@ -131,10 +131,10 @@ export const FieldDeclaration = Schema.Struct({
 	description: Schema.String.annotate({ description: "What this extension field means." }),
 	values: Schema.optionalKey(
 		Schema.Record(Schema.String, Schema.String)
+			// An allowed value is not refused for a hidden character, as a type name is not (#581): front ends clean the names they show.
 			.annotate({
 				description: "The allowed values, each with a one-sentence description.",
-			})
-			.check(keysAreVisible("allowed value", unsafeTextProblem)),
+			}),
 	),
 	kind: Schema.optionalKey(
 		Schema.Literal("path").annotate({
@@ -346,10 +346,10 @@ export const TypeDeclaration = Schema.Struct({
 	),
 	fields: Schema.optionalKey(
 		Schema.Record(Schema.String, FieldDeclaration)
+			// A field key is left alone for the same reason.
 			.annotate({
 				description: "Extension fields this type's frontmatter may declare.",
-			})
-			.check(keysAreVisible("field key", unsafePathProblem)),
+			}),
 	),
 	scaffold: Schema.optionalKey(ScaffoldDeclaration),
 })
@@ -638,19 +638,19 @@ export const okfitConfigFields = Schema.Struct({
 	lint: Schema.optionalKey(LintConfig),
 	types: Schema.optionalKey(
 		Schema.Record(Schema.String, TypeDeclaration)
+			// A type name is not refused for a hidden character: #581 declares one on purpose, and every front end cleans a name it shows.
 			.annotate({
 				title: "Concept type declarations",
 				description: "One entry per concept type, keyed by type name.",
-			})
-			.check(keysAreVisible("type name", unsafeTextProblem)),
+			}),
 	),
 	tags: Schema.optionalKey(
 		Schema.Record(Schema.String, TagDeclaration)
+			// A tag name is left alone for the same reason as a type name.
 			.annotate({
 				title: "Tag declarations",
 				description: "One entry per tag, keyed by tag name.",
-			})
-			.check(keysAreVisible("tag name", unsafeTextProblem)),
+			}),
 	),
 	bundle_set: Schema.optionalKey(
 		Schema.Struct({

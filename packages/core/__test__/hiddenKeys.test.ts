@@ -16,17 +16,13 @@ const NEWLINE = "\n";
 const positions: ReadonlyArray<readonly [string, (name: string) => unknown]> = [
 	["concepts.required", (name) => ({ concepts: { required: ["owner", name] } })],
 	["concepts.tags.required", (name) => ({ concepts: { tags: { required: ["keep", name] } } })],
-	["a tag name", (name) => ({ tags: { [name]: { description: "d" } } })],
-	["a type name", (name) => ({ types: { [name]: { description: "d" } } })],
 	["a [lint] namespace name", (name) => ({ lint: { [name]: { some_code: "off" } } })],
 	["a [lint.<ns>] key", (name) => ({ lint: { recipes: { [name]: "off" } } })],
 	["bundle.profile", (name) => ({ bundle: { profile: name } })],
-	[
-		"a types.<T>.fields.<f>.values key",
-		(name) => ({ types: { Note: { fields: { owner: { description: "d", values: { [name]: "d" } } } } } }),
-	],
-	["a types.<T>.fields key", (name) => ({ types: { Note: { fields: { [name]: { description: "d" } } } } })],
 ];
+
+// A type name, a tag name, a field key and an allowed value are not here: the MCP tests of #581 declare hostile ones on
+// purpose (a mounted bundle's config may), and every front end cleans a name it shows. The review's Minor 3 listed them; see the report.
 
 describe("a hidden character in a name or a key of the config", () => {
 	for (const [label, config] of positions) {
