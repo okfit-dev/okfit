@@ -5,7 +5,8 @@ import type { AnyCheck, Check } from "./Check.js";
 import type { Diagnostic, DiagnosticCode, DiagnosticRange } from "./Diagnostic.js";
 import { ConformanceCode, isLintCode } from "./Diagnostic.js";
 import type { Facts } from "./Facts.js";
-import { LintLevel, unknownLintKeys } from "./LintTable.js";
+import type { LintKey } from "./LintTable.js";
+import { LintLevel, PROFILE_MAY_DEFAULT, unknownLintKeys } from "./LintTable.js";
 import { OkfitConfig, okfitConfigFields } from "./OkfitConfig.js";
 import type { LegacyCode, LegacyCodeEntry, NamespacedName, ProfileCode } from "./ProfileCode.js";
 import {
@@ -111,6 +112,7 @@ const ProfileLayout = Schema.Struct({
 }).annotate({ title: "Profile layout", description: "What `okfit init` scaffolds." });
 
 interface ManifestShape {
+	readonly lint?: Readonly<Record<string, unknown>>;
 	readonly codes?: Readonly<Record<string, typeof ProfileCodeDeclaration.Type>>;
 	readonly checks?: Readonly<Record<string, typeof ProfileCheckDeclaration.Type>>;
 }
@@ -140,6 +142,17 @@ const manifestProblems = (manifest: ManifestShape): ReadonlyArray<Schema.FilterI
 			problems.push({
 				path: ["codes", name],
 				issue: `"${name}" is a core code; to keep a legacy spelling set legacy = true, otherwise choose another name`,
+			});
+		}
+	}
+	// A profile defaults its own codes and the core codes about a bundle's content, never a trust, provenance,
+	// confinement or config code (PROFILE_MAY_DEFAULT is the one list). A namespace table is a profile's own codes.
+	for (const [key, level] of Object.entries(manifest.lint ?? {})) {
+		if (typeof level !== "string") continue;
+		if (Object.hasOwn(PROFILE_MAY_DEFAULT, key) && PROFILE_MAY_DEFAULT[key as LintKey] === false) {
+			problems.push({
+				path: ["lint", key],
+				issue: `a profile may not set a default for the core code "${key.replaceAll("_", "-")}" ([lint] ${key}): it guards trust, provenance, confinement or the config, so only the project's own config sets it`,
 			});
 		}
 	}

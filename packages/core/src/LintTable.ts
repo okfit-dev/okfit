@@ -428,6 +428,81 @@ export const LintTable = Schema.Struct({
 	description: "Per-code severity overrides. Any key omitted keeps its default.",
 });
 
+/** A `[lint]` key of core's own: the snake_case spelling of a core lint code. */
+export type LintKey = keyof typeof LintTable.fields;
+
+/**
+ * Which core codes a profile's manifest may set a default severity for in its `[lint]` table: `true` for a code about a
+ * bundle's content (style and structure: links, indexes, footnotes, supersession, required keys, types and values),
+ * `false` for every code that guards trust, provenance, confinement, safety or the config. A profile is third-party
+ * data, so it may not quietly turn off what a reader relies on; the project's own config can still set any code.
+ *
+ * Every key of {@link (LintTable:variable)} is classified here, explicitly: a new core code does not compile, and
+ * the test `profileLintDefaults` fails, until someone says which side it is on. When unsure, classify it `false`: a
+ * code can be opened to profiles later, and cannot be taken back once a profile relies on it.
+ *
+ * @public
+ */
+export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.freeze({
+	// Content structure and hygiene: a profile may say how strict its own bundles are.
+	broken_links: true,
+	missing_index: true,
+	unknown_type: true,
+	required_key_missing: true,
+	field_value_unknown: true,
+	footnote_source_unknown: true,
+	footnote_undefined: true,
+	log_frontmatter: true,
+	status_missing: true,
+	superseded_by_orphan: true,
+	superseded_by_unresolved: true,
+	surface_unmatched: true,
+	index_metadata_invalid: true,
+	// A profile's own legacy codes (Task 5 renames them to namespaced codes, and these two keys go).
+	publication_drift: true,
+	publication_orphan: true,
+	// Trust and provenance: who verified what, and what the stamps say.
+	require_verified_unmet: false,
+	verified_before_change: false,
+	verified_drift: false,
+	verified_actor_unknown: false,
+	actor_prefix_unknown: false,
+	actor_email: false,
+	family_invalid: false,
+	generated_at_drift: false,
+	generated_at_future: false,
+	generated_missing: false,
+	computation_missing: false,
+	computation_runtime_missing: false,
+	legacy_timestamp: false,
+	entry_ignored: false,
+	value_malformed: false,
+	value_unknown: false,
+	stale: false,
+	// Citations: what a concept says it was made from, and where.
+	source_resource_missing: false,
+	resource_ignored: false,
+	resource_untracked: false,
+	resource_outside_project: false,
+	reference_not_mounted: false,
+	reference_missing: false,
+	reference_undeclared: false,
+	reference_local_only: false,
+	// Confinement and safety: what the loader reads, and what it may not follow.
+	symlink_escape: false,
+	walk_unreadable: false,
+	read_changed: false,
+	frontmatter_missing: false,
+	type_missing: false,
+	non_concept_unlisted: false,
+	// The config itself.
+	config_unknown_key: false,
+	config_okf_version_stale: false,
+	config_misplaced_key: false,
+	config_local_tracked: false,
+	bundle_config_invalid: false,
+});
+
 /**
  * One `[lint.<namespace>]` sub-table: the severities of a profile's own codes, keyed by the code's local name in
  * snake_case (`missing_photo` sets `recipes/missing-photo`).

@@ -91,6 +91,7 @@ const VALUES = [
 	"LintLevel",
 	"LintNamespaceTable",
 	"LintTable",
+	"PROFILE_MAY_DEFAULT",
 	"lintKeyFor",
 	"lintNamespaceTable",
 	"unknownLintKeys",

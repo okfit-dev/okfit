@@ -87,8 +87,15 @@ export {
 	OKFIT_KEY_PREFIX,
 } from "./Integrity.js";
 export { unknownPathSource } from "./internal/unknownPaths.js";
-export type { LintProfile, UnknownLintKey } from "./LintTable.js";
-export { LintConfig, LintNamespaceTable, lintKeyFor, lintNamespaceTable, unknownLintKeys } from "./LintTable.js";
+export type { LintKey, LintProfile, UnknownLintKey } from "./LintTable.js";
+export {
+	LintConfig,
+	LintNamespaceTable,
+	PROFILE_MAY_DEFAULT,
+	lintKeyFor,
+	lintNamespaceTable,
+	unknownLintKeys,
+} from "./LintTable.js";
 export { LogDocument, LogGroup, LogItem } from "./LogDocument.js";
 export type {
 	ContributeConfig,
