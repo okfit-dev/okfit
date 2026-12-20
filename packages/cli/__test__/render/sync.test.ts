@@ -69,6 +69,18 @@ describe("humanSync", () => {
 		assert.isFalse(lines.some((line) => line.includes("symbolic link")));
 	});
 
+	it("renders the symlinked sentence for an alias that stays inside the bundle (#534), apart from an escape", () => {
+		const lines = humanSync({
+			...baseResult,
+			generated: { ...EMPTY_MODE, skipped: [{ id: "alias", reason: "symlinked" }] },
+		});
+		assert.include(
+			lines,
+			"  skipped alias: is, or sits under, a symbolic link that stays inside the bundle, so it is not read or written; sync never writes through a link, so sync the file it points to",
+		);
+		assert.isFalse(lines.some((line) => line.includes("leaves the bundle")));
+	});
+
 	it("names the two instants of a skipped repair that would revive a verification (#471)", () => {
 		const lines = humanSync({
 			...baseResult,
@@ -125,6 +137,28 @@ describe("humanSync", () => {
 			lines,
 			"  skipped a: has uncommitted changes; commit the change, then run okfit sync again (its old okfit keys would still be renamed)",
 		);
+	});
+
+	it("says would write, not wrote, on a dry run's per-file lines, and wrote on a real run (#542)", () => {
+		const real = humanSync(baseResult);
+		assert.include(real, "  wrote decisions/x");
+		assert.include(real, "  wrote log.md");
+		assert.notInclude(real.join("\n"), "would write ");
+		const dry = humanSync({ ...baseResult, dryRun: true });
+		assert.include(dry, "  would write decisions/x");
+		assert.include(dry, "  would write log.md");
+		assert.isFalse(dry.some((line) => line.startsWith("  wrote ")));
+		// The summary line is unchanged.
+		assert.include(dry, "would write 2, migrated 0, unchanged 1, skipped 0 (dry run, nothing written)");
+	});
+
+	it("says would migrate, not migrated, on a dry run's per-file lines, and migrated on a real run", () => {
+		const migrating = { ...baseResult, generated: { ...EMPTY_MODE, migrated: ["decisions/old"] } };
+		assert.include(humanSync(migrating), "  migrated decisions/old");
+		assert.notInclude(humanSync(migrating).join("\n"), "would migrate");
+		const dry = humanSync({ ...migrating, dryRun: true });
+		assert.include(dry, "  would migrate decisions/old");
+		assert.isFalse(dry.some((line) => line.startsWith("  migrated ")));
 	});
 
 	it("names what legacy-key-unsupported refuses, and not a top-level merge key", () => {

@@ -10,12 +10,14 @@ import type { Digest } from "effect/crypto";
 import { changedFiles } from "../changedDuringLoad.js";
 import { guardWrite } from "../config/access.js";
 import type { BundleEntry } from "../config/set.js";
+import { classifyLink } from "../confinement.js";
 import { rerecordBodyDigest } from "../edits/bodyDigest.js";
 import type { BundleReadOnlyError, TargetResolutionError } from "../errors.js";
 import { MoveError } from "../errors.js";
 import { keyRenamesFor, legacyIntegrity } from "../sync/legacyKeys.js";
-import { readAtomic, writeAtomic } from "../sync/write.js";
+import { linkedAt, readConfined, writeConfined } from "../sync/write.js";
 import { Targets } from "../targets/resolve.js";
+import { stripBom } from "../verify/locate.js";
 import { referencesOf, rewriteReference } from "./references.js";
 import { readMarkdownSources } from "./sources.js";
 
@@ -165,15 +167,29 @@ export const planMove = Effect.fn("Move.plan")(function* (
 	// A file that changed under the load is missing from the bundle, so its links to the moved file would be left
 	// pointing at the old path with nothing said: refuse, write nothing.
 	const changed = changedFiles(bundle);
-	if (changed.length > 0) return yield* new MoveError({ reason: "changed-during-read", detail: changed.join("\n") });
+	if (changed.length > 0)
+		return yield* new MoveError({ reason: "changed-during-read", detail: MoveError.list(changed) });
 	const [source] = yield* Targets.resolve([options.from], bundle, options.cwd);
 	if (source === undefined) return yield* new MoveError({ reason: "same-path" });
 	// The root Project concept (the profile layout's project file) must stay at the bundle root.
 	if (source.path === "project.md") return yield* new MoveError({ reason: "project-file", detail: source.path });
 	if (/\s/.test(options.to)) return yield* new MoveError({ reason: "invalid-name", detail: options.to });
+	// A reserved name in any letter case is refused, as the file name and as any directory of the destination (as the
+	// spelled name too, since `INDEX.MD` is not given a `.md` suffix, and before the destination is resolved, since a
+	// directory called `index.md` is not a bundle path either): on a case-insensitive file system `Index.md` is
+	// `index.md`, which sync writes, and a directory by that name blocks it. Only the destination is checked this way;
+	// `ConceptId.isReservedFile` stays exact-case, so an existing `Index.md` is an ordinary concept.
+	const reservedName = (name: string) =>
+		name
+			.split("/")
+			.filter((segment) => segment !== "")
+			.some((segment) => ConceptId.isReservedFile(segment.toLowerCase()));
+	// An absolute spelling names directories above the bundle too; its resolved path is checked below.
+	if (!path.isAbsolute(options.to) && reservedName(options.to))
+		return yield* new MoveError({ reason: "reserved", detail: options.to });
 	const destination = yield* resolveDestination(options.to, options.cwd, bundle, source.path);
 	if (destination === undefined) return yield* new MoveError({ reason: "outside-bundle", detail: options.to });
-	if (ConceptId.isReservedFile(destination)) return yield* new MoveError({ reason: "reserved", detail: destination });
+	if (reservedName(destination)) return yield* new MoveError({ reason: "reserved", detail: destination });
 	if (destination === source.path) return yield* new MoveError({ reason: "same-path" });
 	const toAbsolute = path.join(bundle.root, destination);
 	const taken =
@@ -185,7 +201,7 @@ export const planMove = Effect.fn("Move.plan")(function* (
 	const { sources: nonConcepts, unreadable, escaped } = yield* readMarkdownSources(bundle, { reserved: false });
 	// A file that links out of the bundle is never read, so its links to the moved file cannot be rewritten either.
 	const unloaded = [...unreadable, ...escaped].toSorted();
-	if (unloaded.length > 0) return yield* new MoveError({ reason: "unloaded-files", detail: unloaded.join("\n") });
+	if (unloaded.length > 0) return yield* new MoveError({ reason: "unloaded-files", detail: MoveError.list(unloaded) });
 
 	const found = [
 		...[...bundle.concepts.values()].map((concept) => ({
@@ -195,6 +211,18 @@ export const planMove = Effect.fn("Move.plan")(function* (
 		})),
 		...nonConcepts.map((concept) => ({ concept, isConcept: false as const, ...referencesOf(concept, options.config) })),
 	];
+	// A file that is a link, inside the bundle, to the moved file (an alias of it) is left pointing at nothing by the move,
+	// whether or not a link in it needs rewriting: refuse, listing each. The alias loads as a concept (or a Markdown file)
+	// with the moved file's own bytes, so only a file with those bytes is asked.
+	const movedSource = found.find(({ concept }) => concept.path === source.path)?.concept.document.source;
+	const aliasesOfMoved: Array<string> = [];
+	for (const { concept } of found) {
+		if (concept.path === source.path || concept.document.source !== movedSource) continue;
+		const classified = yield* classifyLink(bundle.root, concept.path);
+		if (classified._tag === "Inside" && classified.inside === source.path) aliasesOfMoved.push(concept.path);
+	}
+	if (aliasesOfMoved.length > 0)
+		return yield* new MoveError({ reason: "aliased", detail: MoveError.list(aliasesOfMoved.toSorted()) });
 	// Only a reference that would need rewriting (it sits in the moved file, or resolves to it) can
 	// block the move; an unrelated link the locator cannot read is left alone.
 	const unlocatable = found.flatMap(({ concept, unlocatableRefs }) =>
@@ -229,12 +257,19 @@ export const planMove = Effect.fn("Move.plan")(function* (
 				unlocatable.push(`${concept.path}: ${reference.raw}`);
 		}
 	}
-	if (unlocatable.length > 0) return yield* new MoveError({ reason: "unrewritable", detail: unlocatable.join("\n") });
+	if (unlocatable.length > 0)
+		return yield* new MoveError({ reason: "unrewritable", detail: MoveError.list(unlocatable) });
 
 	const signals = yield* Trust.signals(bundle, options.config, options.now);
 	const edits: Array<{ path: string; count: number; text: string }> = [];
 	const drifts = new Set<string>();
 	const renames = keyRenamesFor(options.config);
+	// A file the move would write that is a link (an alias of another file in the bundle, or under one) is never read or
+	// written: its text is the target's, so writing it would write the target with links computed for the wrong place.
+	// An alias whose planned text is the target's own planned text (the target is rewritten anyway, and the alias reads
+	// through to it) is left out of the edits; any other refuses the plan.
+	const linked: Array<string> = [];
+	const aliases: Array<{ readonly path: string; readonly target: string; readonly text: string }> = [];
 	for (const { concept, isConcept, references } of found) {
 		const isMoved = concept.path === source.path;
 		const fromNew = isMoved ? destination : concept.path;
@@ -267,11 +302,30 @@ export const planMove = Effect.fn("Move.plan")(function* (
 			text = kept.text;
 			if (kept.outcome === "unrecordable") drifts.add(id);
 		}
-		// The loader reads through `readFileString`, which drops a leading BOM; give back the one the file had.
-		const { bom } = yield* readAtomic(path.join(bundle.root, concept.path));
+		const classified = yield* classifyLink(bundle.root, concept.path);
+		if (classified._tag !== "Confined") {
+			if (!isMoved && classified._tag === "Inside")
+				aliases.push({ path: concept.path, target: classified.inside, text });
+			else linked.push(concept.path);
+			continue;
+		}
+		// The loader reads through `readFileString`, which drops a leading BOM; give back the one the file had. The read
+		// is confined: a link at the file (it appeared since the load) is a refusal, never followed.
+		const read = yield* readConfined(bundle.root, path.join(bundle.root, concept.path));
+		if ("refused" in read) {
+			linked.push(concept.path);
+			continue;
+		}
+		const { bom } = read;
 		edits.push({ path: fromNew, count: pending.length, text: (bom ? "\uFEFF" : "") + text });
 		if (isConcept && pending.length > 0 && signals.get(id)?.integrity === "current") drifts.add(id);
 	}
+	for (const alias of aliases) {
+		const target = edits.find((edit) => edit.path === (alias.target === source.path ? destination : alias.target));
+		if (target === undefined || stripBom(target.text).text !== alias.text) linked.push(alias.path);
+	}
+	if (linked.length > 0)
+		return yield* new MoveError({ reason: "symlinked", detail: MoveError.list(linked.toSorted()) });
 	edits.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 	return {
 		from: source.path,
@@ -288,6 +342,17 @@ export const planMove = Effect.fn("Move.plan")(function* (
  * text over its old path, then a rename to the destination (its directory created first). Nothing is
  * written until the whole plan succeeded; the writes themselves are not transactional (the rename is last).
  *
+ * No write goes through a link (#534): each is confined to the bundle root, and the destination directory is checked
+ * before its creation, after it and again right before the rename. A link at one of them is refused at plan time (an
+ * alias), or, when it appeared after the plan, with {@link MoveError} `write-refused` naming the refused file and every
+ * file already rewritten (the moved file's old path among them once its new text is written); nothing is moved then,
+ * because the rename is last. A link swapped in between the kit's last check and its rename call can still redirect that
+ * one call: the file system names files by path. A link swapped into the destination's path after the first check and before
+ * its directories are made can still have them made through it; the check after refuses, but those empty directories stay.
+ * The final rename acts on both paths and is checked on the destination side only: a parent of the source swapped for a link
+ * after the confined write of the moved file is the same class of race.
+ * An alias of the moved file is refused at plan time ({@link MoveError} `aliased`).
+ *
  * @public
  */
 export const runMove = Effect.fn("Move.run")(function* (
@@ -302,14 +367,46 @@ export const runMove = Effect.fn("Move.run")(function* (
 	yield* guardWrite(options.entry, options.dryRun);
 	const plan = yield* planMove(options);
 	if (!options.dryRun) {
-		// Create the destination directory first: if it cannot be made, nothing has been written yet.
+		const written: Array<string> = [];
+		const refuse = (file: string) =>
+			new MoveError({ reason: "write-refused", detail: MoveError.list([file, ...written]) });
+		// Whether a link stands at the destination's directory or at one above it. A directory that is not made yet cannot be
+		// a link, so the nearest one that exists is asked instead (a link that dangles exists, as a link).
+		const linkedAbove = (
+			directory: string,
+		): Effect.Effect<boolean, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
+			directory === "."
+				? Effect.succeed(false)
+				: linkedAt(options.bundleRoot, directory).pipe(
+						Effect.map((kind) => kind !== undefined),
+						Effect.catchIf(
+							(error) => error.reason._tag === "NotFound",
+							() => linkedAbove(posix.dirname(directory)),
+						),
+					);
+		const destinationLinked = () => linkedAbove(posix.dirname(plan.to));
+		// A link at the destination's directory (or above it), swapped in since the plan, is refused before any directory is
+		// made, so nothing is created through it.
+		if (yield* destinationLinked()) return yield* refuse(plan.to);
+		// Create the destination directory next: if it cannot be made, nothing has been written yet.
 		yield* fs.makeDirectory(path.dirname(plan.toPath), { recursive: true });
+		// A link swapped in between that check and the directories being made is caught here, leaving only empty directories.
+		if (yield* destinationLinked()) return yield* refuse(plan.to);
 		for (const edit of plan.edits) {
 			if (edit.path === plan.to) continue;
-			yield* writeAtomic(path.join(options.bundleRoot, edit.path), edit.text);
+			const refused = yield* writeConfined(options.bundleRoot, path.join(options.bundleRoot, edit.path), edit.text);
+			if (refused !== undefined) return yield* refuse(edit.path);
+			written.push(edit.path);
 		}
 		const moved = plan.edits.find((edit) => edit.path === plan.to);
-		if (moved !== undefined) yield* writeAtomic(plan.fromPath, moved.text);
+		if (moved !== undefined) {
+			const refused = yield* writeConfined(options.bundleRoot, plan.fromPath, moved.text);
+			if (refused !== undefined) return yield* refuse(plan.from);
+			written.push(plan.from);
+		}
+		// The rename lands the file in the destination directory: a link there, swapped in after the plan, would
+		// carry it out of the bundle (or into another directory of it).
+		if (yield* destinationLinked()) return yield* refuse(plan.to);
 		yield* fs.rename(plan.fromPath, plan.toPath);
 	}
 	return { plan, bundleRoot: options.bundleRoot, dryRun: options.dryRun };

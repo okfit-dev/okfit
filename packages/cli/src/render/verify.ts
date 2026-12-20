@@ -105,6 +105,10 @@ export const notCurrentReason = (detail: NotCurrentDetail): string => {
 	}
 };
 
+/** A skip for a link that leaves the bundle: there is no file inside the bundle to name instead. */
+const SYMLINK_ESCAPE_SKIP =
+	"is, or sits under, a symbolic link that leaves the bundle, so okfit never writes through it";
+
 const skippedReason = (entry: VerifySkip, input: VerifyBatchLines): string =>
 	entry.reason === "draft"
 		? `status draft, so a batch leaves it out; verify it on its own with okfit verify ${entry.id} --stable to settle it, or --draft to keep it a draft`
@@ -118,10 +122,27 @@ const skippedReason = (entry: VerifySkip, input: VerifyBatchLines): string =>
 						? notCurrentReason(entry.notCurrent)
 						: entry.reason === "changed-during-read"
 							? "changed while the bundle was read, so the batch did not consider it; run okfit verify again"
-							: entry.reason;
+							: entry.reason === "symlinked"
+								? "is, or sits under, a symbolic link, so okfit never writes through it; verify the file it points to"
+								: entry.reason === "symlink-escape"
+									? SYMLINK_ESCAPE_SKIP
+									: entry.reason;
 
 const skippedLine = (entry: VerifySkip, input: VerifyBatchLines): string =>
 	`skipped ${entry.id}: ${skippedReason(entry, input)}`;
+
+/**
+ * The line for a concept a `--revoke` of several left alone, because a link stood at it, or it changed, after the plan
+ * was made. The rest of the list was still revoked.
+ *
+ * @internal
+ */
+export const humanRevokeSkipped = (entry: VerifySkip): string =>
+	entry.reason === "symlinked"
+		? `skipped ${entry.id}: is, or sits under, a symbolic link, so okfit never writes through it; revoke from the file it points to`
+		: entry.reason === "symlink-escape"
+			? `skipped ${entry.id}: ${SYMLINK_ESCAPE_SKIP}`
+			: `skipped ${entry.id}: changed while the bundle was read, so nothing was revoked; run okfit verify --revoke again`;
 
 /**
  * V-11-at-batch-scale (#138): one line per skipped candidate, then one line

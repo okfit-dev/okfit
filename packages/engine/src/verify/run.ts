@@ -1,11 +1,10 @@
-import { AtomicFile } from "@effected/files";
 import { MarkdownEdit } from "@effected/markdown";
 import type { Actor, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
 import { Bundle, ConceptId, Derive, INTEGRITY_KEY, Timestamp, generatedAtIsFuture } from "@okfit/core";
 import type { DriftReason } from "@okfit/profiles";
 import { Derivation, Trust } from "@okfit/profiles";
 import { DateTime, Effect, Option, Path, Schema } from "effect";
-import { changedConceptIds } from "../changedDuringLoad.js";
+import { changedConceptIds, escapedConceptIds } from "../changedDuringLoad.js";
 import { guardWrite } from "../config/access.js";
 import type { BundleEntry } from "../config/set.js";
 import {
@@ -17,7 +16,8 @@ import {
 	VerifyStatusUnknownError,
 	VerifyUnsupportedFrontmatterError,
 } from "../errors.js";
-import { readAtomic } from "../sync/write.js";
+import type { LinkRefusal } from "../sync/write.js";
+import { linkedAt, readConfined, writeConfined } from "../sync/write.js";
 import type { ChangeSince } from "./diff.js";
 import { changeSince } from "./diff.js";
 import { locateIntegrity, removeIntegrityVerified, spliceIntegrityVerified } from "./integrity.js";
@@ -218,8 +218,10 @@ const prepareVerify = Effect.fn("Verify.prepareVerify")(function* (
 	const path = yield* Path.Path;
 	const absolutePath = path.join(bundle.root, concept.path);
 	// `readFileString` decodes without the BOM, which would make `stripBom` a no-op and silently drop it on write-back;
-	// `readAtomic` (`AtomicFile.readText`) keeps it in `text`.
-	const { text: source } = yield* readAtomic(absolutePath);
+	// `readConfined` (`AtomicFile.readText`, confined to the bundle root) keeps it in `text`.
+	const read = yield* readConfined(bundle.root, absolutePath);
+	if ("refused" in read) return yield* linkRefusal(bundle.root, concept.id, read.refused);
+	const { text: source } = read;
 	const { text, bom } = stripBom(source);
 	const located = yield* locate(text);
 	if (located._tag === "unsupported") {
@@ -286,9 +288,61 @@ const prepareVerify = Effect.fn("Verify.prepareVerify")(function* (
 	} satisfies PreparedVerify;
 });
 
-/** The I4/V-16 atomic write: real path, temp beside it, mode preserved, rename. */
-const writeVerified = Effect.fn("Verify.writeVerified")(function* (absolutePath: string, finalText: string) {
-	yield* AtomicFile.write(absolutePath, finalText).pipe(Effect.mapError((error) => error.cause));
+/**
+ * A file that a link kept verify from reading or writing, as the refusal it is: an alias is `symlinked`, a link out of
+ * the bundle `symlink-escape`, no link left `changed-during-read`.
+ */
+const linkRefusal = (root: string, id: string, refused: LinkRefusal) =>
+	new VerifyConceptNotFoundError({ id, root, reason: refused });
+
+/**
+ * The I4/V-16 atomic write: temp beside the file, mode preserved, rename; confined to the bundle root, so it is never
+ * written through a link (#534). A link in the way, one that appeared after {@link refuseLinked} looked, is refused as
+ * `symlinked`, with the file as it was.
+ */
+const writeVerified = Effect.fn("Verify.writeVerified")(function* (
+	root: string,
+	id: string,
+	absolutePath: string,
+	finalText: string,
+) {
+	const refused = yield* writeConfined(root, absolutePath, finalText);
+	if (refused !== undefined) return yield* linkRefusal(root, id, refused);
+});
+
+/**
+ * Writes each prepared file of a batch or an id list, confined. A link that appeared after the plan was made is not an
+ * error that stops the run half way: that file is skipped (`symlinked` or `symlink-escape`), as sync skips a refused
+ * write, and the rest are written. `written` holds the entries that landed, in order; `refused` the skips.
+ */
+const writePrepared = Effect.fn("Verify.writePrepared")(function* <
+	A extends { readonly id: string; readonly absolutePath: string; readonly finalText: string },
+>(root: string, prepared: ReadonlyArray<A>) {
+	const written: Array<A> = [];
+	const refused: Array<VerifySkip> = [];
+	for (const entry of prepared) {
+		const reason = yield* writeConfined(root, entry.absolutePath, entry.finalText);
+		if (reason === undefined) written.push(entry);
+		else refused.push({ id: entry.id, reason });
+	}
+	return { written, refused };
+});
+
+/**
+ * What link, if any, `concept` is or sits under, as sync classifies it (`linkedAt`): a link that stays inside the bundle
+ * loads as a concept of its own (`symlinked`), and the kit's write rule refuses to write through it. A link out is
+ * dropped by the load, so a concept that reaches here is one that a link replaced since (`symlink-escape`). Asked
+ * before anything is prepared, so a dry run refuses what the run would, and so an alias is never read for a
+ * verification that lands in another file (#534).
+ */
+const linkOf = (bundle: LoadedBundle, concept: LoadedConcept) => linkedAt(bundle.root, concept.path);
+
+/** {@link linkOf} as a refusal: fails `VerifyConceptNotFoundError` (`symlinked`, or `symlink-escape`) for a linked concept. */
+const refuseLinked = Effect.fn("Verify.refuseLinked")(function* (bundle: LoadedBundle, concept: LoadedConcept) {
+	const linked = yield* linkOf(bundle, concept);
+	if (linked !== undefined) {
+		return yield* new VerifyConceptNotFoundError({ id: concept.id, root: bundle.root, reason: linked });
+	}
 });
 
 /** Steps 7a-7d of runVerify, shared with `runVerifyIds`: tolerant id, reserved file, located concept. */
@@ -312,6 +366,10 @@ const resolveConcept = (bundle: LoadedBundle, rawId: string) =>
 		if (concept === undefined) {
 			if (changedConceptIds(bundle).includes(id)) {
 				return yield* new VerifyConceptNotFoundError({ id, root: bundle.root, reason: "changed-during-read" });
+			}
+			// A link out of the bundle is dropped by the load: not a concept, but not "no such file" either.
+			if (escapedConceptIds(bundle).includes(id)) {
+				return yield* new VerifyConceptNotFoundError({ id, root: bundle.root, reason: "symlink-escape" });
 			}
 			const diagnostic = bundle.diagnostics.find(
 				(entry) => entry.file === conceptFile && UNDECODABLE_CODES.has(entry.code),
@@ -348,6 +406,8 @@ export const runVerify = Effect.fn("Verify.runVerify")(function* (options: Verif
 
 	// Steps 7a-7d: tolerant id, reserved files, undecodable concepts.
 	const { id, concept } = yield* resolveConcept(bundle, options.id);
+	// #534: an alias is refused, in a dry run too, before anything is read for it.
+	yield* refuseLinked(bundle, concept);
 
 	// Step 8 (V-7, V-18): once per process, always the git identity (okfit.actor first), allow-listed by [actors].humans.
 	const actor = yield* Derivation.verifier({ cwd: options.projectRoot, config: options.config });
@@ -366,7 +426,7 @@ export const runVerify = Effect.fn("Verify.runVerify")(function* (options: Verif
 
 	// Step 15 (I4/V-16): a temp file beside the real target, then a rename
 	// over it, mode preserved -- see `writeVerified`'s own comments.
-	if (!options.dryRun) yield* writeVerified(prepared.absolutePath, prepared.finalText);
+	if (!options.dryRun) yield* writeVerified(bundle.root, id, prepared.absolutePath, prepared.finalText);
 
 	return {
 		id,
@@ -420,6 +480,7 @@ export const inspectDrift = Effect.fn("Verify.inspectDrift")(function* (options:
 }) {
 	const bundle = yield* Bundle.load({ root: options.bundleRoot });
 	const { id, concept } = yield* resolveConcept(bundle, options.id);
+	yield* refuseLinked(bundle, concept);
 	const refusal = unknownStatusRefusal(concept, options.status);
 	if (refusal !== undefined) return yield* refusal;
 	const stale = notCurrentRefusal(concept, options.now, options.clock);
@@ -468,12 +529,26 @@ export interface RevokeResult {
 	readonly dryRun: boolean;
 }
 
+/**
+ * What {@link runRevokeIds} did: `revoked` holds the concepts whose entries were removed (or, under a dry run, would
+ * be), in the order given; `skipped` the ones a link kept it from writing, after the plan was made.
+ *
+ * @internal
+ */
+export interface RevokeIdsResult {
+	readonly revoked: ReadonlyArray<RevokeResult>;
+	readonly skipped: ReadonlyArray<VerifySkip>;
+}
+
 const prepareRevoke = Effect.fn("Verify.prepareRevoke")(function* (bundle: LoadedBundle, rawId: string, actor: string) {
 	const { id, concept } = yield* resolveConcept(bundle, rawId);
+	yield* refuseLinked(bundle, concept);
 
 	const path = yield* Path.Path;
 	const absolutePath = path.join(bundle.root, concept.path);
-	const { text: source } = yield* readAtomic(absolutePath);
+	const read = yield* readConfined(bundle.root, absolutePath);
+	if ("refused" in read) return yield* linkRefusal(bundle.root, id, read.refused);
+	const { text: source } = read;
 	const { text, bom } = stripBom(source);
 
 	const entries = yield* locateVerifiedEntries(text, actor);
@@ -536,7 +611,7 @@ export const runRevoke = Effect.fn("Verify.runRevoke")(function* (options: Revok
 	const bundle = yield* Bundle.load({ root: options.bundleRoot });
 	const actor = yield* Derivation.verifier({ cwd: options.projectRoot, config: options.config });
 	const prepared = yield* prepareRevoke(bundle, options.id, actor);
-	if (!options.dryRun) yield* writeVerified(prepared.absolutePath, prepared.finalText);
+	if (!options.dryRun) yield* writeVerified(bundle.root, prepared.result.id, prepared.absolutePath, prepared.finalText);
 	return { ...prepared.result, dryRun: options.dryRun } satisfies RevokeResult;
 });
 
@@ -556,10 +631,13 @@ export interface RevokeIdsOptions {
 }
 
 /**
- * {@link runRevoke} for several concepts, all or nothing: every revoke is
- * prepared before the first write, so one concept with nothing to revoke (or an
- * unsupported shape, or an unknown id) fails the call with the tree untouched.
- * Duplicate ids collapse to one. Results come back in the order given.
+ * {@link runRevoke} for several concepts: every revoke is prepared before the
+ * first write, so one concept with nothing to revoke (or an unsupported shape,
+ * or an unknown id) fails the call with the tree untouched. A link that appears
+ * after the plan is not a failure that stops the run half way: that file is
+ * left alone and named in `skipped` (`symlinked` or `symlink-escape`),
+ * and the rest are written, as in a verify batch. Duplicate ids collapse to
+ * one. `revoked` comes back in the order given.
  *
  * @public
  */
@@ -572,10 +650,19 @@ export const runRevokeIds = Effect.fn("Verify.runRevokeIds")(function* (options:
 		const entry = yield* prepareRevoke(bundle, rawId, actor);
 		if (!prepared.has(entry.result.id)) prepared.set(entry.result.id, entry);
 	}
-	if (!options.dryRun) {
-		for (const entry of prepared.values()) yield* writeVerified(entry.absolutePath, entry.finalText);
-	}
-	return [...prepared.values()].map((entry) => ({ ...entry.result, dryRun: options.dryRun }) satisfies RevokeResult);
+	const planned = [...prepared.values()].map((entry) => ({
+		id: entry.result.id,
+		absolutePath: entry.absolutePath,
+		finalText: entry.finalText,
+		result: entry.result,
+	}));
+	const { written, refused } = options.dryRun
+		? { written: planned, refused: [] }
+		: yield* writePrepared(bundle.root, planned);
+	return {
+		revoked: written.map((entry) => ({ ...entry.result, dryRun: options.dryRun }) satisfies RevokeResult),
+		skipped: refused,
+	} satisfies RevokeIdsResult;
 });
 
 /**
@@ -607,9 +694,16 @@ export const runVerifyBatch = Effect.fn("Verify.runVerifyBatch")(function* (opti
 		...(options.now === undefined ? {} : { now: options.now }),
 	});
 	const prepared: Array<{ readonly id: string; readonly conceptPath: string } & PreparedVerify> = [];
+	const linkedSkips: Array<VerifySkip> = [];
 	// Every concept is located before any is written: one unsupported
 	// shape fails the whole batch with the tree untouched.
 	for (const concept of selection.candidates) {
+		// #534: an alias is never written through: it is passed over, and the file it points to is verified as itself.
+		const linked = yield* linkOf(bundle, concept);
+		if (linked !== undefined) {
+			linkedSkips.push({ id: concept.id, reason: linked });
+			continue;
+		}
 		prepared.push({
 			id: concept.id,
 			conceptPath: concept.path,
@@ -617,19 +711,21 @@ export const runVerifyBatch = Effect.fn("Verify.runVerifyBatch")(function* (opti
 		});
 	}
 
-	if (!options.dryRun) {
-		for (const entry of prepared) yield* writeVerified(entry.absolutePath, entry.finalText);
-	}
+	const { written, refused } = options.dryRun
+		? { written: prepared, refused: [] }
+		: yield* writePrepared(bundle.root, prepared);
 
 	return {
 		bundleRoot: bundle.root,
 		by: actor,
 		at,
 		dryRun: options.dryRun,
-		verified: prepared.map(({ id, conceptPath, fragment }) => ({ id, conceptPath, fragment })),
+		verified: written.map(({ id, conceptPath, fragment }) => ({ id, conceptPath, fragment })),
 		// A concept that changed under the load was never considered: say so, rather than leave a batch that looks complete.
 		skipped: [
 			...selection.skipped,
+			...linkedSkips,
+			...refused,
 			...changedConceptIds(bundle).map((id) => ({ id, reason: "changed-during-read" as const })),
 		],
 	} satisfies VerifyBatchResult;
@@ -707,6 +803,12 @@ export const runVerifyIds = Effect.fn("Verify.runVerifyIds")(function* (options:
 	const prepared: Array<{ readonly id: string; readonly conceptPath: string } & PreparedVerify> = [];
 	const skipped: Array<VerifySkip> = [];
 	for (const [id, concept] of concepts) {
+		// #534: an alias is skipped, never written through; the id of the file it points to verifies it.
+		const linked = yield* linkOf(bundle, concept);
+		if (linked !== undefined) {
+			skipped.push({ id, reason: linked });
+			continue;
+		}
 		// An unknown status is never verified here: skip it (#507), before the not-current check, so it is never
 		// written. `okfit verify <one id>` still refuses it, through `runVerify`.
 		if (Derive.status(concept.frontmatter) === "unknown") {
@@ -727,17 +829,17 @@ export const runVerifyIds = Effect.fn("Verify.runVerifyIds")(function* (options:
 		});
 	}
 
-	if (!options.dryRun) {
-		for (const entry of prepared) yield* writeVerified(entry.absolutePath, entry.finalText);
-	}
+	const { written, refused } = options.dryRun
+		? { written: prepared, refused: [] }
+		: yield* writePrepared(bundle.root, prepared);
 
 	return {
 		bundleRoot: bundle.root,
 		by: actor,
 		at,
 		dryRun: options.dryRun,
-		verified: prepared.map(({ id, conceptPath, fragment }) => ({ id, conceptPath, fragment })),
-		skipped,
+		verified: written.map(({ id, conceptPath, fragment }) => ({ id, conceptPath, fragment })),
+		skipped: [...skipped, ...refused],
 	} satisfies VerifyBatchResult;
 });
 

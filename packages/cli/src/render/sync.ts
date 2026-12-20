@@ -20,6 +20,8 @@ const REASON_SENTENCE: Record<SkipReason, string> = {
 	"legacy-key-unsupported":
 		"has an old okfit key that sync cannot rename in place (flow style, an alias or a `<<` merge in the old block, a duplicate or an explicit `?` key); rename it by hand to the new spelling",
 	"symlink-escape": "is a symbolic link that leaves the bundle, so it is not read or written",
+	symlinked:
+		"is, or sits under, a symbolic link that stays inside the bundle, so it is not read or written; sync never writes through a link, so sync the file it points to",
 	"changed-during-read": "changed while it was read, so it was not rewritten; run okfit sync again",
 	"verified-after-now":
 		"has a verification that a re-stamp would make current; a human must correct generated.at or that verification",
@@ -28,8 +30,9 @@ const REASON_SENTENCE: Record<SkipReason, string> = {
 const humanMode = (name: string, mode: SyncResult["generated"], dryRun: boolean): ReadonlyArray<string> => {
 	if (!mode.selected) return [`${name}: not selected`];
 	const lines: Array<string> = [`${name}:`];
-	for (const id of mode.written) lines.push(`  wrote ${id}`);
-	for (const id of mode.migrated) lines.push(`  migrated ${id}`);
+	// A dry run writes nothing: its per-file lines say what the summary line says (#542).
+	for (const id of mode.written) lines.push(`  ${dryRun ? "would write" : "wrote"} ${id}`);
+	for (const id of mode.migrated) lines.push(`  ${dryRun ? "would migrate" : "migrated"} ${id}`);
 	for (const id of mode.unchanged) lines.push(`  unchanged ${id}`);
 	for (const entry of mode.skipped) {
 		// A concept that could not be stamped still has its old okfit keys renamed: say so beside the reason.

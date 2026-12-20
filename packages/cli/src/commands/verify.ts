@@ -26,7 +26,7 @@ import { actingBundles, holdingBundle, printSources, printUnavailable, resolveSe
 import { Format, withFormat } from "../internal/format.js";
 import { rootFlag } from "../internal/root.js";
 import { dataRoot } from "../render/human.js";
-import { humanRevokeDoc, humanVerifyDoc } from "../render/verify.js";
+import { humanRevokeDoc, humanRevokeSkipped, humanVerifyDoc } from "../render/verify.js";
 import { CLI_VERSION } from "../version.js";
 import { confirmReverify } from "./verify-confirm.js";
 import { planFor, printBatchResult, verifyBatched, verifyPicked } from "./verify-set.js";
@@ -286,10 +286,12 @@ export const verifyCommand = Command.make(
 						config: resolved.config,
 						dryRun: input.dryRun,
 					};
-					const results =
+					const { revoked: results, skipped } =
 						ids.length === 1
-							? [yield* runRevoke({ id: ids[0] as string, ...revokeOptions })]
+							? { revoked: [yield* runRevoke({ id: ids[0] as string, ...revokeOptions })], skipped: [] }
 							: yield* runRevokeIds({ ids, ...revokeOptions });
+					// A file a link kept the run from writing is named on stderr, so stdout stays the result in both formats.
+					for (const entry of skipped) yield* Console.error(humanRevokeSkipped(entry));
 					const envelopes = results.map((result) =>
 						Schema.encodeSync(RevokeEnvelope)(
 							revokeEnvelope({
@@ -307,7 +309,7 @@ export const verifyCommand = Command.make(
 					);
 					if (input.format === "json") {
 						// R2: one target keeps the bare object; several are an array of the same envelopes.
-						yield* CliFormat.printJson(envelopes.length === 1 ? envelopes[0] : envelopes, { indent: 0 });
+						yield* CliFormat.printJson(ids.length === 1 ? envelopes[0] : envelopes, { indent: 0 });
 					} else {
 						for (const result of results) {
 							yield* Doc.print(

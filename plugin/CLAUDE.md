@@ -68,7 +68,10 @@ BATS stubbing seam) → `<project_dir>/node_modules/.bin/okfit` → `okfit` on
 `PATH`. If none resolves, the function returns `1` and prints nothing; hooks
 never fall back to `npx`.
 
-`orientation.sh` prints instructions and a compact map, never a dump: the
+`orientation.sh` gets the root index's text from `okfit context --index-text` (read once, confined to the bundle
+root, #524) and reads `index_path` itself only for a CLI that rejected `--index-text` as an unknown flag (exit `64` with an
+empty stdout or the `UnrecognizedOption` tag). A newer CLI that fails, or reports `index_unreadable`, gets the "could not be read" line and the
+path is never opened. It prints instructions and a compact map, never a dump: the
 header, a "how to work" block naming the MCP tools (or the `okfit` CLI commands
 when the project has no usable bundle of its own, so a call names one: `bundle_root` null, or an own bundle
 whose directory is missing, not a directory or unreadable), the checkouts and

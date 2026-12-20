@@ -23,7 +23,7 @@ import { loadOwnContext } from "../internal/servedSet.js";
  * the moment of reading, through core's `readConfinedString` (open, resolve
  * the path, compare the open file's identity with it): a link at the file
  * itself is refused even when swapped in during the read (a race through a
- * directory above it can still win, spencerbeggs/okfit#524), and an index
+ * directory above it cannot win on Linux and can still win elsewhere, spencerbeggs/okfit#524), and an index
  * that changed under the read is answered with a transient "changed while
  * it was read; try again" failure.
  *

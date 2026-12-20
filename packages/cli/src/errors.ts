@@ -9,6 +9,7 @@ import {
 	DeclareCheckoutError,
 	DocumentPathError,
 	InitOverwriteError,
+	MoveError,
 	NotAPublicationError,
 	ProjectGitError,
 	PublicationNotFoundError,
@@ -17,6 +18,7 @@ import {
 	QueryUnknownVocabularyError,
 	SyncPlanStaleError,
 	SyncPublicationConflictError,
+	TargetResolutionError,
 	UnknownBundleError,
 	UnknownCheckoutError,
 	VerifyConceptNotFoundError,
@@ -31,6 +33,7 @@ import {
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { InitAddBundleError, InitNestedError, InitUsageError } from "./internal/init-usage.js";
 import { InitBoundaryError } from "./internal/initBoundary.js";
+import { InitLinkError } from "./internal/initLinks.js";
 import { InitBundleDirError } from "./internal/initWizard.js";
 import { DocumentStdinIsTerminalError } from "./internal/stdin.js";
 import { ValidateUsageError } from "./internal/validate-usage.js";
@@ -67,7 +70,10 @@ const invalidDataPath = (error: unknown): string | undefined => {
  * `error: <message>` as stderr lines: the message is split at its line breaks and each line is cleaned with
  * {@link oneLine}, so the structure of a multi-line message stays and nothing a bundle or a repository put in it (an
  * escape sequence, a bidi override, a TAG character) reaches the terminal. A one-line message of ordinary text comes
- * out as it went in.
+ * out as it went in. Only for a message whose line breaks are the message's own: a `ValidateUsageError` that lists, the
+ * `MoveError` file lists (their items are cleaned where the list is built, `MoveError.list`) and a config validation
+ * report. Every message that quotes a value (an argument, a config value, a file name) goes through `oneLine` whole
+ * instead, so no value can start a line of its own (#521).
  */
 const failureLines = (message: string): ReadonlyArray<string> => {
 	const [first = "", ...rest] = message.split("\n").map((line) => oneLine(line));
@@ -100,7 +106,8 @@ const relativeToCwd = (path: string, cwd: string): string => {
  *    `ShowHelp` never reaches `render`: `CliRuntime.main` handles it first.
  * 2. `ConfigPathNotFoundError` renders as its own `error: <message>` line;
  *    `InitOverwriteError` renders as the K-51 header, one two-space-indented
- *    relativised path per conflict, and the literal `Nothing was written.`.
+ *    relativised path per conflict, and the literal `Nothing was written.`; `InitLinkError` (a link at an init target,
+ *    exit 3) renders as one `error:` line naming the relativised path.
  * 3. `ConfigMalformedError` renders as its own `error: <message>` line —
  *    `error: malformed config <path>: <cause message>` — a schema failure names
  *    the failing key, `<path>: <key>: <reason>` — since it already
@@ -143,6 +150,12 @@ const relativeToCwd = (path: string, cwd: string): string => {
  *    included; the loader read it leniently, so the writer's strict read is the first to refuse it) renders as one
  *    `error: <path> is not valid UTF-8, so it was not read as text and was not changed` line naming the file (exit 3:
  *    an infrastructure failure, as for an unreadable bundle file).
+ * 5f. `PublicationNotFoundError`, `NotAPublicationError`, `TargetResolutionError` and `MoveError` quote an argument, so each
+ *    prints through `oneLine` too (#521): a `TargetResolutionError` is one `error:` line then one line per further
+ *    argument that did not resolve, with no class name; a `MoveError` is one line, except the ones that list files
+ *    (`unloaded-files`, `changed-during-read`, `unrewritable`, `symlinked`, `aliased`, `write-refused`), whose lines are kept and each
+ *    cleaned. `ConfigPathNotFoundError`, `UnknownBundleError`, the `init` refusals, `DocumentStdinIsTerminalError`,
+ *    `SyncPlanStaleError` and `SyncPublicationConflictError` are one line too.
  * 6. A defect (`details.isDefect`: a `die`, a thrown exception, a bug) that no
  *    rule above claimed renders as `error: ` plus the kit's report for the
  *    run without its status marker, then `Please report at <issues URL>`.
@@ -162,11 +175,11 @@ export const renderFailure = (error: unknown, details: FailureDetails): Readonly
 	// #217: the kit's own fixed line. Neither gets an `error:` prefix: a person
 	// backing out is not an error (exit 130). The flags hold on either channel.
 	if (details.isCancelled || details.isNotInteractive) return details.defaultLines;
-	if (error instanceof ConfigPathNotFoundError) return failureLines(error.message);
+	if (error instanceof ConfigPathNotFoundError) return [`error: ${oneLine(error.message)}`];
 	if (error instanceof ConfigMalformedError) return [`error: ${oneLine(error.message)}`];
 	// A refused request (exit 64): the caller named a bundle that is unknown or read-only, or the config describes
 	// a bundle set that cannot exist. Each message already names the bundles or declarations involved.
-	if (error instanceof UnknownBundleError) return failureLines(error.message);
+	if (error instanceof UnknownBundleError) return [`error: ${oneLine(error.message)}`];
 	if (error instanceof BundleReadOnlyError) return [`error: ${oneLine(error.message)}`];
 	if (error instanceof BundleSetConfigError) return [`error: ${oneLine(error.message)}`];
 	// `okfit bundles mount|update` named a checkout the set does not declare (exit 64): the message lists the declared ones.
@@ -182,10 +195,16 @@ export const renderFailure = (error: unknown, details: FailureDetails): Readonly
 			"Nothing was written.",
 		];
 	}
-	if (error instanceof InitBundleDirError) return failureLines(error.message);
+	if (error instanceof InitLinkError) {
+		return [
+			`error: ${oneLine(relativeToCwd(error.path, error.cwd))} is, or sits under, a symbolic link, so okfit init writes nothing through it; nothing was written`,
+		];
+	}
+	if (error instanceof InitBundleDirError) return [`error: ${oneLine(error.message)}`];
 	if (error instanceof InitUsageError || error instanceof InitAddBundleError || error instanceof InitNestedError)
-		return failureLines(error.message);
-	if (error instanceof InitBoundaryError) return failureLines(error.message);
+		return [`error: ${oneLine(error.message)}`];
+	if (error instanceof InitBoundaryError) return [`error: ${oneLine(error.message)}`];
+	// The one class whose `reason` may be a message of several lines on purpose; the commands build it one line with `usageError`.
 	if (error instanceof ValidateUsageError) return failureLines(error.message);
 	if (error instanceof VerifyConceptNotFoundError) return [`error: ${oneLine(error.message)}`];
 	if (error instanceof VerifyUnsupportedFrontmatterError) return [`error: ${oneLine(error.message)}`];
@@ -193,25 +212,50 @@ export const renderFailure = (error: unknown, details: FailureDetails): Readonly
 	if (error instanceof VerifyStatusUnknownError) return [`error: ${oneLine(error.message)}`];
 	if (error instanceof VerifyNotCurrentError) return [`error: ${oneLine(error.message)}`];
 	if (error instanceof VerifyNothingToRevokeError) return [`error: ${oneLine(error.message)}`];
-	if (error instanceof SyncPlanStaleError) return failureLines(error.message);
-	if (error instanceof SyncPublicationConflictError) return failureLines(error.message);
+	if (error instanceof SyncPlanStaleError) return [`error: ${oneLine(error.message)}`];
+	if (error instanceof SyncPublicationConflictError) return [`error: ${oneLine(error.message)}`];
 	// `sync --publication`: an unknown id or a non-Publication gets the list hint; a
 	// renders entry that points nowhere is a fix-the-entry error and needs none, and a changed-during-read one is
 	// transient (run again), so neither gets it.
+	// These messages are one line and quote an argument, so each goes through `oneLine` whole (#521): a line feed in the
+	// argument is a space, never a second `error:` line.
 	if (error instanceof PublicationNotFoundError) {
+		const line = `error: ${oneLine(error.message)}`;
 		return error.publication === undefined && error.reason === undefined
-			? [...failureLines(error.message), "hint: run okfit query list --type Publication to list publication ids"]
-			: failureLines(error.message);
+			? [line, "hint: run okfit query list --type Publication to list publication ids"]
+			: [line];
 	}
 	if (error instanceof NotAPublicationError) {
-		return [...failureLines(error.message), "hint: run okfit query list --type Publication to list publication ids"];
+		return [
+			`error: ${oneLine(error.message)}`,
+			"hint: run okfit query list --type Publication to list publication ids",
+		];
 	}
 	if (error instanceof VerifySelectionError) return [`error: ${oneLine(error.message)}`];
-	if (error instanceof QueryUnknownVocabularyError) return failureLines(error.message);
-	if (error instanceof QueryConceptNotFoundError) return failureLines(error.message);
-	if (error instanceof QuerySelectionError) return failureLines(error.message);
-	if (error instanceof DocumentPathError) return failureLines(error.message);
-	if (error instanceof DocumentStdinIsTerminalError) return failureLines(error.message);
+	if (error instanceof QueryUnknownVocabularyError) return [`error: ${oneLine(error.message)}`];
+	if (error instanceof QueryConceptNotFoundError) return [`error: ${oneLine(error.message)}`];
+	if (error instanceof QuerySelectionError) return [`error: ${oneLine(error.message)}`];
+	if (error instanceof DocumentPathError) return [`error: ${oneLine(error.message)}`];
+	// One line per argument that did not resolve (the message is those lines joined), each through `oneLine` so the
+	// quoted argument cannot forge another; the class name stays off, as for the verify refusals (#521).
+	if (error instanceof TargetResolutionError) {
+		const [first = "", ...rest] = error.failures.map((failure) =>
+			oneLine(new TargetResolutionError({ failures: [failure] }).message),
+		);
+		return [`error: ${first}`, ...rest];
+	}
+	// `mv` refusals: most are one line quoting the destination; the ones that list files keep their lines.
+	if (error instanceof MoveError) {
+		return error.reason === "unloaded-files" ||
+			error.reason === "changed-during-read" ||
+			error.reason === "unrewritable" ||
+			error.reason === "symlinked" ||
+			error.reason === "aliased" ||
+			error.reason === "write-refused"
+			? failureLines(error.message)
+			: [`error: ${oneLine(error.message)}`];
+	}
+	if (error instanceof DocumentStdinIsTerminalError) return [`error: ${oneLine(error.message)}`];
 	// The kit's untrusted mode refused a repository's own git config: the engine's error names the keys redacted, and a
 	// raw kit refusal that reached here anyway is rebuilt the same way, so neither the kit's text nor a credential prints.
 	if (error instanceof RepositoryConfigRefusedError) return [`error: ${oneLine(error.message)}`];
@@ -224,7 +268,7 @@ export const renderFailure = (error: unknown, details: FailureDetails): Readonly
 	if (hasTag(error, "ConfigValidationError")) {
 		const validationError = error as ConfigValidationError;
 		return [
-			...failureLines(String(validationError)),
+			`error: ${oneLine(String(validationError))}`,
 			...ConfigIssueRenderer.render(validationError).map((line) => `  ${oneLine(line)}`),
 		];
 	}

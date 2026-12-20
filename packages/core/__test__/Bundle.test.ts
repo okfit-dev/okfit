@@ -10,7 +10,7 @@ import { OkfVersion } from "../src/OkfVersion.js";
 import { Validate } from "../src/Validate.js";
 import { MOUNT, badBundleAtRootPlatform, faultyPlatform, platform } from "./utils/fixtures.js";
 import { lintOf } from "./utils/lintChecks.js";
-import { swapPlatform } from "./utils/swapPlatform.js";
+import { platformWithFaults } from "./utils/memPlatform.js";
 
 const load = (name: string, options: Omit<BundleLoadOptions, "root"> = {}) =>
 	Bundle.load({ root: MOUNT, ...options }).pipe(Effect.provide(badBundleAtRootPlatform(name)));
@@ -176,24 +176,25 @@ describe("Bundle.load", () => {
 		),
 	);
 	it.effect("a file that becomes a link out after the link check is refused at the read, not read (#460)", () => {
-		const [layer, trap] = swapPlatform(
-			{
-				[`${MOUNT}/a.md`]: "---\ntype: Note\n---\n",
-				[`${MOUNT}/b.md`]: "---\ntype: Note\n---\n",
-				"/outside/secret.md": "---\ntype: Secret\ntitle: LEAKED-SECRET-TITLE\n---\n",
-			},
-			"open",
-			"before",
-			`${MOUNT}/a.md`,
+		const swap = MemoryFileSystem.interleave(
 			(fs) =>
 				Effect.gen(function* () {
 					yield* fs.remove(`${MOUNT}/a.md`);
 					yield* fs.symlink("/outside/secret.md", `${MOUNT}/a.md`);
 				}),
+			{ path: `${MOUNT}/a.md` },
+		);
+		const layer = platformWithFaults(
+			{
+				[`${MOUNT}/a.md`]: "---\ntype: Note\n---\n",
+				[`${MOUNT}/b.md`]: "---\ntype: Note\n---\n",
+				"/outside/secret.md": "---\ntype: Secret\ntitle: LEAKED-SECRET-TITLE\n---\n",
+			},
+			{ open: swap },
 		);
 		return Effect.gen(function* () {
 			const bundle = yield* Bundle.load({ root: MOUNT });
-			assert.isTrue(trap.fired(), "the swap must have run");
+			assert.strictEqual(swap.ran, 1, "the swap must have run");
 			// what the bundle holds never carries the outside file's text
 			assert.notInclude(sourcesOf(bundle), "LEAKED-SECRET-TITLE");
 			assert.deepStrictEqual([...bundle.concepts.keys()], ["b"]);
@@ -203,20 +204,21 @@ describe("Bundle.load", () => {
 		}).pipe(Effect.provide(layer));
 	});
 	it.effect("a file replaced under the read is a transient read failure (try again), not an escape (#460)", () => {
-		const [layer, trap] = swapPlatform(
-			{ [`${MOUNT}/a.md`]: "---\ntype: Note\n---\n", [`${MOUNT}/b.md`]: "---\ntype: Note\n---\n" },
-			"open",
-			"after",
-			`${MOUNT}/a.md`,
+		const swap = MemoryFileSystem.interleave(
 			(fs) =>
 				Effect.gen(function* () {
 					yield* fs.remove(`${MOUNT}/a.md`);
 					yield* fs.writeFileString(`${MOUNT}/a.md`, "---\ntype: Note\n---\n\nSWAPPED\n");
 				}),
+			{ path: `${MOUNT}/a.md`, at: "after" },
+		);
+		const layer = platformWithFaults(
+			{ [`${MOUNT}/a.md`]: "---\ntype: Note\n---\n", [`${MOUNT}/b.md`]: "---\ntype: Note\n---\n" },
+			{ open: swap },
 		);
 		return Effect.gen(function* () {
 			const bundle = yield* Bundle.load({ root: MOUNT });
-			assert.isTrue(trap.fired(), "the swap must have run");
+			assert.strictEqual(swap.ran, 1, "the swap must have run");
 			// the file the swap put in place is not read into the bundle
 			assert.notInclude(sourcesOf(bundle), "SWAPPED");
 			assert.deepStrictEqual([...bundle.concepts.keys()], ["b"]);

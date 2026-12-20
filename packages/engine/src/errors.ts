@@ -41,10 +41,13 @@ export class InitOverwriteError extends Schema.TaggedError<InitOverwriteError>()
 /**
  * V-9: `<id>` did not resolve to a verifiable concept. `reason` is
  * `"not-a-concept"` (no such file, or an id that normalises to nothing),
- * `"reserved"` (the id names `index.md` or `log.md`), or `"undecodable"`
+ * `"reserved"` (the id names `index.md` or `log.md`), `"undecodable"`
  * (a file exists but `bundle.diagnostics` names it — `diagnosticCode`
- * carries which), or `"changed-during-read"` (the file changed while the bundle was read, so the
- * load left it out: transient, run again). `root` is the absolute bundle root, kept OFF `message`
+ * carries which), `"changed-during-read"` (the file changed while the bundle was read, so the
+ * load left it out: transient, run again), or `"symlinked"` (the concept is, or sits under, a symbolic link: no writer
+ * goes through a link, so an alias is never verified or revoked, #534), or `"symlink-escape"` (the same, for a link that
+ * leaves the bundle or cannot be resolved: the loader drops it, so it is not a concept, and the message does not send the
+ * user to the file it points to). `root` is the absolute bundle root, kept OFF `message`
  * so K-51's relativisation rule has nothing to apply to and the human
  * line and the JSON envelope's `message` are identical.
  *
@@ -55,17 +58,44 @@ export class VerifyConceptNotFoundError extends Schema.TaggedError<VerifyConcept
 	{
 		id: Schema.String,
 		root: Schema.String,
-		reason: Schema.Literals(["not-a-concept", "reserved", "undecodable", "changed-during-read"]),
+		reason: Schema.Literals([
+			"not-a-concept",
+			"reserved",
+			"undecodable",
+			"changed-during-read",
+			"symlinked",
+			"symlink-escape",
+		]),
 		diagnosticCode: Schema.optionalKey(Schema.String),
 	},
 ) {
 	override readonly [Runtime.errorExitCode] = 3;
 	override get message(): string {
 		if (this.reason === "changed-during-read") return changedWhileRead(`${this.id}.md`);
+		if (this.reason === "symlinked") return symlinkedMessage(this.id);
+		if (this.reason === "symlink-escape") return symlinkEscapeMessage(this.id);
 		const detail = this.diagnosticCode === undefined ? this.reason : `${this.reason}: ${this.diagnosticCode}`;
 		return `no concept "${this.id}" in this bundle (${detail})`;
 	}
 }
+
+/**
+ * The one sentence a `symlinked` refusal of a concept `id` gives, for verify and `sync --publication`: okfit never writes
+ * through a link, so the caller names the file the link points to.
+ *
+ * @internal
+ */
+export const symlinkedMessage = (id: string): string =>
+	`"${id}" is, or sits under, a symbolic link, so okfit never writes through it; name the file it points to`;
+
+/**
+ * The one sentence a `symlink-escape` refusal of a concept `id` gives: the link leaves the bundle (or cannot be
+ * resolved), so okfit neither reads nor writes through it, and there is no file inside the bundle to name instead.
+ *
+ * @internal
+ */
+export const symlinkEscapeMessage = (id: string): string =>
+	`"${id}" is, or sits under, a symbolic link that leaves the bundle, so okfit never reads or writes through it`;
 
 /**
  * V-14: fail closed on a `verified` (or, under `--stable`/`--draft`, `status`)
@@ -464,7 +494,14 @@ export class MigrationWriteError extends Schema.TaggedError<MigrationWriteError>
  * bundle's root project file (`detail` is its path), which must stay at the bundle root;
  * `unloaded-files` lists (one per line) the bundle's Markdown files okfit could not read (unclosed or
  * unparseable frontmatter, or a link out of the bundle), whose links to the moved file could not be rewritten; a file that is merely not a
- * concept (no frontmatter, or no `type`) is scanned and never listed.
+ * concept (no frontmatter, or no `type`) is scanned and never listed. `symlinked` (refused at plan time, nothing
+ * written, dry run included) lists the files the move would have to write that are, or sit under, a link: `okfit mv`
+ * never writes through one, so the moved file or a file with a link to it that is an alias of another file in the bundle
+ * is refused rather than written through to the file it points to. `write-refused` is the same rule met at write time,
+ * a link that appeared after the plan: `detail` is the refused file on its first line, then the files already
+ * rewritten, one per line (nothing was moved: the rename is last). `aliased` lists (one per line) the files that are
+ * links, inside the bundle, to the moved file: the move would leave each pointing at nothing, whether or not a link in
+ * it needs rewriting, so it is refused, a dry run included.
  *
  * @public
  */
@@ -479,10 +516,21 @@ export class MoveError extends Schema.TaggedError<MoveError>()("MoveError", {
 		"project-file",
 		"unloaded-files",
 		"changed-during-read",
+		"symlinked",
+		"write-refused",
+		"aliased",
 	]),
 	detail: Schema.optionalKey(Schema.String),
 }) {
 	override readonly [Runtime.errorExitCode] = 64;
+	/**
+	 * The `detail` of a refusal that lists files (`unloaded-files`, `changed-during-read`, `unrewritable`, `symlinked`,
+	 * `write-refused`, `aliased`): one item per line, each item a path or a link as the file spelled it with every line break in it
+	 * (LF, CR, U+2028, U+2029) turned into a space, so a file name or a link text cannot start a line of its own.
+	 */
+	static list(items: ReadonlyArray<string>): string {
+		return items.map((item) => item.replace(/[\r\n\u2028\u2029]+/g, " ")).join("\n");
+	}
 	override get message(): string {
 		const detail = this.detail ?? "";
 		if (this.reason === "outside-bundle") return `destination ${detail} is outside the bundle`;
@@ -496,6 +544,14 @@ export class MoveError extends Schema.TaggedError<MoveError>()("MoveError", {
 			return `these Markdown files are in the bundle but did not load as concepts, so their links to the moved file cannot be rewritten; run \`okfit validate\` and fix them first:\n${detail}`;
 		if (this.reason === "changed-during-read")
 			return `these files changed while the bundle was being read, so their links to the moved file cannot be rewritten; nothing was moved; run okfit mv again:\n${detail}`;
+		if (this.reason === "symlinked")
+			return `okfit mv never writes through a link, and these files are, or sit under, one (an alias of another file in the bundle); nothing was moved; move or edit the file the link points to instead:\n${detail}`;
+		if (this.reason === "aliased")
+			return `these files are links to the moved file, so the move would leave each of them pointing at nothing; nothing was moved; remove or repoint them first:\n${detail}`;
+		if (this.reason === "write-refused") {
+			const [refused = "", ...written] = detail.split("\n");
+			return `${refused} became, or now sits under, a link while the move was being written, so it was not written and nothing was moved; ${written.length === 0 ? "no file was written before it" : `these files were already rewritten, so their links now name the destination:\n${written.join("\n")}`}`;
+		}
 		return `these links could not be located for rewriting; nothing was moved:\n${detail}`;
 	}
 }

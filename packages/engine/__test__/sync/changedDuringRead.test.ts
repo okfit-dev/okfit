@@ -1,14 +1,14 @@
 import { NodeCrypto } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
+import { MemoryFileSystem } from "@effected/memfs";
 import { OkfitConfig } from "@okfit/core";
 import { GitHistory } from "@okfit/profiles";
 import type { FileSystem } from "effect";
 import { DateTime, Effect, Layer, Option } from "effect";
 import { planSync } from "../../src/sync/run.js";
 import { V03_PROJECT } from "../fixtures/bundles.js";
-import { ROOT, mountProject } from "../utils/bundle.js";
-import { swapOn } from "../utils/swapPlatform.js";
+import { ROOT, mountProject, seedPlatform } from "../utils/bundle.js";
 
 /**
  * A concept that changes under the load (an editor's atomic save) is left out of the loaded bundle. Sync must not
@@ -27,6 +27,11 @@ describe("planSync: a file that changed during the load", () => {
 			yield* fs.remove(concept);
 			yield* fs.writeFileString(concept, text);
 		});
+	/** Swap `concept` after the load's confined read has it open; a control passes a change that does nothing. */
+	const swapping = (change: typeof resave = resave) => {
+		const swap = MemoryFileSystem.interleave(change, { path: concept, at: "after" });
+		return [seedPlatform(seed, { open: swap }), swap] as const;
+	};
 	const platformOver = (layer: Layer.Layer<FileSystem.FileSystem | import("effect").Path.Path>) =>
 		Layer.mergeAll(
 			layer,
@@ -57,10 +62,10 @@ describe("planSync: a file that changed during the load", () => {
 	};
 
 	it.effect("control: with nothing swapped, a stale index and log are planned", () => {
-		const [layer, trap] = swapOn(seed, "open", concept, resave, "after");
+		const [layer, swap] = swapping(() => Effect.void);
 		return Effect.gen(function* () {
 			const plan = yield* planSync(options);
-			assert.isFalse(trap.fired());
+			assert.strictEqual(swap.ran, 1, "the call was reached, and nothing was swapped");
 			assert.deepStrictEqual(plan.result.index.skipped, []);
 			assert.include(plan.result.index.written, "metrics/index.md");
 			assert.include(plan.result.index.written, "index.md");
@@ -68,11 +73,10 @@ describe("planSync: a file that changed during the load", () => {
 	});
 
 	it.effect("writes no index above the changed file and no log, and says why", () => {
-		const [layer, trap] = swapOn(seed, "open", concept, resave, "after");
-		trap.arm();
+		const [layer, swap] = swapping();
 		return Effect.gen(function* () {
 			const plan = yield* planSync(options);
-			assert.isTrue(trap.fired(), "the swap must have run during the load");
+			assert.strictEqual(swap.ran, 1, "the swap must have run during the load");
 			assert.deepStrictEqual(
 				[...plan.result.index.skipped].sort((a, b) => a.id.localeCompare(b.id)),
 				[
@@ -93,11 +97,10 @@ describe("planSync: a file that changed during the load", () => {
 	});
 
 	it.effect("names the dropped concept in generated mode, and stamps nothing for it", () => {
-		const [layer, trap] = swapOn(seed, "open", concept, resave, "after");
-		trap.arm();
+		const [layer, swap] = swapping();
 		return Effect.gen(function* () {
 			const plan = yield* planSync({ ...options, modes: new Set(["generated"] as const) });
-			assert.isTrue(trap.fired(), "the swap must have run during the load");
+			assert.strictEqual(swap.ran, 1, "the swap must have run during the load");
 			assert.deepStrictEqual(
 				plan.result.generated.skipped.filter((skip) => skip.reason === "changed-during-read"),
 				[{ id: "metrics/revenue", reason: "changed-during-read" }],

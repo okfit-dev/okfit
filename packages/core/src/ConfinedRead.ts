@@ -1,3 +1,4 @@
+import { OpenFile } from "@effected/files";
 import { confineReal } from "@effected/walker";
 import { Effect, FileSystem, Option, Schema } from "effect";
 
@@ -38,27 +39,19 @@ export class ConfinementError extends Schema.TaggedError<ConfinementError>()("Co
 const CHUNK = 64 * 1024;
 
 /**
- * Read the file `target` (an absolute path) under `root` confined to it, so a link swapped in after a check is not
- * read: open the file, resolve the path with `confineReal` (every link on it, at the file or at a directory above
- * it), require that the path still exists (`realPath`), then require that the open file is the file the resolved
- * path names (`dev` and `ino` of the open file's `stat` against `lstat` of the real path, which must itself be a
- * file and not a link). The bytes come from the open file, never from a second open of the path.
- *
- * The guarantee is exact about one case: a link at the file itself, swapped in at any moment during the read, is
- * refused. A race through a directory above the file can still win, because the open and the resolution are
- * separate steps on the path (spencerbeggs/okfit#524); there is no retry, which would only widen that window.
- *
- * It fails with {@link ConfinementError} (`outside` or `unresolvable` when a link on the path leaves the root or
- * dangles; `changed` when the path no longer names the file that was opened, or either stat lacks an `ino`), and
- * with the `PlatformError` of the open or the read otherwise. A missing file is that `PlatformError` (`NotFound`)
- * unless a link on its path escapes or dangles. A hard link to a file under the root is a file under the root
- * (OKF 0.3 section 3.2) and is read.
- *
- * Only reads are confined this way. A write stays a check followed by `writeAtomic`.
- *
- * @public
+ * `path` is `root` or under it, as a prefix up to a separator (a root `/a/b` holds `/a/b/x` and `/a/b (deleted)`, never
+ * `/a/bc/x`); both are real paths, and the check only runs where `/proc` exists, so POSIX separators.
  */
-export const readConfinedBytes = Effect.fn("ConfinedRead.readConfinedBytes")(function* (root: string, target: string) {
+const within = (root: string, path: string): boolean =>
+	path === root || path.startsWith(root.endsWith("/") ? root : `${root}/`);
+
+/** The one confined read behind {@link readConfinedBytes} and {@link readConfinedPrefix}: the file's first `maxBytes` bytes and its whole size. */
+const readConfinedUpTo = Effect.fnUntraced(function* (
+	root: string,
+	target: string,
+	maxBytes: number,
+	options?: { readonly realRoot?: string },
+) {
 	const fs = yield* FileSystem.FileSystem;
 	const refuse = (reason: ConfinementError["reason"]) => new ConfinementError({ root, path: target, reason });
 	return yield* Effect.scoped(
@@ -82,6 +75,17 @@ export const readConfinedBytes = Effect.fn("ConfinedRead.readConfinedBytes")(fun
 			// resolves elsewhere, and that is a path that changed under the read.
 			const again = yield* fs.realPath(target).pipe(Effect.mapError(() => refuse("changed")));
 			if (again !== real) return yield* refuse("changed");
+			// The open file's own true path, where the platform gives it: a link above the file swapped between the open
+			// and the checks above cannot hide where the file really is. `OpenFile.truePath` is `Option.none()` where the
+			// platform does not say (macOS, Windows, a container without `/proc`, a file with no descriptor): the
+			// documented gap there.
+			const where = yield* OpenFile.truePath(file);
+			if (
+				Option.isSome(where) &&
+				!within(options?.realRoot ?? (yield* fs.realPath(root).pipe(Effect.orElseSucceed(() => root))), where.value)
+			) {
+				return yield* refuse("outside");
+			}
 			const held = yield* file.stat;
 			const named = yield* fs.lstat(real).pipe(Effect.mapError(() => refuse("changed")));
 			if (named.type !== "File") return yield* refuse("changed");
@@ -90,8 +94,9 @@ export const readConfinedBytes = Effect.fn("ConfinedRead.readConfinedBytes")(fun
 			if (held.ino.value !== named.ino.value) return yield* refuse("changed");
 			const chunks: Array<Uint8Array> = [];
 			let length = 0;
-			for (;;) {
-				const chunk = yield* file.readAlloc(CHUNK);
+			// Never more than `maxBytes` in memory, whatever the file's size: the last chunk asks for what is left.
+			while (length < maxBytes) {
+				const chunk = yield* file.readAlloc(Math.min(CHUNK, maxBytes - length));
 				if (Option.isNone(chunk)) break;
 				chunks.push(chunk.value);
 				length += chunk.value.length;
@@ -102,9 +107,63 @@ export const readConfinedBytes = Effect.fn("ConfinedRead.readConfinedBytes")(fun
 				bytes.set(chunk, offset);
 				offset += chunk.length;
 			}
-			return bytes;
+			return { bytes, size: Number(held.size) };
 		}),
 	);
+});
+
+/**
+ * Read the file `target` (an absolute path) under `root` confined to it, so a link swapped in after a check is not
+ * read: open the file, resolve the path with `confineReal` (every link on it, at the file or at a directory above
+ * it), require that the path still exists (`realPath`), then require that the open file is the file the resolved
+ * path names (`dev` and `ino` of the open file's `stat` against `lstat` of the real path, which must itself be a
+ * file and not a link). The bytes come from the open file, never from a second open of the path.
+ *
+ * A link at the file itself, swapped in at any moment during the read, is refused. A race through a directory above
+ * the file can win where the platform cannot name an open file's true path, because the open and the resolution are
+ * separate steps on the path (spencerbeggs/okfit#524); there is no retry, which would only widen that window. On
+ * Linux the open file's true path (`readlink` of `/proc/self/fd/<fd>`) must itself lie under the root, so there the
+ * race cannot win; elsewhere that is the documented gap.
+ *
+ * It fails with {@link ConfinementError} (`outside` or `unresolvable` when a link on the path leaves the root or
+ * dangles; `changed` when the path no longer names the file that was opened, or either stat lacks an `ino`), and
+ * with the `PlatformError` of the open or the read otherwise. A missing file is that `PlatformError` (`NotFound`)
+ * unless a link on its path escapes or dangles. A hard link to a file under the root is a file under the root
+ * (OKF 0.3 section 3.2) and is read.
+ *
+ * Only reads are confined this way. The engine confines a write with the kit's `AtomicFile.write` and `confineTo`.
+ *
+ * On Linux each read resolves the root's real path once more to compare it with the open file's true path; a caller that
+ * reads many files under one root passes it as `options.realRoot` and pays for it once. The comparison is by the
+ * spelling the kernel gives, so on a case-insensitive Linux mount (WSL's `/mnt/c`, an ext4 casefold directory, CIFS,
+ * vfat) a root spelled in a different case than on disk is refused as `outside`, every file of it.
+ *
+ * @public
+ */
+export const readConfinedBytes = Effect.fn("ConfinedRead.readConfinedBytes")(function* (
+	root: string,
+	target: string,
+	options?: { readonly realRoot?: string },
+) {
+	const read = yield* readConfinedUpTo(root, target, Number.POSITIVE_INFINITY, options);
+	return read.bytes;
+});
+
+/**
+ * {@link readConfinedBytes} for at most `maxBytes` bytes: the same confinement, the same refusals, but the file is read
+ * in chunks only until `maxBytes` are in hand, so a file of any size holds no more than that in memory. `size` is the
+ * whole file's size in bytes, from the open file's own `stat` (a file that grows during the read is not re-measured),
+ * so a caller can tell that `bytes` is a cut, and by how much.
+ *
+ * @public
+ */
+export const readConfinedPrefix = Effect.fn("ConfinedRead.readConfinedPrefix")(function* (
+	root: string,
+	target: string,
+	maxBytes: number,
+	options?: { readonly realRoot?: string },
+) {
+	return yield* readConfinedUpTo(root, target, maxBytes, options);
 });
 
 /**
@@ -117,7 +176,8 @@ export const readConfinedBytes = Effect.fn("ConfinedRead.readConfinedBytes")(fun
 export const readConfinedString = Effect.fn("ConfinedRead.readConfinedString")(function* (
 	root: string,
 	target: string,
+	options?: { readonly realRoot?: string },
 ) {
-	const bytes = yield* readConfinedBytes(root, target);
+	const bytes = yield* readConfinedBytes(root, target, options);
 	return new TextDecoder("utf-8").decode(bytes);
 });

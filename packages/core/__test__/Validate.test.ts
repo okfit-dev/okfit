@@ -10,7 +10,7 @@ import { OkfitConfig } from "../src/OkfitConfig.js";
 import { LINT_CODE_ORDER, Validate, loadTimeLint } from "../src/Validate.js";
 import { CORE_LINT_CHECKS, lintOf, reportOf } from "./utils/lintChecks.js";
 import { platformFor } from "./utils/lintFixtures.js";
-import { swapPlatform } from "./utils/swapPlatform.js";
+import { platformWithFaults } from "./utils/memPlatform.js";
 
 /** Builds a `LoadedBundle` from an in-memory `{ relativePath: markdown }` map (D-37). */
 const loadFromSources = (sources: Record<string, string>) => {
@@ -303,21 +303,19 @@ describe("Validate", () => {
 					yield* fs.remove(`${mount}/${index}`);
 					yield* fs.writeFileString(`${mount}/${index}`, text);
 				});
-			const [layer, trap] = swapPlatform(
+			const swap = MemoryFileSystem.interleave(resave, { path: `${mount}/${index}`, at: "after" });
+			const layer = platformWithFaults(
 				{
 					[`${mount}/root.md`]: concept,
 					[`${mount}/index.md`]: "# Root\n",
 					[`${mount}/modules/a.md`]: concept,
 					[`${mount}/modules/index.md`]: "# Modules\n",
 				},
-				"open",
-				"after",
-				`${mount}/${index}`,
-				resave,
+				{ open: swap },
 			);
 			return Effect.gen(function* () {
 				const bundle = yield* Bundle.load({ root: mount });
-				assert.isTrue(trap.fired(), "the swap must have run");
+				assert.strictEqual(swap.ran, 1, "the swap must have run");
 				const lint = lintOf(bundle, OkfitConfig.DEFAULTS);
 				assert.deepStrictEqual(
 					lint.filter((d) => d.code === "missing-index"),

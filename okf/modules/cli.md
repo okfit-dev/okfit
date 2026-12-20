@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T18:32:25Z
+  at: 2026-12-19T02:46:12Z
 x-okfit-integrity:
   generated:
-    body: 9b01ef20aeb3a915
+    body: 8c69f3d6ddc95e51
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -175,7 +175,7 @@ answering no) is the kit's `Cancelled`, exit `130`, nothing written;
 non-interactive run (`details.isCancelled`, `details.isNotInteractive`), with
 no `error:` prefix; it reads the kit's `details.isDefect`
 to give a defect the `error:` report plus a `Please report at` issue link and
-a typed failure one line. The wizard skips the profile screen while only one
+a typed failure one line: every value a refusal quotes (an argument, a config value, a file name) prints on one line, a break inside it a space, so only a list the refusal means to print (the `mv` file lists, built with `MoveError.list`) has more than one. The wizard skips the profile screen while only one
 profile is registered. `ink` and `react` are `@okfit/cli`
 dependencies loaded lazily, so a non-interactive run never imports them.
 Contract details: [CLI commands](../interfaces/cli-commands.md).
