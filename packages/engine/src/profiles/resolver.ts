@@ -1,7 +1,7 @@
 import type { ProfileManifest, ProfileRegister } from "@okfit/core";
 import { Cache, Context, Effect, Layer, Option } from "effect";
 import type { LegacyParts, LoadedProfile } from "./load.js";
-import { loadProfile } from "./load.js";
+import { lentCodesOf, loadProfile } from "./load.js";
 
 /**
  * One profile the okfit distribution ships, handed to the resolver by the front end: the manifest as a typed literal and
@@ -59,13 +59,16 @@ export class ProfileResolver extends Context.Service<ProfileResolver, ProfileRes
 					if (byName.has(name)) return yield* Effect.die(new Error(`two built-in profiles are named "${name}"`));
 					byName.set(name, builtin);
 				}
+				// A bare legacy code names one profile's findings: the profile that comes later in the list is the one refused.
+				const lentBefore = (builtin: BuiltinProfile) =>
+					lentCodesOf(options.builtins.slice(0, options.builtins.indexOf(builtin)).map(({ manifest }) => manifest));
 				const loaded = yield* Cache.make({
 					capacity: Math.max(1, byName.size),
 					lookup: (name: string) => {
 						const builtin = byName.get(name);
 						return builtin === undefined
 							? Effect.die(new Error(`no built-in profile named "${name}"`))
-							: Effect.orDie(loadProfile({ origin: "builtin", ...builtin }));
+							: Effect.orDie(loadProfile({ origin: "builtin", ...builtin, lentBy: lentBefore(builtin) }));
 					},
 				});
 				return ProfileResolver.of({

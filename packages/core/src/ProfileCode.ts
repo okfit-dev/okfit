@@ -7,13 +7,14 @@ import { Reference } from "./Reference.js";
  * is frozen: it names no profile and gains no entry. A profile manifest declares one of these with
  * `[codes.<code>] legacy = true`, which lends the spelling to that profile. Reach it as `Profile.LEGACY_CODES`.
  *
- * Two rules the loader must enforce in Task 4:
+ * Two rules the loader enforces:
  *
  * 1. A legacy declaration's `default` must agree with the table: `error` for a code with no `[lint]` key, and the
  *    key's own default (`OkfitConfig.DEFAULTS.lint`) for the others. `Profile.Manifest` already refuses a
  *    disagreement, so a loader that decodes with it enforces this one; it must not decode around it.
  * 2. Two profiles in one set may not both lend the same bare code: a bare code names one profile's findings, and the
- *    report source and `[lint]` key it carries belong to one owner. The loader rejects the second profile whole.
+ *    report source and `[lint]` key it carries belong to one owner. The loader rejects the second profile whole: a set
+ *    (the engine's `ProfileResolver`) hands `loadProfile` the codes its earlier profiles lend (`ProfileSource.lentBy`).
  *
  * `source` is the JSON `source` the code's findings render under; `lintKey` is its snake-case key in the top-level
  * `[lint]` table, or `null` for a code that is always an `error`.

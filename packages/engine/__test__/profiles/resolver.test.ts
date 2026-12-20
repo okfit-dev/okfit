@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { OkfitConfig, Profile } from "@okfit/core";
 import { Profiles } from "@okfit/profiles";
-import { Effect, Layer, Option } from "effect";
+import { Effect, Exit, Layer, Option } from "effect";
 import { TestConsole } from "effect/testing";
 import { mergeWithProfile } from "../../src/config/resolve.js";
 import { resolveBundleSet } from "../../src/config/set.js";
@@ -204,6 +204,165 @@ describe("loadProfile", () => {
 				]);
 			}),
 	);
+
+	describe("a module whose checks differ from its manifest", () => {
+		/** The probe profile whose one registered check is `patch` over what the manifest declares. */
+		const patched = (patch: Record<string, unknown>, copies = 1) => {
+			const counted = probe();
+			const register: typeof counted.register = (api) => {
+				const [check] = counted.register(api).checks;
+				return { checks: Array.from({ length: copies }, () => ({ ...check, ...patch }) as NonNullable<typeof check>) };
+			};
+			return { origin: "builtin" as const, manifest: counted.manifest, register };
+		};
+
+		it.effect("refuses codes, scope, kind and requires that differ, each naming the check and both sides", () =>
+			Effect.gen(function* () {
+				const cases: ReadonlyArray<readonly [Record<string, unknown>, string]> = [
+					[{ codes: ["probe/other"] }, 'check "probe/late" emits [probe/other] but declares [probe/late]'],
+					[{ scope: "bundle" }, 'check "probe/late" has scope "bundle" but declares "document"'],
+					[{ kind: "opaque" }, 'check "probe/late" is opaque but declares memoized'],
+					[{ requires: ["git"] }, 'check "probe/late" requires [git] but declares []'],
+				];
+				for (const [patch, problem] of cases) {
+					const [why, problems] = yield* reason(patched(patch));
+					assert.strictEqual(why, "checks-mismatch", problem);
+					assert.deepStrictEqual(problems, [problem]);
+				}
+			}),
+		);
+
+		it.effect("refuses a check registered twice", () =>
+			Effect.gen(function* () {
+				const [why, problems] = yield* reason(patched({}, 2));
+				assert.strictEqual(why, "checks-mismatch");
+				assert.deepStrictEqual(problems, ['check "probe/late" is registered twice']);
+			}),
+		);
+
+		it.effect("refuses a check that is planned, or claims core's source: a manifest declares neither", () =>
+			Effect.gen(function* () {
+				for (const [patch, problem] of [
+					[{ status: "planned" }, 'check "probe/late" has status "planned" but a profile\'s check is "implemented"'],
+					[{ source: "core.lint" }, 'check "probe/late" has source "core.lint" but a profile\'s check is "profile"'],
+				] as const) {
+					const [why, problems] = yield* reason(patched(patch));
+					assert.strictEqual(why, "checks-mismatch", problem);
+					assert.deepStrictEqual(problems, [problem]);
+				}
+			}),
+		);
+
+		it.effect("compares codes as a set: another order and a repeat are the same declaration", () =>
+			Effect.gen(function* () {
+				const two = {
+					profile: { name: "two", contract: 1 },
+					codes: {
+						a: { description: "A.", default: "error" as const },
+						b: { description: "B.", default: "error" as const },
+					},
+					checks: { c: { codes: ["a", "b"], scope: "bundle" as const, kind: "memoized" as const } },
+				};
+				const registering = (codes: ReadonlyArray<string>) => ({
+					origin: "builtin" as const,
+					manifest: two,
+					register: (api: Parameters<ReturnType<typeof probe>["register"]>[0]) => ({
+						checks: [
+							api.Check.make({
+								id: "two/c",
+								codes,
+								source: "profile",
+								scope: "bundle",
+								status: "implemented",
+								kind: "memoized",
+								reads: {},
+								run: () => Effect.succeed([]),
+							}) as never,
+						],
+					}),
+				});
+				assert.strictEqual((yield* loadProfile(registering(["two/b", "two/a"]))).code, "ran");
+				assert.strictEqual((yield* loadProfile(registering(["two/a", "two/b", "two/a"]))).code, "ran");
+				const [why] = yield* reason(registering(["two/a"]));
+				assert.strictEqual(why, "checks-mismatch");
+			}),
+		);
+	});
+
+	describe("a module that does not return what it promises", () => {
+		it.effect("is refused with code-failed, never a defect", () =>
+			Effect.gen(function* () {
+				const returns: ReadonlyArray<readonly [string, unknown]> = [
+					["undefined", undefined],
+					["{}", {}],
+					["a string", "checks"],
+					["checks that is not an array", { checks: 3 }],
+					["[null]", { checks: [null] }],
+					["a check with no id", { checks: [{ codes: [] }] }],
+					["a check whose id is not a string", { checks: [{ id: 7, codes: [] }] }],
+					["a check with no codes", { checks: [{ id: "fixture/x" }] }],
+				];
+				for (const [label, value] of returns) {
+					const [why, problems] = yield* reason({
+						origin: "builtin",
+						manifest: fixture,
+						register: (() => value) as never,
+					});
+					assert.strictEqual(why, "code-failed", label);
+					assert.strictEqual(problems.length, 1, label);
+				}
+			}),
+		);
+
+		it.effect("is refused even when what it throws has no text form", () =>
+			Effect.gen(function* () {
+				const [why] = yield* reason({
+					origin: "builtin",
+					manifest: fixture,
+					register: () => {
+						throw Object.create(null);
+					},
+				});
+				assert.strictEqual(why, "code-failed");
+			}),
+		);
+	});
+
+	describe("a bare legacy code is lent to one profile of a set", () => {
+		const adapted = adaptLegacyProfile(Profiles.softwareProject);
+		const second = {
+			...adapted,
+			manifest: { ...adapted.manifest, profile: { name: "second", contract: 1 } },
+		};
+
+		it.effect("refuses the profile that lends a code another already lends, naming both", () =>
+			Effect.gen(function* () {
+				const [why, problems] = yield* reason({
+					origin: "builtin",
+					...second,
+					lentBy: new Map([["publication-drift", "software-project"]]),
+				});
+				assert.strictEqual(why, "manifest-invalid");
+				assert.deepStrictEqual(problems, [
+					'codes.publication-drift: the bare code is already lent to profile "software-project"',
+				]);
+				// control: nobody lends it elsewhere, and it loads
+				assert.strictEqual((yield* loadProfile({ origin: "builtin", ...second })).name, "second");
+			}),
+		);
+
+		it.effect("is a defect of the front end when a resolver's built-ins both lend one, and the first still loads", () =>
+			Effect.gen(function* () {
+				const resolver = yield* ProfileResolver.use((found) => Effect.succeed(found)).pipe(
+					Effect.provide(resolverOver([adapted, second])),
+				);
+				const first = yield* resolver.resolve("software-project");
+				assert.isTrue(Option.isSome(first));
+				const exit = yield* Effect.exit(resolver.resolve("second"));
+				assert.isTrue(Exit.isFailure(exit) && Exit.hasDies(exit));
+			}),
+		);
+	});
 
 	it.effect("loads a module whose checks match, under the id qualified with the profile's name", () =>
 		Effect.gen(function* () {
