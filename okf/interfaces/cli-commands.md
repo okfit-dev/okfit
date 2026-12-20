@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T14:00:34Z
+  at: 2026-12-20T15:17:45Z
 tags:
   - architecture
 verified:
@@ -69,19 +69,19 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: a3cafa77a2b57ba1
+    body: 38ad275689c3ccec
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
     content: 15b94aa1656946cb
 ---
 
-# okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale, mv, bundles
+# okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale, mv, bundles, new
 
 ## Subcommands and --root
 
-`okfit` has eleven subcommands: `validate`, `init`, `context`, `verify`,
-`query`, `sync`, `lint`, `graph`, `stale`, `mv`, `bundles`. `--root <dir>` (every command): the
+`okfit` has twelve subcommands: `validate`, `init`, `context`, `verify`,
+`query`, `sync`, `lint`, `graph`, `stale`, `mv`, `bundles`, `new`. `--root <dir>` (every command): the
 project root config discovery starts from. It replaced the `[path]` positional
 in phase 4 so positionals are concept targets everywhere. The **project
 root** is never the bundle root (`<project root>/<bundle.path>`, `okf` by
@@ -901,6 +901,49 @@ concept's, and it is listed in `edits` only when it changes. `mv` rewrites
 byte-order mark it had and never gains one. Why files are named for topics:
 [concept files are named for their topic](../decisions/topical-concept-names.md).
 
+## okfit new
+
+`okfit new <type> [--set name=value]... [--bundle <name>] [--root <dir>] [--config <file>] [--no-local] [--verbose] [--dry-run] [--format human|json]`
+makes one concept through its type's scaffold (the `scaffold` of that type in `okfit context`: the
+file pattern, the frontmatter, the body and the options `--set` fills). `--set` is repeated once per option; a
+name and a value are both required, a value may hold `=`, and a later `--set` of the same name replaces an
+earlier one. `<type>` must be a type the bundle's config declares; a type with no `[types.<Name>.scaffold]` of
+its own is made from the derived scaffold (`title`, `description`, every required key that is plain text,
+`status: draft`, the file `<directory>/{slug}.md`), and a type the config does not declare is exit `64` naming
+the declared ones. The command takes no prompt: a missing required option is exit `64`.
+
+The bundle is the one `--bundle` names (it must be present), else the project's own bundle, else the only
+present one; with several present and none the project's own it is a usage error asking for `--bundle`. A
+read-only bundle is refused (`BundleReadOnlyError`, exit `64`) unless `--dry-run`, which writes nothing in
+any bundle.
+
+The file is written whole or not at all, inside the bundle, with the kit's confined exclusive create
+(`AtomicFile.create`, after `AtomicFile.makeParents` for the directories above it): never over an existing
+entry (a dangling link included), never through a link, never outside the bundle root. The plan checks the
+destination first, and a dry run reports the same refusals. Every refusal is exit `64`, an error line on
+stderr (an error envelope on stdout with `--format json`), and nothing written (no file, no directory):
+a type the config does not declare; a scaffold that cannot be built or rendered (a required option left out,
+an option the scaffold does not take, a value outside its `values`, a value that is not one line of text or
+holds a control, bidi or invisible character, a `/` in a value placed in the file name unless its option is
+`kind = "path"`, a file name that is absolute, climbs with `..`, holds a NUL or a Windows device name, or is
+`index.md` or `log.md` in any letter case); a link at the destination or in a directory above it
+(`symlinked` inside the bundle, `symlink-escape` out of it); a file already there. A link or file swapped in
+after the plan is refused when the write reaches it; directories made before that refusal stay. The kit publishes
+the file with a hard link, so the file system must support them. A link swapped in between the kit's last check and
+its write call can still redirect that one call.
+
+The file is stamped by the clock and the config: with `[actors] agent` set, its `generated` block is
+`by` that actor and `at` the clock's time (`OKFIT_NOW` in tests); with none, there is no `generated` block. It never
+writes `verified`, `x-okfit-integrity` or an index entry: run `okfit sync` next to regenerate `index.md` and the
+stamps (bundle edit, commit, `pnpm exec okfit sync`, commit the stamps), and `okfit validate`. A key the type
+requires that the file lacks (a list or structured key, such as a Reference's `sources` or a Publication's
+`x-okfit-renders`, or a key the scaffold does not write) is listed as "still to add by hand" and in `pending`; until it is added
+`okfit validate` reports it missing. `--format json` prints a `NewEnvelope` (schema 1): `bundle`, `type`, `file`
+(bundle-relative), `path` (as shown from the working directory), `dry_run`, `pending`, `generated_by`
+(`null` with no agent), `exit_code` `0`. `okfit init` writes `project.md` through the `Project` scaffold the
+same way (the built-in template when the config declares none, or when the scaffold cannot be rendered, with
+a note on stderr). The plugin's authoring skill creates concepts with this command.
+
 ## okfit bundles
 
 `okfit bundles [--fetch] [<name>...]` lists the checkouts the project declares
@@ -1266,8 +1309,8 @@ stdout (`exit_code` `64`, `error.tag` the first parse error's tag, the messages
 joined with a semicolon and a space), with help still on stderr. A command
 without `--format` (`init`, the bare `query` group) prints no envelope: there
 `--format json` is itself the usage error. `--format human|json` is declared
-once as a global setting and attached to the eight commands that take it
-(`validate`, `context`, `lint`, `stale`, `mv`, `sync`, `verify` and `query
+once as a global setting and attached to the nine commands that take it
+(`validate`, `context`, `lint`, `stale`, `mv`, `new`, `sync`, `verify` and `query
 list|get|neighbors`), so `--help` lists it under the global flags; the usage
 envelope is printed through `CliRuntime.main`'s `renderUsageError`. `graph`
 keeps a local `--format mermaid|dot|json` (default `mermaid`), because effect

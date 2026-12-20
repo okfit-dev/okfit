@@ -1,6 +1,6 @@
 # @okfit/cli
 
-The `okfit` command line for [Open Knowledge Format (OKF)](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) v0.3 bundles: `okfit validate`, `okfit init`, `okfit context`, `okfit verify`, `okfit query`, `okfit mv`, `okfit bundles`, and `okfit sync`. The full subcommand list is `okf/interfaces/cli-commands.md`'s to keep, not this sentence's to count.
+The `okfit` command line for [Open Knowledge Format (OKF)](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) v0.3 bundles: `okfit validate`, `okfit init`, `okfit context`, `okfit verify`, `okfit query`, `okfit mv`, `okfit new`, `okfit bundles`, and `okfit sync`. The full subcommand list is `okf/interfaces/cli-commands.md`'s to keep, not this sentence's to count.
 
 > **Part of the okfit kit.** Most users want **[@okfit/plugin](https://www.npmjs.com/package/@okfit/plugin)**, which pulls this package in automatically.
 
@@ -18,6 +18,7 @@ okfit query get <targets...> [--root <dir>] [--config <file>] [--format human|js
 okfit query neighbors <id> [--root <dir>] [--config <file>] [--format human|json]
 okfit sync [--root <dir>] [--config <file>] [--only generated|index|log]... [--since <YYYY-MM-DD>] [--staged] [--publication <id>] [--dry-run] [--yes] [--format human|json] [--help]
 okfit mv <from> <to> [--root <dir>] [--config <file>] [--dry-run] [--format human|json]
+okfit new <type> [--set <name=value>]... [--bundle <name>] [--root <dir>] [--config <file>] [--dry-run] [--format human|json]
 okfit bundles [<name>...] [--fetch] [--root <dir>] [--config <file>] [--no-local] [--format human|json]
 okfit bundles mount [<name>...] [--root <dir>] [--config <file>] [--no-local] [--format human|json]
 okfit bundles update [<name>...] [--root <dir>] [--config <file>] [--no-local] [--format human|json]
@@ -516,6 +517,31 @@ but not re-recorded; once the move is committed, the next `okfit sync` re-stamps
 its frontmatter (both key spellings present, an old key that `sync` cannot rename in place, or an integrity block in a layout okfit does not edit). Refusals (destination exists, outside the
 bundle, a reserved file, an unlocatable link) are exit `64` with nothing
 written.
+
+### `okfit new`
+
+`okfit new <type> --set name=value ...` makes one concept through its type's scaffold: the
+frontmatter, body and file name `okfit context` lists under the type's `scaffold` (a type with no
+`[types.<Name>.scaffold]` gets a derived one). Give one `--set` per option; a value is one line of text. The
+file goes into the project's own bundle, or the one `--bundle` names, and is written whole, never over an
+existing file, through a link, or as `index.md` or `log.md`. When the config sets `[actors] agent`, the
+`generated` block names that actor and the clock; `verified` is never written. A key the type requires that the
+scaffold cannot write (a list such as `sources`) is listed as "still to add by hand". `--dry-run` prints the file
+it would make and writes nothing. Every refusal (an undeclared type, a missing or unknown option, a bad value, a
+link, an existing file, a read-only bundle) is exit `64` with nothing written; run `okfit sync` and
+`okfit validate` afterwards. Example:
+
+```bash
+okfit new Decision --set title="Use Effect v4" --set description="Why the engine is on Effect v4."
+```
+
+```text
+created okf/decisions/use-effect-v4.md (Decision)
+next: write the body, then okfit sync and okfit validate
+```
+
+`--format json` prints one schema-1 envelope (`bundle`, `type`, `file`, `path`, `dry_run`, `pending`,
+`generated_by`, `exit_code`). The full contract is `okf/interfaces/cli-commands.md`'s.
 
 ## Several bundles
 

@@ -41,7 +41,7 @@ skips it), on every present bundle by default and on one with `--bundle <name>`.
 it always printed (pinned by `__test__/e2e/single-bundle-output.snapshot.json`); the JSON envelopes only gain keys
 (`bundles`, `config_sources`, `checkouts` on `context` only when the config declares some, `bundle`, `cross_edges`, `by_bundle`). Writes go through the engine's access guard: a run
 over every bundle skips a read-only one with a note on stderr, a run that names one (or a file in it) is refused, exit
-`64`, as are an unknown `--bundle` and a bundle set that cannot exist. `mv` acts on the one bundle its target lies in; `sync --publication <id>` finds the bundle that holds the id as a
+`64`, as are an unknown `--bundle` and a bundle set that cannot exist. `mv` acts on the one bundle its target lies in; `new` makes its concept in the one bundle `--bundle` names, else the project's own, else the only present one (`creatingBundle`); `sync --publication <id>` finds the bundle that holds the id as a
 Publication (`publicationHolder`: one holder is used, several are a usage error naming them and asking for `--bundle`,
 a read-only holder is refused unless `--dry-run`). An id several bundles hold needs `--bundle` wherever it is a target. `validate --fix`
 fixes every bundle in its scope, each through `applyMigrationFixes`; it takes the several-bundle form (`by_bundle`) by how
@@ -170,6 +170,7 @@ src/
     sync.ts                     -- syncCommand: flags/argument, the full handler
     sync-confirm.ts             -- syncWithConfirm: the interactive plan-and-confirm; carries the clock warning on the screen
     mv.ts                        -- mvCommand: moves a concept and rewrites every reference (engine's runMove)
+    new.ts                       -- newCommand: makes one concept through its type's scaffold (engine's runNew); the bundle comes from creatingBundle
     query.ts                     -- queryCommand (list/get/neighbors subcommands over @okfit/engine's ConceptQuery; browse over every acting bundle)
     bundles.ts                    -- bundlesCommand (the list) with bundlesAddCommand / bundlesMountCommand / bundlesUpdateCommand beneath it, over the
                                     engine's inspectCheckouts / mountCheckouts / updateCheckouts; MountLayer (MountPlumbing on Git,
@@ -196,6 +197,7 @@ src/
                                       of @okfit/engine's VerifyEnvelope; the Doc forms print via Doc.print),
                                       notCurrentReason (the next step a skip or left-out line names, per kind)
     move.ts                        -- MoveLines, humanMoveDoc (human half of @okfit/engine's MoveEnvelope)
+    new.ts                         -- NewLines, humanNewDoc (human half of @okfit/engine's NewEnvelope; every value through oneLine)
     stale.ts                       -- humanStale / humanStaleDoc (ids link to their concept file), humanMalformed, staleSummary
     bundles.ts                     -- humanBundles (human half of @okfit/engine's BundlesEnvelope: a block per checkout, outcome
                                       line first after mount/update), REASON_WORDS (one phrase per reason, closed over the union)
@@ -213,13 +215,13 @@ src/
                                       argument), publicationHolder (the bundle that holds a Publication id), documentBundle (the
                                       bundle a --document path belongs to), scopeSet / targetScopes (positional targets over
                                       several bundles), targetsAgree (--bundle X vs a target in another bundle),
-                                      destinationStays (mv), jsonBundles, printSkipped / printSources. Commands never re-derive any of it
+                                      destinationStays (mv), creatingBundle (new), jsonBundles, printSkipped / printSources. Commands never re-derive any of it
     report-set.ts                 -- reportOf / reportEnvelope: the findings, exit code and JSON envelope validate and lint share (the findings are narrowed to the targets, then a check failure every document shares is folded to one by the engine's `foldCheckFailures`)
     print-set.ts                  -- printSetText: validate/lint text over a set (a heading per bundle, the set's own
                                       findings under `project`, one line per not-mounted bundle); one bundle prints as before
     format.ts                     -- Format: the --format human|json GlobalFlag.Setting, attached with
-                                      Command.withGlobalFlags to the eight commands that have it (validate, context,
-                                      lint, stale, mv, sync, verify, query list/get/neighbors), and withFormat, which
+                                      Command.withGlobalFlags to the nine commands that have it (validate, context,
+                                      lint, stale, mv, new, sync, verify, query list/get/neighbors), and withFormat, which
                                       hands a handler its value as input.format; graph keeps a local --format
     usageEnvelope.ts              -- usageEnvelope (the exit-64 JsonErrorEnvelope main.ts's renderUsageError prints
                                       for a parse-time usage error under --format json), plus the graph-only

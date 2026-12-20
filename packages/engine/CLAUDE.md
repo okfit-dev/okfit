@@ -24,7 +24,7 @@ src/
                              `at-malformed`: an `--at` that is not a timestamp, and `status-needs-one-concept`:
                              `--stable`/`--draft` with targets that resolve to more than one concept),
                              DocumentPathError, QueryUnknownVocabularyError, QueryConceptNotFoundError,
-                             QuerySelectionError, TargetResolutionError, MoveError
+                             QuerySelectionError, TargetResolutionError, MoveError, NewError
   config/
     anchor.ts             -- resolveProjectRoot, resolveBundleRoot (pure)
     issues.ts             -- describeConfigCause (internal): a ConfigValidationError reads `<key>: <reason>` (D8),
@@ -316,6 +316,12 @@ src/
                                 `index.md` itself and the non-concept Markdown (`readMarkdownSources`), writes nothing; apply writes atomically after the whole plan; the version
                                 fix is refused while any root-only reference stays (R41); re-records only
                                 `x-okfit-integrity.generated.body` (R44)
+  new/
+    run.ts                  -- NewPlan, planNew, runNew: `okfit new`'s plan/apply: renders the type's scaffold (`scaffoldOf`, the
+                                same resolver `scaffoldsOf` and `okfit context` use) with the options, the config's agent and
+                                the clock, checks the destination (a link at or above it, or an existing entry, refuses),
+                                then `AtomicFile.makeParents` and `AtomicFile.create` confined to the bundle root; guardWrite
+                                on the optional `entry`
   move/
     references.ts           -- Reference, ReferenceSource, referencesOf, rewriteReference: find every reference in a
                                 concept or other parsed file (body links, images, definitions; path-valued
@@ -411,6 +417,7 @@ src/
     json.ts                           -- JsonDiagnostic/Envelope/ErrorEnvelope/Summary (`fix`, `target`, `migration_findings`), json, jsonError (pure)
     exit.ts                           -- Tally, tally, forDiagnostics (pure)
     move.ts                            -- MoveEnvelope, moveEnvelope (envelope half)
+    new.ts                             -- NewEnvelope, newEnvelope (envelope half of `okfit new`)
     bundles.ts                         -- BundlesEnvelope, bundlesEnvelope: `okfit bundles` / `bundles mount` / `bundles update` (exit_code 1 only when a checkout has an `error`)
     sync.ts                            -- SyncEnvelope (optional `clock_behind`, #509), SyncModeEnvelope, syncEnvelope (envelope half)
   index.ts                            -- public barrel; this is what @okfit/cli, @okfit/mcp and @okfit/lsp import. A name is in it

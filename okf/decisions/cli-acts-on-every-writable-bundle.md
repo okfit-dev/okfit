@@ -8,7 +8,7 @@ tags:
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:30:57Z
+  at: 2026-12-20T15:17:45Z
 sources:
   - resource: ../../packages/engine/src/verify/plan.ts
     title: planVerifySet, the per-bundle plan of a verify run.
@@ -20,7 +20,7 @@ sources:
     title: planFor, verifyPicked and verifyBatched.
 x-okfit-integrity:
   generated:
-    body: 7ca33a2986db03df
+    body: 687426ffb4b7ded4
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:57Z
@@ -94,6 +94,9 @@ is written without having been seen.
 **What stays one-bundle.** An id that several bundles hold (`verify <ids>`, `query get`,
 `query neighbors`), `mv`, and the `--document` and `--publication` ambiguity errors still
 ask for `--bundle`, because the id alone does not say which bundle is meant.
+`okfit new` makes one file, so it acts on one bundle too: the one `--bundle` names, else the
+project's own, else the only present one (the engine's `chooseBundle`, as the MCP server chooses),
+and asks for `--bundle` when several are present and none is the project's own.
 
 ## Alternatives rejected
 
