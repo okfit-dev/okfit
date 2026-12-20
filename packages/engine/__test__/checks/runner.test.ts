@@ -11,6 +11,7 @@ import { makeDocuments } from "../../src/engine/documents.js";
 import type { EngineExtra, EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { BundleInputs, EventOutcome } from "../../src/engine/events.js";
+import { memberKey } from "../../src/facts/keys.js";
 import { INTERLEAVED_TREE } from "../fixtures/engine/codes.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
@@ -268,6 +269,58 @@ describe("the check runner", () => {
 			]);
 			assert.deepStrictEqual(ran(again), []);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	it.effect(
+		"a refresh policy that reads a fact which throws leaves one failure diagnostic per document, without the root or a control character",
+		() =>
+			Effect.gen(function* () {
+				const read = yield* Bundle.read({ root: ROOT });
+				const facts = FactGraph.make();
+				const real = makeDocuments(facts);
+				// A fact that throws, a member keyed `root\0file` as every per-document fact is.
+				const broken = facts.family<never>("broken", () => () => {
+					throw new Error("the compute");
+				});
+				const documents = { ...real, supersededBy: (root: string, file: string) => broken.get(memberKey(root, file)) };
+				const inputs = facts.source("inputs", Option.some(inputsAt(ROOT, { config: sessionConfig() })));
+				const asking = probe({
+					id: "asking",
+					code: "footnote-undefined",
+					scope: "document",
+					reads: {},
+					kind: "opaque",
+					refresh: { reads: { superseded: Facts.SupersededByTarget }, check: () => false },
+				});
+				const runner = makeRunner({
+					facts,
+					documents,
+					checks: [asking.check],
+					context: Context.empty() as never,
+					inputsOf: () => inputs,
+				});
+				facts.commit(real.commitRead(ROOT, read));
+				const files = [...(real.files(ROOT) ?? [])];
+				const event = { now: NOW, refresh: false };
+				const first = runner.due(ROOT, "full", files, event);
+				facts.commit(yield* runner.run(first, NOW));
+				runner.settle(first);
+				// Control: with no result yet the policy is never asked, so the first run is clean.
+				assert.deepStrictEqual(runner.diagnosticsOf(ROOT, "full"), []);
+				// The second event asks the policy, whose read throws: the check runs again with the failure as a diagnostic.
+				const again = runner.due(ROOT, "full", files, event);
+				facts.commit(yield* runner.run(again, NOW));
+				const messages = runner.diagnosticsOf(ROOT, "full").map(({ message }) => message);
+				// The failed fact names its member, whose key holds the root and a NUL: neither reaches the diagnostic.
+				assert.deepStrictEqual(messages, [
+					'check "asking" refresh policy failed: the fact "broken[<bundle> a.md]" failed',
+					'check "asking" refresh policy failed: the fact "broken[<bundle> b.md]" failed',
+				]);
+				for (const message of messages) {
+					assert.notInclude(message, ROOT);
+					assert.isFalse(/\p{Cc}/u.test(message), "no control character");
+				}
+			}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
 	it.effect("a failed run ends its span in failure, a defect in defect, and each is logged with its cause", () => {

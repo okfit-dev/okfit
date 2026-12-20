@@ -242,11 +242,14 @@ const sameRevisions = (a: ReadonlyMap<string, number>, b: ReadonlyMap<string, nu
 	return true;
 };
 
-/** What a throw or a typed failure of a check says, as one line of text. */
-const describeThrown = (found: unknown): string =>
-	found instanceof Error ? scrubbedFailureText(found) : String(found);
+/**
+ * What a throw or a typed failure of a check says, as one line of text, scrubbed. The bundle's root is `<bundle>`: a
+ * failed fact names its family member, and a member's key holds the root.
+ */
+const describeThrown = (found: unknown, root: string): string =>
+	found instanceof Error ? scrubbedFailureText(found, [[root, "<bundle>"]]) : String(found);
 
-const describeCause = (cause: Cause.Cause<unknown>): string => describeThrown(Cause.squash(cause));
+const describeCause = (cause: Cause.Cause<unknown>, root: string): string => describeThrown(Cause.squash(cause), root);
 
 /**
  * The refusal of the repository's git config a cause carries, if it does: a trust refusal, never a finding about a
@@ -532,7 +535,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				}),
 			);
 		} catch (cause) {
-			const failure = describeThrown(cause);
+			const failure = describeThrown(cause, root);
 			return { refresh: true, reason: `refresh policy failed: ${failure}`, failure };
 		}
 	};
@@ -995,7 +998,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				// A refusal of the repository's git config guards what runs there: it is never a finding about the check.
 				const refusal = refusalOf(exit.cause);
 				if (refusal !== undefined) return yield* Effect.fail(refusal);
-				diagnostics = [aboutCheck(check, root, file, checkFailureMessage(check.id, describeCause(exit.cause)))];
+				diagnostics = [aboutCheck(check, root, file, checkFailureMessage(check.id, describeCause(exit.cause, root)))];
 				failed = true;
 			}
 			// The check ran all the same; its result says its policy could not be asked, after the run's own findings.
