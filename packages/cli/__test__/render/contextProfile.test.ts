@@ -84,13 +84,16 @@ describe("okfit context prints a profile's text clean", () => {
 				const json = Schema.encodeSync(ContextEnvelope)(envelope);
 				// control: the profile loaded and its fields are there
 				assert.strictEqual(json.profile_source?.name, "hx");
-				assert.lengthOf(json.codes, 1);
+				const own = json.codes.filter((code) => code.owner === "hx");
+				assert.lengthOf(own, 1);
+				// control: core's codes are listed beside it
+				assert.isTrue(json.codes.some((code) => code.owner === "core"));
 				const recipe = json.types.find((type) => type.name === "Recipe")?.scaffold?.options ?? [];
 				const menu = json.types.find((type) => type.name === "Menu")?.scaffold?.options ?? [];
 				const texts = [
 					json.profile_source?.version,
 					json.profile_source?.description,
-					json.codes[0]?.description,
+					own[0]?.description,
 					recipe.find((option) => option.name === "owner")?.description,
 					recipe.find((option) => option.name === "owner")?.values?.[0]?.description,
 					menu.find((option) => option.name === "title")?.description,

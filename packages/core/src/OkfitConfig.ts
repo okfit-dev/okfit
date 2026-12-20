@@ -5,7 +5,17 @@ import { GitRef } from "@effected/git";
 import { GlobPattern } from "@effected/glob";
 import { HostedSchema } from "@effected/schemastore";
 import type { FileSystem } from "effect";
-import { Duration, Effect, Option, Result, Schema, SchemaGetter, SchemaIssue, SchemaTransformation } from "effect";
+import {
+	Duration,
+	Effect,
+	Option,
+	Result,
+	Schema,
+	SchemaAST,
+	SchemaGetter,
+	SchemaIssue,
+	SchemaTransformation,
+} from "effect";
 import { Actor, ActorPattern } from "./Actor.js";
 import type { DiagnosticSeverity, LintCode } from "./Diagnostic.js";
 import { isLintCode } from "./Diagnostic.js";
@@ -1227,6 +1237,14 @@ const severityFor = (
 	return toSeverity(level ?? "error");
 };
 
+const lintCodeInfo = (code: LintCode): { readonly default: LintLevel; readonly description: string } => {
+	const key = LINT_KEY[code];
+	return {
+		default: DEFAULT_LINT[key],
+		description: SchemaAST.resolveDescription(LintTable.fields[key].ast) ?? "",
+	};
+};
+
 /** Recursively freezes plain objects and arrays in place; leaves other values (class instances) untouched. */
 const deepFreeze = <A>(value: A): A => {
 	if (Array.isArray(value)) {
@@ -1286,8 +1304,20 @@ export const OkfitConfig: Schema.Codec<OkfitConfig, Record<string, unknown>> & {
 		code: LintCode | ProfileCode,
 		declared?: ProfileCodeDefaults,
 	) => DiagnosticSeverity | "off";
+	/**
+	 * What the `[lint]` table says of a core code: the level it reports at when the config sets none (`unknown-type`, which is
+	 * off while no type is declared, reports it as `error` here) and the words that say what a finding with it means.
+	 */
+	readonly lintCodeInfo: (code: LintCode) => { readonly default: LintLevel; readonly description: string };
 	readonly read: (path: string) => Effect.Effect<OkfitConfig, ConfigReadError, FileSystem.FileSystem>;
-} = Object.assign(OkfitConfigWire, { fields: okfitConfigFields.fields, DEFAULTS, merge, severityFor, read });
+} = Object.assign(OkfitConfigWire, {
+	fields: okfitConfigFields.fields,
+	DEFAULTS,
+	merge,
+	severityFor,
+	lintCodeInfo,
+	read,
+});
 
 /**
  * The only service in core: the config-file service tag for okfit's TOML

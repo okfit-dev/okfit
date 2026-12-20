@@ -1,5 +1,5 @@
 import type { Access, ScaffoldDefinition } from "@okfit/core";
-import { CONFIG_SCHEMA_VERSION, DiagnosticSeverity, LintLevel, OkfitConfig, Profile } from "@okfit/core";
+import { CONFIG_SCHEMA_VERSION, DiagnosticSeverity, LintCode, LintLevel, OkfitConfig, Profile } from "@okfit/core";
 import { Equal, Option, Result, Schema } from "effect";
 import { CheckStatusEntry, ConfigSourceState } from "../checks/status.js";
 import type { ContextBundle, ContextCheckout } from "../config/contextBundles.js";
@@ -143,10 +143,10 @@ export const ContextProfileSource = Schema.Struct({
 export type ContextProfileSource = typeof ContextProfileSource.Type;
 
 /**
- * One code a profile declares: the qualified code (`<profile>/<name>`), the profile that owns it, the severity its
- * manifest gives it (`default`), the severity it resolves to under the config (`severity`, `off` when the project turned it
- * off), what a finding with it means (the profile's own prose, cleaned to one plain line) and where a finding with it
- * reports (`source`).
+ * One code a finding can carry: a core lint code (`owner` is `core`) or a code a profile declares (the qualified code
+ * `<profile>/<name>`, `owner` the profile): the severity its owner gives it (`default`), the severity it resolves to under
+ * the config (`severity`, `off` when the project turned it off), what a finding with it means (a profile's own prose,
+ * cleaned to one plain line) and where a finding with it reports (`source`).
  *
  * @public
  */
@@ -303,7 +303,7 @@ export const ContextEnvelope = Schema.Struct({
 	actors: Schema.Struct({ agent: Schema.NullOr(Schema.String) }),
 	types: Schema.Array(ContextType),
 	tags: Schema.Array(ContextTag),
-	/** The codes the profile declares, sorted by code; empty for a bundle with no profile. */
+	/** Core's lint codes (`owner` is `core`) and the profile's own, sorted by code. */
 	codes: Schema.Array(ContextCode),
 	trust: Schema.NullOr(ContextTrust),
 	/** Every declared bundle, in declaration order. Present only when the caller read a bundle set. */
@@ -392,6 +392,20 @@ const scaffoldEntry = (
 	};
 };
 
+/** The core lint codes, as `codes` lists them: owned by core, at the severity the config gives them. */
+const coreCodesOf = (config: OkfitConfig): ReadonlyArray<ContextCode> =>
+	LintCode.literals.map((code) => {
+		const info = OkfitConfig.lintCodeInfo(code);
+		return {
+			code,
+			owner: "core",
+			source: Profile.reportSource(code),
+			default: info.default,
+			severity: OkfitConfig.severityFor(config, code),
+			description: info.description,
+		};
+	});
+
 /**
  * Describes the profile of one bundle for `okfit context` and `describe_vocabulary`: its source, its codes, and the origin
  * and scaffold of each type of `config` (the merged config of the bundle) and the origin of each tag. Pure over the config
@@ -432,7 +446,12 @@ export const describeProfile = (input: {
 		Object.keys(config.tags ?? {}).map((name) => [name, originOf(base.tags, config.tags, name)] as const),
 	);
 	return Option.match(profile, {
-		onNone: () => ({ source: null, codes: [], types, tags }),
+		onNone: () => ({
+			source: null,
+			codes: coreCodesOf(config).toSorted((a, b) => byName(a.code, b.code)),
+			types,
+			tags,
+		}),
 		onSome: (loaded): ProfileDescription => {
 			const { name, version, description, contract } = loaded.manifest.profile;
 			const declared = loaded.manifest.codes;
@@ -447,8 +466,9 @@ export const describeProfile = (input: {
 					code_state: loaded.code,
 					state: "committed",
 				},
-				codes: Object.entries(declared ?? {})
-					.map(([local, declaration]) => {
+				codes: [
+					...coreCodesOf(config),
+					...Object.entries(declared ?? {}).map(([local, declaration]) => {
 						const code = Profile.qualify(name, local);
 						return {
 							code,
@@ -458,8 +478,8 @@ export const describeProfile = (input: {
 							severity: OkfitConfig.severityFor(config, code, declared),
 							description: untrustedLine(declaration.description),
 						};
-					})
-					.toSorted((a, b) => byName(a.code, b.code)),
+					}),
+				].toSorted((a, b) => byName(a.code, b.code)),
 				types,
 				tags,
 			};

@@ -40,14 +40,17 @@ const profileSourceLines = (envelope: ContextEnvelope): ReadonlyArray<string> =>
 	];
 };
 
-/** The `codes:` block: the profile's codes, each with the severity it resolves to and what a finding means. Nothing when it declares none. */
-const codeLines = (envelope: ContextEnvelope): ReadonlyArray<string> =>
-	envelope.codes.length === 0
+/**
+ * The `codes:` block: the profile's codes, each with the severity it resolves to and what a finding means. Nothing when it
+ * declares none. Core's codes are in the envelope's `codes` (`owner: "core"`) for a program that reads it; the text leaves
+ * them to the lint table, which a person reads, so the block stays what the profile adds.
+ */
+const codeLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
+	const profile = envelope.codes.filter((code) => code.owner !== "core");
+	return profile.length === 0
 		? []
-		: [
-				"codes:",
-				...envelope.codes.map((code) => `  ${oneLine(code.code)}  ${code.severity}  ${oneLine(code.description)}`),
-			];
+		: ["codes:", ...profile.map((code) => `  ${oneLine(code.code)}  ${code.severity}  ${oneLine(code.description)}`)];
+};
 
 /** `title*, description, owner*`: a scaffold's options in declaration order, a required one marked with `*`. */
 const optionList = (options: ReadonlyArray<ContextScaffoldOption>): string =>

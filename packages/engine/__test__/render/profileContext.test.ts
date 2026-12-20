@@ -1,10 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { OkfitConfig, ProfileManifest } from "@okfit/core";
-import { OkfitConfig as Config } from "@okfit/core";
+import { OkfitConfig as Config, LintCode } from "@okfit/core";
 import { Effect, Option, Schema } from "effect";
 import { profileProseOf } from "../../src/config/prose.js";
 import type { LoadedProfile } from "../../src/profiles/load.js";
 import { ProfileResolver } from "../../src/profiles/resolver.js";
+import type { ContextCode } from "../../src/render/context.js";
 import { ContextEnvelope, contextEnvelope, describeProfile } from "../../src/render/context.js";
 import { HOSTILE_PROSE, fixtureBuiltin, resolverOver } from "../utils/profiles.js";
 
@@ -59,6 +60,23 @@ const base = {
 	configStates: [],
 } as const;
 
+/** The codes a profile declares: everything `codes` lists that core does not own. */
+const profileOwned = (codes: ReadonlyArray<ContextCode>) => codes.filter((code) => code.owner !== "core");
+
+/** Core's codes are all there, each owned by core, in code order, with the level and words the `[lint]` table gives it. */
+const assertCoreCodes = (codes: ReadonlyArray<ContextCode>) => {
+	const core = codes.filter((code) => code.owner === "core");
+	assert.deepStrictEqual(
+		core.map((code) => code.code),
+		[...LintCode.literals].sort(),
+	);
+	const links = core.find((code) => code.code === "broken-links");
+	assert.strictEqual(links?.source, "core.lint");
+	assert.strictEqual(links?.default, "warn");
+	assert.strictEqual(links?.severity, "warning");
+	assert.include(links?.description ?? "", "link");
+};
+
 describe("describeProfile", () => {
 	it.effect(
 		"names the profile source, version and description, and lists the profile's codes with their severity",
@@ -76,7 +94,7 @@ describe("describeProfile", () => {
 					code_state: "none",
 					state: "committed",
 				});
-				assert.deepStrictEqual(described.codes, [
+				assert.deepStrictEqual(profileOwned(described.codes), [
 					{
 						code: "recipes/missing-photo",
 						owner: "recipes",
@@ -95,13 +113,13 @@ describe("describeProfile", () => {
 			const file: OkfitConfig = { extensions: {}, lint: { recipes: { missing_photo: "off" } } } as OkfitConfig;
 			const described = describe_(loaded, file);
 			assert.deepStrictEqual(
-				described.codes.map((code) => [code.code, code.default, code.severity]),
+				profileOwned(described.codes).map((code) => [code.code, code.default, code.severity]),
 				[["recipes/missing-photo", "warn", "off"]],
 			);
 		}),
 	);
 
-	it.effect("has no source and no codes for a bundle with no profile", () =>
+	it.effect("has no source and core's codes alone for a bundle with no profile", () =>
 		Effect.sync(() => {
 			const described = describeProfile({
 				config: { extensions: {} },
@@ -109,7 +127,8 @@ describe("describeProfile", () => {
 				profileProse: new Set(),
 			});
 			assert.isNull(described.source);
-			assert.deepStrictEqual(described.codes, []);
+			assert.deepStrictEqual(profileOwned(described.codes), []);
+			assertCoreCodes(described.codes);
 		}),
 	);
 });
@@ -122,9 +141,10 @@ describe("the context envelope for a profile", () => {
 			const built = contextEnvelope({ ...base, config, profileDescription: describe_(loaded) });
 			assert.strictEqual(built.profile_source?.name, "recipes");
 			assert.deepStrictEqual(
-				built.codes.map((code) => code.code),
+				profileOwned(built.codes).map((code) => code.code),
 				["recipes/missing-photo"],
 			);
+			assertCoreCodes(built.codes);
 			const recipe = built.types.find((type) => type.name === "Recipe");
 			assert.strictEqual(recipe?.origin, "profile");
 			assert.isNull(recipe?.scaffold_error);
@@ -200,12 +220,13 @@ describe("the context envelope for a profile", () => {
 		}),
 	);
 
-	it.effect("describes a bundle with no profile with a null source, no codes and every type its own", () =>
+	it.effect("describes a bundle with no profile with a null source, core's codes and every type its own", () =>
 		Effect.sync(() => {
 			const config: OkfitConfig = { extensions: {}, types: { Note: { description: "A note." } } };
 			const built = contextEnvelope({ ...base, profile: null, profileRequested: "none", config });
 			assert.isNull(built.profile_source);
-			assert.deepStrictEqual(built.codes, []);
+			assert.deepStrictEqual(profileOwned(built.codes), []);
+			assertCoreCodes(built.codes);
 			assert.strictEqual(built.types[0]?.origin, "project");
 			assert.deepStrictEqual(
 				built.types[0]?.scaffold?.options.map((option) => option.name),
@@ -249,7 +270,11 @@ describe("the context envelope cleans what a profile says", () => {
 		Effect.gen(function* () {
 			const loaded = yield* load(profileManifest);
 			const built = contextEnvelope({ ...base, config: merged(loaded), profileDescription: describe_(loaded) });
-			const texts = [built.profile_source?.version, built.profile_source?.description, built.codes[0]?.description];
+			const texts = [
+				built.profile_source?.version,
+				built.profile_source?.description,
+				built.codes.find((code) => code.owner === "recipes")?.description,
+			];
 			for (const [index, label] of ["v", "d", "code"].entries()) {
 				assert.isString(texts[index]);
 				assert.notMatch(String(texts[index]), UNSAFE);

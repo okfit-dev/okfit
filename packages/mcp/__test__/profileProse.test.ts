@@ -36,7 +36,7 @@ interface Found {
 		readonly description: string | null;
 		readonly code_state: string;
 	} | null;
-	readonly codes: ReadonlyArray<{ readonly code: string; readonly description: string }>;
+	readonly codes: ReadonlyArray<{ readonly code: string; readonly owner: string; readonly description: string }>;
 	readonly types: ReadonlyArray<{
 		readonly name: string;
 		readonly origin: string;
@@ -116,11 +116,14 @@ describe("describe_vocabulary's profile fields", () => {
 			// control: the profile loaded, and the fields are there
 			assert.strictEqual(found.profile_source?.name, "hx");
 			assert.strictEqual(found.profile_source?.code_state, "none");
+			const own = found.codes.filter((code) => code.owner === "hx");
 			assert.deepStrictEqual(
-				found.codes.map((code) => code.code),
+				own.map((code) => code.code),
 				["hx/c"],
 			);
-			const texts = [found.profile_source?.version, found.profile_source?.description, found.codes[0]?.description];
+			// control: core's codes are listed beside it
+			assert.isTrue(found.codes.some((code) => code.owner === "core" && code.code === "broken-links"));
+			const texts = [found.profile_source?.version, found.profile_source?.description, own[0]?.description];
 			for (const text of texts) {
 				assert.isString(text);
 				assert.notMatch(String(text), UNSAFE);

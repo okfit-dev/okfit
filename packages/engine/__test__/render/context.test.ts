@@ -1,11 +1,22 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { OkfitConfig } from "@okfit/core";
-import { Actor, CONFIG_SCHEMA_VERSION } from "@okfit/core";
+import type { LintCode as LintCodeName } from "@okfit/core";
+import { Actor, CONFIG_SCHEMA_VERSION, LintCode, OkfitConfig } from "@okfit/core";
 import { Effect, Option, Schema } from "effect";
 import { describeChecks } from "../../src/checks/status.js";
 import { ContextEnvelope, contextEnvelope } from "../../src/render/context.js";
 
 const actor = Schema.decodeUnknownSync(Actor);
+
+/** What `codes` lists for a bundle with no profile: every core lint code once, in code order, owned by core. */
+const CORE_CODES = (config: OkfitConfig) =>
+	[...LintCode.literals].sort().map((code: LintCodeName) => ({
+		code,
+		owner: "core",
+		source: "core.lint" as const,
+		default: OkfitConfig.lintCodeInfo(code).default,
+		severity: OkfitConfig.severityFor(config, code),
+		description: OkfitConfig.lintCodeInfo(code).description,
+	}));
 
 /** A fully specified merged config: every field `contextEnvelope` reads is present (decision 5). */
 const fullConfig: OkfitConfig = {
@@ -134,7 +145,8 @@ describe("contextEnvelope", () => {
 					},
 					{ name: "testing", description: "Concerns how the system is verified.", origin: "project" },
 				],
-				codes: [],
+				// No profile was handed in: core's codes are the whole list.
+				codes: CORE_CODES(fullConfig),
 				trust: null,
 				// Empty lists were handed in: both are present and empty, never absent.
 				checks: [],
