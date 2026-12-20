@@ -243,9 +243,43 @@ const sameRevisions = (a: ReadonlyMap<string, number>, b: ReadonlyMap<string, nu
 	return true;
 };
 
-/** What a throw or a typed failure of a check says, as one line of text. */
-const describeThrown = (found: unknown): string =>
-	found instanceof Error ? scrubbedFailureText(found) : String(found);
+/** What `describeThrown` says of a value that has no text form (`Object.create(null)`, a throwing `toString`). */
+const NO_TEXT = "a value with no text form";
+
+/** What a throw or a typed failure of a check says, as one line of text. Total: a check may fail with anything. */
+const describeThrown = (found: unknown): string => {
+	try {
+		return found instanceof Error ? scrubbedFailureText(found) : String(found);
+	} catch {
+		return NO_TEXT;
+	}
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+/** Whether `value` is a diagnostic range as the report reads it. */
+const isRange = (value: unknown): boolean =>
+	isRecord(value) && ["offset", "length", "line", "character"].every((key) => Number.isFinite(value[key]));
+
+/**
+ * Why `value`, what a check's run succeeded with, is not a list of diagnostics, or `undefined` when it is: a check is
+ * code the runner does not control, so what it gives is checked as data before anything reads it.
+ */
+const resultProblem = (value: unknown): string | undefined => {
+	if (!Array.isArray(value)) return "it gave a result that is not a list of diagnostics";
+	for (const entry of value) {
+		if (
+			!isRecord(entry) ||
+			typeof entry.code !== "string" ||
+			typeof entry.file !== "string" ||
+			typeof entry.message !== "string" ||
+			(entry.severity !== "error" && entry.severity !== "warning" && entry.severity !== "info") ||
+			(entry.range !== undefined && !isRange(entry.range))
+		)
+			return "it gave a diagnostic that is malformed";
+	}
+	return undefined;
+};
 
 const describeCause = (cause: Cause.Cause<unknown>): string => describeThrown(Cause.squash(cause));
 
@@ -973,9 +1007,11 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			// The bundle's trust is applied inside the captured services: provided context merges, and a trust the engine
 			// captured when it was built would otherwise override the one its repository is granted.
 			const off = new Set(check.codes.filter((code) => severityOf(root, code) === "off"));
-			const served = check
-				.run(inputOf(check, { root, file, values, off }, now))
-				.pipe(under, Effect.provideContext(env.context)) as Effect.Effect<ReadonlyArray<Diagnostic>, unknown>;
+			// `run` is the check's own code: it may throw, or return something that is no Effect. Either is the check's failure.
+			const served = Effect.suspend(() => {
+				const made: unknown = check.run(inputOf(check, { root, file, values, off }, now));
+				return Effect.isEffect(made) ? made : Effect.fail("its run did not return an Effect");
+			}).pipe(under, Effect.provideContext(env.context)) as Effect.Effect<ReadonlyArray<Diagnostic>, unknown>;
 			const withGit = requiresOf(check, "git")
 				? Effect.provideService(served, GitFacts, outside().gitFor(root, usage))
 				: served;
@@ -1002,8 +1038,14 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			let diagnostics: ReadonlyArray<Diagnostic>;
 			let failed = false;
 
+			const malformed = exit._tag === "Success" ? resultProblem(exit.value) : undefined;
+
 			if (exit._tag === "Success") {
-				diagnostics = admit(check, root, file, exit.value);
+				if (malformed === undefined) diagnostics = admit(check, root, file, exit.value);
+				else {
+					diagnostics = [aboutCheck(check, root, file, checkFailureMessage(check.id, malformed))];
+					failed = true;
+				}
 			} else if (Cause.hasInterruptsOnly(exit.cause)) {
 				return yield* Effect.interrupt;
 			} else {

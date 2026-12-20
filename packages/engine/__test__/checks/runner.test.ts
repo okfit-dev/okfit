@@ -13,7 +13,7 @@ import type { BundleInputs, EventOutcome } from "../../src/engine/events.js";
 import { make as makeFactGraph } from "../../src/facts/FactGraph.js";
 import { INTERLEAVED_TREE } from "../fixtures/engine/codes.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
-import { finding, probe } from "../utils/checks.js";
+import { finding, hostile, probe } from "../utils/checks.js";
 import {
 	BROKEN_SEED,
 	NOW,
@@ -269,6 +269,55 @@ describe("the check runner", () => {
 			assert.deepStrictEqual(ran(again), []);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
+
+	describe("a check that is wrong in a way its types forbid", () => {
+		const nothing = Object.create(null) as unknown;
+		const rows: ReadonlyArray<readonly [string, () => unknown]> = [
+			[
+				"a run that throws",
+				() => {
+					throw new Error("boom");
+				},
+			],
+			["a run that returns undefined", () => undefined],
+			["a run that returns a Promise", () => Promise.resolve([])],
+			["a success of undefined", () => Effect.succeed(undefined)],
+			["a success that is not an array", () => Effect.succeed({ length: 0 })],
+			["a success of [null]", () => Effect.succeed([null])],
+			[
+				"an entry whose code is not a string",
+				() => Effect.succeed([{ file: "a.md", code: 7, severity: "error", message: "x" }]),
+			],
+			["a failure with no string form", () => Effect.fail(nothing)],
+			["a defect with no string form", () => Effect.die(nothing)],
+			// The two controls: what always worked.
+			["a failure with a string", () => Effect.fail("string")],
+			["a failure with an Error", () => Effect.fail(new Error("typed"))],
+		];
+		for (const [label, run] of rows) {
+			it.effect(`${label} is one finding naming the check, and the other checks still report`, () =>
+				Effect.gen(function* () {
+					const wrong = hostile({ id: "wrong", code: "footnote-undefined", run });
+					const reporting = probe({
+						id: "reporting",
+						code: "actor-email",
+						scope: "bundle",
+						reads: {},
+						give: () => [finding("a.md", "actor-email", "still here")],
+					});
+					const engine = yield* started({ checks: [wrong, reporting.check] });
+					const files = yield* engine.bundleDiagnostics(ROOT);
+					const about = (files.get("") ?? []).map(({ code, message }) => `${code}:${message}`);
+					assert.strictEqual(about.length, 1, about.join(" | "));
+					assert.isTrue(about[0]?.startsWith('footnote-undefined:check "wrong" failed: '), about[0]);
+					assert.deepStrictEqual(
+						(files.get("a.md") ?? []).map(({ message }) => message),
+						["still here"],
+					);
+				}).pipe(Effect.provide(enginePlatform(SEED))),
+			);
+		}
+	});
 
 	it.effect("a failed run ends its span in failure, a defect in defect, and each is logged with its cause", () => {
 		const logged: Array<{ readonly level: string; readonly message: string; readonly defect: boolean }> = [];
