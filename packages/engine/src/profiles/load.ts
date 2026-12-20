@@ -37,7 +37,9 @@ export type ProfileOrigin = "builtin";
  *
  * @public
  */
-export type ProfileCodeState = "ran" | "none" | "disallowed" | "untrusted";
+export const ProfileCodeState = Schema.Literals(["ran", "none", "disallowed", "untrusted"]);
+/** @public */
+export type ProfileCodeState = typeof ProfileCodeState.Type;
 
 /**
  * What the loader is given: a profile found, not yet decoded. `manifest` is a parsed manifest document (a TOML value, or

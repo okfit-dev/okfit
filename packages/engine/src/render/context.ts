@@ -1,4 +1,4 @@
-import type { Access, ScaffoldDefinition, ScaffoldOptionUnknown } from "@okfit/core";
+import type { Access, ScaffoldDefinition } from "@okfit/core";
 import { CONFIG_SCHEMA_VERSION, DiagnosticSeverity, LintLevel, OkfitConfig, Profile } from "@okfit/core";
 import { Equal, Option, Result, Schema } from "effect";
 import { CheckStatusEntry, ConfigSourceState } from "../checks/status.js";
@@ -8,6 +8,7 @@ import { NO_PROFILE_PROSE, isProfileProse } from "../config/prose.js";
 import { scaffoldsOf } from "../config/scaffolds.js";
 import type { BundleState } from "../config/set.js";
 import type { LoadedProfile } from "../profiles/load.js";
+import { ProfileCodeState } from "../profiles/load.js";
 import { JsonConfigSource, SetDiagnosticsField, copyConfigSources } from "./json.js";
 import { untrustedLine } from "./plainLine.js";
 
@@ -118,7 +119,10 @@ export type ContextTag = typeof ContextTag.Type;
  * namespace of its codes and check ids), its own `version` and `description` (`null` when it states none; both are the
  * profile's own prose, cleaned to one plain line), the contract major it was written for, the path it was read from
  * (`null` for a built-in), whether its code module `ran`, the profile has `none`, or the code was `disallowed` by the
- * config or its checkout is `untrusted`, and whether its manifest is `committed` or `rejected`.
+ * config or its checkout is `untrusted`, and whether its manifest is `committed` or `rejected`. Only `builtin`, `ran` or
+ * `none`, and `committed` are produced today; the other values are reserved for profiles loaded from elsewhere, and
+ * `path` is always `null`. `code_state` is the loader's {@link ProfileCodeState}; `origin` stays its own union, wider than
+ * the loader's `ProfileOrigin` (which is `builtin` alone) so the wire shape ships once.
  *
  * @public
  */
@@ -129,7 +133,7 @@ export const ContextProfileSource = Schema.Struct({
 	description: Schema.NullOr(Schema.String),
 	contract: Schema.Int,
 	path: Schema.NullOr(Schema.String),
-	code_state: Schema.Literals(["ran", "none", "disallowed", "untrusted"]),
+	code_state: ProfileCodeState,
 	state: Schema.Literals(["committed", "rejected"]),
 });
 /** @public */
@@ -409,13 +413,15 @@ export const describeProfile = (input: {
 		Object.keys(config.types ?? {}).map((name) => {
 			const scaffold = scaffolds[name];
 			const entry =
-				scaffold !== undefined && Result.isSuccess(scaffold)
-					? { scaffold: scaffoldEntry(scaffold.success, name, config, profileProse), scaffoldError: null }
-					: {
-							scaffold: null,
-							scaffoldError:
-								scaffold === undefined ? null : untrustedLine((scaffold.failure as ScaffoldOptionUnknown).message),
-						};
+				scaffold === undefined
+					? { scaffold: null, scaffoldError: null }
+					: Result.match(scaffold, {
+							onSuccess: (definition) => ({
+								scaffold: scaffoldEntry(definition, name, config, profileProse),
+								scaffoldError: null,
+							}),
+							onFailure: (failure) => ({ scaffold: null, scaffoldError: untrustedLine(failure.message) }),
+						});
 			return [name, { origin: originOf(base.types, config.types, name), ...entry }] as const;
 		}),
 	);

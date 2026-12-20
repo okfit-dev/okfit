@@ -34,7 +34,9 @@ export type CheckLastRun = typeof CheckLastRun.Type;
  * `unavailable` for one the registry marks unavailable, `disabled-by-front-end` for one the front end switched off
  * by id, `disabled-by-config` for an implemented check whose codes are all `off`, and `implemented` otherwise. A check a
  * profile's manifest declares but whose code module was never loaded is listed with the reason: `profile-code-disallowed`
- * when the config switched profile code off, `checkout-untrusted` when the profile's checkout is not trusted.
+ * when the config switched profile code off, `checkout-untrusted` when the profile's checkout is not trusted. Those two
+ * statuses are reserved: the built-in profile loader never leaves a profile's code `disallowed` or `untrusted`, so
+ * nothing produces them yet.
  *
  * `last_run` is present only in what an engine that has run the check reports (`Engine.checkStatus`); `okfit context`
  * and `describe_vocabulary` start no engine and never carry it.
