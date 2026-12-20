@@ -2,7 +2,7 @@ import type { ConfigReadError } from "@effected/config-file";
 import { UntrustedText } from "@effected/kit";
 import { OkfitConfig, OkfitConfigFile } from "@okfit/core";
 import type { PlatformError } from "effect";
-import { Console, Effect, FileSystem, Option, Path } from "effect";
+import { Console, Effect, FileSystem, Option, Path, Struct } from "effect";
 import type { Digest } from "effect/crypto";
 import type { ConfigMalformedError } from "../errors.js";
 import type { ProfileRefusal, ProfileScope } from "../profiles/external.js";
@@ -66,6 +66,16 @@ export interface ResolvedProjectConfig {
 	readonly fileConfig: OkfitConfig;
 	/** The local overlay file's own content, when it exists and was not skipped. */
 	readonly localConfig: Option.Option<OkfitConfig>;
+	/**
+	 * Whether the config that won is a project's own (the project file, its local overlay, an explicit `--config`, or no
+	 * file at all) rather than a user-level or system one. Only a project's config switches profile code and trusts a checkout.
+	 */
+	readonly projectTier: boolean;
+	/**
+	 * What the project's config lets a profile's code do: `disallowed` when `[profiles] allow_code = false` is in the
+	 * project's file or its local overlay (false wins from either) or the winning config is not a project's, else `run`.
+	 */
+	readonly profileCode: "run" | "disallowed";
 }
 
 /**
@@ -298,10 +308,27 @@ export const resolveProjectConfigFrom = (
 				onSome: (found) => [{ path: found.path, tier: "local" } as const],
 			}),
 		];
-		const effectiveFile: OkfitConfig = Option.match(localConfig, {
+		// Only a project's config (the project file, its local overlay, or an explicit `--config`) may name a profile by path or
+		// package, and only it holds the profile code switch: a user-tier or system config has no repository, its "project
+		// root" being wherever the user stands, so what it says about code could only ever be applied to a repository it did
+		// not choose.
+		const projectTier = Option.isSome(input.explicitConfigPath) || discoveredSource?.resolver === "project";
+		const overlaid: OkfitConfig = Option.match(localConfig, {
 			onNone: () => fileConfig,
 			onSome: (overlay) => OkfitConfig.merge(fileConfig, overlay),
 		});
+		// `allow_code = false` wins: the ordinary merge lets the local file's `true` override a tracked `false`, so the stricter
+		// setting is taken from the two files themselves. A config outside the project neither enables nor disables.
+		const ownsProject = projectTier || discoveredSource === undefined;
+		const codeSwitchedOff =
+			ownsProject &&
+			(fileConfig.profiles?.allow_code === false ||
+				Option.exists(localConfig, (overlay) => overlay.profiles?.allow_code === false));
+		const effectiveFile: OkfitConfig = !ownsProject
+			? Struct.omit(overlaid, ["profiles"])
+			: codeSwitchedOff
+				? { ...overlaid, profiles: { ...overlaid.profiles, allow_code: false } }
+				: overlaid;
 
 		const discovered: Option.Option<DiscoveredConfig> =
 			discoveredSource === undefined
@@ -318,10 +345,6 @@ export const resolveProjectConfigFrom = (
 			cwd: input.cwd,
 			path,
 		});
-		// Only a project's config (the project file, its local overlay, or an explicit `--config`) may name a profile by path or
-		// package: it resolves from the project root and is confined to it. A user-tier or system config has no repository, its
-		// "project root" being wherever the user stands, so the code found there would be that repository's, not the user's.
-		const projectTier = Option.isSome(input.explicitConfigPath) || discoveredSource?.resolver === "project";
 		const {
 			config: merged,
 			profile,
@@ -330,8 +353,8 @@ export const resolveProjectConfigFrom = (
 			profileFindings,
 		} = yield* mergeWithProfile(
 			effectiveFile,
-			projectTier || discoveredSource === undefined
-				? { projectRoot, confineRoot: projectRoot, codeMayRun: true }
+			ownsProject
+				? { projectRoot, confineRoot: projectRoot, code: codeSwitchedOff ? "disallowed" : "run" }
 				: NOT_A_PROJECT_CONFIG,
 		);
 		const bundleRoot = resolveBundleRoot(projectRoot, merged, path);
@@ -349,6 +372,8 @@ export const resolveProjectConfigFrom = (
 			sources: loaded,
 			fileConfig,
 			localConfig,
+			projectTier: ownsProject,
+			profileCode: ownsProject && !codeSwitchedOff ? "run" : "disallowed",
 		};
 	});
 

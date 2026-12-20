@@ -108,7 +108,7 @@ const load = (resolver: ProfileResolverShape, spec: ProfileSpec, scope: ProfileS
 	resolver.resolveExternal(spec, scope).pipe(Effect.provide(PlainPlatform));
 
 /** The scope of a project at `root` that owns its profiles' code. */
-const owned = (root: string): ProfileScope => ({ projectRoot: root, confineRoot: root, codeMayRun: true });
+const owned = (root: string): ProfileScope => ({ projectRoot: root, confineRoot: root, code: "run" });
 
 const refusalOf = (outcome: ExternalOutcome): ProfileRefusal => {
 	if (outcome._tag !== "Refused") throw new Error("expected a refusal, got a loaded profile");
@@ -610,7 +610,7 @@ describe("a result is kept per code trust, whichever is asked first", () => {
 				assert.strictEqual(ran.code, "ran");
 				assert.strictEqual(loadsOf(key), 1);
 				// the same manifest and revision, now asked by a request whose code may not run
-				const held = profileOf(yield* load(resolver, { path: "p" }, { ...owned(dir), codeMayRun: false }));
+				const held = profileOf(yield* load(resolver, { path: "p" }, { ...owned(dir), code: "untrusted" }));
 				assert.strictEqual(held.code, "untrusted");
 				assert.deepStrictEqual(held.checks, []);
 				assert.notStrictEqual(held, ran);
@@ -630,7 +630,7 @@ describe("a result is kept per code trust, whichever is asked first", () => {
 					"p/checks.js": countingModule(key),
 				});
 				const resolver = yield* freshResolver;
-				const held = profileOf(yield* load(resolver, { path: "p" }, { ...owned(dir), codeMayRun: false }));
+				const held = profileOf(yield* load(resolver, { path: "p" }, { ...owned(dir), code: "untrusted" }));
 				assert.strictEqual(held.code, "untrusted");
 				assert.strictEqual(loadsOf(key), 0);
 				const ran = profileOf(yield* load(resolver, { path: "p" }, owned(dir)));
@@ -815,7 +815,7 @@ describe("a loaded profile is kept per revision", () => {
 					"p/checks.js": countingModule(key),
 				});
 				const resolver = yield* freshResolver;
-				const held = profileOf(yield* load(resolver, { path: "p" }, { ...owned(dir), codeMayRun: false }));
+				const held = profileOf(yield* load(resolver, { path: "p" }, { ...owned(dir), code: "untrusted" }));
 				assert.strictEqual(held.code, "untrusted");
 				assert.deepStrictEqual(held.checks, []);
 				// what the front ends print: where it came from, the path as the config wrote it, and that the code was held
@@ -871,7 +871,7 @@ describe("a profile named by package", () => {
 						yield* load(
 							resolver,
 							{ package: PKG },
-							{ projectRoot: join(dir, "sub/deeper"), confineRoot: dir, codeMayRun: true },
+							{ projectRoot: join(dir, "sub/deeper"), confineRoot: dir, code: "run" },
 						),
 					);
 					assert.strictEqual(nested, here);
@@ -891,7 +891,7 @@ describe("a profile named by package", () => {
 					yield* load(
 						resolver,
 						{ package: PKG },
-						{ projectRoot: join(dir, "repo/sub"), confineRoot: join(dir, "repo"), codeMayRun: true },
+						{ projectRoot: join(dir, "repo/sub"), confineRoot: join(dir, "repo"), code: "run" },
 					),
 				);
 				assert.include(refusal.message, "not installed among the project's dependencies");
@@ -1140,7 +1140,11 @@ describe("a [bundle.profile] table in the bundle set", () => {
 					const inCheckout = Option.getOrThrow(aa.profile);
 					assert.strictEqual(inCheckout.code, "untrusted");
 					assert.deepStrictEqual(inCheckout.checks, []);
-					assert.deepStrictEqual(aa.issues, []);
+					// the checkout is not trusted: one info finding says so, on the bundle's own config
+					assert.deepStrictEqual(
+						aa.issues.map((d) => [d.code, d.severity]),
+						[["profile-code-skipped", "info"]],
+					);
 					const bb = entryNamed(set, "bb");
 					assert.isTrue(Option.isNone(bb.profile));
 					assert.strictEqual(bb.issues[0]?.code, "profile-unloadable");

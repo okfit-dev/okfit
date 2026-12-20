@@ -25,23 +25,27 @@ describe("the external profile cache", () => {
 		Effect.gen(function* () {
 			const cache = yield* makeExternalCache(8);
 			const load = counting("a");
-			const first = yield* cache.get("/p/okfit-profile.toml", "r1", true, load.effect);
-			const second = yield* cache.get("/p/okfit-profile.toml", "r1", true, load.effect);
+			const first = yield* cache.get("/p/okfit-profile.toml", "r1", "run", load.effect);
+			const second = yield* cache.get("/p/okfit-profile.toml", "r1", "run", load.effect);
 			assert.strictEqual(first, second);
 			assert.strictEqual(load.runs(), 1);
 		}),
 	);
 
-	it.effect("whether the code may run is part of the key", () =>
+	it.effect("the code state is part of the key: run, disallowed and untrusted are three outcomes", () =>
 		Effect.gen(function* () {
 			const cache = yield* makeExternalCache(8);
 			const ran = counting("ran");
+			const off = counting("disallowed");
 			const held = counting("held");
-			const a = yield* cache.get("/p/m", "r1", true, ran.effect);
-			const b = yield* cache.get("/p/m", "r1", false, held.effect);
+			const a = yield* cache.get("/p/m", "r1", "run", ran.effect);
+			const b = yield* cache.get("/p/m", "r1", "untrusted", held.effect);
+			const c = yield* cache.get("/p/m", "r1", "disallowed", off.effect);
 			assert.notStrictEqual(a, b);
-			assert.strictEqual(ran.runs(), 1);
-			assert.strictEqual(held.runs(), 1);
+			assert.notStrictEqual(b, c);
+			assert.notStrictEqual(a, c);
+			assert.deepStrictEqual([ran.runs(), held.runs(), off.runs()], [1, 1, 1]);
+			assert.deepStrictEqual(cache.held(), [{ manifest: "/p/m", revision: "r1", variants: 3 }]);
 		}),
 	);
 
@@ -50,13 +54,13 @@ describe("the external profile cache", () => {
 			const cache = yield* makeExternalCache(8);
 			const one = counting("one");
 			const two = counting("two");
-			yield* cache.get("/p/m", "r1", true, one.effect);
-			yield* cache.get("/p/m", "r1", false, one.effect);
+			yield* cache.get("/p/m", "r1", "run", one.effect);
+			yield* cache.get("/p/m", "r1", "untrusted", one.effect);
 			assert.deepStrictEqual(cache.held(), [{ manifest: "/p/m", revision: "r1", variants: 2 }]);
-			yield* cache.get("/p/m", "r2", true, two.effect);
+			yield* cache.get("/p/m", "r2", "run", two.effect);
 			assert.deepStrictEqual(cache.held(), [{ manifest: "/p/m", revision: "r2", variants: 1 }]);
 			// the first revision is gone: asking for it loads it again
-			yield* cache.get("/p/m", "r1", true, one.effect);
+			yield* cache.get("/p/m", "r1", "run", one.effect);
 			assert.strictEqual(one.runs(), 3);
 			assert.deepStrictEqual(cache.held(), [{ manifest: "/p/m", revision: "r1", variants: 1 }]);
 		}),
@@ -66,10 +70,10 @@ describe("the external profile cache", () => {
 		Effect.gen(function* () {
 			const cache = yield* makeExternalCache(2);
 			const load = counting("x");
-			yield* cache.get("/a", "r", true, load.effect);
-			yield* cache.get("/b", "r", true, load.effect);
-			yield* cache.get("/a", "r", true, load.effect);
-			yield* cache.get("/c", "r", true, load.effect);
+			yield* cache.get("/a", "r", "run", load.effect);
+			yield* cache.get("/b", "r", "run", load.effect);
+			yield* cache.get("/a", "r", "run", load.effect);
+			yield* cache.get("/c", "r", "run", load.effect);
 			assert.deepStrictEqual(
 				cache.held().map((entry) => entry.manifest),
 				["/a", "/c"],
@@ -88,7 +92,7 @@ describe("the external profile cache", () => {
 				return refused("slow");
 			});
 			const both = yield* Effect.forkChild(
-				Effect.all([cache.get("/p", "r", true, slow), cache.get("/p", "r", true, slow)], { concurrency: 2 }),
+				Effect.all([cache.get("/p", "r", "run", slow), cache.get("/p", "r", "run", slow)], { concurrency: 2 }),
 			);
 			yield* Effect.yieldNow;
 			yield* Deferred.succeed(gate, undefined);

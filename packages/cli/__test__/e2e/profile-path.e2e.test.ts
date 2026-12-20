@@ -159,3 +159,58 @@ describe("a profile named by a config outside the project, through the built bin
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 });
+
+describe("the switch for profile code, through the built bin", () => {
+	const exists = (path: string): Promise<boolean> =>
+		stat(path).then(
+			() => true,
+			() => false,
+		);
+
+	it.effect(
+		"allow_code = false in the local file keeps the module out, and context lists the check as disallowed",
+		() =>
+			Effect.gen(function* () {
+				const sandbox = yield* Effect.promise(() => makeSandbox());
+				const marker = join(sandbox.cwd, "marker.txt");
+				yield* Effect.promise(async () => {
+					await seed(sandbox.cwd);
+					await write(
+						join(sandbox.cwd, "okfit.toml"),
+						'[bundle.profile]\npath = "prof"\n\n[profiles]\nallow_code = true\n',
+					);
+					await write(join(sandbox.cwd, "okfit.local.toml"), "[profiles]\nallow_code = false\n");
+					await cp(join(RECIPES, "okfit-profile.toml"), join(sandbox.cwd, "prof", "okfit-profile.toml"));
+					await write(
+						join(sandbox.cwd, "prof", "checks.js"),
+						`import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "ran");\nexport default () => ({ checks: [] });\n`,
+					);
+				});
+				const context = yield* runOkfit(["context", "--format", "json"], sandbox);
+				assert.strictEqual(context.exitCode, 0, context.stderr);
+				const envelope = JSON.parse(context.stdout) as {
+					profile_source: Source;
+					checks: ReadonlyArray<{ id: string; status: string }>;
+				};
+				assert.strictEqual(envelope.profile_source.code_state, "disallowed");
+				assert.strictEqual(envelope.checks.find((c) => c.id === "recipes/photos")?.status, "profile-code-disallowed");
+				const validated = yield* runOkfit(["validate", "--format", "json", "--skip-provenance"], sandbox);
+				const report = JSON.parse(validated.stdout) as {
+					diagnostics: ReadonlyArray<{ code: string; severity: string; file: string }>;
+				};
+				const skipped = report.diagnostics.filter((d) => d.code === "profile-code-skipped");
+				assert.strictEqual(skipped.length, 1, validated.stdout);
+				assert.strictEqual(skipped[0]?.severity, "info");
+				assert.notInclude(
+					report.diagnostics.map((d) => d.code),
+					"recipes/missing-photo",
+				);
+				assert.isFalse(yield* Effect.promise(() => exists(marker)), "the module was imported");
+
+				// Control: without the local file the module runs, so the marker can appear.
+				yield* Effect.promise(() => rm(join(sandbox.cwd, "okfit.local.toml")));
+				yield* runOkfit(["validate", "--format", "json", "--skip-provenance"], sandbox);
+				assert.strictEqual(yield* Effect.promise(() => readFile(marker, "utf8")), "ran");
+			}).pipe(Effect.provide(NodeServices.layer)),
+	);
+});

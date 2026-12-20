@@ -41,7 +41,7 @@ export interface ProfileResolverShape {
 	 * loaded, or the refusal the caller reports as a finding (`profile-unloadable`, `profile-contract-unsupported`) while
 	 * the bundle validates against the defaults. Total: nothing it reads, imports or runs fails the program.
 	 *
-	 * One load is kept per (real path of the manifest, revision, whether code may run), the revision being the digest of
+	 * One load is kept per (real path of the manifest, revision, the code state it was loaded under), the revision being the digest of
 	 * the manifest text and the entry module's text, so two bundles that name one profile share one frozen value and a
 	 * changed file is loaded again (the module under a query that carries the digest). The scope says what the profile may
 	 * be given: where it resolves from, the repository it may not leave, and whether its code module may run.
@@ -100,12 +100,7 @@ export class ProfileResolver extends Context.Service<ProfileResolver, ProfileRes
 							if (read._tag === "Refused") return { _tag: "Refused", refusal: read.refusal } as const;
 							const { texts, revision } = read;
 							// The texts go to the load alone and nothing holds them: the cache keeps outcomes.
-							return yield* external.get(
-								texts.manifestReal,
-								revision,
-								scope.codeMayRun,
-								loadTexts(scope, texts, revision),
-							);
+							return yield* external.get(texts.manifestReal, revision, scope.code, loadTexts(scope, texts, revision));
 						}),
 					names: [...byName.keys()],
 					resolve: (name) =>

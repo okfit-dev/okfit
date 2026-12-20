@@ -11,6 +11,7 @@ import { ConfigMalformedError } from "../errors.js";
 import type { ProfileRefusal, ProfileScope } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import type { ProfileResolver } from "../profiles/resolver.js";
+import { untrustedLine } from "../render/plainLine.js";
 import { realOrAbsent, withinRoot } from "../validate/repository.js";
 import type { Boundary, BoundaryAnchor, KnownCheckout } from "./boundary.js";
 import { escapeText, resolveBoundary } from "./boundary.js";
@@ -276,6 +277,7 @@ const MISPLACED_KEYS = [
 	["contribute", "knowledge repository's root okfit.toml"],
 	["submit", "consumer's config (the project's okfit.toml)"],
 	["settle", "consumer's config (the project's okfit.toml)"],
+	["profiles", "consumer's config (the project's okfit.toml or its okfit.local.toml)"],
 ] as const;
 
 const narrower = (a: Access, b: Access): Access => (a === "read" || b === "read" ? "read" : "read-write");
@@ -560,7 +562,9 @@ const readGoverning = (
 		readonly issueConfig: OkfitConfig;
 		readonly untrusted?: CheckoutOrigin & { readonly checkouts: ReadonlyArray<KnownCheckout> };
 		/** The repository a profile this bundle's config names may not leave, and whether its code may run there. */
-		readonly profileScope: Pick<ProfileScope, "confineRoot" | "codeMayRun">;
+		readonly profileScope: Pick<ProfileScope, "confineRoot" | "code">;
+		/** Why the code of a profile this bundle's config names did not run, for the finding that says so (`profileScope.code` is not `run`). */
+		readonly withheldBecause: string;
 	},
 ): Effect.Effect<
 	Governing,
@@ -644,6 +648,7 @@ const readGoverning = (
 				),
 			),
 			...profileIssues(merged.config, file, merged.profileFindings),
+			...skippedIssues(merged.config, file, merged.profile, options.withheldBecause),
 		];
 		return { state: "present", ...merged, configPath: file, issues } satisfies Governing;
 	});
@@ -670,6 +675,62 @@ const profileFileOf = (
 	return local !== undefined && Option.exists(resolved.localConfig, (config) => config.bundle?.profile !== undefined)
 		? local.path
 		: resolved.configPath;
+};
+
+/**
+ * The `profile-code-skipped` finding for a profile whose manifest loaded and whose code did not run, on the config file
+ * that names it: why, and how many declared checks did not run. None for a profile whose code ran, has none, or is built in.
+ */
+const skippedIssues = (
+	config: OkfitConfig,
+	file: string | undefined,
+	profile: Option.Option<LoadedProfile>,
+	because: string,
+): ReadonlyArray<Diagnostic> =>
+	Option.match(profile, {
+		onNone: () => [],
+		onSome: ({ code, manifest }) => {
+			if (code !== "disallowed" && code !== "untrusted") return [];
+			const declared = Object.keys(manifest.checks ?? {}).length;
+			const severity = OkfitConfig.severityFor(config, "profile-code-skipped");
+			return severity === "off"
+				? []
+				: [
+						Diagnostic.make({
+							file: file ?? "",
+							code: "profile-code-skipped",
+							severity,
+							message: `the code of profile "${untrustedLine(manifest.profile.name)}" did not run: ${because}; ${declared} declared ${declared === 1 ? "check does" : "checks do"} not run (okfit context lists ${declared === 1 ? "it" : "them"})`,
+						}),
+					];
+		},
+	});
+
+/**
+ * What the consumer's own config lets the code of a profile run, for a bundle in the declared checkout `innermost` (or in
+ * none, when `undefined`), and the words that say why it does not. Only the consumer's config decides: its `[profiles]
+ * allow_code` (false wins) and the `trusted` of the checkout, both read from the project's file or its local overlay and
+ * never from anything the checkout or the profile supplies.
+ */
+const codeFor = (
+	resolved: Pick<ResolvedProjectConfig, "profileCode" | "projectTier" | "config">,
+	innermost: string | undefined,
+): { readonly code: ProfileScope["code"]; readonly because: string } => {
+	if (resolved.profileCode === "disallowed") {
+		return {
+			code: "disallowed",
+			because: resolved.projectTier
+				? "[profiles] allow_code is false in the project's config"
+				: "the config that governs this run is not a project's config, which cannot allow profile code",
+		};
+	}
+	if (innermost === undefined) return { code: "run", because: "" };
+	return resolved.config.checkouts?.[innermost]?.trusted === true
+		? { code: "run", because: "" }
+		: {
+				code: "untrusted",
+				because: `checkout "${untrustedLine(innermost)}" is not trusted (set trusted = true on [checkouts.${untrustedLine(innermost)}] in the project's config to run it)`,
+			};
 };
 
 /** The findings for a profile a config file names and that did not load, on that file, at the severity `config` gives each code. */
@@ -1128,6 +1189,17 @@ export const resolveBundleSetWith = (
 		// Every finding of the set itself takes its severity from the consumer's effective config, never a default table.
 		const consumerConfig = resolved.config;
 		const issues: Array<Diagnostic> = [];
+		// `[profiles]` in a user-level or system config can neither allow nor forbid profile code: it is ignored, and named.
+		if (!resolved.projectTier && resolved.fileConfig.profiles !== undefined && resolved.configPath !== undefined) {
+			issues.push(
+				...severityIssue(
+					consumerConfig,
+					"config-misplaced-key",
+					resolved.configPath,
+					`"profiles" in ${resolved.configPath} is ignored; it belongs in the project's config (okfit.toml or okfit.local.toml), which is the only place that can allow or forbid profile code`,
+				),
+			);
+		}
 
 		// The one rule (boundary.ts): a symbolic link that physically lives inside a declared checkout may not lead
 		// outside that checkout; a link stored anywhere else belongs to the consumer and is followed. Every path this
@@ -1430,19 +1502,22 @@ export const resolveBundleSetWith = (
 					: innermost === undefined
 						? yield* readGoverning(read, draft.root, draft.real.value, {
 								issueConfig: consumerConfig,
-								// The consumer's own repository holds it: its profile code is the consumer's to run.
-								profileScope: { confineRoot: projectRoot, codeMayRun: true },
+								// The consumer's own repository holds it: its profile code is the consumer's to run, unless its config says no.
+								profileScope: { confineRoot: projectRoot, code: codeFor(resolved, undefined).code },
+								withheldBecause: codeFor(resolved, undefined).because,
 							})
 						: // A read the checkout makes fail (an unreadable directory or config) cannot be judged: the bundle is
 							// invalid with the finding and the rest of the set goes on.
 							yield* readGoverning(read, draft.root, draft.real.value, {
 								issueConfig: consumerConfig,
 								untrusted: { checkout: innermost, bundle: draft.name, checkouts: known },
-								// A checkout's profile is another repository's: it stays inside that repository and its code never runs.
+								// A checkout's profile is another repository's: it stays inside that repository, and its code runs only
+								// when the consumer's own config trusts the checkout and allows profile code.
 								profileScope: {
 									confineRoot: known.find((c) => c.name === innermost)?.real ?? draft.real.value,
-									codeMayRun: false,
+									code: codeFor(resolved, innermost).code,
 								},
+								withheldBecause: codeFor(resolved, innermost).because,
 							}).pipe(
 								Effect.catch(() =>
 									Effect.succeed<Governing>({
@@ -1495,6 +1570,12 @@ export const resolveBundleSetWith = (
 					issues: [
 						...(Option.isSome(draft.blocked) ? draft.blocked.value.issues : []),
 						...profileIssues(resolved.config, profileFileOf(resolved), resolved.profileFindings),
+						...skippedIssues(
+							resolved.config,
+							profileFileOf(resolved),
+							resolved.profile,
+							codeFor(resolved, undefined).because,
+						),
 					],
 				};
 				bundles.push(ownEntry);

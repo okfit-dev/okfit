@@ -57,17 +57,16 @@ export interface ProfileSpec {
  * - `projectRoot`: the directory a `path` is relative to and a `package` is searched upward from.
  * - `confineRoot`: the repository that holds the config naming the profile (the consumer's project root, or a checkout's
  *   root for a bundle in one). Nothing a profile names resolves, through a link or not, outside it.
- * - `codeState`: `ran` when the profile's code module may be imported, `untrusted` when it may not (a bundle read from
- *   a checkout the consumer does not own): then only the manifest is read.
- *
- * (`codeMayRun` is that choice: `true` for `ran`, `false` for `untrusted`.)
+ * - `code`: whether the profile's code module may be imported. `run`: it may. `disallowed`: the project's config switched
+ *   profile code off (`[profiles] allow_code = false`). `untrusted`: the profile lives in a checkout the consumer does not
+ *   trust. In the last two only the manifest is read, the module is never imported, and the profile's code state is that word.
  *
  * @public
  */
 export interface ProfileScope {
 	readonly projectRoot: string;
 	readonly confineRoot: string;
-	readonly codeMayRun: boolean;
+	readonly code: "run" | "disallowed" | "untrusted";
 }
 
 /**
@@ -358,12 +357,12 @@ export const loadTexts = (
 		const judged = yield* Effect.result(judgeManifest(manifest));
 		if (Result.isFailure(judged)) return rejected(judged.failure);
 		let register: ProfileRegister | undefined;
-		if (texts.entry !== undefined && scope.codeMayRun) {
+		if (texts.entry !== undefined && scope.code === "run") {
 			const imported = yield* importRegister(texts.entry.real, revision);
 			if ("problem" in imported) return refuse("profile-unloadable", imported.problem);
 			register = imported.register;
 		}
-		const withheld = texts.entry !== undefined && !scope.codeMayRun ? ("untrusted" as const) : undefined;
+		const withheld = texts.entry !== undefined && scope.code !== "run" ? scope.code : undefined;
 		const loaded = yield* Effect.result(
 			loadProfile({
 				origin: texts.origin,

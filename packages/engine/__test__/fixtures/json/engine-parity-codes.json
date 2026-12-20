@@ -1647,7 +1647,7 @@
 				"declared_in": "local",
 				"concepts": 1,
 				"okf_version": null,
-				"profile": null
+				"profile": "held"
 			},
 			{
 				"name": "aa",
@@ -1705,7 +1705,7 @@
 			"conformance_errors": 0,
 			"lint_errors": 3,
 			"lint_warnings": 4,
-			"lint_info": 0,
+			"lint_info": 1,
 			"profile_errors": 0,
 			"migration_findings": 0,
 			"concepts": 4
@@ -1764,6 +1764,14 @@
 				"severity": "warning",
 				"message": "Directory \"ideas\" has no index.md",
 				"bundle": "bb"
+			},
+			{
+				"source": "core.lint",
+				"file": "<root>/extra/okfit.toml",
+				"code": "profile-code-skipped",
+				"severity": "info",
+				"message": "the code of profile \"held\" did not run: [profiles] allow_code is false in the project's config; 1 declared check does not run (okfit context lists it)",
+				"bundle": "extra"
 			},
 			{
 				"source": "core.lint",
@@ -2059,6 +2067,15 @@
 			"message": "Link target \"missing.md\" does not exist in the bundle"
 		},
 		{
+			"bundle": "extra",
+			"tier": "lint",
+			"file": "<root>/extra/okfit.toml",
+			"code": "profile-code-skipped",
+			"severity": "info",
+			"offset": null,
+			"message": "the code of profile \"held\" did not run: [profiles] allow_code is false in the project's config; 1 declared check does not run (okfit context lists it)"
+		},
+		{
 			"bundle": "aa",
 			"tier": "lint",
 			"file": "idea.md",
@@ -2066,6 +2083,15 @@
 			"severity": "warning",
 			"offset": 111,
 			"message": "Reference \"bb:ideas/gone.md\" does not exist under \"bb\" (github.com/o/n, bb)"
+		},
+		{
+			"bundle": "aa",
+			"tier": "lint",
+			"file": "<root>/cc/aa/okfit.toml",
+			"code": "profile-contract-unsupported",
+			"severity": "error",
+			"offset": null,
+			"message": "[bundle.profile] path \"prof\": the profile was written for contract 2; this okfit supports 1"
 		},
 		{
 			"bundle": "bb",
@@ -2084,15 +2110,6 @@
 			"severity": "warning",
 			"offset": null,
 			"message": "\"repo\" in <root>/cc/bb/okfit.toml is ignored; it belongs in the consumer's config (the project's okfit.toml)"
-		},
-		{
-			"bundle": "aa",
-			"tier": "lint",
-			"file": "<root>/cc/aa/okfit.toml",
-			"code": "profile-contract-unsupported",
-			"severity": "error",
-			"offset": null,
-			"message": "[bundle.profile] path \"prof\": the profile was written for contract 2; this okfit supports 1"
 		},
 		{
 			"bundle": "bb",
