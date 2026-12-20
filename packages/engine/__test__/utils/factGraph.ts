@@ -1,14 +1,5 @@
-import { assert } from "@effect/vitest";
-import type { FactFailure, SnapshotNode } from "@effected/facts";
-import { Graph, Result } from "effect";
-
-/** Unwraps a fact read that must have succeeded; a failure fails the test with the failure's fact name and cause. */
-export const ok = <A>(result: Result.Result<A, FactFailure>): A => {
-	if (Result.isFailure(result)) {
-		assert.fail(`expected a success, got a failure of ${result.failure.fact}: ${String(result.failure.cause)}`);
-	}
-	return result.success;
-};
+import type { SnapshotNode } from "@effected/facts";
+import { Graph } from "effect";
 
 /**
  * Waits until the registry's own scheduler has dropped what nothing holds. The registry queues a removal with

@@ -19,7 +19,7 @@ import {
 	pinned,
 	validatedOf,
 } from "../utils/engine.js";
-import { macrotask, ok, snapshotNodes } from "../utils/factGraph.js";
+import { macrotask, snapshotNodes } from "../utils/factGraph.js";
 import { occurrences } from "../utils/occurrences.js";
 
 // The engine's documents as sources and facts: each file's text a keyed source, each parse a fact, the bundle a step
@@ -332,11 +332,11 @@ describe("makeDocuments over a fact graph of its own", () => {
 	it("rootFallback follows the root index's declared version, and an absent index reads as legacy", () => {
 		const { facts, documents } = setup();
 		facts.commit(documents.commitRead("/r", read({ "a.md": text("A", "x") })));
-		assert.strictEqual(ok(facts.get(documents.rootFallback("/r"))), true);
+		assert.strictEqual(facts.getOrThrow(documents.rootFallback("/r")), true);
 		facts.commit(documents.commitRead("/r", read({ "a.md": text("A", "x"), "index.md": rootIndex("0.3") })));
-		assert.strictEqual(ok(facts.get(documents.rootFallback("/r"))), false);
+		assert.strictEqual(facts.getOrThrow(documents.rootFallback("/r")), false);
 		facts.commit(documents.commitRead("/r", read({ "a.md": text("A", "x"), "index.md": rootIndex("0.2") })));
-		assert.strictEqual(ok(facts.get(documents.rootFallback("/r"))), true);
+		assert.strictEqual(facts.getOrThrow(documents.rootFallback("/r")), true);
 		facts.dispose();
 	});
 
@@ -354,8 +354,8 @@ describe("makeDocuments over a fact graph of its own", () => {
 				],
 			}),
 		);
-		assert.isUndefined(ok(facts.get(documents.parsed("/r", "a.md"))));
-		const bundle = ok(facts.get(documents.bundle("/r")));
+		assert.isUndefined(facts.getOrThrow(documents.parsed("/r", "a.md")));
+		const bundle = facts.getOrThrow(documents.bundle("/r"));
 		assert.deepStrictEqual([...bundle.concepts.keys()].map(String), ["b"]);
 		assert.deepStrictEqual(bundle.files, ["b.md"]);
 		assert.deepStrictEqual(bundle.diagnostics, [refused]);
@@ -365,8 +365,8 @@ describe("makeDocuments over a fact graph of its own", () => {
 	it("release keeps the files it is told to keep, and with none drops the whole root", async () => {
 		const { facts, documents } = setup();
 		facts.commit(documents.commitRead("/r", read({ "a.md": text("A", "x"), "b.md": text("B", "x") })));
-		ok(facts.get(documents.bundle("/r")));
-		ok(facts.get(documents.linkTargets("/r")));
+		facts.getOrThrow(documents.bundle("/r"));
+		facts.getOrThrow(documents.linkTargets("/r"));
 		assert.deepStrictEqual([...(documents.files("/r") ?? [])], ["a.md", "b.md"]);
 		facts.commit(documents.commitRead("/r", read({ "a.md": text("A", "x") })));
 		documents.release("/r", new Set(["a.md"]));
@@ -388,9 +388,9 @@ describe("makeDocuments over a fact graph of its own", () => {
 		const { facts, documents } = setup();
 		const files = { "index.md": rootIndex("0.3"), "m.md": text("A", "x"), "n.md": text("B", "x") };
 		facts.commit(documents.commitRead("/r", read(files)));
-		for (const file of Object.keys(files)) ok(facts.get(documents.parsed("/r", file)));
-		ok(facts.get(documents.bundle("/r")));
-		ok(facts.get(documents.linkTargets("/r")));
+		for (const file of Object.keys(files)) facts.getOrThrow(documents.parsed("/r", file));
+		facts.getOrThrow(documents.bundle("/r"));
+		facts.getOrThrow(documents.linkTargets("/r"));
 		assert.doesNotThrow(() => documents.release("/r"));
 		await macrotask();
 		assert.deepStrictEqual(snapshotNodes(facts.snapshot()).map(FactGraph.label), []);
@@ -406,7 +406,7 @@ describe("makeDocuments over a fact graph of its own", () => {
 				read({ "index.md": rootIndex("0.3"), "m.md": text("A", "x"), "n.md": text("B", "x") }),
 			),
 		);
-		ok(facts.get(documents.bundle("/r")));
+		facts.getOrThrow(documents.bundle("/r"));
 		facts.commit(documents.commitRead("/r", read({ "m.md": text("A", "x"), "n.md": text("B", "x") })));
 		assert.doesNotThrow(() => documents.release("/r", new Set(["m.md", "n.md"])));
 		await macrotask();
