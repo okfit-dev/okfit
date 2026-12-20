@@ -20,6 +20,7 @@ import type { ConfigSourceInfo } from "./local.js";
 import type { ProfileProse } from "./prose.js";
 import type { ResolvedProjectConfig } from "./resolve.js";
 import { mergeWithProfile } from "./resolve.js";
+import { nestedRepositoryOf } from "./workingRepository.js";
 
 /**
  * Whether a bundle's root is there and readable: `invalid` is a governing config that fails to parse, or a bundle whose
@@ -1533,7 +1534,21 @@ export const resolveBundleSetWith = (
 		for (const draft of drafts) {
 			if (draft === own) continue;
 			const innermost = draft.within.at(-1);
-			const code = innermost === undefined ? ownCode : codeFor(resolved, draft.within);
+			// A bundle outside every declared checkout is the consumer's own unless a repository of its own holds it (a gitignored
+			// clone, an undeclared submodule): naming a directory as a bundle is not trusting that repository's code.
+			const nested =
+				innermost === undefined && ownCode.code === "run" && Option.isSome(draft.real)
+					? yield* nestedRepositoryOf(draft.real.value, resolved.workingRepository)
+					: undefined;
+			const code =
+				innermost !== undefined
+					? codeFor(resolved, draft.within)
+					: nested === undefined
+						? ownCode
+						: {
+								code: "untrusted" as const,
+								because: `the bundle lies in a nested git repository (${untrustedLine(path.basename(nested))}) that is not the working repository, and no declared checkout with trusted = true holds it (declare the repository under [checkouts] and trust it to run its profile's code)`,
+							};
 			governings.set(
 				draft,
 				Option.isSome(draft.blocked) || Option.isNone(draft.real)
