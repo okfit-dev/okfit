@@ -20,6 +20,9 @@ describe("software-project docs types", () => {
 		assert.deepStrictEqual(publication?.required, ["resource", ProfileKeys.surface, ProfileKeys.renders]);
 		assert.strictEqual(publication?.fields?.[ProfileKeys.surface]?.kind, "path");
 	});
+	it("declares Publication's renders a list, so its scaffold leaves it to the author instead of asking for a string", () => {
+		assert.strictEqual(softwareProject.config.types?.Publication?.fields?.[ProfileKeys.renders]?.list, true);
+	});
 	it("lays out surfaces/ and publications/", () => {
 		const dirs = softwareProject.layout.directories.map((d) => `${d.directory}:${d.type}`);
 		assert.include(dirs, "surfaces:Surface");

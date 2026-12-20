@@ -239,6 +239,7 @@ kind = "path"
 
 [types.Publication.fields.x-okfit-renders]
 description = "The source concepts as a list of entries that each hold a path and a body digest; okfit sync --publication stamps each digest."
+list = true
 
 [types.Flow]
 description = "A named runtime sequence that crosses several modules: where it starts, which modules it passes through in order, and how it fails."

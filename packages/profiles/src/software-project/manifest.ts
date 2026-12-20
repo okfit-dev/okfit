@@ -304,6 +304,7 @@ export const manifest: ProfileManifest = {
 				[ProfileKeys.renders]: {
 					description:
 						"The source concepts as a list of entries that each hold a path and a body digest; okfit sync --publication stamps each digest.",
+					list: true,
 				},
 			},
 		},
