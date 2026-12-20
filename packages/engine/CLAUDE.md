@@ -78,10 +78,13 @@ src/
                                 repository root, its `package.json` `okfit.profile` naming the manifest), reads manifest, `package.json` and entry module
                                 confined by real path (`confineReal`, `readConfinedPrefix`) under size bounds, takes a sha256 revision over the manifest
                                 and module text, and imports the module as `<file url>?okfit=<revision>` bounded by `PROFILE_IMPORT_TIMEOUT`, only when
-                                `scope.codeMayRun`. Total: every refusal is a `ProfileRefusal` (`profile-unloadable`, `profile-contract-unsupported`)
+                                `scope.code` is `run`. Total: every refusal is a `ProfileRefusal` (`profile-unloadable`, `profile-contract-unsupported`)
                                 with one cleaned line that names no absolute path, never a failure or defect. `ProfileResolver.resolveExternal` keeps one
-                                deep-frozen result per (manifest real path, revision, codeMayRun); `mergeWithProfile` returns the refusals as
-                                `profileFindings`, which `set.ts` turns into findings on the config file
+                                deep-frozen result per (manifest real path, code state), holding only the current revision (externalCache.ts); `mergeWithProfile` returns the refusals as
+                                `profileFindings`, which `set.ts` turns into findings on the config file. `scope.code` is decided from the consumer's
+                                own config only (`okf/decisions/profile-code-trust.md`): `resolve.ts` takes `[profiles] allow_code` (false wins across the
+                                project file and the local overlay; ignored from a user-level config) into `ResolvedProjectConfig.profileCode`/`projectTier`,
+                                and `set.ts`'s `codeFor` adds the checkout's `trusted`; `disallowed`/`untrusted` load the manifest and never import the module
   mounts/
     plumbing.ts             -- MountPlumbing (Context.Service: inspect/mount/update), MountSpec, MountState, MountOutcome, MountGitError:
                                 the only code that runs git commands which change a checkout (clone, submodule add/update --init,

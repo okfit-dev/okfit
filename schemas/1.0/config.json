@@ -58,7 +58,7 @@
 								"path": {
 									"type": "string",
 									"title": "Profile path",
-									"description": "A directory holding okfit-profile.toml, relative to the project root. It must resolve, through any link, inside the project.",
+									"description": "A directory holding okfit-profile.toml, or a file with exactly that name, relative to the project root. It must resolve, through any link, inside the project.",
 									"examples": [
 										"profiles/recipes"
 									]
@@ -74,7 +74,7 @@
 							},
 							"additionalProperties": false,
 							"title": "Profile from a path or a package",
-							"description": "A profile that is not built in: set exactly one of `path` and `package`. Its code module runs only in the project's own bundle."
+							"description": "A profile that is not built in: set exactly one of `path` and `package`. Only a project's config (its file, its local overlay or --config) can name one. Its code module runs for the project's own bundle and for a bundle inside the project's repository that no declared checkout holds, unless `[profiles] allow_code` is false; for a bundle in a declared checkout it runs only when that checkout is `trusted`. Profile code is fully trusted code: it can hang okfit (the 5 second limit covers only the import promise, not a synchronous loop, a timer or an open handle) and it runs with your permissions."
 						}
 					],
 					"title": "Profile",

@@ -14,11 +14,11 @@ sources:
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:30:57Z
+  at: 2026-12-20T18:26:54Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: f0d1d674478e951f
+    body: 9fb0c89626d14599
 ---
 
 # A bundle's own config governs validation and the consumer's governs presence, location, access and context
@@ -42,8 +42,10 @@ the split has to be one rule.
   `purpose` an agent is told. It cannot change a validation key of a mounted
   bundle. The project's own `[bundle]` bundle is governed by the consumer's config, as before.
 - **A key in the wrong file is ignored with a warning.** In a mounted bundle's
-  own config, `bundles`, `checkouts` and `repo` belong in the consumer's config,
-  and `bundle_set` and `contribute` in the knowledge repository's root config.
+  own config, `bundles`, `checkouts`, `repo` and `profiles` belong in the consumer's config,
+  and `bundle_set` and `contribute` in the knowledge repository's root config. `[profiles]`
+  and `[checkouts.<name>] trusted` decide whether code runs, so only the consumer's config
+  says them ([who may run profile code](profile-code-trust.md)).
   Each is dropped before the merge and reported as `config-misplaced-key`
   (`warn`, at the severity of that bundle's own lint table) naming the file and
   the right place, as an unknown key is reported today. The check lives in the

@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T17:27:39Z
+  at: 2026-12-20T18:26:54Z
 tags:
   - architecture
 verified:
@@ -45,7 +45,7 @@ verified:
     at: 2026-12-03T23:14:35Z
 x-okfit-integrity:
   generated:
-    body: 631a80c143218872
+    body: 86ec979d07d5b5d6
   verified:
     by: human:spencer
     at: 2026-12-03T23:14:35Z
@@ -128,7 +128,8 @@ resolves against that config's project root.
 | `[bundle] name` | The `[bundle]` bundle's name; default the base name of its directory, cleaned of line breaks, control characters, bidi controls and TAG characters (`okf` when nothing is left). |
 | `[bundle_set] discover` | Globs, relative to the project root (for a config at `.config/okfit.toml`, the directory that holds `.config`, not `.config` itself), naming the `okfit.toml` of each bundle the repository holds. |
 | `[bundles.<name>]` | A bundle declared directly: `path`, optional `access`. Every bundle other than `[bundle]` carries its own `okfit.toml`. |
-| `[checkouts.<name>]` | A repository present here: `repo`, `path`, optional `kind` (`submodule`, `clone` or `path`; default `path`), `url` (where to fetch from), `bundles` (which of its bundles to take; default every one its root config discovers), `access` (default `read`), `purpose`, `layout`, `start_here`. |
+| `[checkouts.<name>]` | A repository present here: `repo`, `path`, optional `kind` (`submodule`, `clone` or `path`; default `path`), `url` (where to fetch from), `bundles` (which of its bundles to take; default every one its root config discovers), `access` (default `read`), `trusted` (default `false`: whether the code of a profile a bundle in it names may run), `purpose`, `layout`, `start_here`. |
+| `[profiles]` | `allow_code` (boolean, default `true`): whether okfit may import the code module of a profile named by `[bundle.profile]` `path` or `package`. `false` in the project file or the local overlay wins over a `true` in the other. Read from those two files only: a user-level config's `[profiles]` is ignored and `config-misplaced-key`. Another key under `[profiles]` is `config-unknown-key` naming `profiles.<key>`. A built-in profile is exempt. See [who may run profile code](../decisions/profile-code-trust.md). |
 | `[references.<name>]` | What `<name>:` means in this bundle: `repo`, and an optional `path`, a relative directory inside that repository (no leading `/`, drive letter, backslash, `.` or `..` segment). |
 | `[contribute]` | How to contribute to a knowledge repository: `flow` (`pull-request` or `push`), `branch`, `merge` (`auto-squash`, `squash` or `none`), `signed`, `needs_approval`. `okfit bundles submit` reads it from a checkout's root config (`CheckoutEntry.contribute`). |
 | `[submit]` | How `okfit bundles submit` behaves for this project: `sign` (boolean), sign submitted commits even when the knowledge repository does not require it. |
@@ -146,12 +147,12 @@ Which file each belongs in:
 
 | File | Keys |
 | --- | --- |
-| The consumer's config (committed) | `repo`, `[bundle]`, `[bundles]`, `[checkouts]`, `[bundle_set]` (a knowledge repository also keeps it in its root config), `[submit]`, `[settle]` |
+| The consumer's config (committed) | `repo`, `[bundle]`, `[bundles]`, `[checkouts]` (`trusted` included), `[bundle_set]` (a knowledge repository also keeps it in its root config), `[submit]`, `[settle]`, `[profiles]` |
 | The local file (ignored) | any key, `[submit]` and `[settle]` included; typically a checkout or bundle private to one machine |
 | A mounted bundle's own `okfit.toml` | `[bundle]` (`path = "."`, `profile`, `non_concepts`), `[lint]`, `[types]`, `[tags]`, `[actors]`, `[lifecycle]`, `[concepts]`, `[references]` |
 | A knowledge repository's root `okfit.toml` | `[bundle_set]`, `[contribute]` |
 
-`bundles`, `checkouts`, `repo` and `submit` in a mounted bundle's own config, and
+`bundles`, `checkouts`, `repo`, `submit`, `settle` and `profiles` in a mounted bundle's own config, and
 `bundle_set` and `contribute` outside a knowledge repository's root config, are
 ignored with `config-misplaced-key` ([which config
 governs](../decisions/config-authority.md)). The default `bundle.path` of `okf`
@@ -210,7 +211,8 @@ The ten codes added for OKF v0.3 default `warn`, except `resource_outside_projec
 `non_concept_unlisted` (default `warn`) is an okfit opinion, not OKF conformance (§3.2 allows such files): it reports a `.md` file that `frontmatter_missing` or `type_missing` skipped and that no glob of `[bundle] non_concepts` matches. It is silent while `non_concepts` is absent.
 `computation_missing` (default `warn`) reports an Attested Computation concept with no computation: no `computation` value (an empty or null `computation:` counts as absent) and no computation in the body under the bundle's declared reading (under 0.3 a fenced block in the `Computation` section at any heading level; under 0.2 a non-empty depth-one `Computation` section). `config_okf_version_stale` (default `warn`, bundle-level) fires when the config sets `okf_version` and the root index declares a different one, compared as versions when both parse and as strings otherwise; its message names the config file that sets `okf_version`, or says "the config" when no file is known, and when the root index's version does not parse it asks to correct `index.md` instead of offering that value (#499), and `--fix` never edits the config. `generated_at_future` (default `warn`) fires on a concept whose `generated.at` is more than five minutes later than now, because no verification can count against it (OKF 0.3 §5.3) and a single `okfit verify <id>` refuses it (a selection skips it); the message says `okfit sync` re-stamps it, or, when a verification dated between now and the stamp would then count, that sync will not and a human must correct `generated.at` or that verification.
 `scaffold_invalid` (default `warn`, bundle-level) reports a type whose scaffold cannot be built, so `okfit new` cannot make that type: a template or a derived piece (a required key, `title`, `description`) names an option the scaffold declares none for. It reads the same scaffolds `okfit context` lists, one finding per type, its message the failure `okfit new` would give (one plain line, hidden characters written as markers), no file and no range. A profile's manifest may not set its default (it is a code about the config, not about a bundle's content); the project's `[lint]` can.
-`profile_unloadable` and `profile_contract_unsupported` (both default `error`, never a profile's to default) are findings on the config file that names a profile by table: `[bundle.profile]` with exactly one of `path` (a directory holding `okfit-profile.toml`, or the manifest itself, relative to the project root, resolving inside the project) or `package` (an npm package among the project's own dependencies whose `package.json` names the manifest in `okfit.profile`). A profile that is not found, resolves or links outside the repository, is over its size bound, does not decode, or whose code module fails to load is `profile_unloadable`; one written for a contract this okfit does not support is `profile_contract_unsupported`, naming both. Either way the bundle validates against the defaults. The string form (`profile = "software-project"`, `"none"`) is unchanged, and an unknown name still only warns on stderr. A key of `[bundle.profile]` other than `path` and `package` is `config-unknown-key` naming `bundle.profile.<key>`. The schema label stays `1.0`; the published schema changed under the contract rule (`bundle.profile` became a union of a name and a table), allowed with `--allow=contract`. See [A profile resolves from a path or a package](../decisions/profile-resolution.md).
+`profile_code_skipped` (default `info`, never a profile's to default) is the finding on the config file that names a profile whose manifest loaded and whose code did not run, because `[profiles] allow_code` is false or the bundle's checkout is not `trusted`: it says why and how many declared checks do not run, and `okfit context` lists each of them as `profile-code-disallowed` or `checkout-untrusted`. See [who may run profile code](../decisions/profile-code-trust.md).
+`profile_unloadable` and `profile_contract_unsupported` (both default `error`, never a profile's to default) are findings on the config file that names a profile by table: `[bundle.profile]` with exactly one of `path` (a directory holding `okfit-profile.toml`, or the manifest itself, relative to the project root, resolving inside the project) or `package` (an npm package among the project's own dependencies whose `package.json` names the manifest in `okfit.profile`). Only a project's config (the project file, its local overlay, or `--config`) can name a profile this way; the same table in a user-level config is `profile_unloadable`. `path` names a directory that holds `okfit-profile.toml`, or a file with exactly that name, and a manifest or `package.json` that does not parse is reported by position, never by content. A profile that is not found, resolves or links outside the repository, is over its size bound, does not decode, or whose code module fails to load or returns something unreadable is `profile_unloadable`; one written for a contract this okfit does not support is `profile_contract_unsupported`, naming both. Either way the bundle validates against the defaults. The string form (`profile = "software-project"`, `"none"`) is unchanged, and an unknown name still only warns on stderr. A key of `[bundle.profile]` other than `path` and `package` is `config-unknown-key` naming `bundle.profile.<key>`. The schema label stays `1.0`; the published schema changed under the contract rule (`bundle.profile` became a union of a name and a table), allowed with `--allow=contract`. See [A profile resolves from a path or a package](../decisions/profile-resolution.md).
 
 `status_missing` defaults `off`, because the spec reads an absent `status`
 as `stable` and core keeps no opinion about it -- the software-project

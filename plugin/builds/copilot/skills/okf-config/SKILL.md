@@ -46,13 +46,25 @@ validation on the file without any further setup.
   `"software-project"`; or a table, `[bundle.profile]` with exactly one of
   `path = "tools/profile"` (a directory holding `okfit-profile.toml`, inside
   the project) or `package = "@acme/okfit-profile"` (a dependency of the
-  project), whose own code runs only for the project's own bundles), and `non_concepts`, an array of globs naming the
+  project), which only a project's config can name; its code runs for the project's own bundle and for a bundle in the project's repository that no declared checkout holds, unless `[profiles] allow_code = false`, and for a bundle in a declared checkout only when that checkout is `trusted`. Profile code is fully trusted code: it can hang okfit, since the 5 second limit covers only the import promise), and `non_concepts`, an array of globs naming the
   typeless or frontmatter-less `.md` files the bundle allows (OKF 0.3 §3.2
   lets such files exist; this is okfit's opinion). Core has no default; the
   software-project profile sets `**/README.md`, `**/AGENTS.md`,
   `**/CONTRIBUTING.md` and `**/SKILL.md`. A value in the config replaces
   that list; `[]` allows none; an invalid glob, or one with a `[` or `{` that never closes (to match the character write '\[' in single quotes or "\\[" in double quotes), fails config load. With no
   key at all the lint `non_concept_unlisted` is silent.
+- `[profiles]` -- `allow_code` (boolean, default `true`): whether okfit may import
+  the code of a profile named by `[bundle.profile]` `path` or `package`. `false`
+  in the project file or in `okfit.local.toml` wins over a `true` in the other.
+  Only those two files are read: a user-level config's `[profiles]` is ignored
+  with `config-misplaced-key`, and so is one in a mounted bundle's own config.
+  Profiles that ship with okfit are unaffected. `[checkouts.<name>] trusted`
+  (default `false`) lets the code of a profile a bundle in that checkout names
+  run; only the project's config or its local file can set it. A profile whose
+  code did not run still loads its manifest, `okfit context` lists its checks as
+  `profile-code-disallowed` or `checkout-untrusted`, and one
+  `profile_code_skipped` finding (`info`) says why. Set `allow_code = false` in
+  `okfit.local.toml` before running okfit in a repository you do not trust.
 - `[concepts]` -- `required` (array of frontmatter keys every concept must
   carry) and `tags.required` (array of tags every concept must carry).
 - `[lifecycle]` -- `default_stale_after`, a `StaleAfterDuration`: either
@@ -94,6 +106,7 @@ validation on the file without any further setup.
   | `scaffold_invalid` | `warn` |
   | `profile_unloadable` | `error` |
   | `profile_contract_unsupported` | `error` |
+  | `profile_code_skipped` | `info` |
   | `stale` | `info` |
   | `walk_unreadable` | `warn` |
   | `read_changed` | `warn` |
