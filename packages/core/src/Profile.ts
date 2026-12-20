@@ -5,6 +5,7 @@ import type { AnyCheck, Check } from "./Check.js";
 import type { Diagnostic, DiagnosticCode, DiagnosticRange } from "./Diagnostic.js";
 import { ConformanceCode, isLintCode } from "./Diagnostic.js";
 import type { Facts } from "./Facts.js";
+import { shown, unsafeBodyProblem, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
 import type { LintKey } from "./LintTable.js";
 import { LintLevel, PROFILE_MAY_DEFAULT, unknownLintKeys } from "./LintTable.js";
 import { okfitConfigFields } from "./OkfitConfig.js";
@@ -92,11 +93,43 @@ const ProfileCheckDeclaration = Schema.Struct({
 	),
 }).annotate({ title: "Profile check", description: "One `[checks.<name>]` declaration." });
 
+/**
+ * Why `value` is no path inside a bundle, or `undefined`. `okfit init` and `docs --preset` write what a manifest names
+ * under the bundle root, so a path must be relative and stay inside it: no absolute path, no drive, no backslash, no
+ * empty, `.` or `..` segment, and none of the hidden or control characters a file path is refused.
+ */
+const bundlePathProblem = (value: string): string | undefined => {
+	if (value === "") return "is empty";
+	const unsafe = unsafePathProblem(value);
+	if (unsafe !== undefined) {
+		return unsafe === "control-character"
+			? "holds a control character (a newline included)"
+			: "holds a bidi, zero-width or other invisible character";
+	}
+	if (value.startsWith("/") || value.startsWith("\\") || /^[A-Za-z]:/u.test(value)) {
+		return "is an absolute path; it must be relative to the bundle root";
+	}
+	if (value.includes("\\")) return "holds a backslash; a path is written with /";
+	if (value.split("/").some((segment) => segment === "" || segment === "." || segment === "..")) {
+		return 'has an empty, "." or ".." segment, which could leave the bundle';
+	}
+	return undefined;
+};
+
+/** A path field of a manifest: a {@link bundlePathProblem}-free string, the value shown (never echoed) in the problem. */
+const BundlePath = (description: string) =>
+	Schema.String.annotate({ description }).check(
+		Schema.makeFilter((value: string) => {
+			const problem = bundlePathProblem(value);
+			return problem === undefined || `${shown(value)} ${problem}`;
+		}),
+	);
+
 /** `[layout]`: what `okfit init` scaffolds. */
 const ProfileLayout = Schema.Struct({
 	directories: Schema.Array(
 		Schema.Struct({
-			directory: Schema.String.annotate({ description: "A directory of the bundle, relative to its root." }),
+			directory: BundlePath("A directory of the bundle, relative to its root."),
 			type: Schema.String.annotate({ description: "The `[types.<Name>]` key of the concepts held there." }),
 		}),
 	).annotate({ description: "The concept directories the bundle starts with, each with its own index.md." }),
@@ -162,12 +195,34 @@ const ProfileDocsPreset = Schema.Struct({
 	}),
 	surfaces: Schema.Array(
 		Schema.Struct({
-			file: Schema.String.annotate({ description: "The bundle-relative file the surface is written to." }),
-			frontmatter: Schema.Record(Schema.String, Schema.String).annotate({
-				description:
-					"The frontmatter to write, key by key (type, status, title, description and the profile's own keys).",
-			}),
-			body: Schema.String.annotate({ description: "The Markdown body to write." }),
+			file: BundlePath("The bundle-relative file the surface is written to."),
+			frontmatter: Schema.Record(Schema.String, Schema.String)
+				.annotate({
+					description:
+						"The frontmatter to write, key by key (type, status, title, description and the profile's own keys).",
+				})
+				.check(
+					Schema.makeFilter((record: Readonly<Record<string, string>>) =>
+						Object.entries(record).flatMap(([key, value]) => {
+							const keyProblem = unsafePathProblem(key);
+							const valueProblem = unsafeTextProblem(value);
+							return [
+								...(keyProblem === undefined
+									? []
+									: [{ path: [key], issue: `the key ${shown(key)} holds a hidden or control character` }]),
+								...(valueProblem === undefined
+									? []
+									: [{ path: [key], issue: `the value ${shown(value)} holds a hidden or control character` }]),
+							];
+						}),
+					),
+				),
+			body: Schema.String.annotate({ description: "The Markdown body to write." }).check(
+				Schema.makeFilter((value: string) => {
+					const problem = unsafeBodyProblem(value);
+					return problem === undefined || `${shown(value)} holds a hidden or control character`;
+				}),
+			),
 		}),
 	).annotate({ description: "The Surface concepts the preset writes." }),
 }).annotate({ title: "Docs preset", description: "One `[[docs_presets]]` entry." });

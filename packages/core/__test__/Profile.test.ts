@@ -692,3 +692,89 @@ describe("Profile, the contract object", () => {
 		assert.strictEqual(check.id, "recipes/photos");
 	});
 });
+
+describe("Profile.Manifest, what init writes is decided at decode", () => {
+	const RLO = "a\u202Eb";
+	/** The hostile spellings of a path: traversal, absolute, a drive, a backslash, a hidden character, a newline. */
+	const HOSTILE_PATHS: ReadonlyArray<readonly [string, string]> = [
+		["traversal", "../../etc"],
+		["traversal inside", "a/../b"],
+		["dot segment", "a/./b"],
+		["absolute", "/abs"],
+		["drive", "C:\\x"],
+		["backslash", "a\\b"],
+		["empty segment", "a//b"],
+		["right-to-left override", RLO],
+		["newline", "a\nb"],
+		["empty", ""],
+	];
+	const preset = (surface: Record<string, unknown>) => ({
+		name: "p",
+		description: "A preset.",
+		additive: false,
+		surfaces: [{ file: "surfaces/readme.md", frontmatter: { type: "Surface" }, body: "# readme\n", ...surface }],
+	});
+	const withLayout = (directory: string) => ({
+		profile: { name: "tiny", contract: 1 },
+		layout: { directories: [{ directory, type: "Recipe" }] },
+	});
+	const withPreset = (surface: Record<string, unknown>) => ({
+		profile: { name: "tiny", contract: 1 },
+		docs_presets: [preset(surface)],
+	});
+
+	it("accepts the ordinary spellings (control)", () => {
+		assert.deepStrictEqual(problemsOf(withLayout("recipes")), []);
+		assert.deepStrictEqual(problemsOf(withLayout("docs/recipes")), []);
+		assert.deepStrictEqual(problemsOf(withPreset({})), []);
+		assert.deepStrictEqual(problemsOf(withPreset({ body: "# a\n\n\tindented\r\nline\n" })), []);
+	});
+
+	for (const [label, directory] of HOSTILE_PATHS) {
+		it(`refuses a layout directory that is ${label}`, () => {
+			const problems = problemsOf(withLayout(directory));
+			assert.isTrue(
+				problems.some((line) => line.startsWith("layout.directories.0.directory:")),
+				problems.join(" | "),
+			);
+		});
+		it(`refuses a docs preset file that is ${label}`, () => {
+			const problems = problemsOf(withPreset({ file: directory }));
+			assert.isTrue(
+				problems.some((line) => line.startsWith("docs_presets.0.surfaces.0.file:")),
+				problems.join(" | "),
+			);
+		});
+	}
+
+	it("refuses a hidden character or a control character in a body, but not layout whitespace", () => {
+		for (const body of [`# a ${RLO}`, "# a\u0000", "# a\u200B", "# a\r"]) {
+			const problems = problemsOf(withPreset({ body }));
+			assert.isTrue(
+				problems.some((line) => line.startsWith("docs_presets.0.surfaces.0.body:")),
+				JSON.stringify(body),
+			);
+		}
+	});
+
+	it("refuses a hidden or control character in a frontmatter key or value, naming the key", () => {
+		for (const frontmatter of [
+			{ type: "Surface", title: `a ${RLO}` },
+			{ type: "Surface", title: "a\nb" },
+			{ [`x-${RLO}`]: "v" },
+			{ "x\nkey": "v" },
+		]) {
+			const problems = problemsOf(withPreset({ frontmatter }));
+			assert.isTrue(
+				problems.some((line) => line.startsWith("docs_presets.0.surfaces.0.frontmatter")),
+				JSON.stringify(frontmatter),
+			);
+		}
+	});
+
+	it("never echoes the hostile text: the message shows it with markers", () => {
+		const [line] = problemsOf(withLayout(RLO));
+		assert.isFalse(line?.includes("\u202E") ?? true, line);
+		assert.isTrue(line?.includes("U+202E") ?? false, line);
+	});
+});
