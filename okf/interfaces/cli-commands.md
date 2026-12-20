@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T18:26:54Z
+  at: 2026-12-20T19:18:51Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 4d9db0eb305e57e0
+    body: c96cfe900ea86f3a
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -102,7 +102,10 @@ schema](okfit-config-schema.md)). Every command that reads config
 - `--bundle <name>` runs on that one bundle instead of every present one. An
   unknown name is exit `64` and lists the declared bundles.
 - `--no-local` ignores the git-ignored local config file for the run, so the
-  result is what CI sees ([the local file](../decisions/local-config-file.md)).
+  result is what CI sees ([the local file](../decisions/local-config-file.md)). It does
+  not undo a refusal written there: a local `[profiles] allow_code = false` (or `trusted = false`)
+  still holds profile code, and a local file that cannot be read holds it too
+  ([profile code trust](../decisions/profile-code-trust.md)).
 - `--verbose` prints each loaded config file with its tier on stderr
   (`config <tier> <path>`).
 

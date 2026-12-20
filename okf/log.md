@@ -43,6 +43,7 @@
 * Updated The fact graph is the kit's @effected/facts, a contract over effect/reactivity
 * Added A profile resolves from a path or a package, inside the repository that names it
 * Added Profile code runs only where the consumer's own config lets it, and false wins
+* Updated The local config file is a project-tier overlay, never part of discovery
 
 ## 2026-12-19
 

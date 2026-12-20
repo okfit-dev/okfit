@@ -69,7 +69,9 @@ validation on the file without any further setup.
   code did not run still loads its manifest, `okfit context` lists its checks as
   `profile-code-disallowed` or `checkout-untrusted`, and one
   `profile_code_skipped` finding (`info`) says why. Set `allow_code = false` in
-  `okfit.local.toml` before running okfit in a repository you do not trust.
+  `okfit.local.toml` before running okfit in a repository you do not trust;
+  `--no-local` does not undo it. A config found in a directory above the one you
+  stand in runs no profile code unless a git repository holds both.
 - `[concepts]` -- `required` (array of frontmatter keys every concept must
   carry) and `tags.required` (array of tags every concept must carry).
 - `[lifecycle]` -- `default_stale_after`, a `StaleAfterDuration`: either

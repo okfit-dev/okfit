@@ -337,7 +337,7 @@ export const projectFilePathOf = (
 /**
  * Everything {@link resolveProjectConfig} does after its two reads: merge the local override, resolve the profile and
  * the K-4 unknown-profile warning, merge `DEFAULTS < profile < file` (D-28), then resolve the project and bundle roots
- * (K-12). Reads no file.
+ * (K-12). Reads no config file; it asks the file system only where the config sits (whether it lies in the working repository).
  *
  * @internal
  */

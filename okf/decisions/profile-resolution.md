@@ -17,11 +17,11 @@ sources:
     title: The design, section (d).
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T18:26:54Z
+  at: 2026-12-20T19:18:51Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 2cad361fd83b56a2
+    body: 2a0856eedb14ded2
 ---
 
 # A profile resolves from a path or a package, inside the repository that names it
@@ -37,8 +37,10 @@ needs a way to be named too, and it is data and code from outside the program.
 `[bundle.profile]` takes exactly one of `path` and `package`
 ([the config schema](../interfaces/okfit-config-schema.md)).
 
-- A `path` is relative to the governing config's project root (the consumer's root for
-  the project's own bundle, the bundle's own directory for a mounted one). `..` may be
+- A `path` is relative to the governing config's project root: the directory the config
+  file that names it sits in (the parent of `.config` for `.config/okfit.toml`), the bundle's
+  own directory for a mounted one. `--root` moves the project a command acts on but never
+  moves a profile: a config in one place cannot run the code of another. `..` may be
   written; the real path must stay inside the project (for a bundle in a declared
   checkout, inside that checkout). It names a directory holding `okfit-profile.toml`, or the
   manifest itself. An absolute path is refused.

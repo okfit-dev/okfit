@@ -46,7 +46,11 @@ src/
                               `ResolvedProjectConfig.profile` is `Option<LoadedProfile>` and every caller's R carries it)
                               (and mergeWithProfile, `@internal`: DEFAULTS < profile < file, shared with set.ts; resolveProjectConfig
                               is `readProjectConfigFile`, then `readLocalConfigFile` when `projectFilePathOf` names a file and
-                              `noLocal` is not set, then `resolveProjectConfigFrom`, which reads no file; all `@internal`)
+                              `noLocal` is not set (with `noLocal`, `readWithheldLocalFile`), then `resolveProjectConfigFrom`, which reads no config file but asks where the config sits; all `@internal`)
+    workingRepository.ts   -- insideWorkingRepository (`@internal`): whether the project's config files lie inside the git repository that holds the
+                              working directory (root = the nearest `.git` entry found by `Walker.ascendToMarker`, never by running git), or in the
+                              working directory itself when none does; real paths; fails closed. `resolveProjectConfigFrom` sets
+                              `ResolvedProjectConfig.configOutsideRepository` from it, and `codeFor` holds all profile code of such a config as `untrusted`
     set.ts                 -- resolveBundleSet (`resolveBundleSetWith(resolved, readConfigFile)`; `@internal` `ConfigReader`/`ConfigRead`
                               answer for every config file of the set), selectBundles, describesOwnBundle (pure: does the config, local overlay
                               included, describe a `[bundle]` bundle of its own; the language server gates on it), ownNameFromDirectory (public: the own
@@ -84,7 +88,7 @@ src/
                                 `profileFindings`, which `set.ts` turns into findings on the config file. `scope.code` is decided from the consumer's
                                 own config only (`okf/decisions/profile-code-trust.md`): `resolve.ts` takes `[profiles] allow_code` (false wins across the
                                 project file and the local overlay; ignored from a user-level config) into `ResolvedProjectConfig.profileCode`/`projectTier`,
-                                and `set.ts`'s `codeFor` adds the checkout's `trusted`; `disallowed`/`untrusted` load the manifest and never import the module
+                                and `set.ts`'s `codeFor` adds the checkouts' `trusted` (`trustedCheckouts`, read from the two files only; every checkout containing the bundle must be trusted) and holds the code of a config outside the working repository; `--no-local` reads the overlay for what it withholds only (`readWithheldLocalFile`); `disallowed`/`untrusted` load the manifest and never import the module
   mounts/
     plumbing.ts             -- MountPlumbing (Context.Service: inspect/mount/update), MountSpec, MountState, MountOutcome, MountGitError:
                                 the only code that runs git commands which change a checkout (clone, submodule add/update --init,

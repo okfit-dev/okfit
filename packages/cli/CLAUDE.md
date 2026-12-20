@@ -98,6 +98,8 @@ Exit codes: `0` clean, `1` lint/profile errors, `2` conformance errors, `3`
 infrastructure failure, `64` usage error, `130` interrupt. See `README.md`
 for the full table and the JSON envelope.
 
+To run the built bin by hand, after `pnpm build`, preload the sibling resolver, as the e2e tests do: `node --import /abs/path/to/repo/lib/test/built-siblings.mjs /abs/path/to/repo/packages/cli/dist/prod/npm/pkg/bin/okfit.js <args>` (the bare bin cannot resolve its `@okfit/*` siblings).
+
 Global audience flags (`--audience <human|agent|ci>`, `--human`, `--agent`,
 `--ci`, env `OKFIT_AUDIENCE`; more than one is exit `64`) are valid on every
 subcommand. The audience shapes output and gates prompting; it never

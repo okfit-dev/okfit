@@ -15,11 +15,11 @@ sources:
     title: ProfileScope.code withholds the module; the manifest still loads.
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T18:26:54Z
+  at: 2026-12-20T19:18:51Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 9fe8584b5c5d5cc5
+    body: e98cbe5551f62014
 ---
 
 # Profile code runs only where the consumer's own config lets it, and false wins
@@ -39,6 +39,12 @@ consumer's own config files.
   nowhere else. `false` wins: if either file says `false`, code is off, so a tracked
   `true` never undoes an untracked `false` and a tracked `false` cannot be undone by a
   local `true`. This is not the ordinary merge, where the local file would override.
+- **`--no-local` never undoes a refusal.** The flag drops the local overlay's content and its
+  grants for a run, so the result is what CI sees, but the overlay is still read for what it
+  withholds: a local `allow_code = false` or `trusted = false` still holds the code, and a local
+  `allow_code = true` or `trusted = true` grants nothing. A local file that cannot be read is no
+  failure under the flag (that is what the flag is for) but it holds the code, since nothing is
+  known about what it forbids; without the flag it fails the command as before.
 - **A user-level or system config has no say.** `[profiles]` there can neither allow nor
   forbid code: it is ignored and reported as `config-misplaced-key`. A config outside the
   project also cannot name a profile by path or package at all, and cannot trust a
@@ -48,17 +54,33 @@ consumer's own config files.
   profile's manifest cannot carry `[profiles]` or trust: the manifest schema is closed and
   refuses it, and no profile may default `profile-code-skipped`.
 - **A checkout is trusted by the consumer, per checkout.** `[checkouts.<name>] trusted =
-  true` in the project file or the local overlay; absent means `false`. It merges as
-  an ordinary key, so the local file can grant or withdraw. Trust covers the code of a
+  true` in the project file or the local overlay; absent means `false`. The local file's value
+  wins, so it can grant or withdraw. A misspelt key under `[checkouts.<name>]` is a
+  `config-unknown-key`, and `trusted` in a user-level or system config is reported as misplaced. Trust covers the code of a
   profile that a bundle in the checkout names; it never covers git inside the checkout,
   which stays in untrusted mode ([git in a checkout](untrusted-checkout-git.md)).
 - **Which bundle may run its profile's code.**
 
   | Bundle | Runs when |
   | --- | --- |
-  | The project's own, and any bundle in the consumer's repository that no declared checkout holds | `allow_code` is not `false` |
-  | A bundle in a declared checkout | its (innermost) checkout is `trusted` and `allow_code` is not `false` |
-  | Any bundle, profile built in | always: a built-in is okfit's own code, exempt from both |
+  | The project's own, and any bundle in the consumer's repository that no declared checkout holds (a `[bundles.x]` path in the repository, a gitignored clone) | `allow_code` is not `false` |
+  | A bundle in a declared checkout, including an undeclared repository inside it | every declared checkout that contains it is `trusted` (a nested checkout runs only when its outer ones are too) and `allow_code` is not `false` |
+  | Any bundle, profile built in | always: a built-in is okfit's own code, exempt from all of it |
+
+  Both rows also need the project's config to lie inside the working repository (next bullet).
+  A bundle in a repository that no checkout declares, lying inside a trusted checkout, takes
+  that checkout's trust: the consumer trusted the directory.
+- **A config above the working directory runs no code.** A project file found by walking up
+  to an ancestor directory (`/tmp/okfit.toml`) is a "project" config by resolver name only: the user
+  stood below it and never chose it. Profile code of any profile that is not built in, and a
+  trust grant, count only when the config that names them lies inside the git repository that
+  holds the working directory (the repository root or below, decided by real paths) or, when no
+  repository holds it, in the working directory itself. Otherwise the code is held as
+  `untrusted` (the status is `checkout-untrusted`, though no checkout is involved: it means the code's
+  source is not trusted to run) and one `profile-code-skipped` finding says the config is outside the working repository. An explicit
+  `--config` is not exempt. The repository root is the nearest directory with a `.git` entry,
+  found by walking the file system, never by running git, so a `.git` planted in a shared
+  ancestor counts as a root (git's own ownership check is not applied).
 
   A profile that resolves outside the repository that names it (outside the consumer's
   project root, or for a bundle in a checkout, outside that checkout) is refused before
@@ -67,11 +89,14 @@ consumer's own config files.
 - **What a withheld profile does.** Its manifest still loads, so its vocabulary applies;
   its module is never imported and `checks` is empty. Its code state is `disallowed`
   (the switch is off, or the governing config is not a project's) or `untrusted` (the checkout holds no
-  trust); when both apply, `disallowed` is reported, as the stronger statement. Each check the manifest
+  trust, or the project's config is outside the working repository); when both apply, `disallowed` is reported, as the stronger statement. Each check the manifest
   declares is listed by `okfit context` and `describe_vocabulary` with status
   `profile-code-disallowed` or `checkout-untrusted`, and one `profile-code-skipped`
   finding (default `info`, never a profile's to default) is made on the config file that
-  names the profile, saying why and how many checks do not run.
+  names the profile, saying why (naming the file that said `false`) and how many checks do not
+  run. Its severity, and that of `profile-unloadable` and `profile-contract-unsupported` for a bundle in
+  a checkout, come from the consumer's `[lint]`, never the checkout's own: a checkout cannot silence
+  the note that its code did not run.
 
 ## The default is on
 
