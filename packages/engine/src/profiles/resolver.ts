@@ -45,6 +45,8 @@ export interface ProfileResolverShape {
 	 * the manifest text and the entry module's text, so two bundles that name one profile share one frozen value and a
 	 * changed file is loaded again (the module under a query that carries the digest). The scope says what the profile may
 	 * be given: where it resolves from, the repository it may not leave, and whether its code module may run.
+	 *
+	 * @internal
 	 */
 	readonly resolveExternal: (
 		spec: ProfileSpec,

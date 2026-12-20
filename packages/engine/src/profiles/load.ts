@@ -268,7 +268,7 @@ const inspectRegistered = (
 };
 
 /**
- * The one way a profile loads: judge the manifest ({@link judgeManifest}), then, when the profile has code, call its
+ * The one way a profile loads: judge the manifest (the contract, then the whole decode), then, when the profile has code, call its
  * `register(api)` and match the checks it returns to the manifest. Any difference refuses the profile whole with
  * {@link ProfileRejected}. Total over a module that hands back hostile objects: what it returns is read once, inside one
  * guard, so a throwing getter or a Proxy is a `code-failed` refusal.
