@@ -17,6 +17,7 @@ import { readLocalOverlay } from "./overlay.js";
 import type { ProfileProse } from "./prose.js";
 import { NO_PROFILE_PROSE, profileProseOf } from "./prose.js";
 import type { BundleSetConfigError } from "./set.js";
+import { insideWorkingRepository } from "./workingRepository.js";
 
 /**
  * The profile name core's `OkfitConfig.DEFAULTS.bundle.profile` sets at runtime
@@ -76,6 +77,12 @@ export interface ResolvedProjectConfig {
 	 * project's file or its local overlay (false wins from either) or the winning config is not a project's, else `run`.
 	 */
 	readonly profileCode: "run" | "disallowed";
+	/**
+	 * Whether the project's config lies outside the working repository: not inside the git repository that holds the
+	 * working directory (the repository root or below) or, when no repository holds it, not in the working directory itself.
+	 * Such a config (found by walking up to an ancestor directory) cannot run profile code or trust a checkout.
+	 */
+	readonly configOutsideRepository: boolean;
 	/**
 	 * Why the code switch is off, as the words a finding gives: which file says `[profiles] allow_code = false` (the
 	 * project's, else its local overlay, named relative to the project root and cleaned), or that the local file could not
@@ -399,6 +406,23 @@ export const resolveProjectConfigFrom = (
 			cwd: input.cwd,
 			path,
 		});
+		// A profile the config names resolves from where that config sits, never from `--root`: the flag moves the project
+		// the command acts on, and a config in one place must not run the code of another.
+		const configRoot = resolveProjectRoot({
+			pathArg: Option.none(),
+			explicitConfigPath: input.explicitConfigPath,
+			discovered,
+			cwd: input.cwd,
+			path,
+		});
+		// A config found by walking up to an ancestor directory is not the working repository's: it cannot run profile code.
+		const configOutsideRepository =
+			ownsProject && discoveredSource !== undefined
+				? !(yield* insideWorkingRepository(input.cwd, [
+						discoveredPath ?? discoveredSource.path,
+						...Option.match(local, { onNone: () => [], onSome: (file) => [file.path] }),
+					]))
+				: false;
 		const {
 			config: merged,
 			profile,
@@ -408,7 +432,11 @@ export const resolveProjectConfigFrom = (
 		} = yield* mergeWithProfile(
 			effectiveFile,
 			ownsProject
-				? { projectRoot, confineRoot: projectRoot, code: codeSwitchedOff ? "disallowed" : "run" }
+				? {
+						projectRoot: configRoot,
+						confineRoot: configRoot,
+						code: codeSwitchedOff ? "disallowed" : configOutsideRepository ? "untrusted" : "run",
+					}
 				: NOT_A_PROJECT_CONFIG,
 		);
 		const bundleRoot = resolveBundleRoot(projectRoot, merged, path);
@@ -447,6 +475,7 @@ export const resolveProjectConfigFrom = (
 			projectTier: ownsProject,
 			profileCode: ownsProject && !codeSwitchedOff ? "run" : "disallowed",
 			...(codeOff === undefined ? {} : { profileCodeOff: codeOff }),
+			configOutsideRepository,
 			trustedCheckouts: ownsProject ? trustedCheckoutsOf(fileConfig, localConfig, withheld) : [],
 		};
 	});

@@ -712,7 +712,10 @@ const skippedIssues = (
  * inside it.
  */
 const codeFor = (
-	resolved: Pick<ResolvedProjectConfig, "profileCode" | "profileCodeOff" | "projectTier" | "trustedCheckouts">,
+	resolved: Pick<
+		ResolvedProjectConfig,
+		"profileCode" | "profileCodeOff" | "projectTier" | "trustedCheckouts" | "configOutsideRepository"
+	>,
 	within: ReadonlyArray<string>,
 ): { readonly code: ProfileScope["code"]; readonly because: string } => {
 	if (resolved.profileCode === "disallowed") {
@@ -721,6 +724,13 @@ const codeFor = (
 			because: resolved.projectTier
 				? (resolved.profileCodeOff ?? "[profiles] allow_code is false in the project's config")
 				: "the config that governs this run is not a project's config, which cannot allow profile code",
+		};
+	}
+	if (resolved.configOutsideRepository) {
+		return {
+			code: "untrusted",
+			because:
+				"the project's config lies outside the git repository that holds the working directory (okfit runs profile code only from a config inside it, or in the working directory when no repository holds it)",
 		};
 	}
 	const untrusted = within.find((name) => !resolved.trustedCheckouts.includes(name));

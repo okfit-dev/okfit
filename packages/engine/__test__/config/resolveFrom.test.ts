@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { NodeCrypto } from "@effect/platform-node";
+import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Layer, Option, Path } from "effect";
@@ -47,6 +47,21 @@ const PROJECT = 'bundle.profile = "none"\n';
 const LOCAL = '[bundle]\npath = "elsewhere"\n';
 const offlineLayer = Layer.mergeAll(Path.layer, MemoryFileSystem.layerDying, NodeCrypto.layerDigest, testProfiles);
 
+/**
+ * The live file system with every read of a file's content or a directory's entries dying: resolving from what was read
+ * still asks where the config sits (`realPath`, `exists`), to tell whether it lies in the working repository, and nothing more.
+ */
+const contentDying = Layer.mergeAll(
+	MemoryFileSystem.layerFaulty({
+		readFile: () => Effect.die("resolveProjectConfigFrom read a file"),
+		readFileString: () => Effect.die("resolveProjectConfigFrom read a file"),
+		readDirectory: () => Effect.die("resolveProjectConfigFrom listed a directory"),
+	}).pipe(Layer.provide(NodeServices.layer)),
+	Path.layer,
+	NodeCrypto.layerDigest,
+	testProfiles,
+);
+
 describe("resolveProjectConfig is a composition", () => {
 	it.effect("the composition equals resolveProjectConfig", () =>
 		Effect.gen(function* () {
@@ -73,7 +88,7 @@ describe("resolveProjectConfig is a composition", () => {
 		}),
 	);
 
-	it.effect("resolveProjectConfigFrom reads no file", () =>
+	it.effect("resolveProjectConfigFrom reads no config file", () =>
 		withDir("okfit-resolve-from-", (dir) =>
 			Effect.gen(function* () {
 				yield* writeTree(dir, { "okfit.toml": PROJECT, "okfit.local.toml": LOCAL });
@@ -85,7 +100,7 @@ describe("resolveProjectConfig is a composition", () => {
 				assert.isTrue(Option.isSome(local));
 				const real = yield* withConfig(dir, resolveProjectConfig(input));
 
-				const offline = yield* resolveProjectConfigFrom(input, file, local).pipe(Effect.provide(offlineLayer));
+				const offline = yield* resolveProjectConfigFrom(input, file, local).pipe(Effect.provide(contentDying));
 				assert.deepStrictEqual(offline, real);
 			}),
 		),

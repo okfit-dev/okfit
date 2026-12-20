@@ -160,6 +160,51 @@ describe("a profile named by a config outside the project, through the built bin
 	);
 });
 
+describe("a config found in a directory above the working directory, through the built bin", () => {
+	const exists = (path: string): Promise<boolean> =>
+		stat(path).then(
+			() => true,
+			() => false,
+		);
+
+	it.effect("holds the code of a profile it names unless a repository holds both", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* Effect.promise(() => makeSandbox());
+			const marker = join(sandbox.cwd, "marker.txt");
+			const work = join(sandbox.cwd, "work");
+			yield* Effect.promise(async () => {
+				// The project lives in `cwd`; the user stands in `cwd/work`, which has no config of its own.
+				await seed(sandbox.cwd);
+				await mkdir(work, { recursive: true });
+				await cp(join(RECIPES, "okfit-profile.toml"), join(sandbox.cwd, "prof", "okfit-profile.toml"));
+				await write(
+					join(sandbox.cwd, "prof", "checks.js"),
+					`import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "ran");\nexport default () => ({ checks: [] });\n`,
+				);
+			});
+			const held = yield* runOkfit(["validate", "--format", "json", "--skip-provenance"], { ...sandbox, cwd: work });
+			const report = JSON.parse(held.stdout) as { diagnostics: ReadonlyArray<{ code: string; message: string }> };
+			const skipped = report.diagnostics.filter((d) => d.code === "profile-code-skipped");
+			assert.strictEqual(skipped.length, 1, held.stdout);
+			assert.include(skipped[0]?.message ?? "", "outside the git repository");
+			assert.isFalse(yield* Effect.promise(() => exists(marker)), "the ancestor's module was imported");
+
+			// Control 1: standing in the config's own directory, the module runs, so the marker can appear.
+			yield* runOkfit(["validate", "--format", "json", "--skip-provenance"], sandbox);
+			assert.strictEqual(yield* Effect.promise(() => readFile(marker, "utf8")), "ran");
+
+			// Control 2: with a repository holding both the config and the working directory, the module runs from below.
+			yield* Effect.promise(async () => {
+				await rm(marker);
+				await mkdir(join(sandbox.cwd, ".git"), { recursive: true });
+				await write(join(sandbox.cwd, ".git", "HEAD"), "ref: refs/heads/main\n");
+			});
+			yield* runOkfit(["validate", "--format", "json", "--skip-provenance"], { ...sandbox, cwd: work });
+			assert.strictEqual(yield* Effect.promise(() => readFile(marker, "utf8")), "ran");
+		}).pipe(Effect.provide(NodeServices.layer)),
+	);
+});
+
 describe("the switch for profile code, through the built bin", () => {
 	const exists = (path: string): Promise<boolean> =>
 		stat(path).then(
