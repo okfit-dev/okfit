@@ -2,8 +2,10 @@ import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemFaults } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
+import type { CapturedSpan } from "@effected/plugin/testing";
 import { SpanCapture } from "@effected/plugin/testing";
 import { RepositoryConfigRefusedError, Trust } from "@okfit/profiles";
+import type { Exit } from "effect";
 import { Clock, Deferred, Effect, Fiber, Option, PlatformError } from "effect";
 import { selectBundles } from "../../src/config/set.js";
 import type { EngineExtra } from "../../src/engine/Engine.js";
@@ -16,14 +18,12 @@ import { NOW, NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinn
 import { addAndValidateAll, realGitPlatform, setOf } from "../utils/folderValidate.js";
 import { commit, git, initRepo, withDir } from "../utils/git.js";
 import { setAt, writeTree } from "../utils/set.js";
-import type { EndedSpan } from "../utils/spanEnds.js";
-import { makeEndCounter } from "../utils/spanEnds.js";
 
 // The `Validate.run` span ends exactly once, with the outcome of its bundle's step: a success, a failure when the step
 // fails (its own read, or a check that fails the bundle, or a declared checkout that is refused), a defect, or an
 // interruption wherever it lands. Its `okfit.diagnostics.count` is what the bundle reports, the entry's own findings
 // included. The spans are counted by the kit's `SpanCapture` (`timesEnded`, since the core span ignores a second `end`),
-// or by `utils/spanEnds.ts` where a test must land an interruption inside an `end`.
+// whose `onEnd` hook lands an interruption inside an `end`.
 
 const NOTES = `${ROOT}/notes.md`;
 /** A bundle that reports exactly one finding: a concept with a link to nowhere. */
@@ -35,13 +35,35 @@ const WITH_FINDING = {
 const WITH_NOTES = { ...SEED, [NOTES]: "# Notes\n\nNo frontmatter.\n" };
 
 /** The `Validate.run` spans of a run, which must be exactly one, ended exactly once. */
-const onlyRun = (spans: ReadonlyArray<EndedSpan>): EndedSpan => {
+const onlyRun = (spans: ReadonlyArray<CapturedSpan>): CapturedSpan => {
 	const runs = spans.filter((span) => span.name === "Validate.run");
 	assert.strictEqual(runs.length, 1, `Validate.run spans: ${runs.length}`);
-	const run = runs[0] as EndedSpan;
+	const run = runs[0] as CapturedSpan;
 	assert.strictEqual(run.timesEnded, 1, `Validate.run was ended ${run.timesEnded} times`);
 	return run;
 };
+
+/**
+ * Forks `program` under `SpanCapture` and awaits it, calling `interrupt` from the kit's `onEnd` hook, which runs inside a
+ * span's `end` before the capture records it: an interruption lands at that one instant. The fiber is made inside the
+ * effect given to `run`, so `onEnd` can reach it.
+ */
+const interruptedAt = <A, E, R>(
+	program: Effect.Effect<A, E, R>,
+	onEnd: (span: CapturedSpan, interrupt: () => void) => void,
+): Effect.Effect<{ readonly exit: Exit.Exit<A, E>; readonly spans: ReadonlyArray<CapturedSpan> }, never, R> =>
+	Effect.gen(function* () {
+		let fiber: Fiber.Fiber<A, E> | undefined;
+		const { exit, spans } = yield* SpanCapture.run(
+			Effect.gen(function* () {
+				fiber = yield* Effect.forkChild(program);
+				return yield* Fiber.await(fiber);
+			}),
+			{ onEnd: (span) => onEnd(span, () => fiber?.interruptUnsafe()) },
+		);
+		if (exit._tag !== "Success") return yield* Effect.die("the awaiting of the forked run failed");
+		return { exit: exit.value, spans };
+	});
 
 /** A fault that answers the second `open` of `NOTES` (the step's own read of it) with `answer`, and lets every other call through. */
 const onSecondOpen = (answer: () => Effect.Effect<never, PlatformError.PlatformError>): MemoryFileSystemFaults => {
@@ -129,11 +151,14 @@ describe("the Validate.run span ends with its step's outcome", () => {
 		let opens = 0;
 		const gate = MemoryFileSystem.gate({ when: (paths) => paths.includes(NOTES) && ++opens === 2 });
 		return Effect.gen(function* () {
-			const counter = makeEndCounter();
-			const fiber = yield* Effect.forkChild(validateOnce({}, "0.3").pipe(Effect.withTracer(counter.tracer)));
-			yield* Deferred.await(gate.arrived);
-			yield* Fiber.interrupt(fiber);
-			const run = onlyRun(counter.spans());
+			const { spans } = yield* SpanCapture.run(
+				Effect.gen(function* () {
+					const fiber = yield* Effect.forkChild(validateOnce({}, "0.3"));
+					yield* Deferred.await(gate.arrived);
+					yield* Fiber.interrupt(fiber);
+				}),
+			);
+			const run = onlyRun(spans);
 			assert.strictEqual(run.outcome, "interrupt");
 			assert.isFalse(run.attributes.has("okfit.diagnostics.count"));
 		}).pipe(Effect.provide(enginePlatform(WITH_NOTES, { faults: { open: gate } })));
@@ -149,13 +174,14 @@ describe("the Validate.run span ends with its step's outcome", () => {
 				reads: {},
 				effect: Effect.andThen(Deferred.succeed(arrived, undefined), Effect.never),
 			}).check;
-			const counter = makeEndCounter();
-			const fiber = yield* Effect.forkChild(
-				validateOnce({ checks: [holding] }).pipe(Effect.withTracer(counter.tracer)),
+			const { spans } = yield* SpanCapture.run(
+				Effect.gen(function* () {
+					const fiber = yield* Effect.forkChild(validateOnce({ checks: [holding] }));
+					yield* Deferred.await(arrived);
+					yield* Fiber.interrupt(fiber);
+				}),
 			);
-			yield* Deferred.await(arrived);
-			yield* Fiber.interrupt(fiber);
-			const run = onlyRun(counter.spans());
+			const run = onlyRun(spans);
 			assert.strictEqual(run.outcome, "interrupt");
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
@@ -164,15 +190,12 @@ describe("the Validate.run span ends with its step's outcome", () => {
 		Effect.gen(function* () {
 			// `Engine.bundleStep` ends after `Validate.run` was opened and handed back, and before the engine's own handler
 			// for the span could run: the interruption lands in that gap, at the one instant the span has no owner but its step.
-			let fiber: Fiber.Fiber<unknown, unknown> | undefined;
-			const counter = makeEndCounter((name) => {
-				if (name === "Engine.bundleStep") fiber?.interruptUnsafe();
+			const { exit, spans } = yield* interruptedAt(validateOnce(), (span, interrupt) => {
+				if (span.name === "Engine.bundleStep") interrupt();
 			});
-			fiber = yield* Effect.forkChild(validateOnce().pipe(Effect.withTracer(counter.tracer)));
-			const exit = yield* Fiber.await(fiber);
 			// The control: the interruption did land, so the run did not finish.
 			assert.isTrue(exit._tag === "Failure" && exit.cause.reasons.some((reason) => reason._tag === "Interrupt"));
-			const run = onlyRun(counter.spans());
+			const run = onlyRun(spans);
 			assert.strictEqual(run.outcome, "interrupt");
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
@@ -183,28 +206,29 @@ describe("the Validate.run span ends with its step's outcome", () => {
 			// between the engine's explicit end beginning and the span being ended, the one place a claim made before the end
 			// could strand it.
 			let armed = false;
-			let fiber: Fiber.Fiber<unknown, unknown> | undefined;
+			let interruptRun = (): void => {};
 			const base = yield* Clock.Clock;
 			const interrupting: Clock.Clock = Object.assign(Object.create(base) as Clock.Clock, {
 				currentTimeNanos: Effect.suspend(() => {
 					if (armed) {
 						armed = false;
-						fiber?.interruptUnsafe();
+						interruptRun();
 					}
 					return base.currentTimeNanos;
 				}),
 			});
-			const counter = makeEndCounter((name) => {
-				if (name === "Engine.bundleStep") armed = true;
-			});
-			fiber = yield* Effect.forkChild(
-				validateOnce().pipe(Effect.provideService(Clock.Clock, interrupting), Effect.withTracer(counter.tracer)),
+			const { exit, spans } = yield* interruptedAt(
+				validateOnce().pipe(Effect.provideService(Clock.Clock, interrupting)),
+				(span, interrupt) => {
+					if (span.name !== "Engine.bundleStep") return;
+					armed = true;
+					interruptRun = interrupt;
+				},
 			);
-			const exit = yield* Fiber.await(fiber);
 			// The control: the interruption landed (the clock read disarmed itself), so the run did not finish.
 			assert.isFalse(armed, "the interrupting clock was never read");
 			assert.isTrue(exit._tag === "Failure" && exit.cause.reasons.some((reason) => reason._tag === "Interrupt"));
-			const run = onlyRun(counter.spans());
+			const run = onlyRun(spans);
 			assert.strictEqual(run.outcome, "interrupt");
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
@@ -213,14 +237,11 @@ describe("the Validate.run span ends with its step's outcome", () => {
 		Effect.gen(function* () {
 			// The interruption lands right after the engine ended the span itself, so its `onExit` end runs with an interrupt
 			// exit: the guard must leave the span as it was ended, a success, and not end it a second time.
-			let fiber: Fiber.Fiber<unknown, unknown> | undefined;
-			const counter = makeEndCounter((name) => {
-				if (name === "Validate.run") fiber?.interruptUnsafe();
+			const { exit, spans } = yield* interruptedAt(validateOnce(), (span, interrupt) => {
+				if (span.name === "Validate.run") interrupt();
 			});
-			fiber = yield* Effect.forkChild(validateOnce().pipe(Effect.withTracer(counter.tracer)));
-			const exit = yield* Fiber.await(fiber);
 			assert.isTrue(exit._tag === "Failure" && exit.cause.reasons.some((reason) => reason._tag === "Interrupt"));
-			const run = onlyRun(counter.spans());
+			const run = onlyRun(spans);
 			assert.strictEqual(run.outcome, "success");
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);

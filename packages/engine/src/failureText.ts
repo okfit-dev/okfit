@@ -80,6 +80,9 @@ const scrubGitDirs = (text: string): string => {
 	return cursor === 0 ? text : out + text.slice(cursor);
 };
 
+/** A control character a line of text has no use for: every one but the line breaks and the tab. */
+const CONTROL = /(?![\n\r\t])\p{Cc}/gu;
+
 /** A GitHub token by its shape: a classic or app token, or a fine-grained personal access token, glued or not. */
 const TOKEN_SHAPE = /(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g;
 
@@ -87,7 +90,8 @@ const TOKEN_SHAPE = /(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})
  * The one scrub for text that quotes git: a remote's credential (`GitRemote.redactText`), then each path of
  * `options.paths` as its label (a path too short or too bare to name a place, such as `/`, is skipped), then the
  * token's value as `<token>`, then any path through a `.git` directory (`<git-dir>`) and any GitHub token by its
- * shape (`<token>`). The mount, settle and submit messages, the stranded and project-root reads, the check runner's
+ * shape (`<token>`), and each control character but a line break and a tab as a space (a fact's name holds the NUL of its
+ * member key). The mount, settle and submit messages, the stranded and project-root reads, the check runner's
  * failures and {@link describeFailure} all scrub through here, so no route keeps a copy.
  *
  * @internal
@@ -96,7 +100,7 @@ export const scrubText = (text: string, options: ScrubOptions = {}): string => {
 	let out = GitRemote.redactText(text);
 	for (const [path, label] of options.paths ?? []) if (scrubbablePath(path)) out = out.split(path).join(label);
 	if (options.token !== undefined && options.token !== "") out = out.split(options.token).join("<token>");
-	return scrubGitDirs(out).replace(TOKEN_SHAPE, "<token>");
+	return scrubGitDirs(out).replace(TOKEN_SHAPE, "<token>").replace(CONTROL, " ");
 };
 
 /** The directories a kit error names (`cwd`, the work tree git found): the paths of its own text. */

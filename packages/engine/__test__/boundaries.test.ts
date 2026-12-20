@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { builtinModules } from "node:module";
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
@@ -7,29 +6,12 @@ import { SourceBoundary } from "@effected/workspaces/testing";
 import { Effect } from "effect";
 
 const SRC_ROOT = join(import.meta.dirname, "..", "src");
-const FACTS_ROOT = join(SRC_ROOT, "facts");
-
 /**
- * The fact graph is pure: it reaches no platform, no other workspace package and no kit package, and nothing outside
- * its own folder. `./errors.js` and `./snapshot.js` between its own files are fine; `../` and deeper are not. This
- * denylist names what a reader expects to be refused; the allowlist below is what actually bounds the folder.
+ * The fact graph is not public: `src/index.ts` names no specifier of `@effected/facts`, the kit package that runs it. A
+ * `forbidTokens` rule cannot do this (a token never matches inside a string, and a specifier is one), so it is a
+ * `forbidImports` rule: an entry forbids its own specifier and every subpath of it.
  */
-const FACTS_RULE = {
-	forbidImports: ["node:*", ...builtinModules, "@okfit/*", "@effected/*", "@effect/*", "../*"],
-};
-
-/**
- * The only specifiers the fact graph may import: `effect`, a subpath of it, and a sibling file. The kit folds a relative
- * specifier's `.` and `..` segments before it matches, so `./../x.js` is `../x.js` and `"./*"` does not admit it.
- */
-const FACTS_ALLOW_RULE = { allowImports: ["effect", "./*"] };
-
-/**
- * The fact graph is not public yet: `src/index.ts` names no specifier under `./facts`. A `forbidTokens` rule cannot do
- * this (a token never matches inside a string, and a specifier is one), so it is a `forbidImports` rule: an entry
- * forbids its own specifier and every subpath of it.
- */
-const FACTS_EXPORT_RULE = { forbidImports: ["./facts"] };
+const FACTS_EXPORT_RULE = { forbidImports: ["@effected/facts"] };
 
 /** K-9: no file under `src/` may import these three names from `@effected/app`. */
 const APP_RULE = { forbidImportedNames: { from: "@effected/app", names: ["App", "AppStore", "AppCache"] } };
@@ -125,79 +107,9 @@ describe("@okfit/engine boundaries", () => {
 		assert.strictEqual(flagged('import { Effect } from "effect";'), 0);
 	});
 
-	// The first confinement rule, `effect/reactivity` only in the fact graph, scans every package's `src/`; it lives in
-	// `@okfit/plugin`'s `reactivityBoundary.test.ts` for that reason. The two rules below stay with this package.
-	it.effect("the fact graph imports nothing but effect, its subpaths and its own files", () =>
-		Effect.gen(function* () {
-			const scan = yield* SourceBoundary.scan({ root: FACTS_ROOT, rules: [FACTS_RULE, FACTS_ALLOW_RULE] });
-			// Non-vacuity: a moved folder would otherwise scan nothing and pass.
-			assert.isAbove(scan.files.length, 0);
-			// Joined, so a failure prints the offending files instead of an elided array.
-			assert.strictEqual(scan.violations.join("\n"), "");
-			// Non-vacuity: the allowlist is judged over imports the folder really makes.
-			const imported = scan.files.flatMap((file) =>
-				SourceBoundary.importSpecifiers(readFileSync(join(FACTS_ROOT, file), "utf8")),
-			);
-			assert.include(imported, "effect/reactivity");
-		}).pipe(Effect.provide(NodeServices.layer)),
-	);
-
-	it("the facts allowlist flags a third-party, an escaping and a look-alike specifier and lets the permitted ones through", () => {
-		const flagged = (source: string) => SourceBoundary.check("facts/x.ts", source, [FACTS_ALLOW_RULE]).length;
-		assert.isAbove(flagged('import x from "lodash";'), 0);
-		assert.isAbove(flagged('import { y } from "lodash/fp";'), 0);
-		assert.isAbove(flagged('export * from "../other.js";'), 0);
-		assert.isAbove(flagged('import "./../other.js";'), 0);
-		assert.isAbove(flagged('import { z } from "effectful";'), 0);
-		assert.isAbove(flagged('const m = await import("zod");'), 0);
-		assert.strictEqual(
-			flagged(
-				'import { Equal } from "effect";\nimport { Atom } from "effect/reactivity";\nimport type { A } from "./errors.js";\nimport "./sub/../b.js";',
-			),
-			0,
-		);
-	});
-
-	it("the facts rule flags every kind of outside import and lets the fact graph's own imports through", () => {
-		const flagged = (source: string) => SourceBoundary.check("facts/x.ts", source, [FACTS_RULE]).length;
-		assert.isAbove(flagged('import { readFileSync } from "node:fs";'), 0);
-		assert.isAbove(flagged('import { readFileSync } from "fs";'), 0);
-		assert.isAbove(flagged('import { cwd } from "node:process";'), 0);
-		assert.isAbove(flagged('import { Bundle } from "@okfit/core";'), 0);
-		assert.isAbove(flagged('import { Glob } from "@effected/glob";'), 0);
-		assert.isAbove(flagged('import { NodeServices } from "@effect/platform-node";'), 0);
-		assert.isAbove(flagged('import { Now } from "../validate/run.js";'), 0);
-		assert.isAbove(flagged('import { x } from "../../errors.js";'), 0);
-		assert.strictEqual(flagged('import { FactFailure } from "./errors.js";'), 0);
-		assert.strictEqual(flagged('import type { SnapshotNode } from "./snapshot.js";'), 0);
-		assert.strictEqual(flagged('import { Equal, Result } from "effect";'), 0);
-		assert.strictEqual(flagged('import { Atom, AtomRegistry } from "effect/reactivity";'), 0);
-	});
-
-	// `make({ loopWalk })` is for the fact graph's own tests: it turns loop detection off so the recompute bound is
-	// what ends a loop. No engine code may reach for it. The control below proves the rule matches the option key.
-	const LOOP_WALK_RULE = { forbidTokens: ["loopWalk"] };
-
-	it.effect("no file outside facts names loopWalk", () =>
-		Effect.gen(function* () {
-			const scan = yield* SourceBoundary.scan({ root: SRC_ROOT, rules: [LOOP_WALK_RULE], allow: ["facts/**"] });
-			// Non-vacuity: files were scanned, and the facts folder is what the allowance exempted.
-			assert.isAbove(scan.files.length, 0);
-			assert.isAbove(scan.allowed.length, 0);
-			assert.isTrue(scan.allowed.every((file) => file.startsWith("facts/")));
-			assert.strictEqual(scan.violations.join("\n"), "");
-		}).pipe(Effect.provide(NodeServices.layer)),
-	);
-
-	it("the loopWalk rule flags the option and spares a neighbouring name", () => {
-		const flagged = (source: string) => SourceBoundary.check("engine/x.ts", source, [LOOP_WALK_RULE]).length;
-		assert.isAbove(flagged("const g = make({ loopWalk: false });"), 0);
-		assert.isAbove(flagged("options.loopWalk;"), 0);
-		assert.strictEqual(flagged("const g = make({ walk: false });"), 0);
-		assert.strictEqual(flagged("// loopWalk is for tests"), 0);
-	});
-
-	it("src/index.ts names no ./facts specifier", () => {
+	// `effect/reactivity` is imported by no file of the workspace: the rule scans every package's `src/`, so it lives in
+	// `@okfit/plugin`'s `reactivityBoundary.test.ts`.
+	it("src/index.ts names no @effected/facts specifier", () => {
 		const text = readFileSync(join(SRC_ROOT, "index.ts"), "utf8");
 		// Non-vacuity: an emptied or moved barrel would otherwise pass for free.
 		assert.isAbove(SourceBoundary.importSpecifiers(text).length, 0);
@@ -209,24 +121,83 @@ describe("@okfit/engine boundaries", () => {
 		);
 	});
 
-	it("the index rule flags every form of a ./facts specifier and spares its neighbours", () => {
+	it("the index rule flags every form of an @effected/facts specifier and spares its neighbours", () => {
 		const flagged = (source: string) => SourceBoundary.check("index.ts", source, [FACTS_EXPORT_RULE]).length;
-		assert.isAbove(flagged('export * from "./facts/FactGraph.js";'), 0);
-		assert.isAbove(flagged('export { make } from "./facts/FactGraph.js";'), 0);
-		assert.isAbove(flagged('export type { Source } from "./facts/FactGraph.js";'), 0);
-		assert.isAbove(flagged('export * as FactGraph from "./facts/index.js";'), 0);
-		assert.isAbove(flagged('import "./facts/errors.js";'), 0);
+		assert.isAbove(flagged('export * from "@effected/facts";'), 0);
+		assert.isAbove(flagged('export { FactGraph } from "@effected/facts";'), 0);
+		assert.isAbove(flagged('export type { Source } from "@effected/facts";'), 0);
+		assert.isAbove(flagged('export * as Facts from "@effected/facts";'), 0);
+		assert.isAbove(flagged('import "@effected/facts";'), 0);
 		assert.strictEqual(flagged('export * from "./errors.js";'), 0);
-		assert.strictEqual(flagged('export * from "./factsheet.js";'), 0);
+		assert.strictEqual(flagged('export * from "@effected/factsheet";'), 0);
 	});
 });
 
 /**
- * What the fact graph names and the public engine surface must not: a type from `src/facts/` in the built entry. `Source<`
- * is bounded on the left so a name that merely ends in it (`ConfigSource<...>`, in a comment) is not one.
+ * What the fact graph names and the public engine surface must not: a type of the fact graph, or an internal engine shape,
+ * in the built entry. `Source<` is bounded on the left so a name that merely ends in it (`ConfigSource<...>`, in a comment)
+ * is not one.
  */
 const FACT_GRAPH_NAMES =
 	/\bSource<|\bSnapshotNode\b|\bRecomputed\b|\bFactFailure\b|\bAtomRegistry\b|\bEventOutcome\b|\bEngineShape\b|\bsnapshot\??:/g;
+
+/**
+ * What the kit package contributes to a declaration, so a leak through it is caught whichever way it arrives: the
+ * package specifier (a rolled-up `.d.ts` keeps the import of a dependency) or one of its type names. `Change` and
+ * `Read` are common words, so they count only in a type position (after `:`, `<`, `|`, `&`, `(` or `,` and before
+ * the punctuation that ends a type): a doc comment that begins "Read once ..." is not a leak.
+ */
+const FACT_GRAPH_LEAKS: ReadonlyArray<{
+	readonly name: string;
+	readonly pattern: RegExp;
+	/** A declaration line the guard must flag. */
+	readonly flags: string;
+	/** A look-alike it must spare. */
+	readonly spares: string;
+}> = [
+	{
+		name: "@effected/facts",
+		pattern: /@effected\/facts(?![\w-])/,
+		flags: 'import type { FactGraph } from "@effected/facts";',
+		spares: 'import { Git } from "@effected/git"; // see @effected/factsheet',
+	},
+	{
+		name: "FactGraph",
+		pattern: /\bFactGraph\b/,
+		flags: "export declare const run: (facts: FactGraph) => void;",
+		spares: "export declare const run: (facts: FactGraphs) => void;",
+	},
+	{
+		name: "SourceFamily",
+		pattern: /\bSourceFamily\b/,
+		flags: "readonly files: SourceFamily<string, Text>;",
+		spares: "readonly files: SourceFamilyOf<string, Text>;",
+	},
+	{
+		name: "Fact<",
+		pattern: /\bFact</,
+		flags: "readonly verdict: Fact<Verdict>;",
+		spares: "readonly verdict: ConceptFact<Verdict>;",
+	},
+	{
+		name: "Family<",
+		pattern: /\bFamily</,
+		flags: "readonly parsed: Family<Parsed>;",
+		spares: "readonly parsed: ProfileFamily<Parsed>;",
+	},
+	{
+		name: "Change",
+		pattern: /[:<|&(,]\s*Change\b(?=\s*(?:[;,)>|&[]|=>))/,
+		flags: "readonly changes: ReadonlyArray<Change>;",
+		spares: "/** Change the file. */ readonly change: ChangeSet; // Change: none",
+	},
+	{
+		name: "Read",
+		pattern: /[:<|&(,]\s*Read\b(?=\s*(?:[;,)>|&[]|=>))/,
+		flags: "export declare const compute: (read: Read) => void;",
+		spares: "/** Read once by the caller. */ readonly mode: ReadonlyArray<T>; readonly r: Reader;",
+	},
+];
 
 /** The built entry declaration: `pnpm build` writes it, and `pnpm test` builds first. */
 const BUILT_ENTRY = join(import.meta.dirname, "..", "dist", "prod", "npm", "pkg", "index.d.ts");
@@ -243,6 +214,19 @@ describe("@okfit/engine public surface", () => {
 			["Source<", "SnapshotNode", "Recomputed", "EventOutcome", "EngineShape", "snapshot:"],
 		);
 		assert.deepStrictEqual(text.match(FACT_GRAPH_NAMES) ?? [], []);
+	});
+
+	it("the built entry names neither @effected/facts nor a type it exports", () => {
+		const text = readFileSync(BUILT_ENTRY, "utf8");
+		// Control: the entry is the engine's own, so a pass is not an empty or misplaced file.
+		assert.include(text, "makeEngine");
+		for (const { name, pattern, flags, spares } of FACT_GRAPH_LEAKS) {
+			// Controls per pattern: it flags a declaration that leaks the name, and spares a look-alike.
+			assert.isTrue(pattern.test(flags), `${name} flags: ${flags}`);
+			assert.isFalse(pattern.test(spares), `${name} spares: ${spares}`);
+			const leaks = text.split("\n").filter((line) => pattern.test(line));
+			assert.deepStrictEqual(leaks, [], name);
+		}
 	});
 
 	it("the built entry exports the folder run recipe both front ends call", () => {

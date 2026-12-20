@@ -19,6 +19,9 @@ import {
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 
+/** Whether a test source reads the run's depth: through `testDepth` or the variable itself. */
+const readsDepth = (source: string): boolean => /\btestDepth\b|OKFIT_TEST_DEPTH/.test(source);
+
 /** This file, which names the depth variable it scans for and so would match itself. */
 const SELF = relative(ROOT, import.meta.filename)
 	.split("\\")
@@ -187,7 +190,6 @@ const runs = (tier: Tier | undefined, project: TestProject, file: string): boole
 describe("the real test files of the workspace", () => {
 	it("finds them, so a glob that stopped matching cannot pass vacuously", () => {
 		assert.isAbove(real.length, 300);
-		assert.isTrue(real.some(({ file }) => file === "packages/engine/__test__/facts/loopFuzz.test.ts"));
 		assert.isTrue(real.some(({ file }) => file === "plugin/__test__/guard/real.e2e.test.ts"));
 		for (const file of [...RELEASE_ONLY_TESTS, ...DEPTH_AWARE_TESTS]) {
 			assert.isTrue(
@@ -232,10 +234,20 @@ describe("the real test files of the workspace", () => {
 		assert.deepStrictEqual(untagged, []);
 	});
 
+	// The control for the guard below: the detection sees a reader and spares a non-reader, so that guard cannot go quiet
+	// by a regex that matches nothing.
+	it("detects a source that reads the depth, and spares one that does not", () => {
+		assert.isTrue(readsDepth('import { testDepth } from "./utils/testDepth.js";'));
+		assert.isTrue(readsDepth("const depth = process.env.OKFIT_TEST_DEPTH;"));
+		assert.isFalse(
+			readsDepth('import { assert, it } from "@effect/vitest"; it("reads a depth of nothing", () => {});'),
+		);
+		assert.isFalse(readsDepth("const mytestDepthy = 1;"));
+	});
+
 	// A test that reads the depth runs at sample depth in fast; unlisted, it would never run at full depth in release.
 	it("lists every test that reads the depth, and every listed file reads it", () => {
-		const reads = (file: string): boolean =>
-			/\btestDepth\b|OKFIT_TEST_DEPTH/.test(readFileSync(join(ROOT, file), "utf8"));
+		const reads = (file: string): boolean => readsDepth(readFileSync(join(ROOT, file), "utf8"));
 		assert.deepStrictEqual(
 			real.map(({ file }) => file).filter((file) => file !== SELF && reads(file) && !DEPTH_AWARE_TESTS.includes(file)),
 			[],

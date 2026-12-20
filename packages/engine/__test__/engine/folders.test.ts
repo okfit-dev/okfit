@@ -1393,25 +1393,33 @@ describe("the engine forgets what no folder reaches", () => {
 					const engine = yield* build();
 					const nodeCount = Effect.map(engine.snapshot(), (graph) => Graph.nodeCount(graph));
 					const empty = yield* nodeCount;
+					// The runner's tables keyed by a node's id hold nothing for a folder that is gone either.
+					const held = Effect.map(engine.runnerStats(), (stats) => stats.held);
+					const emptyHeld = yield* held;
 
 					const cycle = Effect.gen(function* () {
 						yield* send(engine, [added(folderAt(dir))]);
 						const roots = (yield* engine.bundles()).map((bundle) => bundle.root);
 						yield* send(engine, [], { validate: roots, tier: "full" });
 						const whileHeld = yield* nodeCount;
+						const tablesWhileHeld = yield* held;
 						yield* send(engine, [{ _tag: "FolderRemoved", folder: dir }]);
 						yield* Effect.promise(macrotask);
-						return { whileHeld, afterRemoval: yield* nodeCount };
+						return { whileHeld, tablesWhileHeld, afterRemoval: yield* nodeCount, tablesAfterRemoval: yield* held };
 					});
 					const first = yield* cycle;
-					// Non-vacuity: the folder's bundles and config files really are in the graph while it is added.
+					// Non-vacuity: the folder's bundles and config files really are in the graph while it is added, and the
+					// runner's tables really hold entries for it.
 					assert.isAbove(first.whileHeld, empty + 10);
+					for (const [name, size] of Object.entries(first.tablesWhileHeld)) assert.isAbove(size, 0, name);
 					for (let round = 1; round < 50; round++) {
 						const next = yield* cycle;
 						assert.strictEqual(next.afterRemoval, first.afterRemoval, `round ${round + 1}`);
+						assert.deepStrictEqual(next.tablesAfterRemoval, first.tablesAfterRemoval, `round ${round + 1}`);
 					}
 					// Nothing is left behind by the folder at all: the graph is as an engine that never had one.
 					assert.strictEqual(first.afterRemoval, empty);
+					assert.deepStrictEqual(first.tablesAfterRemoval, emptyHeld);
 				}),
 			).pipe(Effect.provide(foldersPlatform)),
 		30_000,

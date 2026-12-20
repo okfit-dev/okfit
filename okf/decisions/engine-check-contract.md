@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T08:04:35Z
+  at: 2026-12-20T08:53:17Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 36d14f2f7ee07c3d
+    body: 54ebbed7de8a376e
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -65,7 +65,7 @@ verified:
 The engine ran today's validate sequence as one coarse step: every change
 reloaded the whole bundle and linted it again, and two flags
 (`skipProvenance`, `skipUntracked`) decided which costly lints a keystroke
-skipped. That step is gone: every lint is a check. The fact graph ([The fact graph is okfit's own contract over
+skipped. That step is gone: every lint is a check. The fact graph ([The fact graph is the kit's @effected/facts, a contract over
 effect/reactivity](fact-graph-on-effect-reactivity.md)) can rerun only what a
 change touched, but a lint that is a function of a whole bundle cannot use it.
 Later work (profiles, document shapes, markdown lint, a network check) adds

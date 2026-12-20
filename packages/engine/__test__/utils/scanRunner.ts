@@ -1,3 +1,5 @@
+import type { Change, Fact, Source } from "@effected/facts";
+import { FactGraph } from "@effected/facts";
 import { Git } from "@effected/git";
 import type {
 	AnyCheck,
@@ -23,10 +25,8 @@ import { profileChecksOf, rankOf, withoutDisabled } from "../../src/checks/regis
 import type { DueRun, Runner, RunnerEnv } from "../../src/checks/runner.js";
 import type { ReferenceRoot } from "../../src/config/set.js";
 import { identical } from "../../src/engine/same.js";
-import type { Change, Fact, Source } from "../../src/facts/FactGraph.js";
-import { set } from "../../src/facts/FactGraph.js";
 import { fileOfKey, memberKey, rootOfKey } from "../../src/facts/keys.js";
-import { failureText } from "../../src/failureText.js";
+import { scrubbedFailureText } from "../../src/failureText.js";
 import type { ReferenceContext } from "../../src/validate/references.js";
 
 /**
@@ -92,7 +92,8 @@ const sameRevisions = (a: ReadonlyMap<string, number>, b: ReadonlyMap<string, nu
 };
 
 /** What a throw or a typed failure of a check says, as one line of text. */
-const describeThrown = (found: unknown): string => (found instanceof Error ? failureText(found) : String(found));
+const describeThrown = (found: unknown): string =>
+	found instanceof Error ? scrubbedFailureText(found) : String(found);
 
 const describeCause = (cause: Cause.Cause<unknown>): string => describeThrown(Cause.squash(cause));
 
@@ -401,8 +402,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		if (event.refresh && (check.kind === "opaque" || askedOutside(check)))
 			return { refresh: true, reason: "refresh requested" };
 		// Asking whether a result exists must not make one: a member is created only where a run records its result.
-		const held = results.peek(resultKey(check.id, root, file));
-		const stored = held === undefined ? undefined : facts.current(held);
+		const stored = Option.getOrUndefined(results.current(resultKey(check.id, root, file)));
 		if (stored === undefined || !sameRevisions(stored.revisions, inputsOfRun(check, root, file).revisions)) return OWED;
 		// What the run asked of git was made at a revision: it is owed again when the repository's has moved (or was not read).
 		if (stored.gitRevision !== undefined && stored.gitRevision !== outsideHeld?.peek(root)) return OWED;
@@ -569,7 +569,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 					...diagnostics,
 					aboutCheck(check, root, file, `check "${check.id}" refresh policy failed: ${failure}`),
 				];
-			return set(results.get(resultKey(check.id, root, file)), {
+			return FactGraph.set(results.get(resultKey(check.id, root, file)), {
 				diagnostics,
 				revisions,
 				ranAt: now,
@@ -609,7 +609,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 	};
 
 	return {
-		stats: () => ({ examined: 0 }),
+		stats: () => ({ examined: 0, held: { readers: 0, parseWatch: 0, severityWatch: 0, resultWatch: 0 } }),
 		clock,
 		diskRevision,
 		references,

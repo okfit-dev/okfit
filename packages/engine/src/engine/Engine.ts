@@ -1,3 +1,5 @@
+import type { Change, Recomputed, SnapshotNode, Source } from "@effected/facts";
+import { FactGraph } from "@effected/facts";
 import type { Git } from "@effected/git";
 import type { AppDirs, Xdg } from "@effected/xdg";
 import type { AnyCheck, BundleLoadError, Diagnostic, LinkGraph, LoadedBundle } from "@okfit/core";
@@ -13,9 +15,6 @@ import type { CheckStatusEntry } from "../checks/status.js";
 import { describeChecksOver } from "../checks/status.js";
 import { repositoryTrustFor } from "../config/repositoryTrust.js";
 import type { BundleEntry } from "../config/set.js";
-import type { Change, Recomputed, Source } from "../facts/FactGraph.js";
-import { factValue, make as makeFactGraph, set } from "../facts/FactGraph.js";
-import type { SnapshotNode } from "../facts/snapshot.js";
 import type { MigrationFixKind } from "../migrate/findings.js";
 import { readsOlderThan } from "../migrate/findings.js";
 import type { MigrationFixPlan } from "../migrate/fix.js";
@@ -335,7 +334,7 @@ const build = (
 		 */
 		const applying = yield* Semaphore.make(1);
 
-		const facts = makeFactGraph();
+		const facts = FactGraph.make();
 		yield* Effect.addFinalizer(() => Effect.sync(() => facts.dispose()));
 
 		/** The documents of every bundle, and the reads that keep them current through the overlay. */
@@ -492,7 +491,7 @@ const build = (
 									root === change.inputs.root && projectRoot === change.inputs.projectRoot
 										? change.inputs
 										: { ...change.inputs, root, projectRoot };
-								changes.push(set(sourcesOf(root).inputs, Option.some(inputs)));
+								changes.push(FactGraph.set(sourcesOf(root).inputs, Option.some(inputs)));
 								if (projectRoot === "") withoutProject.push(root);
 								pinSet.add(root);
 								break;
@@ -503,8 +502,8 @@ const build = (
 								if (held !== undefined && pinSet.delete(root)) {
 									// A folder that reaches the root takes its inputs over in this event's folder commit.
 									const adopted = folders?.adopt(root) ?? false;
-									changes.push(set(held.result, Option.none()));
-									if (!adopted) changes.push(set(held.inputs, Option.none()));
+									changes.push(FactGraph.set(held.result, Option.none()));
+									if (!adopted) changes.push(FactGraph.set(held.inputs, Option.none()));
 									unpinned.push(root);
 								}
 								break;
@@ -514,7 +513,7 @@ const build = (
 								break;
 						}
 					}
-					if (documentsMoved) changes.push(set(documents, openDocuments));
+					if (documentsMoved) changes.push(FactGraph.set(documents, openDocuments));
 					// Pins and folder changes reach the roots the folders own; a document edit never does, so the hot path skips
 					// it.
 					const folderCommit =
@@ -536,11 +535,11 @@ const build = (
 					// alone, and so does a keystroke after that. Last, so the revisions of the event's own changes are numbered
 					// as they were before the clock was a source.
 					if (event.tier === "full" || (!clockCommitted && event.validate !== "none")) {
-						changes.push(set(runner.clock, event.now));
+						changes.push(FactGraph.set(runner.clock, event.now));
 						clockCommitted = true;
 					}
 					// The disk is read again on a `full` event, and by no other: a check that requires `disk` reruns then.
-					if (event.tier === "full") changes.push(set(runner.diskRevision, number));
+					if (event.tier === "full") changes.push(FactGraph.set(runner.diskRevision, number));
 					const committed = changes.length === 0 ? { changed: [], recomputed: [] } : facts.commit(changes);
 					folderCommit?.afterCommit();
 					// Said once per root, after the commit (no yield sits between the pins and it): the three lints that judge a file
@@ -811,7 +810,7 @@ const build = (
 		 * Every file's current diagnostics for a root that has a result. A compute that threw is a bug in the engine: a
 		 * defect.
 		 */
-		const readByFile = (root: string): DiagnosticsByFile => factValue(facts, byFile.get(root));
+		const readByFile = (root: string): DiagnosticsByFile => facts.getOrThrow(byFile.get(root));
 
 		const linkGraphOf = (bundle: LoadedBundle): LinkGraph => {
 			const held = linkGraphs.get(bundle);
@@ -925,10 +924,7 @@ const build = (
 						root === undefined || inside === undefined || Option.isNone(resultOf(root))
 							? []
 							: (readByFile(root).get(inside) ?? []);
-					const rejection = folders?.rejectionDiagnostics(absolute) ?? Result.succeed([]);
-					// A compute that threw is a bug in the engine, not a result.
-					if (Result.isFailure(rejection)) throw rejection.failure;
-					return [...inBundle, ...rejection.success];
+					return [...inBundle, ...(folders?.rejectionDiagnostics(absolute) ?? [])];
 				}),
 			snapshot: () => Effect.sync(() => facts.snapshot()),
 			runnerStats: () => Effect.sync(() => runner.stats()),

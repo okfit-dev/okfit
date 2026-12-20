@@ -6,7 +6,7 @@
 
 ### Updates 7 catalog:okfit versions
 
-- `@okfit/cli` ^0.24.0 -> ^0.24.1 (peer ^0.24.0)
+- `@okfit/cli` ^0.24.0 -> ^0.25.0 (peer ^0.25.0)
 - `@okfit/core` ^0.20.0 -> ^0.21.0 (peer ^0.21.0)
 - `@okfit/engine` ^0.31.0 -> ^0.32.0 (peer ^0.32.0)
 - `@okfit/lsp` ^0.13.0 -> ^0.14.0 (peer ^0.14.0)

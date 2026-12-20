@@ -1,3 +1,4 @@
+import type { FactGraph, Source } from "@effected/facts";
 import type { Git } from "@effected/git";
 import type { GlobPattern } from "@effected/glob";
 import { descend, relativeWithin } from "@effected/walker";
@@ -5,7 +6,6 @@ import type { DiskFactsShape, DiskMatchOptions, GitFactsShape } from "@okfit/cor
 import type { RepositoryTrustValue } from "@okfit/profiles";
 import { RepositoryConfigRefusedError, RepositoryTrust, inBundleRepository } from "@okfit/profiles";
 import { Cause, Deferred, Effect, Exit, FileSystem, Option, Path } from "effect";
-import type { FactGraph, Source } from "../facts/FactGraph.js";
 import { confinedReal } from "../validate/repository.js";
 
 /** The revision of a root that is in no git work tree: every read of it answers the same. */

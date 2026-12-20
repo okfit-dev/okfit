@@ -1,9 +1,9 @@
+import type { Fact, FactGraph, Source } from "@effected/facts";
 import type { ConfigFileFacts, OkfitConfig, Scaffolds, TagRules, TypeRule, TypeRules } from "@okfit/core";
 import { TYPE_RULE_KEYS } from "@okfit/core";
 import { Option } from "effect";
 import { scaffoldsOf } from "../config/scaffolds.js";
 import type { BundleInputs } from "../engine/events.js";
-import type { Fact, FactGraph, Source } from "../facts/FactGraph.js";
 
 /**
  * The narrow views of a bundle's config a check reads. Each is a fact over the bundle's inputs source that holds only

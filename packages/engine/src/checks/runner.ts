@@ -1,3 +1,5 @@
+import type { Change, Fact, Source, SourceFamily } from "@effected/facts";
+import { FactGraph } from "@effected/facts";
 import { Git } from "@effected/git";
 import type {
 	AnyCheck,
@@ -20,8 +22,6 @@ import type { Documents } from "../engine/documents.js";
 import type { EngineServices } from "../engine/Engine.js";
 import type { BundleInputs } from "../engine/events.js";
 import { identical } from "../engine/same.js";
-import type { Change, Fact, FactGraph, Source, SourceFamily } from "../facts/FactGraph.js";
-import { factValue, nodeId, set } from "../facts/FactGraph.js";
 import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
 import { scrubbedFailureText } from "../failureText.js";
 import { plainLine } from "../render/plainLine.js";
@@ -180,6 +180,16 @@ export interface Runner {
  */
 export interface RunnerStats {
 	readonly examined: number;
+	/**
+	 * The entries held in each of the runner's tables keyed by a node's id: what a move of a node puts in question. A
+	 * table that grows with the documents that came and went is a leak, so a test pins that it returns to its size.
+	 */
+	readonly held: {
+		readonly readers: number;
+		readonly parseWatch: number;
+		readonly severityWatch: number;
+		readonly resultWatch: number;
+	};
 }
 
 /** Runs an effect under the git trust of one bundle's repository: `repositoryTrustFor`'s answer. */
@@ -247,10 +257,13 @@ const sameRevisions = (a: ReadonlyMap<string, number>, b: ReadonlyMap<string, nu
 /** What `describeThrown` says of a value that has no text form (`Object.create(null)`, a throwing `toString`). */
 const NO_TEXT = "a value with no text form";
 
-/** What a throw or a typed failure of a check says, as one line of text. Total: a check may fail with anything. */
-const describeThrown = (found: unknown): string => {
+/**
+ * What a throw or a typed failure of a check says, as one line of text, scrubbed. The bundle's root is `<bundle>`: a
+ * failed fact names its family member, and a member's key holds the root. Total: a check may fail with anything.
+ */
+const describeThrown = (found: unknown, root: string): string => {
 	try {
-		return found instanceof Error ? scrubbedFailureText(found) : String(found);
+		return found instanceof Error ? scrubbedFailureText(found, [[root, "<bundle>"]]) : String(found);
 	} catch {
 		return NO_TEXT;
 	}
@@ -282,7 +295,7 @@ const resultProblem = (value: unknown): string | undefined => {
 	return undefined;
 };
 
-const describeCause = (cause: Cause.Cause<unknown>): string => describeThrown(Cause.squash(cause));
+const describeCause = (cause: Cause.Cause<unknown>, root: string): string => describeThrown(Cause.squash(cause), root);
 
 /**
  * The refusal of the repository's git config a cause carries, if it does: a trust refusal, never a finding about a
@@ -492,7 +505,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	});
 
 	const valueIn = <A>(node: Fact<A> | Source<A>): A =>
-		node.kind === "source" ? facts.current(node) : factValue(facts, node);
+		node.kind === "source" ? facts.current(node) : facts.getOrThrow(node);
 
 	/** A code whose severity the config sets: a core lint code, or one a profile owns. */
 	const configurable = (code: string): boolean => isLintCode(code) || Profile.isProfileCode(code);
@@ -582,7 +595,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				}),
 			);
 		} catch (cause) {
-			const failure = describeThrown(cause);
+			const failure = describeThrown(cause, root);
 			return { refresh: true, reason: `refresh policy failed: ${failure}`, failure };
 		}
 	};
@@ -705,11 +718,11 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	/** The ids of the nodes a result for the pair's check and scope key is made from. */
 	const idsOf = (check: AnyCheck, root: string, file: string | undefined): ReadonlyArray<string> => {
 		const ids: Array<string> = [];
-		for (const key of Object.values(check.reads)) ids.push(nodeId(factOf(key, root, file)));
+		for (const key of Object.values(check.reads)) ids.push(FactGraph.nodeId(factOf(key, root, file)));
 		// What a document cites is a member of a family named by the parse, so a new parse may name another node.
-		if (file !== undefined && readsCited(check)) ids.push(nodeId(documents.parsed(root, file)));
-		for (const code of configurableCodesOf(check)) ids.push(nodeId(severities.get(severityKey(root, code))));
-		if (requiresOf(check, "disk")) ids.push(nodeId(diskRevision));
+		if (file !== undefined && readsCited(check)) ids.push(FactGraph.nodeId(documents.parsed(root, file)));
+		for (const code of configurableCodesOf(check)) ids.push(FactGraph.nodeId(severities.get(severityKey(root, code))));
+		if (requiresOf(check, "disk")) ids.push(FactGraph.nodeId(diskRevision));
 		return ids;
 	};
 	const readsCited = (check: AnyCheck): boolean => Object.values(check.reads).includes(EngineFacts.CitedReferences);
@@ -736,7 +749,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		const source = table.stored.get(key);
 		if (source === undefined) return;
 		examined++;
-		resultWatch.delete(source.name);
+		resultWatch.delete(FactGraph.nodeId(source));
 		table.stored.delete(key);
 		table.report.changed.add(key);
 		results.remove(key);
@@ -767,14 +780,14 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			if (!file.endsWith(".md")) continue;
 			const parse = documents.parsed(root, file);
 			if (valueIn(parse) !== undefined) scoped.add(file);
-			const id = nodeId(parse);
+			const id = FactGraph.nodeId(parse);
 			parseWatch.set(id, { table, file });
 			watched.push(id);
 		}
 		const wanted = new Map<string, Pair>();
 		rc.active.forEach((check, at) => {
 			for (const code of configurableCodesOf(check)) {
-				const id = nodeId(severities.get(severityKey(root, code)));
+				const id = FactGraph.nodeId(severities.get(severityKey(root, code)));
 				severityWatch.set(id, table);
 				watched.push(id);
 			}
@@ -853,8 +866,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		if (event.refresh && (check.kind === "opaque" || askedOutside(check)))
 			return { refresh: true, reason: "refresh requested" };
 		// Asking whether a result exists must not make one: a member is created only where a run records its result.
-		const held = results.peek(pair.key);
-		const stored = held === undefined ? undefined : facts.current(held);
+		const stored = Option.getOrUndefined(results.current(pair.key));
 		examined++;
 		retarget(pair);
 		if (stored === undefined || !sameRevisions(stored.revisions, revisionsOf(check, root, file))) return OWED;
@@ -1003,7 +1015,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		if (held !== undefined) return held;
 		const source = results.get(key);
 		table.stored.set(key, source);
-		resultWatch.set(source.name, { table, key });
+		resultWatch.set(FactGraph.nodeId(source), { table, key });
 		return source;
 	};
 
@@ -1017,8 +1029,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			const table = tables.get(root);
 			const pair = table?.pairs.get(key);
 			if (table === undefined || pair === undefined || !table.dirty.has(pair)) continue;
-			const held = results.peek(key);
-			const stored = held === undefined ? undefined : facts.current(held);
+			const stored = Option.getOrUndefined(results.current(key));
 			if (stored === undefined) continue;
 			retarget(pair);
 			if (sameRevisions(stored.revisions, revisionsOf(check, root, file))) table.dirty.delete(pair);
@@ -1085,7 +1096,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				// A refusal of the repository's git config guards what runs there: it is never a finding about the check.
 				const refusal = refusalOf(exit.cause);
 				if (refusal !== undefined) return yield* Effect.fail(refusal);
-				diagnostics = [aboutCheck(check, root, file, checkFailureMessage(check.id, describeCause(exit.cause)))];
+				diagnostics = [aboutCheck(check, root, file, checkFailureMessage(check.id, describeCause(exit.cause, root)))];
 				failed = true;
 			}
 			// The check ran all the same; its result says its policy could not be asked, after the run's own findings.
@@ -1095,7 +1106,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 					aboutCheck(check, root, file, `check "${check.id}" refresh policy failed: ${failure}`),
 				];
 			const key = resultKey(check.id, root, file);
-			return set(track(root, key), {
+			return FactGraph.set(track(root, key), {
 				diagnostics,
 				revisions,
 				ranAt: now,
@@ -1184,7 +1195,15 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	};
 
 	return {
-		stats: () => ({ examined }),
+		stats: () => ({
+			examined,
+			held: {
+				readers: readers.size,
+				parseWatch: parseWatch.size,
+				severityWatch: severityWatch.size,
+				resultWatch: resultWatch.size,
+			},
+		}),
 		clock,
 		diskRevision,
 		references,
