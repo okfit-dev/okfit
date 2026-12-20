@@ -40,6 +40,7 @@ interface Found {
 	readonly types: ReadonlyArray<{
 		readonly name: string;
 		readonly origin: string;
+		readonly scaffold_error: string | null;
 		readonly scaffold: { readonly file: string; readonly options: ReadonlyArray<ScaffoldOptions> } | null;
 		readonly description: string | null;
 		readonly guidance: string | null;
@@ -186,6 +187,24 @@ describe("describe_vocabulary over a mounted bundle's scaffold", () => {
 			// control: the option is there and its text survived as text
 			assert.include(String(title?.description), "[31m x y");
 			assert.notMatch(String(title?.description), UNSAFE);
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("hands a scaffold failure that quotes a hostile type name of another repository as one plain line", () =>
+		Effect.gen(function* () {
+			const root = yield* copyMountedSetProject();
+			writeFileSync(
+				`${root}/mounts/notes/api/okfit.toml`,
+				`[bundle]\nprofile = "none"\n\n[types."Bad\\u001b[31m\\u202ex\\ny"]\ndescription = "A bad one."\n\n[types."Bad\\u001b[31m\\u202ex\\ny".scaffold.options.title]\ndescription = "t"\nrequired = true\n`,
+			);
+			const found = (yield* handleDescribeVocabulary(root, { bundle: "api" }).pipe(
+				Effect.provide(Hostile),
+				Effect.provide(Services),
+			)) as unknown as Found;
+			const failed = found.types.find((entry) => entry.scaffold_error !== null);
+			// control: the failure is there and its text survived as text
+			assert.include(String(failed?.scaffold_error), "Bad");
+			assert.notMatch(String(failed?.scaffold_error), UNSAFE);
 		}).pipe(Effect.scoped),
 	);
 });

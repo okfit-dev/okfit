@@ -313,4 +313,19 @@ describe("the context envelope cleans what a profile says", () => {
 			assert.notMatch(String(recipe?.scaffold_error), UNSAFE);
 		}),
 	);
+
+	it.effect("carries a scaffold failure that quotes a hostile type name as one plain line", () =>
+		Effect.gen(function* () {
+			const name = `Bad${String.fromCodePoint(0x1b)}[31m${String.fromCodePoint(0x202e)}x\ny`;
+			const loaded = yield* load({
+				...recipesManifest,
+				types: { [name]: { scaffold: { options: { title: { description: "t" } } }, required: ["x-okfit-serves"] } },
+			});
+			const built = contextEnvelope({ ...base, config: merged(loaded), profileDescription: describe_(loaded) });
+			const failed = built.types.find((entry) => entry.scaffold_error !== null);
+			assert.isNotNull(failed?.scaffold_error);
+			assert.include(String(failed?.scaffold_error), "Bad");
+			assert.notMatch(String(failed?.scaffold_error), UNSAFE);
+		}),
+	);
 });
