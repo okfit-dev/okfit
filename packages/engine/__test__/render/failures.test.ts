@@ -77,18 +77,37 @@ describe("foldCheckFailures", () => {
 		}),
 	);
 
-	it.effect("only a lint finding of a document is folded: the same text elsewhere is left as it is", () =>
+	it.effect("only a lint or profile finding of a document is folded: the same text elsewhere is left as it is", () =>
 		Effect.sync(() => {
 			const input = [
 				lint("", down),
 				lint("", down),
-				lint("a.md", down, { source: "profile" }),
-				lint("b.md", down, { source: "profile" }),
+				lint("", down, { source: "profile" }),
+				lint("", down, { source: "profile" }),
+				lint("a.md", down, { source: "core.conformance" }),
+				lint("b.md", down, { source: "core.conformance" }),
 				lint("a.md", "same words"),
 				lint("b.md", "same words"),
 			];
 			assert.deepStrictEqual(foldCheckFailures(input), input);
 		}),
+	);
+
+	it.effect(
+		"a failure of a profile's check every document shares folds as a core lint's does (a profile check, source profile)",
+		() =>
+			Effect.sync(() => {
+				const failed = ["a.md", "b.md", "c.md"].map((file) =>
+					lint(file, down, { source: "profile", code: "software-project/publication-drift", severity: "warning" }),
+				);
+				const folded = foldCheckFailures(failed);
+				assert.deepStrictEqual(
+					folded.map(({ file, source, message }) => [file, source, message]),
+					[["a.md", "profile", `${down} (and 2 more documents)`]],
+				);
+				// Control: the same three as core lint findings fold the same way.
+				assert.strictEqual(foldCheckFailures(FAILED).length, 1);
+			}),
 	);
 
 	it.effect("two bundles do not fold into one another", () =>

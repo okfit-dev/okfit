@@ -2,7 +2,7 @@ import { isCheckFailure } from "../checkFailure.js";
 import type { RenderedDiagnostic } from "./sort.js";
 
 /**
- * Folds the findings a failed check left on several documents into one, on the first, for a report a front end has
+ * Folds the findings a failed check, a core one or a profile's, left on several documents into one, on the first, for a report a front end has
  * already narrowed to the documents it was asked about.
  *
  * @remarks
@@ -22,7 +22,8 @@ export const foldCheckFailures = (
 	const more = new Map<number, number>();
 	const kept: Array<RenderedDiagnostic> = [];
 	for (const diagnostic of diagnostics) {
-		if (diagnostic.source !== "core.lint" || diagnostic.file === "" || !isCheckFailure(diagnostic.message)) {
+		const ownsCheck = diagnostic.source === "core.lint" || diagnostic.source === "profile";
+		if (!ownsCheck || diagnostic.file === "" || !isCheckFailure(diagnostic.message)) {
 			kept.push(diagnostic);
 			continue;
 		}
