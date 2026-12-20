@@ -4,6 +4,7 @@ import { Cache, Context, Effect, Layer, Option } from "effect";
 import type { Digest } from "effect/crypto";
 import type { ExternalOutcome, ProfileScope, ProfileSpec } from "./external.js";
 import { loadTexts, readProfile } from "./external.js";
+import { makeExternalCache } from "./externalCache.js";
 import type { LoadedProfile } from "./load.js";
 import { loadProfile } from "./load.js";
 
@@ -89,24 +90,20 @@ export class ProfileResolver extends Context.Service<ProfileResolver, ProfileRes
 							: Effect.orDie(loadProfile({ origin: "builtin", ...builtin }));
 					},
 				});
-				// A load is looked up by key and handed its texts through `pending`, so what is imported is what was digested.
-				const pending = new Map<string, Parameters<typeof loadTexts>>();
-				const external = yield* Cache.make({
-					capacity: EXTERNAL_CAPACITY,
-					lookup: (key: string) => {
-						const args = pending.get(key);
-						pending.delete(key);
-						return args === undefined ? Effect.die(new Error("a profile load without its texts")) : loadTexts(...args);
-					},
-				});
+				const external = yield* makeExternalCache(EXTERNAL_CAPACITY);
 				return ProfileResolver.of({
 					resolveExternal: (spec, scope) =>
 						Effect.gen(function* () {
 							const read = yield* readProfile(spec, scope);
 							if (read._tag === "Refused") return { _tag: "Refused", refusal: read.refusal } as const;
-							const key = `${read.texts.manifestReal}\0${read.revision}\0${scope.codeMayRun}`;
-							pending.set(key, [scope, read.texts, read.revision]);
-							return yield* Cache.get(external, key);
+							const { texts, revision } = read;
+							// The texts go to the load alone and nothing holds them: the cache keeps outcomes.
+							return yield* external.get(
+								texts.manifestReal,
+								revision,
+								scope.codeMayRun,
+								loadTexts(scope, texts, revision),
+							);
 						}),
 					names: [...byName.keys()],
 					resolve: (name) =>
