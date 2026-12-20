@@ -7,7 +7,6 @@ const at = (...codePoints: ReadonlyArray<number>) => String.fromCodePoint(...cod
 
 const base = {
 	type: "Decision",
-	file: "decisions/use-effect.md",
 	path: "okf/decisions/use-effect.md",
 	pending: [] as ReadonlyArray<string>,
 	dryRun: false,

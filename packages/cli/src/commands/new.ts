@@ -99,7 +99,6 @@ export const newCommand = Command.make(
 					yield* Doc.print(
 						humanNewDoc({
 							type: plan.type,
-							file: plan.file,
 							path,
 							pending: plan.pending,
 							dryRun: result.dryRun,

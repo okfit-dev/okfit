@@ -147,10 +147,7 @@ export const runNew = Effect.fn("New.run")(function* (
 	if (!options.dryRun) {
 		const { type, file } = plan;
 		yield* AtomicFile.makeParents(plan.path, { confineTo: options.bundleRoot }).pipe(
-			Effect.catchIf(
-				(error) => refusalOf(type, file, error) !== undefined,
-				(error) => Effect.fail(refusalOf(type, file, error) as NewError),
-			),
+			Effect.mapError((error) => refusalOf(type, file, error) ?? error),
 		);
 		yield* AtomicFile.create(plan.path, plan.text, { confineTo: options.bundleRoot }).pipe(
 			Effect.catchTag("AtomicFileExistsError", () =>

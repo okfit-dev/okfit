@@ -5,8 +5,6 @@ import { oneLine } from "./text.js";
 /** `humanNewDoc`'s input shape. @public */
 export interface NewLines {
 	readonly type: string;
-	/** The bundle-relative file. */
-	readonly file: string;
 	/** The file as it is shown from where the command ran. */
 	readonly path: string;
 	readonly pending: ReadonlyArray<string>;
