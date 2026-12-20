@@ -9,6 +9,7 @@ import { Duration, Effect, Option, Result, Schema, SchemaGetter, SchemaIssue, Sc
 import { Actor, ActorPattern } from "./Actor.js";
 import type { DiagnosticSeverity, LintCode } from "./Diagnostic.js";
 import { isLintCode } from "./Diagnostic.js";
+import { INTEGRITY_KEY } from "./Integrity.js";
 import { controlCharacterProblem } from "./internal/controlCharacter.js";
 import { hiddenIssue, nameIsVisible, namesAreVisible } from "./internal/hiddenNames.js";
 import { PLACEHOLDER_NAME_PATTERN, placeholdersIn } from "./internal/placeholders.js";
@@ -220,8 +221,7 @@ export const ScaffoldDeclaration = Schema.Struct({
 	),
 	frontmatter: Schema.optionalKey(
 		Schema.Record(Schema.String, ScaffoldFrontmatterValue).annotate({
-			description:
-				"The frontmatter the scaffold writes after `type`, in order: literal values, with `{option}` in a string standing for an option's value. A key whose whole value is an option left unset is omitted. `type` and `generated` are written by okfit, and `verified` and `x-okfit-integrity` only by a human and `okfit sync`: none may be set here.",
+			description: `The frontmatter the scaffold writes after \`type\`, in order: literal values, with \`{option}\` in a string standing for an option's value. A key whose whole value is an option left unset is omitted. \`type\` and \`generated\` are written by okfit, and \`verified\` and \`${INTEGRITY_KEY}\` only by a human and \`okfit sync\`: none may be set here.`,
 		}),
 	),
 	body: Schema.optionalKey(
