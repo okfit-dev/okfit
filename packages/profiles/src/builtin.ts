@@ -3,13 +3,15 @@ import { manifest } from "./software-project/manifest.js";
 import register from "./software-project/register.js";
 
 /**
- * One profile the okfit distribution ships: its manifest as a typed literal and its code module's `register`.
+ * One profile the okfit distribution ships: its manifest as a typed literal and its code module's `register`, when it
+ * has code. The engine's `BuiltinProfile` is this same shape (neither package can import the other, so each declares it
+ * and a type test in the engine pins the two as one).
  *
  * @public
  */
 export interface BuiltinProfile {
 	readonly manifest: ProfileManifest;
-	readonly register: ProfileRegister;
+	readonly register?: ProfileRegister | undefined;
 }
 
 /**
