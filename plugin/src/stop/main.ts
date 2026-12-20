@@ -90,7 +90,7 @@ const readRecords = (request: StopRequest, rows: ReadonlyArray<WouldSubmit>, dep
 		if (view === undefined) continue;
 		if (view.retired) {
 			lines.push(
-				`okfit: ${ref.checkout}: an earlier update's checkout move is unfinished; run okfit bundles settle ${ref.checkout} to see why, and if it keeps failing drop the entry with okfit bundles settle ${ref.checkout} --drop <topic>.`,
+				`okfit: ${ref.checkout}: an earlier update's checkout move is unfinished; run okfit bundles settle ${ref.checkout} to see why. If it keeps failing, dropping the entry is the user's call: okfit bundles settle ${ref.checkout} --drop <topic>.`,
 			);
 			extra.push(`${ref.checkout}\tretired`);
 			covered.add(ref.checkout);
@@ -130,8 +130,11 @@ export const decideStop = (request: StopRequest, deps: StopDeps): StopVerdict =>
 			deps.note("okfit: the stop hook was given no session id; not reminding about unsubmitted edits.");
 			return ALLOW;
 		}
-		if (deps.mayHaveEdits?.(request.project_dir) === false) return ALLOW;
-		const pending = deps.check(request.project_dir);
+		// A project the cache knows to have no writable checkout has nothing to submit, so the CLI is not asked. The
+		// records of the checkouts `deps.checkouts` names are still read, but the script names checkouts only from the
+		// submit check's answer, so with the CLI unspawned it names none and no record is read. That is acceptable:
+		// with no writable checkout, settle can act on none, so an unfinished-move reminder would lead nowhere.
+		const pending = deps.mayHaveEdits?.(request.project_dir) === false ? [] : deps.check(request.project_dir);
 		if (pending === undefined) {
 			deps.note("okfit: could not ask the okfit CLI what a submit would send; not reminding.");
 			return ALLOW;

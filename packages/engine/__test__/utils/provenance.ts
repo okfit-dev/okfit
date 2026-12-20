@@ -19,6 +19,8 @@ export interface HistoryCalls {
 	count: number;
 	/** How many of the first `Git.log` calls fail (a transient `index.lock`, a timeout); counted in `count` too. */
 	failFirst?: number;
+	/** When given, the repository-relative path of every `Git.show` read is appended. */
+	shown?: Array<string>;
 }
 
 /** The one commit every path of {@link committedTree} has. */
@@ -45,7 +47,11 @@ export const committedTree = (
 		// Both the revision read and the git tier ask: the repository is `/repo`, `HEAD` never moves, and there is no index file.
 		treeIdentity: () => Effect.succeed(Option.some(TreeIdentity.make({ toplevel: "/repo", commonDir: "/repo/.git" }))),
 		stamp: () => Effect.succeed(GitStamp.make({ head: COMMIT.sha })),
-		show: (_cwd: string, _ref: string, file: string) => Effect.succeed(Option.fromNullishOr(seed[`/repo/${file}`])),
+		show: (_cwd: string, _ref: string, file: string) =>
+			Effect.suspend(() => {
+				calls.shown?.push(file);
+				return Effect.succeed(Option.fromNullishOr(seed[`/repo/${file}`]));
+			}),
 		log: (_cwd, options) =>
 			Effect.suspend(() => {
 				calls.count += 1;

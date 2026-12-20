@@ -1,7 +1,7 @@
 import { ConfigFileReadError } from "@effected/config-file";
 import { Git } from "@effected/git";
 import { GlobPattern } from "@effected/glob";
-import { ErrorText } from "@effected/kit";
+import { ErrorText, UntrustedText } from "@effected/kit";
 import { descend } from "@effected/walker";
 import type { Access, ContributeConfig } from "@okfit/core";
 import { Diagnostic, OkfitConfig, Reference, RepoIdentity } from "@okfit/core";
@@ -943,66 +943,39 @@ const placedState = (
 			? Effect.succeed("not-mounted")
 			: Effect.map(isDirectory(fs, draft.real.value), (dir) => (dir ? "present" : "not-mounted"));
 
+/** The name an own bundle takes when its directory's name has nothing left once cleaned: the default bundle directory. */
+const DEFAULT_OWN_NAME = "okf";
+
+/**
+ * The own bundle's name when `[bundle] name` is not set: its directory's base name, cleaned by `UntrustedText.verbatim`
+ * (line breaks, controls, bidi controls and TAG characters removed, everything else as it was). The config schema holds
+ * every other name to `Reference.NAME_PATTERN`, so this is the one name that can hold such a character; a
+ * directory is not held to the pattern (`Docs` and `my_okf` stay as they are). A name with nothing left is
+ * `okf`; one that equals another entry's name fails as a duplicate, as any two equal names do.
+ * Exported for `okfit init`, which names the bundle it refuses by the same rule so that `--bundle` reaches it.
+ *
+ * @public
+ */
+export const ownNameFromDirectory = (bundleRoot: string, path: Path.Path): string =>
+	UntrustedText.verbatim(path.basename(bundleRoot)) || DEFAULT_OWN_NAME;
+
+/**
+ * How a duplicate-name error names the own bundle when `[bundle] name` is not set: the name is the directory's, not
+ * one the config wrote, so the error says so and says how to set it.
+ */
+const OWN_DECLARATION_FROM_DIRECTORY = "[bundle] (named from its directory; set [bundle] name to choose another)";
+
 /** The own `[bundle]` bundle's draft, before it is placed. */
-const ownDraft = (resolved: ResolvedProjectConfig, path: Path.Path): Draft =>
-	draftOf({
-		name: effectiveFileOf(resolved).bundle?.name ?? path.basename(resolved.bundleRoot),
+const ownDraft = (resolved: ResolvedProjectConfig, path: Path.Path): Draft => {
+	const named = effectiveFileOf(resolved).bundle?.name;
+	return draftOf({
+		name: named ?? ownNameFromDirectory(resolved.bundleRoot, path),
 		root: resolved.bundleRoot,
 		access: "read-write",
 		declaredIn: "project",
-		declaration: "[bundle]",
+		declaration: named === undefined ? OWN_DECLARATION_FROM_DIRECTORY : "[bundle]",
 	});
-
-/**
- * Where the boundary rule places the consumer's own `[bundle]` bundle, for a front end that serves that bundle alone
- * (the MCP server, the language server) and never resolves the whole set.
- *
- * @public
- */
-export interface OwnBundlePlacement {
-	/** `invalid`: its path goes through a link stored in a declared checkout that leaves it; serve nothing from it. */
-	readonly state: BundleState;
-	/** `read-write` unless a declared checkout contains it; then the narrowest of those checkouts' access. */
-	readonly access: Access;
-	/** The innermost declared checkout that contains it, or the one whose link refused it. */
-	readonly checkout: Option.Option<string>;
-	/** The declared checkouts whose `access = "read"` made it read-only. */
-	readonly readOnlyBy: ReadonlyArray<string>;
-	/** The one `bundle-config-invalid` finding when `invalid`, at the consumer's severity. */
-	readonly issues: ReadonlyArray<Diagnostic>;
-}
-
-/**
- * Places the consumer's own `[bundle]` bundle by the same rule {@link resolveBundleSet} applies, without reading any
- * bundle's config, discovering anything or asking git: the declared checkouts and the bundle's path are walked, and
- * nothing else is touched.
- *
- * @remarks
- * A front end that serves only the `[bundle]` bundle calls it before it loads, reads or writes the bundle: a path that
- * a checkout's link leads out of must not be served, and a bundle a `read` checkout contains must not be written.
- *
- * @public
- */
-export const placeOwnBundle = (
-	resolved: ResolvedProjectConfig,
-): Effect.Effect<
-	OwnBundlePlacement,
-	BundleSetConfigError | PlatformError.PlatformError,
-	FileSystem.FileSystem | Path.Path
-> =>
-	Effect.gen(function* () {
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		const placement = yield* placeCheckouts(resolved.projectRoot, effectiveFileOf(resolved));
-		const draft = yield* placeDraft(placement, resolved.config, ownDraft(resolved, path));
-		return {
-			state: yield* placedState(fs, draft),
-			access: draft.access,
-			checkout: draft.checkout,
-			readOnlyBy: draft.readOnlyBy,
-			issues: Option.isSome(draft.blocked) ? draft.blocked.value.issues : [],
-		};
-	});
+};
 
 /**
  * Where the boundary rule places one path a writer is about to create or stat (`okfit init`'s targets).
@@ -1072,7 +1045,7 @@ export const placePaths = (input: {
  * leaves is `invalid` and nothing under its target is touched; a bundle's access is the narrowest of its entry's and
  * every declared checkout containing it.
  *
- * It is `resolveBundleSetWith` over `readConfigFile`.
+ * It reads every config file of the set from disk.
  *
  * @public
  */

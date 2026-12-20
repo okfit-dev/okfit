@@ -12,7 +12,7 @@ import type { LoadedSet, ReferenceContext } from "../validate/references.js";
 import { referenceContextFor } from "../validate/references.js";
 import { refusedCheckoutFinding } from "../validate/refusedCheckout.js";
 import type { BundleRun, SetRunResult } from "../validate/runSet.js";
-import type { StepResult } from "./bundleStep.js";
+import type { StepResult, ValidateSpan } from "./bundleStep.js";
 import { bundleStep } from "./bundleStep.js";
 import type { DocumentReads } from "./documents.js";
 import type { BundleSources, EngineOptions, EngineServices } from "./Engine.js";
@@ -29,7 +29,7 @@ import { identical, sameOption } from "./same.js";
  */
 export type StepOutcome =
 	| { readonly _tag: "Stepped"; readonly step: StepResult }
-	| { readonly _tag: "Refused"; readonly finding: Diagnostic }
+	| { readonly _tag: "Refused"; readonly finding: Diagnostic; readonly error: RevalidateError }
 	| { readonly _tag: "Failed"; readonly error: RevalidateError };
 
 /**
@@ -112,7 +112,10 @@ export interface SetSteps {
 		/** Every fact the set load's document reads computed is appended here. */
 		readonly recomputed: Array<Recomputed>;
 	}) => Effect.Effect<ReadonlyMap<string, RootPrep>>;
-	/** Runs one bundle's step: the pinned one as it is, or a folder bundle's. Never fails: a failure is the outcome. */
+	/**
+	 * Runs one bundle's step: the pinned one as it is, or a folder bundle's. A failure is the outcome, never the
+	 * effect's: a defect or an interruption still leaves it, with the `span` open if the step had opened it.
+	 */
 	readonly run: (request: {
 		readonly root: string;
 		readonly inputs: BundleInputs;
@@ -122,6 +125,8 @@ export interface SetSteps {
 		readonly prepared: ReadonlyMap<string, RootPrep>;
 		/** Every fact the step's document read computed is appended here. */
 		readonly recomputed: Array<Recomputed>;
+		/** Where the step opens its `Validate.run` span; the caller ends it. */
+		readonly span: ValidateSpan;
 	}) => Effect.Effect<StepOutcome>;
 	/**
 	 * What a failure of a bundle's step (or of a check it ran) comes to: a refused declared checkout is that bundle's
@@ -329,12 +334,13 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 			return {
 				_tag: "Refused",
 				finding: refusedCheckoutFinding({ bundle: prep.owner.entry.name, refused: failure }),
+				error: failure,
 			} as const;
 		}
 		return { _tag: "Failed", error: failure } as const;
 	};
 
-	const run: SetSteps["run"] = ({ root, inputs, event, references, prepared, recomputed }) =>
+	const run: SetSteps["run"] = ({ root, inputs, event, references, prepared, recomputed, span }) =>
 		Effect.gen(function* () {
 			attempts.add(root);
 			// A pinned root is never prepared (see `prepare`): it runs on the pin's own references.
@@ -358,6 +364,7 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 							? env.reads.refresh({ root, tier: event.tier, recomputed })
 							: Effect.succeed(prep.bundle),
 					target: event.target,
+					span,
 					facts,
 					report: env.report,
 					recomputed,

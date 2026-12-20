@@ -1,12 +1,62 @@
 # Log
 
+## 2026-12-20
+
+* Updated A CLI command with no target acts on every bundle it may act on, and refuses before anything interactive
+* Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context
+* Updated A bundle's project root is its own, and a reference root widens what okfit may read
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated A documentation site at okfit.dev
+* Updated A knowledge repository is flat, one directory per bundle, and one or several repositories are both supported
+* Updated AI Plugins
+* Updated Access is read or read-write, and okfit's own writers refuse a read-only bundle
+* Updated Agent plugin hooks contract
+* Updated Agents submit per task and generated files are regenerated, not merged
+* Updated Core
+* Updated Engine
+* Updated Profiles
+* Updated Several bundles, mounted bundles and visibility
+* Updated Sub-package READMEs
+* Updated Telemetry export at the three entry points
+* Updated The terms are bundle set, checkout, knowledge repository and reference root, and a name is two to 32 characters
+* Updated VS Code Extension
+* Updated Workspace
+* Updated okfit bundles settle follows submitted pull requests until they land, repairing by lease-guarded rebuild or handing the conflict to the agent
+* Updated okfit config file schema
+* Updated okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents
+* Updated okfit-mcp — MCP tool and resource contract
+
 ## 2026-12-19
 
+* Updated okfit-mcp — MCP tool and resource contract
+* Updated The terms are bundle set, checkout, knowledge repository and reference root, and a name is two to 32 characters
+* Updated okfit config file schema
+* Updated AI Plugins
+* Updated Agent plugin hooks contract
+* Updated okfit bundles settle follows submitted pull requests until they land, repairing by lease-guarded rebuild or handing the conflict to the agent
+* Updated A CLI command with no target acts on every bundle it may act on, and refuses before anything interactive
+* Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context
+* Updated A bundle's project root is its own, and a reference root widens what okfit may read
+* Updated A knowledge repository is flat, one directory per bundle, and one or several repositories are both supported
+* Updated Access is read or read-write, and okfit's own writers refuse a read-only bundle
+* Updated Agents submit per task and generated files are regenerated, not merged
+* Updated Several bundles, mounted bundles and visibility
+* Updated The terms are bundle set, checkout, knowledge repository and reference root, and a name is two to 32 characters
+* Updated okfit-mcp — MCP tool and resource contract
 * Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
 * Updated Engine
 * Updated Reference root
 * Updated Profiles
 * Updated okfit config file schema
+* Updated Core
+* Updated The fact graph is okfit's own contract over effect/reactivity, kept inside one folder
+* Updated Telemetry export at the three entry points
+* Updated VS Code Extension
+* Updated okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents
+* Updated A documentation site at okfit.dev
+* Updated Sub-package READMEs
+* Updated Workspace
+* Removed Website, User docs live under /docs; package hierarchies live at the site root beside their generated API and Documentation site: the in-repo RSPress site is gone and okfit-dev/website will rebuild it
 
 ## 2026-12-18
 
@@ -14,6 +64,12 @@
 * Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
 * Updated Core
 * Updated Engine
+* Updated Telemetry export at the three entry points
+* Updated Engine
+* Updated okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents
+* Updated VS Code Extension
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated Core
 
 ## 2026-12-14
 

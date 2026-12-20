@@ -121,6 +121,8 @@ describe("context envelope", () => {
 		indexPath: "/repo/okf/index.md",
 		indexExists: true,
 		config: { extensions: {} },
+		checks: [],
+		configStates: [],
 	} as const;
 
 	it("lists the bundles with description and purpose, null when absent", () => {
@@ -308,6 +310,8 @@ describe("contextEnvelope checkouts", () => {
 		indexPath: "/repo/okf/index.md",
 		indexExists: true,
 		config: { extensions: {} },
+		checks: [],
+		configStates: [],
 	};
 
 	it("omits the key when none are declared, and for an empty list", () => {

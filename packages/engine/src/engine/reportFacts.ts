@@ -2,14 +2,14 @@ import type { LoadedBundle, LoadedConcept } from "@okfit/core";
 import type { ConceptSignal, ContentDigest, ProfileDiagnostic, SignalParts } from "@okfit/profiles";
 import { Trust } from "@okfit/profiles";
 import type { DateTime } from "effect";
-import { Effect, Option, Result } from "effect";
+import { Effect, Option } from "effect";
 import type { Digest } from "effect/crypto";
 import type { Change, Fact, FactGraph, Recomputed, Source, SourceFamily } from "../facts/FactGraph.js";
-import { set } from "../facts/FactGraph.js";
+import { factValue, set } from "../facts/FactGraph.js";
+import { inRoot, memberKey, rootOfKey } from "../facts/keys.js";
 import type { MigrationFinding } from "../migrate/findings.js";
 import { hasLegacyKeyNames, keyRenamesFor } from "../sync/legacyKeys.js";
 import type { Documents } from "./documents.js";
-import { keyOf, rootOf } from "./documents.js";
 import type { BundleInputs } from "./events.js";
 
 /**
@@ -78,7 +78,7 @@ const NO_INPUT: SignalInput = { concept: undefined, digest: undefined };
 const sameInput = (a: SignalInput, b: SignalInput): boolean => a.concept === b.concept && a.digest === b.digest;
 
 /** The key of one root's migration report under one target: apart by a character no path or version holds. */
-export const migrationKey = (root: string, target: string): string => `${root}\0${target}`;
+export const migrationKey = memberKey;
 
 const sameJson = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
 
@@ -87,6 +87,20 @@ const sameList = <A>(a: ReadonlyArray<A>, b: ReadonlyArray<A>): boolean =>
 
 const sameSignals = (a: ReadonlyMap<string, ConceptSignal>, b: ReadonlyMap<string, ConceptSignal>): boolean =>
 	a.size === b.size && [...a].every(([id, signal]) => b.has(id) && sameJson(signal, b.get(id)));
+
+/**
+ * The concept a signal is computed over: the parse the documents fact holds when it describes the very bytes of the
+ * bundle's concept, else the bundle's own. The parse keeps its identity while its file is unchanged (`Bundle.assemble`
+ * makes every concept anew when the bundle reads the current computation), which is what lets an edit recompute one
+ * signal; but a signal is a statement about the bundle's concept, so a parse that is not that concept's document and
+ * frontmatter is never taken: slower, never wrong.
+ *
+ * @internal
+ */
+export const ownParse = (parsed: LoadedConcept | undefined, assembled: LoadedConcept): LoadedConcept =>
+	parsed !== undefined && parsed.document === assembled.document && parsed.frontmatter === assembled.frontmatter
+		? parsed
+		: assembled;
 
 const NO_SIGNALS: ReadonlyMap<string, ConceptSignal> = new Map();
 const NO_HUMANS: ReadonlyArray<string> = [];
@@ -143,7 +157,7 @@ export const makeReportFacts = (
 		(key) => (read) => {
 			const { concept, digest } = read(signalInputs.get(key));
 			if (concept === undefined) return undefined;
-			const allowed = read(humans.get(rootOf(key)));
+			const allowed = read(humans.get(rootOfKey(key)));
 			if (!Trust.needsDigest(Trust.inputWith(concept, allowed))) return Trust.parts(concept, allowed, undefined);
 			// `undefined` until the step has hashed this parse (the step does so before it reads a signal).
 			return digest === undefined ? undefined : Trust.parts(concept, allowed, digest);
@@ -151,24 +165,27 @@ export const makeReportFacts = (
 		{ equals: sameJson },
 	);
 
-	/** A fact's value; a compute that threw is a bug in the engine, not a result. */
-	const factValue = <A>(fact: Fact<A>): A => {
-		const read = facts.get(fact);
-		if (Result.isFailure(read)) throw read.failure;
-		return read.success;
+	/** Releases the members of `family` that belong to `root` and are not in `keep`. */
+	const releaseFrom = (
+		family: { keys: () => ReadonlyArray<string>; remove: (key: string) => void },
+		root: string,
+		keep?: ReadonlySet<string>,
+	) => {
+		for (const key of family.keys()) if (inRoot(key, root) && keep?.has(key) !== true) family.remove(key);
 	};
 
+	/** One span times the whole step, as `Trust.signals` does: the signal of each concept is a fact, with no span of its own. */
 	const trust: ReportFacts["trust"] = ({ root, bundle, now, recomputed }) =>
 		Effect.gen(function* () {
-			const allowed = factValue(humans.get(root));
+			const allowed = factValue(facts, humans.get(root));
 			const held = new Set<string>();
 			const changes: Array<Change> = [];
 			for (const assembled of bundle.concepts.values()) {
-				const key = keyOf(root, assembled.path);
+				const key = memberKey(root, assembled.path);
 				held.add(key);
 				// The parse the document fact holds, not the bundle's copy: `Bundle.assemble` makes every concept anew when the
 				// bundle reads the current computation, so only the parse keeps its identity while the file is unchanged.
-				const concept = factValue(documents.parsed(root, assembled.path))?.concept ?? assembled;
+				const concept = ownParse(factValue(facts, documents.parsed(root, assembled.path))?.concept, assembled);
 				// The member exists before the signal that reads it does: a fact cannot create one.
 				const member = signalInputs.get(key);
 				const had = facts.current(member);
@@ -179,19 +196,18 @@ export const makeReportFacts = (
 			}
 			if (changes.length > 0) recomputed.push(...facts.commit(changes).recomputed);
 			// A concept the bundle no longer has: its signal first, then the input it read.
-			const prefix = `${root}\0`;
-			for (const key of signalParts.keys()) if (key.startsWith(prefix) && !held.has(key)) signalParts.remove(key);
-			for (const key of signalInputs.keys()) if (key.startsWith(prefix) && !held.has(key)) signalInputs.remove(key);
+			releaseFrom(signalParts, root, held);
+			releaseFrom(signalInputs, root, held);
 			const out = new Map<string, ConceptSignal>();
 			for (const [id, concept] of bundle.concepts) {
-				const parts = factValue(signalParts.get(keyOf(root, concept.path)));
+				const parts = factValue(facts, signalParts.get(memberKey(root, concept.path)));
 				if (parts === undefined) {
 					throw new Error(`the trust signal of ${concept.path} was read before its digest was hashed`);
 				}
 				out.set(id, Trust.withClock(concept, parts, now));
 			}
 			return out;
-		});
+		}).pipe(Effect.withSpan("Trust.signals"));
 
 	const migration = facts.sourceFamily<ReadonlyArray<MigrationFinding>>("migration", () => [], { equals: sameList });
 	return {
@@ -204,12 +220,11 @@ export const makeReportFacts = (
 			profileDiagnostics.remove(root);
 			legacyKeys.remove(root);
 			signals.remove(root);
-			const prefix = `${root}\0`;
 			// The signals before the inputs and the humans they read.
-			for (const key of signalParts.keys()) if (key.startsWith(prefix)) signalParts.remove(key);
-			for (const key of signalInputs.keys()) if (key.startsWith(prefix)) signalInputs.remove(key);
+			releaseFrom(signalParts, root);
+			releaseFrom(signalInputs, root);
 			humans.remove(root);
-			for (const key of migration.keys()) if (key.startsWith(prefix)) migration.remove(key);
+			releaseFrom(migration, root);
 		},
 	};
 };

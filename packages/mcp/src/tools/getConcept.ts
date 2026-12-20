@@ -19,6 +19,8 @@ import { loadContext } from "../internal/servedSet.js";
 
 import { toolSignals } from "../internal/toolSignals.js";
 
+import { cleanTags } from "../schema/ConceptSummary.js";
+
 import type { GetConceptParams } from "../schema/tools.js";
 import { GetConceptSuccess, GetConceptParams as Params } from "../schema/tools.js";
 
@@ -70,12 +72,12 @@ export const handleGetConcept = (projectRoot: string, params: GetConceptParams) 
 			ok: true as const,
 			bundle: ctx.name,
 			id: UntrustedText.verbatim(concept.id),
-			type: concept.frontmatter.type,
+			type: UntrustedText.verbatim(concept.frontmatter.type),
 			title: Derive.title(concept),
 			description: concept.frontmatter.description ?? null,
 			status: Derive.status(concept.frontmatter),
 			raw_status: rawStatusOf(concept),
-			tags: [...(concept.frontmatter.tags ?? [])],
+			tags: cleanTags(concept.frontmatter.tags ?? []),
 			path: UntrustedText.verbatim(concept.path),
 			frontmatter: concept.frontmatter.raw,
 			raw: concept.document.source,

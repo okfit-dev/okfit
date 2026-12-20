@@ -177,9 +177,13 @@ describe("provenance as checks", () => {
 					);
 					assert.deepStrictEqual(yield* failureOf(engine), []);
 					assert.isAbove(failing.count, 1);
-					// A result that succeeded is kept again.
+					// The check reads the disk too, so every full event runs it again, a result that succeeded included; but git's
+					// own answers are kept for its unmoved revision, so the rerun asks git nothing more.
+					const asked = failing.count;
 					const again = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 					assert.deepStrictEqual(ran(again), [`${GIT}:a.md`, `${GIT}:b.md`]);
+					assert.strictEqual(failing.count, asked);
+					assert.deepStrictEqual(yield* failureOf(engine), []);
 				}).pipe(Effect.provide(flaky)),
 			);
 		});

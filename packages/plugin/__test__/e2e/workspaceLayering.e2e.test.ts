@@ -21,8 +21,7 @@ const Live = Workspaces.layer({ cwd: import.meta.dirname }).pipe(Layer.provideMe
  * (the private root), `scratchpad` (the ghost workspace, which legitimately
  * depends on every package as a probe venue), `@okfit/vscode-extension`
  * (a separate consumer that only build-time devDepends on `@okfit/lsp`)
- * and `docs` (the okfit.dev site, private and unpublished) are
- * `unconstrained`; `@okfit/ai-plugins` (no code, changeset
+ * are `unconstrained`; `@okfit/ai-plugins` (no code, changeset
  * versioning only) and `@okfit/pnpm-plugin-okfit` (a pnpm config
  * dependency with no `@okfit` imports) are `tooling`.
  */

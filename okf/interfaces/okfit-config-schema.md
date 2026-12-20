@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T04:34:59Z
+  at: 2026-12-20T02:54:42Z
 tags:
   - architecture
 verified:
@@ -45,7 +45,7 @@ verified:
     at: 2026-12-03T23:14:35Z
 x-okfit-integrity:
   generated:
-    body: faa5fb039ad8d1be
+    body: c6e1efaec60834e5
   verified:
     by: human:spencer
     at: 2026-12-03T23:14:35Z
@@ -125,7 +125,7 @@ resolves against that config's project root.
 | Key | Meaning |
 | --- | --- |
 | `repo` | The consumer's own repository; falls back to the `origin` remote of the project root. A reference to it resolves to the project root. |
-| `[bundle] name` | The `[bundle]` bundle's name; default the base name of its directory. |
+| `[bundle] name` | The `[bundle]` bundle's name; default the base name of its directory, cleaned of line breaks, control characters, bidi controls and TAG characters (`okf` when nothing is left). |
 | `[bundle_set] discover` | Globs, relative to the project root (for a config at `.config/okfit.toml`, the directory that holds `.config`, not `.config` itself), naming the `okfit.toml` of each bundle the repository holds. |
 | `[bundles.<name>]` | A bundle declared directly: `path`, optional `access`. Every bundle other than `[bundle]` carries its own `okfit.toml`. |
 | `[checkouts.<name>]` | A repository present here: `repo`, `path`, optional `kind` (`submodule`, `clone` or `path`; default `path`), `url` (where to fetch from), `bundles` (which of its bundles to take; default every one its root config discovers), `access` (default `read`), `purpose`, `layout`, `start_here`. |

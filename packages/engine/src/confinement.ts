@@ -56,14 +56,15 @@ export type LinkClassification =
 /**
  * Classify what stands at `file` (bundle-relative) under `root`, to word a refusal: `AtomicFile.checkConfined` decides
  * WHETHER a write is refused (a link at the file or at any directory below the root), and this only says what kind of
- * refusal it is. The kind comes from the file's FULL real path (`AtomicFile.checkReadable` with `links: "resolve"`: `resolved`, else `wouldResolve`), never
- * from where the first refusing entry leads: a link to a directory inside the bundle that itself holds a link out
- * refuses at the first link, whose target is inside, while the file really leaves the bundle.
+ * refusal it is. The kind comes from the file's FULL real path (`AtomicFile.checkReadable` with `links: "resolve"`:
+ * `resolved`, else `wouldResolve`), never from where the first refusing entry leads: a link to a directory inside the
+ * bundle that itself holds a link out refuses at the first link, whose target is inside, while the file really leaves
+ * the bundle.
  *
  * @remarks
  * The rule: any dangling link on the way to `file`, at the file or at a directory above it and wherever its text points
- * (a directory link that stays inside the root included), makes the answer `Outside`, because nothing proves where a later
- * write through it would land.
+ * (a directory link that stays inside the root included), makes the answer a link that leaves the bundle, because
+ * nothing proves where a later write through it would land.
  *
  * A filesystem failure of the check itself (an absent root) is on the error channel, as for `checkConfined`.
  *

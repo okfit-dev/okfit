@@ -76,7 +76,7 @@ export const noGit: Layer.Layer<Git | GitHistory | FileSystem.FileSystem | Path.
  * is `options.root`, `HEAD` and the older blobs answer `show`, and `history` answers the path log (`log`) newest first.
  * Any member the derivation does not use dies, so a test proves it asks for nothing else.
  */
-export const factsWorld = (options: WorldOptions): Layer.Layer<GitFacts | Digest.Digest> => {
+export const factsWorld = (options: WorldOptions): Layer.Layer<GitFacts | Digest.Digest | Path.Path> => {
 	const root = options.root ?? ROOT;
 	const rel = options.rel ?? REL;
 	const blobs = options.blobs ?? {};
@@ -112,20 +112,26 @@ export const factsWorld = (options: WorldOptions): Layer.Layer<GitFacts | Digest
 		locate: (_base, file) =>
 			Effect.succeed({ root: realRoot, path: file === (options.file ?? FILE) ? Option.some(rel) : Option.none() }),
 	};
-	return Layer.mergeAll(Layer.succeed(GitFacts, facts), NodeCrypto.layerDigest);
+	return Layer.mergeAll(Layer.succeed(GitFacts, facts), NodeCrypto.layerDigest, Path.layer);
 };
 
-/** `GitFacts` for a bundle outside git: no work tree, and nothing else is reachable. */
-export const outsideFacts: Layer.Layer<GitFacts> = Layer.succeed(GitFacts, {
-	...Git.makeTest({ treeIdentity: () => Effect.succeed(Option.none()) }),
-	locate: () => Effect.die(new Error("locate was reached outside git")),
-});
+/** `GitFacts` (and the pure `Path` a git check joins with) for a bundle outside git: no work tree, and nothing else is reachable. */
+export const outsideFacts: Layer.Layer<GitFacts | Path.Path> = Layer.mergeAll(
+	Layer.succeed(GitFacts, {
+		...Git.makeTest({ treeIdentity: () => Effect.succeed(Option.none()) }),
+		locate: () => Effect.die(new Error("locate was reached outside git")),
+	}),
+	Path.layer,
+);
 
-/** `GitFacts` that dies on any call: a scenario that provides it touches none of git. */
-export const noFacts: Layer.Layer<GitFacts> = Layer.succeed(GitFacts, {
-	...Git.makeTest({}),
-	locate: () => Effect.die(new Error("locate was reached")),
-});
+/** `GitFacts` that dies on any call (`Path` is pure and answers): a scenario that provides it touches none of git. */
+export const noFacts: Layer.Layer<GitFacts | Path.Path> = Layer.mergeAll(
+	Layer.succeed(GitFacts, {
+		...Git.makeTest({}),
+		locate: () => Effect.die(new Error("locate was reached")),
+	}),
+	Path.layer,
+);
 
 /**
  * What the two provenance checks give over a bundle, as the engine runs them: `bodyCheck` for every concept, then

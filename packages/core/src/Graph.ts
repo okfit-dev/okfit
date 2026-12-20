@@ -133,12 +133,13 @@ interface PendingEdge {
 
 const edgesOf = (concept: LoadedConcept, lookup: BundleIndex): ReadonlyArray<PendingEdge> => {
 	const out: Array<PendingEdge> = [];
-	const text = concept.document.source;
+	const { document } = concept;
 	for (const ref of pathFieldsOf(concept.frontmatter)) {
 		const resolved = resolvePathField(concept.path, ref.field, ref.raw, lookup);
 		if (resolved._tag !== "node") continue;
 		const span = frontmatterFieldSpan(concept.document, ref);
-		const position = span === undefined ? {} : { position: DiagnosticRange.fromOffset(text, span.offset, span.length) };
+		const position =
+			span === undefined ? {} : { position: DiagnosticRange.fromDocument(document, span.offset, span.length) };
 		out.push({
 			to: resolved.id,
 			kind: resolved.kind,
@@ -150,7 +151,7 @@ const edgesOf = (concept: LoadedConcept, lookup: BundleIndex): ReadonlyArray<Pen
 		const resolved = resolveTarget(concept.path, link.url, lookup);
 		if (resolved._tag !== "node") continue;
 		const { start, end } = link.node.position;
-		const position = DiagnosticRange.fromOffset(text, start.offset, end.offset - start.offset);
+		const position = DiagnosticRange.fromDocument(document, start.offset, end.offset - start.offset);
 		out.push({ to: resolved.id, kind: resolved.kind, data: { source: "body", raw: link.url, position } });
 	}
 	return out;
@@ -299,13 +300,14 @@ export class Graph {
 	/**
 	 * Pure. How a deprecated concept's `superseded_by` resolves in `targets` (the `"declared"` rule, as
 	 * {@link Graph.resolveIn}): `undefined` for a concept that is not deprecated or sets none, so a value nobody reads is
-	 * never resolved. The one resolution `superseded-by-unresolved` judges.
+	 * never resolved. The one resolution `superseded-by-unresolved` judges. `targets` is asked only when there is a value to
+	 * resolve, so a caller that reads the targets through a fact depends on them for that concept alone.
 	 */
-	static readonly supersededBy = (concept: LoadedConcept, targets: LinkTargets): LinkResolution | undefined => {
+	static readonly supersededBy = (concept: LoadedConcept, targets: () => LinkTargets): LinkResolution | undefined => {
 		const raw = concept.frontmatter.superseded_by;
 		return raw === undefined || Derive.status(concept.frontmatter) !== "deprecated"
 			? undefined
-			: resolvePathField(concept.path, "superseded_by", raw, targets);
+			: resolvePathField(concept.path, "superseded_by", raw, targets());
 	};
 
 	/**

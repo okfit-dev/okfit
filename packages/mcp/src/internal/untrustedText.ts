@@ -96,3 +96,21 @@ export const cleanEnvelopePaths = <
 				})),
 			}),
 });
+
+/**
+ * A name with each character `UntrustedText.verbatim` removes written as a `<U+XXXX>` marker, in one pass and whatever
+ * letters stand beside it, so two names that clean to the same one read differently. The kit's `revealed` is not for
+ * this: it keeps tab, line feed and carriage return as layout and keeps the first bidi mark of a run in a
+ * right-to-left name, and a refusal is one line that must show them all. Joiners, selectors and the other
+ * invisible characters `verbatim` keeps are left as written: they cannot make two names collide.
+ *
+ * Cut at `limit` UTF-16 code units (the kit's {@link ToolFailure.ECHO_LIMIT} by default) on a boundary of the marked
+ * text, so a marker or a surrogate pair is never cut in half, and ended with an ellipsis (`ToolFailure.truncate`).
+ *
+ * @internal
+ */
+export const markRemoved = (name: string, limit: number = ToolFailure.ECHO_LIMIT): string =>
+	ToolFailure.truncate(
+		UntrustedText.marked(name, (hazard) => hazard.verbatim),
+		limit,
+	);

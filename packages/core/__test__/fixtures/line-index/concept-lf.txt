@@ -1,0 +1,9 @@
+---
+type: Note
+title: Lf
+resource: other.md
+---
+
+# Heading
+
+Body 😀 text [one](other.md) and [two](concept-crlf.md)😀[three](other.md)

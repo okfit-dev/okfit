@@ -14,11 +14,11 @@ sources:
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-12-01T21:35:16Z
+  at: 2026-12-19T01:30:57Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 400e256eb6b76667
+    body: 7b2f0f6be96bc470
 ---
 
 # A knowledge repository is flat, one directory per bundle, and one or several repositories are both supported
@@ -100,6 +100,6 @@ skipped with a `bundle-config-invalid` finding that names the rule (see
 [The terms bundle set, checkout, knowledge repository and reference
 root](bundle-set-terms.md)). A checkout whose root config cannot be parsed
 resolves none of its bundles and reports one `bundle-config-invalid` finding on
-the set; the run continues. Only `okfit bundles submit` acts on `[contribute]` (see
+the set; the run continues. Only `okfit bundles submit` and `okfit bundles settle` act on `[contribute]` (see
 [Agents submit per task and generated files are regenerated, not
 merged](concurrent-writers.md)).

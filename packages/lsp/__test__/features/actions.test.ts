@@ -485,6 +485,47 @@ describe("registerCodeActions", () => {
 			}).pipe(Effect.scoped),
 	);
 
+	it.live(
+		"an unrevalidated buffer is hit-tested against its own text: a frontmatter line that exists only in the buffer offers the actions",
+		() =>
+			Effect.gen(function* () {
+				// A debounce far longer than the test: the session's loaded document keeps the opened text, whose frontmatter
+				// ends at line 7, while the buffer's frontmatter now runs to line 27.
+				const h = yield* makeServeHarness({ platform: identityPlatform, delay: "400 millis" });
+				const uri = yield* openConcept(h, "okf/modules/stable.md", STABLE_SOURCE);
+				const changed = STABLE_SOURCE.replace("type: Module\n", `type: Module\n${"#\n".repeat(20)}`);
+				yield* h.change("okf/modules/stable.md", changed, 2);
+				yield* Effect.sleep("50 millis");
+
+				// Line 12 is a comment inside the buffer's frontmatter; the loaded document has no such line, and the offset
+				// that ends its own frontmatter block maps to a line well before it.
+				const inBuffer: Range = { start: { line: 12, character: 0 }, end: { line: 12, character: 0 } };
+				assert.strictEqual(changed.split("\n")[12], "#");
+				const actions = yield* requestCodeAction(h.client, uri, { range: inBuffer });
+				assert.deepStrictEqual(actions.map(titleOf), [
+					"Set status: draft",
+					"Set status: stable",
+					"Set status: deprecated",
+					`Mark verified by ${FIXTURE_ACTOR}`,
+				]);
+				const draft = changeOf(actions[0] as CodeAction, uri);
+				assert.strictEqual(draft.version, 2);
+				const after = changed.split("\n").findIndex((line) => line.startsWith("title:")) + 1;
+				assert.deepStrictEqual(draft.edit.range, {
+					start: { line: after, character: 0 },
+					end: { line: after, character: 0 },
+				});
+				assert.strictEqual(
+					applyTextEdit(changed, draft.edit),
+					changed.replace("title: Stable Concept\n", "title: Stable Concept\nstatus: draft\n"),
+				);
+
+				// Line 29 is body text in the buffer, so the same request there offers nothing (positive control above).
+				const body: Range = { start: { line: 29, character: 0 }, end: { line: 29, character: 0 } };
+				assert.deepStrictEqual(yield* requestCodeAction(h.client, uri, { range: body }), []);
+			}).pipe(Effect.scoped),
+	);
+
 	it.live("a non-concept file under the folder answers `[]` (positive control above)", () =>
 		Effect.gen(function* () {
 			const h = yield* makeServeHarness({ platform: noIdentityPlatform });

@@ -5,12 +5,13 @@ import { startClient } from "./client.js";
 import { registerCommands } from "./commands.js";
 import { outdatedNotice } from "./resolve-server.js";
 import { createSerialQueue } from "./serial-queue.js";
+import { BASE_COMMANDS, commandSupport } from "./server-commands.js";
 import { statusFor } from "./status.js";
 import { ConceptDecorations } from "./tree/decorations.js";
 import type { TreeNode } from "./tree/model.js";
 import { ConceptsProvider } from "./tree/provider.js";
 import type { ConceptsResult } from "./tree/wire.js";
-import { OKFIT_COMMANDS, VERIFY_AND_MARK_STABLE_COMMAND } from "./tree/wire.js";
+import { REFRESH_COMMAND, VERIFY_AND_MARK_STABLE_COMMAND } from "./tree/wire.js";
 import { MIN_SERVER_VERSION } from "./versions.js";
 
 // `createLanguageStatusItem`'s `selector` is never empty: VS Code hides an
@@ -182,6 +183,7 @@ export const { activate, deactivate } = defineExtension(async (context) => {
 	const stopServer = async () => {
 		await vscode.commands.executeCommand("setContext", "okfit.hasActions", false);
 		await vscode.commands.executeCommand("setContext", "okfit.hasVerifyAndMarkStable", false);
+		await vscode.commands.executeCommand("setContext", "okfit.hasRefresh", false);
 		disposeTree();
 		await stopQuietly(client, watchers);
 		client = undefined;
@@ -213,28 +215,32 @@ export const { activate, deactivate } = defineExtension(async (context) => {
 			}
 		}
 		// `okfit.hasActions`: true only when the server advertises every
-		// `OKFIT_COMMANDS` id except `okfit.lsp.verifyAndMarkStable` in
+		// `OKFIT_COMMANDS` id that has no key of its own in
 		// `executeCommandProvider.commands` (Task 6 decision 2) -- read once,
 		// right after start, independent of `okfit/concepts` support below (a
 		// server can advertise commands without the concept explorer, or vice
-		// versa). `okfit.lsp.verifyAndMarkStable` (#215) is newer than the other
-		// three, so it gets its own `okfit.hasVerifyAndMarkStable` key: a server
-		// that predates it keeps Set Status and Mark Verified enabled.
-		const advertised = started.client.initializeResult?.capabilities.executeCommandProvider?.commands;
-		const isAdvertised = (command: string): boolean => advertised?.includes(command) ?? false;
-		const baseCommands = OKFIT_COMMANDS.filter((command) => command !== VERIFY_AND_MARK_STABLE_COMMAND);
-		const hasActions = baseCommands.every(isAdvertised);
-		const hasVerifyAndMarkStable = hasActions && isAdvertised(VERIFY_AND_MARK_STABLE_COMMAND);
+		// versa). `okfit.lsp.verifyAndMarkStable` (#215) and `okfit.lsp.refresh`
+		// (#656) are newer than the others, so each gets its own key
+		// (`okfit.hasVerifyAndMarkStable`, `okfit.hasRefresh`): a server that
+		// predates one keeps the rest enabled (`commandSupport`).
+		const { hasActions, hasVerifyAndMarkStable, hasRefresh } = commandSupport(
+			started.client.initializeResult?.capabilities.executeCommandProvider?.commands,
+		);
+		const serverName = `okfit language server (${started.launch.source}: ${started.launch.kind === "command" ? started.launch.command : started.launch.module})`;
 		await vscode.commands.executeCommand("setContext", "okfit.hasActions", hasActions);
 		await vscode.commands.executeCommand("setContext", "okfit.hasVerifyAndMarkStable", hasVerifyAndMarkStable);
+		await vscode.commands.executeCommand("setContext", "okfit.hasRefresh", hasRefresh);
 		if (!hasActions) {
 			logger.info(
-				`okfit language server (${started.launch.source}: ${started.launch.kind === "command" ? started.launch.command : started.launch.module}) does not advertise ${baseCommands.join(", ")} -- Set Status and Mark Verified stay disabled.`,
+				`${serverName} does not advertise ${BASE_COMMANDS.join(", ")} -- Set Status and Mark Verified stay disabled.`,
 			);
 		} else if (!hasVerifyAndMarkStable) {
 			logger.info(
-				`okfit language server (${started.launch.source}: ${started.launch.kind === "command" ? started.launch.command : started.launch.module}) does not advertise ${VERIFY_AND_MARK_STABLE_COMMAND} -- Mark Verified and Stable stays disabled.`,
+				`${serverName} does not advertise ${VERIFY_AND_MARK_STABLE_COMMAND} -- Mark Verified and Stable stays disabled.`,
 			);
+		}
+		if (!hasRefresh) {
+			logger.info(`${serverName} does not advertise ${REFRESH_COMMAND} -- Refresh Checks stays disabled.`);
 		}
 		// Feature-detect `okfit/concepts` instead of assuming it: any project
 		// whose `okfit.lsp.serverPath`, or workspace `node_modules/.bin/okfit-lsp`

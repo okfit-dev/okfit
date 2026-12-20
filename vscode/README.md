@@ -41,6 +41,12 @@ Format](https://github.com/open-knowledge-format/open-knowledge-format/blob/main
   command is the manual fallback when a watcher event is missed. Against
   an older language server that does not advertise `okfit.lsp.revalidate`,
   it falls back to refreshing the tree from the last published result.
+- **OKF: Refresh Checks** (`okfit.refresh`) -- asks the language server to
+  rerun the checks that read git or the disk, plus any opaque check
+  (`okfit.lsp.refresh`; a revalidate otherwise answers them from what it kept), then
+  refreshes the tree. It is offered only while the server advertises the
+  command; an older server leaves it out of the Command Palette and the
+  view's title bar.
 - **OKF: Open Concept…** (`okfit.openConcept`) -- a quick pick over every
   concept in every live bundle, opening the picked concept's document.
 - **OKF: Set Status…** (`okfit.setStatus`) -- a quick pick over the

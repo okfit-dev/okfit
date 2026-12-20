@@ -84,7 +84,7 @@ export const lintOf = (
 				if (key === Facts.Document) return document;
 				if (key === Facts.LinkTargets) return targets;
 				if (key === Facts.SupersededByTarget) {
-					return document?.concept === undefined ? undefined : Graph.supersededBy(document.concept, targets);
+					return document?.concept === undefined ? undefined : Graph.supersededBy(document.concept, () => targets);
 				}
 				if (key === Facts.Now) return options.now;
 				if (key === Facts.TypeRules) return { types: config.types, concepts: config.concepts };

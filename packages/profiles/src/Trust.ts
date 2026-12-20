@@ -239,15 +239,20 @@ const withClock = (concept: LoadedConcept, parts: SignalParts, now: DateTime.Utc
 	return { tier, stale: staleness === "stale", staleness, ...integrity };
 };
 
-const signal = Effect.fn("Trust.signal")(function* (concept: LoadedConcept, config: OkfitConfig, now: DateTime.Utc) {
+/** One concept's signal, with no span: `signals` runs it once per concept, and its own span times the whole loop. */
+const signalOf = Effect.fnUntraced(function* (concept: LoadedConcept, config: OkfitConfig, now: DateTime.Utc) {
 	const humans = config.actors?.humans ?? [];
 	const needed = needsDigest(inputWith(concept, humans));
 	return withClock(concept, partsOf(concept, humans, needed ? yield* contentDigest(concept) : undefined), now);
 });
 
+const signal = Effect.fn("Trust.signal")(function* (concept: LoadedConcept, config: OkfitConfig, now: DateTime.Utc) {
+	return yield* signalOf(concept, config, now);
+});
+
 const signals = Effect.fn("Trust.signals")(function* (bundle: LoadedBundle, config: OkfitConfig, now: DateTime.Utc) {
 	const out = new Map<string, ConceptSignal>();
-	for (const [id, concept] of bundle.concepts) out.set(id, yield* signal(concept, config, now));
+	for (const [id, concept] of bundle.concepts) out.set(id, yield* signalOf(concept, config, now));
 	return out;
 });
 
@@ -401,6 +406,10 @@ export class Trust {
 	 * The signal of a concept without the clock: its tier and its integrity decision, a pure function of the concept, the
 	 * `[actors].humans` allow-list and the content digest ({@link Trust.contentDigest}, needed only when
 	 * {@link Trust.needsDigest} says so). {@link Trust.withClock} finishes it into a {@link ConceptSignal}.
+	 *
+	 * Throws an `Error` (a defect, not a typed failure) when `content` is `undefined` for a concept whose
+	 * {@link Trust.needsDigest} holds: the decision cannot be made without the digest, so ask {@link Trust.needsDigest}
+	 * first and pass {@link Trust.contentDigest}'s answer when it is true.
 	 */
 	static readonly parts: (
 		concept: LoadedConcept,

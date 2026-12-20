@@ -69,3 +69,49 @@ export const probe = () => {
 		register,
 	};
 };
+
+/**
+ * A built-in `fz` whose one document check gives `fz/gate` findings whose message depends on the document's text, and
+ * whose manifest declares the code `off` by default: it runs only once the config sets `[lint.fz] gate` to a level.
+ */
+export const gated = () => {
+	const register: ProfileRegister = (api: ProfileApi) => ({
+		checks: [
+			api.Check.make({
+				id: "fz/gate",
+				codes: ["fz/gate"],
+				source: "profile",
+				scope: "document",
+				status: "implemented",
+				kind: "memoized",
+				reads: { document: api.Facts.Document },
+				run: ({ file, values }) =>
+					Effect.succeed([
+						api.Diagnostic.make({
+							file: file ?? "a.md",
+							code: "fz/gate",
+							severity: "error",
+							message: `text ${String(
+								(values.document as { readonly concept?: { readonly document: { readonly source: string } } }).concept
+									?.document.source.length,
+							)}`,
+						}),
+					]),
+			}) as AnyCheck,
+		],
+	});
+	return {
+		manifest: {
+			profile: { name: "fz", contract: 1 },
+			codes: { gate: { description: "A gated finding.", default: "off" as const } },
+			checks: { gate: { codes: ["gate"], scope: "document" as const, kind: "memoized" as const } },
+		},
+		register,
+	};
+};
+
+/** `fz` as the resolver loads it, once per call: pin the one value in every engine of a comparison. */
+export const gatedProfile: Effect.Effect<LoadedProfile> = Effect.gen(function* () {
+	const resolver = yield* ProfileResolver;
+	return Option.getOrThrow(yield* resolver.resolve("fz"));
+}).pipe(Effect.provide(ProfileResolver.layer({ builtins: [gated()] })));

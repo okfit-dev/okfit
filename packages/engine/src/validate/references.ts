@@ -336,8 +336,8 @@ export const referenceValuesOf = (
 		const at = locateDestination(source.slice(start.offset, end.offset), link.url, type);
 		const range =
 			at < 0
-				? DiagnosticRange.fromOffset(source, start.offset, end.offset - start.offset)
-				: DiagnosticRange.fromOffset(source, start.offset + at, link.url.length);
+				? DiagnosticRange.fromDocument(concept.document, start.offset, end.offset - start.offset)
+				: DiagnosticRange.fromDocument(concept.document, start.offset + at, link.url.length);
 		values.push({ file: concept.path, value: link.url, range });
 	}
 	return values;

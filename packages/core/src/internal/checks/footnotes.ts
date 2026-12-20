@@ -52,7 +52,7 @@ export const footnoteSourceUnknownFindings = (concept: LoadedConcept): ReadonlyA
 		}
 		out.push({
 			message: `Footnote label "${label}" must equal a sources[].id exactly (declared: ${[...ids].join(", ")})`,
-			range: DiagnosticRange.fromOffset(concept.document.source, offset, label.length + 3),
+			range: DiagnosticRange.fromDocument(concept.document, offset, label.length + 3),
 		});
 	}
 	return out;
@@ -63,7 +63,6 @@ export const footnoteSourceUnknownFindings = (concept: LoadedConcept): ReadonlyA
 // so a declared source referenced without a `[^id]: ...` line rendered as
 // literal text and validated clean.
 export const footnoteUndefinedFindings = (concept: LoadedConcept): ReadonlyArray<Located> => {
-	const source = concept.document.source;
 	const seen = new Set<string>();
 	const out: Array<Located> = [];
 	// The parser records each marker it rejects for want of a definition, so a marker in a code
@@ -76,7 +75,7 @@ export const footnoteUndefinedFindings = (concept: LoadedConcept): ReadonlyArray
 		const { start, end } = marker.position;
 		out.push({
 			message: `Footnote "${marker.label}" is referenced but has no [^${marker.label}]: definition`,
-			range: DiagnosticRange.fromOffset(source, start.offset, end.offset - start.offset),
+			range: DiagnosticRange.fromDocument(concept.document, start.offset, end.offset - start.offset),
 		});
 	}
 	return out;

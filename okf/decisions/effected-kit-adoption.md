@@ -8,7 +8,7 @@ tags:
   - deps
 generated:
   by: okfit/claude-code
-  at: 2026-11-02T19:16:31Z
+  at: 2026-12-19T01:24:00Z
 sources:
   - id: main-ts
     resource: ../../packages/cli/src/main.ts
@@ -41,7 +41,7 @@ verified:
     at: 2026-11-24T06:53:02Z
 x-okfit-integrity:
   generated:
-    body: 334daec7bbd6e7bb
+    body: 1e812a8a49c065fb
   verified:
     by: human:spencer
     at: 2026-11-24T06:53:02Z
@@ -93,8 +93,9 @@ replacing the hand-rolled equivalent each one used before, at the versions
 `@effected/mcp-kit` 0.1.0, `@effected/cli-kit` 0.8.0, `@effected/workspaces`
 0.26.0.
 
-- **`@okfit/engine`** re-exports `Distribution`/`DistributionField` from
-  `@effected/kit` (`render/distribution.ts`) instead of declaring its
+- **`@okfit/engine`** re-exports the `Distribution` type from
+  `@effected/kit` (`render/distribution.ts`; the `DistributionField` schema
+  is no longer a barrel export) instead of declaring its
   own `{ name, version }` struct, so `@okfit/cli`'s `CurrentDistribution`
   reference and every envelope in this package agree on one shape rather
   than two hand-rolled structs drifting apart.[^distribution-ts]

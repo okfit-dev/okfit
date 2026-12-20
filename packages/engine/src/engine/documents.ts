@@ -13,6 +13,7 @@ import type { Context, FileSystem, Path } from "effect";
 import { Effect, Equal, Option, Result } from "effect";
 import type { Change, Fact, FactGraph, Read, Recomputed } from "../facts/FactGraph.js";
 import { set } from "../facts/FactGraph.js";
+import { fileOfKey, inRoot, memberKey, rootOfKey } from "../facts/keys.js";
 import type { RevalidateTier } from "../session/tier.js";
 import { relativeInside } from "../targets/inside.js";
 import type { EngineServices } from "./Engine.js";
@@ -62,17 +63,6 @@ const sameEntry = (a: BundleReadEntry, b: BundleReadEntry): boolean => {
 	if ("text" in a) return "text" in b && a.text === b.text;
 	return "refused" in b && Equal.equals(a.refused, b.refused);
 };
-
-/**
- * The key of one file's members: the root and the bundle-relative file, apart by a character no path holds. Every family
- * keyed by file (the documents' own, and the report's per-concept trust signals) uses it.
- *
- * @internal
- */
-export const keyOf = (root: string, file: string): string => `${root}\0${file}`;
-const fileOf = (key: string): string => key.slice(key.indexOf("\0") + 1);
-/** The root of a {@link keyOf} key. @internal */
-export const rootOf = (key: string): string => key.slice(0, key.indexOf("\0"));
 
 /**
  * The documents of every bundle as sources and facts: the walk and the text of each Markdown file are sources, each
@@ -139,15 +129,15 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 	const walks = facts.sourceFamily<WalkState>("walk", (root) => ({ root, files: [], fileSet: EMPTY_FILES, walk: [] }), {
 		equals: sameWalk,
 	});
-	const texts = facts.sourceFamily<BundleReadEntry>("text", (key) => ({ file: fileOf(key), text: "" }), {
+	const texts = facts.sourceFamily<BundleReadEntry>("text", (key) => ({ file: fileOfKey(key), text: "" }), {
 		equals: sameEntry,
 	});
 
 	const parsedFamily = facts.family<ParsedFile | undefined>(
 		"parsed",
 		(key) => (read) => {
-			const root = rootOf(key);
-			const file = fileOf(key);
+			const root = rootOfKey(key);
+			const file = fileOfKey(key);
 			const entry = read(texts.get(key));
 			if (!("text" in entry)) return undefined;
 			const parsed = Bundle.parseFile(file, entry.text);
@@ -168,7 +158,7 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 	const declaredIn = (read: Read, root: string): Option.Option<string> => {
 		const walked = read(walks.get(root));
 		if (!walked.fileSet.has(ROOT_INDEX)) return Option.none();
-		const index = read(parsedFamily.get(keyOf(root, ROOT_INDEX)));
+		const index = read(parsedFamily.get(memberKey(root, ROOT_INDEX)));
 		return Option.fromNullishOr(index?.index?.okfVersion);
 	};
 
@@ -190,10 +180,10 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 			const parsed = new Map<string, ParsedFile>();
 			for (const file of walked.files) {
 				if (!file.endsWith(".md")) continue;
-				const entry = read(texts.get(keyOf(root, file)));
+				const entry = read(texts.get(memberKey(root, file)));
 				entries.push(entry);
 				if (!("text" in entry)) continue;
-				const found = read(parsedFamily.get(keyOf(root, file)));
+				const found = read(parsedFamily.get(memberKey(root, file)));
 				if (found !== undefined) parsed.set(file, found);
 			}
 			return Bundle.assemble({ root: walked.root, files: walked.files, walk: walked.walk, entries }, parsed);
@@ -211,7 +201,9 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		"supersededBy",
 		(key) => (read) => {
 			const concept = read(parsedFamily.get(key))?.concept;
-			return concept === undefined ? undefined : Graph.supersededBy(concept, read(linkTargetsFamily.get(rootOf(key))));
+			return concept === undefined
+				? undefined
+				: Graph.supersededBy(concept, () => read(linkTargetsFamily.get(rootOfKey(key))));
 		},
 		{ equals: sameResolution },
 	);
@@ -231,7 +223,7 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 			const refused: Array<Diagnostic> = [];
 			for (const file of walked.files) {
 				if (!file.endsWith(".md")) continue;
-				const entry = read(texts.get(keyOf(root, file)));
+				const entry = read(texts.get(memberKey(root, file)));
 				if ("refused" in entry) refused.push(entry.refused);
 			}
 			return [...walked.walk, ...refused];
@@ -240,7 +232,7 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 	);
 
 	const entryChanges = (root: string, entries: ReadonlyArray<BundleReadEntry>): Array<Change> =>
-		entries.map((entry) => set(texts.get(keyOf(root, entry.file)), entry));
+		entries.map((entry) => set(texts.get(memberKey(root, entry.file)), entry));
 
 	return {
 		commitRead: (root, read) => [
@@ -248,10 +240,10 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 			...entryChanges(root, read.entries),
 		],
 		commitFiles: entryChanges,
-		parsed: (root, file) => parsedFamily.get(keyOf(root, file)),
+		parsed: (root, file) => parsedFamily.get(memberKey(root, file)),
 		bundle: (root) => bundleFamily.get(root),
 		linkTargets: (root) => linkTargetsFamily.get(root),
-		supersededBy: (root, file) => supersededByFamily.get(keyOf(root, file)),
+		supersededBy: (root, file) => supersededByFamily.get(memberKey(root, file)),
 		rootFallback: (root) => rootFallbackFamily.get(root),
 		declaredVersion: (root) => declaredVersionFamily.get(root),
 		layout: (root) => layoutFamily.get(root),
@@ -259,8 +251,7 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		release: (root, keep) => {
 			// A fact first, then the source it reads: a source a fact still reads is refused. The root's own facts read the
 			// walk and every file, so they go before any of them.
-			const prefix = `${root}\0`;
-			const gone = texts.keys().filter((key) => key.startsWith(prefix) && keep?.has(fileOf(key)) !== true);
+			const gone = texts.keys().filter((key) => inRoot(key, root) && keep?.has(fileOfKey(key)) !== true);
 			// A document's resolution reads its parse and the root's link targets, so it goes before either.
 			for (const key of gone) supersededByFamily.remove(key);
 			if (keep === undefined) {

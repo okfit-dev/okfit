@@ -131,7 +131,7 @@ const fingerprint = (items, projectDir, read = readContained, extra = []) => {
 	});
 	return sha256([...lines, ...extra.map((line) => JSON.stringify(line))].sort().join("\n"));
 };
-// ../node_modules/.pnpm/@effected+git@0.49.1_effect@4.2.1/node_modules/@effected/git/conflict-marker.js
+// ../node_modules/.pnpm/@effected+git@0.49.2_effect@4.2.1/node_modules/@effected/git/conflict-marker.js
 const MARKER_KINDS = {
 	"<": "ours",
 	"|": "base",
@@ -275,7 +275,7 @@ const readRecords = (request, rows, deps) => {
 		const view = inFlight(dir);
 		if (view === void 0) continue;
 		if (view.retired) {
-			lines.push(`okfit: ${ref.checkout}: an earlier update's checkout move is unfinished; run okfit bundles settle ${ref.checkout} to see why, and if it keeps failing drop the entry with okfit bundles settle ${ref.checkout} --drop <topic>.`);
+			lines.push(`okfit: ${ref.checkout}: an earlier update's checkout move is unfinished; run okfit bundles settle ${ref.checkout} to see why. If it keeps failing, dropping the entry is the user's call: okfit bundles settle ${ref.checkout} --drop <topic>.`);
 			extra.push(`${ref.checkout}\tretired`);
 			covered.add(ref.checkout);
 			continue;
@@ -311,8 +311,7 @@ const decideStop = (request, deps) => {
 			deps.note("okfit: the stop hook was given no session id; not reminding about unsubmitted edits.");
 			return ALLOW;
 		}
-		if (deps.mayHaveEdits?.(request.project_dir) === false) return ALLOW;
-		const pending = deps.check(request.project_dir);
+		const pending = deps.mayHaveEdits?.(request.project_dir) === false ? [] : deps.check(request.project_dir);
 		if (pending === void 0) {
 			deps.note("okfit: could not ask the okfit CLI what a submit would send; not reminding.");
 			return ALLOW;

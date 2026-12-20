@@ -81,6 +81,18 @@ describe("Check.make", () => {
 				}),
 		});
 		assert.strictEqual(digesting.kind, "memoized");
+		// The path service is pure and fixed for the life of the engine, so it needs no declaration.
+		const joining = Check.make({
+			...base,
+			codes: ["broken-links"],
+			kind: "memoized",
+			run: () =>
+				Effect.gen(function* () {
+					yield* Path.Path;
+					return [];
+				}),
+		});
+		assert.strictEqual(joining.kind, "memoized");
 		// An opaque check reads what the engine cannot see, so it may require any service.
 		const reading = Check.make({
 			...base,

@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { MemoryFileSystem } from "@effected/memfs";
 import { Facts, LoadedBundle } from "@okfit/core";
 import { Effect, FileSystem, Logger } from "effect";
 import { surfaceDiskOf } from "../../src/checks/engineChecks.js";
@@ -62,7 +63,14 @@ describe("superseded-by-unresolved reads its own document's resolution", () => {
 
 			// A new file moves the walked files: a document that resolves nothing there keeps its result.
 			yield* fs.writeFileString(`${ROOT}/z.md`, moduleConcept("Z"));
-			assert.deepStrictEqual(runsOf(yield* at(engine, "full"), CHECK), ["z.md"]);
+			const added = yield* at(engine, "full");
+			assert.deepStrictEqual(runsOf(added, CHECK), ["z.md"]);
+			// Only the deprecated document's resolution read the link targets, so a.md's is the one that was recomputed
+			// (z.md's is a new member, computed once); b.md's and c.md's never asked for them.
+			assert.deepStrictEqual(
+				added.recomputed.filter(({ name }) => name === "supersededBy").map(({ key }) => key),
+				[`${ROOT}\0a.md`, `${ROOT}\0z.md`],
+			);
 
 			// The replacement goes: only the document that named it is owed, and its finding goes with it.
 			yield* fs.remove(`${ROOT}/notes.txt`);
@@ -157,7 +165,7 @@ describe("a check is told which of its codes are off", () => {
 	});
 });
 
-describe("a failure every document of a check shares is reported once", () => {
+describe("a failure of a check is reported for each document it failed on", () => {
 	const FILES = { [A]: moduleConcept("A"), [B]: moduleConcept("B"), [C]: moduleConcept("C") };
 	const failures = (engine: EngineShape, id: string) =>
 		Effect.map(engine.bundleDiagnostics(ROOT), (byFile) =>
@@ -168,7 +176,7 @@ describe("a failure every document of a check shares is reported once", () => {
 			),
 		);
 
-	it.effect("one diagnostic for one failure, on the first document, and every document is owed again", () => {
+	it.effect("one diagnostic per document, and every document is owed again", () => {
 		const failing = probe({
 			id: "git-down",
 			code: "footnote-undefined",
@@ -181,12 +189,16 @@ describe("a failure every document of a check shares is reported once", () => {
 			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
 			const first = yield* at(engine, "full");
 			assert.deepStrictEqual(runsOf(first, "git-down"), ["a.md", "b.md", "c.md"]);
+			// The engine keeps every document's own: a run narrowed to one document is still told its check failed. The fold to one
+			// finding is the edge's, after the narrowing (`foldCheckFailures`).
 			assert.deepStrictEqual(yield* failures(engine, "git-down"), [
 				'a.md: check "git-down" failed: git could not be reached',
+				'b.md: check "git-down" failed: git could not be reached',
+				'c.md: check "git-down" failed: git could not be reached',
 			]);
-			// A failure is not kept past its event: the next full event runs every document again, and says it once.
+			// A failure is not kept past its event: the next full event runs every document again.
 			assert.deepStrictEqual(runsOf(yield* at(engine, "full"), "git-down"), ["a.md", "b.md", "c.md"]);
-			assert.lengthOf(yield* failures(engine, "git-down"), 1);
+			assert.lengthOf(yield* failures(engine, "git-down"), 3);
 		}).pipe(Effect.provide(enginePlatform(FILES)));
 	});
 
@@ -243,6 +255,34 @@ describe("the git tier of provenance reads the disk it asks", () => {
 	});
 });
 
+describe("a document that is a link, retargeted to the same bytes", () => {
+	const GIT = "generated-at-drift-git";
+	const ONE = `${ROOT}/real-one.txt`;
+	const TWO = `${ROOT}/real-two.txt`;
+	const TEXT = unmigratedConcept("A");
+
+	it.effect("is judged again by git for the file it points at now, with HEAD and the index where they were", () => {
+		const asked: Array<string> = [];
+		const base = committedTree({ [ONE]: TEXT, [TWO]: TEXT }, { count: 0, shown: asked });
+		const recording = enginePlatform({ [ONE]: TEXT, [TWO]: TEXT, [A]: MemoryFileSystem.symlink(ONE) }, base);
+		return Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig({ generated_at_drift: "warn" }) }))]);
+			const first = yield* at(engine, "full");
+			assert.include(runsOf(first, GIT), "a.md");
+			assert.include(asked, "okf/real-one.txt");
+			assert.notInclude(asked, "okf/real-two.txt");
+			// Retargeted to a file with the same bytes: nothing git tracks moved, and the document's text is as it was.
+			yield* fs.remove(A);
+			yield* fs.symlink(TWO, A);
+			const again = yield* at(engine, "full");
+			assert.include(runsOf(again, GIT), "a.md");
+			assert.include(asked, "okf/real-two.txt", "git is asked about the file the link points at now");
+		}).pipe(Effect.provide(recording));
+	});
+});
+
 describe("a project root of nothing is nobody's", () => {
 	const SOURCES = `---\ntype: Module\ntitle: A\nsources:\n  - resource: ../gone.txt\n---\n\n# A\n\nBody.\n`;
 	const FILES = { [A]: SOURCES, "/repo/cited.txt": "cited\n" };
@@ -263,6 +303,28 @@ describe("a project root of nothing is nobody's", () => {
 			assert.deepStrictEqual(yield* judged(""), []);
 		}),
 	);
+
+	it.effect("is warned about once for the root, and a project root that is there is not", () => {
+		const logged: Array<string> = [];
+		const capture = Logger.make<unknown, void>(({ logLevel, message }) => {
+			logged.push(`${logLevel}:${String(Array.isArray(message) ? message.join(" ") : message)}`);
+		});
+		const pins = (engine: EngineShape, projectRoot: string) =>
+			committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), projectRoot }))]);
+		return Effect.gen(function* () {
+			const engine = yield* makePinned({});
+			yield* pins(engine, "/repo");
+			assert.deepStrictEqual(logged, []);
+			yield* pins(engine, "");
+			yield* at(engine, "full");
+			yield* pins(engine, "");
+			yield* at(engine, "full");
+			const warned = logged.filter((line) => line.startsWith("Warn:"));
+			assert.lengthOf(warned, 1);
+			assert.include(warned[0] ?? "", "empty project root");
+			assert.include(warned[0] ?? "", ROOT);
+		}).pipe(Effect.provide(Logger.layer([capture])), Effect.provide(enginePlatform(FILES)));
+	});
 });
 
 describe("a check id the engine does not have, asked to be switched off", () => {
