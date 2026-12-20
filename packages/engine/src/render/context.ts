@@ -522,35 +522,38 @@ export const contextEnvelope = (input: {
 		...(input.indexUnreadable === undefined ? {} : { index_unreadable: input.indexUnreadable }),
 		actors: { agent: input.config.actors?.agent ?? null },
 		types: Object.entries(input.config.types ?? {})
-			.map(([name, decl]) => ({
-				name,
-				description: decl.description ?? null,
-				guidance: decl.guidance ?? null,
-				required: decl.required ?? null,
-				require_verified: decl.require_verified ?? null,
-				fields: Object.entries(decl.fields ?? {})
-					.map(([fieldName, field]) => ({
-						name: fieldName,
-						description: field.description,
-						kind: field.kind ?? null,
-						values:
-							field.values === undefined
-								? null
-								: Object.entries(field.values).map(([valueName, description]) => ({ name: valueName, description })),
-					}))
-					.toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
-				origin: described.types.get(name)?.origin ?? "project",
-				scaffold: described.types.get(name)?.scaffold ?? null,
-				scaffold_error: described.types.get(name)?.scaffoldError ?? null,
-			}))
-			.toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+			.map(([name, decl]) => {
+				const typeInfo = described.types.get(name);
+				return {
+					name,
+					description: decl.description ?? null,
+					guidance: decl.guidance ?? null,
+					required: decl.required ?? null,
+					require_verified: decl.require_verified ?? null,
+					fields: Object.entries(decl.fields ?? {})
+						.map(([fieldName, field]) => ({
+							name: fieldName,
+							description: field.description,
+							kind: field.kind ?? null,
+							values:
+								field.values === undefined
+									? null
+									: Object.entries(field.values).map(([valueName, description]) => ({ name: valueName, description })),
+						}))
+						.toSorted((a, b) => byName(a.name, b.name)),
+					origin: typeInfo?.origin ?? "project",
+					scaffold: typeInfo?.scaffold ?? null,
+					scaffold_error: typeInfo?.scaffoldError ?? null,
+				};
+			})
+			.toSorted((a, b) => byName(a.name, b.name)),
 		tags: Object.entries(input.config.tags ?? {})
 			.map(([name, decl]) => ({
 				name,
 				description: decl.description ?? null,
 				origin: described.tags.get(name) ?? "project",
 			}))
-			.toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+			.toSorted((a, b) => byName(a.name, b.name)),
 		codes: described.codes.map((code) => ({ ...code })),
 		trust: input.trust ?? null,
 		...(input.bundles === undefined
