@@ -125,8 +125,12 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 		if (isBundleRefusal(entry)) return entry;
 		// Pure over the config and the profile: no engine is started, so no check carries a `last_run`.
 		const checks = describeChecks({ config: entry.config, profile: entry.profile });
-		// Every source this call read is committed: a rejected config fails the call before it gets here.
-		const configStates = describeConfigStates(set.sources);
+		// Every config file this call read is committed (a rejected one fails the call); a profile whose current text was refused is listed rejected.
+		const configStates = describeConfigStates(
+			set.sources,
+			[],
+			set.bundles.flatMap((bundle) => bundle.profileSources),
+		);
 		const profileDescription = describeProfile({
 			config: entry.config,
 			profile: entry.profile,

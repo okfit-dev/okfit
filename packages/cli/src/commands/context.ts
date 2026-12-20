@@ -221,7 +221,11 @@ export const contextCommand = Command.make(
 					// A set with no bundle of its own, or an invalid bundle, has no engine to describe: the registry is listed
 					// only for a bundle that could be loaded. Every source this command read is committed (it fails on a rejected one).
 					checks: unloadable ? [] : describeChecks({ config: merged, profile }),
-					configStates: describeConfigStates(set.sources),
+					configStates: describeConfigStates(
+						set.sources,
+						[],
+						[...resolved.profileSources, ...set.bundles.flatMap((entry) => entry.profileSources)],
+					),
 					profileDescription,
 					...(trust === undefined ? {} : { trust }),
 				});

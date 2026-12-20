@@ -119,6 +119,30 @@ describe("a profile named by path, through the built bin", () => {
 	);
 });
 
+describe("a profile that does not load, through okfit context", () => {
+	it.effect("is listed in config_states as a rejected source of tier profile, with the reason", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* Effect.promise(() => makeSandbox());
+			yield* Effect.promise(async () => {
+				await seed(sandbox.cwd);
+				await cp(join(RECIPES, "okfit-profile.toml"), join(sandbox.cwd, "prof", "okfit-profile.toml"));
+				await write(join(sandbox.cwd, "prof", "checks.js"), "export default 42;\n");
+			});
+			const result = yield* runOkfit(["context", "--format", "json"], sandbox);
+			const envelope = JSON.parse(result.stdout) as {
+				config_states: ReadonlyArray<{ path: string; tier: string; state: string; reason: string | null }>;
+			};
+			const rejected = envelope.config_states.filter((state) => state.tier === "profile");
+			assert.strictEqual(rejected.length, 1, result.stdout);
+			assert.strictEqual(rejected[0]?.state, "rejected");
+			assert.include(rejected[0]?.reason ?? "", "no default export that is a function");
+			assert.isTrue(rejected[0]?.path.endsWith("okfit-profile.toml"));
+			// control: the project file is committed
+			assert.isTrue(envelope.config_states.some((state) => state.tier === "project" && state.state === "committed"));
+		}).pipe(Effect.provide(NodeServices.layer)),
+	);
+});
+
 describe("a profile named by a config outside the project, through the built bin", () => {
 	const exists = (path: string): Promise<boolean> =>
 		stat(path).then(

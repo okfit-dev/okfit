@@ -231,6 +231,35 @@ describe("describeConfigStates", () => {
 	});
 });
 
+describe("describeConfigStates over the profile files a resolution read", () => {
+	const sources = [{ path: "/repo/okfit.toml", tier: "project" as const }];
+	const note = (refusal: string | undefined) => ({
+		manifest: "/repo/prof/okfit-profile.toml",
+		module: "/repo/prof/checks.js",
+		digest: "d",
+		...(refusal === undefined ? {} : { refusal }),
+	});
+
+	it("lists a profile whose current text is refused as rejected, tier profile, with the reason as one plain line", () => {
+		const states = describeConfigStates(sources, [], [note('[bundle.profile] path "prof": not valid TOML\nat line 2')]);
+		assert.deepStrictEqual(states.at(-1), {
+			path: "/repo/prof/okfit-profile.toml",
+			tier: "profile",
+			state: "rejected",
+			reason: '[bundle.profile] path "prof": not valid TOML at line 2',
+		});
+		assert.strictEqual(states.length, 2);
+	});
+
+	it("lists nothing for a profile that loaded, and a manifest several bundles name once", () => {
+		assert.deepStrictEqual(describeConfigStates(sources, [], [note(undefined)]), [
+			{ path: "/repo/okfit.toml", tier: "project", state: "committed", reason: null },
+		]);
+		const states = describeConfigStates(sources, [], [note("refused"), note("refused")]);
+		assert.strictEqual(states.filter((state) => state.tier === "profile").length, 1);
+	});
+});
+
 describe("Engine.checkStatus", () => {
 	const SEED = {
 		[`${ROOT}/a.md`]: moduleConcept("A", "Text."),

@@ -3,6 +3,7 @@ import { Profile as CoreProfile, DiagnosticSeverity, OkfitConfig, isLintCode } f
 import { Option, Schema } from "effect";
 import type { ConfigSourceInfo } from "../config/local.js";
 import type { SourceState } from "../engine/configFiles.js";
+import type { ProfileSourceNote } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import { untrustedLine } from "../render/plainLine.js";
 import { BUILTIN_CHECKS, profileChecksOf, withoutDisabled } from "./registry.js";
@@ -204,13 +205,15 @@ export type ConfigSourceState = typeof ConfigSourceState.Type;
  * reads a rejected config fails today and so never gets here; `recorded` (`Engine.sources()`, an engine that tolerates
  * a rejected file and keeps the last good value in force) turns a source it holds a rejection for into `rejected`, and
  * adds a rejected file that no source names. A rejection's message quotes the file, so the reason passes through the
- * plain-line filter and the 500 character cap.
+ * plain-line filter and the 500 character cap. `profiles` (the notes of what a resolution read of each external profile)
+ * adds a profile whose current text was refused as a `rejected` source of tier `profile`, with no engine needed.
  *
  * @public
  */
 export const describeConfigStates = (
 	sources: ReadonlyArray<ConfigSourceInfo>,
 	recorded: ReadonlyArray<SourceState> = [],
+	profiles: ReadonlyArray<ProfileSourceNote> = [],
 ): ReadonlyArray<ConfigSourceState> => {
 	const rejections = new Map(
 		recorded.flatMap((state) =>
@@ -229,5 +232,15 @@ export const describeConfigStates = (
 	const unnamed = [...rejections].flatMap(([path, rejection]) =>
 		named.has(path) ? [] : [state(path, rejection.role)],
 	);
-	return [...listed, ...unnamed];
+	// A profile a resolution read and refused (its manifest, or its module that was not imported) is a source of tier
+	// `profile` that is `rejected`, though no engine ran: the refusal is the resolution's own, kept as one plain line.
+	const refused = new Map(
+		profiles.flatMap((note) => (note.refusal === undefined ? [] : [[note.manifest, note.refusal] as const])),
+	);
+	const profile = [...refused].flatMap(([path, reason]) =>
+		named.has(path) || rejections.has(path)
+			? []
+			: [{ path, tier: "profile", state: "rejected" as const, reason: untrustedLine(reason) }],
+	);
+	return [...listed, ...unnamed, ...profile];
 };
