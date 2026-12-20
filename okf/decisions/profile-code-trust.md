@@ -15,11 +15,11 @@ sources:
     title: ProfileScope.code withholds the module; the manifest still loads.
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T19:50:19Z
+  at: 2026-12-20T22:42:51Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: bace15fa2620e223
+    body: 100532f06279dbd3
 ---
 
 # Profile code runs only where the consumer's own config lets it, and false wins
@@ -34,21 +34,26 @@ consumer's own config files.
 
 ## Decision
 
-- **The switch is `[profiles] allow_code`**, a boolean, absent meaning `true`. It is read
-  from the project's config file and its local overlay (`okfit.local.toml`), and from
-  nowhere else. `false` wins: if either file says `false`, code is off, so a tracked
-  `true` never undoes an untracked `false` and a tracked `false` cannot be undone by a
-  local `true`. This is not the ordinary merge, where the local file would override.
+- **The switch is `[profiles] allow_code`**, a boolean, absent meaning `false`: a profile named
+  by path or package runs no code until the project's own config says `allow_code = true`.
+  `true` is read from the project's config file and its local overlay (`okfit.local.toml`), and
+  from nowhere else. `false` wins: if either file says `false` (or a user-level or system config
+  does, next bullet), code is off, so a tracked `true` never undoes an untracked `false` and a
+  tracked `false` cannot be undone by a local `true`. This is not the ordinary merge, where the
+  local file would override.
 - **`--no-local` never undoes a refusal.** The flag drops the local overlay's content and its
   grants for a run, so the result is what CI sees, but the overlay is still read for what it
   withholds: a local `allow_code = false` or `trusted = false` still holds the code, and a local
   `allow_code = true` or `trusted = true` grants nothing. A local file that cannot be read is no
   failure under the flag (that is what the flag is for) but it holds the code, since nothing is
   known about what it forbids; without the flag it fails the command as before.
-- **A user-level or system config has no say.** `[profiles]` there can neither allow nor
-  forbid code: it is ignored and reported as `config-misplaced-key`. A config outside the
-  project also cannot name a profile by path or package at all, and cannot trust a
-  checkout (see [A profile resolves from a path or a package](profile-resolution.md)).
+- **A user-level or system config can only withhold.** `allow_code = false` there holds profile
+  code in every project on the machine, and the finding names the file that said so; any `false`
+  at any tier wins. `allow_code = true` there grants nothing and is reported as
+  `config-misplaced-key`, as is any other key under `[profiles]`. A value there that is not a
+  boolean fails the load of the config (exit 3), never an allow. A config outside the project
+  also cannot name a profile by path or package at all, and cannot trust a checkout (see
+  [A profile resolves from a path or a package](profile-resolution.md)).
 - **A mounted bundle's own config has no say either.** `[profiles]` and `[checkouts]` there
   are `config-misplaced-key` and ignored ([which config governs](config-authority.md)). A
   profile's manifest cannot carry `[profiles]` or trust: the manifest schema is closed and
@@ -63,24 +68,31 @@ consumer's own config files.
 
   | Bundle | Runs when |
   | --- | --- |
-  | The project's own, and any bundle in the consumer's repository that no declared checkout holds (a `[bundles.x]` path in the repository, a gitignored clone) | `allow_code` is not `false` |
-  | A bundle in a declared checkout, including an undeclared repository inside it | every declared checkout that contains it is `trusted` (a nested checkout runs only when its outer ones are too) and `allow_code` is not `false` |
+  | The project's own, and a bundle in the consumer's repository that no declared checkout holds and that lies in no repository of its own (a `[bundles.x]` path in the repository) | `allow_code = true` and no `false` anywhere |
+  | A bundle whose nearest `.git` is not the working repository's and that no declared checkout holds (a gitignored clone below the working repository, an undeclared submodule) | never: it is another repository's content, held as `untrusted` until a declared checkout that holds it is `trusted` |
+  | A bundle in a declared checkout, including an undeclared repository inside it | every declared checkout that contains it is `trusted` (a nested checkout runs only when its outer ones are too) and `allow_code = true` with no `false` |
   | Any bundle, profile built in | always: a built-in is okfit's own code, exempt from all of it |
 
-  Both rows also need the project's config to lie inside the working repository (next bullet).
-  A bundle in a repository that no checkout declares, lying inside a trusted checkout, takes
-  that checkout's trust: the consumer trusted the directory.
-- **A config above the working directory runs no code.** A project file found by walking up
-  to an ancestor directory (`/tmp/okfit.toml`) is a "project" config by resolver name only: the user
-  stood below it and never chose it. Profile code of any profile that is not built in, and a
-  trust grant, count only when the config that names them lies inside the git repository that
-  holds the working directory (the repository root or below, decided by real paths) or, when no
-  repository holds it, in the working directory itself. Otherwise the code is held as
-  `untrusted` (the status is `checkout-untrusted`, though no checkout is involved: it means the code's
-  source is not trusted to run) and one `profile-code-skipped` finding says the config is outside the working repository. An explicit
-  `--config` is not exempt. The repository root is the nearest directory with a `.git` entry,
-  found by walking the file system, never by running git, so a `.git` planted in a shared
-  ancestor counts as a root (git's own ownership check is not applied).
+  Every row but the last also needs the project's config to lie inside the working repository, and every file
+  profile code comes from to be owned by the current user (next bullets). A bundle in a repository that no
+  checkout declares, lying inside a trusted checkout, takes that checkout's trust: the consumer trusted the directory.
+- **A config above the working directory runs no code, and neither does a file another user owns.** A
+  project file found by walking up to an ancestor directory (`/tmp/okfit.toml`) is a "project" config by
+  resolver name only: the user stood below it and never chose it. Profile code of any profile that is not
+  built in, and a trust grant, count only when the config that names them lies inside the git repository
+  that holds the working directory (the repository root or below, decided by real paths) or, when no
+  repository holds it, in the working directory itself ("no git repository holds the working directory").
+  Code runs only when all of these are owned by the current user: the `.git` taken as the repository root
+  (or the working directory when no repository holds it), the config file that names the profile, the
+  profile's manifest and its entry module. The user is `ProcessOwner`, the uid a front end provides from
+  `process.getuid?.()`; without one (Windows, or a front end that provided none) the owner of the real working
+  directory stands in, so a directory another user planted under a shared parent cannot vouch for itself. A
+  foreign-owned `.git` means no trusted repository at all. Otherwise the code is held as `untrusted` (the
+  status is `checkout-untrusted`, though no checkout is involved: it means the code's source is not trusted
+  to run) and one `profile-code-skipped` finding says which of these failed. An explicit `--config` is not
+  exempt. The repository root is the nearest directory with a `.git` entry, found by walking the file system,
+  never by running git, so a `.git` planted in a shared ancestor counts as a root only while the current user
+  owns it (git's own ownership check is not applied; this one is).
 
   A profile that resolves outside the repository that names it (outside the consumer's
   project root, or for a bundle in a checkout, outside that checkout) is refused before
@@ -88,12 +100,13 @@ consumer's own config files.
   a profile may be read from.
 - **What a withheld profile does.** Its manifest still loads, so its vocabulary applies;
   its module is never imported and `checks` is empty. Its code state is `disallowed`
-  (the switch is off, or the governing config is not a project's) or `untrusted` (the checkout holds no
-  trust, or the project's config is outside the working repository); when both apply, `disallowed` is reported, as the stronger statement. Each check the manifest
+  (the switch is off, the host holds all profile code, or the governing config is not a project's) or `untrusted` (the checkout holds no
+  trust, the bundle lies in a repository of its own that no trusted checkout holds, the project's config is outside the working repository, or a file the code comes from is owned by another user); when both apply, `disallowed` is reported, as the stronger statement. Each check the manifest
   declares is listed by `okfit context` and `describe_vocabulary` with status
   `profile-code-disallowed` or `checkout-untrusted`, and one `profile-code-skipped`
   finding (default `info`, never a profile's to default) is made on the config file that
-  names the profile, saying why (naming the file that said `false`) and how many checks do not
+  names the profile, saying why (naming the file that said `false`, and when nothing was set, how to turn the
+  code on: `[profiles] allow_code = true` in the project's config) and how many checks do not
   run. Its severity, and that of `profile-unloadable` and `profile-contract-unsupported` for a bundle in
   a checkout, come from the consumer's `[lint]`, never the checkout's own: a checkout cannot silence
   the note that its code did not run.
@@ -106,15 +119,24 @@ every later import of its module and, because the retained "last good" profile i
 state, a held state never runs the code a run state kept. Code that was already imported cannot be
 unloaded; it stays in the process (see [how a profile resolves](profile-resolution.md)).
 
-## The default is on
+## The default is off
 
-`allow_code` defaults to `true`, per the design. So a project whose own config names a path or package
-profile runs that profile's code on every `okfit validate` and `okfit context`. Cloning a repository and
-running okfit in it runs the code of whatever profile its `okfit.toml` names, with your permissions. The
-protection is the explicit switch (`allow_code = false` in the local overlay, which a clone does not
-bring) and the checkout rule above; it is not a sandbox. A user who opens a repository they do not
-trust should set it before running okfit there, and a front end that wants the safe default can set it
-for them.
+`allow_code` defaults to `false`. Cloning a repository and running okfit in it runs nothing of the
+profile its `okfit.toml` names until the project's config says `[profiles] allow_code = true`, and a
+user can withhold the code of every project on the machine with `allow_code = false` in a user-level
+config. Turning it on is a decision about one repository, made in that repository's own config (or its
+untracked local overlay, which a clone does not bring); it is not a sandbox, because once the switch is on
+the module runs with your permissions. A built-in profile and a manifest-only profile (no code module)
+need no switch.
+
+## A host can hold all code
+
+A front end whose host has its own notion of an untrusted workspace holds every project's profile code
+without reading a config. The engine takes a `HostRestriction` reference (its `reason()` is read at each
+resolution; `undefined` is the default and holds nothing back), and the code is `disallowed` in every
+scope the resolution builds, with the host's reason in the finding. The language server reads
+`initializationOptions.workspaceTrusted` (`false` means restricted; absent means trusted) and the VS Code
+extension sends `vscode.workspace.isTrusted` and restarts the client when the workspace is trusted.
 
 ## Consequences
 
@@ -125,6 +147,10 @@ Profile code is fully trusted code once it runs. These are known limits, not bug
   promise only. Turning code off before the import is the only protection.
 - Between reading and hashing a module and importing it, the file can change: the
   digest names what was read, the import reads again.
+- Node never frees an imported module. A module is imported under the digest of its own text, so editing
+  the manifest alone imports nothing, and a process imports at most `PROFILE_IMPORT_LIMIT` (64) distinct
+  versions of one manifest's module. Past it nothing is imported: the last good profile stays in force
+  when there is one, otherwise the profile is dropped, and `profile-unloadable` says to restart the process.
 - Freezing is shallow where it crosses the module boundary: `api`, a shared `Check` and a
   `Diagnostic` the module returns are not deep-frozen, and a module can mutate what it was handed.
 - The cache key has no scope: the first requester's display text for a loaded profile wins for the

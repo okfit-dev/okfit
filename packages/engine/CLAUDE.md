@@ -47,10 +47,14 @@ src/
                               (and mergeWithProfile, `@internal`: DEFAULTS < profile < file, shared with set.ts; resolveProjectConfig
                               is `readProjectConfigFile`, then `readLocalConfigFile` when `projectFilePathOf` names a file and
                               `noLocal` is not set (with `noLocal`, `readWithheldLocalFile`), then `resolveProjectConfigFrom`, which reads no config file but asks where the config sits; all `@internal`)
-    workingRepository.ts   -- insideWorkingRepository (`@internal`): whether the project's config files lie inside the git repository that holds the
+    owner.ts               -- ProcessOwner (`@public` Context.Reference: the uid a front end provides from `process.getuid?.()`; the engine reads no
+                              `process`), HostRestriction (`@public`: a host that holds all profile code, e.g. an editor in restricted mode, gives
+                              a `reason()` read at each resolution), ownerOf / expectedOwner (`@internal`; without a uid the real working directory's owner stands in)
+    workingRepository.ts   -- judgeWorkingRepository (`@internal`): whether the project's config files lie inside the git repository that holds the
                               working directory (root = the nearest `.git` entry found by `Walker.ascendToMarker`, never by running git), or in the
-                              working directory itself when none does; real paths; fails closed. `resolveProjectConfigFrom` sets
-                              `ResolvedProjectConfig.configOutsideRepository` from it, and `codeFor` holds all profile code of such a config as `untrusted`
+                              working directory itself when none does, and whether that `.git` (or the directory) and each config file are owned by the current user; real paths; fails closed. `resolveProjectConfigFrom` sets
+                              `ResolvedProjectConfig.configHeld` from it, and `codeFor` holds all profile code of such a config as `untrusted`. nestedRepositoryOf (`@internal`):
+                              the repository a bundle lies in when it is not the working one, which `set.ts` holds as `untrusted`
     set.ts                 -- resolveBundleSet (`resolveBundleSetWith(resolved, readConfigFile)`; `@internal` `ConfigReader`/`ConfigRead`
                               answer for every config file of the set), selectBundles, describesOwnBundle (pure: does the config, local overlay
                               included, describe a `[bundle]` bundle of its own; the language server gates on it), ownNameFromDirectory (public: the own
@@ -81,14 +85,14 @@ src/
                                 (a path relative to the project root; a package under `node_modules` from the project root up to, never past, the
                                 repository root, its `package.json` `okfit.profile` naming the manifest), reads manifest, `package.json` and entry module
                                 confined by real path (`confineReal`, `readConfinedPrefix`) under size bounds, takes a sha256 revision over the manifest
-                                and module text, and imports the module as `<file url>?okfit=<revision>` bounded by `PROFILE_IMPORT_TIMEOUT`, only when
+                                and module text, and imports the module as `<file url>?okfit=<digest of the module text>` bounded by `PROFILE_IMPORT_TIMEOUT` and, per manifest, by `PROFILE_IMPORT_LIMIT` (64 distinct versions per process; past it, no import: last good or a `profile-unloadable` that asks for a restart), only when
                                 `scope.code` is `run`. Total: every refusal is a `ProfileRefusal` (`profile-unloadable`, `profile-contract-unsupported`)
                                 with one cleaned line that names no absolute path, never a failure or defect. `ProfileResolver.resolveExternal` keeps one
                                 deep-frozen result per (manifest real path, code state), holding only the current revision (externalCache.ts); `mergeWithProfile` returns the refusals as
                                 `profileFindings`, which `set.ts` turns into findings on the config file. `ProfileSources`/`ProfileSourceNote` (`@public`: the real manifest and module paths and the digest a load was read from) ride on `ExternalOutcome`, `ResolvedProjectConfig.profileSources` and `BundleEntry.profileSources`; the resolver keeps a last good load per (manifest real path, code state), bounded, for a content refusal only, and confines its module again before it serves it (`retain`); `engine/folders.ts` lists the files as sources of role `profile` and `resolveFolder.ts` records them per folder, so a change to one resolves only the folders that hold it. `scope.code` is decided from the consumer's
-                                own config only (`okf/decisions/profile-code-trust.md`): `resolve.ts` takes `[profiles] allow_code` (false wins across the
-                                project file and the local overlay; ignored from a user-level config) into `ResolvedProjectConfig.profileCode`/`projectTier`,
-                                and `set.ts`'s `codeFor` adds the checkouts' `trusted` (`trustedCheckouts`, read from the two files only; every checkout containing the bundle must be trusted) and holds the code of a config outside the working repository; `--no-local` reads the overlay for what it withholds only (`readWithheldLocalFile`); `disallowed`/`untrusted` load the manifest and never import the module
+                                own config only (`okf/decisions/profile-code-trust.md`): `resolve.ts` takes `[profiles] allow_code` (absent means off, true from the files below turns it on, false wins across the
+                                project file and the local overlay; a user-level or system config can only withhold, through `refusedBy`; a `HostRestriction` holds it too) into `ResolvedProjectConfig.profileCode`/`projectTier`,
+                                and `set.ts`'s `codeFor` adds the checkouts' `trusted` (`trustedCheckouts`, read from the two files only; every checkout containing the bundle must be trusted) and holds the code of a config that is held (outside the working repository, or a file owned by another user) and of a bundle in a nested repository no trusted checkout holds; `--no-local` reads the overlay for what it withholds only (`readWithheldLocalFile`); `disallowed`/`untrusted` load the manifest and never import the module
   mounts/
     plumbing.ts             -- MountPlumbing (Context.Service: inspect/mount/update), MountSpec, MountState, MountOutcome, MountGitError:
                                 the only code that runs git commands which change a checkout (clone, submodule add/update --init,

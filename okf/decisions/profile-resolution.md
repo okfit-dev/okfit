@@ -19,11 +19,11 @@ sources:
     title: The design, section (d).
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T19:50:19Z
+  at: 2026-12-20T22:42:51Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 25a8a6e9a834cdda
+    body: 1f5a5e96c7984c09
 ---
 
 # A profile resolves from a path or a package, inside the repository that names it
@@ -67,13 +67,19 @@ needs a way to be named too, and it is data and code from outside the program.
   touching the file system, because the repository the user stands in is not theirs to run.
   A built-in profile named by name still works from any tier.
 - **When the code runs** is [the trust Decision's](profile-code-trust.md): for the project's
-  own bundle and for a bundle inside the project's repository that no declared checkout holds,
-  unless `[profiles] allow_code = false`; for a bundle in a declared checkout, never unless
-  the project's config trusts the checkout. A profile whose code is withheld has its manifest
+  own bundle and for a bundle inside the project's repository that no declared checkout holds
+  and that lies in no repository of its own, only when the project's config says
+  `[profiles] allow_code = true` (and nothing says `false`); for a bundle in a declared
+  checkout, never unless the project's config trusts the checkout, and for a bundle in a
+  nested repository no trusted checkout holds, never. A profile whose code is withheld has its manifest
   read and its checks listed as `profile-code-disallowed` or `checkout-untrusted`.
-- A module is imported with `?okfit=<digest>` where the digest covers the manifest text
-  and the module text, so a changed module is imported again and an unchanged one never
-  twice. One load is kept per (manifest real path, code state), holding only the current
+- A module is imported with `?okfit=<digest>` where the digest covers the module text
+  alone, so a changed module is imported again and an unchanged one never twice, whatever the
+  manifest says. A process imports at most 64 distinct digests per manifest real path
+  (`PROFILE_IMPORT_LIMIT`, beside `PROFILE_IMPORT_TIMEOUT`): past it nothing is imported, the last
+  good profile stays in force when there is one for the code state, else the profile is dropped,
+  and either way `profile-unloadable` says to restart the process. The load itself is cached under
+  the digest of both texts (manifest and module), one per (manifest real path, code state), holding only the current
   revision: a changed manifest evicts the older revision, and nothing the loader read outlives
   the lookup. The loaded profile is deep-frozen, so two bundles that share it share no
   mutable state.
@@ -98,7 +104,7 @@ loader as the first time: read again, confined again, and judged again against `
 checkout's trust and the working-repository rule. No reload path imports a module the current
 config would hold. The module is imported as `?okfit=<digest>`, the entry module only: a file the
 module imports is not read again, and Node keeps the module of every earlier revision in its
-cache, so code that was imported once cannot be unloaded. Turning `allow_code` off therefore
+cache, so code that was imported once cannot be unloaded (which is why the number of imports is bounded). Turning `allow_code` off therefore
 stops every later import, but the code already running in the process runs until the process ends.
 
 **What "last good" covers.** One load of a profile is kept per (manifest real path, code state)
@@ -116,11 +122,14 @@ config file that names it gets one `profile-unloadable` finding. It never covers
   manifest's directory before the retained profile is returned.
 
 A long-lived process keeps one revision per manifest (the cache bound holds through reloads), and
-the retained loads are bounded the same way. The language server asks the client to watch the real
+the retained loads are bounded the same way; a retained load that is served again becomes the most
+recently used, so a profile in use is the last to go. The check runner drops the severity facts of a
+profile's replaced check list, so a reload leaves nothing of the old one behind. The language server asks the client to watch the real
 manifest and module of each loaded profile (one dynamic `workspace/didChangeWatchedFiles`
 registration, relative patterns, resolved real paths inside the confinement root only, never
 text from a manifest; none when the client does not support them, and then a profile is read again
-when its config file changes).
+when its config file changes). The events for those files are gathered until they have been quiet for
+200 ms and then read once, because a tool that rebuilds a profile rewrites its files as a burst.
 
 ## Consequences
 

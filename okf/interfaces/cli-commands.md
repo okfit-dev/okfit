@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T19:18:51Z
+  at: 2026-12-20T22:42:51Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: c96cfe900ea86f3a
+    body: 76f390b8611eeef7
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -104,7 +104,7 @@ schema](okfit-config-schema.md)). Every command that reads config
 - `--no-local` ignores the git-ignored local config file for the run, so the
   result is what CI sees ([the local file](../decisions/local-config-file.md)). It does
   not undo a refusal written there: a local `[profiles] allow_code = false` (or `trusted = false`)
-  still holds profile code, and a local file that cannot be read holds it too
+  still holds profile code (profile code is off unless the project's config says `allow_code = true`), and a local file that cannot be read holds it too
   ([profile code trust](../decisions/profile-code-trust.md)).
 - `--verbose` prints each loaded config file with its tier on stderr
   (`config <tier> <path>`).
@@ -408,11 +408,13 @@ profile, in report order: per check `id`, `source` (`core.lint`, `core.conforman
 `profile`), `scope`, `codes`, `kind`, `severity` (the code's configured level, or
 `mixed` when its codes differ, `off` when all are off), `status` (`implemented`,
 `planned`, `unavailable`, `disabled-by-config` when every code is `off`, and, for a check a profile's
-manifest declares whose code module was not loaded, `profile-code-disallowed` when the project's config switched profile
-code off (`[profiles] allow_code = false`) or `checkout-untrusted` when the profile's checkout is not `trusted` in the project's config; such a check is listed from the
+manifest declares whose code module was not loaded, `profile-code-disallowed` when profile code is off (`[profiles] allow_code` is not `true` in the project's config, or a config says `false`) or `checkout-untrusted` when the profile's checkout is not `trusted` in the project's config; such a check is listed from the
 manifest, so the reason is visible (its manifest is read, its code never runs, and one `profile-code-skipped` info finding on the config file that names the profile says why and how many checks do not run); a built-in profile is never in either state) and `requires` (`git`, `disk`). `config_states` lists each config file the command read as `{ path, tier,
-state, reason }`, `state` being `committed` or `rejected`; a malformed file stops `context`
-before it can print, so every entry is `committed` today. A set with no bundle of its own,
+state, reason }`, `state` being `committed` or `rejected`; a malformed config file stops `context`
+before it can print, so every config file is `committed`. A path or package profile whose current text was refused
+(a manifest that is not valid, a module that does not load) is listed `rejected` with tier `profile`, its manifest's
+path and the reason as one plain line. `codes` lists core's lint codes (`owner: "core"`, `source: "core.lint"`, with their default
+and description) beside the profile's own (the human output prints only the profile's). A set with no bundle of its own,
 or an invalid bundle, answers `checks: []`. The human output prints one line `check <id>: <status>`
 for each check that does not run as implemented (none by default), a `config rejected (<tier>): <path>: <reason>` line per rejected
 source, and `checks: <n> implemented`. The SessionStart hook reads the JSON and picks its fields,
