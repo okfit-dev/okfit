@@ -36,6 +36,16 @@ export const MAX_MODULE_BYTES = 1024 * 1024;
 export const PROFILE_IMPORT_TIMEOUT = Duration.seconds(5);
 
 /**
+ * How many distinct versions of one profile's code module (by the digest of its text) a process imports, per manifest. Node
+ * never frees a module it has imported, so a process that imports every edit grows without bound; past this number the
+ * module is not imported again (an earlier version still loads: it is already imported), the last good profile stays in
+ * force when there is one, and the profile is refused with a reason that asks for a restart when there is not.
+ *
+ * @public
+ */
+export const PROFILE_IMPORT_LIMIT = 64;
+
+/**
  * The file a profile directory holds.
  *
  * @public
@@ -380,12 +390,30 @@ const parseManifest = (text: string) =>
 		}),
 	);
 
-/** A profile code module's `register`, imported by a URL that carries the revision, so a changed module is a new import. */
-const importRegister = (real: string, revision: string) =>
+/** The digests of the module versions this process imported, per manifest real path: what {@link PROFILE_IMPORT_LIMIT} counts. */
+const importedVersions = new Map<string, Set<string>>();
+
+/**
+ * Takes one import of the module version `moduleDigest` of the profile at `manifest`: `true` when it is already imported or
+ * there is room for it, `false` (and nothing taken) once the manifest has {@link PROFILE_IMPORT_LIMIT} other versions.
+ */
+const takeImport = (manifest: string, moduleDigest: string): boolean => {
+	const versions = importedVersions.get(manifest) ?? new Set<string>();
+	if (versions.has(moduleDigest)) return true;
+	if (versions.size >= PROFILE_IMPORT_LIMIT) return false;
+	importedVersions.set(manifest, versions.add(moduleDigest));
+	return true;
+};
+
+/**
+ * A profile code module's `register`, imported by a URL that carries the digest of the module's own text, so an edited
+ * module is a new import and an edit of the manifest alone is not.
+ */
+const importRegister = (real: string, moduleDigest: string) =>
 	Effect.tryPromise({
 		// The default export is read inside the guard: a module namespace's binding can throw (a binding read before it is set).
 		try: async () =>
-			((await import(`${pathToFileURL(real).href}?okfit=${revision}`)) as { readonly default?: unknown }).default,
+			((await import(`${pathToFileURL(real).href}?okfit=${moduleDigest}`)) as { readonly default?: unknown }).default,
 		catch: textOf,
 	}).pipe(
 		Effect.timeoutOption(PROFILE_IMPORT_TIMEOUT),
@@ -411,7 +439,11 @@ const importRegister = (real: string, revision: string) =>
  *
  * @internal
  */
-export const loadTexts = (scope: ProfileScope, texts: ProfileTexts, revision: string): Effect.Effect<TextsOutcome> => {
+export const loadTexts = (
+	scope: ProfileScope,
+	texts: ProfileTexts,
+	moduleDigest: string,
+): Effect.Effect<TextsOutcome> => {
 	const refuse = (code: ProfileRefusal["code"], detail: string): TextsOutcome => ({
 		_tag: "Refused",
 		refusal: {
@@ -433,7 +465,13 @@ export const loadTexts = (scope: ProfileScope, texts: ProfileTexts, revision: st
 		if (Result.isFailure(judged)) return rejected(judged.failure);
 		let register: ProfileRegister | undefined;
 		if (texts.entry !== undefined && scope.code === "run") {
-			const imported = yield* importRegister(texts.entry.real, revision);
+			if (!takeImport(texts.manifestReal, moduleDigest)) {
+				return refuse(
+					"profile-unloadable",
+					`the code module has been edited more than ${PROFILE_IMPORT_LIMIT} times in this process, so this version is not imported: restart the process to load further edits`,
+				);
+			}
+			const imported = yield* importRegister(texts.entry.real, moduleDigest);
 			if ("problem" in imported) return refuse("profile-unloadable", imported.problem);
 			register = imported.register;
 		}
@@ -466,14 +504,23 @@ export const readProfile = (
 	spec: ProfileSpec,
 	scope: ProfileScope,
 ): Effect.Effect<
-	| { readonly _tag: "Read"; readonly texts: ProfileTexts; readonly revision: string }
+	| {
+			readonly _tag: "Read";
+			readonly texts: ProfileTexts;
+			/** The digest of the manifest text and the module text: what a load is cached under. */
+			readonly revision: string;
+			/** The digest of the module text alone: what the module is imported under. */
+			readonly moduleDigest: string;
+	  }
 	| { readonly _tag: "Refused"; readonly refusal: ProfileRefusal; readonly sources?: ProfileSources | undefined },
 	never,
 	FileSystem.FileSystem | Path.Path | Digest.Digest
 > =>
 	Effect.gen(function* () {
 		const texts = yield* readTexts(spec, scope);
-		return { _tag: "Read", texts, revision: yield* revisionOf(texts.manifestText, texts.entry?.text ?? "") } as const;
+		const revision = yield* revisionOf(texts.manifestText, texts.entry?.text ?? "");
+		const moduleDigest = yield* digestOf(texts.entry?.text ?? "");
+		return { _tag: "Read", texts, revision, moduleDigest } as const;
 	}).pipe(
 		Effect.catchTag("ProfileStop", (stop) =>
 			Effect.gen(function* () {
@@ -507,11 +554,12 @@ export const foreignOwned = (
 		return undefined;
 	});
 
+/** The sha256 of `text`, in hex. */
+const digestOf = (text: string) =>
+	Digest.Digest.use((digest) => digest.digestHex(Digest.sha256, new TextEncoder().encode(text)));
+
 /** The revision of a profile read from `manifestText` and `moduleText`: their digest, the one a load is cached under. */
-const revisionOf = (manifestText: string, moduleText: string) =>
-	Digest.Digest.use((digest) =>
-		digest.digestHex(Digest.sha256, new TextEncoder().encode(`${manifestText}\0${moduleText}`)),
-	);
+const revisionOf = (manifestText: string, moduleText: string) => digestOf(`${manifestText}\0${moduleText}`);
 
 /** The files `texts` were read from, and the revision they make. */
 export const sourcesOf = (texts: ProfileTexts, digest: string): ProfileSources => ({

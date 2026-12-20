@@ -143,7 +143,13 @@ export type {
 	ProfileSources,
 	ProfileSpec,
 } from "./profiles/external.js";
-export { MANIFEST_FILE, MAX_MANIFEST_BYTES, MAX_MODULE_BYTES, PROFILE_IMPORT_TIMEOUT } from "./profiles/external.js";
+export {
+	MANIFEST_FILE,
+	MAX_MANIFEST_BYTES,
+	MAX_MODULE_BYTES,
+	PROFILE_IMPORT_LIMIT,
+	PROFILE_IMPORT_TIMEOUT,
+} from "./profiles/external.js";
 export type {
 	LoadedProfile,
 	ProfileCodeState,

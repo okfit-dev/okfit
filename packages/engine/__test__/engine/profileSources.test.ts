@@ -121,8 +121,8 @@ describe("a profile is a config source", () => {
 					assert.deepStrictEqual([...new Set(ranBeyondDisk(fixed))], [CHECK]);
 					assert.strictEqual((yield* sourceAt(engine, manifest))?.revision, 2);
 					assert.isTrue(Option.isNone((yield* sourceAt(engine, manifest))?.rejection ?? Option.none()));
-					// the revision covers the manifest and the module, so a changed manifest imports the module again, once
-					assert.strictEqual(loadsOf(key), 2);
+					// the module is imported under the digest of its own text, so a changed manifest registers it again and imports nothing
+					assert.strictEqual(loadsOf(key), 1);
 				}),
 			).pipe(Effect.provide(foldersPlatform)),
 	);

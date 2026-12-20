@@ -91,7 +91,7 @@ export interface ResolvedProjectConfig {
 	 * (`undefined` when it was not). The profile's code state is then `untrusted`.
 	 */
 	readonly profileHeld: string | undefined;
-	/** The user id profile code may come from (see {@link judgeWorkingRepository}); `undefined` when none could be established. */
+	/** The user id profile code may come from (see `judgeWorkingRepository` in workingRepository.ts); `undefined` when none could be established. */
 	readonly codeOwner: number | undefined;
 	/** The real path of the root of the git repository that holds the working directory, when one does. */
 	readonly workingRepository: string | undefined;

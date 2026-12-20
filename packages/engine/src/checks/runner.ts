@@ -189,6 +189,8 @@ export interface RunnerStats {
 		readonly parseWatch: number;
 		readonly severityWatch: number;
 		readonly resultWatch: number;
+		/** The severity facts the runner holds, one per (root, configurable code) of the registries it has run. */
+		readonly severities: number;
 	};
 }
 
@@ -449,8 +451,6 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const builtinChecks: ReadonlySet<AnyCheck> = new Set(env.checks);
 	/** One registry per list of profile checks (a profile's list is a constant), validated when it is first seen. */
 	const registries = new WeakMap<ReadonlyArray<AnyCheck>, RootChecks>();
-	/** Every check the runner has run for any root: `release` drops the severity facts of each. */
-	const seen = new Set<AnyCheck>(env.checks);
 	const checksOf = (root: string): RootChecks => {
 		const inputs = facts.current(env.inputsOf(root));
 		const own = Option.isSome(inputs) ? profileChecksOf(inputs.value.profile) : [];
@@ -461,7 +461,6 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		const all = [...env.checks, ...ownActive];
 		// An id both lists hold, or a read the engine cannot supply, is a defect of the profile that lists the check.
 		validateRegistry(all);
-		for (const check of ownActive) seen.add(check);
 		const made = rootChecks(all);
 		registries.set(own, made);
 		return made;
@@ -816,6 +815,12 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			table.dirty.delete(pair);
 		}
 		for (const key of [...table.stored.keys()]) if (!wanted.has(key)) dropResult(table, key);
+		// A registry that goes takes with it the severity facts of the codes only it held: nothing reads them any more.
+		if (table.checks !== undefined && table.checks !== rc) {
+			const kept = new Set(rc.all.flatMap(configurableCodesOf));
+			for (const check of table.checks.all)
+				for (const code of configurableCodesOf(check)) if (!kept.has(code)) severities.remove(severityKey(root, code));
+		}
 		table.checks = rc;
 		table.files = files;
 		table.scoped = scoped;
@@ -1217,6 +1222,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				parseWatch: parseWatch.size,
 				severityWatch: severityWatch.size,
 				resultWatch: resultWatch.size,
+				severities: severities.keys().length,
 			},
 		}),
 		clock,
@@ -1266,6 +1272,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		},
 		release: (root) => {
 			const table = tables.get(root);
+			// The severity facts of every code the root's registry names: its profile's and the engine's own.
+			const registry = table === undefined ? env.checks : [...new Set([...env.checks, ...(table.checks?.all ?? [])])];
 			if (table !== undefined) {
 				for (const pair of table.pairs.values()) delist(pair);
 				for (const id of table.watched) {
@@ -1278,7 +1286,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			configFacts.release(root);
 			outsideHeld?.release(root);
 			references.remove(root);
-			for (const check of seen)
+			for (const check of registry)
 				for (const code of configurableCodesOf(check)) severities.remove(severityKey(root, code));
 		},
 	};

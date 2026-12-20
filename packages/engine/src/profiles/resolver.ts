@@ -148,6 +148,8 @@ export class ProfileResolver extends Context.Service<ProfileResolver, ProfileRes
 								return { _tag: "Refused", refusal, sources } as const;
 							}
 						}
+						// A profile that is served again is in use: it is the last to go, not the first.
+						remember(scope.code, good);
 						// The module the last good profile was imported from is still the one in force: it stays a source.
 						const held = { ...sources, module: sources.module ?? good.sources.module };
 						return { _tag: "Loaded", profile: good.profile, sources: held, retained: refusal } as const;
@@ -174,14 +176,14 @@ export class ProfileResolver extends Context.Service<ProfileResolver, ProfileRes
 									? ({ _tag: "Refused", refusal: read.refusal } as const)
 									: yield* retain(scope, read.refusal, read.sources);
 							}
-							const { texts, revision } = read;
+							const { texts, revision, moduleDigest } = read;
 							const sources = sourcesOf(texts, revision);
 							// The texts go to the load alone and nothing holds them: the cache keeps outcomes.
 							const outcome = yield* external.get(
 								texts.manifestReal,
 								revision,
 								scope.code,
-								loadTexts(scope, texts, revision),
+								loadTexts(scope, texts, moduleDigest),
 							);
 							if (outcome._tag === "Loaded") {
 								remember(scope.code, { profile: outcome.profile, sources });

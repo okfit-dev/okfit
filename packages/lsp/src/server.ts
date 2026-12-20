@@ -28,6 +28,7 @@ import type {
 	InitializeParams,
 	InitializeResult,
 } from "./protocol/types.js";
+import { makeCoalescer } from "./session/coalesce.js";
 import type { OpenDocuments } from "./session/documents.js";
 import type { SessionRegistryServices, SessionRegistryShape } from "./session/registry.js";
 import { makeSessionRegistry } from "./session/registry.js";
@@ -72,6 +73,9 @@ const initialFolders = (params: InitializeParams): ReadonlyArray<string> => {
 
 const DID_CHANGE_WORKSPACE_FOLDERS = "workspace/didChangeWorkspaceFolders";
 const DID_CHANGE_WATCHED_FILES = "workspace/didChangeWatchedFiles";
+
+/** How long the events for a profile's files stay quiet before they are read: a build tool rewrites a file as a burst. */
+const PROFILE_FILE_QUIET = "200 millis";
 
 /** The methods whose work `serve` queues: the four document events and the two workspace notifications. The compiler holds the span attribute to this bounded set. */
 type QueuedMethod =
@@ -255,11 +259,20 @@ export const serve = (
 				}),
 			),
 		);
+		const queueWatched = (paths: ReadonlyArray<string>) =>
+			enqueueNotification(DID_CHANGE_WATCHED_FILES, feature.onWatchedFiles(paths));
+		// A profile's files are rewritten by the tools that build them as a run of events, and each one that reached the
+		// engine would import the module again: they are gathered until the run has been quiet, then queued as one.
+		const profileChanges = yield* makeCoalescer(PROFILE_FILE_QUIET, queueWatched);
 		yield* traced.onNotification<DidChangeWatchedFilesParams>(DID_CHANGE_WATCHED_FILES, ({ changes }) =>
-			enqueueNotification(
-				DID_CHANGE_WATCHED_FILES,
-				feature.onWatchedFiles(pathsOf(changes.map((change) => change.uri))),
-			),
+			Effect.gen(function* () {
+				const paths = pathsOf(changes.map((change) => change.uri));
+				const profileFiles = new Set(yield* registry.profileFiles);
+				const profile = paths.filter((path) => profileFiles.has(path));
+				if (profile.length > 0) yield* profileChanges.offer(profile);
+				const rest = paths.filter((path) => !profileFiles.has(path));
+				if (rest.length > 0) yield* queueWatched(rest);
+			}),
 		);
 		yield* registerDocumentSync(traced, (event) =>
 			enqueueNotification(DOCUMENT_EVENT_METHOD[event.kind], feature.onDocumentEvent(event)),
@@ -276,6 +289,8 @@ export const serve = (
 		yield* registerInlayHints(traced, registry, feature.documents);
 		yield* traced.onShutdown(() =>
 			Effect.gen(function* () {
+				// What a burst of profile file events has gathered is queued before the marker, so it is read before the answer.
+				yield* profileChanges.flush;
 				// A marker unit: once it runs, every unit queued before shutdown has run and scheduled its revalidate.
 				const drained = yield* Deferred.make<void>();
 				yield* enqueue(Deferred.succeed(drained, undefined));
