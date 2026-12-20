@@ -209,7 +209,7 @@ src/
                                 `Runner.lastRuns(root)`; `okfit context` and `describe_vocabulary` call the pure two; a manifest check whose code did not load is listed after
                                 the registry's with status `profile-code-disallowed` or `checkout-untrusted`, by `unloadedChecksOf`),
                                 registry.ts (BUILTIN_CHECKS: the two load-time checks (`load-walk`, `load-document`), then core's checks in `LINT_CODE_ORDER` (`broken-links`, the
-                                per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, both halves of `actor-email`,
+                                per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, `scaffold-invalid` (reads `Facts.Scaffolds`), both halves of `actor-email`,
                                 `missing-index`) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below); a root's checks are these plus its loaded profile's `checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
                                 PRODUCER_ORDER: core's LINT_CODE_ORDER then `generated-at-drift`, the order of a file's findings in a report;
                                 rankOf(code, checkId): the load-time codes all rank -1, ahead of every producer, so a file's load findings lead

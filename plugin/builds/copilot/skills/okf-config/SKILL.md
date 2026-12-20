@@ -88,6 +88,7 @@ validation on the file without any further setup.
   | `legacy_timestamp` | `info` |
   | `config_unknown_key` | `warn` |
   | `config_okf_version_stale` | `warn` |
+  | `scaffold_invalid` | `warn` |
   | `stale` | `info` |
   | `walk_unreadable` | `warn` |
   | `read_changed` | `warn` |

@@ -40,6 +40,7 @@ export const LintCode = Schema.Literals([
 	"legacy-timestamp",
 	"config-unknown-key",
 	"config-okf-version-stale",
+	"scaffold-invalid",
 	"stale",
 	"walk-unreadable",
 	"read-changed",

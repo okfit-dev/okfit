@@ -27,7 +27,7 @@
 		"summary": {
 			"conformance_errors": 0,
 			"lint_errors": 13,
-			"lint_warnings": 35,
+			"lint_warnings": 36,
 			"lint_info": 5,
 			"profile_errors": 0,
 			"migration_findings": 0,
@@ -56,6 +56,14 @@
 				"code": "config-unknown-key",
 				"severity": "warning",
 				"message": "Unknown config key \"mystery_key\"",
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "",
+				"code": "scaffold-invalid",
+				"severity": "warning",
+				"message": "Cannot make a Unscaffoldable: its template uses {description}, which is no option it takes (it takes: title)",
 				"bundle": "okf"
 			},
 			{
@@ -2197,6 +2205,15 @@
 			"severity": "warning",
 			"offset": null,
 			"message": "okf_version in <root>/okfit.toml is \"0.2\", but the bundle-root index.md declares \"0.3\"; okfit reads the bundle as \"0.3\" and uses the config value only for a root index that declares none. Set okf_version = \"0.3\" in <root>/okfit.toml, or remove it"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "",
+			"code": "scaffold-invalid",
+			"severity": "warning",
+			"offset": null,
+			"message": "Cannot make a Unscaffoldable: its template uses {description}, which is no option it takes (it takes: title)"
 		},
 		{
 			"bundle": "okf",

@@ -8,7 +8,7 @@ import { ENGINE_CHECKS } from "./engineChecks.js";
 /**
  * The checks every engine runs, in registration order: the two load-time checks (the walk's findings, then each
  * document's parse findings), core's checks in `LINT_CODE_ORDER` (the per-document lints, `broken-links`, the bundle
- * ones: the config's two, `actor-email`'s two halves and `missing-index`), then provenance's two `generated-at-drift`
+ * ones: the config's two, `scaffold-invalid`, `actor-email`'s two halves and `missing-index`), then provenance's two `generated-at-drift`
  * checks (the body digest per document, then git history per document, served by `GitFacts`), then profiles'
  * `verified-drift` (`Trust.check`, one per document, under every profile), then the engine's own lints: `resources`,
  * `untracked`, `surfaces` and `references`. Every code a core rule reports, and every code of the engine's four lints,
@@ -22,6 +22,7 @@ export const BUILTIN_CHECKS: ReadonlyArray<AnyCheck> = [
 	CoreChecks.loadDocument,
 	CoreChecks.configUnknownKey,
 	CoreChecks.configOkfVersionStale,
+	CoreChecks.scaffoldInvalid,
 	CoreChecks.unknownType,
 	CoreChecks.requiredKeyMissing,
 	CoreChecks.fieldValueUnknown,

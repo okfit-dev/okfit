@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T05:20:24Z
+  at: 2026-12-20T08:04:35Z
 tags:
   - architecture
 verified:
@@ -45,7 +45,7 @@ verified:
     at: 2026-12-03T23:14:35Z
 x-okfit-integrity:
   generated:
-    body: 98388fc72cd6e028
+    body: 997443dc1b68f1e0
   verified:
     by: human:spencer
     at: 2026-12-03T23:14:35Z
@@ -209,6 +209,7 @@ see below); `unknown_type`, `required_key_missing` (a key written as null, `""` 
 The ten codes added for OKF v0.3 default `warn`, except `resource_outside_project`, which is `info`: `index_metadata_invalid` (the root `index.md` carries an `okf_version` that is not a quoted `<major>.<minor>` string, or a non-string `title`, `description` or `license`), `entry_ignored` (a `sources`, `verified`, `generated` or `parameters` entry lacks a required key or has one okfit cannot read, so the entry is ignored), `value_malformed` (a defined value cannot be read in its shape and is read as absent; a malformed `stale_after` reads as `malformed`), `value_unknown` (a `status` outside `draft`, `stable` and `deprecated` is kept and the concept is not read as current knowledge), `frontmatter_missing` and `type_missing` (the `.md` file is not a concept and is skipped; they were conformance errors in OKF v0.2), and `symlink_escape` (a bundle file or directory is a symbolic link out of the bundle root, or one that cannot be resolved (dangling, a loop, an unreadable target), and is not read or walked). The other three are `resource_outside_project` (default `info`, described below), `superseded_by_orphan` (a concept carries `superseded_by` but its status is not `deprecated`) and `superseded_by_unresolved` (a deprecated concept's `superseded_by` resolves to an asset, an external value or the concept itself; a missing target stays `broken_links`). `actor_prefix_unknown` accepts `team:` and also checks `sources[].author`. The config schema label stays `1.0`; the keys are additive and the document has not been catalogued.
 `non_concept_unlisted` (default `warn`) is an okfit opinion, not OKF conformance (§3.2 allows such files): it reports a `.md` file that `frontmatter_missing` or `type_missing` skipped and that no glob of `[bundle] non_concepts` matches. It is silent while `non_concepts` is absent.
 `computation_missing` (default `warn`) reports an Attested Computation concept with no computation: no `computation` value (an empty or null `computation:` counts as absent) and no computation in the body under the bundle's declared reading (under 0.3 a fenced block in the `Computation` section at any heading level; under 0.2 a non-empty depth-one `Computation` section). `config_okf_version_stale` (default `warn`, bundle-level) fires when the config sets `okf_version` and the root index declares a different one, compared as versions when both parse and as strings otherwise; its message names the config file that sets `okf_version`, or says "the config" when no file is known, and when the root index's version does not parse it asks to correct `index.md` instead of offering that value (#499), and `--fix` never edits the config. `generated_at_future` (default `warn`) fires on a concept whose `generated.at` is more than five minutes later than now, because no verification can count against it (OKF 0.3 §5.3) and a single `okfit verify <id>` refuses it (a selection skips it); the message says `okfit sync` re-stamps it, or, when a verification dated between now and the stamp would then count, that sync will not and a human must correct `generated.at` or that verification.
+`scaffold_invalid` (default `warn`, bundle-level) reports a type whose scaffold cannot be built, so `okfit new` cannot make that type: a template or a derived piece (a required key, `title`, `description`) names an option the scaffold declares none for. It reads the same scaffolds `okfit context` lists, one finding per type, its message the failure `okfit new` would give (one plain line, hidden characters written as markers), no file and no range. A profile's manifest may not set its default (it is a code about the config, not about a bundle's content); the project's `[lint]` can.
 `status_missing` defaults `off`, because the spec reads an absent `status`
 as `stable` and core keeps no opinion about it -- the software-project
 profile is the layer that raises it to `warn` (issue #110), the one lint

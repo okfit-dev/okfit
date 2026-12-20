@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T05:20:24Z
+  at: 2026-12-20T08:04:35Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 94b9df3f88028e34
+    body: 36d14f2f7ee07c3d
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -247,7 +247,7 @@ the walk) and facts over them.
   the language server publish in.
 - **Every lint is a check (Spencer).** Core's per-document, bundle-level and
   load-time lints (`load-walk`, `load-document`, `config-unknown-key`,
-  `config-okf-version-stale`, `actor-email` in two halves, `missing-index`, the
+  `config-okf-version-stale`, `scaffold-invalid`, `actor-email` in two halves, `missing-index`, the
   rest per document, each reading only the narrow facts it needs: `TypeRules`,
   `Actors`, `ConfigFile`, `NonConcepts`, `Layout`, `DeclaredVersion`, `Walk`);
   profiles' provenance pair and `Trust.check` (`verified-drift`); and the

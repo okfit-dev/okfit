@@ -147,6 +147,7 @@ describe("Diagnostic", () => {
 				"computation-missing",
 				"generated-at-future",
 				"config-okf-version-stale",
+				"scaffold-invalid",
 				"reference-not-mounted",
 				"reference-missing",
 				"reference-undeclared",

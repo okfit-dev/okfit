@@ -93,6 +93,14 @@ const BUNDLE_PROJECT = [
 	"[types.Gated]",
 	"require_verified = true",
 	"",
+	// scaffold-invalid: a required key the derived template fills in, and a scaffold that declares no option for it.
+	"[types.Unscaffoldable]",
+	'required = ["owner"]',
+	"",
+	"[types.Unscaffoldable.scaffold.options.title]",
+	'description = "The title."',
+	"required = true",
+	"",
 ].join("\n");
 
 /**

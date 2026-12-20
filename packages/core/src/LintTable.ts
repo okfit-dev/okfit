@@ -165,6 +165,14 @@ export const LintTable = Schema.Struct({
 			default: "warn",
 		}),
 	),
+	scaffold_invalid: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "scaffold-invalid",
+			description:
+				'A type\'s scaffold cannot be built: a template or an option names an option the scaffold does not take, so okfit new cannot make that type. Default "warn".',
+			default: "warn",
+		}),
+	),
 	stale: Schema.optionalKey(
 		LintLevel.annotate({
 			title: "stale",
@@ -485,6 +493,7 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	// The config itself.
 	config_unknown_key: false,
 	config_okf_version_stale: false,
+	scaffold_invalid: false,
 	config_misplaced_key: false,
 	config_local_tracked: false,
 	bundle_config_invalid: false,

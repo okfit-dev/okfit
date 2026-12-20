@@ -164,7 +164,7 @@ describe("okfitConfigDocumentFields", () => {
 		);
 	});
 
-	it("gives each of the forty-three lint keys its own rendered code as the title", () => {
+	it("gives each of the forty-four lint keys its own rendered code as the title", () => {
 		const lint = properties().lint?.properties as Record<string, Record<string, unknown>>;
 		assert.deepStrictEqual(
 			Object.entries(lint).map(([key, value]) => [key, value.title]),
@@ -187,6 +187,7 @@ describe("okfitConfigDocumentFields", () => {
 				["legacy_timestamp", "legacy-timestamp"],
 				["config_unknown_key", "config-unknown-key"],
 				["config_okf_version_stale", "config-okf-version-stale"],
+				["scaffold_invalid", "scaffold-invalid"],
 				["stale", "stale"],
 				["walk_unreadable", "walk-unreadable"],
 				["read_changed", "read-changed"],

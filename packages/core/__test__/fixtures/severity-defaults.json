@@ -17,6 +17,7 @@
  "legacy-timestamp": "info",
  "config-unknown-key": "warning",
  "config-okf-version-stale": "warning",
+ "scaffold-invalid": "warning",
  "stale": "info",
  "walk-unreadable": "warning",
  "read-changed": "warning",

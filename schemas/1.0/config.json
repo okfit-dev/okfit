@@ -888,6 +888,28 @@
 						}
 					}
 				},
+				"scaffold_invalid": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "scaffold-invalid",
+					"description": "A type's scaffold cannot be built: a template or an option names an option the scaffold does not take, so okfit new cannot make that type. Default \"warn\".",
+					"default": "warn",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
 				"stale": {
 					"type": "string",
 					"enum": [

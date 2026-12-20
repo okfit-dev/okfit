@@ -21,6 +21,7 @@ describe("the registry", () => {
 			CoreChecks.loadDocument,
 			CoreChecks.configUnknownKey,
 			CoreChecks.configOkfVersionStale,
+			CoreChecks.scaffoldInvalid,
 			CoreChecks.unknownType,
 			CoreChecks.requiredKeyMissing,
 			CoreChecks.fieldValueUnknown,

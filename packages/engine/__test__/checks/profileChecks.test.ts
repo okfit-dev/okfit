@@ -164,8 +164,10 @@ describe("the profiles' lints as checks", () => {
 						[],
 					);
 					assert.deepStrictEqual(yield* resultsOf(engine, PUBLICATIONS), []);
-					// Everything that was not the profile's still holds: the built-in checks are not rerun for it.
-					assert.deepStrictEqual(ranBeyondDisk(away), []);
+					// Everything that was not the profile's still holds: the built-in checks are not rerun for it. The one exception is
+					// `scaffold-invalid`: a scaffold's file pattern takes its directory from the profile's layout, so the fact it reads
+					// changes with the profile.
+					assert.deepStrictEqual(ranBeyondDisk(away), ["scaffold-invalid:"]);
 					const back = yield* repin(engine, { profile: PUBLISHING });
 					assert.strictEqual(occurrences(ran(back), PUBLICATIONS_RUN), 1, PUBLICATIONS_RUN);
 					assert.deepStrictEqual(

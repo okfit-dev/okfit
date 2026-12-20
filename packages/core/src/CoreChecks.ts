@@ -27,6 +27,7 @@ import { LOAD_DOCUMENT_CODES, LOAD_WALK_CODES, loadFindings } from "./internal/c
 import type { Located } from "./internal/checks/located.js";
 import { missingIndexFindings } from "./internal/checks/missingIndex.js";
 import { nonConceptUnlistedFindings } from "./internal/checks/nonConcept.js";
+import { scaffoldInvalidFindings } from "./internal/checks/scaffold.js";
 import { supersededByOrphanFindings, supersededByUnresolvedFindings } from "./internal/checks/supersession.js";
 import {
 	fieldValueUnknownFindings,
@@ -195,6 +196,13 @@ export const CoreChecks = {
 		"config-okf-version-stale",
 		{ configFile: Facts.ConfigFile, declared: Facts.DeclaredVersion },
 		({ configFile, declared }) => configOkfVersionStaleFindings(configFile.okfVersion, declared, configFile.path),
+	),
+	/**
+	 * `scaffold-invalid`: a type whose scaffold cannot be built, so `okfit new` cannot make it. Reads `Facts.Scaffolds`, which
+	 * holds each failure as a value; its findings name no file (the config's own).
+	 */
+	scaffoldInvalid: bundleCheck("scaffold-invalid", { scaffolds: Facts.Scaffolds }, ({ scaffolds }) =>
+		scaffoldInvalidFindings(scaffolds),
 	),
 	/** `missing-index`: a directory that owes an `index.md` and has none. Reads `Facts.Layout`. */
 	missingIndex: bundleCheck("missing-index", { layout: Facts.Layout }, ({ layout }) => missingIndexFindings(layout)),

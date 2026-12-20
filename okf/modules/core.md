@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T00:23:55Z
+  at: 2026-12-20T08:04:35Z
 x-okfit-integrity:
   generated:
-    body: 0a6240fc45347d58
+    body: 319f2bee8dd8e87e
 ---
 
 # Core
@@ -311,7 +311,7 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   verification and status lints, `actor-prefix-unknown`, the footnote lints, the
   supersession lints, `computation-missing`, `non-concept-unlisted`,
   `generated-missing`, `generated-at-future`, `stale`), the bundle-level ones
-  (`config-unknown-key`, `config-okf-version-stale`, `actor-email` in two halves,
+  (`config-unknown-key`, `config-okf-version-stale`, `scaffold-invalid`, `actor-email` in two halves,
   `missing-index`) and the two load-time ones, `load-walk` and `load-document`.
   Each body is a `*Findings` function in `internal/checks/` that the check calls,
   and `LINT_CODE_ORDER` is the order the codes report in. Core exports no

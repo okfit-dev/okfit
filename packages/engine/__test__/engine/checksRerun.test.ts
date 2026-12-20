@@ -58,8 +58,14 @@ const ALSO_PER_DOCUMENT = ["load-document", "actor-email-document", "verified-dr
  */
 const ENGINE_PER_DOCUMENT = ["resources", "surfaces", "references"];
 
-/** The ones that run once for the bundle: the walk's findings, the config's two and `actor-email`'s config half. `missing-index` is off in the session config. */
-const PER_BUNDLE = ["load-walk", "config-unknown-key", "config-okf-version-stale", "actor-email-config"];
+/** The ones that run once for the bundle: the walk's findings, the config's two, `scaffold-invalid` and `actor-email`'s config half. `missing-index` is off in the session config. */
+const PER_BUNDLE = [
+	"load-walk",
+	"config-unknown-key",
+	"config-okf-version-stale",
+	"scaffold-invalid",
+	"actor-email-config",
+];
 
 /** Every code on, so no check is left out of a run for want of a severity. */
 const config = (over: Partial<OkfitConfig> = {}): OkfitConfig => ({
@@ -151,10 +157,14 @@ describe("the per-document core checks, as the engine runs them", () => {
 			const outcome = yield* at(engine, "edit", [withConfig({ types: { Module: { required: ["title"] } } })]);
 			assert.deepStrictEqual(
 				runs(outcome),
-				expectedRuns(
-					["unknown-type", "required-key-missing", "field-value-unknown", "require-verified-unmet", "references"],
-					["a.md", "b.md"],
-				),
+				[
+					...expectedRuns(
+						["unknown-type", "required-key-missing", "field-value-unknown", "require-verified-unmet", "references"],
+						["a.md", "b.md"],
+					),
+					// A required key is an option of the type's derived scaffold, so the fact `scaffold-invalid` reads changes too.
+					...expectedRuns(["scaffold-invalid"], [""]),
+				].sort(),
 			);
 			// A key none of them read reruns none of them.
 			const unrelated = yield* at(engine, "edit", [
