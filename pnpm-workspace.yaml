@@ -13,6 +13,8 @@ minimumReleaseAgeExclude:
   - "@vitest-agent/pnpm-plugin-vitest-agent"
   - "@tsdoctor/pnpm-plugin-tsdoctor"
 nodeOptions: --import=tsx
+overrides:
+  "@effected/files": file:/Users/spencer/workspaces/spencerbeggs/effected/packages/files/dist/prod/npm/pkg
 packages:
   - packages/*
   - plugin
