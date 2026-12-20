@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T03:54:51Z
+  at: 2026-12-20T05:20:24Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 8753834361c6dbca
+    body: 94b9df3f88028e34
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -256,11 +256,14 @@ the walk) and facts over them.
   cannot drift apart, and a check never reads the whole `OkfitConfig`. The
   conformance tier is not a check: `Validate.conformance` runs over the bundle
   fact, and only lint-coded load diagnostics are checks. A profile's own
-  diagnostics (`project-missing` and the like) are a fact over the bundle, not a
-  check, since `Check.make` admits only core codes (#598).
-- **A profile registers checks through a private field (Spencer).** `Profile`
-  has an `@internal` `checks` list; software-project lists `Publications.check`.
-  A root's checks are the built-in ones plus its profile's, so switching the
+  diagnostics were a fact over the bundle rather than a check while `Check.make`
+  admitted only core codes; since the profile contract (#598) they are the
+  findings of the profile's own checks (`software-project/project`,
+  `software-project/publications`), split out of the runner's diagnostics by the
+  code's report source into `RunResult.profileDiagnostics`.
+- **A profile registers checks through a private field (Spencer).** (Since #598 a
+  profile declares them in its manifest's `[checks]` and returns them from
+  `register(api)`; the loader refuses a profile whose two disagree.) A root's checks are the built-in ones plus its profile's, so switching the
   profile away from software-project drops the publication findings and their
   stored results. Provenance and trust stay built in, as they ran under every
   profile before.

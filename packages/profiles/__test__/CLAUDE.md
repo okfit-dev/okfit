@@ -10,6 +10,7 @@ __test__/
   utils/
     git.ts                        # fixture repository builder; runCollected now delegates to @effected/commands' Run.collect (P-34, P-36)
     derivation.ts                 # identityGit, world, windowsPath doubles and the HistoryCommit decoders
+    softwareProject.ts            # the `ProfileApi` built from core's values, the registered checks by id, `configOf(manifest)` and `runCheck(id, bundle, off?)`
   fixtures/
     history.ts                    # F4 (c1..c5, topic, c6) and conflict-merge (m1..m4) replay steps, encoded entries, blob texts
     pathLogOutput.ts              # shas/dates/paths for the GitHistory.makeTest/layerTest doubles (the parser fixtures it used to feed are gone)
@@ -17,10 +18,10 @@ __test__/
     bad/                          # module-no-kind, module-kind-unknown, decision-unverified, reference-no-sources,
                                   # interface-no-kind, two-projects, project-in-subdir, no-project,
                                   # reference-empty-sources, project-multiple-nested
-  index.test.ts                   # PROFILE_NAMES, Profiles.get, barrel inventory
-  Profile.test.ts                 # ProfileDiagnosticCode/ProfileDiagnostic decode and reject, renderer shape
+  index.test.ts                   # barrel inventory
+  SoftwareProject.contract.test.ts # the manifest decodes through `Profile.decodeManifest`, code defaults, the registered checks match the declarations, the two subpaths
   SoftwareProject.test.ts         # round-trip, README TOML fence, type table, layout/types, guidance style guards
-  SoftwareProject.check.test.ts   # Profiles.softwareProject.check and the conformance tier over the fixture bundles (the lints those bundles raise are asserted in @okfit/engine)
+  SoftwareProject.check.test.ts   # the project check and the conformance tier over the fixture bundles (the lints those bundles raise are asserted in @okfit/engine)
   GitHistory.test.ts              # make() over Git.makeTest overrides (flags, error mapping, empty-paths drop), makeTest/layerTest doubles, GitHistoryError.message
   Derivation.test.ts              # body, generatedAt, humanActorId, generatedBy, staleAfter over doubles
   ProvenanceChecks.test.ts        # Provenance.bodyCheck and gitCheck (declarations, findings, both tiers over a bundle (`provenanceLint`), tier 1 outside git); helpers in utils/provenance.ts

@@ -10,7 +10,7 @@ sources:
     title: runSet calls run once per bundle with that bundle's own profile and config.
   - resource: ../../packages/engine/src/config/resolve.ts
     title: mergeWithProfile resolves the profile a file names.
-  - resource: ../../packages/profiles/src/SoftwareProject.ts
+  - resource: ../../packages/profiles/src/software-project/project.ts
     title: The software-project profile and its Project rule.
   - resource: https://github.com/spencerbeggs/okfit/issues/444
     title: The design questions this Decision answers.

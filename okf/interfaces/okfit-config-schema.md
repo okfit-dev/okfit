@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T04:09:08Z
+  at: 2026-12-20T05:20:24Z
 tags:
   - architecture
 verified:
@@ -45,7 +45,7 @@ verified:
     at: 2026-12-03T23:14:35Z
 x-okfit-integrity:
   generated:
-    body: 0a21e452d68fd33f
+    body: 98388fc72cd6e028
   verified:
     by: human:spencer
     at: 2026-12-03T23:14:35Z
@@ -197,13 +197,13 @@ A config that fails decode is reported as `malformed config <path>: <key>:
 
 ## Lint severities
 
-The fifty-one default lint codes (the thirty below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, and the seven bundle-set codes in the last paragraph of this section): `broken_links`, `missing_index`,
+The forty-nine default lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, and the seven bundle-set codes in the last paragraph of this section): `broken_links`, `missing_index`,
 `footnote_source_unknown`, `footnote_undefined`, `log_frontmatter`, `config_unknown_key`,
 `walk_unreadable` (a directory could not be read while walking), `read_changed` (a file was replaced while it was being read, so it is left out of that load: try again; output derived from the changed file is held back), `generated_at_drift`, `source_resource_missing`, `generated_missing`,
-`publication_drift`, `surface_unmatched`, `verified_before_change` and `verified_drift` default `warn`;
+`surface_unmatched`, `verified_before_change` and `verified_drift` default `warn`;
 `resource_untracked` defaults `warn` and `resource_ignored` defaults `error` (issue #279;
 see below); `unknown_type`, `required_key_missing` (a key written as null, `""` or `[]` is reported as "is empty", an unwritten one as "is missing"), `field_value_unknown` (an empty value is absent, not unknown), `require_verified_unmet` (no `verified` entry at all),
-`family_invalid` (since OKF v0.3 support only okfit's own `x-okfit-integrity` family, named for the reason in [okfit's keys carry the x-okfit- prefix](../decisions/okfit-keys-carry-x-okfit-prefix.md); every other malformed family reads key by key and raises one of the warnings below instead), `computation_runtime_missing` (whenever the decoded `runtime` is absent, including a present but unreadable one), and `publication_orphan` default `error`;
+`family_invalid` (since OKF v0.3 support only okfit's own `x-okfit-integrity` family, named for the reason in [okfit's keys carry the x-okfit- prefix](../decisions/okfit-keys-carry-x-okfit-prefix.md); every other malformed family reads key by key and raises one of the warnings below instead), and `computation_runtime_missing` (whenever the decoded `runtime` is absent, including a present but unreadable one) default `error`;
 `actor_prefix_unknown`, `legacy_timestamp`, and `stale` default `info`;
 `actor_email` (an actor contains `@`) and `verified_actor_unknown` (a verifier matches no entry of a non-empty `[actors].humans`) default `warn`, as does `verified_drift` when the bound verifier has left the list;
 The ten codes added for OKF v0.3 default `warn`, except `resource_outside_project`, which is `info`: `index_metadata_invalid` (the root `index.md` carries an `okf_version` that is not a quoted `<major>.<minor>` string, or a non-string `title`, `description` or `license`), `entry_ignored` (a `sources`, `verified`, `generated` or `parameters` entry lacks a required key or has one okfit cannot read, so the entry is ignored), `value_malformed` (a defined value cannot be read in its shape and is read as absent; a malformed `stale_after` reads as `malformed`), `value_unknown` (a `status` outside `draft`, `stable` and `deprecated` is kept and the concept is not read as current knowledge), `frontmatter_missing` and `type_missing` (the `.md` file is not a concept and is skipped; they were conformance errors in OKF v0.2), and `symlink_escape` (a bundle file or directory is a symbolic link out of the bundle root, or one that cannot be resolved (dangling, a loop, an unreadable target), and is not read or walked). The other three are `resource_outside_project` (default `info`, described below), `superseded_by_orphan` (a concept carries `superseded_by` but its status is not `deprecated`) and `superseded_by_unresolved` (a deprecated concept's `superseded_by` resolves to an asset, an external value or the concept itself; a missing target stays `broken_links`). `actor_prefix_unknown` accepts `team:` and also checks `sources[].author`. The config schema label stays `1.0`; the keys are additive and the document has not been catalogued.
@@ -252,7 +252,7 @@ for an unwritten key or an untagged plain null. A `generated` it skips (`""`, `[
 tagged or anchored null, `{}`, or no readable `by`) and a legacy `timestamp` alone
 draw a message that says to set `generated.by` by hand.
 The seven bundle-set codes ([named references](../decisions/named-references.md), [which config governs](../decisions/config-authority.md), [the local file](../decisions/local-config-file.md)) are `reference_not_mounted` (the repository a name stands for is not present here, so the target is not checked; default `info`), `reference_missing` (the root is present and the target is not, or the root's own `path` names no directory in a repository that is present; `warn`), `reference_undeclared` (a `name:path` whose name no `[references]` table declares; `warn`), `reference_local_only` (a committed bundle references a bundle only the local file declares; `info`), `config_misplaced_key` (a key in the wrong file, ignored; `warn`), `config_local_tracked` (git tracks the local file; `warn`) and `bundle_config_invalid` (a mounted bundle's own `okfit.toml` or a checkout's root config does not decode, or a checkout's bundle or config is a link that leaves the checkout; `error`).
-The three docs-surface lints are named in core but run in `@okfit/profiles` (`publication_*`) and `@okfit/engine` (`surface_unmatched`). The `publication_*` severities only take effect under the `software-project` profile; under any other profile those lints do not run.
+`surface_unmatched` is the one docs-surface lint core names; it runs in `@okfit/engine`. The two publication lints are the `software-project` profile's own codes, `software-project/publication-drift` (default `warn`) and `software-project/publication-orphan` (default `error`), set with `publication_drift` and `publication_orphan` in `[lint.software-project]` (so are `project_missing`, `project_multiple` and `project_not_at_root`, default `error`); under any other profile those checks do not run. The old top-level `[lint] publication_drift` and `publication_orphan` keys are gone with no alias: a config that still sets one draws `config-unknown-key` with the hint `it is now publication_drift in [lint.software-project]`. The schema label stays `1.0`.
 
 ## Unknown keys go to extensions
 

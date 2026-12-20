@@ -322,7 +322,7 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   list sent is the URI's whole current set, read from the `Validated`
   outcome's `current`.
 - A bundle-level diagnostic (engine file `""`, for example
-  software-project's `project-missing`) publishes against the bundle
+  software-project's `software-project/project-missing`) publishes against the bundle
   root's `index.md`, together with that file's own diagnostics in one
   notification: either key changing resends both, and a revalidate that
   changes both sends the URI once. Dropping the session clears that URI once.

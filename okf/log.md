@@ -25,6 +25,9 @@
 * Updated okfit config file schema
 * Updated okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents
 * Updated okfit-mcp — MCP tool and resource contract
+* Updated Each bundle picks its own profile, and one Project at the bundle root is a per-bundle rule
+* Updated Exactly one Project concept, at the bundle root
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
 
 ## 2026-12-19
 

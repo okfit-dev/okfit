@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T18:32:25Z
+  at: 2026-12-20T05:20:24Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: fc62c34494e0f7c4
+    body: e45393f4bde2bb2a
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -328,7 +328,7 @@ scaffold that does not validate clean is treated as a defect. It never
 overwrites: if any target path already exists, nothing is written and it
 exits `3`. `--profile <name>` picks the profile to scaffold; an
 unrecognised name is a warning, not a failure, and `init` continues with
-the default profile (the `okfit init` section of `packages/cli/README.md`). The root `index.md` it writes declares `okf_version` (the config's key, or the spec constant `0.3` when the config sets none), a `title` that is the project directory name and a fixed `description` only when the version it declares is 0.3 or later: a root `title` or `description` is OKF v0.3 (§8.1), so a bundle scaffolded at 0.2 or earlier gets `okf_version` alone.
+the default profile (the `okfit init` section of `packages/cli/README.md`). The directories it creates and the `project.md` it writes come from the profile's manifest (`[layout]` and the `Project` scaffold), not from code in `init`. The root `index.md` it writes declares `okf_version` (the config's key, or the spec constant `0.3` when the config sets none), a `title` that is the project directory name and a fixed `description` only when the version it declares is 0.3 or later: a root `title` or `description` is OKF v0.3 (§8.1), so a bundle scaffolded at 0.2 or earlier gets `okf_version` alone.
 `--bundle <dir>` sets the bundle directory (project-relative; default the
 resolved `bundle.path`, `okf`) and `--config-location
 <.config/okfit.toml|okfit.toml|.okfit.toml>` sets where the config file is

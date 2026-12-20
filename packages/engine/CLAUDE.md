@@ -59,21 +59,18 @@ src/
                                 difference refuses the profile whole with ProfileRejected, reasons `contract-unsupported`,
                                 `manifest-invalid`, `code-failed`, `checks-mismatch`), LoadedProfile (name, origin, the decoded
                                 manifest, `config`: its definition tables as a partial OkfitConfig, `checks`: a constant list, `code`),
-                                ProfileSource, ProfileOrigin, ProfileCodeState; LegacyParts is the one place the old `Profile`
-                                value survives (LEGACY, Task 5 deletes it)
+                                ProfileSource, ProfileOrigin, ProfileCodeState
     resolver.ts             -- ProfileResolver (Context.Service; `layer({ builtins })`, bound once at a composition root: a layer
                                 memoizes by reference), BuiltinProfile, ProfileResolverShape: `resolve(name)` is `Option<LoadedProfile>`
                                 (`None` for `none` and any name no built-in has; the caller words the warning), one value per name
                                 (core `Cache`: loaded once for the layer's life, concurrent gets share the load), `checkIds` (every
-                                check any built-in adds, for `unknownDisabled`). A built-in that does not load is a defect of the front
-                                end that listed it. The engine names no profile of its own
+                                check any built-in adds, for `unknownDisabled`), `names` (the built-ins' names, in the order the front end
+                                listed them: what `okfit init` offers). A built-in that does not load is a defect of the front end that
+                                listed it. The engine names no profile of its own and imports neither `@okfit/profiles/software-project` nor
+                                `@okfit/profiles/builtin` (`boundaries.test.ts`): the front ends hand it `BUILTIN_PROFILES`
                                 A module that returns anything but `{ checks: [...] }` of checks with string ids and codes is `code-failed` (never a
                                 defect), a registered check is matched on status (`implemented`) and source (`profile`) too, codes and requires compare
-                                as sets, and `ProfileSource.lentBy` (what `ProfileResolver` hands each built-in: the bare legacy codes earlier built-ins
-                                lend) refuses a second profile that lends one (`manifest-invalid`; a defect of the front end through the resolver). The
-                                thrown text is one plain line (`plainLine`), total over a value with no text form
-    legacy.ts               -- LEGACY (Task 5 deletes this file): adaptLegacyProfile (`@okfit/profiles`' `Profile` as a manifest plus
-                                LegacyParts, so no report moves), legacyBuiltins (what the front ends hand `ProfileResolver.layer`)
+                                as sets. The thrown text is one plain line (`plainLine`), total over a value with no text form
   mounts/
     plumbing.ts             -- MountPlumbing (Context.Service: inspect/mount/update), MountSpec, MountState, MountOutcome, MountGitError:
                                 the only code that runs git commands which change a checkout (clone, submodule add/update --init,
@@ -153,9 +150,8 @@ src/
                                 computes the signals (`ReportFacts.trust`) and the run's migration report (a digest needs `Digest`, a migration
                                 a file read, so neither is a fact compute: it commits their inputs as sources), and assembles the `RunResult` from the bundle fact,
                                 `Validate.conformance`, and the report facts (the runner's diagnostics are merged in by `Engine`)
-    reportFacts.ts          -- makeReportFacts, migrationKey, ownParse (internal): the facts a `RunResult` is assembled from: `profileDiagnostics[root]`
-                                (the legacy `profile.check` over the bundle fact (LEGACY, Task 5)) and `legacyKeys[root]` (the ids that still carry a legacy key
-                                name), families over the root's inputs and the bundle; `signal[root\0file]` (one concept's trust signal without the
+    reportFacts.ts          -- makeReportFacts, migrationKey, ownParse (internal): the facts a `RunResult` is assembled from: `legacyKeys[root]` (the ids that still carry a legacy key
+                                name; a profile's findings are the checks' and `Engine.withChecks` splits them into `RunResult.profileDiagnostics`), families over the root's inputs and the bundle; `signal[root\0file]` (one concept's trust signal without the
                                 clock, a fact over its `signalInput[root\0file]` source and `humans[root]`; `trust` hashes the digest a
                                 bound verification needs outside the graph, only for a concept whose parse changed, and assembles the
                                 bundle's `signals[root]` with the staleness at `now`; `ownParse` takes the documents fact's parse only when it is the bundle's own document and frontmatter) and `migration[root\0target]` (`migrationFindings`)
