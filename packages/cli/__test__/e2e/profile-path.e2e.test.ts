@@ -6,7 +6,7 @@
 // the profile came from and what its code did, `okfit validate` runs the profile's check, and a profile whose module
 // fails to load is one cleaned finding, never a crash. The profile is the engine's `recipes` fixture.
 
-import { cp, mkdir, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
@@ -112,6 +112,50 @@ describe("a profile named by path, through the built bin", () => {
 			assert.isFalse([...message].some((ch) => ch.charCodeAt(0) < 0x20 || ch === "\u007f" || ch === "\u202e"));
 			assert.notInclude(message, sandbox.cwd);
 			assert.notInclude(result.stdout, "\u202e");
+		}).pipe(Effect.provide(NodeServices.layer)),
+	);
+});
+
+describe("a profile named by a config outside the project, through the built bin", () => {
+	const exists = (path: string): Promise<boolean> =>
+		stat(path).then(
+			() => true,
+			() => false,
+		);
+
+	it.effect("an XDG config that names a path profile never runs the module of the repository the user stands in", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* Effect.promise(() => makeSandbox());
+			const marker = join(sandbox.cwd, "marker.txt");
+			const xdgConfig = join(sandbox.env.XDG_CONFIG_HOME ?? "", "okfit", "config.toml");
+			yield* Effect.promise(async () => {
+				// The repository holds a bundle and a profile whose module writes a marker file when it is imported.
+				await write(join(sandbox.cwd, "okf", "index.md"), '---\nokf_version: "0.3"\n---\n\n# Index\n');
+				await cp(join(RECIPES, "okfit-profile.toml"), join(sandbox.cwd, "prof", "okfit-profile.toml"));
+				await write(
+					join(sandbox.cwd, "prof", "checks.js"),
+					`import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "ran");\nexport default () => ({ checks: [] });\n`,
+				);
+				// The user's own config, outside the repository, names the profile by path.
+				await write(xdgConfig, '[bundle.profile]\npath = "prof"\n');
+			});
+			const refused = yield* runOkfit(["validate", "--format", "json", "--skip-provenance"], sandbox);
+			const report = JSON.parse(refused.stdout) as {
+				diagnostics: ReadonlyArray<{ code: string; message: string; file: string }>;
+			};
+			const found = report.diagnostics.filter((d) => d.code === "profile-unloadable");
+			assert.strictEqual(found.length, 1, refused.stdout);
+			assert.include(found[0]?.message ?? "", "can only be named by a project's config");
+			assert.strictEqual(found[0]?.file, xdgConfig);
+			assert.isFalse(yield* Effect.promise(() => exists(marker)), "the repository's module was imported");
+
+			// Control: the same module named by the project's own config does run, so the marker can appear.
+			yield* Effect.promise(async () => {
+				await rm(xdgConfig);
+				await write(join(sandbox.cwd, "okfit.toml"), '[bundle.profile]\npath = "prof"\n');
+			});
+			yield* runOkfit(["validate", "--format", "json", "--skip-provenance"], sandbox);
+			assert.strictEqual(yield* Effect.promise(() => readFile(marker, "utf8")), "ran");
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 });

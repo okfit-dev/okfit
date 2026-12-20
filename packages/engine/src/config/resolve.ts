@@ -8,6 +8,7 @@ import type { ConfigMalformedError } from "../errors.js";
 import type { ProfileRefusal, ProfileScope } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import { ProfileResolver } from "../profiles/resolver.js";
+import { untrustedLine } from "../render/plainLine.js";
 import type { DiscoveredConfig } from "./anchor.js";
 import { resolveBundleRoot, resolveProjectRoot } from "./anchor.js";
 import type { ConfigSourceInfo } from "./local.js";
@@ -92,7 +93,7 @@ export interface ResolveProjectConfigInput {
  */
 export const mergeWithProfile = (
 	file: OkfitConfig,
-	scope?: ProfileScope,
+	scope?: ProfileScope | typeof NOT_A_PROJECT_CONFIG,
 ): Effect.Effect<
 	{
 		readonly config: OkfitConfig;
@@ -137,6 +138,15 @@ export const mergeWithProfile = (
 		return { config: OkfitConfig.merge(base, file), profile, profileName, profileProse, profileFindings };
 	});
 
+/**
+ * The scope of a config that is not a project's (the user and system tiers, whose project root is only the directory the
+ * user stands in): a profile by `path` or `package` named there is refused before any file is looked at, because the code
+ * it would run is the repository's, not the user's.
+ *
+ * @internal
+ */
+export const NOT_A_PROJECT_CONFIG = "not-a-project-config" as const;
+
 /** The table form of `[bundle] profile`, as the config decodes it. */
 type ProfileTable = Exclude<NonNullable<NonNullable<OkfitConfig["bundle"]>["profile"]>, string>;
 
@@ -162,7 +172,7 @@ export const profileLabel = (
 const externalProfile = (
 	resolver: ProfileResolver["Service"],
 	table: ProfileTable,
-	scope: ProfileScope | undefined,
+	scope: ProfileScope | typeof NOT_A_PROJECT_CONFIG | undefined,
 ) => {
 	const refused = (message: string) =>
 		Effect.succeed({
@@ -171,6 +181,12 @@ const externalProfile = (
 		} as const);
 	if ((table.path === undefined) === (table.package === undefined)) {
 		return refused('the table must set exactly one of "path" and "package"');
+	}
+	if (scope === NOT_A_PROJECT_CONFIG) {
+		const named = table.path === undefined ? `package "${table.package ?? ""}"` : `path "${table.path}"`;
+		return refused(
+			`${untrustedLine(named)}: a profile by path or package can only be named by a project's config, not by one outside the project`,
+		);
 	}
 	if (scope === undefined) return refused("there is no project root to resolve the profile from");
 	return resolver.resolveExternal(table, scope);
@@ -302,15 +318,22 @@ export const resolveProjectConfigFrom = (
 			cwd: input.cwd,
 			path,
 		});
-		// The project's own config names the profile: it resolves from the project root, is confined to it, and its code may
-		// run (the project is the one that chose it).
+		// Only a project's config (the project file, its local overlay, or an explicit `--config`) may name a profile by path or
+		// package: it resolves from the project root and is confined to it. A user-tier or system config has no repository, its
+		// "project root" being wherever the user stands, so the code found there would be that repository's, not the user's.
+		const projectTier = Option.isSome(input.explicitConfigPath) || discoveredSource?.resolver === "project";
 		const {
 			config: merged,
 			profile,
 			profileName,
 			profileProse,
 			profileFindings,
-		} = yield* mergeWithProfile(effectiveFile, { projectRoot, confineRoot: projectRoot, codeMayRun: true });
+		} = yield* mergeWithProfile(
+			effectiveFile,
+			projectTier || discoveredSource === undefined
+				? { projectRoot, confineRoot: projectRoot, codeMayRun: true }
+				: NOT_A_PROJECT_CONFIG,
+		);
 		const bundleRoot = resolveBundleRoot(projectRoot, merged, path);
 
 		return {
