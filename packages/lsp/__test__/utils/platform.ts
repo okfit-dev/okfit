@@ -7,7 +7,7 @@ import { Git } from "@effected/git";
 import type { GitRecorder } from "@effected/git/testing";
 import type { AppDirs as AppDirsType, Xdg as XdgType } from "@effected/xdg";
 import { AppDirs, Xdg, XdgPaths } from "@effected/xdg";
-import { ProfileResolver } from "@okfit/engine";
+import { ProcessOwner, ProfileResolver, processOwnerOf } from "@okfit/engine";
 import { GitHistory } from "@okfit/profiles";
 import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";
 import type { Path } from "effect";
@@ -18,6 +18,8 @@ import type { SessionRegistryServices } from "../../src/session/registry.js";
 /** Layers memoize by reference; bind these once per file rather than reconstructing them per call. */
 const gitHistoryTest = GitHistory.layerTest({});
 const profilesTest = ProfileResolver.layer({ builtins: BUILTIN_PROFILES });
+/** Who the user is, as `main.ts` provides it: an engine consumer that provides nothing holds all profile code. */
+const ownerTest = Layer.succeed(ProcessOwner, processOwnerOf(process.getuid?.()));
 
 /**
  * `configGet` always answers `Option.none()`: the real production shape of
@@ -71,7 +73,7 @@ const testEnv = (): Layer.Layer<
 
 	return AppDirs.layer({ namespace: "okfit" }).pipe(
 		Layer.provideMerge(testXdg),
-		Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest, profilesTest)),
+		Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest, profilesTest, ownerTest)),
 	);
 };
 

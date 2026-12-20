@@ -9,6 +9,8 @@ import { expectedOwner, ownerOf } from "./owner.js";
  *
  * - `owner`: the user id every file profile code comes from must be owned by (`undefined` when none could be established,
  *   which holds the code).
+ * - `ownerNote`: set when the owner is the working directory's, because the front end asked for that fallback: the words a
+ *   finding gives to say the weaker check decided.
  * - `gitRoot`: the real path of the root of the git repository that holds the working directory, when one does.
  * - `held`: why the config's code is not trusted to run, as the words a finding gives; absent when it is.
  *
@@ -16,9 +18,14 @@ import { expectedOwner, ownerOf } from "./owner.js";
  */
 export interface WorkingRepositoryJudgement {
 	readonly owner: number | undefined;
+	readonly ownerNote?: string;
 	readonly gitRoot: string | undefined;
 	readonly held: string | undefined;
 }
+
+/** What a finding says when the owner of the working directory stood in for the user. */
+export const WORKING_DIRECTORY_OWNER_NOTE =
+	"the user was taken to be the owner of the working directory, because the platform reports no user id";
 
 /**
  * Whether the config files `files` may run profile code for the user standing in `cwd`: every one lies inside the git
@@ -32,8 +39,9 @@ export interface WorkingRepositoryJudgement {
  * working directory is inside one. The walk asks the file system for `.git` entries (the kit's `Walker.ascendToMarker`) and
  * never runs git, so it costs no spawn and reads no repository configuration. Ownership stands where git's own
  * `safe.directory` check does: a `.git` or a config another user planted in a shared directory is no root and no config of
- * the user's. The current user is the id a front end provides ({@link ProcessOwner}), else the owner of the real working
- * directory, which is a weaker check that still refuses a config another user wrote beside a directory the user owns.
+ * the user's. The current user is the id a front end provides ({@link ProcessOwner}). A front end with no id to give may ask
+ * for the owner of the real working directory instead, a weaker check that still refuses a config another user wrote
+ * beside a directory the user owns, and the judgement says so (`ownerNote`); one that provides nothing holds the code.
  * Anything that cannot be resolved or inspected fails closed.
  *
  * @internal
@@ -46,21 +54,35 @@ export const judgeWorkingRepository = (
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const here = yield* fs.realPath(cwd);
-		const owner = yield* expectedOwner(here);
+		const { uid: owner, source } = yield* expectedOwner(here);
+		const ownerNote = source === "working-directory" ? WORKING_DIRECTORY_OWNER_NOTE : undefined;
 		const chain = yield* Walker.ascendToMarker(here, [".git"]);
 		const top = chain.at(-1) ?? here;
 		const repository = yield* fs.exists(path.join(top, ".git"));
 		const root = repository ? top : undefined;
-		const held = (why: string): WorkingRepositoryJudgement => ({ owner, gitRoot: root, held: why });
-		if (owner === undefined) return held("okfit could not establish which user owns the working directory");
+		const held = (why: string): WorkingRepositoryJudgement => ({
+			owner,
+			...(ownerNote === undefined ? {} : { ownerNote }),
+			gitRoot: root,
+			held: why,
+		});
+		// A hold for ownership says when the working directory's owner stood in for the user: the weaker check decided.
+		const heldForOwner = (why: string) => held(ownerNote === undefined ? why : `${why} (${ownerNote})`);
+		if (owner === undefined) {
+			return held(
+				source === "unknown"
+					? "the process owner is not known (the front end provided none), so no file is trusted to name profile code"
+					: "okfit could not establish which user owns the working directory",
+			);
+		}
 		if (repository) {
 			if ((yield* ownerOf(path.join(top, ".git"))) !== owner) {
-				return held(
+				return heldForOwner(
 					"the git repository marker (.git) of the working repository is owned by another user, so it is not trusted as a repository root",
 				);
 			}
 		} else if ((yield* ownerOf(here)) !== owner) {
-			return held("the working directory is owned by another user and no git repository holds it");
+			return heldForOwner("the working directory is owned by another user and no git repository holds it");
 		}
 		for (const file of files) {
 			const directory = yield* fs.realPath(path.dirname(file));
@@ -72,12 +94,12 @@ export const judgeWorkingRepository = (
 				);
 			}
 			if ((yield* ownerOf(yield* fs.realPath(file))) !== owner) {
-				return held(
+				return heldForOwner(
 					`${untrustedLine(path.basename(file))} is owned by another user, so it is not trusted to name profile code`,
 				);
 			}
 		}
-		return { owner, gitRoot: root, held: undefined };
+		return { owner, ...(ownerNote === undefined ? {} : { ownerNote }), gitRoot: root, held: undefined };
 	}).pipe(
 		Effect.orElseSucceed(
 			(): WorkingRepositoryJudgement => ({

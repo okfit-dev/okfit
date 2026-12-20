@@ -48,8 +48,9 @@ src/
                               is `readProjectConfigFile`, then `readLocalConfigFile` when `projectFilePathOf` names a file and
                               `noLocal` is not set (with `noLocal`, `readWithheldLocalFile`), then `resolveProjectConfigFrom`, which reads no config file but asks where the config sits; all `@internal`)
     owner.ts               -- ProcessOwner (`@public` Context.Reference: the uid a front end provides from `process.getuid?.()`; the engine reads no
-                              `process`), HostRestriction (`@public`: a host that holds all profile code, e.g. an editor in restricted mode, gives
-                              a `reason()` read at each resolution), ownerOf / expectedOwner (`@internal`; without a uid the real working directory's owner stands in)
+                              `process`; the default is "not known", which holds all profile code), processOwnerOf (`@public`: the value a front end
+                              provides, asking explicitly for the working directory's owner only when the platform has no uid), HostRestriction (`@public`: a host that holds all profile code, e.g. an editor in restricted mode, gives
+                              a `reason()` read at each resolution), ownerOf / expectedOwner (`@internal`; the working directory's owner stands in only when `workingDirectory` was asked for)
     workingRepository.ts   -- judgeWorkingRepository (`@internal`): whether the project's config files lie inside the git repository that holds the
                               working directory (root = the nearest `.git` entry found by `Walker.ascendToMarker`, never by running git), or in the
                               working directory itself when none does, and whether that `.git` (or the directory) and each config file are owned by the current user; real paths; fails closed. `resolveProjectConfigFrom` sets

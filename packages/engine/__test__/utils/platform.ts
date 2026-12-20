@@ -3,6 +3,7 @@ import { Git } from "@effected/git";
 import { Layer } from "effect";
 import type { Digest } from "effect/crypto";
 import type { ProfileResolver } from "../../src/profiles/resolver.js";
+import { testProcessOwner } from "./owner.js";
 import { testProfiles } from "./profiles.js";
 
 /**
@@ -14,6 +15,7 @@ export const TestPlatform: Layer.Layer<TestServices> = Layer.mergeAll(
 	NodeServices.layer,
 	NodeCrypto.layerDigest,
 	testProfiles,
+	testProcessOwner,
 );
 
 /** The services {@link TestPlatform} provides. */
@@ -33,4 +35,5 @@ export const ResolvingPlatform: Layer.Layer<TestServices | Git> = Git.layer.pipe
 export const PlainPlatform: Layer.Layer<NodeServices.NodeServices | Digest.Digest> = Layer.mergeAll(
 	NodeServices.layer,
 	NodeCrypto.layerDigest,
+	testProcessOwner,
 );

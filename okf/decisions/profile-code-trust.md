@@ -15,11 +15,11 @@ sources:
     title: ProfileScope.code withholds the module; the manifest still loads.
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T23:40:19Z
+  at: 2026-12-20T23:48:08Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 1380af64856c06df
+    body: ed54dc5c06fad2a7
 ---
 
 # Profile code runs only where the consumer's own config lets it, and false wins
@@ -96,8 +96,12 @@ consumer's own config files.
   Code runs only when all of these are owned by the current user: the `.git` taken as the repository root
   (or the working directory when no repository holds it), the config file that names the profile, the
   profile's manifest and its entry module. The user is `ProcessOwner`, the uid a front end provides from
-  `process.getuid?.()`; without one (Windows, or a front end that provided none) the owner of the real working
-  directory stands in, so a directory another user planted under a shared parent cannot vouch for itself. A
+  `process.getuid?.()`. The reference fails closed: a consumer that provides nothing gets "not known", which
+  holds all profile code as `untrusted` with a finding that says the process owner is not known. Only a front
+  end on a platform with no user id (Windows) asks, explicitly (`processOwnerOf(undefined)`), for the owner of
+  the real working directory to stand in; that is the weaker check, and a hold for ownership it decided says
+  so in the finding (`ResolvedProjectConfig.codeOwnerNote`). The CLI, the MCP server and the language server
+  all provide it from `process.getuid?.()`. A
   foreign-owned `.git` means no trusted repository at all. Otherwise the code is held as `untrusted` (the
   status is `checkout-untrusted`, though no checkout is involved: it means the code's source is not trusted
   to run) and one `profile-code-skipped` finding says which of these failed. An explicit `--config` is not

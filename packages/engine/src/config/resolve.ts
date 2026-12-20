@@ -98,6 +98,12 @@ export interface ResolvedProjectConfig {
 	readonly profileHeld: string | undefined;
 	/** The user id profile code may come from (see `judgeWorkingRepository` in workingRepository.ts); `undefined` when none could be established. */
 	readonly codeOwner: number | undefined;
+	/**
+	 * Set when the owner of the working directory stood in for the user, because the front end asked for that fallback (a
+	 * platform with no user id): the words that say the weaker check decided. It is added to the findings that say code was
+	 * held for ownership.
+	 */
+	readonly codeOwnerNote?: string;
 	/** The real path of the root of the git repository that holds the working directory, when one does. */
 	readonly workingRepository: string | undefined;
 	/**
@@ -509,7 +515,7 @@ export const resolveProjectConfigFrom = (
 			profileProse,
 			profileFindings,
 			profileSources,
-			profileHeld,
+			profileHeld: profileFilesHeld,
 		} = yield* mergeWithProfile(
 			effectiveFile,
 			ownsProject
@@ -521,6 +527,11 @@ export const resolveProjectConfigFrom = (
 					}
 				: NOT_A_PROJECT_CONFIG,
 		);
+		// When the working directory's owner stood in for the user, a hold for ownership says so.
+		const profileHeld =
+			profileFilesHeld === undefined || judgement.ownerNote === undefined
+				? profileFilesHeld
+				: `${profileFilesHeld} (${judgement.ownerNote})`;
 		const bundleRoot = resolveBundleRoot(projectRoot, merged, path);
 		// The file named in the finding that says why profile code did not run: relative to the project root, and cleaned.
 		const shown = (file: string): string => {
@@ -569,6 +580,7 @@ export const resolveProjectConfigFrom = (
 			configHeld,
 			profileHeld,
 			codeOwner: judgement.owner,
+			...(judgement.ownerNote === undefined ? {} : { codeOwnerNote: judgement.ownerNote }),
 			workingRepository: judgement.gitRoot,
 			trustedCheckouts: ownsProject ? trustedCheckoutsOf(fileConfig, localConfig, withheld) : [],
 		};

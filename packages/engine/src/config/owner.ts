@@ -1,16 +1,42 @@
 import { Context, Effect, FileSystem, Option } from "effect";
 
 /**
- * Who the current user is, for the one question the engine may not answer itself (it reads no `process`): the user id
- * every file that profile code comes from must be owned by. A front end provides `process.getuid?.()`. `undefined` (no
- * such function, as on Windows, or a front end that provided none) falls back to the owner of the real working directory,
- * so a directory another user planted under a shared parent still cannot vouch for itself.
+ * What a front end tells the engine about who the current user is.
  *
  * @public
  */
-export const ProcessOwner = Context.Reference<{ readonly uid: number | undefined }>("okfit/ProcessOwner", {
+export interface ProcessOwnerValue {
+	/** The user id every file profile code comes from must be owned by (`process.getuid?.()`); `undefined` when the front end has none. */
+	readonly uid: number | undefined;
+	/**
+	 * Take the owner of the real working directory as the user when `uid` is `undefined`. Off unless a front end asks: a
+	 * directory another user planted under a shared parent can vouch for itself only when this is on, so it is for a
+	 * platform that has no user id to give (Windows), never a default.
+	 */
+	readonly workingDirectory?: boolean;
+}
+
+/**
+ * Who the current user is, for the one question the engine may not answer itself (it reads no `process`): the user id
+ * every file that profile code comes from must be owned by. A front end provides it, and a consumer that provides nothing
+ * gets the answer "not known": no file can be shown to be the user's, so all profile code is held (`untrusted`) and the
+ * finding says the process owner is not known. {@link processOwnerOf} builds the value a front end provides.
+ *
+ * @public
+ */
+export const ProcessOwner = Context.Reference<ProcessOwnerValue>("okfit/ProcessOwner", {
 	defaultValue: () => ({ uid: undefined }),
 });
+
+/**
+ * The {@link ProcessOwner} value for the user id a front end read (`process.getuid?.()`): that id when there is one, else
+ * the explicit fallback to the owner of the working directory (a platform with no user id, as Windows). The fallback is
+ * the weaker check, and the engine says when it decided.
+ *
+ * @public
+ */
+export const processOwnerOf = (uid: number | undefined): ProcessOwnerValue =>
+	uid === undefined ? { uid: undefined, workingDirectory: true } : { uid };
 
 /**
  * Why the host holds all profile code, when it does: a front end whose host runs it in a restricted mode (an editor whose
@@ -39,12 +65,27 @@ export const ownerOf = (file: string): Effect.Effect<number | undefined, never, 
 	});
 
 /**
- * The user id profile code may come from: the front end's, else the owner of the real working directory `here`.
+ * The user id profile code may come from, and where it came from: `process` (the front end's id), `working-directory` (the
+ * front end asked for the fallback, and the owner of the real working directory `here` stands in) or `unknown` (none was
+ * provided: the id is `undefined`, which holds the code).
  *
  * @internal
  */
-export const expectedOwner = (here: string): Effect.Effect<number | undefined, never, FileSystem.FileSystem> =>
+export interface CodeOwner {
+	readonly uid: number | undefined;
+	readonly source: "process" | "working-directory" | "unknown";
+}
+
+/**
+ * The user id profile code may come from.
+ *
+ * @internal
+ */
+export const expectedOwner = (here: string): Effect.Effect<CodeOwner, never, FileSystem.FileSystem> =>
 	Effect.gen(function* () {
-		const { uid } = yield* ProcessOwner;
-		return uid ?? (yield* ownerOf(here));
+		const { uid, workingDirectory } = yield* ProcessOwner;
+		if (uid !== undefined) return { uid, source: "process" };
+		return workingDirectory === true
+			? { uid: yield* ownerOf(here), source: "working-directory" }
+			: { uid: undefined, source: "unknown" };
 	});

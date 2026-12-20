@@ -3,7 +3,8 @@ import { mkdir, symlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
-import { ProcessOwner } from "../../src/config/owner.js";
+import type { ProcessOwnerValue } from "../../src/config/owner.js";
+import { ProcessOwner, processOwnerOf } from "../../src/config/owner.js";
 import type { ProjectConfigFile } from "../../src/config/resolve.js";
 import { resolveProjectConfigFrom } from "../../src/config/resolve.js";
 import { resolveBundleSet } from "../../src/config/set.js";
@@ -286,32 +287,75 @@ describe("who owns what runs", () => {
 		),
 	);
 
+	/** The project at `dir` resolved the way `okfit` does, with `owner` as what the front end provided. */
+	const resolveWith = (dir: string, owner: ProcessOwnerValue, foreign: (path: string) => boolean = () => false) =>
+		resolveProjectConfigFrom(
+			{ pathArg: Option.none(), explicitConfigPath: Option.none(), cwd: dir },
+			Option.some(found(join(dir, "okfit.toml"))),
+			Option.none(),
+		).pipe(ownedByAnother(foreign), Effect.provideService(ProcessOwner, owner), Effect.provide(ResolvingPlatform));
+
+	it.effect("the uid a front end provides is the one every file is compared with", () =>
+		withDir("okfit-workrepo-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* project(dir, key, { ".git/HEAD": "ref: refs/heads/main\n" });
+				const real = process.getuid?.() ?? 0;
+				const wrong = yield* resolveWith(dir, processOwnerOf(real + 1));
+				assert.strictEqual(Option.getOrThrow(wrong.profile).code, "untrusted");
+				assert.strictEqual(loadsOf(key), 0);
+				const right = yield* resolveWith(dir, processOwnerOf(real));
+				assert.strictEqual(Option.getOrThrow(right.profile).code, "ran");
+				assert.isUndefined(right.codeOwnerNote);
+				assert.strictEqual(loadsOf(key), 1);
+			}),
+		),
+	);
+
 	it.effect(
-		"the uid a front end provides is the one every file is compared with; without one the working directory's owner is",
+		"a consumer that provides no process owner holds all profile code, and the finding says the owner is not known",
 		() =>
 			withDir("okfit-workrepo-", (dir) =>
 				Effect.gen(function* () {
 					const key = uniqueKey();
 					yield* project(dir, key, { ".git/HEAD": "ref: refs/heads/main\n" });
-					const real = process.getuid?.() ?? 0;
-					const run = (uid: number | undefined) =>
-						resolveProjectConfigFrom(
-							{ pathArg: Option.none(), explicitConfigPath: Option.none(), cwd: dir },
-							Option.some(found(join(dir, "okfit.toml"))),
-							Option.none(),
-						).pipe(Effect.provideService(ProcessOwner, { uid }), Effect.provide(ResolvingPlatform));
-					const wrong = yield* run(real + 1);
-					assert.strictEqual(Option.getOrThrow(wrong.profile).code, "untrusted");
+					// the default of the reference is "not known"
+					assert.deepStrictEqual(yield* ProcessOwner.pipe(Effect.provide(Layer.empty)), { uid: undefined });
+					const held = yield* resolveWith(dir, { uid: undefined });
+					assert.strictEqual(Option.getOrThrow(held.profile).code, "untrusted");
+					assert.include(held.configHeld ?? "", "process owner is not known");
+					assert.isUndefined(held.codeOwner);
+					assert.isUndefined(held.codeOwnerNote);
 					assert.strictEqual(loadsOf(key), 0);
-					const right = yield* run(real);
-					assert.strictEqual(Option.getOrThrow(right.profile).code, "ran");
-					// no uid provided: the owner of the real working directory stands in, and the files match it
-					const fallback = yield* run(undefined);
-					assert.strictEqual(Option.getOrThrow(fallback.profile).code, "ran");
-					// one import per revision for the life of the process: the first allowed run is the only one
+					// control: the same project with the real uid runs the module
+					const control = yield* resolveWith(dir, processOwnerOf(process.getuid?.()));
+					assert.strictEqual(Option.getOrThrow(control.profile).code, "ran");
 					assert.strictEqual(loadsOf(key), 1);
 				}),
 			),
+	);
+
+	it.effect("the working directory's owner stands in only when asked for, and a hold for ownership says so", () =>
+		withDir("okfit-workrepo-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* project(dir, key, { ".git/HEAD": "ref: refs/heads/main\n" });
+				// asked for: the owner of the real working directory stands in, the files match it, and the state says so
+				const ran = yield* resolveWith(dir, { uid: undefined, workingDirectory: true });
+				assert.strictEqual(Option.getOrThrow(ran.profile).code, "ran");
+				assert.include(ran.codeOwnerNote ?? "", "owner of the working directory");
+				assert.isDefined(ran.codeOwner);
+				assert.strictEqual(loadsOf(key), 1);
+				// a file that owner does not hold is held, and the finding names the fallback that decided
+				const held = yield* resolveWith(dir, { uid: undefined, workingDirectory: true }, namedEntry("okfit.toml"));
+				assert.strictEqual(Option.getOrThrow(held.profile).code, "untrusted");
+				assert.include(held.configHeld ?? "", "owned by another user");
+				assert.include(held.configHeld ?? "", "owner of the working directory");
+				// the helper a front end calls builds exactly these two values
+				assert.deepStrictEqual(processOwnerOf(7), { uid: 7 });
+				assert.deepStrictEqual(processOwnerOf(undefined), { uid: undefined, workingDirectory: true });
+			}),
+		),
 	);
 });
 

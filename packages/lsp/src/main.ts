@@ -68,7 +68,7 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 			const [
 				NodeRuntime,
 				{ LspStdio },
-				{ OkfitPlatform, ProcessOwner, ProfileResolver, telemetryRequested },
+				{ OkfitPlatform, ProcessOwner, ProfileResolver, processOwnerOf, telemetryRequested },
 				{ Git },
 				{ GitHistory },
 				{ BUILTIN_PROFILES },
@@ -123,8 +123,9 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 				Effect.provide(
 					Layer.mergeAll(Git.layer, GitHistory.layer, profiles).pipe(
 						Layer.provideMerge(OkfitPlatform),
-						// Who the user is, for the check that profile code comes from files they own (the engine reads no `process`).
-						Layer.provideMerge(Layer.succeed(ProcessOwner, { uid: process.getuid?.() })),
+						// Who the user is, for the check that profile code comes from files they own (the engine reads no `process`). A
+						// platform with no user id asks, explicitly, for the owner of the working directory instead.
+						Layer.provideMerge(Layer.succeed(ProcessOwner, processOwnerOf(process.getuid?.()))),
 						Layer.provideMerge(telemetry?.layer ?? Layer.empty),
 						Layer.provideMerge(serverLogger),
 					),

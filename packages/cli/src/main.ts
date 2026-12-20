@@ -7,7 +7,7 @@
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import { CliAudience, CliRuntime } from "@effected/cli-kit";
 import type { Distribution } from "@effected/kit";
-import { Now, ProcessOwner, telemetryRequested } from "@okfit/engine";
+import { Now, ProcessOwner, processOwnerOf, telemetryRequested } from "@okfit/engine";
 import { DateTime, Effect, Option } from "effect";
 import { rootCommand } from "./commands/root.js";
 import { renderFailure } from "./errors.js";
@@ -62,8 +62,9 @@ export const main = (options: MainOptions = {}): void => {
 		const now = yield* nowEffect;
 		return yield* CliAudience.run(rootCommand, { version: CLI_VERSION }).pipe(
 			Effect.provideService(Now, now),
-			// Who the user is, for the check that profile code comes from files they own (the engine reads no `process`).
-			Effect.provideService(ProcessOwner, { uid: process.getuid?.() }),
+			// Who the user is, for the check that profile code comes from files they own (the engine reads no `process`). A
+			// platform with no user id asks, explicitly, for the owner of the working directory instead.
+			Effect.provideService(ProcessOwner, processOwnerOf(process.getuid?.())),
 		);
 	}).pipe(
 		// `CliRuntime.main` opens `effected.cli_kit.CliRuntime.main` around the run and sets its `error.type` (the

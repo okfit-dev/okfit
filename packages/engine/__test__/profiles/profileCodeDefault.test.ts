@@ -12,6 +12,7 @@ import type { ProjectConfigFile } from "../../src/config/resolve.js";
 import { resolveProjectConfig, resolveProjectConfigFrom } from "../../src/config/resolve.js";
 import { resolveBundleSet } from "../../src/config/set.js";
 import { withDir } from "../utils/git.js";
+import { testProcessOwner } from "../utils/owner.js";
 import { ResolvingPlatform, TestPlatform } from "../utils/platform.js";
 import { loadsOf, uniqueKey } from "../utils/profileReload.js";
 import { testProfiles } from "../utils/profiles.js";
@@ -53,6 +54,7 @@ const envWith = (dir: string) =>
 		Layer.provideMerge(NodeServices.layer),
 		Layer.provideMerge(NodeCrypto.layerDigest),
 		Layer.provideMerge(testProfiles),
+		Layer.provideMerge(testProcessOwner),
 	);
 
 /** Resolves the project at `dir` the way a command does: discovery over the project, the user tier and the system tier. */
