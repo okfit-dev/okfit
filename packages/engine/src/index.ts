@@ -28,6 +28,7 @@ export { provideConfig } from "./config/layer.js";
 export type { ConfigSourceInfo } from "./config/local.js";
 export { localConfigPath } from "./config/local.js";
 export { localTrackedFindings } from "./config/localTracked.js";
+export { ProcessOwner } from "./config/owner.js";
 export type { ProfileProse } from "./config/prose.js";
 export { isProfileProse } from "./config/prose.js";
 export { repositoryTrustFor } from "./config/repositoryTrust.js";

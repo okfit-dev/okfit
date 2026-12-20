@@ -4,7 +4,7 @@ import type { FileSystem } from "effect";
 import { Cache, Context, Effect, Layer, Option, Path } from "effect";
 import type { Digest } from "effect/crypto";
 import type { ExternalOutcome, ProfileRefusal, ProfileScope, ProfileSources, ProfileSpec } from "./external.js";
-import { loadTexts, readProfile, sourcesOf } from "./external.js";
+import { foreignOwned, loadTexts, readProfile, sourcesOf } from "./external.js";
 import { makeExternalCache } from "./externalCache.js";
 import type { LoadedProfile } from "./load.js";
 import { loadProfile } from "./load.js";
@@ -153,9 +153,22 @@ export class ProfileResolver extends Context.Service<ProfileResolver, ProfileRes
 						return { _tag: "Loaded", profile: good.profile, sources: held, retained: refusal } as const;
 					});
 				return ProfileResolver.of({
-					resolveExternal: (spec, scope) =>
+					resolveExternal: (spec, requested) =>
 						Effect.gen(function* () {
-							const read = yield* readProfile(spec, scope);
+							const read = yield* readProfile(spec, requested);
+							// Code runs only from files the current user owns: a manifest or module another user wrote holds the code.
+							const files =
+								read._tag === "Read"
+									? ([
+											["the profile's manifest", read.texts.manifestReal],
+											["the profile's code module", read.texts.entry?.real],
+										] as const)
+									: ([
+											["the profile's manifest", read.sources?.manifest],
+											["the profile's code module", read.sources?.module],
+										] as const);
+							const heldBecause = requested.code === "run" ? yield* foreignOwned(requested.owner, files) : undefined;
+							const scope: ProfileScope = heldBecause === undefined ? requested : { ...requested, code: "untrusted" };
 							if (read._tag === "Refused") {
 								return read.sources === undefined
 									? ({ _tag: "Refused", refusal: read.refusal } as const)
@@ -172,7 +185,7 @@ export class ProfileResolver extends Context.Service<ProfileResolver, ProfileRes
 							);
 							if (outcome._tag === "Loaded") {
 								remember(scope.code, { profile: outcome.profile, sources });
-								return { ...outcome, sources } as const;
+								return { ...outcome, sources, ...(heldBecause === undefined ? {} : { heldBecause }) } as const;
 							}
 							return yield* retain(scope, outcome.refusal, sources);
 						}),

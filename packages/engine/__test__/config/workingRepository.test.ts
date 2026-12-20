@@ -3,10 +3,12 @@ import { mkdir, symlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
+import { ProcessOwner } from "../../src/config/owner.js";
 import type { ProjectConfigFile } from "../../src/config/resolve.js";
 import { resolveProjectConfigFrom } from "../../src/config/resolve.js";
 import { resolveBundleSet } from "../../src/config/set.js";
 import { withDir } from "../utils/git.js";
+import { entryNamed as namedEntry, ownedByAnother } from "../utils/owner.js";
 import { TestPlatform } from "../utils/platform.js";
 import { testProfiles } from "../utils/profiles.js";
 import { entryNamed, gitAnswering, writeTree } from "../utils/set.js";
@@ -40,12 +42,17 @@ const found = (file: string): ProjectConfigFile => ({
 	value: { extensions: {}, bundle: { path: "okf", profile: { path: "prof" } } },
 });
 
-const resolveFrom = (cwd: string, file: string, explicit = Option.none<string>()) =>
+const resolveFrom = (
+	cwd: string,
+	file: string,
+	explicit = Option.none<string>(),
+	foreign: (path: string) => boolean = () => false,
+) =>
 	resolveProjectConfigFrom(
 		{ pathArg: Option.none(), explicitConfigPath: explicit, cwd },
 		Option.some(found(file)),
 		Option.none(),
-	).pipe(Effect.provide(TestPlatform));
+	).pipe(ownedByAnother(foreign), Effect.provide(TestPlatform));
 
 describe("a config found above the working directory", () => {
 	it.effect(
@@ -58,14 +65,14 @@ describe("a config found above the working directory", () => {
 					yield* Effect.promise(() => mkdir(join(dir, "work"), { recursive: true }));
 					const held = yield* resolveFrom(join(dir, "work"), join(dir, "okfit.toml"));
 					assert.strictEqual(Option.getOrThrow(held.profile).code, "untrusted");
-					assert.isTrue(held.configOutsideRepository);
+					assert.isDefined(held.configHeld);
 					assert.strictEqual(loadsOf(key), 0);
 					// the manifest still loaded: its vocabulary applies
 					assert.strictEqual(Option.getOrThrow(held.profile).name, "prof");
 					// control: standing in the config's own directory, the module runs
 					const ran = yield* resolveFrom(dir, join(dir, "okfit.toml"));
 					assert.strictEqual(Option.getOrThrow(ran.profile).code, "ran");
-					assert.isFalse(ran.configOutsideRepository);
+					assert.isUndefined(ran.configHeld);
 					assert.strictEqual(loadsOf(key), 1);
 				}),
 			),
@@ -95,15 +102,27 @@ describe("a config found above the working directory", () => {
 		),
 	);
 
-	it.effect("a worktree's .git file marks a repository root as a directory does", () =>
-		withDir("okfit-workrepo-", (dir) =>
-			Effect.gen(function* () {
-				const key = uniqueKey();
-				yield* project(dir, key, { ".git": "gitdir: /elsewhere\n", "work/keep": "" });
-				const resolved = yield* resolveFrom(join(dir, "work"), join(dir, "okfit.toml"));
-				assert.strictEqual(Option.getOrThrow(resolved.profile).code, "ran");
-			}),
-		),
+	it.effect(
+		"a worktree's .git file marks a repository root when the user owns it, and no marker another owns does",
+		() =>
+			withDir("okfit-workrepo-", (dir) =>
+				Effect.gen(function* () {
+					const key = uniqueKey();
+					// ownership is what is judged: a dangling gitdir line is still a marker, a validity check is not made
+					yield* project(dir, key, { ".git": "gitdir: /elsewhere\n", "work/keep": "" });
+					const own = yield* resolveFrom(join(dir, "work"), join(dir, "okfit.toml"));
+					assert.strictEqual(Option.getOrThrow(own.profile).code, "ran");
+					assert.strictEqual(loadsOf(key), 1);
+					const planted = yield* resolveFrom(
+						join(dir, "work"),
+						join(dir, "okfit.toml"),
+						Option.none(),
+						namedEntry(".git"),
+					);
+					assert.strictEqual(Option.getOrThrow(planted.profile).code, "untrusted");
+					assert.strictEqual(loadsOf(key), 1);
+				}),
+			),
 	);
 
 	it.effect("an explicit --config outside the repository is held too", () =>
@@ -182,10 +201,115 @@ describe("what the held code state does to the set", () => {
 						assert.strictEqual(Option.getOrThrow(entry.profile).code, "untrusted", name);
 						const skipped = entry.issues.filter((d) => d.code === "profile-code-skipped");
 						assert.strictEqual(skipped.length, 1, name);
-						assert.include(skipped[0]?.message ?? "", "outside the git repository", name);
+						assert.include(skipped[0]?.message ?? "", "no git repository holds the working directory", name);
 					}
 					assert.strictEqual(loadsOf(key), 0);
 				}).pipe(Effect.provide(testProfiles)),
+			),
+	);
+});
+
+describe("who owns what runs", () => {
+	it.effect("a .git directory another user owns is no repository root: the code is held and the message says so", () =>
+		withDir("okfit-workrepo-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* project(dir, key, { ".git/HEAD": "ref: refs/heads/main\n", "work/keep": "" });
+				const cwd = join(dir, "work");
+				const planted = yield* resolveFrom(cwd, join(dir, "okfit.toml"), Option.none(), namedEntry(".git"));
+				assert.strictEqual(Option.getOrThrow(planted.profile).code, "untrusted");
+				assert.strictEqual(loadsOf(key), 0);
+				assert.include(planted.configHeld ?? "", "repository marker");
+				assert.include(planted.configHeld ?? "", "owned by another user");
+				// control: the user's own marker runs it
+				const own = yield* resolveFrom(cwd, join(dir, "okfit.toml"));
+				assert.strictEqual(Option.getOrThrow(own.profile).code, "ran");
+				assert.strictEqual(loadsOf(key), 1);
+			}),
+		),
+	);
+
+	it.effect("a config file another user owns holds the code, whatever repository holds it", () =>
+		withDir("okfit-workrepo-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* project(dir, key, { ".git/HEAD": "ref: refs/heads/main\n" });
+				const held = yield* resolveFrom(dir, join(dir, "okfit.toml"), Option.none(), namedEntry("okfit.toml"));
+				assert.strictEqual(Option.getOrThrow(held.profile).code, "untrusted");
+				assert.strictEqual(loadsOf(key), 0);
+				assert.include(held.configHeld ?? "", "okfit.toml is owned by another user");
+				const control = yield* resolveFrom(dir, join(dir, "okfit.toml"));
+				assert.strictEqual(Option.getOrThrow(control.profile).code, "ran");
+			}),
+		),
+	);
+
+	it.effect("a manifest or a code module another user owns is never imported, and the manifest still loads", () =>
+		withDir("okfit-workrepo-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* project(dir, key, { ".git/HEAD": "ref: refs/heads/main\n" });
+				for (const file of ["okfit-profile.toml", "checks.js"]) {
+					const held = yield* resolveFrom(dir, join(dir, "okfit.toml"), Option.none(), namedEntry(file));
+					const profile = Option.getOrThrow(held.profile);
+					assert.strictEqual(profile.code, "untrusted", file);
+					assert.strictEqual(profile.name, "prof", file);
+					assert.strictEqual(loadsOf(key), 0, file);
+					assert.include(
+						held.profileHeld ?? "",
+						`${file === "checks.js" ? "code module" : "manifest"} is owned by another user`,
+						file,
+					);
+				}
+				const control = yield* resolveFrom(dir, join(dir, "okfit.toml"));
+				assert.strictEqual(Option.getOrThrow(control.profile).code, "ran");
+				assert.strictEqual(loadsOf(key), 1);
+			}),
+		),
+	);
+
+	it.effect("with no repository, a working directory another user owns holds the code; the user's own runs it", () =>
+		withDir("okfit-workrepo-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* project(dir, key);
+				const held = yield* resolveFrom(dir, join(dir, "okfit.toml"), Option.none(), (path) => path === dir).pipe(
+					Effect.provideService(ProcessOwner, { uid: process.getuid?.() }),
+				);
+				assert.strictEqual(Option.getOrThrow(held.profile).code, "untrusted");
+				assert.strictEqual(loadsOf(key), 0);
+				assert.include(held.configHeld ?? "", "working directory is owned by another user");
+				const own = yield* resolveFrom(dir, join(dir, "okfit.toml"));
+				assert.strictEqual(Option.getOrThrow(own.profile).code, "ran");
+			}),
+		),
+	);
+
+	it.effect(
+		"the uid a front end provides is the one every file is compared with; without one the working directory's owner is",
+		() =>
+			withDir("okfit-workrepo-", (dir) =>
+				Effect.gen(function* () {
+					const key = uniqueKey();
+					yield* project(dir, key, { ".git/HEAD": "ref: refs/heads/main\n" });
+					const real = process.getuid?.() ?? 0;
+					const run = (uid: number | undefined) =>
+						resolveProjectConfigFrom(
+							{ pathArg: Option.none(), explicitConfigPath: Option.none(), cwd: dir },
+							Option.some(found(join(dir, "okfit.toml"))),
+							Option.none(),
+						).pipe(Effect.provideService(ProcessOwner, { uid }), Effect.provide(TestPlatform));
+					const wrong = yield* run(real + 1);
+					assert.strictEqual(Option.getOrThrow(wrong.profile).code, "untrusted");
+					assert.strictEqual(loadsOf(key), 0);
+					const right = yield* run(real);
+					assert.strictEqual(Option.getOrThrow(right.profile).code, "ran");
+					// no uid provided: the owner of the real working directory stands in, and the files match it
+					const fallback = yield* run(undefined);
+					assert.strictEqual(Option.getOrThrow(fallback.profile).code, "ran");
+					// one import per revision for the life of the process: the first allowed run is the only one
+					assert.strictEqual(loadsOf(key), 1);
+				}),
 			),
 	);
 });

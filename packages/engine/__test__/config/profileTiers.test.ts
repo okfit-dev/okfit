@@ -77,7 +77,12 @@ describe("a profile by path or package is named only by a project's config", () 
 		withDir("okfit-tiers-", (dir) =>
 			Effect.gen(function* () {
 				const key = `__okfit_${randomUUID().replaceAll("-", "")}`;
-				yield* writeTree(dir, { "prof/okfit-profile.toml": MANIFEST, "prof/checks.js": counting(key) });
+				// the project file is a real file: whose it is, is part of what lets its profile's code run
+				yield* writeTree(dir, {
+					"okfit.toml": "",
+					"prof/okfit-profile.toml": MANIFEST,
+					"prof/checks.js": counting(key),
+				});
 				const resolved = yield* resolveProjectConfigFrom(
 					input(dir),
 					Option.some(winner("xdg", join(dir, "xdg/okfit/config.toml"), { path: "prof" })),

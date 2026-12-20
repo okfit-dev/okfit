@@ -9,6 +9,7 @@ import { Effect, FileSystem, Option, Path, PlatformError, Runtime, Schema, Struc
 import type { Digest } from "effect/crypto";
 import { ConfigMalformedError } from "../errors.js";
 import type { ProfileRefusal, ProfileScope, ProfileSourceNote } from "../profiles/external.js";
+import { foreignOwned } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import type { ProfileResolver } from "../profiles/resolver.js";
 import { untrustedLine } from "../render/plainLine.js";
@@ -565,7 +566,7 @@ const readGoverning = (
 		readonly issueConfig: OkfitConfig;
 		readonly untrusted?: CheckoutOrigin & { readonly checkouts: ReadonlyArray<KnownCheckout> };
 		/** The repository a profile this bundle's config names may not leave, and whether its code may run there. */
-		readonly profileScope: Pick<ProfileScope, "confineRoot" | "code">;
+		readonly profileScope: Pick<ProfileScope, "confineRoot" | "code" | "owner">;
 		/** Why the code of a profile this bundle's config names did not run, for the finding that says so (`profileScope.code` is not `run`). */
 		readonly withheldBecause: string;
 	},
@@ -640,7 +641,17 @@ const readGoverning = (
 			parsed,
 			MISPLACED_KEYS.map(([key]) => key),
 		);
-		const merged = yield* mergeWithProfile(own, { projectRoot: root, ...options.profileScope });
+		// The bundle's own config names the profile: another user's file is not trusted to name code.
+		const foreignConfig =
+			options.profileScope.code === "run"
+				? yield* foreignOwned(options.profileScope.owner, [["the bundle's okfit.toml", file]])
+				: undefined;
+		const scope: ProfileScope = {
+			projectRoot: root,
+			...options.profileScope,
+			...(foreignConfig === undefined ? {} : { code: "untrusted" as const }),
+		};
+		const merged = yield* mergeWithProfile(own, scope);
 		const issues = [
 			...MISPLACED_KEYS.filter(([key]) => parsed[key] !== undefined).flatMap(([key, where]) =>
 				severityIssue(
@@ -653,7 +664,12 @@ const readGoverning = (
 			// The consumer decides how loudly a mounted bundle's profile problems are told: a checkout's own `[lint]` must not
 			// be able to silence the note that its code did not run, or that its profile did not load.
 			...profileIssues(options.issueConfig, file, merged.profileFindings),
-			...skippedIssues(options.issueConfig, file, merged.profile, options.withheldBecause),
+			...skippedIssues(
+				options.issueConfig,
+				file,
+				merged.profile,
+				foreignConfig ?? merged.profileHeld ?? options.withheldBecause,
+			),
 		];
 		return { state: "present", ...merged, configPath: file, issues } satisfies Governing;
 	});
@@ -717,7 +733,7 @@ const skippedIssues = (
 const codeFor = (
 	resolved: Pick<
 		ResolvedProjectConfig,
-		"profileCode" | "profileCodeOff" | "projectTier" | "trustedCheckouts" | "configOutsideRepository"
+		"profileCode" | "profileCodeOff" | "projectTier" | "trustedCheckouts" | "configHeld"
 	>,
 	within: ReadonlyArray<string>,
 ): { readonly code: ProfileScope["code"]; readonly because: string } => {
@@ -729,13 +745,7 @@ const codeFor = (
 				: "the config that governs this run is not a project's config, which cannot allow profile code",
 		};
 	}
-	if (resolved.configOutsideRepository) {
-		return {
-			code: "untrusted",
-			because:
-				"the project's config lies outside the git repository that holds the working directory (okfit runs profile code only from a config inside it, or in the working directory when no repository holds it)",
-		};
-	}
+	if (resolved.configHeld !== undefined) return { code: "untrusted", because: resolved.configHeld };
 	const untrusted = within.find((name) => !resolved.trustedCheckouts.includes(name));
 	return untrusted === undefined
 		? { code: "run", because: "" }
@@ -1531,7 +1541,7 @@ export const resolveBundleSetWith = (
 						? yield* readGoverning(read, draft.root, draft.real.value, {
 								issueConfig: consumerConfig,
 								// The consumer's own repository holds it: its profile code is the consumer's to run, unless its config says no.
-								profileScope: { confineRoot: projectRoot, code: code.code },
+								profileScope: { confineRoot: projectRoot, code: code.code, owner: resolved.codeOwner },
 								withheldBecause: code.because,
 							})
 						: // A read the checkout makes fail (an unreadable directory or config) cannot be judged: the bundle is
@@ -1544,6 +1554,7 @@ export const resolveBundleSetWith = (
 								profileScope: {
 									confineRoot: known.find((c) => c.name === innermost)?.real ?? draft.real.value,
 									code: code.code,
+									owner: resolved.codeOwner,
 								},
 								withheldBecause: code.because,
 							}).pipe(
@@ -1599,7 +1610,12 @@ export const resolveBundleSetWith = (
 					issues: [
 						...(Option.isSome(draft.blocked) ? draft.blocked.value.issues : []),
 						...profileIssues(resolved.config, profileFileOf(resolved), resolved.profileFindings),
-						...skippedIssues(resolved.config, profileFileOf(resolved), resolved.profile, ownCode.because),
+						...skippedIssues(
+							resolved.config,
+							profileFileOf(resolved),
+							resolved.profile,
+							resolved.profileHeld ?? ownCode.because,
+						),
 					],
 				};
 				bundles.push(ownEntry);

@@ -49,13 +49,15 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 		load: async () => {
 			// No static imports of the server graph above this line.
 			const NodeRuntime = await import("@effect/platform-node/NodeRuntime");
-			const { OkfitPlatform, telemetryRequested } = await import("@okfit/engine");
+			const { OkfitPlatform, ProcessOwner, telemetryRequested } = await import("@okfit/engine");
 			const { Layer } = await import("effect");
 			const { resolveMcpProjectRoot } = await import("./internal/projectRoot.js");
 			const { ServerLayer } = await import("./server.js");
 
 			const projectRoot = resolveMcpProjectRoot(process.env, process.cwd());
-			const layer = ServerLayer(projectRoot, options).pipe(Layer.provide(OkfitPlatform));
+			// Who the user is, for the check that profile code comes from files they own (the engine reads no `process`).
+			const owner = Layer.succeed(ProcessOwner, { uid: process.getuid?.() });
+			const layer = ServerLayer(projectRoot, options).pipe(Layer.provide(OkfitPlatform), Layer.provideMerge(owner));
 			// Export spans over OTLP only when the standard `OTEL_*` variables ask for it. The exporter module
 			// is loaded by a dynamic import, so a server that asks for nothing never loads it (`boundaries.test.ts`
 			// holds that `./telemetry.js` is imported nowhere else, and an e2e that the built server loads it only

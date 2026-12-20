@@ -5,6 +5,7 @@ import type { ProfileRegister } from "@okfit/core";
 import { Profile, readConfinedPrefix } from "@okfit/core";
 import { Duration, Effect, FileSystem, Option, Path, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
+import { ownerOf } from "../config/owner.js";
 import { scrubText } from "../failureText.js";
 import { untrustedLine } from "../render/plainLine.js";
 import type { LoadedProfile, ProfileRejected } from "./load.js";
@@ -60,6 +61,8 @@ export interface ProfileSpec {
  * - `code`: whether the profile's code module may be imported. `run`: it may. `disallowed`: the project's config switched
  *   profile code off (`[profiles] allow_code = false`). `untrusted`: the profile lives in a checkout the consumer does not
  *   trust. In the last two only the manifest is read, the module is never imported, and the profile's code state is that word.
+ * - `owner`: the user id the profile's manifest and code module must be owned by for `run`. A file another user owns
+ *   (or any file, when this is `undefined`) holds the code as `untrusted`: the manifest still loads, the module is never imported.
  *
  * @public
  */
@@ -67,6 +70,7 @@ export interface ProfileScope {
 	readonly projectRoot: string;
 	readonly confineRoot: string;
 	readonly code: "run" | "disallowed" | "untrusted";
+	readonly owner: number | undefined;
 }
 
 /**
@@ -94,6 +98,11 @@ export type ExternalOutcome =
 			 * current text, which the caller reports as a finding while the last good profile stays in force.
 			 */
 			readonly retained?: ProfileRefusal | undefined;
+			/**
+			 * Set when the scope said `run` and the profile's code was held anyway, because a file it is made of is not owned by the
+			 * current user: the words that say so. The profile's code state is then `untrusted`.
+			 */
+			readonly heldBecause?: string | undefined;
 	  }
 	| {
 			readonly _tag: "Refused";
@@ -479,6 +488,24 @@ export const readProfile = (
 			}),
 		),
 	);
+
+/**
+ * Which of the files of a profile is not owned by `owner`, as the words a finding gives; `undefined` when every one is.
+ * `files` are real paths. Without an owner nothing can be shown to be the user's, so the answer is a refusal too.
+ *
+ * @internal
+ */
+export const foreignOwned = (
+	owner: number | undefined,
+	files: ReadonlyArray<readonly [what: string, file: string | undefined]>, // `what` is a noun phrase: "the profile's manifest"
+): Effect.Effect<string | undefined, never, FileSystem.FileSystem> =>
+	Effect.gen(function* () {
+		if (owner === undefined) return "okfit could not establish which user owns the files profile code comes from";
+		for (const [what, file] of files) {
+			if (file !== undefined && (yield* ownerOf(file)) !== owner) return `${what} is owned by another user`;
+		}
+		return undefined;
+	});
 
 /** The revision of a profile read from `manifestText` and `moduleText`: their digest, the one a load is cached under. */
 const revisionOf = (manifestText: string, moduleText: string) =>

@@ -17,7 +17,7 @@ import { readLocalOverlay } from "./overlay.js";
 import type { ProfileProse } from "./prose.js";
 import { NO_PROFILE_PROSE, profileProseOf } from "./prose.js";
 import type { BundleSetConfigError } from "./set.js";
-import { insideWorkingRepository } from "./workingRepository.js";
+import { judgeWorkingRepository } from "./workingRepository.js";
 
 /**
  * The profile name core's `OkfitConfig.DEFAULTS.bundle.profile` sets at runtime
@@ -80,11 +80,21 @@ export interface ResolvedProjectConfig {
 	 */
 	readonly profileCode: "run" | "disallowed";
 	/**
-	 * Whether the project's config lies outside the working repository: not inside the git repository that holds the
-	 * working directory (the repository root or below) or, when no repository holds it, not in the working directory itself.
-	 * Such a config (found by walking up to an ancestor directory) cannot run profile code or trust a checkout.
+	 * Why the project's config is not trusted to run profile code or grant a checkout's trust, as the words a finding gives
+	 * (`undefined` when it is): it lies outside the git repository that holds the working directory (or, when none holds it,
+	 * outside the working directory itself), or the repository marker or the config file is owned by another user. Such a
+	 * config (found by walking up to an ancestor directory, or planted in a shared one) holds all profile code.
 	 */
-	readonly configOutsideRepository: boolean;
+	readonly configHeld: string | undefined;
+	/**
+	 * Why the loaded profile's code was held although the config allowed it: a file it is made of is owned by another user
+	 * (`undefined` when it was not). The profile's code state is then `untrusted`.
+	 */
+	readonly profileHeld: string | undefined;
+	/** The user id profile code may come from (see {@link judgeWorkingRepository}); `undefined` when none could be established. */
+	readonly codeOwner: number | undefined;
+	/** The real path of the root of the git repository that holds the working directory, when one does. */
+	readonly workingRepository: string | undefined;
 	/**
 	 * Why the code switch is off, as the words a finding gives: which file says `[profiles] allow_code = false` (the
 	 * project's, else its local overlay, named relative to the project root and cleaned), or that the local file could not
@@ -151,6 +161,8 @@ export const mergeWithProfile = (
 		readonly profileFindings: ReadonlyArray<ProfileRefusal>;
 		/** The files a profile named by `path` or `package` was read from (none for a built-in), and why its current text is not in force. */
 		readonly profileSources: ReadonlyArray<ProfileSourceNote>;
+		/** Why the profile's code was held although the scope said `run`: a file it is made of is owned by another user. */
+		readonly profileHeld: string | undefined;
 	},
 	never,
 	ProfileResolver | FileSystem.FileSystem | Path.Path | Digest.Digest
@@ -162,6 +174,7 @@ export const mergeWithProfile = (
 		let profileName: string;
 		let profileFindings: ReadonlyArray<ProfileRefusal> = [];
 		let profileSources: ReadonlyArray<ProfileSourceNote> = [];
+		let profileHeld: string | undefined;
 		if (typeof requested === "string") {
 			profileName = requested;
 			profile = requested === "none" ? Option.none() : yield* resolver.resolve(requested);
@@ -177,6 +190,7 @@ export const mergeWithProfile = (
 			const refusal = outcome._tag === "Loaded" ? outcome.retained : outcome.refusal;
 			profileFindings = refusal === undefined ? [] : [refusal];
 			profileSources = outcome.sources === undefined ? [] : [{ ...outcome.sources, refusal: refusal?.message }];
+			profileHeld = outcome._tag === "Loaded" ? outcome.heldBecause : undefined;
 		}
 		const base = Option.match(profile, {
 			onNone: () => OkfitConfig.DEFAULTS,
@@ -193,6 +207,7 @@ export const mergeWithProfile = (
 			profileProse,
 			profileFindings,
 			profileSources,
+			profileHeld,
 		};
 	});
 
@@ -429,14 +444,15 @@ export const resolveProjectConfigFrom = (
 			cwd: input.cwd,
 			path,
 		});
-		// A config found by walking up to an ancestor directory is not the working repository's: it cannot run profile code.
-		const configOutsideRepository =
-			ownsProject && discoveredSource !== undefined
-				? !(yield* insideWorkingRepository(input.cwd, [
-						discoveredPath ?? discoveredSource.path,
-						...Option.match(local, { onNone: () => [], onSome: (file) => [file.path] }),
-					]))
-				: false;
+		// A config found by walking up to an ancestor directory is not the working repository's, and one another user planted
+		// is not the user's: neither can run profile code.
+		const judgement = ownsProject
+			? yield* judgeWorkingRepository(input.cwd, [
+					...(discoveredSource === undefined ? [] : [discoveredPath ?? discoveredSource.path]),
+					...Option.match(local, { onNone: () => [], onSome: (file) => [file.path] }),
+				])
+			: { owner: undefined, repository: undefined, held: undefined };
+		const configHeld = discoveredSource === undefined ? undefined : judgement.held;
 		const {
 			config: merged,
 			profile,
@@ -444,13 +460,15 @@ export const resolveProjectConfigFrom = (
 			profileProse,
 			profileFindings,
 			profileSources,
+			profileHeld,
 		} = yield* mergeWithProfile(
 			effectiveFile,
 			ownsProject
 				? {
 						projectRoot: configRoot,
 						confineRoot: configRoot,
-						code: codeSwitchedOff ? "disallowed" : configOutsideRepository ? "untrusted" : "run",
+						code: codeSwitchedOff ? "disallowed" : configHeld !== undefined ? "untrusted" : "run",
+						owner: judgement.owner,
 					}
 				: NOT_A_PROJECT_CONFIG,
 		);
@@ -491,7 +509,10 @@ export const resolveProjectConfigFrom = (
 			projectTier: ownsProject,
 			profileCode: ownsProject && !codeSwitchedOff ? "run" : "disallowed",
 			...(codeOff === undefined ? {} : { profileCodeOff: codeOff }),
-			configOutsideRepository,
+			configHeld,
+			profileHeld,
+			codeOwner: judgement.owner,
+			workingRepository: judgement.repository,
 			trustedCheckouts: ownsProject ? trustedCheckoutsOf(fileConfig, localConfig, withheld) : [],
 		};
 	});
