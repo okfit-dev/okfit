@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:03:19Z
+  at: 2026-12-20T03:54:51Z
 x-okfit-integrity:
   generated:
-    body: 348a588a8b44700f
+    body: 5fef29479026b649
 ---
 
 # Profiles
@@ -71,6 +71,10 @@ Effect v4 is pinned to `catalog:effected`; `@okfit/core`, `@effected/git`,
 imports `@effect/platform-node` or `node:child_process` directly. No
 `process.cwd()` and no environment reads anywhere in `src/`: `writer` and
 `cwd` are explicit arguments (P-16) (`packages/profiles/CLAUDE.md:28,31`).
+
+A profile manifest may default only its own codes and the core codes about a bundle's content (`PROFILE_MAY_DEFAULT` in
+core's `LintTable.ts`): a manifest `[lint]` that sets a trust, provenance, confinement or config code is refused at decode,
+naming the code. The project's own config can still set any code.
 
 ## Provenance linting
 

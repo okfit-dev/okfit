@@ -37,6 +37,10 @@ src/
     choose.ts              -- chooseBundle, BundleChoice (pure): the one bundle a call acts on (`name` exactly, else the own bundle
                               when `preferOwn`, else the only present one), or why none can be chosen (Unknown, NotPresent,
                               Ambiguous, None); the MCP server maps it to refusals as data
+    prose.ts               -- ProfileProse, isProfileProse (`@public`), profileProseOf, NO_PROFILE_PROSE: which strings of a resolved config a profile
+                              wrote and the file did not override (type and tag descriptions, guidance, field and value descriptions, by path); `mergeWithProfile` returns it,
+                              `ResolvedProjectConfig` and `BundleEntry` carry it as `profileProse`, and a front end cleans those strings as another author's text even in the
+                              project's own bundle (MCP `describe_vocabulary`, the LSP hover; the CLI cleans every string)
     resolve.ts             -- resolveProjectConfig, DEFAULT_PROFILE_NAME (a profile name resolves through `ProfileResolver`, so
                               `ResolvedProjectConfig.profile` is `Option<LoadedProfile>` and every caller's R carries it)
                               (and mergeWithProfile, `@internal`: DEFAULTS < profile < file, shared with set.ts; resolveProjectConfig
@@ -63,6 +67,11 @@ src/
                                 (core `Cache`: loaded once for the layer's life, concurrent gets share the load), `checkIds` (every
                                 check any built-in adds, for `unknownDisabled`). A built-in that does not load is a defect of the front
                                 end that listed it. The engine names no profile of its own
+                                A module that returns anything but `{ checks: [...] }` of checks with string ids and codes is `code-failed` (never a
+                                defect), a registered check is matched on status (`implemented`) and source (`profile`) too, codes and requires compare
+                                as sets, and `ProfileSource.lentBy` (what `ProfileResolver` hands each built-in: the bare legacy codes earlier built-ins
+                                lend) refuses a second profile that lends one (`manifest-invalid`; a defect of the front end through the resolver). The
+                                thrown text is one plain line (`plainLine`), total over a value with no text form
     legacy.ts               -- LEGACY (Task 5 deletes this file): adaptLegacyProfile (`@okfit/profiles`' `Profile` as a manifest plus
                                 LegacyParts, so no report moves), legacyBuiltins (what the front ends hand `ProfileResolver.layer`)
   mounts/
@@ -235,6 +244,10 @@ src/
                                   that throws reruns the check and adds one diagnostic naming the failure, and the result
                                   that carries it is owed again on the next `full` event,
                                   and so is a result whose run failed (not on `edit`)
+                                - the runner is total over a check: a `run` that throws or returns no Effect (`Effect.suspend`), a success that is no
+                                  list of well-formed diagnostics (`resultProblem`) and a failure with no text form (`describeThrown`) are each one failure
+                                  naming the check; the text of a check that is not in `env.checks` (a profile's) goes through `untrustedLine` in `admit` and
+                                  `aboutCheck`, a built-in's is untouched
                                 - the answer's reason is stored on the result; each run opens a `Check.run` span, ids and
                                   roles only
                                 - results go in the `result[<id>\0<root>\0<file>]` source family; a failed run (a typed

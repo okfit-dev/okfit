@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T20:30:07Z
+  at: 2026-12-20T03:54:51Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: d886c224454f7ade
+    body: 8753834361c6dbca
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -198,6 +198,14 @@ the walk) and facts over them.
   under the first of its codes that is not `off` and at that code's configured
   severity, and the other checks still report. The cause is not lost: it is
   logged as a warning, and the `Check.run` span ends as a failure or a defect.
+  The runner is total over a check: a `run` that throws or returns something that is
+  no Effect, a success that is no list of well-formed diagnostics (an entry whose `code`
+  is not a string), and a failure or defect with no text form (`Object.create(null)`)
+  each become that one diagnostic, never a defect of the whole run. The text of a check
+  that is not built in (a profile's) is cleaned where the runner admits it, the message
+  of each finding and the text of its failure, as one plain line (`untrustedLine`), so
+  no front end meets an escape, a bidi control or a line break from a profile's code,
+  whichever bundle it ran over; a built-in check's text is left as written.
   A typed git failure in the git provenance check is such a diagnostic, so
   `okfit validate`, `okfit lint`, the language server and the MCP server report it
   as a finding under `generated-at-drift`; Spencer confirmed the diagnostic

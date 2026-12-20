@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T02:54:42Z
+  at: 2026-12-20T03:54:51Z
 x-okfit-integrity:
   generated:
-    body: 37acfcfd99c55376
+    body: 59ac2782a11bde44
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -446,6 +446,14 @@ that into a `BundleSet`: the project root, its own repository (`repo`, else the
 root, per-bundle `projectRoot`, governing config, profile, `access`, `state` of
 `present`, `not-mounted` or `invalid`, `declaredIn`, checkout, purpose, reference
 roots, own findings), the `CheckoutEntry` list and the set's own findings.
+`BundleEntry.profileProse` (and `ResolvedProjectConfig.profileProse`) records which strings of the config a profile wrote
+and the bundle's own files did not override (type and tag descriptions, guidance, field and value descriptions, by path), so
+a front end cleans them as another author's text even for the project's own bundle (`mcp`'s `describe_vocabulary`, the
+language server's hover); the project's own strings stay as written. `config/prose.ts` builds it in `mergeWithProfile`.
+`profiles/load.ts` refuses a profile whole (`ProfileRejected`) whose module returns anything but `{ checks: [...] }` of checks
+with string ids and codes (`code-failed`), whose checks differ from its manifest in codes (as a set), scope, kind, requires,
+status (a registered check is `implemented`) or source (`profile`), or that lends a bare legacy code another profile of the
+same resolver already lends.
 `describesOwnBundle` is the one test of whether a config has a bundle of its own; `BundleSet.own` is that bundle's entry and `BundleSet.config` the consumer's effective config, whose `[lint]` sets the severity of every finding of the set itself. The origin remote is asked only when a bundle references a repository no present checkout holds. A checkout is untrusted, under one rule: a symbolic link that physically lives inside a declared checkout may not lead outside that checkout; a symbolic link that lives anywhere else belongs to the consumer and is followed. `config/boundary.ts#resolveBoundary` is the one resolver that applies it, to every checkout directory, bundle root (whichever table or discovery named it, the own `[bundle]` included), bundle or checkout `okfit.toml` and reference root: it walks from a trusted anchor one segment at a time, `lstat`s each prefix, resolves a link a checkout holds by its real path (which must stay inside the innermost checkout holding it) and follows a consumer's link by its text, answering `resolved` (with the checkouts that contain the result, outermost first), `absent` or `leaves` (naming the checkout and the link). Checkouts are placed outermost first with a confirming pass; one whose path leaves another checkout is `invalid` (`CheckoutEntry.state`), contributes no bundles and carries one set-level finding. A bundle that leaves is `invalid` with one `bundle-config-invalid` finding naming the checkout and the link, and nothing under the link's target is touched; one that resolves takes the narrowest access of its entry and every checkout containing it. Every discovery walk (a checkout's and the consumer's `bundle_set`) runs over a `FileSystem` that refuses a path whose parent leaves a checkout. A listed name that discovery missed is `not-mounted` when the checkout declares `bundle_set`. `placePaths` places any paths a writer that builds no set is about to touch (`okfit init`'s targets), and `escapeText` is the one finding text both quote. A checkout whose real directory is or contains the project root fails `BundleSetConfigError`. A filesystem failure on a path a checkout controls (an `lstat` inside it, its directory listing, its root config, its discovery walk, a bundle's config read) makes that bundle or checkout `invalid` with the finding instead of failing the set; in the consumer's own territory it propagates. `BundleEntry.readOnlyBy` records the checkouts whose `access = "read"` narrowed a bundle, and `config/access.ts#readOnlySource` turns it into what `BundleReadOnlyError` and `sync`'s skip note name. Front ends never hand a non-present bundle to a loader, a stat or a read.
 
 Read-only git inside a bundle's repository runs in `@effected/git`'s untrusted mode, through `inBundleRepository` in `@okfit/profiles`, because a bundle or a referenced file can sit in a declared checkout whose own `.git/config` is not trusted. The mode is strict by default (the kit's allow-list of repository config keys); it takes the kit's pin form only inside a scope a caller granted with `asConsumerRepository`, and `config/repositoryTrust.ts#repositoryTrustFor` grants it only for a bundle the resolver placed in no declared checkout, so a read with no entry fails closed. A declared checkout's bundle and submit's replay worktree are sealed strict (`asDeclaredCheckout`). The wrapped reads are `Derivation.generatedAt` (so provenance and `GitHistory.pathLog`), `changeSince` (the verify previews, which degrade to "could not read git history" or a no-baseline row when git cannot be read, and never fail the command), the `untracked` check's `GitFacts` reads, `committedView`, and the `repoRoot`, `stagedChanges`, `show` and `unstagedChanges` reads of `runSync --staged`. A kit refusal reaches the user as `RepositoryConfigRefusedError`, its keys redacted. Each wrapped read has an integration test that arms a marker-writing `core.fsmonitor` program or reads the spawns' effective config through `GitFixture.recordSpawns`, with a control. The mode is not a sandbox: a filter in the user's own config still runs, and a config change between the discovery read and the command is a race. Writes are outside it: the restage `git add` of `sync --staged` runs under the repository's own config, so its clean filters apply. See [Git in a mounted checkout runs untrusted](../decisions/untrusted-checkout-git.md) for the two allow-lists, the pin form and the reasoning. A checkout or submodule address that is a local path or `file://` URL is skipped `local-config` before anything is cloned, registered or staged: mounts are network-only.
@@ -1015,7 +1023,10 @@ runs it:
   `generated-at-drift-git` and `Trust.check`, then `ENGINE_CHECKS`. A root's checks are these
   plus `profileChecksOf(profile)`, validated when first seen (an id in both lists is a
   defect) and pruned and released with the root's results when the profile changes.
-  `withoutDisabled` marks the checks in `EngineOptions.disabledChecks` `unavailable`. The
+  `withoutDisabled` marks the checks in `EngineOptions.disabledChecks` `unavailable`. The runner is total over a check: a
+  `run` that throws, returns no Effect or succeeds with something that is not a list of well-formed diagnostics, and a
+  failure with no text form, are each one diagnostic naming the check; the message of every finding of a check that is not
+  built in (a profile's) is cleaned with `untrustedLine` where it is admitted. The
   registry also holds the order a report keeps: `rankOf(code, checkId)` ranks every
   load-time code ahead of every producer, core's codes by `PRODUCER_ORDER`, and the trailing
   checks by `TRAILING_ORDER`, so a file's findings read as the stored parity reports (one for

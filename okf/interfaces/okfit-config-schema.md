@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T02:54:42Z
+  at: 2026-12-20T03:54:51Z
 tags:
   - architecture
 verified:
@@ -45,7 +45,7 @@ verified:
     at: 2026-12-03T23:14:35Z
 x-okfit-integrity:
   generated:
-    body: c6e1efaec60834e5
+    body: 99f61308cb977083
   verified:
     by: human:spencer
     at: 2026-12-03T23:14:35Z
@@ -310,3 +310,15 @@ every other key is a table, written as `additionalProperties` holding the
 namespace table's schema. An editor flags a misspelt core key
 (`brokn_links = "off"`, a string where a table is wanted) and accepts
 `[lint.recipes]`.
+
+A profile manifest (`okfit-profile.toml`) holds the same `[lint]` table, with one
+limit the project's own config does not have: it may set a default only for the codes
+about a bundle's content (links, indexes, footnotes, supersession, required keys,
+types and values, status, surfaces) and for its own `[lint.<namespace>]` codes. A
+core code that guards trust, provenance, confinement or the config (`verified-drift`,
+`stale`, `symlink-escape`, `config-local-tracked` and the rest) is not the profile's to
+default, and a manifest that sets one is refused at decode with the code named. Core
+classifies every `[lint]` key in `PROFILE_MAY_DEFAULT` (`LintTable.ts`); a new core
+code fails a test until it is classified. A name or key in any config table (a type, a
+tag, a required key, a `[lint]` namespace or key, `bundle.profile`, a field key and an
+allowed value) may not hold a control, bidi, zero-width or other invisible character.

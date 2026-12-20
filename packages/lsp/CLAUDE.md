@@ -427,7 +427,7 @@ every bundle root all answer `null`/`[]` -- never a hang.
   `DateTime.now`) and an integrity line (current, none, or drifted with the
   reason) from `Trust.signals`; the `type:` value (located with
   `DiagnosticRange.forFrontmatterPath(document, ["type"])`) renders that
-  type's `description`/`guidance` from `session.config().types`; a top-level
+  type's `description`/`guidance` from `session.config().types` (a string a profile wrote, `session.profileProse()`, renders as another author's text even in the own bundle); a top-level
   frontmatter key on its own line (`^key:`, no leading whitespace, inside the
   frontmatter block) renders that field's `description` from
   `session.config().types[type].fields[key]` -- located with a one-line

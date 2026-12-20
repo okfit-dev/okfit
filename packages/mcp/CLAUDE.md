@@ -45,7 +45,9 @@ src/
     tools.ts                   -- per-tool Parameters/Success structs
   tools/
     describeVocabulary.ts      -- Tool.make + handler, one file per tool; also answers `checks` (the engine's `describeChecks` over the
-                                  bundle's config and profile) and `config_states` (`describeConfigStates` over the set's sources)
+                                  bundle's config and profile) and `config_states` (`describeConfigStates` over the set's sources); each description and guidance is cleaned
+                                  when the bundle is not the project's own or the string is a profile's (`entry.profileProse`, the engine's `isProfileProse`), and raw only
+                                  where the project's own config wrote it
     applyMigrationFixes.ts     -- the one write tool: plans and writes the two safe fixes
     listBundles.ts             -- list_bundles: the set's bundles as rows (a bundle that is not mounted or fails to load is a row)
     listConcepts.ts
