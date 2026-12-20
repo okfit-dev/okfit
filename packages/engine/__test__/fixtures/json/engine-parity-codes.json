@@ -1903,7 +1903,53 @@
 			"message": "Surface resource \"../docs/**/*.md\" matches nothing under ../docs"
 		}
 	],
-	"publications-order": [],
+	"publications-order": [
+		{
+			"bundle": "okf",
+			"tier": "profile",
+			"file": "publications/drift.md",
+			"code": "software-project/publication-drift",
+			"severity": "info",
+			"offset": 168,
+			"message": "Rendered page ../../README.md is stale against: conventions/a (changed), conventions/b (never stamped); re-render it, then run okfit sync --publication publications/drift"
+		},
+		{
+			"bundle": "okf",
+			"tier": "profile",
+			"file": "publications/orphan-a.md",
+			"code": "software-project/publication-orphan",
+			"severity": "error",
+			"offset": 127,
+			"message": "x-okfit-surface \"../surfaces/gone.md\" does not resolve to a concept in the bundle"
+		},
+		{
+			"bundle": "okf",
+			"tier": "profile",
+			"file": "publications/orphan-a.md",
+			"code": "software-project/publication-orphan",
+			"severity": "error",
+			"offset": 174,
+			"message": "x-okfit-renders[0].path \"../conventions/nowhere.md\" does not resolve to a concept in the bundle"
+		},
+		{
+			"bundle": "okf",
+			"tier": "profile",
+			"file": "publications/orphan-b.md",
+			"code": "software-project/publication-orphan",
+			"severity": "error",
+			"offset": 127,
+			"message": "x-okfit-surface \"../conventions/a.md\" resolves to a concept of type \"Convention\", not Surface"
+		},
+		{
+			"bundle": "okf",
+			"tier": "profile",
+			"file": "publications/orphan-b.md",
+			"code": "software-project/publication-orphan",
+			"severity": "error",
+			"offset": 164,
+			"message": "x-okfit-renders must be a list of { path, body } entries"
+		}
+	],
 	"references-order": [
 		{
 			"bundle": "aa",

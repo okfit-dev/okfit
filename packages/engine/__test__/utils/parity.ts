@@ -149,6 +149,7 @@ export const unsortedFindings = (run: RunOfSet): ReadonlyArray<Readonly<Record<s
 				[
 					...result.report.conformance.map((d) => ["conformance", d] as const),
 					...result.report.lint.map((d) => ["lint", d] as const),
+					...result.profileDiagnostics.map((d) => ["profile", d] as const),
 				].map(([tier, d]) => ({
 					bundle: bundleRun.entry.name,
 					tier,
