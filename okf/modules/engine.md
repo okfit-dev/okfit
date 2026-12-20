@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T00:23:55Z
+  at: 2026-12-20T02:19:21Z
 x-okfit-integrity:
   generated:
-    body: 1bca218676f19020
+    body: 670321d0969a406b
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -359,7 +359,7 @@ stamped as itself); `applySyncPlan` confines each planned write to the plan's bu
 there from `written` into `skipped`; `verify`, `verify --revoke` and a batch refuse an alias
 (`VerifyConceptNotFoundError` reason `symlinked`, or a `symlinked` skip in a batch or an id list), and
 `sync --publication` refuses one (`PublicationNotFoundError` reason `symlinked`). A link that leaves the bundle is told
-from an alias the same way sync tells them apart (the refusal's `linkLeads` after a refusal, `linkedAt` before a write or read that has no refusal to read yet, and the two agree: `linkLeadsParity.test.ts`): the same errors
+from an alias the same way sync tells them apart (the refusal's `linkLeads` after a refusal, `linkedAt` before a write or read that has no refusal to read yet, and the two agree: `linkLeadsParity.test.ts`; a link loop, and a dangling link whose text leads back to itself, are `symlink-escape` on both routes, never a failure or a hang): the same errors
 and skips carry `symlink-escape`, for a file the load dropped (`escapedConceptIds`) or one a link replaced after the plan. `okfit mv` writes through
 `writeConfined` as well (see its paragraph below); no okfit writer is unconfined. The reads are confined at the moment of reading too: sync reads
 `index.md` and `log.md` through `readOptionalOrSkip` (`sync/write.ts`), which first skips a link at the file or
