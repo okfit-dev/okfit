@@ -35,7 +35,7 @@ export type ProfileOrigin = "builtin" | "path" | "package";
  * checkout that is not trusted). In the last two the module is never imported and `checks` is empty; the manifest still
  * declares the checks, and `okfit context` lists them with that reason. The loader produces `disallowed` or `untrusted`
  * only when its caller withholds the code (`ProfileSource.codeWithheld`); the resolver withholds it
- * when the project's config says `[profiles] allow_code = false` (`disallowed`, for the project's own bundle and a mounted
+ * unless the project's config says `[profiles] allow_code = true` (`disallowed`, for the project's own bundle and a mounted
  * one alike) or the bundle sits in a checkout the project's config does not trust (`untrusted`). A built-in profile is never withheld.
  *
  * @public

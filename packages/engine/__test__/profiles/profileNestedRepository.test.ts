@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
 import { withDir } from "../utils/git.js";
+import { loadsOf, uniqueKey } from "../utils/profileReload.js";
 import { testProfiles } from "../utils/profiles.js";
 import { entryNamed, setAt, writeTree } from "../utils/set.js";
 
@@ -9,8 +9,6 @@ import { entryNamed, setAt, writeTree } from "../utils/set.js";
 // `[checkouts]` table declares) is another repository's content: its profile's code runs only when a declared checkout
 // that holds it is trusted. Naming it as a bundle is not trust.
 
-const uniqueKey = (): string => `__okfit_${randomUUID().replaceAll("-", "")}`;
-const loadsOf = (key: string): number => ((globalThis as Record<string, unknown>)[key] as number | undefined) ?? 0;
 const counting = (key: string): string =>
 	`globalThis[${JSON.stringify(key)}] = (globalThis[${JSON.stringify(key)}] ?? 0) + 1;\nexport default () => ({ checks: [] });\n`;
 const MANIFEST = '[profile]\nname = "prof"\ncontract = 1\nchecks = "./checks.js"\n';

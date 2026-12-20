@@ -107,7 +107,10 @@ describe("okfit context: human format", () => {
 				),
 				`checks: ${SOFTWARE_PROJECT_CHECKS.filter((check) => check.status === "implemented").length} implemented`,
 				"codes:",
-				...SOFTWARE_PROJECT_CODES.map((code) => `  ${code.code}  ${code.severity}  ${code.description}`),
+				// The text lists the profile's own codes; core's are in the JSON envelope only (`owner: "core"`).
+				...SOFTWARE_PROJECT_CODES.filter((code) => code.owner !== "core").map(
+					(code) => `  ${code.code}  ${code.severity}  ${code.description}`,
+				),
 				"",
 				"types:",
 				...HUMAN_TYPE_LINES,

@@ -9,14 +9,14 @@ import { expectedOwner, ownerOf } from "./owner.js";
  *
  * - `owner`: the user id every file profile code comes from must be owned by (`undefined` when none could be established,
  *   which holds the code).
- * - `repository`: the real path of the root of the git repository that holds the working directory, when one does.
+ * - `gitRoot`: the real path of the root of the git repository that holds the working directory, when one does.
  * - `held`: why the config's code is not trusted to run, as the words a finding gives; absent when it is.
  *
  * @internal
  */
 export interface WorkingRepositoryJudgement {
 	readonly owner: number | undefined;
-	readonly repository: string | undefined;
+	readonly gitRoot: string | undefined;
 	readonly held: string | undefined;
 }
 
@@ -51,7 +51,7 @@ export const judgeWorkingRepository = (
 		const top = chain.at(-1) ?? here;
 		const repository = yield* fs.exists(path.join(top, ".git"));
 		const root = repository ? top : undefined;
-		const held = (why: string): WorkingRepositoryJudgement => ({ owner, repository: root, held: why });
+		const held = (why: string): WorkingRepositoryJudgement => ({ owner, gitRoot: root, held: why });
 		if (owner === undefined) return held("okfit could not establish which user owns the working directory");
 		if (repository) {
 			if ((yield* ownerOf(path.join(top, ".git"))) !== owner) {
@@ -77,12 +77,12 @@ export const judgeWorkingRepository = (
 				);
 			}
 		}
-		return { owner, repository: root, held: undefined };
+		return { owner, gitRoot: root, held: undefined };
 	}).pipe(
 		Effect.orElseSucceed(
 			(): WorkingRepositoryJudgement => ({
 				owner: undefined,
-				repository: undefined,
+				gitRoot: undefined,
 				held: "the working directory or the project's config could not be resolved",
 			}),
 		),

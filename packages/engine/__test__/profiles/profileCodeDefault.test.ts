@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -12,14 +11,13 @@ import { resolveProjectConfig, resolveProjectConfigFrom } from "../../src/config
 import { resolveBundleSet } from "../../src/config/set.js";
 import { withDir } from "../utils/git.js";
 import { TestPlatform } from "../utils/platform.js";
+import { loadsOf, uniqueKey } from "../utils/profileReload.js";
 import { testProfiles } from "../utils/profiles.js";
 import { entryNamed, gitAnswering, writeTree } from "../utils/set.js";
 
 // Profile code is off unless the project's own config says `[profiles] allow_code = true`; `false` wins from any tier, and
 // a user-level or system config can only withhold.
 
-const uniqueKey = (): string => `__okfit_${randomUUID().replaceAll("-", "")}`;
-const loadsOf = (key: string): number => ((globalThis as Record<string, unknown>)[key] as number | undefined) ?? 0;
 const counting = (key: string): string =>
 	`globalThis[${JSON.stringify(key)}] = (globalThis[${JSON.stringify(key)}] ?? 0) + 1;\nexport default () => ({ checks: [] });\n`;
 const MANIFEST = '[profile]\nname = "prof"\ncontract = 1\nchecks = "./checks.js"\n';

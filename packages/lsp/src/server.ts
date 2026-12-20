@@ -302,7 +302,8 @@ const serveUnder = (
 				const profile = paths.filter((path) => profileFiles.has(path));
 				if (profile.length > 0) yield* profileChanges.offer(profile);
 				const rest = paths.filter((path) => !profileFiles.has(path));
-				if (rest.length > 0) yield* queueWatched(rest);
+				// A notification that names no profile file is queued as it always was, an empty one included.
+				if (rest.length > 0 || profile.length === 0) yield* queueWatched(rest);
 			}),
 		);
 		yield* registerDocumentSync(traced, (event) =>

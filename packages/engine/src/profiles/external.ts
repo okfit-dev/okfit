@@ -69,8 +69,8 @@ export interface ProfileSpec {
  * - `confineRoot`: the repository that holds the config naming the profile (the consumer's project root, or a checkout's
  *   root for a bundle in one). Nothing a profile names resolves, through a link or not, outside it.
  * - `code`: whether the profile's code module may be imported. `run`: it may. `disallowed`: the project's config switched
- *   profile code off (`[profiles] allow_code = false`). `untrusted`: the profile lives in a checkout the consumer does not
- *   trust. In the last two only the manifest is read, the module is never imported, and the profile's code state is that word.
+ *   profile code off (`[profiles] allow_code` is not `true`, a config says `false`, or the host holds it). `untrusted`: the profile lives in a checkout, or a nested
+ *   repository, the consumer does not trust, or a file it comes from is not the current user's. In the last two only the manifest is read, the module is never imported, and the profile's code state is that word.
  * - `owner`: the user id the profile's manifest and code module must be owned by for `run`. A file another user owns
  *   (or any file, when this is `undefined`) holds the code as `untrusted`: the manifest still loads, the module is never imported.
  *

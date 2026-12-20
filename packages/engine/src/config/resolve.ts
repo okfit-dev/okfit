@@ -471,7 +471,7 @@ export const resolveProjectConfigFrom = (
 					...(discoveredSource === undefined ? [] : [discoveredPath ?? discoveredSource.path]),
 					...Option.match(local, { onNone: () => [], onSome: (file) => [file.path] }),
 				])
-			: { owner: undefined, repository: undefined, held: undefined };
+			: { owner: undefined, gitRoot: undefined, held: undefined };
 		const configHeld = discoveredSource === undefined ? undefined : judgement.held;
 		const {
 			config: merged,
@@ -538,7 +538,7 @@ export const resolveProjectConfigFrom = (
 			configHeld,
 			profileHeld,
 			codeOwner: judgement.owner,
-			workingRepository: judgement.repository,
+			workingRepository: judgement.gitRoot,
 			trustedCheckouts: ownsProject ? trustedCheckoutsOf(fileConfig, localConfig, withheld) : [],
 		};
 	});
