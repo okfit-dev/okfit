@@ -180,12 +180,17 @@ describe("humanContext", () => {
 			const lines = humanContext(built);
 			const decision = lines.indexOf("  Decision  A choice made, the alternatives rejected, and why.");
 			const module = lines.indexOf("  Module  A unit of code with an owner and a boundary.");
-			assert.deepStrictEqual(lines.slice(decision + 1, module), ["    verified: required"]);
-			assert.deepStrictEqual(lines.slice(module + 1, module + 3), [
+			// After its constraints, every type says how `okfit new` makes one (`*` marks a required option).
+			assert.deepStrictEqual(lines.slice(decision + 1, module), [
+				"    verified: required",
+				"    scaffold: {slug}.md (title*, description*)",
+			]);
+			assert.deepStrictEqual(lines.slice(module + 1, module + 4), [
 				"    required: resource, kind",
 				"    fields: kind (website | package), layer, resource (path)",
+				"    scaffold: {slug}.md (title*, description*, resource*, kind*)",
 			]);
-			assert.strictEqual(lines[module + 3], "");
+			assert.strictEqual(lines[module + 4], "");
 		}),
 	);
 });
