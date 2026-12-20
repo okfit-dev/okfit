@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T23:42:36Z
+  at: 2026-12-20T04:15:53Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 43c17f99982cb952
+    body: 6be34d353f4375f0
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -328,7 +328,10 @@ scaffold that does not validate clean is treated as a defect. It never
 overwrites: if any target path already exists, nothing is written and it
 exits `3`. It never writes through a link either: a target that is itself a link, dangling or not, or that sits under
 a link that leaves the project or dangles, is refused on one `error:` line naming the path, with nothing written, exit
-`3` (a directory that is a link to another directory of the project is still followed). `--profile <name>` picks the profile to scaffold; an
+`3` (a directory that is a link to another directory of the project is still followed). A check that fails for a reason
+other than "nothing is there yet" (a directory okfit may not search, a name too long) refuses the same way, with nothing
+written. The check and the writes are not one step: a link swapped in between them, by another process on the same
+machine, can still redirect a write. `--profile <name>` picks the profile to scaffold; an
 unrecognised name is a warning, not a failure, and `init` continues with
 the default profile (the `okfit init` section of `packages/cli/README.md`). The root `index.md` it writes declares `okf_version` (the config's key, or the spec constant `0.3` when the config sets none), a `title` that is the project directory name and a fixed `description` only when the version it declares is 0.3 or later: a root `title` or `description` is OKF v0.3 (§8.1), so a bundle scaffolded at 0.2 or earlier gets `okf_version` alone.
 `--bundle <dir>` sets the bundle directory (project-relative; default the

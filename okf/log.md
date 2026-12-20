@@ -5,6 +5,7 @@
 * Updated A refused link is classified by the file's whole real path
 * Updated Core
 * Updated Engine
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
 
 ## 2026-12-19
 

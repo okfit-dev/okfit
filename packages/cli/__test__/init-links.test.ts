@@ -1,8 +1,9 @@
 import { lstat, mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
 import { assert, describe, it } from "@effect/vitest";
 import { CliTheme } from "@effected/cli-kit";
-import { Effect } from "effect";
-import { InitLinkError } from "../src/internal/initLinks.js";
+import { OkfitPlatform } from "@okfit/engine";
+import { Effect, FileSystem, PlatformError } from "effect";
+import { InitLinkError, refuseLinkedTargets } from "../src/internal/initLinks.js";
 import { renderTyped } from "./utils/failureDetails.js";
 import type { InitProject } from "./utils/initHarness.js";
 import { exists, makeInitProject, removeInitProject, runInit } from "./utils/initHarness.js";
@@ -144,5 +145,45 @@ describe("okfit init refuses to write a scaffold file through a link", () => {
 				}),
 			(project) => Effect.promise(() => removeInitProject(project)),
 		),
+	);
+
+	// The check is the only thing between a scaffold and its write, so a check that cannot answer is a refusal: an
+	// error that is not "nothing there yet" (a directory okfit may not search, a name too long) is never read as "no link".
+	it.effect("a check that fails with an error that is not a missing file refuses the init, as a link does", () =>
+		Effect.acquireUseRelease(
+			Effect.promise(makeInitProject),
+			(project) =>
+				Effect.gen(function* () {
+					const real = yield* FileSystem.FileSystem;
+					const denied = {
+						...real,
+						realPath: (path: string) =>
+							Effect.fail(
+								PlatformError.systemError({
+									_tag: "PermissionDenied",
+									module: "FileSystem",
+									method: "realPath",
+									pathOrDescriptor: path,
+								}),
+							),
+					};
+					const failure = yield* Effect.flip(
+						refuseLinkedTargets(project.cwd, [`${project.cwd}/okf/index.md`], project.cwd).pipe(
+							Effect.provideService(FileSystem.FileSystem, denied),
+						),
+					);
+					assert.instanceOf(failure, InitLinkError);
+					assert.deepStrictEqual(renderTyped(failure), [
+						"error: okf/index.md is, or sits under, a symbolic link, so okfit init writes nothing through it; nothing was written",
+					]);
+				}).pipe(Effect.provide(OkfitPlatform)),
+			(project) => Effect.promise(() => removeInitProject(project)),
+		),
+	);
+
+	it.effect("control: a check that finds nothing there (an absent project root) is not a refusal", () =>
+		Effect.gen(function* () {
+			yield* refuseLinkedTargets("/okfit-no-such-root", ["/okfit-no-such-root/okf/index.md"], "/");
+		}).pipe(Effect.provide(OkfitPlatform)),
 	);
 });
