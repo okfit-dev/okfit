@@ -144,7 +144,20 @@ export type {
 } from "./query/ConceptQuery.js";
 export { ConceptQuery } from "./query/ConceptQuery.js";
 export { BundlesEnvelope, bundlesEnvelope } from "./render/bundles.js";
-export { ContextEnvelope, ContextTag, ContextTrust, ContextType, contextEnvelope } from "./render/context.js";
+export type { ProfileDescription } from "./render/context.js";
+export {
+	ContextCode,
+	ContextEnvelope,
+	ContextOrigin,
+	ContextProfileSource,
+	ContextScaffold,
+	ContextScaffoldOption,
+	ContextTag,
+	ContextTrust,
+	ContextType,
+	contextEnvelope,
+	describeProfile,
+} from "./render/context.js";
 export type { Distribution } from "./render/distribution.js";
 export { forDiagnostics } from "./render/exit.js";
 export { foldCheckFailures } from "./render/failures.js";

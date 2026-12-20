@@ -12,6 +12,7 @@ import {
 	contributionRules,
 	describeChecks,
 	describeConfigStates,
+	describeProfile,
 	describesOwnBundle,
 	jsonError,
 	provideConfig,
@@ -192,6 +193,11 @@ export const contextCommand = Command.make(
 				// missing token, no network or a timeout is `not-checked`, never an error).
 				const contributing = yield* contributionRules(set, checkouts).pipe(Effect.provide(ContributionLayer));
 
+				const profileDescription = describeProfile({
+					config: ownless ? { extensions: {} } : merged,
+					profile: ownless || requestedNone ? Option.none() : profile,
+					profileProse: primary === undefined ? resolved.profileProse : primary.profileProse,
+				});
 				const envelope = contextEnvelope({
 					cliVersion: CLI_VERSION,
 					projectRoot,
@@ -216,6 +222,7 @@ export const contextCommand = Command.make(
 					// only for a bundle that could be loaded. Every source this command read is committed (it fails on a rejected one).
 					checks: unloadable ? [] : describeChecks({ config: merged, profile }),
 					configStates: describeConfigStates(set.sources),
+					profileDescription,
 					...(trust === undefined ? {} : { trust }),
 				});
 

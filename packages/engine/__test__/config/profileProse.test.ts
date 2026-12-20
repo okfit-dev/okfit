@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
 import { isProfileProse, profileProseOf } from "../../src/config/prose.js";
 import { mergeWithProfile } from "../../src/config/resolve.js";
-import { hostileProseBuiltin, resolverOver } from "../utils/profiles.js";
+import { fixtureBuiltin, hostileProseBuiltin, resolverOver } from "../utils/profiles.js";
 
 // Which strings of a resolved config a profile wrote. The merge is `DEFAULTS < profile < file`: an entry the file did
 // not define is the profile's, and one the file defines is the project's, whatever the profile said.
@@ -27,6 +27,39 @@ describe("the profile prose of a resolved config", () => {
 			assert.isFalse(isProfileProse(prose, "types", "Other", "description"));
 			assert.isFalse(isProfileProse(prose, "types", "Note", "required"));
 		}),
+	);
+
+	it.effect(
+		"records a scaffold option's description and its values' descriptions, unless the file overrides them",
+		() =>
+			Effect.gen(function* () {
+				const withScaffold = fixtureBuiltin("hx", {
+					types: {
+						Note: {
+							scaffold: {
+								options: {
+									title: { description: "the profile's title", required: true },
+									kind: { description: "the profile's kind", values: { a: "the profile's a", b: "the profile's b" } },
+								},
+								frontmatter: { kind: "{kind}" },
+							},
+						},
+					},
+				});
+				const merged = yield* mergeWithProfile({
+					extensions: {},
+					bundle: { profile: "hx" },
+					types: { Note: { scaffold: { options: { title: { description: "the project's title" } } } } },
+				}).pipe(Effect.provide(resolverOver([withScaffold])));
+				const prose = merged.profileProse;
+				assert.isTrue(isProfileProse(prose, "types", "Note", "scaffold", "options", "kind", "description"));
+				assert.isTrue(isProfileProse(prose, "types", "Note", "scaffold", "options", "kind", "values", "a"));
+				assert.isTrue(isProfileProse(prose, "types", "Note", "scaffold", "options", "kind", "values", "b"));
+				// The project redescribed `title`: its words now
+				assert.isFalse(isProfileProse(prose, "types", "Note", "scaffold", "options", "title", "description"));
+				// An option nobody declared has no prose
+				assert.isFalse(isProfileProse(prose, "types", "Note", "scaffold", "options", "description", "description"));
+			}),
 	);
 
 	it.effect("is empty for no profile and for a profile that writes no prose", () =>

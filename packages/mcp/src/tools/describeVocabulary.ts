@@ -1,6 +1,6 @@
 import { UntrustedText } from "@effected/kit";
-import type { ContextTag, ContextType, ProfileProse } from "@okfit/engine";
-import { contextEnvelope, describeChecks, describeConfigStates, isProfileProse } from "@okfit/engine";
+import type { ContextScaffold, ContextTag, ContextType, ProfileProse } from "@okfit/engine";
+import { contextEnvelope, describeChecks, describeConfigStates, describeProfile, isProfileProse } from "@okfit/engine";
 
 import { Effect, Option } from "effect";
 
@@ -17,7 +17,7 @@ import type { DescribeVocabularyParams } from "../schema/tools.js";
 import { DescribeVocabularySuccess, DescribeVocabularyParams as Params } from "../schema/tools.js";
 
 const DESCRIPTION =
-	"Returns one bundle's resolved okfit configuration: roots, profile, agent actor, every concept type and tag, docs_presets (the profile's Surface templates), checks (each check's severity and status, never when it last ran) and config_states (each config file: committed, or rejected with its reason). Optional bundle name. Call this first, before filtering or writing any concept.";
+	"Returns one bundle's resolved okfit configuration: roots, profile and where it came from, agent actor, every concept type (its origin and how a new concept is scaffolded) and tag, the profile's codes, docs_presets, checks (severity and status, never when last run) and config_states. Optional bundle name. Call this first, before filtering or writing any concept.";
 
 /**
  * No `dependencies`: since Effect 4.1 a declared dependency becomes a
@@ -39,6 +39,31 @@ export const describeVocabulary = Tool.make("describe_vocabulary", {
 	.annotate(Tool.OpenWorld, false);
 
 const nullable = <A, B>(value: A | null, map: (value: A) => B): B | null => (value === null ? null : map(value));
+
+/**
+ * A type's scaffold made safe to hand an agent: the file pattern and every option and value name go through
+ * `UntrustedText.verbatim` (an agent passes them back to `okfit new`), and the descriptions are what `describeProfile`
+ * returned (a profile's already cleaned, the project's own as written) in the project's own bundle, one plain line
+ * each in a mounted bundle's.
+ */
+const cleanScaffold = (scaffold: ContextScaffold | null, own: boolean): ContextScaffold | null => {
+	if (scaffold === null) return null;
+	const description = (text: string): string => (own ? text : untrustedLine(text));
+	return {
+		file: UntrustedText.verbatim(scaffold.file),
+		options: scaffold.options.map((option) => ({
+			...option,
+			name: UntrustedText.verbatim(option.name),
+			description: description(option.description),
+			values: nullable(option.values, (values) =>
+				values.map((value) => ({
+					name: UntrustedText.verbatim(value.name),
+					description: description(value.description),
+				})),
+			),
+		})),
+	};
+};
 
 /**
  * The vocabulary a config declares, made safe to hand an agent. Every name (a type, a tag, a field, a required field,
@@ -67,6 +92,10 @@ const cleanVocabulary = (
 			),
 			required: nullable(type.required, (names) => names.map(UntrustedText.verbatim)),
 			require_verified: type.require_verified,
+			origin: type.origin,
+			scaffold: cleanScaffold(type.scaffold, own),
+			// One plain line already; a mounted bundle's is cut like its other prose.
+			scaffold_error: nullable(type.scaffold_error, (text) => (own ? text : untrustedLine(text))),
 			fields: type.fields.map((field) => ({
 				name: UntrustedText.verbatim(field.name),
 				description: description(field.description, "types", type.name, "fields", field.name, "description"),
@@ -82,6 +111,7 @@ const cleanVocabulary = (
 		tags: tags.map((tag) => ({
 			name: UntrustedText.verbatim(tag.name),
 			description: nullable(tag.description, (text) => description(text, "tags", tag.name, "description")),
+			origin: tag.origin,
 		})),
 	};
 };
@@ -97,6 +127,11 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 		const checks = describeChecks({ config: entry.config, profile: entry.profile });
 		// Every source this call read is committed: a rejected config fails the call before it gets here.
 		const configStates = describeConfigStates(set.sources);
+		const profileDescription = describeProfile({
+			config: entry.config,
+			profile: entry.profile,
+			profileProse: entry.profileProse,
+		});
 		const envelope = contextEnvelope({
 			projectRoot: entry.projectRoot,
 			bundleRoot: entry.root,
@@ -108,6 +143,7 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 			config: entry.config,
 			checks,
 			configStates,
+			profileDescription,
 		});
 		const vocabulary = cleanVocabulary(envelope.types, envelope.tags, isOwnName(set, entry.name), entry.profileProse);
 		const docsPresets = Option.match(entry.profile, { onNone: () => [], onSome: (p) => p.manifest.docs_presets ?? [] });
@@ -119,9 +155,23 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 			config_path: envelope.config_path === null ? null : UntrustedText.verbatim(envelope.config_path),
 			profile: nullable(envelope.profile, UntrustedText.verbatim),
 			profile_requested: nullable(envelope.profile_requested, UntrustedText.verbatim),
+			profile_source: nullable(envelope.profile_source, (source) => ({
+				...source,
+				name: UntrustedText.verbatim(source.name),
+				// A profile's own words, already one plain line.
+				version: nullable(source.version, untrustedLine),
+				description: nullable(source.description, untrustedLine),
+				path: nullable(source.path, UntrustedText.verbatim),
+			})),
 			agent: nullable(envelope.actors.agent, UntrustedText.verbatim),
 			types: vocabulary.types,
 			tags: vocabulary.tags,
+			codes: envelope.codes.map((code) => ({
+				...code,
+				code: UntrustedText.verbatim(code.code),
+				owner: UntrustedText.verbatim(code.owner),
+				description: untrustedLine(code.description),
+			})),
 			checks,
 			config_states: configStates.map((state) => ({
 				...state,

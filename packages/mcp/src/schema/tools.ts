@@ -3,6 +3,8 @@ import { Access, DerivedStatus, GraphNodeKind, OKF_SPEC_VERSION, Staleness } fro
 import {
 	CheckStatusEntry,
 	ConfigSourceState,
+	ContextCode,
+	ContextProfileSource,
 	ContextTag,
 	ContextType,
 	JsonEnvelope,
@@ -65,9 +67,13 @@ export const DescribeVocabularyFound = Schema.Struct({
 	config_path: Schema.NullOr(Schema.String),
 	profile: Schema.NullOr(Schema.String),
 	profile_requested: Schema.NullOr(Schema.String),
+	/** Where the resolved profile came from (`null` when `profile` is). */
+	profile_source: Schema.NullOr(ContextProfileSource),
 	agent: Schema.NullOr(Schema.String),
 	types: Schema.Array(ContextType),
 	tags: Schema.Array(ContextTag),
+	/** The codes the profile declares, each with its default and its severity under the config. */
+	codes: Schema.Array(ContextCode),
 	docs_presets: Schema.Array(DocsPreset),
 	/** Every check the bundle's engine registers, in registry order, with its resolved severity and whether it runs. */
 	checks: Schema.Array(CheckStatusEntry),

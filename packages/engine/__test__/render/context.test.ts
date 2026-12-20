@@ -42,6 +42,18 @@ const baseInput = {
 	configStates: [],
 } as const;
 
+/** What every concept scaffold takes whatever the type declares: a title and a one-sentence description. */
+const DERIVED_OPTIONS = [
+	{ name: "title", description: "The concept's title.", required: true, kind: null, values: null },
+	{
+		name: "description",
+		description: "One sentence on what the concept covers.",
+		required: true,
+		kind: null,
+		values: null,
+	},
+] as const;
+
 describe("contextEnvelope", () => {
 	it.effect("builds a fully specified envelope, deepStrictEqual, types/tags sorted by name", () =>
 		Effect.sync(() => {
@@ -55,6 +67,7 @@ describe("contextEnvelope", () => {
 				config_path: "/repo/okfit.toml",
 				profile: "software-project",
 				profile_requested: "software-project",
+				profile_source: null,
 				index_path: "/repo/okf/index.md",
 				index_exists: true,
 				actors: { agent: "okfit/claude-code" },
@@ -67,6 +80,9 @@ describe("contextEnvelope", () => {
 						required: null,
 						require_verified: true,
 						fields: [],
+						origin: "project",
+						scaffold: { file: "{slug}.md", options: DERIVED_OPTIONS },
+						scaffold_error: null,
 					},
 					{
 						name: "Module",
@@ -88,13 +104,37 @@ describe("contextEnvelope", () => {
 							{ name: "layer", description: "Free text.", kind: null, values: null },
 							{ name: "resource", description: "Where the code lives.", kind: "path", values: null },
 						],
+						origin: "project",
+						scaffold: {
+							file: "{slug}.md",
+							options: [
+								...DERIVED_OPTIONS,
+								{ name: "resource", description: "Where the code lives.", required: true, kind: "path", values: null },
+								{
+									name: "kind",
+									description: "What sort of unit.",
+									required: true,
+									kind: null,
+									values: [
+										{ name: "website", description: "A site." },
+										{ name: "package", description: "An npm package." },
+									],
+								},
+							],
+						},
+						scaffold_error: null,
 					},
 				],
 				// "architecture" < "testing".
 				tags: [
-					{ name: "architecture", description: "Concerns the shape of the system rather than one module." },
-					{ name: "testing", description: "Concerns how the system is verified." },
+					{
+						name: "architecture",
+						description: "Concerns the shape of the system rather than one module.",
+						origin: "project",
+					},
+					{ name: "testing", description: "Concerns how the system is verified.", origin: "project" },
 				],
+				codes: [],
 				trust: null,
 				// Empty lists were handed in: both are present and empty, never absent.
 				checks: [],
@@ -188,7 +228,17 @@ describe("contextEnvelope", () => {
 			const config: OkfitConfig = { extensions: {}, types: { Project: {} } };
 			const built = contextEnvelope({ ...baseInput, config });
 			assert.deepStrictEqual(built.types, [
-				{ name: "Project", description: null, guidance: null, required: null, require_verified: null, fields: [] },
+				{
+					name: "Project",
+					description: null,
+					guidance: null,
+					required: null,
+					require_verified: null,
+					fields: [],
+					origin: "project",
+					scaffold: { file: "{slug}.md", options: DERIVED_OPTIONS },
+					scaffold_error: null,
+				},
 			]);
 			assert.isTrue(Object.hasOwn(built.types[0] ?? {}, "description"));
 			assert.isTrue(Object.hasOwn(built.types[0] ?? {}, "guidance"));

@@ -31,7 +31,7 @@ export const NO_PROFILE_PROSE: ProfileProse = new Set();
 const entriesOf = <A>(record: Readonly<Record<string, A>> | undefined): ReadonlyArray<readonly [string, A]> =>
 	record === undefined ? [] : Object.entries(record);
 
-/** The path of every prose string of `config`: type and tag descriptions, guidance, field descriptions and value descriptions. */
+/** The path of every prose string of `config`: type and tag descriptions, guidance, field and scaffold option descriptions and their value descriptions. */
 const prosePathsOf = (config: OkfitConfig): ReadonlyArray<ReadonlyArray<string>> => {
 	const paths: Array<ReadonlyArray<string>> = [];
 	for (const [type, declaration] of entriesOf(config.types)) {
@@ -41,6 +41,12 @@ const prosePathsOf = (config: OkfitConfig): ReadonlyArray<ReadonlyArray<string>>
 			paths.push(["types", type, "fields", field, "description"]);
 			for (const value of Object.keys(fieldDeclaration.values ?? {})) {
 				paths.push(["types", type, "fields", field, "values", value]);
+			}
+		}
+		for (const [option, optionDeclaration] of entriesOf(declaration.scaffold?.options)) {
+			paths.push(["types", type, "scaffold", "options", option, "description"]);
+			for (const value of Object.keys(optionDeclaration.values ?? {})) {
+				paths.push(["types", type, "scaffold", "options", option, "values", value]);
 			}
 		}
 	}

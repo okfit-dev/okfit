@@ -1,6 +1,7 @@
 import type { ConfigFileFacts, OkfitConfig, Scaffolds, TagRules, TypeRule, TypeRules } from "@okfit/core";
-import { Scaffold, TYPE_RULE_KEYS } from "@okfit/core";
+import { TYPE_RULE_KEYS } from "@okfit/core";
 import { Option } from "effect";
+import { scaffoldsOf } from "../config/scaffolds.js";
 import type { BundleInputs } from "../engine/events.js";
 import type { Fact, FactGraph, Source } from "../facts/FactGraph.js";
 
@@ -65,24 +66,9 @@ export const makeConfigFacts = (
 		tags: config.tags,
 		required: config.concepts?.tags?.required,
 	}));
-	// Each declared type's scaffold over the derived one. A type the profile's layout puts in a directory gets its derived
-	// file pattern there. A `Result` and the error in it compare by what they hold, so a scaffold rebuilt from the same
-	// declarations (or the same failure) moves nothing.
-	const scaffolds = projection<Scaffolds>("scaffolds", {}, ({ config, profile }) => {
-		const directories = new Map(
-			Option.match(profile, {
-				onNone: () => [],
-				onSome: ({ manifest }) =>
-					(manifest.layout?.directories ?? []).map(({ directory, type }) => [type, directory] as const),
-			}),
-		);
-		return Object.fromEntries(
-			Object.keys(config.types ?? {}).map((name) => {
-				const directory = directories.get(name);
-				return [name, Scaffold.of(name, config, directory === undefined ? {} : { directory })];
-			}),
-		);
-	});
+	// Each declared type's scaffold over the derived one. A `Result` and the error in it compare by what they hold, so a
+	// scaffold rebuilt from the same declarations (or the same failure) moves nothing.
+	const scaffolds = projection<Scaffolds>("scaffolds", {}, ({ config, profile }) => scaffoldsOf(config, profile));
 	const actors = projection<OkfitConfig["actors"]>("actors", undefined, ({ config }) => config.actors);
 	const configFile = projection<ConfigFileFacts>("configFile", NO_CONFIG_FILE, ({ config, configPath }) => ({
 		extensionKeys: Object.keys(config.extensions),
