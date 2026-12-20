@@ -276,6 +276,11 @@ export interface ProjectConfigFile {
 	readonly resolver: string;
 	readonly dir?: string;
 	readonly value: OkfitConfig;
+	/**
+	 * The user-level or system config (a source below the winner) that sets `[profiles] allow_code = false`, if one does:
+	 * its path. Only a `false` has effect from there, as a machine-wide refusal that holds profile code in every project.
+	 */
+	readonly refusedBy?: string;
 }
 
 /**
@@ -291,6 +296,11 @@ export const readProjectConfigFile: Effect.Effect<
 	const okfitConfigFile = yield* OkfitConfigFile;
 	const sources = yield* okfitConfigFile.discover;
 	const source = sources[0];
+	// A user-level or system config can only withhold: its `allow_code = false` holds profile code on this machine, whatever
+	// the project says. Its `true` grants nothing, and is not looked at.
+	const refusing = sources
+		.slice(1)
+		.find((other) => tierOfResolver(other.resolver) !== "project" && other.value.profiles?.allow_code === false);
 	return source === undefined
 		? Option.none()
 		: Option.some({
@@ -298,6 +308,7 @@ export const readProjectConfigFile: Effect.Effect<
 				resolver: source.resolver,
 				...(source.match?.dir !== undefined ? { dir: source.match.dir } : {}),
 				value: source.value,
+				...(refusing === undefined ? {} : { refusedBy: refusing.path }),
 			});
 });
 
@@ -407,16 +418,21 @@ export const resolveProjectConfigFrom = (
 			onNone: () => fileConfig,
 			onSome: (overlay) => OkfitConfig.merge(fileConfig, overlay),
 		});
-		// `allow_code = false` wins: the ordinary merge lets the local file's `true` override a tracked `false`, so the stricter
-		// setting is taken from the two files themselves. A config outside the project neither enables nor disables.
+		// Code is off unless the project's config says `allow_code = true`, and `false` wins: the ordinary merge lets the local
+		// file's `true` override a tracked `false`, so the stricter setting is taken from the files themselves, and a
+		// user-level or system config's `false` (`refusedBy`) counts as a machine-wide refusal. A config outside the project
+		// grants nothing.
 		const ownsProject = projectTier || discoveredSource === undefined;
-		const codeSwitchedOff =
+		const refusedBy = discoveredSource?.refusedBy;
+		const refused =
 			ownsProject &&
 			(fileConfig.profiles?.allow_code === false ||
+				refusedBy !== undefined ||
 				Option.exists(found, (file) => file.unreadable === true || file.value.profiles?.allow_code === false));
+		const codeSwitchedOff = ownsProject && (refused || overlaid.profiles?.allow_code !== true);
 		const effectiveFile: OkfitConfig = !ownsProject
 			? Struct.omit(overlaid, ["profiles"])
-			: codeSwitchedOff
+			: refused
 				? { ...overlaid, profiles: { ...overlaid.profiles, allow_code: false } }
 				: overlaid;
 
@@ -484,13 +500,17 @@ export const resolveProjectConfigFrom = (
 			? undefined
 			: fileConfig.profiles?.allow_code === false
 				? `[profiles] allow_code is false in ${shown(discoveredPath ?? discoveredSource?.path ?? "")}`
-				: Option.match(found, {
-						onNone: () => "[profiles] allow_code is false in the project's config",
-						onSome: (file) =>
-							file.unreadable === true
-								? `${shown(file.path)} could not be read, so it is not known whether it forbids profile code`
-								: `[profiles] allow_code is false in ${shown(file.path)}`,
-					});
+				: Option.exists(found, (file) => file.unreadable === true || file.value.profiles?.allow_code === false)
+					? Option.match(found, {
+							onNone: () => "[profiles] allow_code is false in the project's config",
+							onSome: (file) =>
+								file.unreadable === true
+									? `${shown(file.path)} could not be read, so it is not known whether it forbids profile code`
+									: `[profiles] allow_code is false in ${shown(file.path)}`,
+						})
+					: refusedBy !== undefined
+						? `[profiles] allow_code is false in the user-level config ${untrustedLine(refusedBy)}, which holds profile code on this machine`
+						: "[profiles] allow_code is not set, so profile code stays off; set [profiles] allow_code = true in the project's config (okfit.toml or okfit.local.toml) to run it";
 
 		return {
 			projectRoot,

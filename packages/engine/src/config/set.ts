@@ -741,7 +741,7 @@ const codeFor = (
 		return {
 			code: "disallowed",
 			because: resolved.projectTier
-				? (resolved.profileCodeOff ?? "[profiles] allow_code is false in the project's config")
+				? (resolved.profileCodeOff ?? "[profiles] allow_code is not set in the project's config")
 				: "the config that governs this run is not a project's config, which cannot allow profile code",
 		};
 	}
@@ -1211,14 +1211,20 @@ export const resolveBundleSetWith = (
 		// Every finding of the set itself takes its severity from the consumer's effective config, never a default table.
 		const consumerConfig = resolved.config;
 		const issues: Array<Diagnostic> = [];
-		// `[profiles]` in a user-level or system config can neither allow nor forbid profile code: it is ignored, and named.
-		if (!resolved.projectTier && resolved.fileConfig.profiles !== undefined && resolved.configPath !== undefined) {
+		// `[profiles]` in a user-level or system config can only withhold: `allow_code = false` there holds profile code on this
+		// machine, and anything else is ignored and named.
+		if (
+			!resolved.projectTier &&
+			resolved.fileConfig.profiles !== undefined &&
+			resolved.fileConfig.profiles.allow_code !== false &&
+			resolved.configPath !== undefined
+		) {
 			issues.push(
 				...severityIssue(
 					consumerConfig,
 					"config-misplaced-key",
 					resolved.configPath,
-					`"profiles" in ${resolved.configPath} is ignored; it belongs in the project's config (okfit.toml or okfit.local.toml), which is the only place that can allow or forbid profile code`,
+					`"profiles" in ${resolved.configPath} is ignored; only allow_code = false is honoured from a user-level or system config (it holds profile code on this machine), and allow_code = true belongs in the project's config (okfit.toml or okfit.local.toml)`,
 				),
 			);
 		}

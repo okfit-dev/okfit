@@ -22,7 +22,7 @@ const unknownPathMessage = (path: string): string =>
 	Object.hasOwn(MOVED_LINT_KEYS, path)
 		? `Unknown config key ${shown(path)}: it is now ${MOVED_LINT_KEYS[path]}`
 		: path.startsWith("profiles.")
-			? `Unknown config key ${shown(path)}: it is ignored, so the switch was not applied and profile code stays allowed unless [profiles] allow_code = false is set`
+			? `Unknown config key ${shown(path)}: it is ignored, so the switch was not applied and profile code stays off unless [profiles] allow_code = true is set`
 			: `Unknown config key ${shown(path)}`;
 
 /**

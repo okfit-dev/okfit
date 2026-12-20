@@ -46,7 +46,10 @@ export const addPathProfile = (root: string, key: string, files: { readonly modu
 		await mkdir(join(root, "prof"), { recursive: true });
 		await writeFile(join(root, "prof", "okfit-profile.toml"), MANIFEST.replace("./checks.js", `./${module}`), "utf8");
 		await writeFile(join(root, "prof", module), moduleText(key), "utf8");
-		await appendFile(join(root, ".okfit.toml"), '\n[bundle]\npath = "okf"\n\n[bundle.profile]\npath = "prof"\n');
+		await appendFile(
+			join(root, ".okfit.toml"),
+			'\n[profiles]\nallow_code = true\n\n[bundle]\npath = "okf"\n\n[bundle.profile]\npath = "prof"\n',
+		);
 	});
 
 /** Makes `prof` a link to a directory outside the project that holds the same profile. */
@@ -57,7 +60,10 @@ export const linkProfileOutside = (root: string, key: string, outside: string) =
 		await writeFile(join(outside, "checks.js"), moduleText(key), "utf8");
 		await rm(join(root, "prof"), { recursive: true, force: true });
 		await symlink(outside, join(root, "prof"));
-		await appendFile(join(root, ".okfit.toml"), '\n[bundle]\npath = "okf"\n\n[bundle.profile]\npath = "prof"\n');
+		await appendFile(
+			join(root, ".okfit.toml"),
+			'\n[profiles]\nallow_code = true\n\n[bundle]\npath = "okf"\n\n[bundle.profile]\npath = "prof"\n',
+		);
 	});
 
 /** The real path of `file`. */

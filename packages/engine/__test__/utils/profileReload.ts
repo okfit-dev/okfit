@@ -63,8 +63,8 @@ export const manifestText = (level = "warn", name = "reload"): string =>
 export const RECIPE =
 	"---\ntype: Recipe\ntitle: Lasagna\ndescription: Layers.\nstatus: stable\n---\n\n# Lasagna\n\nLayers.\n";
 
-/** The project config naming the profile by path; `profiles` is the extra `[profiles]` text. */
-export const projectConfig = (profiles = ""): string =>
+/** The project config naming the profile by path; `profiles` is its `[profiles]` text, which by default allows the profile's code (it is off otherwise). */
+export const projectConfig = (profiles = "[profiles]\nallow_code = true\n"): string =>
 	`[bundle]\npath = "okf"\n\n[bundle.profile]\npath = "prof"\n\n${profiles}`;
 
 /** A project that names a path profile whose module counts under `key`, with one Recipe the profile's check reports. */

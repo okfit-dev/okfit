@@ -15,7 +15,7 @@ const counting = (key: string): string =>
 	`globalThis[${JSON.stringify(key)}] = (globalThis[${JSON.stringify(key)}] ?? 0) + 1;\nexport default () => ({ checks: [] });\n`;
 
 const tree = (key: string, local: string): Readonly<Record<string, string>> => ({
-	"okfit.toml": '[bundle]\npath = "okf"\n[bundle.profile]\npath = "prof"\n',
+	"okfit.toml": '[profiles]\nallow_code = true\n[bundle]\npath = "okf"\n[bundle.profile]\npath = "prof"\n',
 	"okf/index.md": "# Index\n",
 	"prof/okfit-profile.toml": '[profile]\nname = "prof"\ncontract = 1\nchecks = "./checks.js"\n',
 	"prof/checks.js": counting(key),

@@ -107,17 +107,19 @@ describe("a malformed allow_code never lets the code run", () => {
 });
 
 describe("a typo of the switch", () => {
-	it.effect("is ignored, so the code still runs, and the key is recorded for config-unknown-key", () =>
-		withDir("okfit-failclosed-", (dir) =>
-			Effect.gen(function* () {
-				const key = uniqueKey();
-				yield* writeTree(dir, tree(key, "[profiles]\nallow_cod = false\n"));
-				const resolved = yield* resolveAt(dir);
-				assert.strictEqual(resolved.profileCode, "run");
-				assert.deepStrictEqual(Object.keys(resolved.config.unknownPaths ?? {}), ["profiles.allow_cod"]);
-				assert.strictEqual(loadsOf(key), 1);
-			}),
-		),
+	it.effect(
+		"is ignored, so the code stays off (it is off by default), and the key is recorded for config-unknown-key",
+		() =>
+			withDir("okfit-failclosed-", (dir) =>
+				Effect.gen(function* () {
+					const key = uniqueKey();
+					yield* writeTree(dir, tree(key, "[profiles]\nallow_cod = true\n"));
+					const resolved = yield* resolveAt(dir);
+					assert.strictEqual(resolved.profileCode, "disallowed");
+					assert.deepStrictEqual(Object.keys(resolved.config.unknownPaths ?? {}), ["profiles.allow_cod"]);
+					assert.strictEqual(loadsOf(key), 0);
+				}),
+			),
 	);
 });
 

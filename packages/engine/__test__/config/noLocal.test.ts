@@ -20,8 +20,12 @@ const counting = (key: string): string =>
 	`globalThis[${JSON.stringify(key)}] = (globalThis[${JSON.stringify(key)}] ?? 0) + 1;\nexport default () => ({ checks: [] });\n`;
 const MANIFEST = '[profile]\nname = "prof"\ncontract = 1\nchecks = "./checks.js"\n';
 
+/** Profile code is off unless the project says so: a test that wants it to run opts in, one that sets `[profiles]` itself is left alone. */
+const allowing = (projectConfig: string): string =>
+	projectConfig.includes("[profiles]") ? "" : "[profiles]\nallow_code = true\n";
+
 const own = (projectConfig: string, key: string, extra: Readonly<Record<string, string>> = {}) => ({
-	"okfit.toml": `[bundle]\npath = "okf"\n[bundle.profile]\npath = "profiles/prof"\n${projectConfig}`,
+	"okfit.toml": `${allowing(projectConfig)}[bundle]\npath = "okf"\n[bundle.profile]\npath = "profiles/prof"\n${projectConfig}`,
 	"okf/index.md": "# Index\n",
 	"profiles/prof/okfit-profile.toml": MANIFEST,
 	"profiles/prof/checks.js": counting(key),
@@ -29,7 +33,7 @@ const own = (projectConfig: string, key: string, extra: Readonly<Record<string, 
 });
 
 const mounted = (projectConfig: string, key: string, extra: Readonly<Record<string, string>> = {}) => ({
-	"okfit.toml": `[checkouts.ss]\nrepo = "o/n"\npath = "ss"\nkind = "path"\nbundles = ["aa"]\n${projectConfig}`,
+	"okfit.toml": `${allowing(projectConfig)}[checkouts.ss]\nrepo = "o/n"\npath = "ss"\nkind = "path"\nbundles = ["aa"]\n${projectConfig}`,
 	"ss/aa/okfit.toml": '[bundle]\npath = "."\n[bundle.profile]\npath = "../prof"\n',
 	"ss/aa/index.md": "# Index\n",
 	"ss/prof/okfit-profile.toml": MANIFEST,

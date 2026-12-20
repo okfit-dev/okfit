@@ -104,6 +104,9 @@ describe("the config-unknown-key message for a stray key under [profiles]", () =
 		assert.include(message ?? "", "profiles.allow_cod");
 		assert.include(message ?? "", "was not applied");
 		assert.include(message ?? "", "allow_code");
+		// code is off by default, so a stray key leaves it off unless allow_code = true is set
+		assert.include(message ?? "", "profile code stays off unless [profiles] allow_code = true is set");
+		assert.notInclude(message ?? "", "stays allowed");
 		// control: another stray key's message does not claim a switch
 		const [other] = configUnknownKeyFindings([], ["lint.brokn_links"]).map((found) => found.message);
 		assert.notInclude(other ?? "", "was not applied");

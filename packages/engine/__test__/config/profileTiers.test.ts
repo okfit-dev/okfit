@@ -27,7 +27,7 @@ const winner = (
 ): ProjectConfigFile => ({
 	path,
 	resolver,
-	value: { extensions: {}, bundle: { profile } },
+	value: { extensions: {}, bundle: { profile }, profiles: { allow_code: true } },
 });
 
 const input = (cwd: string, explicit: Option.Option<string> = Option.none()) => ({

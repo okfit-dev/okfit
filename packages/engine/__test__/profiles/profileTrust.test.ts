@@ -42,9 +42,12 @@ const QUIET = '[profile]\nname = "prof"\ncontract = 1\nchecks = "./checks.js"\n'
 const counting = (key: string): string =>
 	`globalThis[${JSON.stringify(key)}] = (globalThis[${JSON.stringify(key)}] ?? 0) + 1;\nexport default () => ({ checks: [] });\n`;
 
+/** Profile code is off unless the project says so: a test that wants it to run opts in, one that sets `[profiles]` itself is left alone. */
+const allowing = (config: string): string => (config.includes("[profiles]") ? "" : "[profiles]\nallow_code = true\n");
+
 /** The own bundle of a project whose config is `config` and whose profile `profiles/prof` is `manifest` and `module`. */
 const own = (config: string, manifest: string, module: string, extra: Readonly<Record<string, string>> = {}) => ({
-	"okfit.toml": `[bundle]\npath = "okf"\n[bundle.profile]\npath = "profiles/prof"\n${config}`,
+	"okfit.toml": `${allowing(config)}[bundle]\npath = "okf"\n[bundle.profile]\npath = "profiles/prof"\n${config}`,
 	"okf/index.md": INDEX,
 	"profiles/prof/okfit-profile.toml": manifest,
 	"profiles/prof/checks.js": module,
@@ -59,7 +62,7 @@ const mounted = (
 	bundleConfig = "",
 	extra: Readonly<Record<string, string>> = {},
 ) => ({
-	"okfit.toml": `[checkouts.ss]\nrepo = "o/n"\npath = "ss"\nkind = "path"\nbundles = ["aa"]\n${config}`,
+	"okfit.toml": `${allowing(config)}[checkouts.ss]\nrepo = "o/n"\npath = "ss"\nkind = "path"\nbundles = ["aa"]\n${config}`,
 	"ss/aa/okfit.toml": `[bundle]\npath = "."\n[bundle.profile]\npath = "../prof"\n${bundleConfig}`,
 	"ss/aa/index.md": INDEX,
 	"ss/prof/okfit-profile.toml": manifest,
@@ -126,14 +129,15 @@ describe("[profiles] allow_code in the project's own config", () => {
 		),
 	);
 
-	it.effect("absent, or true in both, the code runs (the default is to allow it)", () =>
+	it.effect("true in the project file, the local file or both, the code runs", () =>
 		withDir("okfit-trust-", (dir) =>
 			Effect.gen(function* () {
-				const absent = uniqueKey();
-				yield* writeTree(dir, own("", QUIET, counting(absent)));
+				const projectOnly = uniqueKey();
+				// `own` switches the code on in the project file unless the config sets `[profiles]` itself
+				yield* writeTree(dir, own("", QUIET, counting(projectOnly)));
 				const first = entryNamed(yield* setAt(dir), "okf");
 				assert.strictEqual(Option.getOrThrow(first.profile).code, "ran");
-				assert.strictEqual(loadsOf(absent), 1);
+				assert.strictEqual(loadsOf(projectOnly), 1);
 				assert.deepStrictEqual(
 					first.issues.filter((d) => d.code === "profile-code-skipped"),
 					[],
@@ -249,7 +253,7 @@ describe("[profiles] outside the project's own config", () => {
 	);
 
 	it.effect(
-		"a user-level config's allow_code = false does not disable either: only the project's config switches code",
+		"a user-level config's allow_code = false stays out of the merged config: it holds code through refusedBy, and only the project's config switches it on",
 		() =>
 			Effect.gen(function* () {
 				const winner: ProjectConfigFile = {
@@ -417,6 +421,7 @@ describe("nested checkouts", () => {
 	/** `outer` at `a` and `inner` at `a/b` (holding the bundle `aa` and its profile), each trusted or not. */
 	const nested = (outer: boolean, inner: boolean, key: string) => ({
 		"okfit.toml": [
+			"[profiles]\nallow_code = true\n",
 			`[checkouts.outer]\nrepo = "o/outer"\npath = "a"\nkind = "path"\ntrusted = ${outer}\n`,
 			`[checkouts.inner]\nrepo = "o/inner"\npath = "a/b"\nkind = "path"\nbundles = ["aa"]\ntrusted = ${inner}\n`,
 		].join("\n"),

@@ -23,7 +23,10 @@ const write = async (path: string, text: string): Promise<void> => {
 
 /** A project whose own bundle `okf` holds one Recipe with no photo and names the profile directory `prof`. */
 const seed = async (cwd: string, profile = "prof"): Promise<void> => {
-	await write(join(cwd, "okfit.toml"), `[bundle]\npath = "okf"\n\n[bundle.profile]\npath = "${profile}"\n`);
+	await write(
+		join(cwd, "okfit.toml"),
+		`[profiles]\nallow_code = true\n\n[bundle]\npath = "okf"\n\n[bundle.profile]\npath = "${profile}"\n`,
+	);
 	await write(join(cwd, "okf", "index.md"), '---\nokf_version: "0.3"\n---\n\n# Index\n');
 	await write(
 		join(cwd, "okf", "dish.md"),
@@ -152,7 +155,10 @@ describe("a profile named by a config outside the project, through the built bin
 			// Control: the same module named by the project's own config does run, so the marker can appear.
 			yield* Effect.promise(async () => {
 				await rm(xdgConfig);
-				await write(join(sandbox.cwd, "okfit.toml"), '[bundle.profile]\npath = "prof"\n');
+				await write(
+					join(sandbox.cwd, "okfit.toml"),
+					'[profiles]\nallow_code = true\n\n[bundle.profile]\npath = "prof"\n',
+				);
 			});
 			yield* runOkfit(["validate", "--format", "json", "--skip-provenance"], sandbox);
 			assert.strictEqual(yield* Effect.promise(() => readFile(marker, "utf8")), "ran");
@@ -186,7 +192,7 @@ describe("a config found in a directory above the working directory, through the
 			const report = JSON.parse(held.stdout) as { diagnostics: ReadonlyArray<{ code: string; message: string }> };
 			const skipped = report.diagnostics.filter((d) => d.code === "profile-code-skipped");
 			assert.strictEqual(skipped.length, 1, held.stdout);
-			assert.include(skipped[0]?.message ?? "", "outside the git repository");
+			assert.include(skipped[0]?.message ?? "", "no git repository holds the working directory");
 			assert.isFalse(yield* Effect.promise(() => exists(marker)), "the ancestor's module was imported");
 
 			// Control 1: standing in the config's own directory, the module runs, so the marker can appear.

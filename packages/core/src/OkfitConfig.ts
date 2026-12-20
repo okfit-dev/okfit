@@ -573,7 +573,7 @@ export const okfitConfigFields = Schema.Struct({
 					}).annotate({
 						title: "Profile from a path or a package",
 						description:
-							"A profile that is not built in: set exactly one of `path` and `package`. Only a project's config (its file, its local overlay or --config) can name one. Its code module runs for the project's own bundle and for a bundle inside the project's repository that no declared checkout holds, unless `[profiles] allow_code` is false; for a bundle in a declared checkout it runs only when that checkout is `trusted`. Profile code is fully trusted code: it can hang okfit (the 5 second limit covers only the import promise, not a synchronous loop, a timer or an open handle) and it runs with your permissions.",
+							"A profile that is not built in: set exactly one of `path` and `package`. Only a project's config (its file, its local overlay or --config) can name one. Its code module runs only when `[profiles] allow_code = true` is set in the project's config: for the project's own bundle and for a bundle inside the project's repository that no declared checkout holds; for a bundle in a declared checkout it runs only when that checkout is also `trusted`. Profile code is fully trusted code: it can hang okfit (the 5 second limit covers only the import promise, not a synchronous loop, a timer or an open handle) and it runs with your permissions.",
 					}),
 				]).annotate({
 					title: "Profile",
@@ -895,14 +895,14 @@ export const okfitConfigFields = Schema.Struct({
 				Schema.Boolean.annotate({
 					title: "Allow profile code",
 					description:
-						"Whether okfit may import and run the code module of a profile named by [bundle.profile] path or package. Absent means true: the project's own profile, and one a bundle in this repository names (outside a declared checkout), run on this machine with your permissions whenever okfit validates the project. Set false to load manifests only: each declared check is listed as `profile-code-disallowed` and nothing is imported. False wins: it counts if either the project's config or its local overlay (okfit.local.toml) sets it, so a tracked true never undoes an untracked false. Only those two files are read: a user-level config cannot set it, and a bundle's own config cannot (config-misplaced-key). Profiles that ship with okfit are unaffected. The 5 second limit on an import covers only its promise: a module that blocks the thread or keeps the event loop alive (a timer, an open handle) can hang okfit when code is allowed.",
-					examples: [false],
+						"Whether okfit may import and run the code module of a profile named by [bundle.profile] path or package. Absent means false: the code of such a profile is not imported, its manifest still loads, each declared check is listed as `profile-code-disallowed` and a `profile-code-skipped` finding says how to turn it on. Set true in the project's config (okfit.toml or okfit.local.toml) to run the code of the project's own profile and of one a bundle in this repository names (outside a declared checkout); it then runs on this machine with your permissions whenever okfit validates the project. False wins: it counts if the project's config, its local overlay (okfit.local.toml) or a user-level or system config sets it, so a tracked true never undoes an untracked false and a user-level false holds profile code on this machine. Only false has effect from a user-level or system config: a true there grants nothing (config-misplaced-key), and a bundle's own config cannot set the key at all (config-misplaced-key). Profiles that ship with okfit and a profile with no code module are unaffected. The 5 second limit on an import covers only its promise: a module that blocks the thread or keeps the event loop alive (a timer, an open handle) can hang okfit when code is allowed.",
+					examples: [true],
 				}),
 			),
 		}).annotate({
 			title: "Profiles",
 			description:
-				"How okfit treats the code of profiles that are not built in. Read from the project's config and its local overlay only.",
+				"How okfit treats the code of profiles that are not built in. The project's config and its local overlay can switch it on or off; a user-level or system config can only switch it off.",
 		}),
 	),
 	extensions: Schema.Record(Schema.String, Schema.Unknown),

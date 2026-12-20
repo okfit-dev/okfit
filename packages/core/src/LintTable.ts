@@ -389,7 +389,7 @@ export const LintTable = Schema.Struct({
 		LintLevel.annotate({
 			title: "profile-code-skipped",
 			description:
-				'A profile named by [bundle.profile] path or package has code that did not run, because [profiles] allow_code is false or the checkout that holds the bundle is not trusted. The finding says why and how many declared checks did not run. Default "info".',
+				'A profile named by [bundle.profile] path or package has code that did not run, because [profiles] allow_code is not true, the checkout that holds the bundle is not trusted, or a file it comes from is owned by another user. The finding says why and how many declared checks did not run. Default "info".',
 			default: "info",
 		}),
 	),

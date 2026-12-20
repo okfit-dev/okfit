@@ -242,7 +242,7 @@ describe("a profile edited in place", () => {
 				assert.strictEqual(loadsOf(key), 1);
 				const config = join(h.root, ".okfit.toml");
 				const text = yield* Effect.promise(() => import("node:fs/promises").then((fs) => fs.readFile(config, "utf8")));
-				yield* rewrite(config, `${text}\n[profiles]\nallow_code = false\n`);
+				yield* rewrite(config, text.replace("allow_code = true", "allow_code = false"));
 				yield* watched(h, [config]);
 				yield* h.drainUntil((publish) => publish.uri === h.uriOf(OPEN) && noteOn(publish).length === 0, "20 seconds");
 

@@ -38,7 +38,9 @@ const copyFixture = (dir: string, name: string, to: string) =>
 		await cp(join(FIXTURES, name), join(dir, to), { recursive: true });
 	});
 
-const CONFIG = (profile: string): string => `[bundle]\npath = "okf"\n\n[bundle.profile]\n${profile}\n`;
+/** A project's config naming `profile`, with profile code switched on: the module of a path or package profile runs only then. */
+const CONFIG = (profile: string): string =>
+	`[profiles]\nallow_code = true\n\n[bundle]\npath = "okf"\n\n[bundle.profile]\n${profile}\n`;
 
 /** The diagnostics, sorted into one list, of validating the whole set of the project at `dir`. */
 const validateProject = (dir: string) =>
@@ -1120,7 +1122,7 @@ describe("a [bundle.profile] table in the bundle set", () => {
 						...prof(ownKey, "ownp"),
 						...prof(heldKey, "heldp"),
 						"okfit.toml":
-							'[bundles.mm]\npath = "mm"\n[checkouts.ss]\nrepo = "o/n"\npath = "ss"\nkind = "path"\nbundles = ["aa", "bb"]\n',
+							'[profiles]\nallow_code = true\n[bundles.mm]\npath = "mm"\n[checkouts.ss]\nrepo = "o/n"\npath = "ss"\nkind = "path"\nbundles = ["aa", "bb"]\n',
 						"mm/okfit.toml": '[bundle]\npath = "."\n[bundle.profile]\npath = "../profiles/ownp"\n',
 						"mm/index.md": INDEX,
 						"ss/aa/okfit.toml": '[bundle]\npath = "."\n[bundle.profile]\npath = "../prof"\n',

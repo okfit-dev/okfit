@@ -22,7 +22,7 @@ const loadsOf = (key: string): number => ((globalThis as Record<string, unknown>
 const counting = (key: string): string =>
 	`globalThis[${JSON.stringify(key)}] = (globalThis[${JSON.stringify(key)}] ?? 0) + 1;\nexport default () => ({ checks: [] });\n`;
 const MANIFEST = '[profile]\nname = "prof"\ncontract = 1\nchecks = "./checks.js"\n';
-const PROJECT = '[bundle]\npath = "okf"\n[bundle.profile]\npath = "prof"\n';
+const PROJECT = '[bundle]\npath = "okf"\n[bundle.profile]\npath = "prof"\n[profiles]\nallow_code = true\n';
 
 /** A project at `dir` whose config names the profile `prof` beside it. */
 const project = (dir: string, key: string, extra: Readonly<Record<string, string>> = {}) =>
@@ -39,7 +39,7 @@ const found = (file: string): ProjectConfigFile => ({
 	path: file,
 	resolver: "project",
 	dir: dirname(file),
-	value: { extensions: {}, bundle: { path: "okf", profile: { path: "prof" } } },
+	value: { extensions: {}, bundle: { path: "okf", profile: { path: "prof" } }, profiles: { allow_code: true } },
 });
 
 const resolveFrom = (
@@ -185,6 +185,7 @@ describe("what the held code state does to the set", () => {
 						value: {
 							extensions: {},
 							bundle: { path: "okf", profile: { path: "prof" } },
+							profiles: { allow_code: true },
 							checkouts: { ss: { repo: "o/n", path: "ss", kind: "path", bundles: ["aa"], trusted: true } },
 						},
 					};
