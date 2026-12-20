@@ -2435,20 +2435,20 @@
 		{
 			"bundle": "okf",
 			"tier": "lint",
-			"file": "broken-b.md",
-			"code": "broken-links",
-			"severity": "error",
-			"offset": 81,
-			"message": "Link target \"also-missing.md\" does not exist in the bundle"
-		},
-		{
-			"bundle": "okf",
-			"tier": "lint",
 			"file": "broken-a.md",
 			"code": "broken-links",
 			"severity": "error",
 			"offset": 104,
 			"message": "Link target \"clean.md#nowhere\" exists but has no heading \"#nowhere\"; its headings: #idea"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "broken-b.md",
+			"code": "broken-links",
+			"severity": "error",
+			"offset": 81,
+			"message": "Link target \"also-missing.md\" does not exist in the bundle"
 		},
 		{
 			"bundle": "okf",
