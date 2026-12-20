@@ -109,6 +109,17 @@ describe("the text of a profile check's findings", () => {
 		}),
 	);
 
+	it.effect("a check that throws, and one that fails with an Error, name the bundle and never the root", () =>
+		Effect.gen(function* () {
+			const thrown = yield* messagesOf((() => {
+				throw new Error(`cannot read ${ROOT}/a.md`);
+			}) as never);
+			assert.deepStrictEqual(thrown, ['check "hx/c" failed: cannot read <bundle>/a.md']);
+			const failed = yield* messagesOf(() => Effect.fail(new Error(`cannot read ${ROOT}/b.md`)));
+			assert.deepStrictEqual(failed, ['check "hx/c" failed: cannot read <bundle>/b.md']);
+		}),
+	);
+
 	it.effect("a message that already says <bundle> reads the same once scrubbed again", () =>
 		Effect.gen(function* () {
 			const messages = yield* messagesOf(() => Effect.fail(new Error(`cannot read <bundle>/a.md under ${ROOT}`)));
