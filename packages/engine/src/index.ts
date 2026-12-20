@@ -91,7 +91,14 @@ export { runSetGraph } from "./graph/runSet.js";
 export type { GitignoreStep } from "./init/gitignore.js";
 export { LOCAL_CONFIG_IGNORE_PATTERNS, ensureConfigFileIgnored, ensureLocalConfigIgnored } from "./init/gitignore.js";
 export type { ScaffoldFile, ScaffoldLayout, ScaffoldOptions } from "./init/scaffold.js";
-export { CONFIG_RELATIVE_PATH, configValue, files, knowledgeRepoTargets, targetPaths } from "./init/scaffold.js";
+export {
+	CONFIG_RELATIVE_PATH,
+	configValue,
+	files,
+	knowledgeRepoTargets,
+	projectFrom,
+	targetPaths,
+} from "./init/scaffold.js";
 export type { MigrationCode, MigrationFinding, MigrationFixKind } from "./migrate/findings.js";
 export type { MigrationFixOptions, MigrationFixPlan } from "./migrate/fix.js";
 export { applyMigrationFixes, planMigrationFixes } from "./migrate/fix.js";

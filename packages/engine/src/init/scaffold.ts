@@ -1,9 +1,10 @@
 import type { FrontmatterWriteError, MarkdownParseError } from "@effected/markdown";
 import { MarkdownDocument, MarkdownFrontmatter, MarkdownParseOptions } from "@effected/markdown";
 import { YamlFrontmatter } from "@effected/markdown/yaml";
-import type { OkfitConfig, ProfileManifest } from "@okfit/core";
-import { Concept, ConceptId, Derive, LoadedConcept, OkfVersion, SCHEMA_DIRECTIVE } from "@okfit/core";
-import { Effect, Option, Schema } from "effect";
+import type { OkfitConfig, ProfileManifest, ScaffoldError } from "@okfit/core";
+import { Bundle, Concept, ConceptId, Derive, LoadedConcept, OkfVersion, SCHEMA_DIRECTIVE, Scaffold } from "@okfit/core";
+import type { DateTime } from "effect";
+import { Effect, Option, Result, Schema } from "effect";
 
 /** `.config/okfit.toml`, relative to the project root (C-10). @public */
 export const CONFIG_RELATIVE_PATH = ".config/okfit.toml";
@@ -48,6 +49,12 @@ export interface ScaffoldOptions {
 	readonly okfVersion: string;
 	/** `YYYY-MM-DD`, derived from the CLI's `now` (K-25, K-47). */
 	readonly today: string;
+	/**
+	 * The text of `project.md`, as the resolved config's `Project` scaffold rendered it ({@link projectFrom}). Absent: the
+	 * built-in template, the text `init` wrote before a profile could declare one. It is written as given, at the bundle root
+	 * whatever file name the scaffold's own pattern says, and the root `index.md` lists it by what it says.
+	 */
+	readonly project?: string;
 }
 
 /** One file `init` will write. Pure data; this module imports no `FileSystem`. @public */
@@ -125,6 +132,33 @@ export const knowledgeRepoTargets = (
 	file: { path: `${projectRoot}/okfit.toml`, contents: KNOWLEDGE_REPO_CONFIG },
 	paths: PROJECT_CONFIG_NAMES.map((name) => `${projectRoot}/${name}`),
 });
+
+/**
+ * `project.md` through the `Project` scaffold of `config`: the declared `[types.Project.scaffold]` rendered with the
+ * project's title as its one option, no actor and no `generated` block, so the file is what a profile's own `Project`
+ * scaffold says. `None` when the config declares no `Project` scaffold (the derived scaffold every type has is not
+ * the built-in template, so a profile with none keeps today's text); `Some(failure)` when the declared scaffold cannot
+ * make the file (a required option other than `title`, a template naming an option it does not take, a title the scaffold
+ * refuses), which the caller reports before it falls back to the template. Pure.
+ *
+ * @public
+ */
+export const projectFrom = (
+	config: OkfitConfig,
+	projectTitle: string,
+	now: DateTime.Utc,
+): Option.Option<Result.Result<string, ScaffoldError>> => {
+	const types = config.types;
+	if (types === undefined || !Object.hasOwn(types, "Project") || types.Project?.scaffold === undefined) {
+		return Option.none();
+	}
+	return Option.some(
+		Scaffold.of("Project", config).pipe(
+			Result.flatMap((definition) => Scaffold.render(definition, { title: projectTitle }, { now })),
+			Result.map((rendered) => rendered.text),
+		),
+	);
+};
 
 /** Frontmatter capture on — the write seam's own precondition (`MD/index.d.ts:1907-1920`; `CORE/internal/reserved.ts:15` precedent). */
 const PARSE_OPTIONS = MarkdownParseOptions.make({ frontmatter: true });
@@ -205,27 +239,35 @@ export const files = (
 			status: "draft" as const,
 		};
 
-		const draftDocument = yield* MarkdownDocument.parse(projectBody(projectTitle), PARSE_OPTIONS);
-		const projectText = yield* MarkdownFrontmatter.setToString(ProjectFrontmatter, YamlFrontmatter)(
-			draftDocument,
-			frontmatterData,
-		);
-
-		const projectDocument = yield* MarkdownDocument.parse(projectText, PARSE_OPTIONS);
-		const projectConcept = LoadedConcept.make({
-			id: Option.getOrThrow(ConceptId.fromPath("project.md")),
-			path: "project.md",
-			frontmatter: Concept.make({ ...frontmatterData, extensions: {}, raw: frontmatterData }),
-			document: projectDocument,
-			computationBody: Option.none(),
-		});
+		// The root index lists the file by what it says (`renderIndex` reads its type, title and description, never its
+		// document). A scaffold's text is read as the loader reads it, and a text that does not load as a concept lists
+		// nothing; the built-in template's concept is built from the values it was written with.
+		const [projectText, projectConcept] =
+			options.project === undefined
+				? yield* Effect.gen(function* () {
+						const text = yield* MarkdownFrontmatter.setToString(ProjectFrontmatter, YamlFrontmatter)(
+							yield* MarkdownDocument.parse(projectBody(projectTitle), PARSE_OPTIONS),
+							frontmatterData,
+						);
+						return [
+							text,
+							LoadedConcept.make({
+								id: Option.getOrThrow(ConceptId.fromPath("project.md")),
+								path: "project.md",
+								frontmatter: Concept.make({ ...frontmatterData, extensions: {}, raw: frontmatterData }),
+								document: yield* MarkdownDocument.parse(text, PARSE_OPTIONS),
+								computationBody: Option.none(),
+							}),
+						] as const;
+					})
+				: ([options.project, Bundle.parseFile(ROOT_FILES.project, options.project).concept] as const);
 
 		const subdirectories = layout.directories.map((directory) => directory.directory);
 		// Root `title` and `description` are OKF 0.3 (§8.1); a strict 0.2 reader rejects any root index key
 		// but `okf_version`, so a bundle that declares 0.2 or earlier gets none (#468). An unparsable version
 		// reads as current, as everywhere else.
 		const writesRootMetadata = !OkfVersion.allowsLegacyFallbacks(Option.some(options.okfVersion));
-		const rootIndexText = Derive.renderIndex("", [projectConcept], {
+		const rootIndexText = Derive.renderIndex("", projectConcept === undefined ? [] : [projectConcept], {
 			okfVersion: options.okfVersion,
 			...(writesRootMetadata ? { metadata: { title: projectTitle, description: BUNDLE_DESCRIPTION } } : {}),
 			subdirectories,

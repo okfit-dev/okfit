@@ -17,6 +17,7 @@ import {
 	forDiagnostics,
 	knowledgeRepoTargets,
 	ownNameFromDirectory,
+	projectFrom,
 	provideConfig,
 	repositoryTrustFor,
 	resolveBundleRoot,
@@ -36,6 +37,7 @@ import { INIT_CONFIG_LOCATIONS, InitBundleDirError, checkBundleDir, initWizard }
 import { rootFlag } from "../internal/root.js";
 import type { Counts } from "../render/human.js";
 import { displayRoot, human, summary } from "../render/human.js";
+import { oneLine } from "../render/text.js";
 
 /** K-1: no `mustExist` — existence is checked by `provideConfig`, identical to `validate`'s flag. */
 const configFlag = Flag.File("config").pipe(
@@ -301,14 +303,23 @@ export const initProgram = (input: InitInput, cwd: string) =>
 						),
 				});
 
+				// `project.md` goes through the `Project` scaffold of the resolved config when it declares one (the default
+				// profile does, and its text is the built-in template's, byte for byte). A scaffold that cannot make the file is
+				// said once, after the success line, and the built-in text is written.
+				const projectTitle = path.basename(projectRoot);
+				const rendered = Option.getOrUndefined(projectFrom(merged, projectTitle, now));
+				const project = rendered !== undefined && Result.isSuccess(rendered) ? rendered.success : undefined;
+				const scaffoldRefusal = rendered !== undefined && Result.isFailure(rendered) ? rendered.failure : undefined;
+
 				const scaffoldOptions: ScaffoldOptions = {
 					projectRoot,
 					bundleRoot,
 					layout,
 					profileName,
-					projectTitle: path.basename(projectRoot),
+					projectTitle,
 					today: DateTime.formatIso(now).slice(0, 10),
 					okfVersion: merged.okf_version ?? OKF_SPEC_VERSION,
+					...(project === undefined ? {} : { project }),
 				};
 
 				const paths = targetPaths(scaffoldOptions);
@@ -353,6 +364,11 @@ export const initProgram = (input: InitInput, cwd: string) =>
 				}
 
 				yield* Console.log(`Initialized ${displayRoot(cwd, bundleRoot)} with the ${profileName} profile`);
+				if (scaffoldRefusal !== undefined) {
+					yield* Console.error(
+						`note: the Project scaffold could not make project.md (${oneLine(scaffoldRefusal.message)}); wrote the built-in project.md`,
+					);
+				}
 
 				yield* reportGitignore(cwd, projectRoot);
 				yield* reportShadow(shadowed);
