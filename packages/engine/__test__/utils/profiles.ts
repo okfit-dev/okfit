@@ -115,3 +115,31 @@ export const gatedProfile: Effect.Effect<LoadedProfile> = Effect.gen(function* (
 	const resolver = yield* ProfileResolver;
 	return Option.getOrThrow(yield* resolver.resolve("fz"));
 }).pipe(Effect.provide(ProfileResolver.layer({ builtins: [gated()] })));
+
+/**
+ * A built-in `hx` whose one bundle check, `hx/c`, does whatever `run` says: third-party code as the runner meets it. Its
+ * `run` gets the `Diagnostic` factory the profile's own `register` receives.
+ */
+export const hostileBuiltin = (
+	run: (api: ProfileApi) => Effect.Effect<ReadonlyArray<unknown>, unknown>,
+): BuiltinProfile => ({
+	manifest: {
+		profile: { name: "hx", contract: 1 },
+		codes: { c: { description: "A hostile finding.", default: "error" as const } },
+		checks: { c: { codes: ["c"], scope: "bundle" as const, kind: "memoized" as const } },
+	},
+	register: (api: ProfileApi) => ({
+		checks: [
+			api.Check.make({
+				id: "hx/c",
+				codes: ["hx/c"],
+				source: "profile",
+				scope: "bundle",
+				status: "implemented",
+				kind: "memoized",
+				reads: {},
+				run: () => run(api) as Effect.Effect<ReadonlyArray<never>>,
+			}) as AnyCheck,
+		],
+	}),
+});

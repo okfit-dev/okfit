@@ -24,6 +24,7 @@ import type { Change, Fact, FactGraph, Source, SourceFamily } from "../facts/Fac
 import { factValue, nodeId, set } from "../facts/FactGraph.js";
 import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
 import { scrubbedFailureText } from "../failureText.js";
+import { untrustedLine } from "../render/plainLine.js";
 import type { RevalidateTier } from "../session/tier.js";
 import type { ReferenceContext } from "../validate/references.js";
 import { makeConfigFacts } from "./configFacts.js";
@@ -424,6 +425,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		order: new Map(all.map((check, at) => [check.id, at] as const)),
 	});
 	const builtin = rootChecks(env.checks);
+	/** The checks the engine ships: any other check a root runs is its profile's. */
+	const builtinChecks: ReadonlySet<AnyCheck> = new Set(env.checks);
 	/** One registry per list of profile checks (a profile's list is a constant), validated when it is first seen. */
 	const registries = new WeakMap<ReadonlyArray<AnyCheck>, RootChecks>();
 	/** Every check the runner has run for any root: `release` drops the severity facts of each. */
@@ -894,10 +897,19 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		});
 
 	/**
+	 * The text of a finding of `check` as a report carries it. A check that is not built in is a profile's, third-party
+	 * code: what it says (a message it returned, the text of its failure) is one plain line, so no front end meets an
+	 * escape sequence, a bidi control or a line break of a profile's, whichever bundle the check ran over. A built-in
+	 * check's text is the engine's own and stays as it was written.
+	 */
+	const plain = (check: AnyCheck, text: string): string => (builtinChecks.has(check) ? text : untrustedLine(text));
+
+	/**
 	 * An error finding about the check itself, under the first of its codes that is not `off`, at that code's configured
 	 * severity (`error` for a code that has no lint entry).
 	 */
-	const aboutCheck = (check: AnyCheck, root: string, file: string | undefined, message: string): Diagnostic => {
+	const aboutCheck = (check: AnyCheck, root: string, file: string | undefined, text: string): Diagnostic => {
+		const message = plain(check, text);
 		const code = check.codes.find((candidate) => severityOf(root, candidate) !== "off") ?? (check.codes[0] as string);
 		const resolved = severityOf(root, code);
 		return Diagnostic.make({
@@ -922,7 +934,12 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		const stray = [...new Set(given.filter((entry) => !declared.has(entry.code)).map((entry) => entry.code))];
 		const kept = atConfiguredSeverity(
 			root,
-			given.filter((entry) => declared.has(entry.code)),
+			given
+				.filter((entry) => declared.has(entry.code))
+				.map((entry) => {
+					const message = plain(check, entry.message);
+					return message === entry.message ? entry : Diagnostic.make({ ...entry, message });
+				}),
 		);
 		return stray.length === 0
 			? kept
