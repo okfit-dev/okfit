@@ -656,7 +656,7 @@ const readGoverning = (
 /** One diagnostic at the severity the config gives `code`, or none when it is `off`. */
 const severityIssue = (
 	config: OkfitConfig,
-	code: "config-misplaced-key" | "bundle-config-invalid" | ProfileRefusal["code"],
+	code: "config-misplaced-key" | "bundle-config-invalid" | "profile-code-skipped" | ProfileRefusal["code"],
 	file: string,
 	message: string,
 ): ReadonlyArray<Diagnostic> => {
@@ -692,17 +692,12 @@ const skippedIssues = (
 		onSome: ({ code, manifest }) => {
 			if (code !== "disallowed" && code !== "untrusted") return [];
 			const declared = Object.keys(manifest.checks ?? {}).length;
-			const severity = OkfitConfig.severityFor(config, "profile-code-skipped");
-			return severity === "off"
-				? []
-				: [
-						Diagnostic.make({
-							file: file ?? "",
-							code: "profile-code-skipped",
-							severity,
-							message: `the code of profile "${untrustedLine(manifest.profile.name)}" did not run: ${because}; ${declared} declared ${declared === 1 ? "check does" : "checks do"} not run (okfit context lists ${declared === 1 ? "it" : "them"})`,
-						}),
-					];
+			return severityIssue(
+				config,
+				"profile-code-skipped",
+				file ?? "",
+				`the code of profile "${untrustedLine(manifest.profile.name)}" did not run: ${because}; ${declared} declared ${declared === 1 ? "check does" : "checks do"} not run (okfit context lists ${declared === 1 ? "it" : "them"})`,
+			);
 		},
 	});
 
@@ -1487,9 +1482,11 @@ export const resolveBundleSetWith = (
 		// Read every bundle's governing config first: whether git is asked about the consumer's repository depends on them.
 		const governings = new Map<Draft, Governing>();
 		const defaultGoverning = yield* mergeWithProfile({ extensions: {} });
+		const ownCode = codeFor(resolved, undefined);
 		for (const draft of drafts) {
 			if (draft === own) continue;
 			const innermost = draft.within.at(-1);
+			const code = innermost === undefined ? ownCode : codeFor(resolved, innermost);
 			governings.set(
 				draft,
 				Option.isSome(draft.blocked) || Option.isNone(draft.real)
@@ -1503,8 +1500,8 @@ export const resolveBundleSetWith = (
 						? yield* readGoverning(read, draft.root, draft.real.value, {
 								issueConfig: consumerConfig,
 								// The consumer's own repository holds it: its profile code is the consumer's to run, unless its config says no.
-								profileScope: { confineRoot: projectRoot, code: codeFor(resolved, undefined).code },
-								withheldBecause: codeFor(resolved, undefined).because,
+								profileScope: { confineRoot: projectRoot, code: code.code },
+								withheldBecause: code.because,
 							})
 						: // A read the checkout makes fail (an unreadable directory or config) cannot be judged: the bundle is
 							// invalid with the finding and the rest of the set goes on.
@@ -1515,9 +1512,9 @@ export const resolveBundleSetWith = (
 								// when the consumer's own config trusts the checkout and allows profile code.
 								profileScope: {
 									confineRoot: known.find((c) => c.name === innermost)?.real ?? draft.real.value,
-									code: codeFor(resolved, innermost).code,
+									code: code.code,
 								},
-								withheldBecause: codeFor(resolved, innermost).because,
+								withheldBecause: code.because,
 							}).pipe(
 								Effect.catch(() =>
 									Effect.succeed<Governing>({
@@ -1570,12 +1567,7 @@ export const resolveBundleSetWith = (
 					issues: [
 						...(Option.isSome(draft.blocked) ? draft.blocked.value.issues : []),
 						...profileIssues(resolved.config, profileFileOf(resolved), resolved.profileFindings),
-						...skippedIssues(
-							resolved.config,
-							profileFileOf(resolved),
-							resolved.profile,
-							codeFor(resolved, undefined).because,
-						),
+						...skippedIssues(resolved.config, profileFileOf(resolved), resolved.profile, ownCode.because),
 					],
 				};
 				bundles.push(ownEntry);
