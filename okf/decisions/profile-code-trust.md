@@ -15,11 +15,11 @@ sources:
     title: ProfileScope.code withholds the module; the manifest still loads.
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T23:56:49Z
+  at: 2026-12-20T23:59:22Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 95361d3dcefabc0c
+    body: 6b1fdd7e37e3aa7f
 ---
 
 # Profile code runs only where the consumer's own config lets it, and false wins
@@ -61,7 +61,12 @@ consumer's own config files.
   config, but the user, native and system tiers are still read for the refusal alone (nothing else
   in them is used), so a hook that passes `--config` cannot lift a machine-wide refusal.
   `allow_code = true` there grants nothing and is reported as
-  `config-misplaced-key`, as is any other key under `[profiles]`. A value there that is not a
+  `config-misplaced-key`, as is any other key under `[profiles]`, but only when that user-level
+  file is the config that governs (no project config was found). Beside a project config the user
+  file is read for its refusal alone: only its `false` is carried into the resolution, and the finding is built from the
+  governing file's values, so a `true` in a lower tier is ignored without a finding. Carrying every
+  lower tier's values to the set step to name a switch that did nothing is more than a two-line change,
+  and the project's own config says what runs. A value there that is not a
   boolean fails the load of the config (exit 3), never an allow. A config outside the project
   also cannot name a profile by path or package at all, and cannot trust a checkout (see
   [A profile resolves from a path or a package](profile-resolution.md)).
@@ -151,6 +156,25 @@ default protects the implicit case (a profile named, nothing said), a user's `fa
 project on the machine, and the ownership check above protects a shared directory; none of them
 protects against a repository that asks for its own code to run. A grant the repository cannot write
 (a user-side allowlist of repositories) is a separate decision and is not built.
+
+## What ownership does not cover
+
+The ownership check (the `.git` marker, the config files, the profile's manifest and its entry module are owned by
+the current user) is a guard against another user's files in a directory the user stands in. It is not a sandbox,
+and it does not claim more than it checks:
+
+- Parent directories and mode bits are not checked. A file the user owns inside a directory another user can write
+  (or with a mode that lets another user change it) is still the user's by this check.
+- A file can change between the check, the read and the import. A swap between `stat`, read and import is possible
+  in a directory that others can write; the digest names what was read, and the import reads again.
+- An archive the user extracted is user-owned, whoever wrote it. Ownership says who put the file on this disk, not
+  who authored it; a repository the user cloned is the user's by this measure, which is what the default of off and
+  `allow_code` are for.
+- Windows reports no meaningful user id. A front end there asks, explicitly, for the owner of the working directory
+  to stand in (`processOwnerOf(undefined)`), which is the weaker check, and a hold it decided says so.
+- Containers, CI with a mounted workspace and `sudo` often present files owned by another user than the process. The
+  code is held with "owned by another user" and there is no override yet; running as the owner of the workspace is
+  the way through, until a decision adds one.
 
 ## A host can hold all code
 
