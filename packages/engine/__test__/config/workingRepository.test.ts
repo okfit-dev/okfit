@@ -289,6 +289,33 @@ describe("who owns what runs", () => {
 		),
 	);
 
+	it.effect("a local config file another user owns holds the code, and the finding names it", () =>
+		withDir("okfit-workrepo-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* project(dir, key, {
+					".git/HEAD": "ref: refs/heads/main\n",
+					"okfit.local.toml": '[bundle]\npath = "okf"\n',
+				});
+				const local = { path: join(dir, "okfit.local.toml"), value: { extensions: {}, bundle: { path: "okf" } } };
+				const resolveWithLocal = (foreign: (path: string) => boolean) =>
+					resolveProjectConfigFrom(
+						{ pathArg: Option.none(), explicitConfigPath: Option.none(), cwd: dir },
+						Option.some(found(join(dir, "okfit.toml"))),
+						Option.some(local),
+					).pipe(ownedByAnother(foreign), Effect.provide(ResolvingPlatform));
+				const held = yield* resolveWithLocal(namedEntry("okfit.local.toml"));
+				assert.strictEqual(Option.getOrThrow(held.profile).code, "untrusted");
+				assert.strictEqual(loadsOf(key), 0);
+				assert.include(held.configHeld ?? "", "okfit.local.toml is owned by another user");
+				// control: the same two files, both the user's, run the module
+				const control = yield* resolveWithLocal(() => false);
+				assert.strictEqual(Option.getOrThrow(control.profile).code, "ran");
+				assert.strictEqual(loadsOf(key), 1);
+			}),
+		),
+	);
+
 	it.effect("a manifest or a code module another user owns is never imported, and the manifest still loads", () =>
 		withDir("okfit-workrepo-", (dir) =>
 			Effect.gen(function* () {
@@ -398,6 +425,66 @@ describe("who owns what runs", () => {
 				assert.deepStrictEqual(processOwnerOf(7), { uid: 7 });
 				assert.deepStrictEqual(processOwnerOf(undefined), { uid: undefined, workingDirectory: true });
 			}),
+		),
+	);
+});
+
+describe("a mounted bundle's own config", () => {
+	it.effect("owned by another user holds the code of the profile it names; the user's own config runs it", () =>
+		withDir("okfit-workrepo-", (dir) =>
+			Effect.gen(function* () {
+				const own = uniqueKey();
+				const mounted = uniqueKey();
+				yield* writeTree(dir, {
+					".git/HEAD": "ref: refs/heads/main\n",
+					"okfit.toml": `${PROJECT}\n[checkouts.ss]\nrepo = "o/n"\npath = "ss"\nkind = "path"\nbundles = ["aa"]\ntrusted = true\n`,
+					"okf/index.md": "# Index\n",
+					"prof/okfit-profile.toml": MANIFEST,
+					"prof/checks.js": counting(own),
+					"ss/aa/okfit.toml": '[bundle]\npath = "."\n[bundle.profile]\npath = "../prof"\n',
+					"ss/aa/index.md": "# Index\n",
+					"ss/prof/okfit-profile.toml": MANIFEST,
+					"ss/prof/checks.js": counting(mounted),
+				});
+				const winner: ProjectConfigFile = {
+					path: join(dir, "okfit.toml"),
+					resolver: "project",
+					dir,
+					value: {
+						extensions: {},
+						bundle: { path: "okf", profile: { path: "prof" } },
+						profiles: { allow_code: true },
+						checkouts: { ss: { repo: "o/n", path: "ss", kind: "path", bundles: ["aa"], trusted: true } },
+					},
+				};
+				const setWith = (foreign: (path: string) => boolean) =>
+					Effect.gen(function* () {
+						const resolved = yield* resolveProjectConfigFrom(
+							{ pathArg: Option.none(), explicitConfigPath: Option.none(), cwd: dir },
+							Option.some(winner),
+							Option.none(),
+						).pipe(Effect.provide(ResolvingPlatform));
+						return yield* resolveBundleSet(resolved).pipe(
+							ownedByAnother(foreign),
+							Effect.provide(Layer.merge(TestPlatform, gitAnswering(undefined))),
+						);
+					});
+				const held = yield* setWith((path) => path.endsWith("/ss/aa/okfit.toml"));
+				const entry = entryNamed(held, "aa");
+				assert.strictEqual(Option.getOrThrow(entry.profile).code, "untrusted");
+				assert.strictEqual(loadsOf(mounted), 0);
+				assert.include(
+					entry.issues.find((issue) => issue.code === "profile-code-skipped")?.message ?? "",
+					"owned by another user",
+				);
+				// the project's own bundle is another file, the user's, and still runs
+				assert.strictEqual(Option.getOrThrow(entryNamed(held, "okf").profile).code, "ran");
+				assert.strictEqual(loadsOf(own), 1);
+				// control: with the mounted config the user's own, the mounted profile runs too
+				const ran = yield* setWith(() => false);
+				assert.strictEqual(Option.getOrThrow(entryNamed(ran, "aa").profile).code, "ran");
+				assert.strictEqual(loadsOf(mounted), 1);
+			}).pipe(Effect.provide(testProfiles)),
 		),
 	);
 });

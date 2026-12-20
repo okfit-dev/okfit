@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import type { ProfileScope } from "../../src/profiles/external.js";
 import { ProfileResolver } from "../../src/profiles/resolver.js";
 import { withDir } from "../utils/git.js";
-import { testOwner } from "../utils/owner.js";
+import { entryNamed, ownedByAnother, testOwner } from "../utils/owner.js";
 import { PlainPlatform } from "../utils/platform.js";
 import { resolverOver } from "../utils/profiles.js";
 import { writeTree } from "../utils/set.js";
@@ -70,6 +70,48 @@ describe("the resolver's last good profiles", () => {
 						assert.strictEqual(busy._tag, "Loaded", `the profile in use was dropped after ${index + 1} others`);
 						assert.isDefined(busy._tag === "Loaded" ? busy.retained : undefined);
 					}
+				}),
+			).pipe(Effect.provide(resolverOver([]))),
+	);
+
+	it.effect(
+		"never serve a profile that ran as the last good one once its files are another user's: ownership is read at each reload",
+		() =>
+			withDir("okfit-retention-", (dir) =>
+				Effect.gen(function* () {
+					const resolver = yield* ProfileResolver;
+					yield* writeTree(dir, {
+						"mine/okfit-profile.toml": '[profile]\nname = "mine"\ncontract = 1\nchecks = "./checks.js"\n',
+						"mine/checks.js": "export default () => ({ checks: [] });\n",
+					});
+					const resolve = (foreign: (path: string) => boolean) =>
+						resolver
+							.resolveExternal({ path: "mine" }, owned(dir))
+							.pipe(ownedByAnother(foreign), Effect.provide(PlainPlatform));
+					const first = yield* resolve(() => false);
+					assert.strictEqual(first._tag, "Loaded");
+					assert.strictEqual(first._tag === "Loaded" ? first.profile.code : "none", "ran");
+					// the manifest is edited into something that does not parse, and by now another user owns it: the profile that
+					// ran is no last good for a held scope, so nothing is served from it
+					yield* writeTree(dir, { "mine/okfit-profile.toml": "[profile\n" });
+					const second = yield* resolve(entryNamed("okfit-profile.toml"));
+					assert.strictEqual(second._tag, "Refused");
+					// control: the same broken text under the user's own ownership still serves the profile that ran
+					const control = yield* resolve(() => false);
+					assert.strictEqual(control._tag, "Loaded");
+					assert.strictEqual(control._tag === "Loaded" ? control.profile.code : "none", "ran");
+					assert.isDefined(control._tag === "Loaded" ? control.retained : undefined);
+					// a module another user now owns holds the code of a manifest that still loads, and the held profile is no run
+					yield* writeTree(dir, {
+						"mine/okfit-profile.toml": '[profile]\nname = "mine"\ncontract = 1\nchecks = "./checks.js"\n# v2\n',
+					});
+					const third = yield* resolve(entryNamed("checks.js"));
+					assert.strictEqual(third._tag, "Loaded");
+					assert.strictEqual(third._tag === "Loaded" ? third.profile.code : "none", "untrusted");
+					assert.include(
+						third._tag === "Loaded" ? (third.heldBecause ?? "") : "",
+						"code module is owned by another user",
+					);
 				}),
 			).pipe(Effect.provide(resolverOver([]))),
 	);
