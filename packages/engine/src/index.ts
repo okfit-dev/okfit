@@ -245,8 +245,10 @@ export {
 } from "./render/query.js";
 export type { CollectedSet } from "./render/set.js";
 export { collectSet, describeBundle, setEnvelope, setLevelFindings } from "./render/set.js";
-export type { DiagnosticSource, RenderedDiagnostic } from "./render/sort.js";
+export type { RenderedDiagnostic } from "./render/sort.js";
 export { collect, sort } from "./render/sort.js";
+export type { DiagnosticSource } from "./render/source.js";
+export { KNOWN_SOURCES, ReportSource } from "./render/source.js";
 export { MalformedStaleItem, StaleEnvelope, StaleItem, staleEnvelope, staleSetReport } from "./render/stale.js";
 export { PublicationEnvelope, SyncEnvelope, syncEnvelope } from "./render/sync.js";
 export type { VerifyEnvelopeRefusalReason } from "./render/verify.js";

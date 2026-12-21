@@ -1,8 +1,6 @@
 import type { Diagnostic, DiagnosticRange, DiagnosticSeverity } from "@okfit/core";
 import type { MigrationFinding, MigrationFixKind } from "../migrate/findings.js";
-
-/** Which producer a diagnostic came from; the JSON envelope's `source` (K-21). @public */
-export type DiagnosticSource = "core.conformance" | "core.lint" | "profile" | "migrate";
+import type { DiagnosticSource } from "./source.js";
 
 /**
  * The one shape both renderers consume. `file` is the bundle-relative posix

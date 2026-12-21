@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { DiagnosticRange } from "@okfit/core";
 import { Effect, Schema } from "effect";
-import { JsonEnvelope, json, jsonError } from "../../src/render/json.js";
+import { JsonDiagnostic, JsonEnvelope, json, jsonError } from "../../src/render/json.js";
 import type { RenderedDiagnostic } from "../../src/render/sort.js";
 import { ENGINE_VERSION } from "../../src/version.js";
 
@@ -22,6 +22,12 @@ const lintNoRange: RenderedDiagnostic = {
 };
 
 describe("json", () => {
+	it("a report with a source this okfit does not know still decodes", () => {
+		const finding = { source: "from-a-later-okfit", file: "a.md", code: "x", severity: "error", message: "m" };
+		assert.strictEqual(Schema.decodeUnknownSync(JsonDiagnostic)(finding).source, "from-a-later-okfit");
+		assert.throws(() => Schema.decodeUnknownSync(JsonDiagnostic)({ ...finding, source: 3 }));
+	});
+
 	it.effect("builds a fully specified envelope, deepStrictEqual, diagnostics in K-17 sort order", () =>
 		Effect.sync(() => {
 			const built = json({

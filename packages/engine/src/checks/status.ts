@@ -6,6 +6,7 @@ import type { SourceState } from "../engine/configFiles.js";
 import type { ProfileSourceNote } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import { untrustedLine } from "../render/plainLine.js";
+import { ReportSource } from "../render/source.js";
 import { BUILTIN_CHECKS, profileChecksOf, withoutDisabled } from "./registry.js";
 
 /**
@@ -46,7 +47,7 @@ export type CheckLastRun = typeof CheckLastRun.Type;
  */
 export const CheckStatusEntry = Schema.Struct({
 	id: Schema.String,
-	source: Schema.Literals(["core.lint", "core.conformance", "profile"]),
+	source: ReportSource,
 	scope: Schema.Literals(["document", "bundle", "set"]),
 	codes: Schema.Array(Schema.String),
 	kind: Schema.Literals(["memoized", "opaque"]),
