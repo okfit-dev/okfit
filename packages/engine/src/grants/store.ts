@@ -238,7 +238,7 @@ const directoryProblem = (
 /**
  * Reads the grants file with every check a file that grants code to a repository must pass: a regular file (a link is
  * refused, never followed), owned by the current user, not writable by group or other, in a directory with the same
- * properties, at most {@link MAX_GRANTS_BYTES} bytes, valid UTF-8 JSON that matches the strict format. Never throws and
+ * properties (a data directory that fails them is `Unusable` even when no file is in it), at most {@link MAX_GRANTS_BYTES} bytes, valid UTF-8 JSON that matches the strict format. Never throws and
  * never fails: a file that cannot be trusted is `Unusable` and grants nothing. Takes no lock.
  *
  * @remarks
@@ -254,12 +254,20 @@ export const readGrants = (file: string): Effect.Effect<GrantRead, never, FileSy
 		const path = yield* Path.Path;
 		const dir = path.dirname(file);
 		const info = yield* Effect.result(fs.lstat(file));
-		if (Result.isFailure(info)) {
-			return info.failure.reason._tag === "NotFound"
-				? ({ _tag: "Absent" } as const)
-				: unusableFile("cannot be inspected");
-		}
 		const { uid, workingDirectory } = yield* ProcessOwner;
+		if (Result.isFailure(info)) {
+			if (info.failure.reason._tag !== "NotFound") return unusableFile("cannot be inspected");
+			// No file: absent only when a grant could be written here. A data directory that is a link, or that others may
+			// write, is unusable whether or not a file is inside it, so the user is not sent to a command that fails.
+			const here = yield* Effect.result(fs.lstat(dir));
+			if (Result.isFailure(here)) {
+				return here.failure.reason._tag === "NotFound"
+					? ({ _tag: "Absent" } as const)
+					: unusableFile("cannot be inspected");
+			}
+			const problem = yield* directoryProblem(dir, uid);
+			return problem === undefined ? ({ _tag: "Absent" } as const) : ({ _tag: "Unusable", ...problem } as const);
+		}
 		if (uid === undefined && workingDirectory !== true) {
 			return unusableFile("cannot be trusted, because the process owner is not known");
 		}

@@ -62,7 +62,7 @@ export const ProfileGrants = Context.Reference<ProfileGrantsValue>("okfit/Profil
 });
 
 /**
- * The grants held in the file at `file` (see {@link readGrants}), read at every lookup: one `lstat`, one capped read. The key is
+ * The grants held in the file at `file` (see {@link readGrants}), read at every lookup: one `lstat` of the file (and of its directory when the file is absent), one capped read. The key is
  * the real path of the root, so a link to a granted root is the same root and a moved repository is not.
  *
  * @public

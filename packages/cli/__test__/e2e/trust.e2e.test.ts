@@ -371,6 +371,30 @@ describe("okfit trust, through the built bin", () => {
 			}).pipe(Effect.provide(NodeServices.layer)),
 	);
 
+	it.effect.skipIf(process.platform === "win32")(
+		"a data directory that is a link with no grants file in it reads as unreadable, and trust and untrust both say so",
+		() =>
+			Effect.gen(function* () {
+				const sandbox = yield* Effect.promise(() => makeSandbox());
+				yield* Effect.promise(() => seedProfileProject(sandbox.cwd));
+				const data = join(sandbox.env.XDG_DATA_HOME ?? "", "okfit");
+				yield* Effect.promise(async () => {
+					await mkdir(join(sandbox.cwd, "..", "real-data"), { recursive: true });
+					await symlink(join(sandbox.cwd, "..", "real-data"), data);
+				});
+				const held = yield* validate(sandbox);
+				const skipped = held.report.diagnostics.find((d) => d.code === "profile-code-skipped");
+				assert.include(skipped?.message ?? "", "has a directory that is a link");
+				assert.notInclude(skipped?.message ?? "", "has not been granted");
+				const trust = yield* runOkfit(["trust", "--yes"], sandbox);
+				assert.strictEqual(trust.exitCode, 3, trust.stderr);
+				const untrust = yield* runOkfit(["untrust"], sandbox);
+				assert.strictEqual(untrust.exitCode, 3, untrust.stderr);
+				assert.include(untrust.stderr, "has a directory that is a link");
+				assert.notInclude(untrust.stdout, "no grant");
+			}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
 	it.effect("a .git that is a link is refused with exit 64 and the hold's own words, and nothing is written", () =>
 		Effect.gen(function* () {
 			const sandbox = yield* Effect.promise(() => makeSandbox());

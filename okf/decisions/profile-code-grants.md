@@ -23,11 +23,11 @@ sources:
     title: The allow-list behind the editor's quick fix that opens a terminal with okfit trust typed.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T02:57:02Z
+  at: 2026-12-21T03:46:35Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 789a3a3373bd7652
+    body: 04b69b1ecd10bcc4
 ---
 
 # Profile code also needs a grant the user made on this machine, and an agent cannot make one
@@ -138,8 +138,11 @@ limits, not bugs:
 - **An archive the user extracted is the user's files.** A grant is consent, not proof of who wrote the code.
 - **Code that already ran stays in the process**, as the trust Decision says.
 - **A symlinked data directory makes the grants unusable.** The grants file is read only from a real directory the user owns: a
-  data directory (`<data dir>/okfit`) that is a link, even to a directory the user owns, is refused as `grants-unreadable`, so
-  every profile with code stays held and `okfit trust` exits 3 instead of writing through the link. The remedy names the
+  data directory (`<data dir>/okfit`) that is a link, even to a directory the user owns, is refused as `grants-unreadable` whether or not a
+  grants file is inside it (a data directory that exists and that others can write, owned by another user or not a directory is
+  judged the same way, and a data directory that does not exist yet is simply absent), so every profile with code stays held,
+  `okfit trust` and `okfit untrust` exit 3 saying so instead of writing through the link, and the user is never sent to a command
+  that fails. The remedy names the
   directory: replace the link with a real directory (or point the XDG data home at one). Dotfile managers and containers that
   link `~/.local/share/okfit` hit it; the grants file itself being a link is refused the same way.
 - **Two layers keep an agent from granting, and neither is a boundary.** The plugin's guard denies the shell commands that run
