@@ -1,0 +1,110 @@
+import { join } from "node:path";
+import { assert, describe, it } from "@effect/vitest";
+import { Effect } from "effect";
+import { readGrants } from "../../src/grants/store.js";
+import { TrustError, applyTrust, planTrust } from "../../src/grants/trust.js";
+import { withDir } from "../utils/git.js";
+import { resolveUnder } from "../utils/grantRun.js";
+import { grantNoneValue } from "../utils/grants.js";
+import { entryNamed as named, ownedByAnother, testOwner } from "../utils/owner.js";
+import { PlainPlatform } from "../utils/platform.js";
+import { writeTree } from "../utils/set.js";
+
+// What `okfit trust` plans and records, over a real temporary repository and the resolution under no grants.
+
+const MANIFEST = '[profile]\nname = "prof"\ncontract = 1\nchecks = "./checks.js"\n';
+const MODULE = "export default () => ({ checks: [] });\n";
+const repo = (config = "[profiles]\nallow_code = true\n") => ({
+	".git/HEAD": "ref: refs/heads/main\n",
+	"okfit.toml": `[bundle]\npath = "okf"\n[bundle.profile]\npath = "prof"\n${config}`,
+	"okf/index.md": "# Index\n",
+	"prof/okfit-profile.toml": MANIFEST,
+	"prof/checks.js": MODULE,
+});
+
+const planOver = (dir: string, foreignOwner = false, foreign: (path: string) => boolean = () => false) =>
+	Effect.gen(function* () {
+		const { resolved, set } = yield* resolveUnder(dir, { grants: grantNoneValue, foreign });
+		return yield* planTrust({ resolved, set, foreignOwner }).pipe(
+			ownedByAnother(foreign),
+			Effect.provide(PlainPlatform),
+		);
+	});
+
+describe("planTrust", () => {
+	it.effect("names the repository, the profile's two files relative to it, and the digest the load read", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, repo());
+				const plan = yield* planOver(dir);
+				assert.strictEqual(plan.root, dir);
+				assert.strictEqual(plan.owner, null);
+				assert.lengthOf(plan.profiles, 1);
+				const [profile] = plan.profiles;
+				assert.strictEqual(profile?.manifest, "prof/okfit-profile.toml");
+				assert.strictEqual(profile?.module, "prof/checks.js");
+				assert.match(profile?.digest ?? "", /^[0-9a-f]{64}$/u);
+				assert.deepStrictEqual(profile?.pin, { manifest: "prof/okfit-profile.toml", module: "prof/checks.js" });
+				assert.strictEqual(profile?.bytes, MANIFEST.length + MODULE.length);
+			}),
+		),
+	);
+
+	it.effect("a manifest-only profile needs no grant: nothing is planned", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, { ...repo(), "prof/okfit-profile.toml": '[profile]\nname = "prof"\ncontract = 1\n' });
+				assert.lengthOf((yield* planOver(dir)).profiles, 0);
+			}),
+		),
+	);
+
+	it.effect("refuses when allow_code is not set: a grant never turns the switch on", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, repo(""));
+				const failure = yield* Effect.flip(planOver(dir));
+				assert.instanceOf(failure, TrustError);
+				assert.strictEqual((failure as TrustError).reason, "blocked");
+				assert.include((failure as TrustError).message, "[profiles] allow_code is not set");
+			}),
+		),
+	);
+
+	it.effect("files of another user need --foreign-owner, which records that one uid", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, repo());
+				const failure = yield* Effect.flip(planOver(dir, false, named(".git")));
+				assert.instanceOf(failure, TrustError);
+				assert.strictEqual((failure as TrustError).reason, "owner");
+				assert.include((failure as TrustError).message, "run `okfit trust --foreign-owner` in it");
+				const plan = yield* planOver(dir, true, named(".git"));
+				assert.strictEqual(plan.owner, (testOwner ?? 0) + 1);
+			}),
+		),
+	);
+
+	it.effect(
+		"applyTrust records the grant, a second identical one is unchanged, and a pinned grant lists the digests",
+		() =>
+			withDir("okfit-trust-", (dir) =>
+				Effect.gen(function* () {
+					yield* writeTree(dir, repo());
+					const plan = yield* planOver(dir);
+					const file = join(dir, "data", "profile-grants.json");
+					const first = yield* applyTrust(file, plan, "pinned").pipe(Effect.provide(PlainPlatform));
+					assert.strictEqual(first.outcome, "recorded");
+					const again = yield* applyTrust(file, plan, "pinned").pipe(Effect.provide(PlainPlatform));
+					// the time differs, so only the shape is judged here: the store keeps the first time on an identical grant
+					assert.strictEqual(again.outcome, "unchanged");
+					const read = yield* readGrants(file).pipe(Effect.provide(PlainPlatform));
+					assert.strictEqual(read._tag, "Read");
+					if (read._tag === "Read") {
+						assert.strictEqual(read.file.grants[0]?.root, dir);
+						assert.strictEqual(read.file.grants[0]?.profiles[0]?.digest, plan.profiles[0]?.digest);
+					}
+				}),
+			),
+	);
+});

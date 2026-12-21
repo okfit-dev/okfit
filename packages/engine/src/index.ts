@@ -95,6 +95,7 @@ export type { GrantLookup, GrantOverrideValue, ProfileGrantsValue } from "./gran
 export {
 	GrantOverride,
 	ProfileGrants,
+	grantsNothing,
 	parseTrustedRoots,
 	profileGrantsFromFile,
 	profileGrantsLayer,
@@ -114,6 +115,8 @@ export {
 	removeAllGrants,
 	removeGrant,
 } from "./grants/store.js";
+export type { TrustInput, TrustPlan, TrustProfile } from "./grants/trust.js";
+export { TrustError, applyTrust, planTrust, trustErrorOf } from "./grants/trust.js";
 export type { ConceptRef, SetGraph, SetGraphEdge, SetGraphOptions, SetGraphResult } from "./graph/runSet.js";
 export { runSetGraph } from "./graph/runSet.js";
 export type { GitignoreStep } from "./init/gitignore.js";
@@ -215,6 +218,7 @@ export {
 export type { Distribution } from "./render/distribution.js";
 export { forDiagnostics } from "./render/exit.js";
 export { foldCheckFailures } from "./render/failures.js";
+export { TrustEnvelope, TrustGrantRow, trustEnvelope, trustGrantRow } from "./render/grants.js";
 export { GraphEnvelope, graphSetEnvelope } from "./render/graph.js";
 export {
 	JsonBundle,

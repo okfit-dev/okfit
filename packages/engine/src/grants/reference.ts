@@ -36,7 +36,11 @@ export interface ProfileGrantsValue {
 	readonly lookup: (root: string) => Effect.Effect<GrantLookup, never, FileSystem.FileSystem | Path.Path>;
 }
 
-/** The answer when nothing is granted. */
+/**
+ * The answer when nothing is granted: what `okfit trust` resolves a repository under, so nothing it reads is imported.
+ *
+ * @public
+ */
 export const grantsNothing = (root: string): GrantLookup => ({
 	state: "absent",
 	root,

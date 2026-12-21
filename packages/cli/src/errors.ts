@@ -20,6 +20,7 @@ import {
 	SyncPlanStaleError,
 	SyncPublicationConflictError,
 	TargetResolutionError,
+	TrustError,
 	UnknownBundleError,
 	UnknownCheckoutError,
 	VerifyConceptNotFoundError,
@@ -187,6 +188,8 @@ export const renderFailure = (error: unknown, details: FailureDetails): Readonly
 	// Git could not be asked about the project's own repository (exit 1): git's own message.
 	if (error instanceof ProjectGitError) return [`error: ${oneLine(error.message)}`];
 	if (error instanceof UnknownCheckoutError) return [`error: ${oneLine(error.message)}`];
+	// `okfit trust` refused (exit 64; 3 for a grants file that cannot be trusted, 1 for a lock or a write): the message names the command to run.
+	if (error instanceof TrustError) return [`error: ${oneLine(error.message)}`];
 	// `okfit bundles add` refused a declaration (exit 64): the message says which rule and what to do instead.
 	if (error instanceof DeclareCheckoutError) return [`error: ${oneLine(error.message)}`];
 	if (error instanceof InitOverwriteError) {

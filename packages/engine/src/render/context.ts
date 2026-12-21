@@ -119,7 +119,7 @@ export type ContextTag = typeof ContextTag.Type;
 
 /**
  * Why a profile's code did not run, as a word (`reason`) and the exact command or config edit that lifts the hold (`remedy`,
- * `null` when the user has none to run: the editor holds all code). `null` in {@link ContextProfileSource} when the code ran, or
+ * `null` when the user has none to run: the editor holds all code). `null` in `ContextProfileSource` when the code ran, or
  * there is no code to hold. The remedy is the engine's own text; the words that say why stay in the finding.
  *
  * @public
@@ -134,7 +134,7 @@ export type ContextProfileHeld = typeof ContextProfileHeld.Type;
 /**
  * The profile-code grant that covers, or fails to cover, the bundle's profile: its `state`, when it was made (`at`, an ISO
  * time, `null` when none was) and, for a `track` grant, whether the profile's digest is still the one recorded
- * (`digest_matches`; `null` when none was compared). `null` in {@link ContextProfileSource} for a built-in profile and one with no
+ * (`digest_matches`; `null` when none was compared). `null` in `ContextProfileSource` for a built-in profile and one with no
  * code module, which no grant is about.
  *
  * @public

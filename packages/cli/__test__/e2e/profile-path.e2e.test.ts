@@ -12,7 +12,15 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { makeSandbox } from "./utils/fixtures.js";
-import { runOkfit } from "./utils/okfit.js";
+import { runOkfit as spawnOkfit } from "./utils/okfit.js";
+
+/**
+ * Every test below but the first two is about where profile code comes from, never about the user's grant, so it runs with the
+ * CI override for every root (`OKFIT_TRUSTED_ROOTS=*`): a hold it asserts is then never the lack of a grant. The first two use the
+ * real flow, `okfit trust`, against the sandbox's own data directory (`trust.e2e.test.ts` covers the grant itself).
+ */
+const runOkfit = (args: ReadonlyArray<string>, options: Parameters<typeof spawnOkfit>[1]) =>
+	spawnOkfit(args, { ...options, env: { ...options.env, OKFIT_TRUSTED_ROOTS: "*" } });
 
 const RECIPES = resolve(import.meta.dirname, "..", "..", "..", "engine", "__test__", "fixtures", "profiles", "recipes");
 
@@ -55,7 +63,9 @@ describe("a profile named by path, through the built bin", () => {
 				await seed(sandbox.cwd);
 				await copyRecipes(sandbox.cwd);
 			});
-			const result = yield* runOkfit(["context", "--format", "json"], sandbox);
+			// The user's grant, as a person gives it: the code of a repository's profile runs only once it is granted on this machine.
+			assert.strictEqual((yield* spawnOkfit(["trust", "--yes"], sandbox)).exitCode, 0);
+			const result = yield* spawnOkfit(["context", "--format", "json"], sandbox);
 			assert.strictEqual(result.exitCode, 0, result.stderr);
 			const envelope = JSON.parse(result.stdout) as {
 				profile: string;
@@ -83,7 +93,8 @@ describe("a profile named by path, through the built bin", () => {
 				await seed(sandbox.cwd);
 				await copyRecipes(sandbox.cwd);
 			});
-			const result = yield* runOkfit(["validate", "--format", "json", "--skip-provenance"], sandbox);
+			assert.strictEqual((yield* spawnOkfit(["trust", "--yes"], sandbox)).exitCode, 0);
+			const result = yield* spawnOkfit(["validate", "--format", "json", "--skip-provenance"], sandbox);
 			const report = JSON.parse(result.stdout) as { diagnostics: ReadonlyArray<{ code: string }> };
 			assert.include(
 				report.diagnostics.map((d) => d.code),

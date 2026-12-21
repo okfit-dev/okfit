@@ -31,7 +31,7 @@ export const writeCount = (result: SyncResult): number =>
 	result.log.written.length;
 
 /** The real prompt: the plan's lines above a yes/no, mounted lazily so Ink and React load only here. */
-const planPrompt = (lines: ReadonlyArray<string>, message: string) =>
+export const planPrompt = (lines: ReadonlyArray<string>, message: string) =>
 	CliUi.prompt(
 		CliUi.lazy(() =>
 			import("./sync-confirm-screen.js").then((module) => ({

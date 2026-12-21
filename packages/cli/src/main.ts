@@ -4,10 +4,11 @@
  * @packageDocumentation
  */
 
+import { delimiter, isAbsolute } from "node:path";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import { CliAudience, CliRuntime } from "@effected/cli-kit";
 import type { Distribution } from "@effected/kit";
-import { Now, ProcessOwner, processOwnerOf, telemetryRequested } from "@okfit/engine";
+import { GrantOverride, Now, ProcessOwner, parseTrustedRoots, processOwnerOf, telemetryRequested } from "@okfit/engine";
 import { DateTime, Effect, Option } from "effect";
 import { rootCommand } from "./commands/root.js";
 import { renderFailure } from "./errors.js";
@@ -58,10 +59,19 @@ export interface MainOptions {
  * @public
  */
 export const main = (options: MainOptions = {}): void => {
+	// `OKFIT_TRUSTED_ROOTS` is for a run no person is at (CI, a container): the roots it lists count as granted, and file ownership is not
+	// asked there. A repository cannot set it: no config key names it.
+	const { override, ignored } = parseTrustedRoots(process.env.OKFIT_TRUSTED_ROOTS, { delimiter, isAbsolute });
 	const program = Effect.gen(function* () {
 		const now = yield* nowEffect;
+		if (ignored > 0) {
+			yield* Effect.logWarning(
+				`${override.source} names ${ignored} ${ignored === 1 ? "entry that is not an absolute path" : "entries that are not absolute paths"}; ignored`,
+			);
+		}
 		return yield* CliAudience.run(rootCommand, { version: CLI_VERSION }).pipe(
 			Effect.provideService(Now, now),
+			Effect.provideService(GrantOverride, override),
 			// Who the user is, for the check that profile code comes from files they own (the engine reads no `process`). A
 			// platform with no user id asks, explicitly, for the owner of the working directory instead.
 			Effect.provideService(ProcessOwner, processOwnerOf(process.getuid?.())),

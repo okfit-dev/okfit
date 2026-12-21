@@ -1,0 +1,90 @@
+import type { Document } from "@effected/cli-kit";
+import { Doc } from "@effected/cli-kit";
+import type { ProfileGrant, TrustPlan } from "@okfit/engine";
+import { oneLine } from "./text.js";
+
+const fact = (text: string) => Doc.line(text, { wrap: false });
+
+/** The shortest digest prefix a person can compare. */
+const SHORT = 12;
+
+/**
+ * The lines that say what a grant would cover: the repository's root, then each profile with its two files, their size and the
+ * start of the digest the grant pins. Every path and name is cleaned: they come from a repository's own files.
+ */
+export const trustPlanLines = (plan: TrustPlan, mode: "pinned" | "track"): ReadonlyArray<string> => [
+	`repository: ${oneLine(plan.root)}`,
+	...plan.profiles.flatMap((profile) => [
+		`profile "${oneLine(profile.name)}" (bundle ${oneLine(profile.bundle)}): ${oneLine(profile.bytes.toString())} bytes of code and manifest`,
+		`  manifest: ${oneLine(profile.manifest)}`,
+		`  code module: ${oneLine(profile.module)}`,
+		`  digest: ${profile.digest.slice(0, SHORT)}${profile.pin === null ? " (outside the repository: cannot be pinned)" : ""}`,
+	]),
+	...plan.skipped.map((each) => `left out (bundle ${oneLine(each.bundle)}): ${oneLine(each.because)}`),
+	...(plan.owner === null ? [] : [`files of another user (uid ${plan.owner}) are accepted for this repository`]),
+	mode === "track"
+		? "mode: track (the code runs whatever it says later; okfit context says when it drifted)"
+		: "mode: pinned (the code runs only while it reads exactly as above; a change holds it until you grant again)",
+];
+
+/** `okfit trust`'s human output after the plan: what happened, and the next step. */
+export const humanTrustDoc = (input: {
+	readonly action: "recorded" | "unchanged" | "dry-run" | "nothing";
+	readonly plan: TrustPlan;
+	readonly mode: "pinned" | "track";
+	readonly note?: string | undefined;
+}): Document => {
+	const lines =
+		input.action === "nothing"
+			? [
+					`no profile of ${oneLine(input.plan.root)} needs a grant`,
+					...input.plan.skipped.map((each) => `left out (bundle ${oneLine(each.bundle)}): ${oneLine(each.because)}`),
+				]
+			: [
+					...trustPlanLines(input.plan, input.mode),
+					input.action === "dry-run"
+						? "dry run: nothing was written"
+						: input.action === "unchanged"
+							? "this repository already holds exactly this grant; nothing changed"
+							: "granted: this repository's profile code may run on this machine",
+					...(input.action === "recorded" ? ["undo it with: okfit untrust"] : []),
+				];
+	return [...lines, ...(input.note === undefined ? [] : [input.note])].map(fact);
+};
+
+/** One grant as `okfit trust --list` prints it. */
+const grantLines = (grant: ProfileGrant): ReadonlyArray<string> => [
+	`${oneLine(grant.root)}  ${grant.mode}  granted ${oneLine(grant.at)}${grant.owner === null ? "" : `  accepts uid ${grant.owner}`}`,
+	...grant.profiles.map((profile) => `  ${oneLine(profile.manifest)}  ${profile.digest.slice(0, SHORT)}`),
+];
+
+/** `okfit trust --list`: every grant, or the words for none. */
+export const humanGrantsDoc = (grants: ReadonlyArray<ProfileGrant>): Document =>
+	(grants.length === 0 ? ["no repository holds a profile-code grant on this machine"] : grants.flatMap(grantLines)).map(
+		fact,
+	);
+
+/** `okfit untrust`'s human output. */
+export const humanUntrustDoc = (input: {
+	readonly action: "removed" | "absent" | "pruned";
+	readonly roots: ReadonlyArray<string>;
+	readonly root: string | null;
+}): Document => {
+	const lines =
+		input.action === "absent"
+			? [`${input.root === null ? "no grant" : `no grant for ${oneLine(input.root)}`} to remove`]
+			: input.action === "pruned"
+				? [
+						input.roots.length === 0
+							? "no grant names a directory that is gone; nothing removed"
+							: `removed ${input.roots.length} ${input.roots.length === 1 ? "grant" : "grants"} for directories that are gone`,
+						...input.roots.map((root) => `  ${oneLine(root)}`),
+					]
+				: [
+						input.roots.length === 1 && input.root !== null
+							? `removed the grant for ${oneLine(input.root)}; its profile code is held again`
+							: `removed ${input.roots.length} ${input.roots.length === 1 ? "grant" : "grants"}; profile code is held again`,
+						...(input.roots.length > 1 ? input.roots.map((root) => `  ${oneLine(root)}`) : []),
+					];
+	return lines.map(fact);
+};

@@ -178,6 +178,9 @@ src/
     sync-confirm.ts             -- syncWithConfirm: the interactive plan-and-confirm; carries the clock warning on the screen
     mv.ts                        -- mvCommand: moves a concept and rewrites every reference (engine's runMove)
     new.ts                       -- newCommand: makes one concept through its type's scaffold (engine's runNew); the bundle comes from creatingBundle
+    trust.ts                     -- trustCommand, untrustCommand: `okfit trust` (plan over a resolution under no grants, confirm, record in the per-user
+                                    profile-code grants file; `--yes --dry-run --track --foreign-owner --list`) and `okfit untrust` (`--prune`, `--all`); imports no profile code.
+                                    `main.ts` provides the grants layer (`internal/platform.ts`) and the `OKFIT_TRUSTED_ROOTS` override
     query.ts                     -- queryCommand (list/get/neighbors subcommands over @okfit/engine's ConceptQuery; browse over every acting bundle)
     bundles.ts                    -- bundlesCommand (the list) with bundlesAddCommand / bundlesMountCommand / bundlesUpdateCommand beneath it, over the
                                     engine's inspectCheckouts / mountCheckouts / updateCheckouts; MountLayer (MountPlumbing on Git,
@@ -204,6 +207,7 @@ src/
                                       of @okfit/engine's VerifyEnvelope; the Doc forms print via Doc.print),
                                       notCurrentReason (the next step a skip or left-out line names, per kind)
     move.ts                        -- MoveLines, humanMoveDoc (human half of @okfit/engine's MoveEnvelope)
+    trust.ts                       -- trustPlanLines, humanTrustDoc, humanGrantsDoc, humanUntrustDoc (human half of the trust envelope; every value through oneLine)
     new.ts                         -- NewLines, humanNewDoc (human half of @okfit/engine's NewEnvelope; every value through oneLine)
     stale.ts                       -- humanStale / humanStaleDoc (ids link to their concept file), humanMalformed, staleSummary
     bundles.ts                     -- humanBundles (human half of @okfit/engine's BundlesEnvelope: a block per checkout, outcome

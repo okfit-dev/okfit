@@ -96,7 +96,7 @@ export interface ResolvedProjectConfig {
 	 * config (found by walking up to an ancestor directory, or planted in a shared one) holds all profile code.
 	 */
 	readonly configHeld: string | undefined;
-	/** {@link configHeld} with its reason and remedy (`owner` or `outside-repository`; `grants-unreadable` when the grants file decided first). */
+	/** `configHeld` with its reason and remedy (`owner` or `outside-repository`; `grants-unreadable` when the grants file decided first). */
 	readonly configHold: ProfileHeld | undefined;
 	/**
 	 * What the user's profile-code grants say about the working repository's root (the repository root, else the real working
@@ -109,14 +109,14 @@ export interface ResolvedProjectConfig {
 	 * covers the root, or an earlier hold decided.
 	 */
 	readonly grantHold: ProfileHeld | undefined;
-	/** Which reason switched the code off (`host`, `config-false`, `config-unset`, `not-project`); present exactly when {@link profileCode} is `disallowed`. */
+	/** Which reason switched the code off (`host`, `config-false`, `config-unset`, `not-project`); present exactly when `profileCode` is `disallowed`. */
 	readonly profileCodeOffReason?: HeldReason;
 	/**
 	 * Why the loaded profile's code was held although the config allowed it: a file it is made of is owned by another user, or
 	 * the grant does not cover it as it is now (`undefined` when it was not). The profile's code state is then `untrusted`.
 	 */
 	readonly profileHeld: string | undefined;
-	/** Which of the two it was (`owner` or `grant-stale`); present exactly when {@link profileHeld} is. */
+	/** Which of the two it was (`owner` or `grant-stale`); present exactly when `profileHeld` is. */
 	readonly profileHeldReason?: HeldReason;
 	/** Whether the loaded profile's digest is the one the grant recorded; `null` when none was compared (no grant, or no code module). */
 	readonly profileDigestMatches?: boolean | null;

@@ -1,0 +1,193 @@
+import { Clock, Effect, FileSystem, Path, Runtime, Schema } from "effect";
+import { ownerOf } from "../config/owner.js";
+import type { ResolvedProjectConfig } from "../config/resolve.js";
+import type { BundleSet } from "../config/set.js";
+import { untrustedLine } from "../render/plainLine.js";
+import { pinKeyOf } from "./judge.js";
+import type { GrantStoreError, ProfileGrant } from "./store.js";
+import { recordGrant } from "./store.js";
+
+/**
+ * `okfit trust` was refused: `blocked` (the project's config does not allow profile code, or the working repository is not
+ * one a grant can name), `owner` (a file is owned by another user and `--foreign-owner` was not given, or by more than one),
+ * `not-interactive` (nothing confirmed the grant and `--yes` was not given), `unusable` (the grants file cannot be trusted,
+ * exit 3), `store` (the file is locked or could not be written, exit 1) or `limit` (the file's bounds, exit 64). `message` is one
+ * plain line that names the command to run when there is one.
+ *
+ * @public
+ */
+export class TrustError extends Schema.TaggedError<TrustError>()("TrustError", {
+	reason: Schema.Literals(["blocked", "owner", "not-interactive", "unusable", "store", "limit"]),
+	message: Schema.String,
+}) {
+	override get [Runtime.errorExitCode](): number {
+		return this.reason === "unusable" ? 3 : this.reason === "store" ? 1 : 64;
+	}
+}
+
+/**
+ * The refusal a failed grants-file write becomes, keeping its words.
+ *
+ * @public
+ */
+export const trustErrorOf = (error: GrantStoreError): TrustError =>
+	new TrustError({
+		reason: error.reason === "unusable" ? "unusable" : error.reason === "limit" ? "limit" : "store",
+		message: untrustedLine(error.message),
+	});
+
+/**
+ * One profile the grant would cover: the bundle whose config names it, the profile's name, the manifest and module as paths
+ * relative to the repository (the pins the grant records, `null` for one outside the repository, which cannot be pinned), the
+ * digest of what was read and the sizes of the two files.
+ *
+ * @public
+ */
+export interface TrustProfile {
+	readonly bundle: string;
+	readonly name: string;
+	readonly manifest: string;
+	readonly module: string;
+	readonly pin: { readonly manifest: string; readonly module: string } | null;
+	readonly digest: string;
+	readonly bytes: number;
+}
+
+/**
+ * What `okfit trust` would grant here: the repository's root, the profiles it covers, the ones left out and why, the user id of
+ * another owner a `--foreign-owner` grant would record (`null` when every file is the user's), and whether the root already
+ * holds a grant.
+ *
+ * @public
+ */
+export interface TrustPlan {
+	readonly root: string;
+	readonly profiles: ReadonlyArray<TrustProfile>;
+	readonly skipped: ReadonlyArray<{ readonly bundle: string; readonly because: string }>;
+	readonly owner: number | null;
+}
+
+/**
+ * What the plan reads: the working repository's resolution with every grant switched off, so nothing was imported, and whether
+ * `--foreign-owner` was given.
+ *
+ * @public
+ */
+export interface TrustInput {
+	readonly resolved: ResolvedProjectConfig;
+	readonly set: BundleSet;
+	readonly foreignOwner: boolean;
+}
+
+/**
+ * Plans a grant for the working repository from its resolution under no grants. The project's `allow_code = true` must be in
+ * place already: this never turns it on. Imports nothing and writes nothing.
+ *
+ * @public
+ */
+export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: TrustInput) {
+	const { resolved, set } = input;
+	const fs = yield* FileSystem.FileSystem;
+	const path = yield* Path.Path;
+	const root = resolved.grant.root;
+	const blocked = (message: string) => new TrustError({ reason: "blocked", message: untrustedLine(message) });
+	if (resolved.profileCode === "disallowed") {
+		return yield* blocked(
+			`profile code is off here, so there is nothing to grant: ${resolved.profileCodeOff ?? "[profiles] allow_code is not set in the project's config"}`,
+		);
+	}
+	if (resolved.configHold !== undefined && resolved.configHold.reason !== "owner") {
+		return yield* blocked(`profile code cannot be granted here: ${resolved.configHold.because}`);
+	}
+
+	const profiles: Array<TrustProfile> = [];
+	const skipped: Array<{ readonly bundle: string; readonly because: string }> = [];
+	const files = new Set<string>(resolved.configPath === undefined ? [] : [resolved.configPath]);
+	for (const entry of set.bundles) {
+		if (entry.grant === null || entry.held === undefined) continue;
+		if (entry.held.reason !== "ungranted" && entry.held.reason !== "owner") {
+			skipped.push({ bundle: entry.name, because: entry.held.because });
+			continue;
+		}
+		for (const source of entry.profileSources) {
+			if (source.module === undefined) continue;
+			if (source.refusal !== undefined) {
+				skipped.push({ bundle: entry.name, because: `the profile did not load: ${source.refusal}` });
+				continue;
+			}
+			const manifest = pinKeyOf(root, source.manifest, path);
+			const module = pinKeyOf(root, source.module, path);
+			const name = entry.profile._tag === "Some" ? entry.profile.value.name : entry.profileName;
+			const bytes = yield* Effect.all([fs.stat(source.manifest), fs.stat(source.module)]).pipe(
+				Effect.map(([a, b]) => Number(a.size) + Number(b.size)),
+				Effect.orElseSucceed(() => 0),
+			);
+			files.add(source.manifest);
+			files.add(source.module);
+			profiles.push({
+				bundle: entry.name,
+				name: untrustedLine(name),
+				manifest: manifest ?? source.manifest,
+				module: module ?? source.module,
+				pin: manifest === undefined || module === undefined ? null : { manifest, module },
+				digest: source.digest,
+				bytes,
+			});
+		}
+	}
+
+	// Ownership: every file the grant rests on and the repository's own marker must be the user's, or one other user's, named.
+	const marker = (yield* fs.exists(path.join(root, ".git"))) ? path.join(root, ".git") : root;
+	const others = new Set<number>();
+	for (const file of [marker, ...files]) {
+		const uid = yield* ownerOf(file);
+		if (uid !== undefined && resolved.codeOwner !== undefined && uid !== resolved.codeOwner) others.add(uid);
+	}
+	if (others.size > 1) {
+		return yield* new TrustError({
+			reason: "owner",
+			message: "the files this grant rests on are owned by more than one other user, so none can be granted",
+		});
+	}
+	const [other] = [...others];
+	if (other !== undefined && !input.foreignOwner) {
+		return yield* new TrustError({
+			reason: "owner",
+			message: `the repository or a file of its profile is owned by another user (uid ${other}); if you trust this repository, run \`okfit trust --foreign-owner\` in it`,
+		});
+	}
+	return {
+		root,
+		profiles: profiles.toSorted((a, b) => (a.manifest < b.manifest ? -1 : a.manifest > b.manifest ? 1 : 0)),
+		skipped,
+		owner: other ?? null,
+	} satisfies TrustPlan;
+});
+
+/**
+ * Records `plan` in the grants file `file` (`mode` `track` follows edits to the profile; `pinned` covers only the digests
+ * read): `recorded`, or `unchanged` when the root already held exactly this grant. A profile that lies outside the repository
+ * cannot be pinned and is left out of a pinned grant.
+ *
+ * @public
+ */
+export const applyTrust = Effect.fn("ProfileGrants.apply")(function* (
+	file: string,
+	plan: TrustPlan,
+	mode: "pinned" | "track",
+) {
+	const millis = yield* Clock.currentTimeMillis;
+	const grant: ProfileGrant = {
+		root: plan.root,
+		at: new Date(millis).toISOString(),
+		mode,
+		owner: plan.owner,
+		profiles: plan.profiles.flatMap((profile) =>
+			profile.pin === null
+				? []
+				: [{ manifest: profile.pin.manifest, module: profile.pin.module, digest: profile.digest }],
+		),
+	};
+	const outcome = yield* recordGrant(file, grant).pipe(Effect.mapError(trustErrorOf));
+	return { outcome, grant } as const;
+});
