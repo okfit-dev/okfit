@@ -23,11 +23,11 @@ sources:
     title: The allow-list behind the editor's quick fix that opens a terminal with okfit trust typed.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T03:46:35Z
+  at: 2026-12-21T03:58:47Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 04b69b1ecd10bcc4
+    body: 06eef69148bdf3ba
 ---
 
 # Profile code also needs a grant the user made on this machine, and an agent cannot make one
@@ -155,8 +155,9 @@ limits, not bugs:
   determined. A person who runs the command in a shell an agent host was detected in (a `!` command in Claude Code) says who they
   are with the same flag or variable. What stays open is what the guard's own limits leave open, and a session with no plugin.
 - **The agent guard is advice with a hole, not a control.** It fails open on an error of its own and on an unreadable input, and
-  it reads no script in a file, alias, variable holding the command, `set -a`, `read` or `printf -v` into the variable, or a
-  `Write` or `Edit` that puts the variable in an rc file or `.env` ([what it does not read](../limitations/guard-unread-expansions.md)).
-  `okfit trust --help` is denied too. The prompt on a terminal, with a human audience, is the real gate, and `--yes` is a
+  it reads no script in a file, alias, `package.json` script, variable holding the command, `set -a`, `read` or `printf -v` into the
+  variable, or a `Write` or `Edit` that puts the variable in an rc file or `.env`, and that list is illustrative, not complete
+  ([what it does not read](../limitations/guard-grant-unread-spellings.md)). A word over 8,192 characters in an assignment is
+  denied unread, and a search or a listing, and `okfit trust --help`, pass. The prompt on a terminal, with a human audience, is the real gate, and `--yes` is a
   deliberate bypass.
 - **An npm script, Makefile or devcontainer that sets `OKFIT_TRUSTED_ROOTS` already runs code**, so setting it there is out of scope.

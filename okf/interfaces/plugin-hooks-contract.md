@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T03:54:22Z
+  at: 2026-12-21T03:58:47Z
 tags:
   - architecture
 verified:
@@ -39,7 +39,7 @@ verified:
     at: 2026-12-05T23:43:56Z
 x-okfit-integrity:
   generated:
-    body: 3234dbc86d141489
+    body: 3a2ed829834fc4a7
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:56Z
@@ -498,8 +498,16 @@ after quote removal (`export OKFIT_TRUSTED_RO''OTS=x`), a heredoc or here-string
 `tee -a rc <<< '…'`) when its body assigns the variable, and the code of `node -e`, `python -c`, `ruby -e`, `perl -e` and
 `deno eval` when it names `okfit` and `trust` as tokens (a `spawnSync("okfit", ["trust"])` has no blank in it) or assigns the
 variable. `okfit untrust`, `okfit trust --list` and `okfit trust --dry-run`
-(exact flags; `--list=x`, `--no-list` and `--no-dry-run` are not them) pass, and so does any command that only prints or searches
-for the text (`grep`, `cat`, `ls` and the like name it as an argument). The check reads no config, takes no snapshot and asks the
+(exact flags; `--list=x`, `--no-list` and `--no-dry-run` are not them) pass, and so do `okfit trust --help` and `-h`, with any
+other flag on the line (the CLI prints the usage first and acts on nothing, which an end-to-end test of the built CLI pins; a
+`--help` after `--` is an operand, not the flag). A command that only searches or lists passes whatever text it names: `grep`
+and its siblings (`egrep`, `fgrep`, `zgrep`, `rg`, `ag`, `ack`, `ugrep`), `cat` and its siblings (`zcat`, `tac`, `nl`, `less`,
+`more`, `bat`), `ls`, `head`, `tail`, `wc`, `diff`, `which`, `whereis`, `type`, `man`, and `git` with a reading subcommand (`grep`,
+`log`, `show`, `diff`, `blame`, `shortlog`, `describe`, `status`, `ls-files`, `ls-tree`, `cat-file`, `rev-list`, `reflog`) and no
+`-c`, `--config-env` or `git grep -O` (a config value or a pager can run a command, so those are read as command lines).
+`echo` and `printf` pass with `okfit trust` among their words and are denied when a word assigns `OKFIT_TRUSTED_ROOTS`, because
+`echo … >> ~/.zshrc` is how the assignment reaches a shell that reads it later and the check does not read the redirection to
+tell the two apart. The check reads no config, takes no snapshot and asks the
 CLI nothing, so it denies in a project with no config and when `okfit context` fails, and it runs only for `Bash` (a `Write` or
 `Edit` that puts the variable in a file is not read). Each deny is three lines, the reason the host shows the agent. For `okfit trust`:
 
@@ -531,8 +539,8 @@ Split it into smaller commands, or give the user the command in a bash code bloc
 Not read, and so not denied (the list is illustrative, not complete, and is kept in [the Limitation](../limitations/guard-grant-unread-spellings.md)):
 a script in a file, an alias, a `package.json` script or a Makefile target, a variable that holds the command, `tmux send-keys`,
 `PROMPT_COMMAND`, `set -a`, `read` or `printf -v` into the variable, and a `Write` or `Edit` that persists it (an rc file,
-`.env`); a spelling the parser reads as something else is denied loosely (`okfit trust
---help` is denied, and so is a command that names `okfit` and `trust` as plain words in an interpreter's script). The check
+`.env`); a spelling the parser reads as something else is denied loosely (a command that names `okfit` and `trust` as tokens in an interpreter's code is denied even when it only prints them, as
+`python3 -c 'print("okfit trust")'`). The check
 fails open on an error of its own, like the rest of the guard, and honours `OKFIT_HOOKS=off`.
 
 **Fail open.** No Node, no CLI found, a CLI that fails or prints something

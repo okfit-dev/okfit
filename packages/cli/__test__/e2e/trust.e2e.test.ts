@@ -371,6 +371,48 @@ describe("okfit trust, through the built bin", () => {
 			}).pipe(Effect.provide(NodeServices.layer)),
 	);
 
+	it.effect(
+		"--help and -h print the usage and write nothing, whatever else is on the line (the plugin guard allows them for that reason)",
+		() =>
+			Effect.gen(function* () {
+				const sandbox = yield* Effect.promise(() => makeSandbox());
+				yield* Effect.promise(() => seedProfileProject(sandbox.cwd));
+				const lines = [
+					["--help"],
+					["-h"],
+					["--yes", "--help"],
+					["--help", "--yes"],
+					["--yes", "--track", "-h"],
+					["--yes", "--config", "--help"],
+					["--yes", "--root", "-h"],
+				];
+				for (const line of lines) {
+					const result = yield* runOkfit(["trust", ...line], sandbox);
+					assert.include(result.stdout, "Allow the working repository's profile code to run", line.join(" "));
+					assert.notInclude(result.stdout, "granted:", line.join(" "));
+					assert.isFalse(
+						yield* Effect.promise(() =>
+							stat(grantsFileOf(sandbox)).then(
+								() => true,
+								() => false,
+							),
+						),
+						line.join(" "),
+					);
+				}
+				// the control: the same line without the help flag does grant, so the check above can fail
+				assert.strictEqual((yield* runOkfit(["trust", "--yes"], sandbox)).exitCode, 0);
+				assert.isTrue(
+					yield* Effect.promise(() =>
+						stat(grantsFileOf(sandbox)).then(
+							() => true,
+							() => false,
+						),
+					),
+				);
+			}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
 	it.effect.skipIf(process.platform === "win32")(
 		"a data directory that is a link with no grants file in it reads as unreadable, and trust and untrust both say so",
 		() =>

@@ -13,11 +13,11 @@ sources:
     title: decide runs the grant check before it asks the CLI anything, and fails open on an error of its own.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T03:54:22Z
+  at: 2026-12-21T03:58:47Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 5d2c233d76f242c2
+    body: 0becf4078998ffc6
 ---
 
 # The guard that keeps agents from granting profile code reads a shell command, not what a script, an alias or an environment file holds
@@ -58,8 +58,9 @@ past it.
 
 The call is allowed and the grant is made, or the variable is set for later runs. The guard also fails open: an error of its
 own, an unreadable tool input or a missing Node allows the call with one `okfit:` line on stderr. The other way costs a false
-deny: `okfit trust --help` is denied, and so is a command a parser cannot finish when it names `okfit` and `trust` as plain
-words in an interpreter's script.
+deny: an interpreter's code that names `okfit` and `trust` as tokens is denied even when it only prints them
+(`python3 -c 'print("okfit trust")'`), so is a command a parser cannot finish when it names them as plain words, and so is a
+word over 8,192 characters in an `export`, `declare` or `env` segment.
 
 ## Why it is acceptable, and what would fix it
 

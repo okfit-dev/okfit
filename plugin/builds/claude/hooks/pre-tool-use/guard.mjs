@@ -10100,9 +10100,18 @@ const READERS = /* @__PURE__ */ new Set([
 	"grep",
 	"egrep",
 	"fgrep",
+	"zgrep",
 	"rg",
 	"ag",
+	"ack",
+	"ugrep",
 	"cat",
+	"zcat",
+	"tac",
+	"nl",
+	"less",
+	"more",
+	"bat",
 	"ls",
 	"head",
 	"tail",
@@ -10113,6 +10122,42 @@ const READERS = /* @__PURE__ */ new Set([
 	"type",
 	"man"
 ]);
+const GIT_READERS = /* @__PURE__ */ new Set([
+	"grep",
+	"log",
+	"show",
+	"diff",
+	"blame",
+	"shortlog",
+	"describe",
+	"status",
+	"ls-files",
+	"ls-tree",
+	"cat-file",
+	"rev-list",
+	"reflog"
+]);
+const GIT_VALUE_OPTIONS = /* @__PURE__ */ new Set([
+	"-C",
+	"--git-dir",
+	"--work-tree",
+	"--namespace",
+	"--super-prefix"
+]);
+const gitReads = (words) => {
+	for (let i = 1; i < words.length; i++) {
+		const word = words[i];
+		if (word === void 0) return false;
+		if (word === "-c" || /^-c./.test(word) || word.startsWith("--config-env")) return false;
+		if (word.startsWith("-")) {
+			if (GIT_VALUE_OPTIONS.has(word)) i++;
+			continue;
+		}
+		if (!GIT_READERS.has(word)) return false;
+		return !(word === "grep" && words.slice(i + 1).some((arg) => arg !== void 0 && /^(?:-O|--open-files-in-pager)/.test(arg)));
+	}
+	return false;
+};
 const PRINTERS = /* @__PURE__ */ new Set(["echo", "printf"]);
 const INTERPRETERS = /* @__PURE__ */ new Set([
 	"node",
@@ -10186,12 +10231,14 @@ const NEGATED_READ_ONLY = /^--(?:no-)?(?:list|dry-run)=|^--no-(?:list|dry-run)$/
 const readOnlyFrom = (words) => {
 	const flag = new Array(words.length + 1).fill(false);
 	const negated = new Array(words.length + 1).fill(false);
+	const help = new Array(words.length + 1).fill(false);
 	for (let i = words.length - 1; i >= 0; i--) {
 		const word = words[i];
 		flag[i] = flag[i + 1] === true || word === "--list" || word === "--dry-run";
 		negated[i] = negated[i + 1] === true || word !== void 0 && NEGATED_READ_ONLY.test(word);
+		help[i] = word === "--" ? false : word === "--help" || word === "-h" || help[i + 1] === true;
 	}
-	return (from) => flag[from] === true && negated[from] !== true;
+	return (from) => flag[from] === true && negated[from] !== true || help[from] === true;
 };
 const readOnly = (words) => readOnlyFrom(words)(0);
 const runsTrustFrom = (words) => {
@@ -10282,17 +10329,22 @@ const envSplitStrings = (words) => {
 	}
 	return strings;
 };
-const gitAliasCommands = (words) => {
+const gitConfigCommands = (words) => {
 	const commands = [];
+	const take = (pair) => {
+		const equals = pair?.indexOf("=") ?? -1;
+		if (pair === void 0 || equals < 0) return;
+		const value = pair.slice(equals + 1);
+		if (value.startsWith("!") || /\s/.test(value)) commands.push(value.startsWith("!") ? value.slice(1) : value);
+	};
 	for (let i = 1; i < words.length; i++) {
 		const word = words[i];
 		if (word === void 0) continue;
-		const equals = word.indexOf("=");
-		if (equals > 0 && word[equals + 1] === "!" && /^(?:-c)?alias\./.test(word.slice(0, equals))) commands.push(word.slice(equals + 2));
-		else if (equals < 0 && word.startsWith("alias.")) {
-			const next = words[i + 1];
-			if (next?.startsWith("!")) commands.push(next.slice(1));
-		}
+		if (word === "-c") take(words[i + 1]);
+		else if (/^-c./.test(word) && !word.startsWith("--")) take(word.slice(2));
+		else if (word.startsWith("-O") && word.length > 2) commands.push(word.slice(2));
+		else if (word.startsWith("--open-files-in-pager=")) commands.push(word.slice(22));
+		else if (word.startsWith("alias.") && !word.includes("=") && words[i + 1]?.startsWith("!")) commands.push(words[i + 1].slice(1));
 	}
 	return commands;
 };
@@ -10305,7 +10357,7 @@ const segmentFinding = (segment, nested, source) => {
 	const command = ShellCommand.fromSegment(segment);
 	const name = getOrUndefined(command.name);
 	const base = name === void 0 ? void 0 : baseName(name);
-	const reader = base !== void 0 && READERS.has(base);
+	const reader = base !== void 0 && (READERS.has(base) || base === "git" && gitReads([name, ...command.args.map(literalOf)]));
 	const printer = base !== void 0 && PRINTERS.has(base);
 	if (segment.assignments.some((assignment) => assignment.name === VARIABLE)) return "trusted-roots";
 	if (!reader) {
@@ -10349,7 +10401,7 @@ const segmentFinding = (segment, nested, source) => {
 	if (base === "trap") {
 		for (const word of words.slice(1)) if (word !== void 0 && word !== "") lines.push(word);
 	}
-	if (base === "git") lines.push(...gitAliasCommands(words));
+	if (base === "git") lines.push(...gitConfigCommands(words));
 	for (const text of lines) {
 		const found = nested(text);
 		if (found !== void 0) return found;

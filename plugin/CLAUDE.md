@@ -170,7 +170,9 @@ reads no config and no CLI answer, so it applies whatever the project says and w
 block. Known limits (the list is illustrative, not complete; `okf/limitations/guard-grant-unread-spellings.md`): the guard
 fails open on an error of its own; a script in a file, an alias, a `package.json` script or Makefile target, a variable holding
 the command, `tmux send-keys`, `PROMPT_COMMAND`, `set -a`, `read`/`printf -v` into the variable, and a `Write`/`Edit` that puts the
-variable in an rc file or `.env` are not read; `okfit trust --help` is denied. `orientation.sh` adds one fixed line (the command only, matched against
+variable in an rc file or `.env` are not read. A search or a listing passes whatever text it names (`grep`, `rg`, `git grep`,
+`git log` and the other readers in the contract), and so does `okfit trust --help` or `-h`; `echo` and `printf` pass except with
+an assignment of the variable. `orientation.sh` adds one fixed line (the command only, matched against
 `okfit trust` and `okfit trust --foreign-owner`) when `okfit context` reports `profile_source.held.remedy`.
 
 The session and validate hooks source the pluginfinity hook library first, read input only

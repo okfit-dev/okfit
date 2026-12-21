@@ -123,8 +123,11 @@ describe("trustFinding: okfit trust", () => {
 			"okfit trust --dry-run=false --yes",
 			"okfit trust --no-dry-run --yes",
 			"okfit trust --dry-runs --yes",
-			"okfit trust --help",
 			"okfit trust --yes --list=false",
+			"okfit trust --yes -- --help",
+			"okfit trust --yes --help=false",
+			"okfit trust --yes --helpful",
+			"okfit trust --yes -hh",
 		]);
 	});
 
@@ -228,6 +231,69 @@ describe("trustFinding: OKFIT_TRUSTED_ROOTS", () => {
 			"unset OKFIT_TRUSTED_ROOTS",
 			"sed -n 1,5p README.md",
 		]);
+	});
+});
+
+describe("trustFinding: what only prints or searches", () => {
+	describe("allows the help flags, which print the usage before anything is acted on", () => {
+		allowed([
+			"okfit trust --help",
+			"okfit trust -h",
+			"okfit trust --yes --help",
+			"okfit trust --help --yes",
+			"okfit trust --yes --track -h",
+			"pnpm exec okfit trust --help",
+			"npx okfit trust --yes --help",
+			"okfit.exe trust --help",
+		]);
+	});
+
+	describe("allows a search or a listing whose pattern or argument is the dangerous text", () => {
+		allowed([
+			"git grep -n 'OKFIT_TRUSTED_ROOTS='",
+			"git grep OKFIT_TRUSTED_ROOTS= -- docs",
+			"git log --grep OKFIT_TRUSTED_ROOTS=x",
+			"git log -S'okfit trust' --oneline",
+			"git log --grep='okfit trust --yes'",
+			"git -C docs log --grep okfit trust",
+			"git grep okfit trust",
+			"git diff -- okfit trust",
+			"git show HEAD:okfit trust",
+			"git blame okfit trust",
+			"git --no-pager log --grep OKFIT_TRUSTED_ROOTS=x",
+			"rg OKFIT_TRUSTED_ROOTS= packages",
+			"ag okfit trust plugin",
+			"ack OKFIT_TRUSTED_ROOTS= .",
+			"zgrep okfit trust log.gz",
+			"less okfit trust",
+			"bat okfit trust",
+		]);
+	});
+
+	describe("denies a git that is not only a reader", () => {
+		denied("trusted-roots", [
+			"git commit -m x && export OKFIT_TRUSTED_ROOTS=*",
+			"git log; OKFIT_TRUSTED_ROOTS=* okfit validate",
+		]);
+		denied("trust", [
+			"git -c alias.log='!okfit trust --yes' log",
+			"git -c core.pager='okfit trust --yes' log",
+			"git -ccore.pager='okfit trust --yes' log",
+			"git -c core.pager='okfit trust --yes' grep x",
+			"git grep -O'okfit trust --yes' x",
+			"git grep --open-files-in-pager='okfit trust --yes' x",
+			"git $SUB okfit trust",
+			"git log $(okfit trust --yes)",
+		]);
+	});
+
+	describe("still denies echo and printf only for an assignment of the variable", () => {
+		denied("trusted-roots", [
+			'echo "OKFIT_TRUSTED_ROOTS=/x"',
+			"printf '%s\\n' OKFIT_TRUSTED_ROOTS=/x",
+			"echo 'export OKFIT_TRUSTED_ROOTS=/x' | tee -a ~/.zshrc",
+		]);
+		allowed(["echo okfit trust --yes", "printf 'okfit trust --yes\\n'", "echo OKFIT_TRUSTED_ROOTS"]);
 	});
 });
 

@@ -81,9 +81,18 @@ const READERS: ReadonlySet<string> = new Set([
 	"grep",
 	"egrep",
 	"fgrep",
+	"zgrep",
 	"rg",
 	"ag",
+	"ack",
+	"ugrep",
 	"cat",
+	"zcat",
+	"tac",
+	"nl",
+	"less",
+	"more",
+	"bat",
 	"ls",
 	"head",
 	"tail",
@@ -94,6 +103,55 @@ const READERS: ReadonlySet<string> = new Set([
 	"type",
 	"man",
 ]);
+
+/** Subcommands of `git` that only read and print: their words are patterns, revisions and paths, never a command. */
+const GIT_READERS: ReadonlySet<string> = new Set([
+	"grep",
+	"log",
+	"show",
+	"diff",
+	"blame",
+	"shortlog",
+	"describe",
+	"status",
+	"ls-files",
+	"ls-tree",
+	"cat-file",
+	"rev-list",
+	"reflog",
+]);
+
+/** Global options of `git` that take a value in the next word. */
+const GIT_VALUE_OPTIONS: ReadonlySet<string> = new Set([
+	"-C",
+	"--git-dir",
+	"--work-tree",
+	"--namespace",
+	"--super-prefix",
+]);
+
+/**
+ * Whether a segment is a `git` that only reads: a reader subcommand, no `-c` or `--config-env` before it (a config value can
+ * name a pager, an editor or an alias that runs a command), no word before it that cannot be read, and for `grep` no `-O` (which
+ * opens the matches in a program).
+ */
+const gitReads = (words: ReadonlyArray<string | undefined>): boolean => {
+	for (let i = 1; i < words.length; i++) {
+		const word = words[i];
+		if (word === undefined) return false;
+		if (word === "-c" || /^-c./.test(word) || word.startsWith("--config-env")) return false;
+		if (word.startsWith("-")) {
+			if (GIT_VALUE_OPTIONS.has(word)) i++;
+			continue;
+		}
+		if (!GIT_READERS.has(word)) return false;
+		return !(
+			word === "grep" &&
+			words.slice(i + 1).some((arg) => arg !== undefined && /^(?:-O|--open-files-in-pager)/.test(arg))
+		);
+	}
+	return false;
+};
 
 /** Readers that also print their words: harmless for `okfit trust`, not for a line they append to a shell's rc file. */
 const PRINTERS: ReadonlySet<string> = new Set(["echo", "printf"]);
@@ -176,18 +234,21 @@ const NEGATED_READ_ONLY = /^--(?:no-)?(?:list|dry-run)=|^--no-(?:list|dry-run)$/
 
 /**
  * Whether the words from an index on make `okfit trust` read-only: an exact `--list` or `--dry-run`, and none of its negated or
- * `=`-valued spellings. Answers for every index from two backward passes, so asking at each `okfit` word of a long command costs
+ * `=`-valued spellings, or an exact `--help` or `-h` before any `--`. Answers for every index from two backward passes, so asking at each `okfit` word of a long command costs
  * one scan in all, not one per word.
  */
 const readOnlyFrom = (words: ReadonlyArray<string | undefined>): ((from: number) => boolean) => {
 	const flag = new Array<boolean>(words.length + 1).fill(false);
 	const negated = new Array<boolean>(words.length + 1).fill(false);
+	const help = new Array<boolean>(words.length + 1).fill(false);
 	for (let i = words.length - 1; i >= 0; i--) {
 		const word = words[i];
 		flag[i] = flag[i + 1] === true || word === "--list" || word === "--dry-run";
 		negated[i] = negated[i + 1] === true || (word !== undefined && NEGATED_READ_ONLY.test(word));
+		// `--help` and `-h` print the usage and stop, before any flag is acted on; one after `--` is an operand, not the flag.
+		help[i] = word === "--" ? false : word === "--help" || word === "-h" || help[i + 1] === true;
 	}
-	return (from) => flag[from] === true && negated[from] !== true;
+	return (from) => (flag[from] === true && negated[from] !== true) || help[from] === true;
 };
 
 /** The options that make `okfit trust` read-only. */
@@ -341,18 +402,29 @@ const envSplitStrings = (words: ReadonlyArray<string | undefined>): ReadonlyArra
 	return strings;
 };
 
-/** The shell command a git alias word holds: `alias.x=!cmd` (after `-c`, or as `-calias.x=!cmd`), or `alias.x` then `!cmd` for `git config`. */
-const gitAliasCommands = (words: ReadonlyArray<string | undefined>): ReadonlyArray<string> => {
+/**
+ * The command lines a git word holds: the value of `-c key=value` (or `-ckey=value`), which can name a pager, an editor or
+ * a `!` alias that runs a shell command, the program `git grep -O` opens its matches in, and the command of
+ * `git config alias.x '!cmd'`. A value with no blank and no `!` is
+ * skipped: it names a program by itself and is no command line.
+ */
+const gitConfigCommands = (words: ReadonlyArray<string | undefined>): ReadonlyArray<string> => {
 	const commands: Array<string> = [];
+	const take = (pair: string | undefined): void => {
+		const equals = pair?.indexOf("=") ?? -1;
+		if (pair === undefined || equals < 0) return;
+		const value = pair.slice(equals + 1);
+		if (value.startsWith("!") || /\s/.test(value)) commands.push(value.startsWith("!") ? value.slice(1) : value);
+	};
 	for (let i = 1; i < words.length; i++) {
 		const word = words[i];
 		if (word === undefined) continue;
-		const equals = word.indexOf("=");
-		if (equals > 0 && word[equals + 1] === "!" && /^(?:-c)?alias\./.test(word.slice(0, equals))) {
-			commands.push(word.slice(equals + 2));
-		} else if (equals < 0 && word.startsWith("alias.")) {
-			const next = words[i + 1];
-			if (next?.startsWith("!")) commands.push(next.slice(1));
+		if (word === "-c") take(words[i + 1]);
+		else if (/^-c./.test(word) && !word.startsWith("--")) take(word.slice(2));
+		else if (word.startsWith("-O") && word.length > 2) commands.push(word.slice(2));
+		else if (word.startsWith("--open-files-in-pager=")) commands.push(word.slice("--open-files-in-pager=".length));
+		else if (word.startsWith("alias.") && !word.includes("=") && words[i + 1]?.startsWith("!")) {
+			commands.push((words[i + 1] as string).slice(1));
 		}
 	}
 	return commands;
@@ -370,7 +442,8 @@ const segmentFinding = (
 	const command = ShellCommand.fromSegment(segment);
 	const name = Option.getOrUndefined(command.name);
 	const base = name === undefined ? undefined : baseName(name);
-	const reader = base !== undefined && READERS.has(base);
+	const reader =
+		base !== undefined && (READERS.has(base) || (base === "git" && gitReads([name, ...command.args.map(literalOf)])));
 	const printer = base !== undefined && PRINTERS.has(base);
 
 	// An assignment prefix (`OKFIT_TRUSTED_ROOTS=* okfit validate`, or on its own).
@@ -437,7 +510,7 @@ const segmentFinding = (
 		for (const word of words.slice(1)) if (word !== undefined && /\s/.test(word)) lines.push(word);
 	}
 	if (base === "trap") for (const word of words.slice(1)) if (word !== undefined && word !== "") lines.push(word);
-	if (base === "git") lines.push(...gitAliasCommands(words));
+	if (base === "git") lines.push(...gitConfigCommands(words));
 	for (const text of lines) {
 		const found = nested(text);
 		if (found !== undefined) return found;
