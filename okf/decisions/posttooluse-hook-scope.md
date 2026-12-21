@@ -8,7 +8,7 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-01T01:11:49Z
+  at: 2026-12-21T19:41:21Z
 status: stable
 verified:
   - by: human:spencer
@@ -27,7 +27,7 @@ verified:
     at: 2026-12-03T01:17:02Z
 x-okfit-integrity:
   generated:
-    body: ecfe0c7712762270
+    body: 500a7d68df33e00b
   verified:
     by: human:spencer
     at: 2026-12-03T01:17:02Z
@@ -67,11 +67,11 @@ emitted as `additionalContext`. The hook's other job is unchanged: when
 the config sets `actors.agent`, a concept file (never `index.md` or
 `log.md`) whose frontmatter has no `generated.by` blocks on `Write` and
 warns on `Edit`, with the exact `by:` value to add in the message
-([#74](https://github.com/spencerbeggs/okfit/issues/74)) — the hook is
+([#74](https://github.com/okfit-dev/okfit/issues/74)) — the hook is
 the one place that knows the write came from the agent, which the
 language server has no way to know. A `Bash` write to a bundle concept
 (heredoc, `tee`, `cp`, `sed -i`) gets the same `generated.by` check
-([#223](https://github.com/spencerbeggs/okfit/issues/223)), so one bundle
+([#223](https://github.com/okfit-dev/okfit/issues/223)), so one bundle
 does not end up with two shapes. Lint and profile findings are now
 delivered exclusively by the registered language server, with ranges the
 hook's whole-file grep-and-filter approach could never produce.

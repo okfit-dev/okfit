@@ -3,13 +3,13 @@
 	"version": "0.0.0",
 	"private": true,
 	"description": "Monorepo for okfit: Node.js tooling for the Open Knowledge Format (OKF).",
-	"homepage": "https://github.com/spencerbeggs/okfit#readme",
+	"homepage": "https://github.com/okfit-dev/okfit#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/okfit/issues"
+		"url": "https://github.com/okfit-dev/okfit/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/okfit.git"
+		"url": "git+https://github.com/okfit-dev/okfit.git"
 	},
 	"license": "MIT",
 	"author": {

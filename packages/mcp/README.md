@@ -1,6 +1,6 @@
 # @okfit/mcp
 
-Model Context Protocol server for [okfit](https://github.com/spencerbeggs/okfit). Gives agents structured access to an Open Knowledge Format bundle: concepts, types, tags, the link graph, and staleness.
+Model Context Protocol server for [okfit](https://github.com/okfit-dev/okfit). Gives agents structured access to an Open Knowledge Format bundle: concepts, types, tags, the link graph, and staleness.
 
 > **Part of the okfit kit.** Most users want **[@okfit/plugin](https://www.npmjs.com/package/@okfit/plugin)**, which pulls this package in automatically and launches this server through the Claude Code plugin's `mcpServers.mcp` entry.
 
@@ -72,7 +72,7 @@ Resources are the project's own bundle's; a mounted bundle is reached through to
   a directory above it, that links out of the bundle (or dangles) is refused
   with `<path> links out of the bundle`, and a link at the file itself is
   refused even when it is swapped in during the read; a race through a
-  directory above the file can still win (spencerbeggs/okfit#524). A file
+  directory above the file can still win (okfit-dev/okfit#524). A file
   that was replaced under the read (an editor save landing mid-read) is
   answered `<path> changed while it was read; try again`, and a retry succeeds.
   The listing is one entry per concept and uncursored.

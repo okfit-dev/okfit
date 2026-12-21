@@ -21,13 +21,13 @@ sources:
     resource: ../../lib/test/built-siblings.mjs
     title: The resolve hook of the e2e children
   - id: issue-639
-    resource: https://github.com/spencerbeggs/okfit/issues/639
+    resource: https://github.com/okfit-dev/okfit/issues/639
     title: "Tests: split the CI test run into tiers"
   - id: issue-640
-    resource: https://github.com/spencerbeggs/okfit/issues/640
+    resource: https://github.com/okfit-dev/okfit/issues/640
     title: "Tests: the fact graph's loop fuzz times out on a CI runner"
   - id: issue-556
-    resource: https://github.com/spencerbeggs/okfit/issues/556
+    resource: https://github.com/okfit-dev/okfit/issues/556
     title: "ci: run CLI e2e tests in their own job against a built CLI instead of tsx spawns"
 generated:
   by: okfit/claude-code

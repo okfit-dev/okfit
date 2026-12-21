@@ -14,7 +14,7 @@ sources:
     title: submitCheckouts, the in-flight rule and its approval exception.
   - resource: ../../packages/engine/src/submit/edits.ts
     title: collectEdits leaves generated files out of the carried edits.
-  - resource: https://github.com/spencerbeggs/okfit/issues/444
+  - resource: https://github.com/okfit-dev/okfit/issues/444
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code

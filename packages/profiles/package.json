@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "Named OKF configuration profiles for okfit, starting with the software-project profile.",
 	"keywords": ["okf", "open-knowledge-format", "profiles", "effect"],
-	"homepage": "https://github.com/spencerbeggs/okfit/tree/main/packages/profiles#readme",
+	"homepage": "https://github.com/okfit-dev/okfit/tree/main/packages/profiles#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/okfit/issues"
+		"url": "https://github.com/okfit-dev/okfit/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/okfit.git",
+		"url": "git+https://github.com/okfit-dev/okfit.git",
 		"directory": "packages/profiles"
 	},
 	"license": "MIT",

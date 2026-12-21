@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "The okfit engine: platform layer, config discovery, and the validate, verify, sync, init and context programs shared by the okfit CLI and MCP server.",
 	"keywords": ["okf", "open-knowledge-format", "effect"],
-	"homepage": "https://github.com/spencerbeggs/okfit/tree/main/packages/engine#readme",
+	"homepage": "https://github.com/okfit-dev/okfit/tree/main/packages/engine#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/okfit/issues"
+		"url": "https://github.com/okfit-dev/okfit/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/okfit.git",
+		"url": "git+https://github.com/okfit-dev/okfit.git",
 		"directory": "packages/engine"
 	},
 	"license": "MIT",

@@ -10,7 +10,7 @@ sources:
     title: inspectCheckouts, mountCheckouts and updateCheckouts map declared checkouts onto the plumbing; an unmanaged one is inspected only.
   - resource: ../../packages/engine/src/mounts/plumbing.ts
     title: The only code that runs git commands which change a checkout.
-  - resource: https://github.com/spencerbeggs/okfit/issues/447
+  - resource: https://github.com/okfit-dev/okfit/issues/447
     title: The mounts slice of the multi-bundle epic.
 generated:
   by: okfit/claude-code

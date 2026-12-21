@@ -1,6 +1,6 @@
 # @okfit/plugin
 
-The one package to install for [okfit](https://github.com/spencerbeggs/okfit) in a repository. It brings the `okfit` CLI, the `okfit-mcp` server and the `okfit-lsp` server onto your PATH so the okfit Claude Code plugin can find them.
+The one package to install for [okfit](https://github.com/okfit-dev/okfit) in a repository. It brings the `okfit` CLI, the `okfit-mcp` server and the `okfit-lsp` server onto your PATH so the okfit Claude Code plugin can find them.
 
 ```bash
 pnpm add -D @okfit/plugin

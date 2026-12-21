@@ -7,7 +7,7 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-11-21T01:51:15Z
+  at: 2026-12-21T19:41:21Z
 status: stable
 verified:
   - by: human:spencer
@@ -18,7 +18,7 @@ verified:
     at: 2026-11-23T22:13:15Z
 x-okfit-integrity:
   generated:
-    body: c7717c059c982a5a
+    body: 43efcd71294297c1
   verified:
     by: human:spencer
     at: 2026-11-23T22:13:15Z
@@ -34,11 +34,11 @@ The `software-project` profile shipped with six types (`Project`,
 tags. Migrating three real repositories onto it through `/okfit-migrate`
 (rolldown-pnpm-config at 56 concepts, spencerbeggs/website at 13,
 savvy-web/systems) produced the same friction each time, filed as
-[#35](https://github.com/spencerbeggs/okfit/issues/35) through
-[#39](https://github.com/spencerbeggs/okfit/issues/39),
-[#46](https://github.com/spencerbeggs/okfit/issues/46),
-[#60](https://github.com/spencerbeggs/okfit/issues/60) through
-[#62](https://github.com/spencerbeggs/okfit/issues/62): an ordered release
+[#35](https://github.com/okfit-dev/okfit/issues/35) through
+[#39](https://github.com/okfit-dev/okfit/issues/39),
+[#46](https://github.com/okfit-dev/okfit/issues/46),
+[#60](https://github.com/okfit-dev/okfit/issues/60) through
+[#62](https://github.com/okfit-dev/okfit/issues/62): an ordered release
 procedure forced into `Convention`'s imperative-rule shape with a staleness
 cadence it does not want; a repo-private glossary squeezed into
 `Reference`, which is defined as mirrored *external* material; a known
@@ -81,7 +81,7 @@ extensions:
   one) and `pins` is a `path`-kind list of sibling Modules. Core validates
   neither beyond presence, exactly as `resource` is treated today.
 - **A draft Decision is exempt from `require-verified-unmet`**
-  ([#31](https://github.com/spencerbeggs/okfit/issues/31)). A draft is
+  ([#31](https://github.com/okfit-dev/okfit/issues/31)). A draft is
   unsettled by definition, and a freshly migrated bundle is entirely
   drafts, so without the exemption the migration's own "validate clean
   before cleanup" gate was unreachable by construction.
@@ -112,7 +112,7 @@ extensions:
   `okfit-migrate` mapping table; all four move together.
 - `okfit context` and `describe_vocabulary` now carry each type's
   `required`, `require_verified`, and `fields` with their enum values
-  ([#33](https://github.com/spencerbeggs/okfit/issues/33)), so an agent
+  ([#33](https://github.com/okfit-dev/okfit/issues/33)), so an agent
   learns what a valid concept needs before writing one instead of from a
   lint error afterwards.
 - Later rounds extend the same vocabulary: [round two](profiles-vocabulary-round-two.md),

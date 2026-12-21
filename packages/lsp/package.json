@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "Language Server Protocol server for okfit: background diagnostics for an Open Knowledge Format (OKF) bundle in any LSP client, Claude Code included.",
 	"keywords": ["okf", "open-knowledge-format", "lsp", "language-server", "claude", "effect"],
-	"homepage": "https://github.com/spencerbeggs/okfit/tree/main/packages/lsp#readme",
+	"homepage": "https://github.com/okfit-dev/okfit/tree/main/packages/lsp#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/okfit/issues"
+		"url": "https://github.com/okfit-dev/okfit/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/okfit.git",
+		"url": "git+https://github.com/okfit-dev/okfit.git",
 		"directory": "packages/lsp"
 	},
 	"license": "MIT",

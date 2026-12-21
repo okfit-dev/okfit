@@ -16,15 +16,15 @@ sources:
     title: The cache and its modification-time check.
   - resource: https://github.com/spencerbeggs/pluginfinity/issues/142
     title: The request for bundled TypeScript hooks as a first-class pluginfinity kind.
-  - resource: https://github.com/spencerbeggs/okfit/issues/448
+  - resource: https://github.com/okfit-dev/okfit/issues/448
     title: Slice 3, piece 1 of the multi-bundle epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-03T22:31:31Z
+  at: 2026-12-21T19:41:21Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 8d8c860fa41233ac
+    body: 7cd34d2257ed634f
   verified:
     by: human:spencer
     at: 2026-12-03T23:14:45Z
@@ -193,4 +193,4 @@ and publishes nothing. The built `guard.mjs` under `plugin/hooks` is git-ignored
 its copies under `plugin/builds` are committed. The `PostToolUse` hook reads a shell
 command with the same parser, through a second bundle (`write-targets.mjs`), so it
 checks a shell write into any present bundle of a set
-([#548](https://github.com/spencerbeggs/okfit/issues/548)).
+([#548](https://github.com/okfit-dev/okfit/issues/548)).

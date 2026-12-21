@@ -7,11 +7,11 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-11-21T01:51:15Z
+  at: 2026-12-21T19:41:21Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 281ff74d4aa283a1
+    body: 0cf8cb0f856cee07
 ---
 
 # The software-project vocabulary grows a fourth time from open migration findings
@@ -19,13 +19,13 @@ x-okfit-integrity:
 ## Context
 
 [Round three](profiles-vocabulary-round-three.md) left four findings open:
-[#116](https://github.com/spencerbeggs/okfit/issues/116) (a runtime
+[#116](https://github.com/okfit-dev/okfit/issues/116) (a runtime
 sequence across modules had no type, so each migration split it across
-Module bodies), [#133](https://github.com/spencerbeggs/okfit/issues/133)
+Module bodies), [#133](https://github.com/okfit-dev/okfit/issues/133)
 (a recorded response or sample repository standing in for an external
-thing had no type), [#134](https://github.com/spencerbeggs/okfit/issues/134)
+thing had no type), [#134](https://github.com/okfit-dev/okfit/issues/134)
 (no tag for a project's own user-facing configuration), and
-[#220](https://github.com/spencerbeggs/okfit/issues/220) (`compat` named
+[#220](https://github.com/okfit-dev/okfit/issues/220) (`compat` named
 versions only, with nothing for portability across agent hosts, runtimes,
 or operating systems).
 

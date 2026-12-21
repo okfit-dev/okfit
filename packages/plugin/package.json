@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "Install this one package to get the okfit CLI, MCP server and LSP server in your repository. Depends on @okfit/cli, @okfit/mcp and @okfit/lsp.",
 	"keywords": ["okf", "open-knowledge-format", "claude", "agent", "mcp", "cli"],
-	"homepage": "https://github.com/spencerbeggs/okfit/tree/main/packages/plugin#readme",
+	"homepage": "https://github.com/okfit-dev/okfit/tree/main/packages/plugin#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/okfit/issues"
+		"url": "https://github.com/okfit-dev/okfit/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/okfit.git",
+		"url": "git+https://github.com/okfit-dev/okfit.git",
 		"directory": "packages/plugin"
 	},
 	"license": "MIT",

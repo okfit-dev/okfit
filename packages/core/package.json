@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "Spec-level Open Knowledge Format (OKF) v0.3 schemas, bundle loading, graph, derivation, and validation for Effect.",
 	"keywords": ["okf", "open-knowledge-format", "knowledge", "markdown", "frontmatter", "effect"],
-	"homepage": "https://github.com/spencerbeggs/okfit/tree/main/packages/core#readme",
+	"homepage": "https://github.com/okfit-dev/okfit/tree/main/packages/core#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/okfit/issues"
+		"url": "https://github.com/okfit-dev/okfit/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/okfit.git",
+		"url": "git+https://github.com/okfit-dev/okfit.git",
 		"directory": "packages/core"
 	},
 	"license": "MIT",

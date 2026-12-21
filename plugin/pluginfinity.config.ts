@@ -6,8 +6,8 @@ export default defineConfig({
 	description:
 		"Teaches AI coding agents the Open Knowledge Format (OKF) v0.3 and keeps a repository's okf/ knowledge bundle current through skills, two docs agents, and the okfit CLI, MCP server and language server.",
 	author: { name: "C. Spencer Beggs", url: "https://spencerbeg.gs" },
-	homepage: "https://github.com/spencerbeggs/okfit",
-	repository: "https://github.com/spencerbeggs/okfit.git",
+	homepage: "https://github.com/okfit-dev/okfit",
+	repository: "https://github.com/okfit-dev/okfit.git",
 	license: "MIT",
 	hooks: {
 		SessionStart: [{ script: "hooks/session-start/orientation.sh", timeout: 20 }],

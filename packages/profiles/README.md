@@ -1,6 +1,6 @@
 # @okfit/profiles
 
-Profiles for [okfit](https://github.com/spencerbeggs/okfit), and the derivation rules for `generated.at` and `generated.by`. A profile is a manifest (`okfit-profile.toml`, decoded by `Profile.decodeManifest` from `@okfit/core`) plus, when it has checks, a code module whose `register(api)` returns them. The one profile okfit ships, `software-project`, describes a software repository's knowledge bundle; it is written on that contract like any other profile and handed to the engine by the front ends from `@okfit/profiles/builtin`.
+Profiles for [okfit](https://github.com/okfit-dev/okfit), and the derivation rules for `generated.at` and `generated.by`. A profile is a manifest (`okfit-profile.toml`, decoded by `Profile.decodeManifest` from `@okfit/core`) plus, when it has checks, a code module whose `register(api)` returns them. The one profile okfit ships, `software-project`, describes a software repository's knowledge bundle; it is written on that contract like any other profile and handed to the engine by the front ends from `@okfit/profiles/builtin`.
 
 > **Pre-release.** Part of the `@okfit/*` kit, in early development.
 

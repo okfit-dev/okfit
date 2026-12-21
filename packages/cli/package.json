@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "The okfit command line: validate, lint, index, and inspect Open Knowledge Format (OKF) bundles.",
 	"keywords": ["okf", "open-knowledge-format", "cli", "effect"],
-	"homepage": "https://github.com/spencerbeggs/okfit/tree/main/packages/cli#readme",
+	"homepage": "https://github.com/okfit-dev/okfit/tree/main/packages/cli#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/okfit/issues"
+		"url": "https://github.com/okfit-dev/okfit/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/okfit.git",
+		"url": "git+https://github.com/okfit-dev/okfit.git",
 		"directory": "packages/cli"
 	},
 	"license": "MIT",

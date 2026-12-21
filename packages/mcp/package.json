@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "Model Context Protocol server for okfit: query and understand Open Knowledge Format (OKF) bundles from an agent.",
 	"keywords": ["okf", "open-knowledge-format", "mcp", "model-context-protocol", "claude", "effect"],
-	"homepage": "https://github.com/spencerbeggs/okfit/tree/main/packages/mcp#readme",
+	"homepage": "https://github.com/okfit-dev/okfit/tree/main/packages/mcp#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/okfit/issues"
+		"url": "https://github.com/okfit-dev/okfit/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/okfit.git",
+		"url": "git+https://github.com/okfit-dev/okfit.git",
 		"directory": "packages/mcp"
 	},
 	"license": "MIT",

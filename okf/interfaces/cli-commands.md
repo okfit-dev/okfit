@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T05:13:40Z
+  at: 2026-12-21T19:41:21Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 6fbda10ca6156128
+    body: dae51e2ebd719be9
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -1409,8 +1409,8 @@ produced the report and `producer` names it (`okfit` here, `@okfit/mcp`
 from the MCP `validate_bundle` tool); the CLI and the MCP server version
 independently and cannot know each other's version, so two reports over
 one bundle legitimately differ there
-([#75](https://github.com/spencerbeggs/okfit/issues/75),
-[#137](https://github.com/spencerbeggs/okfit/issues/137)). `distribution`
+([#75](https://github.com/okfit-dev/okfit/issues/75),
+[#137](https://github.com/okfit-dev/okfit/issues/137)). `distribution`
 is `{ "name", "version" }` for the meta-package the bin was installed
 through (`@okfit/plugin`) and `null` for a direct install of `@okfit/cli`
 or `@okfit/mcp`. The rule, from [The engine version, not the producer

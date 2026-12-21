@@ -12,7 +12,7 @@ sources:
     title: mergeWithProfile resolves the profile a file names.
   - resource: ../../packages/profiles/src/software-project/project.ts
     title: The software-project profile and its Project rule.
-  - resource: https://github.com/spencerbeggs/okfit/issues/444
+  - resource: https://github.com/okfit-dev/okfit/issues/444
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code

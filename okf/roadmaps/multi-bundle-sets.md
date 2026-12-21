@@ -9,9 +9,9 @@ tags:
   - architecture
   - config
 sources:
-  - resource: https://github.com/spencerbeggs/okfit/issues/443
+  - resource: https://github.com/okfit-dev/okfit/issues/443
     title: "The epic: multiple bundles, mounted bundles and visibility."
-  - resource: https://github.com/spencerbeggs/okfit/issues/444
+  - resource: https://github.com/okfit-dev/okfit/issues/444
     title: The design questions, answered by the Decisions this roadmap links.
   - resource: ../../packages/engine/src/config/set.ts
     title: The bundle set model slice 1 built.

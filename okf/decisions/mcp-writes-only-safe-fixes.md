@@ -8,7 +8,7 @@ tags:
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:25:12Z
+  at: 2026-12-21T19:41:21Z
 sources:
   - resource: ../../packages/mcp/src/tools/applyMigrationFixes.ts
     title: The tool, its annotations, the semaphore and the refusals.
@@ -20,7 +20,7 @@ sources:
     title: The kit gap that leaves the check-to-rename window open.
 x-okfit-integrity:
   generated:
-    body: 02a5c992366434c2
+    body: 9178359fb6d5bec6
   verified:
     by: human:spencer
     at: 2026-11-28T19:47:25Z
@@ -112,7 +112,7 @@ before the last of those checks. It does not close the instant between the last
 check and the rename call: core `FileSystem` names files by path with no
 directory handle, so a link swapped in then can still redirect the rename. The
 tool description and the server instructions say so, and so does this record; the same window
-is documented for reads in spencerbeggs/okfit#524 (closed on Linux by the open file's true path, `/proc/self/fd`).
+is documented for reads in okfit-dev/okfit#524 (closed on Linux by the open file's true path, `/proc/self/fd`).
 
 **The language server stays write-free.** It computes edits and sends them to
 the client as versioned `workspace/applyEdit` requests, so the client applies

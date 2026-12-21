@@ -102,7 +102,7 @@ file, and it reads the written file to block a `Write` (warn an `Edit`) of a
 concept with no `generated.by` when the config sets `actors.agent`
 (a file with no frontmatter `type:` is not a concept and is judged by the lint alone). A third
 check, from the `core.lint` code `non-concept-unlisted`
-([#476](https://github.com/spencerbeggs/okfit/issues/476), OKF 0.3 R8), stops
+([#476](https://github.com/okfit-dev/okfit/issues/476), OKF 0.3 R8), stops
 a typeless `.md` the config does not list under `[bundle] non_concepts`: a
 `Write` blocks, an `Edit` warns, and the reason quotes the glob list from the
 lint's own message (the hook never parses config). No key or an older CLI
@@ -111,9 +111,9 @@ typeless bundle file adds one scoped `okfit validate` call for it; edit-like
 `Bash` writes are never validated. Copilot
 honours no `PostToolUse` block, so there `okfit_stop` sends the same reason
 as `additionalContext`. A `Bash` call gets the `generated.by` check and the typeless-file check
-([#223](https://github.com/spencerbeggs/okfit/issues/223)): the command is read
+([#223](https://github.com/okfit-dev/okfit/issues/223)): the command is read
 for write targets by `write-targets.mjs`, the guard's own parser
-([#548](https://github.com/spencerbeggs/okfit/issues/548)), before `okfit context`
+([#548](https://github.com/okfit-dev/okfit/issues/548)), before `okfit context`
 is spawned, so a command with no `.md` write target (`cat README.md`) costs
 nothing; `cd` is followed, heredoc bodies are not commands, and
 `$CLAUDE_PROJECT_DIR` is the one variable expanded. Without `node` it checks
@@ -124,10 +124,10 @@ the `cp`/`install` destination) block; edit-like writes (`>>`, `tee -a`,
 `sed -i`/`perl -i`, the `mv` destination) only warn, so a human concept
 touched by `sed -i` is never force-attributed. One command with both kinds
 blocks and lists every offender. The hook reads CRLF and BOM-prefixed
-frontmatter like LF ([#483](https://github.com/spencerbeggs/okfit/issues/483)).
+frontmatter like LF ([#483](https://github.com/okfit-dev/okfit/issues/483)).
 It compares physical paths (`physical_path`: `cd … && pwd -P` of the directory,
 basename kept, a symlinked file left alone), so a symlinked path form does not
-skip its checks ([#486](https://github.com/spencerbeggs/okfit/issues/486)).
+skip its checks ([#486](https://github.com/okfit-dev/okfit/issues/486)).
 A `Write`/`Edit` of a file outside the project's own bundle (or in a set with no bundle of its own, `bundle_root` null) that lies inside a present declared bundle (the envelope's `bundles`) is validated like the single-bundle case, and a read-only bundle adds a line saying so; a file inside the own bundle takes the one-bundle path unchanged. A file in no present bundle, or an envelope with no `bundles` key, is a no-op.
 Unreadable writes slip through; `okfit sync` backfills `generated` from
 `actors.agent`. Copilot's shell tool is `bash`, which the script accepts
@@ -199,7 +199,7 @@ goes straight to `npx`. The install hint names `@okfit/plugin`
 bins; npx still runs the single-bin `@okfit/mcp` / `@okfit/lsp`.
 
 `orientation.sh` ends its instructions with a `Run okfit as:` line
-([#536](https://github.com/spencerbeggs/okfit/issues/536)) from
+([#536](https://github.com/okfit-dev/okfit/issues/536)) from
 `okfit_run_command`: the package manager's exec form when the project has
 `node_modules/.bin/okfit` (`okfit_package_manager` reads it as the husky
 `post-merge` hook does), else `okfit` on `PATH`. Skills name `okfit <command>`
