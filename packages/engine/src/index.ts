@@ -102,7 +102,7 @@ export {
 	profileGrantsLayer,
 	profileGrantsPath,
 } from "./grants/reference.js";
-export type { GrantRead, PinnedProfile, ProfileGrantsFile } from "./grants/store.js";
+export type { GrantRead, MergedGrant, PinnedProfile, ProfileGrantsFile } from "./grants/store.js";
 export {
 	GRANTS_FILE_NAME,
 	GrantStoreError,

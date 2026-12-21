@@ -423,7 +423,7 @@ const byManifest = (a: PinnedProfile, b: PinnedProfile): number =>
  * pinned grant that the new one does not name, left as they were) and `replaces` (set when the earlier grant is replaced whole
  * because its mode or its owner differs: why, and the two values in words).
  *
- * @internal
+ * @public
  */
 export interface MergedGrant {
 	readonly grant: ProfileGrant;
@@ -468,7 +468,7 @@ export const mergeGrant = (existing: ProfileGrant | undefined, incoming: Profile
 };
 
 /**
- * Records `grant` over the grant of the same root, merged as {@link mergeGrant} says: `unchanged` when the root already holds a
+ * Records `grant` over the grant of the same root, merged as `mergeGrant` says: `unchanged` when the root already holds a
  * grant that says the same (the first time is kept), else `recorded`. The profiles are stored sorted by manifest. Refused with
  * reason `limit` past {@link MAX_GRANTS}, {@link MAX_GRANT_PROFILES} or {@link MAX_GRANTS_BYTES}, `unusable` when the file cannot
  * be trusted (never overwritten), `locked` when another writer holds the lock past `lockTimeout` (five seconds by default).
