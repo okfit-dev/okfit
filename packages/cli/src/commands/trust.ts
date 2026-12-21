@@ -93,10 +93,10 @@ const withFailureEnvelope = <A, E, R>(json: boolean, program: Effect.Effect<A, E
  * @internal
  */
 export const agentRefusal = (
-	audience: AudienceKind,
+	kind: AudienceKind,
 	flags: { readonly list: boolean; readonly dryRun: boolean },
 ): TrustError | undefined =>
-	audience === "agent" && !flags.list && !flags.dryRun
+	kind === "agent" && !flags.list && !flags.dryRun
 		? new TrustError({
 				reason: "agent",
 				message:
