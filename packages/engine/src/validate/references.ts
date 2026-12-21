@@ -8,7 +8,7 @@ import type {
 	OkfitConfig,
 } from "@okfit/core";
 import { Bundle, Diagnostic, DiagnosticRange, Graph, Reference } from "@okfit/core";
-import type { PlatformError } from "effect";
+import type { PlatformError, Result } from "effect";
 import { Effect, FileSystem, Option, Path } from "effect";
 import type { BundleEntry, BundleSet, ReferenceRoot } from "../config/set.js";
 import { fieldPaths, locateDestination } from "../move/references.js";
@@ -369,7 +369,8 @@ export const referenceValuesIn = (
 	referenceValuesOf(concept, config, (from, url) => Graph.resolveIn(targets, from, url)._tag);
 
 /**
- * Every present bundle of a set, loaded: what a reference may land in, selected or not.
+ * The loaded bundles of a set a reference may land in: every present one from {@link loadSet}, or only those a
+ * validation needs.
  *
  * @public
  */
@@ -398,8 +399,32 @@ export const loadSet = (set: BundleSet): Effect.Effect<LoadedSet, BundleLoadErro
 	});
 
 /**
- * What `entry`'s references resolve against in a set: its own declared roots and the loaded bundles of the whole set.
- * The one construction behind `runSet` and `runSetGraph`.
+ * One present bundle of a set, loaded, or why it could not be.
+ *
+ * @public
+ */
+export interface BundleLoad {
+	readonly entry: BundleEntry;
+	readonly bundle: Result.Result<LoadedBundle, BundleLoadError>;
+}
+
+/**
+ * Loads every present bundle of `set` on its own, in set order; one that fails to load does not stop the others, as it
+ * does {@link loadSet}.
+ *
+ * @public
+ */
+export const loadEach = (
+	set: BundleSet,
+): Effect.Effect<ReadonlyArray<BundleLoad>, never, FileSystem.FileSystem | Path.Path> =>
+	Effect.forEach(
+		set.bundles.filter((entry) => entry.state === "present"),
+		(entry) => Effect.map(Effect.result(Bundle.load({ root: entry.root })), (bundle) => ({ entry, bundle })),
+	);
+
+/**
+ * What `entry`'s references resolve against in a set: its own declared roots and the bundles `set` holds.
+ * The one construction behind the engine's set step and `runSetGraph`.
  *
  * @public
  */
