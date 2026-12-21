@@ -174,6 +174,7 @@ export const trustCommand = Command.make(
 					const answer = yield* planPrompt(
 						trustPlanLines(plan, mode),
 						"Allow this repository's profile code to run on this machine?",
+						{ initial: false },
 					).pipe(Effect.catchTag("NotInteractive", () => Effect.succeed(undefined)));
 					if (answer === undefined) {
 						return yield* new TrustError({
