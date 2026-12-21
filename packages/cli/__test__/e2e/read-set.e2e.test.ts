@@ -12,7 +12,7 @@ import { Effect } from "effect";
 import { makeSandbox, writeSeedInto } from "./utils/fixtures.js";
 import { runOkfit } from "./utils/okfit.js";
 import { TestPlatform } from "./utils/platform.js";
-import { note, setProject } from "./utils/set.js";
+import { OWN_CONFIG, note, setProject } from "./utils/set.js";
 
 const inSandbox = (seed: Record<string, string>, args: ReadonlyArray<string>) =>
 	Effect.gen(function* () {
@@ -193,6 +193,31 @@ describe("okfit query over a bundle set", () => {
 				[["okf", "idea"]],
 			);
 		}),
+	);
+
+	it.effect(
+		"list --type takes a type any bundle of the run declares, and refuses one only another bundle declares",
+		() =>
+			Effect.gen(function* () {
+				const seed = {
+					...setProject(),
+					"bundles/shared/kit/okfit.toml": `${OWN_CONFIG}\n[types.Note]\n`,
+					"bundles/shared/patterns/okfit.toml": `${OWN_CONFIG}\n[types.Task]\n`,
+				};
+				const both = ["query", "list", "--type", "Note", "--type", "Task", "--format", "json"];
+				const { result } = yield* inSandbox(seed, both);
+				assert.strictEqual(result.exitCode, 0, result.stderr);
+				const envelope = JSON.parse(result.stdout) as {
+					readonly items: ReadonlyArray<{ readonly id: string; readonly bundle: string }>;
+				};
+				assert.deepStrictEqual(
+					envelope.items.map((item) => `${item.bundle}:${item.id}`),
+					["kit:x"],
+				);
+				const named = yield* inSandbox(seed, ["query", "list", "--type", "Note", "--bundle", "patterns"]);
+				assert.strictEqual(named.result.exitCode, 64);
+				assert.include(named.result.stderr, "Note");
+			}),
 	);
 });
 
