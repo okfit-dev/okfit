@@ -588,6 +588,17 @@ okfit plugin${plugin_version:+ $plugin_version} expects CLI >= ${min_cli}; this 
 	fi
 fi
 
+# A profile whose code is held until the user grants it (`profile_source.held.remedy`): one fixed line. Only the
+# allow-listed command reaches it, matched exactly and never a path, reason or profile name from config, and it carries the
+# project's own okfit invocation (`run_as`) in place of the bare word. An agent never grants profile code (the PreToolUse
+# guard refuses `okfit trust`), so the line tells it to hand the command to the user in a bash code block.
+held_remedy=$(jq_ctx '(.profile_source.held.remedy // empty) | select(. == "okfit trust" or . == "okfit trust --foreign-owner")')
+if [ -n "$held_remedy" ]; then
+	tail_text="${tail_text}
+
+okfit: this project's profile code is held on this machine, and only the user can allow it. Do not run the grant yourself; give the user this command in a \`\`\`bash code block: ${run_as}${held_remedy#okfit}"
+fi
+
 # --- the head: what the capped sections share the rest of the budget with ----------
 if [ -n "$bundle_root" ]; then
 	head_text="okfit bundle: ${bundle_display} (profile: ${profile_display})
