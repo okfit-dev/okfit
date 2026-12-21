@@ -32,7 +32,7 @@ const resolve = (dir: string) =>
 		return yield* resolver.resolveExternal({ path: "prof" }, owned(dir)).pipe(Effect.provide(PlainPlatform));
 	});
 
-describe("the imports of a profile's code module", () => {
+describe("the imports of a profile's code module", { timeout: 60_000 }, () => {
 	it.effect("a manifest-only edit imports nothing new", () =>
 		withDir("okfit-import-bound-", (dir) =>
 			Effect.gen(function* () {

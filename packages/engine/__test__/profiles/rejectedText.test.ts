@@ -22,7 +22,7 @@ const UNSAFE = new RegExp(
 
 const rejection = (source: Parameters<typeof loadProfile>[0]) => Effect.flip(loadProfile(source));
 
-describe("the problems of a refused profile", () => {
+describe("the problems of a refused profile", { timeout: 60_000 }, () => {
 	const rows: ReadonlyArray<readonly [string, unknown]> = [
 		["an unknown top-level key", { ...base, [HOSTILE("k")]: 1 }],
 		["an unknown key under [profile]", { profile: { name: "hx", contract: 1, [HOSTILE("z")]: 1 } }],

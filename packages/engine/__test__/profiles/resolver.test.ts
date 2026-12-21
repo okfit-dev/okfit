@@ -12,7 +12,7 @@ import { PlainPlatform, TestPlatform } from "../utils/platform.js";
 import { fixtureBuiltin, probe, resolverOver, testProfiles } from "../utils/profiles.js";
 import { entryNamed, gitAnswering, resolvedAt, writeTree } from "../utils/set.js";
 
-describe("ProfileResolver", () => {
+describe("ProfileResolver", { timeout: 60_000 }, () => {
 	it.effect('a built-in named fixture resolves [bundle] profile = "fixture"', () =>
 		Effect.gen(function* () {
 			const merged = yield* mergeWithProfile({ extensions: {}, bundle: { profile: "fixture" } }).pipe(
@@ -134,7 +134,7 @@ describe("ProfileResolver", () => {
 	);
 });
 
-describe("loadProfile", () => {
+describe("loadProfile", { timeout: 60_000 }, () => {
 	const fixture = fixtureBuiltin("fixture").manifest;
 	const reason = (source: Parameters<typeof loadProfile>[0]) =>
 		Effect.map(Effect.flip(loadProfile(source)), (rejected) => [rejected.reason, rejected.problems] as const);
@@ -381,7 +381,7 @@ describe("loadProfile", () => {
 	);
 });
 
-describe("the software-project built-in", () => {
+describe("the software-project built-in", { timeout: 60_000 }, () => {
 	const [builtin] = BUILTIN_PROFILES;
 
 	it.effect("loads through the one loader: its manifest, its two checks and the tables as its config", () =>

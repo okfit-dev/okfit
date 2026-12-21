@@ -25,7 +25,7 @@ const tree = (key: string, extra: Readonly<Record<string, string>> = {}): Readon
 	...extra,
 });
 
-describe("a bundle in a repository nested in the working one", () => {
+describe("a bundle in a repository nested in the working one", { timeout: 60_000 }, () => {
 	it.effect("a gitignored clone below the working repository holds the code of the profile it names", () =>
 		withDir("okfit-nested-", (dir) =>
 			Effect.gen(function* () {

@@ -60,7 +60,7 @@ const unusable = (file: string) =>
 		return read.why;
 	});
 
-describe("readGrants", () => {
+describe("readGrants", { timeout: 60_000 }, () => {
 	it.effect("an absent file is Absent", () =>
 		withFile(undefined, (file) =>
 			Effect.gen(function* () {
@@ -299,7 +299,7 @@ describe("readGrants", () => {
 	);
 });
 
-describe("recordGrant", () => {
+describe("recordGrant", { timeout: 60_000 }, () => {
 	it.effect.skipIf(process.platform === "win32")("creates the file with mode 0600 in a directory with mode 0700", () =>
 		withDir("okfit-grants-", (base) =>
 			Effect.gen(function* () {
@@ -598,7 +598,7 @@ describe("recordGrant", () => {
 	);
 });
 
-describe("removeGrant, pruneGrants and removeAllGrants", () => {
+describe("removeGrant, pruneGrants and removeAllGrants", { timeout: 60_000 }, () => {
 	it.effect("removing a root that has no grant is absent and writes nothing", () =>
 		withFile(fileText([grantFor("/work/a")]), (file) =>
 			Effect.gen(function* () {

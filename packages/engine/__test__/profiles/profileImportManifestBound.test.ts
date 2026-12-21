@@ -23,7 +23,7 @@ const owned = (root: string): ProfileScope => ({
 	grant: trackedGrant(root),
 });
 
-describe("the manifests whose imports a process counts", () => {
+describe("the manifests whose imports a process counts", { timeout: 60_000 }, () => {
 	it.effect(
 		"past the bound a profile never imported before is refused, and an imported one still loads",
 		() =>

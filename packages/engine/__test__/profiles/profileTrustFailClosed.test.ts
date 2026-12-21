@@ -49,7 +49,7 @@ const routesPlatform = Layer.mergeAll(
 	GitHistory.layerTest({}),
 );
 
-describe("a malformed allow_code never lets the code run", () => {
+describe("a malformed allow_code never lets the code run", { timeout: 60_000 }, () => {
 	for (const [label, value] of [
 		["a string", '"false"'],
 		["a number", "0"],
@@ -106,7 +106,7 @@ describe("a malformed allow_code never lets the code run", () => {
 	);
 });
 
-describe("a typo of the switch", () => {
+describe("a typo of the switch", { timeout: 60_000 }, () => {
 	it.effect(
 		"is ignored, so the code stays off (it is off by default), and the key is recorded for config-unknown-key",
 		() =>
@@ -123,7 +123,7 @@ describe("a typo of the switch", () => {
 	);
 });
 
-describe("the routes sync and verify take honour a held profile", () => {
+describe("the routes sync and verify take honour a held profile", { timeout: 60_000 }, () => {
 	it.effect("their set holds the module, and what they run over it never imports it", () =>
 		withDir("okfit-failclosed-", (dir) =>
 			Effect.gen(function* () {

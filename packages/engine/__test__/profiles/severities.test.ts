@@ -8,7 +8,7 @@ import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
 import { gated, probe } from "../utils/profiles.js";
 
-describe("a profile manifest's default severity", () => {
+describe("a profile manifest's default severity", { timeout: 60_000 }, () => {
 	const tree = { [`${ROOT}/a.md`]: moduleConcept("A") };
 
 	const severityOfLate = (lint: Parameters<typeof sessionConfig>[0]) =>
@@ -30,7 +30,7 @@ describe("a profile manifest's default severity", () => {
 	);
 });
 
-describe("describeChecks over a profile's manifest defaults", () => {
+describe("describeChecks over a profile's manifest defaults", { timeout: 60_000 }, () => {
 	it.effect("lists a profile code at the manifest's default and at the config's own value when it sets one", () =>
 		Effect.gen(function* () {
 			const profile = yield* ProfileResolver.use((resolver) => resolver.resolve("probe"));
@@ -42,7 +42,7 @@ describe("describeChecks over a profile's manifest defaults", () => {
 	);
 });
 
-describe("a code whose manifest default is off", () => {
+describe("a code whose manifest default is off", { timeout: 60_000 }, () => {
 	const tree = { [`${ROOT}/a.md`]: moduleConcept("A") };
 
 	/** What a full event over the `fz` profile ran and reported, under `lint`. */

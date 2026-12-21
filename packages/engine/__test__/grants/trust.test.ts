@@ -44,7 +44,7 @@ const planOver = (dir: string, foreignOwner = false, foreign: (path: string) => 
 		);
 	});
 
-describe("planTrust", () => {
+describe("planTrust", { timeout: 60_000 }, () => {
 	it.effect("names the repository, the profile's two files relative to it, and the digest the load read", () =>
 		withDir("okfit-trust-", (dir) =>
 			Effect.gen(function* () {

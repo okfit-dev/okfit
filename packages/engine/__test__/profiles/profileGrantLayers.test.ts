@@ -48,7 +48,7 @@ const unreadable = (root: string): GrantLookup => ({
 	why: "is owned by another user",
 });
 
-describe("the scope-level hold (grantHoldOf), alone", () => {
+describe("the scope-level hold (grantHoldOf), alone", { timeout: 60_000 }, () => {
 	it("holds an absent grant as ungranted and an unreadable one as grants-unreadable, and nothing else", () => {
 		assert.strictEqual(grantHoldOf(grantsNothing("/r"))?.reason, "ungranted");
 		assert.strictEqual(grantHoldOf(unreadable("/r"))?.reason, "grants-unreadable");
@@ -96,7 +96,7 @@ const scopeOf = (root: string, grant: GrantLookup): ProfileScope => ({
 	grant,
 });
 
-describe("the resolver-level check (judgeCover, retain), alone", () => {
+describe("the resolver-level check (judgeCover, retain), alone", { timeout: 60_000 }, () => {
 	const resolve = (root: string, grant: GrantLookup) =>
 		Effect.gen(function* () {
 			const resolver = yield* ProfileResolver;

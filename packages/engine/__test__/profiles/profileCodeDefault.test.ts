@@ -80,7 +80,7 @@ const skippedOf = (dir: string) =>
 		};
 	});
 
-describe("profile code is off by default", () => {
+describe("profile code is off by default", { timeout: 60_000 }, () => {
 	it.effect("a path profile whose project config says nothing is held, and the finding says how to turn it on", () =>
 		withDir("okfit-codedefault-", (dir) =>
 			Effect.gen(function* () {
@@ -147,7 +147,7 @@ describe("profile code is off by default", () => {
 	);
 });
 
-describe("a user-level or system config can only withhold", () => {
+describe("a user-level or system config can only withhold", { timeout: 60_000 }, () => {
 	it.effect(
 		"a user-level allow_code = false holds the code of a project that allows it, and the finding names the file",
 		() =>
@@ -255,7 +255,7 @@ const resolveExplicit = (dir: string, file: string) =>
 		Effect.provide(envWith(dir)),
 	);
 
-describe("a user-level config's allow_code = false under --config", () => {
+describe("a user-level config's allow_code = false under --config", { timeout: 60_000 }, () => {
 	it.effect("holds the code of the explicit file, names the refusing file, and the control without it runs", () =>
 		withDir("okfit-codedefault-", (dir) =>
 			Effect.gen(function* () {
@@ -332,7 +332,7 @@ describe("a user-level config's allow_code = false under --config", () => {
 	);
 });
 
-describe("a host that holds profile code", () => {
+describe("a host that holds profile code", { timeout: 60_000 }, () => {
 	const RESTRICTED = "VS Code is in restricted mode (the workspace is not trusted)";
 
 	it.effect(

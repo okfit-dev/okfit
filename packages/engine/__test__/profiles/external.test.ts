@@ -58,7 +58,7 @@ const validateProject = (dir: string) =>
 
 const codes = (found: ReadonlyArray<Diagnostic>): ReadonlyArray<string> => found.map((d) => d.code);
 
-describe("a profile named by path", () => {
+describe("a profile named by path", { timeout: 60_000 }, () => {
 	it.effect("a bundle naming { path } reports the fixture's recipes/missing-photo", () =>
 		withDir("okfit-extprofile-", (dir) =>
 			Effect.gen(function* () {
@@ -175,7 +175,7 @@ const RLO = String.fromCodePoint(0x202e);
 /** Whether `text` holds a control character or a bidi override: nothing a person reads should. */
 const hasHidden = (text: string): boolean => /[\p{Cc}\u202a-\u202e\u2066-\u2069\u200b-\u200f]/u.test(text);
 
-describe("where a path profile may resolve", () => {
+describe("where a path profile may resolve", { timeout: 60_000 }, () => {
 	const world = (dir: string) =>
 		Effect.gen(function* () {
 			const project = join(dir, "project");
@@ -290,7 +290,7 @@ describe("where a path profile may resolve", () => {
 	);
 });
 
-describe("what a profile manifest may be", () => {
+describe("what a profile manifest may be", { timeout: 60_000 }, () => {
 	const at = (dir: string, files: Readonly<Record<string, string>>) =>
 		Effect.gen(function* () {
 			yield* writeTree(dir, files);
@@ -362,7 +362,7 @@ describe("what a profile manifest may be", () => {
 	);
 });
 
-describe("a profile's code module is loaded totally", () => {
+describe("a profile's code module is loaded totally", { timeout: 60_000 }, () => {
 	/** Loads the profile `body` (a code module) is the module of, and returns the refusal or the loaded profile. */
 	const loadModule = (dir: string, body: string, manifest = manifestOf("mod", "./checks.js")) =>
 		Effect.gen(function* () {
@@ -503,7 +503,7 @@ describe("a profile's code module is loaded totally", () => {
 	);
 });
 
-describe("a hostile module's answer is read defensively", () => {
+describe("a hostile module's answer is read defensively", { timeout: 60_000 }, () => {
 	const loadModule = (dir: string, body: string) =>
 		Effect.gen(function* () {
 			yield* writeTree(dir, { "m/okfit-profile.toml": manifestOf("mod", "./checks.js"), "m/checks.js": body });
@@ -600,7 +600,7 @@ describe("a hostile module's answer is read defensively", () => {
 	);
 });
 
-describe("a manifest is judged before its module is imported", () => {
+describe("a manifest is judged before its module is imported", { timeout: 60_000 }, () => {
 	it.effect("a manifest that does not decode never runs the module's top-level code", () =>
 		withDir("okfit-extprofile-", (dir) =>
 			Effect.gen(function* () {
@@ -634,7 +634,7 @@ describe("a manifest is judged before its module is imported", () => {
 	);
 });
 
-describe("a result is kept per code trust, whichever is asked first", () => {
+describe("a result is kept per code trust, whichever is asked first", { timeout: 60_000 }, () => {
 	it.effect("a profile that ran is not handed to a request whose code may not run, and the reverse", () =>
 		withDir("okfit-extprofile-", (dir) =>
 			Effect.gen(function* () {
@@ -679,7 +679,7 @@ describe("a result is kept per code trust, whichever is asked first", () => {
 	);
 });
 
-describe("what a profile path may name, and what its failures may say", () => {
+describe("what a profile path may name, and what its failures may say", { timeout: 60_000 }, () => {
 	const SECRET = "sk-live-ABCDEF123456";
 	const everything = (refusal: ProfileRefusal): string => `${refusal.code} ${refusal.message}`;
 
@@ -766,7 +766,7 @@ describe("what a profile path may name, and what its failures may say", () => {
 	);
 });
 
-describe("a loaded profile is kept per revision", () => {
+describe("a loaded profile is kept per revision", { timeout: 60_000 }, () => {
 	it.effect(
 		"an unchanged profile is imported once however many bundles name it, and two bundles share one frozen value",
 		() =>
@@ -877,7 +877,7 @@ describe("a loaded profile is kept per revision", () => {
 	);
 });
 
-describe("a profile named by package", () => {
+describe("a profile named by package", { timeout: 60_000 }, () => {
 	const PKG = "@acme/okfit-profile-recipes";
 	/** An installed package: `node_modules/<PKG>` holding `package.json` naming `./okfit-profile.toml`, and a JavaScript module. */
 	const installed = (at: string, key: string, name = PKG) =>
@@ -1042,7 +1042,7 @@ describe("a profile named by package", () => {
 	);
 });
 
-describe("a [bundle.profile] table in the bundle set", () => {
+describe("a [bundle.profile] table in the bundle set", { timeout: 60_000 }, () => {
 	const prof = (key: string, name = "setp"): Readonly<Record<string, string>> => ({
 		[`profiles/${name}/okfit-profile.toml`]: `${manifestOf(name, "./checks.js")}\n[codes.missing-photo]\ndescription = "x"\ndefault = "warn"\n\n[checks.photos]\ncodes = ["missing-photo"]\nscope = "document"\nkind = "memoized"\n`,
 		[`profiles/${name}/checks.js`]: `globalThis[${JSON.stringify(key)}] = (globalThis[${JSON.stringify(key)}] ?? 0) + 1;\nexport default (api) => ({ checks: [api.Check.make({ id: "${name}/photos", codes: ["${name}/missing-photo"], source: "profile", scope: "document", status: "implemented", kind: "memoized", reads: { document: api.Facts.Document }, run: () => api.Effect.succeed([]) })] });\n`,

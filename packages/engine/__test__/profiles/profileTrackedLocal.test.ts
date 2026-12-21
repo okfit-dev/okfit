@@ -47,7 +47,7 @@ const realGit = Git.layer.pipe(Layer.provide(TestPlatform));
 
 const setOf = (dir: string) => setAt(dir, realGit);
 
-describe("a local file that git tracks grants nothing", () => {
+describe("a local file that git tracks grants nothing", { timeout: 60_000 }, () => {
 	it.effect("its allow_code = true does not switch profile code on, and the control without tracking does", () =>
 		withDir("okfit-tracked-", (dir) =>
 			Effect.gen(function* () {

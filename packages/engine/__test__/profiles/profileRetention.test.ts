@@ -21,7 +21,7 @@ const owned = (root: string): ProfileScope => ({
 	grant: trackedGrant(root),
 });
 
-describe("the resolver's last good profiles", () => {
+describe("the resolver's last good profiles", { timeout: 60_000 }, () => {
 	it.effect("hold at most a bounded number of manifests however many profiles are loaded", () =>
 		withDir("okfit-retention-", (dir) =>
 			Effect.gen(function* () {

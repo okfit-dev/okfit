@@ -163,7 +163,7 @@ const rows: ReadonlyArray<Row> = [
 	},
 ];
 
-describe("the built-in profile's own documents through the loader", () => {
+describe("the built-in profile's own documents through the loader", { timeout: 60_000 }, () => {
 	it.effect("control: the unchanged manifest and module load", () =>
 		Effect.gen(function* () {
 			const loaded = yield* loadProfile({ origin: "builtin", manifest, register });

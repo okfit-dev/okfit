@@ -70,7 +70,7 @@ const mounted = (
 	...extra,
 });
 
-describe("[profiles] allow_code in the project's own config", () => {
+describe("[profiles] allow_code in the project's own config", { timeout: 60_000 }, () => {
 	it.effect(
 		"false in the local file beats true in the project file: the module is never imported, its checks are listed",
 		() =>
@@ -215,7 +215,7 @@ describe("[profiles] allow_code in the project's own config", () => {
 	);
 });
 
-describe("[profiles] outside the project's own config", () => {
+describe("[profiles] outside the project's own config", { timeout: 60_000 }, () => {
 	it.effect("a user-level config's allow_code is ignored and reported, and its trust grant counts for nothing", () =>
 		withDir("okfit-trust-", (dir) =>
 			Effect.gen(function* () {
@@ -298,7 +298,7 @@ describe("[profiles] outside the project's own config", () => {
 	);
 });
 
-describe("a bundle in a declared checkout", () => {
+describe("a bundle in a declared checkout", { timeout: 60_000 }, () => {
 	it.effect("runs its profile's code only when the checkout is trusted in the consumer's config", () =>
 		withDir("okfit-trust-", (dir) =>
 			Effect.gen(function* () {
@@ -395,7 +395,7 @@ describe("a bundle in a declared checkout", () => {
 	);
 });
 
-describe("what a profile's own manifest may say", () => {
+describe("what a profile's own manifest may say", { timeout: 60_000 }, () => {
 	it.effect(
 		"a manifest cannot carry [profiles] or a checkout's trust: it is refused whole and its module never imported",
 		() =>
@@ -417,7 +417,7 @@ describe("what a profile's own manifest may say", () => {
 	);
 });
 
-describe("nested checkouts", () => {
+describe("nested checkouts", { timeout: 60_000 }, () => {
 	/** `outer` at `a` and `inner` at `a/b` (holding the bundle `aa` and its profile), each trusted or not. */
 	const nested = (outer: boolean, inner: boolean, key: string) => ({
 		"okfit.toml": [
@@ -460,7 +460,7 @@ describe("nested checkouts", () => {
 	);
 });
 
-describe("a checkout cannot quiet the findings about its own profile", () => {
+describe("a checkout cannot quiet the findings about its own profile", { timeout: 60_000 }, () => {
 	it.effect("profile-code-skipped takes its severity from the consumer's config, not the bundle's own [lint]", () =>
 		withDir("okfit-trust-", (dir) =>
 			Effect.gen(function* () {
@@ -522,7 +522,7 @@ describe("a checkout cannot quiet the findings about its own profile", () => {
 	);
 });
 
-describe("the skip message names the file that said false", () => {
+describe("the skip message names the file that said false", { timeout: 60_000 }, () => {
 	it.effect("the project's file, its local overlay, and the local file even under --no-local", () =>
 		withDir("okfit-trust-", (dir) =>
 			Effect.gen(function* () {

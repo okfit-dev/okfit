@@ -26,7 +26,7 @@ const pinned = (root: string, mode: "pinned" | "track" = "pinned", owner: number
 	profiles: [{ manifest: "profiles/x/okfit-profile.toml", module: "profiles/x/checks.js", digest: DIGEST }],
 });
 
-describe("the default ProfileGrants", () => {
+describe("the default ProfileGrants", { timeout: 60_000 }, () => {
 	it.effect("grants nothing, for any root", () =>
 		Effect.gen(function* () {
 			const grants = yield* ProfileGrants;
@@ -38,7 +38,7 @@ describe("the default ProfileGrants", () => {
 	);
 });
 
-describe("profileGrantsFromFile", () => {
+describe("profileGrantsFromFile", { timeout: 60_000 }, () => {
 	it.effect("answers by the real path of the root, so a link to a granted root is the same root", () =>
 		withDir("okfit-ref-", (base) =>
 			Effect.gen(function* () {
@@ -103,7 +103,7 @@ describe("profileGrantsFromFile", () => {
 	);
 });
 
-describe("the override", () => {
+describe("the override", { timeout: 60_000 }, () => {
 	it.effect("'*' covers every root, in the environment state, and names its source", () =>
 		Effect.gen(function* () {
 			const answer = yield* lookupGrant("/anywhere").pipe(

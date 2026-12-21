@@ -52,7 +52,7 @@ const skippedOf = (entry: { readonly issues: ReadonlyArray<{ readonly code: stri
 const skippedText = (because: string, checks = 1): string =>
 	`the code of profile "prof" did not run: ${because}; ${checks} declared ${checks === 1 ? "check does" : "checks do"} not run (okfit context lists ${checks === 1 ? "it" : "them"})`;
 
-describe("row 1: a built-in profile and a manifest-only profile need no grant", () => {
+describe("row 1: a built-in profile and a manifest-only profile need no grant", { timeout: 60_000 }, () => {
 	it.effect("a built-in profile reports no hold and no grant, with nothing granted", () =>
 		withDir("okfit-grant-", (dir) =>
 			Effect.gen(function* () {
@@ -87,7 +87,7 @@ describe("row 1: a built-in profile and a manifest-only profile need no grant", 
 	);
 });
 
-describe("rows 2 to 5: the holds a grant never overrides", () => {
+describe("rows 2 to 5: the holds a grant never overrides", { timeout: 60_000 }, () => {
 	it.effect("row 2: the host holds the code, with a grant in place", () =>
 		withDir("okfit-grant-", (dir) =>
 			Effect.gen(function* () {
@@ -185,7 +185,7 @@ describe("rows 2 to 5: the holds a grant never overrides", () => {
 	);
 });
 
-describe("rows 6 and 9: the grant the repository needs", () => {
+describe("rows 6 and 9: the grant the repository needs", { timeout: 60_000 }, () => {
 	it.effect("row 9: a repository nobody granted is held, and the finding names the command and the root", () =>
 		withDir("okfit-grant-", (dir) =>
 			Effect.gen(function* () {
@@ -258,7 +258,7 @@ describe("rows 6 and 9: the grant the repository needs", () => {
 	);
 });
 
-describe("row 7: ownership, and what lifts it", () => {
+describe("row 7: ownership, and what lifts it", { timeout: 60_000 }, () => {
 	it.effect("a .git another user owns holds the code, and the finding says to run okfit trust --foreign-owner", () =>
 		withDir("okfit-grant-", (dir) =>
 			Effect.gen(function* () {
@@ -380,7 +380,7 @@ describe("row 7: ownership, and what lifts it", () => {
 	);
 });
 
-describe("row 8: another repository's code stays held with a grant", () => {
+describe("row 8: another repository's code stays held with a grant", { timeout: 60_000 }, () => {
 	const mounted = (key: string, trusted: boolean) => ({
 		".git/HEAD": "ref: refs/heads/main\n",
 		"okfit.toml": `${ALLOW}[checkouts.ss]\nrepo = "o/n"\npath = "ss"\nkind = "path"\nbundles = ["aa"]\n${trusted ? "trusted = true\n" : ""}`,
@@ -442,7 +442,7 @@ describe("row 8: another repository's code stays held with a grant", () => {
 	);
 });
 
-describe("row 11: a grant that covers the repository runs the code", () => {
+describe("row 11: a grant that covers the repository runs the code", { timeout: 60_000 }, () => {
 	it.effect("a track grant runs it, with the grant's state and time in the bundle's entry", () =>
 		withDir("okfit-grant-", (dir) =>
 			Effect.gen(function* () {

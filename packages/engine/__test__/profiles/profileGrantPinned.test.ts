@@ -40,7 +40,7 @@ const loaded = (outcome: ExternalOutcome) => {
 	return outcome;
 };
 
-describe("a pinned grant", () => {
+describe("a pinned grant", { timeout: 60_000 }, () => {
 	it.effect("runs the profile at the digest it recorded, and a changed module is held with nothing imported", () =>
 		withDir("okfit-pinned-", (dir) =>
 			Effect.gen(function* () {

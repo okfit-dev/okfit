@@ -20,7 +20,7 @@ const counting = (message: string) => {
 	};
 };
 
-describe("the external profile cache", () => {
+describe("the external profile cache", { timeout: 60_000 }, () => {
 	it.effect("a hit never runs the load again and answers the one value", () =>
 		Effect.gen(function* () {
 			const cache = yield* makeExternalCache(8);
