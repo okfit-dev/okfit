@@ -3,7 +3,7 @@ import { Git, GitRemote } from "@effected/git";
 import type { GitHubError, GitHubGraphQLError, PullRequestInfo, Repo } from "@effected/github";
 import { PullRequest } from "@effected/github";
 import type { FileSystem, Path } from "effect";
-import { Effect, Option, Result } from "effect";
+import { Effect, Option, Result, Schedule } from "effect";
 import type { MountGitError } from "../mounts/plumbing.js";
 import {
 	OBJECT_ID,
@@ -100,6 +100,9 @@ const isOneCommitBeyond = (job: SettleJob, tree: string, commit: string, base: s
 /** Whether a commit message is one okfit's submit wrote for `topic`: its trailers name the topic ({@link hasTrailers}). */
 const hasTopicTrailer = (message: string, topic: string): boolean => hasTrailers(message, [`Okfit-Topic: ${topic}`]);
 
+/** How often the branch is read again when the read after a failed push fails too: 0.5, 1 and 2 seconds apart. */
+const REREAD = { times: 3, schedule: Schedule.exponential("500 millis") };
+
 type LeaseResult =
 	| { readonly _tag: "Pushed"; readonly info: PullRequestInfo }
 	| Exclude<RebuildResult, { readonly _tag: "Pushed" | "Conflict" | "Invalid" | "SigningUnavailable" | "Nothing" }>;
@@ -166,8 +169,13 @@ const leasePush = (job: SettleJob, entry: InFlightEntry, pushed: string, tree: s
 			);
 		if (Result.isFailure(sent)) {
 			// A failed push is not proof the remote refused it (the connection can drop after the ref moved): the branch
-			// read again by its full ref decides. Holding the commit just made, it was pushed.
-			const head = yield* fetchTip(job, tree, branch).pipe(Effect.orElseSucceed(() => Option.none<string>()));
+			// read again by its full ref decides. Holding the commit just made, it was pushed. A read that fails is tried
+			// again; one that answers is final. Longer than that, the push counts as failed and the next run sees `Foreign`:
+			// recognising it then would need the made commit in the record.
+			const head = yield* fetchTip(job, tree, branch).pipe(
+				Effect.retry(REREAD),
+				Effect.orElseSucceed(() => Option.none<string>()),
+			);
 			if (Option.contains(head, made) && OBJECT_ID.test(made)) {
 				return { _tag: "Pushed", info } as const satisfies LeaseResult;
 			}
