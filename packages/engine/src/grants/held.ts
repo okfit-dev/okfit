@@ -45,16 +45,6 @@ export interface ProfileHeld {
 	readonly remedy: string | null;
 }
 
-/**
- * The reasons whose code state is `disallowed` (the switch is off, or the host or the governing config holds all code); every
- * other reason is `untrusted`.
- */
-const DISALLOWED: ReadonlySet<HeldReason> = new Set(["host", "config-false", "config-unset", "not-project"]);
-
-/** The code state a held reason gives a profile. */
-export const codeStateOf = (reason: HeldReason): "disallowed" | "untrusted" =>
-	DISALLOWED.has(reason) ? "disallowed" : "untrusted";
-
 /** The words that follow an ownership hold that a `--foreign-owner` grant could lift. */
 export const FOREIGN_OWNER_HINT = "; if you trust this repository, run `okfit trust --foreign-owner` in it";
 

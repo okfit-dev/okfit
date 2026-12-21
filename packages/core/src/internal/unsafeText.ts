@@ -12,8 +12,8 @@ export type UnsafeTextProblem = "control-character" | "invisible-character";
  * (Persian, Indic, emoji sequences), the variation selectors and private use (icon-font glyphs). The text rule is the
  * path rule less these kinds.
  *
- * The kit's own list of what honest prose holds stops at the first three. `"private-use"` is added here because this
- * rule has always allowed it.
+ * The kit's own list of what honest prose holds stops at the first three. `"private-use"` is added here because
+ * icon-font glyphs are private-use characters.
  */
 const ORTHOGRAPHIC: ReadonlySet<UntrustedTextHazardKind> = new Set([
 	"bidi-mark",

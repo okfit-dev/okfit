@@ -34,7 +34,7 @@ export interface WorkingRepositoryJudgement {
 }
 
 /** What a finding says when the owner of the working directory stood in for the user. */
-export const WORKING_DIRECTORY_OWNER_NOTE =
+const WORKING_DIRECTORY_OWNER_NOTE =
 	"the user was taken to be the owner of the working directory, because the platform reports no user id";
 
 /**

@@ -107,8 +107,8 @@ export const unknownDisabled = (
 export const PRODUCER_ORDER: ReadonlyArray<string> = [...LINT_CODE_ORDER, "generated-at-drift"];
 
 /**
- * The checks after those, in the order their lints ran: trust, then the engine's four and the profile's publications,
- * as the old report gave them (resources, untracked, surfaces, references). They are placed by the id of
+ * The checks after those, in the order their lints report: trust, then the engine's four and the profile's publications
+ * (resources, untracked, surfaces, references). They are placed by the id of
  * the check that reported, not by code, because `resource-outside-project` is reported by two of them, at two places.
  */
 const TRAILING_ORDER: ReadonlyArray<string> = ["verified-drift", "resources", "untracked", "surfaces", "references"];

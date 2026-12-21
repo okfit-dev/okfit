@@ -2,7 +2,7 @@ import type { ProfileManifest } from "@okfit/core";
 import { ProfileKeys } from "../ProfileKeys.js";
 import { DOCS_PRESETS } from "./presets/index.js";
 
-/** The `[types.Project.scaffold]` body: the text `okfit init` has always written into `project.md`, under `# {title}`. */
+/** The `[types.Project.scaffold]` body: the text `okfit init` writes into `project.md`, under `# {title}`. */
 const PROJECT_BODY = [
 	"# {title}",
 	"",
