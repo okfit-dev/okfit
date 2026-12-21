@@ -434,8 +434,8 @@ export const byManifest = (a: { readonly manifest: string }, b: { readonly manif
  *
  * @public
  */
-export interface MergedGrant {
-	readonly grant: ProfileGrant;
+export interface MergedGrant<Grant extends Omit<ProfileGrant, "at"> = ProfileGrant> {
+	readonly grant: Grant;
 	readonly kept: ReadonlyArray<PinnedProfile>;
 	readonly replaces: { readonly reason: "mode" | "owner"; readonly was: string; readonly now: string } | null;
 }
@@ -450,8 +450,11 @@ const ownerWords = (owner: number | null): string => (owner === null ? "none" : 
  *
  * @internal
  */
-export const mergeGrant = (existing: ProfileGrant | undefined, incoming: ProfileGrant): MergedGrant => {
-	const sorted = (grant: ProfileGrant, profiles: ReadonlyArray<PinnedProfile>): ProfileGrant => ({
+export const mergeGrant = <Grant extends Omit<ProfileGrant, "at">>(
+	existing: ProfileGrant | undefined,
+	incoming: Grant,
+): MergedGrant<Grant> => {
+	const sorted = (grant: Grant, profiles: ReadonlyArray<PinnedProfile>): Grant => ({
 		...grant,
 		profiles: profiles.toSorted(byManifest),
 	});

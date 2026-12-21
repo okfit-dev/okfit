@@ -211,7 +211,7 @@ export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: Trust
 	const sortedProfiles = profiles.toSorted(byManifest);
 	const merged = mergeGrant(
 		input.existing.find((grant) => grant.root === root),
-		grantOf(root, "", input.mode, other ?? null, sortedProfiles),
+		{ root, mode: input.mode, owner: other ?? null, profiles: pinnedOf(sortedProfiles) },
 	);
 	// Nothing to pin and nothing earlier kept, though a profile was left out for lying outside the repository: a grant of this
 	// kind would record nothing that covers it, so say why instead of reporting one.
@@ -231,24 +231,22 @@ export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: Trust
 	} satisfies TrustPlan;
 });
 
-/** The grant a plan's profiles make: only a profile that can be pinned (it lies inside the repository) is in it. */
+/** The profiles a grant pins: only a profile that can be pinned (it lies inside the repository) is in it. */
+const pinnedOf = (profiles: ReadonlyArray<TrustProfile>): ReadonlyArray<PinnedProfile> =>
+	profiles.flatMap((profile) =>
+		profile.pin === null
+			? []
+			: [{ manifest: profile.pin.manifest, module: profile.pin.module, digest: profile.digest }],
+	);
+
+/** The grant a plan's profiles make, made `at` the given time. */
 const grantOf = (
 	root: string,
 	at: string,
 	mode: "pinned" | "track",
 	owner: number | null,
 	profiles: ReadonlyArray<TrustProfile>,
-): ProfileGrant => ({
-	root,
-	at,
-	mode,
-	owner,
-	profiles: profiles.flatMap((profile) =>
-		profile.pin === null
-			? []
-			: [{ manifest: profile.pin.manifest, module: profile.pin.module, digest: profile.digest }],
-	),
-});
+): ProfileGrant => ({ root, at, mode, owner, profiles: pinnedOf(profiles) });
 
 /**
  * Records `plan` in the grants file `file` (`mode` `track` follows edits to the profile; `pinned` covers only the digests
