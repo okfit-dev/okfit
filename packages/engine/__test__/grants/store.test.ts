@@ -171,6 +171,29 @@ describe("readGrants", () => {
 		).pipe(Effect.provide(TestPlatform)),
 	);
 
+	it.effect(
+		"is Unusable: the data directory is a link, even to a directory the user owns, and a write refuses too",
+		() =>
+			withDir("okfit-grants-", (base) =>
+				Effect.gen(function* () {
+					const real = join(base, "real");
+					const linked = join(base, "okfit");
+					const file = join(linked, GRANTS_FILE_NAME);
+					yield* Effect.promise(async () => {
+						await mkdir(real, { mode: 0o700 });
+						await chmod(real, 0o700);
+						await writeFile(join(real, GRANTS_FILE_NAME), fileText([grantFor("/work/a")]), { mode: 0o600 });
+						await symlink(real, linked);
+					});
+					const read = yield* readGrants(file);
+					assert.strictEqual(read._tag, "Unusable");
+					if (read._tag === "Unusable") assert.include(read.fix, "real directory");
+					const error = yield* Effect.flip(recordGrant(file, grantFor("/work/b")));
+					assert.strictEqual(error.reason, "unusable");
+				}),
+			).pipe(Effect.provide(TestPlatform)),
+	);
+
 	it.effect("is Unusable: the file is a directory", () =>
 		withFile(undefined, (file) =>
 			Effect.gen(function* () {

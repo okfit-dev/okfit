@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T02:35:56Z
+  at: 2026-12-21T02:37:51Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: fdf4eecd875f2d61
+    body: 621151969e2d7e5f
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -984,7 +984,7 @@ list and `nothing`; `64` for a refusal about what was asked (the project does no
 two foreign owners, `--track` together with `--foreign-owner`, a repository whose `.git` is a link or cannot be inspected (or any other hold a grant cannot lift: the message is the hold's own), a grants file that would pass its bounds of 1,024 grants, 64 profiles per grant or 256 KiB, which says
 `okfit untrust --prune`); `3` when the grants file cannot be trusted (a link, not a regular file, another user's, writable by
 group or other, too large, not valid UTF-8 or malformed: it is never overwritten, and the message says what to do for that cause,
-move it aside or delete it, or, when the data directory is the problem, remove group and other write permission from that directory); `1` when another
+move it aside or delete it, or, when the data directory is the problem, remove group and other write permission from that directory, or replace it with a real directory when it is a link: a symlinked data directory makes every grant unusable, even one to a directory you own); `1` when another
 run holds the file's lock (the message names the lock file and says to remove it if no other okfit is running; a lock left by a
 run that is no longer running, or older than 15 minutes, is taken over) or the file could not be written; `130` when the user declines or interrupts.
 
