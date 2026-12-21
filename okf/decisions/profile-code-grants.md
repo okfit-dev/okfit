@@ -23,11 +23,11 @@ sources:
     title: The allow-list behind the editor's quick fix that opens a terminal with okfit trust typed.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T02:05:10Z
+  at: 2026-12-21T02:25:14Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 9583ea96f8a363c3
+    body: a38ed682780fa791
 ---
 
 # Profile code also needs a grant the user made on this machine, and an agent cannot make one
@@ -75,8 +75,11 @@ repository's module with the user's permissions. The only way to close that is a
   data directory that group or other can write has that permission removed (`chmod go-w <directory>`), and a directory that is
   a link, or owned by another user, is replaced by one the user owns. `okfit trust` checks the directory before it writes, and
   reads the grant back the way a later run will, so it never reports a grant that could not count. Bounds: 1,024 grants and 64 profiles per grant; past them
-  `okfit trust` refuses with exit 64 and says `okfit untrust --prune`. Writes take the kit's lock (five seconds, exit 1 when
-  another run holds it) and are atomic and confined to the directory.
+  `okfit trust` refuses with exit 64 and says `okfit untrust --prune`. Writes take the kit's `AtomicFile.withLock` (`<file>.lock`, five seconds, exit 1 when another run holds
+  it, naming the lock and the command that removes it) and are atomic and confined to the directory. A lock whose recorded
+  holder is no longer running, or that is older than 15 minutes, is taken over, so a crashed run does not lock `okfit untrust`
+  out. (`AtomicFile.update`'s own lock records no holder and is never broken, which is why the store reads, changes and writes
+  under `withLock` instead.)
 - **A foreign-owned repository takes a recorded, per-user choice.** A hold for ownership names `okfit trust --foreign-owner`.
   The grant records the uid that owned the files at grant time, and at every check each file must belong to the current user
   or that uid. It never overrides an owner that is neither, nor "the owner could not be established", nor the grants

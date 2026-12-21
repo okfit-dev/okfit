@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T02:17:21Z
+  at: 2026-12-21T02:25:14Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 6aaa2415829b5978
+    body: e8b13524b2c9ddd5
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -983,7 +983,8 @@ two foreign owners, `--track` together with `--foreign-owner`, a repository whos
 `okfit untrust --prune`); `3` when the grants file cannot be trusted (a link, not a regular file, another user's, writable by
 group or other, too large, not valid UTF-8 or malformed: it is never overwritten, and the message says what to do for that cause,
 move it aside or delete it, or, when the data directory is the problem, remove group and other write permission from that directory); `1` when another
-run holds the file's lock or it could not be written; `130` when the user declines or interrupts.
+run holds the file's lock (the message names the lock file and says to remove it if no other okfit is running; a lock left by a
+run that is no longer running, or older than 15 minutes, is taken over) or the file could not be written; `130` when the user declines or interrupts.
 
 ## okfit untrust
 

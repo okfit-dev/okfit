@@ -3,6 +3,7 @@ import type { Duration } from "effect";
 import { Effect, FileSystem, Option, Path, Result, Schema } from "effect";
 import { ProcessOwner } from "../config/owner.js";
 import { untrustedLine } from "../render/plainLine.js";
+import { CheckoutLockProcess } from "../submit/lock.js";
 
 /**
  * The file name of the profile-code grants inside the application's data directory.
@@ -350,52 +351,51 @@ const modify = <A, R>(
 			);
 		}
 		let value: A | undefined;
-		yield* AtomicFile.update(
-			file,
-			(text) =>
-				Effect.gen(function* () {
-					const current = parseGrants(text);
-					if (Result.isFailure(current)) {
-						return yield* fail("unusable", `the profile-grants file ${current.failure}, so it is not changed`);
-					}
-					const answer = yield* change(current.success.grants);
-					value = answer.value;
-					const next = encodeFile({ version: GRANTS_VERSION, grants: answer.grants });
-					if (new TextEncoder().encode(next).length > MAX_GRANTS_BYTES) {
-						return yield* fail(
-							"limit",
-							`the profile-grants file would pass ${MAX_GRANTS_BYTES / 1024} KiB, so nothing was recorded: run \`okfit untrust --prune\``,
-						);
-					}
-					return next;
-				}),
-			{
-				confineTo: dir,
-				lock: { timeout: options.lockTimeout ?? DEFAULT_LOCK_TIMEOUT },
-			},
-		).pipe(
-			Effect.catchTag("AtomicFileLockedError", (error) =>
+		const proc = yield* CheckoutLockProcess;
+		const lock = `${file}.lock`;
+		// Read, change and write under the kit's lock, which breaks a stale one: a holder that is no longer running, or one older
+		// than the stale age, loses it. A crashed run must never leave the grants file (and `okfit untrust`) locked.
+		const update = Effect.gen(function* () {
+			const { text } = yield* AtomicFile.readText(file, { confineTo: dir });
+			const current = parseGrants(text);
+			if (Result.isFailure(current)) {
+				return yield* fail("unusable", `the profile-grants file ${current.failure}, so it is not changed`);
+			}
+			const answer = yield* change(current.success.grants);
+			value = answer.value;
+			const next = encodeFile({ version: GRANTS_VERSION, grants: answer.grants });
+			if (new TextEncoder().encode(next).length > MAX_GRANTS_BYTES) {
+				return yield* fail(
+					"limit",
+					`the profile-grants file would pass ${MAX_GRANTS_BYTES / 1024} KiB, so nothing was recorded: run \`okfit untrust --prune\``,
+				);
+			}
+			yield* AtomicFile.write(file, next, { confineTo: dir });
+		});
+		yield* AtomicFile.withLock(lock, update, {
+			confineTo: dir,
+			owner: { pid: proc.pid, isAlive: proc.isRunning },
+			timeout: options.lockTimeout ?? DEFAULT_LOCK_TIMEOUT,
+		}).pipe(
+			Effect.catchTag("AtomicFileLockBusyError", (error) =>
 				Effect.fail(
 					fail(
 						"locked",
-						`another okfit is writing the profile-grants file (lock ${error.lock}); try again, or remove the lock if no other okfit is running`,
+						`another okfit holds the profile-grants lock ${error.lock}; try again, or, if no other okfit is running, remove ${error.lock}`,
 					),
 				),
 			),
-			Effect.catchTag("AtomicFileChangedError", () =>
-				Effect.fail(
-					fail("write-failed", "the profile-grants file changed while it was being written; run the command again"),
-				),
-			),
-			Effect.catchTag("AtomicFileGoneError", () =>
-				Effect.fail(
-					fail("write-failed", "the profile-grants file was removed while it was being written; run the command again"),
-				),
-			),
 			Effect.catchTag("AtomicFileLockConflictError", () =>
-				Effect.fail(fail("locked", "the profile-grants lock path is held by something that is not a lock file")),
+				Effect.fail(
+					fail(
+						"locked",
+						`the profile-grants lock path ${lock} is held by something that is not a lock file: remove it`,
+					),
+				),
 			),
-			Effect.catchTag("AtomicFileStepError", (error) => Effect.fail(fail("write-failed", error.message))),
+			Effect.catchTag("AtomicFileLockError", (error) => Effect.fail(fail("write-failed", error.message))),
+			Effect.catchTag("AtomicFileReadError", (error) => Effect.fail(fail("write-failed", error.message))),
+			Effect.catchTag("AtomicFileWriteError", (error) => Effect.fail(fail("write-failed", error.message))),
 		);
 		return value as A;
 	});

@@ -28,6 +28,7 @@ import { Format, withFormat } from "../internal/format.js";
 import { rootFlag } from "../internal/root.js";
 import { humanGrantsDoc, humanTrustDoc, humanUntrustDoc, trustPlanLines } from "../render/trust.js";
 import { CLI_VERSION } from "../version.js";
+import { CheckoutLockLayer } from "./checkout-lock.js";
 import { planPrompt } from "./sync-confirm.js";
 
 const configFlag = Flag.File("config").pipe(
@@ -61,9 +62,13 @@ const grantsOf = (
 const printEnvelope = (envelope: TrustEnvelope) =>
 	CliFormat.printJson(Schema.encodeSync(TrustEnvelope)(envelope), { indent: 0 });
 
-/** Runs `body`; under `--format json` a failure also prints its envelope (K-22). */
-const withFailureEnvelope = <A, E, R>(json: boolean, body: Effect.Effect<A, E, R>) =>
-	json
+/**
+ * Runs `body` with this process's facts for the grants file's lock (so a lock whose holder died is taken over at once); under
+ * `--format json` a failure also prints its envelope (K-22).
+ */
+const withFailureEnvelope = <A, E, R>(json: boolean, program: Effect.Effect<A, E, R>) => {
+	const body = program.pipe(Effect.provide(CheckoutLockLayer));
+	return json
 		? Effect.gen(function* () {
 				const distribution = yield* CurrentDistribution;
 				return yield* body.pipe(
@@ -73,6 +78,7 @@ const withFailureEnvelope = <A, E, R>(json: boolean, body: Effect.Effect<A, E, R
 				);
 			})
 		: body;
+};
 
 /**
  * `okfit trust [--yes] [--dry-run] [--track] [--foreign-owner] [--list] [--root <dir>] [--config <file>] [--format human|json]`:

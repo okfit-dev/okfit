@@ -5,7 +5,7 @@
 // `okfit trust` and `okfit untrust` through the built bin: the grant is real (a file in a per-test data directory), `validate`
 // shows whether the profile's code ran, and no test reads or writes a real user directory.
 
-import { appendFile, chmod, mkdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, readFile, rename, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
@@ -161,6 +161,34 @@ describe("okfit trust, through the built bin", () => {
 					was: "pinned",
 					now: "track",
 				});
+			}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
+	it.effect(
+		"a stale lock left by a crashed run does not lock okfit untrust out, and a live-looking one names itself and the remedy",
+		() =>
+			Effect.gen(function* () {
+				const sandbox = yield* Effect.promise(() => makeSandbox());
+				yield* Effect.promise(() => seedProfileProject(sandbox.cwd));
+				assert.strictEqual((yield* runOkfit(["trust", "--yes"], sandbox)).exitCode, 0);
+				const lock = `${grantsFileOf(sandbox)}.lock`;
+				// a holder that is no longer running: its recorded pid names no process
+				yield* Effect.promise(() => writeFile(lock, JSON.stringify({ pid: 2_000_000_000, at: Date.now() })));
+				const taken = yield* runOkfit(["untrust"], sandbox);
+				assert.strictEqual(taken.exitCode, 0, taken.stderr);
+				assert.include(taken.stdout, "its profile code is held again");
+				// an empty lock older than the stale age
+				const old = new Date(Date.now() - 60 * 60 * 1000);
+				yield* Effect.promise(async () => {
+					await writeFile(lock, "");
+					await utimes(lock, old, old);
+				});
+				assert.strictEqual((yield* runOkfit(["trust", "--yes"], sandbox)).exitCode, 0);
+				// a fresh empty lock cannot be told from a live holder: it is named, with the command that removes it
+				yield* Effect.promise(() => writeFile(lock, ""));
+				const busy = yield* runOkfit(["untrust"], sandbox);
+				assert.strictEqual(busy.exitCode, 1, busy.stderr);
+				assert.include(busy.stderr, `remove ${lock}`);
 			}).pipe(Effect.provide(NodeServices.layer)),
 	);
 

@@ -1,4 +1,4 @@
-import { chmod, mkdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Duration, Effect } from "effect";
@@ -15,6 +15,7 @@ import {
 	removeAllGrants,
 	removeGrant,
 } from "../../src/grants/store.js";
+import { CheckoutLockProcess } from "../../src/submit/lock.js";
 import { withDir } from "../utils/git.js";
 import { entryNamed, ownedByAnother } from "../utils/owner.js";
 import { TestPlatform } from "../utils/platform.js";
@@ -444,6 +445,55 @@ describe("recordGrant", () => {
 				assert.include(error.message, `${GRANTS_FILE_NAME}.lock`);
 				const read = yield* readGrants(file);
 				assert.strictEqual(read._tag === "Read" ? read.file.grants.length : -1, 1);
+			}),
+		).pipe(Effect.provide(TestPlatform)),
+	);
+
+	it.effect.skipIf(process.platform === "win32")("an update keeps the file's mode 0600", () =>
+		withFile(fileText([grantFor("/work/a")]), (file) =>
+			Effect.gen(function* () {
+				assert.strictEqual(yield* recordGrant(file, grantFor("/work/b")), "recorded");
+				assert.strictEqual((yield* Effect.promise(() => stat(file))).mode & 0o777, 0o600);
+			}),
+		).pipe(Effect.provide(TestPlatform)),
+	);
+
+	it.live("a lock older than the stale age is taken over, so a crashed run never locks untrust out", () =>
+		withFile(fileText([grantFor("/work/a")]), (file) =>
+			Effect.gen(function* () {
+				const old = new Date(Date.now() - 60 * 60 * 1000);
+				yield* Effect.promise(async () => {
+					await writeFile(`${file}.lock`, "");
+					await utimes(`${file}.lock`, old, old);
+				});
+				assert.strictEqual(yield* removeGrant(file, "/work/a"), "removed");
+				const gone = yield* Effect.promise(() =>
+					stat(`${file}.lock`).then(
+						() => false,
+						() => true,
+					),
+				);
+				assert.isTrue(gone);
+			}),
+		).pipe(Effect.provide(TestPlatform)),
+	);
+
+	it.live("a lock whose recorded holder is no longer running is taken over at once", () =>
+		withFile(fileText([grantFor("/work/a")]), (file) =>
+			Effect.gen(function* () {
+				yield* Effect.promise(() => writeFile(`${file}.lock`, JSON.stringify({ pid: 4242, at: Date.now() })));
+				assert.strictEqual(yield* removeGrant(file, "/work/a"), "removed");
+			}).pipe(Effect.provideService(CheckoutLockProcess, { pid: 1, isRunning: () => false })),
+		).pipe(Effect.provide(TestPlatform)),
+	);
+
+	it.live("a lock that is held and fresh fails with the lock's path and the exact remedy", () =>
+		withFile(fileText([grantFor("/work/a")]), (file) =>
+			Effect.gen(function* () {
+				yield* Effect.promise(() => writeFile(`${file}.lock`, ""));
+				const error = yield* Effect.flip(removeGrant(file, "/work/a", { lockTimeout: Duration.millis(60) }));
+				assert.strictEqual(error.reason, "locked");
+				assert.include(error.message, `remove ${file}.lock`);
 			}),
 		).pipe(Effect.provide(TestPlatform)),
 	);
