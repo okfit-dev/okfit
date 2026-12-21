@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
@@ -74,6 +74,41 @@ describe("profile-code grants in the language server", () => {
 					"20 seconds",
 				);
 				assert.strictEqual(loadsOf(key), 1);
+			}),
+		60_000,
+	);
+
+	it.live(
+		"a working repository whose .git is a link holds the code with the reason repository-marker and no command to run",
+		() =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				const home = mkdtempSync(join(tmpdir(), "okfit-lsp-grants-"));
+				// a grant covers the root, so the only hold left is the one the repository marker makes
+				const grants = Layer.succeed(ProfileGrants, {
+					lookup: (root: string) => Effect.succeed(grantOf("track", root)),
+				});
+				const h = yield* makeServeHarness({
+					clientCapabilities: WATCHING_CLIENT,
+					platform: testPlatformWithGrants(home, grants),
+				});
+				h.onServerRequest(REGISTER, () => null);
+				h.onServerRequest(UNREGISTER, () => null);
+				yield* addPathProfile(h.root, key);
+				mkdirSync(join(home, "gitdir"), { recursive: true });
+				symlinkSync(join(home, "gitdir"), join(h.root, ".git"));
+				yield* h.initialize;
+				yield* h.open(OPEN);
+				const held = yield* h.drainUntil(
+					(publish) => publish.diagnostics.some((diagnostic) => diagnostic.code === "profile-code-skipped"),
+					"20 seconds",
+				);
+				const skipped = held.diagnostics.find((diagnostic) => diagnostic.code === "profile-code-skipped");
+				assert.deepStrictEqual((skipped as { data?: { held?: unknown } } | undefined)?.data?.held, {
+					reason: "repository-marker",
+					remedy: null,
+				});
+				assert.strictEqual(loadsOf(key), 0);
 			}),
 		60_000,
 	);

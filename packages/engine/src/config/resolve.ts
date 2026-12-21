@@ -93,11 +93,12 @@ export interface ResolvedProjectConfig {
 	/**
 	 * Why the project's config is not trusted to run profile code or grant a checkout's trust, as the words a finding gives
 	 * (`undefined` when it is): it lies outside the git repository that holds the working directory (or, when none holds it,
-	 * outside the working directory itself), or the repository marker or the config file is owned by another user. Such a
-	 * config (found by walking up to an ancestor directory, or planted in a shared one) holds all profile code.
+	 * outside the working directory itself), the repository marker or the config file is owned by another user, or the
+	 * repository's `.git` is a link or cannot be inspected. Such a config (found by walking up to an ancestor directory, or
+	 * planted in a shared one) holds all profile code.
 	 */
 	readonly configHeld: string | undefined;
-	/** `configHeld` with its reason and remedy (`owner` or `outside-repository`; `grants-unreadable` when the grants file decided first). */
+	/** `configHeld` with its reason and remedy (`owner`, `outside-repository` or `repository-marker`; `grants-unreadable` when the grants file decided first). */
 	readonly configHold: ProfileHeld | undefined;
 	/**
 	 * What the user's profile-code grants say about the working repository's root (the repository root, else the real working

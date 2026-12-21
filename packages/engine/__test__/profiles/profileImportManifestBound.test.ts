@@ -24,36 +24,40 @@ const owned = (root: string): ProfileScope => ({
 });
 
 describe("the manifests whose imports a process counts", () => {
-	it.effect("past the bound a profile never imported before is refused, and an imported one still loads", () =>
-		withDir("okfit-import-manifests-", (dir) =>
-			Effect.gen(function* () {
-				const key = uniqueKey();
-				const files: Record<string, string> = {};
-				for (let index = 0; index <= PROFILE_IMPORT_MANIFEST_LIMIT; index++) {
-					files[`p${index}/okfit-profile.toml`] = manifestText("warn");
-					files[`p${index}/checks.js`] = moduleText(key, `// profile ${index}`);
-				}
-				yield* writeTree(dir, files);
-				const resolver = yield* ProfileResolver;
-				const resolve = (index: number) =>
-					resolver.resolveExternal({ path: `p${index}` }, owned(dir)).pipe(Effect.provide(PlainPlatform));
-				for (let index = 0; index < PROFILE_IMPORT_MANIFEST_LIMIT; index++) {
-					assert.strictEqual((yield* resolve(index))._tag, "Loaded", `profile ${index}`);
-				}
-				const over = yield* resolve(PROFILE_IMPORT_MANIFEST_LIMIT);
-				assert.strictEqual(over._tag, "Refused");
-				const refusal = over._tag === "Refused" ? over.refusal : undefined;
-				assert.strictEqual(refusal?.code, "profile-unloadable");
-				assert.include(refusal?.message ?? "", `${PROFILE_IMPORT_MANIFEST_LIMIT} profiles`);
-				assert.include(refusal?.message ?? "", "restart");
-				// control: a profile already counted is no new entry, so it loads again from a resolver of its own
-				const again = yield* Effect.gen(function* () {
-					const fresh = yield* ProfileResolver;
-					return yield* fresh.resolveExternal({ path: "p0" }, owned(dir)).pipe(Effect.provide(PlainPlatform));
-				}).pipe(Effect.provide(resolverOver([])));
-				assert.strictEqual(again._tag, "Loaded");
-				assert.isAbove(PROFILE_IMPORT_MANIFEST_LIMIT, PROFILE_IMPORT_LIMIT);
-			}).pipe(Effect.provide(resolverOver([]))),
-		),
+	it.effect(
+		"past the bound a profile never imported before is refused, and an imported one still loads",
+		() =>
+			withDir("okfit-import-manifests-", (dir) =>
+				Effect.gen(function* () {
+					const key = uniqueKey();
+					const files: Record<string, string> = {};
+					for (let index = 0; index <= PROFILE_IMPORT_MANIFEST_LIMIT; index++) {
+						files[`p${index}/okfit-profile.toml`] = manifestText("warn");
+						files[`p${index}/checks.js`] = moduleText(key, `// profile ${index}`);
+					}
+					yield* writeTree(dir, files);
+					const resolver = yield* ProfileResolver;
+					const resolve = (index: number) =>
+						resolver.resolveExternal({ path: `p${index}` }, owned(dir)).pipe(Effect.provide(PlainPlatform));
+					for (let index = 0; index < PROFILE_IMPORT_MANIFEST_LIMIT; index++) {
+						assert.strictEqual((yield* resolve(index))._tag, "Loaded", `profile ${index}`);
+					}
+					const over = yield* resolve(PROFILE_IMPORT_MANIFEST_LIMIT);
+					assert.strictEqual(over._tag, "Refused");
+					const refusal = over._tag === "Refused" ? over.refusal : undefined;
+					assert.strictEqual(refusal?.code, "profile-unloadable");
+					assert.include(refusal?.message ?? "", `${PROFILE_IMPORT_MANIFEST_LIMIT} profiles`);
+					assert.include(refusal?.message ?? "", "restart");
+					// control: a profile already counted is no new entry, so it loads again from a resolver of its own
+					const again = yield* Effect.gen(function* () {
+						const fresh = yield* ProfileResolver;
+						return yield* fresh.resolveExternal({ path: "p0" }, owned(dir)).pipe(Effect.provide(PlainPlatform));
+					}).pipe(Effect.provide(resolverOver([])));
+					assert.strictEqual(again._tag, "Loaded");
+					assert.isAbove(PROFILE_IMPORT_MANIFEST_LIMIT, PROFILE_IMPORT_LIMIT);
+				}).pipe(Effect.provide(resolverOver([]))),
+			),
+		// writes and imports one more profile than the manifest bound, which is slow under a loaded machine; 60 s is the package's norm
+		60_000,
 	);
 });
