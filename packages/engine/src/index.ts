@@ -24,6 +24,8 @@ export type {
 	ContextSubmit,
 } from "./config/contextBundles.js";
 export { applyCheckoutReports, runContextSet } from "./config/contextBundles.js";
+export type { EnclosingCheckout } from "./config/enclosing.js";
+export { enclosingCheckout } from "./config/enclosing.js";
 export { provideConfig } from "./config/layer.js";
 export type { ConfigSourceInfo } from "./config/local.js";
 export { localConfigPath } from "./config/local.js";
