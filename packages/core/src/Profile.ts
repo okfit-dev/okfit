@@ -5,7 +5,7 @@ import type { AnyCheck, Check } from "./Check.js";
 import type { CodeSource } from "./CoreCode.js";
 import type { Diagnostic, DiagnosticCode, DiagnosticRange } from "./Diagnostic.js";
 import { ConformanceCode, codeSourceOf, isLintCode } from "./Diagnostic.js";
-import type { Facts } from "./Facts.js";
+import type { ProfileFacts } from "./Facts.js";
 import { shown, unsafeBodyProblem, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
 import type { LintKey } from "./LintTable.js";
 import { LintLevel, PROFILE_MAY_DEFAULT, unknownLintKeys } from "./LintTable.js";
@@ -390,7 +390,8 @@ export interface ProfileApi {
 	/** The contract major this okfit writes (`Profile.CONTRACT.current`). */
 	readonly contract: number;
 	readonly Check: typeof Check;
-	readonly Facts: typeof Facts;
+	/** The facts a profile may read, not every fact core has. */
+	readonly Facts: typeof ProfileFacts;
 	readonly Diagnostic: typeof Diagnostic;
 	readonly DiagnosticRange: typeof DiagnosticRange;
 	readonly Effect: typeof Effect;

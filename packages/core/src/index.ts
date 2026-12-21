@@ -63,12 +63,13 @@ export type {
 	BundleLayout,
 	ConfigFileFacts,
 	FactKey,
+	ResolvedShapes,
 	Scaffolds,
 	TagRules,
 	TypeRule,
 	TypeRules,
 } from "./Facts.js";
-export { Facts, TYPE_RULE_KEYS } from "./Facts.js";
+export { Facts, ProfileFacts, TYPE_RULE_KEYS } from "./Facts.js";
 export { Generated } from "./Generated.js";
 export {
 	GENERATED_AT_TOLERANCE,

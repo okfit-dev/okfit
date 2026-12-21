@@ -1,3 +1,4 @@
+import type { MarkdownOutline, OutlineShape } from "@effected/markdown";
 import type { DateTime, Option, Result } from "effect";
 import type { LoadedBundle, ParsedFile } from "./Bundle.js";
 import type { CheckScope } from "./Check.js";
@@ -5,6 +6,7 @@ import type { Diagnostic } from "./Diagnostic.js";
 import type { LinkResolution, LinkTargets } from "./Graph.js";
 import type { OkfitConfig } from "./OkfitConfig.js";
 import type { ScaffoldDefinition, ScaffoldOptionUnknown } from "./Scaffold.js";
+import type { ResolvedShape } from "./Shape.js";
 
 /**
  * The name of one fact a check reads: a typed handle, never a value. `scope` is the widest unit the fact
@@ -70,6 +72,15 @@ export interface TagRules {
 export type Scaffolds = Readonly<Record<string, Result.Result<ScaffoldDefinition, ScaffoldOptionUnknown>>>;
 
 /**
+ * The resolved shape of each concept type that declares one, by type name: what {@link Facts.Shapes} holds. A type with
+ * no shape, or whose shape is `false`, has no entry. A map, so a type named `constructor` or `__proto__` is an entry like
+ * any other and a type named `toString` is not one.
+ *
+ * @public
+ */
+export type ResolvedShapes = ReadonlyMap<string, ResolvedShape>;
+
+/**
  * What a check says about the config file itself: the top-level keys it did not recognise (in the order the file gave
  * them), the dotted paths of the keys it ignored under a known table (sorted, one record across every layer), the
  * `okf_version` it states and the path it was read from.
@@ -110,6 +121,18 @@ const key = <A>(name: string, scope: CheckScope): FactKey<A> => ({ _tag: "FactKe
 export const Facts = {
 	/** One document's parse: its concept (when it is one), its parse findings, its index or log. */
 	Document: key<ParsedFile>("Document", "document"),
+	/**
+	 * One concept's heading outline, with the source range and the counts of every section: what a check reads to place a
+	 * finding or to insert a missing section. `undefined` when the file is no concept. It is a new value on every edit
+	 * that reparses the document, so a check that reads it reruns on each; a check that reads only what a section holds
+	 * reads {@link Facts.OutlineShape}.
+	 */
+	Outline: key<MarkdownOutline | undefined>("Outline", "document"),
+	/**
+	 * The same outline without its ranges and counts, compared with `Equal.equals`: an edit that changes prose or moves
+	 * offsets leaves it equal, so a check that reads it does not rerun. `undefined` when the file is no concept.
+	 */
+	OutlineShape: key<OutlineShape | undefined>("OutlineShape", "document"),
 	/** What every document's links resolve against: the bundle's files, concept ids and heading slugs. */
 	LinkTargets: key<LinkTargets>("LinkTargets", "bundle"),
 	/**
@@ -127,6 +150,12 @@ export const Facts = {
 	Now: key<DateTime.Utc>("Now", "set"),
 	/** The concept types and concept-level requirements the config declares, without a type's scaffold. */
 	TypeRules: key<TypeRules>("TypeRules", "bundle"),
+	/**
+	 * The resolved shape of every concept type that declares one, for the whole bundle: each `[types.<Name>.shape]`
+	 * resolved (`Shape.resolve`), the resolution's notes included. Two values are equal when every shape is, so a config
+	 * rebuilt from the same declarations and an edit of any other key leave it.
+	 */
+	Shapes: key<ResolvedShapes>("Shapes", "bundle"),
 	/** The tag definitions the config declares and the tags every concept must carry. */
 	Tags: key<TagRules>("Tags", "bundle"),
 	/** The scaffold of each declared type, resolved: what `okfit new` makes a concept of the type with. */
@@ -148,3 +177,27 @@ export const Facts = {
 	 */
 	Walk: key<ReadonlyArray<Diagnostic>>("Walk", "bundle"),
 } as const;
+
+/**
+ * The facts a profile's code may read: the profile contract's own list, handed to `register(api)` as `api.Facts`. Each is
+ * the same handle as in {@link Facts}. A new key of {@link Facts} is left out on purpose, so core can add a fact without
+ * promising it to profiles; adding a key here widens the profile contract.
+ *
+ * @public
+ */
+export const ProfileFacts = Object.freeze({
+	Document: Facts.Document,
+	LinkTargets: Facts.LinkTargets,
+	SupersededByTarget: Facts.SupersededByTarget,
+	Bundle: Facts.Bundle,
+	Now: Facts.Now,
+	TypeRules: Facts.TypeRules,
+	Tags: Facts.Tags,
+	Scaffolds: Facts.Scaffolds,
+	Actors: Facts.Actors,
+	ConfigFile: Facts.ConfigFile,
+	NonConcepts: Facts.NonConcepts,
+	Layout: Facts.Layout,
+	DeclaredVersion: Facts.DeclaredVersion,
+	Walk: Facts.Walk,
+});

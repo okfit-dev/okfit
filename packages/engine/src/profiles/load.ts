@@ -1,5 +1,5 @@
 import type { AnyCheck, OkfitConfig, ProfileApi, ProfileManifest, ProfileRegister } from "@okfit/core";
-import { Check, Diagnostic, DiagnosticRange, Facts, Profile } from "@okfit/core";
+import { Check, Diagnostic, DiagnosticRange, Profile, ProfileFacts } from "@okfit/core";
 import { Effect, Path, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { plainLine } from "../render/plainLine.js";
@@ -120,7 +120,7 @@ const configOf = (manifest: ProfileManifest): OkfitConfig => ({
 const api: ProfileApi = {
 	contract: Profile.CONTRACT.current,
 	Check,
-	Facts,
+	Facts: ProfileFacts,
 	Diagnostic,
 	DiagnosticRange,
 	Effect,

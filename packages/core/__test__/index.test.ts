@@ -69,6 +69,7 @@ const VALUES = [
 	"OkfVersion",
 	"Profile",
 	"ProfileCode",
+	"ProfileFacts",
 	"ProfileHeader",
 	"ProfileManifest",
 	"Reference",

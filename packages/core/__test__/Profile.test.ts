@@ -5,7 +5,7 @@ import { Effect, Path, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { Check } from "../src/Check.js";
 import { Diagnostic, DiagnosticCode, DiagnosticRange } from "../src/Diagnostic.js";
-import { Facts } from "../src/Facts.js";
+import { Facts, ProfileFacts } from "../src/Facts.js";
 import { LintTable, lintNamespaceTable } from "../src/LintTable.js";
 import { okfitConfigFields } from "../src/OkfitConfig.js";
 import type { ProfileApi } from "../src/Profile.js";
@@ -675,7 +675,43 @@ describe("Profile.Manifest, codes and checks", () => {
 	});
 });
 
+/** What a profile's code may read (#736): frozen. A new key of `Facts` stays out until the contract says otherwise. */
+const EXPOSED = [
+	"Actors",
+	"Bundle",
+	"ConfigFile",
+	"DeclaredVersion",
+	"Document",
+	"Layout",
+	"LinkTargets",
+	"NonConcepts",
+	"Now",
+	"Scaffolds",
+	"SupersededByTarget",
+	"Tags",
+	"TypeRules",
+	"Walk",
+];
+
 describe("Profile, the contract object", () => {
+	it("exposes exactly fourteen facts to a profile, each the handle core's own checks read", () => {
+		assert.deepStrictEqual(Object.keys(ProfileFacts).sort(), EXPOSED);
+		assert.isTrue(Object.isFrozen(ProfileFacts));
+		for (const [name, key] of Object.entries(ProfileFacts)) {
+			assert.strictEqual<unknown>(key, Facts[name as keyof typeof Facts], name);
+		}
+		// Control: core has facts of its own that a profile is not given.
+		assert.includeMembers(Object.keys(Facts), ["Outline", "OutlineShape", "Shapes"]);
+	});
+
+	it("leaves core's own facts out of the type of the api", () => {
+		const api = { Facts: ProfileFacts } as unknown as ProfileApi;
+		// @ts-expect-error the outline is not part of the profile contract
+		assert.isUndefined(api.Facts.Outline);
+		// @ts-expect-error nor are the resolved shapes
+		assert.isUndefined(api.Facts.Shapes);
+	});
+
 	it("is frozen: assigning a member throws in strict mode", () => {
 		assert.isTrue(Object.isFrozen(Profile));
 		const mutable = Profile as unknown as Record<string, unknown>;
@@ -692,7 +728,7 @@ describe("Profile, the contract object", () => {
 		const api: ProfileApi = {
 			contract: 1,
 			Check,
-			Facts,
+			Facts: ProfileFacts,
 			Diagnostic,
 			DiagnosticRange,
 			Effect,
