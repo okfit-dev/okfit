@@ -1,5 +1,152 @@
 # @okfit/cli
 
+## 0.25.0
+
+### Breaking Changes
+
+#### Five lint codes are renamed, and their config keys moved
+
+- `publication-drift`, `publication-orphan`, `project-missing`, `project-multiple` and `project-not-at-root` are now `software-project/publication-drift` and so on. They appear under the new names in `okfit validate`, `okfit lint` and their JSON, and the check id `publications` is now `software-project/publications` in the `checks` list of `okfit context`. There are no aliases. The `project-*` codes can now be configured like any other.
+
+- Because these are now findings of the `software-project` profile, their JSON diagnostics carry `"source": "profile"` instead of `"core.lint"`, and an error among them counts in `summary.profile_errors` instead of `summary.lint_errors`. The exit code is still `1`.
+
+- **Migration:** move `publication_drift` and `publication_orphan` from `[lint]` to `[lint.software-project]`, where a profile's codes are set with each hyphen written as an underscore. A key left under `[lint]` is ignored, and `okfit validate` warns `config-unknown-key` and names the new home.
+
+```toml
+[lint.software-project]
+publication_drift = "off"
+```
+
+- Update scripts and JSON consumers that match on the old codes, the old check id, or the `source` of these findings.
+
+#### Profile code runs only with your consent
+
+- A profile that a project names by `path` or `package` can ship code. That code now runs only when the project's config says `[profiles] allow_code = true` and you have granted the repository on this machine with `okfit trust`. Cloning a repository that opts in no longer runs its code on your first `okfit validate`. The profile's manifest still applies, its code is never imported, and `okfit validate` reports one `profile-code-skipped` finding (info) that says why and what to run.
+
+- `[profiles] allow_code` defaults to `false`, and `false` wins wherever it is written. A `false` in a user-level or system config holds profile code in every project on the machine; a `true` there grants nothing.
+
+- An `okfit.local.toml` that git tracks grants nothing, because a clone would bring it. `--no-local` never lifts a refusal written there.
+
+- A bundle in a declared checkout also needs `[checkouts.<name>] trusted = true` in the project's config, which defaults to `false`. A bundle in a nested repository that no checkout declares is held.
+
+- The project's config must lie inside the working repository, and the repository's `.git`, the config file, the profile's manifest and its entry module must belong to you.
+
+- Built-in profiles, and profiles without a code module, need none of this.
+
+- **Migration:** set `[profiles] allow_code = true` in the project's own config, then run `okfit trust` once in the repository. In CI, where nobody can answer a prompt, set `OKFIT_TRUSTED_ROOTS` for the job to the absolute path of the checkout (several paths are separated by `:`, or `;` on Windows; `*` means every root). `okfit context` shows `profile_source.held` with the reason and the exact command or edit that lifts the hold.
+
+### Features
+
+#### `okfit trust` and `okfit untrust`
+
+```bash
+okfit trust --dry-run   # what would be granted, and the digest it would pin
+okfit trust             # ask, then record the grant (the answer defaults to No)
+okfit trust --list      # every grant on this machine
+okfit untrust           # take this repository's grant back
+```
+
+- `okfit trust` reads each held profile's manifest and entry module as text, shows the files and the digest, and asks before it records anything. A bare Enter declines. The grant is pinned by default to the digest of the manifest and the entry module, so editing either holds the code again until you grant again. The pin does not cover files the entry module imports, and the prompt says so. `--track` follows later edits instead, `--yes` grants without asking, and with no terminal and no `--yes` the command refuses. `--foreign-owner` accepts a repository whose files another user owns. `okfit untrust` removes the grant, `--all` removes every grant and `--prune` removes the grants whose directory is gone. `okfit trust` needs `[profiles] allow_code = true` already set and never turns it on.
+
+- Only a person grants. When the audience is an agent (`--agent`, `OKFIT_AUDIENCE=agent`, or detected), `okfit trust` exits `64` before it reads anything, whatever other flags it has, except `--list` and `--dry-run`. If you run it yourself in a shell where an agent host was detected, say so with `--human`.
+
+- Exit codes: `0` done, `64` refused, `3` the grants file cannot be trusted, `1` another run holds its lock, `130` you declined. `--format json` prints a `TrustEnvelope`.
+
+#### Profiles from a path or a package
+
+- A bundle's `[bundle.profile]` can now be a table that names a profile by `path` (a directory holding `okfit-profile.toml`, inside the project) or `package` (an npm package of the project), with exactly one of the two. Only a project's config can name one. The profile's code is subject to the grant above.
+
+```toml
+[bundle.profile]
+path = "tools/profile"
+
+[profiles]
+allow_code = true
+```
+
+#### `okfit new`
+
+- `okfit new <type> --set name=value` makes one concept through its type's scaffold: the frontmatter, body and file name the bundle's config or profile declares. It never overwrites a file or writes through a link, and it lists the keys you still have to add by hand. `--dry-run` shows the file, and `--format json` prints the result. Run `okfit sync` afterwards.
+
+#### `okfit init` and `okfit context`
+
+- `okfit init` creates the directories the profile's layout names and writes `project.md` through the `Project` scaffold.
+- `okfit context` and its JSON show where the profile came from (`profile_source`: origin, path, contract, code state, `held`, `grant`), the profile's codes and core's (`codes`), and each type's origin and scaffold, with a `scaffold:` line per type in the human output.
+- A profile's own findings count in the JSON `summary` by severity: errors in `profile_errors`, warnings and info in `lint_warnings` and `lint_info`. [#691][#691]
+
+* Every file okfit reads or writes under a bundle is now confined to the bundle root, so a symbolic link cannot lead a read or a write outside it. A file the CLI refuses because of a link is a skip with a reason (`symlinked` or `symlink-escape`), and is never written through the link.
+
+#### Link refusals in `sync`, `verify` and `mv`
+
+- `okfit sync` and `okfit verify` name a file that is, or sits under, a link that stays inside the bundle with a new `symlinked` sentence: the file was not read or written, and the person should sync or verify the file the link points to. A `symlinked` entry also appears in the JSON `skipped` list.
+- A link that leaves the bundle or cannot be resolved is `symlink-escape`, in sync and now in verify too: `okfit verify` and `okfit verify --revoke` skip such a file with `skipped <id>: is, or sits under, a symbolic link that leaves the bundle, so okfit never writes through it`, and a single id that names one fails with `error: "<id>" is, or sits under, a symbolic link that leaves the bundle, so okfit never reads or writes through it`. Neither sends the person to a file the link points to. The JSON `skipped` list carries `symlink-escape`.
+- `okfit sync --publication` on a Publication that is a link, or sits under one, exits 3 for a link in the bundle and for a link out of it, as verify does. Every other refusal of a Publication stays at 64.
+- `okfit verify --revoke` with several ids skips a file a link reached part-way through, prints `skipped <id>: ...` on stderr, and writes the rest, where it used to stop after the first file without saying which. With a single id, the JSON output is the one result; with several, it is a list, whether or not one was skipped.
+- `okfit mv` refuses a file it would have to write through a link, and a reserved name in any letter case. It checks the destination directory, and every directory above it, for a link before it creates any directory. It refuses to move a file that an in-bundle link names, listing the links one per line, because the move would leave each pointing at nothing; a dry run refuses too.
+- `okfit sync` keeps the `##` sections of `log.md` whose heading is not a date, right after the dated group above them, where it used to drop them.
+
+#### `okfit init` refuses to write through a link
+
+- `okfit init` stops with a one-line error and exit code 3, writing nothing, when a file it would create is a link (a dangling one included, which it used to create the target of), or sits under a directory link that leaves the project or dangles. A bundle directory that is a link to another directory of the same project is still followed.
+
+#### `okfit context --index-text`
+
+- `--index-text` makes `okfit context` read the bundle's root `index.md` once, confined to the bundle, and return its text. With `--format json` the envelope gains `index_text` (the first 2,000,000 bytes), `index_bytes` (the real size) and, when the file exists but cannot be read, `index_unreadable: true`. The agent plugin's session hook uses it.
+
+### Bug Fixes
+
+- A dry-run `okfit sync` says `would write <id>` and `would migrate <id>` on its per-file lines, where it said `wrote` and `migrated`.
+- A refusal whose message quotes a value taken from an argument or a file name now prints on one line, and `TargetResolutionError` no longer prints its class name.
+- A link loop, or a dangling link whose text leads back to itself, at a path `okfit verify`, `okfit sync --publication` or `okfit mv` checks is refused as a link that leaves the bundle, where the check used to fail with the loop's error. `okfit init` refuses one above a file it would write, where it used to let it pass.
+
+* A check that fails the same way for every document (git unreachable, a held `index.lock`) is printed once, on the first document, with `(and N more documents)`, instead of once per document. The fold happens after `okfit validate` narrows the report to the documents you asked about, so a run on one document still shows it the failure.
+* With `--format json`, the `diagnostics` array is shorter for such a failure: the folded entry stands for every document, its `message` ends `(and N more documents)`, and the summary counts follow the folded list.
+* The check run by `okfit init` after it scaffolds a bundle folds the same way. It was the one reporting path that printed them unfolded. [#687][#687]
+
+- `okfit init` names the bundle in its checkout-boundary refusals the way the other commands do: its directory's name without line breaks, control characters, bidi controls or TAG characters. The name it shows is one that `--bundle` reaches. [#684][#684]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/cli-kit | dependency | updated | 0.42.0 | 0.42.3 |
+| @effected/config-file | dependency | updated | 0.42.0 | 0.43.2 |
+| @effected/git | dependency | updated | 0.48.0 | 0.49.4 |
+| @effected/glob | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/kit | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/markdown | dependency | updated | 0.41.0 | 0.43.0 |
+| @effected/schemastore | dependency | updated | 0.37.4 | 0.38.2 |
+| @effected/walker | dependency | updated | 0.38.0 | 0.38.1 |
+| @effected/yaml | dependency | updated | 0.34.1 | 0.34.2 |
+| @okfit/core | dependency | updated | 0.20.0 | 0.21.0 |
+| @okfit/engine | dependency | updated | 0.31.0 | 0.32.0 |
+| @okfit/profiles | dependency | updated | 0.17.0 | 0.18.0 |
+| @effected/files | dependency | added | — | 0.15.1 |
+
+[#684][#684]
+
+### Other
+
+#### What is not closed
+
+- A link swapped in after the last check of a write and before its rename can still redirect that rename in the cases the kit's confined write documents, and a directory swapped for a link above a file during a read can still redirect the read on macOS and Windows. Linux closes the second.
+- `okfit mv` checks the destination's directories before it makes any and again after; a directory link swapped in between the two can still get empty directories created through it, outside the bundle. Nothing is written through it. The final rename acts on both the source and the destination path and is checked on the destination side only: a parent of the source swapped for a link after the confined write of the moved file is the same class of race.
+- `okfit verify <id>` for a link that leaves the bundle still answers "no concept" with exit 64, because the target resolver every concept command shares rejects the id before verify runs. The `symlink-escape` message of a single id reaches you through the engine's API and through `okfit sync --publication`.
+- `okfit init` checks its targets for a link and then writes them, as two steps: a link swapped in between the two, by another process on the same machine, can still redirect a write. A check that fails for a reason other than "nothing is there yet" refuses the init, so an error is never read as "no link".
+- `okfit mv` refuses a link with exit 64, where verify and `sync --publication` exit 3. [#689][#689]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#684]: https://github.com/spencerbeggs/okfit/pull/684
+
+[#687]: https://github.com/spencerbeggs/okfit/pull/687
+
+[#689]: https://github.com/spencerbeggs/okfit/pull/689
+
+[#691]: https://github.com/spencerbeggs/okfit/pull/691
+
 ## 0.24.0
 
 ### Features

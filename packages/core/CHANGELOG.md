@@ -1,5 +1,110 @@
 # @okfit/core
 
+## 0.21.0
+
+### Breaking Changes
+
+- `CoreChecks.supersededByUnresolved.reads` is now `{ resolved: Facts.SupersededByTarget }`, where it was `{ targets: Facts.LinkTargets }`. A runner of your own that resolves the check's reads must resolve the new key `resolved` (and no longer `targets` for this check), or registry validation refuses the check. Migrate by resolving `Facts.SupersededByTarget` for the document and passing it as `resolved`.
+
+#### `publication-drift` and `publication-orphan` are no longer core lint codes
+
+- `LintCode` no longer contains `publication-drift` or `publication-orphan`, and the `[lint]` table no longer has the keys `publication_drift` and `publication_orphan`. Both codes belong to the `software-project` profile now and are `software-project/publication-drift` and `software-project/publication-orphan`. There is no alias for the old names.
+
+- **Migration:** replace a `switch` or comparison on the old codes with the namespaced ones. In a config file, move the two keys under `[lint.software-project]`; a key left under `[lint]` is ignored and reported as `config-unknown-key`.
+
+```toml
+[lint.software-project]
+publication_drift = "off"
+```
+
+#### A diagnostic's `code` is open to profile codes
+
+- `DiagnosticCode` is now a conformance code, a lint code or a profile code (`<namespace>/<name>`, `ProfileCode`). Code that matched the type exhaustively with a `switch` or a `Record<DiagnosticCode, ...>` needs a case for the profile form; `Profile.reportSource(code)` says where a code's findings are reported from (`core.conformance`, `core.lint` or `profile`). `Check.make` accepts a profile code among a check's `codes`; it used to refuse any code but a core one.
+
+#### `bundle.profile` can be a table
+
+- `OkfitConfig`'s `bundle.profile` is now a profile name or a table that sets exactly one of `path` and `package`. Code that read it as a string must handle the table. `OkfitConfig.lint` is now a `LintConfig`: core's keys plus one `[lint.<namespace>]` table per profile, where a profile's codes are set with each hyphen written as an underscore.
+
+### Features
+
+- `Graph.supersededBy(concept, targets)` resolves a deprecated concept's `superseded_by` the way the check judges it: `undefined` for a concept that is not deprecated or sets none. `targets` is a thunk, asked only when there is a value to resolve.
+- `Facts.SupersededByTarget` is the document-scope fact that holds that resolution. `CoreChecks.supersededByUnresolved` reads it, so the check reruns when its own document's resolution moves and not for a heading or a file it does not name.
+- A memoized check may now require `Path.Path` beside `Digest`, so a check joins paths with the `Path` service instead of importing `node:path`. `EngineFactServices` includes it. `Path` is pure and fixed for the life of the engine, so a result kept until a fact moves cannot go stale on it. `FileSystem` and an undeclared `GitFacts` or `DiskFacts` are still refused.
+- `MemoizedInput` gains an optional `off`: the codes of the check that are configured `off` for the root, so a check that weighs a code at a cost can skip it. The runner reruns the check when a code's severity changes. [#687][#687]
+
+* `DiagnosticRange.fromIndex(index, offset, length)` builds a range from a line index you already hold, so many ranges over one text share a single scan. It takes the kit's structural `SourceIndex`, so an index from another installed copy of `@effected/source` type-checks.
+
+* `DiagnosticRange.fromDocument(document, offset, length)` builds a range through a parsed document's own line index, the call for any check that holds a `MarkdownDocument` and builds many ranges over it.
+
+* Both answer exactly what `DiagnosticRange.fromOffset` answers over the same text, and `fromOffset` is unchanged.
+
+#### The public profile contract
+
+- A profile is a manifest, `okfit-profile.toml`, and an optional code module. `Profile.decodeManifest` reads the manifest strictly and returns the problems it finds, one per line; `ProfileManifest`, `ProfileHeader`, `ProfileApi`, `ProfileModule` and `ProfileRegister` describe what a profile provides and receives. A manifest names the profile and the contract major it was written for, and may declare concept types, tags, lint defaults, its own codes, its checks, docs presets and the layout `okfit init` creates. Its code module's default export is `register(api)`, which returns the profile's checks. A profile's codes and checks are namespaced by its name, so two profiles never collide, and the names a profile may not take are reserved (`Profile.isReservedNamespace`).
+
+- The contract carries a version. `Profile.CONTRACT` gives the current and the supported majors, and an okfit that meets a profile written for a newer one refuses it as `profile-contract-unsupported`, before it reads the rest of the manifest.
+
+#### Concept scaffolds
+
+- A type may declare `[types.<Name>.scaffold]`: the options a new concept takes, the frontmatter, the body and the file it is written to, with `{option}` placeholders. `Scaffold` renders it, `ScaffoldDeclaration` and `ScaffoldOption` are its schemas, and a type whose scaffold cannot be built is reported as the new `scaffold-invalid` warning. A scaffold may never set `type`, `generated`, `verified` or the integrity key, and an option value placed in a file name may not hold a `/` unless the option is `kind = "path"`. A field declaration also takes `list = true` for a value that is a list or a structure, which a scaffold leaves to the author.
+
+#### Profile code lint codes and settings
+
+- `profile-unloadable` (error) and `profile-contract-unsupported` (error) report a profile that was refused; `profile-code-skipped` (info) reports a profile whose code did not run and says why.
+- `[profiles] allow_code` and `[checkouts.<name>] trusted` are the config's two switches for the code of a profile that is not built in. Both default to `false`, and a `false` wins wherever it is written; a user-level or system config can only withhold. The keys alone run nothing, because the user must also grant the repository (see `@okfit/engine`).
+- A profile may default only the core codes that are about a bundle's content (`PROFILE_MAY_DEFAULT`); a key about trust, provenance, confinement or config is refused, naming the code.
+- `config-unknown-key` now also reports a key that okfit ignored under a table it knows (`[lint] brokn_links`), not only a top-level key. `OkfitConfig.lintCodeInfo` gives a lint code's default and description. [#691][#691]
+
+#### A confined read refuses a file whose real location is outside the root (Linux)
+
+- Every file okfit reads under a bundle is confined to the bundle root, so a symbolic link cannot lead a read outside it. `@okfit/core` already refused a link it could see. On Linux it now also asks the open file where it really is, and refuses it as `outside` when that place is not under the root. This closes a race in which a directory above the file is swapped for a link between the checks and the read.
+
+- The same read is now used for every file `Bundle.load` reads, with the bundle's real root worked out once per load instead of once per file.
+
+#### `readConfinedPrefix` reads at most the first bytes of a file
+
+- `readConfinedPrefix(root, target, maxBytes, options?)` is a confined read that never holds more than `maxBytes` of the file in memory, and answers `{ bytes, size }`: the bytes read and the file's whole size. It refuses a link exactly as `readConfinedBytes` does, with the same `ConfinementError` reasons (`outside`, `unresolvable`, `changed`).
+
+- `readConfinedBytes` and `readConfinedString` take an optional third parameter, `{ realRoot? }`. A caller that reads many files under one root passes the root's real path once and does not pay for resolving it on every read.
+
+### Bug Fixes
+
+- On Linux, on a case-insensitive mount, a root spelled in a different letter case than it has on disk refuses every file under it as `outside`, because the open file's real path no longer matches the root as written. Spell the root as it is on disk. Other platforms are not affected.
+- Not closed: where the platform does not report an open file's real path (macOS, Windows, a container without `/proc`), a directory swapped for a link above the file during a read can still redirect that read. A file swapped for a link at the file itself is refused on every platform. [#689][#689]
+
+### Performance
+
+- Every range core reports for a parsed document (concept diagnostics, frontmatter diagnostics, reserved-file diagnostics and entries, and link-graph edge positions) is now built from the document's one line index instead of rescanning the text for each range. The ranges themselves are unchanged. Parsing a large `log.md` dropped from about 49 ms to about 10 ms of CPU in our measurement. [#684][#684]
+
+### Refactoring
+
+- `Bundle` reads the position of a frontmatter parse failure from `FrontmatterDecodeError.diagnostics`, added in `@effected/markdown` 0.42. The diagnostics and their messages are unchanged. [#684][#684]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/config-file | peerDependency | updated | ^0.42.0 | ^0.43.0 |
+| @effected/git | peerDependency | updated | ^0.48.0 | ^0.49.0 |
+| @effected/kit | peerDependency | updated | ^0.24.0 | ^0.25.0 |
+| @effected/markdown | peerDependency | updated | ^0.41.0 | ^0.43.0 |
+| @effected/schemastore | peerDependency | updated | ^0.37.0 | ^0.38.0 |
+| @effected/files | peerDependency | added | — | ^0.15.0 |
+
+[#684][#684]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#684]: https://github.com/spencerbeggs/okfit/pull/684
+
+[#687]: https://github.com/spencerbeggs/okfit/pull/687
+
+[#689]: https://github.com/spencerbeggs/okfit/pull/689
+
+[#691]: https://github.com/spencerbeggs/okfit/pull/691
+
 ## 0.20.0
 
 ### Breaking Changes

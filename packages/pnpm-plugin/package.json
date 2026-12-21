@@ -1,6 +1,6 @@
 {
 	"name": "@okfit/pnpm-plugin-okfit",
-	"version": "0.1.12",
+	"version": "0.1.13",
 	"private": true,
 	"description": "pnpm config dependency serving the okfit catalog.",
 	"keywords": ["pnpm", "pnpm-plugin", "config-dependency", "catalog", "okf", "okfit"],

@@ -1,6 +1,6 @@
 {
 	"name": "@okfit/core",
-	"version": "0.20.0",
+	"version": "0.21.0",
 	"private": true,
 	"description": "Spec-level Open Knowledge Format (OKF) v0.3 schemas, bundle loading, graph, derivation, and validation for Effect.",
 	"keywords": ["okf", "open-knowledge-format", "knowledge", "markdown", "frontmatter", "effect"],

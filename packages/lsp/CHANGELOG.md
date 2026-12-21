@@ -1,5 +1,70 @@
 # @okfit/lsp
 
+## 0.14.0
+
+### Breaking Changes
+
+#### `sourceTextOf` is removed
+
+- `sourceTextOf(bundle, file)` is no longer exported. Nothing in the package called it any more, and it returned the text only so callers could rescan it for line starts.
+
+- **Migration:** read a concept's text from its loaded document, `bundle.concepts.get(id)?.document.source`, or call the new `sourceIndexOf(bundle, file)` when what you want is the concept's line index.
+
+#### Renamed lint codes
+
+- `publication-drift`, `publication-orphan`, `project-missing`, `project-multiple` and `project-not-at-root` are published as `software-project/<code>`, with no aliases, and a diagnostic's `data.source` for them is `profile`. A client or a config that names the old codes must change.
+
+- **Migration:** move `[lint] publication_drift` and `publication_orphan` to `[lint.software-project]`. The old keys are ignored, and the server reports each as `config-unknown-key` on the config file, naming the new home.
+
+#### Profile code is held until the user grants it
+
+- A profile named by `path` or `package` runs its code only when the project's config says `[profiles] allow_code = true` and the user has granted the repository with `okfit trust`. Until then the diagnostic `profile-code-skipped` (info) appears on the config file, with the reason and the command in its `data.held` (`reason` and `remedy`). Profiles that ship with okfit and profiles without a code module are not affected.
+
+- The server also reads `initializationOptions.workspaceTrusted`. Absent or `true` means trusted; any other value (`false`, `"false"`, `0`, `null`) holds the code of every profile that is not built in, whatever the project's config says. A client for an editor with a restricted mode should send its trust state.
+
+- **Migration:** run `okfit trust` in the repository, or set `OKFIT_TRUSTED_ROOTS` in the server's environment, to run the code of a profile you have reviewed. The server never grants.
+
+### Features
+
+- `sourceIndexOf(bundle, file)` returns the line index of the concept at a bundle-relative path: the loaded document's own, built once by its parse. It answers `undefined` when the path is not a concept id or not in the bundle.
+- `toLspRange`, `toLspLocation` and `toLspDiagnostic` accept a `SourceIndex` as well as the file's text. Pass a line index wherever you convert more than one range over one file; a string is rescanned on every call, as before.
+
+* A profile loaded from a path or a package is read again when its manifest or entry module changes, with no restart, and its findings (unloadable, contract unsupported, code skipped) appear on the config file. A profile that fails to load again keeps the last good one in force. The server asks a client that can register file watchers by relative pattern to watch those files, and a burst of change events is read once.
+* The server reads the user's profile-code grants, the same ones the CLI and the MCP server read, and watches the grants file, so `okfit trust` or `okfit untrust` takes effect while the editor is open. [#691][#691]
+
+### Performance
+
+- Diagnostics, document links, definitions, references, inlay hints and hover convert their ranges through the loaded document's line index, and a batch of code-action edits shares one index over the buffer instead of rescanning it per edit. The positions sent to the editor are identical. [#684][#684]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/config-file | dependency | updated | 0.42.0 | 0.43.2 |
+| @effected/files | dependency | updated | 0.13.0 | 0.15.1 |
+| @effected/git | dependency | updated | 0.48.0 | 0.49.4 |
+| @effected/glob | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/kit | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/lsp | dependency | updated | 0.15.0 | 0.16.0 |
+| @effected/markdown | dependency | updated | 0.41.0 | 0.43.0 |
+| @effected/schemastore | dependency | updated | 0.37.4 | 0.38.2 |
+| @effected/walker | dependency | updated | 0.38.0 | 0.38.1 |
+| @effected/xdg | dependency | updated | 0.35.0 | 0.36.2 |
+| @effected/yaml | dependency | updated | 0.34.1 | 0.34.2 |
+| @okfit/core | dependency | updated | 0.20.0 | 0.21.0 |
+| @okfit/engine | dependency | updated | 0.31.0 | 0.32.0 |
+| @okfit/profiles | dependency | updated | 0.17.0 | 0.18.0 |
+
+[#684][#684]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#684]: https://github.com/spencerbeggs/okfit/pull/684
+
+[#691]: https://github.com/spencerbeggs/okfit/pull/691
+
 ## 0.13.0
 
 ### Features
