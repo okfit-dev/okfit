@@ -35,7 +35,7 @@ export const pinKeyOf = (root: string, manifestReal: string, path: Path.Path): s
  * @internal
  */
 export const judgeCover = (grant: GrantLookup, key: string | undefined, digest: string, name: string): Cover => {
-	const pinned = key === undefined ? undefined : grant.pins.get(key);
+	const pinned = key === undefined ? undefined : grant.covers.get(key);
 	const matches = grant.state === "granted" || grant.state === "track" ? pinned === digest : null;
 	switch (grant.state) {
 		case "environment":

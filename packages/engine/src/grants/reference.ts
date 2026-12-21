@@ -8,7 +8,7 @@ import { GRANTS_FILE_NAME, readGrants } from "./store.js";
  * root: whatever the path holds runs, and file ownership is not asked) or `unreadable` (the grants file cannot be trusted, so
  * nothing counts; `why` says why, as words that follow the file's name).
  *
- * `owner` is the user id a `--foreign-owner` grant recorded (`null` for none); `pins` maps each pinned manifest (relative to
+ * `owner` is the user id a `--foreign-owner` grant recorded (`null` for none); `covers` maps each pinned manifest (relative to
  * the root, `/` separators) to its revision digest; `at` is when the grant was made. `source` names what granted it for
  * `environment` (the variable).
  *
@@ -18,7 +18,7 @@ export interface GrantLookup {
 	readonly state: "absent" | "granted" | "track" | "environment" | "unreadable";
 	readonly root: string;
 	readonly owner: number | null;
-	readonly pins: ReadonlyMap<string, string>;
+	readonly covers: ReadonlyMap<string, string>;
 	readonly at: string | null;
 	/** For `unreadable`: the grants file's path and why it cannot be trusted (words that follow its name). */
 	readonly file?: string | undefined;
@@ -45,7 +45,7 @@ export const grantsNothing = (root: string): GrantLookup => ({
 	state: "absent",
 	root,
 	owner: null,
-	pins: new Map(),
+	covers: new Map(),
 	at: null,
 });
 
@@ -80,7 +80,7 @@ export const profileGrantsFromFile = (file: string): ProfileGrantsValue => ({
 				state: grant.mode === "track" ? ("track" as const) : ("granted" as const),
 				root: real,
 				owner: grant.owner,
-				pins: new Map(grant.profiles.map((profile) => [profile.manifest, profile.digest] as const)),
+				covers: new Map(grant.profiles.map((profile) => [profile.manifest, profile.digest] as const)),
 				at: grant.at,
 			};
 		}),

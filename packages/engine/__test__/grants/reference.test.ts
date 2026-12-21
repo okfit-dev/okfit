@@ -32,7 +32,7 @@ describe("the default ProfileGrants", () => {
 			const grants = yield* ProfileGrants;
 			const answer = yield* grants.lookup("/anywhere");
 			assert.strictEqual(answer.state, "absent");
-			assert.strictEqual(answer.pins.size, 0);
+			assert.strictEqual(answer.covers.size, 0);
 			assert.strictEqual((yield* lookupGrant("/anywhere")).state, "absent");
 		}).pipe(Effect.provide(Platform)),
 	);
@@ -53,7 +53,7 @@ describe("profileGrantsFromFile", () => {
 				const direct = yield* grants.lookup(repo);
 				assert.strictEqual(direct.state, "granted");
 				assert.strictEqual(direct.at, "2026-12-20T22:00:00Z");
-				assert.deepStrictEqual([...direct.pins], [["profiles/x/okfit-profile.toml", DIGEST]]);
+				assert.deepStrictEqual([...direct.covers], [["profiles/x/okfit-profile.toml", DIGEST]]);
 				const aliased = yield* grants.lookup(join(base, "alias"));
 				assert.strictEqual(aliased.state, "granted");
 				assert.strictEqual(aliased.root, repo);

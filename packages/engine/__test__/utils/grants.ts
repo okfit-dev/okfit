@@ -7,7 +7,7 @@ export const trackedGrant = (root: string): GrantLookup => ({
 	state: "track",
 	root,
 	owner: null,
-	pins: new Map(),
+	covers: new Map(),
 	at: "2026-12-20T22:00:00Z",
 });
 
@@ -47,7 +47,7 @@ export const grantPinnedValue = (
 						state: options.mode === "track" ? "track" : "granted",
 						root,
 						owner: options.owner ?? null,
-						pins: new Map(Object.entries(pins)),
+						covers: new Map(Object.entries(pins)),
 						at: "2026-12-20T22:00:00Z",
 					}
 				: grantsNothing(asked),
@@ -72,6 +72,6 @@ export const pinnedGrant = (
 	state: mode === "track" ? "track" : "granted",
 	root,
 	owner: null,
-	pins: new Map(Object.entries(pins)),
+	covers: new Map(Object.entries(pins)),
 	at: "2026-12-20T22:00:00Z",
 });

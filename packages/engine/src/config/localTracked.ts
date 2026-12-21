@@ -24,7 +24,7 @@ export const isTrackedByGit = (file: string): Effect.Effect<boolean, never, Git 
  * their way into the repository. A finding of the set itself, not of any bundle.
  *
  * @remarks
- * Asks the kit's `Git` (see {@link isTrackedByGit}) whether the `local`-tier source of `set` is tracked. An
+ * Asks the kit's `Git` (see `isTrackedByGit`) whether the `local`-tier source of `set` is tracked. An
  * unanswerable question (not a repository, git missing) is no finding, and so is a run with no local file. The severity
  * comes from the consumer's effective config (`set.config`, whose `[lint]` is the consumer's whether or not it has a
  * `[bundle]` of its own); `off` omits the finding. The message also says what a tracked file loses: its grants of profile
