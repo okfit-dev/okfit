@@ -506,14 +506,16 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
 - Relative imports use `.js` extensions; built-ins use `node:`. Type imports
   are separate `import type` statements. TSDoc `@public` on every `src/`
   export. Tab indentation.
-- `effected.toml` keeps two `ae-forgotten-export` suppressions: `_base`,
-  for the inline `Schema.TaggedError` classes (`errors.ts`), and `"Now"`.
+- `effected.toml` keeps three `ae-forgotten-export` suppressions: `_base`,
+  for the inline `Schema.TaggedError` classes (`errors.ts`), `"Now"`, and `ProfileSpec`/`ProfileScope`/`ExternalOutcome`
+  (`@internal`, kept out of the barrel: a scope that says `run` imports a profile's code with no gate, and
+  `ProfileResolverShape.resolveExternal` is `@internal`; no other package imports them).
   `validate/run.ts`'s `Now` IS exported from the barrel (`index.ts:36`),
   kept `@internal`. K-49 kept `Now` out of the barrel when `commands/` and
   `validate/run.ts` lived in one package (a same-package import could reach
   `src/` directly); now that they are split across `@okfit/cli` and
   `@okfit/engine`, a cross-package import cannot reach into `src/`, so
-  `@okfit/cli`'s `main.ts` can only get `Now` through this barrel. Both
+  `@okfit/cli`'s `main.ts` can only get `Now` through this barrel. These
   suppressions are load-bearing here -- `dist/prod/issues.json`'s
   `suppressed` array is non-empty. A rule list replaces the bundler's
   default, so `_base` is restated beside `"Now"`. `@okfit/cli`'s own

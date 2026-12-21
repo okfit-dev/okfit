@@ -72,7 +72,7 @@ export const MANIFEST_FILE = "okfit-profile.toml";
 /**
  * What the config names: one of `path` and `package`, as the config table decoded.
  *
- * @public
+ * @internal
  */
 export interface ProfileSpec {
 	readonly path?: string | undefined;
@@ -94,7 +94,7 @@ export interface ProfileSpec {
  *   code unless the grant covers the profile as it was read (a pinned grant needs the digest to match), and a file owned by the
  *   user a `--foreign-owner` grant recorded counts as the user's; the front end's override replaces the ownership check.
  *
- * @public
+ * @internal
  */
 export interface ProfileScope {
 	readonly projectRoot: string;
@@ -117,7 +117,7 @@ export interface ProfileRefusal {
 /**
  * What `ProfileResolver.resolveExternal` answers: the profile, or the refusal to report (and to validate against the defaults).
  *
- * @public
+ * @internal
  */
 export type ExternalOutcome =
 	| {

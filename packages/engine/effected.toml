@@ -9,3 +9,10 @@ pattern = "_base"
 [[package.build.meta.tsdoc.suppressWarnings]]
 messageId = "ae-forgotten-export"
 pattern = '"Now"'
+
+# `ProfileResolverShape.resolveExternal` (@internal) names these three types. They are no part of the public surface: a
+# scope that says `run` imports a profile's code with no gate, so no library consumer is invited to build one. They keep
+# their @internal tag and stay out of the barrel, so API Extractor flags them as forgotten exports.
+[[package.build.meta.tsdoc.suppressWarnings]]
+messageId = "ae-forgotten-export"
+pattern = '"(ProfileSpec|ProfileScope|ExternalOutcome)"'

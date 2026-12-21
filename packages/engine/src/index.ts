@@ -165,14 +165,7 @@ export { planNew, runNew } from "./new/run.js";
 export type { DocumentInput } from "./overlay/documents.js";
 export { provideDocuments, resolveDocumentPath } from "./overlay/documents.js";
 export { OkfitPlatform } from "./platform.js";
-export type {
-	ExternalOutcome,
-	ProfileRefusal,
-	ProfileScope,
-	ProfileSourceNote,
-	ProfileSources,
-	ProfileSpec,
-} from "./profiles/external.js";
+export type { ProfileRefusal, ProfileSourceNote, ProfileSources } from "./profiles/external.js";
 export {
 	MANIFEST_FILE,
 	MAX_MANIFEST_BYTES,
