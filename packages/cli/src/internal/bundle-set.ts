@@ -299,24 +299,58 @@ const noneAvailable = (project: ProjectSet, cwd: string, purpose: string) =>
 const disagreement = (named: BundleEntry, target: string, owner: BundleEntry) =>
 	usage(`--bundle ${named.name} disagrees with ${target}, which lies in bundle ${owner.name}`);
 
-/** The longest-rooted present bundle that holds the existing file `arg` names (absolute, or relative to `cwd`). */
+/** The entry with the longest root that holds `file` by name alone; a root does not hold itself. */
+const longestHolder = (
+	roots: ReadonlyArray<{ readonly entry: BundleEntry; readonly root: string }>,
+	file: string,
+	path: Path.Path,
+): BundleEntry | undefined => {
+	let best: { readonly entry: BundleEntry; readonly length: number } | undefined;
+	for (const { entry, root } of roots) {
+		const relative = path.relative(root, file);
+		if (relative === "" || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+			continue;
+		}
+		if (best === undefined || root.length > best.length) best = { entry, length: root.length };
+	}
+	return best?.entry;
+};
+
+/**
+ * The longest-rooted present bundle that holds the existing file `arg` names (absolute, or relative to `cwd`).
+ *
+ * @remarks
+ * `arg` is compared by name with each bundle's `root` and `realRoot` first, but that never answers alone: a path inside
+ * one bundle can be a link into another, a path outside every bundle can be an alias into one, and a missing path must
+ * fall through to id lookup. So the disk is still asked about `arg` itself, and the match by name decides only when
+ * `arg` exists and its real path cannot be resolved. A bundle root is resolved only when the set has no `realRoot`
+ * for it.
+ */
 const ownerByPath = (entries: ReadonlyArray<BundleEntry>, arg: string, cwd: string) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const absolute = path.isAbsolute(arg) ? arg : path.resolve(cwd, arg);
+		const named = longestHolder(
+			entries.flatMap((entry) => [
+				{ entry, root: entry.root },
+				...(entry.realRoot === undefined ? [] : [{ entry, root: entry.realRoot }]),
+			]),
+			absolute,
+			path,
+		);
 		if (!(yield* fs.exists(absolute).pipe(Effect.orElseSucceed(() => false)))) return undefined;
-		const real = yield* fs.realPath(absolute).pipe(Effect.orElseSucceed(() => absolute));
-		let best: { readonly entry: BundleEntry; readonly length: number } | undefined;
-		for (const entry of entries) {
-			const root = yield* fs.realPath(entry.root).pipe(Effect.orElseSucceed(() => entry.root));
-			const relative = path.relative(root, real);
-			if (relative === "" || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-				continue;
-			}
-			if (best === undefined || root.length > best.length) best = { entry, length: root.length };
-		}
-		return best?.entry;
+		const real = yield* Effect.option(fs.realPath(absolute));
+		if (Option.isNone(real)) return named;
+		const realRoots = yield* Effect.forEach(entries, (entry) =>
+			Effect.map(
+				entry.realRoot === undefined
+					? fs.realPath(entry.root).pipe(Effect.orElseSucceed(() => entry.root))
+					: Effect.succeed(entry.realRoot),
+				(root) => ({ entry, root }),
+			),
+		);
+		return longestHolder(realRoots, real.value, path);
 	});
 
 /**
