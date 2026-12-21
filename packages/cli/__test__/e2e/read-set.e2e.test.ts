@@ -86,6 +86,19 @@ describe("okfit graph over a bundle set", () => {
 			assert.strictEqual(envelope.cross_edges.length, 1);
 		}),
 	);
+
+	it.effect("a link repeated in one concept is one entry of cross_edges", () =>
+		Effect.gen(function* () {
+			const link = "../bundles/shared/kit/x.md";
+			const seed = { ...setProject(), "okf/idea.md": note("", `See [x](${link}) and [again](${link}#why).\n`) };
+			const { result } = yield* inSandbox(seed, ["graph", "--format", "json"]);
+			assert.strictEqual(result.exitCode, 0, result.stderr);
+			const envelope = JSON.parse(result.stdout) as { readonly cross_edges: ReadonlyArray<CrossEdge> };
+			assert.deepStrictEqual(envelope.cross_edges, [
+				{ from: { bundle: "okf", id: "idea" }, to: { bundle: "kit", id: "x" }, via: "sibling" },
+			]);
+		}),
+	);
 });
 
 describe("okfit query over a bundle set", () => {

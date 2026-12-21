@@ -39,7 +39,10 @@ export interface SetGraphEdge {
 export interface SetGraph {
 	/** Per selected bundle, by name. */
 	readonly graphs: ReadonlyMap<string, LinkGraph>;
-	/** Edges between bundles only, every one whose source concept is in a selected bundle, ordered by source then target. */
+	/**
+	 * Edges between bundles only, every one whose source concept is in a selected bundle, ordered by source then target.
+	 * No two are equal: a link repeated in one concept is one edge.
+	 */
 	readonly cross: ReadonlyArray<SetGraphEdge>;
 }
 
@@ -125,7 +128,8 @@ const siblingConcept = (
  * not selected is still reported, with that bundle's name. The edges: a `reference` for each value of the bundle's
  * concepts (frontmatter path fields and body links, the enumeration the `references` check uses) that resolves to a concept of
  * a different bundle, and a `sibling` for each relative body link the bundle's own graph classes `external` whose target
- * is a concept of another loaded bundle. A target that is absent, not a concept, or in a bundle that is not mounted adds
+ * is a concept of another loaded bundle. Edges with the same source, target and `via` are reported once, however often
+ * the concept repeats the link. A target that is absent, not a concept, or in a bundle that is not mounted adds
  * no edge and no diagnostic. A bundle that fails to load fails the whole run.
  *
  * @public
@@ -169,5 +173,10 @@ export const runSetGraph = (
 		}
 		const present = new Map<string, LoadedBundle>();
 		for (const { name, bundle } of loadedSet.loaded.values()) present.set(name, bundle);
-		return { loaded, present, graph: { graphs, cross: cross.toSorted(ordered) } };
+		// `ordered` compares every field of an edge, so equal edges are neighbours once sorted.
+		const distinct = cross.toSorted(ordered).filter((edge, i, sorted) => {
+			const before = sorted[i - 1];
+			return before === undefined || ordered(before, edge) !== 0;
+		});
+		return { loaded, present, graph: { graphs, cross: distinct } };
 	});
