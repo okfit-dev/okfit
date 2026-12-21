@@ -1,7 +1,16 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import type { AnyCheck } from "@okfit/core";
-import { Bundle, CoreChecks, LINT_CODE_ORDER, LintCode, OkfitConfig, isLintCode, loadTimeLint } from "@okfit/core";
+import {
+	Bundle,
+	CORE_CODE_NAMESPACES,
+	CoreChecks,
+	LINT_CODE_ORDER,
+	LintCode,
+	OkfitConfig,
+	isLintCode,
+	loadTimeLint,
+} from "@okfit/core";
 import { Provenance, Trust } from "@okfit/profiles";
 import { Effect, Layer, Path } from "effect";
 import { ENGINE_CHECKS, EngineChecks } from "../../src/checks/engineChecks.js";
@@ -86,6 +95,19 @@ describe("the registry", () => {
 		// Control: the order names real codes, and a code of no check is still placed.
 		assert.isTrue(LINT_CODE_ORDER.every((code) => LintCode.literals.includes(code)));
 		assert.strictEqual(rankOf("stale"), LINT_CODE_ORDER.length - 1);
+	});
+
+	it("places a core-owned family after every other finding, in the families' own order, so a new one moves nothing", () => {
+		const last = rankOf("resource-outside-project", "no-such-check");
+		// The rank of a code no list names is what it was before there were families.
+		assert.strictEqual(last, rankOf("recipes/missing-photo", "recipes/photos"));
+		assert.deepStrictEqual(
+			CORE_CODE_NAMESPACES.map(({ name }) => rankOf(`${name}/any-rule`)),
+			CORE_CODE_NAMESPACES.map((_, at) => last + 1 + at),
+		);
+		assert.strictEqual(rankOf("markdown/line-length", "any"), rankOf("markdown/no-inline-html"));
+		// Control: a malformed code is of no family.
+		assert.strictEqual(rankOf("markdown/MD013"), last);
 	});
 
 	describe("the load-time group", () => {

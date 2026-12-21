@@ -1,5 +1,5 @@
-import type { AnyCheck, ProfileCodeDefaults } from "@okfit/core";
-import { Profile as CoreProfile, DiagnosticSeverity, OkfitConfig, isLintCode } from "@okfit/core";
+import type { AnyCheck, OkfitConfig, ProfileCodeDefaults } from "@okfit/core";
+import { Profile as CoreProfile, DiagnosticSeverity } from "@okfit/core";
 import { Option, Schema } from "effect";
 import type { ConfigSourceInfo } from "../config/local.js";
 import type { SourceState } from "../engine/configFiles.js";
@@ -8,6 +8,7 @@ import type { LoadedProfile } from "../profiles/load.js";
 import { untrustedLine } from "../render/plainLine.js";
 import { ReportSource } from "../render/source.js";
 import { BUILTIN_CHECKS, profileChecksOf, withoutDisabled } from "./registry.js";
+import { configuredSeverity } from "./severity.js";
 
 /**
  * When a check last ran for a bundle, as an engine that keeps results reports it: the age of its newest stored result
@@ -80,16 +81,15 @@ export interface DescribeChecksInput {
 }
 
 /**
- * The severity one code resolves to under the config: a core lint code reads its `[lint]` key, a profile's code its
- * `[lint.<namespace>]` key, else the default the profile's manifest declares for it (`error` when it declares none), and
- * any other code is an `error`.
+ * The severity one code resolves to under the config: a core lint code reads its `[lint]` key, a core-owned family's code
+ * its `[lint.<family>]` key (else `error`), a profile's code its `[lint.<namespace>]` key, else the default the profile's
+ * manifest declares for it (`error` when it declares none), and any other code is an `error`.
  */
 const severityOfCode = (
 	config: OkfitConfig,
 	code: string,
 	declared: ProfileCodeDefaults | undefined,
-): DiagnosticSeverity | "off" =>
-	isLintCode(code) || CoreProfile.isProfileCode(code) ? OkfitConfig.severityFor(config, code, declared) : "error";
+): DiagnosticSeverity | "off" => configuredSeverity(config, code, declared) ?? "error";
 
 /** The one severity every one of `codes` shares, or `mixed`. */
 const severityOfCodes = (

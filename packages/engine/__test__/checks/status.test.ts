@@ -370,4 +370,21 @@ describe("describeChecks for a profile whose code did not load", () => {
 		};
 		assert.strictEqual(describeChecks({ config: DEFAULTS, profile: Option.some(loaded) }).length, bare.length);
 	});
+
+	it("does not give a core-owned family's code the default of a profile's code with the same local name", () => {
+		const held = notLoaded("disallowed");
+		const shadowing: LoadedProfile = {
+			...held,
+			manifest: { ...held.manifest, codes: { "line-length": { description: "x", default: "off" } }, checks: {} },
+		};
+		const family = probe({
+			id: "family",
+			code: "markdown/line-length",
+			source: "markdown",
+			scope: "bundle",
+			reads: {},
+		}).check;
+		const [entry] = describeChecksOver([family], { config: DEFAULTS, profile: Option.some(shadowing) });
+		assert.deepStrictEqual([entry?.source, entry?.severity, entry?.status], ["markdown", "error", "implemented"]);
+	});
 });

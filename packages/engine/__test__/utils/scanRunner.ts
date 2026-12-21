@@ -6,14 +6,12 @@ import type {
 	CheckReads,
 	DiagnosticSeverity,
 	FactKey,
-	LintCode,
 	MemoizedInput,
 	OpaqueInput,
-	ProfileCode,
 	RefreshAnswer,
 	RefreshPolicy,
 } from "@okfit/core";
-import { Diagnostic, DiskFacts, Facts, GitFacts, OkfitConfig, Profile, isLintCode } from "@okfit/core";
+import { Diagnostic, DiskFacts, Facts, GitFacts } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path, Result } from "effect";
 import { checkFailureMessage } from "../../src/checkFailure.js";
@@ -23,6 +21,7 @@ import type { GitUsage, Outside } from "../../src/checks/outside.js";
 import { makeOutside } from "../../src/checks/outside.js";
 import { profileChecksOf, rankOf, withoutDisabled } from "../../src/checks/registry.js";
 import type { DueRun, Runner, RunnerEnv } from "../../src/checks/runner.js";
+import { configuredSeverity, isConfigurableCode } from "../../src/checks/severity.js";
 import type { ReferenceRoot } from "../../src/config/set.js";
 import { identical } from "../../src/engine/same.js";
 import { fileOfKey, memberKey, rootOfKey } from "../../src/facts/keys.js";
@@ -280,16 +279,12 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		const root = rootOfKey(key);
 		const code = fileOfKey(key);
 		const inputs = env.inputsOf(root);
-		// A code is validated where the family is read: only a lint code or a profile's code has a severity.
+		// A code is validated where the family is read: only a configurable code has a severity.
 		return (read) =>
 			Option.match(read(inputs), {
 				onNone: () => "off",
 				onSome: ({ config, profile }) =>
-					OkfitConfig.severityFor(
-						config,
-						code as LintCode | ProfileCode,
-						Option.getOrUndefined(profile)?.manifest.codes,
-					),
+					configuredSeverity(config, code, Option.getOrUndefined(profile)?.manifest.codes) ?? "error",
 			});
 	});
 
@@ -301,13 +296,10 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		return read.success;
 	};
 
-	/** A code whose severity the config sets: a core lint code, or one a profile owns. */
-	const configurable = (code: string): boolean => isLintCode(code) || Profile.isProfileCode(code);
-
-	const configurableCodesOf = (check: AnyCheck): ReadonlyArray<string> => check.codes.filter(configurable);
+	const configurableCodesOf = (check: AnyCheck): ReadonlyArray<string> => check.codes.filter(isConfigurableCode);
 
 	const severityOf = (root: string, code: string): DiagnosticSeverity | "off" | undefined =>
-		configurable(code) ? valueIn(severities.get(severityKey(root, code))) : undefined;
+		isConfigurableCode(code) ? valueIn(severities.get(severityKey(root, code))) : undefined;
 
 	/** A check is off for a root when every code it may emit is configured `off`; a code with no lint entry is never off. */
 	const disabled = (root: string, check: AnyCheck): boolean =>

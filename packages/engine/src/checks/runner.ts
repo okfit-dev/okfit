@@ -6,14 +6,12 @@ import type {
 	CheckReads,
 	DiagnosticSeverity,
 	FactKey,
-	LintCode,
 	MemoizedInput,
 	OpaqueInput,
-	ProfileCode,
 	RefreshAnswer,
 	RefreshPolicy,
 } from "@okfit/core";
-import { Diagnostic, DiskFacts, Facts, GitFacts, OkfitConfig, Profile, isLintCode } from "@okfit/core";
+import { Diagnostic, DiskFacts, Facts, GitFacts, Profile } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path } from "effect";
 import { checkFailureMessage } from "../checkFailure.js";
@@ -32,6 +30,7 @@ import { EngineFacts, citedNamesOf, sameCitedReferences, sameReferenceContext } 
 import type { GitUsage, Outside } from "./outside.js";
 import { makeOutside } from "./outside.js";
 import { profileChecksOf, rankOf, withoutDisabled } from "./registry.js";
+import { configuredSeverity, isConfigurableCode } from "./severity.js";
 
 /**
  * One run the engine owes: a check for a scope key. `file` is the bundle-relative path of the document of a
@@ -495,31 +494,24 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		const root = rootOfKey(key);
 		const code = fileOfKey(key);
 		const inputs = env.inputsOf(root);
-		// A code is validated where the family is read: only a lint code or a profile's code has a severity. A profile code's
+		// A code is validated where the family is read: only a configurable code has a severity (`severity.ts`). A profile code's
 		// value is its own `[lint.<namespace>]` key, so a namespace's edit moves only its codes' facts, and the checks that
 		// read those. A profile code with no setting reads the default its manifest declares (`[codes]`), else it is an `error`.
 		return (read) =>
 			Option.match(read(inputs), {
 				onNone: () => "off",
 				onSome: ({ config, profile }) =>
-					OkfitConfig.severityFor(
-						config,
-						code as LintCode | ProfileCode,
-						Option.getOrUndefined(profile)?.manifest.codes,
-					),
+					configuredSeverity(config, code, Option.getOrUndefined(profile)?.manifest.codes) ?? "error",
 			});
 	});
 
 	const valueIn = <A>(node: Fact<A> | Source<A>): A =>
 		node.kind === "source" ? facts.current(node) : facts.getOrThrow(node);
 
-	/** A code whose severity the config sets: a core lint code, or one a profile owns. */
-	const configurable = (code: string): boolean => isLintCode(code) || Profile.isProfileCode(code);
-
-	const configurableCodesOf = (check: AnyCheck): ReadonlyArray<string> => check.codes.filter(configurable);
+	const configurableCodesOf = (check: AnyCheck): ReadonlyArray<string> => check.codes.filter(isConfigurableCode);
 
 	const severityOf = (root: string, code: string): DiagnosticSeverity | "off" | undefined =>
-		configurable(code) ? valueIn(severities.get(severityKey(root, code))) : undefined;
+		isConfigurableCode(code) ? valueIn(severities.get(severityKey(root, code))) : undefined;
 
 	/**
 	 * A check is off for a root when every code it may emit is configured `off`; a code with no lint entry is never off.

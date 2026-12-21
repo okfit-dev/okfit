@@ -1,5 +1,5 @@
 import type { AnyCheck } from "@okfit/core";
-import { CoreChecks, LINT_CODE_ORDER } from "@okfit/core";
+import { CORE_CODE_NAMESPACES, CoreChecks, LINT_CODE_ORDER, coreNamespaceOf } from "@okfit/core";
 import { Provenance, Trust } from "@okfit/profiles";
 import { Option } from "effect";
 import type { LoadedProfile } from "../profiles/load.js";
@@ -122,7 +122,8 @@ const LOAD_RANK = -1;
 /**
  * The position of a finding in the report: {@link LOAD_RANK} for a load-time code, its place in {@link PRODUCER_ORDER}
  * for a code that is listed, then the place of the check `checkId` among the trailing ones (a check not listed, or no
- * check named, after them all), and so past the end of {@link PRODUCER_ORDER} for any code that is not listed.
+ * check named, after them all), and so past the end of {@link PRODUCER_ORDER} for any code that is not listed. A code of
+ * a family core owns goes after every one of those, in the families' order, whichever check reports it.
  *
  * @internal
  */
@@ -130,6 +131,10 @@ export const rankOf = (code: string, checkId?: string): number => {
 	if (LOAD_CODES.has(code)) return LOAD_RANK;
 	const at = PRODUCER_ORDER.indexOf(code);
 	if (at >= 0) return at;
+	const family = coreNamespaceOf(code);
+	if (family !== undefined) {
+		return PRODUCER_ORDER.length + TRAILING_ORDER.length + 1 + CORE_CODE_NAMESPACES.indexOf(family);
+	}
 	const trailing = checkId === undefined ? -1 : TRAILING_ORDER.indexOf(checkId);
 	return PRODUCER_ORDER.length + (trailing < 0 ? TRAILING_ORDER.length : trailing);
 };
