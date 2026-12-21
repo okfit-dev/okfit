@@ -171,16 +171,10 @@ export class ProfileResolver extends Context.Service<ProfileResolver, ProfileRes
 						Effect.gen(function* () {
 							const read = yield* readProfile(spec, requested);
 							// Code runs only from files the current user owns: a manifest or module another user wrote holds the code.
-							const files =
-								read._tag === "Read"
-									? ([
-											["the profile's manifest", read.texts.manifestReal],
-											["the profile's code module", read.texts.entry?.real],
-										] as const)
-									: ([
-											["the profile's manifest", read.sources?.manifest],
-											["the profile's code module", read.sources?.module],
-										] as const);
+							const files = [
+								["the profile's manifest", read._tag === "Read" ? read.texts.manifestReal : read.sources?.manifest],
+								["the profile's code module", read._tag === "Read" ? read.texts.entry?.real : read.sources?.module],
+							] as const;
 							const path = yield* Path.Path;
 							const foreign =
 								requested.code === "run" ? yield* foreignOwned(requested.owner, files, requested.grant) : undefined;
