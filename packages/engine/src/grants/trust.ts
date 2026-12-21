@@ -1,7 +1,7 @@
-import { Clock, Effect, FileSystem, Path, Runtime, Schema } from "effect";
+import { Clock, Effect, FileSystem, Option, Path, Runtime, Schema } from "effect";
 import { ownerOf } from "../config/owner.js";
 import type { ResolvedProjectConfig } from "../config/resolve.js";
-import type { BundleSet } from "../config/set.js";
+import type { BundleEntry, BundleSet } from "../config/set.js";
 import { untrustedLine } from "../render/plainLine.js";
 import { pinKeyOf } from "./judge.js";
 import { profileGrantsFromFile } from "./reference.js";
@@ -83,6 +83,12 @@ export interface TrustInput {
 	readonly foreignOwner: boolean;
 }
 
+/** Why a bundle's profile did not load, from the refusal its sources carry or the finding on its config; `undefined` when none was named. */
+const unloadedBecause = (entry: BundleEntry): string | undefined =>
+	entry.profileSources.find((source) => source.refusal !== undefined)?.refusal ??
+	entry.issues.find((issue) => issue.code === "profile-unloadable" || issue.code === "profile-contract-unsupported")
+		?.message;
+
 /**
  * Plans a grant for the working repository from its resolution under no grants. The project's `allow_code = true` must be in
  * place already: this never turns it on. Imports nothing and writes nothing.
@@ -111,17 +117,24 @@ export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: Trust
 	const skipped: Array<{ readonly bundle: string; readonly because: string }> = [];
 	const files = new Set<string>(resolved.configPath === undefined ? [] : [resolved.configPath]);
 	for (const entry of set.bundles) {
-		if (entry.grant === null || entry.held === undefined) continue;
+		if (entry.grant === null || entry.held === undefined) {
+			// No standing: a built-in or manifest-only profile needs no grant, but a profile that did not load is not that: say so.
+			if (Option.isNone(entry.profile)) {
+				const why = unloadedBecause(entry);
+				if (why !== undefined) skipped.push({ bundle: entry.name, because: `the profile did not load: ${why}` });
+			}
+			continue;
+		}
 		if (entry.held.reason !== "ungranted" && entry.held.reason !== "owner") {
 			skipped.push({ bundle: entry.name, because: entry.held.because });
 			continue;
 		}
 		for (const source of entry.profileSources) {
-			if (source.module === undefined) continue;
 			if (source.refusal !== undefined) {
 				skipped.push({ bundle: entry.name, because: `the profile did not load: ${source.refusal}` });
 				continue;
 			}
+			if (source.module === undefined) continue;
 			const manifest = pinKeyOf(root, source.manifest, path);
 			const module = pinKeyOf(root, source.module, path);
 			const name = entry.profile._tag === "Some" ? entry.profile.value.name : entry.profileName;

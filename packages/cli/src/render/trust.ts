@@ -37,7 +37,9 @@ export const humanTrustDoc = (input: {
 	const lines =
 		input.action === "nothing"
 			? [
-					`no profile of ${oneLine(input.plan.root)} needs a grant`,
+					input.plan.skipped.length === 0
+						? `no profile of ${oneLine(input.plan.root)} needs a grant`
+						: `nothing can be granted in ${oneLine(input.plan.root)}: the profiles found there are left out, below`,
 					...input.plan.skipped.map((each) => `left out (bundle ${oneLine(each.bundle)}): ${oneLine(each.because)}`),
 				]
 			: [

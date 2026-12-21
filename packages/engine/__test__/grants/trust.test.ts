@@ -94,6 +94,46 @@ describe("planTrust", () => {
 			),
 	);
 
+	it.effect("a profile that fails to load is listed under skipped with why, and is not planned", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					...repo(),
+					"prof/okfit-profile.toml": '[profile]\nname = "Not A Name"\ncontract = 1\n',
+				});
+				const plan = yield* planOver(dir);
+				assert.lengthOf(plan.profiles, 0);
+				assert.lengthOf(plan.skipped, 1);
+				assert.include(plan.skipped[0]?.because ?? "", "did not load");
+			}),
+		),
+	);
+
+	it.effect(
+		"a profile in a nested repository no checkout declares stays held after a grant, so it is skipped, not pinned",
+		() =>
+			withDir("okfit-trust-", (dir) =>
+				Effect.gen(function* () {
+					yield* writeTree(dir, {
+						".git/HEAD": "ref: refs/heads/main\n",
+						".gitignore": "clone/\n",
+						"okfit.toml":
+							'[profiles]\nallow_code = true\n\n[bundle]\npath = "okf"\n\n[bundles.clone]\npath = "clone"\n',
+						"okf/index.md": "# Index\n",
+						"clone/.git/HEAD": "ref: refs/heads/main\n",
+						"clone/okfit.toml": '[bundle]\npath = "."\n\n[bundle.profile]\npath = "prof"\n',
+						"clone/index.md": "# Index\n",
+						"clone/prof/okfit-profile.toml": MANIFEST,
+						"clone/prof/checks.js": MODULE,
+					});
+					const plan = yield* planOver(dir);
+					assert.lengthOf(plan.profiles, 0);
+					assert.lengthOf(plan.skipped, 1);
+					assert.include(plan.skipped[0]?.because ?? "", "nested git repository");
+				}),
+			),
+	);
+
 	it.effect("files of another user need --foreign-owner, which records that one uid", () =>
 		withDir("okfit-trust-", (dir) =>
 			Effect.gen(function* () {

@@ -248,6 +248,29 @@ describe("okfit trust, through the built bin", () => {
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 
+	it.effect("a profile that does not load is listed under skipped, and trust does not say none needs a grant", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* Effect.promise(() => makeSandbox());
+			yield* Effect.promise(() => seedProfileProject(sandbox.cwd));
+			yield* Effect.promise(() =>
+				writeFile(join(sandbox.cwd, "prof", "okfit-profile.toml"), '[profile]\nname = "Not A Name"\ncontract = 1\n'),
+			);
+			const human = yield* runOkfit(["trust", "--dry-run"], sandbox);
+			assert.strictEqual(human.exitCode, 0, human.stderr);
+			assert.notInclude(human.stdout, "needs a grant");
+			assert.include(human.stdout, "the profile did not load");
+			const json = yield* runOkfit(["trust", "--dry-run", "--format", "json"], sandbox);
+			const envelope = JSON.parse(json.stdout) as {
+				action: string;
+				profiles: ReadonlyArray<unknown>;
+				skipped: ReadonlyArray<{ because: string }>;
+			};
+			assert.strictEqual(envelope.action, "nothing");
+			assert.lengthOf(envelope.profiles, 0);
+			assert.include(envelope.skipped[0]?.because ?? "", "the profile did not load");
+		}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
 	it.effect.skipIf(process.platform === "win32")(
 		"a data directory that others can write is refused with exit 3 and its own remedy, and no grant is reported",
 		() =>

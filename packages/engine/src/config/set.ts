@@ -1590,7 +1590,9 @@ export const resolveBundleSetWith = (
 			// A bundle outside every declared checkout is the consumer's own unless a repository of its own holds it (a gitignored
 			// clone, an undeclared submodule): naming a directory as a bundle is not trusting that repository's code.
 			const nested =
-				innermost === undefined && ownCode.code === "run" && Option.isSome(draft.real)
+				innermost === undefined &&
+				(ownCode.code === "run" || ownCode.held?.reason === "ungranted") &&
+				Option.isSome(draft.real)
 					? yield* nestedRepositoryOf(draft.real.value, resolved.workingRepository)
 					: undefined;
 			const code =

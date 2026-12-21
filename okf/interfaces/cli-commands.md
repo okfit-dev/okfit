@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T02:05:10Z
+  at: 2026-12-21T02:09:56Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 49c820eb62720509
+    body: 0b751f10eb3d9d74
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -961,8 +961,10 @@ and exits `64` (`okfit trust asks before it grants and there is no terminal to a
 `--foreign-owner` grant accepts, and each pinned manifest with a short digest) and reads no repository. `--foreign-owner`
 accepts a repository whose files another user owns and records that user's id in the grant; two other owners are refused (`64`).
 A profile that lies outside the repository cannot be pinned and is left out of a pinned grant, listed under `skipped` with why,
-as is a bundle whose code a grant cannot lift (a checkout that is not `trusted`, a nested repository, a config above the
-repository). When `OKFIT_TRUSTED_ROOTS` is set the command says so and records the grant all the same. Granting a root that already
+as is a profile that did not load (its manifest or module is refused) and a bundle whose code a grant cannot lift (a checkout
+that is not `trusted`, a nested repository no checkout declares, a config above the repository): none of them is pinned, and
+`okfit trust` says "no profile ... needs a grant" only when nothing was left out. A bundle in an undeclared nested repository is
+held as `nested-repository` before the repository is granted, not as `ungranted`. When `OKFIT_TRUSTED_ROOTS` is set the command says so and records the grant all the same. Granting a root that already
 holds exactly this grant changes nothing (`unchanged`).
 
 `--format json` prints a `TrustEnvelope` (schema 1; a failure prints its own error envelope instead, as the other commands do):

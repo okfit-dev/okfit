@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { TrustPlan } from "@okfit/engine";
-import { trustPlanLines } from "../../src/render/trust.js";
+import { humanTrustDoc, trustPlanLines } from "../../src/render/trust.js";
 
 const plan: TrustPlan = {
 	root: "/work/repo",
@@ -31,5 +31,29 @@ describe("trustPlanLines, pinned", () => {
 
 	it("does not claim that the code as a whole is held to what was shown", () => {
 		assert.notInclude(lines.join("\n"), "exactly as above");
+	});
+});
+
+const text = (doc: ReturnType<typeof humanTrustDoc>): string => JSON.stringify(doc);
+
+describe("humanTrustDoc, nothing to grant", () => {
+	it("says no profile needs a grant only when none was left out", () => {
+		const doc = humanTrustDoc({ action: "nothing", plan: { ...plan, profiles: [] }, mode: "pinned" });
+		assert.include(text(doc), "no profile of /work/repo needs a grant");
+	});
+
+	it("lists what was left out and does not say none needs a grant when one did not load", () => {
+		const doc = humanTrustDoc({
+			action: "nothing",
+			plan: {
+				...plan,
+				profiles: [],
+				skipped: [{ bundle: "okf", because: "the profile did not load: manifest-invalid" }],
+			},
+			mode: "pinned",
+		});
+		assert.notInclude(text(doc), "needs a grant");
+		assert.include(text(doc), "nothing can be granted in /work/repo: the profiles found there are left out, below");
+		assert.include(text(doc), "left out (bundle okf): the profile did not load: manifest-invalid");
 	});
 });
