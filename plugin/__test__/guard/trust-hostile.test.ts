@@ -22,6 +22,8 @@ const shapes: ReadonlyArray<readonly [string, string]> = [
 	["declare of dollar-equals pairs", `declare -x ${"$=".repeat(SIZE / 2)}`],
 	["env of backtick-equals pairs", `env ${"`=".repeat(SIZE / 2)}`],
 	["a quoted run of dollars after env flags", `env -i -u X "${"$".repeat(SIZE)}"`],
+	["env -S with a long string", `env -S '${"a ".repeat(SIZE / 2)}'`],
+	["many quoted spellings of the variable", `export ${"''".repeat(SIZE / 2)}`],
 ];
 
 /** Shapes the guard may allow on their own, but must still read in linear time when a trust follows. */
@@ -33,6 +35,18 @@ const plainShapes: ReadonlyArray<readonly [string, string]> = [
 	["an unterminated quote and many flags", `okfit "${"export -x ".repeat(SIZE / 10)}`],
 	["many unterminated quotes", "'".repeat(SIZE)],
 	["many backticks", "`".repeat(SIZE)],
+	["many okfit words", "okfit ".repeat(SIZE / 6)],
+	["many okfit words and a read-only flag", `${"okfit ".repeat(SIZE / 6)}trust --list`],
+	["many okfit words behind a runner", `pnpm exec ${"okfit ".repeat(SIZE / 6)}`],
+	["many okfit words in a shell's string", `sh -c '${"okfit ".repeat(SIZE / 6)}validate'`],
+	["many okfit words in an interpreter's code", `node -e '${"okfit ".repeat(SIZE / 6)}validate'`],
+	["many okfit words in an unterminated quote", `okfit "${"okfit ".repeat(SIZE / 6)}`],
+	["a heredoc of assignments written to a file", `cat <<EOF >> rc\n${"export A=1\n".repeat(SIZE / 11)}EOF`],
+	["ssh with a long command line", `ssh host '${"a ".repeat(SIZE / 2)}'`],
+	["a git alias with a long command", `git -c alias.x='!${"a ".repeat(SIZE / 2)}' x`],
+	["a trap with a long body", `trap '${"a ".repeat(SIZE / 2)}' EXIT`],
+	["many repeats of the variable's name", `node -e '${"OKFIT_TRUSTED_ROOTS ".repeat(SIZE / 20)}'`],
+	["many repeats of the package path", `node ${"node_modules/okfit/".repeat(SIZE / 19)}x.js`],
 ];
 
 describe("trustFinding on hostile input", () => {

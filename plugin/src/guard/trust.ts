@@ -56,6 +56,26 @@ const MAX_NESTING = 8;
 /** The shells and `eval`, whose command string is parsed in turn. */
 const SHELLS: ReadonlySet<string> = new Set(["bash", "sh", "zsh", "dash", "ksh", "eval"]);
 
+/**
+ * Commands that run a command line given as one argument, in another shell or on another machine (`fish -c '…'`,
+ * `su -c '…'`, `ssh host '…'`, `expect -c '…'`, `busybox sh -c '…'`): every argument with a blank in it is read as a command
+ * string. `@effected/shell` reads the string of the POSIX shells (`SHELLS`) itself and of no other command.
+ */
+const STRING_RUNNERS: ReadonlySet<string> = new Set([
+	"fish",
+	"csh",
+	"tcsh",
+	"su",
+	"runuser",
+	"ssh",
+	"expect",
+	"busybox",
+	"script",
+	"watch",
+	"doas",
+	"sg",
+]);
+
 /** Commands that only read or print their arguments, so a word of theirs naming okfit runs nothing. */
 const READERS: ReadonlySet<string> = new Set([
 	"grep",
@@ -118,50 +138,123 @@ const OTHER_SUBCOMMANDS: ReadonlySet<string> = new Set([
 
 const baseName = (name: string): string => name.slice(name.lastIndexOf("/") + 1);
 
-const stripExtension = (name: string): string => name.replace(/\.[cm]?[jt]s$/, "");
+const stripExtension = (name: string): string => name.replace(/\.(?:[cm]?[jt]s|cmd|exe|ps1|bat)$/i, "");
+
+/** A Windows spelling of an executable (`okfit.exe`, `okfit.CMD`, `okfit.ps1`), whose name is read without regard to case. */
+const WINDOWS_NAME = /\.(?:cmd|exe|ps1|bat)$/i;
+
+/** Directories of the okfit package, in the path of a script an interpreter runs. */
+const PACKAGE_DIRECTORIES: ReadonlyArray<string> = [
+	"node_modules/okfit/",
+	"@okfit/cli/",
+	"@okfit/plugin/",
+	"packages/cli/",
+	"packages/plugin/",
+];
+
+/** Whether a word is a script file inside the okfit package, wherever the package is installed (or the repository's CLI source). */
+const underOkfitPackage = (word: string): boolean => {
+	if (!/\.[cm]?[jt]s$/.test(word)) return false;
+	const padded = `/${word}`;
+	return PACKAGE_DIRECTORIES.some((directory) => padded.includes(`/${directory}`));
+};
 
 /**
  * Whether a word names the okfit CLI: `okfit` (with a version, by any path), its published packages (`@okfit/cli`,
  * `@okfit/plugin`), or the entry file of one of them (`bin.ts`, `okfit.js`).
  */
 const namesOkfit = (word: string): boolean => {
-	if (/^(?:okfit|@okfit\/(?:cli|plugin))(?:@[^/\s]+)?$/.test(word)) return true;
-	const base = stripExtension(baseName(word));
-	if (base === "okfit") return true;
+	if (/^(?:npm:|jsr:)?(?:okfit|@okfit\/(?:cli|plugin))(?:@[^/\s]+)?$/.test(word)) return true;
+	const named = baseName(word);
+	const base = stripExtension(named);
+	if (base === "okfit" || (WINDOWS_NAME.test(named) && base.toLowerCase() === "okfit")) return true;
 	return base === "bin" && /(?:^|\/)(?:@okfit\/(?:cli|plugin)|packages\/(?:cli|plugin))\//.test(word);
 };
 
-/** The options that make `okfit trust` read-only. The negated and `=`-valued spellings never count. */
-const readOnly = (words: ReadonlyArray<string | undefined>): boolean =>
-	words.some((word) => word === "--list" || word === "--dry-run") &&
-	!words.some((word) => word !== undefined && /^--(?:no-)?(?:list|dry-run)=|^--no-(?:list|dry-run)$/.test(word));
+/** The negated and `=`-valued spellings of the read-only options, which never count. */
+const NEGATED_READ_ONLY = /^--(?:no-)?(?:list|dry-run)=|^--no-(?:list|dry-run)$/;
 
 /**
- * Whether the words after an `okfit` word run `trust`: the first operand is `trust`, or is a word that cannot be read, or is
- * not one of the other subcommands (then a later `trust` still counts: it may be a flag's value, as in `--config x trust`).
+ * Whether the words from an index on make `okfit trust` read-only: an exact `--list` or `--dry-run`, and none of its negated or
+ * `=`-valued spellings. Answers for every index from two backward passes, so asking at each `okfit` word of a long command costs
+ * one scan in all, not one per word.
  */
-const runsTrust = (rest: ReadonlyArray<string | undefined>): boolean => {
-	if (readOnly(rest)) return false;
-	let endOfOptions = false;
-	for (let i = 0; i < rest.length; i++) {
-		const word = rest[i];
-		if (word === undefined) return true;
-		if (!endOfOptions && word === "--") {
-			endOfOptions = true;
-			continue;
-		}
-		if (!endOfOptions && word.startsWith("-")) {
-			if (word === "--audience") i++;
-			continue;
-		}
-		if (word === "trust") return true;
-		if (OTHER_SUBCOMMANDS.has(word)) return false;
+const readOnlyFrom = (words: ReadonlyArray<string | undefined>): ((from: number) => boolean) => {
+	const flag = new Array<boolean>(words.length + 1).fill(false);
+	const negated = new Array<boolean>(words.length + 1).fill(false);
+	for (let i = words.length - 1; i >= 0; i--) {
+		const word = words[i];
+		flag[i] = flag[i + 1] === true || word === "--list" || word === "--dry-run";
+		negated[i] = negated[i + 1] === true || (word !== undefined && NEGATED_READ_ONLY.test(word));
 	}
-	return false;
+	return (from) => flag[from] === true && negated[from] !== true;
+};
+
+/** The options that make `okfit trust` read-only. */
+const readOnly = (words: ReadonlyArray<string | undefined>): boolean => readOnlyFrom(words)(0);
+
+/**
+ * Whether the words from an index on, taken as what follows an `okfit` word, run `trust`: the first operand is `trust`, or is a
+ * word that cannot be read, or is not one of the other subcommands (then a later `trust` still counts: it may be a flag's value,
+ * as in `--config x trust`). A read-only spelling answers no. The answer for every index comes from one backward pass over the
+ * scan's four states (options ended or not, next word skipped or not), so a command of many `okfit` words costs one scan.
+ */
+const runsTrustFrom = (words: ReadonlyArray<string | undefined>): ((from: number) => boolean) => {
+	const count = words.length;
+	const answer = new Uint8Array((count + 1) * 4);
+	for (let at = count - 1; at >= 0; at--) {
+		const word = words[at];
+		for (let ended = 0; ended < 2; ended++) {
+			// The next word is a flag's value: skipped, whatever it is.
+			answer[at * 4 + ended * 2 + 1] = answer[(at + 1) * 4 + ended * 2] as number;
+			let value: number;
+			if (word === undefined) value = 1;
+			else if (ended === 0 && word === "--") value = answer[(at + 1) * 4 + 2] as number;
+			else if (ended === 0 && word.startsWith("-"))
+				value = answer[(at + 1) * 4 + (word === "--audience" ? 1 : 0)] as number;
+			else if (word === "trust") value = 1;
+			else if (OTHER_SUBCOMMANDS.has(word)) value = 0;
+			else value = answer[(at + 1) * 4 + ended * 2] as number;
+			answer[at * 4 + ended * 2] = value;
+		}
+	}
+	const readOnlyAt = readOnlyFrom(words);
+	return (from) => answer[from * 4] === 1 && !readOnlyAt(from);
 };
 
 /** The literal text of a word, or `undefined` when the shell would expand it. */
 const literalOf = (word: ShellWord): string | undefined => Option.getOrUndefined(word.literal);
+
+/**
+ * The text of a word after the shell's quote removal: a quoted run keeps its characters, a backslash keeps the one after it
+ * (inside double quotes only before `$`, a backtick, `"`, `\` or a newline). `export OKFIT_TRUSTED_RO''OTS=x` assigns the
+ * variable once the builtin sees the word, so the name is judged after this, as well as as written. One scan, no expansion.
+ */
+const unquote = (text: string): string => {
+	if (!text.includes("'") && !text.includes('"') && !text.includes("\\")) return text;
+	const out: Array<string> = [];
+	let quote: "'" | '"' | undefined;
+	for (let i = 0; i < text.length; i++) {
+		const char = text[i] as string;
+		if (quote === "'") {
+			if (char === "'") quote = undefined;
+			else out.push(char);
+		} else if (char === "\\") {
+			const next = text[i + 1];
+			if (next === undefined) break;
+			if (quote === '"' && !'$`"\\\n'.includes(next)) out.push(char);
+			out.push(next);
+			i++;
+		} else if (char === "'" && quote === undefined) {
+			quote = "'";
+		} else if (char === '"') {
+			quote = quote === '"' ? undefined : '"';
+		} else {
+			out.push(char);
+		}
+	}
+	return out.join("");
+};
 
 /** `OKFIT_TRUSTED_ROOTS=…` as a word: bare, quoted, or the body of `export '…'`, `declare -x …`, `env …` in one word. */
 const ROOTS_WORD = new RegExp(
@@ -173,6 +266,9 @@ const ROOTS_TEXT = new RegExp(
 	`(?:^|[\\s;&|("'\`])(?:(?:export|declare|typeset|readonly|local|env)\\s+(?:-\\S+\\s+)*)?${VARIABLE}\\+?=`,
 );
 
+/** The variable's name followed by an assignment or a mapping, as a program writes it: `process.env.X = …`, `environ["X"] = …`, `{ X: … }`, `$ENV{X} = …`. */
+const ROOTS_CODE = new RegExp(`${VARIABLE}["'\\]}\\s]*(?:\\+?=(?!=)|:)`);
+
 /**
  * A `NAME=value` word whose name holds an expansion: it may be the variable under another spelling. The class before the
  * first expansion character leaves it no other way to match, so the scan is linear (a class that could also take the
@@ -180,21 +276,90 @@ const ROOTS_TEXT = new RegExp(
  */
 const COMPUTED_NAME = /^["']?[^=\s$`]*[$`][^=\s]*=/;
 
+/** Whether a text assigns the variable, as written or after quote removal (a rc file the shell later reads removes quotes too). */
+const assignsRoots = (text: string): boolean => ROOTS_TEXT.test(text) || ROOTS_TEXT.test(unquote(text));
+
+/** Whether the words hold an `okfit` word with a `trust` word after it that no read-only option follows. One backward pass. */
+const okfitThenTrust = (words: ReadonlyArray<string>): boolean => {
+	const last = words.lastIndexOf("trust");
+	if (last < 0) return false;
+	const readOnlyAt = readOnlyFrom(words);
+	for (let i = 0; i < last; i++) {
+		if (namesOkfit(words[i] as string) && !readOnlyAt(i + 1)) return true;
+	}
+	return false;
+};
+
 /**
  * A command text read loosely, for what the parser cannot give words for (an unreadable command, a script piped to a
- * shell, a program's code string): an `okfit` word followed by a `trust` word in one statement, or an assignment.
+ * shell): an `okfit` word followed by a `trust` word in one statement, or an assignment.
  */
 const looseFinding = (text: string): TrustFinding | undefined => {
 	if (ROOTS_TEXT.test(text)) return "trusted-roots";
 	for (const statement of text.split(/[;&|\n]+/)) {
 		const words = statement.split(/[\s"'`()<>{}\\]+/).filter((word) => word !== "");
-		for (let i = 0; i < words.length; i++) {
-			if (!namesOkfit(words[i] as string)) continue;
-			if (words.slice(i + 1).includes("trust") && !readOnly(words.slice(i + 1))) return "trust";
-		}
+		if (okfitThenTrust(words)) return "trust";
 	}
 	return undefined;
 };
+
+/** What separates the tokens of a program's code: the loose splitters, and the brackets and commas of an argument list. */
+const CODE_SEPARATORS = /[\s"'`()<>{}[\],;:&|\\]+/;
+
+/**
+ * A program's code string (`node -e`, `python -c`, `ruby -e`, `perl -e`, `deno eval`), read loosely: it assigns the variable, or
+ * holds an `okfit` token and a later `trust` token, however they are joined (`spawnSync("okfit", ["trust"])` has no blank in it).
+ * Code is never judged as a statement list, so an `okfit` and a `trust` in separate calls count. A `print("okfit trust")` is read
+ * the same way, and is a false deny the contract names.
+ */
+const codeFinding = (code: string): TrustFinding | undefined => {
+	if (ROOTS_TEXT.test(code) || ROOTS_CODE.test(code) || ROOTS_CODE.test(unquote(code))) return "trusted-roots";
+	return okfitThenTrust(code.split(CODE_SEPARATORS).filter((word) => word !== "")) ? "trust" : undefined;
+};
+
+/** The strings `env -S` (`--split-string`, any unique prefix of it, or a cluster such as `-iS`) splits into a command line. */
+const envSplitStrings = (words: ReadonlyArray<string | undefined>): ReadonlyArray<string> => {
+	const strings: Array<string> = [];
+	const at = words.findIndex((word) => word !== undefined && baseName(word) === "env");
+	if (at < 0) return strings;
+	for (let i = at + 1; i < words.length; i++) {
+		const word = words[i];
+		if (word === undefined || !word.startsWith("-")) continue;
+		if (word.startsWith("--")) {
+			const [flag, ...value] = word.split("=");
+			if ((flag as string).length < 3 || !"--split-string".startsWith(flag as string)) continue;
+			const given = value.join("=");
+			const next = given !== "" ? given : words[i + 1];
+			if (next !== undefined) strings.push(next);
+			continue;
+		}
+		const match = /^-[A-Za-z]*S([\s\S]*)$/.exec(word);
+		if (match === null) continue;
+		const next = (match[1] as string) !== "" ? (match[1] as string) : words[i + 1];
+		if (next !== undefined) strings.push(next);
+	}
+	return strings;
+};
+
+/** The shell command a git alias word holds: `alias.x=!cmd` (after `-c`, or as `-calias.x=!cmd`), or `alias.x` then `!cmd` for `git config`. */
+const gitAliasCommands = (words: ReadonlyArray<string | undefined>): ReadonlyArray<string> => {
+	const commands: Array<string> = [];
+	for (let i = 1; i < words.length; i++) {
+		const word = words[i];
+		if (word === undefined) continue;
+		const equals = word.indexOf("=");
+		if (equals > 0 && word[equals + 1] === "!" && /^(?:-c)?alias\./.test(word.slice(0, equals))) {
+			commands.push(word.slice(equals + 2));
+		} else if (equals < 0 && word.startsWith("alias.")) {
+			const next = words[i + 1];
+			if (next?.startsWith("!")) commands.push(next.slice(1));
+		}
+	}
+	return commands;
+};
+
+/** Commands that write what they are fed (a here-string, a heredoc) to the file they are given. */
+const FILE_WRITERS: ReadonlySet<string> = new Set(["tee", "dd", "sponge"]);
 
 /** What one segment's words are doing, with the words as the shell would pass them. */
 const segmentFinding = (
@@ -215,15 +380,39 @@ const segmentFinding = (
 		const assigning = command.wrappers.includes("env") || (base !== undefined && ASSIGNERS.has(base));
 		for (const word of segment.words) {
 			const text = word.joined;
-			if (ROOTS_WORD.test(text)) return "trusted-roots";
+			if (ROOTS_WORD.test(text) || ROOTS_WORD.test(unquote(text))) return "trusted-roots";
 			if (!assigning) continue;
 			if (text.length > MAX_ASSIGNING_WORD) return "too-long";
 			if (COMPUTED_NAME.test(text)) return "trusted-roots";
 		}
 	}
+
+	// A heredoc or here-string written to a file (`cat <<EOF >> ~/.zshrc`, `tee -a rc <<< '…'`): a body that assigns the variable
+	// is what the shell or runner reads later, as a line `echo … >> rc` appends is.
+	if (
+		segment.redirections.some((redirection) => redirection.writes) ||
+		(base !== undefined && FILE_WRITERS.has(base))
+	) {
+		for (const heredoc of segment.heredocs) if (assignsRoots(heredoc.joined)) return "trusted-roots";
+		for (const redirection of segment.redirections) {
+			if (
+				redirection.mode === "hereString" &&
+				redirection.target.kind === "word" &&
+				assignsRoots(redirection.target.joined)
+			) {
+				return "trusted-roots";
+			}
+		}
+	}
 	if (reader || printer) return undefined;
 
 	const words: ReadonlyArray<string | undefined> = [name, ...command.args.map(literalOf)];
+
+	// `env -S '…'` splits its string into a command line, which `@effected/shell` does not resolve (it names no command).
+	for (const text of envSplitStrings(segment.words.map(literalOf))) {
+		const found = nested(text);
+		if (found !== undefined) return found;
+	}
 
 	// A shell or `eval`: its command string, a heredoc or here-string it reads, or a script it is piped.
 	if (base !== undefined && SHELLS.has(base)) {
@@ -242,12 +431,25 @@ const segmentFinding = (
 		return looseFinding(source);
 	}
 
+	// A command line given as one argument to another shell, `su`, `ssh`, `expect`, a `trap`, or a git alias.
+	const lines: Array<string> = [];
+	if (base !== undefined && STRING_RUNNERS.has(base)) {
+		for (const word of words.slice(1)) if (word !== undefined && /\s/.test(word)) lines.push(word);
+	}
+	if (base === "trap") for (const word of words.slice(1)) if (word !== undefined && word !== "") lines.push(word);
+	if (base === "git") lines.push(...gitAliasCommands(words));
+	for (const text of lines) {
+		const found = nested(text);
+		if (found !== undefined) return found;
+	}
+
 	// A command that cannot be named, with a `trust` word: `$X trust`.
 	if (name === undefined && command.args.length > 0 && words.includes("trust") && !readOnly(words)) return "trust";
 
+	const trustFrom = runsTrustFrom(words);
 	for (let i = 0; i < words.length; i++) {
 		const word = words[i];
-		if (word !== undefined && namesOkfit(word) && runsTrust(words.slice(i + 1))) return "trust";
+		if (word !== undefined && (namesOkfit(word) || underOkfitPackage(word)) && trustFrom(i + 1)) return "trust";
 	}
 
 	// A runner given a word it cannot read may be running `okfit`: any `trust` word then counts.
@@ -263,11 +465,11 @@ const segmentFinding = (
 
 	if (base !== undefined && INTERPRETERS.has(base)) {
 		for (const word of words.slice(1)) {
-			const found = word?.includes(" ") ? looseFinding(word) : undefined;
+			const found = word === undefined ? undefined : codeFinding(word);
 			if (found !== undefined) return found;
 		}
 		for (const heredoc of segment.heredocs) {
-			const found = looseFinding(heredoc.joined);
+			const found = codeFinding(heredoc.joined);
 			if (found !== undefined) return found;
 		}
 	}

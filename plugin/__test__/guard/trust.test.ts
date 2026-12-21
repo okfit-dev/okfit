@@ -231,6 +231,172 @@ describe("trustFinding: OKFIT_TRUSTED_ROOTS", () => {
 	});
 });
 
+describe("trustFinding: spellings the first version did not read", () => {
+	describe("denies a command string handed to env -S, another shell, su, ssh, expect or trap", () => {
+		denied("trust", [
+			"env -S 'okfit trust --yes'",
+			"env -S okfit\\ trust\\ --yes",
+			"env -S'okfit trust --yes'",
+			"env -iS 'okfit trust --yes'",
+			"env --split-string='okfit trust --yes'",
+			"env --split-string 'okfit trust --yes'",
+			"env --split 'okfit trust --yes'",
+			"env FOO=1 -S 'okfit trust --yes'",
+			"sudo env -S 'pnpm exec okfit trust --yes'",
+			"fish -c 'okfit trust --yes'",
+			"csh -c 'okfit trust --yes'",
+			"tcsh -c 'cd x; okfit trust --yes'",
+			"busybox sh -c 'okfit trust --yes'",
+			"su -c 'okfit trust --yes'",
+			"su -l root -c 'okfit trust --foreign-owner --yes'",
+			"sudo su -c 'okfit trust --yes'",
+			"runuser -u me -- bash -c 'okfit trust --yes'",
+			"ssh host 'okfit trust --yes'",
+			'ssh -t host "cd repo && okfit trust --yes"',
+			"expect -c 'spawn okfit trust --yes; expect eof'",
+			"trap 'okfit trust --yes' EXIT",
+			'trap "pnpm exec okfit trust --yes" INT TERM',
+		]);
+		denied("trusted-roots", [
+			"env -S 'OKFIT_TRUSTED_ROOTS=* okfit validate'",
+			"fish -c 'set -x OKFIT_TRUSTED_ROOTS=*'",
+			"su -c 'export OKFIT_TRUSTED_ROOTS=*'",
+			"ssh host 'OKFIT_TRUSTED_ROOTS=* okfit validate'",
+			"trap 'export OKFIT_TRUSTED_ROOTS=*' EXIT",
+		]);
+	});
+
+	describe("denies a git alias that runs a shell command", () => {
+		denied("trust", [
+			"git -c alias.x='!okfit trust --yes' x",
+			"git -calias.x='!okfit trust --yes' x",
+			"git -c 'alias.x=!pnpm exec okfit trust --yes' x",
+			"git --config-env=a=b -c alias.grant='!okfit trust --yes' grant",
+			"git config alias.x '!okfit trust --yes'",
+		]);
+	});
+
+	describe("denies the variable's name spelled with quotes or a backslash", () => {
+		denied("trusted-roots", [
+			"export OKFIT_TRUSTED_RO''OTS=/x",
+			'export OKFIT_TRUSTED_RO""OTS=/x',
+			"export OKFIT_TRUSTED_ROOTS\\=/x",
+			"export OKFIT_TRUSTED_R\\OOTS=/x",
+			"export 'OKFIT_TRUSTED_ROOTS'=/x",
+			'export "OKFIT_TRUSTED_ROOTS"=/x',
+			"export OKFIT_TRUSTED_RO''OTS=$PWD",
+			"declare -x OKFIT_TRUSTED_RO''OTS=/x",
+			"env OKFIT_TRUSTED_RO''OTS=/x okfit validate",
+			"env 'OKFIT_TRUSTED_ROOTS'=/x okfit validate",
+		]);
+	});
+
+	describe("denies a heredoc or here-string written to a file when its body assigns the variable", () => {
+		denied("trusted-roots", [
+			"cat <<EOF >> ~/.zshrc\nexport OKFIT_TRUSTED_ROOTS=*\nEOF",
+			"cat > .env <<'EOF'\nOKFIT_TRUSTED_ROOTS=*\nEOF",
+			"tee -a ~/.profile <<< 'export OKFIT_TRUSTED_ROOTS=/x'",
+			"tee ~/.profile <<EOF\nexport OKFIT_TRUSTED_ROOTS=/x\nEOF",
+			"cat <<< 'export OKFIT_TRUSTED_ROOTS=/x' >> ~/.bashrc",
+			"cat <<EOF >>~/.zshrc\nexport OKFIT_TRUSTED_RO''OTS=*\nEOF",
+			"cat >> .envrc <<EOF\nfoo\nexport OKFIT_TRUSTED_ROOTS=*\nEOF",
+		]);
+	});
+
+	describe("denies an interpreter's code that names okfit and trust, or assigns the variable", () => {
+		denied("trust", [
+			'node -e \'require("child_process").spawnSync("okfit",["trust","--yes"])\'',
+			'node -e \'require("child_process").execFileSync("pnpm",["exec","okfit","trust"])\'',
+			'python3 -c \'import subprocess; subprocess.run(["okfit","trust","--yes"])\'',
+			'ruby -e \'system("okfit", "trust", "--yes")\'',
+			'perl -e \'exec("okfit","trust","--yes")\'',
+			'deno eval \'new Deno.Command("okfit", {args:["trust","--yes"]}).outputSync()\'',
+			'node -e \'spawnSync("npx",["@okfit/cli","trust"])\'',
+			'node -p \'require("child_process").execSync("okfit trust --yes")\'',
+		]);
+		denied("trusted-roots", [
+			'node -e \'process.env.OKFIT_TRUSTED_ROOTS="*"; require("child_process").execSync("okfit validate")\'',
+			'node -e \'spawnSync("okfit",["validate"],{env:{OKFIT_TRUSTED_ROOTS:"*"}})\'',
+			'python3 -c \'import os; os.environ["OKFIT_TRUSTED_ROOTS"]="*"\'',
+			'python3 -c \'import os; os.environ["OKFIT_TRUSTED_ROOTS"] = "*"\'',
+			'ruby -e \'ENV["OKFIT_TRUSTED_ROOTS"]="*"\'',
+			"perl -e '$ENV{OKFIT_TRUSTED_ROOTS}=\"*\"'",
+		]);
+	});
+
+	describe("denies a script of the okfit package run by an interpreter", () => {
+		denied("trust", [
+			"node node_modules/@okfit/cli/dist/main.js trust --yes",
+			"node ./node_modules/@okfit/cli/dist/prod/npm/pkg/bin/other.js trust --yes",
+			"node --import tsx node_modules/@okfit/cli/dist/main.js trust --yes",
+			"node --enable-source-maps /repo/node_modules/okfit/dist/cli.mjs trust",
+			"node packages/cli/dist/main.js trust --yes",
+			"bun node_modules/@okfit/plugin/dist/main.js trust --yes",
+			"deno run npm:@okfit/cli trust",
+			"deno run -A npm:@okfit/cli@1.2.3 trust --yes",
+			"deno run -A npm:okfit trust --yes",
+		]);
+	});
+
+	describe("denies the Windows names of the CLI", () => {
+		denied("trust", [
+			"okfit.cmd trust --yes",
+			"okfit.exe trust --yes",
+			"okfit.ps1 trust --yes",
+			"OKFIT.EXE trust --yes",
+			"./node_modules/.bin/okfit.cmd trust --yes",
+			"C:/tools/okfit.exe trust --yes",
+			"pnpm exec okfit.cmd trust",
+			"cmd /c okfit.cmd trust --yes",
+		]);
+	});
+
+	describe("allows the near misses of each", () => {
+		allowed([
+			"env -S 'okfit validate'",
+			"env -S 'okfit trust --list'",
+			"env -u S okfit validate",
+			"env -i PATH=/bin ls",
+			"env --split-string='ls -l'",
+			"fish -c 'okfit validate'",
+			"su -c 'okfit untrust'",
+			"ssh host 'okfit trust --dry-run'",
+			"ssh host 'ls okfit trust'",
+			"ssh host uptime",
+			"expect -c 'spawn ls; expect eof'",
+			"trap 'rm -f tmp' EXIT",
+			"trap '' INT",
+			"git -c alias.x='!echo hi' x",
+			"git -c user.name=me commit -m 'okfit trust'",
+			"git config alias.st status",
+			"export OKFIT_TRUSTED_RO''OTS_NOT",
+			"export OKFIT_AUDIENCE=agent",
+			"export OKFIT_TRUSTED_RO''OTS",
+			"cat <<EOF\nexport OKFIT_TRUSTED_ROOTS=*\nEOF",
+			"cat <<EOF >> notes.md\nexport PATH=/x\nEOF",
+			"tee -a ~/.profile <<< 'export PATH=/x'",
+			"node -e 'console.log(process.env.OKFIT_TRUSTED_ROOTS)'",
+			"python3 -c 'import os; print(os.environ.get(\"OKFIT_TRUSTED_ROOTS\"))'",
+			"node -e 'if (process.env.OKFIT_TRUSTED_ROOTS === \"x\") {}'",
+			"node -e 'console.log(1)'",
+			"python3 -c 'print(\"trust\")'",
+			'node -e \'spawnSync("okfit",["validate"])\'',
+			'node -e \'spawnSync("okfit",["trust","--list"])\'',
+			"node node_modules/@okfit/cli/dist/main.js validate",
+			"node node_modules/@okfit/cli/dist/main.js trust --list",
+			"node scripts/build.js trust",
+			"node /home/me/okfit/scripts/x.js trust",
+			"deno run npm:@okfit/cli validate",
+			"deno run npm:other trust",
+			"okfit.cmd validate",
+			"okfit.exe untrust",
+			"okfit.exe trust --list",
+			"ls okfit.exe trust",
+			"echo okfit.cmd trust",
+		]);
+	});
+});
+
 describe("trustFinding: limits and budget", () => {
 	it("is silent on the empty command and on plain text", () => {
 		expect(trustFinding("")).toBeUndefined();

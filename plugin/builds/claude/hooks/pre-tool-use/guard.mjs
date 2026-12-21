@@ -10082,6 +10082,20 @@ const SHELLS = /* @__PURE__ */ new Set([
 	"ksh",
 	"eval"
 ]);
+const STRING_RUNNERS = /* @__PURE__ */ new Set([
+	"fish",
+	"csh",
+	"tcsh",
+	"su",
+	"runuser",
+	"ssh",
+	"expect",
+	"busybox",
+	"script",
+	"watch",
+	"doas",
+	"sg"
+]);
 const READERS = /* @__PURE__ */ new Set([
 	"grep",
 	"egrep",
@@ -10147,47 +10161,146 @@ const OTHER_SUBCOMMANDS = /* @__PURE__ */ new Set([
 	"untrust"
 ]);
 const baseName = (name) => name.slice(name.lastIndexOf("/") + 1);
-const stripExtension = (name) => name.replace(/\.[cm]?[jt]s$/, "");
+const stripExtension = (name) => name.replace(/\.(?:[cm]?[jt]s|cmd|exe|ps1|bat)$/i, "");
+const WINDOWS_NAME = /\.(?:cmd|exe|ps1|bat)$/i;
+const PACKAGE_DIRECTORIES = [
+	"node_modules/okfit/",
+	"@okfit/cli/",
+	"@okfit/plugin/",
+	"packages/cli/",
+	"packages/plugin/"
+];
+const underOkfitPackage = (word) => {
+	if (!/\.[cm]?[jt]s$/.test(word)) return false;
+	const padded = `/${word}`;
+	return PACKAGE_DIRECTORIES.some((directory) => padded.includes(`/${directory}`));
+};
 const namesOkfit = (word) => {
-	if (/^(?:okfit|@okfit\/(?:cli|plugin))(?:@[^/\s]+)?$/.test(word)) return true;
-	const base = stripExtension(baseName(word));
-	if (base === "okfit") return true;
+	if (/^(?:npm:|jsr:)?(?:okfit|@okfit\/(?:cli|plugin))(?:@[^/\s]+)?$/.test(word)) return true;
+	const named = baseName(word);
+	const base = stripExtension(named);
+	if (base === "okfit" || WINDOWS_NAME.test(named) && base.toLowerCase() === "okfit") return true;
 	return base === "bin" && /(?:^|\/)(?:@okfit\/(?:cli|plugin)|packages\/(?:cli|plugin))\//.test(word);
 };
-const readOnly = (words) => words.some((word) => word === "--list" || word === "--dry-run") && !words.some((word) => word !== void 0 && /^--(?:no-)?(?:list|dry-run)=|^--no-(?:list|dry-run)$/.test(word));
-const runsTrust = (rest) => {
-	if (readOnly(rest)) return false;
-	let endOfOptions = false;
-	for (let i = 0; i < rest.length; i++) {
-		const word = rest[i];
-		if (word === void 0) return true;
-		if (!endOfOptions && word === "--") {
-			endOfOptions = true;
-			continue;
-		}
-		if (!endOfOptions && word.startsWith("-")) {
-			if (word === "--audience") i++;
-			continue;
-		}
-		if (word === "trust") return true;
-		if (OTHER_SUBCOMMANDS.has(word)) return false;
+const NEGATED_READ_ONLY = /^--(?:no-)?(?:list|dry-run)=|^--no-(?:list|dry-run)$/;
+const readOnlyFrom = (words) => {
+	const flag = new Array(words.length + 1).fill(false);
+	const negated = new Array(words.length + 1).fill(false);
+	for (let i = words.length - 1; i >= 0; i--) {
+		const word = words[i];
+		flag[i] = flag[i + 1] === true || word === "--list" || word === "--dry-run";
+		negated[i] = negated[i + 1] === true || word !== void 0 && NEGATED_READ_ONLY.test(word);
 	}
-	return false;
+	return (from) => flag[from] === true && negated[from] !== true;
+};
+const readOnly = (words) => readOnlyFrom(words)(0);
+const runsTrustFrom = (words) => {
+	const count = words.length;
+	const answer = new Uint8Array((count + 1) * 4);
+	for (let at = count - 1; at >= 0; at--) {
+		const word = words[at];
+		for (let ended = 0; ended < 2; ended++) {
+			answer[at * 4 + ended * 2 + 1] = answer[(at + 1) * 4 + ended * 2];
+			let value;
+			if (word === void 0) value = 1;
+			else if (ended === 0 && word === "--") value = answer[(at + 1) * 4 + 2];
+			else if (ended === 0 && word.startsWith("-")) value = answer[(at + 1) * 4 + (word === "--audience" ? 1 : 0)];
+			else if (word === "trust") value = 1;
+			else if (OTHER_SUBCOMMANDS.has(word)) value = 0;
+			else value = answer[(at + 1) * 4 + ended * 2];
+			answer[at * 4 + ended * 2] = value;
+		}
+	}
+	const readOnlyAt = readOnlyFrom(words);
+	return (from) => answer[from * 4] === 1 && !readOnlyAt(from);
 };
 const literalOf = (word) => getOrUndefined(word.literal);
+const unquote = (text) => {
+	if (!text.includes("'") && !text.includes("\"") && !text.includes("\\")) return text;
+	const out = [];
+	let quote;
+	for (let i = 0; i < text.length; i++) {
+		const char = text[i];
+		if (quote === "'") {
+			if (char === "'") quote = void 0;
+			else out.push(char);
+		} else if (char === "\\") {
+			const next = text[i + 1];
+			if (next === void 0) break;
+			if (quote === "\"" && !"$`\"\\\n".includes(next)) out.push(char);
+			out.push(next);
+			i++;
+		} else if (char === "'" && quote === void 0) quote = "'";
+		else if (char === "\"") quote = quote === "\"" ? void 0 : "\"";
+		else out.push(char);
+	}
+	return out.join("");
+};
 const ROOTS_WORD = new RegExp(`^["']?(?:(?:export|declare|typeset|readonly|local|env)\\s+(?:-\\S+\\s+)*)?${VARIABLE}\\+?=`);
 const ROOTS_TEXT = new RegExp(`(?:^|[\\s;&|("'\`])(?:(?:export|declare|typeset|readonly|local|env)\\s+(?:-\\S+\\s+)*)?${VARIABLE}\\+?=`);
+const ROOTS_CODE = new RegExp(`${VARIABLE}["'\\]}\\s]*(?:\\+?=(?!=)|:)`);
 const COMPUTED_NAME = /^["']?[^=\s$`]*[$`][^=\s]*=/;
+const assignsRoots = (text) => ROOTS_TEXT.test(text) || ROOTS_TEXT.test(unquote(text));
+const okfitThenTrust = (words) => {
+	const last = words.lastIndexOf("trust");
+	if (last < 0) return false;
+	const readOnlyAt = readOnlyFrom(words);
+	for (let i = 0; i < last; i++) if (namesOkfit(words[i]) && !readOnlyAt(i + 1)) return true;
+	return false;
+};
 const looseFinding = (text) => {
 	if (ROOTS_TEXT.test(text)) return "trusted-roots";
 	for (const statement of text.split(/[;&|\n]+/)) {
 		const words = statement.split(/[\s"'`()<>{}\\]+/).filter((word) => word !== "");
-		for (let i = 0; i < words.length; i++) {
-			if (!namesOkfit(words[i])) continue;
-			if (words.slice(i + 1).includes("trust") && !readOnly(words.slice(i + 1))) return "trust";
-		}
+		if (okfitThenTrust(words)) return "trust";
 	}
 };
+const CODE_SEPARATORS = /[\s"'`()<>{}[\],;:&|\\]+/;
+const codeFinding = (code) => {
+	if (ROOTS_TEXT.test(code) || ROOTS_CODE.test(code) || ROOTS_CODE.test(unquote(code))) return "trusted-roots";
+	return okfitThenTrust(code.split(CODE_SEPARATORS).filter((word) => word !== "")) ? "trust" : void 0;
+};
+const envSplitStrings = (words) => {
+	const strings = [];
+	const at = words.findIndex((word) => word !== void 0 && baseName(word) === "env");
+	if (at < 0) return strings;
+	for (let i = at + 1; i < words.length; i++) {
+		const word = words[i];
+		if (word === void 0 || !word.startsWith("-")) continue;
+		if (word.startsWith("--")) {
+			const [flag, ...value] = word.split("=");
+			if (flag.length < 3 || !"--split-string".startsWith(flag)) continue;
+			const given = value.join("=");
+			const next = given !== "" ? given : words[i + 1];
+			if (next !== void 0) strings.push(next);
+			continue;
+		}
+		const match = /^-[A-Za-z]*S([\s\S]*)$/.exec(word);
+		if (match === null) continue;
+		const next = match[1] !== "" ? match[1] : words[i + 1];
+		if (next !== void 0) strings.push(next);
+	}
+	return strings;
+};
+const gitAliasCommands = (words) => {
+	const commands = [];
+	for (let i = 1; i < words.length; i++) {
+		const word = words[i];
+		if (word === void 0) continue;
+		const equals = word.indexOf("=");
+		if (equals > 0 && word[equals + 1] === "!" && /^(?:-c)?alias\./.test(word.slice(0, equals))) commands.push(word.slice(equals + 2));
+		else if (equals < 0 && word.startsWith("alias.")) {
+			const next = words[i + 1];
+			if (next?.startsWith("!")) commands.push(next.slice(1));
+		}
+	}
+	return commands;
+};
+const FILE_WRITERS = /* @__PURE__ */ new Set([
+	"tee",
+	"dd",
+	"sponge"
+]);
 const segmentFinding = (segment, nested, source) => {
 	const command = ShellCommand.fromSegment(segment);
 	const name = getOrUndefined(command.name);
@@ -10199,14 +10312,22 @@ const segmentFinding = (segment, nested, source) => {
 		const assigning = command.wrappers.includes("env") || base !== void 0 && ASSIGNERS.has(base);
 		for (const word of segment.words) {
 			const text = word.joined;
-			if (ROOTS_WORD.test(text)) return "trusted-roots";
+			if (ROOTS_WORD.test(text) || ROOTS_WORD.test(unquote(text))) return "trusted-roots";
 			if (!assigning) continue;
 			if (text.length > 8192) return "too-long";
 			if (COMPUTED_NAME.test(text)) return "trusted-roots";
 		}
 	}
+	if (segment.redirections.some((redirection) => redirection.writes) || base !== void 0 && FILE_WRITERS.has(base)) {
+		for (const heredoc of segment.heredocs) if (assignsRoots(heredoc.joined)) return "trusted-roots";
+		for (const redirection of segment.redirections) if (redirection.mode === "hereString" && redirection.target.kind === "word" && assignsRoots(redirection.target.joined)) return "trusted-roots";
+	}
 	if (reader || printer) return void 0;
 	const words = [name, ...command.args.map(literalOf)];
+	for (const text of envSplitStrings(segment.words.map(literalOf))) {
+		const found = nested(text);
+		if (found !== void 0) return found;
+	}
 	if (base !== void 0 && SHELLS.has(base)) {
 		const text = getOrUndefined(ShellCommand.commandString(command));
 		if (text !== void 0) return nested(text);
@@ -10221,19 +10342,32 @@ const segmentFinding = (segment, nested, source) => {
 		}
 		return looseFinding(source);
 	}
+	const lines = [];
+	if (base !== void 0 && STRING_RUNNERS.has(base)) {
+		for (const word of words.slice(1)) if (word !== void 0 && /\s/.test(word)) lines.push(word);
+	}
+	if (base === "trap") {
+		for (const word of words.slice(1)) if (word !== void 0 && word !== "") lines.push(word);
+	}
+	if (base === "git") lines.push(...gitAliasCommands(words));
+	for (const text of lines) {
+		const found = nested(text);
+		if (found !== void 0) return found;
+	}
 	if (name === void 0 && command.args.length > 0 && words.includes("trust") && !readOnly(words)) return "trust";
+	const trustFrom = runsTrustFrom(words);
 	for (let i = 0; i < words.length; i++) {
 		const word = words[i];
-		if (word !== void 0 && namesOkfit(word) && runsTrust(words.slice(i + 1))) return "trust";
+		if (word !== void 0 && (namesOkfit(word) || underOkfitPackage(word)) && trustFrom(i + 1)) return "trust";
 	}
 	if (base !== void 0 && RUNNERS.has(base) && words.includes(void 0) && words.includes("trust") && !readOnly(words)) return "trust";
 	if (base !== void 0 && INTERPRETERS.has(base)) {
 		for (const word of words.slice(1)) {
-			const found = word?.includes(" ") ? looseFinding(word) : void 0;
+			const found = word === void 0 ? void 0 : codeFinding(word);
 			if (found !== void 0) return found;
 		}
 		for (const heredoc of segment.heredocs) {
-			const found = looseFinding(heredoc.joined);
+			const found = codeFinding(heredoc.joined);
 			if (found !== void 0) return found;
 		}
 	}

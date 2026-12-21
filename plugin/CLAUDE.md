@@ -162,12 +162,15 @@ The same guard also keeps an agent from granting profile code (`src/guard/trust.
 `okf/decisions/profile-code-grants.md`). Before it asks the CLI anything, `decide` reads every `Bash` command with
 `@effected/shell` and denies one that runs `okfit trust` without an exact `--list` or `--dry-run` (every spelling the parser
 resolves: `pnpm exec`, `npx`, `node …/okfit.js`, `sh -c`, `eval`, heredocs, substitutions, `sudo`/`env`/`timeout`/`xargs`
-wrappers), or that assigns `OKFIT_TRUSTED_ROOTS` (a prefix, `export`, `declare`, `env`). `okfit untrust` is allowed. This part
+wrappers, `env -S`, `fish`/`su`/`ssh`/`expect` command strings, `trap` bodies, git aliases, an interpreter's code string, the
+Windows names), or that assigns `OKFIT_TRUSTED_ROOTS` (a prefix, `export`, `declare`, `env`, a quote-split name, a heredoc written
+to a file). Every pattern runs in linear time, and a word over 8,192 characters in an assigning segment is denied unread. `okfit untrust` is allowed. This part
 reads no config and no CLI answer, so it applies whatever the project says and when `okfit context` fails; it honours
 `OKFIT_HOOKS=off` like every hook. The deny says the user grants profile code and to give them the command in a `bash` code
-block. Known limits: the guard fails open on an error of its own; a script in a file, an alias, a variable holding the
-command, `set -a`, `read`/`printf -v` into the variable, and a `Write`/`Edit` that puts the variable in an rc file or `.env`
-are not read; `okfit trust --help` is denied. `orientation.sh` adds one fixed line (the command only, matched against
+block. Known limits (the list is illustrative, not complete; `okf/limitations/guard-grant-unread-spellings.md`): the guard
+fails open on an error of its own; a script in a file, an alias, a `package.json` script or Makefile target, a variable holding
+the command, `tmux send-keys`, `PROMPT_COMMAND`, `set -a`, `read`/`printf -v` into the variable, and a `Write`/`Edit` that puts the
+variable in an rc file or `.env` are not read; `okfit trust --help` is denied. `orientation.sh` adds one fixed line (the command only, matched against
 `okfit trust` and `okfit trust --foreign-owner`) when `okfit context` reports `profile_source.held.remedy`.
 
 The session and validate hooks source the pluginfinity hook library first, read input only

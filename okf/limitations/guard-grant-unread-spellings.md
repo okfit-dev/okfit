@@ -1,7 +1,7 @@
 ---
 type: Limitation
 title: The guard that keeps agents from granting profile code reads a shell command, not what a script, an alias or an environment file holds
-description: The PreToolUse grant check denies okfit trust and an OKFIT_TRUSTED_ROOTS assignment it can read in a Bash command; a script in a file, an alias, a variable that holds the command, set -a, read or printf -v into the variable, and a Write or Edit that persists the variable are not read, and the check fails open on an error of its own.
+description: The PreToolUse grant check denies okfit trust and an OKFIT_TRUSTED_ROOTS assignment it can read in a Bash command; an alias, a script file, a package.json script or Makefile target, a variable that holds the command, set -a, read or printf -v into the variable, tmux send-keys, PROMPT_COMMAND and a Write or Edit that persists the variable are not read, the list is illustrative and not complete, and the check fails open on an error of its own.
 x-okfit-bounds: ../interfaces/plugin-hooks-contract.md
 tags:
   - dx
@@ -13,11 +13,11 @@ sources:
     title: decide runs the grant check before it asks the CLI anything, and fails open on an error of its own.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T01:41:16Z
+  at: 2026-12-21T03:54:22Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 41935bb416657a71
+    body: 5d2c233d76f242c2
 ---
 
 # The guard that keeps agents from granting profile code reads a shell command, not what a script, an alias or an environment file holds
@@ -30,6 +30,29 @@ function in an rc file, runs a variable's value (`c=...; "$c"` built from pieces
 variable `OKFIT_TRUSTED_ROOTS` is exported without an assignment on the command line, fills it with `read` or `printf -v`, or
 uses `Write` or `Edit` to put it in an rc file, a `.env` or a devcontainer file the user's shell or runner later reads. It
 may also use a host tool the guard maps no reader for (PowerShell, input sent to a running shell).
+
+The spellings the check does not read are these, and the list is illustrative, not complete: a spelling this page does not name
+is not thereby read.
+
+- An alias or a function defined in an earlier command or an rc file (`alias g='okfit trust --yes'; g`), and a command held in a
+  variable (`c=...; "$c"` built from pieces).
+- A script file (`bash grant.sh`, `./grant.sh`, `source setup.sh`), a `package.json` script (`npm run setup`, `pnpm trust`), a
+  Makefile or justfile target, and anything else that runs `okfit trust` from a file the check does not open.
+- Input to a program that is already running: `tmux send-keys 'okfit trust --yes' Enter`, a `screen -X stuff`, or a pseudo-terminal
+  an earlier command left open.
+- A variable set for the next prompt or the next shell: `PROMPT_COMMAND=...`, `set -a` with a sourced file, `read` or `printf -v`
+  into `OKFIT_TRUSTED_ROOTS`, and a `Write` or `Edit` that puts the variable in an rc file, `.env`, `.envrc` or a devcontainer file.
+- A command or name built at run time in a program's code (`spawnSync("o" + "kfit", ...)`, a name read from a file), a program
+  started under another name (a symlink or a copy of `okfit`), and a script an interpreter fetches.
+- A host tool other than a shell (PowerShell, input sent to a running shell: see
+  [the host tools](guard-unread-host-tools.md)).
+
+What the check does read goes beyond a bare `okfit trust`: the `env -S` string, the command string of `fish`, `csh`, `tcsh`,
+`busybox`, `su`, `ssh` and `expect`, a `trap` body, a `git -c alias.x='!…'` command, a quoted or backslash-split name of the
+variable, a heredoc or here-string written to a file, an interpreter's code that names `okfit` and `trust` or assigns the variable,
+a script of the okfit package run by `node`, `deno run npm:@okfit/cli trust` and the Windows names `okfit.cmd`, `okfit.exe` and
+`okfit.ps1`. Each is a deny with a test, and each is a cheap one: a spelling that builds the name or the command from pieces is
+past it.
 
 ## Symptom
 

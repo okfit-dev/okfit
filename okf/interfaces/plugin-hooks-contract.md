@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T03:43:22Z
+  at: 2026-12-21T03:54:22Z
 tags:
   - architecture
 verified:
@@ -39,7 +39,7 @@ verified:
     at: 2026-12-05T23:43:56Z
 x-okfit-integrity:
   generated:
-    body: f2947d8c3a622b1c
+    body: 3234dbc86d141489
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:56Z
@@ -490,8 +490,14 @@ the other hooks, which cache nothing across invocations.
 command that runs `okfit trust` without an exact `--list` or `--dry-run`, or that assigns `OKFIT_TRUSTED_ROOTS`
 ([profile code also needs a grant](../decisions/profile-code-grants.md)). The command is read with the same shell parser,
 through every nested script it reads (`sh -c`, `bash -c`, `eval`, heredocs and here-strings, command substitutions), so
-`pnpm exec okfit trust`, `npx @okfit/cli trust`, `node .../okfit.js trust --yes`, `sudo`, `env`, `timeout` and `xargs` wrappers and
-a quoted or backslash-split word are read for what they run. `okfit untrust`, `okfit trust --list` and `okfit trust --dry-run`
+`pnpm exec okfit trust`, `npx @okfit/cli trust`, `deno run npm:@okfit/cli trust`, `node .../okfit.js trust --yes`, a script of the
+okfit package run by `node`, `okfit.cmd`, `okfit.exe` and `okfit.ps1`, `sudo`, `env` (its `-S` string too), `timeout` and `xargs`
+wrappers and a quoted or backslash-split word are read for what they run. The command string of `fish`, `csh`, `tcsh`, `busybox`,
+`su`, `ssh` and `expect`, a `trap` body and a `git -c alias.x='!…'` command are read like `sh -c`; so is the name of the variable
+after quote removal (`export OKFIT_TRUSTED_RO''OTS=x`), a heredoc or here-string written to a file (`cat <<EOF >> ~/.zshrc`,
+`tee -a rc <<< '…'`) when its body assigns the variable, and the code of `node -e`, `python -c`, `ruby -e`, `perl -e` and
+`deno eval` when it names `okfit` and `trust` as tokens (a `spawnSync("okfit", ["trust"])` has no blank in it) or assigns the
+variable. `okfit untrust`, `okfit trust --list` and `okfit trust --dry-run`
 (exact flags; `--list=x`, `--no-list` and `--no-dry-run` are not them) pass, and so does any command that only prints or searches
 for the text (`grep`, `cat`, `ls` and the like name it as an argument). The check reads no config, takes no snapshot and asks the
 CLI nothing, so it denies in a project with no config and when `okfit context` fails, and it runs only for `Bash` (a `Write` or
@@ -522,9 +528,10 @@ A word of an assignment in it is too long for the profile-code grant check to re
 Split it into smaller commands, or give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal.
 ```
 
-Not read, and so not denied: a
-script in a file, an alias, a variable that holds the command, `set -a`, `read` or `printf -v` into the variable, and a `Write`
-or `Edit` that persists it (an rc file, `.env`); a spelling the parser reads as something else is denied loosely (`okfit trust
+Not read, and so not denied (the list is illustrative, not complete, and is kept in [the Limitation](../limitations/guard-grant-unread-spellings.md)):
+a script in a file, an alias, a `package.json` script or a Makefile target, a variable that holds the command, `tmux send-keys`,
+`PROMPT_COMMAND`, `set -a`, `read` or `printf -v` into the variable, and a `Write` or `Edit` that persists it (an rc file,
+`.env`); a spelling the parser reads as something else is denied loosely (`okfit trust
 --help` is denied, and so is a command that names `okfit` and `trust` as plain words in an interpreter's script). The check
 fails open on an error of its own, like the rest of the guard, and honours `OKFIT_HOOKS=off`.
 
