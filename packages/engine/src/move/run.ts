@@ -1,4 +1,5 @@
 import { posix } from "node:path";
+import { AtomicFile } from "@effected/files";
 import { MarkdownEdit } from "@effected/markdown";
 import { relativeWithin } from "@effected/walker";
 import type { BundleLoadError, LoadedBundle, OkfitConfig } from "@okfit/core";
@@ -15,7 +16,7 @@ import { rerecordBodyDigest } from "../edits/bodyDigest.js";
 import type { BundleReadOnlyError, TargetResolutionError } from "../errors.js";
 import { MoveError } from "../errors.js";
 import { keyRenamesFor, legacyIntegrity } from "../sync/legacyKeys.js";
-import { linkedAt, readConfined, writeConfined } from "../sync/write.js";
+import { readConfined, writeConfined } from "../sync/write.js";
 import { Targets } from "../targets/resolve.js";
 import { stripBom } from "../verify/locate.js";
 import { referencesOf, rewriteReference } from "./references.js";
@@ -342,13 +343,13 @@ export const planMove = Effect.fn("Move.plan")(function* (
  * text over its old path, then a rename to the destination (its directory created first). Nothing is
  * written until the whole plan succeeded; the writes themselves are not transactional (the rename is last).
  *
- * No write goes through a link (#534): each is confined to the bundle root, and the destination directory is checked
- * before its creation, after it and again right before the rename. A link at one of them is refused at plan time (an
- * alias), or, when it appeared after the plan, with {@link MoveError} `write-refused` naming the refused file and every
- * file already rewritten (the moved file's old path among them once its new text is written); nothing is moved then,
- * because the rename is last. A link swapped in between the kit's last check and its rename call can still redirect that
- * one call: the file system names files by path. A link swapped into the destination's path after the first check and before
- * its directories are made can still have them made through it; the check after refuses, but those empty directories stay.
+ * No write goes through a link (#534): each is confined to the bundle root, and the destination's directories are made
+ * one level at a time inside it, each checked as it is made, and checked again right before the rename. A link swapped
+ * in between two levels can have the one next level made through it, an empty directory, and no file. A link at one of
+ * the paths is refused at plan time (an alias), or, when it appeared after the plan, with {@link MoveError}
+ * `write-refused` naming the refused file and every file already rewritten (the moved file's old path among them once
+ * its new text is written); nothing is moved then, because the rename is last. A link swapped in between the kit's last
+ * check and its rename call can still redirect that one call: the file system names files by path.
  * The final rename acts on both paths and is checked on the destination side only: a parent of the source swapped for a link
  * after the confined write of the moved file is the same class of race.
  * An alias of the moved file is refused at plan time ({@link MoveError} `aliased`).
@@ -370,28 +371,16 @@ export const runMove = Effect.fn("Move.run")(function* (
 		const written: Array<string> = [];
 		const refuse = (file: string) =>
 			new MoveError({ reason: "write-refused", detail: MoveError.list([file, ...written]) });
-		// Whether a link stands at the destination's directory or at one above it. A directory that is not made yet cannot be
-		// a link, so the nearest one that exists is asked instead (a link that dangles exists, as a link).
-		const linkedAbove = (
-			directory: string,
-		): Effect.Effect<boolean, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
-			directory === "."
-				? Effect.succeed(false)
-				: linkedAt(options.bundleRoot, directory).pipe(
-						Effect.map((kind) => kind !== undefined),
-						Effect.catchIf(
-							(error) => error.reason._tag === "NotFound",
-							() => linkedAbove(posix.dirname(directory)),
-						),
-					);
-		const destinationLinked = () => linkedAbove(posix.dirname(plan.to));
-		// A link at the destination's directory (or above it), swapped in since the plan, is refused before any directory is
-		// made, so nothing is created through it.
-		if (yield* destinationLinked()) return yield* refuse(plan.to);
-		// Create the destination directory next: if it cannot be made, nothing has been written yet.
-		yield* fs.makeDirectory(path.dirname(plan.toPath), { recursive: true });
-		// A link swapped in between that check and the directories being made is caught here, leaving only empty directories.
-		if (yield* destinationLinked()) return yield* refuse(plan.to);
+		// The destination's directories, made one level at a time inside the bundle root, each checked as it is made (the
+		// kit's `AtomicFile.makeParents`): a link at one of them, or above it, is refused, and nothing is made beneath it. A
+		// run with every directory in place makes none and only checks them.
+		const makeDestination = AtomicFile.makeParents(plan.toPath, { confineTo: options.bundleRoot }).pipe(
+			Effect.catchIf(AtomicFile.isConfinementRefusal, () => refuse(plan.to)),
+		);
+		// A link swapped in since the plan is refused before anything is made through it, and if it is swapped in between
+		// two levels, the second level is the only one that can still be made through it. If a directory cannot be made,
+		// nothing has been written yet.
+		yield* makeDestination;
 		for (const edit of plan.edits) {
 			if (edit.path === plan.to) continue;
 			const refused = yield* writeConfined(options.bundleRoot, path.join(options.bundleRoot, edit.path), edit.text);
@@ -406,7 +395,7 @@ export const runMove = Effect.fn("Move.run")(function* (
 		}
 		// The rename lands the file in the destination directory: a link there, swapped in after the plan, would
 		// carry it out of the bundle (or into another directory of it).
-		if (yield* destinationLinked()) return yield* refuse(plan.to);
+		yield* makeDestination;
 		yield* fs.rename(plan.fromPath, plan.toPath);
 	}
 	return { plan, bundleRoot: options.bundleRoot, dryRun: options.dryRun };
