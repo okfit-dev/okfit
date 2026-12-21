@@ -2,6 +2,7 @@ import { AtomicFile } from "@effected/files";
 import type { Duration } from "effect";
 import { Effect, FileSystem, Option, Path, Result, Schema } from "effect";
 import { ProcessOwner } from "../config/owner.js";
+import { untrustedLine } from "../render/plainLine.js";
 
 /**
  * The file name of the profile-code grants inside the application's data directory.
@@ -119,14 +120,23 @@ const decodeFile = Schema.decodeUnknownResult(ProfileGrantsFile, { onExcessPrope
 
 /**
  * What reading the grants file found: no file (`Absent`, which is no finding), the grants (`Read`), or a file that cannot be
- * trusted (`Unusable`, with `why` as words that follow the file's name: "is owned by another user"), which grants nothing.
+ * trusted (`Unusable`, with `why` as words that follow the file's name: "is owned by another user", and `fix` as the words
+ * that say what to do about that cause: delete a malformed file, but remove the write permission of a directory others can
+ * write), which grants nothing.
  *
  * @public
  */
 export type GrantRead =
 	| { readonly _tag: "Absent" }
 	| { readonly _tag: "Read"; readonly file: ProfileGrantsFile }
-	| { readonly _tag: "Unusable"; readonly why: string };
+	| { readonly _tag: "Unusable"; readonly why: string; readonly fix: string };
+
+/**
+ * What to do about a file that cannot be trusted: it is the file that is wrong, so it goes.
+ *
+ * @internal
+ */
+export const FILE_FIX = "move it aside or delete it";
 
 /**
  * A write to the grants file did not happen: `unusable` (the file cannot be trusted, and is never overwritten), `locked`
@@ -175,6 +185,55 @@ const encodeFile = (file: ProfileGrantsFile): string => `${JSON.stringify(file, 
 
 const EMPTY: ProfileGrantsFile = { version: GRANTS_VERSION, grants: [] };
 
+/** An unusable file: the file itself is the problem, so the fix is to move it aside or delete it. */
+const unusableFile = (why: string): GrantRead => ({ _tag: "Unusable", why, fix: FILE_FIX });
+
+/**
+ * What is wrong with the directory that holds the grants file, as an `Unusable` that names the directory in its fix, or
+ * `undefined` when it can be trusted: a real directory (not a link), owned by the user, that group and other cannot write. Where
+ * the platform has no user id the ownership and mode checks are skipped, as for the file.
+ */
+const directoryProblem = (
+	dir: string,
+	uid: number | undefined,
+): Effect.Effect<{ readonly why: string; readonly fix: string } | undefined, never, FileSystem.FileSystem> =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const shown = untrustedLine(dir);
+		const problem = (why: string, fix: string) => ({ why, fix });
+		const parent = yield* Effect.result(fs.lstat(dir));
+		if (Result.isFailure(parent)) {
+			return problem(
+				"has a directory that cannot be inspected",
+				`make ${shown} a directory you own, then run the command again`,
+			);
+		}
+		if (parent.success.type === "SymbolicLink") {
+			return problem(
+				"has a directory that is a link",
+				`okfit does not follow a link to its data directory: make ${shown} a real directory you own (or point XDG_DATA_HOME at one)`,
+			);
+		}
+		if (parent.success.type !== "Directory") {
+			return problem("has a directory that is not a directory", `replace ${shown} with a directory you own`);
+		}
+		if (uid !== undefined) {
+			if (Option.getOrUndefined(parent.success.uid) !== uid) {
+				return problem(
+					"has a directory owned by another user",
+					`use a data directory you own: ${shown} belongs to someone else (set XDG_DATA_HOME to one of yours)`,
+				);
+			}
+			if ((parent.success.mode & 0o022) !== 0) {
+				return problem(
+					"has a directory writable by group or other",
+					`remove group and other write permission from the directory (chmod go-w ${shown})`,
+				);
+			}
+		}
+		return undefined;
+	});
+
 /**
  * Reads the grants file with every check a file that grants code to a repository must pass: a regular file (a link is
  * refused, never followed), owned by the current user, not writable by group or other, in a directory with the same
@@ -197,43 +256,38 @@ export const readGrants = (file: string): Effect.Effect<GrantRead, never, FileSy
 		if (Result.isFailure(info)) {
 			return info.failure.reason._tag === "NotFound"
 				? ({ _tag: "Absent" } as const)
-				: ({ _tag: "Unusable", why: "cannot be inspected" } as const);
+				: unusableFile("cannot be inspected");
 		}
-		const unusable = (why: string): GrantRead => ({ _tag: "Unusable", why });
 		const { uid, workingDirectory } = yield* ProcessOwner;
 		if (uid === undefined && workingDirectory !== true) {
-			return unusable("cannot be trusted, because the process owner is not known");
+			return unusableFile("cannot be trusted, because the process owner is not known");
 		}
-		if (info.success.type === "SymbolicLink") return unusable("is a link, which okfit does not follow");
-		if (info.success.type !== "File") return unusable("is not a regular file");
-		const parent = yield* Effect.result(fs.lstat(dir));
-		if (Result.isFailure(parent)) return unusable("has a directory that cannot be inspected");
-		if (parent.success.type === "SymbolicLink") return unusable("has a directory that is a link");
-		if (parent.success.type !== "Directory") return unusable("has a directory that is not a directory");
+		if (info.success.type === "SymbolicLink") return unusableFile("is a link, which okfit does not follow");
+		if (info.success.type !== "File") return unusableFile("is not a regular file");
+		const parent = yield* directoryProblem(dir, uid);
+		if (parent !== undefined) return { _tag: "Unusable", ...parent } as const;
 		if (uid !== undefined) {
-			if (Option.getOrUndefined(info.success.uid) !== uid) return unusable("is owned by another user");
-			if (Option.getOrUndefined(parent.success.uid) !== uid) return unusable("has a directory owned by another user");
-			if ((info.success.mode & 0o022) !== 0) return unusable("is writable by group or other");
-			if ((parent.success.mode & 0o022) !== 0) return unusable("has a directory writable by group or other");
+			if (Option.getOrUndefined(info.success.uid) !== uid) return unusableFile("is owned by another user");
+			if ((info.success.mode & 0o022) !== 0) return unusableFile("is writable by group or other");
 		}
 		const bytes = yield* Effect.result(AtomicFile.readBytes(file, { maxBytes: MAX_GRANTS_BYTES, confineTo: dir }));
 		if (Result.isFailure(bytes)) {
-			return unusable(
+			return unusableFile(
 				bytes.failure._tag === "AtomicFileNotRegularError"
 					? "is not a regular file"
 					: "could not be read, or is a link that okfit does not follow",
 			);
 		}
-		if (bytes.success.truncated) return unusable(`is larger than ${MAX_GRANTS_BYTES / 1024} KiB`);
+		if (bytes.success.truncated) return unusableFile(`is larger than ${MAX_GRANTS_BYTES / 1024} KiB`);
 		let text: string;
 		try {
 			text = new TextDecoder("utf-8", { fatal: true }).decode(bytes.success.bytes);
 		} catch {
-			return unusable("is not valid UTF-8");
+			return unusableFile("is not valid UTF-8");
 		}
 		const parsed = parseGrants(text);
-		return Result.isFailure(parsed) ? unusable(parsed.failure) : ({ _tag: "Read", file: parsed.success } as const);
-	}).pipe(Effect.orElseSucceed((): GrantRead => ({ _tag: "Unusable", why: "cannot be inspected" })));
+		return Result.isFailure(parsed) ? unusableFile(parsed.failure) : ({ _tag: "Read", file: parsed.success } as const);
+	}).pipe(Effect.orElseSucceed((): GrantRead => unusableFile("cannot be inspected")));
 
 /** What a writer may change: the grants it is handed, and the value its caller learns. */
 interface Change<A> {
@@ -259,10 +313,7 @@ const modify = <A, R>(
 			new GrantStoreError({ reason, path: file, message });
 		const read = yield* readGrants(file);
 		if (read._tag === "Unusable") {
-			return yield* fail(
-				"unusable",
-				`the profile-grants file ${read.why}, so it is not changed: move it aside or delete it`,
-			);
+			return yield* fail("unusable", `the profile-grants file ${read.why}, so it is not changed: ${read.fix}`);
 		}
 		if (read._tag === "Absent") {
 			if (!options.create) {
@@ -277,6 +328,22 @@ const modify = <A, R>(
 						error.reason._tag === "AlreadyExists" ? Effect.void : Effect.fail(fail("write-failed", error.message)),
 					),
 				);
+			// A directory that already existed was not made by us: judge it as a later read will, so a grant is never written
+			// where no run could count it (and the fix names the directory, not the file).
+			const { uid, workingDirectory } = yield* ProcessOwner;
+			const problem =
+				uid === undefined && workingDirectory !== true
+					? {
+							why: "cannot be trusted, because the process owner is not known",
+							fix: "run okfit from a front end that knows which user it is",
+						}
+					: yield* directoryProblem(dir, uid);
+			if (problem !== undefined) {
+				return yield* fail(
+					"unusable",
+					`the profile-grants file ${problem.why}, so nothing was recorded: ${problem.fix}`,
+				);
+			}
 			yield* AtomicFile.create(file, encodeFile(EMPTY), { mode: 0o600, confineTo: dir }).pipe(
 				Effect.catchTag("AtomicFileExistsError", () => Effect.void),
 				Effect.catchTag("AtomicFileCreateError", (error) => Effect.fail(fail("write-failed", error.message))),

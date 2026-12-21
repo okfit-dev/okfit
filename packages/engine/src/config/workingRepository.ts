@@ -15,7 +15,7 @@ import { expectedOwner, ownerOf } from "./owner.js";
  *   finding gives to say the weaker check decided.
  * - `gitRoot`: the real path of the root of the git repository that holds the working directory, when one does.
  * - `held`: why the config's code is not trusted to run, as the words a finding gives; absent when it is.
- * - `heldReason`: which kind of hold that is (`owner`, or `outside-repository`); present exactly when `held` is.
+ * - `heldReason`: which kind of hold that is (`owner`, `outside-repository`, or `repository-marker`: the `.git` is a link or cannot be inspected); present exactly when `held` is.
  * - `foreignOwner`: the hold is a file owned by another user, which a `--foreign-owner` grant could lift (as against an owner
  *   that could not be established).
  * - `grant`: what the user's grants say about the root the judgement keys on (the repository root, else the real working
@@ -28,7 +28,7 @@ export interface WorkingRepositoryJudgement {
 	readonly ownerNote?: string;
 	readonly gitRoot: string | undefined;
 	readonly held: string | undefined;
-	readonly heldReason?: "owner" | "outside-repository";
+	readonly heldReason?: "owner" | "outside-repository" | "repository-marker";
 	readonly foreignOwner?: boolean;
 	readonly grant: GrantLookup;
 }
@@ -80,7 +80,7 @@ export const judgeWorkingRepository = (
 			(uid !== undefined && (uid === owner || (grant.owner !== null && uid === grant.owner)));
 		const held = (
 			why: string,
-			reason: "owner" | "outside-repository" = "owner",
+			reason: "owner" | "outside-repository" | "repository-marker" = "owner",
 			foreign = false,
 		): WorkingRepositoryJudgement => ({
 			owner,
@@ -107,6 +107,7 @@ export const judgeWorkingRepository = (
 			if (Option.isNone(marker) || (marker.value.type !== "Directory" && marker.value.type !== "File")) {
 				return held(
 					"the git repository marker (.git) of the working repository is a link or cannot be inspected, so it is not trusted as a repository root",
+					"repository-marker",
 				);
 			}
 			if (!accepts(Option.getOrUndefined(marker.value.uid))) {

@@ -23,6 +23,8 @@ export interface GrantLookup {
 	/** For `unreadable`: the grants file's path and why it cannot be trusted (words that follow its name). */
 	readonly file?: string | undefined;
 	readonly why?: string | undefined;
+	/** For `unreadable`: what to do about it (the words that follow "to fix it": the file is deleted, a directory's write permission removed). */
+	readonly fix?: string | undefined;
 	readonly source?: string | undefined;
 }
 
@@ -73,7 +75,7 @@ export const profileGrantsFromFile = (file: string): ProfileGrantsValue => ({
 			const read = yield* readGrants(file);
 			if (read._tag === "Absent") return grantsNothing(real);
 			if (read._tag === "Unusable")
-				return { ...grantsNothing(real), state: "unreadable" as const, file, why: read.why };
+				return { ...grantsNothing(real), state: "unreadable" as const, file, why: read.why, fix: read.fix };
 			const grant = read.file.grants.find((each) => each.root === real);
 			if (grant === undefined) return grantsNothing(real);
 			return {

@@ -5,7 +5,7 @@
 // `okfit trust` and `okfit untrust` through the built bin: the grant is real (a file in a per-test data directory), `validate`
 // shows whether the profile's code ran, and no test reads or writes a real user directory.
 
-import { appendFile, chmod, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
@@ -243,6 +243,57 @@ describe("okfit trust, through the built bin", () => {
 			assert.include(
 				held.report.diagnostics.find((d) => d.code === "profile-code-skipped")?.message ?? "",
 				"grants file",
+			);
+		}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
+	it.effect.skipIf(process.platform === "win32")(
+		"a data directory that others can write is refused with exit 3 and its own remedy, and no grant is reported",
+		() =>
+			Effect.gen(function* () {
+				const sandbox = yield* Effect.promise(() => makeSandbox());
+				yield* Effect.promise(() => seedProfileProject(sandbox.cwd));
+				const file = grantsFileOf(sandbox);
+				yield* Effect.promise(async () => {
+					await mkdir(join(file, ".."), { recursive: true });
+					await chmod(join(file, ".."), 0o775);
+				});
+				const result = yield* runOkfit(["trust", "--yes"], sandbox);
+				assert.strictEqual(result.exitCode, 3, result.stderr);
+				assert.include(result.stderr, "writable by group or other");
+				assert.include(result.stderr, "chmod go-w");
+				assert.notInclude(result.stderr, "delete");
+				assert.notInclude(result.stdout, "granted:");
+				assert.isFalse(
+					yield* Effect.promise(() =>
+						stat(file).then(
+							() => true,
+							() => false,
+						),
+					),
+				);
+			}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
+	it.effect("a .git that is a link is refused with exit 64 and the hold's own words, and nothing is written", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* Effect.promise(() => makeSandbox());
+			yield* Effect.promise(() => seedProfileProject(sandbox.cwd));
+			yield* Effect.promise(async () => {
+				await rename(join(sandbox.cwd, ".git"), join(sandbox.cwd, "gitdir"));
+				await symlink(join(sandbox.cwd, "gitdir"), join(sandbox.cwd, ".git"));
+			});
+			const result = yield* runOkfit(["trust", "--yes"], sandbox);
+			assert.strictEqual(result.exitCode, 64, result.stderr);
+			assert.include(result.stderr, "is a link or cannot be inspected");
+			assert.notInclude(result.stdout, "granted:");
+			assert.isFalse(
+				yield* Effect.promise(() =>
+					stat(grantsFileOf(sandbox)).then(
+						() => true,
+						() => false,
+					),
+				),
 			);
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);

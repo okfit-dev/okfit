@@ -1,3 +1,4 @@
+import { mkdir, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
@@ -71,6 +72,28 @@ describe("planTrust", () => {
 		),
 	);
 
+	it.effect(
+		"a .git that is a link is a hold trust cannot lift: refused with the hold's own words, nothing planned",
+		() =>
+			withDir("okfit-trust-", (dir) =>
+				Effect.gen(function* () {
+					yield* writeTree(dir, { ...repo(), "gitdir/HEAD": "ref: refs/heads/main\n" });
+					yield* Effect.promise(async () => {
+						await mkdir(join(dir, "gitdir"), { recursive: true });
+						await rm(join(dir, ".git"), { recursive: true, force: true });
+						await symlink(join(dir, "gitdir"), join(dir, ".git"));
+					});
+					const { resolved } = yield* resolveUnder(dir, { grants: grantNoneValue });
+					assert.strictEqual(resolved.configHold?.reason, "repository-marker");
+					assert.isNull(resolved.configHold?.remedy);
+					const failure = yield* Effect.flip(planOver(dir));
+					assert.instanceOf(failure, TrustError);
+					assert.strictEqual((failure as TrustError).reason, "blocked");
+					assert.include((failure as TrustError).message, "is a link or cannot be inspected");
+				}),
+			),
+	);
+
 	it.effect("files of another user need --foreign-owner, which records that one uid", () =>
 		withDir("okfit-trust-", (dir) =>
 			Effect.gen(function* () {
@@ -106,5 +129,24 @@ describe("planTrust", () => {
 					}
 				}),
 			),
+	);
+
+	it.effect("a grant that a later run would not count fails loudly after the write, naming why", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, repo());
+				const plan = yield* planOver(dir);
+				// A root spelled through a link is recorded as spelled, and a later run looks the real path up: it finds no grant.
+				yield* Effect.promise(() => symlink(dir, `${dir}-link`));
+				const failure = yield* Effect.flip(
+					applyTrust(join(dir, "data", "profile-grants.json"), { ...plan, root: `${dir}-link` }, "pinned").pipe(
+						Effect.provide(PlainPlatform),
+					),
+				);
+				assert.instanceOf(failure, TrustError);
+				assert.strictEqual((failure as TrustError).reason, "unusable");
+				assert.include((failure as TrustError).message, "would not count");
+			}),
+		),
 	);
 });

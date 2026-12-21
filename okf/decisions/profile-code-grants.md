@@ -23,11 +23,11 @@ sources:
     title: The allow-list behind the editor's quick fix that opens a terminal with okfit trust typed.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T01:41:16Z
+  at: 2026-12-21T02:02:34Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: c3ed398231274bac
+    body: 94d859160263633f
 ---
 
 # Profile code also needs a grant the user made on this machine, and an agent cannot make one
@@ -62,15 +62,18 @@ repository's module with the user's permissions. The only way to close that is a
   an explicit choice for a repository the user authors. `--yes` grants without asking and exists for a script after `--dry-run`;
   without it and without a terminal the command refuses (exit 64) rather than grant unasked.
 - **A held profile says why, as a word a program can match.** `held.reason` is one of `host`, `config-false`, `config-unset`,
-  `not-project`, `outside-repository`, `grants-unreadable`, `owner`, `checkout`, `nested-repository`, `ungranted` and
-  `grant-stale`, with `held.remedy` the exact command or the config edit (`null` when the user has none to run). It reaches
+  `not-project`, `outside-repository`, `grants-unreadable`, `repository-marker` (the `.git` is a link or cannot be inspected, so
+  no grant lifts it), `owner`, `checkout`, `nested-repository`, `ungranted` and `grant-stale`, with `held.remedy` the exact command or the config edit (`null` when the user has none to run). It reaches
   `okfit context` (`profile_source.held`, and `grant` with its state, time and whether the digest still matches),
   `describe_vocabulary` and the language server's `profile-code-skipped` diagnostic (`data.held`). No new code state and no new
   lint code: `untrusted` already means the source is not trusted to run.
 - **The grants file fails closed.** Absent is no grants, with no finding of its own. Unreadable, larger than 256 KiB, not
   valid UTF-8, malformed against a strict schema, a link, not a regular file, owned by another user, group- or other-writable,
   or inside a directory that is any of those, grants nothing, the `grants-unreadable` hold names the file and why, and `okfit
-  trust` never overwrites it (exit 3: move it aside or delete it). Bounds: 1,024 grants and 64 profiles per grant; past them
+  trust` never overwrites it (exit 3). The remedy names the cause: a malformed or foreign file is moved aside or deleted, but a
+  data directory that group or other can write has that permission removed (`chmod go-w <directory>`), and a directory that is
+  a link, or owned by another user, is replaced by one the user owns. `okfit trust` checks the directory before it writes, and
+  reads the grant back the way a later run will, so it never reports a grant that could not count. Bounds: 1,024 grants and 64 profiles per grant; past them
   `okfit trust` refuses with exit 64 and says `okfit untrust --prune`. Writes take the kit's lock (five seconds, exit 1 when
   another run holds it) and are atomic and confined to the directory.
 - **A foreign-owned repository takes a recorded, per-user choice.** A hold for ownership names `okfit trust --foreign-owner`.
@@ -121,6 +124,9 @@ limits, not bugs:
 - **The grants file's mode is set at creation, not repaired.** It is created with mode 0600 in a directory made with mode 0700,
   and the kit's atomic update keeps an existing file's mode. A file someone later makes group- or other-writable is refused as
   unusable, and one that is merely readable is not.
+- **A repository that `okfit trust` cannot lift is refused, not granted.** A `.git` that is a link or cannot be inspected
+  (`repository-marker`), a config outside the repository and an owner that cannot be established have no grant that lifts them:
+  `okfit trust` says so in the hold's own words (exit 64) instead of recording a grant that would never count.
 - **Windows has no user id.** The ownership and mode checks of the grants file are skipped there, and a foreign-owner grant has
   nothing to record.
 - **A forged or hand-edited grants file.** Anything that can write the user's data directory already runs as the user.

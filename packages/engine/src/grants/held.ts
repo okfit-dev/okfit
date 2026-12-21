@@ -2,12 +2,14 @@ import { Option, Schema } from "effect";
 import type { LoadedProfile } from "../profiles/load.js";
 import { untrustedLine } from "../render/plainLine.js";
 import type { GrantLookup } from "./reference.js";
+import { FILE_FIX } from "./store.js";
 
 /**
  * Why a profile's code did not run, as a word a program can match: `host` (the editor holds all code), `config-false` (a config
  * says `allow_code = false`), `config-unset` (no config says `true`), `not-project` (the governing config is not a project's),
  * `outside-repository` (the config lies outside the working repository), `grants-unreadable` (the grants file cannot be trusted),
- * `owner` (a file is owned by another user, or the owner could not be established), `checkout` and `nested-repository` (the code
+ * `repository-marker` (the working repository's `.git` is a link or cannot be inspected, so it is not trusted as a repository
+ * root, and no grant lifts that), `owner` (a file is owned by another user, or the owner could not be established), `checkout` and `nested-repository` (the code
  * is another repository's and no trusted checkout holds it), `ungranted` (the user has not granted this repository) and
  * `grant-stale` (the profile changed since it was granted).
  *
@@ -20,6 +22,7 @@ export const HeldReason = Schema.Literals([
 	"not-project",
 	"outside-repository",
 	"grants-unreadable",
+	"repository-marker",
 	"owner",
 	"checkout",
 	"nested-repository",
@@ -62,6 +65,7 @@ const REMEDIES: Readonly<Record<HeldReason, string | null>> = {
 	"not-project": "name the profile in the project's own config (okfit.toml), not in a user-level or system config",
 	"outside-repository": "run okfit from the repository that holds the config, or use a config inside it",
 	"grants-unreadable": "move the grants file aside or delete it, then run `okfit trust`",
+	"repository-marker": null,
 	owner: null,
 	checkout: "set trusted = true on the checkout in the project's config",
 	"nested-repository": "declare the repository under [checkouts] and set trusted = true on it",
@@ -80,12 +84,19 @@ export const heldFor = (
 	remedy: reason === "owner" && options.foreignOwner === true ? "okfit trust --foreign-owner" : REMEDIES[reason],
 });
 
-/** Row 6: the grants file is present but cannot be trusted, so no grant counts. */
-export const unreadableHold = (grant: GrantLookup): ProfileHeld =>
-	heldFor(
+/**
+ * Row 6: the grants file is present but cannot be trusted, so no grant counts. The remedy is the one for the cause: the file is
+ * deleted, but a directory others can write has its write permission removed.
+ */
+export const unreadableHold = (grant: GrantLookup): ProfileHeld => {
+	const held = heldFor(
 		"grants-unreadable",
 		`the profile-code grants file ${untrustedLine(grant.file ?? "(unknown path)")} ${grant.why ?? "cannot be read"}, so no grant counts`,
 	);
+	return grant.fix === undefined || grant.fix === FILE_FIX
+		? held
+		: { ...held, remedy: `${grant.fix}, then run \`okfit trust\`` };
+};
 
 /** Row 9: nothing grants this repository's profile code on this machine. */
 export const ungrantedHold = (root: string): ProfileHeld =>

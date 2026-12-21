@@ -4,8 +4,12 @@ import type { ResolvedProjectConfig } from "../config/resolve.js";
 import type { BundleSet } from "../config/set.js";
 import { untrustedLine } from "../render/plainLine.js";
 import { pinKeyOf } from "./judge.js";
+import { profileGrantsFromFile } from "./reference.js";
 import type { GrantStoreError, ProfileGrant } from "./store.js";
 import { recordGrant } from "./store.js";
+
+/** The remedy of an ownership hold a `--foreign-owner` grant lifts. */
+const FOREIGN_OWNER_REMEDY = "okfit trust --foreign-owner";
 
 /**
  * `okfit trust` was refused: `blocked` (the project's config does not allow profile code, or the working repository is not
@@ -96,7 +100,10 @@ export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: Trust
 			`profile code is off here, so there is nothing to grant: ${resolved.profileCodeOff ?? "[profiles] allow_code is not set in the project's config"}`,
 		);
 	}
-	if (resolved.configHold !== undefined && resolved.configHold.reason !== "owner") {
+	// Only an ownership hold that `--foreign-owner` can lift is the plan's to judge below. Any other hold (the config outside the
+	// repository, a `.git` that is a link, an owner that cannot be established) is not lifted by a grant: say so now, in the
+	// hold's own words, instead of recording a grant that could never count.
+	if (resolved.configHold !== undefined && resolved.configHold.remedy !== FOREIGN_OWNER_REMEDY) {
 		return yield* blocked(`profile code cannot be granted here: ${resolved.configHold.because}`);
 	}
 
@@ -189,5 +196,25 @@ export const applyTrust = Effect.fn("ProfileGrants.apply")(function* (
 		),
 	};
 	const outcome = yield* recordGrant(file, grant).pipe(Effect.mapError(trustErrorOf));
+	// Read it back as a later run will (the same lookup, and not the front end's override, which would count it anyway): a grant
+	// that would not count is not reported as made.
+	const counted = yield* profileGrantsFromFile(file).lookup(grant.root);
+	if (counted.state === "unreadable") {
+		return yield* new TrustError({
+			reason: "unusable",
+			message: untrustedLine(
+				`the grant was written but would not count: the profile-code grants file ${counted.file ?? file} ${counted.why ?? "cannot be read"}; ${counted.fix ?? "repair it"}, then run okfit trust again`,
+			),
+		});
+	}
+	const covered = grant.profiles.every((profile) => counted.covers.get(profile.manifest) === profile.digest);
+	if ((counted.state !== "granted" && counted.state !== "track") || (mode === "pinned" && !covered)) {
+		return yield* new TrustError({
+			reason: "unusable",
+			message: untrustedLine(
+				"the grant was written but would not count: a later run finds no grant for this repository's root; remove it with okfit untrust and report this",
+			),
+		});
+	}
 	return { outcome, grant } as const;
 });

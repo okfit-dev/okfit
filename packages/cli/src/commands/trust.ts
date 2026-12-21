@@ -51,7 +51,7 @@ const grantsOf = (
 		if (read._tag === "Unusable") {
 			return yield* new TrustError({
 				reason: "unusable",
-				message: `the profile-code grants file ${file} ${read.why}, so no grant counts and none is changed; remove or repair the file`,
+				message: `the profile-code grants file ${file} ${read.why}, so no grant counts and none is changed; ${read.fix}`,
 			});
 		}
 		return read._tag === "Absent" ? [] : read.file.grants;

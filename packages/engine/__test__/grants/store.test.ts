@@ -306,6 +306,57 @@ describe("recordGrant", () => {
 		).pipe(Effect.provide(TestPlatform)),
 	);
 
+	it.effect.skipIf(process.platform === "win32")(
+		"an existing data directory that others can write is refused before the write, with the directory's own remedy",
+		() =>
+			withFile(undefined, (file, dir) =>
+				Effect.gen(function* () {
+					yield* Effect.promise(() => chmod(dir, 0o775));
+					const error = yield* Effect.flip(recordGrant(file, grantFor("/work/repo")));
+					assert.strictEqual(error.reason, "unusable");
+					assert.include(error.message, "directory");
+					assert.include(error.message, "writable by group or other");
+					assert.include(error.message, `chmod go-w ${dir}`);
+					assert.notInclude(error.message, "delete");
+					assert.isFalse(
+						yield* Effect.promise(() =>
+							stat(file).then(
+								() => true,
+								() => false,
+							),
+						),
+					);
+				}),
+			).pipe(Effect.provide(TestPlatform)),
+	);
+
+	it.effect.skipIf(process.platform === "win32")(
+		"a file in a directory that others can write is refused, the remedy naming the directory and not the file",
+		() =>
+			withFile(fileText([]), (file, dir) =>
+				Effect.gen(function* () {
+					yield* Effect.promise(() => chmod(dir, 0o775));
+					const error = yield* Effect.flip(recordGrant(file, grantFor("/work/repo")));
+					assert.strictEqual(error.reason, "unusable");
+					assert.include(error.message, `chmod go-w ${dir}`);
+					assert.notInclude(error.message, "delete");
+					const read = yield* readGrants(file);
+					assert.strictEqual(read._tag, "Unusable");
+					if (read._tag === "Unusable") assert.include(read.fix, `chmod go-w ${dir}`);
+				}),
+			).pipe(Effect.provide(TestPlatform)),
+	);
+
+	it.effect("a malformed file's remedy is still to move it aside or delete it", () =>
+		withFile("{ not json", (file) =>
+			Effect.gen(function* () {
+				const read = yield* readGrants(file);
+				assert.strictEqual(read._tag, "Unusable");
+				if (read._tag === "Unusable") assert.include(read.fix, "delete it");
+			}),
+		).pipe(Effect.provide(TestPlatform)),
+	);
+
 	it.live("a held lock fails with reason locked and names the lock", () =>
 		withFile(fileText([grantFor("/work/a")]), (file) =>
 			Effect.gen(function* () {
