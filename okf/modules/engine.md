@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T01:41:16Z
+  at: 2026-12-21T04:11:00Z
 x-okfit-integrity:
   generated:
-    body: f0bf3edbe3926201
+    body: 3fdeb3978a2cf0b6
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -483,7 +483,7 @@ roots, own findings), the `CheckoutEntry` list and the set's own findings.
 and the bundle's own files did not override (type and tag descriptions, guidance, field and value descriptions, by path), so
 a front end cleans them as another author's text even for the project's own bundle (`mcp`'s `describe_vocabulary`, the
 language server's hover); the project's own strings stay as written. `config/prose.ts` builds it in `mergeWithProfile`.
-`profiles/load.ts` refuses a profile whole (`ProfileRejected`) whose module returns anything but `{ checks: [...] }` of checks
+`profiles/load.ts` (`loadProfile`, the one loader of every profile; [the profile contract](../interfaces/profile-contract.md), [why](../decisions/profile-contract.md)) refuses a profile whole (`ProfileRejected`) whose module returns anything but `{ checks: [...] }` of checks
 with string ids and codes (`code-failed`), whose checks differ from its manifest in codes (as a set), scope, kind, requires,
 status (a registered check is `implemented`) or source (`profile`), (a profile that does not match its manifest is refused whole). The five codes `software-project` once had bare are namespaced
 (`software-project/publication-drift` and the like), so no lent-code rule remains.

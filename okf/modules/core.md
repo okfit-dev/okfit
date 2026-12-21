@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T17:27:39Z
+  at: 2026-12-21T04:11:00Z
 x-okfit-integrity:
   generated:
-    body: cadad88946c02187
+    body: 4bd06f7db951fd57
 ---
 
 # Core
@@ -265,6 +265,23 @@ Core reads OKF v0.3 bundles and still reads v0.2 ones. The pieces:
 - **One document parse.** `Bundle.parseDocument(text)` returns
   `Result<MarkdownDocument, MarkdownParseError>`; `Bundle.load` and `okfit mv`
   both parse through it, so the two cannot disagree about what a file is.
+
+## The profile contract and scaffolds
+
+`Profile.ts` is the public profile contract and `ProfileCode.ts` the leaf it and `Diagnostic.ts` share: types and
+schemas plus one frozen `Profile` object, no Node import and no state. `Profile.decodeManifest` is the one way to
+decode `okfit-profile.toml` (strict: an unknown key is a problem), `Profile.Header` reads the `[profile]` table alone,
+`Profile.CONTRACT` and `Profile.supports` judge the contract major, and `Profile.qualify`, `resolveCodes`,
+`reportSource`, `isProfileCode`, `isReservedNamespace` and `bundlePathProblem` are the pure helpers; `ProfileApi`,
+`ProfileModule` and `ProfileRegister` are what a code module is written against. The reserved namespaces and local
+names live in `ProfileCode.ts`, and `PROFILE_MAY_DEFAULT` in `LintTable.ts` says which `[lint]` keys a manifest may
+default. What the contract promises a profile author is [the profile contract](../interfaces/profile-contract.md); why
+it is shaped so is [the Decision](../decisions/profile-contract.md). `LintConfig` is `[lint]` plus the
+`[lint.<namespace>]` sub-tables, and `unknownLintKeys` is the source of the `config-unknown-key` finding for a
+sub-table the bundle's profile does not own. `Scaffold.ts` renders a type's scaffold purely (`Scaffold.of`,
+`Scaffold.render`, `Scaffold.slug`): `{ file, text, pending }` or a typed error, with time and actor as arguments, and
+refuses control, bidi and other invisible characters in a value, a body or a file path. `Facts.TypeRules`, `Tags`
+and `Scaffolds` are the narrow config projections a check reads.
 
 ## The check contract and the split loader
 

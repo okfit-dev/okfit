@@ -16,6 +16,10 @@
 * Updated okfit config file schema
 * Updated okfit-mcp — MCP tool and resource contract
 * Updated Interactive prompts are gated by audience and terminal, and the audience refuses nothing but a profile-code grant
+* Added A profile is a manifest plus an optional module that gets okfit's runtime as an argument
+* Updated Core
+* Updated Profiles
+* Added The profile contract
 
 ## 2026-12-20
 

@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T05:20:24Z
+  at: 2026-12-21T04:11:00Z
 x-okfit-integrity:
   generated:
-    body: 3f544f4f27be15f2
+    body: f4117cf10b793cfd
 ---
 
 # Profiles
@@ -33,7 +33,7 @@ its `status_missing = "warn"` lint, so the `non-concept-unlisted` lint and the
 plugin hook guard every other typeless `.md`.
 
 The `software-project` profile is written on core's public profile contract
-(see [Core](core.md)): `src/software-project/manifest.ts` is its manifest (types,
+(see [the profile contract](../interfaces/profile-contract.md) and [Core](core.md)): `src/software-project/manifest.ts` is its manifest (types,
 tags, lint defaults, `[codes]`, `[checks]`, docs presets, layout and the
 `Project` scaffold) and `register.ts` its code module, `register(api)`, which
 builds the two checks (`project.ts`, `publications.ts`) from the `api` it is

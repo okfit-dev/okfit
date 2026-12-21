@@ -15,15 +15,15 @@ sources:
     title: The one dynamic registration that watches a loaded profile's real files.
   - resource: ../../packages/engine/src/config/resolve.ts
     title: mergeWithProfile reads the string form and the table form of [bundle] profile.
-  - resource: ../../docs/superpowers/specs/2026-12-18-profiles-public-contract-design.md
-    title: The design, section (d).
+  - resource: ../interfaces/profile-contract.md
+    title: The manifest, the module and the contract this resolution loads.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T01:41:16Z
+  at: 2026-12-21T04:11:00Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 1128145e5d2ae194
+    body: bd7fd13db781c216
 ---
 
 # A profile resolves from a path or a package, inside the repository that names it
@@ -52,8 +52,8 @@ needs a way to be named too, and it is data and code from outside the program.
   `data:` or `node:` specifier is ever looked up.
 - The manifest and the code module it names (`[profile] checks`, relative to the
   manifest) are confined to their directory by real path, size bounded (256 KiB and 1 MiB),
-  and read through the confined read. A `.ts` module is loaded by the runtime's own type
-  stripping, outside `node_modules` only; no loader is added.
+  and read through the confined read. The entry is an ES module file, `.js`, `.mjs`, `.ts` or `.mts`; a TypeScript one is loaded by the runtime's own type
+  stripping, outside `node_modules` only (a package ships JavaScript); no loader is added.
 - A refusal is a `profile-unloadable` (or `profile-contract-unsupported`) finding on the
   config file, one cleaned line that never carries an absolute path, and the bundle
   validates against the defaults.
@@ -116,7 +116,7 @@ stops every later import, but the code already running in the process runs until
 beside the current one. When the manifest or the module changes to text that is refused for its
 content (a manifest that is not TOML or fails its schema, a contract this okfit does not
 support, a module that does not import, register or match the manifest's checks, an entry that is
-no `.js`), the profile that last loaded under the same code state stays in force and the
+not an ES module file, `.js`, `.mjs`, `.ts` or `.mts`), the profile that last loaded under the same code state stays in force and the
 config file that names it gets one `profile-unloadable` finding. It never covers:
 
 - a location or confinement failure (the manifest or module path now leaves the repository, a
