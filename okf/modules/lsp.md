@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T01:41:16Z
+  at: 2026-12-21T02:28:52Z
 x-okfit-integrity:
   generated:
-    body: 1405cce76aef1517
+    body: ee25a64dc2638111
 ---
 
 # LSP
@@ -108,7 +108,7 @@ folder. When the client declares `workspace.didChangeWatchedFiles.dynamicRegistr
 `relativePatternSupport`, the server registers one `workspace/didChangeWatchedFiles` registration
 (id `okfit-profile-files`, `features/profileWatchers.ts`) whose patterns are relative to each
 file's own directory and name the engine's resolved real paths, never text from a manifest; it
-is made after `initialized`, moved when the set of files moves, and capped at 256 files. A file whose
+is made after `initialized`, moved when the set of files moves, and capped at 256 profile files (the user's grants file is watched besides, outside the cap). A file whose
 name holds a glob character is not watched. A client that refuses it is asked once. The server reads
 and watches nothing outside the files the engine confined. A watched change reaches the engine as a
 `ConfigChanged` for the file, which reloads the profile through the gate the first load went through

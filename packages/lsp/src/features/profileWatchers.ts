@@ -13,7 +13,7 @@ import type { SessionRegistryShape } from "../session/registry.js";
 const METHOD = "workspace/didChangeWatchedFiles";
 /** The one registration this server holds; it is replaced whole when the set of files changes. */
 const REGISTRATION_ID = "okfit-profile-files";
-/** The most files one registration watches: a profile is two files, and a window holds a handful of profiles. */
+/** The most profile files one registration watches: a profile is two files, and a window holds a handful of profiles. The extra files (the grants file) come on top of it. */
 export const MAX_WATCHED_PROFILE_FILES = 256;
 /** How long a client has to answer a registration: the notification queue waits on it, so a client that never answers must not hold it. */
 const ANSWER_WITHIN = "10 seconds";
@@ -77,9 +77,14 @@ export const makeProfileWatchers = (
 			.withPermit(
 				Effect.gen(function* () {
 					if (!supported() || (yield* Ref.get(refused))) return;
-					const files = [...new Set([...(yield* registry.profileFiles), ...(yield* extraFiles)])]
+					// The cap bounds the profile files only: the extra files (the grants file) are never cut, or a grant that changes
+					// while the server runs would go unheard in a window with many profiles.
+					const extra = [...new Set(yield* extraFiles)].sort();
+					const profiles = [...new Set(yield* registry.profileFiles)]
+						.filter((file) => !extra.includes(file))
 						.sort()
 						.slice(0, MAX_WATCHED_PROFILE_FILES);
+					const files = [...profiles, ...extra];
 					const watchers = files.flatMap((file) => {
 						const watcher = watcherFor(file);
 						return watcher === undefined ? [] : [watcher];

@@ -189,7 +189,7 @@ src/
                        `workspace/didChangeWatchedFiles` registration (id `okfit-profile-files`) of relative patterns over the real
                        manifest and module paths the engine loaded (`registry.profileFiles`, a source with a `digest`), never text from
                        a manifest; only when the client declares dynamic registration and relative patterns, after `initialized`;
-                       at most 256 files, none whose name holds a glob character; one request at a time, each answered within ten
+                       at most 256 profile files (the grants file is watched besides, never cut by the cap), none whose name holds a glob character; one request at a time, each answered within ten
                        seconds; a client that refuses it is not asked again. `registry.configChanged` also forwards these files'
                        events, so a profile reloads through the engine's gate. `setReport.ts` places each entry's own issues
                        (a profile that did not load), not only an invalid entry's
