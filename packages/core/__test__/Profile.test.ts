@@ -289,6 +289,7 @@ describe("Profile codes", () => {
 		assert.strictEqual(Profile.reportSource("software-project/publication-drift"), "profile");
 		assert.strictEqual(Profile.reportSource("software-project/project-missing"), "profile");
 		assert.strictEqual(Profile.reportSource("recipes/missing-photo"), "profile");
+		assert.strictEqual(Profile.reportSource("markdown/line-length"), "markdown");
 	});
 
 	it.effect("Diagnostic.code admits a profile code and nothing else new", () =>
@@ -447,11 +448,14 @@ describe("Profile, the reserved names", () => {
 	);
 
 	it("is never a profile code: markdown/x, style/avoid and none/x are not namespaced names", () => {
-		for (const code of ["markdown/x", "style/avoid", "security/leak", "profile/x", "migrate/x", "none/x", "stale/x"]) {
+		for (const code of ["style/avoid", "security/leak", "profile/x", "migrate/x", "none/x", "stale/x"]) {
 			assert.isFalse(Profile.isNamespacedName(code), code);
 			assert.isFalse(Profile.isProfileCode(code), code);
 			assert.isFalse(Schema.is(DiagnosticCode)(code), code);
 		}
+		// A core family's code is a diagnostic code, and still never a profile's.
+		assert.isFalse(Profile.isNamespacedName("markdown/x"));
+		assert.isFalse(Profile.isProfileCode("markdown/x"));
 		assert.isTrue(Profile.isProfileCode("markdowns/x"));
 		assert.isTrue(Profile.isProfileCode("mystyle/x"));
 	});
@@ -599,6 +603,17 @@ describe("Profile.Manifest, codes and checks", () => {
 			assert.include(error.message, "frontmatter-unclosed");
 		}),
 	);
+
+	it("refuses a check that declares a core-owned family's code", () => {
+		const problems = problemsOf({
+			profile: { name: "recipes", contract: 1 },
+			checks: { lines: { codes: ["markdown/line-length"], scope: "document", kind: "memoized" } },
+		});
+		assert.isTrue(
+			problems.some((line) => line.startsWith("checks.lines.codes.0:")),
+			problems.join(" | "),
+		);
+	});
 
 	it.effect("refuses a code that spells a conformance code, as it does a lint code", () =>
 		Effect.gen(function* () {

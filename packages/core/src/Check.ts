@@ -1,6 +1,7 @@
 import type { DateTime, Duration, Effect, Path } from "effect";
 import { Schema } from "effect";
 import type { Digest } from "effect/crypto";
+import type { CodeSource } from "./CoreCode.js";
 import type { Diagnostic } from "./Diagnostic.js";
 import { DiagnosticCode } from "./Diagnostic.js";
 import type { FactKey } from "./Facts.js";
@@ -103,7 +104,7 @@ export interface CheckDeclaration<T extends CheckReads, R, I extends MemoizedInp
 	readonly id: string;
 	/** The codes it may emit; severity is per code. */
 	readonly codes: ReadonlyArray<string>;
-	readonly source: "core.lint" | "core.conformance" | "profile";
+	readonly source: CodeSource;
 	readonly scope: CheckScope;
 	readonly status: CheckStatus;
 	readonly reads: T;
@@ -153,7 +154,7 @@ const assertValid = (
 	for (const code of spec.codes) {
 		if (!isCode(code)) {
 			throw new Error(
-				`Check "${spec.id}" declares code "${code}", which is neither a core code nor a profile code ("<namespace>/<name>")`,
+				`Check "${spec.id}" declares code "${code}", which is neither a core code (its families' codes included) nor a profile code ("<namespace>/<name>")`,
 			);
 		}
 	}
@@ -182,9 +183,9 @@ const assertValid = (
 export const Check = {
 	/**
 	 * Declares a check. Throws (a programming error) when `codes` is empty, a code is not a core `LintCode` or
-	 * `ConformanceCode` and not a profile code (`<namespace>/<name>`), a memoized
-	 * check declares `refresh`, or a bundle- or set-scope check reads a document-scope fact (a document-scope check
-	 * may read a fact of any scope, and a set-scope check may read bundle- and set-scope facts). A memoized check's
+	 * `ConformanceCode`, not a code of a family core owns (`markdown/<alias>`) and not a profile code
+	 * (`<namespace>/<name>`), a memoized check declares `refresh`, or a bundle- or set-scope check reads a
+	 * document-scope fact (a document-scope check may read a fact of any scope, and a set-scope check may read bundle- and set-scope facts). A memoized check's
 	 * requirements are limited to the engine services core can name (`Digest.Digest` and `Path.Path`) at the type level, and its
 	 * `run` receives no clock (read `Facts.Now`). A memoized check that uses `GitFacts` or `DiskFacts` must declare
 	 * `requires: ["git"]` or `["disk"]`; a service it uses and did not declare does not compile. An opaque check

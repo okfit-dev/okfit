@@ -45,6 +45,8 @@ export {
 	readConfinedString,
 } from "./ConfinedRead.js";
 export { CoreChecks } from "./CoreChecks.js";
+export type { CodeSource, CoreCodeNamespace } from "./CoreCode.js";
+export { CORE_CODE_NAMESPACES, MarkdownCode, coreNamespaceOf } from "./CoreCode.js";
 export type { LogEntry, MalformedStaleAfter, RenderIndexOptions, StaleConcept } from "./Derive.js";
 export { Derive, Staleness, TrustTier } from "./Derive.js";
 export {

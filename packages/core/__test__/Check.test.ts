@@ -68,10 +68,15 @@ describe("Check.make", () => {
 		}
 	});
 
-	it("refuses a code in a reserved namespace, however well formed", () => {
-		for (const code of ["markdown/x", "style/avoid", "security/leak", "core/x", "okfit/x", "none/x", "stale/x"]) {
+	it("refuses a code in a reserved namespace no core family uses", () => {
+		for (const code of ["markdown/default", "style/avoid", "security/leak", "core/x", "okfit/x", "none/x", "stale/x"]) {
 			assert.throws(() => Check.make({ ...base, codes: [code], kind: "memoized" }), new RegExp(code));
 		}
+	});
+
+	it("accepts a core-owned family's code under the family's source", () => {
+		const made = Check.make({ ...base, source: "markdown", codes: ["markdown/line-length"], kind: "memoized" });
+		assert.deepStrictEqual([made.source, made.codes], ["markdown", ["markdown/line-length"]]);
 	});
 
 	it("a memoized check may require the engine's Digest and no other service", () => {

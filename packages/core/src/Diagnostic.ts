@@ -2,6 +2,8 @@ import type { MarkdownDocument } from "@effected/markdown";
 import type { SourceIndex } from "@effected/source";
 import { LineIndex } from "@effected/source";
 import { Option, Schema } from "effect";
+import type { CodeSource } from "./CoreCode.js";
+import { MarkdownCode, coreNamespaceOf } from "./CoreCode.js";
 import { findFrontmatterKeySpan, frontmatterPathSpan } from "./internal/yamlPathSpan.js";
 import { ProfileCode } from "./ProfileCode.js";
 
@@ -92,14 +94,30 @@ const LINT_CODES: ReadonlySet<string> = new Set(LintCode.literals);
 export const isLintCode = (value: unknown): value is LintCode => typeof value === "string" && LINT_CODES.has(value);
 
 /**
- * Every code a diagnostic may carry: a conformance code, a lint code, or a profile code (`<namespace>/<name>`). Core's
- * own codes stay a closed list; a profile's are open.
+ * Every code a diagnostic may carry: a conformance code, a lint code, a code of a family core owns
+ * (`markdown/<alias>`), or a profile code (`<namespace>/<name>`). Core's bare codes stay a closed list; a family's and a
+ * profile's are open.
  *
  * @public
  */
-export const DiagnosticCode = Schema.Union([ConformanceCode, LintCode, ProfileCode]);
+export const DiagnosticCode = Schema.Union([ConformanceCode, LintCode, MarkdownCode, ProfileCode]);
 /** @public */
 export type DiagnosticCode = typeof DiagnosticCode.Type;
+
+/** The source of each bare core code. A bare code that reports under another source gets its entry here. */
+const BARE_CODE_SOURCES: ReadonlyMap<string, CodeSource> = new Map<string, CodeSource>([
+	...ConformanceCode.literals.map((code) => [code, "core.conformance"] as const),
+	...LintCode.literals.map((code) => [code, "core.lint"] as const),
+]);
+
+/**
+ * The report source of `code`, read from where the code is defined and not from its shape: a bare core code's own
+ * entry, else its core-owned family's source, else `profile`. Reach it as `Profile.reportSource`.
+ *
+ * @internal
+ */
+export const codeSourceOf = (code: DiagnosticCode): CodeSource =>
+	BARE_CODE_SOURCES.get(code) ?? coreNamespaceOf(code)?.source ?? "profile";
 
 /**
  * A range inside a file's text, zero-based (D-32); the CLI renders one-based.

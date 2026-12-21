@@ -2,8 +2,9 @@ import type { Effect, Path } from "effect";
 import { Result, Schema, SchemaIssue } from "effect";
 import type { Digest } from "effect/crypto";
 import type { AnyCheck, Check } from "./Check.js";
+import type { CodeSource } from "./CoreCode.js";
 import type { Diagnostic, DiagnosticCode, DiagnosticRange } from "./Diagnostic.js";
-import { ConformanceCode, isLintCode } from "./Diagnostic.js";
+import { ConformanceCode, codeSourceOf, isLintCode } from "./Diagnostic.js";
 import type { Facts } from "./Facts.js";
 import { shown, unsafeBodyProblem, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
 import type { LintKey } from "./LintTable.js";
@@ -467,7 +468,7 @@ export const Profile: {
 	 */
 	readonly bundlePathProblem: (value: string) => string | undefined;
 	/** Where a finding with `code` renders in the JSON report: its `source`. */
-	readonly reportSource: (code: DiagnosticCode) => "core.conformance" | "core.lint" | "profile";
+	readonly reportSource: (code: DiagnosticCode) => CodeSource;
 } = Object.freeze({
 	Manifest: ProfileManifest,
 	Header: ProfileHeader,
@@ -488,8 +489,5 @@ export const Profile: {
 			return `${manifest.profile.name}/${code}`;
 		}),
 	bundlePathProblem,
-	reportSource: (code: DiagnosticCode): "core.conformance" | "core.lint" | "profile" => {
-		if (isConformanceCode(code)) return "core.conformance";
-		return isLintCode(code) ? "core.lint" : "profile";
-	},
+	reportSource: codeSourceOf,
 });
