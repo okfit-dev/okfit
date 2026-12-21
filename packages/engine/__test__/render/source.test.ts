@@ -20,6 +20,12 @@ describe("the published source", () => {
 	});
 
 	it("pins the known values", () => {
-		assert.deepStrictEqual(Object.keys(KNOWN_SOURCES), ["core.conformance", "core.lint", "profile", "migrate"]);
+		assert.deepStrictEqual(Object.keys(KNOWN_SOURCES), [
+			"core.conformance",
+			"core.lint",
+			"profile",
+			"migrate",
+			"markdown",
+		]);
 	});
 });

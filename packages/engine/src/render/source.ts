@@ -1,7 +1,13 @@
+import type { CodeSource } from "@okfit/core";
 import { Schema } from "effect";
 
-/** Which producer a diagnostic came from: the sources this okfit writes, as a typed set (K-21). @public */
-export type DiagnosticSource = "core.conformance" | "core.lint" | "profile" | "migrate";
+/**
+ * Which producer a diagnostic came from: the source of its code, or the check against a target OKF version. A typed set
+ * of the sources this okfit writes (K-21), so code that must handle each one fails to compile when a source is added.
+ *
+ * @public
+ */
+export type DiagnosticSource = CodeSource | "migrate";
 
 /** Every {@link DiagnosticSource}, with one sentence on what it holds. @public */
 export const KNOWN_SOURCES: Readonly<Record<DiagnosticSource, string>> = {
@@ -9,6 +15,7 @@ export const KNOWN_SOURCES: Readonly<Record<DiagnosticSource, string>> = {
 	"core.lint": "A finding of okfit's own lint checks, whose severity the `[lint]` table sets.",
 	profile: "A finding of a check the bundle's profile provides.",
 	migrate: "A finding of the check against a target OKF version.",
+	markdown: "A finding about the Markdown of a document, from okfit's own checks: its code is `markdown/<alias>`.",
 };
 
 /**

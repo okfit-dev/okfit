@@ -54,6 +54,20 @@ describe("collect", () => {
 			assert.strictEqual(rendered?.range?.offset, 4);
 		}),
 	);
+
+	it("takes a core-owned family's source from the code, and leaves every other lint finding core.lint", () => {
+		const at = (code: Diagnostic["code"]) => Diagnostic.make({ file: "a.md", code, severity: "error", message: "m" });
+		const result = collect([], [at("markdown/line-length"), at("broken-links"), at("type-missing")], []);
+		assert.deepStrictEqual(
+			result.map((d) => d.source),
+			["markdown", "core.lint", "core.lint"],
+		);
+		// A conformance code that a caller lists as lint is tagged by its list, as before.
+		assert.deepStrictEqual(
+			collect([], [at("frontmatter-unclosed")], []).map((d) => d.source),
+			["core.lint"],
+		);
+	});
 });
 
 describe("collect with a migration", () => {

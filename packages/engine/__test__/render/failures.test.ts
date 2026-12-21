@@ -110,6 +110,16 @@ describe("foldCheckFailures", () => {
 			}),
 	);
 
+	it("a failure of a core-owned family's check every document shares folds as a core lint's does", () => {
+		const failed = ["a.md", "b.md", "c.md"].map((file) =>
+			lint(file, down, { source: "markdown", code: "markdown/line-length" }),
+		);
+		assert.deepStrictEqual(
+			foldCheckFailures(failed).map(({ file, source, message }) => [file, source, message]),
+			[["a.md", "markdown", `${down} (and 2 more documents)`]],
+		);
+	});
+
 	it.effect("two bundles do not fold into one another", () =>
 		Effect.sync(() => {
 			const input = [lint("a.md", down, { bundle: "one" }), lint("a.md", down, { bundle: "two" })];

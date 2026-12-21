@@ -1,4 +1,5 @@
 import type { Diagnostic, DiagnosticRange, DiagnosticSeverity } from "@okfit/core";
+import { coreNamespaceOf } from "@okfit/core";
 import type { MigrationFinding, MigrationFixKind } from "../migrate/findings.js";
 import type { DiagnosticSource } from "./source.js";
 
@@ -45,10 +46,14 @@ const toRendered =
 		...(bundle === undefined ? {} : { bundle }),
 	});
 
+/** A lint finding's source: its core-owned family's when its code is in one, and `core.lint` for every other code. */
+const lintSource = (code: string): DiagnosticSource => coreNamespaceOf(code)?.source ?? "core.lint";
+
 /**
- * Tag core's two arrays, the profile's one (the findings whose code a profile owns) and, when given, the migration findings, in
- * producer order. With `bundle`, each
- * entry names the bundle it came from. Not named `merge`: `OkfitConfig.merge` already owns that word in this codebase.
+ * Tag core's two arrays, the profile's one (the findings whose code a profile owns) and, when given, the migration
+ * findings, in producer order. Each list gives its entries their source, except that a lint finding whose code is in a
+ * family core owns (`markdown/<alias>`) takes the family's. With `bundle`, each entry names the bundle it came from.
+ * Not named `merge`: `OkfitConfig.merge` already owns that word in this codebase.
  *
  * @public
  */
@@ -60,7 +65,7 @@ export const collect = (
 	bundle?: string,
 ): ReadonlyArray<RenderedDiagnostic> => [
 	...conformance.map(toRendered("core.conformance", bundle)),
-	...lint.map(toRendered("core.lint", bundle)),
+	...lint.map((entry) => toRendered(lintSource(entry.code), bundle)(entry)),
 	...profile.map(toRendered("profile", bundle)),
 	...migration.map(toRendered("migrate", bundle)),
 ];

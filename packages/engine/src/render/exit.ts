@@ -15,8 +15,9 @@ export interface Tally {
  * so a future non-error conformance code cannot silently change the exit
  * code. A profile's finding (source `profile`) counts as core's lint finding does: its errors are `profileErrors`, and
  * its warnings and info are `lintWarnings` and `lintInfo`, so a profile code that defaults to `warn` is in the summary
- * as a core `warn` code is. A `migrate` entry (`validate --target`) is never counted: it reports what would change under another
- * OKF version, not a defect in the bundle (R50).
+ * as a core `warn` code is. A finding of a family core owns (source `markdown`) is a lint finding in every count. A
+ * `migrate` entry (`validate --target`) is never counted: it reports what would change under another OKF version, not a
+ * defect in the bundle (R50).
  *
  * @public
  */
@@ -27,16 +28,27 @@ export const tally = (diagnostics: ReadonlyArray<RenderedDiagnostic>): Tally => 
 	let lintInfo = 0;
 	let profileErrors = 0;
 	for (const d of diagnostics) {
-		if (d.source === "core.conformance") {
-			if (d.severity === "error") conformanceErrors++;
-			continue;
+		switch (d.source) {
+			case "core.conformance":
+				if (d.severity === "error") conformanceErrors++;
+				break;
+			case "core.lint":
+			case "markdown":
+				if (d.severity === "error") lintErrors++;
+				else if (d.severity === "warning") lintWarnings++;
+				else lintInfo++;
+				break;
+			case "profile":
+				if (d.severity === "error") profileErrors++;
+				else if (d.severity === "warning") lintWarnings++;
+				else lintInfo++;
+				break;
+			case "migrate":
+				break;
+			default:
+				// A new source has to say how it counts: without a case it does not compile.
+				d.source satisfies never;
 		}
-		if (d.source === "migrate") continue;
-		if (d.severity === "error") {
-			if (d.source === "core.lint") lintErrors++;
-			else profileErrors++;
-		} else if (d.severity === "warning") lintWarnings++;
-		else lintInfo++;
 	}
 	return { conformanceErrors, lintErrors, lintWarnings, lintInfo, profileErrors };
 };
