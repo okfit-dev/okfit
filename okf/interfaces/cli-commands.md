@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T02:09:56Z
+  at: 2026-12-21T02:11:28Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 0b751f10eb3d9d74
+    body: 0df45a5237271c26
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -955,7 +955,7 @@ must already be set; this never turns it on, and a project that has not set it i
 The command resolves the repository under no grants, so nothing it reads is imported: it reads each held profile's manifest
 and code module as text and shows the bundle, the profile, the manifest and module paths, the digest it would pin and the size,
 then asks "Allow this repository's profile code to run on this machine?", with No chosen, so a bare Enter declines. The grant is `pinned` (the digest of the manifest and the entry module it showed; files the entry module imports are not checked, and the prompt and `--dry-run` say so) unless
-`--track` follows later edits instead. `--yes` grants without asking; without it and without a terminal the command asks nothing
+`--track` follows later edits instead (the prompt and `--dry-run` then say it covers every profile under the root now and later, whatever its code becomes). `--yes` grants without asking; without it and without a terminal the command asks nothing
 and exits `64` (`okfit trust asks before it grants and there is no terminal to ask in`), and an answer of no is exit `130`.
 `--dry-run` prints the plan and writes nothing, and `--list` prints every grant on the machine (root, mode, time, the uid a
 `--foreign-owner` grant accepts, and each pinned manifest with a short digest) and reads no repository. `--foreign-owner`

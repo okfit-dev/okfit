@@ -23,7 +23,7 @@ export const trustPlanLines = (plan: TrustPlan, mode: "pinned" | "track"): Reado
 	...plan.skipped.map((each) => `left out (bundle ${oneLine(each.bundle)}): ${oneLine(each.because)}`),
 	...(plan.owner === null ? [] : [`files of another user (uid ${plan.owner}) are accepted for this repository`]),
 	mode === "track"
-		? "mode: track (the code runs whatever it says later; okfit context says when it drifted)"
+		? `mode: track (covers every profile under ${oneLine(plan.root)} now and later, whatever its code becomes, and nothing is checked again; okfit context says when a profile changed)`
 		: "mode: pinned (the code runs only while the manifest and the entry module read as shown here, and a change to either holds it until you grant again; files the entry module imports are not checked, and a change to one runs without asking)",
 ];
 

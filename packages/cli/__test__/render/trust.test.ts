@@ -57,3 +57,14 @@ describe("humanTrustDoc, nothing to grant", () => {
 		assert.include(text(doc), "left out (bundle okf): the profile did not load: manifest-invalid");
 	});
 });
+
+describe("trustPlanLines, track", () => {
+	it("states the breadth of a path-only grant in fixed words: every profile under the root, now and later, whatever its code becomes", () => {
+		const mode = trustPlanLines(plan, "track").at(-1) ?? "";
+		assert.include(mode, "mode: track");
+		assert.include(
+			mode,
+			"covers every profile under /work/repo now and later, whatever its code becomes, and nothing is checked again",
+		);
+	});
+});
