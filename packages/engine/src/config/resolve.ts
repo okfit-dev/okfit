@@ -319,9 +319,7 @@ export const readProjectConfigFile: Effect.Effect<
 	if (source === undefined) return Option.none();
 	const below =
 		source.resolver === "explicit"
-			? yield* Effect.gen(function* () {
-					return yield* (yield* OkfitConfigFile).discover;
-				}).pipe(Effect.provide(MACHINE_TIERS))
+			? yield* OkfitConfigFile.use((machine) => machine.discover).pipe(Effect.provide(MACHINE_TIERS))
 			: sources.slice(1);
 	// A user-level or system config can only withhold: its `allow_code = false` holds profile code on this machine, whatever
 	// the project says. Its `true` grants nothing, and is not looked at.
