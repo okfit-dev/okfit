@@ -1,5 +1,7 @@
 import type { Change, Fact, Read, Recomputed } from "@effected/facts";
 import { FactGraph } from "@effected/facts";
+import type { OutlineShape } from "@effected/markdown";
+import { MarkdownOutline } from "@effected/markdown";
 import type {
 	BundleLayout,
 	BundleLoadError,
@@ -85,6 +87,18 @@ export interface Documents {
 	 * fallbacks, as `Bundle.assemble` does.
 	 */
 	readonly parsed: (root: string, file: string) => Fact<ParsedFile | undefined>;
+	/**
+	 * One concept's heading outline, with ranges and counts: `undefined` for a file that is no concept, or whose read was
+	 * refused. It is computed from the file's parse, so every edit that reparses the document gives a new value; a reader
+	 * of what a section holds reads {@link Documents.outlineShape}.
+	 */
+	readonly outline: (root: string, file: string) => Fact<MarkdownOutline | undefined>;
+	/**
+	 * The outline's `shape`, compared with `Equal.equals`: two values are equal when no section was added, renamed,
+	 * moved or changed in what it holds, so an edit of prose, or one that only moves offsets, leaves it and the readers
+	 * of it where they were.
+	 */
+	readonly outlineShape: (root: string, file: string) => Fact<OutlineShape | undefined>;
 	/** `Bundle.assemble` over the root's walk and every file's parse; what `Bundle.load` gives for the same reads. */
 	readonly bundle: (root: string) => Fact<LoadedBundle>;
 	/** What a document's links resolve against; two values are equal when no link could resolve differently. */
@@ -152,6 +166,23 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 			};
 		},
 		{ equals: identical },
+	);
+
+	// The ranged outline is never kept across an edit: it holds its document, and an edit it builds reads that document's
+	// text, so a value that was cut off would build an edit against text that is gone. Its `shape` is the cutoff.
+	const outlineFamily = facts.family<MarkdownOutline | undefined>(
+		"outline",
+		(key) => (read) => {
+			const document = read(parsedFamily.get(key))?.concept?.document;
+			return document === undefined ? undefined : MarkdownOutline.of(document);
+		},
+		{ equals: identical },
+	);
+
+	const outlineShapeFamily = facts.family<OutlineShape | undefined>(
+		"outlineShape",
+		(key) => (read) => read(outlineFamily.get(key))?.shape,
+		{ equals: Equal.equals },
 	);
 
 	/** What the root index's parse declares as `okf_version`, as written; `None` without a root index or a declaration. */
@@ -246,6 +277,8 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		],
 		commitFiles: entryChanges,
 		parsed: (root, file) => parsedFamily.get(memberKey(root, file)),
+		outline: (root, file) => outlineFamily.get(memberKey(root, file)),
+		outlineShape: (root, file) => outlineShapeFamily.get(memberKey(root, file)),
 		bundle: (root) => bundleFamily.get(root),
 		linkTargets: (root) => linkTargetsFamily.get(root),
 		supersededBy: (root, file) => supersededByFamily.get(memberKey(root, file)),
@@ -259,6 +292,9 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 			const gone = texts.keys().filter((key) => inRoot(key, root) && keep?.has(fileOfKey(key)) !== true);
 			// A document's resolution reads its parse and the root's link targets, so it goes before either.
 			for (const key of gone) supersededByFamily.remove(key);
+			// The outline reads the parse and its shape reads the outline, so each goes before what it reads.
+			for (const key of gone) outlineShapeFamily.remove(key);
+			for (const key of gone) outlineFamily.remove(key);
 			if (keep === undefined) {
 				layoutFamily.remove(root);
 				walkFindingsFamily.remove(root);

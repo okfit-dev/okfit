@@ -158,6 +158,20 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 				return documents.parsed(root, file);
 			},
 		],
+		[
+			Facts.Outline,
+			(root, file) => {
+				if (file === undefined) throw new Error("Facts.Outline is read for a document-scope run");
+				return documents.outline(root, file);
+			},
+		],
+		[
+			Facts.OutlineShape,
+			(root, file) => {
+				if (file === undefined) throw new Error("Facts.OutlineShape is read for a document-scope run");
+				return documents.outlineShape(root, file);
+			},
+		],
 		[Facts.LinkTargets, (root) => documents.linkTargets(root)],
 		[
 			Facts.SupersededByTarget,
