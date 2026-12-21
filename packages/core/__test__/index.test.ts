@@ -73,6 +73,7 @@ const VALUES = [
 	"ProfileManifest",
 	"Reference",
 	"RepoIdentity",
+	"Shape",
 	"Staleness",
 	"TrustTier",
 	"Validate",

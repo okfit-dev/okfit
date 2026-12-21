@@ -165,6 +165,19 @@ export {
 	ScaffoldOptionMissing,
 	ScaffoldOptionUnknown,
 } from "./Scaffold.js";
+export type {
+	ResolvedShape,
+	ResolvedShapeSection,
+	ShapeContentKind,
+	ShapeDeclaration,
+	ShapeFinding,
+	ShapeFixRefusal,
+	ShapeNote,
+	ShapeSection,
+	ShapeTable,
+	ShapeUnmet,
+} from "./Shape.js";
+export { Shape } from "./Shape.js";
 export { Source, UsageWindow } from "./Source.js";
 export { DerivedStatus, Status } from "./Status.js";
 export { Timestamp } from "./Timestamp.js";
