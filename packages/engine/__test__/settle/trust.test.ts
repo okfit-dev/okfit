@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import { splitRetired } from "../../src/settle/trust.js";
+import { hasTrailers, splitRetired } from "../../src/settle/trust.js";
 import type { InFlightEntry, InFlightFile } from "../../src/submit/inflight.js";
 import { entryOf } from "../utils/settleWorld.js";
 
@@ -38,5 +38,16 @@ describe("splitRetired", () => {
 				gone: [],
 			});
 		}
+	});
+});
+
+describe("hasTrailers", () => {
+	const lines = ["Okfit-Topic: fix-a", "Okfit-Branch: okf/fix-a"];
+	it("wants every line whole, in the last paragraph", () => {
+		assert.isTrue(hasTrailers("t\n\nbody\n\nOkfit-Topic: fix-a\nOkfit-Branch: okf/fix-a\n", lines));
+		assert.isFalse(hasTrailers("t\n\nOkfit-Topic: fix-a\nOkfit-Branch: okf/fix-a\n\nlater\n", lines));
+		assert.isFalse(hasTrailers("t\n\nOkfit-Topic: fix-ab\nOkfit-Branch: okf/fix-a\n", lines));
+		assert.isFalse(hasTrailers("t\n\nOkfit-Topic: fix-a\n", lines));
+		assert.isFalse(hasTrailers("Okfit-Topic: fix-a\nOkfit-Branch: okf/fix-a", lines), "a title alone has no trailers");
 	});
 });

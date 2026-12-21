@@ -40,6 +40,8 @@ export interface SettleRun {
 	readonly scrub: (text: string) => string;
 	/** How a repair commit is signed, resolved once on first use. */
 	readonly signing: Effect.Effect<Signing, SubmitRefusal, Git>;
+	/** The entries whose recorded local commit is neither held nor okfit's own (`untrustedIndexes`): never acted on. */
+	readonly untrusted: ReadonlySet<number>;
 }
 
 /**
@@ -81,6 +83,21 @@ export const invalidReason = (job: SettleJob, entry: InFlightEntry): Option.Opti
 /** The indexes of the record's entries that are invalid ({@link invalidReason}): no checkout move is made while any is. */
 export const invalidIndexes = (job: SettleJob, file: InFlightFile): ReadonlySet<number> =>
 	new Set(file.entries.flatMap((entry, index) => (Option.isSome(invalidReason(job, entry)) ? [index] : [])));
+
+/**
+ * Why the entry at `index` is not acted on: {@link invalidReason}, else `REASONS.untrustedCommit` when its recorded
+ * local commit is not trusted. None: the entry may be settled.
+ *
+ * @internal
+ */
+export const refusalReason = (
+	run: Pick<SettleRun, "job" | "untrusted">,
+	entry: InFlightEntry,
+	index: number,
+): Option.Option<string> =>
+	Option.orElse(invalidReason(run.job, entry), () =>
+		run.untrusted.has(index) ? Option.some(REASONS.untrustedCommit) : Option.none(),
+	);
 
 /** Every local commit the record names: the entries' own, the retired ones and the ones a rebuild made (`built`). */
 export const recordedCommits = (file: InFlightFile): ReadonlySet<string> =>
@@ -163,8 +180,8 @@ export const settleEntry = (run: SettleRun, index: number) =>
 		const acts = mode !== "check";
 
 		// Every record value is attacker-controllable: nothing is read or fetched for an entry before it passes.
-		const invalid = invalidReason(job, it.entry);
-		if (Option.isSome(invalid)) return it.report(invalid.value);
+		const refused = refusalReason(run, it.entry, index);
+		if (Option.isSome(refused)) return it.report(refused.value);
 
 		// The pull request: the recorded number, else the open one from the entry's branch.
 		if (it.pr() === 0) {

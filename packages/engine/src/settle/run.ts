@@ -20,14 +20,13 @@ import { resolveSigning } from "../submit/signing.js";
 import type { SettleJob } from "./change.js";
 import { fetchTip } from "./change.js";
 import type { SettleRun, Step } from "./entry.js";
-import { invalidIndexes, invalidReason, recordedCommits, settleEntry, shownPr, shownTopic } from "./entry.js";
+import { invalidIndexes, recordedCommits, refusalReason, settleEntry, shownPr, shownTopic } from "./entry.js";
 import { makeLedger } from "./ledger.js";
 import type { CheckoutMoves } from "./moves.js";
 import { checkoutMoves } from "./moves.js";
 import type { SettleOptions, SettleOutcome, SettleRefusalCode, SettleReport } from "./outcome.js";
 import { REASONS } from "./outcome.js";
-import type { RetiredSplit } from "./trust.js";
-import { heldBy, readHeld, splitRetired } from "./trust.js";
+import { heldBy, readHeld, splitRetired, untrustedIndexes } from "./trust.js";
 
 /**
  * Whether a background (`remote-only`) settle may make a signed repair commit: `[settle] sign_in_background` of the
@@ -245,11 +244,16 @@ const HELD_BACK = "settle did nothing for this entry while an earlier update's c
  * whole change the pull request holds), else from the retired commit, and the entry and its retired commit leave the
  * record; when the drop names every unfinished entry the other dropped entries go in the same move, since nothing is
  * then left to finish, and otherwise they wait for a finish that succeeds. Each unfinished entry not dropped is
- * `NeedsResolution` `unfinished` (whose `next` is `drop`); every other entry not dropped is `NeedsResolution` with its reason when it is invalid, else `Failed` `finish`. The
- * failed move's own outcomes (its real operation and diagnostic message) follow as checkout-level `Failed`, or one
- * `finish` failure when the move could not be planned.
+ * `NeedsResolution` `unfinished` (whose `next` is `drop`); every other entry not dropped is `NeedsResolution` with its
+ * reason when it is invalid or its commit is not trusted, else `Failed` `finish`. The failed move's own
+ * outcomes (its real operation and diagnostic message) follow as checkout-level `Failed`, or one `finish` failure when the move could not be planned.
  */
-const unfinishedReport = (job: SettleJob, file: InFlightFile, moves: CheckoutMoves, drops: ReadonlySet<number>) =>
+const unfinishedReport = (
+	run: Pick<SettleRun, "job" | "untrusted">,
+	file: InFlightFile,
+	moves: CheckoutMoves,
+	drops: ReadonlySet<number>,
+) =>
 	Effect.gen(function* () {
 		const retiredOf = new Map(file.retired.map((item) => [item.topic, item.commit]));
 		const unfinished = file.entries.flatMap((entry, index) =>
@@ -283,9 +287,9 @@ const unfinishedReport = (job: SettleJob, file: InFlightFile, moves: CheckoutMov
 				check: Option.none(),
 			});
 			if (unfinished.includes(index)) return needs(REASONS.unfinished);
-			// An invalid entry says so, as a run that gets past the finish does: dropping it with the unfinished ones is the
-			// way out when it is what blocks the finishing move.
-			return Option.match(invalidReason(job, entry), {
+			// An invalid or untrusted entry says so, as a run that gets past the finish does: dropping it with the unfinished
+			// ones is the way out when it is what blocks the finishing move.
+			return Option.match(refusalReason(run, entry, index), {
 				onSome: needs,
 				onNone: (): SettleOutcome => ({ _tag: "Failed", topic, operation: "finish", message: HELD_BACK }),
 			});
@@ -356,11 +360,9 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 		const fail = (operation: string, message: string) =>
 			Option.some(settledFailure(checkout.name, { _tag: "Failed", topic: "", operation, message }));
 		if (options.mode === "foreground" && file.conflicted.length > 0) yield* clearUnmerged(dir, file);
-		// Which retired commits still stand for something: a git failure here fails the run, and nothing is pruned.
-		const split: RetiredSplit =
-			file.retired.length === 0 && file.built.length === 0
-				? { unfinished: [], orphans: [], gone: [] }
-				: splitRetired(file, yield* readHeld({ checkout, dir }, file));
+		// Which recorded commits the checkout still holds: a git failure here fails the run, and nothing is pruned.
+		const held = yield* readHeld({ checkout, dir }, file);
+		const split = splitRetired(file, held);
 		// Such a retired commit means an update pushed and its checkout move did not finish: nothing else may happen to the
 		// checkout until a foreground run finishes it, so any other mode reports that and touches nothing (no fetch, no
 		// push, no record write).
@@ -402,6 +404,7 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 			return fail("fetch", `the followed branch ${followed} is not on the remote`);
 		}
 		const job: SettleJob = { ...draft, base: tip.value };
+		const untrusted = yield* untrustedIndexes(job, file, held);
 		let signing: Option.Option<Signing> = Option.none();
 		const run: SettleRun = {
 			job,
@@ -415,6 +418,7 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 					? Effect.succeed(signing.value)
 					: resolveSigning(policy, dir).pipe(Effect.tap((value) => Effect.sync(() => (signing = Option.some(value))))),
 			),
+			untrusted,
 		};
 		// A retired commit of a finished move leaves the record: one the checkout no longer holds, and one the followed
 		// branch holds, which no move could leave out of `HEAD`.
@@ -429,7 +433,9 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 		});
 		// The commits the record names include the ones a submit retired that HEAD may still hold.
 		const moves =
-			options.mode === "foreground" ? checkoutMoves(run, recordedCommits(file), invalidIndexes(job, file)) : undefined;
+			options.mode === "foreground"
+				? checkoutMoves(run, recordedCommits(file), new Set([...invalidIndexes(job, file), ...untrusted]))
+				: undefined;
 
 		// Drops are matched first: a topic matched exactly, or `#<n>` (by position, from 1) for an entry whose topic is
 		// not a topic. A name that matches nothing is reported, never echoed.
@@ -444,7 +450,7 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 		// entry itself (the way out of a finish that keeps failing).
 		let outcomes: ReadonlyArray<SettleOutcome>;
 		if (moves !== undefined && !(yield* moves.finish())) {
-			outcomes = yield* unfinishedReport(job, { ...file, retired: run.ledger.file().retired }, moves, drops);
+			outcomes = yield* unfinishedReport(run, { ...file, retired: run.ledger.file().retired }, moves, drops);
 		} else {
 			if (moves !== undefined) yield* moves.drop([...drops].sort(byIndex));
 

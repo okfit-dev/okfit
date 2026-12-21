@@ -100,3 +100,49 @@ export const splitRetired = (file: InFlightFile, held: ReadonlySet<string>): Ret
 		gone: settled.filter((item) => !held.has(item.commit)),
 	};
 };
+
+/**
+ * Whether `lines` are all whole lines of the message's last paragraph, the trailer block (never the title or the body,
+ * and never a substring of a line).
+ *
+ * @internal
+ */
+export const hasTrailers = (message: string, lines: ReadonlyArray<string>): boolean => {
+	const paragraphs = message.replace(/\s+$/, "").split(/\r?\n[ \t]*\r?\n/);
+	if (paragraphs.length < 2) return false;
+	const trailers = (paragraphs.at(-1) ?? "").split(/\r?\n/);
+	return lines.every((line) => trailers.includes(line));
+};
+
+/**
+ * The indexes of the entries whose `localCommit` is neither in `held` ({@link readHeld}) nor a commit okfit made for
+ * that topic and branch, told by both trailers of the commit's own bytes.
+ *
+ * @remarks
+ * An id that names no object, no commit, or bytes that do not hash to it is not okfit's own; any other git failure is a
+ * typed failure (`record-trust`), never an answer.
+ *
+ * @internal
+ */
+export const untrustedIndexes = (
+	job: TrustJob,
+	file: InFlightFile,
+	held: ReadonlySet<string>,
+): Effect.Effect<ReadonlySet<number>, MountGitError, Git> =>
+	Effect.gen(function* () {
+		const git = yield* Git;
+		const untrusted = new Set<number>();
+		for (const [index, entry] of file.entries.entries()) {
+			if (entry.localCommit === "" || held.has(entry.localCommit)) continue;
+			const object = yield* git
+				.readObject(job.dir, entry.localCommit)
+				.pipe(Effect.catchTag("ObjectHashMismatchError", () => Effect.succeedNone));
+			const own = Option.exists(object, ({ type, text }) => {
+				const split = type === "commit" ? text.indexOf("\n\n") : -1;
+				const trailers = [`Okfit-Topic: ${entry.topic}`, `Okfit-Branch: ${entry.branch}`];
+				return split !== -1 && hasTrailers(text.slice(split + 2), trailers);
+			});
+			if (!own) untrusted.add(index);
+		}
+		return untrusted;
+	}).pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "record-trust")));

@@ -20,6 +20,7 @@ import { REPLAY_PREFIX, commitTree } from "../submit/publish.js";
 import type { TreeVerdict } from "../submit/verifyTree.js";
 import type { SettleJob } from "./change.js";
 import { REFUSAL, assertAllowed, dropTracking, entryPatch, fetchTip, refusal, validateEntry } from "./change.js";
+import { hasTrailers } from "./trust.js";
 
 /**
  * What rebuilding an entry's change on the moved base came to.
@@ -96,14 +97,8 @@ const isOneCommitBeyond = (job: SettleJob, tree: string, commit: string, base: s
 		);
 	});
 
-/**
- * Whether a commit message is one okfit's submit wrote for `topic`: a whole line `Okfit-Topic: <topic>` in its last
- * paragraph, the trailer block (never the title or the body, and never a substring of a line).
- */
-const hasTopicTrailer = (message: string, topic: string): boolean => {
-	const paragraphs = message.replace(/\s+$/, "").split(/\r?\n[ \t]*\r?\n/);
-	return paragraphs.length >= 2 && (paragraphs.at(-1) ?? "").split(/\r?\n/).includes(`Okfit-Topic: ${topic}`);
-};
+/** Whether a commit message is one okfit's submit wrote for `topic`: its trailers name the topic ({@link hasTrailers}). */
+const hasTopicTrailer = (message: string, topic: string): boolean => hasTrailers(message, [`Okfit-Topic: ${topic}`]);
 
 type LeaseResult =
 	| { readonly _tag: "Pushed"; readonly info: PullRequestInfo }

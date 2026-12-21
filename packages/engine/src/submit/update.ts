@@ -95,6 +95,8 @@ const movesFor = (input: UpdateInput, file: InFlightFile, base: string) =>
 			scrub: input.scrub,
 			// The moves make no commit that is signed.
 			signing: Effect.succeed(job.signing),
+			// Submit has already proven that `HEAD` holds every recorded local commit.
+			untrusted: new Set(),
 		};
 		return checkoutMoves(run, recordedCommits(file), invalidIndexes(job, file));
 	});

@@ -128,8 +128,8 @@ export interface CheckoutMoves {
  * commits are written in one write, `built` is emptied, then the moved entries' own changes, then the retired commits
  * the move finished leave. An entry a move could not carry
  * (`notCarried`) is resolved in the same run. While an entry in `invalid` is in the record (one that fails
- * `validateEntry`, which `rebuildCheckout` refuses to keep), no move but a drop is made: each entry that wanted one is
- * `Failed` `blocked`. A move that fails (`CheckoutNotBuilt`: nothing moved; a `MountGitError` after the switch: the
+ * `validateEntry`, which `rebuildCheckout` refuses to keep, or whose recorded local commit is not trusted), no move but
+ * a drop is made: each entry that wanted one is `Failed` `blocked`. A move that fails (`CheckoutNotBuilt`: nothing moved; a `MountGitError` after the switch: the
  * edits are in the work tree) leaves its entries in the record as they were and reports `Failed`; no further move is
  * made in this run. Nothing under the git directory's `okfit-settle/` is ever removed here.
  *

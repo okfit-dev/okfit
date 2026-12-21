@@ -163,6 +163,8 @@ export const REASONS = {
 		"the knowledge repository's [contribute] branch pattern needs a prefix ending in `/` before {topic} (such as okf/{topic}) before okfit rewrites a branch; or drop the entry with okfit bundles settle <checkout> --drop <topic or '#n'>, naming every invalid entry of the checkout in the same run (repeat --drop)",
 	badEntry:
 		"the in-flight entry does not name okfit's own branch for its topic, so okfit will not act on it; drop it with okfit bundles settle <checkout> --drop <topic or '#n'>, naming every invalid entry of the checkout in the same run (repeat --drop)",
+	untrustedCommit:
+		"the in-flight entry names a local commit that is neither in this checkout nor one okfit made for it, so okfit will not push or rebuild it; dropping the entry is the user's call: okfit bundles settle <checkout> --drop <topic or '#n'>",
 } as const;
 
 /**
@@ -203,6 +205,7 @@ export const REASON_NEXT: { readonly [K in keyof typeof REASONS]: SettleNext } =
 	blocked: "settle",
 	dropMiss: "none",
 	dropNeedsOne: "none",
+	untrustedCommit: "drop",
 };
 
 const NEXT_BY_REASON: ReadonlyMap<string, SettleNext> = new Map(
