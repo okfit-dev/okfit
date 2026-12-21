@@ -743,7 +743,9 @@ const markersAt = (job: SettleJob, commit: string, paths: ReadonlyArray<string>)
 /**
  * Every path the re-apply is about to write, with the baseline it is listed under before the switch: the most marker
  * lines the path holds in the new tree or in a version being applied (the working file, the marked commit's), so a
- * document that shows a conflict as an example is not taken for a conflict.
+ * document that shows a conflict as an example is not taken for a conflict. Links and very large files are listed too:
+ * git can leave either unmerged, and the next run resets such an index only for listed paths. The next submit takes the
+ * ones holding no conflict off the list (`unresolvedConflicts`).
  */
 const conflictCandidates = (
 	job: SettleJob,

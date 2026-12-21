@@ -1,6 +1,6 @@
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { AtomicFile } from "@effected/files";
-import { Effect } from "effect";
+import { Effect, FileSystem } from "effect";
 import { isAbsence } from "../config/boundary.js";
 import { markerLines } from "../settle/checkout.js";
 import type { ConflictedPath } from "./inflight.js";
@@ -38,6 +38,27 @@ const stillConflicted = (dir: string, item: ConflictedPath) =>
 	);
 
 /**
+ * Whether a listed path is one {@link stillConflicted} can never clear by itself, yet holds no more marker lines than
+ * its `baseline`: a regular file past {@link MARKER_READ_CAP}, read whole here, or a link, whose own content is its
+ * target text (where git writes the markers of a conflicted link). Never through a link: a directory above it that is
+ * one, any failure, and every other kind of path answer `false`.
+ */
+const clearedUnreadable = (dir: string, item: ConflictedPath) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const file = join(dir, item.path);
+		const info = yield* fs.lstat(file);
+		if (info.type === "SymbolicLink") {
+			const above = join(yield* fs.realPath(dir), dirname(item.path));
+			if ((yield* fs.realPath(dirname(file))) !== above) return false;
+			return markerLines(yield* fs.readLink(file)) <= item.baseline;
+		}
+		if (info.type !== "File" || info.size <= BigInt(MARKER_READ_CAP)) return false;
+		const found = yield* AtomicFile.readBytes(file, { maxBytes: Number(info.size), confineTo: dir });
+		return !found.truncated && markerLines(new TextDecoder().decode(found.bytes)) <= item.baseline;
+	}).pipe(Effect.orElseSucceed(() => false));
+
+/**
  * The record's conflicted paths read against the checkout: `unresolved`, the listed paths that still hold more marker
  * lines than their baseline (in their order: the list as it should be written back), and `changed`, whether that list
  * is shorter than the one read. A path that is not a plain checkout-relative path is dropped unread.
@@ -50,4 +71,22 @@ export const readConflicted = (dir: string, listed: ReadonlyArray<ConflictedPath
 		if (plain.length === 0) return { unresolved: plain, changed: listed.length > 0 };
 		const unresolved = yield* Effect.filter(plain, (item) => stillConflicted(dir, item));
 		return { unresolved, changed: unresolved.length !== listed.length };
+	});
+
+/**
+ * {@link readConflicted} for a submit: a link or a file past the read cap that holds no conflict is resolved first.
+ * A settle move lists every path it is about to apply again before its switch, so a run that stopped there leaves such
+ * a path listed with nothing in it to resolve, and the bounded read alone would refuse every submit for good.
+ *
+ * @internal
+ */
+export const unresolvedConflicts = (dir: string, listed: ReadonlyArray<ConflictedPath>) =>
+	Effect.gen(function* () {
+		const open = yield* Effect.filter(listed, (item) =>
+			isPlainPath(item.path)
+				? clearedUnreadable(dir, item).pipe(Effect.map((cleared) => !cleared))
+				: Effect.succeed(true),
+		);
+		const read = yield* readConflicted(dir, open);
+		return { ...read, changed: read.changed || open.length !== listed.length };
 	});

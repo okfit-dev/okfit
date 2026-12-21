@@ -5,7 +5,7 @@
 // A foreground settle killed right after its switch, or after any one record write of a move, is finished by the next
 // run, and every edit is still in the checkout or in a patch under `okfit-settle/`.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { assert, layer } from "@effect/vitest";
 import { Git, GitCommandError } from "@effected/git";
@@ -13,6 +13,8 @@ import { GitFixture } from "@effected/git/testing";
 import type { Layer, Scope } from "effect";
 import { Effect, Option } from "effect";
 import type { InFlightEntry } from "../../src/submit/index.js";
+import { submitCheckouts } from "../../src/submit/index.js";
+import { MARKER_READ_CAP } from "../../src/submit/markers.js";
 import { STOPS, assertKilled, killAfterSwitch, killAfterWrite, killAtMarkers } from "../utils/settleCrash.js";
 import type { SettleGitHub, SettleWorld } from "../utils/settleWorld.js";
 import {
@@ -29,7 +31,7 @@ import {
 	settledOf,
 	writeRecord,
 } from "../utils/settleWorld.js";
-import { NOTE, fakeGitHub, makeWorld, submitPlatform, upstreamAdds } from "../utils/submitWorld.js";
+import { NOTE, fakeGitHub, makeWorld, optionsFor, submitPlatform, upstreamAdds } from "../utils/submitWorld.js";
 
 type Stop = "switch" | "marked" | "reset" | keyof typeof STOPS;
 
@@ -127,6 +129,57 @@ const landOverAnEdit = (world: SettleWorld, github: SettleGitHub) =>
 		yield* writeRecord(world, [a]);
 		yield* upstreamAdds(world, { "alpha/idea.md": A, "beta/idea.md": NOTE("\n\nTheirs.") });
 		yield* world.write("beta/idea.md", NOTE("\n\nUnsubmitted."));
+	});
+
+const ALIAS = "alpha/alias.md";
+const BIG = "alpha/big.md";
+const big = (text: string) => `${text}\n${"x".repeat(MARKER_READ_CAP)}\n`;
+
+const relink = (root: string, target: string) => {
+	rmSync(join(root, ALIAS), { force: true });
+	symlinkSync(target, join(root, ALIAS));
+};
+
+/**
+ * fix-a merged (PR 1) while a tracked link and a tracked file over the marker read cap hold unsubmitted edits.
+ * `clash`: the base relinks the same link, so git conflicts it and writes the markers into its target.
+ */
+const landOverUnreadable = (world: SettleWorld, github: SettleGitHub, clash = false) =>
+	Effect.gen(function* () {
+		const seed = join(world.dir, "links");
+		yield* GitFixture.git(world.dir, ["clone", "-q", world.remote.path, seed]);
+		const push = (message: string) =>
+			Effect.gen(function* () {
+				yield* GitFixture.git(seed, ["add", "-A"]);
+				yield* GitFixture.git(seed, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", message]);
+				yield* GitFixture.git(seed, ["push", "-q", "origin", "HEAD:main"]);
+			});
+		yield* Effect.sync(() => {
+			relink(seed, "idea.md");
+			writeFileSync(join(seed, BIG), big("old"));
+		});
+		yield* push("Add a link and a big file");
+		yield* GitFixture.git(world.checkout, [
+			"fetch",
+			"-q",
+			world.remote.path,
+			"+refs/heads/main:refs/remotes/origin/main",
+		]);
+		yield* GitFixture.git(world.checkout, ["reset", "-q", "--hard", "origin/main"]);
+		const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": A }, 1);
+		addPull(github, 1, "fix-a", a.localCommit);
+		mergePull(github, 1);
+		yield* writeRecord(world, [a]);
+		yield* upstreamAdds(world, { "alpha/idea.md": A });
+		if (clash) {
+			yield* GitFixture.git(seed, ["pull", "-q", "--ff-only"]);
+			yield* Effect.sync(() => relink(seed, "theirs.md"));
+			yield* push("Relink");
+		}
+		yield* Effect.sync(() => {
+			relink(world.checkout, "mine.md");
+			writeFileSync(join(world.checkout, BIG), big("new"));
+		});
 	});
 
 const SCENARIOS: ReadonlyArray<Scenario> = [
@@ -308,6 +361,91 @@ layer(submitPlatform)("settleCheckouts: killed inside a move", (it) => {
 			assert.strictEqual(onlyOutcome(reports)._tag, "Failed");
 			assert.strictEqual(listed, 1, "listed before the switch");
 			assert.strictEqual(recordText(world), before);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	/** Submits an edit to another file, with `check` or for real. */
+	const submitOther = (world: SettleWorld, check = false) =>
+		Effect.gen(function* () {
+			yield* world.write("beta/idea.md", B);
+			return yield* submitCheckouts(yield* world.set, optionsFor("fix-b", { check }));
+		});
+
+	const STOPPED = {
+		"killed after its listing": killAfterWrite(STOPS.listed),
+		"killed after its switch": killAfterSwitch,
+	};
+	for (const [stop, kill] of Object.entries(STOPPED)) {
+		it.effect(`a move ${stop} over a link and a file past the read cap: the next submit is not refused`, () => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				yield* landOverUnreadable(world, github);
+				yield* assertKilled(kill(settleIn(world, github, "foreground")));
+				assert.deepStrictEqual(
+					(yield* readRecord(world)).conflicted.map((item) => item.path),
+					[ALIAS, BIG],
+				);
+				assert.deepStrictEqual(
+					(yield* submitOther(world, true)).map((outcome) => outcome._tag),
+					["Submitted"],
+				);
+				assert.deepStrictEqual(
+					(yield* submitOther(world)).map((outcome) => outcome._tag),
+					["Submitted"],
+				);
+				assert.deepStrictEqual((yield* readRecord(world)).conflicted, []);
+			}).pipe(Effect.provide(github.layer));
+		});
+	}
+
+	it.effect("an index reset that fails after the switch: the listing it leaves does not refuse the next submit", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* landOverUnreadable(world, github);
+			const reports = yield* settleIn(world, github, "foreground").pipe(
+				Effect.updateService(Git, (real) => ({
+					...real,
+					reset: (cwd, options) =>
+						cwd === world.checkout && options?.mode === "mixed"
+							? Effect.fail(GitCommandError.make({ kind: "failed", args: ["reset"], cwd, exitCode: 1, stderr: "x" }))
+							: real.reset(cwd, options),
+				})),
+			);
+			assert.strictEqual(onlyOutcome(reports)._tag, "Failed");
+			assert.strictEqual((yield* readRecord(world)).conflicted.length, 2);
+			assert.deepStrictEqual(
+				(yield* submitOther(world)).map((outcome) => outcome._tag),
+				["Submitted"],
+			);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("a link git conflicted, killed before the index reset: finished, and submit waits for a new target", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* landOverUnreadable(world, github, true);
+			yield* assertKilled(settleIn(world, github, "foreground").pipe(killAtMarkers(world.checkout, "marked")));
+			// A background run leaves the listing alone: the foreground one needs it to clear the unmerged index.
+			yield* settleIn(world, github, "remote-only");
+			assert.include(
+				(yield* readRecord(world)).conflicted.map((item) => item.path),
+				ALIAS,
+			);
+			const refused = (yield* submitOther(world))[0];
+			assert.strictEqual(refused?._tag, "Refused");
+			assert.deepStrictEqual(
+				(yield* readRecord(world)).conflicted.map((item) => item.path),
+				[ALIAS],
+			);
+			assert.strictEqual(yield* GitFixture.git(world.checkout, ["ls-files", "--unmerged"]), "");
+			yield* Effect.sync(() => relink(world.checkout, "chosen.md"));
+			assert.deepStrictEqual(
+				(yield* submitOther(world)).map((outcome) => outcome._tag),
+				["Submitted"],
+			);
 		}).pipe(Effect.provide(github.layer));
 	});
 

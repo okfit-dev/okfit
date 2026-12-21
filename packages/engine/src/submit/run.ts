@@ -17,7 +17,7 @@ import { SubmitGitHub, classify, isPublicRepository } from "./github.js";
 import type { ConflictedPath, InFlightEntry, InFlightFile, RetiredCommit } from "./inflight.js";
 import { InFlightRecord } from "./inflight.js";
 import { withCheckoutLock } from "./lock.js";
-import { readConflicted } from "./markers.js";
+import { unresolvedConflicts } from "./markers.js";
 import type { SubmitPolicy } from "./policy.js";
 import { SubmitRefusal, isTopic, matchesNeedsApproval, policyOf } from "./policy.js";
 import {
@@ -481,7 +481,7 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 				if (options.check) {
 					// An earlier update's checkout move is unfinished: a real submit is refused for it, so the check says so.
 					if (inflight.retired.length > 0) return yield* refused(name, "unsettled", REASONS.unfinished);
-					const markers = yield* readConflicted(dir, inflight.conflicted);
+					const markers = yield* unresolvedConflicts(dir, inflight.conflicted);
 					if (markers.unresolved.length > 0) return yield* refuseUnresolved(markers.unresolved);
 					const marked = entries.find((entry) => entry.state === "needs-resolution" && entry.topic !== options.topic);
 					const hold = sameTopic ?? marked ?? entries.find((entry) => overlaps(edits.paths, entry));
@@ -565,7 +565,7 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 					if (file.retired.length > 0) return yield* refused(name, "unsettled", REASONS.unfinished);
 
 					// Conflict markers settle wrote refuse every topic until resolved; a resolved path leaves the list.
-					const markers = yield* readConflicted(dir, file.conflicted);
+					const markers = yield* unresolvedConflicts(dir, file.conflicted);
 					if (markers.changed) {
 						file = { ...file, conflicted: markers.unresolved };
 						yield* record.write(gitDir, file);
