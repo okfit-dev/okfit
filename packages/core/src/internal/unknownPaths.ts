@@ -1,4 +1,5 @@
 import { LintTable, isTable } from "../LintTable.js";
+import { ShapeSection, ShapeTable } from "../Shape.js";
 
 /** A raw TOML table: what a parser hands the config wire before any schema has judged it. */
 interface RawTable {
@@ -108,10 +109,34 @@ const checkoutStrays: Walker = (raw) =>
 		: [];
 
 /**
+ * The keys of each `[types.<Name>.shape]` table, and of each of its `sections`, that the schema does not declare. A
+ * misspelt table is named as the table, with nothing under it. `shape = false` and any value that is no table have none.
+ */
+const shapeStrays: Walker = (raw) =>
+	isTable(raw.types)
+		? Object.entries(raw.types as RawTable).flatMap(([name, type]) => {
+				const shape = isTable(type) ? (type as RawTable).shape : undefined;
+				if (!isTable(shape)) return [];
+				const at = `types.${pathKey(name)}.shape`;
+				return Object.entries(shape as RawTable).flatMap(([key, value]) => {
+					if (!Object.hasOwn(ShapeTable.fields, key)) return [`${at}.${pathKey(key)}`];
+					if (key !== "sections" || !isTable(value)) return [];
+					return Object.entries(value as RawTable).flatMap(([id, section]) =>
+						isTable(section)
+							? Object.keys(section as RawTable)
+									.filter((field) => !Object.hasOwn(ShapeSection.fields, field))
+									.map((field) => `${at}.sections.${pathKey(id)}.${pathKey(field)}`)
+							: [],
+					);
+				});
+			})
+		: [];
+
+/**
  * The walkers, one per known table that ignores a key it does not know. A table that gains one adds it here: the wire,
  * the local overlay and every other reader of a raw document then agree on what was ignored.
  */
-const WALKERS: ReadonlyArray<Walker> = [lintStrays, profileStrays, profilesStrays, checkoutStrays];
+const WALKERS: ReadonlyArray<Walker> = [lintStrays, profileStrays, profilesStrays, checkoutStrays, shapeStrays];
 
 /**
  * The dotted paths of the keys under a known table of the raw config document that okfit ignores, as a record keyed by

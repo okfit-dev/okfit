@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Toml } from "@effected/toml";
 import { Effect, Schema } from "effect";
+import { unknownPathSource, unknownPathsOf } from "../src/internal/unknownPaths.js";
 import { OkfitConfig, okfitConfigDocumentFields } from "../src/OkfitConfig.js";
 import { Shape } from "../src/Shape.js";
 
@@ -39,6 +40,11 @@ role = "procedure"
 heading = "Observable end state"
 aliases = ["End state"]
 `;
+
+const DECISION_TABLE = {
+	order: ["context", "decision"],
+	sections: { context: { heading: "Context" }, decision: { heading: "Decision", aliases: ["Choice"] } },
+} as const;
 
 describe("Shape.Declaration in a config", () => {
 	it.effect("decodes the Decision and Runbook tables of the design", () =>
@@ -374,5 +380,51 @@ describe("the config JSON Schema", () => {
 		]);
 		const names = props.sections?.propertyNames as Record<string, unknown> | undefined;
 		assert.isString(names?.pattern);
+	});
+});
+
+describe("a misspelt key of a shape table", () => {
+	const typos = (types: unknown): ReadonlyArray<string> => Object.keys(unknownPathsOf({ types }));
+
+	it("is named by its dotted path: of a section, of the table and a misspelt table", () => {
+		assert.deepStrictEqual(
+			typos({
+				Decision: {
+					shape: {
+						ordr: ["context"],
+						section: { context: { heading: "Context" } },
+						sections: { context: { heading: "Context", requried: false }, why: { heading: "Why" } },
+					},
+				},
+			}),
+			["types.Decision.shape.ordr", "types.Decision.shape.section", "types.Decision.shape.sections.context.requried"],
+		);
+	});
+
+	it("is nothing for a correct shape, `shape = false`, no shape or a value that is no table", () => {
+		assert.deepStrictEqual(typos({ Decision: { shape: DECISION_TABLE } }), []);
+		assert.deepStrictEqual(typos({ Decision: { shape: false }, Note: {}, Odd: "text", Other: { shape: [1] } }), []);
+		assert.deepStrictEqual(typos({ Decision: { shape: { sections: [] } } }), []);
+		assert.deepStrictEqual(typos([]), []);
+	});
+
+	it("quotes a key that is no plain word, reads back to its raw path, and survives a prototype member's name", () => {
+		const [quoted] = typos({ "A.B": { shape: { x: 1 } } });
+		assert.strictEqual(quoted, 'types."A.B".shape.x');
+		assert.deepStrictEqual(unknownPathSource(quoted ?? ""), ["types", "A.B", "shape", "x"]);
+		const hostile = JSON.parse('{"__proto__": {"shape": {"__proto__": 1}}, "constructor": {"shape": {"bad": 1}}}');
+		assert.deepStrictEqual(typos(hostile), ["types.__proto__.shape.__proto__", "types.constructor.shape.bad"]);
+	});
+
+	it("rides the decode in `unknownPaths`, unions across layers and is never encoded back", () => {
+		const lower = decodeConfig({ types: { Decision: { shape: { sections: { a: { heading: "A", requried: 1 } } } } } });
+		const higher = decodeConfig({ types: { Decision: { shape: { ledd: 1 } } } });
+		assert.deepStrictEqual<unknown>(lower.types?.Decision?.shape, { sections: { a: { heading: "A" } } });
+		assert.deepStrictEqual(Object.keys(OkfitConfig.merge(lower, higher).unknownPaths ?? {}).sort(), [
+			"types.Decision.shape.ledd",
+			"types.Decision.shape.sections.a.requried",
+		]);
+		assert.isFalse("unknownPaths" in Schema.encodeSync(OkfitConfig)(lower));
+		assert.isFalse("unknownPaths" in decodeConfig({ types: { Decision: { shape: DECISION_TABLE } } }));
 	});
 });

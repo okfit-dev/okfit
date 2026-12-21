@@ -162,3 +162,39 @@ describe("a misspelt [lint] key, whichever config file holds it", () => {
 		),
 	);
 });
+
+describe("a misspelt key of a shape table, whichever config file holds it", () => {
+	const shape = (key: string) => `[types.Decision.shape.sections.context]\nheading = "Context"\n${key} = false\n`;
+
+	it.effect("one written only in the local file is in the overlay it contributes, and in the resolved config", () =>
+		withDir("okfit-unknown-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, { "okfit.toml": '[bundle]\npath = "okf"\n', "okfit.local.toml": shape("requried") });
+				const path = "types.Decision.shape.sections.context.requried";
+				const overlay = yield* readLocalOverlay(join(dir, "okfit.toml"), join(dir, "okfit.local.toml"));
+				assert.deepStrictEqual(overlay.unknownPaths, { [path]: true });
+				assert.deepStrictEqual((yield* resolvedAt(dir)).config.unknownPaths, { [path]: true });
+			}).pipe(Effect.provide(TestPlatform)),
+		),
+	);
+
+	it.effect("one in a mounted bundle's own config reaches that bundle's report once, and not its neighbour's", () =>
+		withDir("okfit-unknown-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"okfit.toml": '[bundles.aa]\npath = "aa"\n[bundles.bb]\npath = "bb"\n',
+					"aa/okfit.toml": `[bundle]\npath = "."\n${shape("requried")}`,
+					"aa/index.md": "# Aa\n",
+					"bb/okfit.toml": `[bundle]\npath = "."\n${shape("required")}`,
+					"bb/index.md": "# Bb\n",
+				});
+				const set = yield* setAt(dir);
+				const runs = yield* runSet({ set, bundles: yield* selectBundles(set, Option.none()), now, tier: "edit" });
+				assert.deepStrictEqual(unknownKeyMessages(resultOf(runs.runs, "aa").report.lint), [
+					'Unknown config key "types.Decision.shape.sections.context.requried"',
+				]);
+				assert.deepStrictEqual(unknownKeyMessages(resultOf(runs.runs, "bb").report.lint), []);
+			}).pipe(Effect.provide(platform)),
+		),
+	);
+});
