@@ -33,4 +33,12 @@ jobs:
       dry-run: ${{ inputs.dry_run || false }}
       #auto-merge: "squash"
       skip-claude-review: false
-    secrets: inherit
+    # Explicit because `secrets: inherit` does not cross owners: the called workflow
+    # lives under spencerbeggs and this repository is under okfit-dev.
+    secrets:
+      APP_ID: ${{ secrets.APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      CLAUDE_REVIEW_PAT: ${{ secrets.CLAUDE_REVIEW_PAT }}
+      CUSTOM_REGISTRIES: ${{ secrets.CUSTOM_REGISTRIES }}
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
