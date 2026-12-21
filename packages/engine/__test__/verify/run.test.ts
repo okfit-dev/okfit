@@ -20,6 +20,7 @@ import {
 } from "../../src/verify/run.js";
 import { notCurrentDetail } from "../../src/verify/select.js";
 import { DIGEST, bindFixtures } from "../utils/binding.js";
+import { entryOf } from "../utils/entry.js";
 import { identityConfigGet } from "../utils/gitIdentity.js";
 import { TestPlatform } from "../utils/platform.js";
 
@@ -59,6 +60,7 @@ describe("runVerifyBatch (issue #138)", () => {
 					yield* Effect.promise(() => writeFile(join(root, "module.md"), "---\ntype: Module\ntitle: M\n---\n\n# M\n"));
 					const result = yield* runVerifyBatch({
 						bundleRoot: root,
+						entry: entryOf(root, "read-write"),
 						projectRoot: root,
 						config,
 						at: AT,
@@ -91,6 +93,7 @@ describe("runVerifyBatch (issue #138)", () => {
 				yield* Effect.promise(() => writeFile(join(root, "decisions", "d.md"), deprecated));
 				const result = yield* runVerifyBatch({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,
@@ -114,6 +117,7 @@ describe("runVerifyBatch (issue #138)", () => {
 				yield* Effect.promise(() => writeFile(join(root, "module.md"), "---\ntype: Module\ntitle: M\n---\n\n# M\n"));
 				const result = yield* runVerifyBatch({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,
@@ -126,6 +130,7 @@ describe("runVerifyBatch (issue #138)", () => {
 				);
 				const error = yield* runVerifyBatch({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,
@@ -151,6 +156,7 @@ describe("runVerifyBatch (issue #138)", () => {
 				const before = yield* Effect.promise(() => readFile(join(root, "decisions", "a.md"), "utf8"));
 				const error = yield* runVerifyBatch({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,
@@ -172,6 +178,7 @@ describe("runVerifyBatch (issue #138)", () => {
 				yield* Effect.promise(() => writeFile(join(root, "module.md"), "---\ntype: Module\ntitle: M\n---\n\n# M\n"));
 				const error = yield* runVerifyBatch({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,
@@ -223,6 +230,7 @@ describe("runVerify status (issue #185)", () => {
 		runVerify({
 			id: "decisions/a",
 			bundleRoot: root,
+			entry: entryOf(root, "read-write"),
 			projectRoot: root,
 			config,
 			at: AT,
@@ -383,6 +391,7 @@ describe("runVerify binds x-okfit-integrity.verified", () => {
 		runVerify({
 			id: "decisions/a",
 			bundleRoot: root,
+			entry: entryOf(root, "read-write"),
 			projectRoot: root,
 			config,
 			at,
@@ -536,7 +545,14 @@ describe("runVerify refuses a status outside the vocabulary (OKF 0.3 5.4, R7/R11
 				for (const [name, text] of Object.entries(seed)) {
 					yield* Effect.promise(() => writeFile(join(root, "decisions", `${name}.md`), text));
 				}
-				const base = { bundleRoot: root, projectRoot: root, config, at: AT, dryRun: false } as const;
+				const base = {
+					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
+					projectRoot: root,
+					config,
+					at: AT,
+					dryRun: false,
+				} as const;
 				for (const [name, raw] of [
 					["archived", "archived"],
 					["numeric", "5"],
@@ -594,6 +610,7 @@ describe("runVerify refuses a status outside the vocabulary (OKF 0.3 5.4, R7/R11
 				}
 				const result = yield* runVerifyBatch({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,
@@ -628,6 +645,7 @@ describe("runVerify and runVerifyBatch refuse a verification that would not be c
 	const generated = `generated:\n  by: process:sync\n  at: ${GENERATED}\n`;
 	const base = (root: string, at: string) => ({
 		bundleRoot: root,
+		entry: entryOf(root, "read-write"),
 		projectRoot: root,
 		config,
 		at: DateTime.makeUnsafe(at),

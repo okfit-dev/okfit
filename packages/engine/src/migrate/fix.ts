@@ -34,8 +34,17 @@ export interface MigrationFixOptions {
 	readonly files?: ReadonlyArray<string>;
 	readonly only?: ReadonlyArray<MigrationFixKind>;
 	readonly now: DateTime.Utc;
-	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. Absent: no access check. */
-	readonly entry?: BundleEntry;
+}
+
+/**
+ * What {@link applyMigrationFixes} takes: the plan's options, whether to write, and the bundle written into.
+ *
+ * @public
+ */
+export interface ApplyMigrationFixesOptions extends MigrationFixOptions {
+	readonly dryRun: boolean;
+	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. */
+	readonly entry: BundleEntry;
 }
 
 /**
@@ -541,7 +550,7 @@ export const writeMigrationPlan = Effect.fn("Migrate.writePlan")(function* (
  * @public
  */
 export const applyMigrationFixes = Effect.fn("Migrate.apply")(function* (
-	options: MigrationFixOptions & { readonly dryRun: boolean },
+	options: ApplyMigrationFixesOptions,
 ): Effect.fn.Return<
 	MigrationFixPlan,
 	PlatformError.PlatformError | MigrationWriteError | BundleReadOnlyError,

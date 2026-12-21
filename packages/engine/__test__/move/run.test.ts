@@ -17,6 +17,7 @@ import type { ProjectSeed } from "../fixtures/bundles.js";
 import { V02_PROJECT, V03_PROJECT } from "../fixtures/bundles.js";
 import { BODY, DIGEST, bindBodies, bindFixtures } from "../utils/binding.js";
 import { projectPlatform } from "../utils/bundle.js";
+import { entryOf } from "../utils/entry.js";
 import { HANG_TIMEOUT } from "../utils/linkFixture.js";
 import type { TestServices } from "../utils/platform.js";
 import { TestPlatform } from "../utils/platform.js";
@@ -83,6 +84,7 @@ const base = (okf: string, cwd: string, from: string, to: string) => ({
 	to,
 	cwd,
 	bundleRoot: okf,
+	entry: entryOf(okf, "read-write"),
 	config,
 	now: AT,
 });
@@ -674,6 +676,7 @@ describe("planMove with non-concept Markdown (memfs)", () => {
 					to: "metrics/gross-margin",
 					cwd: "/repo/okf",
 					bundleRoot: "/repo/okf",
+					entry: entryOf("/repo/okf", "read-write"),
 					config: config2,
 					now: AT,
 					dryRun,

@@ -11,6 +11,7 @@ import { locateIntegrity, removeIntegrityVerified } from "../../src/verify/integ
 import { locateVerifiedEntries } from "../../src/verify/revoke.js";
 import { runRevoke, runRevokeIds } from "../../src/verify/run.js";
 import { DIGEST, bindFixtures } from "../utils/binding.js";
+import { entryOf } from "../utils/entry.js";
 import { identityConfigGet } from "../utils/gitIdentity.js";
 import { TestPlatform } from "../utils/platform.js";
 
@@ -194,9 +195,14 @@ describe("runRevoke", () => {
 		});
 
 	const revoke = (root: string, dryRun = false) =>
-		runRevoke({ id: "decisions/a", bundleRoot: root, projectRoot: root, config, dryRun }).pipe(
-			Effect.provide(platform),
-		);
+		runRevoke({
+			id: "decisions/a",
+			bundleRoot: root,
+			entry: entryOf(root, "read-write"),
+			projectRoot: root,
+			config,
+			dryRun,
+		}).pipe(Effect.provide(platform));
 
 	const signalOf = (root: string) =>
 		Effect.gen(function* () {
@@ -339,6 +345,7 @@ describe("runRevoke", () => {
 				const error = yield* runRevoke({
 					id: "decisions/a",
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config: restricted,
 					dryRun: false,
@@ -367,7 +374,14 @@ describe("runRevoke", () => {
 			});
 
 		const revokeIds = (root: string, ids: ReadonlyArray<string>) =>
-			runRevokeIds({ ids, bundleRoot: root, projectRoot: root, config, dryRun: false }).pipe(Effect.provide(platform));
+			runRevokeIds({
+				ids,
+				bundleRoot: root,
+				entry: entryOf(root, "read-write"),
+				projectRoot: root,
+				config,
+				dryRun: false,
+			}).pipe(Effect.provide(platform));
 
 		it.effect("revokes every named concept and returns the results in order", () =>
 			withThree((root, file) =>
@@ -393,6 +407,7 @@ describe("runRevoke", () => {
 					const { revoked: results } = yield* runRevokeIds({
 						ids: ["decisions/a", "decisions/b"],
 						bundleRoot: root,
+						entry: entryOf(root, "read-write"),
 						projectRoot: root,
 						config,
 						dryRun: true,

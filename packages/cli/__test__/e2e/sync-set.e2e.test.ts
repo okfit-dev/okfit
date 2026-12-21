@@ -301,6 +301,21 @@ describe("okfit sync over a bundle set", () => {
 			);
 		}).pipe(Effect.provide(TestPlatform)),
 	);
+	it.effect("--publication in a read-only bundle is refused with exit 64 and writes nothing; a dry run is not", () =>
+		Effect.gen(function* () {
+			const seed = { ...setProject({ sharedAccess: "read" }), ...publicationIn("kit") };
+			const sandbox = yield* repoWith(seed);
+			const file = "bundles/shared/kit/publications/p.md";
+			const before = yield* read(sandbox, file);
+			const refused = yield* runOkfit(["sync", "--publication", "publications/p"], sandbox);
+			assert.strictEqual(refused.exitCode, 64, refused.stderr);
+			assert.include(refused.stderr, "kit");
+			assert.strictEqual(yield* read(sandbox, file), before);
+			const dry = yield* runOkfit(["sync", "--publication", "publications/p", "--dry-run"], sandbox);
+			assert.strictEqual(dry.exitCode, 0, dry.stderr);
+			assert.strictEqual(yield* read(sandbox, file), before);
+		}).pipe(Effect.provide(TestPlatform)),
+	);
 
 	it.effect("a renders entry naming a missing id with hostile characters prints one clean stderr line", () =>
 		Effect.gen(function* () {

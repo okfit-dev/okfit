@@ -63,8 +63,8 @@ export interface PlanMoveOptions {
 /** @public */
 export interface RunMoveOptions extends PlanMoveOptions {
 	readonly dryRun: boolean;
-	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. Absent: no access check. */
-	readonly entry?: BundleEntry;
+	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. */
+	readonly entry: BundleEntry;
 }
 
 /** Every failure {@link planMove} and {@link runMove} can raise. @public */

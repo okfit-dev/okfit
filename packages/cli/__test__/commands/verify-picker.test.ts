@@ -8,6 +8,7 @@ import { planVerifySet, runVerifyIds } from "@okfit/engine";
 import { DateTime, Effect, Exit, Fiber, Option } from "effect";
 import { pickConcepts, pickerLabel, pickerSections } from "../../src/commands/verify-picker.js";
 import { refusalLine } from "../../src/render/verify.js";
+import { entryOf } from "../utils/entry.js";
 import {
 	AT,
 	DRIFT_EDIT,
@@ -376,7 +377,7 @@ describe("pickConcepts", () => {
 	it.effect("the picked ids drive runVerifyIds: promote settles the draft, off keeps it", () =>
 		withBundle(FILES, (root) =>
 			Effect.gen(function* () {
-				const base = { ...options(root), at: AT, ids: ["decisions/a", "decisions/b"] };
+				const base = { ...options(root), entry: entryOf(root), at: AT, ids: ["decisions/a", "decisions/b"] };
 				yield* runVerifyIds({ ...base, dryRun: true, promote: true }).pipe(Effect.provide(platform));
 				assert.notInclude(yield* read(root, "decisions/a.md"), "human:ada");
 				yield* runVerifyIds({ ...base, dryRun: false, promote: false }).pipe(Effect.provide(platform));

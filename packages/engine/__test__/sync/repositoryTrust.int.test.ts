@@ -68,13 +68,13 @@ const repoWithAt = (repo: string, keys: ReadonlyArray<readonly [string, string]>
 	});
 
 /** The generated-mode plan, which walks the unstamped concept's history: every read runs in the bundle's repository. */
-const plan = (bundleRoot: string, checkout: Option.Option<string> | "no-entry") =>
+const plan = (bundleRoot: string, checkout: Option.Option<string>) =>
 	planSync({
 		bundleRoot,
 		config: OkfitConfig.DEFAULTS,
 		modes: new Set(["generated"]),
 		dryRun: true,
-		...(checkout === "no-entry" ? {} : { entry: entryOf(bundleRoot, "read-write", { checkout }) }),
+		entry: entryOf(bundleRoot, "read-write", { checkout }),
 	});
 
 const refusedKeysOf = (error: { readonly _tag: string }): ReadonlyArray<string> | undefined =>
@@ -83,19 +83,14 @@ const refusedKeysOf = (error: { readonly _tag: string }): ReadonlyArray<string> 
 		: undefined;
 
 layer(TrustLayer)("strict by default, pin only for the consumer's own repository", (it) => {
-	it.effect(
-		"an ordinary repository: the consumer's plan reads it; a checkout's, and one with no entry, are refused",
-		() =>
-			Effect.gen(function* () {
-				const { bundleRoot } = yield* repoWith(ORDINARY);
-				const consumer = yield* plan(bundleRoot, Option.none());
-				assert.deepStrictEqual(consumer.result.generated.written, ["a"], "the concept was walked and stamped");
-				const declared = yield* Effect.flip(plan(bundleRoot, Option.some("kb")));
-				assert.deepStrictEqual(refusedKeysOf(declared), STRICT_REFUSED);
-				// Fail closed: a caller that does not say whose repository it reads gets the strict allow-list.
-				const unknown = yield* Effect.flip(plan(bundleRoot, "no-entry"));
-				assert.deepStrictEqual(refusedKeysOf(unknown), STRICT_REFUSED);
-			}),
+	it.effect("an ordinary repository: the consumer's plan reads it; a checkout's is refused", () =>
+		Effect.gen(function* () {
+			const { bundleRoot } = yield* repoWith(ORDINARY);
+			const consumer = yield* plan(bundleRoot, Option.none());
+			assert.deepStrictEqual(consumer.result.generated.written, ["a"], "the concept was walked and stamped");
+			const declared = yield* Effect.flip(plan(bundleRoot, Option.some("kb")));
+			assert.deepStrictEqual(refusedKeysOf(declared), STRICT_REFUSED);
+		}),
 	);
 
 	it.effect("actions/checkout's credential includeIf keys: the consumer's plan follows them and reads (#1518)", () =>

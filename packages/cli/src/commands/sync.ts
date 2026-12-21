@@ -7,7 +7,6 @@ import {
 	Now,
 	SyncEnvelope,
 	SyncPublicationConflictError,
-	assertWritable,
 	collect,
 	forDiagnostics,
 	jsonError,
@@ -176,11 +175,10 @@ export const syncCommand = Command.make(
 					];
 					if (conflicts.length > 0) return yield* new SyncPublicationConflictError({ flags: conflicts });
 					const entry = yield* publicationHolder(project, input.publication.value, cwd);
-					// A dry run writes nothing, so it is never refused; any other run needs a bundle that may be written.
-					if (!input.dryRun) yield* assertWritable(entry);
 					const stamped = yield* stampPublication({
 						bundleRoot: entry.root,
 						id: input.publication.value,
+						entry,
 						dryRun: input.dryRun,
 					});
 					if (input.format === "json") {

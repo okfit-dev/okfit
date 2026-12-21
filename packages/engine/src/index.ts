@@ -132,7 +132,7 @@ export {
 	targetPaths,
 } from "./init/scaffold.js";
 export type { MigrationCode, MigrationFinding, MigrationFixKind } from "./migrate/findings.js";
-export type { MigrationFixOptions, MigrationFixPlan } from "./migrate/fix.js";
+export type { ApplyMigrationFixesOptions, MigrationFixOptions, MigrationFixPlan } from "./migrate/fix.js";
 export { applyMigrationFixes, planMigrationFixes } from "./migrate/fix.js";
 export type { CheckoutDeclaration } from "./mounts/declare.js";
 export {

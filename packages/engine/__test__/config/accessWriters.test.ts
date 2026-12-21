@@ -7,10 +7,11 @@ import { GitFixture } from "@effected/git/testing";
 import type { ActorPattern } from "@okfit/core";
 import { Bundle, OkfitConfig } from "@okfit/core";
 import { GitHistory } from "@okfit/profiles";
-import { DateTime, Effect, Layer, Option } from "effect";
+import { DateTime, Effect, Exit, Layer, Option } from "effect";
 import type { BundleEntry } from "../../src/config/set.js";
 import { applyMigrationFixes } from "../../src/migrate/fix.js";
 import { runMove } from "../../src/move/run.js";
+import { runNew } from "../../src/new/run.js";
 import { stampPublication } from "../../src/sync/publication.js";
 import { applySyncPlan, planSync, runSync } from "../../src/sync/run.js";
 import { runRevoke, runRevokeIds, runVerify, runVerifyBatch, runVerifyIds } from "../../src/verify/run.js";
@@ -24,7 +25,7 @@ import { snapshotTree } from "../utils/snapshot.js";
 
 /**
  * Task 8 of the multi-bundle slice: okfit's own writers refuse a `read` bundle before any file changes, and behave
- * exactly as before for a `read-write` one (or none at all). Every refusal asserts the whole bundle directory, by
+ * exactly as before for a `read-write` one. Every refusal asserts the whole bundle directory, by
  * relative path, size and content hash, is the same after as before.
  */
 
@@ -78,6 +79,7 @@ const syncOptions = (root: string, over: Record<string, unknown> = {}) => ({
 	config,
 	modes: new Set(["index" as const]),
 	dryRun: false,
+	entry: readWrite(root),
 	...over,
 });
 
@@ -105,15 +107,11 @@ describe("runSync and applySyncPlan", () => {
 		),
 	);
 
-	it.effect("write into a read-write bundle, and into one given no entry", () =>
+	it.effect("write into a read-write bundle", () =>
 		withBundle((root) =>
 			Effect.gen(function* () {
-				const withEntry = yield* runSync(syncOptions(root, { entry: readWrite(root) }));
-				assert.deepStrictEqual(withEntry.index.written, ["index.md"]);
-				assert.include(yield* Effect.promise(() => readFile(join(root, "index.md"), "utf8")), "a.md");
-				yield* Effect.promise(() => rm(join(root, "index.md")));
-				const without = yield* runSync(syncOptions(root));
-				assert.deepStrictEqual(without.index.written, ["index.md"]);
+				const result = yield* runSync(syncOptions(root, { entry: readWrite(root) }));
+				assert.deepStrictEqual(result.index.written, ["index.md"]);
 				assert.include(yield* Effect.promise(() => readFile(join(root, "index.md"), "utf8")), "a.md");
 			}),
 		),
@@ -121,11 +119,11 @@ describe("runSync and applySyncPlan", () => {
 });
 
 describe("applySyncPlan: the guard is the plan's own entry", () => {
-	it.effect("applies a plan built with no entry, with no access check", () =>
+	it.effect("carries the entry it was planned with", () =>
 		withBundle((root) =>
 			Effect.gen(function* () {
 				const plan = yield* planSync(syncOptions(root));
-				assert.isUndefined(plan.entry);
+				assert.strictEqual(plan.entry.access, "read-write");
 				assert.deepStrictEqual(plan.result.index.written, ["index.md"]);
 				const result = yield* applySyncPlan(plan);
 				assert.isFalse(result.dryRun);
@@ -138,7 +136,7 @@ describe("applySyncPlan: the guard is the plan's own entry", () => {
 		withBundle((root) =>
 			Effect.gen(function* () {
 				const plan = yield* planSync(syncOptions(root, { entry: readOnly(root) }));
-				assert.strictEqual(plan.entry?.access, "read");
+				assert.strictEqual(plan.entry.access, "read");
 				yield* refusedLeaving(root, applySyncPlan(plan));
 			}),
 		),
@@ -194,9 +192,9 @@ describe("applySyncPlan: --staged", () => {
 				// The restage first: git was never asked to add; then the tree.
 				assert.deepStrictEqual(calls, []);
 				assert.deepStrictEqual(yield* snapshotTree(bundle), before);
-				// And with the same plan minus the entry the restage does happen.
-				const { entry: _entry, ...unguarded } = plan;
-				yield* applySyncPlan(unguarded).pipe(Effect.provide(live(calls)));
+				// And with the same plan over a read-write entry the restage does happen.
+				const writable = { ...plan, entry: readWrite(bundle) };
+				yield* applySyncPlan(writable).pipe(Effect.provide(live(calls)));
 				assert.strictEqual(calls.length, 1);
 			} finally {
 				yield* Effect.promise(() => rm(root, { recursive: true, force: true }));
@@ -207,7 +205,7 @@ describe("applySyncPlan: --staged", () => {
 
 describe("stampPublication", () => {
 	const stamp = (root: string, over: Record<string, unknown> = {}) =>
-		stampPublication({ bundleRoot: root, id: "p", dryRun: false, ...over });
+		stampPublication({ bundleRoot: root, id: "p", dryRun: false, entry: readWrite(root), ...over });
 
 	it.effect("refuses a read bundle and writes nothing", () =>
 		withBundle((root) => refusedLeaving(root, stamp(root, { entry: readOnly(root) }))),
@@ -235,6 +233,7 @@ describe("verify writers", () => {
 		config,
 		at: AT,
 		dryRun: false,
+		entry: readWrite(root),
 		...over,
 	});
 
@@ -278,7 +277,7 @@ describe("verify writers", () => {
 		),
 	);
 
-	it.effect("a read-write bundle is written as before, with or without an entry, and revoked again", () =>
+	it.effect("a read-write bundle is written, and revoked again", () =>
 		withBundle((root) =>
 			Effect.gen(function* () {
 				const read = (name: string) => Effect.promise(() => readFile(join(root, name), "utf8"));
@@ -302,7 +301,17 @@ describe("verify writers", () => {
 
 describe("runMove", () => {
 	const move = (root: string, over: Record<string, unknown> = {}) =>
-		runMove({ from: "a", to: "alpha", cwd: root, bundleRoot: root, config, now: AT, dryRun: false, ...over });
+		runMove({
+			from: "a",
+			to: "alpha",
+			cwd: root,
+			bundleRoot: root,
+			config,
+			now: AT,
+			dryRun: false,
+			entry: readWrite(root),
+			...over,
+		});
 
 	it.effect("refuses a read bundle and writes nothing", () =>
 		withBundle((root) => refusedLeaving(root, move(root, { entry: readOnly(root) }))),
@@ -339,6 +348,7 @@ describe("applyMigrationFixes", () => {
 				target: "0.3",
 				now: DateTime.makeUnsafe("2026-11-24T00:00:00Z"),
 				dryRun: false,
+				entry: readWrite(ROOT),
 				...over,
 			});
 		});
@@ -358,4 +368,95 @@ describe("applyMigrationFixes", () => {
 			assert.notStrictEqual(JSON.stringify(yield* snapshotTree(ROOT)), JSON.stringify(before));
 		}).pipe(Effect.provide(on)),
 	);
+
+	it.effect("writes nothing when called without its entry", () =>
+		Effect.gen(function* () {
+			const before = yield* snapshotTree(ROOT);
+			const exit = yield* Effect.exit(fix({ entry: undefined }));
+			assert.isTrue(Exit.isFailure(exit));
+			assert.deepStrictEqual(yield* snapshotTree(ROOT), before);
+		}).pipe(Effect.provide(on)),
+	);
+});
+
+describe("a writer called without its entry", () => {
+	const common = (root: string) => ({ bundleRoot: root, projectRoot: root, config, at: AT, dryRun: false });
+	// What an untyped caller can still do. Each case is typed as the writer's real options, with `entry` missing.
+	const without = <O>(options: unknown): O => options as O;
+	const writers: ReadonlyArray<
+		readonly [name: string, run: (root: string) => Effect.Effect<unknown, unknown, Layer.Success<typeof platform>>]
+	> = [
+		["runSync", (root) => runSync(without({ bundleRoot: root, config, modes: new Set(["index"]), dryRun: false }))],
+		[
+			"applySyncPlan",
+			(root) =>
+				Effect.flatMap(planSync(syncOptions(root, { entry: readWrite(root) })), ({ entry: _entry, ...plan }) =>
+					applySyncPlan(without(plan)),
+				),
+		],
+		["stampPublication", (root) => stampPublication(without({ bundleRoot: root, id: "p", dryRun: false }))],
+		["runVerify", (root) => runVerify(without({ ...common(root), id: "a" }))],
+		["runVerifyBatch", (root) => runVerifyBatch(without({ ...common(root), types: [] }))],
+		["runVerifyIds", (root) => runVerifyIds(without({ ...common(root), ids: ["a"] }))],
+		[
+			"runMove",
+			(root) =>
+				runMove(without({ from: "a", to: "alpha", cwd: root, bundleRoot: root, config, now: AT, dryRun: false })),
+		],
+		[
+			"runNew",
+			(root) =>
+				runNew(
+					without({
+						type: "Module",
+						options: { title: "New", description: "A new one." },
+						bundleRoot: root,
+						config,
+						profile: Option.none(),
+						now: AT,
+						dryRun: false,
+					}),
+				),
+		],
+	];
+
+	for (const [name, run] of writers) {
+		it.effect(`${name} writes nothing`, () =>
+			withBundle((root) =>
+				Effect.gen(function* () {
+					const before = yield* snapshotTree(root);
+					const exit = yield* Effect.exit(Effect.suspend(() => run(root)));
+					assert.isTrue(Exit.isFailure(exit));
+					assert.deepStrictEqual(yield* snapshotTree(root), before);
+				}),
+			),
+		);
+	}
+
+	it.effect("runRevoke and runRevokeIds write nothing", () =>
+		withBundle((root) =>
+			Effect.gen(function* () {
+				// Verified first, so there is something each could revoke.
+				yield* runVerify({ ...common(root), entry: readWrite(root), id: "a" });
+				const before = yield* snapshotTree(root);
+				const one = yield* Effect.exit(runRevoke(without({ ...common(root), id: "a" })));
+				assert.isTrue(Exit.isFailure(one));
+				assert.deepStrictEqual(yield* snapshotTree(root), before);
+				const ids = yield* Effect.exit(runRevokeIds(without({ ...common(root), ids: ["a"] })));
+				assert.isTrue(Exit.isFailure(ids));
+				assert.deepStrictEqual(yield* snapshotTree(root), before);
+			}),
+		),
+	);
+
+	it("is a type error", () => {
+		type Migration = Parameters<typeof applyMigrationFixes>[0];
+		const migration: Omit<Migration, "entry"> = {} as Omit<Migration, "entry">;
+		// @ts-expect-error entry is required
+		const _apply: Migration = migration;
+		type Sync = Parameters<typeof runSync>[0];
+		const sync: Omit<Sync, "entry"> = {} as Omit<Sync, "entry">;
+		// @ts-expect-error entry is required
+		const _sync: Sync = sync;
+	});
 });

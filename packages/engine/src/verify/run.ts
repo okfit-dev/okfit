@@ -60,8 +60,8 @@ export interface VerifyOptions {
 	readonly projectRoot: string;
 	/** Already merged `DEFAULTS < profile < file` by the caller. */
 	readonly config: OkfitConfig;
-	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. Absent: no access check. */
-	readonly entry?: BundleEntry;
+	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. */
+	readonly entry: BundleEntry;
 	/** The time the verification is dated: `--at` when given, else the run's clock. */
 	readonly at: DateTime.Utc;
 	/** The clock, to tell a `generated.at` later than now from one later than `--at`; absent: no refusal says "later than now". */
@@ -108,8 +108,8 @@ export interface VerifyBatchOptions {
 	readonly bundleRoot: string;
 	readonly projectRoot: string;
 	readonly config: OkfitConfig;
-	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. Absent: no access check. */
-	readonly entry?: BundleEntry;
+	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. */
+	readonly entry: BundleEntry;
 	readonly at: DateTime.Utc;
 	/** The clock; absent: no refusal says "later than now". */
 	readonly now?: DateTime.Utc;
@@ -506,8 +506,8 @@ export interface RevokeOptions {
 	readonly bundleRoot: string;
 	readonly projectRoot: string;
 	readonly config: OkfitConfig;
-	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. Absent: no access check. */
-	readonly entry?: BundleEntry;
+	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. */
+	readonly entry: BundleEntry;
 	readonly dryRun: boolean;
 }
 
@@ -625,8 +625,8 @@ export interface RevokeIdsOptions {
 	readonly bundleRoot: string;
 	readonly projectRoot: string;
 	readonly config: OkfitConfig;
-	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. Absent: no access check. */
-	readonly entry?: BundleEntry;
+	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. */
+	readonly entry: BundleEntry;
 	readonly dryRun: boolean;
 }
 
@@ -740,8 +740,8 @@ export interface VerifyIdsOptions {
 	readonly bundleRoot: string;
 	readonly projectRoot: string;
 	readonly config: OkfitConfig;
-	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. Absent: no access check. */
-	readonly entry?: BundleEntry;
+	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. */
+	readonly entry: BundleEntry;
 	readonly at: DateTime.Utc;
 	/** The clock; absent: no refusal says "later than now". */
 	readonly now?: DateTime.Utc;

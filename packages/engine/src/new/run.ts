@@ -48,8 +48,8 @@ export interface PlanNewOptions {
 /** @public */
 export interface RunNewOptions extends PlanNewOptions {
 	readonly dryRun: boolean;
-	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before anything is made, a dry run never. Absent: no access check. */
-	readonly entry?: BundleEntry;
+	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before anything is made, a dry run never. */
+	readonly entry: BundleEntry;
 }
 
 /** Every failure {@link planNew} and {@link runNew} can raise. @public */

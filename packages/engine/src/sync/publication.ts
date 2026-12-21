@@ -77,8 +77,8 @@ export const stampPublication = (options: {
 	readonly bundleRoot: string;
 	readonly id: string;
 	readonly dryRun: boolean;
-	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. Absent: no access check. */
-	readonly entry?: BundleEntry;
+	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. */
+	readonly entry: BundleEntry;
 }): Effect.Effect<
 	PublicationEnvelope,
 	| PublicationNotFoundError

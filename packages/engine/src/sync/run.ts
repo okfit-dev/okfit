@@ -81,10 +81,10 @@ export interface SyncOptions {
 	 */
 	readonly now?: DateTime.Utc;
 	/**
-	 * The bundle this writes into. When given, a `read` bundle is refused ({@link BundleReadOnlyError}) before any file
-	 * changes; a dry run is never refused. Absent: no access check, as before the bundle set existed.
+	 * The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry
+	 * run never. Its checkout decides the trust the plan's git reads run under.
 	 */
-	readonly entry?: BundleEntry;
+	readonly entry: BundleEntry;
 }
 
 /**
@@ -144,10 +144,9 @@ export interface SyncResult {
 
 // The staged-mode reads run inside the bundle's repository under the kit's untrusted mode (`inBundleRepository`): its
 // configured commands (fsmonitor, filters, hooks) never run. The plan's trust comes from its entry (`repositoryTrustFor`):
-// the pin form for a bundle the resolver placed in no declared checkout, the strict allow-list otherwise, and with no
-// entry at all. The restage `add` is a write into the user's own repository and runs under that repository's config,
-// so it is not wrapped. The reads share one
-// `reuse: "scope"` discovery; none of them is a mutating member, so the cache is never cleared inside it.
+// the pin form for a bundle the resolver placed in no declared checkout, the strict allow-list otherwise. The restage
+// `add` is a write into the user's own repository and runs under that repository's config, so it is not wrapped. The
+// reads share one `reuse: "scope"` discovery; none of them is a mutating member, so the cache is never cleared inside it.
 const readsInRepository = inBundleRepository;
 
 /** A selected-`false` placeholder for a mode `--only` excluded from (contract §5). */
@@ -166,7 +165,7 @@ export interface SyncPlan {
 	readonly pending: ReadonlyArray<PendingWrite>;
 	readonly restage?: { readonly repoRoot: string; readonly files: ReadonlyArray<string> };
 	/** The `entry` the plan was computed for: {@link applySyncPlan} refuses a `read` one before it writes or stages anything. */
-	readonly entry?: BundleEntry;
+	readonly entry: BundleEntry;
 }
 
 /**
@@ -430,7 +429,7 @@ export const planSync: (
 			},
 			pending: snapshotted,
 			...(restage === undefined ? {} : { restage }),
-			...(options.entry === undefined ? {} : { entry: options.entry }),
+			entry: options.entry,
 		} satisfies SyncPlan;
 	},
 	(effect, options) => repositoryTrustFor(options.entry)(effect),
@@ -446,9 +445,7 @@ export const planSync: (
  *
  * @remarks
  * The access guard is the plan's own {@link SyncPlan.entry}, copied there by {@link planSync} from
- * {@link SyncOptions.entry}. A plan built without an entry is applied with no access check (the behaviour before the
- * bundle set existed), and so is a hand-built {@link SyncPlan}. A caller working over a bundle set must plan with the
- * bundle's entry; the check then runs here before any write and before the `--staged` re-add.
+ * {@link SyncOptions.entry}. The check runs here, before any write and before the `--staged` re-add.
  *
  * @public
  */

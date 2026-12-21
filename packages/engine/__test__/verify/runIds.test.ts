@@ -7,6 +7,7 @@ import type { ActorPattern } from "@okfit/core";
 import { Bundle, Derive, OkfitConfig } from "@okfit/core";
 import { DateTime, Effect, Exit, Layer } from "effect";
 import { runVerifyIds } from "../../src/verify/run.js";
+import { entryOf } from "../utils/entry.js";
 import { identityConfigGet } from "../utils/gitIdentity.js";
 import { TestPlatform } from "../utils/platform.js";
 
@@ -44,6 +45,7 @@ describe("runVerifyIds (issue #214)", () => {
 
 	const options = (root: string, ids: ReadonlyArray<string>, extra: { dryRun?: boolean; promote?: boolean } = {}) => ({
 		bundleRoot: root,
+		entry: entryOf(root, "read-write"),
 		projectRoot: root,
 		config,
 		at: AT,
@@ -211,6 +213,7 @@ describe("runVerifyIds refreshStaleAfter (issue #228)", () => {
 	const run = (root: string, ids: ReadonlyArray<string>, refreshStaleAfter?: boolean) =>
 		runVerifyIds({
 			bundleRoot: root,
+			entry: entryOf(root, "read-write"),
 			projectRoot: root,
 			config,
 			at: AT,
@@ -280,6 +283,7 @@ describe("runVerifyIds refreshStaleAfter (issue #228)", () => {
 				Effect.gen(function* () {
 					const result = yield* runVerifyIds({
 						bundleRoot: root,
+						entry: entryOf(root, "read-write"),
 						projectRoot: root,
 						config,
 						at: AT,
@@ -361,6 +365,7 @@ describe("runVerifyIds skips a status outside the vocabulary (OKF 0.3 5.4, #507)
 	) =>
 		runVerifyIds({
 			bundleRoot: root,
+			entry: entryOf(root, "read-write"),
 			projectRoot: root,
 			config,
 			at: AT,
@@ -492,6 +497,7 @@ describe("runVerifyIds refuses a verification that would not be current (OKF 0.3
 				yield* Effect.promise(() => writeFile(join(root, "decisions/l.md"), late));
 				const args = {
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,
@@ -536,6 +542,7 @@ describe("runVerifyIds refuses a verification that would not be current (OKF 0.3
 				yield* Effect.promise(() => writeFile(join(root, "decisions/m.md"), later));
 				const result = yield* runVerifyIds({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,
@@ -578,6 +585,7 @@ describe("runVerifyIds refuses a verification that would not be current (OKF 0.3
 				}
 				const result = yield* runVerifyIds({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,
@@ -603,6 +611,7 @@ describe("runVerifyIds refuses a verification that would not be current (OKF 0.3
 				yield* Effect.promise(() => writeFile(join(root, "decisions/l.md"), late));
 				const result = yield* runVerifyIds({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,
@@ -634,6 +643,7 @@ describe("runVerifyIds refuses a verification that would not be current (OKF 0.3
 				yield* Effect.promise(() => writeFile(join(root, "decisions/near.md"), stamp("2026-09-16T12:02:00Z")));
 				const args = {
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,

@@ -8,6 +8,7 @@ import { DateTime, Effect, FileSystem, Layer, Option } from "effect";
 import { runSync } from "../../src/sync/run.js";
 import { runVerify, runVerifyBatch } from "../../src/verify/run.js";
 import { ROOT, seedPlatform } from "../utils/bundle.js";
+import { entryOf } from "../utils/entry.js";
 import { identityConfigGet } from "../utils/gitIdentity.js";
 
 /**
@@ -31,7 +32,13 @@ const config = OkfitConfig.merge(OkfitConfig.DEFAULTS, {
 	actors: { humans: ["human:ada" as ActorPattern] },
 	extensions: {},
 });
-const options = { bundleRoot: ROOT, projectRoot: REPO, config, dryRun: false } as const;
+const options = {
+	bundleRoot: ROOT,
+	entry: entryOf(ROOT, "read-write"),
+	projectRoot: REPO,
+	config,
+	dryRun: false,
+} as const;
 const batchOptions = { ...options, at: T3, types: [] as ReadonlyArray<string> };
 
 const decision = (digest: string, body: string): string =>
