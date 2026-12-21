@@ -8,7 +8,6 @@ import type { EngineServices } from "../engine/Engine.js";
 import { make } from "../engine/Engine.js";
 import { LOCAL_TRACKED } from "../engine/setStep.js";
 import type { RevalidateError, RevalidateTier } from "../session/tier.js";
-import { loadSet, referenceContextFor } from "./references.js";
 import { refusedCheckoutFinding } from "./refusedCheckout.js";
 import type { RunResult } from "./run.js";
 
@@ -69,14 +68,15 @@ export const diagnosticsOf = (bundleRun: BundleRun): ReadonlyArray<Diagnostic> =
  * at `options.tier` (default `full`).
  *
  * @remarks
- * Loads every present bundle of the set, selected or not, so references can land in any of them, then pins each requested
- * present entry on the engine and validates them all in one event, and appends the entry's own findings
- * (`config-misplaced-key`) to its `report.lint`. A `not-mounted` or `invalid` entry is not run and has no result. A bundle
- * in a declared checkout whose own git config names a key okfit will not run git under has no result either, and carries
- * one `bundle-config-invalid` error finding (whatever the lint is set to) naming the bundle and the refused keys, so the
- * other bundles still report. A bundle that fails to load, or a refusal in the consumer's own repository, fails the whole
- * run, with the first failure in the order of `bundles`. The `full` tier adds the set's `config-local-tracked` finding
- * unless it is disabled.
+ * Pins each requested present entry on the engine and validates them all in one event, which reads the requested present
+ * bundles and those their declared references point into, each once. The references of a referenced bundle are not
+ * followed, and no other bundle of the set is read. The entry's own findings (`config-misplaced-key`) are appended to
+ * its `report.lint`. A `not-mounted` or `invalid` entry is not run and has no result. A bundle in a declared checkout
+ * whose own git config names a key okfit will not run git under has no result either, and carries one
+ * `bundle-config-invalid` error finding (whatever the lint is set to) naming the bundle and the refused keys, so the
+ * other bundles still report. A bundle that has to be read and cannot be, or a refusal in the consumer's own
+ * repository, fails the whole run, with the first failure in the order of `bundles`. The `full` tier adds the set's
+ * `config-local-tracked` finding unless it is disabled.
  *
  * @public
  */
@@ -85,13 +85,10 @@ export const runSet = (options: SetRunOptions): Effect.Effect<SetRunResult, Reva
 		Effect.gen(function* () {
 			const path = yield* Path.Path;
 			const tier = options.tier ?? "full";
-			// Load every present bundle of the set first, selected or not: a reference may land in a bundle that is not
-			// being validated, and it must still read as a concept (and as a local-only one).
-			const loadedSet = yield* loadSet(options.set);
 			const engine = yield* make(
 				options.disabledChecks === undefined ? {} : { disabledChecks: options.disabledChecks },
 			);
-			const entries = options.bundles.filter((entry) => entry.state === "present" && loadedSet.loaded.has(entry.root));
+			const entries = options.bundles.filter((entry) => entry.state === "present");
 			const outcome = yield* engine.dispatch({
 				changes: entries.map((entry) => ({
 					_tag: "BundlePinned" as const,
@@ -109,7 +106,8 @@ export const runSet = (options: SetRunOptions): Effect.Effect<SetRunResult, Reva
 				now: options.now,
 				tier,
 				validate: entries.map((entry) => entry.root),
-				references: new Map(entries.map((entry) => [entry.root, referenceContextFor(entry, loadedSet)] as const)),
+				// A reference may land in a bundle that is not being validated: the engine reads those too, from the set.
+				pinnedSet: options.set,
 				...(options.target === undefined ? {} : { target: options.target }),
 			});
 			const runs: Array<BundleRun> = [];

@@ -149,6 +149,14 @@ export interface EngineEvent {
 	 * `edit` tier, and built on the `edit` tier too for a bundle that declares a reference and has no context yet.
 	 */
 	readonly references?: ReadonlyMap<string, ReferenceContext>;
+	/**
+	 * The bundle set the pinned bundles of `validate` belong to. The engine then reads what they need of it into its
+	 * documents, once each, and builds their reference contexts from that; `references` is not read. A folder bundle's
+	 * context is still its folder's.
+	 *
+	 * @internal
+	 */
+	readonly pinnedSet?: BundleSet;
 	/** `validate --target`: adds `RunResult.migration`, for pinned and folder bundles alike. */
 	readonly target?: string;
 	/**

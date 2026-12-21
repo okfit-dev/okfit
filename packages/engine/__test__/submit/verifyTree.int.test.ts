@@ -8,6 +8,7 @@
 // its fsmonitor, gpg program (with a forged-signature commit and log.showSignature) and clean filter, and checks the
 // kit's allow-list refuses the tree and none runs on the verifyTree path. The control is plain reads of the same
 // tree, which run all three.
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
@@ -104,6 +105,19 @@ describe("verifyTree", () => {
 				assert.strictEqual(verdict.notes.length, 1);
 				assert.strictEqual(verdict.notes[0]?.bundle, "beta");
 				assert.strictEqual(verdict.notes[0]?.count, 1);
+			}).pipe(Effect.provide(platform)),
+		),
+	);
+
+	it.effect("an untouched bundle that cannot be loaded fails the check: every present bundle is read", () =>
+		withDir("okfit-verify-tree-", (dir) =>
+			Effect.gen(function* () {
+				yield* knowledgeRepo(dir);
+				yield* writeTree(dir, { "alpha/idea.md": NOTE("\n\nMore.") });
+				// Past the loader's depth limit (256 levels): a load failure that works whoever runs the test.
+				yield* Effect.sync(() => mkdirSync(join(dir, "beta", "d/".repeat(260)), { recursive: true }));
+				const error = yield* Effect.flip(verifyTree(dir, ["alpha"]));
+				assert.strictEqual(error._tag, "BundleDepthExceededError");
 			}).pipe(Effect.provide(platform)),
 		),
 	);

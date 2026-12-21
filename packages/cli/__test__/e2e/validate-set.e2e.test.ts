@@ -158,6 +158,30 @@ describe("okfit validate over a bundle set", () => {
 			}).pipe(Effect.provide(TestPlatform)),
 	);
 
+	// `okf` references `kit` and nothing else, so `patterns` is no part of the run (#622).
+	it.effect.skipIf(process.getuid?.() === 0)(
+		"validate and lint both ignore an unreadable bundle the named one does not reference, and both fail on one it does",
+		() =>
+			Effect.gen(function* () {
+				const sandbox = yield* Effect.promise(() => makeSandbox());
+				yield* Effect.promise(() => writeSeedInto(sandbox.cwd, setProject()));
+				const index = (bundle: string) => join(sandbox.cwd, "bundles", "shared", bundle, "index.md");
+				const exitCodes = (bundle: string, args: ReadonlyArray<string>) =>
+					Effect.gen(function* () {
+						yield* Effect.promise(() => chmod(index(bundle), 0o000));
+						const codes: Array<number> = [];
+						for (const command of ["validate", "lint"]) {
+							codes.push((yield* runOkfit([command, ...args, "--format", "json"], sandbox)).exitCode);
+						}
+						return codes;
+					}).pipe(Effect.ensuring(Effect.promise(() => chmod(index(bundle), 0o644))));
+				assert.deepStrictEqual(yield* exitCodes("patterns", ["--bundle", "okf"]), [0, 0]);
+				assert.deepStrictEqual(yield* exitCodes("kit", ["--bundle", "okf"]), [3, 3]);
+				// Control: over every bundle, `patterns` is selected.
+				assert.deepStrictEqual(yield* exitCodes("patterns", []), [3, 3]);
+			}).pipe(Effect.provide(TestPlatform)),
+	);
+
 	it.effect("--bundle kit reports only kit", () =>
 		Effect.gen(function* () {
 			const { sandbox, result } = yield* inSandbox(failing, ["validate", "--bundle", "kit", "--format", "json"]);

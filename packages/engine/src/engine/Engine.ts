@@ -48,7 +48,7 @@ import { NO_PLAN, isFolderChange, makeFolders } from "./folders.js";
 import { renderDiagnostics } from "./render.js";
 import { makeReportFacts } from "./reportFacts.js";
 import { identical, sameOption } from "./same.js";
-import type { RootPrep, StepOutcome } from "./setStep.js";
+import type { PinnedLoad, RootPrep, StepOutcome } from "./setStep.js";
 import { makeSetSteps } from "./setStep.js";
 
 /**
@@ -674,6 +674,7 @@ const build = (
 			root: string,
 			event: EngineEvent,
 			references: ReadonlyMap<string, ReferenceContext> | undefined,
+			pinned: PinnedLoad | undefined,
 			prepared: ReadonlyMap<string, RootPrep>,
 			recomputed: Array<Recomputed>,
 			checkRuns: Array<CheckRun>,
@@ -694,6 +695,7 @@ const build = (
 						inputs: inputs.value,
 						event,
 						references: references?.get(root),
+						pinned,
 						prepared,
 						recomputed,
 						span,
@@ -763,8 +765,13 @@ const build = (
 			const roots = selectRoots(event, applied.touched, applied.folders.size > 0);
 			// The set step: once per folder that this event resolved or whose bundles it validates, before any of them runs.
 			const prepared = yield* steps.prepare({ event, roots, resolved: applied.folders, recomputed });
+			// The pinned bundles' own set, when the event names one: read before any of them runs, as a folder's is.
+			const pinned =
+				event.pinnedSet === undefined
+					? undefined
+					: yield* steps.loadPinned({ set: event.pinnedSet, roots, tier: event.tier, recomputed });
 			for (const root of roots) {
-				outcomes.set(root, yield* validate(root, event, references, prepared, recomputed, checkRuns));
+				outcomes.set(root, yield* validate(root, event, references, pinned, prepared, recomputed, checkRuns));
 			}
 			const outcome: EventOutcome = {
 				sequence: applied.sequence,

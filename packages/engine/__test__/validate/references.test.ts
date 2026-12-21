@@ -835,7 +835,7 @@ describe("a reference root that escapes its checkout", () => {
 	);
 });
 
-describe("runSet loads the whole set for references", () => {
+describe("runSet loads the bundles a reference points into", () => {
 	const OWN = (extra: string): string => `[bundle]\npath = "."\nprofile = "none"\n${extra}`;
 	const SKIP = { tier: "edit" } as const;
 
