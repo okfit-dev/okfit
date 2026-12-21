@@ -10059,15 +10059,15 @@ const guardTargets = (command, cwd, deadline = noDeadline) => {
 };
 // src/guard/trust.ts
 const VARIABLE = "OKFIT_TRUSTED_ROOTS";
-const SUFFIX = ["Give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal."];
+const HAND_OVER = "Give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal.";
 const trustDenyReason = (finding) => finding === "trust" ? [
 	"okfit: refusing to run `okfit trust`.",
 	"Profile code runs with the user's permissions, so only the user grants it: an agent must not grant it, on its own or when asked to.",
-	`${SUFFIX[0]} \`okfit trust --list\` and \`okfit trust --dry-run\` are allowed.`
+	`${HAND_OVER} \`okfit trust --list\` and \`okfit trust --dry-run\` are allowed.`
 ].join("\n") : [
 	`okfit: refusing to set ${VARIABLE}.`,
 	"It grants profile code to every okfit run it reaches, with no review, so only the user sets it: an agent must not grant profile code, on its own or when asked to.",
-	SUFFIX[0]
+	HAND_OVER
 ].join("\n");
 const MAX_NESTING = 8;
 const SHELLS = /* @__PURE__ */ new Set([
