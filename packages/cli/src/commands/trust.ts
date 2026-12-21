@@ -1,4 +1,6 @@
 import { Cancelled, CliFormat, CliInteractive, Doc } from "@effected/cli-kit";
+import type { AudienceKind } from "@effected/env";
+import { Audience } from "@effected/env";
 import { CurrentDistribution } from "@effected/kit";
 import type { ProfileGrant } from "@okfit/engine";
 import {
@@ -81,6 +83,28 @@ const withFailureEnvelope = <A, E, R>(json: boolean, program: Effect.Effect<A, E
 };
 
 /**
+ * The refusal an agent audience gets for an `okfit trust` that would record a grant, or `undefined`: only the user grants
+ * profile code. Looking (`--list`, `--dry-run`) is allowed, and so is `okfit untrust`, which has no such check (it only
+ * removes privilege). `--yes` and `--track` change nothing here. The audience is the CLI's own (flag, then `OKFIT_AUDIENCE`,
+ * then detection), so a person who runs the command from a shell an agent host detected as an agent says who they are with
+ * their own flag or variable (`okf/decisions/profile-code-grants.md`). This is a second layer behind the plugin's guard, not a
+ * boundary: an agent with a shell can set the audience too, and the words give it no way around.
+ *
+ * @internal
+ */
+export const agentRefusal = (
+	audience: AudienceKind,
+	flags: { readonly list: boolean; readonly dryRun: boolean },
+): TrustError | undefined =>
+	audience === "agent" && !flags.list && !flags.dryRun
+		? new TrustError({
+				reason: "agent",
+				message:
+					"only the user grants profile code, and this run is an agent's: nothing was granted; give the user the command (okfit trust, with --dry-run to preview it) to run in their own terminal",
+			})
+		: undefined;
+
+/**
  * `okfit trust [--yes] [--dry-run] [--track] [--foreign-owner] [--list] [--root <dir>] [--config <file>] [--format human|json]`:
  * grants the working repository's profile code on this machine. The project's own `[profiles] allow_code = true` must already be
  * set; this never turns it on. Nothing is imported: the plan reads the manifests and the code modules as text.
@@ -128,6 +152,9 @@ export const trustCommand = Command.make(
 							"--track and --foreign-owner do not combine: a path-only grant of another user's files would run whatever they come to hold; drop --track to pin what you reviewed",
 					});
 				}
+				// Only the user grants profile code: refused before anything is read, whatever --yes and --track say.
+				const refused = agentRefusal((yield* Audience).kind, input);
+				if (refused !== undefined) return yield* refused;
 				const file = yield* profileGrantsPath;
 				const base = { okfitVersion: CLI_VERSION, ...(distribution === undefined ? {} : { distribution }) };
 

@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T01:41:16Z
+  at: 2026-12-21T02:57:02Z
 x-okfit-integrity:
   generated:
-    body: 61a8705277f5ed37
+    body: 1a951c14fd82973e
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -156,7 +156,7 @@ detection), and giving more than one flag is exit `64`.
 `CliRuntime.main`'s `env: { audienceEnvVar: "OKFIT_AUDIENCE" }` wires the
 audience, `CliTheme` and the interactive-terminal gate, and `main.ts` runs
 the root command through `CliAudience.run`. The audience shapes presentation
-and decides whether prompting is allowed; it never refuses a command.
+and decides whether prompting is allowed; it never refuses a command, except `okfit trust`, which refuses an agent audience when it would record a grant (exit `64`).
 Interactivity is the audience being human with a terminal on stdin and
 stdout, and not `--format json`.
 

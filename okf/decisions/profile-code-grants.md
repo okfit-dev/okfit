@@ -23,11 +23,11 @@ sources:
     title: The allow-list behind the editor's quick fix that opens a terminal with okfit trust typed.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T02:37:51Z
+  at: 2026-12-21T02:57:02Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: ee85ac3f6d222894
+    body: 789a3a3373bd7652
 ---
 
 # Profile code also needs a grant the user made on this machine, and an agent cannot make one
@@ -142,11 +142,15 @@ limits, not bugs:
   every profile with code stays held and `okfit trust` exits 3 instead of writing through the link. The remedy names the
   directory: replace the link with a real directory (or point the XDG data home at one). Dotfile managers and containers that
   link `~/.local/share/okfit` hit it; the grants file itself being a link is refused the same way.
-- **The agent block lives only in the plugin's guard, and the CLI has no agent refusal.** The `okfit` binary cannot tell who runs
-  it: it refuses nothing because the caller is an agent. A session without the plugin, a shell command the guard does not read
-  (see the next bullet), or an agent given a terminal can run `okfit trust --yes`, which grants with no prompt. What closes that
-  is the prompt (a person answers it, and it starts on No) and the guard's deny for the common spellings, not the CLI. A CLI-side
-  refusal (for example on an agent audience or a non-terminal `--yes` with no human confirmation) is not built; it is a follow-up.
+- **Two layers keep an agent from granting, and neither is a boundary.** The plugin's guard denies the shell commands that run
+  `okfit trust` (above), and the CLI itself refuses, with exit 64, any `okfit trust` that would record a grant when its audience
+  is an agent (`--agent`, then `OKFIT_AUDIENCE`, then detection: the CLI's own audience, the one that gates prompts), `--yes`
+  and `--track` included, before it reads anything. `--list`, `--dry-run` and `okfit untrust` are not refused. The CLI's words
+  say only the user grants and to give the user the command; they name no way around it. An agent with a shell can say the audience is
+  human (`OKFIT_AUDIENCE=human`, `--human`) just as the user does, and the guard denies those spellings too, so the CLI refusal
+  catches the agent that runs `okfit trust` without the plugin or in a spelling the guard does not read; it does not stop one that is
+  determined. A person who runs the command in a shell an agent host was detected in (a `!` command in Claude Code) says who they
+  are with the same flag or variable. What stays open is what the guard's own limits leave open, and a session with no plugin.
 - **The agent guard is advice with a hole, not a control.** It fails open on an error of its own and on an unreadable input, and
   it reads no script in a file, alias, variable holding the command, `set -a`, `read` or `printf -v` into the variable, or a
   `Write` or `Edit` that puts the variable in an rc file or `.env` ([what it does not read](../limitations/guard-unread-expansions.md)).

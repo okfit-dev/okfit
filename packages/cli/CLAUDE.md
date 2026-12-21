@@ -108,7 +108,9 @@ To run the built bin by hand, after `pnpm build`, preload the sibling resolver, 
 Global audience flags (`--audience <human|agent|ci>`, `--human`, `--agent`,
 `--ci`, env `OKFIT_AUDIENCE`; more than one is exit `64`) are valid on every
 subcommand. The audience shapes output and gates prompting; it never
-refuses a command. Prompts (the `okfit verify` picker, the `okfit init`
+refuses a command, except `okfit trust`, which refuses an agent audience when it would record a grant (`agentRefusal` in
+`commands/trust.ts`, exit `64`; `--list`, `--dry-run` and `untrust` are allowed): only the user grants profile code, and the
+refusal is a second layer behind the plugin's guard, not a boundary. Prompts (the `okfit verify` picker, the `okfit init`
 wizard) run only when interactive and are loaded lazily (`ink`/`react`);
 cancelling is exit `130` with nothing written. `render/human.ts`'s `line`
 and `human` take `{ paint }` (the kit's `SeverityPaint`), not `{ color }`.

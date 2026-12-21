@@ -15,6 +15,7 @@
 * Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
 * Updated okfit config file schema
 * Updated okfit-mcp — MCP tool and resource contract
+* Updated Interactive prompts are gated by audience and terminal, and the audience refuses nothing but a profile-code grant
 
 ## 2026-12-20
 

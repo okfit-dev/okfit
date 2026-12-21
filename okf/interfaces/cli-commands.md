@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T02:37:51Z
+  at: 2026-12-21T02:57:02Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 621151969e2d7e5f
+    body: 69ed34dbd35f7dbf
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -955,7 +955,7 @@ must already be set; this never turns it on, and a project that has not set it i
 The command resolves the repository under no grants, so nothing it reads is imported: it reads each held profile's manifest
 and code module as text and shows the bundle, the profile, the manifest and module paths, the digest it would pin and the size,
 then asks "Allow this repository's profile code to run on this machine?", with No chosen, so a bare Enter declines. The grant is `pinned` (the digest of the manifest and the entry module it showed; files the entry module imports are not checked, and the prompt and `--dry-run` say so) unless
-`--track` follows later edits instead (the prompt and `--dry-run` then say it covers every profile under the root now and later, whatever its code becomes). `--yes` grants without asking; without it and without a terminal the command asks nothing
+`--track` follows later edits instead (the prompt and `--dry-run` then say it covers every profile under the root now and later, whatever its code becomes). Only the user grants: when the run's audience is an agent (`--agent`, `OKFIT_AUDIENCE=agent`, or detected, in that order) every `okfit trust` that would record a grant is refused with exit `64` before anything is read, `--yes` and `--track` included, and the words say only the user grants profile code and to give the user the command to run in their own terminal. `--list` and `--dry-run` stay allowed, and so does `okfit untrust` (it only removes privilege). A person who runs it from a shell an agent host was detected in says who they are with `--human` or `OKFIT_AUDIENCE=human`; the audience is the CLI's own one, so an agent with a shell can say it too, which is why this refusal is a second layer behind the plugin's guard and not a boundary. `--yes` grants without asking; without it and without a terminal the command asks nothing
 and exits `64` (`okfit trust asks before it grants and there is no terminal to ask in`), and an answer of no is exit `130`.
 `--dry-run` prints the plan and writes nothing, and `--list` prints every grant on the machine (root, mode, time, the uid a
 `--foreign-owner` grant accepts, and each pinned manifest with a short digest) and reads no repository. `--foreign-owner`
@@ -980,7 +980,7 @@ owner, profiles: [{ manifest, module, digest }] }`), `removed` (roots an `untrus
 reads back; JSON escapes a control character itself, so a root with an escape character in its name is still one JSON string and still one root); the
 human output cleans every path and writes each hidden or control character of a root as a visible marker (`<U+001B>`), so two roots that differ only by such a
 character read differently. Every other path is verbatim text a program can pass back to `okfit`; every sentence is one plain line. Exit codes: `0` for a grant, a dry run, a
-list and `nothing`; `64` for a refusal about what was asked (the project does not allow profile code, no terminal and no `--yes`,
+list and `nothing`; `64` for a refusal about what was asked (the project does not allow profile code, no terminal and no `--yes`, an agent audience,
 two foreign owners, `--track` together with `--foreign-owner`, a repository whose `.git` is a link or cannot be inspected (or any other hold a grant cannot lift: the message is the hold's own), a grants file that would pass its bounds of 1,024 grants, 64 profiles per grant or 256 KiB, which says
 `okfit untrust --prune`); `3` when the grants file cannot be trusted (a link, not a regular file, another user's, writable by
 group or other, too large, not valid UTF-8 or malformed: it is never overwritten, and the message says what to do for that cause,

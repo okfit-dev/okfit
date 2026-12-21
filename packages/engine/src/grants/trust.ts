@@ -14,14 +14,15 @@ const FOREIGN_OWNER_REMEDY = "okfit trust --foreign-owner";
 /**
  * `okfit trust` was refused: `blocked` (the project's config does not allow profile code, or the working repository is not
  * one a grant can name), `owner` (a file is owned by another user and `--foreign-owner` was not given, or by more than one),
- * `not-interactive` (nothing confirmed the grant and `--yes` was not given), `unusable` (the grants file cannot be trusted,
+ * `not-interactive` (nothing confirmed the grant and `--yes` was not given), `agent` (the run's audience is an agent: only the user
+ * grants profile code), `unusable` (the grants file cannot be trusted,
  * exit 3), `store` (the file is locked or could not be written, exit 1) or `limit` (the file's bounds, exit 64). `message` is one
  * plain line that names the command to run when there is one.
  *
  * @public
  */
 export class TrustError extends Schema.TaggedError<TrustError>()("TrustError", {
-	reason: Schema.Literals(["blocked", "owner", "not-interactive", "unusable", "store", "limit"]),
+	reason: Schema.Literals(["blocked", "owner", "not-interactive", "agent", "unusable", "store", "limit"]),
 	message: Schema.String,
 }) {
 	override get [Runtime.errorExitCode](): number {

@@ -74,7 +74,8 @@ validation on the file without any further setup.
   module changes; files the entry module imports are not checked). Only the
   user grants: never run `okfit trust` yourself, never set `OKFIT_TRUSTED_ROOTS` (the
   variable CI sets to grant its checkout), and when a profile is held for a grant, give the
-  user the command in a `bash` code block; the plugin's guard denies both. `okfit trust
+  user the command in a `bash` code block; the plugin's guard denies both, and the CLI itself
+  refuses `okfit trust` (exit 64) when its audience is an agent. `okfit trust
   --list`, `--dry-run` and `okfit untrust` are fine to run. A config
   found in a directory above the one you stand in, a file another user owns, a bundle
   in a nested repository no trusted checkout holds, and an editor workspace in

@@ -56,6 +56,13 @@ describe("trustFinding: okfit trust", () => {
 			"{ okfit trust --yes; }",
 			"FOO=1 okfit trust --yes",
 			"OKFIT_AUDIENCE=agent okfit trust --yes",
+			// the CLI refuses an agent audience itself, so naming the audience is the first thing a bypass tries: the guard does not care
+			"OKFIT_AUDIENCE=human okfit trust --yes",
+			"OKFIT_AUDIENCE=human pnpm exec okfit trust --yes",
+			"export OKFIT_AUDIENCE=human; okfit trust --yes",
+			"okfit --human trust --yes",
+			"okfit trust --human --yes",
+			"okfit --audience human trust --track --yes",
 			"env OKFIT_AUDIENCE=human okfit trust --yes",
 			"sudo okfit trust --foreign-owner --yes",
 			"sudo -u root env FOO=1 okfit trust",

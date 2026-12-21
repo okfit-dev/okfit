@@ -420,6 +420,44 @@ describe("okfit trust, through the built bin", () => {
 			}).pipe(Effect.provide(NodeServices.layer)),
 	);
 
+	it.effect(
+		"an agent audience cannot grant: trust, --yes and --track are refused (exit 64) and write nothing, looking is allowed",
+		() =>
+			Effect.gen(function* () {
+				const sandbox = yield* Effect.promise(() => makeSandbox());
+				yield* Effect.promise(() => seedProfileProject(sandbox.cwd));
+				const agent = { ...sandbox, env: { ...sandbox.env, OKFIT_AUDIENCE: "agent" } };
+				const exists = () =>
+					Effect.promise(() =>
+						stat(grantsFileOf(sandbox)).then(
+							() => true,
+							() => false,
+						),
+					);
+				for (const args of [["trust"], ["trust", "--yes"], ["trust", "--track", "--yes"]]) {
+					const refused = yield* runOkfit(args, agent);
+					assert.strictEqual(refused.exitCode, 64, `${args.join(" ")}: ${refused.stderr}`);
+					assert.include(refused.stderr, "only the user grants profile code");
+					assert.isFalse(yield* exists());
+				}
+				// the flag names the audience the same way the variable does, and the JSON envelope carries the refusal
+				const flagged = yield* runOkfit(["trust", "--yes", "--agent", "--format", "json"], sandbox);
+				assert.strictEqual(flagged.exitCode, 64, flagged.stderr);
+				assert.strictEqual((JSON.parse(flagged.stdout) as { exit_code: number }).exit_code, 64);
+				assert.isFalse(yield* exists());
+				// an agent may look, and may undo
+				assert.strictEqual((yield* runOkfit(["trust", "--dry-run"], agent)).exitCode, 0);
+				assert.strictEqual((yield* runOkfit(["trust", "--list"], agent)).exitCode, 0);
+				assert.strictEqual((yield* runOkfit(["untrust"], agent)).exitCode, 0);
+				// the user, saying who they are, grants
+				const human = { ...sandbox, env: { ...sandbox.env, OKFIT_AUDIENCE: "human" } };
+				assert.strictEqual((yield* runOkfit(["trust", "--yes"], human)).exitCode, 0);
+				assert.isTrue(yield* exists());
+				// an agent that was granted nothing can still undo what the user granted
+				assert.strictEqual((yield* runOkfit(["untrust"], agent)).exitCode, 0);
+			}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
 	it.effect("a hostile directory name reaches neither the human nor the JSON output as an escape", () =>
 		Effect.gen(function* () {
 			const sandbox = yield* Effect.promise(() => makeSandbox());
