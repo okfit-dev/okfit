@@ -27,6 +27,7 @@ import { Command, Flag } from "effect/cli";
 import { bundleFlag, noLocalFlag } from "../internal/bundle-flag.js";
 import { resolveSet } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
+import { escapingInvisibles } from "../internal/json-escape.js";
 import { rootFlag } from "../internal/root.js";
 import { humanGrantsDoc, humanTrustDoc, humanUntrustDoc, trustPlanLines } from "../render/trust.js";
 import { CLI_VERSION } from "../version.js";
@@ -60,9 +61,9 @@ const grantsOf = (
 		return read._tag === "Absent" ? [] : read.file.grants;
 	});
 
-/** Prints the envelope as the whole of stdout (K-22: a failure under json prints its own envelope instead). */
+/** Prints the envelope as the whole of stdout (K-22: a failure under json prints its own envelope instead), with invisible characters in its strings written as JSON escapes (a root is a path a hostile repository can name). */
 const printEnvelope = (envelope: TrustEnvelope) =>
-	CliFormat.printJson(Schema.encodeSync(TrustEnvelope)(envelope), { indent: 0 });
+	escapingInvisibles(CliFormat.printJson(Schema.encodeSync(TrustEnvelope)(envelope), { indent: 0 }));
 
 /**
  * Runs `body` with this process's facts for the grants file's lock (so a lock whose holder died is taken over at once); under
@@ -75,7 +76,9 @@ const withFailureEnvelope = <A, E, R>(json: boolean, program: Effect.Effect<A, E
 				const distribution = yield* CurrentDistribution;
 				return yield* body.pipe(
 					Effect.tapError((error) =>
-						CliFormat.printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)), { indent: 0 }),
+						escapingInvisibles(
+							CliFormat.printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)), { indent: 0 }),
+						),
 					),
 				);
 			})

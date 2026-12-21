@@ -524,12 +524,45 @@ describe("okfit trust, through the built bin", () => {
 			}).pipe(Effect.provide(NodeServices.layer)),
 	);
 
+	it.effect(
+		"the agent host's own marker (CLAUDECODE) makes the run an agent's, it beats CI, and CI alone is not an agent",
+		() =>
+			Effect.gen(function* () {
+				const sandbox = yield* Effect.promise(() => makeSandbox());
+				yield* Effect.promise(() => seedProfileProject(sandbox.cwd));
+				const exists = () =>
+					Effect.promise(() =>
+						stat(grantsFileOf(sandbox)).then(
+							() => true,
+							() => false,
+						),
+					);
+				const inherited = { ...sandbox, env: { ...sandbox.env, CLAUDECODE: "1" } };
+				const marker = yield* runOkfit(["trust", "--yes"], inherited);
+				assert.strictEqual(marker.exitCode, 64, marker.stderr);
+				assert.include(marker.stderr, "only the user grants profile code");
+				assert.isFalse(yield* exists());
+				// a script or a package script run by the agent inherits the marker; a CI variable beside it does not change who runs it
+				const both = yield* runOkfit(["trust", "--yes"], { ...sandbox, env: { ...inherited.env, CI: "true" } });
+				assert.strictEqual(both.exitCode, 64, both.stderr);
+				assert.isFalse(yield* exists());
+				// looking and undoing stay open under the marker
+				assert.strictEqual((yield* runOkfit(["trust", "--dry-run"], inherited)).exitCode, 0);
+				assert.strictEqual((yield* runOkfit(["trust", "--list"], inherited)).exitCode, 0);
+				// CI alone is the ci audience, which is not an agent's
+				const ci = yield* runOkfit(["trust", "--yes"], { ...sandbox, env: { ...sandbox.env, CI: "true" } });
+				assert.strictEqual(ci.exitCode, 0, ci.stderr);
+				assert.isTrue(yield* exists());
+			}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
 	it.effect("a hostile directory name reaches neither the human nor the JSON output as an escape", () =>
 		Effect.gen(function* () {
 			const sandbox = yield* Effect.promise(() => makeSandbox());
 			const esc = String.fromCodePoint(0x1b);
 			const rlo = String.fromCodePoint(0x202e);
-			const hostile = join(sandbox.cwd, `h${esc}[31mred${rlo}x`);
+			const lri = String.fromCodePoint(0x2066);
+			const hostile = join(sandbox.cwd, `h${esc}[31mred${rlo}${lri}x`);
 			yield* Effect.promise(() => mkdir(hostile, { recursive: true }));
 			yield* Effect.promise(() => seedProfileProject(hostile));
 			const human = yield* runOkfit(["trust", "--dry-run"], { ...sandbox, cwd: hostile });
@@ -541,8 +574,12 @@ describe("okfit trust, through the built bin", () => {
 			// the machine form carries the root exactly (a program reads it back): JSON writes the escape character as \u001b, so no raw
 			// escape reaches the wire, and the parsed value is the name as the filesystem holds it
 			assert.notInclude(json.stdout, esc);
+			// the same for a bidi override or isolate: the wire carries the \uXXXX escape, the decoded root is the exact name
+			assert.notInclude(json.stdout, rlo);
+			assert.notInclude(json.stdout, lri);
+			assert.include(json.stdout, "\\u202e");
 			const root = (JSON.parse(json.stdout) as { root: string }).root;
-			assert.isTrue(root.endsWith(`h${esc}[31mred${rlo}x`), root);
+			assert.isTrue(root.endsWith(`h${esc}[31mred${rlo}${lri}x`), root);
 			// the human form shows the same root with each hidden character as a visible marker
 			assert.include(human.stdout, "<U+001B>");
 			assert.include(human.stdout, "<U+202E>");
@@ -553,8 +590,20 @@ describe("okfit trust, through the built bin", () => {
 			assert.notInclude(list.stdout, esc);
 			assert.notInclude(list.stdout, rlo);
 			const listed = yield* runOkfit(["trust", "--list", "--format", "json"], sandbox);
+			assert.notInclude(listed.stdout, rlo);
+			assert.notInclude(listed.stdout, lri);
+			assert.include(listed.stdout, "\\u2066");
 			const rows = (JSON.parse(listed.stdout) as { grants: ReadonlyArray<{ root: string }> }).grants;
-			assert.isTrue(rows.some((row) => row.root.endsWith(`h${esc}[31mred${rlo}x`)));
+			assert.isTrue(rows.some((row) => row.root.endsWith(`h${esc}[31mred${rlo}${lri}x`)));
+			// untrust reports the same root the same way
+			const removed = yield* runOkfit(["untrust", "--format", "json"], { ...sandbox, cwd: hostile });
+			assert.notInclude(removed.stdout, rlo);
+			assert.notInclude(removed.stdout, lri);
+			assert.isTrue(
+				(JSON.parse(removed.stdout) as { removed: ReadonlyArray<string> }).removed.some((root) =>
+					root.endsWith(`${rlo}${lri}x`),
+				),
+			);
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 });
