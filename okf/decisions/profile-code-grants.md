@@ -23,11 +23,11 @@ sources:
     title: The allow-list behind the editor's quick fix that opens a terminal with okfit trust typed.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T02:02:34Z
+  at: 2026-12-21T02:05:10Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 94d859160263633f
+    body: 9583ea96f8a363c3
 ---
 
 # Profile code also needs a grant the user made on this machine, and an agent cannot make one
@@ -58,7 +58,8 @@ repository's module with the user's permissions. The only way to close that is a
 - **The default pins what the user reviewed.** `okfit trust` reads the manifests and the code modules as text (nothing is
   imported), shows each profile, its files and the digest it would pin, and asks. A pinned grant (`mode: "pinned"`) records
   the profile's revision digest, so a later edit to the manifest or the entry module (by a pull, or by `bundles update`)
-  holds the code again as `grant-stale` until the user grants again. `--track` records the path only and follows later edits,
+  holds the code again as `grant-stale` until the user grants again. The pin covers those two files and no more: files the entry
+  module imports are not checked, and the prompt and `--dry-run` say so. `--track` records the path only and follows later edits,
   an explicit choice for a repository the user authors. `--yes` grants without asking and exists for a script after `--dry-run`;
   without it and without a terminal the command refuses (exit 64) rather than grant unasked.
 - **A held profile says why, as a word a program can match.** `held.reason` is one of `host`, `config-false`, `config-unset`,

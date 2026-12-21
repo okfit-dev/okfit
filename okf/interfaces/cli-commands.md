@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T02:02:34Z
+  at: 2026-12-21T02:05:10Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 9171ff06eed8d39b
+    body: 49c820eb62720509
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -954,7 +954,7 @@ grants the working repository's profile code on this machine, in the per-user gr
 must already be set; this never turns it on, and a project that has not set it is refused (exit `64`) with nothing written.
 The command resolves the repository under no grants, so nothing it reads is imported: it reads each held profile's manifest
 and code module as text and shows the bundle, the profile, the manifest and module paths, the digest it would pin and the size,
-then asks "Allow this repository's profile code to run on this machine?", with No chosen, so a bare Enter declines. The grant is `pinned` (the digests it showed) unless
+then asks "Allow this repository's profile code to run on this machine?", with No chosen, so a bare Enter declines. The grant is `pinned` (the digest of the manifest and the entry module it showed; files the entry module imports are not checked, and the prompt and `--dry-run` say so) unless
 `--track` follows later edits instead. `--yes` grants without asking; without it and without a terminal the command asks nothing
 and exits `64` (`okfit trust asks before it grants and there is no terminal to ask in`), and an answer of no is exit `130`.
 `--dry-run` prints the plan and writes nothing, and `--list` prints every grant on the machine (root, mode, time, the uid a

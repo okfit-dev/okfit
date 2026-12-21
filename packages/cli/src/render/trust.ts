@@ -24,7 +24,7 @@ export const trustPlanLines = (plan: TrustPlan, mode: "pinned" | "track"): Reado
 	...(plan.owner === null ? [] : [`files of another user (uid ${plan.owner}) are accepted for this repository`]),
 	mode === "track"
 		? "mode: track (the code runs whatever it says later; okfit context says when it drifted)"
-		: "mode: pinned (the code runs only while it reads exactly as above; a change holds it until you grant again)",
+		: "mode: pinned (the code runs only while the manifest and the entry module read as shown here, and a change to either holds it until you grant again; files the entry module imports are not checked, and a change to one runs without asking)",
 ];
 
 /** `okfit trust`'s human output after the plan: what happened, and the next step. */

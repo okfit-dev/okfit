@@ -75,7 +75,8 @@ validation on the file without any further setup.
   trust the repository; `--no-local` does not read a local `true` as a grant. `true`
   alone is not enough: the user must also grant the repository on their machine with
   `okfit trust` (it shows the profiles and digests, then asks; the code stays held as
-  `ungranted` until then, and again as `grant-stale` when the profile changes). Only the
+  `ungranted` until then, and again as `grant-stale` when the profile's manifest or entry
+  module changes; files the entry module imports are not checked). Only the
   user grants: never run `okfit trust` yourself, never set `OKFIT_TRUSTED_ROOTS` (the
   variable CI sets to grant its checkout), and when a profile is held for a grant, give the
   user the command in a `bash` code block; the plugin's guard denies both. `okfit trust

@@ -65,6 +65,7 @@ describe("okfit trust, through the built bin", () => {
 				assert.include(dry.stdout, "dry run: nothing was written");
 				assert.include(dry.stdout, "manifest: prof/okfit-profile.toml");
 				assert.include(dry.stdout, "code module: prof/checks.js");
+				assert.include(dry.stdout, "files the entry module imports are not checked");
 				const none = yield* Effect.promise(() =>
 					stat(grantsFileOf(sandbox)).then(
 						() => true,
