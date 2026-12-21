@@ -3,6 +3,7 @@ import * as vscode from "vscode";
 import type { LanguageClient } from "vscode-languageclient/node";
 import { startClient } from "./client.js";
 import { registerCommands } from "./commands.js";
+import { registerGrantAction } from "./grant-terminal.js";
 import { outdatedNotice } from "./resolve-server.js";
 import { createSerialQueue } from "./serial-queue.js";
 import { BASE_COMMANDS, commandSupport } from "./server-commands.js";
@@ -155,6 +156,9 @@ export const { activate, deactivate } = defineExtension(async (context) => {
 	};
 	useDisposable(vscode.window.onDidChangeActiveTextEditor(() => refreshContexts()));
 	useDisposable(vscode.languages.onDidChangeDiagnostics(() => updateStatus()));
+
+	// The quick fix on a held profile-code diagnostic: opens a terminal with `okfit trust` typed for the user to run.
+	for (const disposable of registerGrantAction()) useDisposable(disposable);
 
 	registerCommands(
 		() => provider,

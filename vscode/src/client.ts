@@ -3,7 +3,7 @@ import * as nodePath from "node:path";
 import * as vscode from "vscode";
 import type { LanguageClientOptions, ServerOptions } from "vscode-languageclient/node";
 import { LanguageClient, TransportKind } from "vscode-languageclient/node";
-import { CONFIG_GLOB, LOCAL_CONFIG_GLOB } from "./config-glob.js";
+import { CONFIG_GLOB, DOCUMENT_SELECTOR, LOCAL_CONFIG_GLOB } from "./config-glob.js";
 import { nextCandidate } from "./next-candidate.js";
 import { findNodeOnPath } from "./node-on-path.js";
 import type { ServerLaunch } from "./resolve-server.js";
@@ -63,10 +63,7 @@ const clientOptions = (
 	fileEvents: ReadonlyArray<vscode.FileSystemWatcher>,
 	trusted: boolean,
 ): LanguageClientOptions => ({
-	documentSelector: [
-		{ scheme: "file", language: "markdown" },
-		{ scheme: "file", pattern: CONFIG_GLOB },
-	],
+	documentSelector: [...DOCUMENT_SELECTOR],
 	synchronize: { fileEvents: [...fileEvents] },
 	outputChannelName: "okfit language server",
 	// A workspace in restricted mode is told to the server, which then runs no profile code (workspace-trust.ts).

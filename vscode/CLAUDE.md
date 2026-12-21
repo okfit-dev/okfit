@@ -45,6 +45,17 @@ src/
                               client when the user trusts the workspace. package.json declares
                               `capabilities.untrustedWorkspaces` as `limited` with `okfit.lsp.serverPath` restricted, and
                               `resolveServer` returns only the bundled server while the workspace is not trusted
+  node-on-path.ts         -- findNodeOnPath: the `node` the bundled server runs on when the host Node is older than 24.11. Walks
+                              PATH itself (absolute entries only) and refuses a file inside a workspace folder by its own, its
+                              directory's or its real path; resolveServer spawns the absolute result from `dist/` and never
+                              looks for it in an untrusted workspace (a bare `node` is resolved by the OS, and a workspace can
+                              shape that)
+  grant-action.ts         -- GRANT_COMMANDS (the allow-list: `okfit trust`, `okfit trust --foreign-owner`), grantActionFor:
+                              the pure decision for the profile-code grant quick fix; the remedy in a `profile-code-skipped`
+                              diagnostic's `data.held` is matched against the two strings and never used as a command
+  grant-terminal.ts       -- registerGrantAction: the quick fix and its command `okfit.openGrantTerminal`, which opens a
+                              terminal in the workspace folder and types the fixed command without Enter, only in a trusted
+                              workspace; it re-checks its arguments (any extension can run a command id)
   debounce.ts             -- createDebouncer: a tiny trailing-edge debounce
                             with no vscode import, used by tree/provider.ts
                             to coalesce a burst of bundleChanged
@@ -114,7 +125,8 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   workspace link, so no package build has to run first.
 - `src/tree/model.ts`, `src/status.ts`, `src/resolve-server.ts`,
   `src/next-candidate.ts`, `src/status-picks.ts`, `src/save-after-apply.ts`,
-  `src/server-commands.ts`, `src/debounce.ts`, `src/workspace-trust.ts` and
+  `src/server-commands.ts`, `src/debounce.ts`, `src/workspace-trust.ts`,
+  `src/node-on-path.ts`, `src/grant-action.ts` and
   `src/server-version.ts` never import `vscode`: each is a pure function
   tested without the extension host (`resolveServer`'s inputs are already
   plain strings, callbacks and a per-folder settings array -- including

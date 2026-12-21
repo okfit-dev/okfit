@@ -24,6 +24,9 @@ __test__/
   tree-model.test.ts      # tree node shape helpers for the OKF Concepts view
   client.test.ts          # startClient over a fake `vscode` and `vscode-languageclient/node` (vi.mock): the bundled server only,
                            # told `workspaceTrusted: false`, while the workspace is untrusted; trust is re-read on every start
+  node-on-path.test.ts    # findNodeOnPath: absolute entries only, nothing inside a workspace folder (own, real or directory path), Windows
+  grant-action.test.ts    # the allow-list of two commands, and no action untrusted or for any other remedy
+  grant-terminal.test.ts  # the quick fix and its command over a fake `vscode`: fixed text typed, no Enter, trusted only, arguments re-checked
   workspace-trust.test.ts # initializationOptionsOf, restartOnTrustGrant over a fake host, and the `untrustedWorkspaces: limited`
                            # manifest declaration with its `restrictedConfigurations`
 ```
