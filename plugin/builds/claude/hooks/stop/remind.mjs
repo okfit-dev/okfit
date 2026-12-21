@@ -131,7 +131,7 @@ const fingerprint = (items, projectDir, read = readContained, extra = []) => {
 	});
 	return sha256([...lines, ...extra.map((line) => JSON.stringify(line))].sort().join("\n"));
 };
-// ../node_modules/.pnpm/@effected+git@0.49.3_effect@4.2.1/node_modules/@effected/git/conflict-marker.js
+// ../node_modules/.pnpm/@effected+git@0.49.4_effect@4.2.1/node_modules/@effected/git/conflict-marker.js
 const MARKER_KINDS = {
 	"<": "ours",
 	"|": "base",
