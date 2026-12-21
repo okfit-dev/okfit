@@ -434,11 +434,23 @@ describe("okfit trust, through the built bin", () => {
 			assert.notInclude(human.stdout, rlo);
 			const json = yield* runOkfit(["trust", "--dry-run", "--format", "json"], { ...sandbox, cwd: hostile });
 			assert.strictEqual(json.exitCode, 0, json.stderr);
-			// the machine form carries the name with the invisible and control characters removed, never as an escape
+			// the machine form carries the root exactly (a program reads it back): JSON writes the escape character as \u001b, so no raw
+			// escape reaches the wire, and the parsed value is the name as the filesystem holds it
+			assert.notInclude(json.stdout, esc);
 			const root = (JSON.parse(json.stdout) as { root: string }).root;
-			assert.notInclude(root, esc);
-			assert.notInclude(root, rlo);
-			assert.include(root, "red");
+			assert.isTrue(root.endsWith(`h${esc}[31mred${rlo}x`), root);
+			// the human form shows the same root with each hidden character as a visible marker
+			assert.include(human.stdout, "<U+001B>");
+			assert.include(human.stdout, "<U+202E>");
+			// --list: the human row is identified by the markers, the JSON row carries the exact root
+			assert.strictEqual((yield* runOkfit(["trust", "--yes"], { ...sandbox, cwd: hostile })).exitCode, 0);
+			const list = yield* runOkfit(["trust", "--list"], sandbox);
+			assert.include(list.stdout, "<U+001B>");
+			assert.notInclude(list.stdout, esc);
+			assert.notInclude(list.stdout, rlo);
+			const listed = yield* runOkfit(["trust", "--list", "--format", "json"], sandbox);
+			const rows = (JSON.parse(listed.stdout) as { grants: ReadonlyArray<{ root: string }> }).grants;
+			assert.isTrue(rows.some((row) => row.root.endsWith(`h${esc}[31mred${rlo}x`)));
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 });

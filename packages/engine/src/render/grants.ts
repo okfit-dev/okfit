@@ -10,7 +10,8 @@ import { untrustedLine } from "./plainLine.js";
 /**
  * One grant as `okfit trust --list` and `okfit untrust` report it: the repository's root, when it was granted, whether it pins
  * (`pinned`) or follows (`track`) the profiles, the user id of another owner it accepts (`null` for none) and the digests it
- * pins. Paths are verbatim text: a program passes them back to `okfit`.
+ * pins. A root is the exact stored path (the same rule as the CLI's `dataRoot`: an own-machine path a program reads back, so no character is
+ * removed; a control character is escaped by JSON itself); the manifest and module paths are verbatim text.
  *
  * @public
  */
@@ -66,12 +67,12 @@ export const TrustEnvelope = Schema.Struct({
 export type TrustEnvelope = typeof TrustEnvelope.Type;
 
 /**
- * A grant's row, its paths verbatim.
+ * A grant's row: its root exactly as stored, its profile paths verbatim.
  *
  * @public
  */
 export const trustGrantRow = (grant: ProfileGrant): TrustGrantRow => ({
-	root: UntrustedText.verbatim(grant.root),
+	root: grant.root,
 	at: grant.at,
 	mode: grant.mode,
 	owner: grant.owner,
@@ -83,7 +84,7 @@ export const trustGrantRow = (grant: ProfileGrant): TrustGrantRow => ({
 });
 
 /**
- * Builds the envelope of one `okfit trust` or `okfit untrust` run. Every path is verbatim text and every sentence one plain line.
+ * Builds the envelope of one `okfit trust` or `okfit untrust` run. The roots (`root`, `removed`, a grant's `root`) are exact stored paths, every other path is verbatim text and every sentence one plain line.
  *
  * @public
  */
@@ -106,7 +107,7 @@ export const trustEnvelope = (input: {
 	engine_version: ENGINE_VERSION,
 	distribution: input.distribution ?? null,
 	command: input.command,
-	root: input.root === null ? null : UntrustedText.verbatim(input.root),
+	root: input.root,
 	action: input.action,
 	mode: input.mode ?? null,
 	profiles: (input.profiles ?? []).map((profile) => ({
@@ -128,6 +129,6 @@ export const trustEnvelope = (input: {
 	})),
 	replaces: input.replaces ?? null,
 	grants: (input.grants ?? []).map(trustGrantRow),
-	removed: (input.removed ?? []).map((root) => UntrustedText.verbatim(root)),
+	removed: input.removed ?? [],
 	exit_code: 0,
 });

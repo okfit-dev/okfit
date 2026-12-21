@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T02:25:14Z
+  at: 2026-12-21T02:35:56Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: e8b13524b2c9ddd5
+    body: fdf4eecd875f2d61
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -976,8 +976,10 @@ whole earlier grant, keeping none of it, and the prompt and the envelope's `repl
 repository, `null` for a list), `action` (`recorded`, `unchanged`, `dry-run`, `nothing` when no profile needs a grant, `listed`,
 `removed`, `absent`, `pruned`), `mode` (`pinned`, `track` or `null`), `profiles` (`{ bundle, name, manifest, module, digest, bytes }`
 for each profile the grant covers or would cover), `skipped` (`{ bundle, because }`), `kept` (`{ manifest, module, digest }` for each entry of the root's earlier pinned grant that this one leaves as it was), `replaces` (`null`, or why the earlier grant is replaced whole), `grants` (the `--list` rows: `{ root, at, mode,
-owner, profiles: [{ manifest, module, digest }] }`), `removed` (roots an `untrust` took out) and `exit_code` `0`. Paths are
-verbatim text a program can pass back to `okfit`; every sentence is one plain line. Exit codes: `0` for a grant, a dry run, a
+owner, profiles: [{ manifest, module, digest }] }`), `removed` (roots an `untrust` took out) and `exit_code` `0`. A root (`root`, a `grants` row's `root`, each of `removed`) is the exact stored path, with no character removed (the rule of an own-machine path a program
+reads back; JSON escapes a control character itself, so a root with an escape character in its name is still one JSON string and still one root); the
+human output cleans every path and writes each hidden or control character of a root as a visible marker (`<U+001B>`), so two roots that differ only by such a
+character read differently. Every other path is verbatim text a program can pass back to `okfit`; every sentence is one plain line. Exit codes: `0` for a grant, a dry run, a
 list and `nothing`; `64` for a refusal about what was asked (the project does not allow profile code, no terminal and no `--yes`,
 two foreign owners, `--track` together with `--foreign-owner`, a repository whose `.git` is a link or cannot be inspected (or any other hold a grant cannot lift: the message is the hold's own), a grants file that would pass its bounds of 1,024 grants, 64 profiles per grant or 256 KiB, which says
 `okfit untrust --prune`); `3` when the grants file cannot be trusted (a link, not a regular file, another user's, writable by

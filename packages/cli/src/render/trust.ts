@@ -1,7 +1,7 @@
 import type { Document } from "@effected/cli-kit";
 import { Doc } from "@effected/cli-kit";
 import type { ProfileGrant, TrustPlan } from "@okfit/engine";
-import { oneLine } from "./text.js";
+import { identifiedRoot, oneLine } from "./text.js";
 
 const fact = (text: string) => Doc.line(text, { wrap: false });
 
@@ -13,7 +13,7 @@ const SHORT = 12;
  * start of the digest the grant pins. Every path and name is cleaned: they come from a repository's own files.
  */
 export const trustPlanLines = (plan: TrustPlan, mode: "pinned" | "track"): ReadonlyArray<string> => [
-	`repository: ${oneLine(plan.root)}`,
+	`repository: ${identifiedRoot(plan.root)}`,
 	...plan.profiles.flatMap((profile) => [
 		`profile "${oneLine(profile.name)}" (bundle ${oneLine(profile.bundle)}): ${oneLine(profile.bytes.toString())} bytes of code and manifest`,
 		`  manifest: ${oneLine(profile.manifest)}`,
@@ -65,7 +65,7 @@ export const humanTrustDoc = (input: {
 
 /** One grant as `okfit trust --list` prints it. */
 const grantLines = (grant: ProfileGrant): ReadonlyArray<string> => [
-	`${oneLine(grant.root)}  ${grant.mode}  granted ${oneLine(grant.at)}${grant.owner === null ? "" : `  accepts uid ${grant.owner}`}`,
+	`${identifiedRoot(grant.root)}  ${grant.mode}  granted ${oneLine(grant.at)}${grant.owner === null ? "" : `  accepts uid ${grant.owner}`}`,
 	...grant.profiles.map((profile) => `  ${oneLine(profile.manifest)}  ${profile.digest.slice(0, SHORT)}`),
 ];
 
@@ -83,19 +83,19 @@ export const humanUntrustDoc = (input: {
 }): Document => {
 	const lines =
 		input.action === "absent"
-			? [`${input.root === null ? "no grant" : `no grant for ${oneLine(input.root)}`} to remove`]
+			? [`${input.root === null ? "no grant" : `no grant for ${identifiedRoot(input.root)}`} to remove`]
 			: input.action === "pruned"
 				? [
 						input.roots.length === 0
 							? "no grant names a directory that is gone; nothing removed"
 							: `removed ${input.roots.length} ${input.roots.length === 1 ? "grant" : "grants"} for directories that are gone`,
-						...input.roots.map((root) => `  ${oneLine(root)}`),
+						...input.roots.map((root) => `  ${identifiedRoot(root)}`),
 					]
 				: [
 						input.roots.length === 1 && input.root !== null
-							? `removed the grant for ${oneLine(input.root)}; its profile code is held again`
+							? `removed the grant for ${identifiedRoot(input.root)}; its profile code is held again`
 							: `removed ${input.roots.length} ${input.roots.length === 1 ? "grant" : "grants"}; profile code is held again`,
-						...(input.roots.length > 1 ? input.roots.map((root) => `  ${oneLine(root)}`) : []),
+						...(input.roots.length > 1 ? input.roots.map((root) => `  ${identifiedRoot(root)}`) : []),
 					];
 	return lines.map(fact);
 };

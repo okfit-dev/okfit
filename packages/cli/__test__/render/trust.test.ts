@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { TrustPlan } from "@okfit/engine";
-import { humanTrustDoc, trustPlanLines } from "../../src/render/trust.js";
+import { humanGrantsDoc, humanTrustDoc, trustPlanLines } from "../../src/render/trust.js";
 
 const plan: TrustPlan = {
 	root: "/work/repo",
@@ -92,5 +92,31 @@ describe("trustPlanLines, an earlier grant of the same root", () => {
 			lines.join("\n"),
 			"replaces the whole grant this repository holds, and keeps none of it: its mode was track and is now pinned",
 		);
+	});
+});
+
+describe("roots in the human output", () => {
+	const ESC = String.fromCodePoint(0x1b);
+	const RLO = String.fromCodePoint(0x202e);
+	const grant = (root: string) => ({
+		root,
+		at: "2026-12-20T00:00:00.000Z",
+		mode: "track" as const,
+		owner: null,
+		profiles: [],
+	});
+	const shown = (root: string): string => JSON.stringify(humanGrantsDoc([grant(root)]));
+
+	it("shows no escape or bidi character, and tells a hostile name from its cleaned twin by a visible marker", () => {
+		const hostile = shown(`/work/h${ESC}[31mred${RLO}x`);
+		assert.notInclude(hostile, ESC);
+		assert.notInclude(hostile, RLO);
+		assert.include(hostile, "<U+001B>");
+		assert.include(hostile, "<U+202E>");
+		assert.notStrictEqual(hostile, shown("/work/h[31mredx"));
+	});
+
+	it("leaves an ordinary root as it is", () => {
+		assert.include(shown("/work/repo"), "/work/repo  track");
 	});
 });
