@@ -46,14 +46,7 @@ export const OkfitToolkit = Toolkit.make(
  * @public
  */
 export type ToolServices =
-	| FileSystem.FileSystem
-	| Path.Path
-	| AppDirs
-	| Xdg
-	| Digest.Digest
-	| Git
-	| GitHistory
-	| ProfileResolver;
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Digest.Digest | Git | GitHistory | ProfileResolver;
 
 /**
  * The handler layer. `projectRoot` is closed over from the bin (N-21);

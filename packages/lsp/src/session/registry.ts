@@ -234,14 +234,7 @@ export interface SessionRegistryOptions {
  * @public
  */
 export type SessionRegistryServices =
-	| FileSystem.FileSystem
-	| Path.Path
-	| AppDirs
-	| Xdg
-	| Git
-	| GitHistory
-	| Digest.Digest
-	| ProfileResolver;
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | GitHistory | Digest.Digest | ProfileResolver;
 
 /** A live handle and the scope that owns its scheduler. */
 interface Built {

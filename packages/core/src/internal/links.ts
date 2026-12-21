@@ -6,12 +6,7 @@ import { findFrontmatterPathSpan } from "./yamlPathSpan.js";
 
 /** Frontmatter fields whose value is a bundle path (D-23). @internal */
 export type PathFieldName =
-	| "resource"
-	| "sources.resource"
-	| "computation"
-	| "executor.resource"
-	| "attester.resource"
-	| "superseded_by";
+	"resource" | "sources.resource" | "computation" | "executor.resource" | "attester.resource" | "superseded_by";
 
 /** Node kind a resolved target lands on (D-25). @internal */
 export type ResolvedKind = "concept" | "file" | "missing";

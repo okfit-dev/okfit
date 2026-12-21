@@ -71,8 +71,7 @@ export interface OpaqueInput<T extends CheckReads> extends MemoizedInput<T> {
  * @public
  */
 export type RefreshAnswer =
-	| { readonly _tag: "Refresh"; readonly reason: string }
-	| { readonly _tag: "Reuse"; readonly reason: string };
+	{ readonly _tag: "Refresh"; readonly reason: string } | { readonly _tag: "Reuse"; readonly reason: string };
 
 /**
  * When an opaque check's stored result needs to run again: after `maxAge`, or when `check` (synchronous and

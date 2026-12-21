@@ -188,11 +188,7 @@ export class ScaffoldEncodeFailed extends Schema.TaggedError<ScaffoldEncodeFaile
  * @public
  */
 export type ScaffoldError =
-	| ScaffoldOptionMissing
-	| ScaffoldOptionUnknown
-	| ScaffoldOptionInvalid
-	| ScaffoldFileInvalid
-	| ScaffoldEncodeFailed;
+	ScaffoldOptionMissing | ScaffoldOptionUnknown | ScaffoldOptionInvalid | ScaffoldFileInvalid | ScaffoldEncodeFailed;
 
 /** Frontmatter keys okfit writes itself, so a scaffold never takes them as options. */
 const WRITTEN_BY_OKFIT = new Set(["type", "title", "description", "status", "generated"]);

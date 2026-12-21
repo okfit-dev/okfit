@@ -73,8 +73,7 @@ type DiscoveryError = ConfigReadError | ConfigPathNotFoundError | ConfigMalforme
 type Discovery = Result.Result<Option.Option<ProjectConfigFile>, DiscoveryError>;
 
 type Decoded =
-	| { readonly ok: true; readonly value: OkfitConfig }
-	| { readonly ok: false; readonly error: ConfigMalformedError };
+	{ readonly ok: true; readonly value: OkfitConfig } | { readonly ok: false; readonly error: ConfigMalformedError };
 
 /** What one of the consumer's own config files (the project file, its local override) said about itself. */
 interface Verdict {

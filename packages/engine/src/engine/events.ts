@@ -70,11 +70,7 @@ export interface FolderInput {
  * @public
  */
 export type FolderError =
-	| ConfigPathNotFoundError
-	| ConfigMalformedError
-	| ConfigReadError
-	| BundleSetConfigError
-	| PlatformError.PlatformError;
+	ConfigPathNotFoundError | ConfigMalformedError | ConfigReadError | BundleSetConfigError | PlatformError.PlatformError;
 
 /**
  * Where a failed folder's error points: the config file and, when the parser gives one, the range in it. The range is

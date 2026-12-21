@@ -83,14 +83,7 @@ export type EngineServices = FileSystem.FileSystem | Path.Path | Git | GitHistor
  * @public
  */
 export type EngineFolderServices =
-	| FileSystem.FileSystem
-	| Path.Path
-	| Git
-	| GitHistory
-	| Digest.Digest
-	| AppDirs
-	| Xdg
-	| ProfileResolver;
+	FileSystem.FileSystem | Path.Path | Git | GitHistory | Digest.Digest | AppDirs | Xdg | ProfileResolver;
 
 /**
  * The services an engine captures when it is built, minus the span the building fiber was in. A step later runs under

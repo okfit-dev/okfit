@@ -50,9 +50,7 @@ export const escapesBundle = Effect.fn("Confinement.escapesBundle")(function* (b
  * @public
  */
 export type LinkClassification =
-	| { readonly _tag: "Confined" }
-	| { readonly _tag: "Inside"; readonly inside: string }
-	| { readonly _tag: "Outside" };
+	{ readonly _tag: "Confined" } | { readonly _tag: "Inside"; readonly inside: string } | { readonly _tag: "Outside" };
 
 /**
  * Classify what stands at `file` (bundle-relative) under `root`, to word a refusal: `AtomicFile.checkConfined` decides
