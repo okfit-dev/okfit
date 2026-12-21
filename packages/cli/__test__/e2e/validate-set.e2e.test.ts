@@ -393,6 +393,35 @@ describe("okfit validate over a bundle set", () => {
 		}),
 	);
 
+	it.effect.skipIf(process.getuid?.() === 0)(
+		"--bundle with targets ignores a bundle it does not need that cannot be read, and still names the bundle that holds one",
+		() =>
+			Effect.gen(function* () {
+				const sandbox = yield* Effect.promise(() => makeSandbox());
+				yield* Effect.promise(() => writeSeedInto(sandbox.cwd, setProject()));
+				const index = (bundle: string) => join(sandbox.cwd, "bundles", "shared", bundle, "index.md");
+				const run = (command: string, bundle: string, target: string) =>
+					runOkfit([command, "--bundle", bundle, target], sandbox);
+				yield* Effect.gen(function* () {
+					yield* Effect.promise(() => chmod(index("patterns"), 0o000));
+					for (const command of ["validate", "lint"]) {
+						for (const target of ["okf/idea.md", "idea"]) {
+							const held = yield* run(command, "okf", target);
+							assert.strictEqual(held.exitCode, 0, `${command} ${target}: ${held.stderr}`);
+						}
+						const other = yield* run(command, "okf", "x");
+						assert.strictEqual(other.exitCode, 64, other.stderr);
+						assert.include(other.stderr, "--bundle okf disagrees with x, which lies in bundle kit");
+						const missing = yield* run(command, "okf", "nothing-here.md");
+						assert.strictEqual(missing.exitCode, 64, missing.stderr);
+						assert.notInclude(missing.stderr, "disagrees");
+						// Control: the named bundle itself must load.
+						assert.strictEqual((yield* run(command, "patterns", "a")).exitCode, 3);
+					}
+				}).pipe(Effect.ensuring(Effect.promise(() => chmod(index("patterns"), 0o644))));
+			}).pipe(Effect.provide(TestPlatform)),
+	);
+
 	it.effect(
 		"a not-mounted bundle never reaches stdout in --format json, for every command that reports (sync has its own test)",
 		() =>

@@ -4,6 +4,7 @@ import type { LoadedBundle } from "@okfit/core";
 import { Bundle, ConceptId } from "@okfit/core";
 import type {
 	BundleEntry,
+	BundleLoad,
 	BundleSet,
 	JsonBundle,
 	RenderedDiagnostic,
@@ -17,6 +18,7 @@ import {
 	describeBundle,
 	enclosingCheckout,
 	forDiagnostics,
+	loadEach,
 	loadSet,
 	readOnlySource,
 	resolveBundleSet,
@@ -703,25 +705,33 @@ export const loadedByName = (set: BundleSet) =>
 /**
  * With `--bundle X`, every positional target must be X's: a target that lies in another declared bundle (a path inside
  * it, or an id only it holds) is a usage error naming the target, that bundle and X, not a bare "not found".
+ *
+ * @remarks
+ * The other bundles are loaded only for a target that is neither a path into a bundle nor held by X, and one that
+ * cannot be read is passed over: only X itself must load.
  */
 export const targetsAgree = (project: ProjectSet, targets: ReadonlyArray<string>, cwd: string) =>
 	Effect.gen(function* () {
 		const named = namedOf(project);
 		if (named === undefined || named.state !== "present" || targets.length === 0) return;
 		const everyone = presentOf(project.set.bundles);
-		const others = everyone.filter((entry) => entry.name !== named.name);
-		const loaded = yield* loadSet(project.set);
-		const own = loaded.loaded.get(named.root)?.bundle;
+		const own = yield* Bundle.load({ root: named.root });
+		let others: ReadonlyArray<BundleLoad> | undefined;
 		for (const target of targets) {
 			const owner = yield* ownerByPath(everyone, target, cwd);
 			if (owner !== undefined && owner.name !== named.name) return yield* disagreement(named, target, owner);
-			if (owner !== undefined || own === undefined) continue;
+			if (owner !== undefined) continue;
 			if ((yield* Effect.result(Targets.resolve([target], own, cwd, { files: true })))._tag === "Success") continue;
-			for (const other of others) {
-				const bundle = loaded.loaded.get(other.root)?.bundle;
-				if (bundle === undefined) continue;
-				if ((yield* Effect.result(Targets.resolve([target], bundle, cwd, { files: true })))._tag === "Success") {
-					return yield* disagreement(named, target, other);
+			others ??= yield* loadEach({
+				...project.set,
+				bundles: everyone.filter((entry) => entry.name !== named.name),
+			});
+			for (const { entry, bundle } of others) {
+				if (Result.isFailure(bundle)) continue;
+				if (
+					(yield* Effect.result(Targets.resolve([target], bundle.success, cwd, { files: true })))._tag === "Success"
+				) {
+					return yield* disagreement(named, target, entry);
 				}
 			}
 		}
