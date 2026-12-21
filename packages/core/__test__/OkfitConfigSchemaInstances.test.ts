@@ -67,4 +67,15 @@ layer(AjvInstanceValidator.layer)("the published config schema, over documents a
 			assert.isAbove((yield* findingsOf({ lint: { broken_links: { x: "off" } } })).length, 0);
 		}),
 	);
+
+	it.effect("flags a misspelt key of a shape section, and accepts the correct table and shape = false", () =>
+		Effect.gen(function* () {
+			const section = (extra: Record<string, unknown>) => ({
+				types: { Decision: { shape: { sections: { context: { heading: "Context", ...extra } } } } },
+			});
+			assert.isAbove((yield* findingsOf(section({ requried: false }))).length, 0);
+			assert.deepStrictEqual(yield* findingsOf(section({ required: false })), []);
+			assert.deepStrictEqual(yield* findingsOf({ types: { Decision: { shape: false } } }), []);
+		}),
+	);
 });
