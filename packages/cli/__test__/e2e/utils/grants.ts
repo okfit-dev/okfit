@@ -44,3 +44,20 @@ export const seedProfileProject = async (cwd: string, options: { readonly config
 /** The grants file inside a sandbox's data directory. */
 export const grantsFileOf = (sandbox: Sandbox): string =>
 	join(sandbox.env.XDG_DATA_HOME ?? "", "okfit", "profile-grants.json");
+
+/**
+ * A second project inside the repository `cwd` (already seeded): `dir` holds its own `okfit.toml` (allow_code, a bundle `okf`,
+ * the recipes profile in `prof`), so `okfit trust` run in `dir` plans only that profile for the repository root's grant.
+ */
+export const seedSubProject = async (cwd: string, dir: string): Promise<string> => {
+	const sub = join(cwd, dir);
+	await write(
+		join(sub, "okfit.toml"),
+		`[profiles]\nallow_code = true\n\n[bundle]\npath = "okf"\n\n[bundle.profile]\npath = "prof"\n`,
+	);
+	await write(join(sub, "okf", "index.md"), '---\nokf_version: "0.3"\n---\n\n# Index\n');
+	await Promise.all(
+		["okfit-profile.toml", "checks.js"].map((file) => cp(join(RECIPES, file), join(sub, "prof", file))),
+	);
+	return sub;
+};

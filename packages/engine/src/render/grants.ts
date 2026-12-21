@@ -1,6 +1,6 @@
 import { UntrustedText } from "@effected/kit";
 import { Schema } from "effect";
-import type { ProfileGrant } from "../grants/store.js";
+import type { MergedGrant, PinnedProfile, ProfileGrant } from "../grants/store.js";
 import type { TrustProfile } from "../grants/trust.js";
 import { ENGINE_VERSION } from "../version.js";
 import type { Distribution } from "./distribution.js";
@@ -28,7 +28,8 @@ export type TrustGrantRow = typeof TrustGrantRow.Type;
  * The envelope of `okfit trust` and `okfit untrust --format json`, schema 1, snake_case. `action` says what happened:
  * `recorded`, `unchanged` (the root already held exactly this grant), `dry-run` (a plan, nothing written), `nothing` (no profile
  * needs a grant), `listed`, `removed`, `absent` (no grant to remove) or `pruned`. `profiles` are the ones a grant covers or would
- * cover and `skipped` the ones left out, with why; `grants` lists the grants a `--list` reports and `removed` the roots an
+ * cover and `skipped` the ones left out, with why; `kept` the profiles of an earlier pinned grant of the root that this one leaves
+ * unchanged, and `replaces` (`null` for none) why the earlier grant is replaced whole (its mode or owner differs); `grants` lists the grants a `--list` reports and `removed` the roots an
  * `untrust` took out.
  *
  * @public
@@ -53,6 +54,10 @@ export const TrustEnvelope = Schema.Struct({
 		}),
 	),
 	skipped: Schema.Array(Schema.Struct({ bundle: Schema.String, because: Schema.String })),
+	kept: Schema.Array(Schema.Struct({ manifest: Schema.String, module: Schema.String, digest: Schema.String })),
+	replaces: Schema.NullOr(
+		Schema.Struct({ reason: Schema.Literals(["mode", "owner"]), was: Schema.String, now: Schema.String }),
+	),
 	grants: Schema.Array(TrustGrantRow),
 	removed: Schema.Array(Schema.String),
 	exit_code: Schema.Literal(0),
@@ -90,6 +95,8 @@ export const trustEnvelope = (input: {
 	readonly mode?: "pinned" | "track" | null;
 	readonly profiles?: ReadonlyArray<TrustProfile>;
 	readonly skipped?: ReadonlyArray<{ readonly bundle: string; readonly because: string }>;
+	readonly kept?: ReadonlyArray<PinnedProfile>;
+	readonly replaces?: MergedGrant["replaces"];
 	readonly grants?: ReadonlyArray<ProfileGrant>;
 	readonly removed?: ReadonlyArray<string>;
 	readonly distribution?: Distribution;
@@ -114,6 +121,12 @@ export const trustEnvelope = (input: {
 		bundle: UntrustedText.verbatim(each.bundle),
 		because: untrustedLine(each.because),
 	})),
+	kept: (input.kept ?? []).map((profile) => ({
+		manifest: UntrustedText.verbatim(profile.manifest),
+		module: UntrustedText.verbatim(profile.module),
+		digest: profile.digest,
+	})),
+	replaces: input.replaces ?? null,
 	grants: (input.grants ?? []).map(trustGrantRow),
 	removed: (input.removed ?? []).map((root) => UntrustedText.verbatim(root)),
 	exit_code: 0,

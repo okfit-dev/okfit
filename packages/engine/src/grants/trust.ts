@@ -5,8 +5,8 @@ import type { BundleEntry, BundleSet } from "../config/set.js";
 import { untrustedLine } from "../render/plainLine.js";
 import { pinKeyOf } from "./judge.js";
 import { profileGrantsFromFile } from "./reference.js";
-import type { GrantStoreError, ProfileGrant } from "./store.js";
-import { recordGrant } from "./store.js";
+import type { GrantStoreError, MergedGrant, PinnedProfile, ProfileGrant } from "./store.js";
+import { mergeGrant, recordGrant } from "./store.js";
 
 /** The remedy of an ownership hold a `--foreign-owner` grant lifts. */
 const FOREIGN_OWNER_REMEDY = "okfit trust --foreign-owner";
@@ -69,6 +69,10 @@ export interface TrustPlan {
 	readonly profiles: ReadonlyArray<TrustProfile>;
 	readonly skipped: ReadonlyArray<{ readonly bundle: string; readonly because: string }>;
 	readonly owner: number | null;
+	/** Profiles an earlier pinned grant of this root pins that this one does not name: kept unchanged (a grant made from a subdirectory drops none). */
+	readonly kept: ReadonlyArray<PinnedProfile>;
+	/** Set when the root's earlier grant is replaced whole, because its mode or owner differs: why, and the two values in words. */
+	readonly replaces: MergedGrant["replaces"];
 }
 
 /**
@@ -81,6 +85,10 @@ export interface TrustInput {
 	readonly resolved: ResolvedProjectConfig;
 	readonly set: BundleSet;
 	readonly foreignOwner: boolean;
+	/** The mode the grant would be recorded in. */
+	readonly mode: "pinned" | "track";
+	/** The grants the file holds now (none when it holds none, or cannot be read): the root's own is merged with, or replaced by, this one. */
+	readonly existing: ReadonlyArray<ProfileGrant>;
 }
 
 /** Why a bundle's profile did not load, from the refusal its sources carry or the finding on its config; `undefined` when none was named. */
@@ -176,12 +184,38 @@ export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: Trust
 			message: `the repository or a file of its profile is owned by another user (uid ${other}); if you trust this repository, run \`okfit trust --foreign-owner\` in it`,
 		});
 	}
+	const sortedProfiles = profiles.toSorted((a, b) => (a.manifest < b.manifest ? -1 : a.manifest > b.manifest ? 1 : 0));
+	const merged = mergeGrant(
+		input.existing.find((grant) => grant.root === root),
+		grantOf(root, "", input.mode, other ?? null, sortedProfiles),
+	);
 	return {
 		root,
-		profiles: profiles.toSorted((a, b) => (a.manifest < b.manifest ? -1 : a.manifest > b.manifest ? 1 : 0)),
+		profiles: sortedProfiles,
 		skipped,
 		owner: other ?? null,
+		kept: merged.kept,
+		replaces: merged.replaces,
 	} satisfies TrustPlan;
+});
+
+/** The grant a plan's profiles make: only a profile that can be pinned (it lies inside the repository) is in it. */
+const grantOf = (
+	root: string,
+	at: string,
+	mode: "pinned" | "track",
+	owner: number | null,
+	profiles: ReadonlyArray<TrustProfile>,
+): ProfileGrant => ({
+	root,
+	at,
+	mode,
+	owner,
+	profiles: profiles.flatMap((profile) =>
+		profile.pin === null
+			? []
+			: [{ manifest: profile.pin.manifest, module: profile.pin.module, digest: profile.digest }],
+	),
 });
 
 /**
@@ -197,17 +231,7 @@ export const applyTrust = Effect.fn("ProfileGrants.apply")(function* (
 	mode: "pinned" | "track",
 ) {
 	const millis = yield* Clock.currentTimeMillis;
-	const grant: ProfileGrant = {
-		root: plan.root,
-		at: new Date(millis).toISOString(),
-		mode,
-		owner: plan.owner,
-		profiles: plan.profiles.flatMap((profile) =>
-			profile.pin === null
-				? []
-				: [{ manifest: profile.pin.manifest, module: profile.pin.module, digest: profile.digest }],
-		),
-	};
+	const grant = grantOf(plan.root, new Date(millis).toISOString(), mode, plan.owner, plan.profiles);
 	const outcome = yield* recordGrant(file, grant).pipe(Effect.mapError(trustErrorOf));
 	// Read it back as a later run will (the same lookup, and not the front end's override, which would count it anyway): a grant
 	// that would not count is not reported as made.

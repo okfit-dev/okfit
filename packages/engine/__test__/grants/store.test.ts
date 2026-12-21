@@ -8,6 +8,7 @@ import {
 	MAX_GRANTS,
 	MAX_GRANTS_BYTES,
 	MAX_GRANT_PROFILES,
+	mergeGrant,
 	pruneGrants,
 	readGrants,
 	recordGrant,
@@ -272,6 +273,83 @@ describe("recordGrant", () => {
 				);
 			}),
 		).pipe(Effect.provide(TestPlatform)),
+	);
+
+	const pin = (name: string, digest = DIGEST) => ({
+		manifest: `profiles/${name}/okfit-profile.toml`,
+		module: `profiles/${name}/checks.js`,
+		digest,
+	});
+
+	it.effect(
+		"a pinned grant on a root that holds a pinned grant keeps the profiles it does not name and replaces the ones it does",
+		() =>
+			withFile(fileText([grantFor("/work/a", { profiles: [pin("x"), pin("y")] })]), (file) =>
+				Effect.gen(function* () {
+					const next = grantFor("/work/a", { profiles: [pin("y", OTHER_DIGEST), pin("z")] });
+					assert.strictEqual(yield* recordGrant(file, next), "recorded");
+					const read = yield* readGrants(file);
+					if (read._tag !== "Read") return yield* Effect.die("expected Read");
+					assert.deepStrictEqual(
+						read.file.grants[0]?.profiles.map((p) => [p.manifest, p.digest]),
+						[
+							[pin("x").manifest, DIGEST],
+							[pin("y").manifest, OTHER_DIGEST],
+							[pin("z").manifest, DIGEST],
+						],
+					);
+				}),
+			).pipe(Effect.provide(TestPlatform)),
+	);
+
+	it.effect("a change of mode, or of owner, replaces the whole grant and keeps nothing", () =>
+		withFile(fileText([grantFor("/work/a", { profiles: [pin("x")] })]), (file) =>
+			Effect.gen(function* () {
+				assert.strictEqual(
+					yield* recordGrant(file, grantFor("/work/a", { owner: 7, profiles: [pin("y")] })),
+					"recorded",
+				);
+				const read = yield* readGrants(file);
+				if (read._tag !== "Read") return yield* Effect.die("expected Read");
+				assert.deepStrictEqual(
+					read.file.grants[0]?.profiles.map((p) => p.manifest),
+					[pin("y").manifest],
+				);
+				assert.strictEqual(
+					yield* recordGrant(file, grantFor("/work/a", { owner: 7, mode: "track", profiles: [pin("z")] })),
+					"recorded",
+				);
+				const again = yield* readGrants(file);
+				if (again._tag !== "Read") return yield* Effect.die("expected Read");
+				assert.deepStrictEqual(
+					again.file.grants[0]?.profiles.map((p) => p.manifest),
+					[pin("z").manifest],
+				);
+			}),
+		).pipe(Effect.provide(TestPlatform)),
+	);
+
+	it.effect("mergeGrant names what is kept and why a grant is replaced whole", () =>
+		Effect.sync(() => {
+			const existing = grantFor("/work/a", { profiles: [pin("x"), pin("y")] });
+			const merged = mergeGrant(existing, grantFor("/work/a", { profiles: [pin("y", OTHER_DIGEST)] }));
+			assert.deepStrictEqual(
+				merged.kept.map((p) => p.manifest),
+				[pin("x").manifest],
+			);
+			assert.isNull(merged.replaces);
+			assert.deepStrictEqual(mergeGrant(existing, grantFor("/work/a", { mode: "track" })).replaces, {
+				reason: "mode",
+				was: "pinned",
+				now: "track",
+			});
+			assert.deepStrictEqual(mergeGrant(existing, grantFor("/work/a", { owner: 3 })).replaces, {
+				reason: "owner",
+				was: "none",
+				now: "uid 3",
+			});
+			assert.deepStrictEqual(mergeGrant(undefined, existing).kept, []);
+		}),
 	);
 
 	it.effect("a mode change is recorded, not unchanged", () =>

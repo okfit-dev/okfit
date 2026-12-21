@@ -143,12 +143,18 @@ export const trustCommand = Command.make(
 						requireRoot: false,
 					}),
 				).pipe(provideConfig({ explicitConfigPath: input.config, discoveryCwd }));
+				const mode = input.track ? ("track" as const) : ("pinned" as const);
+				// The grants already held, to merge with: a file that cannot be read is no grants here (the write refuses it, exit 3).
+				const existing = yield* readGrants(file).pipe(
+					Effect.map((read) => (read._tag === "Read" ? read.file.grants : [])),
+				);
 				const plan = yield* planTrust({
 					resolved: project.resolved,
 					set: project.set,
 					foreignOwner: input.foreignOwner,
+					mode,
+					existing,
 				});
-				const mode = input.track ? ("track" as const) : ("pinned" as const);
 				const override = yield* GrantOverride;
 				const note =
 					override.roots === undefined
@@ -165,6 +171,8 @@ export const trustCommand = Command.make(
 									mode: action === "nothing" ? null : mode,
 									profiles: plan.profiles,
 									skipped: plan.skipped,
+									kept: plan.kept,
+									replaces: plan.replaces,
 								}),
 							)
 						: Doc.print(humanTrustDoc({ action, plan, mode, note }));

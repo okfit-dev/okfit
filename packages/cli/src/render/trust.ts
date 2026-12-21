@@ -21,6 +21,15 @@ export const trustPlanLines = (plan: TrustPlan, mode: "pinned" | "track"): Reado
 		`  digest: ${profile.digest.slice(0, SHORT)}${profile.pin === null ? " (outside the repository: cannot be pinned)" : ""}`,
 	]),
 	...plan.skipped.map((each) => `left out (bundle ${oneLine(each.bundle)}): ${oneLine(each.because)}`),
+	...plan.kept.map(
+		(kept) =>
+			`kept unchanged from the grant this repository holds: ${oneLine(kept.manifest)} (digest ${kept.digest.slice(0, SHORT)})`,
+	),
+	...(plan.replaces === null
+		? []
+		: [
+				`replaces the whole grant this repository holds, and keeps none of it: its ${plan.replaces.reason} was ${oneLine(plan.replaces.was)} and is now ${oneLine(plan.replaces.now)}`,
+			]),
 	...(plan.owner === null ? [] : [`files of another user (uid ${plan.owner}) are accepted for this repository`]),
 	mode === "track"
 		? `mode: track (covers every profile under ${oneLine(plan.root)} now and later, whatever its code becomes, and nothing is checked again; okfit context says when a profile changed)`

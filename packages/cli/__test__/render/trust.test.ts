@@ -17,6 +17,8 @@ const plan: TrustPlan = {
 	],
 	skipped: [],
 	owner: null,
+	kept: [],
+	replaces: null,
 };
 
 describe("trustPlanLines, pinned", () => {
@@ -65,6 +67,30 @@ describe("trustPlanLines, track", () => {
 		assert.include(
 			mode,
 			"covers every profile under /work/repo now and later, whatever its code becomes, and nothing is checked again",
+		);
+	});
+});
+
+describe("trustPlanLines, an earlier grant of the same root", () => {
+	it("lists the entries kept unchanged", () => {
+		const lines = trustPlanLines(
+			{
+				...plan,
+				kept: [{ manifest: "other/okfit-profile.toml", module: "other/checks.js", digest: "b".repeat(64) }],
+			},
+			"pinned",
+		);
+		assert.include(
+			lines.join("\n"),
+			`kept unchanged from the grant this repository holds: other/okfit-profile.toml (digest ${"b".repeat(12)})`,
+		);
+	});
+
+	it("says when a change of mode or owner replaces the whole earlier grant", () => {
+		const lines = trustPlanLines({ ...plan, replaces: { reason: "mode", was: "track", now: "pinned" } }, "pinned");
+		assert.include(
+			lines.join("\n"),
+			"replaces the whole grant this repository holds, and keeps none of it: its mode was track and is now pinned",
 		);
 	});
 });

@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T02:11:28Z
+  at: 2026-12-21T02:17:21Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 0df45a5237271c26
+    body: 6aaa2415829b5978
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -965,13 +965,17 @@ as is a profile that did not load (its manifest or module is refused) and a bund
 that is not `trusted`, a nested repository no checkout declares, a config above the repository): none of them is pinned, and
 `okfit trust` says "no profile ... needs a grant" only when nothing was left out. A bundle in an undeclared nested repository is
 held as `nested-repository` before the repository is granted, not as `ungranted`. When `OKFIT_TRUSTED_ROOTS` is set the command says so and records the grant all the same. Granting a root that already
-holds exactly this grant changes nothing (`unchanged`).
+holds exactly this grant changes nothing (`unchanged`). A pinned grant on a root that already holds a pinned grant of the same
+owner is merged by manifest path: the profiles the run reviewed replace their earlier entries and every other earlier entry is
+kept unchanged (granting from a subdirectory does not drop the root's other profiles), and the prompt, `--dry-run` and the
+envelope's `kept` list the entries kept. A change of mode (`--track` over a pinned grant, or the reverse) or of owner replaces the
+whole earlier grant, keeping none of it, and the prompt and the envelope's `replaces` (`{ reason, was, now }`, else `null`) say so.
 
 `--format json` prints a `TrustEnvelope` (schema 1; a failure prints its own error envelope instead, as the other commands do):
 `schema`, `okfit_version`, `engine_version`, `distribution`, `command` (`trust` or `untrust`), `root` (the real path of the
 repository, `null` for a list), `action` (`recorded`, `unchanged`, `dry-run`, `nothing` when no profile needs a grant, `listed`,
 `removed`, `absent`, `pruned`), `mode` (`pinned`, `track` or `null`), `profiles` (`{ bundle, name, manifest, module, digest, bytes }`
-for each profile the grant covers or would cover), `skipped` (`{ bundle, because }`), `grants` (the `--list` rows: `{ root, at, mode,
+for each profile the grant covers or would cover), `skipped` (`{ bundle, because }`), `kept` (`{ manifest, module, digest }` for each entry of the root's earlier pinned grant that this one leaves as it was), `replaces` (`null`, or why the earlier grant is replaced whole), `grants` (the `--list` rows: `{ root, at, mode,
 owner, profiles: [{ manifest, module, digest }] }`), `removed` (roots an `untrust` took out) and `exit_code` `0`. Paths are
 verbatim text a program can pass back to `okfit`; every sentence is one plain line. Exit codes: `0` for a grant, a dry run, a
 list and `nothing`; `64` for a refusal about what was asked (the project does not allow profile code, no terminal and no `--yes`,

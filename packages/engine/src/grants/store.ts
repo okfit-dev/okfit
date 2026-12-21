@@ -419,10 +419,59 @@ const byManifest = (a: PinnedProfile, b: PinnedProfile): number =>
 	a.manifest < b.manifest ? -1 : a.manifest > b.manifest ? 1 : 0;
 
 /**
- * Records `grant`, replacing the grant of the same root: `unchanged` when the root already holds a grant that says the same
- * (the first time is kept), else `recorded`. The profiles are stored sorted by manifest. Refused with reason `limit` past
- * {@link MAX_GRANTS}, {@link MAX_GRANT_PROFILES} or {@link MAX_GRANTS_BYTES}, `unusable` when the file cannot be trusted
- * (never overwritten), `locked` when another writer holds the lock past `lockTimeout` (five seconds by default).
+ * What recording `incoming` over the root's `existing` grant makes: `grant` (what is written), `kept` (the profiles of an earlier
+ * pinned grant that the new one does not name, left as they were) and `replaces` (set when the earlier grant is replaced whole
+ * because its mode or its owner differs: why, and the two values in words).
+ *
+ * @internal
+ */
+export interface MergedGrant {
+	readonly grant: ProfileGrant;
+	readonly kept: ReadonlyArray<PinnedProfile>;
+	readonly replaces: { readonly reason: "mode" | "owner"; readonly was: string; readonly now: string } | null;
+}
+
+const ownerWords = (owner: number | null): string => (owner === null ? "none" : `uid ${owner}`);
+
+/**
+ * Merges a grant into the one the root already holds. A pinned grant over a pinned grant of the same owner is merged by manifest
+ * path: the profiles the new grant names replace the earlier entries, every other earlier entry is kept unchanged (a grant made
+ * from a subdirectory must not drop what the root's other profiles were pinned at). A grant whose mode or owner differs replaces
+ * the earlier one whole, and says so. Profiles are sorted by manifest.
+ *
+ * @internal
+ */
+export const mergeGrant = (existing: ProfileGrant | undefined, incoming: ProfileGrant): MergedGrant => {
+	const sorted = (grant: ProfileGrant, profiles: ReadonlyArray<PinnedProfile>): ProfileGrant => ({
+		...grant,
+		profiles: profiles.toSorted(byManifest),
+	});
+	if (existing === undefined) return { grant: sorted(incoming, incoming.profiles), kept: [], replaces: null };
+	if (existing.mode !== incoming.mode) {
+		return {
+			grant: sorted(incoming, incoming.profiles),
+			kept: [],
+			replaces: { reason: "mode", was: existing.mode, now: incoming.mode },
+		};
+	}
+	if (existing.owner !== incoming.owner) {
+		return {
+			grant: sorted(incoming, incoming.profiles),
+			kept: [],
+			replaces: { reason: "owner", was: ownerWords(existing.owner), now: ownerWords(incoming.owner) },
+		};
+	}
+	if (incoming.mode === "track") return { grant: sorted(incoming, incoming.profiles), kept: [], replaces: null };
+	const named = new Set(incoming.profiles.map((profile) => profile.manifest));
+	const kept = existing.profiles.filter((profile) => !named.has(profile.manifest));
+	return { grant: sorted(incoming, [...incoming.profiles, ...kept]), kept: kept.toSorted(byManifest), replaces: null };
+};
+
+/**
+ * Records `grant` over the grant of the same root, merged as {@link mergeGrant} says: `unchanged` when the root already holds a
+ * grant that says the same (the first time is kept), else `recorded`. The profiles are stored sorted by manifest. Refused with
+ * reason `limit` past {@link MAX_GRANTS}, {@link MAX_GRANT_PROFILES} or {@link MAX_GRANTS_BYTES}, `unusable` when the file cannot
+ * be trusted (never overwritten), `locked` when another writer holds the lock past `lockTimeout` (five seconds by default).
  *
  * @public
  */
@@ -431,16 +480,16 @@ export const recordGrant = Effect.fn("ProfileGrants.record")(function* (
 	grant: ProfileGrant,
 	options: { readonly lockTimeout?: Duration.Input } = {},
 ) {
-	const sorted: ProfileGrant = { ...grant, profiles: grant.profiles.toSorted(byManifest) };
 	return yield* modify(file, { create: true, lockTimeout: options.lockTimeout }, (grants) =>
 		Effect.gen(function* () {
 			const fail = (message: string) => new GrantStoreError({ reason: "limit", path: file, message });
+			const existing = grants.find((each) => each.root === grant.root);
+			const { grant: sorted } = mergeGrant(existing, grant);
 			if (sorted.profiles.length > MAX_GRANT_PROFILES) {
 				return yield* fail(
 					`a grant pins at most ${MAX_GRANT_PROFILES} profiles; this one has ${sorted.profiles.length}`,
 				);
 			}
-			const existing = grants.find((each) => each.root === sorted.root);
 			if (existing !== undefined && sameGrant(existing, sorted)) {
 				return { grants, value: "unchanged" as const };
 			}

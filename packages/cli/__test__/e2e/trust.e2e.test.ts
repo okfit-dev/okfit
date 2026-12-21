@@ -11,7 +11,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { makeSandbox } from "./utils/fixtures.js";
-import { grantsFileOf, seedProfileProject } from "./utils/grants.js";
+import { grantsFileOf, seedProfileProject, seedSubProject } from "./utils/grants.js";
 import { runOkfit } from "./utils/okfit.js";
 
 interface Report {
@@ -121,6 +121,47 @@ describe("okfit trust, through the built bin", () => {
 			assert.deepInclude(source.grant as object, { state: "track", digest_matches: false });
 			assert.isNull(source.held);
 		}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
+	it.effect(
+		"granting from a subdirectory keeps the root's other pinned profiles, and the prompt and envelope say which",
+		() =>
+			Effect.gen(function* () {
+				const sandbox = yield* Effect.promise(() => makeSandbox());
+				yield* Effect.promise(() => seedProfileProject(sandbox.cwd));
+				const sub = yield* Effect.promise(() => seedSubProject(sandbox.cwd, "sub"));
+				// make the two profiles differ, so the two entries are two manifests with two digests
+				yield* Effect.promise(() => appendFile(join(sub, "prof", "checks.js"), "\n// the subdirectory's own\n"));
+				assert.strictEqual((yield* runOkfit(["trust", "--yes"], sandbox)).exitCode, 0);
+				const dry = yield* runOkfit(["trust", "--dry-run", "--format", "json"], { ...sandbox, cwd: sub });
+				const plan = JSON.parse(dry.stdout) as { kept: ReadonlyArray<{ manifest: string }>; replaces: unknown };
+				assert.deepStrictEqual(
+					plan.kept.map((entry) => entry.manifest),
+					["prof/okfit-profile.toml"],
+				);
+				assert.isNull(plan.replaces);
+				const human = yield* runOkfit(["trust", "--dry-run"], { ...sandbox, cwd: sub });
+				assert.include(human.stdout, "kept unchanged from the grant this repository holds: prof/okfit-profile.toml");
+				const granted = yield* runOkfit(["trust", "--yes"], { ...sandbox, cwd: sub });
+				assert.strictEqual(granted.exitCode, 0, granted.stderr);
+				const stored = JSON.parse(yield* Effect.promise(() => readFile(grantsFileOf(sandbox), "utf8"))) as {
+					grants: ReadonlyArray<{ profiles: ReadonlyArray<{ manifest: string }> }>;
+				};
+				assert.strictEqual(stored.grants.length, 1);
+				assert.deepStrictEqual(
+					stored.grants[0]?.profiles.map((profile) => profile.manifest),
+					["prof/okfit-profile.toml", "sub/prof/okfit-profile.toml"],
+				);
+				// the root's own profile still runs
+				assert.include(codes((yield* validate(sandbox)).report), "recipes/missing-photo");
+				// a change of mode replaces the whole grant and says so
+				const track = yield* runOkfit(["trust", "--dry-run", "--track", "--format", "json"], { ...sandbox, cwd: sub });
+				assert.deepStrictEqual((JSON.parse(track.stdout) as { replaces: unknown }).replaces, {
+					reason: "mode",
+					was: "pinned",
+					now: "track",
+				});
+			}).pipe(Effect.provide(NodeServices.layer)),
 	);
 
 	it.effect(

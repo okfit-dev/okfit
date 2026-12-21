@@ -26,7 +26,7 @@ const repo = (config = "[profiles]\nallow_code = true\n") => ({
 const planOver = (dir: string, foreignOwner = false, foreign: (path: string) => boolean = () => false) =>
 	Effect.gen(function* () {
 		const { resolved, set } = yield* resolveUnder(dir, { grants: grantNoneValue, foreign });
-		return yield* planTrust({ resolved, set, foreignOwner }).pipe(
+		return yield* planTrust({ resolved, set, foreignOwner, mode: "pinned", existing: [] }).pipe(
 			ownedByAnother(foreign),
 			Effect.provide(PlainPlatform),
 		);
