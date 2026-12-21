@@ -135,6 +135,7 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 			config: entry.config,
 			profile: entry.profile,
 			profileProse: entry.profileProse,
+			standing: { held: entry.held, grant: entry.grant },
 		});
 		const envelope = contextEnvelope({
 			projectRoot: entry.projectRoot,
@@ -166,6 +167,8 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 				version: nullable(source.version, untrustedLine),
 				description: nullable(source.description, untrustedLine),
 				path: nullable(source.path, UntrustedText.verbatim),
+				// The grant's time is the engine's own ISO stamp; it is cleaned like any text read from a file.
+				grant: nullable(source.grant, (grant) => ({ ...grant, at: nullable(grant.at, untrustedLine) })),
 			})),
 			agent: nullable(envelope.actors.agent, UntrustedText.verbatim),
 			types: vocabulary.types,

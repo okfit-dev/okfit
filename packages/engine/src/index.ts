@@ -89,6 +89,8 @@ export {
 	VerifyUnsupportedFrontmatterError,
 } from "./errors.js";
 export { describeFailure } from "./failureText.js";
+export type { ProfileGrantView, ProfileHeld, ProfileStanding } from "./grants/held.js";
+export { HeldReason, ProfileGrantState } from "./grants/held.js";
 export type { GrantLookup, GrantOverrideValue, ProfileGrantsValue } from "./grants/reference.js";
 export {
 	GrantOverride,
@@ -199,6 +201,8 @@ export {
 	ContextCode,
 	ContextEnvelope,
 	ContextOrigin,
+	ContextProfileGrant,
+	ContextProfileHeld,
 	ContextProfileSource,
 	ContextScaffold,
 	ContextScaffoldOption,

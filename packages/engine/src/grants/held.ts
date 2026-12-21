@@ -105,6 +105,8 @@ export const grantHoldOf = (grant: GrantLookup): ProfileHeld | undefined =>
 /**
  * The state a bundle's grant is in, for the context envelope: `granted` (a pinned grant whose digest matches), `track`, `stale`
  * (a pinned grant whose digest does not match what the profile is now), `absent`, `environment` or `unreadable`.
+ *
+ * @public
  */
 export const ProfileGrantState = Schema.Literals(["granted", "track", "stale", "absent", "environment", "unreadable"]);
 /** @public */
@@ -133,7 +135,7 @@ export const grantViewOf = (grant: GrantLookup, matches: boolean | null): Profil
  * What a bundle reports of its profile's code: why it did not run (`undefined` when it did, or there was nothing to hold) and the
  * state of the grant that covers it (`null` for a built-in profile and one with no code module, which no grant is about).
  *
- * @internal
+ * @public
  */
 export interface ProfileStanding {
 	readonly held: ProfileHeld | undefined;

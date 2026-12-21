@@ -8,6 +8,8 @@ import type { ProfileProse } from "../config/prose.js";
 import { NO_PROFILE_PROSE, isProfileProse } from "../config/prose.js";
 import { scaffoldsOf } from "../config/scaffolds.js";
 import type { BundleState } from "../config/set.js";
+import type { ProfileStanding } from "../grants/held.js";
+import { HeldReason, NO_STANDING, ProfileGrantState } from "../grants/held.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import { ProfileCodeState } from "../profiles/load.js";
 import { JsonConfigSource, SetDiagnosticsField, copyConfigSources } from "./json.js";
@@ -116,6 +118,36 @@ export const ContextTag = Schema.Struct({
 export type ContextTag = typeof ContextTag.Type;
 
 /**
+ * Why a profile's code did not run, as a word (`reason`) and the exact command or config edit that lifts the hold (`remedy`,
+ * `null` when the user has none to run: the editor holds all code). `null` in {@link ContextProfileSource} when the code ran, or
+ * there is no code to hold. The remedy is the engine's own text; the words that say why stay in the finding.
+ *
+ * @public
+ */
+export const ContextProfileHeld = Schema.Struct({
+	reason: HeldReason,
+	remedy: Schema.NullOr(Schema.String),
+});
+/** @public */
+export type ContextProfileHeld = typeof ContextProfileHeld.Type;
+
+/**
+ * The profile-code grant that covers, or fails to cover, the bundle's profile: its `state`, when it was made (`at`, an ISO
+ * time, `null` when none was) and, for a `track` grant, whether the profile's digest is still the one recorded
+ * (`digest_matches`; `null` when none was compared). `null` in {@link ContextProfileSource} for a built-in profile and one with no
+ * code module, which no grant is about.
+ *
+ * @public
+ */
+export const ContextProfileGrant = Schema.Struct({
+	state: ProfileGrantState,
+	at: Schema.NullOr(Schema.String),
+	digest_matches: Schema.NullOr(Schema.Boolean),
+});
+/** @public */
+export type ContextProfileGrant = typeof ContextProfileGrant.Type;
+
+/**
  * The profile a bundle's config came from: where it was found (`builtin`, `path` or `package`), its name (also the
  * namespace of its codes and check ids), its own `version` and `description` (`null` when it states none; both are the
  * profile's own prose, cleaned to one plain line), the contract major it was written for, where it was read from
@@ -139,6 +171,8 @@ export const ContextProfileSource = Schema.Struct({
 	path: Schema.NullOr(Schema.String),
 	code_state: ProfileCodeState,
 	state: Schema.Literals(["committed", "rejected"]),
+	held: Schema.NullOr(ContextProfileHeld),
+	grant: Schema.NullOr(ContextProfileGrant),
 });
 /** @public */
 export type ContextProfileSource = typeof ContextProfileSource.Type;
@@ -420,8 +454,11 @@ export const describeProfile = (input: {
 	readonly config: OkfitConfig;
 	readonly profile: Option.Option<LoadedProfile>;
 	readonly profileProse: ProfileProse;
+	/** The bundle's `held` and `grant` (its entry's); absent, the profile is described as needing no grant. */
+	readonly standing?: ProfileStanding;
 }): ProfileDescription => {
 	const { config, profile, profileProse } = input;
+	const standing = input.standing ?? NO_STANDING;
 	const base = Option.match(profile, {
 		onNone: () => OkfitConfig.DEFAULTS,
 		onSome: (loaded) => OkfitConfig.merge(OkfitConfig.DEFAULTS, loaded.config),
@@ -466,6 +503,15 @@ export const describeProfile = (input: {
 					path: loaded.path ?? null,
 					code_state: loaded.code,
 					state: "committed",
+					held: standing.held === undefined ? null : { reason: standing.held.reason, remedy: standing.held.remedy },
+					grant:
+						standing.grant === null
+							? null
+							: {
+									state: standing.grant.state,
+									at: standing.grant.at,
+									digest_matches: standing.grant.digestMatches,
+								},
 				},
 				codes: [
 					...coreCodesOf(config),

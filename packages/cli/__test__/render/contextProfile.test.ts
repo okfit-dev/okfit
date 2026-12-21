@@ -145,6 +145,39 @@ describe("okfit context prints a profile's text clean", () => {
 		}),
 	);
 
+	it.effect("human: says why the profile's code is held and which grant stands, with the command to run", () =>
+		Effect.gen(function* () {
+			const envelope = yield* envelopeOver("");
+			const source = envelope.profile_source;
+			if (source === null) throw new Error("expected a profile source");
+			const held = {
+				...envelope,
+				profile_source: {
+					...source,
+					code_state: "untrusted" as const,
+					held: { reason: "ungranted" as const, remedy: "okfit trust" },
+					grant: { state: "absent" as const, at: null, digest_matches: null },
+				},
+			};
+			const lines = humanContext(held);
+			assert.include(lines, "profile code held: ungranted; to lift it: okfit trust");
+			assert.include(lines, "profile grant: absent");
+			const tracked = humanContext({
+				...envelope,
+				profile_source: {
+					...source,
+					held: null,
+					grant: { state: "track" as const, at: "2026-12-20T22:00:00Z", digest_matches: false },
+				},
+			});
+			assert.include(
+				tracked,
+				"profile grant: track (the profile changed since it was granted), granted 2026-12-20T22:00:00Z",
+			);
+			assert.isFalse(tracked.some((line) => line.startsWith("profile code held")));
+		}),
+	);
+
 	it.effect("human: prints one plain line for each new field even when the envelope was handed raw text", () =>
 		Effect.sync(() => {
 			// The renderer does not rely on the builder having cleaned: whatever the envelope holds is one line on a terminal.
@@ -173,6 +206,8 @@ describe("okfit context prints a profile's text clean", () => {
 					path: HOSTILE_PROSE,
 					code_state: "ran" as const,
 					state: "rejected" as const,
+					held: null,
+					grant: null,
 				},
 				codes: [
 					{

@@ -197,6 +197,7 @@ export const contextCommand = Command.make(
 					config: ownless ? { extensions: {} } : merged,
 					profile: ownless || requestedNone ? Option.none() : profile,
 					profileProse: primary === undefined ? resolved.profileProse : primary.profileProse,
+					...(primary === undefined ? {} : { standing: { held: primary.held, grant: primary.grant } }),
 				});
 				const envelope = contextEnvelope({
 					cliVersion: CLI_VERSION,

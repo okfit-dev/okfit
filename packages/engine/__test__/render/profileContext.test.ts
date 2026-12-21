@@ -93,6 +93,8 @@ describe("describeProfile", () => {
 					path: null,
 					code_state: "none",
 					state: "committed",
+					held: null,
+					grant: null,
 				});
 				assert.deepStrictEqual(profileOwned(described.codes), [
 					{
@@ -116,6 +118,38 @@ describe("describeProfile", () => {
 				profileOwned(described.codes).map((code) => [code.code, code.default, code.severity]),
 				[["recipes/missing-photo", "warn", "off"]],
 			);
+		}),
+	);
+
+	it.effect("reports the hold and the grant the bundle stands in, as words a program can match", () =>
+		Effect.gen(function* () {
+			const loaded = yield* load();
+			const described = describeProfile({
+				config: merged(loaded),
+				profile: Option.some(loaded),
+				profileProse: profileProseOf(loaded.config, { extensions: {} }),
+				standing: {
+					held: { reason: "ungranted", because: "never shown in the envelope", remedy: "okfit trust" },
+					grant: { state: "absent", at: null, digestMatches: null },
+				},
+			});
+			assert.deepStrictEqual(described.source?.held, { reason: "ungranted", remedy: "okfit trust" });
+			assert.deepStrictEqual(described.source?.grant, { state: "absent", at: null, digest_matches: null });
+			const tracked = describeProfile({
+				config: merged(loaded),
+				profile: Option.some(loaded),
+				profileProse: profileProseOf(loaded.config, { extensions: {} }),
+				standing: {
+					held: undefined,
+					grant: { state: "track", at: "2026-12-20T22:00:00Z", digestMatches: false },
+				},
+			});
+			assert.isNull(tracked.source?.held);
+			assert.deepStrictEqual(tracked.source?.grant, {
+				state: "track",
+				at: "2026-12-20T22:00:00Z",
+				digest_matches: false,
+			});
 		}),
 	);
 

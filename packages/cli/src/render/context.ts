@@ -37,6 +37,16 @@ const profileSourceLines = (envelope: ContextEnvelope): ReadonlyArray<string> =>
 	return [
 		`profile source: ${source.origin}${source.path === null ? "" : ` ${oneLine(source.path)}`}, contract ${source.contract}${source.version === null ? "" : `, version ${oneLine(source.version)}`}, code ${source.code_state}${source.state === "rejected" ? ", rejected" : ""}`,
 		...(source.description === null ? [] : [`profile description: ${oneLine(source.description)}`]),
+		...(source.held === null
+			? []
+			: [
+					`profile code held: ${source.held.reason}${source.held.remedy === null ? "" : `; to lift it: ${oneLine(source.held.remedy)}`}`,
+				]),
+		...(source.grant === null
+			? []
+			: [
+					`profile grant: ${source.grant.state}${source.grant.digest_matches === false ? " (the profile changed since it was granted)" : ""}${source.grant.at === null ? "" : `, granted ${oneLine(source.grant.at)}`}`,
+				]),
 	];
 };
 
