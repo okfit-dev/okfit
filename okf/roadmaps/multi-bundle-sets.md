@@ -17,10 +17,10 @@ sources:
     title: The bundle set model slice 1 built.
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:30:57Z
+  at: 2026-12-21T19:42:38Z
 x-okfit-integrity:
   generated:
-    body: b229511cba0d357a
+    body: 2b15742e8a2e2f12
   verified:
     by: human:spencer
     at: 2026-12-08T19:45:53Z
@@ -174,7 +174,7 @@ security posture epic, issue 428.
 
 ## Slice 5: the okfit-action repository
 
-A separate repository, `spencerbeggs/okfit-action`, built with the effected kit's
+A separate repository, `okfit-dev/action`, built with the effected kit's
 action tooling. It runs on `pull_request` and `merge_group`, validates from a
 knowledge repository's root config and annotates the pull request.
 
