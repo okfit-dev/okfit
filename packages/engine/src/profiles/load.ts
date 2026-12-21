@@ -83,15 +83,24 @@ export interface LoadedProfile {
 	readonly code: ProfileCodeState;
 }
 
+/** The one key the contract check needs: a positive whole number, read apart from every other key of the manifest. */
+const ContractOnly = Schema.Struct({
+	profile: Schema.Struct({ contract: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)) }),
+});
+
 /**
- * The `[profile]` table of an undecoded manifest, as far as it reads: its `contract` is read first so an unsupported
- * major is named as such, and its name labels a refusal. Decoded once per load.
+ * The contract major and the name of an undecoded manifest, as far as they read. The contract is read on its own, so a
+ * manifest written for a later contract is named as such however its `[profile]` table or any other table has changed (a
+ * key or a shape this okfit does not know); the name labels a refusal and is `(unnamed)` when the header does not decode
+ * as this okfit knows it. Decoded once per load.
  */
 const headerOf = (manifest: unknown): { readonly contract: number | undefined; readonly label: string } => {
+	const contract = Schema.decodeUnknownResult(ContractOnly)(manifest);
 	const header = Schema.decodeUnknownResult(Profile.Header)(manifest);
-	return Result.isSuccess(header)
-		? { contract: header.success.profile.contract, label: header.success.profile.name }
-		: { contract: undefined, label: "(unnamed)" };
+	return {
+		contract: Result.isSuccess(contract) ? contract.success.profile.contract : undefined,
+		label: Result.isSuccess(header) ? header.success.profile.name : "(unnamed)",
+	};
 };
 
 /** The definition tables of a manifest as a partial `OkfitConfig`, in the order the config literals have always used. */

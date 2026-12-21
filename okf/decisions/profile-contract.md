@@ -16,11 +16,11 @@ sources:
     title: What the contract is, from a profile author's side.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T04:11:00Z
+  at: 2026-12-21T05:19:34Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: f15fdd7ec26fa00f
+    body: c6cd91363f730258
 ---
 
 # A profile is a manifest plus an optional module that gets okfit's runtime as an argument
@@ -43,8 +43,10 @@ must still describe its vocabulary when its code is withheld. The contract itsel
 - **The module receives okfit's runtime as an argument and imports only types.** `register(api)` gets `Check`,
   `Facts`, `Diagnostic`, `DiagnosticRange`, `Effect`, `Path` and `Digest` from the running okfit. Peer-importing
   `@okfit/core` and `effect` was rejected: a globally installed okfit and a repository's own dependencies resolve
-  different copies, and an Effect from another copy cannot be run. The cost is a narrower API for authors; widening
-  `ProfileApi` is additive.
+  different copies, and an Effect from another copy cannot be run. The cost is a narrower API for authors. Widening
+  `ProfileApi`, like adding a manifest key, is a new contract version, so an older okfit refuses a profile that uses
+  it with `profile-contract-unsupported` and its clear message, not with `manifest-invalid` or `code-failed`; a
+  version-floor key in the manifest was rejected, because the contract major already is the floor.
 - **Every code and check id a profile owns is `<namespace>/<name>`, the namespace being `[profile] name`, with no
   bare alias.** A later core code cannot collide with a published profile's. The five codes the default profile
   once reported bare (`publication-drift`, `publication-orphan` and the three `project-*`) were renamed to

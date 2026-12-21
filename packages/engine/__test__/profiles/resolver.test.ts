@@ -152,6 +152,26 @@ describe("loadProfile", () => {
 			}),
 	);
 
+	it.effect(
+		"refuses a newer contract as contract-unsupported even when its [profile] table uses keys and shapes this okfit does not know",
+		() =>
+			Effect.gen(function* () {
+				for (const profile of [
+					{ name: "future", contract: 2, checks: ["./a.js", "./b.js"], version: 3, okfit: ">=9" },
+					{ name: "Future Name With Spaces", contract: 7 },
+				]) {
+					const [why, problems] = yield* reason({
+						origin: "builtin",
+						manifest: { profile, tables_from_the_future: { anything: true } },
+					});
+					assert.strictEqual(why, "contract-unsupported");
+					assert.deepStrictEqual(problems, [
+						`the profile was written for contract ${profile.contract}; this okfit supports 1`,
+					]);
+				}
+			}),
+	);
+
 	it.effect("refuses a manifest that does not decode, one problem per line", () =>
 		Effect.gen(function* () {
 			const [why, problems] = yield* reason({

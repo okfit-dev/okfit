@@ -101,6 +101,34 @@ describe("a profile named by path", () => {
 				}),
 			),
 	);
+
+	it.effect(
+		"a newer contract whose [profile] table this okfit cannot read is still profile-contract-unsupported, and its code is never imported",
+		() =>
+			withDir("okfit-extprofile-", (dir) =>
+				Effect.gen(function* () {
+					yield* copyFixture(dir, "recipes", "profiles/recipes");
+					const manifest = join(dir, "profiles/recipes/okfit-profile.toml");
+					yield* Effect.promise(async () => {
+						const { readFile } = await import("node:fs/promises");
+						const text = (await readFile(manifest, "utf8")).replace("contract = 1", "contract = 2");
+						await writeFile(
+							manifest,
+							`${text.replace(/checks = "[^"]*"/u, 'checks = ["./checks.js"]')}\n[from_the_future]\nkey = 1\n`,
+						);
+					});
+					yield* writeTree(dir, {
+						"okfit.toml": CONFIG('path = "profiles/recipes"'),
+						"okf/index.md": INDEX,
+						"okf/lasagna.md": RECIPE,
+					});
+					const found = yield* validateProject(dir);
+					assert.include(codes(found), "profile-contract-unsupported");
+					assert.notInclude(codes(found), "profile-unloadable");
+					assert.notInclude(codes(found), "recipes/missing-photo");
+				}),
+			),
+	);
 });
 
 // ---- the resolver, called directly -------------------------------------------------------------------------------

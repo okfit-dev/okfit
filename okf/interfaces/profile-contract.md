@@ -10,10 +10,10 @@ tags:
   - config
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T04:11:00Z
+  at: 2026-12-21T05:19:34Z
 x-okfit-integrity:
   generated:
-    body: 2a957218d709e64d
+    body: 72fdd35acaf0cdb8
 ---
 
 # The profile contract
@@ -79,6 +79,15 @@ refuses the profile.
 
 `Profile.CONTRACT` is `{ current: 1, supported: [1, 1] }`; `Profile.supports(n)` is the test. A manifest written for
 another major still decodes (its `[profile] contract` is any positive integer), so the loader can name it.
+
+**What a new version means.** Any addition a profile can come to depend on is a new contract version: a manifest key or
+table, a `ProfileApi` member, a new value of an existing key. An older okfit then refuses a newer profile as
+`profile-contract-unsupported`, with the message "written for contract N; this okfit supports M", and not as
+`manifest-invalid` (the strict decode meeting a key it does not know) or `code-failed` (the module reaching a member that
+is not there). The loader reads `[profile] contract` on its own and first, so the refusal holds whatever else in the
+manifest, the `[profile]` table included, this okfit cannot read. There is no separate version-floor key such as
+`okfit = ">=x"`: the contract major is the floor. A change a profile written for the current contract keeps working under
+(a fix, a clearer message) is not a new version.
 
 ## Loading
 
