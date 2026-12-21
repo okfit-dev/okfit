@@ -1,10 +1,13 @@
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import type { NodeLookup } from "./node-on-path.js";
 
 export type ServerLaunch =
 	| {
 			readonly kind: "command";
 			readonly command: string;
 			readonly args: ReadonlyArray<string>;
+			/** Set only by `bundled-path-node`: the server runs from a directory the extension owns, never a workspace folder. */
+			readonly cwd?: string;
 			readonly source: "setting" | "workspace" | "bundled-path-node";
 	  }
 	| { readonly kind: "module"; readonly module: string; readonly source: "bundled" };
@@ -46,10 +49,20 @@ export interface ResolveInput {
 	 * version could not be determined.
 	 */
 	readonly minServerVersion: string;
+	/**
+	 * Finds an absolute `node` on `PATH` outside every workspace folder (`node-on-path.ts`). Called only when the host Node
+	 * is older than {@link BUNDLED_NODE_FLOOR} and the workspace is trusted, so an untrusted workspace never has `PATH`
+	 * read on its behalf.
+	 */
+	readonly findNode: () => NodeLookup;
 }
 
 export interface Resolution {
-	/** Every viable launch, in priority order. Never empty: the bundled launch is always the last entry. */
+	/**
+	 * Every viable launch, in priority order. The bundled launch is the last entry, with one exception: a host Node older
+	 * than the floor needs a `node` from `PATH`, and the list ends without it (and may be empty) when the workspace is not
+	 * trusted or `PATH` holds no `node` outside the workspace folders. The caller reports it; nothing is started.
+	 */
 	readonly candidates: ReadonlyArray<ServerLaunch>;
 	readonly notes: ReadonlyArray<string>;
 	/** Every `"workspace"` candidate dropped for running an `@okfit/lsp` older than `minServerVersion`. */
@@ -101,7 +114,7 @@ const atLeast = (version: string, floor: string): boolean => {
  * folder's `node_modules/.bin/okfit-lsp` that exists (window order, deduped
  * by real path), then the bundled launch. In a workspace that is not trusted
  * (`input.trusted` false) the folders are not consulted and the bundled launch
- * is the only candidate. Pure; never returns an empty list.
+ * is the only candidate. Pure; the list is empty only on a host Node older than the floor with no safe `node` (see `Resolution`).
  */
 export const resolveServer = (input: ResolveInput): Resolution => {
 	const notes: Array<string> = [];
@@ -143,14 +156,30 @@ export const resolveServer = (input: ResolveInput): Resolution => {
 		candidates.push({ kind: "module", module: input.bundledModule, source: "bundled" });
 	} else {
 		notes.push(
-			`Extension host Node ${input.hostNode} is older than @okfit/lsp's engines.node floor (${BUNDLED_NODE_FLOOR}); launching the bundled server with a PATH node instead of an in-process module.`,
+			`Extension host Node ${input.hostNode} is older than @okfit/lsp's engines.node floor (${BUNDLED_NODE_FLOOR}); the bundled server cannot run in-process and needs a node on PATH.`,
 		);
-		candidates.push({
-			kind: "command",
-			command: "node",
-			args: [input.bundledModule, "--stdio"],
-			source: "bundled-path-node",
-		});
+		if (!input.trusted) {
+			notes.push(
+				"The workspace is not trusted, so PATH is not searched; trust the workspace to start the bundled server.",
+			);
+		} else {
+			const { node, rejected } = input.findNode();
+			if (node === undefined) {
+				notes.push(
+					`no node executable was found on PATH outside the workspace folders${rejected > 0 ? `; refused ${rejected} inside a workspace folder` : ""}.`,
+				);
+			} else {
+				// An absolute path, run from the extension's own directory: neither the OS's lookup of a bare `node` nor a
+				// workspace folder as the working directory can substitute a planted binary.
+				candidates.push({
+					kind: "command",
+					command: node,
+					args: [input.bundledModule, "--stdio"],
+					cwd: dirname(input.bundledModule),
+					source: "bundled-path-node",
+				});
+			}
+		}
 	}
 
 	return { candidates, notes, outdated };

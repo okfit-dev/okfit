@@ -1,9 +1,11 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import * as nodePath from "node:path";
 import * as vscode from "vscode";
 import type { LanguageClientOptions, ServerOptions } from "vscode-languageclient/node";
 import { LanguageClient, TransportKind } from "vscode-languageclient/node";
 import { CONFIG_GLOB, LOCAL_CONFIG_GLOB } from "./config-glob.js";
 import { nextCandidate } from "./next-candidate.js";
+import { findNodeOnPath } from "./node-on-path.js";
 import type { ServerLaunch } from "./resolve-server.js";
 import { resolveServer } from "./resolve-server.js";
 import type { ServerVersionDeps } from "./server-version.js";
@@ -20,7 +22,13 @@ import { initializationOptionsOf } from "./workspace-trust.js";
 
 const serverOptions = (launch: ServerLaunch): ServerOptions =>
 	launch.kind === "command"
-		? { command: launch.command, args: [...launch.args], transport: TransportKind.stdio }
+		? {
+				command: launch.command,
+				args: [...launch.args],
+				transport: TransportKind.stdio,
+				// Only the PATH-node launch sets a working directory; the others keep the client's default (the workspace folder).
+				...(launch.cwd === undefined ? {} : { options: { cwd: launch.cwd } }),
+			}
 		: { module: launch.module, transport: TransportKind.stdio };
 
 /**
@@ -106,6 +114,15 @@ const realPath = (path: string): string => {
  * contract; `realpath` mirrors `realPath` above (best-effort, falls back to
  * its own input on failure).
  */
+/** Whether `path` is a regular file; a path that cannot be read is not one. */
+const isFile = (path: string): boolean => {
+	try {
+		return statSync(path).isFile();
+	} catch {
+		return false;
+	}
+};
+
 const serverVersionDeps: ServerVersionDeps = {
 	readFile: (path: string): string | undefined => {
 		try {
@@ -159,8 +176,31 @@ export const startClient = async (deps: ClientDeps): Promise<StartedClient> => {
 		hostNode: process.versions.node,
 		readVersion: readWorkspaceServerVersion,
 		minServerVersion: MIN_SERVER_VERSION,
+		// A `node` from PATH is looked up here, never left to the operating system: see `node-on-path.ts`.
+		findNode: () =>
+			findNodeOnPath({
+				path: nodePath,
+				platform: process.platform,
+				pathEnv: process.env.PATH ?? process.env.Path,
+				workspaceFolders: folders.map((folder) => folder.path),
+				isFile,
+				realPath,
+			}),
 	});
 	for (const note of notes) deps.log(note);
+	if (candidates.length === 0) {
+		// A host Node too old for the bundled server, with no `node` that is safe to use: nothing is started. Trusting the
+		// workspace restarts the client (extension.ts), which looks again.
+		void vscode.window
+			.showErrorMessage(
+				`okfit language server did not start: ${notes.at(-1) ?? "no server could be resolved."}`,
+				"Open Output",
+			)
+			.then((selection) => {
+				if (selection === "Open Output") deps.show();
+			});
+		throw new Error("okfit language server: no server candidate is safe to start.");
+	}
 	if (outdated.length > 0) {
 		deps.log(
 			`okfit language server: ${outdated.length} workspace folder(s) run @okfit/lsp older than ${MIN_SERVER_VERSION}: ${outdated.map((o) => `${o.folder} (${o.version})`).join(", ")}.`,

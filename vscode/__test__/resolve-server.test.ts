@@ -8,6 +8,8 @@ const identityRealPath = (p: string) => p;
 // exercising the Node-version branch (I6) -- so those tests keep asserting
 // the pre-existing setting/workspace/bundled resolution order unchanged.
 const modernNode = "24.18.1";
+// A `node` outside every workspace folder; only an older-than-floor host asks for it.
+const safeNode = () => ({ node: "/usr/bin/node", rejected: 0 });
 
 describe("resolveServer", () => {
 	it("prefers the setting when the path exists", () => {
@@ -19,6 +21,7 @@ describe("resolveServer", () => {
 			hostNode: modernNode,
 			readVersion: () => undefined,
 			minServerVersion: "0.0.0",
+			findNode: safeNode,
 			trusted: true,
 		});
 		expect(candidates[0]).toEqual({ kind: "command", command: "/opt/okfit-lsp", args: ["--stdio"], source: "setting" });
@@ -34,6 +37,7 @@ describe("resolveServer", () => {
 			hostNode: modernNode,
 			readVersion: () => undefined,
 			minServerVersion: "0.0.0",
+			findNode: safeNode,
 			trusted: true,
 		});
 		expect(candidates[0]?.source).toBe("workspace");
@@ -53,6 +57,7 @@ describe("resolveServer", () => {
 			hostNode: modernNode,
 			readVersion: () => undefined,
 			minServerVersion: "0.0.0",
+			findNode: safeNode,
 			trusted: true,
 		});
 		expect(candidates).toEqual([
@@ -73,6 +78,7 @@ describe("resolveServer", () => {
 			hostNode: modernNode,
 			readVersion: () => undefined,
 			minServerVersion: "0.0.0",
+			findNode: safeNode,
 			trusted: true,
 		});
 		expect(candidates).toEqual([
@@ -94,6 +100,7 @@ describe("resolveServer", () => {
 			hostNode: modernNode,
 			readVersion: () => undefined,
 			minServerVersion: "0.0.0",
+			findNode: safeNode,
 			trusted: true,
 		});
 		expect(candidates[0]).toEqual({ kind: "command", command: "/opt/okfit-lsp", args: ["--stdio"], source: "setting" });
@@ -117,6 +124,7 @@ describe("resolveServer", () => {
 			hostNode: modernNode,
 			readVersion: () => undefined,
 			minServerVersion: "0.0.0",
+			findNode: safeNode,
 			trusted: true,
 		});
 		expect(candidates[0]).toEqual({ kind: "command", command: "/opt/okfit-lsp", args: ["--stdio"], source: "setting" });
@@ -136,6 +144,7 @@ describe("resolveServer", () => {
 			hostNode: modernNode,
 			readVersion: () => undefined,
 			minServerVersion: "0.0.0",
+			findNode: safeNode,
 			trusted: true,
 		});
 		expect(candidates).toEqual([
@@ -156,6 +165,7 @@ describe("resolveServer", () => {
 			hostNode: modernNode,
 			readVersion: () => undefined,
 			minServerVersion: "0.0.0",
+			findNode: safeNode,
 			trusted: true,
 		});
 		expect(candidates).toEqual([
@@ -176,6 +186,7 @@ describe("resolveServer", () => {
 			hostNode: modernNode,
 			readVersion: () => undefined,
 			minServerVersion: "0.0.0",
+			findNode: safeNode,
 			trusted: true,
 		});
 		expect(candidates).toEqual([
@@ -193,6 +204,7 @@ describe("resolveServer", () => {
 			hostNode: modernNode,
 			readVersion: () => undefined,
 			minServerVersion: "0.0.0",
+			findNode: safeNode,
 			trusted: true,
 		});
 		expect(candidates).toEqual([{ kind: "module", module: bundled, source: "bundled" }]);
@@ -207,6 +219,7 @@ describe("resolveServer", () => {
 			hostNode: modernNode,
 			readVersion: () => undefined,
 			minServerVersion: "0.0.0",
+			findNode: safeNode,
 			trusted: true,
 		});
 		expect(candidates).toEqual([{ kind: "module", module: bundled, source: "bundled" }]);
@@ -222,6 +235,7 @@ describe("resolveServer", () => {
 			hostNode: modernNode,
 			readVersion: () => undefined,
 			minServerVersion: "0.0.0",
+			findNode: safeNode,
 			trusted: true,
 		});
 		expect(candidates.length).toBeGreaterThan(0);
@@ -237,13 +251,14 @@ describe("resolveServer", () => {
 				hostNode: "24.18.1",
 				readVersion: () => undefined,
 				minServerVersion: "0.0.0",
+				findNode: safeNode,
 				trusted: true,
 			});
 			expect(candidates).toEqual([{ kind: "module", module: bundled, source: "bundled" }]);
 			expect(notes).toEqual([]);
 		});
 
-		it("falls back to a PATH node with a note when the host Node is older than the floor", () => {
+		it("falls back to an absolute node outside the workspace, run from the extension's own directory, with a note", () => {
 			const { candidates, notes } = resolveServer({
 				folders: [],
 				bundledModule: bundled,
@@ -252,18 +267,72 @@ describe("resolveServer", () => {
 				hostNode: "22.15.0",
 				readVersion: () => undefined,
 				minServerVersion: "0.0.0",
+				findNode: safeNode,
 				trusted: true,
 			});
 			expect(candidates).toEqual([
 				{
 					kind: "command",
-					command: "node",
+					command: "/usr/bin/node",
 					args: [bundled, "--stdio"],
+					cwd: "/ext/dist",
 					source: "bundled-path-node",
 				},
 			]);
 			expect(notes).toHaveLength(1);
 			expect(notes[0]).toContain("22.15.0");
+		});
+
+		it("never asks for a node on a host that satisfies the floor", () => {
+			let asked = 0;
+			resolveServer({
+				folders: [],
+				bundledModule: bundled,
+				exists: () => false,
+				realPath: identityRealPath,
+				hostNode: modernNode,
+				readVersion: () => undefined,
+				minServerVersion: "0.0.0",
+				findNode: () => {
+					asked += 1;
+					return safeNode();
+				},
+				trusted: true,
+			});
+			expect(asked).toBe(0);
+		});
+
+		it("starts nothing, with a note, when no node outside the workspace exists", () => {
+			const { candidates, notes } = resolveServer({
+				folders: [],
+				bundledModule: bundled,
+				exists: () => false,
+				realPath: identityRealPath,
+				hostNode: "22.15.0",
+				readVersion: () => undefined,
+				minServerVersion: "0.0.0",
+				findNode: () => ({ node: undefined, rejected: 0 }),
+				trusted: true,
+			});
+			expect(candidates).toEqual([]);
+			expect(notes).toHaveLength(2);
+			expect(notes[1]).toContain("no node");
+		});
+
+		it("says how many nodes inside the workspace it refused", () => {
+			const { candidates, notes } = resolveServer({
+				folders: [],
+				bundledModule: bundled,
+				exists: () => false,
+				realPath: identityRealPath,
+				hostNode: "22.15.0",
+				readVersion: () => undefined,
+				minServerVersion: "0.0.0",
+				findNode: () => ({ node: undefined, rejected: 2 }),
+				trusted: true,
+			});
+			expect(candidates).toEqual([]);
+			expect(notes[1]).toContain("refused 2");
 		});
 
 		it("treats a host Node exactly at the floor as satisfying it", () => {
@@ -275,6 +344,7 @@ describe("resolveServer", () => {
 				hostNode: BUNDLED_NODE_FLOOR,
 				readVersion: () => undefined,
 				minServerVersion: "0.0.0",
+				findNode: safeNode,
 				trusted: true,
 			});
 			expect(candidates).toEqual([{ kind: "module", module: bundled, source: "bundled" }]);
@@ -292,6 +362,7 @@ describe("resolveServer", () => {
 				hostNode: modernNode,
 				readVersion: () => "0.1.0",
 				minServerVersion: "0.2.0",
+				findNode: safeNode,
 				trusted: true,
 			});
 			expect(candidates).toEqual([{ kind: "module", module: bundled, source: "bundled" }]);
@@ -307,6 +378,7 @@ describe("resolveServer", () => {
 				hostNode: modernNode,
 				readVersion: () => "0.2.0",
 				minServerVersion: "0.2.0",
+				findNode: safeNode,
 				trusted: true,
 			});
 			expect(candidates[0]?.source).toBe("workspace");
@@ -322,6 +394,7 @@ describe("resolveServer", () => {
 				hostNode: modernNode,
 				readVersion: () => "0.3.0",
 				minServerVersion: "0.2.0",
+				findNode: safeNode,
 				trusted: true,
 			});
 			expect(candidates[0]?.source).toBe("workspace");
@@ -337,6 +410,7 @@ describe("resolveServer", () => {
 				hostNode: modernNode,
 				readVersion: () => undefined,
 				minServerVersion: "0.2.0",
+				findNode: safeNode,
 				trusted: true,
 			});
 			expect(candidates[0]?.source).toBe("workspace");
@@ -352,6 +426,7 @@ describe("resolveServer", () => {
 				hostNode: modernNode,
 				readVersion: () => "0.1.0",
 				minServerVersion: "0.2.0",
+				findNode: safeNode,
 				trusted: true,
 			});
 			expect(candidates[0]).toEqual({
@@ -379,6 +454,7 @@ describe("resolveServer", () => {
 					return undefined;
 				},
 				minServerVersion: "0.2.0",
+				findNode: safeNode,
 				trusted: true,
 			});
 			expect(seen).toEqual(["/a", "/b"]);
@@ -396,6 +472,7 @@ describe("resolveServer", () => {
 				hostNode: modernNode,
 				readVersion: (path) => (path === "/a" ? "0.1.0" : "0.1.5"),
 				minServerVersion: "0.2.0",
+				findNode: safeNode,
 				trusted: true,
 			});
 			expect(outdated).toEqual([
@@ -414,6 +491,7 @@ describe("resolveServer", () => {
 			hostNode: modernNode,
 			readVersion: () => undefined,
 			minServerVersion: "0.0.0",
+			findNode: safeNode,
 			trusted: true,
 		};
 
@@ -445,9 +523,20 @@ describe("resolveServer", () => {
 			expect(touched).toEqual([]);
 		});
 
-		it("still launches the bundled server with a PATH node on an older host", () => {
-			const { candidates } = resolveServer({ ...hostile, trusted: false, hostNode: "22.0.0" });
-			expect(candidates.map((candidate) => candidate.source)).toEqual(["bundled-path-node"]);
+		it("never launches a PATH node on an older host: nothing starts until the workspace is trusted, and PATH is not read", () => {
+			let asked = 0;
+			const { candidates, notes } = resolveServer({
+				...hostile,
+				trusted: false,
+				hostNode: "22.0.0",
+				findNode: () => {
+					asked += 1;
+					return safeNode();
+				},
+			});
+			expect(candidates).toEqual([]);
+			expect(asked).toBe(0);
+			expect(notes.join("\n")).toContain("trust the workspace");
 		});
 
 		it("is unchanged when the workspace is trusted: the setting, then the workspace bin, then the bundled server", () => {

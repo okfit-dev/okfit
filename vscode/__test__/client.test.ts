@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { delimiter, join } from "node:path";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // `client.ts` imports `vscode` and `vscode-languageclient/node`, which exist only in the extension host: both are replaced
 // here by fakes that record what the client was built with, so the real `startClient` runs against them.
@@ -10,6 +10,7 @@ const host = vi.hoisted(() => ({
 	folders: [] as Array<string>,
 	serverPath: "" as string,
 	built: [] as Array<{ server: unknown; options: { initializationOptions?: unknown } }>,
+	errors: [] as Array<string>,
 }));
 
 vi.mock("vscode", () => ({
@@ -24,7 +25,12 @@ vi.mock("vscode", () => ({
 		createFileSystemWatcher: () => ({ dispose: () => undefined }),
 	},
 	Uri: { joinPath: (base: { fsPath: string }, ...parts: Array<string>) => ({ fsPath: join(base.fsPath, ...parts) }) },
-	window: { showErrorMessage: () => Promise.resolve(undefined) },
+	window: {
+		showErrorMessage: (message: string) => {
+			host.errors.push(message);
+			return Promise.resolve(undefined);
+		},
+	},
 }));
 
 vi.mock("vscode-languageclient/node", () => ({
@@ -103,5 +109,78 @@ describe("startClient and workspace trust", () => {
 			{ workspaceTrusted: false },
 			{ workspaceTrusted: true },
 		]);
+	});
+});
+
+describe("startClient with a host Node older than the bundled server's floor", () => {
+	const outsideBin = join(scratch, "outside-bin");
+	// A workspace with no `node_modules/.bin/okfit-lsp`, so the bundled launch is the one left to resolve.
+	const bareWorkspace = join(scratch, "bare-ws");
+	const insideBin = join(bareWorkspace, "bin");
+	const exe = process.platform === "win32" ? "node.exe" : "node";
+	mkdirSync(outsideBin, { recursive: true });
+	mkdirSync(insideBin, { recursive: true });
+	writeFileSync(join(outsideBin, exe), "");
+	writeFileSync(join(insideBin, exe), "");
+
+	const hostNode = Object.getOwnPropertyDescriptor(process.versions, "node");
+	const pathEnv = process.env.PATH;
+	const useOldHost = () => Object.defineProperty(process.versions, "node", { value: "22.0.0", configurable: true });
+
+	beforeEach(() => {
+		host.built.length = 0;
+		host.errors.length = 0;
+		host.folders = [bareWorkspace];
+		host.serverPath = "";
+		useOldHost();
+	});
+	afterEach(() => {
+		if (hostNode !== undefined) Object.defineProperty(process.versions, "node", hostNode);
+		process.env.PATH = pathEnv;
+	});
+
+	it("spawns the node it resolved itself, as an absolute path, from the extension's directory and not the workspace's", async () => {
+		host.trusted = true;
+		process.env.PATH = [insideBin, outsideBin].join(delimiter);
+		const started = await startClient(deps);
+		const expected = join(outsideBin, exe);
+		expect(started.launch).toMatchObject({
+			kind: "command",
+			command: expected,
+			cwd: join("/ext", "dist"),
+			source: "bundled-path-node",
+		});
+		expect(host.built[0]?.server).toEqual({
+			command: expected,
+			args: [bundled.module, "--stdio"],
+			transport: 0,
+			options: { cwd: join("/ext", "dist") },
+		});
+	});
+
+	it("starts nothing when the only node on PATH lies inside a workspace folder, and says why", async () => {
+		host.trusted = true;
+		process.env.PATH = insideBin;
+		await expect(startClient(deps)).rejects.toThrow();
+		expect(host.built).toEqual([]);
+		expect(host.errors).toHaveLength(1);
+		expect(host.errors[0]).toContain("refused 1");
+	});
+
+	it("starts nothing in a workspace that is not trusted, and does not read PATH", async () => {
+		host.trusted = false;
+		process.env.PATH = outsideBin;
+		await expect(startClient(deps)).rejects.toThrow();
+		expect(host.built).toEqual([]);
+		expect(host.errors[0]).toContain("trust the workspace");
+	});
+
+	it("gives no working directory to the other launches: they keep the client's default", async () => {
+		useOldHost();
+		host.trusted = true;
+		host.serverPath = settingBin;
+		process.env.PATH = outsideBin;
+		await startClient(deps);
+		expect(host.built[0]?.server).toEqual({ command: settingBin, args: ["--stdio"], transport: 0 });
 	});
 });
