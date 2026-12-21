@@ -31,6 +31,8 @@ __test__/
                         # a failure with no text form: each one finding naming the check, the other checks still report; utils/checks.ts's `hostile`);
                         # checks/profileText.test.ts: a profile check's message and failure text come out one plain line, a built-in's is untouched
                         # (utils/profiles.ts's `hostileBuiltin`)
+                        # checks/coreFamily.test.ts: a fixture check of the `markdown/<alias>` family through the whole report path (its source, count and
+                        # exit code, `[lint.markdown]`, a profile's code of the same local name, a failure on every document folded to one)
   profiles/            # profiles/resolver.test.ts (also: a module that returns the wrong shape is `code-failed`, status/source/set mismatches,
                         # the unknown-profile warning's name cleaned), profiles/severities.test.ts (a manifest-`off` code neither runs nor reports until the config sets a level);
                         # config/profileProse.test.ts: which strings a profile wrote and the file did not override (utils/profiles.ts's `hostileProseBuiltin`);
@@ -70,7 +72,8 @@ __test__/
   overlay/             # overlay/{layer,documents}.ts
   session/             # session/{concept,diff,range}.ts
   render/              # render/{context,exit,json,sort,sync}.ts (context.ts and sync.ts
-                        # cover only the envelope halves this package owns)
+                        # cover only the envelope halves this package owns); render/source.test.ts: the report's `source` is an open
+                        # string whose description names every known value
   sync/                # sync/{generated,index,log,write}.ts, sync/run.ts
   validate/            # validate/run.ts; validate/spans.test.ts pins the validate path's spans with the kit's
                         # `SpanCapture` (`@effected/plugin/testing`); never hand-write a capturing tracer. A test that must land an

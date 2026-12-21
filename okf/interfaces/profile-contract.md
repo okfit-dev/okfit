@@ -10,10 +10,10 @@ tags:
   - config
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T05:19:34Z
+  at: 2026-12-21T23:05:33Z
 x-okfit-integrity:
   generated:
-    body: 72fdd35acaf0cdb8
+    body: 30ab873882aed31d
 ---
 
 # The profile contract
@@ -58,12 +58,14 @@ A path in `[layout]` or a preset is relative and stays inside the bundle (`Profi
 - A namespace may not be `none`, a bare core `[lint]` key (today `stale`) or one of `core`, `okf`, `okfit`,
   `markdown`, `markdownlint`, `shape`, `style`, `security`, `profile` and `migrate`
   (`Profile.isReservedNamespace`). The bare lint keys grow with `LintTable`, so a later core key reserves its name.
-- A diagnostic's `code` is a core conformance or lint code or a profile code. There is no bare alias for a profile
+- A diagnostic's `code` is a core conformance or lint code, a code of a family core owns (`markdown/<alias>`) or a
+  profile code. There is no bare alias for a profile
   code: the five codes of the built-in `software-project` profile are `software-project/project-missing`,
   `project-multiple`, `project-not-at-root`, `publication-drift` and `publication-orphan`, set in
-  `[lint.software-project]`. A check may also emit a core lint code, never a conformance code.
+  `[lint.software-project]`. A profile's check may also emit a core lint code, never a conformance code or a core
+  family's `markdown/<alias>`.
 - Where a finding is reported from (`Profile.reportSource`): a conformance code is `core.conformance`, a core lint
-  code `core.lint`, a profile code `profile`.
+  code `core.lint`, a `markdown/<alias>` code `markdown`, a profile code `profile`.
 
 ## The code module
 

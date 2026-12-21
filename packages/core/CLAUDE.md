@@ -21,7 +21,7 @@ src/
   index.ts          -- public barrel; never exports from internal/
   Actor.ts (Actor, ActorPattern, Actor.matches/allowed/isPattern) Timestamp.ts Source.ts Generated.ts Verification.ts Status.ts (Status, DerivedStatus) AttestedComputation.ts
   Concept.ts (Concept, EntryPaths, Concept.entryPath: a kept entry's YAML path, Concept.isAbsent: the OKF 0.3 §11.2 rule 1 absent test)
-  ConceptId.ts Diagnostic.ts (isLintCode: the one lint-code guard) IndexDocument.ts LogDocument.ts Derive.ts
+  ConceptId.ts Diagnostic.ts (isLintCode: the one lint-code guard; codeSourceOf: a code's report source, reached as `Profile.reportSource`) IndexDocument.ts LogDocument.ts Derive.ts
   Validate.ts (Validate.conformance, ValidationReport; LINT_CODE_ORDER: the code order of core's lint checks; loadTimeLint: the
     load-coded diagnostics at the severity asked for: what the engine's two load-time checks give, for a caller with a bundle.
     The lint tier is `CoreChecks`, run by the engine; there is no `Validate.lint`)
@@ -35,8 +35,10 @@ src/
     Graph.linkTargets and LinkTargets (with LinkTargets.equals): what every document's links resolve against; Graph.resolveIn: Graph.resolve over those targets, equal to it;
     Graph.documentEdges: one document's edges (DocumentLink: a GraphLink plus the target's kind) over those targets)
   ConfinedRead.ts (ConfinementError, readConfinedBytes, readConfinedPrefix (the first maxBytes of a file and its whole size, never holding more; okfit's own read, not the kit's `AtomicFile.readPrefix`, which has no `unresolvable` and no dev/ino compare), readConfinedString: open, confineReal, compare the open file's dev/ino with lstat of the real path, and on Linux require the open file's true path (`/proc/self/fd/<fd>`) under the root; a read is confined at the moment of reading (a file that changed under the read is `read-changed`), a write is the engine's, never core's: the kit's `AtomicFile.write` with `confineTo`; Bundle.load, sync, MCP use it)
-  Check.ts (the check contract: Check.make validates codes, scope reads and refresh; Check.refresh and Check.reuse build a policy's answer;
-    CheckScope, CheckStatus, CheckReads, MemoizedInput (root, file, values: no clock) and OpaqueInput (adds `now`),
+  CoreCode.ts (the code families core owns: CORE_CODE_NAMESPACES (name and report source, in report order; a new family is appended),
+    MarkdownCode (`markdown/<alias>`), coreNamespaceOf, CodeSource; a leaf over ProfileCode.ts, so Diagnostic.ts can import it)
+  Check.ts (the check contract: Check.make validates codes, status, scope reads and refresh; Check.refresh and Check.reuse build a policy's answer;
+    CheckScope, CheckStatus (`implemented`, `planned`, `{ unavailable: "<reason>" }` with a visible reason, and `disabled-by-front-end`, which only the engine gives), CheckReads, MemoizedInput (root, file, values: no clock) and OpaqueInput (adds `now`),
     RefreshPolicy, RefreshAnswer; AnyCheck for registries; a memoized check's `run` takes a MemoizedInput, so one that reads
     `input.now` does not compile: it reads `Facts.Now`)
   Facts.ts (FactKey and the Facts keys: handles a check reads, never values. Document / LinkTargets / Bundle; Now (set scope: the
@@ -88,7 +90,7 @@ src/
                        `ProfileApi` (what `register(api)` receives: contract, Check, Facts, Diagnostic, DiagnosticRange, Effect, Path, Digest), `ProfileModule`, `ProfileRegister`.
                        Reserved names (REC-1, REC-2; one list in ProfileCode.ts, `Profile.isReservedNamespace`, compared case-insensitively): a namespace may not be `none`, a core `[lint]` key with no underscore
                        (derived from `LintTable`, today `stale`) or one of `core`, `okf`, `okfit`, `markdown`, `markdownlint`, `shape`, `style`, `security`, `profile`, `migrate`, and a reserved namespace is never a
-                       `ProfileCode` (`markdown/x` is not one: `isNamespacedName` refuses it, so `DiagnosticCode` has no overlap with a later `markdown/<rule>` family); `default` is a reserved local name in
+                       `ProfileCode` (`markdown/x` is not one: `isNamespacedName` refuses it, so `DiagnosticCode` has no overlap with the `markdown/<alias>` family in CoreCode.ts); `default` is a reserved local name in
                        every namespace (no `[codes]` or `[checks]` key, no `<ns>/default` code) because `[lint.<ns>] default` is a group key. A code or check name may not be an `Object.prototype` member; a check's codes are declared codes or core
                        lint codes, never conformance codes. ProfileCode.ts is the leaf `Diagnostic.ts` imports (`ProfileCode`); it imports `LintTable` for the reserved-key derivation.
   LintTable.ts also holds `PROFILE_MAY_DEFAULT` (`@public`): every `[lint]` key classified, `true` for a core code about a bundle's content a profile manifest may default,

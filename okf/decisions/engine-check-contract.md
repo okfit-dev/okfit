@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T08:53:17Z
+  at: 2026-12-21T23:05:33Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 54ebbed7de8a376e
+    body: b3641cc07c622435
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -88,10 +88,10 @@ engine's `engine/documents.ts` holds as sources (one per file's text, one for
 the walk) and facts over them.
 
 - **A check is data and an Effect (Spencer).** It declares its `id`, the
-  `codes` it may emit (at least one, each a core code: a namespaced code cannot
-  be emitted until `Diagnostic.code` admits one, #598), its report `source`,
-  `scope` (`document`, `bundle` or `set`), `status` (`implemented`, `planned`,
-  `unavailable`), the facts it `reads` and a `kind`. `run` is an Effect, so its
+  `codes` it may emit (at least one, each a core code, a code of a family core
+  owns or a profile's code), its report `source`,
+  `scope` (`document`, `bundle` or `set`), `status` (`implemented`, `planned` or
+  `{ unavailable: "<reason>" }`), the facts it `reads` and a `kind`. `run` is an Effect, so its
   failure is typed and it has a span. A planned check never runs. A check may
   emit several codes; `[lint]` stays keyed by code and a check is skipped only
   when every one of its codes is `off`. A diagnostic whose code the check did not
@@ -270,7 +270,7 @@ the walk) and facts over them.
 - **The coarse step is gone, and the flags became a tier and a set (Spencer).**
   `RunOptions` and `SetRunOptions` take `tier` (`full` by default; `edit` is
   `--skip-provenance`) in place of the skip flags, and `EngineOptions.disabledChecks`
-  (check ids) in place of `untracked`: a disabled check is `unavailable`, so it is
+  (check ids) in place of `untracked`: a disabled check is marked `disabled-by-front-end`, so it is
   not run and reports nothing. The language server disables `untracked` and
   `config-local-tracked`. `config-local-tracked` stays a set-step finding (the
   engine runs no set-scope check yet) that reads the same set. `run` and
@@ -309,18 +309,37 @@ the walk) and facts over them.
   parity report cites one.
 - **A check says what state it is in (Spencer).** A planned, disabled or
   unavailable check shows that status: `describeChecks` lists the registry with
-  each check's id, source, scope, codes, kind, severity, `requires` and status
-  (`implemented`, `planned`, `unavailable`, `disabled-by-config` when every code
-  is `off`, `disabled-by-front-end`), and `describeConfigStates` lists each
+  each check's id, source, scope, codes, kind, severity, `requires` and status.
+  The statuses are one list (`CheckStatusName`): `implemented`, `planned`,
+  `unavailable`, `disabled-by-config` when every code is `off`,
+  `disabled-by-front-end`, and `profile-code-disallowed` and `checkout-untrusted`
+  for a check whose profile code was withheld. An `unavailable` check cannot run
+  and must say why: `Check.make` refuses a reason with no visible text, and the
+  entry carries it as `reason`, one plain line, which no other status has. A
+  check a front end switched off has a marker of its own, which a check cannot
+  declare; one that is already `planned` or `unavailable` keeps its status and
+  reason. `describeConfigStates` lists each
   config file as `committed` or `rejected`. `okfit context` and
   `describe_vocabulary` carry both as `checks` and `config_states`, computed from
   the registry and the resolved config with no live engine. `Engine.checkStatus`
   adds the last run's age and reason for a root; no front end shows it, because
   only the language server keeps results and it has no context command. The
   validate envelope does not change.
+- **The report's `source` is an open string, and belongs to the code's
+  definition (Spencer, 2026-12-21).** In published JSON a consumer must accept a
+  `source` it does not know; the known values are documented (`KNOWN_SOURCES`).
+  Inside okfit it stays a typed set, so a source that a count or a fold does not
+  handle is a compile error. `Profile.reportSource` looks the source up where the
+  code is defined: a bare core code's own entry, else its core-owned family's
+  (`CORE_CODE_NAMESPACES`, today `markdown/<alias>` with the source `markdown`),
+  else `profile`. A core-owned family's finding is a lint finding: it is counted
+  and folded as one. No check reports a `markdown/` code yet.
 
 ## Alternatives rejected
 
+- **A closed set of values for the report's `source`.** Every new code family
+  would be a breaking change to the report: a consumer that decodes the envelope
+  would refuse a whole report for one source it does not know.
 - **Judge a file behind a reference into a checkout against that checkout.**
   Rejected for `untracked`. It would run git in another repository from this
   bundle's check, under this bundle's trust, where the checkout needs the sealed

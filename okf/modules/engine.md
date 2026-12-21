@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T19:41:21Z
+  at: 2026-12-21T23:05:33Z
 x-okfit-integrity:
   generated:
-    body: 7e844bce2c37a839
+    body: ac85bab4a5f92ead
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -764,7 +764,7 @@ folder or config change, and needs the same services without `AppDirs` and
 `Xdg`. A folder or config change dispatched to an engine built by `make` is a
 defect. The scope that builds an engine disposes its graph when it closes.
 `EngineOptions` has two fields: `disabledChecks` is a set of check ids that are
-`unavailable` for this engine (not run, reporting nothing; the language server passes
+`disabled-by-front-end` for this engine (not run, reporting nothing; the language server passes
 `untracked` and `config-local-tracked`, the two that ask git), and `migrationTarget` is the
 target of every folder bundle (a pinned bundle carries its own). `Engine.checkStatus(root)`
 answers the engine's check list with each check's status and, for one with a stored result, the age and
@@ -1055,15 +1055,21 @@ runs it:
   `generated-at-drift-git` and `Trust.check`, then `ENGINE_CHECKS`. A root's checks are these
   plus `profileChecksOf(profile)`, validated when first seen (an id in both lists is a
   defect) and pruned and released with the root's results when the profile changes.
-  `withoutDisabled` marks the checks in `EngineOptions.disabledChecks` `unavailable`. The runner is total over a check: a
+  `withoutDisabled` marks the checks in `EngineOptions.disabledChecks` `disabled-by-front-end`; one that is `planned` or unavailable
+  keeps its own status. The runner is total over a check: a
   `run` that throws, returns no Effect or succeeds with something that is not a list of well-formed diagnostics, and a
   failure with no text form, are each one diagnostic naming the check; the message of every finding of a check that is not
   built in (a profile's) is cleaned with `untrustedLine` where it is admitted. The
   registry also holds the order a report keeps: `rankOf(code, checkId)` ranks every
   load-time code ahead of every producer, core's codes by `PRODUCER_ORDER`, and the trailing
-  checks by `TRAILING_ORDER`, so a file's findings read as the stored parity reports (one for
+  checks by `TRAILING_ORDER`, and a code of a family core owns (`markdown/<alias>`) after all of those, in the
+  families' order and whichever check reports it, so a file's findings read as the stored parity reports (one for
   every lint code) say, and `checks/status.ts` describes the registry (see [Check
   status](#check-status)).
+- `severity.ts` is the one test for a code whose severity the config sets (`isConfigurableCode`: a core lint code, a
+  core-owned family's or a profile's) and the one place that resolves it (`configuredSeverity`), for the runner and the
+  status list alike. Only a profile's code reads the profile's `[codes]` default, so a family's code of the same local
+  name does not take it.
 - `outside.ts` serves `GitFacts` and `DiskFacts` to a check that declares `requires`. Git
   answers are kept per root, git revision and trust mode, with one question in flight
   shared by every asker; the revision is the work tree's identity, `HEAD` and a stamp of the
@@ -1138,12 +1144,13 @@ runs it:
 
 `checks/status.ts` is what a front end shows about the checks (#596). `describeChecks({ config,
 profile, disabledChecks? })` is pure: it lists the built-in registry plus the loaded profile's `checks`
-as `CheckStatusEntry` values (id, source, scope, codes, kind, `severity`, `requires`, `status`).
-A code's severity resolves through `OkfitConfig.severityFor`, given the loaded profile's manifest `[codes]` defaults; a check whose codes differ shows
+as `CheckStatusEntry` values (id, source, scope, codes, kind, `severity`, `requires`, `status`, and `reason` for an
+unavailable one). `source` is an open string (`ReportSource` in `render/source.ts`, whose `KNOWN_SOURCES` documents the values).
+A code's severity resolves through `configuredSeverity`, given the loaded profile's manifest `[codes]` defaults; a check whose codes differ shows
 `mixed`. A check the profile's manifest declares whose code module did not load is listed after those, from the
 manifest (`unloadedChecksOf`), as `profile-code-disallowed` (the project's config switched profile code off) or
-`checkout-untrusted` (the user has not granted the repository, or the checkout holds no trust); the loader of built-ins yields neither. The status is `planned` or `unavailable` as declared, else `disabled-by-front-end` when
-`disabledChecks` holds it, else `disabled-by-config` when every code is `off`, else
+`checkout-untrusted` (the user has not granted the repository, or the checkout holds no trust); the loader of built-ins yields neither. The status, one of `CheckStatusName`, is `planned` or `unavailable` as declared (the second with its
+`reason` as one plain line), else `disabled-by-front-end` when `disabledChecks` holds it, else `disabled-by-config` when every code is `off`, else
 `implemented`. `config-local-tracked` is a set-step finding and no registered check, so it is never listed.
 `describeConfigStates(sources, recorded?)` gives each config source the command read as `committed`,
 and a source the engine rejected as `rejected` with its reason as one plain line. It

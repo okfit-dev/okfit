@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T19:41:21Z
+  at: 2026-12-21T23:05:33Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: dae51e2ebd719be9
+    body: fb80363b55827358
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -404,19 +404,19 @@ profile it asked for.
 
 `context` also says which checks it would run and how each config file fared,
 without running any. The JSON envelope's `checks` lists the registry for the bundle's
-profile, in report order: per check `id`, `source` (`core.lint`, `core.conformance` or
-`profile`), `scope`, `codes`, `kind`, `severity` (the code's configured level, or
+profile, in report order: per check `id`, `source` (an open string: today `core.lint`, `core.conformance`,
+`profile` or `markdown`, and a reader must accept one it does not know), `scope`, `codes`, `kind`, `severity` (the code's configured level, or
 `mixed` when its codes differ, `off` when all are off), `status` (`implemented`,
-`planned`, `unavailable`, `disabled-by-config` when every code is `off`, and, for a check a profile's
+`planned`, `unavailable` for a check that cannot run, `disabled-by-config` when every code is `off`, and, for a check a profile's
 manifest declares whose code module was not loaded, `profile-code-disallowed` when profile code is off (`[profiles] allow_code` is not `true` in the project's config, or a config says `false`) or `checkout-untrusted` when the profile's checkout is not `trusted` in the project's config; such a check is listed from the
-manifest, so the reason is visible (its manifest is read, its code never runs, and one `profile-code-skipped` info finding on the config file that names the profile says why and how many checks do not run); a built-in profile is never in either state) and `requires` (`git`, `disk`). `config_states` lists each config file the command read as `{ path, tier,
+manifest, so the reason is visible (its manifest is read, its code never runs, and one `profile-code-skipped` info finding on the config file that names the profile says why and how many checks do not run); a built-in profile is never in either state), `reason` (one plain line that says why, present when `status` is `unavailable` and never otherwise) and `requires` (`git`, `disk`). `config_states` lists each config file the command read as `{ path, tier,
 state, reason }`, `state` being `committed` or `rejected`; a malformed config file stops `context`
 before it can print, so every config file is `committed`. A path or package profile whose current text was refused
 (a manifest that is not valid, a module that does not load) is listed `rejected` with tier `profile`, its manifest's
 path (cleaned of control characters and line breaks as the MCP server cleans every path it prints, because a profile's directory is another party's name; the paths of the other tiers are the project's own and are printed as read) and the reason as one plain line. `codes` lists core's lint codes (`owner: "core"`, `source: "core.lint"`, with their default
 and description) beside the profile's own (the human output prints only the profile's). A set with no bundle of its own,
 or an invalid bundle, answers `checks: []`. The human output prints one line `check <id>: <status>`
-for each check that does not run as implemented (none by default), a `config rejected (<tier>): <path>: <reason>` line per rejected
+(`check <id>: unavailable (<reason>)` for an unavailable one) for each check that does not run as implemented (none by default), a `config rejected (<tier>): <path>: <reason>` line per rejected
 source, and `checks: <n> implemented`. The SessionStart hook reads the JSON and picks its fields,
 so it is unaffected.
 
@@ -427,7 +427,7 @@ the manifest's contract major, `path` where it was read from (`null` for a built
 (the profile has no code), `disallowed` (the project's config switched profile code off) or `untrusted` (the profile's bundle is in a checkout the project's config does not trust): in both the manifest is read and the code never runs, and `state` `committed` or `rejected`; `rejected` is reserved, and nothing produces it yet (a profile that does not load is a `profile-unloadable` or `profile-contract-unsupported` finding on the config file, and the bundle has no `profile_source`; `profile_requested` shows `path:<path>` or `package:<name>`). `held` is `null` when the profile's code ran (or it has none) and otherwise `{ reason, remedy }`: `reason` one of `host`, `config-false`, `config-unset`, `not-project`, `outside-repository`, `grants-unreadable`, `repository-marker`, `owner`, `checkout`, `nested-repository`, `ungranted` and `grant-stale`, and `remedy` the exact command (`okfit trust`, `okfit trust --foreign-owner`) or config edit that lifts the hold, `null` when the user has none to run (the editor holds the code, or the owner could not be established). `grant` is `null` for a built-in profile and one with no code, else `{ state, at, digest_matches }`: `state` `granted`, `track`, `stale`, `absent`, `environment` or `unreadable`, `at` when the user granted it (`null` for none), `digest_matches` whether the profile's digest is still the one a pinned grant recorded (`null` when none was compared). Both are additive and appear on the top-level `profile_source` only (a bundle's own entry in `bundles` carries its own). `codes` lists the codes
 the profile declares, sorted, each `{ code, owner, source, default, severity, description }`: `code` is namespaced
 (`software-project/publication-drift`), `default` the manifest's level, `severity` what it resolves to under the
-config (`off` when the project turned it off) and `source` where a finding with it reports; it is `[]` with no profile.
+config (`off` when the project turned it off) and `source` where a finding with it reports (the same open string as a check's); it is `[]` with no profile.
 Each `types[]` entry gains `origin` (`profile` when the profile declares the type and the project's files change
 nothing of it, `project` when only the project's files declare it or there is no profile, `both` when the project
 changes what the profile declares), `scaffold` (how `okfit new` makes a concept of the type: `{ file, options }`, the
@@ -1398,7 +1398,9 @@ and edge. `sync` adds `by_bundle` (each bundle's own `generated`, `index` and
 bundle when the run holds one, else the project's own `[bundle]` bundle's when it
 is in the run, and the "not selected" value when it is not, so a reader of the
 single-bundle shape keeps reading the project's own bundle.
-`summary` counts a finding once, by where it came from: `conformance_errors` for a core conformance error, and for a core lint finding `lint_errors`, `lint_warnings` or `lint_info` by its severity. A profile's finding (its `source` is `profile`) counts in `profile_errors` when it is an error and in `lint_warnings` or `lint_info` when it is a warning or info, so `lint_warnings` and `lint_info` hold core and profile findings together and `lint_errors` holds core ones alone; the exit code is `1` when `lint_errors` or `profile_errors` is not `0`. `summary` gains `migration_findings` (the count of `migrate` diagnostics, whether or not `--target` was given: 0 without it), and the envelope gains `target` when `--target` is given and `fixes` (`applied`, `refused`, `drifts`, `dry_run`) after `--fix`.
+A diagnostic's `source` is an open string: a consumer must accept a value it does not know. The known values are `core.conformance`, `core.lint`, `profile`, `migrate` and `markdown` (the source of a `markdown/<alias>` code, a family core owns; no check reports one yet).
+
+`summary` counts a finding once, by where it came from: `conformance_errors` for a core conformance error, and for a core lint finding `lint_errors`, `lint_warnings` or `lint_info` by its severity. A finding of a code family core owns (`source` `markdown`) counts as a core lint finding does, so its error is in `lint_errors` and exits `1`. A profile's finding (its `source` is `profile`) counts in `profile_errors` when it is an error and in `lint_warnings` or `lint_info` when it is a warning or info, so `lint_warnings` and `lint_info` hold core and profile findings together and `lint_errors` holds core ones alone; the exit code is `1` when `lint_errors` or `profile_errors` is not `0`. `summary` gains `migration_findings` (the count of `migrate` diagnostics, whether or not `--target` was given: 0 without it), and the envelope gains `target` when `--target` is given and `fixes` (`applied`, `refused`, `drifts`, `dry_run`) after `--fix`.
 
 Four of those fields are about versions, and only two of them are worth
 comparing. `engine_version` is the `@okfit/engine` that produced the

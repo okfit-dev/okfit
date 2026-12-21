@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T19:41:21Z
+  at: 2026-12-21T23:05:33Z
 x-okfit-integrity:
   generated:
-    body: 00c3bdd3b535bd4b
+    body: 62c219ab020e7e50
 ---
 
 # Core
@@ -283,6 +283,14 @@ sub-table the bundle's profile does not own. `Scaffold.ts` renders a type's scaf
 refuses control, bidi and other invisible characters in a value, a body or a file path. `Facts.TypeRules`, `Tags`
 and `Scaffolds` are the narrow config projections a check reads.
 
+## Codes and their sources
+
+`CoreCode.ts` holds the code families core owns: `CORE_CODE_NAMESPACES` gives each family's name and report source
+in report order (today `markdown`), `MarkdownCode` is the schema of `markdown/<alias>`, a member of `DiagnosticCode`,
+and `coreNamespaceOf` finds a code's family. A family's name is also a reserved namespace, so no profile can take it.
+`Profile.reportSource` answers a `CodeSource` from where the code is defined, not from its shape: a bare code's entry
+in `Diagnostic.ts`, else its family's source, else `profile`. No check reports a `markdown/` code yet.
+
 ## The check contract and the split loader
 
 `Check.ts` and `Facts.ts` are the contract a check is written against; core
@@ -291,9 +299,11 @@ when a check reruns ([A check is declared in core as data with an Effect run,
 and the engine reruns it by what it read](../decisions/engine-check-contract.md)).
 
 - **A check is data.** `Check.make` takes an `id`, the `codes` it may emit (at
-  least one, each a core code), a report
+  least one, each a core code, a core-owned family's or a profile's), a report
   `source`, a `scope` (`CheckScope`: `document`, `bundle` or `set`), a `status`
-  (`CheckStatus`: `implemented`, `planned` or `unavailable`), the facts it
+  (`CheckStatus`: `implemented`, `planned` or `{ unavailable: "<reason>" }`; the
+  fourth value, `disabled-by-front-end`, is the engine's mark for a check a front
+  end switched off, and no check may declare it), the facts it
   `reads` by name, the outside state it `requires` (`git`, `disk`; default none),
   a `kind` and a `run`. `run` receives the root, the file of a document-scope
   run and the read values, and returns an Effect of diagnostics; a memoized
@@ -302,8 +312,8 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   check may declare a `RefreshPolicy` (`maxAge`, or a pure `check` over its own facts, the result's
   age and `now`, answering a boolean or `Check.refresh(reason)` /
   `Check.reuse(reason)`). `Check.make` throws on a check with no code, a code
-  that is not a core code (a namespaced code cannot be emitted, since
-  `Diagnostic.code` is a closed union, until #598), a memoized check that declares
+  that is none of those three, the status `disabled-by-front-end`, an
+  `unavailable` reason with no visible text, a memoized check that declares
   `refresh`, and a bundle- or set-scope check that reads a document-scope fact. The
   types limit a memoized check's requirements to `Digest` and `Path` plus the `GitFacts` and
   `DiskFacts` it declares in `requires`, so one that needs `FileSystem` or `Git`
