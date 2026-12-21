@@ -26,6 +26,8 @@ import type { CheckoutMoves } from "./moves.js";
 import { checkoutMoves } from "./moves.js";
 import type { SettleOptions, SettleOutcome, SettleRefusalCode, SettleReport } from "./outcome.js";
 import { REASONS } from "./outcome.js";
+import type { RetiredSplit } from "./trust.js";
+import { heldBy, readHeld, splitRetired } from "./trust.js";
 
 /**
  * Whether a background (`remote-only`) settle may make a signed repair commit: `[settle] sign_in_background` of the
@@ -329,6 +331,20 @@ interface Prepared {
 	readonly scrub: (text: string) => string;
 }
 
+/**
+ * The index reset a move killed between its re-apply and that reset did not reach: when the index is unmerged and
+ * every unmerged path is one the record lists as conflicted, the index goes back to `HEAD`. No file is touched. An
+ * unmerged path the record does not list is the user's own merge: it stays, and the move refuses it.
+ */
+const clearUnmerged = (dir: string, file: InFlightFile) =>
+	Effect.gen(function* () {
+		const git = yield* Git;
+		const unmerged = (yield* git.lsFiles(dir)).filter((entry) => entry.stage !== 0);
+		const listed = new Set(file.conflicted.map((item) => item.path));
+		if (unmerged.length === 0 || !unmerged.every((entry) => listed.has(entry.path))) return;
+		yield* git.reset(dir, { mode: "mixed", ref: yield* git.revParse(dir, "HEAD") });
+	}).pipe(inCheckout);
+
 /** The settle of one checkout once its preflight passed, under its lock: fetch, each entry, the moves, the report. */
 const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepared) =>
 	Effect.gen(function* () {
@@ -339,10 +355,16 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 		if (file.entries.length === 0) return nothingInFlight(checkout.name, options);
 		const fail = (operation: string, message: string) =>
 			Option.some(settledFailure(checkout.name, { _tag: "Failed", topic: "", operation, message }));
-		// A retired commit means an update pushed and its checkout move did not finish: nothing else may happen to the
+		if (options.mode === "foreground" && file.conflicted.length > 0) yield* clearUnmerged(dir, file);
+		// Which retired commits still stand for something: a git failure here fails the run, and nothing is pruned.
+		const split: RetiredSplit =
+			file.retired.length === 0 && file.built.length === 0
+				? { unfinished: [], orphans: [], gone: [] }
+				: splitRetired(file, yield* readHeld({ checkout, dir }, file));
+		// Such a retired commit means an update pushed and its checkout move did not finish: nothing else may happen to the
 		// checkout until a foreground run finishes it, so any other mode reports that and touches nothing (no fetch, no
 		// push, no record write).
-		if (file.retired.length > 0 && options.mode !== "foreground") {
+		if (split.unfinished.length + split.orphans.length > 0 && options.mode !== "foreground") {
 			return Option.some(
 				settledWith(
 					checkout.name,
@@ -394,6 +416,17 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 					: resolveSigning(policy, dir).pipe(Effect.tap((value) => Effect.sync(() => (signing = Option.some(value))))),
 			),
 		};
+		// A retired commit of a finished move leaves the record: one the checkout no longer holds, and one the followed
+		// branch holds, which no move could leave out of `HEAD`.
+		const inBase = yield* heldBy(
+			job,
+			split.orphans.map((item) => item.commit),
+			job.base,
+		);
+		yield* run.ledger.prune({
+			retired: [...split.gone, ...split.orphans.filter((item) => inBase.has(item.commit))],
+			built: [],
+		});
 		// The commits the record names include the ones a submit retired that HEAD may still hold.
 		const moves =
 			options.mode === "foreground" ? checkoutMoves(run, recordedCommits(file), invalidIndexes(job, file)) : undefined;
@@ -411,7 +444,7 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 		// entry itself (the way out of a finish that keeps failing).
 		let outcomes: ReadonlyArray<SettleOutcome>;
 		if (moves !== undefined && !(yield* moves.finish())) {
-			outcomes = yield* unfinishedReport(job, file, moves, drops);
+			outcomes = yield* unfinishedReport(job, { ...file, retired: run.ledger.file().retired }, moves, drops);
 		} else {
 			if (moves !== undefined) yield* moves.drop([...drops].sort(byIndex));
 

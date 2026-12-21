@@ -1,0 +1,333 @@
+/**
+ * @module-tag int
+ */
+
+// A foreground settle killed right after its switch, or after any one record write of a move, is finished by the next
+// run, and every edit is still in the checkout or in a patch under `okfit-settle/`.
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { assert, layer } from "@effect/vitest";
+import { Git, GitCommandError } from "@effected/git";
+import { GitFixture } from "@effected/git/testing";
+import type { Layer, Scope } from "effect";
+import { Effect, Option } from "effect";
+import type { InFlightEntry } from "../../src/submit/index.js";
+import { STOPS, assertKilled, killAfterSwitch, killAfterWrite, killAtMarkers } from "../utils/settleCrash.js";
+import type { SettleGitHub, SettleWorld } from "../utils/settleWorld.js";
+import {
+	CONFLICT_EXAMPLE,
+	addPull,
+	assertChangesHeld,
+	localEntry,
+	mergePull,
+	onlyOutcome,
+	readIn,
+	readRecord,
+	recordText,
+	settleIn,
+	settledOf,
+	writeRecord,
+} from "../utils/settleWorld.js";
+import { NOTE, fakeGitHub, makeWorld, submitPlatform, upstreamAdds } from "../utils/submitWorld.js";
+
+type Stop = "switch" | "marked" | "reset" | keyof typeof STOPS;
+
+interface Scenario {
+	readonly name: string;
+	readonly stops: ReadonlyArray<Stop>;
+	readonly arrange: (
+		world: SettleWorld,
+		github: SettleGitHub,
+	) => Effect.Effect<unknown, unknown, Layer.Success<typeof submitPlatform> | Scope.Scope>;
+	/** What the record holds once the next run is done. */
+	readonly topics: ReadonlyArray<string>;
+	/** A file settle writes markers into: listed after the next run, unless the stop left the edit only in its patch. */
+	readonly gate?: string;
+	/** Text that must survive: in the named file, or in a patch under `okfit-settle/`. */
+	readonly keeps: ReadonlyArray<readonly [file: string, text: string]>;
+}
+
+/** The entry's local commit on the remote under its branch, as submit's push leaves it. */
+const pushAs = (world: SettleWorld, entry: InFlightEntry) =>
+	GitFixture.git(world.checkout, ["push", "-q", world.remote.path, `${entry.localCommit}:refs/heads/${entry.branch}`]);
+
+/** Every patch settle saved, as one text. */
+const patches = (world: SettleWorld): string => {
+	const dir = join(world.checkout, ".git", "okfit-settle");
+	if (!existsSync(dir)) return "";
+	return readdirSync(dir)
+		.map((name) => readFileSync(join(dir, name), "utf8"))
+		.join("\n");
+};
+
+const A = NOTE("\n\nMore.");
+const B = NOTE("\n\nMine.");
+const REVIEW = { review: "REVIEW_REQUIRED" } as const;
+
+/** fix-a merged (PR 1); with `kept`, fix-b open (PR 2). */
+const land = (kept: boolean) => (world: SettleWorld, github: SettleGitHub) =>
+	Effect.gen(function* () {
+		const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": A }, 1);
+		addPull(github, 1, "fix-a", a.localCommit);
+		mergePull(github, 1);
+		const entries = [a];
+		if (kept) {
+			const b = yield* localEntry(world, "fix-b", { "beta/idea.md": B }, 2);
+			addPull(github, 2, "fix-b", b.localCommit, REVIEW);
+			entries.push(b);
+		}
+		yield* writeRecord(world, entries);
+		yield* upstreamAdds(world, { "alpha/idea.md": A });
+	});
+
+/** fix-a conflicts for real with the moved base (PR 1); with `kept`, fix-b open (PR 2). */
+const resolve = (kept: boolean) => (world: SettleWorld, github: SettleGitHub) =>
+	Effect.gen(function* () {
+		const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": A }, 1);
+		yield* pushAs(world, a);
+		addPull(github, 1, "fix-a", a.localCommit, { status: "DIRTY" });
+		const entries = [a];
+		if (kept) {
+			const b = yield* localEntry(world, "fix-b", { "beta/idea.md": B }, 2);
+			addPull(github, 2, "fix-b", b.localCommit, REVIEW);
+			entries.push(b);
+		}
+		yield* writeRecord(world, entries);
+		yield* upstreamAdds(world, { "alpha/idea.md": NOTE("\n\nOther.") });
+	});
+
+/** fix-a's update pushed and its checkout move never ran; `clash`: the base moved so it no longer applies. */
+const finish = (kept: boolean, clash: boolean) => (world: SettleWorld, github: SettleGitHub) =>
+	Effect.gen(function* () {
+		const made = yield* localEntry(world, "fix-a", { "alpha/idea.md": A }, 1);
+		// Made at another time than the rebuild's commit, as in life: the fixture pins every date, and with the same one the
+		// rebuild on an unmoved base would give the retired commit's own id again.
+		yield* GitFixture.git(world.checkout, ["commit", "-q", "--amend", "--no-edit", "--date=2000-01-01T00:00:00Z"]);
+		const commit = (yield* GitFixture.git(world.checkout, ["rev-parse", "HEAD"])).trim();
+		const old: InFlightEntry = { ...made, localCommit: commit, pushedCommit: Option.some(commit) };
+		addPull(github, 1, "fix-a", old.localCommit, REVIEW);
+		const a: InFlightEntry = { ...old, localCommit: "", pushedCommit: Option.some(old.localCommit) };
+		const entries = [a];
+		if (kept) {
+			const b = yield* localEntry(world, "fix-b", { "beta/idea.md": B }, 2);
+			addPull(github, 2, "fix-b", b.localCommit, REVIEW);
+			entries.push(b);
+		}
+		yield* writeRecord(world, entries, [], [{ topic: "fix-a", commit: old.localCommit }]);
+		if (clash) yield* upstreamAdds(world, { "alpha/idea.md": NOTE("\n\nOther.") });
+	});
+
+/** A single Land while an unsubmitted edit clashes with what the base brings. */
+const landOverAnEdit = (world: SettleWorld, github: SettleGitHub) =>
+	Effect.gen(function* () {
+		const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": A }, 1);
+		addPull(github, 1, "fix-a", a.localCommit);
+		mergePull(github, 1);
+		yield* writeRecord(world, [a]);
+		yield* upstreamAdds(world, { "alpha/idea.md": A, "beta/idea.md": NOTE("\n\nTheirs.") });
+		yield* world.write("beta/idea.md", NOTE("\n\nUnsubmitted."));
+	});
+
+const SCENARIOS: ReadonlyArray<Scenario> = [
+	{
+		name: "Land, one entry",
+		stops: ["switch", "own"],
+		arrange: land(false),
+		topics: [],
+		keeps: [["alpha/idea.md", "More."]],
+	},
+	{
+		name: "Land, another entry kept",
+		stops: ["switch", "local", "built", "own"],
+		arrange: land(true),
+		topics: ["fix-b"],
+		keeps: [
+			["alpha/idea.md", "More."],
+			["beta/idea.md", "Mine."],
+		],
+	},
+	{
+		name: "Land over a clashing unsubmitted edit",
+		stops: ["listed", "switch", "marked", "reset", "own"],
+		arrange: landOverAnEdit,
+		topics: [],
+		gate: "beta/idea.md",
+		keeps: [["beta/idea.md", "Unsubmitted."]],
+	},
+	{
+		name: "Resolve, one entry",
+		stops: ["listed", "switch", "marked", "reset", "own"],
+		arrange: resolve(false),
+		topics: ["fix-a"],
+		gate: "alpha/idea.md",
+		keeps: [["alpha/idea.md", "More."]],
+	},
+	{
+		name: "Resolve, another entry kept",
+		stops: ["listed", "switch", "marked", "reset", "local", "built", "own"],
+		arrange: resolve(true),
+		topics: ["fix-a", "fix-b"],
+		gate: "alpha/idea.md",
+		keeps: [
+			["alpha/idea.md", "More."],
+			["beta/idea.md", "Mine."],
+		],
+	},
+	{
+		name: "finishing an update, one entry",
+		stops: ["switch", "local", "built", "retired"],
+		arrange: finish(false, false),
+		topics: ["fix-a"],
+		keeps: [["alpha/idea.md", "More."]],
+	},
+	{
+		name: "finishing an update, another entry kept",
+		stops: ["switch", "local", "built", "retired"],
+		arrange: finish(true, false),
+		topics: ["fix-a", "fix-b"],
+		keeps: [
+			["alpha/idea.md", "More."],
+			["beta/idea.md", "Mine."],
+		],
+	},
+	{
+		name: "finishing an update that ends in a Resolve",
+		stops: ["listed", "switch", "marked", "reset", "own", "retired"],
+		arrange: finish(false, true),
+		topics: ["fix-a"],
+		gate: "alpha/idea.md",
+		keeps: [["alpha/idea.md", "More."]],
+	},
+];
+
+layer(submitPlatform)("settleCheckouts: killed inside a move", (it) => {
+	for (const scenario of SCENARIOS) {
+		for (const stop of scenario.stops) {
+			it.effect(`${scenario.name}, killed after ${stop}: the next run finishes`, () => {
+				const github = fakeGitHub();
+				return Effect.gen(function* () {
+					const world = yield* makeWorld();
+					yield* scenario.arrange(world, github);
+					const run = settleIn(world, github, "foreground");
+					yield* assertKilled(
+						stop === "switch"
+							? run.pipe(killAfterSwitch)
+							: stop === "marked" || stop === "reset"
+								? run.pipe(killAtMarkers(world.checkout, stop))
+								: run.pipe(killAfterWrite(STOPS[stop])),
+					);
+
+					const reports = yield* settleIn(world, github, "foreground");
+					// No report at all is a checkout with nothing left in flight.
+					const outcomes = reports.length === 0 ? [] : settledOf(reports).outcomes;
+					assert.deepStrictEqual(
+						outcomes.filter((outcome) => outcome._tag === "Failed"),
+						[],
+					);
+					const file = yield* readRecord(world);
+					assert.deepStrictEqual(
+						file.entries.map((entry) => entry.topic),
+						scenario.topics,
+					);
+					assert.deepStrictEqual(file.retired, []);
+					const inHead = (yield* GitFixture.git(world.checkout, ["rev-list", "HEAD"])).split("\n");
+					assert.deepStrictEqual(
+						file.built.filter((commit) => !inHead.includes(commit)),
+						[],
+						"built names a lost commit",
+					);
+					yield* assertChangesHeld(world);
+					if (scenario.gate !== undefined && stop !== "switch") {
+						assert.include(
+							file.conflicted.map((item) => item.path),
+							scenario.gate,
+							"a file holding markers is listed",
+						);
+					}
+					for (const [rel, text] of scenario.keeps) {
+						assert.include(`${readIn(world, rel) ?? ""}\n${patches(world)}`, text, `${rel} lost an edit`);
+					}
+				}).pipe(Effect.provide(github.layer));
+			});
+		}
+	}
+
+	it.effect(
+		"an unmerged path the record does not list is the user's own: the index stays and the move is refused",
+		() => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				yield* land(false)(world, github);
+				const entries = (yield* readRecord(world)).entries;
+				yield* writeRecord(world, entries, ["alpha/idea.md"]);
+				// What a conflicted `git stash pop` leaves: stages 1 to 3 of the path, no operation in progress.
+				const blob = (yield* GitFixture.git(world.checkout, ["rev-parse", "HEAD:beta/idea.md"])).trim();
+				const stages = [1, 2, 3].map((stage) => `100644 ${blob} ${stage}\tbeta/idea.md\n`).join("");
+				execFileSync("git", ["-C", world.checkout, "update-index", "--index-info"], {
+					input: `0 ${"0".repeat(40)}\tbeta/idea.md\n${stages}`,
+				});
+				const unmerged = GitFixture.git(world.checkout, ["ls-files", "--unmerged"]);
+				const before = yield* unmerged;
+				assert.include(before, "beta/idea.md");
+				assert.strictEqual(onlyOutcome(yield* settleIn(world, github, "foreground"))._tag, "Failed");
+				assert.strictEqual(yield* unmerged, before);
+			}).pipe(Effect.provide(github.layer));
+		},
+	);
+
+	it.effect("the listing before the switch: a conflict shown as an example is in the baseline", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* landOverAnEdit(world, github);
+			yield* world.write("beta/idea.md", NOTE(`\n\n${CONFLICT_EXAMPLE}`));
+			yield* assertKilled(settleIn(world, github, "foreground").pipe(killAfterWrite(STOPS.listed)));
+			assert.deepStrictEqual((yield* readRecord(world)).conflicted, [{ path: "beta/idea.md", baseline: 2 }]);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("a move refused at its switch takes the listing back", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* landOverAnEdit(world, github);
+			const before = recordText(world);
+			let listed = 0;
+			const reports = yield* settleIn(world, github, "foreground").pipe(
+				Effect.updateService(Git, (real) => ({
+					...real,
+					checkoutExpecting: (cwd) =>
+						Effect.gen(function* () {
+							listed = JSON.parse(recordText(world) ?? "{}").conflicted.length;
+							return yield* GitCommandError.make({ kind: "failed", args: ["checkout"], cwd, exitCode: 1, stderr: "x" });
+						}),
+				})),
+			);
+			assert.strictEqual(onlyOutcome(reports)._tag, "Failed");
+			assert.strictEqual(listed, 1, "listed before the switch");
+			assert.strictEqual(recordText(world), before);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("a git failure while reading what is held fails the run and prunes nothing", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": A }, 1);
+			addPull(github, 1, "fix-a", a.localCommit, REVIEW);
+			yield* writeRecord(world, [a], [], [{ topic: "gone", commit: "d".repeat(40) }]);
+			const before = recordText(world);
+			const reports = yield* settleIn(world, github, "foreground").pipe(
+				Effect.updateService(Git, (real) => ({
+					...real,
+					objectInfo: (cwd) =>
+						Effect.fail(GitCommandError.make({ kind: "failed", args: ["cat-file"], cwd, exitCode: 128, stderr: "x" })),
+				})),
+			);
+			assert.strictEqual(onlyOutcome(reports)._tag, "Failed");
+			assert.strictEqual(recordText(world), before);
+		}).pipe(Effect.provide(github.layer));
+	});
+});

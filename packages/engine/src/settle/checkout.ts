@@ -42,6 +42,12 @@ export interface CheckoutPlan {
 	 * anything in the checkout changes.
 	 */
 	readonly recordBuilt?: (commits: ReadonlyArray<string>) => EffectType.Effect<void, InFlightRecordError>;
+	/**
+	 * Lists, before the switch, every path about to be applied again, each with a baseline no lower than the marker
+	 * lines its content holds of its own: a run that stops after markers were written then leaves the file listed. A
+	 * failure stops the move before anything in the checkout changes.
+	 */
+	readonly listConflicts?: (paths: ReadonlyArray<ConflictedPath>) => EffectType.Effect<void, InFlightRecordError>;
 }
 
 /**
@@ -718,6 +724,53 @@ const partsOf = (
 	}),
 ];
 
+/** The marker lines of each of `paths` that `commit` holds as a regular file; any other path is left out (it holds none). */
+const markersAt = (job: SettleJob, commit: string, paths: ReadonlyArray<string>) =>
+	Effect.gen(function* () {
+		const git = yield* Git;
+		const files = new Set(
+			(yield* git.lsTree(job.dir, commit)).filter((entry) => entry.mode.startsWith("100")).map((entry) => entry.path),
+		);
+		const found = new Map<string, number>();
+		for (const rel of new Set(paths)) {
+			if (!files.has(rel)) continue;
+			const text = yield* git.show(job.dir, commit, rel);
+			found.set(rel, markerLines(Option.getOrElse(text, () => "")));
+		}
+		return found;
+	}).pipe(inCheckout, Effect.mapError(notBuilt(job, "conflict-baselines")));
+
+/**
+ * Every path the re-apply is about to write, with the baseline it is listed under before the switch: the most marker
+ * lines the path holds in the new tree or in a version being applied (the working file, the marked commit's), so a
+ * document that shows a conflict as an example is not taken for a conflict.
+ */
+const conflictCandidates = (
+	job: SettleJob,
+	tip: string,
+	parts: ReadonlyArray<Part>,
+	snapshot: Snapshot,
+	markedCommit: string | undefined,
+) =>
+	Effect.gen(function* () {
+		const paths = [...new Set(parts.flatMap((part) => (part.apply ? part.paths : [])))].sort();
+		if (paths.length === 0) return [];
+		const inTree = yield* markersAt(job, tip, paths);
+		const inMarked =
+			markedCommit === undefined ? new Map<string, number>() : yield* markersAt(job, markedCommit, paths);
+		const held = new Map(snapshot.items.map((item) => [item.rel, markersIn(item.held)]));
+		return paths.map(
+			(path): ConflictedPath => ({
+				path,
+				baseline: Math.max(inTree.get(path) ?? 0, inMarked.get(path) ?? 0, held.get(path) ?? 0),
+			}),
+		);
+	});
+
+/** A record write before the switch that failed: the move stops there. */
+const recordNotWritten = () =>
+	new CheckoutNotBuilt({ message: "the in-flight record could not be written before the switch, so nothing moved" });
+
 /**
  * Step 7, a copy of every part's patch (the marked one and every carried path's, re-applied or not) written before
  * the switch as `okfit-settle/unsubmitted-<tip>[-n].patch`, so a run that stops after it loses nothing. A name
@@ -904,7 +957,9 @@ const resetIndex = (job: SettleJob, tip: string) =>
  * 6. Before the switch: the move may destroy nothing the snapshot does not carry (`wouldLose`; generated files are
  *    named in `overwrittenGenerated`), and a move back to the followed branch must not reset a local followed branch
  *    holding a commit the base does not.
- * 7. The new local commits recorded (`plan.recordBuilt`, when given), then a backup of the marked patch and of every
+ * 7. The new local commits recorded (`plan.recordBuilt`, when given), then every path step 9 applies again listed as
+ *    conflicted (`plan.listConflicts`, when given; the caller narrows the list to `baselines` once the move is made),
+ *    then a backup of the marked patch and of every
  *    carried path's patch, `okfit-settle/unsubmitted-<commit>.patch`
  *    (confined the same way, a taken name passed over): a run that stops after the switch loses nothing.
  * 8. In one `inCheckout` scope, the last read and the switch: the checkout must still hold the snapshot (`HEAD`, the
@@ -960,16 +1015,13 @@ export const rebuildCheckout = (
 		const onFollowed = built.localCommits.length === 0 && marked === undefined;
 		const { regenerated, target } = yield* checkBeforeSwitch(job, snapshot, built, onFollowed, writable);
 		if (plan.recordBuilt !== undefined && built.localCommits.length > 0) {
-			yield* plan.recordBuilt(built.localCommits.map(({ commit }) => commit)).pipe(
-				Effect.mapError(
-					() =>
-						new CheckoutNotBuilt({
-							message: "the in-flight record could not be written before the switch, so nothing moved",
-						}),
-				),
-			);
+			yield* plan.recordBuilt(built.localCommits.map(({ commit }) => commit)).pipe(Effect.mapError(recordNotWritten));
 		}
 		const parts = partsOf(snapshot, target, markedPatch);
+		if (plan.listConflicts !== undefined) {
+			const listed = yield* conflictCandidates(job, built.tip, parts, snapshot, markedPatch?.entry.localCommit);
+			if (listed.length > 0) yield* plan.listConflicts(listed).pipe(Effect.mapError(recordNotWritten));
+		}
 		const backup =
 			parts.length === 0
 				? undefined

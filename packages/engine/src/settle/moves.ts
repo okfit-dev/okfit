@@ -122,8 +122,11 @@ export interface CheckoutMoves {
  * empty `localCommit`).
  *
  * @remarks
- * After each move, in order: the kept entries' new local commits are written to the record in one write, then the
- * moved entries' own changes, then the conflicted paths join the record's list. An entry a move could not carry
+ * Before each switch, the local commits it makes (`built`) and every path about to be applied again (`conflicted`) are
+ * recorded, so a stop at any later point leaves no commit of okfit's and no file holding markers unrecorded. After
+ * each move, in order: the conflicted list is narrowed to the paths that hold markers, the kept entries' new local
+ * commits are written in one write, `built` is emptied, then the moved entries' own changes, then the retired commits
+ * the move finished leave. An entry a move could not carry
  * (`notCarried`) is resolved in the same run. While an entry in `invalid` is in the record (one that fails
  * `validateEntry`, which `rebuildCheckout` refuses to keep), no move but a drop is made: each entry that wanted one is
  * `Failed` `blocked`. A move that fails (`CheckoutNotBuilt`: nothing moved; a `MountGitError` after the switch: the
@@ -174,6 +177,8 @@ export const checkoutMoves = (
 				return index === undefined || entry === undefined ? [] : [[index, { ...entry, localCommit: commit }] as const];
 			});
 			for (const [, entry] of commits) known.add(entry.localCommit);
+			// First of all: the paths listed before the switch are narrowed to the ones that hold markers now.
+			yield* ledger.addConflicted(result.baselines);
 			yield* ledger.updateAll(commits);
 			// The commits recorded before the switch are now the kept entries' own, and `HEAD` holds no earlier one.
 			if (switched) yield* ledger.clearBuilt();
@@ -221,7 +226,6 @@ export const checkoutMoves = (
 					}
 				}
 			}
-			yield* ledger.addConflicted(result.baselines);
 			// The one place a retired commit leaves the record: its entry's change is now in the checkout again, as the
 			// new local commit the finishing rebuild made, or as the working edits its Resolve carried back from it. An
 			// entry the rebuild could not carry keeps its retired commit until that Resolve has run.
@@ -301,6 +305,8 @@ export const checkoutMoves = (
 							}),
 						),
 					),
+				// Listed before the switch too: a stop after markers were written leaves no file holding them unlisted.
+				listConflicts: ledger.listConflicts,
 			};
 			const attempt = yield* Effect.result(
 				rebuildCheckout(job, plan).pipe(Effect.tap((result) => record(move, keep, result, true))),
@@ -309,7 +315,14 @@ export const checkoutMoves = (
 				stopped = true;
 				const error = attempt.failure;
 				// `CheckoutNotBuilt` is a stop before the switch: `HEAD` never held the commits this move recorded.
-				if (error instanceof CheckoutNotBuilt) yield* ledger.removeBuilt(pending).pipe(Effect.ignore);
+				if (error instanceof CheckoutNotBuilt) {
+					yield* ledger.removeBuilt(pending).pipe(Effect.ignore);
+					// No marker was written either, so the paths this move listed leave again.
+					yield* ledger.addConflicted([]).pipe(Effect.ignore);
+				} else {
+					// After the switch the listing stays, and a later drop in this run builds on it.
+					yield* ledger.addConflicted(ledger.file().conflicted).pipe(Effect.ignore);
+				}
 				const operation =
 					error instanceof CheckoutNotBuilt ? "checkout" : error._tag === "MountGitError" ? error.operation : "record";
 				for (const index of leaving) failed(index, operation, printable(scrub(failureText(error))));

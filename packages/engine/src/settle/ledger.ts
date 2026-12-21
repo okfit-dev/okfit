@@ -29,11 +29,25 @@ export interface Ledger {
 	readonly remove: (index: number) => Effect.Effect<void, InFlightRecordError>;
 	/**
 	 * Adds paths to the record's top-level `conflicted` list (a union, sorted by path); a path already listed keeps the
-	 * lower of its two baselines.
+	 * lower of its two baselines. After a {@link Ledger.listConflicts} the union is with the list as it was before that
+	 * call, so what it listed and `paths` does not name leaves again.
 	 */
 	readonly addConflicted: (paths: ReadonlyArray<ConflictedPath>) => Effect.Effect<void, InFlightRecordError>;
+	/**
+	 * Adds the paths a move is about to apply again to `conflicted`, before its switch; the next
+	 * {@link Ledger.addConflicted} narrows the list to what it was before, plus the real conflicts. Writes on a change.
+	 */
+	readonly listConflicts: (paths: ReadonlyArray<ConflictedPath>) => Effect.Effect<void, InFlightRecordError>;
 	/** Removes the retired commits of `topics` (their entries' change is in the checkout again); writes on a change. */
 	readonly dropRetired: (topics: ReadonlyArray<string>) => Effect.Effect<void, InFlightRecordError>;
+	/**
+	 * Removes the retired items (matched by topic and commit) and `built` ids the checkout no longer holds, as one
+	 * write, only on a change.
+	 */
+	readonly prune: (gone: {
+		readonly retired: ReadonlyArray<RetiredCommit>;
+		readonly built: ReadonlyArray<string>;
+	}) => Effect.Effect<void, InFlightRecordError>;
 	/** Adds commits a rebuild made to the record's `built` list, before its switch; writes on a change. */
 	readonly addBuilt: (commits: ReadonlyArray<string>) => Effect.Effect<void, InFlightRecordError>;
 	/** Removes `commits` from `built` (a move that stopped before its switch); writes on a change. */
@@ -42,12 +56,26 @@ export interface Ledger {
 	readonly clearBuilt: () => Effect.Effect<void, InFlightRecordError>;
 }
 
+/** `list` and `paths` as one list sorted by path; a path in both keeps the lower of its baselines. */
+const union = (
+	list: ReadonlyArray<ConflictedPath>,
+	paths: ReadonlyArray<ConflictedPath>,
+): ReadonlyArray<ConflictedPath> => {
+	const merged = new Map(list.map((item) => [item.path, item.baseline]));
+	for (const { path, baseline } of paths) merged.set(path, Math.min(merged.get(path) ?? baseline, baseline));
+	return [...merged]
+		.map(([path, baseline]) => ({ path, baseline }))
+		.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+};
+
 /** A ledger over `initial`, the record read from `gitDir`; `write: false` keeps every change in memory. */
 export const makeLedger = (gitDir: string, initial: InFlightFile, write: boolean) =>
 	Effect.gen(function* () {
 		const record = yield* InFlightRecord;
 		const slots: Array<InFlightEntry | undefined> = [...initial.entries];
 		let conflicted: ReadonlyArray<ConflictedPath> = initial.conflicted;
+		/** `conflicted` as it was before a `listConflicts` no `addConflicted` has followed yet. */
+		let unlisted: ReadonlyArray<ConflictedPath> | undefined;
 		let retired: ReadonlyArray<RetiredCommit> = initial.retired;
 		let built: ReadonlyArray<string> = initial.built;
 		const file = (): InFlightFile => ({
@@ -57,6 +85,14 @@ export const makeLedger = (gitDir: string, initial: InFlightFile, write: boolean
 			built,
 		});
 		const persist = write ? Effect.suspend(() => record.write(gitDir, file())) : Effect.void;
+		const setConflicted = (next: ReadonlyArray<ConflictedPath>) => {
+			const same =
+				next.length === conflicted.length &&
+				next.every((item, at) => item.path === conflicted[at]?.path && item.baseline === conflicted[at]?.baseline);
+			if (same) return Effect.void;
+			conflicted = next;
+			return persist;
+		};
 		const ledger: Ledger = {
 			at: (index) => slots[index],
 			live: () => slots.flatMap((entry, index) => (entry === undefined ? [] : [index])),
@@ -79,23 +115,31 @@ export const makeLedger = (gitDir: string, initial: InFlightFile, write: boolean
 				}),
 			addConflicted: (paths) =>
 				Effect.suspend(() => {
-					const merged = new Map(conflicted.map((item) => [item.path, item.baseline]));
-					for (const { path, baseline } of paths) merged.set(path, Math.min(merged.get(path) ?? baseline, baseline));
-					const next = [...merged]
-						.map(([path, baseline]) => ({ path, baseline }))
-						.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-					const same =
-						next.length === conflicted.length &&
-						next.every((item, at) => item.path === conflicted[at]?.path && item.baseline === conflicted[at]?.baseline);
-					if (same) return Effect.void;
-					conflicted = next;
-					return persist;
+					const from = unlisted ?? conflicted;
+					unlisted = undefined;
+					return setConflicted(union(from, paths));
+				}),
+			listConflicts: (paths) =>
+				Effect.suspend(() => {
+					unlisted = conflicted;
+					return setConflicted(union(conflicted, paths));
 				}),
 			dropRetired: (topics) =>
 				Effect.suspend(() => {
 					const kept = retired.filter((item) => !topics.includes(item.topic));
 					if (kept.length === retired.length) return Effect.void;
 					retired = kept;
+					return persist;
+				}),
+			prune: (gone) =>
+				Effect.suspend(() => {
+					const keptRetired = retired.filter(
+						(item) => !gone.retired.some((each) => each.topic === item.topic && each.commit === item.commit),
+					);
+					const keptBuilt = built.filter((commit) => !gone.built.includes(commit));
+					if (keptRetired.length === retired.length && keptBuilt.length === built.length) return Effect.void;
+					retired = keptRetired;
+					built = keptBuilt;
 					return persist;
 				}),
 			addBuilt: (commits) =>
