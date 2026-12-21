@@ -23,6 +23,18 @@ const repo = (config = "[profiles]\nallow_code = true\n") => ({
 	"prof/checks.js": MODULE,
 });
 
+// A repository that mounts a trusted sibling directory holding a profile: that profile lies outside the repository root.
+const outsideTree = (ownProfile: boolean) => ({
+	"repo/.git/HEAD": "ref: refs/heads/main\n",
+	"repo/okfit.toml": `[profiles]\nallow_code = true\n\n[bundle]\npath = "okf"\n${ownProfile ? '[bundle.profile]\npath = "prof"\n' : ""}\n[checkouts.sib]\nrepo = "o/n"\npath = "../sib"\nkind = "path"\nbundles = ["aa"]\ntrusted = true\n`,
+	"repo/okf/index.md": "# Index\n",
+	...(ownProfile ? { "repo/prof/okfit-profile.toml": MANIFEST, "repo/prof/checks.js": MODULE } : {}),
+	"sib/aa/okfit.toml": '[bundle]\npath = "."\n[bundle.profile]\npath = "../prof"\n',
+	"sib/aa/index.md": "# Index\n",
+	"sib/prof/okfit-profile.toml": MANIFEST,
+	"sib/prof/checks.js": MODULE,
+});
+
 const planOver = (dir: string, foreignOwner = false, foreign: (path: string) => boolean = () => false) =>
 	Effect.gen(function* () {
 		const { resolved, set } = yield* resolveUnder(dir, { grants: grantNoneValue, foreign });
@@ -132,6 +144,54 @@ describe("planTrust", () => {
 					assert.include(plan.skipped[0]?.because ?? "", "nested git repository");
 				}),
 			),
+	);
+
+	it.effect(
+		"a profile that lies outside the repository cannot be pinned: it is skipped with why, and carries no path",
+		() =>
+			withDir("okfit-trust-", (dir) =>
+				Effect.gen(function* () {
+					yield* writeTree(dir, outsideTree(true));
+					const plan = yield* planOver(join(dir, "repo"));
+					assert.deepStrictEqual(
+						plan.profiles.map((profile) => profile.manifest),
+						["prof/okfit-profile.toml"],
+					);
+					assert.lengthOf(plan.skipped, 1);
+					assert.strictEqual(plan.skipped[0]?.bundle, "aa");
+					assert.include(plan.skipped[0]?.because ?? "", "outside the repository");
+					assert.include(plan.skipped[0]?.because ?? "", "--track");
+					assert.notInclude(JSON.stringify(plan.skipped), dir);
+				}),
+			),
+	);
+
+	it.effect("a pinned grant with nothing pinnable and nothing kept is refused, nothing written", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, outsideTree(false));
+				const failure = yield* Effect.flip(planOver(join(dir, "repo")));
+				assert.instanceOf(failure, TrustError);
+				assert.strictEqual((failure as TrustError).reason, "blocked");
+				assert.include((failure as TrustError).message, "--track");
+			}),
+		),
+	);
+
+	it.effect("--track still plans a profile outside the repository (it is the only grant that covers it)", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, outsideTree(false));
+				const { resolved, set } = yield* resolveUnder(join(dir, "repo"), { grants: grantNoneValue });
+				const plan = yield* planTrust({ resolved, set, foreignOwner: false, mode: "track", existing: [] }).pipe(
+					Effect.provide(PlainPlatform),
+				);
+				assert.lengthOf(plan.profiles, 1);
+				assert.isNull(plan.profiles[0]?.pin);
+				assert.notInclude(plan.profiles[0]?.manifest ?? "", dir);
+				assert.strictEqual(plan.profiles[0]?.manifest, "../sib/prof/okfit-profile.toml");
+			}),
+		),
 	);
 
 	it.effect("files of another user need --foreign-owner, which records that one uid", () =>

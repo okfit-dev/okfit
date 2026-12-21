@@ -5,13 +5,25 @@
 // `okfit trust` and `okfit untrust` through the built bin: the grant is real (a file in a per-test data directory), `validate`
 // shows whether the profile's code ran, and no test reads or writes a real user directory.
 
-import { appendFile, chmod, mkdir, readFile, rename, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import {
+	appendFile,
+	chmod,
+	copyFile,
+	mkdir,
+	readFile,
+	rename,
+	rm,
+	stat,
+	symlink,
+	utimes,
+	writeFile,
+} from "node:fs/promises";
+import { dirname, join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { makeSandbox } from "./utils/fixtures.js";
-import { grantsFileOf, seedProfileProject, seedSubProject } from "./utils/grants.js";
+import { RECIPES, grantsFileOf, seedProfileProject, seedSubProject } from "./utils/grants.js";
 import { runOkfit } from "./utils/okfit.js";
 
 interface Report {
@@ -434,6 +446,60 @@ describe("okfit trust, through the built bin", () => {
 				assert.strictEqual(untrust.exitCode, 3, untrust.stderr);
 				assert.include(untrust.stderr, "has a directory that is a link");
 				assert.notInclude(untrust.stdout, "no grant");
+			}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
+	it.effect(
+		"a profile outside the repository is skipped with why and never shown by absolute path, and a grant with nothing pinnable is refused",
+		() =>
+			Effect.gen(function* () {
+				const sandbox = yield* Effect.promise(() => makeSandbox());
+				const mounted = `[profiles]\nallow_code = true\n\n[bundle]\npath = "okf"\n[bundle.profile]\npath = "prof"\n\n[checkouts.sib]\nrepo = "o/n"\npath = "../sib"\nkind = "path"\nbundles = ["aa"]\ntrusted = true\n`;
+				yield* Effect.promise(async () => {
+					await seedProfileProject(sandbox.cwd, { config: mounted });
+					const sib = join(dirname(sandbox.cwd), "sib");
+					await mkdir(join(sib, "aa"), { recursive: true });
+					await mkdir(join(sib, "prof"), { recursive: true });
+					await writeFile(join(sib, "aa", "okfit.toml"), '[bundle]\npath = "."\n[bundle.profile]\npath = "../prof"\n');
+					await writeFile(join(sib, "aa", "index.md"), "# Index\n");
+					for (const file of ["okfit-profile.toml", "checks.js"]) {
+						await copyFile(join(RECIPES, file), join(sib, "prof", file));
+					}
+				});
+				const dry = yield* runOkfit(["trust", "--dry-run", "--format", "json"], sandbox);
+				assert.strictEqual(dry.exitCode, 0, dry.stderr);
+				const envelope = JSON.parse(dry.stdout) as {
+					profiles: ReadonlyArray<{ manifest: string; module: string }>;
+					skipped: ReadonlyArray<{ bundle: string; because: string }>;
+				};
+				assert.deepStrictEqual(
+					envelope.profiles.map((profile) => profile.manifest),
+					["prof/okfit-profile.toml"],
+				);
+				assert.strictEqual(envelope.skipped[0]?.bundle, "aa");
+				assert.include(envelope.skipped[0]?.because ?? "", "outside the repository");
+				assert.include(envelope.skipped[0]?.because ?? "", "--track");
+				assert.notInclude(
+					JSON.stringify({ profiles: envelope.profiles, skipped: envelope.skipped }),
+					dirname(sandbox.cwd),
+				);
+				// With the repository's own profile gone, nothing can be pinned: refused, nothing written.
+				yield* Effect.promise(() =>
+					writeFile(join(sandbox.cwd, "okfit.toml"), mounted.replace('[bundle.profile]\npath = "prof"\n', "")),
+				);
+				const refused = yield* runOkfit(["trust", "--yes"], sandbox);
+				assert.strictEqual(refused.exitCode, 64, refused.stderr);
+				assert.include(refused.stderr, "outside the repository");
+				assert.include(refused.stderr, "--track");
+				assert.notInclude(refused.stdout, "granted:");
+				assert.isFalse(
+					yield* Effect.promise(() =>
+						stat(grantsFileOf(sandbox)).then(
+							() => true,
+							() => false,
+						),
+					),
+				);
 			}).pipe(Effect.provide(NodeServices.layer)),
 	);
 

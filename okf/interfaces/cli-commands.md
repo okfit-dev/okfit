@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T02:57:02Z
+  at: 2026-12-21T05:06:40Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 69ed34dbd35f7dbf
+    body: ed8b763ece2101cb
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -960,8 +960,7 @@ and exits `64` (`okfit trust asks before it grants and there is no terminal to a
 `--dry-run` prints the plan and writes nothing, and `--list` prints every grant on the machine (root, mode, time, the uid a
 `--foreign-owner` grant accepts, and each pinned manifest with a short digest) and reads no repository. `--foreign-owner`
 accepts a repository whose files another user owns and records that user's id in the grant; two other owners are refused (`64`).
-A profile that lies outside the repository cannot be pinned and is left out of a pinned grant, listed under `skipped` with why,
-as is a profile that did not load (its manifest or module is refused) and a bundle whose code a grant cannot lift (a checkout
+A profile that lies outside the repository cannot be pinned and is left out of a pinned grant, listed under `skipped` with why: only `--track` covers it, and a track plan shows its paths relative to the repository, never absolute. When that leaves nothing to pin and nothing kept from an earlier grant, the command is refused (exit `64`, nothing written) and says so. Also listed under `skipped` are a profile that did not load (its manifest or module is refused) and a bundle whose code a grant cannot lift (a checkout
 that is not `trusted`, a nested repository no checkout declares, a config above the repository): none of them is pinned, and
 `okfit trust` says "no profile ... needs a grant" only when nothing was left out. A bundle in an undeclared nested repository is
 held as `nested-repository` before the repository is granted, not as `ungranted`. When `OKFIT_TRUSTED_ROOTS` is set the command says so and records the grant all the same. Granting a root that already

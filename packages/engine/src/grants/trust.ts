@@ -90,6 +90,10 @@ export interface TrustInput {
 	readonly existing: ReadonlyArray<ProfileGrant>;
 }
 
+/** Why a profile that lies outside the repository is left out of a pinned grant. */
+const OUTSIDE_REPOSITORY_BECAUSE =
+	"the profile lies outside the repository, so it cannot be pinned; only okfit trust --track can grant it";
+
 /** Why a bundle's profile did not load, from the refusal its sources carry or the finding on its config; `undefined` when none was named. */
 const unloadedBecause = (entry: BundleEntry): string | undefined =>
 	entry.profileSources.find((source) => source.refusal !== undefined)?.refusal ??
@@ -123,6 +127,7 @@ export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: Trust
 	const profiles: Array<TrustProfile> = [];
 	const skipped: Array<{ readonly bundle: string; readonly because: string }> = [];
 	const files = new Set<string>(resolved.configPath === undefined ? [] : [resolved.configPath]);
+	let unpinned = 0;
 	for (const entry of set.bundles) {
 		if (entry.grant === null || entry.held === undefined) {
 			// No standing: a built-in or manifest-only profile needs no grant, but a profile that did not load is not that: say so.
@@ -144,6 +149,13 @@ export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: Trust
 			if (source.module === undefined) continue;
 			const manifest = pinKeyOf(root, source.manifest, path);
 			const module = pinKeyOf(root, source.module, path);
+			const unpinnable = manifest === undefined || module === undefined;
+			// A pinned grant names files relative to the repository: one outside it has no key, so no pinned grant can cover it.
+			if (unpinnable && input.mode === "pinned") {
+				unpinned += 1;
+				skipped.push({ bundle: entry.name, because: OUTSIDE_REPOSITORY_BECAUSE });
+				continue;
+			}
 			const name = entry.profile._tag === "Some" ? entry.profile.value.name : entry.profileName;
 			const bytes = yield* Effect.all([fs.stat(source.manifest), fs.stat(source.module)]).pipe(
 				Effect.map(([a, b]) => Number(a.size) + Number(b.size)),
@@ -154,9 +166,10 @@ export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: Trust
 			profiles.push({
 				bundle: entry.name,
 				name: untrustedLine(name),
-				manifest: manifest ?? source.manifest,
-				module: module ?? source.module,
-				pin: manifest === undefined || module === undefined ? null : { manifest, module },
+				// Shown relative to the repository, never as an absolute path (a track grant covers it without pinning it).
+				manifest: manifest ?? path.relative(root, source.manifest),
+				module: module ?? path.relative(root, source.module),
+				pin: unpinnable ? null : { manifest, module },
 				digest: source.digest,
 				bytes,
 			});
@@ -188,6 +201,13 @@ export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: Trust
 		input.existing.find((grant) => grant.root === root),
 		grantOf(root, "", input.mode, other ?? null, sortedProfiles),
 	);
+	// Nothing to pin and nothing earlier kept, though a profile was left out for lying outside the repository: a grant of this
+	// kind would record nothing that covers it, so say why instead of reporting one.
+	if (unpinned > 0 && sortedProfiles.length === 0 && merged.kept.length === 0) {
+		return yield* blocked(
+			`${unpinned === 1 ? "the profile lies" : `${unpinned} profiles lie`} outside the repository, so no pinned grant can cover ${unpinned === 1 ? "it" : "them"}; only okfit trust --track can grant ${unpinned === 1 ? "it" : "them"}`,
+		);
+	}
 	return {
 		root,
 		profiles: sortedProfiles,
