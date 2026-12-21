@@ -13,11 +13,11 @@ sources:
     title: decide runs the grant check before it asks the CLI anything, and fails open on an error of its own.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T03:58:47Z
+  at: 2026-12-21T03:59:50Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 0becf4078998ffc6
+    body: 8a0a1e61dee52aef
 ---
 
 # The guard that keeps agents from granting profile code reads a shell command, not what a script, an alias or an environment file holds
@@ -67,7 +67,14 @@ word over 8,192 characters in an `export`, `declare` or `env` segment.
 The guard is advice for agents that run the plugin, not a control, as for [the access
 guard](../decisions/access-guard-hook.md). The real gate is the question `okfit trust` asks on a terminal, with a human
 audience, and `--yes` is a deliberate bypass; a person who types the command knows what they allow ([the
-grant](../decisions/profile-code-grants.md)). The CLI cannot tell a person from an agent that holds a pseudo-terminal, so no
-check there closes it. A host that reports the tool call's resolved command, or lets a hook veto a file write by what it
+grant](../decisions/profile-code-grants.md)).
+
+The CLI is a second layer behind the guard: `okfit trust` refuses, with exit 64, to record a grant when its audience is an
+agent's (the `--agent` flag, `OKFIT_AUDIENCE`, then the host's own marker such as `CLAUDECODE`; `--list`, `--dry-run` and
+`okfit untrust` are not refused). That closes the cases the guard cannot read, a script file, a `package.json` script, a Makefile
+target or an alias, as long as the agent's environment marker is inherited by the process that runs `okfit trust`, which it is
+unless the script unsets it. It does not close an agent that says who it is: `OKFIT_AUDIENCE=human`, `--human` or `--ci` on the
+command, or a script that sets or unsets the variables, which the guard denies where it reads the line and cannot where the
+line is in a file. The CLI also cannot tell a person from an agent that holds a pseudo-terminal and sets no marker. A host that reports the tool call's resolved command, or lets a hook veto a file write by what it
 contains, would close more of it. Other cases the access guard does not read are in [PowerShell and a running
 shell](guard-unread-host-tools.md) and [an expansion](guard-unread-expansions.md).
