@@ -14,7 +14,7 @@ export const escapeInvisibles = (text: string): string =>
 	text.replace(INVISIBLE, (character) =>
 		Array.from(
 			{ length: character.length },
-			(_, unit) => `\\u${(character.charCodeAt(unit) as number).toString(16).padStart(4, "0")}`,
+			(_, unit) => `\\u${character.charCodeAt(unit).toString(16).padStart(4, "0")}`,
 		).join(""),
 	);
 
