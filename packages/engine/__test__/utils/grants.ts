@@ -62,3 +62,16 @@ export const grantPinned = (...args: Parameters<typeof grantPinnedValue>): Layer
 export const grantsUnreadableValue = (file: string, why: string): ProfileGrantsValue => ({
 	lookup: (root) => Effect.succeed<GrantLookup>({ ...grantsNothing(root), state: "unreadable", file, why }),
 });
+
+/** The lookup a grant over `pins` answers for `root`: pinned (`granted`) unless `mode` is `track`. */
+export const pinnedGrant = (
+	root: string,
+	pins: Readonly<Record<string, string>>,
+	mode: "pinned" | "track" = "pinned",
+): GrantLookup => ({
+	state: mode === "track" ? "track" : "granted",
+	root,
+	owner: null,
+	pins: new Map(Object.entries(pins)),
+	at: "2026-12-20T22:00:00Z",
+});
