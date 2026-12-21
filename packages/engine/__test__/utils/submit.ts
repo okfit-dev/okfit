@@ -79,8 +79,9 @@ export interface FakePull {
 
 /**
  * An in-memory `PullRequest` over a mutable table: `upsert` opens or updates by head, `get`, `mergeState` and
- * `listMergeStates` read it, `setAutoMerge` records. `calls` lists every member called; `failUpsert` makes the next
- * upserts fail typed; `onUpsert` runs inside each upsert (an agent writing while the submit waits on GitHub). Every other member dies, naming itself.
+ * `listMergeStates` read it, `list` filters it by head and state, `setAutoMerge` records. `calls` lists every member
+ * called; `failUpsert` makes the next upserts fail typed; `onUpsert` runs inside each upsert (an agent writing while
+ * the submit waits on GitHub). Every other member dies, naming itself.
  */
 export const fakePulls = () => {
 	const pulls = new Map<number, FakePull>();
@@ -101,6 +102,8 @@ export const fakePulls = () => {
 		/** The `get` call, counted from 1, that dies (a process that stops mid-run); 0 for none. */
 		dieOnGet: number;
 		gets: number;
+		/** `list` fails typed while set. */
+		failList: boolean;
 	} = {
 		failUpsert: 0,
 		next: 1,
@@ -111,6 +114,7 @@ export const fakePulls = () => {
 		onAutoMerge: undefined,
 		dieOnGet: 0,
 		gets: 0,
+		failList: false,
 	};
 	const record = (name: string) => Effect.sync(() => calls.push(name));
 	const missing = (number: number) => Effect.die(`no pull request #${number} in the fake`);
@@ -165,6 +169,23 @@ export const fakePulls = () => {
 						const pull = pulls.get(number);
 						return pull === undefined ? missing(number) : Effect.succeed(pull.info);
 					}),
+				),
+			),
+		list: (options) =>
+			record("list").pipe(
+				Effect.andThen(
+					Effect.suspend(() =>
+						control.failList
+							? Effect.fail(GitHubError.rejected("PullRequest.list", 502, "simulated list failure"))
+							: Effect.succeed(
+									[...pulls.values()]
+										.map((pull) => pull.info)
+										.filter((info) => options?.head === undefined || info.head === options.head)
+										.filter(
+											(info) => (options?.state ?? "open") === "all" || info.state === (options?.state ?? "open"),
+										),
+								),
+					),
 				),
 			),
 		mergeState: (number) =>
