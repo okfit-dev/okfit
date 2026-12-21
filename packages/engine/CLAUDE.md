@@ -94,7 +94,7 @@ src/
                                 own config only (`okf/decisions/profile-code-trust.md`): `resolve.ts` takes `[profiles] allow_code` (absent means off, true from the files below turns it on, false wins across the
                                 project file and the local overlay; a user-level or system config can only withhold, through `refusedBy`; a `HostRestriction` holds it too) into `ResolvedProjectConfig.profileCode`/`projectTier`,
                                 and `set.ts`'s `codeFor` adds the checkouts' `trusted` (`trustedCheckouts`, read from the two files only; every checkout containing the bundle must be trusted) and holds the code of a config that is held (outside the working repository, or a file owned by another user) and of a bundle in a nested repository no trusted checkout holds; `--no-local` reads the overlay for what it withholds only (`readWithheldLocalFile`); `disallowed`/`untrusted` load the manifest and never import the module
-  grants/                   -- the per-user profile-code grants (`okf/decisions/profile-code-trust.md`, design 2026-12-20-profile-trust-list):
+  grants/                   -- the per-user profile-code grants (`okf/decisions/profile-code-grants.md`, design 2026-12-20-profile-trust-list):
                                 store.ts (the grants file `<data dir>/profile-grants.json`: `readGrants` (never fails; an untrusted file is `Unusable`),
                                 `recordGrant`/`removeGrant`/`pruneGrants`/`removeAllGrants` under the kit's lock, `GrantStoreError`, the strict schema and bounds),
                                 reference.ts (`ProfileGrants` and `GrantOverride` Context.References: the default grants nothing, a front end provides

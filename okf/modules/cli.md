@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T23:31:39Z
+  at: 2026-12-21T01:41:16Z
 x-okfit-integrity:
   generated:
-    body: 7e26dcbc9a3ec5a9
+    body: 61a8705277f5ed37
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -36,7 +36,7 @@ verified:
 
 `@okfit/cli` is the `okfit` bin: `okfit validate`, `okfit init`,
 `okfit context`, `okfit verify`, `okfit query`, `okfit sync`, `okfit lint`,
-`okfit graph`, `okfit stale`, `okfit mv`, `okfit new` and `okfit bundles` (with `add`, `mount`, `update`, `settle` and `submit`); built on
+`okfit graph`, `okfit stale`, `okfit mv`, `okfit new`, `okfit trust`, `okfit untrust` and `okfit bundles` (with `add`, `mount`, `update`, `settle` and `submit`); built on
 `effect/cli` for the command tree, flags, and help, and
 `@effected/cli-kit`'s `CliRuntime.main`/`CliTheme`/`CliExit` for assembly,
 failure rendering, colour, and exit codes. It
@@ -83,6 +83,15 @@ valid UTF-8 (exit 3). `init` also makes `.gitignore` ignore the local config fil
 Behaviour per command, the exit-64 cases and the JSON additions are in
 `okf/interfaces/cli-commands.md`; the CLI never writes into a bundle the engine's
 guard refuses, and every helper that leads to a write takes a required bundle entry.
+
+## Profile-code grants
+
+`commands/trust.ts` holds `trustCommand` and `untrustCommand` ([the grant](../decisions/profile-code-grants.md); flags, envelope and exit
+codes in `okf/interfaces/cli-commands.md`). Both resolve the repository under no grants (`underNoGrants`: `ProfileGrants` answers none and
+`GrantOverride` is empty), so no profile code is imported while the command reads what it would grant; the engine's `planTrust`
+builds the plan, `commands/sync-confirm.ts#planPrompt` asks (a non-interactive run without `--yes` exits 64 and never asks), and
+`applyTrust` writes. `main.ts` provides `profileGrantsLayer` and the `OKFIT_TRUSTED_ROOTS` override to every other command, which
+therefore judge a grant the same way. `render/trust.ts` is the human half of the envelope; every path goes through `oneLine`.
 
 ## Bundles
 

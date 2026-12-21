@@ -72,7 +72,14 @@ validation on the file without any further setup.
   `profile-code-disallowed` or `checkout-untrusted`, and one
   `profile_code_skipped` finding (`info`) says why. Turn the code on with
   `allow_code = true` in the project's `okfit.toml` (or `okfit.local.toml`) once you
-  trust the repository; `--no-local` does not read a local `true` as a grant. A config
+  trust the repository; `--no-local` does not read a local `true` as a grant. `true`
+  alone is not enough: the user must also grant the repository on their machine with
+  `okfit trust` (it shows the profiles and digests, then asks; the code stays held as
+  `ungranted` until then, and again as `grant-stale` when the profile changes). Only the
+  user grants: never run `okfit trust` yourself, never set `OKFIT_TRUSTED_ROOTS` (the
+  variable CI sets to grant its checkout), and when a profile is held for a grant, give the
+  user the command in a `bash` code block; the plugin's guard denies both. `okfit trust
+  --list`, `--dry-run` and `okfit untrust` are fine to run. A config
   found in a directory above the one you stand in, a file another user owns, a bundle
   in a nested repository no trusted checkout holds, and an editor workspace in
   restricted mode all hold the code too.

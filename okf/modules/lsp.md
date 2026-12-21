@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T23:56:28Z
+  at: 2026-12-21T01:41:16Z
 x-okfit-integrity:
   generated:
-    body: 15df1f0f3a2e985b
+    body: 1405cce76aef1517
 ---
 
 # LSP
@@ -112,8 +112,10 @@ is made after `initialized`, moved when the set of files moves, and capped at 25
 name holds a glob character is not watched. A client that refuses it is asked once. The server reads
 and watches nothing outside the files the engine confined. A watched change reaches the engine as a
 `ConfigChanged` for the file, which reloads the profile through the gate the first load went through
-(no module is imported when `allow_code` is now not true or the checkout is untrusted, and no restart
-is needed). The change events for a profile's files are gathered until 200 ms pass with none (`session/coalesce.ts`, `makeCoalescer`) and read as one (a burst still gathering when the client asks the server to shut down is dropped, not read), and a client that
+(no module is imported when `allow_code` is now not true, the repository is not granted or the checkout is untrusted, and no restart
+is needed). The user's grants file (`profileGrantsPath`) is watched in the same registration, so `okfit trust` or `okfit untrust` in a terminal
+re-resolves every folder and revalidates the live bundles at once. The `profile-code-skipped` diagnostic carries `data.held { reason, remedy }`, which an editor may
+offer as a quick fix; the server reads `OKFIT_TRUSTED_ROOTS` from the editor's environment like the CLI does. The change events for a profile's files are gathered until 200 ms pass with none (`session/coalesce.ts`, `makeCoalescer`) and read as one (a burst still gathering when the client asks the server to shut down is dropped, not read), and a client that
 sends `initializationOptions.workspaceTrusted` that is anything but `true` (VS Code's restricted mode sends `false`; an absent key is trusted) has all path and package profile code held, with a finding naming restricted mode. A profile that no longer loads keeps its last good checks and findings when the refusal
 is about content and puts `profile-unloadable` on the config file; see
 [how a profile resolves](../decisions/profile-resolution.md). Without client support a profile is

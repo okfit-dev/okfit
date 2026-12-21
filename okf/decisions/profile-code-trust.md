@@ -13,13 +13,15 @@ sources:
     title: codeFor decides the code state of a bundle from the consumer's config and its checkout; the profile-code-skipped finding.
   - resource: ../../packages/engine/src/profiles/external.ts
     title: ProfileScope.code withholds the module; the manifest still loads.
+  - resource: ./profile-code-grants.md
+    title: The per-user grant that a project's own allow_code = true now also needs.
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T23:59:22Z
+  at: 2026-12-21T01:41:16Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 6b1fdd7e37e3aa7f
+    body: 5cd075ac4214f59f
 ---
 
 # Profile code runs only where the consumer's own config lets it, and false wins
@@ -89,8 +91,9 @@ consumer's own config files.
   | A bundle in a declared checkout, including an undeclared repository inside it | every declared checkout that contains it is `trusted` (a nested checkout runs only when its outer ones are too) and `allow_code = true` with no `false` |
   | Any bundle, profile built in | always: a built-in is okfit's own code, exempt from all of it |
 
-  Every row but the last also needs the project's config to lie inside the working repository, and every file
-  profile code comes from to be owned by the current user (next bullets). A bundle in a repository that no
+  Every row but the last also needs the project's config to lie inside the working repository, every file
+  profile code comes from to be owned by the current user (next bullets), and the user to have granted the repository
+  on this machine ([the grant](profile-code-grants.md)). A bundle in a repository that no
   checkout declares, lying inside a trusted checkout, takes that checkout's trust: the consumer trusted the directory.
 - **A config above the working directory runs no code, and neither does a file another user owns.** A
   project file found by walking up to an ancestor directory (`/tmp/okfit.toml`) is a "project" config by
@@ -120,7 +123,7 @@ consumer's own config files.
   a profile may be read from.
 - **What a withheld profile does.** Its manifest still loads, so its vocabulary applies;
   its module is never imported and `checks` is empty. Its code state is `disallowed`
-  (the switch is off, the host holds all profile code, or the governing config is not a project's) or `untrusted` (the checkout holds no
+  (the switch is off, the host holds all profile code, or the governing config is not a project's) or `untrusted` (the user has not granted the repository, or the profile changed since they did, the checkout holds no
   trust, the bundle lies in a repository of its own that no trusted checkout holds, the project's config is outside the working repository, or a file the code comes from is owned by another user); when both apply, `disallowed` is reported, as the stronger statement. Each check the manifest
   declares is listed by `okfit context` and `describe_vocabulary` with status
   `profile-code-disallowed` or `checkout-untrusted`, and one `profile-code-skipped`
@@ -149,13 +152,12 @@ local overlay when git does not track the overlay (a tracked overlay comes with 
 nothing); it is not a sandbox, because once the switch is on the module runs with your permissions. A
 built-in profile and a manifest-only profile (no code module) need no switch.
 
-The limit that remains: a committed `okfit.toml` that says `allow_code = true` turns its own code on.
-The switch is the project's statement about itself, not the user's consent to run it, so cloning a
-repository whose own config opts in and running okfit in it runs that repository's profile code. The
-default protects the implicit case (a profile named, nothing said), a user's `false` protects every
-project on the machine, and the ownership check above protects a shared directory; none of them
-protects against a repository that asks for its own code to run. A grant the repository cannot write
-(a user-side allowlist of repositories) is a separate decision and is not built.
+The switch alone does not run code. A project's `allow_code = true` is its statement about itself, and the user's consent is a
+separate, per-user grant the repository cannot write: [profile code also needs a grant the user made on this machine](profile-code-grants.md).
+A committed `okfit.toml` that says `allow_code = true` therefore holds its profile code as `ungranted` until the user runs `okfit
+trust` in that repository (or CI sets `OKFIT_TRUSTED_ROOTS`). The default protects the implicit case (a profile named, nothing
+said), a user's `false` protects every project on the machine, the grant protects against a repository that asks for its own code
+to run, and the ownership check below protects a shared directory.
 
 ## What ownership does not cover
 
@@ -173,8 +175,8 @@ and it does not claim more than it checks:
 - Windows reports no meaningful user id. A front end there asks, explicitly, for the owner of the working directory
   to stand in (`processOwnerOf(undefined)`), which is the weaker check, and a hold it decided says so.
 - Containers, CI with a mounted workspace and `sudo` often present files owned by another user than the process. The
-  code is held with "owned by another user" and there is no override yet; running as the owner of the workspace is
-  the way through, until a decision adds one.
+  code is held with "owned by another user"; `okfit trust --foreign-owner` records the other user's id in a grant for one
+  repository, and CI sets `OKFIT_TRUSTED_ROOTS` ([the grant Decision](profile-code-grants.md)).
 
 ## A host can hold all code
 

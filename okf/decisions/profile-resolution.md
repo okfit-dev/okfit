@@ -19,11 +19,11 @@ sources:
     title: The design, section (d).
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T23:56:49Z
+  at: 2026-12-21T01:41:16Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 30b77e6bf375117d
+    body: 1128145e5d2ae194
 ---
 
 # A profile resolves from a path or a package, inside the repository that names it
@@ -69,7 +69,8 @@ needs a way to be named too, and it is data and code from outside the program.
 - **When the code runs** is [the trust Decision's](profile-code-trust.md): for the project's
   own bundle and for a bundle inside the project's repository that no declared checkout holds
   and that lies in no repository of its own, only when the project's config says
-  `[profiles] allow_code = true` (and nothing says `false`); for a bundle in a declared
+  `[profiles] allow_code = true` (and nothing says `false`) and the user has granted the
+  repository on this machine (`okfit trust`, [the grant](profile-code-grants.md)); for a bundle in a declared
   checkout, never unless the project's config trusts the checkout, and for a bundle in a
   nested repository no trusted checkout holds, never. A profile whose code is withheld has its manifest
   read and its checks listed as `profile-code-disallowed` or `checkout-untrusted`.
@@ -104,6 +105,7 @@ profile's digest) and `okfit context` lists a rejected one with tier `profile`. 
 language server that sees either file change sends a `ConfigChanged` for it; only the folders
 whose record holds the file resolve again, and the resolution reads the profile through the same
 loader as the first time: read again, confined again, and judged again against `allow_code`, the
+user's grant (read from the grants file at every resolution, so a grant made or taken back counts on the next one), the
 checkout's trust and the working-repository rule. No reload path imports a module the current
 config would hold. The module is imported as `?okfit=<digest>`, the entry module only: a file the
 module imports is not read again, and Node keeps the module of every earlier revision in its

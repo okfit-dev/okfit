@@ -1,5 +1,21 @@
 # Log
 
+## 2026-12-21
+
+* Updated A profile resolves from a path or a package, inside the repository that names it
+* Updated Agent plugin hooks contract
+* Updated CLI
+* Updated Engine
+* Updated Exit codes are a fixed six-value total order
+* Updated LSP
+* Added Profile code also needs a grant the user made on this machine, and an agent cannot make one
+* Updated Profile code runs only where the consumer's own config lets it, and false wins
+* Added The guard that keeps agents from granting profile code reads a shell command, not what a script, an alias or an environment file holds
+* Updated VS Code Extension
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated okfit config file schema
+* Updated okfit-mcp — MCP tool and resource contract
+
 ## 2026-12-20
 
 * Updated A CLI command with no target acts on every bundle it may act on, and refuses before anything interactive
