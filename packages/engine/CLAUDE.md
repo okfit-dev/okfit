@@ -101,7 +101,7 @@ src/
                                 `profileGrantsLayer` and the override it parses from `OKFIT_TRUSTED_ROOTS` with `parseTrustedRoots`; `lookupGrant`, `grantsNothing`,
                                 `profileGrantsPath`), held.ts (`HeldReason`, `ProfileHeld`, the hold texts and remedies, `ProfileGrantView`, `standingOf`),
                                 judge.ts (`judgeCover`/`pinKeyOf`: a pinned grant covers a profile only at the digest it recorded), trust.ts (`planTrust`,
-                                `applyTrust`, `TrustError`: what `okfit trust` plans over a resolution under no grants, and records). The grant decides inside
+                                `applyTrust`, `TrustError`: what `okfit trust` plans over a resolution under no grants, and records; the plan's ownership check covers the same files the later run's does (`judgedConfigFiles`, each bundle's own `okfit.toml`, the profile files), and `applyTrust` judges the repository again under the written grant and takes the grant back, refusing, when the code would still be held). The grant decides inside
                                 `judgeWorkingRepository`, `resolveProjectConfigFrom` and `set.ts`'s `codeFor`, and again in `ProfileResolver.resolveExternal`
                                 by the digest the loader read; `BundleEntry.held`/`grant` and `ContextProfileSource.held`/`grant` report it
   mounts/

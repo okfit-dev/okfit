@@ -19,6 +19,7 @@ const plan: TrustPlan = {
 	owner: null,
 	kept: [],
 	replaces: null,
+	judged: { configFiles: [], ownedFiles: [] },
 };
 
 describe("trustPlanLines, pinned", () => {

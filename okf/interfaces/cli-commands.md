@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T05:06:40Z
+  at: 2026-12-21T05:13:40Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: ed8b763ece2101cb
+    body: 6fbda10ca6156128
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -980,7 +980,7 @@ reads back; JSON escapes a control character itself, so a root with an escape ch
 human output cleans every path and writes each hidden or control character of a root as a visible marker (`<U+001B>`), so two roots that differ only by such a
 character read differently. Every other path is verbatim text a program can pass back to `okfit`; every sentence is one plain line. Exit codes: `0` for a grant, a dry run, a
 list and `nothing`; `64` for a refusal about what was asked (the project does not allow profile code, no terminal and no `--yes`, an agent audience,
-two foreign owners, `--track` together with `--foreign-owner`, a repository whose `.git` is a link or cannot be inspected (or any other hold a grant cannot lift: the message is the hold's own), a grants file that would pass its bounds of 1,024 grants, 64 profiles per grant or 256 KiB, which says
+two foreign owners, `--track` together with `--foreign-owner`, a repository whose `.git` is a link or cannot be inspected (or any other hold a grant cannot lift: the message is the hold's own; and a grant that, once written, would still leave the code held is taken back and refused the same way), a grants file that would pass its bounds of 1,024 grants, 64 profiles per grant or 256 KiB, which says
 `okfit untrust --prune`); `3` when the grants file cannot be trusted (a link, not a regular file, another user's, writable by
 group or other, too large, not valid UTF-8 or malformed: it is never overwritten, and the message says what to do for that cause,
 move it aside or delete it, or, when the data directory is the problem, remove group and other write permission from that directory, or replace it with a real directory when it is a link: a symlinked data directory makes every grant unusable, even one to a directory you own); `1` when another

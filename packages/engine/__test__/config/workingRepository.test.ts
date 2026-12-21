@@ -104,6 +104,30 @@ describe("a config found above the working directory", () => {
 	);
 
 	it.effect(
+		"a config above a repository another user owns is outside it, with no --foreign-owner remedy (outside before owner)",
+		() =>
+			withDir("okfit-workrepo-", (dir) =>
+				Effect.gen(function* () {
+					const key = uniqueKey();
+					yield* project(dir, key, { "work/.git/HEAD": "ref: refs/heads/main\n", "work/sub/keep": "" });
+					const resolved = yield* resolveFrom(
+						join(dir, "work", "sub"),
+						join(dir, "okfit.toml"),
+						Option.none(),
+						namedEntry(".git"),
+					);
+					assert.strictEqual(resolved.configHold?.reason, "outside-repository");
+					assert.notInclude(resolved.configHold?.because ?? "", "--foreign-owner");
+					assert.strictEqual(
+						resolved.configHold?.remedy,
+						"run okfit from the repository that holds the config, or use a config inside it",
+					);
+					assert.strictEqual(loadsOf(key), 0);
+				}),
+			),
+	);
+
+	it.effect(
 		"a worktree's .git file marks a repository root when the user owns it, and no marker another owns does",
 		() =>
 			withDir("okfit-workrepo-", (dir) =>

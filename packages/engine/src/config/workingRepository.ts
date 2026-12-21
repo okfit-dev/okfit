@@ -63,7 +63,9 @@ export const judgedConfigFiles = (sources: ReadonlyArray<{ readonly path: string
  * the user's. The current user is the id a front end provides ({@link ProcessOwner}). A front end with no id to give may ask
  * for the owner of the real working directory instead, a weaker check that still refuses a config another user wrote
  * beside a directory the user owns, and the judgement says so (`ownerNote`); one that provides nothing holds the code.
- * Anything that cannot be resolved or inspected fails closed.
+ * Anything that cannot be resolved or inspected fails closed. The checks run in this order, the first that applies deciding:
+ * the owner is not known, the `.git` is a link, a config lies outside the repository, then the ownership of the `.git` (or
+ * the working directory) and of each config file; a config outside the repository is therefore never told as an ownership hold.
  *
  * @internal
  */
@@ -106,6 +108,7 @@ export const judgeWorkingRepository = (
 					: "okfit could not establish which user owns the working directory",
 			);
 		}
+		let markerOwner: number | undefined;
 		if (repository) {
 			// The marker itself, not what it points at: a link planted as `.git` would otherwise borrow the owner of any
 			// directory the user owns. A real directory, or the file a linked worktree and a submodule have, owned by the user.
@@ -116,14 +119,10 @@ export const judgeWorkingRepository = (
 					"repository-marker",
 				);
 			}
-			if (!accepts(Option.getOrUndefined(marker.value.uid))) {
-				return heldForOwner(
-					"the git repository marker (.git) of the working repository is owned by another user, so it is not trusted as a repository root",
-				);
-			}
-		} else if (!accepts(yield* ownerOf(here))) {
-			return heldForOwner("the working directory is owned by another user and no git repository holds it");
+			markerOwner = Option.getOrUndefined(marker.value.uid);
 		}
+		// Where a config lies is judged before who owns what: a config above the repository is no grant's to lift, so it must not
+		// be told as an ownership hold that `okfit trust --foreign-owner` would seem to remedy.
 		for (const file of files) {
 			const directory = yield* fs.realPath(path.dirname(file));
 			if (repository ? !withinRoot(top, directory, path) : directory !== here) {
@@ -134,6 +133,17 @@ export const judgeWorkingRepository = (
 					"outside-repository",
 				);
 			}
+		}
+		if (repository) {
+			if (!accepts(markerOwner)) {
+				return heldForOwner(
+					"the git repository marker (.git) of the working repository is owned by another user, so it is not trusted as a repository root",
+				);
+			}
+		} else if (!accepts(yield* ownerOf(here))) {
+			return heldForOwner("the working directory is owned by another user and no git repository holds it");
+		}
+		for (const file of files) {
 			if (!accepts(yield* ownerOf(yield* fs.realPath(file)))) {
 				return heldForOwner(
 					`${untrustedLine(path.basename(file))} is owned by another user, so it is not trusted to name profile code`,

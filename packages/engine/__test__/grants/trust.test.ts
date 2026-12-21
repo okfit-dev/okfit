@@ -298,4 +298,42 @@ describe("planTrust", () => {
 			}),
 		),
 	);
+
+	it.effect("a grant that would not lift the hold fails loudly and is taken back, whatever the plan judged", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, repo());
+				const plan = yield* planOver(dir);
+				const file = join(dir, "data", "profile-grants.json");
+				// Something the plan did not see: by the time the grant is written the project's config is another user's file.
+				const failure = yield* Effect.flip(
+					applyTrust(file, plan, "pinned").pipe(ownedByAnother(named("okfit.toml")), Effect.provide(PlainPlatform)),
+				);
+				assert.instanceOf(failure, TrustError);
+				assert.strictEqual((failure as TrustError).reason, "blocked");
+				assert.include((failure as TrustError).message, "would not let this repository's profile code run");
+				assert.include((failure as TrustError).message, "okfit.toml is owned by another user");
+				const read = yield* readGrants(file).pipe(Effect.provide(PlainPlatform));
+				assert.strictEqual(read._tag === "Read" ? read.file.grants.length : 0, 0);
+			}),
+		),
+	);
+
+	it.effect("when the grant is taken back the root's earlier grant is the one that stays", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, repo());
+				const plan = yield* planOver(dir);
+				const file = join(dir, "data", "profile-grants.json");
+				yield* applyTrust(file, plan, "pinned").pipe(Effect.provide(PlainPlatform));
+				const failure = yield* Effect.flip(
+					applyTrust(file, plan, "track").pipe(ownedByAnother(named("okfit.toml")), Effect.provide(PlainPlatform)),
+				);
+				assert.strictEqual((failure as TrustError).reason, "blocked");
+				const read = yield* readGrants(file).pipe(Effect.provide(PlainPlatform));
+				assert.strictEqual(read._tag === "Read" ? read.file.grants[0]?.mode : undefined, "pinned");
+				assert.strictEqual(read._tag === "Read" ? read.file.grants[0]?.profiles.length : undefined, 1);
+			}),
+		),
+	);
 });

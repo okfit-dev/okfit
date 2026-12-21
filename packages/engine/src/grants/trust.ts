@@ -1,14 +1,15 @@
-import { Clock, Effect, FileSystem, Option, Path, Runtime, Schema } from "effect";
+import { Clock, Effect, FileSystem, Option, Path, Result, Runtime, Schema } from "effect";
 import { ownerOf } from "../config/owner.js";
 import type { ResolvedProjectConfig } from "../config/resolve.js";
 import type { BundleEntry, BundleSet } from "../config/set.js";
-import { judgedConfigFiles } from "../config/workingRepository.js";
+import { judgeWorkingRepository, judgedConfigFiles } from "../config/workingRepository.js";
+import { foreignOwned } from "../profiles/external.js";
 import { untrustedLine } from "../render/plainLine.js";
 import { CODE_UNSET_BECAUSE, FOREIGN_OWNER_HINT, FOREIGN_OWNER_REMEDY } from "./held.js";
 import { pinKeyOf } from "./judge.js";
-import { profileGrantsFromFile } from "./reference.js";
+import { GrantOverride, ProfileGrants, profileGrantsFromFile } from "./reference.js";
 import type { GrantStoreError, MergedGrant, PinnedProfile, ProfileGrant } from "./store.js";
-import { byManifest, mergeGrant, recordGrant } from "./store.js";
+import { byManifest, mergeGrant, readGrants, recordGrant, removeGrant } from "./store.js";
 
 /**
  * `okfit trust` was refused: `blocked` (the project's config does not allow profile code, or the working repository is not
@@ -73,6 +74,12 @@ export interface TrustPlan {
 	readonly kept: ReadonlyArray<PinnedProfile>;
 	/** Set when the root's earlier grant is replaced whole, because its mode or owner differs: why, and the two values in words. */
 	readonly replaces: MergedGrant["replaces"];
+	/**
+	 * The files the plan judged, which {@link applyTrust} judges again once the grant is written, as a later run will: the config
+	 * files the working-repository judgement covers, and every file ownership is checked on (those, each bundle's own config and
+	 * each planned profile's manifest and module).
+	 */
+	readonly judged: { readonly configFiles: ReadonlyArray<string>; readonly ownedFiles: ReadonlyArray<string> };
 }
 
 /**
@@ -220,6 +227,7 @@ export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: Trust
 		owner: other ?? null,
 		kept: merged.kept,
 		replaces: merged.replaces,
+		judged: { configFiles: judgedConfigFiles(resolved.sources), ownedFiles: [...files] },
 	} satisfies TrustPlan;
 });
 
@@ -256,6 +264,12 @@ export const applyTrust = Effect.fn("ProfileGrants.apply")(function* (
 ) {
 	const millis = yield* Clock.currentTimeMillis;
 	const grant = grantOf(plan.root, new Date(millis).toISOString(), mode, plan.owner, plan.profiles);
+	// What the root held before, to put back if the grant turns out not to lift what it was meant to.
+	const before = yield* readGrants(file).pipe(
+		Effect.map((read) =>
+			read._tag === "Read" ? read.file.grants.find((each) => each.root === grant.root) : undefined,
+		),
+	);
 	const outcome = yield* recordGrant(file, grant).pipe(Effect.mapError(trustErrorOf));
 	// Read it back as a later run will (the same lookup, and not the front end's override, which would count it anyway): a grant
 	// that would not count is not reported as made.
@@ -277,5 +291,42 @@ export const applyTrust = Effect.fn("ProfileGrants.apply")(function* (
 			),
 		});
 	}
+	// Judge the repository again as a later run will, under the grant just written and without the front end's override (which
+	// would count it anyway): the read-back above only looks at what the grant pins, so a hold the grant was meant to lift (a file
+	// another user owns, a config outside the repository) that it does not lift would otherwise be reported as made.
+	const stillHeld = yield* heldAfterGrant(file, plan);
+	if (stillHeld !== undefined) {
+		const undone =
+			outcome === "recorded"
+				? yield* removeGrant(file, grant.root).pipe(
+						Effect.andThen(before === undefined ? Effect.void : recordGrant(file, before)),
+						Effect.result,
+					)
+				: undefined;
+		const left =
+			undone !== undefined && Result.isFailure(undone)
+				? "; it could not be taken back, so remove it with okfit untrust"
+				: "; nothing was recorded";
+		return yield* new TrustError({
+			reason: "blocked",
+			message: untrustedLine(`the grant would not let this repository's profile code run: ${stillHeld}${left}`),
+		});
+	}
 	return { outcome, grant } as const;
 });
+
+/** Why profile code would still be held under the grant recorded in `file`, judged as a later run judges it; `undefined` when it would run. */
+const heldAfterGrant = (file: string, plan: TrustPlan) =>
+	Effect.gen(function* () {
+		const judged = yield* judgeWorkingRepository(plan.root, plan.judged.configFiles).pipe(
+			Effect.provideService(ProfileGrants, profileGrantsFromFile(file)),
+			Effect.provideService(GrantOverride, { roots: undefined, source: "OKFIT_TRUSTED_ROOTS" }),
+		);
+		if (judged.held !== undefined) return judged.held;
+		const foreign = yield* foreignOwned(
+			judged.owner,
+			plan.judged.ownedFiles.map((each) => ["a file the grant rests on", each] as const),
+			judged.grant,
+		);
+		return foreign?.because;
+	});
