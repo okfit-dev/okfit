@@ -201,11 +201,10 @@ describe("runEntries over what the entries are", () => {
 			}),
 		);
 
-	// The set step loads the other bundles of the set only when a bundle it validates declares a reference: a bundle that
-	// declares none is validated on its own, whatever the state of the rest. `runSet` loaded every present bundle, so a
-	// named run used to fail with the one that could not be read.
+	// The set step loads the bundles to validate and those their declared references point into, and no other: a bundle
+	// that cannot be read fails a named run only when the named bundle is it or references it.
 	it.effect(
-		"a named bundle that declares no references validates though another present bundle cannot be loaded",
+		"a named bundle validates though a present bundle it neither is nor references cannot be loaded",
 		() => {
 			const blocked = new Set<string>();
 			return withDir("okfit-run-named-", (dir) =>
@@ -220,19 +219,23 @@ describe("runEntries over what the entries are", () => {
 					);
 					assert.isTrue(Option.isSome(runNamed(exit.value, "aa").result));
 
-					// Control: a bundle that declares a reference needs the set loaded, and fails with the one that cannot be read.
+					// `bb` references `aa` and not `cl`, so the block on `cl` does not reach it either.
+					const unrelated = yield* runNamedBundle(dir, "bb");
+					if (Exit.isFailure(unrelated)) return assert.fail(`the run failed: ${Cause.pretty(unrelated.cause)}`);
+
+					// Control: the bundle it does reference still fails the run.
+					blocked.clear();
+					blocked.add(join(dir, "cc/aa/index.md"));
 					const referencing = yield* runNamedBundle(dir, "bb");
-					if (Exit.isSuccess(referencing)) return assert.fail("the run of a referencing bundle did not fail");
+					if (Exit.isSuccess(referencing)) return assert.fail("the run did not fail with the bundle it references");
 					const failure = failureOf(Option.getOrThrow(Cause.findErrorOption(referencing.cause)));
 					assert.strictEqual(failure.tag, "BundleReadError");
-					// The message names the file and the bundle directory that could not be read, not just any text with "cl" in it.
 					assert.include(String(failure.message), 'bundle file "index.md" under "');
-					assert.include(String(failure.message), 'cc/cl" could not be read');
+					assert.include(String(failure.message), 'cc/aa" could not be read');
 
-					// Control: the block is what fails it. With the bundle readable the referencing bundle validates too.
+					// Control: the block is what fails it.
 					blocked.clear();
-					const readable = yield* runNamedBundle(dir, "bb");
-					assert.isTrue(Exit.isSuccess(readable));
+					assert.isTrue(Exit.isSuccess(yield* runNamedBundle(dir, "bb")));
 				}),
 			).pipe(Effect.provide(unopenable(blocked)));
 		},

@@ -4,8 +4,8 @@ import { testPlatformWithReadHook } from "../utils/platform.js";
 import { makeSetHarnessWith } from "../utils/setHarness.js";
 
 /**
- * A full revalidate loads the whole set (`loadSet`) only for a bundle that declares `[references]`: the load reads every
- * other present bundle's files, so a bundle with none must cost no read of another bundle. Counted through the
+ * A full revalidate loads other bundles only for a bundle that declares `[references]`: the load reads the files of the
+ * bundles those references point into, so a bundle with none must cost no read of another bundle. Counted through the
  * filesystem, over the `mounted-set` fixture: `infra` declares no references, `api` declares three into `infra`.
  */
 

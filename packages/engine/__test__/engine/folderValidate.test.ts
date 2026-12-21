@@ -14,6 +14,7 @@ import {
 	BB_REFERENCING,
 	LOCAL_REFERENCE_TREE,
 	NESTED_TREE,
+	OWN,
 	REFUSED_TREE,
 	SET_TREE,
 	STALE_CONTEXT_TREE,
@@ -188,18 +189,18 @@ describe("the engine validates a folder's bundles", () => {
 				const roots = (yield* engine.bundles()).map((bundle) => bundle.root);
 				assert.strictEqual(roots.length, 3);
 
-				// The full tier loads the set once for the references, into the documents, and each step validates the bundle
+				// The full tier loads what the references need once, into the documents, and each step validates the bundle
 				// those documents assemble: a bundle that is both loaded and validated is read once (#655).
 				calls.length = 0;
 				const full = yield* validating(engine, roots, "full");
 				assert.strictEqual(full.bundles.size, 3);
 				for (const root of roots) assert.strictEqual(reads(root), 1, `full ${root}`);
 
-				// Only `aa` is validated, yet the whole set is loaded once for what it references, `aa` among it.
-				const aa = join(dir, "cc/aa");
+				// Only `aa` is validated: it and the `bb` it references are read once, and `okf`, which it does not name, never.
+				const [okf, aa, bb] = [join(dir, "okf"), join(dir, "cc/aa"), join(dir, "cc/bb")];
 				calls.length = 0;
 				assert.strictEqual((yield* validating(engine, [aa], "full")).bundles.size, 1);
-				for (const root of roots) assert.strictEqual(reads(root), 1, `one bundle ${root}`);
+				assert.deepStrictEqual([reads(okf), reads(aa), reads(bb)], [0, 1, 1]);
 
 				// The edit tier reads only the bundles it validates, each in its own step (the contexts are kept).
 				calls.length = 0;
@@ -847,7 +848,7 @@ describe("the engine validates a folder's bundles", () => {
 				const bb = join(dir, "cc/bb");
 				yield* committing(engine, [added(folderAt(dir))]);
 
-				// Control: not pinned, `aa` declares a reference, so the set is loaded and `bb` is read though not validated.
+				// Control: not pinned, `aa` declares a reference, so `bb` is loaded: it is read though not validated.
 				calls.length = 0;
 				yield* validating(engine, [aa], "full");
 				assert.strictEqual(reads(bb), 1);
@@ -899,6 +900,25 @@ describe("the engine validates a folder's bundles", () => {
 		).pipe(Effect.provide(platformOver())),
 	);
 
+	it.effect("an edit-tier event after a config gains a reference sees the bundle it names", () =>
+		withDir("okfit-fv-", (dir) =>
+			Effect.gen(function* () {
+				const docs = '\n[references.docs]\nrepo = "o/n"\npath = "okf"\n';
+				yield* writeTree(dir, { ...LOCAL_REFERENCE_TREE, "aa/okfit.toml": OWN(docs) });
+				const engine = yield* build();
+				const aa = join(dir, "aa");
+				yield* committing(engine, [added(folderAt(dir))]);
+				yield* validating(engine, [aa], "full");
+				assert.deepStrictEqual(lintCodesOf(yield* setRunOf(engine, dir), "aa"), ["reference-undeclared"]);
+
+				// `aa` now names `pv`, which the kept context was built without: it must be loaded, not read as a plain file.
+				yield* writeTree(dir, { "aa/okfit.toml": OWN(`${docs}\n[references.pvt]\nrepo = "o/n"\npath = "pv"\n`) });
+				yield* engine.dispatch(eventOf([changed(join(aa, "okfit.toml"))], { tier: "edit" }));
+				assert.deepStrictEqual(lintCodesOf(yield* setRunOf(engine, dir), "aa"), ["reference-local-only"]);
+			}),
+		).pipe(Effect.provide(platformOver())),
+	);
+
 	it.effect("the first edit-tier event of a bundle that declares a reference lints it", () =>
 		withDir("okfit-fv-", (dir) =>
 			Effect.gen(function* () {
@@ -917,33 +937,30 @@ describe("the engine validates a folder's bundles", () => {
 		).pipe(Effect.provide(platformOver())),
 	);
 
-	it.effect(
-		"the first edit-tier event loads each bundle of the set once for references and the next loads none",
-		() => {
-			const calls: Array<string> = [];
-			const reads = (root: string) => calls.filter((call) => call === `open ${join(root, "index.md")}`).length;
-			return withDir("okfit-fv-", (dir) =>
-				Effect.gen(function* () {
-					yield* writeTree(dir, SET_TREE);
-					const engine = yield* build();
-					const [okf, aa, bb] = [join(dir, "okf"), join(dir, "cc/aa"), join(dir, "cc/bb")];
-					yield* committing(engine, [added(folderAt(dir))]);
+	it.effect("the first edit-tier event loads each needed bundle once and the next loads only what it validates", () => {
+		const calls: Array<string> = [];
+		const reads = (root: string) => calls.filter((call) => call === `open ${join(root, "index.md")}`).length;
+		return withDir("okfit-fv-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, SET_TREE);
+				const engine = yield* build();
+				const [okf, aa, bb] = [join(dir, "okf"), join(dir, "cc/aa"), join(dir, "cc/bb")];
+				yield* committing(engine, [added(folderAt(dir))]);
 
-					// Only `aa` is validated, yet the set is loaded once for what it references; `aa`'s step validates the bundle
-					// that load read into its documents, so `aa` is read once too (#655).
-					calls.length = 0;
-					yield* validating(engine, [aa], "edit");
-					assert.deepStrictEqual([reads(okf), reads(aa), reads(bb)], [1, 1, 1]);
+				// Only `aa` is validated: it and the `bb` it references are loaded once, and `okf` is not. `aa`'s step validates
+				// the bundle that load read into its documents, so `aa` is read once too (#655).
+				calls.length = 0;
+				yield* validating(engine, [aa], "edit");
+				assert.deepStrictEqual([reads(okf), reads(aa), reads(bb)], [0, 1, 1]);
 
-					// The context is kept: the next edit-tier event loads only the bundle it validates.
-					calls.length = 0;
-					yield* validating(engine, [aa], "edit");
-					assert.deepStrictEqual([reads(okf), reads(aa), reads(bb)], [0, 1, 0]);
-					assert.deepStrictEqual(lintCodesOf(yield* setRunOf(engine, dir), "aa"), ["reference-missing"]);
-				}),
-			).pipe(Effect.provide(recordingPlatform(calls)));
-		},
-	);
+				// The context is kept: the next edit-tier event loads only the bundle it validates.
+				calls.length = 0;
+				yield* validating(engine, [aa], "edit");
+				assert.deepStrictEqual([reads(okf), reads(aa), reads(bb)], [0, 1, 0]);
+				assert.deepStrictEqual(lintCodesOf(yield* setRunOf(engine, dir), "aa"), ["reference-missing"]);
+			}),
+		).pipe(Effect.provide(recordingPlatform(calls)));
+	});
 
 	it.effect("the first edit-tier event asks git nothing about the local file", () => {
 		const probe = askingGit(true, "o/n");

@@ -126,8 +126,8 @@ describe("validate_bundle over a bundle set", () => {
 		}).pipe(Effect.scoped),
 	);
 
-	// The engine's set step loads the other bundles only when a bundle it validates declares a reference. `runSet` loaded
-	// every present bundle, so a call that named one failed with whichever other bundle could not be loaded.
+	// The engine's set step loads the bundles to validate and those their declared references point into, so a call that
+	// names one bundle fails only when it, or a bundle it references, cannot be loaded.
 	it.effect("a named bundle that declares no references validates though another present bundle cannot be loaded", () =>
 		Effect.gen(function* () {
 			const root = yield* copyMountedSetProject();
@@ -142,7 +142,7 @@ describe("validate_bundle over a bundle set", () => {
 				got.bundles?.map((b) => b.name),
 				["okf"],
 			);
-			// Control: `api` declares a reference to `infra`, so it needs the set loaded and fails with the bundle it cannot load.
+			// Control: `api` declares a reference to `infra`, so it needs `infra` loaded and fails with it.
 			const referencing = yield* call(root, { bundle: "api", now: NOW });
 			assert.isTrue(referencing.isError);
 			assert.include(referencing.content[0]?.text ?? "", 'bundle "infra"');
