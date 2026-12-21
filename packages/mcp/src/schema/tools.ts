@@ -3,6 +3,8 @@ import { Access, DerivedStatus, GraphNodeKind, OKF_SPEC_VERSION, Staleness } fro
 import {
 	CheckStatusEntry,
 	ConfigSourceState,
+	ContextCode,
+	ContextProfileSource,
 	ContextTag,
 	ContextType,
 	JsonEnvelope,
@@ -10,7 +12,7 @@ import {
 	StaleEnvelope,
 	TrustDrift,
 } from "@okfit/engine";
-import { DriftReason, ProfileKeys } from "@okfit/profiles";
+import { DriftReason } from "@okfit/profiles";
 import { Schema } from "effect";
 import { BundleRefusalMembers } from "../internal/bundleRefusal.js";
 import { ConceptSummary } from "./ConceptSummary.js";
@@ -18,17 +20,9 @@ import { ConceptSummary } from "./ConceptSummary.js";
 /** One Surface template inside a docs preset, as `describe_vocabulary` reports it. @public */
 export const DocsPresetSurface = Schema.Struct({
 	file: Schema.String,
-	frontmatter: Schema.Struct({
-		type: Schema.Literal("Surface"),
-		status: Schema.Literal("draft"),
-		title: Schema.String,
-		description: Schema.String,
-		[ProfileKeys.kind]: Schema.Literals(["site", "repo", "readme"]),
-		[ProfileKeys.audience]: Schema.Literals(["users", "contributors", "agents"]),
-		resource: Schema.String,
-		[ProfileKeys.links_to]: Schema.optionalKey(Schema.String),
-		[ProfileKeys.url]: Schema.optionalKey(Schema.String),
-	}),
+	// The frontmatter to write, key by key: a profile manifest's own shape (`[[docs_presets]]`), so a profile that is not
+	// a built-in may carry keys of its own.
+	frontmatter: Schema.Record(Schema.String, Schema.String),
 	body: Schema.String,
 });
 /** @public */
@@ -73,9 +67,13 @@ export const DescribeVocabularyFound = Schema.Struct({
 	config_path: Schema.NullOr(Schema.String),
 	profile: Schema.NullOr(Schema.String),
 	profile_requested: Schema.NullOr(Schema.String),
+	/** Where the resolved profile came from (`null` when `profile` is). */
+	profile_source: Schema.NullOr(ContextProfileSource),
 	agent: Schema.NullOr(Schema.String),
 	types: Schema.Array(ContextType),
 	tags: Schema.Array(ContextTag),
+	/** The codes the profile declares, each with its default and its severity under the config. */
+	codes: Schema.Array(ContextCode),
 	docs_presets: Schema.Array(DocsPreset),
 	/** Every check the bundle's engine registers, in registry order, with its resolved severity and whether it runs. */
 	checks: Schema.Array(CheckStatusEntry),

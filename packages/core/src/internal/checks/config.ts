@@ -1,5 +1,6 @@
 import { Option } from "effect";
 import { OkfVersion } from "../../OkfVersion.js";
+import { shown } from "../unsafeText.js";
 import type { Located } from "./located.js";
 
 /**
@@ -7,9 +8,36 @@ import type { Located } from "./located.js";
  * two cannot drift. A finding names no file (its file is `""`) and has no range.
  */
 
-/** `config-unknown-key`: one finding per top-level key of the config that okfit did not recognise, in file order. */
-export const configUnknownKeyFindings = (extensionKeys: ReadonlyArray<string>): ReadonlyArray<Located> =>
-	extensionKeys.map((key) => ({ message: `Unknown config key "${key}"`, range: undefined }));
+/**
+ * `[lint]` keys that moved into a profile's own table: the only migration help a project that still sets one gets, since
+ * the old key is unknown now and silently set nothing. The keys are the dotted paths `unknownPaths` names.
+ */
+const MOVED_LINT_KEYS: Readonly<Record<string, string>> = Object.freeze({
+	"lint.publication_drift": "publication_drift in [lint.software-project]",
+	"lint.publication_orphan": "publication_orphan in [lint.software-project]",
+});
+
+/** The finding text of an ignored dotted path; a key that moved says where it lives now. */
+const unknownPathMessage = (path: string): string =>
+	Object.hasOwn(MOVED_LINT_KEYS, path)
+		? `Unknown config key ${shown(path)}: it is now ${MOVED_LINT_KEYS[path]}`
+		: path.startsWith("profiles.")
+			? `Unknown config key ${shown(path)}: it is ignored, so the switch was not applied and profile code stays off unless [profiles] allow_code = true is set`
+			: `Unknown config key ${shown(path)}`;
+
+/**
+ * `config-unknown-key`: one finding per top-level key of the config that okfit did not recognise, then one per dotted path
+ * of a key it ignored under a known table (`lint.brokn_links`). The top-level keys come in the order the file gave them,
+ * the dotted paths sorted (they are a record merged across layers, so a file order does not survive). A key is another person's text (a
+ * mounted checkout's own file), so the message shows it on one plain line, hidden characters as markers, cut when long.
+ */
+export const configUnknownKeyFindings = (
+	extensionKeys: ReadonlyArray<string>,
+	unknownPaths: ReadonlyArray<string>,
+): ReadonlyArray<Located> =>
+	[...extensionKeys.map((key) => `Unknown config key ${shown(key)}`), ...unknownPaths.map(unknownPathMessage)].map(
+		(message) => ({ message, range: undefined }),
+	);
 
 /**
  * `config-okf-version-stale`: the config's `okf_version` only fills a root index that declares none; once the index

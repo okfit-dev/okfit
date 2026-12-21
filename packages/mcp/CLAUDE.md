@@ -19,7 +19,9 @@ for what moved from a hand-rolled equivalent to the kit.
 src/
   bin.ts                       -- the shebang entry point: imports and awaits main()
   main.ts                      -- McpGuard.run crash guards (@effected/mcp-kit/guard, policy
-                                   exitBeforeConnect), OkfitPlatform (@okfit/engine),
+                                   exitBeforeConnect), OkfitPlatform (@okfit/engine), the user's profile-code
+                                   grants (`profileGrantsLayer` plus `GrantOverride` from `OKFIT_TRUSTED_ROOTS`;
+                                   read per call, so `okfit trust` takes effect on the next tool call),
                                    McpStdio.launch/.teardown run by the guard.
                                    onRejection is exitBeforeConnect, not the skill's
                                    canonical "log": a rejection before the server is
@@ -45,7 +47,11 @@ src/
     tools.ts                   -- per-tool Parameters/Success structs
   tools/
     describeVocabulary.ts      -- Tool.make + handler, one file per tool; also answers `checks` (the engine's `describeChecks` over the
-                                  bundle's config and profile) and `config_states` (`describeConfigStates` over the set's sources)
+                                  bundle's config and profile) and `config_states` (`describeConfigStates` over the set's sources); each description and guidance is cleaned
+                                  when the bundle is not the project's own or the string is a profile's (`entry.profileProse`, the engine's `isProfileProse`), and raw only
+                                  where the project's own config wrote it; a docs preset's name and description are always cleaned (a profile's data); the
+                                  profile's `profile_source` text (version, description), each `codes[].description` and a scaffold option's description
+                                  are cleaned through `untrustedLine` too (the engine's `describeProfile` has cleaned the profile-written ones already)
     applyMigrationFixes.ts     -- the one write tool: plans and writes the two safe fixes
     listBundles.ts             -- list_bundles: the set's bundles as rows (a bundle that is not mounted or fails to load is a row)
     listConcepts.ts

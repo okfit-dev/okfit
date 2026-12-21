@@ -1,0 +1,127 @@
+---
+type: Interface
+title: The profile contract
+description: What a profile is to okfit, the okfit-profile.toml manifest and its tables, the optional code module and the ProfileApi it receives, the namespaced ids and codes, the contract version, the reserved names, how a profile is loaded and matched, and the findings a refusal makes.
+x-okfit-kind: api
+resource: ../../packages/core/src/Profile.ts
+status: draft
+tags:
+  - architecture
+  - config
+generated:
+  by: okfit/claude-code
+  at: 2026-12-21T05:19:34Z
+x-okfit-integrity:
+  generated:
+    body: 72fdd35acaf0cdb8
+---
+
+# The profile contract
+
+A profile is a **manifest** (data, always loaded) and an optional **code module** (a program, loaded only where
+[the trust rules](../decisions/profile-code-trust.md) and [the grant](../decisions/profile-code-grants.md) allow it).
+The contract is the part of `@okfit/core` a profile author depends on: the `Profile` object and the types it names.
+Why it has this shape is [the Decision](../decisions/profile-contract.md); how config names a profile and where it
+may live is [a profile resolves from a path or a package](../decisions/profile-resolution.md).
+
+## The manifest
+
+`okfit-profile.toml`, decoded by `Profile.decodeManifest(parsedToml)`: strict (an unknown key, at any depth, is a
+problem, never silence), a `Result` of the manifest or a list of `ManifestProblem` (`path`, `message`), one per
+problem. `Profile.Header` decodes the `[profile]` table alone, so an unsupported `contract` is named as such for a
+manifest whose body this okfit cannot decode. The file must be called exactly `okfit-profile.toml`.
+
+| Table | Holds |
+| --- | --- |
+| `[profile]` | `name` (required: the namespace of the profile's codes and check ids), `contract` (required: the contract major it was written for), `version` and `description` (informational, shown by `okfit context`), `checks` (the code module, a path relative to the manifest; absent means no code) |
+| `[concepts]`, `[types.<Name>]`, `[tags.<name>]` | The same definition tables `okfit.toml` has, merged `DEFAULTS < profile < file`; a type may carry a `scaffold` |
+| `[bundle] non_concepts` | The only `[bundle]` key a profile contributes; the bundle's `name`, `path` and `profile` belong to the project |
+| `[lint]` | A core code's default severity under this profile, restricted by `PROFILE_MAY_DEFAULT`: a key about a trust, provenance, confinement or config code is refused, naming the code |
+| `[codes.<name>]` | A code the profile owns: `description` and `default` severity, written without the namespace |
+| `[checks.<name>]` | A check the code module must provide: `codes`, `scope` (`document`, `bundle` or `set`), `kind` (`memoized` or `opaque`) and optional `requires` (`git`, `disk`) |
+| `[[docs_presets]]` | The docs-surface presets the profile offers |
+| `[layout]` | What `okfit init` scaffolds |
+
+A profile's `[lint.<namespace>]` sub-table in the project's config sets the severity of its own codes
+(`[lint.recipes] missing_photo = "off"`: the code's name with each hyphen written as an underscore, as core's own keys are); a key there the bundle's profile does not declare is `config-unknown-key`.
+A manifest cannot carry `[profiles]`, `[checkouts]` or trust of any kind: the schema is closed and refuses them.
+A path in `[layout]` or a preset is relative and stays inside the bundle (`Profile.bundlePathProblem`).
+
+## Names, ids and codes
+
+- A profile's `name` is a reference-style name (lower case, two to 32 characters; `Profile.NAMESPACE_PATTERN`). It is
+  the namespace of every code and check the profile owns: `<namespace>/<name>`, qualified by the engine
+  (`Profile.qualify`); the manifest's `[codes]` and `[checks]` keys are written without it.
+- A local name starts with a lower-case letter and has at most 64 characters (`Profile.LOCAL_NAME_PATTERN`). It may
+  not be `default` (the group key of a `[lint.<namespace>]` table) nor a name every object already has
+  (`constructor`, `toString`).
+- A namespace may not be `none`, a bare core `[lint]` key (today `stale`) or one of `core`, `okf`, `okfit`,
+  `markdown`, `markdownlint`, `shape`, `style`, `security`, `profile` and `migrate`
+  (`Profile.isReservedNamespace`). The bare lint keys grow with `LintTable`, so a later core key reserves its name.
+- A diagnostic's `code` is a core conformance or lint code or a profile code. There is no bare alias for a profile
+  code: the five codes of the built-in `software-project` profile are `software-project/project-missing`,
+  `project-multiple`, `project-not-at-root`, `publication-drift` and `publication-orphan`, set in
+  `[lint.software-project]`. A check may also emit a core lint code, never a conformance code.
+- Where a finding is reported from (`Profile.reportSource`): a conformance code is `core.conformance`, a core lint
+  code `core.lint`, a profile code `profile`.
+
+## The code module
+
+The default export is `ProfileRegister`: `(api: ProfileApi) => ProfileModule`, where `ProfileModule` is
+`{ checks }`. `ProfileApi` is a frozen copy of the values of the running okfit: `contract`, `Check`, `Facts`,
+`Diagnostic`, `DiagnosticRange`, `Effect`, `Path` and `Digest`. A module imports only types from `@okfit/core` and
+builds every Effect with `api.Effect`, because a repository's dependencies and a globally installed okfit resolve
+different copies of `effect` and the runner cannot run an Effect from another copy. A profile defines no facts: it
+declares checks that read the facts `Facts` publishes, and a check that reads a key the engine does not supply
+refuses the profile.
+
+## The contract version
+
+`Profile.CONTRACT` is `{ current: 1, supported: [1, 1] }`; `Profile.supports(n)` is the test. A manifest written for
+another major still decodes (its `[profile] contract` is any positive integer), so the loader can name it.
+
+**What a new version means.** Any addition a profile can come to depend on is a new contract version: a manifest key or
+table, a `ProfileApi` member, a new value of an existing key. An older okfit then refuses a newer profile as
+`profile-contract-unsupported`, with the message "written for contract N; this okfit supports M", and not as
+`manifest-invalid` (the strict decode meeting a key it does not know) or `code-failed` (the module reaching a member that
+is not there). The loader reads `[profile] contract` on its own and first, so the refusal holds whatever else in the
+manifest, the `[profile]` table included, this okfit cannot read. There is no separate version-floor key such as
+`okfit = ">=x"`: the contract major is the floor. A change a profile written for the current contract keeps working under
+(a fix, a clearer message) is not a new version.
+
+## Loading
+
+The engine's `loadProfile` is the one loader of every profile, built-in or not:
+
+1. Read `[profile] contract` first; an unsupported major refuses the profile as `contract-unsupported`.
+2. Decode the whole manifest strictly (`manifest-invalid`).
+3. If the profile has code and the code is not withheld, call `register` with a frozen copy of the API, read its
+   answer once (a throwing getter or a Proxy is `code-failed`), and match the checks to the manifest.
+4. The match is exact: the same qualified ids, the same codes, scope, kind and requires (codes and requires as sets),
+   status `implemented` and source `profile`; a check registered twice, registered and not declared, or declared and
+   not registered is a `checks-mismatch`. A manifest that declares `[checks]` with no code module is one too.
+5. Any refusal rejects the profile whole as `ProfileRejected` (`manifest-invalid`, `contract-unsupported`,
+   `code-failed`, `checks-mismatch`), with one plain line per problem; nothing is half loaded.
+
+The result, `LoadedProfile`, has the manifest, its definitions as a partial config, the checks and a code state:
+`ran`, `none` (no code), `disallowed` (profile code is switched off) or `untrusted` (the trust rules or the grant
+withhold it). In the last two the module is never imported, `checks` is empty, and `okfit context` and
+`describe_vocabulary` list each declared check with the status `profile-code-disallowed` or `checkout-untrusted`.
+
+A profile built into the okfit distribution (`BUILTIN_PROFILES` of `@okfit/profiles/builtin`; its default profile is
+`@okfit/profiles/software-project`) loads through the same function and is never withheld. A front end passes that
+list to the engine's `ProfileResolver.layer({ builtins })`; the engine imports neither subpath.
+
+## What the user sees when a profile does not load
+
+Three core lint codes, each with a `[lint]` key (`profile_unloadable`, `profile_contract_unsupported`,
+`profile_code_skipped`) that a profile can never default and a checkout's own config cannot set:
+
+- `profile-unloadable` (default `error`): the manifest, module, path or package was refused; one cleaned line, never
+  an absolute path. The bundle validates against the defaults, or against the last good profile when a language
+  server holds one.
+- `profile-contract-unsupported` (default `error`): names the profile, its contract and the supported range.
+- `profile-code-skipped` (default `info`): the profile has code that did not run; says why and how many checks.
+
+An unknown built-in name in the string form of `[bundle] profile` keeps its older behaviour: a warning on stderr and
+the defaults, not a finding.

@@ -1,6 +1,6 @@
 # @okfit/cli
 
-The `okfit` command line for [Open Knowledge Format (OKF)](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) v0.3 bundles: `okfit validate`, `okfit init`, `okfit context`, `okfit verify`, `okfit query`, `okfit mv`, `okfit bundles`, and `okfit sync`. The full subcommand list is `okf/interfaces/cli-commands.md`'s to keep, not this sentence's to count.
+The `okfit` command line for [Open Knowledge Format (OKF)](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) v0.3 bundles: `okfit validate`, `okfit init`, `okfit context`, `okfit verify`, `okfit query`, `okfit mv`, `okfit new`, `okfit bundles`, and `okfit sync`. The full subcommand list is `okf/interfaces/cli-commands.md`'s to keep, not this sentence's to count.
 
 > **Part of the okfit kit.** Most users want **[@okfit/plugin](https://www.npmjs.com/package/@okfit/plugin)**, which pulls this package in automatically.
 
@@ -18,6 +18,7 @@ okfit query get <targets...> [--root <dir>] [--config <file>] [--format human|js
 okfit query neighbors <id> [--root <dir>] [--config <file>] [--format human|json]
 okfit sync [--root <dir>] [--config <file>] [--only generated|index|log]... [--since <YYYY-MM-DD>] [--staged] [--publication <id>] [--dry-run] [--yes] [--format human|json] [--help]
 okfit mv <from> <to> [--root <dir>] [--config <file>] [--dry-run] [--format human|json]
+okfit new <type> [--set <name=value>]... [--bundle <name>] [--root <dir>] [--config <file>] [--dry-run] [--format human|json]
 okfit bundles [<name>...] [--fetch] [--root <dir>] [--config <file>] [--no-local] [--format human|json]
 okfit bundles mount [<name>...] [--root <dir>] [--config <file>] [--no-local] [--format human|json]
 okfit bundles update [<name>...] [--root <dir>] [--config <file>] [--no-local] [--format human|json]
@@ -517,6 +518,32 @@ its frontmatter (both key spellings present, an old key that `sync` cannot renam
 bundle, a reserved file, an unlocatable link) are exit `64` with nothing
 written.
 
+### `okfit new`
+
+`okfit new <type> --set name=value ...` makes one concept through its type's scaffold: the
+frontmatter, body and file name `okfit context` lists under the type's `scaffold` (a type with no
+`[types.<Name>.scaffold]` gets a derived one). Give one `--set` per option; a value is one line of text. The
+file goes into the project's own bundle, or the one `--bundle` names, and is written whole, never over an
+existing file, through a link, or as `index.md` or `log.md`. When the config sets `[actors] agent`, the
+`generated` block names that actor and the clock; `verified` is never written. A key the type requires that the
+scaffold cannot write (a list such as `sources`) is listed as "still to add by hand". `--dry-run` prints the file
+it would make and writes nothing. Every refusal (an undeclared type, a missing or unknown option, a bad value, a
+link, an existing file or one that differs from it only in letter case or Unicode form, a path the file system cannot hold, a
+read-only bundle) is exit `64` and writes no file; run `okfit sync` and
+`okfit validate` afterwards. Example:
+
+```bash
+okfit new Decision --set title="Use Effect v4" --set description="Why the engine is on Effect v4."
+```
+
+```text
+created okf/decisions/use-effect-v4.md (Decision)
+next: write the body, then okfit sync and okfit validate
+```
+
+`--format json` prints one schema-1 envelope (`bundle`, `type`, `file`, `path`, `dry_run`, `pending`,
+`generated_by`, `exit_code`). The full contract is `okf/interfaces/cli-commands.md`'s.
+
 ## Several bundles
 
 A project whose config describes several bundles (a bundle set, with bundles of its own
@@ -739,6 +766,7 @@ one above:
  "config_path": null,
  "profile": "software-project",
  "profile_requested": null,
+ "profile_source": { "origin": "builtin", "name": "software-project", "version": null, "description": "...", "contract": 1, "path": null, "code_state": "ran", "state": "committed" },
  "index_path": "/abs/path/to/my-repo/okf/index.md",
  "index_exists": true,
  "actors": { "agent": null },
@@ -765,6 +793,15 @@ profile `okfit` does not recognise — `profile` is `null` but
 `profile_requested` still names what was asked for, so `okfit context
 --format human` prints `profile: (none) (requested <name>, unknown)` in
 that one case.
+
+`profile_source` is `null` when `profile` is. `codes` lists the codes the profile
+declares (`{ code, owner, source, default, severity, description }`, sorted by code), and
+each entry of `types` carries `origin` (`profile`, `project` or `both`), `scaffold`
+(`{ file, options }`, how `okfit new` makes the type; `null` with `scaffold_error` saying why
+when it does not fit) and each entry of `tags` an `origin`. A profile's own text in these
+(`version`, `description`, a code's and a scaffold option's description) is one plain line of at
+most 500 characters; the human format adds a `profile source:` line, a `codes:` block and a
+`scaffold:` line under each type.
 
 ## Message conventions
 

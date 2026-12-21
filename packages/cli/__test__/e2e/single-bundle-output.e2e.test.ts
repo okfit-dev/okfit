@@ -7,7 +7,8 @@
 // the JSON apart from the keys the set added (`bundles`, `config_sources`, `cross_edges`, `by_bundle` and a
 // `bundle` on a diagnostic, node or edge), which `withoutSetKeys` strips before comparing. `context` also gained the
 // check status after the snapshot was taken (`checks` and `config_states` in its JSON, a `checks: <n> implemented` line
-// in its text); `withoutCheckStatus` strips those, and `context.e2e.test.ts` pins them.
+// in its text), and then what the profile says of itself (see `withoutCheckStatus`); that function strips those, and
+// `context.e2e.test.ts` pins them.
 //
 // The snapshot is `single-bundle-output.snapshot.json` beside this file. `OKFIT_WRITE_SNAPSHOT=1` rewrites it
 // from the current output; never do that to make a failing run pass.
@@ -79,15 +80,41 @@ const CASES: ReadonlyArray<Case> = [
 	},
 ];
 
-/** `context`'s check status, added after the snapshot: the JSON keys `checks` and `config_states`, and the text's count line. */
-const withoutCheckStatus = (isJson: boolean, stdout: string): unknown =>
-	isJson
-		? Object.fromEntries(
-				Object.entries(JSON.parse(stdout) as Record<string, unknown>).filter(
-					([key]) => key !== "checks" && key !== "config_states",
-				),
+/** Drops the keys `names` holds from each object of `list`. */
+const withoutKeys = (list: unknown, names: ReadonlyArray<string>): unknown =>
+	Array.isArray(list)
+		? list.map((item) =>
+				Object.fromEntries(Object.entries(item as Record<string, unknown>).filter(([key]) => !names.includes(key))),
 			)
-		: stdout.replace(/^checks: \d+ implemented\n/mu, "");
+		: list;
+
+/**
+ * `context`'s additions since the snapshot, taken out. The check status: the JSON keys `checks` and `config_states` and the
+ * text's count line. What the profile says of itself (profile contract, task 6): `profile_source`, `codes`, a type's
+ * `origin`, `scaffold` and `scaffold_error`, a tag's `origin`, and in the text the `profile source:` and
+ * `profile description:` lines, the `codes:` block and each type's `scaffold:` line.
+ */
+const withoutCheckStatus = (isJson: boolean, stdout: string): unknown => {
+	if (!isJson) {
+		return stdout
+			.replace(/^checks: \d+ implemented\n/mu, "")
+			.replace(/^profile (?:source|description): .*\n/gmu, "")
+			.replace(/^codes:\n(?: {2}.*\n)+/mu, "")
+			.replace(/^ {4}scaffold: .*\n/gmu, "");
+	}
+	const parsed = JSON.parse(stdout) as Record<string, unknown>;
+	return Object.fromEntries(
+		Object.entries(parsed)
+			.filter(([key]) => !["checks", "config_states", "profile_source", "codes"].includes(key))
+			.map(([key, value]) =>
+				key === "types"
+					? [key, withoutKeys(value, ["origin", "scaffold", "scaffold_error"])]
+					: key === "tags"
+						? [key, withoutKeys(value, ["origin"])]
+						: [key, value],
+			),
+	);
+};
 
 /** Pins the parts of an output that vary by machine or build: the sandbox path and the two version strings. */
 const normalise = (text: string, cwd: string): string =>

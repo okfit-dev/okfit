@@ -5,6 +5,7 @@ import type { Context, Path } from "effect";
 import { Effect, Equal, FileSystem, Option } from "effect";
 import type { ProjectConfigFile } from "../config/resolve.js";
 import type { BundleEntry } from "../config/set.js";
+import type { ProfileSourceNote } from "../profiles/external.js";
 import type { RenderedDiagnostic } from "../render/sort.js";
 import type { StepResult } from "./bundleStep.js";
 import type { ConfigAction, ConfigDelta, Rejection, SourceState } from "./configFiles.js";
@@ -214,6 +215,11 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 	const owned = new Set<string>();
 	/** The config record as the last commit left it: what `configStates` answers, whatever a resolution has read since. */
 	let committedStates: ReadonlyArray<SourceState> = [];
+	/**
+	 * The revision of each profile manifest the folders hold: the digest it was last accepted at and how many accepted changes
+	 * that is. One entry per manifest in use, dropped when no folder reads it, so edits never grow it.
+	 */
+	const profileRevisions = new Map<string, { readonly digest: string; readonly revision: number }>();
 
 	const folderSources = new Map<string, Source<Option.Option<FolderState>>>();
 	const configSources = new Map<string, Source<Option.Option<OkfitConfig>>>();
@@ -412,6 +418,44 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 		return held ? rejection : Option.none();
 	};
 
+	/**
+	 * The profile files the folders hold, as config sources: the manifest and the module of each profile, at the revision of
+	 * the text accepted last. A text that is refused leaves the revision where it was and shows as the manifest's rejection
+	 * (one cleaned line; the text is not kept). Called in the apply turn, after the records are written.
+	 */
+	const profileStates = (): ReadonlyArray<SourceState> => {
+		const notes = new Map<string, ProfileSourceNote>();
+		for (const record of records.values()) {
+			for (const note of record.profiles) if (!notes.has(note.manifest)) notes.set(note.manifest, note);
+		}
+		for (const manifest of [...profileRevisions.keys()]) if (!notes.has(manifest)) profileRevisions.delete(manifest);
+		const states: Array<SourceState> = [];
+		for (const [manifest, note] of notes) {
+			const held = profileRevisions.get(manifest);
+			if (note.refusal === undefined && held?.digest !== note.digest) {
+				profileRevisions.set(manifest, { digest: note.digest, revision: (held?.revision ?? 0) + 1 });
+			} else if (held === undefined) {
+				profileRevisions.set(manifest, { digest: "", revision: 0 });
+			}
+			const revision = profileRevisions.get(manifest)?.revision ?? 0;
+			const rejection =
+				note.refusal === undefined
+					? Option.none<Rejection>()
+					: Option.some<Rejection>({
+							path: manifest,
+							role: "profile",
+							text: "",
+							message: note.refusal,
+							location: Option.none(),
+						});
+			states.push({ kind: "config", path: manifest, revision, rejection, digest: note.digest });
+			if (note.module !== undefined) {
+				states.push({ kind: "config", path: note.module, revision, rejection: Option.none(), digest: note.digest });
+			}
+		}
+		return states;
+	};
+
 	const commit: FoldersShape["commit"] = (plan) => {
 		const changes: Array<Change> = [];
 		const resolvedNow = new Map<string, FolderState>();
@@ -497,8 +541,9 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 			retired.push(root);
 		}
 
-		// What every query answers from until the next commit: the config record as it stands now.
-		committedStates = configFiles.states();
+		// What every query answers from until the next commit: the config record as it stands now, then the profile files the
+		// folders loaded (role `profile`).
+		committedStates = [...configFiles.states(), ...profileStates()];
 
 		return {
 			changes,

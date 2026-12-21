@@ -27,7 +27,8 @@
 import { LspUri } from "@effected/lsp";
 import type { ConceptId, LinkGraph, LoadedBundle, LoadedConcept, OkfitConfig, TypeDeclaration } from "@okfit/core";
 import { Derive, DiagnosticRange } from "@okfit/core";
-import { untrustedLine } from "@okfit/engine";
+import type { ProfileProse } from "@okfit/engine";
+import { isProfileProse, untrustedLine } from "@okfit/engine";
 import type { ConceptSignal } from "@okfit/profiles";
 import type { DateTime, FileSystem, Path } from "effect";
 import { DateTime as DateTimeService, Effect, Option } from "effect";
@@ -85,23 +86,37 @@ const renderTargetHover = (
 	].join("\n");
 };
 
-/** A declared type's description and guidance from `config.types[typeName]`; `undefined` when it carries neither. */
+/**
+ * A declared type's description and guidance from `config.types[typeName]`; `undefined` when it carries neither. Each
+ * string is judged by where it came from: a profile's (`profileProse`) is another author's text even in the project's own
+ * bundle.
+ */
 const renderTypeHover = (
 	typeName: string,
 	declaration: typeof TypeDeclaration.Type,
 	untrusted: boolean | undefined,
+	profileProse: ProfileProse | undefined,
 ): string | undefined => {
 	const text = textFor(untrusted);
 	const lines: Array<string> = [`**${text(typeName)}**`];
-	if (declaration.description !== undefined) lines.push("", text(declaration.description));
-	if (declaration.guidance !== undefined) lines.push("", text(declaration.guidance));
+	const prose = (key: "description" | "guidance", value: string): string =>
+		textFor(untrusted === true || (profileProse !== undefined && isProfileProse(profileProse, "types", typeName, key)))(
+			value,
+		);
+	if (declaration.description !== undefined) lines.push("", prose("description", declaration.description));
+	if (declaration.guidance !== undefined) lines.push("", prose("guidance", declaration.guidance));
 	return lines.length === 1 ? undefined : lines.join("\n");
 };
 
 /** A declared extension field's own description from `config.types[typeName].fields[key]`. */
-const renderFieldHover = (key: string, description: string, untrusted: boolean | undefined): string => {
+const renderFieldHover = (
+	key: string,
+	description: string,
+	untrusted: boolean | undefined,
+	fromProfile: boolean,
+): string => {
 	const text = textFor(untrusted);
-	return `**${text(key)}**\n\n${text(description)}`;
+	return `**${text(key)}**\n\n${textFor(untrusted === true || fromProfile)(description)}`;
 };
 
 /**
@@ -126,8 +141,18 @@ export const renderHover = (input: {
 		readonly name: string;
 		readonly declaration: typeof TypeDeclaration.Type;
 		readonly untrusted?: boolean;
+		/** The strings of the config a profile wrote: rendered as another author's text whatever `untrusted` says. */
+		readonly profileProse?: ProfileProse;
 	};
-	readonly field?: { readonly key: string; readonly description: string; readonly untrusted?: boolean };
+	readonly field?: {
+		readonly key: string;
+		readonly description: string;
+		readonly untrusted?: boolean;
+		/** The field's description is a profile's, in the project's own bundle: rendered as another author's text. */
+		readonly profileProse?: ProfileProse;
+		/** The name of the type the field belongs to, to look the description up in `profileProse`. */
+		readonly type?: string;
+	};
 }): string | undefined => {
 	if (input.target !== undefined) {
 		return renderTargetHover(
@@ -138,9 +163,16 @@ export const renderHover = (input: {
 			input.target.untrusted,
 		);
 	}
-	if (input.type !== undefined) return renderTypeHover(input.type.name, input.type.declaration, input.type.untrusted);
+	if (input.type !== undefined) {
+		return renderTypeHover(input.type.name, input.type.declaration, input.type.untrusted, input.type.profileProse);
+	}
 	if (input.field !== undefined) {
-		return renderFieldHover(input.field.key, input.field.description, input.field.untrusted);
+		const { key, description, untrusted, profileProse, type } = input.field;
+		const fromProfile =
+			profileProse !== undefined &&
+			type !== undefined &&
+			isProfileProse(profileProse, "types", type, "fields", key, "description");
+		return renderFieldHover(key, description, untrusted, fromProfile);
 	}
 	return undefined;
 };
@@ -150,6 +182,7 @@ interface Snapshot {
 	readonly bundle: LoadedBundle;
 	readonly graph: LinkGraph;
 	readonly config: OkfitConfig;
+	readonly profileProse: ProfileProse;
 	readonly signals: ReadonlyMap<string, ConceptSignal> | undefined;
 }
 
@@ -190,6 +223,7 @@ const snapshotFor = (registry: SessionRegistryShape, path: string): Effect.Effec
 			bundle: bundle.value,
 			graph: graph.value,
 			config: owner.value.session.config(),
+			profileProse: owner.value.session.profileProse(),
 			signals: Option.getOrUndefined(signals),
 		});
 	});
@@ -220,7 +254,7 @@ export const registerHover = (
 				if (Option.isNone(path)) return null;
 				const snapshot = yield* snapshotFor(registry, path.value);
 				if (Option.isNone(snapshot)) return null;
-				const { handle, bundle, graph, config, signals } = snapshot.value;
+				const { handle, bundle, graph, config, profileProse, signals } = snapshot.value;
 				const untrusted = !handle.own;
 				const concept = conceptAtPath(bundle, path.value);
 				if (Option.isNone(concept)) return null;
@@ -272,7 +306,7 @@ export const registerHover = (
 					const declaration =
 						config.types !== undefined && Object.hasOwn(config.types, typeName) ? config.types[typeName] : undefined;
 					if (declaration === undefined) return null;
-					return toHover(renderHover({ type: { name: typeName, declaration, untrusted } }));
+					return toHover(renderHover({ type: { name: typeName, declaration, untrusted, profileProse } }));
 				}
 
 				const key = fieldKeyAt(concept.value, position);
@@ -284,7 +318,7 @@ export const registerHover = (
 							: undefined;
 					const description = fields !== undefined && Object.hasOwn(fields, key) ? fields[key]?.description : undefined;
 					if (description === undefined) return null;
-					return toHover(renderHover({ field: { key, description, untrusted } }));
+					return toHover(renderHover({ field: { key, description, untrusted, profileProse, type: typeName } }));
 				}
 
 				return null;

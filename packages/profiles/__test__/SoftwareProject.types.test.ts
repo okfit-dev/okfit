@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ProfileKeys } from "../src/ProfileKeys.js";
-import { softwareProject } from "../src/SoftwareProject.js";
+import { softwareProject } from "./utils/softwareProject.js";
 
 describe("software-project docs types", () => {
 	it("declares Surface with kind and audience enums", () => {
@@ -19,6 +19,9 @@ describe("software-project docs types", () => {
 		const publication = softwareProject.config.types?.Publication;
 		assert.deepStrictEqual(publication?.required, ["resource", ProfileKeys.surface, ProfileKeys.renders]);
 		assert.strictEqual(publication?.fields?.[ProfileKeys.surface]?.kind, "path");
+	});
+	it("declares Publication's renders a list, so its scaffold leaves it to the author instead of asking for a string", () => {
+		assert.strictEqual(softwareProject.config.types?.Publication?.fields?.[ProfileKeys.renders]?.list, true);
 	});
 	it("lays out surfaces/ and publications/", () => {
 		const dirs = softwareProject.layout.directories.map((d) => `${d.directory}:${d.type}`);

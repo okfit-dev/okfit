@@ -1,7 +1,7 @@
 import type { Change, Fact, Recomputed, Source, SourceFamily } from "@effected/facts";
 import { FactGraph } from "@effected/facts";
 import type { LoadedBundle, LoadedConcept } from "@okfit/core";
-import type { ConceptSignal, ContentDigest, ProfileDiagnostic, SignalParts } from "@okfit/profiles";
+import type { ConceptSignal, ContentDigest, SignalParts } from "@okfit/profiles";
 import { Trust } from "@okfit/profiles";
 import type { DateTime } from "effect";
 import { Effect, Option } from "effect";
@@ -15,8 +15,8 @@ import type { BundleInputs } from "./events.js";
 /**
  * What a step's `RunResult` carries besides the conformance and lint findings, as nodes of the fact graph.
  *
- * `profileDiagnostics` and `legacyKeys` are facts over the bundle fact (and the bundle's inputs), so they recompute when
- * the bundle does and keep their revision when the list comes out the same. A migration report reads the Markdown that is
+ * `legacyKeys` is a fact over the bundle fact (and the bundle's inputs), so it recomputes when the bundle does and keeps
+ * its revision when the list comes out the same. A migration report reads the Markdown that is
  * not a concept, and a fact's compute is synchronous and pure, so `migration` is a source the step stores, whole, with a
  * structural equality: a step that finds the same findings leaves its revision where it was.
  *
@@ -32,8 +32,6 @@ import type { BundleInputs } from "./events.js";
  * @internal
  */
 export interface ReportFacts {
-	/** `Profile.check` over the bundle (R5: not a check, because a profile's codes are not core's); `[]` without a profile. */
-	readonly profileDiagnostics: (root: string) => Fact<ReadonlyArray<ProfileDiagnostic>>;
 	/** The sorted ids of the concepts that still carry okfit's old key names; `[]` for a root with no inputs. */
 	readonly legacyKeys: (root: string) => Fact<ReadonlyArray<string>>;
 	/** The trust signal of every concept of the root, keyed by concept id; one member per root, assembled by {@link ReportFacts.trust}. */
@@ -115,15 +113,6 @@ export const makeReportFacts = (
 	documents: Documents,
 	inputsOf: (root: string) => Source<Option.Option<BundleInputs>>,
 ): ReportFacts => {
-	const profileDiagnostics = facts.family<ReadonlyArray<ProfileDiagnostic>>(
-		"profileDiagnostics",
-		(root) => (read) => {
-			const inputs = read(inputsOf(root));
-			const profile = Option.isSome(inputs) ? inputs.value.profile : Option.none();
-			return Option.isNone(profile) ? [] : profile.value.check(read(documents.bundle(root)));
-		},
-		{ equals: sameList },
-	);
 	const legacyKeys = facts.family<ReadonlyArray<string>>(
 		"legacyKeys",
 		(root) => (read) => {
@@ -209,13 +198,11 @@ export const makeReportFacts = (
 
 	const migration = facts.sourceFamily<ReadonlyArray<MigrationFinding>>("migration", () => [], { equals: sameList });
 	return {
-		profileDiagnostics: (root) => profileDiagnostics.get(root),
 		legacyKeys: (root) => legacyKeys.get(root),
 		signals,
 		trust,
 		migration,
 		release: (root) => {
-			profileDiagnostics.remove(root);
 			legacyKeys.remove(root);
 			signals.remove(root);
 			// The signals before the inputs and the humans they read.

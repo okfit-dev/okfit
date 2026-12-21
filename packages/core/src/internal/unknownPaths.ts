@@ -1,0 +1,131 @@
+import { LintTable, isTable } from "../LintTable.js";
+
+/** A raw TOML table: what a parser hands the config wire before any schema has judged it. */
+interface RawTable {
+	readonly [key: string]: unknown;
+}
+
+const PLAIN_KEY = /^[A-Za-z0-9_-]+$/u;
+
+/** One key of a dotted path: a plain word as it is, anything else quoted, so `lint."a.b"` stays one path. */
+const pathKey = (key: string): string => (PLAIN_KEY.test(key) ? key : JSON.stringify(key));
+
+/**
+ * The raw path a key of the `unknownPathsOf` record names, the inverse of its quoting: `lint.brokn_links` is
+ * `["lint", "brokn_links"]` and `lint."a.b"` is `["lint", "a.b"]`.
+ *
+ * @internal
+ */
+export const unknownPathSource = (key: string): ReadonlyArray<string> => {
+	const path: Array<string> = [];
+	let at = 0;
+	while (at <= key.length) {
+		let end: number;
+		if (key[at] === '"') {
+			end = at + 1;
+			while (end < key.length && key[end] !== '"') end += key[end] === "\\" ? 2 : 1;
+			path.push(JSON.parse(key.slice(at, end + 1)) as string);
+			end += 1;
+		} else {
+			const dot = key.indexOf(".", at);
+			end = dot < 0 ? key.length : dot;
+			path.push(key.slice(at, end));
+		}
+		at = end + 1;
+	}
+	return path;
+};
+
+/**
+ * Whether a `[lint]` entry is no key okfit knows: a value that is no table and no core key. A table is a
+ * `[lint.<namespace>]`, and a core key is a level. The wire drops a stray, and `unknownPathsOf` names it.
+ */
+export const isLintStray = (key: string, value: unknown): boolean =>
+	!Object.hasOwn(LintTable.fields, key) && !isTable(value);
+
+/** The paths a walker finds ignored under one known table of the raw document, in file order. */
+type Walker = (raw: RawTable) => ReadonlyArray<string>;
+
+const lintStrays: Walker = (raw) =>
+	isTable(raw.lint)
+		? Object.entries(raw.lint as RawTable)
+				.filter(([key, value]) => isLintStray(key, value))
+				.map(([key]) => `lint.${pathKey(key)}`)
+		: [];
+
+/** The keys of a `[bundle.profile]` table that are neither `path` nor `package`: ignored, and named. */
+const PROFILE_TABLE_KEYS: ReadonlySet<string> = new Set(["path", "package"]);
+
+const profileStrays: Walker = (raw) => {
+	const bundle = raw.bundle;
+	if (!isTable(bundle)) return [];
+	const profile = (bundle as RawTable).profile;
+	return isTable(profile)
+		? Object.keys(profile as RawTable)
+				.filter((key) => !PROFILE_TABLE_KEYS.has(key))
+				.map((key) => `bundle.profile.${pathKey(key)}`)
+		: [];
+};
+
+/** The keys of a `[profiles]` table that okfit reads: anything else is ignored, and named, so a misspelt switch is not silent. */
+const PROFILES_TABLE_KEYS: ReadonlySet<string> = new Set(["allow_code"]);
+
+const profilesStrays: Walker = (raw) =>
+	isTable(raw.profiles)
+		? Object.keys(raw.profiles as RawTable)
+				.filter((key) => !PROFILES_TABLE_KEYS.has(key))
+				.map((key) => `profiles.${pathKey(key)}`)
+		: [];
+
+/**
+ * The keys a `[checkouts.<name>]` table reads. A test holds this list to the keys the published schema declares, so a key
+ * added to the schema and not here fails there rather than being reported as a stray.
+ */
+export const CHECKOUT_KEYS: ReadonlyArray<string> = [
+	"repo",
+	"path",
+	"kind",
+	"branch",
+	"url",
+	"bundles",
+	"access",
+	"trusted",
+	"purpose",
+	"layout",
+	"start_here",
+];
+
+/** The keys of each `[checkouts.<name>]` table that okfit does not read: ignored, and named, so a misspelt `trusted` is not silent. */
+const checkoutStrays: Walker = (raw) =>
+	isTable(raw.checkouts)
+		? Object.entries(raw.checkouts as RawTable).flatMap(([name, checkout]) =>
+				isTable(checkout)
+					? Object.keys(checkout as RawTable)
+							.filter((key) => !CHECKOUT_KEYS.includes(key))
+							.map((key) => `checkouts.${pathKey(name)}.${pathKey(key)}`)
+					: [],
+			)
+		: [];
+
+/**
+ * The walkers, one per known table that ignores a key it does not know. A table that gains one adds it here: the wire,
+ * the local overlay and every other reader of a raw document then agree on what was ignored.
+ */
+const WALKERS: ReadonlyArray<Walker> = [lintStrays, profileStrays, profilesStrays, checkoutStrays];
+
+/**
+ * The dotted paths of the keys under a known table of the raw config document that okfit ignores, as a record keyed by
+ * path (`lint.brokn_links`), so the config merge unions the layers' records with no code of its own. Empty for a value
+ * that is no table. The one walker: the config wire calls it once per decode. The local overlay reads each key back
+ * through `unknownPathSource` to attribute it to a file.
+ *
+ * @internal
+ */
+export const unknownPathsOf = (raw: unknown): Record<string, true> => {
+	const found: Record<string, true> = {};
+	if (!isTable(raw)) return found;
+	for (const walker of WALKERS) {
+		for (const path of walker(raw as RawTable)) found[path] = true;
+	}
+	return found;
+};

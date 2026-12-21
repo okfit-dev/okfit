@@ -18,8 +18,8 @@ sources:
     title: bodyCheck and gitCheck (both memoized), the two checks of generated-at-drift.
   - resource: ../../packages/profiles/src/Trust.ts
     title: Trust.check, verified-drift as a built-in memoized check.
-  - resource: ../../packages/profiles/src/Publications.ts
-    title: Publications.check, registered by the software-project profile.
+  - resource: ../../packages/profiles/src/software-project/publications.ts
+    title: The software-project profile's publications check (publication-drift and publication-orphan), registered through the profile's code module.
   - resource: ../../packages/engine/src/checks/runner.ts
     title: What is due, how a run is stored, how a failure and a throwing refresh policy become diagnostics.
   - resource: ../../packages/engine/src/checks/registry.ts
@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T20:44:38Z
+  at: 2026-12-20T08:53:17Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: c34e56fba0cdc8f7
+    body: 54ebbed7de8a376e
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -198,6 +198,14 @@ the walk) and facts over them.
   under the first of its codes that is not `off` and at that code's configured
   severity, and the other checks still report. The cause is not lost: it is
   logged as a warning, and the `Check.run` span ends as a failure or a defect.
+  The runner is total over a check: a `run` that throws or returns something that is
+  no Effect, a success that is no list of well-formed diagnostics (an entry whose `code`
+  is not a string), and a failure or defect with no text form (`Object.create(null)`)
+  each become that one diagnostic, never a defect of the whole run. The text of a check
+  that is not built in (a profile's) is cleaned where the runner admits it, the message
+  of each finding and the text of its failure, as one plain line (`untrustedLine`), so
+  no front end meets an escape, a bidi control or a line break from a profile's code,
+  whichever bundle it ran over; a built-in check's text is left as written.
   A typed git failure in the git provenance check is such a diagnostic, so
   `okfit validate`, `okfit lint`, the language server and the MCP server report it
   as a finding under `generated-at-drift`; Spencer confirmed the diagnostic
@@ -239,7 +247,7 @@ the walk) and facts over them.
   the language server publish in.
 - **Every lint is a check (Spencer).** Core's per-document, bundle-level and
   load-time lints (`load-walk`, `load-document`, `config-unknown-key`,
-  `config-okf-version-stale`, `actor-email` in two halves, `missing-index`, the
+  `config-okf-version-stale`, `scaffold-invalid`, `actor-email` in two halves, `missing-index`, the
   rest per document, each reading only the narrow facts it needs: `TypeRules`,
   `Actors`, `ConfigFile`, `NonConcepts`, `Layout`, `DeclaredVersion`, `Walk`);
   profiles' provenance pair and `Trust.check` (`verified-drift`); and the
@@ -248,11 +256,14 @@ the walk) and facts over them.
   cannot drift apart, and a check never reads the whole `OkfitConfig`. The
   conformance tier is not a check: `Validate.conformance` runs over the bundle
   fact, and only lint-coded load diagnostics are checks. A profile's own
-  diagnostics (`project-missing` and the like) are a fact over the bundle, not a
-  check, since `Check.make` admits only core codes (#598).
-- **A profile registers checks through a private field (Spencer).** `Profile`
-  has an `@internal` `checks` list; software-project lists `Publications.check`.
-  A root's checks are the built-in ones plus its profile's, so switching the
+  diagnostics were a fact over the bundle rather than a check while `Check.make`
+  admitted only core codes; since the profile contract (#598) they are the
+  findings of the profile's own checks (`software-project/project`,
+  `software-project/publications`), split out of the runner's diagnostics by the
+  code's report source into `RunResult.profileDiagnostics`.
+- **A profile registers checks through a private field (Spencer).** (Since #598 a
+  profile declares them in its manifest's `[checks]` and returns them from
+  `register(api)`; the loader refuses a profile whose two disagree.) A root's checks are the built-in ones plus its profile's, so switching the
   profile away from software-project drops the publication findings and their
   stored results. Provenance and trust stay built in, as they ran under every
   profile before.

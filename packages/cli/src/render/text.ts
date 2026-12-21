@@ -19,3 +19,14 @@ export const oneLine = (text: string): string =>
 		limit: Number.POSITIVE_INFINITY,
 		whitespace: "preserve",
 	});
+
+/**
+ * A root a person reads and must tell from another: {@link oneLine} of the path with every character the kit's `verbatim`
+ * rule would remove (a control or bidi character, a line break) written as a visible marker, `<U+001B>`, first. Two roots that
+ * differ only by such a character therefore read differently, and nothing in the line can act on a terminal. The exact bytes
+ * are in the JSON output (`--format json`).
+ *
+ * @internal
+ */
+export const identifiedRoot = (root: string): string =>
+	oneLine(UntrustedText.marked(root, (hazard) => hazard.verbatim));

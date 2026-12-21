@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T04:20:03Z
+  at: 2026-12-21T05:13:40Z
 tags:
   - architecture
 verified:
@@ -69,19 +69,19 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: a1c5bf2535b8e434
+    body: 6fbda10ca6156128
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
     content: 15b94aa1656946cb
 ---
 
-# okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale, mv, bundles
+# okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale, mv, bundles, new, trust, untrust
 
 ## Subcommands and --root
 
-`okfit` has eleven subcommands: `validate`, `init`, `context`, `verify`,
-`query`, `sync`, `lint`, `graph`, `stale`, `mv`, `bundles`. `--root <dir>` (every command): the
+`okfit` has fourteen subcommands: `validate`, `init`, `context`, `verify`,
+`query`, `sync`, `lint`, `graph`, `stale`, `mv`, `bundles`, `new`, `trust`, `untrust`. `--root <dir>` (every command): the
 project root config discovery starts from. It replaced the `[path]` positional
 in phase 4 so positionals are concept targets everywhere. The **project
 root** is never the bundle root (`<project root>/<bundle.path>`, `okf` by
@@ -102,7 +102,10 @@ schema](okfit-config-schema.md)). Every command that reads config
 - `--bundle <name>` runs on that one bundle instead of every present one. An
   unknown name is exit `64` and lists the declared bundles.
 - `--no-local` ignores the git-ignored local config file for the run, so the
-  result is what CI sees ([the local file](../decisions/local-config-file.md)).
+  result is what CI sees ([the local file](../decisions/local-config-file.md)). It does
+  not undo a refusal written there: a local `[profiles] allow_code = false` (or `trusted = false`)
+  still holds profile code (profile code is off unless the project's config says `allow_code = true`), and a local file that cannot be read holds it too
+  ([profile code trust](../decisions/profile-code-trust.md)).
 - `--verbose` prints each loaded config file with its tier on stderr
   (`config <tier> <path>`).
 
@@ -333,7 +336,7 @@ other than "nothing is there yet" (a directory okfit may not search, a name too 
 written. The check and the writes are not one step: a link swapped in between them, by another process on the same
 machine, can still redirect a write. `--profile <name>` picks the profile to scaffold; an
 unrecognised name is a warning, not a failure, and `init` continues with
-the default profile (the `okfit init` section of `packages/cli/README.md`). The root `index.md` it writes declares `okf_version` (the config's key, or the spec constant `0.3` when the config sets none), a `title` that is the project directory name and a fixed `description` only when the version it declares is 0.3 or later: a root `title` or `description` is OKF v0.3 (§8.1), so a bundle scaffolded at 0.2 or earlier gets `okf_version` alone.
+the default profile (the `okfit init` section of `packages/cli/README.md`). The directories it creates come from the profile's manifest (`[layout]`). `init` writes `project.md` through the `Project` scaffold of the resolved config (see `okfit new` below): the one the profile or the config declares, else the built-in template, which a test pins byte for byte to the `software-project` manifest's own scaffold so the two cannot drift apart. The root `index.md` it writes declares `okf_version` (the config's key, or the spec constant `0.3` when the config sets none), a `title` that is the project directory name and a fixed `description` only when the version it declares is 0.3 or later: a root `title` or `description` is OKF v0.3 (§8.1), so a bundle scaffolded at 0.2 or earlier gets `okf_version` alone.
 `--bundle <dir>` sets the bundle directory (project-relative; default the
 resolved `bundle.path`, `okf`) and `--config-location
 <.config/okfit.toml|okfit.toml|.okfit.toml>` sets where the config file is
@@ -404,14 +407,39 @@ without running any. The JSON envelope's `checks` lists the registry for the bun
 profile, in report order: per check `id`, `source` (`core.lint`, `core.conformance` or
 `profile`), `scope`, `codes`, `kind`, `severity` (the code's configured level, or
 `mixed` when its codes differ, `off` when all are off), `status` (`implemented`,
-`planned`, `unavailable`, `disabled-by-config` when every code is `off`) and `requires`
-(`git`, `disk`). `config_states` lists each config file the command read as `{ path, tier,
-state, reason }`, `state` being `committed` or `rejected`; a malformed file stops `context`
-before it can print, so every entry is `committed` today. A set with no bundle of its own,
+`planned`, `unavailable`, `disabled-by-config` when every code is `off`, and, for a check a profile's
+manifest declares whose code module was not loaded, `profile-code-disallowed` when profile code is off (`[profiles] allow_code` is not `true` in the project's config, or a config says `false`) or `checkout-untrusted` when the profile's checkout is not `trusted` in the project's config; such a check is listed from the
+manifest, so the reason is visible (its manifest is read, its code never runs, and one `profile-code-skipped` info finding on the config file that names the profile says why and how many checks do not run); a built-in profile is never in either state) and `requires` (`git`, `disk`). `config_states` lists each config file the command read as `{ path, tier,
+state, reason }`, `state` being `committed` or `rejected`; a malformed config file stops `context`
+before it can print, so every config file is `committed`. A path or package profile whose current text was refused
+(a manifest that is not valid, a module that does not load) is listed `rejected` with tier `profile`, its manifest's
+path (cleaned of control characters and line breaks as the MCP server cleans every path it prints, because a profile's directory is another party's name; the paths of the other tiers are the project's own and are printed as read) and the reason as one plain line. `codes` lists core's lint codes (`owner: "core"`, `source: "core.lint"`, with their default
+and description) beside the profile's own (the human output prints only the profile's). A set with no bundle of its own,
 or an invalid bundle, answers `checks: []`. The human output prints one line `check <id>: <status>`
 for each check that does not run as implemented (none by default), a `config rejected (<tier>): <path>: <reason>` line per rejected
 source, and `checks: <n> implemented`. The SessionStart hook reads the JSON and picks its fields,
-so it is unaffected. The language server's `untracked` and `config-local-tracked` checks are
+so it is unaffected.
+
+The envelope also says where its vocabulary came from, with additions only (every field above is unchanged).
+`profile_source` is `null` when `profile` is, else `{ origin, name, version, description, contract, path,
+code_state, state, held, grant }`: `origin` is `builtin`, `path` or `package` (the last two for a profile a `[bundle.profile]` table names), `version` and `description` the profile's own and `null` when it states none, `contract`
+the manifest's contract major, `path` where it was read from (`null` for a built-in; for a table, the `path` as the config wrote it, relative to the project and never absolute, or the package's name; cleaned by the front end), `code_state` `ran`, `none`
+(the profile has no code), `disallowed` (the project's config switched profile code off) or `untrusted` (the profile's bundle is in a checkout the project's config does not trust): in both the manifest is read and the code never runs, and `state` `committed` or `rejected`; `rejected` is reserved, and nothing produces it yet (a profile that does not load is a `profile-unloadable` or `profile-contract-unsupported` finding on the config file, and the bundle has no `profile_source`; `profile_requested` shows `path:<path>` or `package:<name>`). `held` is `null` when the profile's code ran (or it has none) and otherwise `{ reason, remedy }`: `reason` one of `host`, `config-false`, `config-unset`, `not-project`, `outside-repository`, `grants-unreadable`, `repository-marker`, `owner`, `checkout`, `nested-repository`, `ungranted` and `grant-stale`, and `remedy` the exact command (`okfit trust`, `okfit trust --foreign-owner`) or config edit that lifts the hold, `null` when the user has none to run (the editor holds the code, or the owner could not be established). `grant` is `null` for a built-in profile and one with no code, else `{ state, at, digest_matches }`: `state` `granted`, `track`, `stale`, `absent`, `environment` or `unreadable`, `at` when the user granted it (`null` for none), `digest_matches` whether the profile's digest is still the one a pinned grant recorded (`null` when none was compared). Both are additive and appear on the top-level `profile_source` only (a bundle's own entry in `bundles` carries its own). `codes` lists the codes
+the profile declares, sorted, each `{ code, owner, source, default, severity, description }`: `code` is namespaced
+(`software-project/publication-drift`), `default` the manifest's level, `severity` what it resolves to under the
+config (`off` when the project turned it off) and `source` where a finding with it reports; it is `[]` with no profile.
+Each `types[]` entry gains `origin` (`profile` when the profile declares the type and the project's files change
+nothing of it, `project` when only the project's files declare it or there is no profile, `both` when the project
+changes what the profile declares), `scaffold` (how `okfit new` makes a concept of the type: `{ file, options }`, the
+file pattern relative to the bundle root and each option as `{ name, description, required, kind, values }` in the
+order the scaffold declares them; `null` when the type's scaffold does not fit its derived pieces) and
+`scaffold_error` (then one plain line saying why, else `null`). Each `tags[]` entry gains `origin`. A profile's own
+words in these fields (`version`, `description`, a code's description and a scaffold option's description) come back
+as one plain line of at most 500 characters in both formats, whichever bundle they are shown for; the project's own
+scaffold text is printed as written in JSON. The human output adds `profile source:` and `profile description:`
+lines under `profile:`, a `codes:` block after the checks, and a `scaffold: <file> (<option>*, ...)` line under each
+type (`*` marks a required option, and every string is one plain line); a type or tag the project's files declare or
+change carries `(this project's)` or `(changed here)` when the bundle has a profile. The language server's `untracked` and `config-local-tracked` checks are
 not shown here: `context` lists what the CLI runs.
 
 ## okfit verify
@@ -874,6 +902,100 @@ concept's, and it is listed in `edits` only when it changes. `mv` rewrites
 byte-order mark it had and never gains one. Why files are named for topics:
 [concept files are named for their topic](../decisions/topical-concept-names.md).
 
+## okfit new
+
+`okfit new <type> [--set name=value]... [--bundle <name>] [--root <dir>] [--config <file>] [--no-local] [--verbose] [--dry-run] [--format human|json]`
+makes one concept through its type's scaffold (the `scaffold` of that type in `okfit context`: the
+file pattern, the frontmatter, the body and the options `--set` fills). `--set` is repeated once per option; a
+name and a value are both required, a value may hold `=`, and a later `--set` of the same name replaces an
+earlier one. `<type>` must be a type the bundle's config declares; a type with no `[types.<Name>.scaffold]` of
+its own is made from the derived scaffold (`title`, `description`, every required key that is plain text,
+`status: draft`, the file `<directory>/{slug}.md`), and a type the config does not declare is exit `64` naming
+the declared ones. The command takes no prompt: a missing required option is exit `64`.
+
+The bundle is the one `--bundle` names (it must be present), else the project's own bundle, else the only
+present one; with several present and none the project's own it is a usage error asking for `--bundle`. A
+read-only bundle is refused (`BundleReadOnlyError`, exit `64`) unless `--dry-run`, which writes nothing in
+any bundle.
+
+The file is written whole or not at all, inside the bundle, with the kit's confined exclusive create
+(`AtomicFile.create`, after `AtomicFile.makeParents` for the directories above it): never over an existing
+entry (a dangling link included), never through a link, never outside the bundle root. The plan checks the
+destination first, and a dry run reports the same refusals. Every refusal is exit `64` (a `NewError`, or `BundleReadOnlyError`),
+an error line on stderr (an error envelope on stdout with `--format json`), and no file written:
+a type the config does not declare; a scaffold that cannot be built or rendered (a required option left out,
+an option the scaffold does not take, a value outside its `values`, a value that is not one line of text or
+holds a control, bidi or invisible character, a `/` in a value placed in the file name unless its option is
+`kind = "path"`, a file name that is absolute, climbs with `..`, holds a NUL or a Windows device name, or is
+`index.md` or `log.md` in any letter case); a link at the destination or in a directory above it
+(`symlinked` inside the bundle, `symlink-escape` out of it); a file already there, or a path that cannot be made on this file system (`path-unusable`: a regular file stands where a directory is needed, or the path is longer than the file system allows), or a file in the destination directory whose name differs from the new one only in letter case or Unicode form (`name-clash`: NFC-normalized, then lower-cased, so `Use-Effect.md` beside `use-effect.md` and an NFD `café.md` beside an NFC one; only the destination directory is read, and a case-folded twin of a directory further up is not looked for). A refusal the plan finds writes nothing at all, not a directory. A link or file swapped in
+after the plan is refused when the write reaches it, and no file is written, but directories made before that refusal stay. A file system failure that is none of these refusals (a directory okfit may not write, a file system with no hard links) is exit `3` with the platform error's own message, not `64`. The commands differ on a link: `okfit new` and `okfit mv` refuse it with exit `64`, `okfit init` with exit `3`. The kit publishes
+the file with a hard link, so the file system must support them. A link swapped in between the kit's last check and
+its write call can still redirect that one call.
+
+The file is stamped by the clock and the config: with `[actors] agent` set, its `generated` block is
+`by` that actor and `at` the clock's time (`OKFIT_NOW` in tests); with none, there is no `generated` block. It never
+writes `verified`, `x-okfit-integrity` or an index entry (a scaffold that sets `verified`, `x-okfit-integrity`, `type` or `generated` in its frontmatter is refused when the config or the profile manifest is read, so `okfit init` refuses it too): run `okfit sync` next to regenerate `index.md` and the
+stamps (bundle edit, commit, `pnpm exec okfit sync`, commit the stamps), and `okfit validate`. A key the type
+requires that the file lacks (a list or structured key, such as a Reference's `sources` or a Publication's
+`x-okfit-renders`, or a key the scaffold does not write) is listed as "still to add by hand" and in `pending`; until it is added
+`okfit validate` reports it missing. `--format json` prints a `NewEnvelope` (schema 1): `bundle`, `type`, `file`
+(bundle-relative), `path` (as shown from the working directory), `dry_run`, `pending`, `generated_by`
+(`null` with no agent), `exit_code` `0`. `okfit init` writes `project.md` through the `Project` scaffold the
+same way (the built-in template when the config declares none, or when the scaffold cannot be rendered, with
+a note on stderr). The plugin's authoring skill creates concepts with this command.
+
+## okfit trust
+
+`okfit trust [--yes] [--dry-run] [--track] [--foreign-owner] [--list] [--bundle <name>] [--root <dir>] [--config <file>] [--no-local] [--format human|json]`
+grants the working repository's profile code on this machine, in the per-user grants file
+(`<data dir>/profile-grants.json`). It is a person's command: an agent never runs it, and the plugin's guard denies it
+([profile code also needs a grant](../decisions/profile-code-grants.md)). The project's own `[profiles] allow_code = true`
+must already be set; this never turns it on, and a project that has not set it is refused (exit `64`) with nothing written.
+The command resolves the repository under no grants, so nothing it reads is imported: it reads each held profile's manifest
+and code module as text and shows the bundle, the profile, the manifest and module paths, the digest it would pin and the size,
+then asks "Allow this repository's profile code to run on this machine?", with No chosen, so a bare Enter declines. The grant is `pinned` (the digest of the manifest and the entry module it showed; files the entry module imports are not checked, and the prompt and `--dry-run` say so) unless
+`--track` follows later edits instead (the prompt and `--dry-run` then say it covers every profile under the root now and later, whatever its code becomes). Only the user grants: when the run's audience is an agent (`--agent`, `OKFIT_AUDIENCE=agent`, or detected, in that order) every `okfit trust` that would record a grant is refused with exit `64` before anything is read, `--yes` and `--track` included, and the words say only the user grants profile code and to give the user the command to run in their own terminal. `--list` and `--dry-run` stay allowed, and so does `okfit untrust` (it only removes privilege). A person who runs it from a shell an agent host was detected in says who they are with `--human` or `OKFIT_AUDIENCE=human`; the audience is the CLI's own one, so an agent with a shell can say it too, which is why this refusal is a second layer behind the plugin's guard and not a boundary. `--yes` grants without asking; without it and without a terminal the command asks nothing
+and exits `64` (`okfit trust asks before it grants and there is no terminal to ask in`), and an answer of no is exit `130`.
+`--dry-run` prints the plan and writes nothing, and `--list` prints every grant on the machine (root, mode, time, the uid a
+`--foreign-owner` grant accepts, and each pinned manifest with a short digest) and reads no repository. `--foreign-owner`
+accepts a repository whose files another user owns and records that user's id in the grant; two other owners are refused (`64`).
+A profile that lies outside the repository cannot be pinned and is left out of a pinned grant, listed under `skipped` with why: only `--track` covers it, and a track plan shows its paths relative to the repository, never absolute. When that leaves nothing to pin and nothing kept from an earlier grant, the command is refused (exit `64`, nothing written) and says so. Also listed under `skipped` are a profile that did not load (its manifest or module is refused) and a bundle whose code a grant cannot lift (a checkout
+that is not `trusted`, a nested repository no checkout declares, a config above the repository): none of them is pinned, and
+`okfit trust` says "no profile ... needs a grant" only when nothing was left out. A bundle in an undeclared nested repository is
+held as `nested-repository` before the repository is granted, not as `ungranted`. When `OKFIT_TRUSTED_ROOTS` is set the command says so and records the grant all the same. Granting a root that already
+holds exactly this grant changes nothing (`unchanged`). A pinned grant on a root that already holds a pinned grant of the same
+owner is merged by manifest path: the profiles the run reviewed replace their earlier entries and every other earlier entry is
+kept unchanged (granting from a subdirectory does not drop the root's other profiles), and the prompt, `--dry-run` and the
+envelope's `kept` list the entries kept. A change of mode (`--track` over a pinned grant, or the reverse) or of owner replaces the
+whole earlier grant, keeping none of it, and the prompt and the envelope's `replaces` (`{ reason, was, now }`, else `null`) say so.
+
+`--format json` prints a `TrustEnvelope` (schema 1; a failure prints its own error envelope instead, as the other commands do):
+`schema`, `okfit_version`, `engine_version`, `distribution`, `command` (`trust` or `untrust`), `root` (the real path of the
+repository, `null` for a list), `action` (`recorded`, `unchanged`, `dry-run`, `nothing` when no profile needs a grant, `listed`,
+`removed`, `absent`, `pruned`), `mode` (`pinned`, `track` or `null`), `profiles` (`{ bundle, name, manifest, module, digest, bytes }`
+for each profile the grant covers or would cover), `skipped` (`{ bundle, because }`), `kept` (`{ manifest, module, digest }` for each entry of the root's earlier pinned grant that this one leaves as it was), `replaces` (`null`, or why the earlier grant is replaced whole), `grants` (the `--list` rows: `{ root, at, mode,
+owner, profiles: [{ manifest, module, digest }] }`), `removed` (roots an `untrust` took out) and `exit_code` `0`. A root (`root`, a `grants` row's `root`, each of `removed`) is the exact stored path, with no character removed (the rule of an own-machine path a program
+reads back; JSON escapes a control character itself, so a root with an escape character in its name is still one JSON string and still one root); the
+human output cleans every path and writes each hidden or control character of a root as a visible marker (`<U+001B>`), so two roots that differ only by such a
+character read differently. Every other path is verbatim text a program can pass back to `okfit`; every sentence is one plain line. Exit codes: `0` for a grant, a dry run, a
+list and `nothing`; `64` for a refusal about what was asked (the project does not allow profile code, no terminal and no `--yes`, an agent audience,
+two foreign owners, `--track` together with `--foreign-owner`, a repository whose `.git` is a link or cannot be inspected (or any other hold a grant cannot lift: the message is the hold's own; and a grant that, once written, would still leave the code held is taken back and refused the same way), a grants file that would pass its bounds of 1,024 grants, 64 profiles per grant or 256 KiB, which says
+`okfit untrust --prune`); `3` when the grants file cannot be trusted (a link, not a regular file, another user's, writable by
+group or other, too large, not valid UTF-8 or malformed: it is never overwritten, and the message says what to do for that cause,
+move it aside or delete it, or, when the data directory is the problem, remove group and other write permission from that directory, or replace it with a real directory when it is a link: a symlinked data directory makes every grant unusable, even one to a directory you own); `1` when another
+run holds the file's lock (the message names the lock file and says to remove it if no other okfit is running; a lock left by a
+run that is no longer running, or older than 15 minutes, is taken over) or the file could not be written; `130` when the user declines or interrupts.
+
+## okfit untrust
+
+`okfit untrust [--prune] [--all] [--bundle <name>] [--root <dir>] [--config <file>] [--no-local] [--format human|json]` takes a grant
+back. With neither flag it removes the working repository's grant, so its profile code is held again (`absent` when it had
+none, exit `0`); `--all` removes every grant on the machine and `--prune` the grants whose directory no longer exists. The two
+together are exit `64`. It never grants anything, so the plugin's guard allows it. A grants file that cannot be trusted is exit `3`
+and is not rewritten, and a lock held by another run is exit `1`. `--format json` prints the same `TrustEnvelope` with
+`command` `untrust` and `action` `removed`, `absent` or `pruned`, `removed` listing the roots.
+
 ## okfit bundles
 
 `okfit bundles [--fetch] [<name>...]` lists the checkouts the project declares
@@ -1223,9 +1345,9 @@ not exist is a hard failure, exit `3` (the Config discovery section of
 
 | Code | Meaning |
 | --- | --- |
-| `130` | Interrupted (Ctrl-C) |
+| `130` | Interrupted (Ctrl-C), or the user declined the question `okfit trust` asks |
 | `64` | Usage error |
-| `3` | Infrastructure failure |
+| `3` | Infrastructure failure; for `okfit trust` and `okfit untrust`, a grants file that cannot be trusted |
 | `2` | One or more conformance errors |
 | `1` | One or more lint or profile errors; for `okfit bundles`, a git failure on a checkout (an invalid checkout is `64`); for `okfit bundles submit`, a conflict, an invalid edited tree or a failed step |
 | `0` | Otherwise |
@@ -1239,8 +1361,8 @@ stdout (`exit_code` `64`, `error.tag` the first parse error's tag, the messages
 joined with a semicolon and a space), with help still on stderr. A command
 without `--format` (`init`, the bare `query` group) prints no envelope: there
 `--format json` is itself the usage error. `--format human|json` is declared
-once as a global setting and attached to the eight commands that take it
-(`validate`, `context`, `lint`, `stale`, `mv`, `sync`, `verify` and `query
+once as a global setting and attached to the nine commands that take it
+(`validate`, `context`, `lint`, `stale`, `mv`, `new`, `sync`, `verify` and `query
 list|get|neighbors`), so `--help` lists it under the global flags; the usage
 envelope is printed through `CliRuntime.main`'s `renderUsageError`. `graph`
 keeps a local `--format mermaid|dot|json` (default `mermaid`), because effect
@@ -1276,7 +1398,7 @@ and edge. `sync` adds `by_bundle` (each bundle's own `generated`, `index` and
 bundle when the run holds one, else the project's own `[bundle]` bundle's when it
 is in the run, and the "not selected" value when it is not, so a reader of the
 single-bundle shape keeps reading the project's own bundle.
-`summary` gains `migration_findings` (the count of `migrate` diagnostics, whether or not `--target` was given: 0 without it), and the envelope gains `target` when `--target` is given and `fixes` (`applied`, `refused`, `drifts`, `dry_run`) after `--fix`.
+`summary` counts a finding once, by where it came from: `conformance_errors` for a core conformance error, and for a core lint finding `lint_errors`, `lint_warnings` or `lint_info` by its severity. A profile's finding (its `source` is `profile`) counts in `profile_errors` when it is an error and in `lint_warnings` or `lint_info` when it is a warning or info, so `lint_warnings` and `lint_info` hold core and profile findings together and `lint_errors` holds core ones alone; the exit code is `1` when `lint_errors` or `profile_errors` is not `0`. `summary` gains `migration_findings` (the count of `migrate` diagnostics, whether or not `--target` was given: 0 without it), and the envelope gains `target` when `--target` is given and `fixes` (`applied`, `refused`, `drifts`, `dry_run`) after `--fix`.
 
 Four of those fields are about versions, and only two of them are worth
 comparing. `engine_version` is the `@okfit/engine` that produced the

@@ -8,6 +8,7 @@ import type {
 	BundlePathChoice,
 	BundleSet,
 	FolderState,
+	ProfileResolver,
 	ReferenceContext,
 	RenderedDiagnostic,
 	RevalidateTier,
@@ -159,6 +160,11 @@ export interface SessionRegistryShape {
 	readonly configChanged: (paths: ReadonlyArray<string>) => Effect.Effect<void>;
 	/** The workspace folders whose last bundle set resolution failed (a config that will not load, a set that will not resolve). */
 	readonly failed: Effect.Effect<ReadonlyArray<string>>;
+	/**
+	 * The files the loaded profiles were read from, by real path (manifests and code modules): what a client is asked to
+	 * watch, so a profile edited in place is read again. Every path was confined by the engine before it was read.
+	 */
+	readonly profileFiles: Effect.Effect<ReadonlyArray<string>>;
 	/** Resolves `folder`'s set and installs a session for every present bundle that has none; answers every live session of the set. */
 	readonly warm: (folder: string) => Effect.Effect<ReadonlyArray<SessionHandle>>;
 	/**
@@ -228,13 +234,7 @@ export interface SessionRegistryOptions {
  * @public
  */
 export type SessionRegistryServices =
-	| FileSystem.FileSystem
-	| Path.Path
-	| AppDirs
-	| Xdg
-	| Git
-	| GitHistory
-	| Digest.Digest;
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | GitHistory | Digest.Digest | ProfileResolver;
 
 /** A live handle and the scope that owns its scheduler. */
 interface Built {
@@ -426,7 +426,7 @@ export const makeSessionRegistry = (
 				return accessBox.current;
 			},
 			entry,
-			session: window.session(entry.root, entry.config),
+			session: window.session(entry.root, entry.config, entry.profileProse),
 			scheduler,
 		});
 
@@ -712,10 +712,11 @@ export const makeSessionRegistry = (
 				return Option.some(yield* refreshFolder(folder));
 			});
 
-		/** Every config file the window has on record: the rejected ones and those the folders' sets and failures name. */
+		/** Every config file the window has on record: the rejected ones, the files of its loaded profiles, and those the folders' sets and failures name. */
 		const configFilesOnRecord: Effect.Effect<ReadonlySet<string>> = Effect.gen(function* () {
 			const known = new Set<string>();
 			for (const rejection of yield* window.rejections()) known.add(rejection.file);
+			for (const file of yield* window.profileFiles()) known.add(file);
 			for (const resolution of (yield* Ref.get(resolutions)).values()) {
 				for (const file of configFilesOf(resolution)) known.add(file);
 			}
@@ -881,5 +882,6 @@ export const makeSessionRegistry = (
 			warm,
 			referenceContext,
 			failed: Effect.map(Ref.get(failedFolders), (set) => [...set]),
+			profileFiles: window.profileFiles(),
 		};
 	});

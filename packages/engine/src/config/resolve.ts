@@ -1,30 +1,52 @@
 import type { ConfigReadError } from "@effected/config-file";
+import type { Git } from "@effected/git";
+import { UntrustedText } from "@effected/kit";
+import type { AppDirs, Xdg } from "@effected/xdg";
 import { OkfitConfig, OkfitConfigFile } from "@okfit/core";
-import type { Profile } from "@okfit/profiles";
-import { Profiles } from "@okfit/profiles";
 import type { PlatformError } from "effect";
-import { Console, Effect, FileSystem, Option, Path } from "effect";
+import { Console, Effect, FileSystem, Option, Path, Struct } from "effect";
+import type { Digest } from "effect/crypto";
 import type { ConfigMalformedError } from "../errors.js";
+import type { HeldReason, ProfileHeld } from "../grants/held.js";
+import { grantHoldOf, heldFor, unreadableHold, withForeignOwnerHint } from "../grants/held.js";
+import type { GrantLookup } from "../grants/reference.js";
+import { grantsNothing } from "../grants/reference.js";
+import type { ExternalOutcome, ProfileRefusal, ProfileScope, ProfileSourceNote } from "../profiles/external.js";
+import type { LoadedProfile } from "../profiles/load.js";
+import { ProfileResolver } from "../profiles/resolver.js";
+import { untrustedLine } from "../render/plainLine.js";
 import type { DiscoveredConfig } from "./anchor.js";
 import { resolveBundleRoot, resolveProjectRoot } from "./anchor.js";
+import { machineConfigLayer } from "./layer.js";
 import type { ConfigSourceInfo } from "./local.js";
 import { localConfigPath, tierOfResolver } from "./local.js";
+import type { Tracking } from "./localTracked.js";
+import { trackingOf } from "./localTracked.js";
 import { readLocalOverlay } from "./overlay.js";
+import { HostRestriction } from "./owner.js";
+import type { ProfileProse } from "./prose.js";
+import { NO_PROFILE_PROSE, profileProseOf } from "./prose.js";
 import type { BundleSetConfigError } from "./set.js";
+import type { WorkingRepositoryJudgement } from "./workingRepository.js";
+import { judgeWorkingRepository, judgedConfigFiles } from "./workingRepository.js";
 
 /**
- * `OkfitConfig.DEFAULTS.bundle.profile` is `"software-project"` at runtime
+ * The profile name core's `OkfitConfig.DEFAULTS.bundle.profile` sets at runtime
  * (the frozen literal always sets it), but `bundle` and `profile` are both
  * `optionalKey` in the schema, so the type checker sees `string | undefined`
- * two levels deep. The `?? "software-project"` fallback here is unreachable
+ * two levels deep. The `?? "none"` fallback here is unreachable
  * in practice; it exists only to satisfy `noUncheckedIndexedAccess`-style
- * strictness without a non-null assertion. Formerly duplicated identically
+ * strictness without a non-null assertion. The engine names no profile of its
+ * own: the built-in ones are handed to its resolver by the front end. Formerly duplicated identically
  * in `commands/validate.ts` and `commands/context.ts`; this is its one home
  * now that both commands delegate to {@link resolveProjectConfig}.
  *
  * @public
  */
-export const DEFAULT_PROFILE_NAME = OkfitConfig.DEFAULTS.bundle?.profile ?? "software-project";
+export const DEFAULT_PROFILE_NAME: string = (() => {
+	const profile = OkfitConfig.DEFAULTS.bundle?.profile;
+	return typeof profile === "string" ? profile : "none";
+})();
 
 /**
  * Everything `validate` and `context`'s handlers derive from config
@@ -38,8 +60,14 @@ export interface ResolvedProjectConfig {
 	readonly projectRoot: string;
 	readonly bundleRoot: string;
 	readonly config: OkfitConfig;
-	readonly profile: Option.Option<Profile>;
+	readonly profile: Option.Option<LoadedProfile>;
 	readonly profileName: string;
+	/** The strings of `config` the profile wrote and the project's files did not override: another author's text. */
+	readonly profileProse: ProfileProse;
+	/** Why a profile the config names by `path` or `package` did not load: at most one; the bundle then validates against the defaults. */
+	readonly profileFindings: ReadonlyArray<ProfileRefusal>;
+	/** The files the profile was read from (none for a built-in or one that was refused before its files were read): what a front end watches. */
+	readonly profileSources: ReadonlyArray<ProfileSourceNote>;
 	readonly discovered: Option.Option<DiscoveredConfig>;
 	/**
 	 * `discovered`'s path, or `undefined` when no config file was found; what `RunOptions.configPath` and
@@ -52,6 +80,85 @@ export interface ResolvedProjectConfig {
 	readonly fileConfig: OkfitConfig;
 	/** The local overlay file's own content, when it exists and was not skipped. */
 	readonly localConfig: Option.Option<OkfitConfig>;
+	/**
+	 * Whether the config that won is a project's own (the project file, its local overlay, an explicit `--config`, or no
+	 * file at all) rather than a user-level or system one. Only a project's config switches profile code and trusts a checkout.
+	 */
+	readonly projectTier: boolean;
+	/**
+	 * What the project's config lets a profile's code do: `disallowed` when `[profiles] allow_code = false` is in the
+	 * project's file or its local overlay (false wins from either) or the winning config is not a project's, else `run`.
+	 */
+	readonly profileCode: "run" | "disallowed";
+	/**
+	 * Why the project's config is not trusted to run profile code or grant a checkout's trust, as the words a finding gives
+	 * (`undefined` when it is): it lies outside the git repository that holds the working directory (or, when none holds it,
+	 * outside the working directory itself), the repository marker or the config file is owned by another user, or the
+	 * repository's `.git` is a link or cannot be inspected. Such a config (found by walking up to an ancestor directory, or
+	 * planted in a shared one) holds all profile code.
+	 */
+	readonly configHeld: string | undefined;
+	/** `configHeld` with its reason and remedy (`owner`, `outside-repository` or `repository-marker`; `grants-unreadable` when the grants file decided first). */
+	readonly configHold: ProfileHeld | undefined;
+	/**
+	 * What the user's profile-code grants say about the working repository's root (the repository root, else the real working
+	 * directory): the one grant every bundle of the project is judged against, a trusted checkout's included.
+	 */
+	readonly grant: GrantLookup;
+	/**
+	 * The hold the grants alone make (the grants file cannot be trusted, or the repository has no grant), when everything before
+	 * them in the decision let the code through: the code is `untrusted`. `undefined` when a grant or the front end's override
+	 * covers the root, or an earlier hold decided.
+	 */
+	readonly grantHold: ProfileHeld | undefined;
+	/** Which reason switched the code off (`host`, `config-false`, `config-unset`, `not-project`); present exactly when `profileCode` is `disallowed`. */
+	readonly profileCodeOffReason?: HeldReason;
+	/**
+	 * Why the loaded profile's code was held although the config allowed it: a file it is made of is owned by another user, or
+	 * the grant does not cover it as it is now (`undefined` when it was not). The profile's code state is then `untrusted`.
+	 */
+	readonly profileHeld: string | undefined;
+	/** Which of the two it was (`owner` or `grant-stale`); present exactly when `profileHeld` is. */
+	readonly profileHeldReason?: HeldReason;
+	/** Whether the loaded profile's digest is the one the grant recorded; `null` when none was compared (no grant, or no code module). */
+	readonly profileDigestMatches?: boolean | null;
+	/** The user id profile code may come from (see `judgeWorkingRepository` in workingRepository.ts); `undefined` when none could be established. */
+	readonly codeOwner: number | undefined;
+	/**
+	 * Set when the owner of the working directory stood in for the user, because the front end asked for that fallback (a
+	 * platform with no user id): the words that say the weaker check decided. It is added to the findings that say code was
+	 * held for ownership.
+	 */
+	readonly codeOwnerNote?: string;
+	/** The real path of the root of the git repository that holds the working directory, when one does. */
+	readonly workingRepository: string | undefined;
+	/**
+	 * Why the code switch is off, as the words a finding gives: which file says `[profiles] allow_code = false` (the
+	 * project's, else its local overlay, named relative to the project root and cleaned), or that the local file could not
+	 * be read under `--no-local`. Absent when profile code is not switched off.
+	 */
+	readonly profileCodeOff?: string;
+	/**
+	 * The names of the declared checkouts the project's config trusts: `trusted = true` in the project's file or its local
+	 * overlay (the overlay's value wins, so it can withdraw a grant), and a local `trusted = false` withdraws one even under
+	 * `--no-local`. Read from those files alone, never from the profile-merged config. Empty when the winning config is not
+	 * a project's.
+	 */
+	readonly trustedCheckouts: ReadonlyArray<string>;
+}
+
+/**
+ * The local overlay as {@link resolveProjectConfigFrom} takes it. With `refusalsOnly` (`--no-local`) the file's content and
+ * its grants are dropped and only what it withholds counts: `[profiles] allow_code = false` and `trusted = false`.
+ *
+ * @internal
+ */
+export interface LocalConfigFile {
+	readonly path: string;
+	readonly value: OkfitConfig;
+	readonly refusalsOnly?: boolean;
+	/** The file could not be read (`--no-local` only): nothing can be said about what it withholds, so code is withheld. */
+	readonly unreadable?: boolean;
 }
 
 /**
@@ -71,7 +178,7 @@ export interface ResolveProjectConfigInput {
 }
 
 /**
- * `DEFAULTS < the file's profile < the file`: resolves the profile the file names (`bundle.profile`, else the
+ * `DEFAULTS < the file's profile < the file`: resolves the profile the file names through the {@link ProfileResolver} (`bundle.profile`, else the
  * default; `"none"` skips it), warns about an unknown name and continues with defaults (K-4), and merges. The one
  * step `resolveProjectConfig` and a mounted bundle's governing config share.
  *
@@ -79,23 +186,131 @@ export interface ResolveProjectConfigInput {
  */
 export const mergeWithProfile = (
 	file: OkfitConfig,
-): Effect.Effect<{
-	readonly config: OkfitConfig;
-	readonly profile: Option.Option<Profile>;
-	readonly profileName: string;
-}> =>
+	scope?: ProfileScope | typeof NOT_A_PROJECT_CONFIG,
+): Effect.Effect<
+	{
+		readonly config: OkfitConfig;
+		readonly profile: Option.Option<LoadedProfile>;
+		readonly profileName: string;
+		/** The strings of `config` the profile wrote and `file` did not override. */
+		readonly profileProse: ProfileProse;
+		/** What went wrong loading a profile the file names by `path` or `package`: at most one, as the finding to report. */
+		readonly profileFindings: ReadonlyArray<ProfileRefusal>;
+		/** The files a profile named by `path` or `package` was read from (none for a built-in), and why its current text is not in force. */
+		readonly profileSources: ReadonlyArray<ProfileSourceNote>;
+		/** Why the profile's code was held although the scope said `run`: a file it is made of is owned by another user, or the grant does not cover it. */
+		readonly profileHeld: string | undefined;
+		/** Which of the two it was. */
+		readonly profileHeldReason: HeldReason | undefined;
+		/** Whether the profile's digest is the one the grant recorded; `undefined` when none was compared. */
+		readonly profileDigestMatches: boolean | null | undefined;
+	},
+	never,
+	ProfileResolver | FileSystem.FileSystem | Path.Path | Digest.Digest
+> =>
 	Effect.gen(function* () {
-		const profileName = file.bundle?.profile ?? DEFAULT_PROFILE_NAME;
-		const profile = profileName === "none" ? Option.none() : Profiles.get(profileName);
-		if (profileName !== "none" && Option.isNone(profile)) {
-			yield* Console.error(`warning: unknown profile "${profileName}"; continuing with defaults`);
+		const resolver = yield* ProfileResolver;
+		const requested = file.bundle?.profile ?? DEFAULT_PROFILE_NAME;
+		let profile: Option.Option<LoadedProfile>;
+		let profileName: string;
+		let profileFindings: ReadonlyArray<ProfileRefusal> = [];
+		let profileSources: ReadonlyArray<ProfileSourceNote> = [];
+		let profileHeld: string | undefined;
+		let profileHeldReason: HeldReason | undefined;
+		let profileDigestMatches: boolean | null | undefined;
+		if (typeof requested === "string") {
+			profileName = requested;
+			profile = requested === "none" ? Option.none() : yield* resolver.resolve(requested);
+			if (requested !== "none" && Option.isNone(profile)) {
+				yield* Console.error(
+					`warning: unknown profile "${UntrustedText.verbatim(requested)}"; continuing with defaults`,
+				);
+			}
+		} else {
+			profileName = profileLabel(requested);
+			const outcome = yield* externalProfile(resolver, requested, scope);
+			profile = outcome._tag === "Loaded" ? Option.some(outcome.profile) : Option.none();
+			const refusal = outcome._tag === "Loaded" ? outcome.retained : outcome.refusal;
+			profileFindings = refusal === undefined ? [] : [refusal];
+			profileSources = outcome.sources === undefined ? [] : [{ ...outcome.sources, refusal: refusal?.message }];
+			profileHeld = outcome._tag === "Loaded" ? outcome.heldBecause : undefined;
+			profileHeldReason = outcome._tag === "Loaded" ? outcome.heldReason : undefined;
+			profileDigestMatches = outcome._tag === "Loaded" ? outcome.digestMatches : undefined;
 		}
 		const base = Option.match(profile, {
 			onNone: () => OkfitConfig.DEFAULTS,
 			onSome: (p) => OkfitConfig.merge(OkfitConfig.DEFAULTS, p.config),
 		});
-		return { config: OkfitConfig.merge(base, file), profile, profileName };
+		const profileProse = Option.match(profile, {
+			onNone: () => NO_PROFILE_PROSE,
+			onSome: (p) => profileProseOf(p.config, file),
+		});
+		return {
+			config: OkfitConfig.merge(base, file),
+			profile,
+			profileName,
+			profileProse,
+			profileFindings,
+			profileSources,
+			profileHeld,
+			profileHeldReason,
+			profileDigestMatches,
+		};
 	});
+
+/**
+ * The scope of a config that is not a project's (the user and system tiers, whose project root is only the directory the
+ * user stands in): a profile by `path` or `package` named there is refused before any file is looked at, because the code
+ * it would run is the repository's, not the user's.
+ *
+ * @internal
+ */
+export const NOT_A_PROJECT_CONFIG = "not-a-project-config" as const;
+
+/** The table form of `[bundle] profile`, as the config decodes it. */
+type ProfileTable = Exclude<NonNullable<NonNullable<OkfitConfig["bundle"]>["profile"]>, string>;
+
+/**
+ * What `[bundle] profile` is called where a name is shown (`profile_requested`, the language server's bundle summary): a
+ * name as written, or `path:<path>` / `package:<name>` for a table. The text is the config's own and an untrusted
+ * string: whatever shows it cleans it.
+ *
+ * @public
+ */
+export const profileLabel = (
+	profile: string | { readonly path?: string | undefined; readonly package?: string | undefined },
+): string =>
+	typeof profile === "string"
+		? profile
+		: profile.path !== undefined && profile.package === undefined
+			? `path:${profile.path}`
+			: profile.package !== undefined && profile.path === undefined
+				? `package:${profile.package}`
+				: "(unresolved profile table)";
+
+/** The profile a table names, or the refusal: both or neither of `path` and `package`, and no scope to resolve from, are refusals. */
+const externalProfile = (
+	resolver: ProfileResolver["Service"],
+	table: ProfileTable,
+	scope: ProfileScope | typeof NOT_A_PROJECT_CONFIG | undefined,
+) => {
+	const refused = (message: string): Effect.Effect<ExternalOutcome> =>
+		Effect.succeed({
+			_tag: "Refused",
+			refusal: { code: "profile-unloadable", message: `[bundle.profile] ${message}` },
+		});
+	if ((table.path === undefined) === (table.package === undefined)) {
+		return refused('the table must set exactly one of "path" and "package"');
+	}
+	if (scope === NOT_A_PROJECT_CONFIG) {
+		const named = table.path === undefined ? `package "${table.package ?? ""}"` : `path "${table.path}"`;
+		return refused(
+			`${untrustedLine(named)}: a profile by path or package can only be named by a project's config, not by one outside the project`,
+		);
+	}
+	if (scope === undefined) return refused("there is no project root to resolve the profile from");
+	return resolver.resolveExternal(table, scope);
+};
 
 /**
  * The winning discovered config file, decoded.
@@ -108,29 +323,52 @@ export interface ProjectConfigFile {
 	readonly resolver: string;
 	readonly dir?: string;
 	readonly value: OkfitConfig;
+	/**
+	 * The user-level or system config (a source below the winner) that sets `[profiles] allow_code = false`, if one does:
+	 * its path. Only a `false` has effect from there, as a machine-wide refusal that holds profile code in every project.
+	 */
+	readonly refusedBy?: string;
 }
+
+/** The machine's own tiers, built once: what {@link readProjectConfigFile} asks when `--config` leaves them out of its own chain. */
+const MACHINE_TIERS = machineConfigLayer();
 
 /**
  * Discovers the config file and decodes the winner; `None` when discovery found no config file.
+ *
+ * @remarks
+ * Also finds the machine-wide refusal (`ProjectConfigFile.refusedBy`). Without `--config` it is in the sources discovery
+ * returned below the winner. With `--config` the chain is the one explicit path alone, so the user, native and system
+ * tiers are asked separately, for the refusal and nothing else: what they say is not merged, and a file there that does
+ * not parse fails the read as it does without the flag.
  *
  * @internal
  */
 export const readProjectConfigFile: Effect.Effect<
 	Option.Option<ProjectConfigFile>,
 	ConfigReadError,
-	OkfitConfigFile
+	OkfitConfigFile | FileSystem.FileSystem | Path.Path | AppDirs | Xdg
 > = Effect.gen(function* () {
 	const okfitConfigFile = yield* OkfitConfigFile;
 	const sources = yield* okfitConfigFile.discover;
 	const source = sources[0];
-	return source === undefined
-		? Option.none()
-		: Option.some({
-				path: source.path,
-				resolver: source.resolver,
-				...(source.match?.dir !== undefined ? { dir: source.match.dir } : {}),
-				value: source.value,
-			});
+	if (source === undefined) return Option.none();
+	const below =
+		source.resolver === "explicit"
+			? yield* OkfitConfigFile.use((machine) => machine.discover).pipe(Effect.provide(MACHINE_TIERS))
+			: sources.slice(1);
+	// A user-level or system config can only withhold: its `allow_code = false` holds profile code on this machine, whatever
+	// the project says. Its `true` grants nothing, and is not looked at.
+	const refusing = below.find(
+		(other) => tierOfResolver(other.resolver) !== "project" && other.value.profiles?.allow_code === false,
+	);
+	return Option.some({
+		path: source.path,
+		resolver: source.resolver,
+		...(source.match?.dir !== undefined ? { dir: source.match.dir } : {}),
+		value: source.value,
+		...(refusing === undefined ? {} : { refusedBy: refusing.path }),
+	});
 });
 
 /**
@@ -144,7 +382,7 @@ export const readProjectConfigFile: Effect.Effect<
 export const readLocalConfigFile = (
 	projectFilePath: string,
 ): Effect.Effect<
-	Option.Option<{ readonly path: string; readonly value: OkfitConfig }>,
+	Option.Option<LocalConfigFile>,
 	ConfigMalformedError | ConfigReadError | PlatformError.PlatformError,
 	FileSystem.FileSystem | Path.Path
 > =>
@@ -154,6 +392,30 @@ export const readLocalConfigFile = (
 		if (!(yield* fs.exists(candidate))) return Option.none();
 		return Option.some({ path: candidate, value: yield* readLocalOverlay(projectFilePath, candidate) });
 	});
+
+/**
+ * The local override read for what it withholds alone (`--no-local`): its content and grants are dropped (`refusalsOnly`),
+ * and a file that cannot be read does not fail the command, which is what the flag is for, but withholds profile code
+ * (`unreadable`), since nothing is known about what it forbids.
+ *
+ * @internal
+ */
+export const readWithheldLocalFile = (
+	projectFilePath: string,
+): Effect.Effect<Option.Option<LocalConfigFile>, never, FileSystem.FileSystem | Path.Path> =>
+	readLocalConfigFile(projectFilePath).pipe(
+		Effect.map(Option.map((found): LocalConfigFile => ({ ...found, refusalsOnly: true }))),
+		Effect.catch(() =>
+			Effect.succeed(
+				Option.some<LocalConfigFile>({
+					path: localConfigPath(projectFilePath),
+					value: { extensions: {} },
+					refusalsOnly: true,
+					unreadable: true,
+				}),
+			),
+		),
+	);
 
 /**
  * Which file, if any, takes a local override: the absolute path of a project-tier or `--config` winner. The path comes
@@ -174,21 +436,37 @@ export const projectFilePathOf = (
 /**
  * Everything {@link resolveProjectConfig} does after its two reads: merge the local override, resolve the profile and
  * the K-4 unknown-profile warning, merge `DEFAULTS < profile < file` (D-28), then resolve the project and bundle roots
- * (K-12). Reads no file.
+ * (K-12). Reads no config file; it asks the file system only where the config sits (whether it lies in the working repository).
  *
  * @internal
  */
 export const resolveProjectConfigFrom = (
 	input: ResolveProjectConfigInput,
 	file: Option.Option<ProjectConfigFile>,
-	local: Option.Option<{ readonly path: string; readonly value: OkfitConfig }>,
-): Effect.Effect<ResolvedProjectConfig, never, Path.Path> =>
+	found: Option.Option<LocalConfigFile>,
+): Effect.Effect<
+	ResolvedProjectConfig,
+	never,
+	Path.Path | FileSystem.FileSystem | Digest.Digest | ProfileResolver | Git
+> =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
 		const discoveredSource = Option.getOrUndefined(file);
 		const fileConfig: OkfitConfig = discoveredSource === undefined ? { extensions: {} } : discoveredSource.value;
 		const discoveredPath = discoveredSource === undefined ? undefined : path.resolve(input.cwd, discoveredSource.path);
-		const localConfig: Option.Option<OkfitConfig> = Option.map(local, (found) => found.value);
+		// A file read for its refusals alone (`--no-local`) is no source: its content and its grants are not in the config.
+		const local = Option.filter(found, (file) => file.refusalsOnly !== true);
+		// A local file that git tracks is no longer private to this machine: a clone brings it, so its grants count for
+		// nothing, as under `--no-local`, while the rest of it applies and a refusal in it still holds. Git is asked only
+		// when the file grants something. It fails closed: "not a repository" is a real "not tracked", but a question git cannot
+		// answer (git missing, the directory refused) counts as tracked, so no grant runs on a guess.
+		const tracking: Tracking =
+			Option.isSome(local) && grantsOf(local.value.value) ? yield* trackingOf(local.value.path) : "untracked";
+		const localTracked = tracking !== "untracked";
+		const localConfig: Option.Option<OkfitConfig> = Option.map(local, (file) =>
+			localTracked ? withoutGrants(file.value) : file.value,
+		);
+		const withheld: Option.Option<OkfitConfig> = Option.map(found, (file) => file.value);
 		const loaded: ReadonlyArray<ConfigSourceInfo> = [
 			...(discoveredSource === undefined
 				? []
@@ -203,12 +481,35 @@ export const resolveProjectConfigFrom = (
 				onSome: (found) => [{ path: found.path, tier: "local" } as const],
 			}),
 		];
-		const effectiveFile: OkfitConfig = Option.match(localConfig, {
+		// Only a project's config (the project file, its local overlay, or an explicit `--config`) may name a profile by path or
+		// package, and only it holds the profile code switch: a user-tier or system config has no repository, its "project
+		// root" being wherever the user stands, so what it says about code could only ever be applied to a repository it did
+		// not choose.
+		const projectTier = Option.isSome(input.explicitConfigPath) || discoveredSource?.resolver === "project";
+		const overlaid: OkfitConfig = Option.match(localConfig, {
 			onNone: () => fileConfig,
 			onSome: (overlay) => OkfitConfig.merge(fileConfig, overlay),
 		});
-
-		const { config: merged, profile, profileName } = yield* mergeWithProfile(effectiveFile);
+		// Code is off unless the project's config says `allow_code = true`, and `false` wins: the ordinary merge lets the local
+		// file's `true` override a tracked `false`, so the stricter setting is taken from the files themselves, and a
+		// user-level or system config's `false` (`refusedBy`) counts as a machine-wide refusal. A config outside the project
+		// grants nothing.
+		const ownsProject = projectTier || discoveredSource === undefined;
+		const refusedBy = discoveredSource?.refusedBy;
+		// A host that runs the front end in a restricted mode holds all profile code, whatever any config says.
+		const hostHeld = (yield* HostRestriction).reason();
+		const refused =
+			ownsProject &&
+			(hostHeld !== undefined ||
+				fileConfig.profiles?.allow_code === false ||
+				refusedBy !== undefined ||
+				Option.exists(found, (file) => file.unreadable === true || file.value.profiles?.allow_code === false));
+		const codeSwitchedOff = ownsProject && (refused || overlaid.profiles?.allow_code !== true);
+		const effectiveFile: OkfitConfig = !ownsProject
+			? Struct.omit(overlaid, ["profiles"])
+			: refused
+				? { ...overlaid, profiles: { ...overlaid.profiles, allow_code: false } }
+				: overlaid;
 
 		const discovered: Option.Option<DiscoveredConfig> =
 			discoveredSource === undefined
@@ -225,7 +526,117 @@ export const resolveProjectConfigFrom = (
 			cwd: input.cwd,
 			path,
 		});
+		// A profile the config names resolves from where that config sits, never from `--root`: the flag moves the project
+		// the command acts on, and a config in one place must not run the code of another.
+		const configRoot = resolveProjectRoot({
+			pathArg: Option.none(),
+			explicitConfigPath: input.explicitConfigPath,
+			discovered,
+			cwd: input.cwd,
+			path,
+		});
+		// A config found by walking up to an ancestor directory is not the working repository's, and one another user planted
+		// is not the user's: neither can run profile code.
+		const judgement: WorkingRepositoryJudgement = ownsProject
+			? yield* judgeWorkingRepository(input.cwd, judgedConfigFiles(loaded))
+			: { owner: undefined, gitRoot: undefined, held: undefined, grant: grantsNothing(input.cwd) };
+		const { grant } = judgement;
+		// A grants file that cannot be trusted comes before a hold for ownership: the foreign-owner grant that would lift the
+		// ownership hold is itself not to be believed.
+		const configHold: ProfileHeld | undefined =
+			discoveredSource === undefined || judgement.held === undefined
+				? undefined
+				: judgement.heldReason === "owner" && grant.state === "unreadable"
+					? unreadableHold(grant)
+					: heldFor(judgement.heldReason ?? "owner", withForeignOwnerHint(judgement.held, judgement.foreignOwner), {
+							foreignOwner: judgement.foreignOwner === true,
+						});
+		const configHeld = configHold?.because;
+		// The grants decide next: the repository must be granted on this machine, or the front end's override must cover it.
+		const grantHold = ownsProject && !codeSwitchedOff && configHold === undefined ? grantHoldOf(grant) : undefined;
+		const {
+			config: merged,
+			profile,
+			profileName,
+			profileProse,
+			profileFindings,
+			profileSources,
+			profileHeld: profileFilesHeld,
+			profileHeldReason,
+			profileDigestMatches,
+		} = yield* mergeWithProfile(
+			effectiveFile,
+			ownsProject
+				? {
+						projectRoot: configRoot,
+						confineRoot: configRoot,
+						code: codeSwitchedOff
+							? "disallowed"
+							: configHold !== undefined || grantHold !== undefined
+								? "untrusted"
+								: "run",
+						owner: judgement.owner,
+						grant,
+					}
+				: NOT_A_PROJECT_CONFIG,
+		);
+		// When the working directory's owner stood in for the user, a hold for ownership says so.
+		const profileHeld =
+			profileFilesHeld === undefined || judgement.ownerNote === undefined || profileHeldReason !== "owner"
+				? profileFilesHeld
+				: `${profileFilesHeld} (${judgement.ownerNote})`;
 		const bundleRoot = resolveBundleRoot(projectRoot, merged, path);
+		// The file named in the finding that says why profile code did not run: relative to the project root, and cleaned.
+		const shown = (file: string): string => {
+			const relative = path.relative(projectRoot, file);
+			return untrustedLine(
+				relative === "" || relative.startsWith("..") || path.isAbsolute(relative) ? path.basename(file) : relative,
+			);
+		};
+		const trackedGrantsNothing =
+			localTracked && Option.exists(local, (file) => file.value.profiles?.allow_code === true);
+		const codeOffWhy: { readonly reason: HeldReason; readonly because: string } | undefined = !codeSwitchedOff
+			? undefined
+			: hostHeld !== undefined
+				? {
+						reason: "host",
+						because: `${untrustedLine(hostHeld)}, which holds profile code (trust the workspace to run it)`,
+					}
+				: fileConfig.profiles?.allow_code === false
+					? {
+							reason: "config-false",
+							because: `[profiles] allow_code is false in ${shown(discoveredPath ?? discoveredSource?.path ?? "")}`,
+						}
+					: Option.exists(found, (file) => file.unreadable === true || file.value.profiles?.allow_code === false)
+						? {
+								reason: "config-false",
+								because: Option.match(found, {
+									onNone: () => "[profiles] allow_code is false in the project's config",
+									onSome: (file) =>
+										file.unreadable === true
+											? `${shown(file.path)} could not be read, so it is not known whether it forbids profile code`
+											: `[profiles] allow_code is false in ${shown(file.path)}`,
+								}),
+							}
+						: refusedBy !== undefined
+							? {
+									reason: "config-false",
+									because: `[profiles] allow_code is false in the user-level config ${untrustedLine(refusedBy)}, which holds profile code on this machine`,
+								}
+							: trackedGrantsNothing
+								? {
+										reason: "config-unset",
+										because:
+											tracking === "unknown"
+												? `[profiles] allow_code = true in ${shown(Option.getOrThrow(local).path)} grants nothing, because git could not say whether that file is tracked (git is missing or refused the directory); set it in the project's okfit.toml, or fix git, to run profile code`
+												: `[profiles] allow_code = true in ${shown(Option.getOrThrow(local).path)} grants nothing, because git tracks that file and a clone would bring it; set it in the project's okfit.toml, or untrack the local file, to run profile code`,
+									}
+								: {
+										reason: "config-unset",
+										because:
+											"[profiles] allow_code is not set, so profile code stays off; set [profiles] allow_code = true in the project's config (okfit.toml or okfit.local.toml) to run it",
+									};
+		const codeOff = codeOffWhy?.because;
 
 		return {
 			projectRoot,
@@ -233,13 +644,79 @@ export const resolveProjectConfigFrom = (
 			config: merged,
 			profile,
 			profileName,
+			profileProse,
+			profileFindings,
+			profileSources,
 			discovered,
 			configPath: discoveredSource?.path,
 			sources: loaded,
 			fileConfig,
 			localConfig,
+			projectTier: ownsProject,
+			profileCode: ownsProject && !codeSwitchedOff ? "run" : "disallowed",
+			...(codeOff === undefined ? {} : { profileCodeOff: codeOff }),
+			...(!ownsProject
+				? { profileCodeOffReason: "not-project" as const }
+				: codeOffWhy === undefined
+					? {}
+					: { profileCodeOffReason: codeOffWhy.reason }),
+			configHeld,
+			configHold,
+			grant,
+			grantHold,
+			profileHeld,
+			...(profileHeldReason === undefined ? {} : { profileHeldReason }),
+			...(profileDigestMatches === undefined ? {} : { profileDigestMatches }),
+			codeOwner: judgement.owner,
+			...(judgement.ownerNote === undefined ? {} : { codeOwnerNote: judgement.ownerNote }),
+			workingRepository: judgement.gitRoot,
+			trustedCheckouts: ownsProject ? trustedCheckoutsOf(fileConfig, localConfig, withheld) : [],
 		};
 	});
+
+/** Whether `config` grants something: `[profiles] allow_code = true`, or a checkout's `trusted = true`. */
+const grantsOf = (config: OkfitConfig): boolean =>
+	config.profiles?.allow_code === true ||
+	Object.values(config.checkouts ?? {}).some((checkout) => checkout.trusted === true);
+
+/** `config` without its grants: a `true` is dropped and a `false`, which only refuses, stays. */
+const withoutGrants = (config: OkfitConfig): OkfitConfig => ({
+	...config,
+	...(config.profiles?.allow_code === true ? { profiles: Struct.omit(config.profiles, ["allow_code"]) } : {}),
+	...(config.checkouts === undefined
+		? {}
+		: {
+				checkouts: Object.fromEntries(
+					Object.entries(config.checkouts).map(([name, checkout]) => [
+						name,
+						checkout.trusted === true ? Struct.omit(checkout, ["trusted"]) : checkout,
+					]),
+				),
+			}),
+});
+
+/**
+ * The checkouts the project's config trusts, from its files alone: the project file's `trusted = true`, then the local
+ * overlay's value over it (a grant or a withdrawal), then what the local file withholds when it is read for its refusals
+ * only (`--no-local`): a `trusted = false` there still withdraws, and a `trusted = true` there grants nothing.
+ */
+const trustedCheckoutsOf = (
+	file: OkfitConfig,
+	overlay: Option.Option<OkfitConfig>,
+	withheld: Option.Option<OkfitConfig>,
+): ReadonlyArray<string> => {
+	const trusted = new Set<string>();
+	const entries = (config: OkfitConfig | undefined) => Object.entries(config?.checkouts ?? {});
+	for (const [name, checkout] of entries(file)) if (checkout.trusted === true) trusted.add(name);
+	for (const [name, checkout] of entries(Option.getOrUndefined(overlay))) {
+		if (checkout.trusted === true) trusted.add(name);
+		else if (checkout.trusted === false) trusted.delete(name);
+	}
+	for (const [name, checkout] of entries(Option.getOrUndefined(withheld))) {
+		if (checkout.trusted === false) trusted.delete(name);
+	}
+	return [...trusted];
+};
 
 /**
  * The config-resolution step byte-identical between `validate` and
@@ -259,17 +736,21 @@ export const resolveProjectConfig = (
 ): Effect.Effect<
 	ResolvedProjectConfig,
 	ConfigReadError | ConfigMalformedError | BundleSetConfigError | PlatformError.PlatformError,
-	OkfitConfigFile | Path.Path | FileSystem.FileSystem
+	OkfitConfigFile | Path.Path | FileSystem.FileSystem | Digest.Digest | ProfileResolver | AppDirs | Xdg | Git
 > =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
 		const file = yield* readProjectConfigFile;
 		// The overlay applies only when the winning source is a project file (discovered by the "project" resolver, or
-		// named with --config), and sits beside that file.
+		// named with --config), and sits beside that file. `--no-local` drops what it says and what it grants but reads it
+		// all the same, for what it withholds (`allow_code = false`, `trusted = false`): a flag that skips the overlay must
+		// not undo a protection written there, and a local file that does not parse still fails the command.
 		const projectFilePath = projectFilePathOf(input, file, path);
 		const local =
-			projectFilePath !== undefined && input.noLocal !== true
-				? yield* readLocalConfigFile(projectFilePath)
-				: Option.none();
+			projectFilePath === undefined
+				? Option.none()
+				: input.noLocal === true
+					? yield* readWithheldLocalFile(projectFilePath)
+					: yield* readLocalConfigFile(projectFilePath);
 		return yield* resolveProjectConfigFrom(input, file, local);
 	}).pipe(Effect.withSpan("ProjectConfig.resolve"));

@@ -4,6 +4,7 @@ description: "Twenty-three imperative rules for writing and editing OKF concept 
 allowed-tools:
   - read
   - grep
+  - execute
   - mcp/list_bundles
   - mcp/list_concepts
   - mcp/get_concept
@@ -54,6 +55,37 @@ that, not the placeholder:
 <okfit> sync --dry-run
 ```
 
+## Create a concept with okfit new
+
+To make a new concept, run `<okfit> new <type> --set name=value ...` instead
+of writing the file: it fills the type's scaffold (the frontmatter, body and
+file name the bundle's config declares for it), so the file starts with the
+right keys, a `status: draft` and a `generated` block, and lands in the
+directory the layout gives the type. Call `mcp-describe_vocabulary`
+first: each type lists its scaffold's options (`--set` names), which are
+required, and the values an option takes. Then run it, one `--set` per option:
+
+```bash
+<okfit> new Decision --set title="Use Effect v4" --set description="Why the engine is on Effect v4."
+```
+
+- It writes one new file only, inside the bundle, and never over an existing
+  file, through a link, or as `index.md` or `log.md`. It exits `64` and writes
+  nothing when it refuses (an undeclared type, a missing or unknown option, a
+  value that is not one line of text, a file already there); read the
+  message, fix the call and run it again. A project with several bundles takes
+  `--bundle <name>`. `--dry-run` shows the file it would make.
+- When the config sets `[actors] agent`, the file's `generated` block names
+  that actor and the clock's time, so you do not type either; with no agent
+  set, no `generated` block is written (rule 3 and rule 4 still hold for
+  later edits). It never writes `verified` or `x-okfit-integrity`.
+- It lists the keys the type requires that the scaffold cannot write (a list
+  or structured key such as `sources` or `x-okfit-renders`) as "still to add
+  by hand". Add them with an edit, then write the body, run `<okfit> sync`
+  and `<okfit> validate`.
+- A CLI that does not know `new` is older than the plugin expects: write the
+  file by hand under the rules below.
+
 ## The twenty-three rules
 
 1. Only `type` is required; never invent required fields beyond what the
@@ -71,7 +103,8 @@ that, not the placeholder:
 2. Never add or edit `verified` or any `x-okfit-integrity` key; editing a verified
    concept is fine, and the edit surfaces as `verified-drift` for a human.
 3. Stamp `generated.by` on meaningful changes; never the legacy
-   `timestamp`. `okfit sync` writes `generated.at` and
+   `timestamp`. `okfit new` writes the `generated` block of a concept it
+   makes, and `okfit sync` writes `generated.at` and
    `x-okfit-integrity.generated.body`; never type either by hand.
 4. `generated.by` uses the actor convention (`okf-spec`'s actor-convention
    section).
@@ -224,8 +257,11 @@ that, not the placeholder:
 
 Core treats `generated.at` as optional (`CORE/Generated.ts:29`); this
 skill instructs writers to leave it unset until `okfit sync` supplies the
-value rather than typing a guess (rule 3). `generated.by` stays required
-(`CORE/Generated.ts:28`) and is always hand-stamped.
+value rather than typing a guess (rule 3). A concept made by `okfit new`
+already carries the clock's `generated.at` beside the configured agent's
+`generated.by`, and `okfit sync` re-stamps it from git once the file is
+committed. `generated.by` stays required (`CORE/Generated.ts:28`) and is
+stamped by `okfit new` or by hand.
 
 `x-okfit-integrity` is okfit's own top-level extension family, not part of OKF, and it holds every digest. `x-okfit-integrity.generated.body` is the first 16
 hex characters of a sha256 of the concept's normalized body, written by

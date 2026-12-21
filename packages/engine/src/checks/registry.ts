@@ -1,19 +1,19 @@
 import type { AnyCheck } from "@okfit/core";
 import { CoreChecks, LINT_CODE_ORDER } from "@okfit/core";
-import type { Profile } from "@okfit/profiles";
-import { PROFILE_NAMES, Profiles, Provenance, Trust } from "@okfit/profiles";
+import { Provenance, Trust } from "@okfit/profiles";
 import { Option } from "effect";
+import type { LoadedProfile } from "../profiles/load.js";
 import { ENGINE_CHECKS } from "./engineChecks.js";
 
 /**
  * The checks every engine runs, in registration order: the two load-time checks (the walk's findings, then each
  * document's parse findings), core's checks in `LINT_CODE_ORDER` (the per-document lints, `broken-links`, the bundle
- * ones: the config's two, `actor-email`'s two halves and `missing-index`), then provenance's two `generated-at-drift`
+ * ones: the config's two, `scaffold-invalid`, `actor-email`'s two halves and `missing-index`), then provenance's two `generated-at-drift`
  * checks (the body digest per document, then git history per document, served by `GitFacts`), then profiles'
  * `verified-drift` (`Trust.check`, one per document, under every profile), then the engine's own lints: `resources`,
  * `untracked`, `surfaces` and `references`. Every code a core rule reports, and every code of the engine's four lints,
  * is a code of a check here, so no rule runs outside the registry. The conformance tier is not a check. A profile adds
- * its own checks for the roots it governs (`Profile.checks`: software-project's `publications`); they are not listed here.
+ * its own checks for the roots it governs (`LoadedProfile.checks`, such as the `software-project` profile's two); they are not listed here.
  *
  * @internal
  */
@@ -22,6 +22,7 @@ export const BUILTIN_CHECKS: ReadonlyArray<AnyCheck> = [
 	CoreChecks.loadDocument,
 	CoreChecks.configUnknownKey,
 	CoreChecks.configOkfVersionStale,
+	CoreChecks.scaffoldInvalid,
 	CoreChecks.unknownType,
 	CoreChecks.requiredKeyMissing,
 	CoreChecks.fieldValueUnknown,
@@ -57,7 +58,7 @@ const NONE: ReadonlyArray<AnyCheck> = [];
  *
  * @internal
  */
-export const profileChecksOf = (profile: Option.Option<Profile>): ReadonlyArray<AnyCheck> =>
+export const profileChecksOf = (profile: Option.Option<LoadedProfile>): ReadonlyArray<AnyCheck> =>
 	Option.getOrUndefined(profile)?.checks ?? NONE;
 
 /**
@@ -78,21 +79,20 @@ export const withoutDisabled = (
 const LOCAL_TRACKED_ID = "config-local-tracked";
 
 /**
- * The ids in `disabled` that name nothing the engine can switch off: no check of `checks`, none of any named profile (its
- * checks are added only for a bundle that has the profile, so a front end may name one before any bundle does) and not
- * the set step's `config-local-tracked`. Sorted. A mistyped id would otherwise leave its check running with no word.
+ * The ids in `disabled` that name nothing the engine can switch off: no check of `checks`, none of `profileChecks` (the
+ * ids of every check a built-in profile adds: they are added only for a bundle that has the profile, so a front end may
+ * name one before any bundle does) and not the set step's `config-local-tracked`. Sorted. A mistyped id would otherwise
+ * leave its check running with no word.
  *
  * @internal
  */
 export const unknownDisabled = (
 	checks: ReadonlyArray<AnyCheck>,
 	disabled: ReadonlySet<string> | undefined,
+	profileChecks: ReadonlySet<string>,
 ): ReadonlyArray<string> => {
 	if (disabled === undefined || disabled.size === 0) return [];
-	const known = new Set<string>([LOCAL_TRACKED_ID, ...checks.map((check) => check.id)]);
-	for (const name of PROFILE_NAMES) {
-		for (const check of profileChecksOf(Profiles.get(name))) known.add(check.id);
-	}
+	const known = new Set<string>([LOCAL_TRACKED_ID, ...checks.map((check) => check.id), ...profileChecks]);
 	return [...disabled].filter((id) => !known.has(id)).toSorted();
 };
 
@@ -107,18 +107,11 @@ export const unknownDisabled = (
 export const PRODUCER_ORDER: ReadonlyArray<string> = [...LINT_CODE_ORDER, "generated-at-drift"];
 
 /**
- * The checks after those, in the order their lints ran: trust, then the engine's four and the profile's publications,
- * as the old report gave them (resources, untracked, publications, surfaces, references). They are placed by the id of
+ * The checks after those, in the order their lints report: trust, then the engine's four and the profile's publications
+ * (resources, untracked, surfaces, references). They are placed by the id of
  * the check that reported, not by code, because `resource-outside-project` is reported by two of them, at two places.
  */
-const TRAILING_ORDER: ReadonlyArray<string> = [
-	"verified-drift",
-	"resources",
-	"untracked",
-	"publications",
-	"surfaces",
-	"references",
-];
+const TRAILING_ORDER: ReadonlyArray<string> = ["verified-drift", "resources", "untracked", "surfaces", "references"];
 
 /** The lint-coded findings of a load: the codes of the two load-time checks. */
 const LOAD_CODES: ReadonlySet<string> = new Set([...CoreChecks.loadWalk.codes, ...CoreChecks.loadDocument.codes]);

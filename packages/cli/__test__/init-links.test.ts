@@ -94,6 +94,65 @@ describe("okfit init refuses to write a scaffold file through a link", () => {
 		),
 	);
 
+	// The directories `init` creates come from the profile manifest's `[layout]`, so the refusal covers them too: a link
+	// at a layout directory, or at the `index.md` inside one, is refused before a byte is written.
+	it.effect("a dangling link at a layout directory is refused, and the directory it points to is not made", () =>
+		initOver(
+			async (cwd, outside) => {
+				await mkdir(`${cwd}/okf`);
+				await symlink(`${outside}/made-through-link`, `${cwd}/okf/decisions`);
+			},
+			({ failure, project, outside }) =>
+				Effect.gen(function* () {
+					assert.instanceOf(failure, InitLinkError);
+					assert.deepStrictEqual(renderTyped(failure), [
+						"error: okf/decisions/index.md is, or sits under, a symbolic link, so okfit init writes nothing through it; nothing was written",
+					]);
+					assert.isFalse(yield* Effect.promise(() => exists(`${outside}/made-through-link`)));
+					assert.isFalse(yield* Effect.promise(() => exists(`${project.cwd}/okfit.toml`)));
+					assert.deepStrictEqual(yield* Effect.promise(() => readdir(`${project.cwd}/okf`)), ["decisions"]);
+				}),
+		),
+	);
+
+	it.effect("a link at a layout directory's index.md is refused, and the file it names is untouched", () =>
+		initOver(
+			async (cwd, outside) => {
+				await writeFile(`${outside}/keep.md`, "keep\n");
+				await mkdir(`${cwd}/okf/modules`, { recursive: true });
+				await symlink(`${outside}/keep.md`, `${cwd}/okf/modules/index.md`);
+			},
+			({ failure, project, outside }) =>
+				Effect.gen(function* () {
+					assert.instanceOf(failure, InitLinkError);
+					assert.deepStrictEqual(renderTyped(failure), [
+						"error: okf/modules/index.md is, or sits under, a symbolic link, so okfit init writes nothing through it; nothing was written",
+					]);
+					assert.strictEqual(yield* Effect.promise(() => readFile(`${outside}/keep.md`, "utf8")), "keep\n");
+					assert.isFalse(yield* Effect.promise(() => exists(`${project.cwd}/okfit.toml`)));
+					assert.isFalse(yield* Effect.promise(() => exists(`${project.cwd}/okf/decisions`)));
+				}),
+		),
+	);
+
+	it.effect("control: a layout directory that is a link to a directory of the project is still followed", () =>
+		Effect.acquireUseRelease(
+			Effect.promise(async () => {
+				const project = await makeInitProject();
+				await mkdir(`${project.cwd}/okf`);
+				await mkdir(`${project.cwd}/real-decisions`);
+				await symlink(`${project.cwd}/real-decisions`, `${project.cwd}/okf/decisions`);
+				return project;
+			}),
+			(project) =>
+				Effect.gen(function* () {
+					yield* runInit(project).pipe(Effect.provide(CliTheme.layerTest()));
+					assert.isTrue(yield* Effect.promise(() => exists(`${project.cwd}/real-decisions/index.md`)));
+				}),
+			(project) => Effect.promise(() => removeInitProject(project)),
+		),
+	);
+
 	// `missing` is absent, so the link dangles and its text leads back to itself: Node answers `NotFound` for every path
 	// under it, and a walk that follows the text never returns. It is a link out, refused like any other.
 	for (const [name, text] of [

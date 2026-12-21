@@ -2,15 +2,14 @@ import { resolve } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import type { Diagnostic } from "@okfit/core";
 import { OkfitConfig } from "@okfit/core";
-import { Profiles } from "@okfit/profiles";
 import { Effect } from "effect";
 import { PROFILES_FIXTURES, runOnDisk } from "../utils/profileFixtures.js";
+import { softwareProjectConfig } from "../utils/profiles.js";
 
 // The lints the software-project profile's own fixture bundles raise, asked of the engine: the profile package asserts
-// what `Profiles.softwareProject.check` says about the same bundles and cannot run the engine's checks.
+// what the profile's own checks say about the same bundles (with the profile loaded, not here: these runs have none).
 
-const profile = Profiles.softwareProject;
-const merged = OkfitConfig.merge(OkfitConfig.DEFAULTS, profile.config);
+const merged = OkfitConfig.merge(OkfitConfig.DEFAULTS, softwareProjectConfig);
 
 const lintOf = (relative: string) =>
 	Effect.map(runOnDisk(resolve(PROFILES_FIXTURES, relative), merged), (result) => ({

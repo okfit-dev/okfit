@@ -1,14 +1,17 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import * as nodePath from "node:path";
 import * as vscode from "vscode";
 import type { LanguageClientOptions, ServerOptions } from "vscode-languageclient/node";
 import { LanguageClient, TransportKind } from "vscode-languageclient/node";
-import { CONFIG_GLOB, LOCAL_CONFIG_GLOB } from "./config-glob.js";
+import { CONFIG_GLOB, DOCUMENT_SELECTOR, LOCAL_CONFIG_GLOB } from "./config-glob.js";
 import { nextCandidate } from "./next-candidate.js";
+import { findNodeOnPath } from "./node-on-path.js";
 import type { ServerLaunch } from "./resolve-server.js";
 import { resolveServer } from "./resolve-server.js";
 import type { ServerVersionDeps } from "./server-version.js";
 import { readWorkspaceServerVersion as pureReadWorkspaceServerVersion } from "./server-version.js";
 import { MIN_SERVER_VERSION } from "./versions.js";
+import { initializationOptionsOf } from "./workspace-trust.js";
 
 // vscode-languageclient@10.1.1's package.json `exports` map only declares
 // "./node" (types + a "node" condition), not "./node.js" -- so the bare
@@ -19,7 +22,13 @@ import { MIN_SERVER_VERSION } from "./versions.js";
 
 const serverOptions = (launch: ServerLaunch): ServerOptions =>
 	launch.kind === "command"
-		? { command: launch.command, args: [...launch.args], transport: TransportKind.stdio }
+		? {
+				command: launch.command,
+				args: [...launch.args],
+				transport: TransportKind.stdio,
+				// Only the PATH-node launch sets a working directory; the others keep the client's default (the workspace folder).
+				...(launch.cwd === undefined ? {} : { options: { cwd: launch.cwd } }),
+			}
 		: { module: launch.module, transport: TransportKind.stdio };
 
 /**
@@ -50,13 +59,15 @@ const disposeAll = (disposables: ReadonlyArray<vscode.Disposable>): void => {
 	for (const disposable of disposables) disposable.dispose();
 };
 
-const clientOptions = (fileEvents: ReadonlyArray<vscode.FileSystemWatcher>): LanguageClientOptions => ({
-	documentSelector: [
-		{ scheme: "file", language: "markdown" },
-		{ scheme: "file", pattern: CONFIG_GLOB },
-	],
+const clientOptions = (
+	fileEvents: ReadonlyArray<vscode.FileSystemWatcher>,
+	trusted: boolean,
+): LanguageClientOptions => ({
+	documentSelector: [...DOCUMENT_SELECTOR],
 	synchronize: { fileEvents: [...fileEvents] },
 	outputChannelName: "okfit language server",
+	// A workspace in restricted mode is told to the server, which then runs no profile code (workspace-trust.ts).
+	initializationOptions: initializationOptionsOf(trusted),
 });
 
 export interface ClientDeps {
@@ -100,6 +111,15 @@ const realPath = (path: string): string => {
  * contract; `realpath` mirrors `realPath` above (best-effort, falls back to
  * its own input on failure).
  */
+/** Whether `path` is a regular file; a path that cannot be read is not one. */
+const isFile = (path: string): boolean => {
+	try {
+		return statSync(path).isFile();
+	} catch {
+		return false;
+	}
+};
+
 const serverVersionDeps: ServerVersionDeps = {
 	readFile: (path: string): string | undefined => {
 		try {
@@ -121,7 +141,9 @@ const readWorkspaceServerVersion = (folderPath: string): string | undefined =>
 	pureReadWorkspaceServerVersion(serverVersionDeps, folderPath);
 
 /**
- * Builds and starts the one language client for this window. Tries
+ * Builds and starts the one language client for this window. In a workspace
+ * that is not trusted the only candidate is the bundled server, and it is told
+ * so (`initializationOptions.workspaceTrusted`). Tries
  * `resolveServer`'s candidates in priority order: a candidate that throws
  * on `start()`, or a `"workspace"`-sourced candidate that starts but lacks
  * the `okfit/concepts` capability, is logged and abandoned in favor of the
@@ -134,12 +156,16 @@ const readWorkspaceServerVersion = (folderPath: string): string | undefined =>
  * `synchronize.fileEvents` watcher itself (see `createWatchers`).
  */
 export const startClient = async (deps: ClientDeps): Promise<StartedClient> => {
+	// Read at every start, never cached: trusting the workspace restarts the client (extension.ts), and that restart must
+	// see the new answer both for the candidates and for the server's `initializationOptions`.
+	const trusted = vscode.workspace.isTrusted;
 	const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => ({
 		path: folder.uri.fsPath,
 		settingPath: vscode.workspace.getConfiguration("okfit.lsp", folder.uri).get<string>("serverPath"),
 	}));
 	const bundledModule = vscode.Uri.joinPath(deps.extensionUri, "dist", "server.js").fsPath;
 	const { candidates, notes, outdated } = resolveServer({
+		trusted,
 		folders,
 		bundledModule,
 		exists: existsSync,
@@ -147,8 +173,31 @@ export const startClient = async (deps: ClientDeps): Promise<StartedClient> => {
 		hostNode: process.versions.node,
 		readVersion: readWorkspaceServerVersion,
 		minServerVersion: MIN_SERVER_VERSION,
+		// A `node` from PATH is looked up here, never left to the operating system: see `node-on-path.ts`.
+		findNode: () =>
+			findNodeOnPath({
+				path: nodePath,
+				platform: process.platform,
+				pathEnv: process.env.PATH ?? process.env.Path,
+				workspaceFolders: folders.map((folder) => folder.path),
+				isFile,
+				realPath,
+			}),
 	});
 	for (const note of notes) deps.log(note);
+	if (candidates.length === 0) {
+		// A host Node too old for the bundled server, with no `node` that is safe to use: nothing is started. Trusting the
+		// workspace restarts the client (extension.ts), which looks again.
+		void vscode.window
+			.showErrorMessage(
+				`okfit language server did not start: ${notes.at(-1) ?? "no server could be resolved."}`,
+				"Open Output",
+			)
+			.then((selection) => {
+				if (selection === "Open Output") deps.show();
+			});
+		throw new Error("okfit language server: no server candidate is safe to start.");
+	}
 	if (outdated.length > 0) {
 		deps.log(
 			`okfit language server: ${outdated.length} workspace folder(s) run @okfit/lsp older than ${MIN_SERVER_VERSION}: ${outdated.map((o) => `${o.folder} (${o.version})`).join(", ")}.`,
@@ -163,7 +212,7 @@ export const startClient = async (deps: ClientDeps): Promise<StartedClient> => {
 			"okfit.lsp",
 			"okfit language server",
 			serverOptions(launch),
-			clientOptions(watchers),
+			clientOptions(watchers, trusted),
 		);
 		try {
 			await client.start();

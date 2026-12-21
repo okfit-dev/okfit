@@ -1,11 +1,23 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { OkfitConfig } from "@okfit/core";
-import { Actor, CONFIG_SCHEMA_VERSION } from "@okfit/core";
+import { UntrustedText } from "@effected/kit";
+import type { LintCode as LintCodeName } from "@okfit/core";
+import { Actor, CONFIG_SCHEMA_VERSION, LintCode, OkfitConfig } from "@okfit/core";
 import { Effect, Option, Schema } from "effect";
 import { describeChecks } from "../../src/checks/status.js";
 import { ContextEnvelope, contextEnvelope } from "../../src/render/context.js";
 
 const actor = Schema.decodeUnknownSync(Actor);
+
+/** What `codes` lists for a bundle with no profile: every core lint code once, in code order, owned by core. */
+const CORE_CODES = (config: OkfitConfig) =>
+	[...LintCode.literals].sort().map((code: LintCodeName) => ({
+		code,
+		owner: "core",
+		source: "core.lint" as const,
+		default: OkfitConfig.lintCodeInfo(code).default,
+		severity: OkfitConfig.severityFor(config, code),
+		description: OkfitConfig.lintCodeInfo(code).description,
+	}));
 
 /** A fully specified merged config: every field `contextEnvelope` reads is present (decision 5). */
 const fullConfig: OkfitConfig = {
@@ -42,6 +54,18 @@ const baseInput = {
 	configStates: [],
 } as const;
 
+/** What every concept scaffold takes whatever the type declares: a title and a one-sentence description. */
+const DERIVED_OPTIONS = [
+	{ name: "title", description: "The concept's title.", required: true, kind: null, values: null },
+	{
+		name: "description",
+		description: "One sentence on what the concept covers.",
+		required: true,
+		kind: null,
+		values: null,
+	},
+] as const;
+
 describe("contextEnvelope", () => {
 	it.effect("builds a fully specified envelope, deepStrictEqual, types/tags sorted by name", () =>
 		Effect.sync(() => {
@@ -55,6 +79,7 @@ describe("contextEnvelope", () => {
 				config_path: "/repo/okfit.toml",
 				profile: "software-project",
 				profile_requested: "software-project",
+				profile_source: null,
 				index_path: "/repo/okf/index.md",
 				index_exists: true,
 				actors: { agent: "okfit/claude-code" },
@@ -67,6 +92,9 @@ describe("contextEnvelope", () => {
 						required: null,
 						require_verified: true,
 						fields: [],
+						origin: "project",
+						scaffold: { file: "{slug}.md", options: DERIVED_OPTIONS },
+						scaffold_error: null,
 					},
 					{
 						name: "Module",
@@ -88,13 +116,38 @@ describe("contextEnvelope", () => {
 							{ name: "layer", description: "Free text.", kind: null, values: null },
 							{ name: "resource", description: "Where the code lives.", kind: "path", values: null },
 						],
+						origin: "project",
+						scaffold: {
+							file: "{slug}.md",
+							options: [
+								...DERIVED_OPTIONS,
+								{ name: "resource", description: "Where the code lives.", required: true, kind: "path", values: null },
+								{
+									name: "kind",
+									description: "What sort of unit.",
+									required: true,
+									kind: null,
+									values: [
+										{ name: "website", description: "A site." },
+										{ name: "package", description: "An npm package." },
+									],
+								},
+							],
+						},
+						scaffold_error: null,
 					},
 				],
 				// "architecture" < "testing".
 				tags: [
-					{ name: "architecture", description: "Concerns the shape of the system rather than one module." },
-					{ name: "testing", description: "Concerns how the system is verified." },
+					{
+						name: "architecture",
+						description: "Concerns the shape of the system rather than one module.",
+						origin: "project",
+					},
+					{ name: "testing", description: "Concerns how the system is verified.", origin: "project" },
 				],
+				// No profile was handed in: core's codes are the whole list.
+				codes: CORE_CODES(fullConfig),
 				trust: null,
 				// Empty lists were handed in: both are present and empty, never absent.
 				checks: [],
@@ -125,6 +178,27 @@ describe("contextEnvelope", () => {
 			assert.deepStrictEqual(contextEnvelope({ ...baseInput, config: fullConfig, checks: ran }).checks, ran);
 		}),
 	);
+
+	it("cleans the path of a profile source as the MCP does, and leaves every other tier's path as it was", () => {
+		// a profile directory is another party's name: it may carry an escape sequence or a line break
+		const hostile = "/repo/prof\u001b[31m\nowned/okfit-profile.toml";
+		const configStates = [
+			{ path: hostile, tier: "project", state: "committed", reason: null },
+			{ path: hostile, tier: "profile", state: "rejected", reason: "the manifest is not valid TOML" },
+		] as const;
+		const built = contextEnvelope({ ...baseInput, config: fullConfig, configStates });
+		assert.strictEqual(built.config_states[0]?.path, hostile);
+		assert.strictEqual(built.config_states[1]?.path, UntrustedText.verbatim(hostile));
+		assert.notInclude(built.config_states[1]?.path ?? "", "\u001b");
+		assert.notInclude(built.config_states[1]?.path ?? "", "\n");
+		// control: a plain path passes through unchanged
+		const plain = contextEnvelope({
+			...baseInput,
+			config: fullConfig,
+			configStates: [{ path: "/repo/prof/okfit-profile.toml", tier: "profile", state: "committed", reason: null }],
+		});
+		assert.strictEqual(plain.config_states[0]?.path, "/repo/prof/okfit-profile.toml");
+	});
 
 	it("requires checks and configStates: a call without either does not compile", () => {
 		const { checks: _checks, ...withoutChecks } = baseInput;
@@ -188,7 +262,17 @@ describe("contextEnvelope", () => {
 			const config: OkfitConfig = { extensions: {}, types: { Project: {} } };
 			const built = contextEnvelope({ ...baseInput, config });
 			assert.deepStrictEqual(built.types, [
-				{ name: "Project", description: null, guidance: null, required: null, require_verified: null, fields: [] },
+				{
+					name: "Project",
+					description: null,
+					guidance: null,
+					required: null,
+					require_verified: null,
+					fields: [],
+					origin: "project",
+					scaffold: { file: "{slug}.md", options: DERIVED_OPTIONS },
+					scaffold_error: null,
+				},
 			]);
 			assert.isTrue(Object.hasOwn(built.types[0] ?? {}, "description"));
 			assert.isTrue(Object.hasOwn(built.types[0] ?? {}, "guidance"));

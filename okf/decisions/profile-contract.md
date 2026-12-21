@@ -1,0 +1,83 @@
+---
+type: Decision
+title: A profile is a manifest plus an optional module that gets okfit's runtime as an argument
+description: Why a profile is split into a TOML manifest and a code module, why the module receives the running okfit's values instead of importing them, why every profile code and check id is namespaced with no bare alias, why one loader serves every profile, and what a profile may not define.
+tags:
+  - architecture
+  - config
+sources:
+  - resource: ../../packages/core/src/Profile.ts
+    title: The public contract, the manifest schema, ProfileApi and the helpers.
+  - resource: ../../packages/engine/src/profiles/load.ts
+    title: The one loader and the check-to-manifest match.
+  - resource: ../../packages/profiles/src/builtin.ts
+    title: BUILTIN_PROFILES, the list the okfit distribution ships.
+  - resource: ../interfaces/profile-contract.md
+    title: What the contract is, from a profile author's side.
+generated:
+  by: okfit/claude-code
+  at: 2026-12-21T05:19:34Z
+status: draft
+x-okfit-integrity:
+  generated:
+    body: c6cd91363f730258
+---
+
+# A profile is a manifest plus an optional module that gets okfit's runtime as an argument
+
+## Context
+
+A profile says what a bundle should contain (types, tags, severities, layout) and may add checks. Before the public
+contract the default profile was a literal inside `@okfit/profiles` that the engine knew by name, and a check could
+not come from anywhere else. Profiles that live in a repository or ship as packages need a form that okfit can read
+without running them, because [who may run profile code](profile-code-trust.md) is the user's choice and a profile
+must still describe its vocabulary when its code is withheld. The contract itself is
+[the profile contract](../interfaces/profile-contract.md).
+
+## Decision
+
+- **A profile is a TOML manifest and, optionally, a code module.** The manifest is data and everything that must
+  load when code is switched off: definitions, codes, layout and the declarations of its checks. The module only
+  supplies the `run` of each declared check. One TypeScript module exporting everything was rejected: loading a
+  module runs it, so definitions could not load while code is withheld.
+- **The module receives okfit's runtime as an argument and imports only types.** `register(api)` gets `Check`,
+  `Facts`, `Diagnostic`, `DiagnosticRange`, `Effect`, `Path` and `Digest` from the running okfit. Peer-importing
+  `@okfit/core` and `effect` was rejected: a globally installed okfit and a repository's own dependencies resolve
+  different copies, and an Effect from another copy cannot be run. The cost is a narrower API for authors. Widening
+  `ProfileApi`, like adding a manifest key, is a new contract version, so an older okfit refuses a profile that uses
+  it with `profile-contract-unsupported` and its clear message, not with `manifest-invalid` or `code-failed`; a
+  version-floor key in the manifest was rejected, because the contract major already is the floor.
+- **Every code and check id a profile owns is `<namespace>/<name>`, the namespace being `[profile] name`, with no
+  bare alias.** A later core code cannot collide with a published profile's. The five codes the default profile
+  once reported bare (`publication-drift`, `publication-orphan` and the three `project-*`) were renamed to
+  `software-project/...` in a breaking change; their two `[lint]` keys went, and a config that still sets them gets
+  `config-unknown-key` naming the new home. A frozen table that lent the old spellings was rejected as a permanent
+  exception to the rule. Namespaces okfit holds (`core`, `okf`, `okfit`, `markdown` and the others the interface
+  lists, `none` and the bare core lint keys) cannot be a profile's.
+- **One loader serves every profile.** `loadProfile` judges the contract, decodes the manifest, calls `register` and
+  matches the checks it returned to the manifest's declarations; any difference refuses the profile whole. A
+  built-in profile differs only in how its module is obtained: the front end passes a static import, because the CLI
+  is a bundle and a dynamic import of its own dependency by specifier is fragile there. The engine imports neither
+  `@okfit/profiles/software-project` nor `@okfit/profiles/builtin` and names no profile (a boundary test holds it).
+- **A profile defines no facts.** It declares checks that read the facts core publishes. The fact graph is not
+  public and a fact's compute is synchronous and pure; a check that needs a derived value computes it in a memoized
+  check. A check that reads a key the engine does not supply refuses the profile.
+- **The default profile lives in `@okfit/profiles` at two subpaths** (`software-project`, `builtin`) and the library
+  half (provenance, trust, derivation, git history) stays at the root. Provenance (`generated-at-drift`) and trust
+  (`verified-drift`) are okfit's own integrity checks and run under every profile, including none.
+- **A built-in profile is exempt from the code switch, the checkout trust and the grant**: its code is okfit's own,
+  trusted by installing okfit, and switching it off would silently drop the publication and Project findings.
+- **A load failure is a finding, not a stderr line**: `profile-unloadable`, `profile-contract-unsupported` and
+  `profile-code-skipped` are core lint codes about config, on the file that names the profile. An unknown name in
+  the string form of `[bundle] profile` keeps its older warning and defaults, because a new `error` finding would
+  change the exit code of existing configs.
+- **A type's scaffold is the key `scaffold`, not `constructor`**, because a property of that name is `Object` on
+  every plain object: a type with none would read back a function, and every reader would need an own-key guard to
+  be safe. `new` was rejected as a reserved word in a property position.
+
+## Consequences
+
+An author writes two files. A manifest written for another contract major still decodes, so the refusal names it.
+A profile's module is code that runs with the user's permissions once allowed; this Decision only decides its shape,
+and [the trust Decision](profile-code-trust.md) and [the grant](profile-code-grants.md) decide whether it runs.
+Resolution from a path or a package is [its own Decision](profile-resolution.md).

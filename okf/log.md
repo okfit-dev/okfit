@@ -1,7 +1,53 @@
 # Log
 
+## 2026-12-21
+
+* Updated A profile resolves from a path or a package, inside the repository that names it
+* Updated Agent plugin hooks contract
+* Updated CLI
+* Updated Engine
+* Updated Exit codes are a fixed six-value total order
+* Updated LSP
+* Added Profile code also needs a grant the user made on this machine, and an agent cannot make one
+* Updated Profile code runs only where the consumer's own config lets it, and false wins
+* Added The guard that keeps agents from granting profile code reads a shell command, not what a script, an alias or an environment file holds
+* Updated VS Code Extension
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated okfit config file schema
+* Updated okfit-mcp — MCP tool and resource contract
+* Updated Interactive prompts are gated by audience and terminal, and the audience refuses nothing but a profile-code grant
+* Added A profile is a manifest plus an optional module that gets okfit's runtime as an argument
+* Updated Core
+* Updated Profiles
+* Added The profile contract
+
 ## 2026-12-20
 
+* Updated A CLI command with no target acts on every bundle it may act on, and refuses before anything interactive
+* Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context
+* Updated A bundle's project root is its own, and a reference root widens what okfit may read
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated A documentation site at okfit.dev
+* Updated A knowledge repository is flat, one directory per bundle, and one or several repositories are both supported
+* Updated AI Plugins
+* Updated Access is read or read-write, and okfit's own writers refuse a read-only bundle
+* Updated Agent plugin hooks contract
+* Updated Agents submit per task and generated files are regenerated, not merged
+* Updated Core
+* Updated Engine
+* Updated Profiles
+* Updated Several bundles, mounted bundles and visibility
+* Updated Sub-package READMEs
+* Updated Telemetry export at the three entry points
+* Updated The terms are bundle set, checkout, knowledge repository and reference root, and a name is two to 32 characters
+* Updated VS Code Extension
+* Updated Workspace
+* Updated okfit bundles settle follows submitted pull requests until they land, repairing by lease-guarded rebuild or handing the conflict to the agent
+* Updated okfit config file schema
+* Updated okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents
+* Updated okfit-mcp — MCP tool and resource contract
+* Updated Each bundle picks its own profile, and one Project at the bundle root is a per-bundle rule
+* Updated Exactly one Project concept, at the bundle root
 * Updated A refused link is classified by the file's whole real path
 * Updated Core
 * Updated Engine
@@ -14,6 +60,13 @@
 * Updated The MCP server writes through one tool, and only the two safe migration fixes
 * Updated okfit sync's log mode appends into the newest logged day and dedupes on its own spellings
 * Updated okfit-mcp — MCP tool and resource contract
+* Updated Tests run in tiers chosen by file name and two named lists, and e2e children run built siblings
+* Updated The fact graph is the kit's @effected/facts, a contract over effect/reactivity
+* Added A profile resolves from a path or a package, inside the repository that names it
+* Added Profile code runs only where the consumer's own config lets it, and false wins
+* Updated The local config file is a project-tier overlay, never part of discovery
+* Updated LSP
+* Updated Config discovery is assembled through AppConfig.layer, not a hand-rolled resolver chain
 
 ## 2026-12-19
 
@@ -45,6 +98,7 @@
 * Updated Engine
 * Updated Reference root
 * Updated Profiles
+* Updated okfit config file schema
 * Updated Core
 * Updated The fact graph is okfit's own contract over effect/reactivity, kept inside one folder
 * Updated Telemetry export at the three entry points

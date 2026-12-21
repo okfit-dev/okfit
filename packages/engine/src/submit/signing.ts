@@ -10,8 +10,7 @@ import { SubmitRefusal } from "./policy.js";
  * @public
  */
 export type Signing =
-	| { readonly sign: false }
-	| { readonly sign: true; readonly config: Readonly<Record<string, string>> };
+	{ readonly sign: false } | { readonly sign: true; readonly config: Readonly<Record<string, string>> };
 
 /** The user's and the machine's scopes, never the checkout's own (it is another repository's content), in git's read order. */
 const USER_SCOPES: ReadonlyArray<string> = ["system", "global"];

@@ -3,6 +3,7 @@ import * as vscode from "vscode";
 import type { LanguageClient } from "vscode-languageclient/node";
 import { startClient } from "./client.js";
 import { registerCommands } from "./commands.js";
+import { registerGrantAction } from "./grant-terminal.js";
 import { outdatedNotice } from "./resolve-server.js";
 import { createSerialQueue } from "./serial-queue.js";
 import { BASE_COMMANDS, commandSupport } from "./server-commands.js";
@@ -13,6 +14,7 @@ import { ConceptsProvider } from "./tree/provider.js";
 import type { ConceptsResult } from "./tree/wire.js";
 import { REFRESH_COMMAND, VERIFY_AND_MARK_STABLE_COMMAND } from "./tree/wire.js";
 import { MIN_SERVER_VERSION } from "./versions.js";
+import { restartOnTrustGrant } from "./workspace-trust.js";
 
 // `createLanguageStatusItem`'s `selector` is never empty: VS Code hides an
 // item only through disposal, never through an empty selector, so a document
@@ -154,6 +156,9 @@ export const { activate, deactivate } = defineExtension(async (context) => {
 	};
 	useDisposable(vscode.window.onDidChangeActiveTextEditor(() => refreshContexts()));
 	useDisposable(vscode.languages.onDidChangeDiagnostics(() => updateStatus()));
+
+	// The quick fix on a held profile-code diagnostic: opens a terminal with `okfit trust` typed for the user to run.
+	for (const disposable of registerGrantAction()) useDisposable(disposable);
 
 	registerCommands(
 		() => provider,
@@ -337,6 +342,9 @@ export const { activate, deactivate } = defineExtension(async (context) => {
 	// `okfit.lsp.serverPath` into the candidate list `startClient` builds from
 	// `vscode.workspace.workspaceFolders` -- restart to re-resolve it.
 	useDisposable(vscode.workspace.onDidChangeWorkspaceFolders(restart));
+	// The server was started in restricted mode (the bundled one only) and told at `initialize` that the workspace is not
+	// trusted (client.ts): trusting the workspace restarts it, which re-resolves the candidates and tells the new server again.
+	useDisposable(restartOnTrustGrant(vscode.workspace, restart));
 	// The first start runs through the same queue as every restart, and never
 	// rejects out of it -- `startClient` already logs and shows its own
 	// failure dialog -- so activation always resolves; the listener above,

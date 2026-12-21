@@ -1,5 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Schema } from "effect";
+import { StoreDocument } from "@effected/schemastore";
+import { Result, Schema } from "effect";
+import { LintTable } from "../src/LintTable.js";
 import {
 	CONFIG_SCHEMA_VERSION,
 	SCHEMA_DIRECTIVE,
@@ -39,7 +41,7 @@ const document = () =>
 const properties = () => document().properties as Record<string, Record<string, unknown>>;
 
 describe("okfitConfigDocumentFields", () => {
-	it("drops extensions and keeps the other fourteen top-level keys", () => {
+	it("drops extensions and keeps the other fifteen top-level keys", () => {
 		assert.deepStrictEqual(Object.keys(properties()).sort(), [
 			"actors",
 			"bundle",
@@ -51,6 +53,7 @@ describe("okfitConfigDocumentFields", () => {
 			"lifecycle",
 			"lint",
 			"okf_version",
+			"profiles",
 			"references",
 			"repo",
 			"settle",
@@ -92,7 +95,7 @@ describe("okfitConfigDocumentFields", () => {
 		assert.strictEqual(root.additionalProperties, undefined);
 		assert.strictEqual(root.required, undefined);
 		assert.deepStrictEqual(root.allOf, [{ type: "object", additionalProperties: {} }]);
-		for (const key of ["bundle", "concepts", "lifecycle", "actors", "lint", "submit", "settle"]) {
+		for (const key of ["bundle", "concepts", "lifecycle", "actors", "submit", "settle", "lint"]) {
 			assert.strictEqual(properties()[key]?.additionalProperties, false, key);
 		}
 		const settleProps = properties().settle?.properties as Record<string, Record<string, unknown>>;
@@ -101,6 +104,34 @@ describe("okfitConfigDocumentFields", () => {
 		// J-12: no annotation carries an `identifier`, so nothing is hoisted.
 		assert.strictEqual(root.$defs, undefined);
 		assert.strictEqual(root.definitions, undefined);
+	});
+
+	// `[lint]` is a `StructWithAdditional` (see LintTable.ts): the core keys are `properties` and every other key is a
+	// `[lint.<namespace>]` table, written as `additionalProperties`. The published document is the one the effected tool
+	// builds (`StoreDocument`); core's own generator spells the same rule as a `patternProperties` key that no core key
+	// matches, which is why this reads the published form.
+	describe("[lint], as published", () => {
+		const published = () => {
+			const built = StoreDocument.fromSchemaResult(okfitConfigDocumentFields, { $id: okfitConfigSchemaHost.$id });
+			assert.isTrue(Result.isSuccess(built));
+			return (Result.getOrThrow(built).toJson().properties as Record<string, Record<string, unknown>>).lint as Record<
+				string,
+				unknown
+			>;
+		};
+
+		it("is one object: core keys under properties, every other key a namespace table, no pattern", () => {
+			const lint = published();
+			assert.strictEqual(lint.type, "object");
+			assert.deepStrictEqual(Object.keys(lint.properties as object), Object.keys(LintTable.fields));
+			assert.isUndefined(lint.allOf);
+			assert.isUndefined(lint.patternProperties);
+			const table = lint.additionalProperties as Record<string, unknown>;
+			assert.strictEqual(table.type, "object");
+			const levels = table.additionalProperties as Record<string, unknown>;
+			assert.strictEqual(levels.type, "string");
+			assert.deepStrictEqual(levels.enum, ["off", "info", "warn", "error"]);
+		});
 	});
 
 	it("carries the root title and a description ending in the docs URL", () => {
@@ -134,7 +165,7 @@ describe("okfitConfigDocumentFields", () => {
 		);
 	});
 
-	it("gives each of the forty-three lint keys its own rendered code as the title", () => {
+	it("gives each of the forty-four lint keys its own rendered code as the title", () => {
 		const lint = properties().lint?.properties as Record<string, Record<string, unknown>>;
 		assert.deepStrictEqual(
 			Object.entries(lint).map(([key, value]) => [key, value.title]),
@@ -157,6 +188,7 @@ describe("okfitConfigDocumentFields", () => {
 				["legacy_timestamp", "legacy-timestamp"],
 				["config_unknown_key", "config-unknown-key"],
 				["config_okf_version_stale", "config-okf-version-stale"],
+				["scaffold_invalid", "scaffold-invalid"],
 				["stale", "stale"],
 				["walk_unreadable", "walk-unreadable"],
 				["read_changed", "read-changed"],
@@ -182,8 +214,9 @@ describe("okfitConfigDocumentFields", () => {
 				["config_misplaced_key", "config-misplaced-key"],
 				["config_local_tracked", "config-local-tracked"],
 				["bundle_config_invalid", "bundle-config-invalid"],
-				["publication_drift", "publication-drift"],
-				["publication_orphan", "publication-orphan"],
+				["profile_unloadable", "profile-unloadable"],
+				["profile_contract_unsupported", "profile-contract-unsupported"],
+				["profile_code_skipped", "profile-code-skipped"],
 				["surface_unmatched", "surface-unmatched"],
 				["index_metadata_invalid", "index-metadata-invalid"],
 				["entry_ignored", "entry-ignored"],
@@ -200,6 +233,16 @@ describe("okfitConfigDocumentFields", () => {
 			lint.broken_links?.description,
 			'A link in a concept\'s body or a path field in its frontmatter does not resolve, or names a #heading its target concept does not have. Default "warn".',
 		);
+	});
+
+	it("documents the {{ escape and the file rules on the scaffold's body and file", () => {
+		const types = properties().types?.additionalProperties as Record<string, unknown>;
+		const scaffold = (types.properties as Record<string, Record<string, unknown>>).scaffold;
+		const scaffoldProps = scaffold?.properties as Record<string, Record<string, unknown>>;
+		assert.include(String(scaffoldProps.body?.description), "`{{title}}` is `{title}}`");
+		assert.include(String(scaffoldProps.file?.description), "`{{title}}` is `{title}}`");
+		assert.include(String(scaffoldProps.file?.description), "Windows device name");
+		assert.include(String(scaffoldProps.file?.description), "in any letter case");
 	});
 
 	it("keeps Actor's pattern and examples wherever an actor appears", () => {

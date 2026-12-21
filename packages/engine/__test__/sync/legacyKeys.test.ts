@@ -4,7 +4,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { MarkdownDocument, MarkdownEdit, MarkdownParseOptions } from "@effected/markdown";
 import { YamlFrontmatter } from "@effected/markdown/yaml";
 import { Bundle, Concept, ConceptId, LoadedConcept, OkfitConfig } from "@okfit/core";
-import { ProfileKeys, Profiles } from "@okfit/profiles";
+import { ProfileKeys } from "@okfit/profiles";
 import { Effect, Option, Result } from "effect";
 import type { KeyRenames } from "../../src/sync/legacyKeys.js";
 import {
@@ -15,6 +15,7 @@ import {
 	planKeyRenames,
 	recordedBodyForSync,
 } from "../../src/sync/legacyKeys.js";
+import { softwareProjectConfig } from "../utils/profiles.js";
 
 const DIR = join(import.meta.dirname, "..", "fixtures", "sync", "legacy-keys");
 const read = (name: string): string => readFileSync(join(DIR, name), "utf8");
@@ -89,7 +90,7 @@ describe("keyRenamesFor", () => {
 	});
 
 	it("renames kind on the default merged config's Module", () => {
-		const out = keyRenamesFor(OkfitConfig.merge(OkfitConfig.DEFAULTS, Profiles.softwareProject.config));
+		const out = keyRenamesFor(OkfitConfig.merge(OkfitConfig.DEFAULTS, softwareProjectConfig));
 		assert.isTrue((out.fields.get("Module") ?? []).some((rename) => rename.from === "kind"));
 	});
 

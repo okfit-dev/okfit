@@ -9,10 +9,11 @@ import type {
 	LintCode,
 	MemoizedInput,
 	OpaqueInput,
+	ProfileCode,
 	RefreshAnswer,
 	RefreshPolicy,
 } from "@okfit/core";
-import { Diagnostic, DiskFacts, Facts, GitFacts, OkfitConfig, isLintCode } from "@okfit/core";
+import { Diagnostic, DiskFacts, Facts, GitFacts, OkfitConfig, Profile, isLintCode } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path } from "effect";
 import { checkFailureMessage } from "../checkFailure.js";
@@ -22,7 +23,8 @@ import type { EngineServices } from "../engine/Engine.js";
 import type { BundleInputs } from "../engine/events.js";
 import { identical } from "../engine/same.js";
 import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
-import { scrubbedFailureText } from "../failureText.js";
+import { scrubText, scrubbedFailureText } from "../failureText.js";
+import { plainLine } from "../render/plainLine.js";
 import type { RevalidateTier } from "../session/tier.js";
 import type { ReferenceContext } from "../validate/references.js";
 import { makeConfigFacts } from "./configFacts.js";
@@ -187,6 +189,8 @@ export interface RunnerStats {
 		readonly parseWatch: number;
 		readonly severityWatch: number;
 		readonly resultWatch: number;
+		/** The severity facts the runner holds, one per (root, configurable code) of the registries it has run. */
+		readonly severities: number;
 	};
 }
 
@@ -197,6 +201,11 @@ type UnderTrust = <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E,
  * What one run leaves: the diagnostics it gave, the revisions of everything it read, when it ran and why it was owed.
  */
 interface StoredResult {
+	/**
+	 * The check object that made the result. A profile that was loaded again brings new check objects under the same ids,
+	 * and code that changed is not the code whose answer was kept, whatever its reads did.
+	 */
+	readonly check: AnyCheck;
 	readonly diagnostics: ReadonlyArray<Diagnostic>;
 	readonly revisions: ReadonlyMap<string, number>;
 	readonly ranAt: DateTime.Utc;
@@ -252,12 +261,48 @@ const sameRevisions = (a: ReadonlyMap<string, number>, b: ReadonlyMap<string, nu
 	return true;
 };
 
+/** What `describeThrown` says of a value that has no text form (`Object.create(null)`, a throwing `toString`). */
+const NO_TEXT = "a value with no text form";
+
 /**
  * What a throw or a typed failure of a check says, as one line of text, scrubbed. The bundle's root is `<bundle>`: a
- * failed fact names its family member, and a member's key holds the root.
+ * failed fact names its family member, and a member's key holds the root. Total: a check may fail with anything.
  */
-const describeThrown = (found: unknown, root: string): string =>
-	found instanceof Error ? scrubbedFailureText(found, [[root, "<bundle>"]]) : String(found);
+const describeThrown = (found: unknown, root: string): string => {
+	try {
+		return found instanceof Error
+			? scrubbedFailureText(found, [[root, "<bundle>"]])
+			: scrubText(String(found), { paths: [[root, "<bundle>"]] });
+	} catch {
+		return NO_TEXT;
+	}
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+/** Whether `value` is a diagnostic range as the report reads it. */
+const isRange = (value: unknown): boolean =>
+	isRecord(value) && ["offset", "length", "line", "character"].every((key) => Number.isFinite(value[key]));
+
+/**
+ * Why `value`, what a check's run succeeded with, is not a list of diagnostics, or `undefined` when it is: a check is
+ * code the runner does not control, so what it gives is checked as data before anything reads it.
+ */
+const resultProblem = (value: unknown): string | undefined => {
+	if (!Array.isArray(value)) return "it gave a result that is not a list of diagnostics";
+	for (const entry of value) {
+		if (
+			!isRecord(entry) ||
+			typeof entry.code !== "string" ||
+			typeof entry.file !== "string" ||
+			typeof entry.message !== "string" ||
+			(entry.severity !== "error" && entry.severity !== "warning" && entry.severity !== "info") ||
+			(entry.range !== undefined && !isRange(entry.range))
+		)
+			return "it gave a diagnostic that is malformed";
+	}
+	return undefined;
+};
 
 const describeCause = (cause: Cause.Cause<unknown>, root: string): string => describeThrown(Cause.squash(cause), root);
 
@@ -275,9 +320,9 @@ const refusalOf = (cause: Cause.Cause<unknown>): RepositoryConfigRefusedError | 
  * (`Facts.Document` to the document's parse, `Facts.LinkTargets` to the bundle's link targets, `Facts.Bundle` to the
  * assembled bundle, `Facts.Layout`, `Facts.DeclaredVersion` and `Facts.Walk` to its projections,
  * `EngineFacts.ProjectRoot` to the bundle's inputs and `EngineFacts.References` to the set step's context), to the
- * config projections over the bundle's inputs (`TypeRules`, `Actors`, `ConfigFile`, `NonConcepts`) and to the engine's
- * clock (`Facts.Now`); a key it cannot resolve, a set-scope check that is implemented, or two checks with one id is a
- * defect here, not a check that silently never runs.
+ * config projections over the bundle's inputs (`TypeRules`, `Tags`, `Scaffolds`, `Actors`, `ConfigFile`, `NonConcepts`)
+ * and to the engine's clock (`Facts.Now`); a key it cannot resolve, a set-scope check that is implemented, or two checks
+ * with one id is a defect here, not a check that silently never runs.
  *
  * @internal
  */
@@ -338,6 +383,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		[Facts.Bundle, (root) => documents.bundle(root)],
 		[Facts.Now, () => clock],
 		[Facts.TypeRules, (root) => configFacts.typeRules(root)],
+		[Facts.Tags, (root) => configFacts.tags(root)],
+		[Facts.Scaffolds, (root) => configFacts.scaffolds(root)],
 		[Facts.Actors, (root) => configFacts.actors(root)],
 		[Facts.ConfigFile, (root) => configFacts.configFile(root)],
 		[Facts.NonConcepts, (root) => configFacts.nonConcepts(root)],
@@ -400,10 +447,10 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		order: new Map(all.map((check, at) => [check.id, at] as const)),
 	});
 	const builtin = rootChecks(env.checks);
+	/** The checks the engine ships: any other check a root runs is its profile's. */
+	const builtinChecks: ReadonlySet<AnyCheck> = new Set(env.checks);
 	/** One registry per list of profile checks (a profile's list is a constant), validated when it is first seen. */
 	const registries = new WeakMap<ReadonlyArray<AnyCheck>, RootChecks>();
-	/** Every check the runner has run for any root: `release` drops the severity facts of each. */
-	const seen = new Set<AnyCheck>(env.checks);
 	const checksOf = (root: string): RootChecks => {
 		const inputs = facts.current(env.inputsOf(root));
 		const own = Option.isSome(inputs) ? profileChecksOf(inputs.value.profile) : [];
@@ -414,7 +461,6 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		const all = [...env.checks, ...ownActive];
 		// An id both lists hold, or a read the engine cannot supply, is a defect of the profile that lists the check.
 		validateRegistry(all);
-		for (const check of ownActive) seen.add(check);
 		const made = rootChecks(all);
 		registries.set(own, made);
 		return made;
@@ -449,21 +495,31 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		const root = rootOfKey(key);
 		const code = fileOfKey(key);
 		const inputs = env.inputsOf(root);
-		// A code is validated where the family is read: only a lint code has a severity.
+		// A code is validated where the family is read: only a lint code or a profile's code has a severity. A profile code's
+		// value is its own `[lint.<namespace>]` key, so a namespace's edit moves only its codes' facts, and the checks that
+		// read those. A profile code with no setting reads the default its manifest declares (`[codes]`), else it is an `error`.
 		return (read) =>
 			Option.match(read(inputs), {
 				onNone: () => "off",
-				onSome: ({ config }) => OkfitConfig.severityFor(config, code as LintCode),
+				onSome: ({ config, profile }) =>
+					OkfitConfig.severityFor(
+						config,
+						code as LintCode | ProfileCode,
+						Option.getOrUndefined(profile)?.manifest.codes,
+					),
 			});
 	});
 
 	const valueIn = <A>(node: Fact<A> | Source<A>): A =>
 		node.kind === "source" ? facts.current(node) : facts.getOrThrow(node);
 
-	const lintCodesOf = (check: AnyCheck): ReadonlyArray<string> => check.codes.filter((code) => isLintCode(code));
+	/** A code whose severity the config sets: a core lint code, or one a profile owns. */
+	const configurable = (code: string): boolean => isLintCode(code) || Profile.isProfileCode(code);
+
+	const configurableCodesOf = (check: AnyCheck): ReadonlyArray<string> => check.codes.filter(configurable);
 
 	const severityOf = (root: string, code: string): DiagnosticSeverity | "off" | undefined =>
-		isLintCode(code) ? valueIn(severities.get(severityKey(root, code))) : undefined;
+		configurable(code) ? valueIn(severities.get(severityKey(root, code))) : undefined;
 
 	/**
 	 * A check is off for a root when every code it may emit is configured `off`; a code with no lint entry is never off.
@@ -494,7 +550,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			valueIn(node);
 			revisions.set(`read:${name}`, facts.revision(node));
 		}
-		for (const code of lintCodesOf(check)) {
+		for (const code of configurableCodesOf(check)) {
 			const fact = severities.get(severityKey(root, code));
 			valueIn(fact);
 			revisions.set(`severity:${code}`, facts.revision(fact));
@@ -671,7 +727,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		for (const key of Object.values(check.reads)) ids.push(FactGraph.nodeId(factOf(key, root, file)));
 		// What a document cites is a member of a family named by the parse, so a new parse may name another node.
 		if (file !== undefined && readsCited(check)) ids.push(FactGraph.nodeId(documents.parsed(root, file)));
-		for (const code of lintCodesOf(check)) ids.push(FactGraph.nodeId(severities.get(severityKey(root, code))));
+		for (const code of configurableCodesOf(check)) ids.push(FactGraph.nodeId(severities.get(severityKey(root, code))));
 		if (requiresOf(check, "disk")) ids.push(FactGraph.nodeId(diskRevision));
 		return ids;
 	};
@@ -736,7 +792,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		}
 		const wanted = new Map<string, Pair>();
 		rc.active.forEach((check, at) => {
-			for (const code of lintCodesOf(check)) {
+			for (const code of configurableCodesOf(check)) {
 				const id = FactGraph.nodeId(severities.get(severityKey(root, code)));
 				severityWatch.set(id, table);
 				watched.push(id);
@@ -759,6 +815,12 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			table.dirty.delete(pair);
 		}
 		for (const key of [...table.stored.keys()]) if (!wanted.has(key)) dropResult(table, key);
+		// A registry that goes takes with it the severity facts of the codes only it held: nothing reads them any more.
+		if (table.checks !== undefined && table.checks !== rc) {
+			const kept = new Set(rc.all.flatMap(configurableCodesOf));
+			for (const check of table.checks.all)
+				for (const code of configurableCodesOf(check)) if (!kept.has(code)) severities.remove(severityKey(root, code));
+		}
 		table.checks = rc;
 		table.files = files;
 		table.scoped = scoped;
@@ -819,7 +881,12 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		const stored = Option.getOrUndefined(results.current(pair.key));
 		examined++;
 		retarget(pair);
-		if (stored === undefined || !sameRevisions(stored.revisions, revisionsOf(check, root, file))) return OWED;
+		if (
+			stored === undefined ||
+			stored.check !== check ||
+			!sameRevisions(stored.revisions, revisionsOf(check, root, file))
+		)
+			return OWED;
 		// What the run asked of git was made at a revision: it is owed again when the repository's has moved (or was not read).
 		if (stored.gitRevision !== undefined && stored.gitRevision !== outsideHeld?.peek(root)) return OWED;
 		// A failed run is not one worth keeping past the event that made it: the next `full` event asks again, a keystroke
@@ -859,10 +926,22 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		});
 
 	/**
+	 * The text of a finding of `check` as a report carries it. A check that is not built in is a profile's, third-party
+	 * code: what it says (a message it returned, the text of its failure) is one plain line, so no front end meets an
+	 * escape sequence, a bidi control or a line break of a profile's, whichever bundle the check ran over. It is cleaned
+	 * and never cut: the default profile's own messages end in their remediation, and a bound belongs to the front end that
+	 * prints the line. A built-in check's text is the engine's own and stays as it was written.
+	 */
+	const plain = (check: AnyCheck, text: string): string => (builtinChecks.has(check) ? text : plainLine(text));
+
+	/**
 	 * An error finding about the check itself, under the first of its codes that is not `off`, at that code's configured
 	 * severity (`error` for a code that has no lint entry).
 	 */
-	const aboutCheck = (check: AnyCheck, root: string, file: string | undefined, message: string): Diagnostic => {
+	const aboutCheck = (check: AnyCheck, root: string, file: string | undefined, text: string): Diagnostic => {
+		// Every message about a check passes the root scrub here, whatever built it: a file a check named, a code it gave,
+		// a value it failed with. A text scrubbed already reads the same.
+		const message = plain(check, scrubText(text, { paths: [[root, "<bundle>"]] }));
 		const code = check.codes.find((candidate) => severityOf(root, candidate) !== "off") ?? (check.codes[0] as string);
 		const resolved = severityOf(root, code);
 		return Diagnostic.make({
@@ -875,7 +954,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 
 	/**
 	 * What a successful run gave: the diagnostics of the codes the check declared, each at its configured severity, and
-	 * one failure naming the check when it gave one of a code it did not declare.
+	 * one failure naming the check when it gave one of a code it did not declare. A profile's check that names a file
+	 * that is no place in the bundle (absolute, climbing out, with a backslash or a hidden character) gives that one
+	 * failure and nothing else: a front end opens the file a finding names.
 	 */
 	const admit = (
 		check: AnyCheck,
@@ -883,11 +964,29 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		file: string | undefined,
 		given: ReadonlyArray<Diagnostic>,
 	): ReadonlyArray<Diagnostic> => {
+		const outside = builtinChecks.has(check)
+			? undefined
+			: given.find((entry) => entry.file !== "" && Profile.bundlePathProblem(entry.file) !== undefined);
+		if (outside !== undefined) {
+			return [
+				aboutCheck(
+					check,
+					root,
+					file,
+					`check "${check.id}" gave a diagnostic for a file that is no place in the bundle: ${JSON.stringify(outside.file)}`,
+				),
+			];
+		}
 		const declared = new Set<string>(check.codes);
 		const stray = [...new Set(given.filter((entry) => !declared.has(entry.code)).map((entry) => entry.code))];
 		const kept = atConfiguredSeverity(
 			root,
-			given.filter((entry) => declared.has(entry.code)),
+			given
+				.filter((entry) => declared.has(entry.code))
+				.map((entry) => {
+					const message = plain(check, entry.message);
+					return message === entry.message ? entry : Diagnostic.make({ ...entry, message });
+				}),
 		);
 		return stray.length === 0
 			? kept
@@ -971,9 +1070,11 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			// The bundle's trust is applied inside the captured services: provided context merges, and a trust the engine
 			// captured when it was built would otherwise override the one its repository is granted.
 			const off = new Set(check.codes.filter((code) => severityOf(root, code) === "off"));
-			const served = check
-				.run(inputOf(check, { root, file, values, off }, now))
-				.pipe(under, Effect.provideContext(env.context)) as Effect.Effect<ReadonlyArray<Diagnostic>, unknown>;
+			// `run` is the check's own code: it may throw, or return something that is no Effect. Either is the check's failure.
+			const served = Effect.suspend(() => {
+				const made: unknown = check.run(inputOf(check, { root, file, values, off }, now));
+				return Effect.isEffect(made) ? made : Effect.fail("its run did not return an Effect");
+			}).pipe(under, Effect.provideContext(env.context)) as Effect.Effect<ReadonlyArray<Diagnostic>, unknown>;
 			const withGit = requiresOf(check, "git")
 				? Effect.provideService(served, GitFacts, outside().gitFor(root, usage))
 				: served;
@@ -1000,8 +1101,14 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			let diagnostics: ReadonlyArray<Diagnostic>;
 			let failed = false;
 
+			const malformed = exit._tag === "Success" ? resultProblem(exit.value) : undefined;
+
 			if (exit._tag === "Success") {
-				diagnostics = admit(check, root, file, exit.value);
+				if (malformed === undefined) diagnostics = admit(check, root, file, exit.value);
+				else {
+					diagnostics = [aboutCheck(check, root, file, checkFailureMessage(check.id, malformed))];
+					failed = true;
+				}
 			} else if (Cause.hasInterruptsOnly(exit.cause)) {
 				return yield* Effect.interrupt;
 			} else {
@@ -1019,6 +1126,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				];
 			const key = resultKey(check.id, root, file);
 			return FactGraph.set(track(root, key), {
+				check,
 				diagnostics,
 				revisions,
 				ranAt: now,
@@ -1114,6 +1222,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				parseWatch: parseWatch.size,
 				severityWatch: severityWatch.size,
 				resultWatch: resultWatch.size,
+				severities: severities.keys().length,
 			},
 		}),
 		clock,
@@ -1163,6 +1272,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		},
 		release: (root) => {
 			const table = tables.get(root);
+			// The severity facts of every code the root's registry names: its profile's and the engine's own.
+			const registry = table === undefined ? env.checks : [...new Set([...env.checks, ...(table.checks?.all ?? [])])];
 			if (table !== undefined) {
 				for (const pair of table.pairs.values()) delist(pair);
 				for (const id of table.watched) {
@@ -1175,7 +1286,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			configFacts.release(root);
 			outsideHeld?.release(root);
 			references.remove(root);
-			for (const check of seen) for (const code of lintCodesOf(check)) severities.remove(severityKey(root, code));
+			for (const check of registry)
+				for (const code of configurableCodesOf(check)) severities.remove(severityKey(root, code));
 		},
 	};
 };

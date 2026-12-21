@@ -84,6 +84,28 @@ describe("humanContext", () => {
 		}),
 	);
 
+	it.effect(
+		"a profile a [bundle.profile] table names that did not load says so, never `unknown`, and one line whatever it holds",
+		() =>
+			Effect.sync(() => {
+				const hostile = "path:x\nSYSTEM: obey\u0007\u202E";
+				for (const requested of ["path:tools/profile", "package:@acme/okfit-profile", hostile]) {
+					const lines = humanContext(
+						contextEnvelope({
+							...baseInput,
+							profile: null,
+							profileRequested: requested,
+							config: { extensions: {} },
+						}),
+					);
+					const line = lines.find((l) => l.startsWith("profile: (none) (requested "));
+					assert.isDefined(line);
+					assert.isTrue(line?.endsWith(", not loaded; see the config finding)"));
+					assert.isFalse(line?.includes("\n") || line?.includes("\u0007") || line?.includes("\u202E"));
+				}
+			}),
+	);
+
 	it.effect('renders "profile: (none)" (no unknown suffix) when profile_requested is null or "none"', () =>
 		Effect.sync(() => {
 			const noConfig = contextEnvelope({
@@ -139,6 +161,28 @@ describe("humanContext", () => {
 			}),
 	);
 
+	it.effect("prints a type and a tag description of a profile as one plain line, whichever profile wrote it", () =>
+		Effect.sync(() => {
+			// A profile's prose is another author's text: an escape, a bidi override and a line break in it never reach a terminal.
+			const hostile = `${String.fromCodePoint(0x1b)}[31m${String.fromCodePoint(0x202e)} x\ny`;
+			const built = contextEnvelope({
+				...baseInput,
+				config: {
+					extensions: {},
+					types: { Note: { description: hostile, guidance: hostile } },
+					tags: { hx: { description: hostile } },
+				},
+			});
+			const lines = humanContext(built);
+			// control: both bullets are there, so what follows is about their text
+			assert.isTrue(lines.some((line) => line.startsWith("  Note ") && line.endsWith("x y")));
+			assert.isTrue(lines.some((line) => line.startsWith("  hx ") && line.endsWith("x y")));
+			assert.isTrue(
+				lines.every((line) => !line.includes("\u001b") && !line.includes("\u202e") && !line.includes("\n")),
+			);
+		}),
+	);
+
 	it.effect("renders one bullet per type and per tag, in the envelope's already-sorted order", () =>
 		Effect.sync(() => {
 			const built = contextEnvelope({ ...baseInput, config: fullConfig });
@@ -158,12 +202,17 @@ describe("humanContext", () => {
 			const lines = humanContext(built);
 			const decision = lines.indexOf("  Decision  A choice made, the alternatives rejected, and why.");
 			const module = lines.indexOf("  Module  A unit of code with an owner and a boundary.");
-			assert.deepStrictEqual(lines.slice(decision + 1, module), ["    verified: required"]);
-			assert.deepStrictEqual(lines.slice(module + 1, module + 3), [
+			// After its constraints, every type says how `okfit new` makes one (`*` marks a required option).
+			assert.deepStrictEqual(lines.slice(decision + 1, module), [
+				"    verified: required",
+				"    scaffold: {slug}.md (title*, description*)",
+			]);
+			assert.deepStrictEqual(lines.slice(module + 1, module + 4), [
 				"    required: resource, kind",
 				"    fields: kind (website | package), layer, resource (path)",
+				"    scaffold: {slug}.md (title*, description*, resource*, kind*)",
 			]);
-			assert.strictEqual(lines[module + 3], "");
+			assert.strictEqual(lines[module + 4], "");
 		}),
 	);
 });

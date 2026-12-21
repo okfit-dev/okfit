@@ -5,16 +5,18 @@ import { FactGraph } from "@effected/facts";
 import type { MemoryFileSystemSeed } from "@effected/memfs";
 import type { ActorPattern } from "@okfit/core";
 import { Bundle, LoadedConcept } from "@okfit/core";
-import { Profiles, Trust } from "@okfit/profiles";
+import { Trust } from "@okfit/profiles";
 import { Effect, FileSystem, Graph, Layer, Option } from "effect";
 import { Digest } from "effect/crypto";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { ownParse } from "../../src/engine/reportFacts.js";
+import type { LoadedProfile } from "../../src/profiles/load.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
 import { macrotask, snapshotNodes } from "../utils/factGraph.js";
+import { softwareProject } from "../utils/profiles.js";
 import { boundText, boundTo } from "../utils/signals.js";
 
 // A concept's trust signal is a fact keyed on the concept (`signal[root\0file]`): an `edit` event recomputes the signal
@@ -68,15 +70,14 @@ const NO_DRIFT_LINT: ReadonlySet<string> = new Set([...NO_GIT_CHECKS, "verified-
 
 const started = (roots: ReadonlyArray<string> = [ROOT]) =>
 	Effect.gen(function* () {
+		const software = yield* softwareProject;
 		const engine = yield* makePinned({ disabledChecks: NO_DRIFT_LINT });
 		yield* committing(
 			engine,
-			roots.map((root) =>
-				pinned(inputsAt(root, { config: sessionConfig(), profile: Option.some(Profiles.softwareProject) })),
-			),
+			roots.map((root) => pinned(inputsAt(root, { config: sessionConfig(), profile: Option.some(software) }))),
 		);
 		const first = yield* engine.dispatch(eventOf([], { validate: [...roots], tier: "full" }));
-		return { engine, first };
+		return { engine, first, software };
 	});
 
 const edit = (engine: EngineShape, path: string, text: string, roots: ReadonlyArray<string> = [ROOT]) =>
@@ -220,9 +221,9 @@ const resultOf = (engine: EngineShape) => Effect.map(engine.result(ROOT), Option
 /** The signal of `r` in the engine's last result for the bundle. */
 const signalOfR = (engine: EngineShape) => Effect.map(resultOf(engine), (result) => result.signals.get("r"));
 
-const repin = (engine: EngineShape, config: ReturnType<typeof sessionConfig>) =>
+const repin = (engine: EngineShape, software: LoadedProfile, config: ReturnType<typeof sessionConfig>) =>
 	engine.dispatch(
-		eventOf([pinned(inputsAt(ROOT, { config, profile: Option.some(Profiles.softwareProject) }))], {
+		eventOf([pinned(inputsAt(ROOT, { config, profile: Option.some(software) }))], {
 			validate: [ROOT],
 			tier: "full",
 		}),
@@ -279,16 +280,16 @@ describe("a signal over a real digest", () => {
 	it.effect("the allow-list is a fact: a human outside it drifts the signal, and no hash is spent on it", () => {
 		const { state, layer } = counted(REAL_SEED);
 		return Effect.gen(function* () {
-			const { engine } = yield* started();
+			const { engine, software } = yield* started();
 			assert.strictEqual((yield* signalOfR(engine))?.integrity, "current");
 			const afterFull = state.digests;
-			yield* repin(engine, humansOf("human:other"));
+			yield* repin(engine, software, humansOf("human:other"));
 			const refused = yield* signalOfR(engine);
 			assert.strictEqual(refused?.integrity, "drifted");
 			assert.strictEqual(refused?.drift?.reason, "actor-not-allowed");
 			assert.strictEqual(state.digests, afterFull, "no digest is needed for a human the list refuses");
 			// The list admits the human again: the digest the step kept answers, no second hash.
-			yield* repin(engine, humansOf("human:spencer"));
+			yield* repin(engine, software, humansOf("human:spencer"));
 			assert.strictEqual((yield* signalOfR(engine))?.integrity, "current");
 			assert.strictEqual(state.digests, afterFull);
 		}).pipe(Effect.provide(layer));
@@ -297,14 +298,15 @@ describe("a signal over a real digest", () => {
 	it.effect("a list change that newly needs a digest hashes once, and no report holds a signal without it", () => {
 		const { state, layer } = counted(REAL_SEED);
 		return Effect.gen(function* () {
+			const software = yield* softwareProject;
 			const engine = yield* makePinned({ disabledChecks: NO_DRIFT_LINT });
 			const config = humansOf("human:other");
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config, profile: Option.some(Profiles.softwareProject) }))]);
+			yield* committing(engine, [pinned(inputsAt(ROOT, { config, profile: Option.some(software) }))]);
 			yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 			const unbound = yield* signalOfR(engine);
 			assert.strictEqual(unbound?.drift?.reason, "actor-not-allowed");
 			const hashedBefore = state.digests;
-			const widened = yield* repin(engine, humansOf());
+			const widened = yield* repin(engine, software, humansOf());
 			const now = yield* signalOfR(engine);
 			assert.strictEqual(now?.integrity, "current");
 			assert.isAbove(state.digests, hashedBefore, "the concept is hashed now that a human entry binds");
@@ -317,7 +319,7 @@ describe("a signal over a real digest", () => {
 			);
 			// And back: the list refuses the human again, with nothing hashed and the digest kept for the next change.
 			const hashed = state.digests;
-			yield* repin(engine, humansOf("human:other"));
+			yield* repin(engine, software, humansOf("human:other"));
 			assert.strictEqual((yield* signalOfR(engine))?.drift?.reason, "actor-not-allowed");
 			assert.strictEqual(state.digests, hashed);
 		}).pipe(Effect.provide(layer));

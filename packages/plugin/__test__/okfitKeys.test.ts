@@ -144,6 +144,16 @@ const NOT_A_KEY: ReadonlyArray<Allowed> = [
 		reason: "the `--url` flag of `okfit bundles add` (a checkout config key and flag name, not a frontmatter key)",
 	},
 	{
+		file: "packages/core/src/internal/unknownPaths.ts",
+		line: /^\t"kind",$/,
+		reason: "a key of the [checkouts.<n>] config table (CHECKOUT_KEYS), not a frontmatter key",
+	},
+	{
+		file: "packages/core/src/internal/unknownPaths.ts",
+		line: /^\t"url",$/,
+		reason: "a key of the [checkouts.<n>] config table (CHECKOUT_KEYS), not a frontmatter key",
+	},
+	{
 		file: "packages/engine/src/mounts/run.ts",
 		line: /^const SUBMODULE_FIXED_KEYS = /,
 		reason: "the [checkouts.<n>] config keys a local file may not set on a submodule, not frontmatter keys",
@@ -172,12 +182,12 @@ const NOT_A_KEY: ReadonlyArray<Allowed> = [
 	},
 	{ file: "packages/profiles/src/Canonical.ts", line: /\(renders: unknown\)/, reason: "a parameter name" },
 	{
-		file: "packages/profiles/src/SoftwareProject.ts",
+		file: "packages/profiles/src/software-project/manifest.ts",
 		line: /directory: "runbooks"/,
 		reason: "a layout directory, not a field",
 	},
 	{
-		file: "packages/profiles/src/presets/surfaces.ts",
+		file: "packages/profiles/src/software-project/presets/surfaces.ts",
 		line: /placeholder `url`/,
 		reason: "prose in the preset body",
 	},

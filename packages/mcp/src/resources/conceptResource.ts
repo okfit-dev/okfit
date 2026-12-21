@@ -1,7 +1,9 @@
 import type { Git } from "@effected/git";
 import type { AppDirs, Xdg } from "@effected/xdg";
+import type { ProfileResolver } from "@okfit/engine";
 import type { FileSystem, Path } from "effect";
 import { Effect, Layer, Option } from "effect";
+import type { Digest } from "effect/crypto";
 import { ConceptRegistry } from "../internal/conceptRegistry.js";
 import { loadOwnContext } from "../internal/servedSet.js";
 
@@ -42,7 +44,11 @@ import { loadOwnContext } from "../internal/servedSet.js";
  */
 export const ConceptResources = (
 	projectRoot: string,
-): Layer.Layer<never, never, ConceptRegistry | FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git> =>
+): Layer.Layer<
+	never,
+	never,
+	ConceptRegistry | FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | Digest.Digest
+> =>
 	Layer.effectDiscard(
 		Effect.gen(function* () {
 			const registry = yield* ConceptRegistry;

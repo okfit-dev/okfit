@@ -2,16 +2,21 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as Path_ from "node:path";
 import { join } from "node:path";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
+import { Git } from "@effected/git";
 import type { AppDirs as AppDirsType, Xdg as XdgType } from "@effected/xdg";
 import { AppDirs, Xdg, XdgPaths } from "@effected/xdg";
 import { OkfitConfig } from "@okfit/core";
 import type { FileSystem, Path } from "effect";
 import { Effect, Layer, Option } from "effect";
+import type { Digest } from "effect/crypto";
 import { TestConsole } from "effect/testing";
 import { buildConfigLayer } from "../../src/config/layer.js";
 import { resolveProjectConfig } from "../../src/config/resolve.js";
+import type { ProfileResolver } from "../../src/profiles/resolver.js";
+import { testProfiles } from "../utils/profiles.js";
 
 // Mirrors __test__/config/layer.test.ts's test environment exactly: Xdg's
 // own doc comment calls `layerFrom` "the test layer... it needs no
@@ -31,9 +36,17 @@ const testXdg = (): Layer.Layer<XdgType> =>
 		}),
 	);
 
-const testEnv: Layer.Layer<AppDirsType | XdgType | FileSystem.FileSystem | Path.Path> = AppDirs.layer({
+const testEnv: Layer.Layer<
+	AppDirsType | XdgType | FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | Git
+> = AppDirs.layer({
 	namespace: "okfit",
-}).pipe(Layer.provideMerge(testXdg()), Layer.provideMerge(NodeServices.layer));
+}).pipe(
+	Layer.provideMerge(testXdg()),
+	Layer.provideMerge(Git.layer),
+	Layer.provideMerge(NodeServices.layer),
+	Layer.provideMerge(NodeCrypto.layerDigest),
+	Layer.provideMerge(testProfiles),
+);
 
 const makeTempDir = async (): Promise<string> => mkdtemp(join(tmpdir(), "okfit-cli-resolve-"));
 
@@ -267,7 +280,10 @@ describe("resolveProjectConfig", () => {
 								}),
 							),
 						),
+						Layer.provideMerge(Git.layer),
 						Layer.provideMerge(NodeServices.layer),
+						Layer.provideMerge(NodeCrypto.layerDigest),
+						Layer.provideMerge(testProfiles),
 					);
 					const resolved = yield* resolveIn(project, { env });
 					assert.deepStrictEqual(resolved.sources, [{ path: join(cfgHome, "okfit", "config.toml"), tier: "user" }]);

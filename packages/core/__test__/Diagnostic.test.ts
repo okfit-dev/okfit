@@ -127,8 +127,6 @@ describe("Diagnostic", () => {
 				"status-missing",
 				"source-resource-missing",
 				"generated-missing",
-				"publication-drift",
-				"publication-orphan",
 				"surface-unmatched",
 				"verified-drift",
 				"actor-email",
@@ -149,6 +147,7 @@ describe("Diagnostic", () => {
 				"computation-missing",
 				"generated-at-future",
 				"config-okf-version-stale",
+				"scaffold-invalid",
 				"reference-not-mounted",
 				"reference-missing",
 				"reference-undeclared",
@@ -156,6 +155,9 @@ describe("Diagnostic", () => {
 				"config-misplaced-key",
 				"config-local-tracked",
 				"bundle-config-invalid",
+				"profile-unloadable",
+				"profile-contract-unsupported",
+				"profile-code-skipped",
 			];
 			assert.deepStrictEqual([...codes].sort(), [...LintCode.literals].sort());
 			for (const code of codes) {

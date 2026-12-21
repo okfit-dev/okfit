@@ -12,6 +12,7 @@ import type { ReferenceContext } from "../../src/validate/references.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { probe } from "../utils/checks.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { testProfiles } from "../utils/profiles.js";
 import { committedTree, unmigratedConcept } from "../utils/provenance.js";
 import { rootOf } from "../utils/references.js";
 
@@ -333,21 +334,26 @@ describe("a check id the engine does not have, asked to be switched off", () => 
 			logged.push(`${logLevel}:${String(Array.isArray(message) ? message.join(" ") : message)}`);
 		});
 		return Effect.gen(function* () {
-			// `untracked` is a check, `config-local-tracked` is the set step's finding and `publications` a profile's check.
+			// `untracked` is a check, `config-local-tracked` is the set step's finding and `software-project/publications` a profile's check.
 			yield* makePinned({
-				disabledChecks: new Set(["untracked", "config-local-tracked", "publications", "untracked-typo"]),
+				disabledChecks: new Set([
+					"untracked",
+					"config-local-tracked",
+					"software-project/publications",
+					"untracked-typo",
+				]),
 			});
 			const warned = logged.filter((line) => line.startsWith("Warn:"));
 			assert.lengthOf(warned, 1);
 			assert.include(warned[0] ?? "", "untracked-typo");
 			assert.notInclude(warned[0] ?? "", '"untracked"');
 			assert.notInclude(warned[0] ?? "", "config-local-tracked");
-			assert.notInclude(warned[0] ?? "", "publications");
+			assert.notInclude(warned[0] ?? "", "software-project/publications");
 			// Control: a set of known ids says nothing.
 			logged.length = 0;
 			yield* makePinned({ disabledChecks: new Set(["untracked"]) });
 			assert.deepStrictEqual(logged, []);
-		}).pipe(Effect.provide(Logger.layer([capture])), Effect.provide(enginePlatform({})));
+		}).pipe(Effect.provide(Logger.layer([capture])), Effect.provide(testProfiles), Effect.provide(enginePlatform({})));
 	});
 });
 

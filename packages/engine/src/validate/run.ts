@@ -1,10 +1,11 @@
-import type { LoadedBundle, OkfitConfig, ValidationReport } from "@okfit/core";
-import type { ConceptSignal, Profile, ProfileDiagnostic } from "@okfit/profiles";
+import type { Diagnostic, LoadedBundle, OkfitConfig, ValidationReport } from "@okfit/core";
+import type { ConceptSignal } from "@okfit/profiles";
 import type { DateTime } from "effect";
 import { Context, Effect, Option, Path } from "effect";
 import type { EngineServices } from "../engine/Engine.js";
 import { make } from "../engine/Engine.js";
 import type { MigrationFinding } from "../migrate/findings.js";
+import type { LoadedProfile } from "../profiles/load.js";
 import type { RevalidateError, RevalidateTier } from "../session/tier.js";
 import type { ReferenceContext } from "./references.js";
 
@@ -36,8 +37,8 @@ export interface RunOptions {
 	readonly projectRoot: string;
 	/** Already merged `DEFAULTS < profile < file` by the caller (D-28). */
 	readonly config: OkfitConfig;
-	/** The resolved profile, when `Profiles.get` found one. */
-	readonly profile: Option.Option<Profile>;
+	/** The resolved profile, when the resolver found one. */
+	readonly profile: Option.Option<LoadedProfile>;
 	/** `OKFIT_NOW` or `DateTime.now`, from `bin.ts` (K-47); enables the `stale` rule (D-34). */
 	readonly now: DateTime.Utc;
 	/** The config file the run read, named in messages about it (`config-okf-version-stale`); omit when none was found (`undefined` is the same as absent). */
@@ -77,8 +78,11 @@ export interface RunOptions {
 export interface RunResult {
 	readonly bundle: LoadedBundle;
 	readonly report: ValidationReport;
-	/** `[]` when `profile` is `None`. */
-	readonly profileDiagnostics: ReadonlyArray<ProfileDiagnostic>;
+	/**
+	 * The findings of the checks a profile owns: those whose code is `<namespace>/<name>` (report source `profile`). They are
+	 * not in `report.lint`. `[]` when `profile` is `None`.
+	 */
+	readonly profileDiagnostics: ReadonlyArray<Diagnostic>;
 	/** The trust signal of every concept, keyed by concept id; computed once per run by `Trust.signals`. */
 	readonly signals: ReadonlyMap<string, ConceptSignal>;
 	/** What reads differently under `RunOptions.target`; `[]` without a target. Never counted in an exit code (R50). */

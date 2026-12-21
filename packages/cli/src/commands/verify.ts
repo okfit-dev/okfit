@@ -21,7 +21,7 @@ import {
 } from "@okfit/engine";
 import { Console, DateTime, Effect, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import { bundleFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
+import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
 import { actingBundles, holdingBundle, printSources, printUnavailable, resolveSet } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
 import { rootFlag } from "../internal/root.js";
@@ -73,12 +73,6 @@ const revokeFlag = Flag.Boolean("revoke").pipe(
 	Flag.withDescription(
 		"remove your own verified entries from the concept (and its integrity binding); needs concept targets, excludes --all, --type, --stable, --draft and --at",
 	),
-);
-
-/** K-1: no `mustExist`; the handler stats it via `provideConfig`. */
-const configFlag = Flag.File("config").pipe(
-	Flag.optional,
-	Flag.withDescription("explicit config file; skips discovery"),
 );
 
 /** V-6: `Flag.String`, decoded through core's `Timestamp` — never `Flag.Date`, which yields a bare Date. */

@@ -1,12 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { ActorPattern, AnyCheck, OkfitConfig } from "@okfit/core";
 import { Facts } from "@okfit/core";
-import { Profiles } from "@okfit/profiles";
 import { DateTime, Effect, Option } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import type { EngineExtra, EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { EngineChange, EventOutcome } from "../../src/engine/events.js";
+import type { LoadedProfile } from "../../src/profiles/load.js";
 import { moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
 import {
@@ -21,6 +21,7 @@ import {
 	opened,
 	pinned,
 } from "../utils/engine.js";
+import { softwareProject } from "../utils/profiles.js";
 import { makeScanRunner } from "../utils/scanRunner.js";
 import { testDepth } from "../utils/testDepth.js";
 
@@ -226,19 +227,25 @@ const stepsOf = (seed: number): ReadonlyArray<Step> => {
 
 const disk = Object.fromEntries(ROOTS.flatMap((root) => DISK.map((file) => [at(root, file), textOf(file, 0)])));
 
-const pinChange = (root: string, config: number, profile: boolean, project: number): EngineChange =>
+const pinChange = (
+	software: LoadedProfile,
+	root: string,
+	config: number,
+	profile: boolean,
+	project: number,
+): EngineChange =>
 	pinned(
 		inputsAt(root, {
 			config: configOf(config),
-			profile: profile ? Option.some(Profiles.softwareProject) : Option.none(),
+			profile: profile ? Option.some(software) : Option.none(),
 			projectRoot: PROJECTS[project] as string,
 		}),
 	);
 
-const build = (extra: EngineExtra) =>
+const build = (extra: EngineExtra, software: LoadedProfile) =>
 	Effect.gen(function* () {
 		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: checksOf(), ...extra });
-		yield* committing(engine, [pinChange(A, 0, false, 0), pinChange(B, 1, true, 0)]);
+		yield* committing(engine, [pinChange(software, A, 0, false, 0), pinChange(software, B, 1, true, 0)]);
 		yield* engine.dispatch(eventOf([], { validate: ROOTS, tier: "full" }));
 		return engine;
 	}).pipe(Effect.provide(enginePlatform(disk)));
@@ -261,7 +268,7 @@ const seenOf = (outcome: EventOutcome): Seen => ({
 	),
 });
 
-const apply = (engine: EngineShape, step: Step, minutes: number) =>
+const apply = (engine: EngineShape, software: LoadedProfile, step: Step, minutes: number) =>
 	Effect.gen(function* () {
 		const now = DateTime.add(NOW, { minutes });
 		const dispatch = (
@@ -283,7 +290,11 @@ const apply = (engine: EngineShape, step: Step, minutes: number) =>
 				return seenOf(yield* dispatch([closed(at(step.root, EXTRA))], "edit", [step.root]));
 			case "repin":
 				return seenOf(
-					yield* dispatch([pinChange(step.root, step.config, step.profile, step.project)], step.tier, step.validate),
+					yield* dispatch(
+						[pinChange(software, step.root, step.config, step.profile, step.project)],
+						step.tier,
+						step.validate,
+					),
 				);
 			case "later":
 				return seenOf(yield* dispatch([], "full", ROOTS));
@@ -296,15 +307,16 @@ describe("the runner against the scan over two roots and a changing registry", (
 		() =>
 			Effect.gen(function* () {
 				let compared = 0;
+				const software = yield* softwareProject;
 				for (let seed = 1; seed <= SEEDS[DEPTH]; seed++) {
-					const real = yield* build({});
-					const scan = yield* build({ runner: makeScanRunner });
+					const real = yield* build({}, software);
+					const scan = yield* build({ runner: makeScanRunner }, software);
 					let minutes = 0;
 					let index = 0;
 					for (const step of stepsOf(seed)) {
 						if (step.kind === "later") minutes += 45;
-						const ours = yield* apply(real, step, minutes);
-						const theirs = yield* apply(scan, step, minutes);
+						const ours = yield* apply(real, software, step, minutes);
+						const theirs = yield* apply(scan, software, step, minutes);
 						const where = `seed ${seed} step ${index++} ${JSON.stringify(step)}`;
 						assert.deepStrictEqual(ours.runs, theirs.runs, `runs, ${where}`);
 						assert.deepStrictEqual(ours.report, theirs.report, `report, ${where}`);
@@ -312,8 +324,8 @@ describe("the runner against the scan over two roots and a changing registry", (
 					}
 					// The end state of both roots, on a full event, must agree as well: a pair left owed shows here.
 					const last = { kind: "full", validate: ROOTS, refresh: false } as const;
-					const ours = yield* apply(real, last, minutes);
-					const theirs = yield* apply(scan, last, minutes);
+					const ours = yield* apply(real, software, last, minutes);
+					const theirs = yield* apply(scan, software, last, minutes);
 					assert.deepStrictEqual(ours.runs, theirs.runs, `final runs, seed ${seed}`);
 					assert.deepStrictEqual(ours.report, theirs.report, `final report, seed ${seed}`);
 				}

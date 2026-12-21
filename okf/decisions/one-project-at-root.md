@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: human:spencer
-  at: 2026-09-06T11:25:53Z
+  at: 2026-12-20T05:20:24Z
 status: stable
 verified:
   - by: human:spencer
@@ -15,7 +15,7 @@ verified:
     at: 2026-10-11T14:21:44Z
 x-okfit-integrity:
   generated:
-    body: 6df985a7273866f5
+    body: 9fe27f720847fe00
   verified:
     by: human:spencer
     at: 2026-10-11T14:21:44Z
@@ -33,13 +33,15 @@ in the profile layer instead.
 
 ## Decision
 
-Profiles owns a `Profile.check` function returning `ProfileDiagnostic`s with
-codes `project-missing`, `project-multiple` (one per extra Project), and
-`project-not-at-root`, all non-configurable `error` severity, checked
-independently of each other
-(ruling P-21;
-implemented at `packages/profiles/src/SoftwareProject.ts:135-174` — two
-Projects with one of them nested yields three diagnostics at once, not one).
+Profiles owns a check returning diagnostics with
+codes `software-project/project-missing`, `software-project/project-multiple` (one
+per extra Project), and `software-project/project-not-at-root`, all `error` by
+default, checked independently of each other (ruling P-21; implemented by the
+`software-project/project` check at `packages/profiles/src/software-project/project.ts`
+— two Projects with one of them nested yields three diagnostics at once, not
+one). The profile contract (#598) moved the three onto the profile's own
+`[codes]` table, so `[lint.software-project]` can now set their severity; they
+were non-configurable before.
 
 ## Alternatives rejected
 
@@ -54,4 +56,4 @@ This repo can never silently end up with zero or two `project.md` files and
 still pass `okfit validate` clean; Task S1's scaffold step is the only place
 `okf/project.md` is created, and this task's ten Decision concepts live only
 under `okf/decisions/`, never at the bundle root, so they never trip
-`project-not-at-root`.
+`software-project/project-not-at-root`.

@@ -17,6 +17,8 @@ export interface ProbeOptions {
 	readonly code: string;
 	/** More codes the check may emit, after `code`. */
 	readonly alsoCodes?: ReadonlyArray<string>;
+	/** The report source of the check; `core.lint` unless it declares a profile's code. */
+	readonly source?: "core.lint" | "core.conformance" | "profile";
 	readonly scope: CheckScope;
 	readonly reads: CheckReads;
 	readonly status?: CheckStatus;
@@ -41,7 +43,7 @@ export const probe = (options: ProbeOptions): Probe => {
 	const declaration = {
 		id: options.id,
 		codes: [options.code, ...(options.alsoCodes ?? [])],
-		source: "core.lint",
+		source: options.source ?? "core.lint",
 		scope: options.scope,
 		status: options.status ?? "implemented",
 		reads: options.reads,
@@ -75,3 +77,25 @@ export const probe = (options: ProbeOptions): Probe => {
 /** One finding of `code` in `file`, as a check would give it. */
 export const finding = (file: string, code: Diagnostic["code"], message: string): Diagnostic =>
 	Diagnostic.make({ file, code, severity: "error", message });
+
+/**
+ * A bundle-scope check whose `run` is whatever `run` says, however wrong: a throw, a value that is no Effect, an Effect
+ * whose result is no list of diagnostics. The cast is the point: a profile's code is third-party, and the runner must
+ * hold against what its types forbid.
+ */
+export const hostile = (options: {
+	readonly id: string;
+	readonly code: string;
+	readonly source?: ProbeOptions["source"];
+	readonly run: () => unknown;
+}): AnyCheck =>
+	Check.make({
+		id: options.id,
+		codes: [options.code],
+		source: options.source ?? "core.lint",
+		scope: "bundle",
+		status: "implemented",
+		reads: {},
+		kind: "memoized",
+		run: options.run as unknown as () => Effect.Effect<ReadonlyArray<Diagnostic>>,
+	});

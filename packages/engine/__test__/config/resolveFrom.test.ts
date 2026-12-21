@@ -1,5 +1,7 @@
 import { join } from "node:path";
+import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
+import { Git } from "@effected/git";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Effect, Layer, Option, Path } from "effect";
 import { buildConfigLayer } from "../../src/config/layer.js";
@@ -13,6 +15,9 @@ import {
 } from "../../src/config/resolve.js";
 import { testEnv } from "../utils/configEnv.js";
 import { withDir } from "../utils/git.js";
+import { grantAll } from "../utils/grants.js";
+import { testProcessOwner } from "../utils/owner.js";
+import { sharedResolver, testProfiles, withResolver } from "../utils/profiles.js";
 import { writeTree } from "../utils/set.js";
 
 const inputAt = (dir: string, extra: Partial<ResolveProjectConfigInput> = {}): ResolveProjectConfigInput => ({
@@ -43,7 +48,33 @@ const byHand = (input: ResolveProjectConfigInput) =>
 
 const PROJECT = 'bundle.profile = "none"\n';
 const LOCAL = '[bundle]\npath = "elsewhere"\n';
-const offlineLayer = Layer.merge(Path.layer, MemoryFileSystem.layerDying);
+const offlineLayer = Layer.mergeAll(
+	Path.layer,
+	MemoryFileSystem.layerDying,
+	NodeCrypto.layerDigest,
+	testProfiles,
+	Git.layerTest(),
+	testProcessOwner,
+	grantAll,
+);
+
+/**
+ * The live file system with every read of a file's content or a directory's entries dying: resolving from what was read
+ * still asks where the config sits (`realPath`, `exists`), to tell whether it lies in the working repository, and nothing more.
+ */
+const contentDying = Layer.mergeAll(
+	MemoryFileSystem.layerFaulty({
+		readFile: () => Effect.die("resolveProjectConfigFrom read a file"),
+		readFileString: () => Effect.die("resolveProjectConfigFrom read a file"),
+		readDirectory: () => Effect.die("resolveProjectConfigFrom listed a directory"),
+	}).pipe(Layer.provide(NodeServices.layer)),
+	Path.layer,
+	NodeCrypto.layerDigest,
+	testProfiles,
+	Git.layerTest(),
+	testProcessOwner,
+	grantAll,
+);
 
 describe("resolveProjectConfig is a composition", () => {
 	it.effect("the composition equals resolveProjectConfig", () =>
@@ -53,13 +84,15 @@ describe("resolveProjectConfig is a composition", () => {
 				{ "okfit.toml": PROJECT },
 				{ "okfit.toml": PROJECT, "okfit.local.toml": LOCAL },
 			];
+			// One resolver, so the profile the default config names is one loaded object on both sides.
+			const resolver = yield* sharedResolver;
 			for (const tree of trees) {
 				yield* withDir("okfit-resolve-from-", (dir) =>
 					Effect.gen(function* () {
 						yield* writeTree(dir, tree);
 						const input = inputAt(dir);
-						const whole = yield* withConfig(dir, resolveProjectConfig(input));
-						const pieces = yield* withConfig(dir, byHand(input));
+						const whole = yield* withConfig(dir, resolveProjectConfig(input).pipe(withResolver(resolver)));
+						const pieces = yield* withConfig(dir, byHand(input).pipe(withResolver(resolver)));
 						assert.deepStrictEqual(pieces, whole);
 						assert.strictEqual(Option.isSome(whole.localConfig), "okfit.local.toml" in tree);
 						assert.strictEqual(Option.isSome(whole.discovered), "okfit.toml" in tree);
@@ -69,7 +102,7 @@ describe("resolveProjectConfig is a composition", () => {
 		}),
 	);
 
-	it.effect("resolveProjectConfigFrom reads no file", () =>
+	it.effect("resolveProjectConfigFrom reads no config file", () =>
 		withDir("okfit-resolve-from-", (dir) =>
 			Effect.gen(function* () {
 				yield* writeTree(dir, { "okfit.toml": PROJECT, "okfit.local.toml": LOCAL });
@@ -81,7 +114,7 @@ describe("resolveProjectConfig is a composition", () => {
 				assert.isTrue(Option.isSome(local));
 				const real = yield* withConfig(dir, resolveProjectConfig(input));
 
-				const offline = yield* resolveProjectConfigFrom(input, file, local).pipe(Effect.provide(offlineLayer));
+				const offline = yield* resolveProjectConfigFrom(input, file, local).pipe(Effect.provide(contentDying));
 				assert.deepStrictEqual(offline, real);
 			}),
 		),

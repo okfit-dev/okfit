@@ -1,6 +1,8 @@
 import type { Fact, FactGraph, Source } from "@effected/facts";
-import type { ConfigFileFacts, OkfitConfig, TypeRules } from "@okfit/core";
+import type { ConfigFileFacts, OkfitConfig, Scaffolds, TagRules, TypeRule, TypeRules } from "@okfit/core";
+import { TYPE_RULE_KEYS } from "@okfit/core";
 import { Option } from "effect";
+import { scaffoldsOf } from "../config/scaffolds.js";
 import type { BundleInputs } from "../engine/events.js";
 
 /**
@@ -11,11 +13,15 @@ import type { BundleInputs } from "../engine/events.js";
  * @internal
  */
 export interface ConfigFacts {
-	/** `Facts.TypeRules`: the config's `types` and `concepts` tables. */
+	/** `Facts.TypeRules`: the config's `concepts` table and, of each type, the `TYPE_RULE_KEYS`. */
 	readonly typeRules: (root: string) => Fact<TypeRules>;
+	/** `Facts.Tags`: the tag definitions and the required tags. */
+	readonly tags: (root: string) => Fact<TagRules>;
+	/** `Facts.Scaffolds`: each declared type's scaffold, resolved. */
+	readonly scaffolds: (root: string) => Fact<Scaffolds>;
 	/** `Facts.Actors`: the config's `actors` table. */
 	readonly actors: (root: string) => Fact<OkfitConfig["actors"]>;
-	/** `Facts.ConfigFile`: the unknown top-level keys, the stated `okf_version` and the config file's path. */
+	/** `Facts.ConfigFile`: the unknown top-level keys and ignored nested ones, the stated `okf_version` and the config file's path. */
 	readonly configFile: (root: string) => Fact<ConfigFileFacts>;
 	/** `Facts.NonConcepts`: the globs of `[bundle] non_concepts`. */
 	readonly nonConcepts: (root: string) => Fact<ReadonlyArray<string> | undefined>;
@@ -25,7 +31,13 @@ export interface ConfigFacts {
 	readonly release: (root: string) => void;
 }
 
-const NO_CONFIG_FILE: ConfigFileFacts = { extensionKeys: [], okfVersion: undefined, path: undefined };
+/** One type's rule: its declaration reduced to core's `TYPE_RULE_KEYS`, a key that is not set left out (REC-8). */
+const ruleOf = (declaration: NonNullable<OkfitConfig["types"]>[string]): TypeRule =>
+	Object.fromEntries(
+		TYPE_RULE_KEYS.flatMap((key) => (declaration[key] === undefined ? [] : [[key, declaration[key]]])),
+	) as TypeRule;
+
+const NO_CONFIG_FILE: ConfigFileFacts = { extensionKeys: [], unknownPaths: [], okfVersion: undefined, path: undefined };
 
 /**
  * Builds the config projections over one fact graph. `inputsOf` names the source that holds a bundle's inputs.
@@ -44,12 +56,23 @@ export const makeConfigFacts = (
 		});
 
 	const typeRules = projection<TypeRules>("typeRules", { types: undefined, concepts: undefined }, ({ config }) => ({
-		types: config.types,
+		types:
+			config.types === undefined
+				? undefined
+				: Object.fromEntries(Object.entries(config.types).map(([name, declaration]) => [name, ruleOf(declaration)])),
 		concepts: config.concepts,
 	}));
+	const tags = projection<TagRules>("tags", { tags: undefined, required: undefined }, ({ config }) => ({
+		tags: config.tags,
+		required: config.concepts?.tags?.required,
+	}));
+	// Each declared type's scaffold over the derived one. A `Result` and the error in it compare by what they hold, so a
+	// scaffold rebuilt from the same declarations (or the same failure) moves nothing.
+	const scaffolds = projection<Scaffolds>("scaffolds", {}, ({ config, profile }) => scaffoldsOf(config, profile));
 	const actors = projection<OkfitConfig["actors"]>("actors", undefined, ({ config }) => config.actors);
 	const configFile = projection<ConfigFileFacts>("configFile", NO_CONFIG_FILE, ({ config, configPath }) => ({
 		extensionKeys: Object.keys(config.extensions),
+		unknownPaths: Object.keys(config.unknownPaths ?? {}).sort(),
 		okfVersion: config.okf_version,
 		path: configPath,
 	}));
@@ -64,11 +87,14 @@ export const makeConfigFacts = (
 	return {
 		projectRoot: (root) => projectRoot.get(root),
 		typeRules: (root) => typeRules.get(root),
+		tags: (root) => tags.get(root),
+		scaffolds: (root) => scaffolds.get(root),
 		actors: (root) => actors.get(root),
 		configFile: (root) => configFile.get(root),
 		nonConcepts: (root) => nonConcepts.get(root),
 		release: (root) => {
-			for (const family of [typeRules, actors, configFile, nonConcepts, projectRoot]) family.remove(root);
+			for (const family of [typeRules, tags, scaffolds, actors, configFile, nonConcepts, projectRoot])
+				family.remove(root);
 		},
 	};
 };

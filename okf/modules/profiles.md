@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:03:19Z
+  at: 2026-12-21T04:11:00Z
 x-okfit-integrity:
   generated:
-    body: 348a588a8b44700f
+    body: f4117cf10b793cfd
 ---
 
 # Profiles
@@ -32,11 +32,16 @@ The software-project config overlay sets `[bundle] non_concepts` to
 its `status_missing = "warn"` lint, so the `non-concept-unlisted` lint and the
 plugin hook guard every other typeless `.md`.
 
-`Profile.ts` holds the shared types (`Layout`, `ProfileDiagnostic`,
-`Profile`). `SoftwareProject.ts` holds the `software-project` literal,
-layout, and check -- never re-exported, reachable only via
-`Profiles.softwareProject`. `Profiles.ts` is the facade: `get(name)`,
-`softwareProject`. `GitHistory.ts` and `BodyProvenance.ts` are the
+The `software-project` profile is written on core's public profile contract
+(see [the profile contract](../interfaces/profile-contract.md) and [Core](core.md)): `src/software-project/manifest.ts` is its manifest (types,
+tags, lint defaults, `[codes]`, `[checks]`, docs presets, layout and the
+`Project` scaffold) and `register.ts` its code module, `register(api)`, which
+builds the two checks (`project.ts`, `publications.ts`) from the `api` it is
+handed. They are reached through `@okfit/profiles/software-project` and
+`@okfit/profiles/builtin` (`BUILTIN_PROFILES`, the list the front ends hand to
+the engine's `ProfileResolver`), never from the package barrel; the engine names
+no profile and imports neither subpath. There is no `Profile` value, `Profiles`
+facade or `PROFILE_NAMES` any more. `GitHistory.ts` and `BodyProvenance.ts` are the
 git-log-walking primitives. `Derivation.ts` is the
 `body`/`generatedAt`/`humanActorId`/`generatedBy`/`verifier`/`staleAfter` facade
 (`packages/profiles/CLAUDE.md:8-22`). `generatedAt` and `--staged` sync both
@@ -44,10 +49,11 @@ take their root from `Git.repoRoot` with `{ ignoreRepositoryEnv: true }`,
 because `git rev-parse --show-toplevel` names the caller's own directory when a
 linked worktree's hook exports `GIT_DIR` (#315). `verifier` resolves the human and gates them on the `[actors].humans` allow-list (`HumanActorNotAllowedError`), and `Trust` reports `actor-not-allowed` as a `DriftReason`; see [A non-empty actors list is an allow-list and okfit never stores emails](../decisions/actor-allow-list.md).
 
-`presets/` holds the docs-surface presets (`DocsPreset`, `SurfaceTemplate`):
-`npm-package`, `monorepo-router`, `monorepo-shared-docs` and the additive
-`site`. Each is a set of Surface templates whose bodies instruct the page
-author, exposed as `Profile.docsPresets`.
+`software-project/presets/` holds the docs-surface presets as manifest data
+(`[[docs_presets]]`): `npm-package`, `monorepo-router`, `monorepo-shared-docs`
+and the additive `site`. Each is a set of Surface templates whose bodies instruct
+the page author; core's manifest schema refuses a preset file, a layout directory
+or a body that is not safe to write.
 
 `GitHistory.layer` no longer spawns git itself: it is a thin adapter over
 `@effected/git` 0.12.0's `Git.log`, forwarding `paths: [path], follow:
@@ -71,6 +77,10 @@ Effect v4 is pinned to `catalog:effected`; `@okfit/core`, `@effected/git`,
 imports `@effect/platform-node` or `node:child_process` directly. No
 `process.cwd()` and no environment reads anywhere in `src/`: `writer` and
 `cwd` are explicit arguments (P-16) (`packages/profiles/CLAUDE.md:28,31`).
+
+A profile manifest may default only its own codes and the core codes about a bundle's content (`PROFILE_MAY_DEFAULT` in
+core's `LintTable.ts`): a manifest `[lint]` that sets a trust, provenance, confinement or config code is refused at decode,
+naming the code. The project's own config can still set any code.
 
 ## Provenance linting
 
@@ -167,17 +177,24 @@ field of the same name would be listed twice by `okfit mv`.
 The `generated-at-drift` lint anchors its diagnostic at the `generated.at`
 value itself (`Provenance.ts`), through
 [Core](core.md)'s `DiagnosticRange.forFrontmatterPath`, rather than the
-frontmatter block. `SoftwareProject.ts`'s `project-not-at-root` check
-anchors the same way, at the misplaced Project concept's `type` value;
-`project-missing` and `project-multiple` stay bundle-level.
+frontmatter block. The `software-project/project` check's `project-not-at-root`
+finding anchors the same way, at the misplaced Project concept's `type` value;
+`project-missing` and `project-multiple` stay bundle-level. Its codes are
+`software-project/project-missing`, `software-project/project-multiple` and
+`software-project/project-not-at-root`, default `error`, configured in
+`[lint.software-project]` like any profile code.
 
 ## Publication linting
 
-`Publications.check` (`publications`, `@internal`) runs the `publication-drift` and
-`publication-orphan` lints over concepts of type `Publication`: a memoized
+The `software-project/publications` check (`src/software-project/publications.ts`)
+runs the `software-project/publication-drift` and
+`software-project/publication-orphan` lints over concepts of type `Publication`: a memoized
 bundle-scope check reading `Facts.Bundle`, requiring `Digest.Digest` and no
 outside state (a rendered source's body is a concept's own source in the bundle); it hashes no source while the runner
-reports `publication-drift` as `off`. A Publication whose `x-okfit-renders` entry carries a
+reports `software-project/publication-drift` as `off`. Their keys are
+`publication_drift` (default `warn`) and `publication_orphan` (default `error`) in
+`[lint.software-project]`; the old top-level `[lint]` spellings are gone with no
+alias and draw `config-unknown-key` with a hint to the new table. A Publication whose `x-okfit-renders` entry carries a
 `body` digest (16-hex) that no longer matches `Derivation.bodyDigest` of the rendered
 source concept reports drift. An orphan is reported for an `x-okfit-surface` that
 resolves to no bundle concept or to a concept whose type is not `Surface`
@@ -193,8 +210,8 @@ resolver in three ways, listed in its TSDoc: it does not treat a URL as
 external (a URL yields no concept and is reported as an orphan), it has no v0.2
 root fallback for a bare value, and `/` alone and a climb above the root both
 yield no concept.
-The software-project profile lists this check in its `@internal` `checks` field,
-and the engine registers a root's profile checks beside the built-in ones, so a
+The software-project manifest declares this check in `[checks]`, the loader
+matches it to what `register(api)` returns, and the engine registers a root's profile checks beside the built-in ones, so a
 `profile = "none"` repository that declares its own `Publication` type gets none
 of them, and a config change that switches the profile drops the publication
 findings. The engine's `surfaces` check (`surface-unmatched`, in

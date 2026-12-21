@@ -3,8 +3,8 @@ import { CurrentDistribution } from "@effected/kit";
 import { OkfVersion } from "@okfit/core";
 import { GraphEnvelope, graphSetEnvelope, jsonError, provideConfig, runSetGraph } from "@okfit/engine";
 import { Console, Effect, Graph as EffectGraph, Option, Path, Schema } from "effect";
-import { Command, Flag } from "effect/cli";
-import { bundleFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
+import { Command } from "effect/cli";
+import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
 import {
 	bundleHeading,
 	exitForNamedInvalid,
@@ -29,12 +29,6 @@ const emptyGraphText = (format: "dot" | "mermaid", note: string): string => {
 	}
 	return [EffectGraph.toMermaid(empty), `  %% ${note}`].join("\n");
 };
-
-/** K-1: no `mustExist` — the handler stats the path itself, before building any layer. */
-const configFlag = Flag.File("config").pipe(
-	Flag.optional,
-	Flag.withDescription("explicit config file; skips discovery"),
-);
 
 /** Default `mermaid`, unlike every other command's `--format` (which defaults `human`). */
 const formatFlag = CliFormat.flag<"json", Record<never, never>, "mermaid" | "dot">(["json"], {

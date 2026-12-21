@@ -23,7 +23,7 @@
 			"declared_in": "local",
 			"concepts": 1,
 			"okf_version": null,
-			"profile": null
+			"profile": "held"
 		},
 		{
 			"name": "aa",
@@ -79,9 +79,9 @@
 	"exit_code": 1,
 	"summary": {
 		"conformance_errors": 0,
-		"lint_errors": 1,
+		"lint_errors": 3,
 		"lint_warnings": 5,
-		"lint_info": 0,
+		"lint_info": 1,
 		"profile_errors": 0,
 		"migration_findings": 0,
 		"concepts": 4
@@ -92,7 +92,15 @@
 			"file": "okfit.local.toml",
 			"code": "config-local-tracked",
 			"severity": "warning",
-			"message": "okfit.local.toml is tracked by git, but it names bundles private to this machine; untrack it (git rm --cached okfit.local.toml) and add it to .gitignore"
+			"message": "okfit.local.toml is tracked by git, but it names bundles private to this machine; untrack it (git rm --cached okfit.local.toml) and add it to .gitignore. While it is tracked, its [profiles] allow_code = true and [checkouts.<name>] trusted = true grant nothing, because a clone brings them (only a false in it still holds code back)"
+		},
+		{
+			"source": "core.lint",
+			"file": "<root>/cc/aa/okfit.toml",
+			"code": "profile-contract-unsupported",
+			"severity": "error",
+			"message": "[bundle.profile] path \"prof\": the profile was written for contract 2; this okfit supports 1",
+			"bundle": "aa"
 		},
 		{
 			"source": "core.lint",
@@ -126,11 +134,27 @@
 		},
 		{
 			"source": "core.lint",
+			"file": "<root>/cc/bb/okfit.toml",
+			"code": "profile-unloadable",
+			"severity": "error",
+			"message": "[bundle.profile] path \"nowhere\": no such path",
+			"bundle": "bb"
+		},
+		{
+			"source": "core.lint",
 			"file": "ideas/index.md",
 			"code": "missing-index",
 			"severity": "warning",
 			"message": "Directory \"ideas\" has no index.md",
 			"bundle": "bb"
+		},
+		{
+			"source": "core.lint",
+			"file": "<root>/extra/okfit.toml",
+			"code": "profile-code-skipped",
+			"severity": "info",
+			"message": "the code of profile \"held\" did not run: [profiles] allow_code is false in okfit.toml; 1 declared check does not run (okfit context lists it)",
+			"bundle": "extra"
 		},
 		{
 			"source": "core.lint",

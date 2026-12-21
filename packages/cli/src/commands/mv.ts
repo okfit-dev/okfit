@@ -4,7 +4,7 @@ import { MoveEnvelope, Now, jsonError, moveEnvelope, provideConfig, runMove } fr
 import { ProfileKeys } from "@okfit/profiles";
 import { Effect, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import { bundleFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
+import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
 import { destinationStays, holdingBundle, printSources, resolveSet } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
 import { rootFlag } from "../internal/root.js";
@@ -16,12 +16,6 @@ const fromArg = Argument.String("from").pipe(Argument.withDescription("the conce
 
 const toArg = Argument.String("to").pipe(
 	Argument.withDescription("where to move it: an id or a path inside the bundle; .md is added when missing"),
-);
-
-/** K-1: no `mustExist`; the handler stats it via `provideConfig`. */
-const configFlag = Flag.File("config").pipe(
-	Flag.optional,
-	Flag.withDescription("explicit config file; skips discovery"),
 );
 
 const dryRunFlag = Flag.Boolean("dry-run").pipe(

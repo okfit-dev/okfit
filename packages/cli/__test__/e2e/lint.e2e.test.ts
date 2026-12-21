@@ -112,7 +112,7 @@ describe("okfit lint: conformance errors never surface", () => {
 			const result = yield* runOkfit(["lint", "--format", "json"], sandbox);
 
 			// This fixture's only diagnostic under `validate` besides the
-			// conformance error is a profile "project-missing" error (no
+			// conformance error is a profile "software-project/project-missing" error (no
 			// project.md) -- `lint` still reports that (it drops ONLY
 			// conformance), so exit 1, never validate's own exit 2.
 			assert.strictEqual(result.exitCode, 1);

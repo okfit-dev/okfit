@@ -1,3 +1,4 @@
+import { UntrustedText } from "@effected/kit";
 import { GENERATED_AT_TOLERANCE_TEXT, INTEGRITY_KEY, changedWhileRead } from "@okfit/core";
 import { Runtime, Schema } from "effect";
 import { describeConfigCause } from "./config/issues.js";
@@ -553,6 +554,79 @@ export class MoveError extends Schema.TaggedError<MoveError>()("MoveError", {
 			return `${refused} became, or now sits under, a link while the move was being written, so it was not written and nothing was moved; ${written.length === 0 ? "no file was written before it" : `these files were already rewritten, so their links now name the destination:\n${written.join("\n")}`}`;
 		}
 		return `these links could not be located for rewriting; nothing was moved:\n${detail}`;
+	}
+}
+
+/** `text` quoted in a message as one plain line, every hidden character written as a marker (`<U+202E>`). */
+const quoted = (text: string): string => JSON.stringify(UntrustedText.line(text, { invisible: "reveal", limit: 200 }));
+
+/** The most declared type names an `unknown-type` refusal lists, so a config with thousands names none of them in full. */
+const KNOWN_TYPES_SHOWN = 40;
+
+/**
+ * `okfit new` refused to make a concept, and wrote nothing. `reason`:
+ *
+ * - `unknown-type`: the bundle's config declares no type `type` (`known` lists the declared ones).
+ * - `scaffold`: the type's scaffold cannot make the concept: a required option left out, an option it does not take,
+ *   a value it refuses (outside its enum, holding a control or invisible character), or a file name that cannot be
+ *   written. `problem` is the scaffold failure's tag (`ScaffoldOptionMissing`, `ScaffoldOptionUnknown`,
+ *   `ScaffoldOptionInvalid`, `ScaffoldFileInvalid`, `ScaffoldEncodeFailed`) and `detail` its message, which quotes every
+ *   value cleaned.
+ * - `destination-exists`: a file or link already stands at `file` (bundle-relative), possibly one created after the
+ *   plan; `okfit new` never overwrites.
+ * - `name-clash`: the bundle already holds `detail` (a bundle-relative path), an entry that is equal to the file's own
+ *   name or to the name of a directory above it once letter case is folded and both are normalized to Unicode NFC
+ *   (`decisions/Use-Effect.md` beside `use-effect.md`, or `Decisions` beside `decisions`). On a case-sensitive file
+ *   system that is a second file or directory, and on macOS or Windows the same one; `okfit new` makes neither.
+ * - `path-unusable`: the path cannot be made on this file system: a regular file stands where one of its directories
+ *   is needed, or the path is longer than the file system allows. The message never names the machine's absolute path.
+ * - `symlinked`: `file`, or a directory above it, is a link that stays inside the bundle; nothing is written through a
+ *   link.
+ * - `symlink-escape`: `file`, or a directory above it, is a link that leaves the bundle or cannot be resolved.
+ *
+ * Every one is a refused request, so exit 64.
+ *
+ * @public
+ */
+export class NewError extends Schema.TaggedError<NewError>()("NewError", {
+	reason: Schema.Literals([
+		"unknown-type",
+		"scaffold",
+		"destination-exists",
+		"name-clash",
+		"path-unusable",
+		"symlinked",
+		"symlink-escape",
+	]),
+	type: Schema.String,
+	file: Schema.optionalKey(Schema.String),
+	problem: Schema.optionalKey(Schema.String),
+	detail: Schema.optionalKey(Schema.String),
+	known: Schema.optionalKey(Schema.Array(Schema.String)),
+}) {
+	override readonly [Runtime.errorExitCode] = 64;
+	override get message(): string {
+		const file = quoted(this.file ?? "");
+		switch (this.reason) {
+			case "unknown-type": {
+				const known = this.known ?? [];
+				const shown = known.slice(0, KNOWN_TYPES_SHOWN).map(quoted).join(", ");
+				const more = known.length > KNOWN_TYPES_SHOWN ? `, and ${known.length - KNOWN_TYPES_SHOWN} more` : "";
+				return `no concept type ${quoted(this.type)} is declared in this bundle (declared: ${known.length === 0 ? "none" : shown}${more})`;
+			}
+			case "scaffold":
+				return this.detail ?? `Cannot make a ${quoted(this.type)}`;
+			case "destination-exists":
+				return `${file} already exists; okfit new never overwrites a file`;
+			case "name-clash":
+				return `${file} would sit beside ${quoted(this.detail ?? "")}, a name that differs only in letter case or Unicode form; the two are one file on a case-insensitive file system, so okfit new makes neither`;
+			case "path-unusable":
+				return `${file} cannot be made: a file stands where one of its directories is needed, or the path is longer than the file system allows`;
+			case "symlinked":
+				return `${file} is, or sits under, a link inside the bundle; okfit new never writes through a link, so nothing was written`;
+			default:
+				return `${file} is, or sits under, a link that leaves the bundle or cannot be resolved; okfit new never writes through a link, so nothing was written`;
+		}
 	}
 }
 

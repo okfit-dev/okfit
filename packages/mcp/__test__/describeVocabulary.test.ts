@@ -158,4 +158,30 @@ describe("describe_vocabulary docs_presets", () => {
 			assert.deepStrictEqual(data.docs_presets, []);
 		}).pipe(Effect.scoped),
 	);
+
+	it.effect("lists a profile whose manifest is refused as a rejected config source of tier profile", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const root = yield* copyFixtureProject("project");
+			yield* fs.makeDirectory(`${root}/prof`);
+			yield* fs.writeFileString(`${root}/prof/okfit-profile.toml`, "[profile\nname = broken\n");
+			const config = `${root}/.config/okfit.toml`;
+			const text = yield* fs.readFileString(config);
+			yield* fs.writeFileString(config, text.replace('profile = "none"', '[bundle.profile]\npath = "prof"'));
+			const harness = yield* makeHarness(root);
+			yield* harness.initialize;
+			const result = yield* harness.callTool("describe_vocabulary", {});
+			assert.notOk(result.isError);
+			const data = result.structuredContent as DescribeVocabularyFound;
+			const rejected = data.config_states.filter((state) => state.tier === "profile");
+			assert.strictEqual(rejected.length, 1);
+			assert.strictEqual(rejected[0]?.state, "rejected");
+			assert.include(rejected[0]?.reason ?? "", "not valid TOML");
+			assert.isTrue(rejected[0]?.path.endsWith("/prof/okfit-profile.toml"));
+			// control: the config files the call read are still committed
+			assert.isTrue(
+				data.config_states.filter((state) => state.tier !== "profile").every((s) => s.state === "committed"),
+			);
+		}).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+	);
 });

@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Diagnostic, DiagnosticRange } from "@okfit/core";
-import type { ProfileDiagnostic } from "@okfit/profiles";
 import { Effect } from "effect";
 import type { RenderedDiagnostic } from "../../src/render/sort.js";
 import { collect, sort } from "../../src/render/sort.js";
@@ -12,8 +11,8 @@ describe("collect", () => {
 		Effect.sync(() => {
 			const conformance = [Diagnostic.make({ file: "a.md", code: "type-missing", severity: "error", message: "m1" })];
 			const lint = [Diagnostic.make({ file: "b.md", code: "broken-links", severity: "warning", message: "m2" })];
-			const profile: ReadonlyArray<ProfileDiagnostic> = [
-				{ file: "", code: "project-missing", severity: "error", message: "m3" },
+			const profile = [
+				Diagnostic.make({ file: "", code: "software-project/project-missing", severity: "error", message: "m3" }),
 			];
 			const result = collect(conformance, lint, profile);
 			assert.deepStrictEqual(
@@ -149,8 +148,8 @@ describe("collect with a bundle", () => {
 
 	it.effect("stamps the bundle on every producer's entries", () =>
 		Effect.sync(() => {
-			const profile: ReadonlyArray<ProfileDiagnostic> = [
-				{ file: "", code: "project-missing", severity: "error", message: "p" },
+			const profile = [
+				Diagnostic.make({ file: "", code: "software-project/project-missing", severity: "error", message: "p" }),
 			];
 			const migration = [
 				{ file: "index.md", code: "okf-version-older", severity: "info", message: "m", fix: "okf-version" },

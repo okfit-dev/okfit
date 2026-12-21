@@ -1,4 +1,4 @@
-import type { ContextEnvelope, ContextType } from "@okfit/engine";
+import type { ContextEnvelope, ContextScaffoldOption, ContextType } from "@okfit/engine";
 import { oneLine } from "./text.js";
 
 /** `kind (a | b)` for an enum field, `resource (path)` for a path field, bare `layer` for free text. */
@@ -21,6 +21,61 @@ const constraintLines = (type: ContextType): ReadonlyArray<string> => [
 	...(type.require_verified === true ? ["    verified: required"] : []),
 	...(type.fields.length > 0 ? [`    fields: ${type.fields.map(renderField).join(", ")}`] : []),
 ];
+
+/** The origin note of a type or tag the project's own files declare or change, in a bundle that has a profile; nothing otherwise. */
+const originNote = (envelope: ContextEnvelope, origin: ContextType["origin"]): string =>
+	envelope.profile_source === null || origin === "profile"
+		? ""
+		: origin === "both"
+			? " (changed here)"
+			: " (this project's)";
+
+/** The `profile source:` and `profile description:` lines under `profile:`; nothing for a bundle with no profile. */
+const profileSourceLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
+	const source = envelope.profile_source;
+	if (source === null) return [];
+	return [
+		`profile source: ${source.origin}${source.path === null ? "" : ` ${oneLine(source.path)}`}, contract ${source.contract}${source.version === null ? "" : `, version ${oneLine(source.version)}`}, code ${source.code_state}${source.state === "rejected" ? ", rejected" : ""}`,
+		...(source.description === null ? [] : [`profile description: ${oneLine(source.description)}`]),
+		...(source.held === null
+			? []
+			: [
+					`profile code held: ${source.held.reason}${source.held.remedy === null ? "" : `; to lift it: ${oneLine(source.held.remedy)}`}`,
+				]),
+		...(source.grant === null
+			? []
+			: [
+					`profile grant: ${source.grant.state}${source.grant.digest_matches === false ? " (the profile changed since it was granted)" : ""}${source.grant.at === null ? "" : `, granted ${oneLine(source.grant.at)}`}`,
+				]),
+	];
+};
+
+/**
+ * The `codes:` block: the profile's codes, each with the severity it resolves to and what a finding means. Nothing when it
+ * declares none. Core's codes are in the envelope's `codes` (`owner: "core"`) for a program that reads it; the text leaves
+ * them to the lint table, which a person reads, so the block stays what the profile adds.
+ */
+const codeLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
+	const profile = envelope.codes.filter((code) => code.owner !== "core");
+	return profile.length === 0
+		? []
+		: ["codes:", ...profile.map((code) => `  ${oneLine(code.code)}  ${code.severity}  ${oneLine(code.description)}`)];
+};
+
+/** `title*, description, owner*`: a scaffold's options in declaration order, a required one marked with `*`. */
+const optionList = (options: ReadonlyArray<ContextScaffoldOption>): string =>
+	options.map((option) => `${oneLine(option.name)}${option.required ? "*" : ""}`).join(", ");
+
+/**
+ * What `okfit new` does with a type: its file pattern and options (`*` marks a required one), or why its scaffold does
+ * not fit. Empty for a type with neither.
+ */
+const scaffoldLines = (type: ContextType): ReadonlyArray<string> =>
+	type.scaffold !== null
+		? [`    scaffold: ${oneLine(type.scaffold.file)} (${optionList(type.scaffold.options)})`]
+		: type.scaffold_error !== null
+			? [`    scaffold: does not fit: ${oneLine(type.scaffold_error)}`]
+			: [];
 
 /** The one-line drift legend; the session-start hook prints the same sentence. */
 const DRIFT_LEGEND =
@@ -156,8 +211,11 @@ const humanBundle = (envelope: ContextEnvelope, bundleRoot: string, notMounted?:
 	`bundle root: ${bundleRoot}`,
 	`config: ${envelope.config_path ?? "(none)"}`,
 	envelope.profile === null && envelope.profile_requested !== null && envelope.profile_requested !== "none"
-		? `profile: (none) (requested ${oneLine(envelope.profile_requested)}, unknown)`
+		? `profile: (none) (requested ${oneLine(envelope.profile_requested)}, ${
+				/^(?:path|package):/u.test(envelope.profile_requested) ? "not loaded; see the config finding" : "unknown"
+			})`
 		: `profile: ${envelope.profile ?? "(none)"}`,
+	...profileSourceLines(envelope),
 	`index.md: ${envelope.index_path ?? "(none)"} (${envelope.index_exists ? "exists" : "missing"})`,
 	`agent: ${oneLine(envelope.actors.agent ?? "(unset)")}`,
 	...trustLines(envelope),
@@ -165,10 +223,15 @@ const humanBundle = (envelope: ContextEnvelope, bundleRoot: string, notMounted?:
 	...checkoutLines(envelope),
 	...rejectedConfigLines(envelope),
 	...checkLines(envelope),
+	...codeLines(envelope),
 	"",
 	"types:",
-	...envelope.types.flatMap((t) => [`  ${oneLine(t.name)}  ${oneLine(t.description ?? "")}`, ...constraintLines(t)]),
+	...envelope.types.flatMap((t) => [
+		`  ${oneLine(t.name)}  ${oneLine(t.description ?? "")}${originNote(envelope, t.origin)}`,
+		...constraintLines(t),
+		...scaffoldLines(t),
+	]),
 	"",
 	"tags:",
-	...envelope.tags.map((t) => `  ${oneLine(t.name)}  ${oneLine(t.description ?? "")}`),
+	...envelope.tags.map((t) => `  ${oneLine(t.name)}  ${oneLine(t.description ?? "")}${originNote(envelope, t.origin)}`),
 ];

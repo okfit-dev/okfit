@@ -1,13 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { LoadedBundle } from "@okfit/core";
 import { Bundle, ConceptId, Graph, OkfVersion, OkfitConfig } from "@okfit/core";
-import { Profiles } from "@okfit/profiles";
 import { DateTime, Effect, Option } from "effect";
 import type { ErrorCase, ProjectSeed } from "./fixtures/bundles.js";
 import { ERROR_PROJECTS, UNDECLARED_PROJECT, V02_PROJECT, V03_PROJECT } from "./fixtures/bundles.js";
 import { ROOT, projectPlatform } from "./utils/bundle.js";
 import { lintOfSeed } from "./utils/engine.js";
 import { lintResources } from "./utils/lints.js";
+import { softwareProjectConfig } from "./utils/profiles.js";
 
 const load = (seed: ProjectSeed) => Bundle.load({ root: ROOT }).pipe(Effect.provide(projectPlatform(seed)));
 const codes = (bundle: LoadedBundle) => bundle.diagnostics.map((d) => [d.file, d.code]);
@@ -67,7 +67,7 @@ describe("ERROR_PROJECTS: one defect each", () => {
 		"empty-required-title is required-key-missing (empty) under the software-project config; the clean seed has none",
 		() =>
 			Effect.gen(function* () {
-				const merged = OkfitConfig.merge(OkfitConfig.DEFAULTS, Profiles.softwareProject.config);
+				const merged = OkfitConfig.merge(OkfitConfig.DEFAULTS, softwareProjectConfig);
 				assert.isTrue(merged.concepts?.required?.includes("title"));
 				const requiredOf = (seed: ProjectSeed) =>
 					Effect.map(lintOf(seed, merged), (found) =>
@@ -81,7 +81,7 @@ describe("ERROR_PROJECTS: one defect each", () => {
 	);
 	it.effect("non-concept-unlisted follows the software-project list: README.md silent, notes.md fires once", () =>
 		Effect.gen(function* () {
-			const merged = OkfitConfig.merge(OkfitConfig.DEFAULTS, Profiles.softwareProject.config);
+			const merged = OkfitConfig.merge(OkfitConfig.DEFAULTS, softwareProjectConfig);
 			const unlisted = (seed: ProjectSeed) =>
 				Effect.map(lintOf(seed, merged), (found) =>
 					found.filter((d) => d.code === "non-concept-unlisted").map((d) => d.file),
@@ -96,7 +96,7 @@ describe("ERROR_PROJECTS: one defect each", () => {
 	);
 	it.effect("the software-project list matches the §3.2 names at any depth and nothing else", () =>
 		Effect.gen(function* () {
-			const merged = OkfitConfig.merge(OkfitConfig.DEFAULTS, Profiles.softwareProject.config);
+			const merged = OkfitConfig.merge(OkfitConfig.DEFAULTS, softwareProjectConfig);
 			const files = ["README.md", "docs/a/README.md", "AGENTS.md", "skills/x/SKILL.md", "CONTRIBUTING.md"];
 			const bad = ["notes.md", "readme.md", "docs/README.markdown.md"];
 			const seed = Object.fromEntries([...files, ...bad].map((f) => [`okf/${f}`, "# Plain\n"]));

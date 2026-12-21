@@ -218,11 +218,11 @@ describe("okfit validate: profile-tier error", () => {
 			const result = yield* runOkfit(["validate"], sandbox);
 
 			assert.strictEqual(result.exitCode, 1);
-			// Captured this session: Profiles.softwareProject.check reports exactly
-			// one bundle-level "project-missing" error; concepts=1 (modules/core.md).
+			// Captured this session: the software-project profile reports exactly
+			// one bundle-level "software-project/project-missing" error; concepts=1 (modules/core.md).
 			assert.strictEqual(
 				result.stdout,
-				"(bundle) error project-missing No Project concept in the bundle; software-project expects exactly one at the bundle root (project.md)\n",
+				"(bundle) error software-project/project-missing No Project concept in the bundle; software-project expects exactly one at the bundle root (project.md)\n",
 			);
 			assert.strictEqual(result.stderr, "1 errors, 0 warnings, 0 info in 1 concepts (okf)\n");
 		}).pipe(Effect.provide(TestPlatform)),
@@ -242,10 +242,10 @@ describe("okfit validate: GitHub Actions annotations", () => {
 
 			assert.strictEqual(result.exitCode, 1);
 			const line =
-				"(bundle) error project-missing No Project concept in the bundle; software-project expects exactly one at the bundle root (project.md)";
+				"(bundle) error software-project/project-missing No Project concept in the bundle; software-project expects exactly one at the bundle root (project.md)";
 			assert.strictEqual(
 				result.stdout,
-				`${line}\n::error::project-missing No Project concept in the bundle; software-project expects exactly one at the bundle root (project.md)\n`,
+				`${line}\n::error::software-project/project-missing No Project concept in the bundle; software-project expects exactly one at the bundle root (project.md)\n`,
 			);
 			assert.strictEqual(result.stderr, "1 errors, 0 warnings, 0 info in 1 concepts (okf)\n");
 		}).pipe(Effect.provide(TestPlatform)),
@@ -262,13 +262,13 @@ describe("okfit validate: conformance beats a co-occurring profile error", () =>
 
 			assert.strictEqual(result.exitCode, 2);
 			// Captured this session: this fixture has no project.md, so it also
-			// carries a "project-missing" profile error (file "") alongside core's
+			// carries a "software-project/project-missing" profile error (file "") alongside core's
 			// conformance "frontmatter-unclosed" on unclosed.md — K-17 sorts the
 			// bundle-level ("") entry first; conformance (exit 2) still beats the
 			// co-occurring profile error (tier 1). concepts=0.
 			assert.strictEqual(
 				result.stdout,
-				"(bundle) error project-missing No Project concept in the bundle; software-project expects exactly one at the bundle root (project.md)\n" +
+				"(bundle) error software-project/project-missing No Project concept in the bundle; software-project expects exactly one at the bundle root (project.md)\n" +
 					"unclosed.md:1:1 error frontmatter-unclosed frontmatter opens with --- but never closes\n",
 			);
 			assert.strictEqual(result.stderr, "2 errors, 0 warnings, 0 info in 0 concepts (okf)\n");
@@ -277,31 +277,33 @@ describe("okfit validate: conformance beats a co-occurring profile error", () =>
 });
 
 describe("okfit validate: a .md with no frontmatter is skipped with a warning (OKF 0.3 §3.2)", () => {
-	it.effect("exits 1 on the profile's project-missing alone; the skipped file is a core.lint warning", () =>
-		Effect.gen(function* () {
-			const sandbox = yield* Effect.promise(() => makeSandbox());
-			yield* Effect.promise(() =>
-				copyFixtureInto(join(CORE_FIXTURES, "bad", "c-frontmatter-missing"), join(sandbox.cwd, "okf")),
-			);
+	it.effect(
+		"exits 1 on the profile's software-project/project-missing alone; the skipped file is a core.lint warning",
+		() =>
+			Effect.gen(function* () {
+				const sandbox = yield* Effect.promise(() => makeSandbox());
+				yield* Effect.promise(() =>
+					copyFixtureInto(join(CORE_FIXTURES, "bad", "c-frontmatter-missing"), join(sandbox.cwd, "okf")),
+				);
 
-			const result = yield* runOkfit(["validate", "--format", "json"], sandbox);
+				const result = yield* runOkfit(["validate", "--format", "json"], sandbox);
 
-			assert.strictEqual(result.exitCode, 1);
-			const body = JSON.parse(result.stdout) as {
-				summary: { conformance_errors: number };
-				diagnostics: Array<{ file: string; code: string; source: string; severity: string }>;
-			};
-			assert.strictEqual(body.summary.conformance_errors, 0);
-			const skipped = body.diagnostics.find((d) => d.code === "frontmatter-missing");
-			assert.strictEqual(skipped?.file, "no-front.md");
-			assert.strictEqual(skipped?.source, "core.lint");
-			assert.strictEqual(skipped?.severity, "warning");
-			// Positive control: the profile error is the one that fails the run.
-			assert.deepStrictEqual(
-				body.diagnostics.filter((d) => d.severity === "error").map((d) => d.code),
-				["project-missing"],
-			);
-		}).pipe(Effect.provide(TestPlatform)),
+				assert.strictEqual(result.exitCode, 1);
+				const body = JSON.parse(result.stdout) as {
+					summary: { conformance_errors: number };
+					diagnostics: Array<{ file: string; code: string; source: string; severity: string }>;
+				};
+				assert.strictEqual(body.summary.conformance_errors, 0);
+				const skipped = body.diagnostics.find((d) => d.code === "frontmatter-missing");
+				assert.strictEqual(skipped?.file, "no-front.md");
+				assert.strictEqual(skipped?.source, "core.lint");
+				assert.strictEqual(skipped?.severity, "warning");
+				// Positive control: the profile error is the one that fails the run.
+				assert.deepStrictEqual(
+					body.diagnostics.filter((d) => d.severity === "error").map((d) => d.code),
+					["software-project/project-missing"],
+				);
+			}).pipe(Effect.provide(TestPlatform)),
 	);
 });
 
@@ -633,7 +635,7 @@ describe("okfit validate: config discovery", () => {
 				const sandbox = yield* Effect.promise(() => makeSandbox());
 				const configPath = join(sandbox.cwd, "okfit.toml");
 				// Parses as valid TOML but violates OkfitConfig's schema (`bundle.profile`
-				// must be a string) — a ConfigValidationError, not a ConfigCodecError;
+				// must be a name or a { path } / { package } table) — a ConfigValidationError, not a ConfigCodecError;
 				// unlike ConfigCodecError, its own `path` field is populated here, so
 				// wrapping does not need an explicit `--config` to know the path.
 				yield* Effect.promise(() => writeFileDeep(configPath, `[bundle]\nprofile = 123\n`));
@@ -645,7 +647,10 @@ describe("okfit validate: config discovery", () => {
 				// fixture: `ConfigValidationError`'s own message already embeds the
 				// path once; `ConfigMalformedError` prefixes it with `malformed
 				// config <path>: ` regardless, per the K-46 fix's single message shape.
-				assert.strictEqual(result.stderr, `error: malformed config ${configPath}: bundle.profile: Expected string\n`);
+				assert.strictEqual(
+					result.stderr,
+					`error: malformed config ${configPath}: bundle.profile: Expected string | object\n`,
+				);
 			}).pipe(Effect.provide(TestPlatform)),
 	);
 

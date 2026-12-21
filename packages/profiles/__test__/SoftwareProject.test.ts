@@ -5,7 +5,7 @@ import { Toml } from "@effected/toml";
 import { OkfitConfig } from "@okfit/core";
 import { Effect, Schema } from "effect";
 import { ProfileKeys } from "../src/ProfileKeys.js";
-import { softwareProject } from "../src/SoftwareProject.js";
+import { softwareProject } from "./utils/softwareProject.js";
 
 const { config, layout } = softwareProject;
 const decode = Schema.decodeUnknownSync(OkfitConfig);
@@ -239,9 +239,11 @@ describe("softwareProject.config", () => {
 });
 
 describe("softwareProject.layout", () => {
-	it.effect("is the P-26 root triple plus one directory per non-Project type, and vice versa (P-37)", () =>
+	it.effect("is the Project scaffold file plus one directory per non-Project type, and vice versa (P-37)", () =>
 		Effect.sync(() => {
-			assert.deepStrictEqual(layout.root, { index: "index.md", log: "log.md", project: "project.md" });
+			// The root triple is no longer layout data: `index.md` and `log.md` are okfit init's, and the project file is the
+			// Project type's scaffold file.
+			assert.strictEqual(config.types?.Project?.scaffold?.file, "project.md");
 			assert.deepStrictEqual(layout.directories, [
 				{ directory: "modules", type: "Module" },
 				{ directory: "decisions", type: "Decision" },

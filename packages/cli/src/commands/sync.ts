@@ -18,7 +18,7 @@ import {
 import { GitHistory, ProfileKeys } from "@okfit/profiles";
 import { Console, DateTime, Effect, Layer, Option, Path, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
-import { bundleFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
+import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
 import {
 	bundleHeading,
 	jsonBundles,
@@ -38,12 +38,6 @@ import { dataRoot, line } from "../render/human.js";
 import { humanClockWarning, humanPublication, humanSync } from "../render/sync.js";
 import { CLI_VERSION } from "../version.js";
 import { syncWithConfirm } from "./sync-confirm.js";
-
-/** K-1: no `mustExist` — the handler stats it via `provideConfig`. */
-const configFlag = Flag.File("config").pipe(
-	Flag.optional,
-	Flag.withDescription("explicit config file; skips discovery"),
-);
 
 /**
  * S-13: a REPEATED `Flag.Literals`, not a comma-separated `Flag.String`.

@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-11-29T18:09:26Z
+  at: 2026-12-20T23:31:39Z
 status: stable
 verified:
   - by: human:spencer
@@ -19,7 +19,7 @@ verified:
     at: 2026-11-30T20:00:57Z
 x-okfit-integrity:
   generated:
-    body: e4f0c93a71798e2f
+    body: ec37f65a96cf5438
   verified:
     by: human:spencer
     at: 2026-11-30T20:00:57Z
@@ -59,7 +59,10 @@ pair, so the earlier objection no longer holds.
 chain options vary:
 
 - `--config <file>` given: `resolvers: [ConfigResolver.explicitPath(path)]`,
-  `xdg: false` -- exactly one resolver, no `systemEtc` tier either.
+  `xdg: false` -- exactly one resolver, no `systemEtc` tier either. The layer reads the one file;
+  the only thing asked of the machine's own tiers is whether one holds profile code back
+  (`machineConfigLayer`, read by `readProjectConfigFile`; [profile code is
+  trusted narrowly](profile-code-trust.md)).
 - No `--config`: `resolvers: [ConfigResolver.upwardWalk({ filenames:
   [".okfit.toml", "okfit.toml", ".config/okfit.toml"], cwd, name: "project"
   })]`, `systemEtc: true`; `xdg` and `native` stay on `AppConfig.layer`'s own

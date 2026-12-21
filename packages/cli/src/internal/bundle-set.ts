@@ -12,6 +12,7 @@ import type {
 } from "@okfit/engine";
 import {
 	Targets,
+	chooseBundle,
 	collect,
 	describeBundle,
 	forDiagnostics,
@@ -409,6 +410,34 @@ export const actingBundles = (project: ProjectSet, cwd: string) =>
 		const present = presentOf(project.selected);
 		if (present.length === 0) return yield* noneAvailable(project, cwd, "to act on");
 		return present;
+	});
+
+/**
+ * The one bundle a command that makes a new file goes into, by the engine's `chooseBundle` (`preferOwn`): the one
+ * `--bundle` names (it must be present), else the project's own bundle, else the only present one. With several present and none the project's own,
+ * the target is a choice for the person, so it is a usage error naming the bundles.
+ *
+ * @remarks
+ * Nothing is loaded: a new file has no id to look up, so the bundle cannot be found from it. The engine refuses a
+ * read-only bundle.
+ */
+export const creatingBundle = (project: ProjectSet, cwd: string) =>
+	Effect.gen(function* () {
+		const named = namedOf(project);
+		const choice = chooseBundle(project.set, Option.fromNullishOr(named?.name), { preferOwn: true });
+		switch (choice._tag) {
+			case "Chosen":
+				return choice.entry;
+			case "NotPresent":
+				return yield* notMountedHere(choice.entry);
+			case "Ambiguous":
+				return yield* usage(
+					`this project has no bundle of its own and holds several (${choice.present.map((name) => oneLine(name)).join(", ")}); name one with --bundle`,
+				);
+			case "Unknown":
+			case "None":
+				return yield* noneAvailable(project, cwd, "to make the concept in");
+		}
 	});
 
 /**

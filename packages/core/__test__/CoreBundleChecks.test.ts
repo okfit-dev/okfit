@@ -84,7 +84,12 @@ const factValue = (
 ): unknown => {
 	if (key === Facts.Document) return Bundle.parseFile(file ?? "", "");
 	if (key === Facts.ConfigFile)
-		return { extensionKeys: Object.keys(config.extensions), okfVersion: config.okf_version, path: CONFIG_PATH };
+		return {
+			extensionKeys: Object.keys(config.extensions),
+			unknownPaths: Object.keys(config.unknownPaths ?? {}).sort(),
+			okfVersion: config.okf_version,
+			path: CONFIG_PATH,
+		};
 	if (key === Facts.DeclaredVersion) return OkfVersion.declared(bundle);
 	if (key === Facts.Actors) return config.actors;
 	if (key === Facts.Layout) return Derive.layout(bundle);
@@ -137,7 +142,7 @@ describe("the bundle-level core checks", () => {
 				CoreChecks.configOkfVersionStale.run({
 					root: ROOT,
 					file: undefined,
-					values: { configFile: { extensionKeys: [], okfVersion, path }, declared },
+					values: { configFile: { extensionKeys: [], unknownPaths: [], okfVersion, path }, declared },
 					now: NOW,
 				});
 			assert.deepStrictEqual(yield* run(undefined, Option.some("0.3"), undefined), []);

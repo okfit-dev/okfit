@@ -1,6 +1,9 @@
+import { StructWithAdditional } from "@effected/schemastore";
 import { Schema } from "effect";
 import { GENERATED_AT_TOLERANCE_TEXT } from "./GeneratedAtFuture.js";
-import { INTEGRITY_KEY, OKFIT_KEY_PREFIX } from "./Integrity.js";
+import { INTEGRITY_KEY } from "./Integrity.js";
+import { keysAreVisible } from "./internal/hiddenNames.js";
+import { unsafePathProblem } from "./internal/unsafeText.js";
 
 /**
  * Severity a lint rule is configured to. `"info"` extends spec 4.2's
@@ -159,6 +162,14 @@ export const LintTable = Schema.Struct({
 			title: "config-okf-version-stale",
 			description:
 				'The config sets okf_version and the bundle-root index.md declares a different one; the index decides how the bundle reads, so the config value is stale. Default "warn".',
+			default: "warn",
+		}),
+	),
+	scaffold_invalid: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "scaffold-invalid",
+			description:
+				'A type\'s scaffold cannot be built: a template or an option names an option the scaffold does not take, so okfit new cannot make that type. Default "warn".',
 			default: "warn",
 		}),
 	),
@@ -358,18 +369,28 @@ export const LintTable = Schema.Struct({
 			default: "error",
 		}),
 	),
-	publication_drift: Schema.optionalKey(
+	profile_unloadable: Schema.optionalKey(
 		LintLevel.annotate({
-			title: "publication-drift",
-			description: `A Publication's ${OKFIT_KEY_PREFIX}renders[].body is missing or no longer matches the current body of the concept it names, so the published page may restate stale facts. Default "warn".`,
-			default: "warn",
+			title: "profile-unloadable",
+			description:
+				'A profile named by [bundle.profile] path or package could not be loaded (not found, outside the project, too large, not a valid manifest, or its code module failed), so the bundle validates against the defaults. Default "error".',
+			default: "error",
 		}),
 	),
-	publication_orphan: Schema.optionalKey(
+	profile_contract_unsupported: Schema.optionalKey(
 		LintLevel.annotate({
-			title: "publication-orphan",
-			description: `A Publication's ${OKFIT_KEY_PREFIX}surface or ${OKFIT_KEY_PREFIX}renders[].path does not resolve to a concept, or ${OKFIT_KEY_PREFIX}renders is not a list of { path, body } entries. Default "error".`,
+			title: "profile-contract-unsupported",
+			description:
+				'A profile named by [bundle.profile] path or package was written for a profile contract this okfit does not support, so the bundle validates against the defaults. Default "error".',
 			default: "error",
+		}),
+	),
+	profile_code_skipped: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "profile-code-skipped",
+			description:
+				'A profile named by [bundle.profile] path or package has code that did not run, because [profiles] allow_code is not true, the checkout that holds the bundle is not trusted, or a file it comes from is owned by another user. The finding says why and how many declared checks did not run. Default "info".',
+			default: "info",
 		}),
 	),
 	surface_unmatched: Schema.optionalKey(
@@ -424,3 +445,253 @@ export const LintTable = Schema.Struct({
 	title: "Lint severities",
 	description: "Per-code severity overrides. Any key omitted keeps its default.",
 });
+
+/**
+ * A `[lint]` key of core's own: the snake_case spelling of a core lint code.
+ *
+ * @public
+ */
+export type LintKey = keyof typeof LintTable.fields;
+
+/**
+ * Which core codes a profile's manifest may set a default severity for in its `[lint]` table: `true` for a code about a
+ * bundle's content (style and structure: links, indexes, footnotes, supersession, required keys, types and values),
+ * `false` for every code that guards trust, provenance, confinement, safety or the config. A profile is third-party
+ * data, so it may not quietly turn off what a reader relies on; the project's own config can still set any code.
+ *
+ * Every key of {@link (LintTable:variable)} is classified here, explicitly: a new core code does not compile, and
+ * the test `profileLintDefaults` fails, until someone says which side it is on. When unsure, classify it `false`: a
+ * code can be opened to profiles later, and cannot be taken back once a profile relies on it.
+ *
+ * @public
+ */
+export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.freeze({
+	// Content structure and hygiene: a profile may say how strict its own bundles are.
+	broken_links: true,
+	missing_index: true,
+	unknown_type: true,
+	required_key_missing: true,
+	field_value_unknown: true,
+	footnote_source_unknown: true,
+	footnote_undefined: true,
+	log_frontmatter: true,
+	status_missing: true,
+	superseded_by_orphan: true,
+	superseded_by_unresolved: true,
+	surface_unmatched: true,
+	index_metadata_invalid: true,
+	// Trust and provenance: who verified what, and what the stamps say.
+	require_verified_unmet: false,
+	verified_before_change: false,
+	verified_drift: false,
+	verified_actor_unknown: false,
+	actor_prefix_unknown: false,
+	actor_email: false,
+	family_invalid: false,
+	generated_at_drift: false,
+	generated_at_future: false,
+	generated_missing: false,
+	computation_missing: false,
+	computation_runtime_missing: false,
+	legacy_timestamp: false,
+	entry_ignored: false,
+	value_malformed: false,
+	value_unknown: false,
+	stale: false,
+	// Citations: what a concept says it was made from, and where.
+	source_resource_missing: false,
+	resource_ignored: false,
+	resource_untracked: false,
+	resource_outside_project: false,
+	reference_not_mounted: false,
+	reference_missing: false,
+	reference_undeclared: false,
+	reference_local_only: false,
+	// Confinement and safety: what the loader reads, and what it may not follow.
+	symlink_escape: false,
+	walk_unreadable: false,
+	read_changed: false,
+	frontmatter_missing: false,
+	type_missing: false,
+	non_concept_unlisted: false,
+	// The config itself.
+	config_unknown_key: false,
+	config_okf_version_stale: false,
+	scaffold_invalid: false,
+	config_misplaced_key: false,
+	config_local_tracked: false,
+	bundle_config_invalid: false,
+	profile_unloadable: false,
+	profile_contract_unsupported: false,
+	profile_code_skipped: false,
+});
+
+/**
+ * One `[lint.<namespace>]` sub-table: the severities of a profile's own codes, keyed by the code's local name in
+ * snake_case (`missing_photo` sets `recipes/missing-photo`).
+ *
+ * @public
+ */
+export const LintNamespaceTable = Schema.Record(Schema.String, LintLevel)
+	.annotate({
+		title: "Profile lint severities",
+		description:
+			'`[lint.<namespace>]`: severity overrides for the codes of the profile named <namespace>, keyed by the code name without the namespace and with hyphens written as underscores: `[lint.recipes] missing_photo = "off"` sets `recipes/missing-photo`.',
+	})
+	.check(keysAreVisible("[lint] code key", unsafePathProblem));
+
+/**
+ * The type of a `[lint.<namespace>]` sub-table.
+ * @public
+ */
+export type LintNamespaceTable = typeof LintNamespaceTable.Type;
+
+/**
+ * The decoded `[lint]` table: core's keys and one {@link (LintNamespaceTable:type)} per profile namespace. The index signature
+ * admits a level as well as a table (and `undefined`, so `Partial` and a spread stay assignable under
+ * `exactOptionalPropertyTypes`): a TypeScript index signature covers the declared keys too. Read a
+ * namespace through {@link lintNamespaceTable}, which narrows it.
+ *
+ * @public
+ */
+export type LintConfig = typeof LintTable.Type & {
+	readonly [namespace: string]: LintLevel | LintNamespaceTable | undefined;
+};
+
+/** The `[lint]` keys that are core's own: a name outside them is a profile namespace's, so it names a sub-table. */
+const CORE_KEYS: ReadonlySet<string> = new Set(Object.keys(LintTable.fields));
+
+// Core's keys are declared; every other key is a profile namespace, so it holds a table. `StructWithAdditional` gives each
+// key exactly one judge (a bare `String` rest would also judge the core keys), and the published JSON Schema is
+// `properties` plus `additionalProperties`. A misspelt core key (a scalar) fails as a non-table.
+const LintConfigSchema = StructWithAdditional(LintTable, LintNamespaceTable)
+	.annotate({
+		title: "Lint severities",
+		description:
+			"Per-code severity overrides. Any key omitted keeps its default. A profile's codes are set in a sub-table named by the profile's namespace: [lint.recipes].",
+	})
+	.check(keysAreVisible("[lint] namespace", unsafePathProblem));
+
+/**
+ * The whole `[lint]` table: core's keys ({@link (LintTable:variable)}) and one `[lint.<namespace>]` sub-table per
+ * profile. Its type is {@link (LintConfig:type)}.
+ *
+ * @public
+ */
+export const LintConfig: Schema.Codec<LintConfig, LintConfig> = LintConfigSchema as unknown as Schema.Codec<
+	LintConfig,
+	LintConfig
+>;
+
+/**
+ * A code's local name (the part after the namespace) as its `[lint.<namespace>]` key: hyphens become underscores.
+ * Local names hold no underscore, so two codes never share a key.
+ *
+ * @public
+ */
+export const lintKeyFor = (localName: string): string => localName.replaceAll("-", "_");
+
+/**
+ * Whether `value` is a TOML table (a non-null, non-array object): the one predicate behind `[lint]`'s prefilter, its
+ * namespace sub-tables and its unknown-key report.
+ *
+ * @internal
+ */
+export const isTable = (value: unknown): value is Readonly<Record<string, LintLevel>> =>
+	typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * The level a `[lint.<namespace>]` sub-table sets under `key`, read as an own key: a decoded table is a plain object, so
+ * a code whose key is `constructor`, `toString` or `hasOwnProperty` must not find the inherited member.
+ *
+ * @internal
+ */
+export const lintLevelIn = (
+	table: Readonly<Record<string, LintLevel>> | undefined,
+	key: string,
+): LintLevel | undefined => (table !== undefined && Object.hasOwn(table, key) ? table[key] : undefined);
+
+/**
+ * The `[lint.<namespace>]` sub-table of `lint`, or `undefined` when there is none. A core key never names a table, and
+ * a name that is only an object prototype member (`constructor`) names none.
+ *
+ * @public
+ */
+export const lintNamespaceTable = (
+	lint: LintConfig | undefined,
+	namespace: string,
+): Readonly<Record<string, LintLevel>> | undefined => {
+	if (lint === undefined || CORE_KEYS.has(namespace) || !Object.hasOwn(lint, namespace)) return undefined;
+	const value: unknown = (lint as Readonly<Record<string, unknown>>)[namespace];
+	return isTable(value) ? value : undefined;
+};
+
+/**
+ * The bundle's profile as `unknownLintKeys` needs it: its namespace and the local names of the codes whose severity
+ * `[lint.<namespace>]` may set.
+ *
+ * @public
+ */
+export interface LintProfile {
+	readonly namespace: string;
+	readonly codes: ReadonlyArray<string>;
+}
+
+/**
+ * One key of `[lint]` that sets nothing. `path` runs from `lint`: `["lint", "recipes", "missing_foto"]`, or
+ * `["lint", "cooking"]` for a table that is not the bundle's profile's.
+ *
+ * @public
+ */
+export interface UnknownLintKey {
+	readonly path: ReadonlyArray<string>;
+	readonly message: string;
+}
+
+const quoted = (names: ReadonlyArray<string>): string => names.map((name) => `"${name}"`).join(", ");
+
+/**
+ * The keys of `[lint]` that set no severity, for the `config-unknown-key` finding, in file order: a
+ * `[lint.<namespace>]` table when the bundle's profile has another namespace or there is no profile (one finding for
+ * the table) and a key inside the profile's own table that none of its codes spells. Core's keys are never reported.
+ *
+ * It reports only what the `lint` value it is given still holds. A stray scalar directly under `[lint]` never reaches
+ * it from a config file or a manifest: the config wire drops it and records it in `OkfitConfig.unknownPaths`
+ * (`lint.<key>`), and a manifest's strict schema refuses it. A non-table value that is not a core key is reported
+ * defensively, for a `lint` built by another route. Pure: the caller passes the profile (`undefined` for none) and
+ * decides the finding's severity from `config_unknown_key`.
+ *
+ * @public
+ */
+export const unknownLintKeys = (
+	lint: LintConfig | undefined,
+	profile: LintProfile | undefined,
+): ReadonlyArray<UnknownLintKey> => {
+	if (lint === undefined) return [];
+	const problems: Array<UnknownLintKey> = [];
+	for (const [name, value] of Object.entries(lint)) {
+		if (CORE_KEYS.has(name)) continue;
+		if (!isTable(value)) {
+			problems.push({ path: ["lint", name], message: `Unknown config key "lint.${name}"` });
+			continue;
+		}
+		if (profile === undefined || profile.namespace !== name) {
+			const reason =
+				profile === undefined
+					? "the bundle has no profile"
+					: `the bundle's profile is "${profile.namespace}", so only [lint.${profile.namespace}] sets a profile's severities`;
+			problems.push({ path: ["lint", name], message: `Unknown config key "lint.${name}": ${reason}` });
+			continue;
+		}
+		const known = profile.codes.map(lintKeyFor);
+		for (const key of Object.keys(value)) {
+			if (known.includes(key)) continue;
+			const declared = known.length === 0 ? "it declares no code" : `its codes are ${quoted(known)}`;
+			problems.push({
+				path: ["lint", name, key],
+				message: `Unknown config key "lint.${name}.${key}": the profile "${name}" has no such code (${declared})`,
+			});
+		}
+	}
+	return problems;
+};

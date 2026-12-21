@@ -1,8 +1,8 @@
 import type { Git } from "@effected/git";
 import { UntrustedText } from "@effected/kit";
 import { ToolRefusal } from "@effected/mcp-kit";
-
 import type { AppDirs, Xdg } from "@effected/xdg";
+import type { ProfileResolver } from "@okfit/engine";
 import { TargetResolutionError, Targets, applyMigrationFixes } from "@okfit/engine";
 
 import type { FileSystem, Path, Semaphore } from "effect";
@@ -58,7 +58,11 @@ export const handleApplyMigrationFixes = (
 	projectRoot: string,
 	params: ApplyMigrationFixesParams,
 	lock: Semaphore.Semaphore,
-): Effect.Effect<Success, ToolRefusal, FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | Digest.Digest> =>
+): Effect.Effect<
+	Success,
+	ToolRefusal,
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | Digest.Digest
+> =>
 	lock.withPermit(
 		Effect.gen(function* () {
 			// A selection the set cannot answer is data, as for the read tools; a read-only bundle is refused below.

@@ -44,7 +44,7 @@
 		{
 			"source": "profile",
 			"file": "",
-			"code": "project-missing",
+			"code": "software-project/project-missing",
 			"severity": "error",
 			"message": "no project"
 		},

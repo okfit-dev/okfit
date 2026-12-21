@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T05:36:43Z
+  at: 2026-12-21T04:11:00Z
 x-okfit-integrity:
   generated:
-    body: 6c60e40e7a3fa2e8
+    body: 3fdeb3978a2cf0b6
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -479,12 +479,21 @@ that into a `BundleSet`: the project root, its own repository (`repo`, else the
 root, per-bundle `projectRoot`, governing config, profile, `access`, `state` of
 `present`, `not-mounted` or `invalid`, `declaredIn`, checkout, purpose, reference
 roots, own findings), the `CheckoutEntry` list and the set's own findings.
+`BundleEntry.profileProse` (and `ResolvedProjectConfig.profileProse`) records which strings of the config a profile wrote
+and the bundle's own files did not override (type and tag descriptions, guidance, field and value descriptions, by path), so
+a front end cleans them as another author's text even for the project's own bundle (`mcp`'s `describe_vocabulary`, the
+language server's hover); the project's own strings stay as written. `config/prose.ts` builds it in `mergeWithProfile`.
+`profiles/load.ts` (`loadProfile`, the one loader of every profile; [the profile contract](../interfaces/profile-contract.md), [why](../decisions/profile-contract.md)) refuses a profile whole (`ProfileRejected`) whose module returns anything but `{ checks: [...] }` of checks
+with string ids and codes (`code-failed`), whose checks differ from its manifest in codes (as a set), scope, kind, requires,
+status (a registered check is `implemented`) or source (`profile`), (a profile that does not match its manifest is refused whole). The five codes `software-project` once had bare are namespaced
+(`software-project/publication-drift` and the like), so no lent-code rule remains.
+`profiles/external.ts` loads a profile a `[bundle.profile]` table names (`path` or `package`; see [a profile resolves from a path or a package](../decisions/profile-resolution.md)): confined reads of the manifest, the package's `package.json` and the entry module by real path, size bounds (`MAX_MANIFEST_BYTES`, `MAX_MODULE_BYTES`), a dynamic import under `?okfit=<digest of the module text>` bounded by `PROFILE_IMPORT_TIMEOUT` and, per manifest, by `PROFILE_IMPORT_LIMIT` distinct versions per process, and every refusal as a `ProfileRefusal` (`profile-unloadable`, `profile-contract-unsupported`) that `mergeWithProfile` returns as `profileFindings`, never a failure. `ProfileResolver.resolveExternal` (`@internal`) keeps one deep-frozen load per (manifest real path, code state) at the current revision only (`profiles/externalCache.ts`). Whether the code runs is the consumer's config's to say ([who may run profile code](../decisions/profile-code-trust.md)): `resolveProjectConfigFrom` reads `[profiles] allow_code` and each checkout's `trusted` from the project file and its local overlay alone (absent means off, `true` from those two files turns it on, `false` wins; `--no-local` still reads the overlay for what it withholds, `readWithheldLocalFile`; a user-level or system config's `false` holds the code through `ProjectConfigFile.refusedBy`, its `true` is ignored and `ResolvedProjectConfig.projectTier` is false), asks the host (`HostRestriction`, `config/owner.ts`: an editor in restricted mode holds all of it), and says whether the config or a file the code comes from may run code (`config/workingRepository.ts`, `judgeWorkingRepository`, `ResolvedProjectConfig.configHeld`: a config found in an ancestor directory, a `.git`, config, manifest or module owned by another user than `ProcessOwner`'s uid, or, only when a front end asked for that fallback, the working directory's owner; a consumer that provided none holds all profile code); `set.ts`'s `codeFor` then decides each bundle's `ProfileScope.code` from `profileCode`, `trustedCheckouts` and that flag (`run`, `disallowed`, or `untrusted` for a bundle in a checkout, or inside one, that the project's config does not mark `trusted` at every level, and for any bundle when the config is held; a bundle whose nearest `.git` is not the working repository's and that no declared checkout holds is `untrusted` too, `nestedRepositoryOf`). The project's `true` is not enough: the user must also have granted the repository on this machine ([the grant](../decisions/profile-code-grants.md)). `grants/` holds it: `store.ts` (the per-user file `<data dir>/profile-grants.json`: `readGrants` never fails and an untrustworthy file is `Unusable`, `recordGrant`/`removeGrant`/`pruneGrants`/`removeAllGrants` under the kit's lock, a strict schema, bounds of 256 KiB, 1,024 grants and 64 profiles per grant, created with mode 0600 in a 0700 directory), `reference.ts` (the `ProfileGrants` and `GrantOverride` references: the default grants nothing and the engine reads no environment, so a front end provides `profileGrantsLayer` and the override it parses from `OKFIT_TRUSTED_ROOTS` with `parseTrustedRoots`), `judge.ts` (a pinned grant covers a profile only at the digest it recorded), `held.ts` (`HeldReason`, the hold texts and remedies, `ProfileGrantView`) and `trust.ts` (`planTrust` and `applyTrust`, what `okfit trust` plans over a resolution under no grants and records). The grant is judged inside `judgeWorkingRepository`, `resolveProjectConfigFrom` and `codeFor`, and again by the digest the loader read; `BundleEntry.held` and `grant` carry the answer to `okfit context`, `describe_vocabulary` and the language server's diagnostic. A table profile's `path` resolves from the directory of the config that names it, not from `--root`. A withheld profile loads its manifest only. `BundleEntry.issues` carries the findings on the config file that names the profile, `profile-code-skipped` among them.
 `describesOwnBundle` is the one test of whether a config has a bundle of its own; `BundleSet.own` is that bundle's entry and `BundleSet.config` the consumer's effective config, whose `[lint]` sets the severity of every finding of the set itself. The origin remote is asked only when a bundle references a repository no present checkout holds. A checkout is untrusted, under one rule: a symbolic link that physically lives inside a declared checkout may not lead outside that checkout; a symbolic link that lives anywhere else belongs to the consumer and is followed. `config/boundary.ts#resolveBoundary` is the one resolver that applies it, to every checkout directory, bundle root (whichever table or discovery named it, the own `[bundle]` included), bundle or checkout `okfit.toml` and reference root: it walks from a trusted anchor one segment at a time, `lstat`s each prefix, resolves a link a checkout holds by its real path (which must stay inside the innermost checkout holding it) and follows a consumer's link by its text, answering `resolved` (with the checkouts that contain the result, outermost first), `absent` or `leaves` (naming the checkout and the link). Checkouts are placed outermost first with a confirming pass; one whose path leaves another checkout is `invalid` (`CheckoutEntry.state`), contributes no bundles and carries one set-level finding. A bundle that leaves is `invalid` with one `bundle-config-invalid` finding naming the checkout and the link, and nothing under the link's target is touched; one that resolves takes the narrowest access of its entry and every checkout containing it. Every discovery walk (a checkout's and the consumer's `bundle_set`) runs over a `FileSystem` that refuses a path whose parent leaves a checkout. A listed name that discovery missed is `not-mounted` when the checkout declares `bundle_set`. `placePaths` places any paths a writer that builds no set is about to touch (`okfit init`'s targets), and `escapeText` is the one finding text both quote. A checkout whose real directory is or contains the project root fails `BundleSetConfigError`. A filesystem failure on a path a checkout controls (an `lstat` inside it, its directory listing, its root config, its discovery walk, a bundle's config read) makes that bundle or checkout `invalid` with the finding instead of failing the set; in the consumer's own territory it propagates. `BundleEntry.readOnlyBy` records the checkouts whose `access = "read"` narrowed a bundle, and `config/access.ts#readOnlySource` turns it into what `BundleReadOnlyError` and `sync`'s skip note name. Front ends never hand a non-present bundle to a loader, a stat or a read.
 
 Read-only git inside a bundle's repository runs in `@effected/git`'s untrusted mode, through `inBundleRepository` in `@okfit/profiles`, because a bundle or a referenced file can sit in a declared checkout whose own `.git/config` is not trusted. The mode is strict by default (the kit's allow-list of repository config keys); it takes the kit's pin form only inside a scope a caller granted with `asConsumerRepository`, and `config/repositoryTrust.ts#repositoryTrustFor` grants it only for a bundle the resolver placed in no declared checkout, so a read with no entry fails closed. A declared checkout's bundle and submit's replay worktree are sealed strict (`asDeclaredCheckout`). The wrapped reads are `Derivation.generatedAt` (so provenance and `GitHistory.pathLog`), `changeSince` (the verify previews, which degrade to "could not read git history" or a no-baseline row when git cannot be read, and never fail the command), the `untracked` check's `GitFacts` reads, `committedView`, and the `repoRoot`, `stagedChanges`, `show` and `unstagedChanges` reads of `runSync --staged`. A kit refusal reaches the user as `RepositoryConfigRefusedError`, its keys redacted. Each wrapped read has an integration test that arms a marker-writing `core.fsmonitor` program or reads the spawns' effective config through `GitFixture.recordSpawns`, with a control. The mode is not a sandbox: a filter in the user's own config still runs, and a config change between the discovery read and the command is a race. Writes are outside it: the restage `git add` of `sync --staged` runs under the repository's own config, so its clean filters apply. See [Git in a mounted checkout runs untrusted](../decisions/untrusted-checkout-git.md) for the two allow-lists, the pin form and the reasoning. A checkout or submodule address that is a local path or `file://` URL is skipped `local-config` before anything is cloned, registered or staged: mounts are network-only.
 `config/choose.ts#chooseBundle` is the pure rule for the one bundle a call acts on (`name` exactly, else the own bundle when `preferOwn`, else the only present one) and returns a `BundleChoice` (`Chosen`, `Unknown`, `NotPresent`, `Ambiguous` or `None`) that the MCP server maps to refusals as data. `selectBundles` applies `--bundle` and fails `UnknownBundleError`; a duplicate name, a shared real directory or one bundle inside another fails `BundleSetConfigError` (both exit 64). `config/access.ts`
 holds `assertWritable`, `writableOf` and the `guardWrite` each writer (`sync`,
-`verify`, `migrate/fix.ts`, `move/run.ts`) runs on its optional `entry`, failing
+`verify`, `migrate/fix.ts`, `move/run.ts`, `new/run.ts`) runs on its optional `entry`, failing
 `BundleReadOnlyError` (exit 64) before any write. `config/localTracked.ts` produces
 `config-local-tracked`, and `config/contextBundles.ts#runContextSet` lists the bundles
 for `context`.
@@ -631,7 +640,7 @@ document cites (a family keyed by root and cited names, so a moved reference mov
 cite it and no other); see [the check contract](../decisions/engine-check-contract.md). `references`
 (`validate/references.ts#referenceFindings`) requires `disk` and reads the set step's
 reference context for the bundle. The software-project profile adds `publications`
-through `Profile.checks`. The `surfaces`
+through its loaded profile's `checks`. The `surfaces`
 walk is breadth-first and depth-bounded to what the glob can match
 (unbounded only under `**`); it skips `node_modules` and dot-directories
 unless the pattern names them (including through braces, classes and
@@ -936,7 +945,7 @@ documents](#checks-and-documents)) rather than a `Bundle.load` of its own. It re
 fact, computes the run's migration report (it reads a file, so it is a source the step commits and
 not a fact) and the trust signals, and assembles the `RunResult`
 from the bundle fact, `Validate.conformance` and the report facts of `reportFacts.ts`
-(`profileDiagnostics`, `legacyKeys`, `signals`, `migration`). A concept's trust signal is a fact
+(`legacyKeys`, `signals`, `migration`; a profile's findings are the checks' and `Engine.withChecks` splits them into `RunResult.profileDiagnostics`). A concept's trust signal is a fact
 of its own (`signal[root\0file]`), so an edit recomputes the edited concept's signal alone; the one
 effect in it, the content digest of a bound verification (`Digest`), is hashed outside the graph
 for a concept whose parse changed and committed as a source (`signalInput[root\0file]`) the fact
@@ -1046,7 +1055,10 @@ runs it:
   `generated-at-drift-git` and `Trust.check`, then `ENGINE_CHECKS`. A root's checks are these
   plus `profileChecksOf(profile)`, validated when first seen (an id in both lists is a
   defect) and pruned and released with the root's results when the profile changes.
-  `withoutDisabled` marks the checks in `EngineOptions.disabledChecks` `unavailable`. The
+  `withoutDisabled` marks the checks in `EngineOptions.disabledChecks` `unavailable`. The runner is total over a check: a
+  `run` that throws, returns no Effect or succeeds with something that is not a list of well-formed diagnostics, and a
+  failure with no text form, are each one diagnostic naming the check; the message of every finding of a check that is not
+  built in (a profile's) is cleaned with `untrustedLine` where it is admitted. The
   registry also holds the order a report keeps: `rankOf(code, checkId)` ranks every
   load-time code ahead of every producer, core's codes by `PRODUCER_ORDER`, and the trailing
   checks by `TRAILING_ORDER`, so a file's findings read as the stored parity reports (one for
@@ -1098,7 +1110,7 @@ runs it:
   shows the report folds them (`foldCheckFailures`, after its scope: the first document in the list keeps the finding and
   its message gains `(and N more documents)`; `okfit validate`/`lint` and `validate_bundle` call it). The runner also tells a memoized check which of its codes are `off`
   (`MemoizedInput.off`), so a check that weighs one code at a cost skips it (the `publications` check hashes no source
-  when `publication-drift` is `off`). The cause is logged as a warning and
+  when `software-project/publication-drift` is `off`). The cause is logged as a warning and
   ends the `Check.run` span as a failure or a defect, so a bug in a check shows in
   a trace. A typed git failure in the git check is such a diagnostic. A diagnostic
   of a code the check did not declare is dropped and replaced by one such
@@ -1125,17 +1137,25 @@ runs it:
 ### Check status
 
 `checks/status.ts` is what a front end shows about the checks (#596). `describeChecks({ config,
-profile, disabledChecks? })` is pure: it lists the built-in registry plus the profile's `Profile.checks`
+profile, disabledChecks? })` is pure: it lists the built-in registry plus the loaded profile's `checks`
 as `CheckStatusEntry` values (id, source, scope, codes, kind, `severity`, `requires`, `status`).
-A code's severity resolves through `OkfitConfig.severityFor`; a check whose codes differ shows
-`mixed`. The status is `planned` or `unavailable` as declared, else `disabled-by-front-end` when
+A code's severity resolves through `OkfitConfig.severityFor`, given the loaded profile's manifest `[codes]` defaults; a check whose codes differ shows
+`mixed`. A check the profile's manifest declares whose code module did not load is listed after those, from the
+manifest (`unloadedChecksOf`), as `profile-code-disallowed` (the project's config switched profile code off) or
+`checkout-untrusted` (the user has not granted the repository, or the checkout holds no trust); the loader of built-ins yields neither. The status is `planned` or `unavailable` as declared, else `disabled-by-front-end` when
 `disabledChecks` holds it, else `disabled-by-config` when every code is `off`, else
 `implemented`. `config-local-tracked` is a set-step finding and no registered check, so it is never listed.
 `describeConfigStates(sources, recorded?)` gives each config source the command read as `committed`,
 and a source the engine rejected as `rejected` with its reason as one plain line. It
 needs no live engine, so `okfit context` and `describe_vocabulary` call both from the resolved config
 and answer `checks` and `config_states`; the CLI and the MCP server stop on a malformed config as
-before, so there a source is only ever `committed`. `Engine.checkStatus(root)` adds `last_run`
+before, so there a source is only ever `committed`. `describeProfile({ config, profile, profileProse })` (`render/context.ts`) is the same kind of pure function for the rest of
+what `okfit context` and `describe_vocabulary` say about a profile: `profile_source`, the profile's declared `codes` with their
+resolved severity, and per type and tag where it came from (`origin`: `profile`, `project` or `both`, by structural comparison with
+the profile's own config) and the type's `scaffold` (`scaffoldsOf`, the projection `Facts.Scaffolds` holds too). The profile's
+own words in it (version, description, a code's description, scaffold option text, a scaffold failure's message) leave it as one
+`untrustedLine`; the project's own text is passed on as written. `contextEnvelope` takes it as `profileDescription`.
+`Engine.checkStatus(root)` adds `last_run`
 (`age_seconds` against the engine's clock and the stored refresh `reason`) for a check with a result;
 no front end shows it, since only the language server keeps results.
 
@@ -1212,6 +1232,16 @@ rejection on the record and the last good value keeps serving the folder; the
 window reads the rejections back and the language server publishes each on its
 config file (see [The language server keeps serving from the last good
 config](../decisions/lsp-keeps-last-good-config.md)).
+
+A loaded path or package profile is a config source of role `profile` (`engine/folders.ts`,
+`FolderRecord.profiles`): each folder's record holds the real manifest and module paths the
+resolution read, a `ConfigChanged` for one resolves only the folders that hold it, and each file is
+listed among `sources()` with a revision that moves once per accepted change of the profile's
+digest. A refused manifest or module puts `profile-unloadable` on the config file and, for a content
+refusal under the same code state, the last good profile keeps serving; location and confinement
+failures, and a different code state, never do (see [how a profile
+resolves](../decisions/profile-resolution.md)). A stored check result is also kept with the check
+object that made it, so a profile loaded again whose checks read the same facts still reruns them.
 
 `__test__/engine/parity.int.test.ts` pins the engine's `okfit validate --format json`
 report to stored ones under `__test__/fixtures/json/`: a single bundle, a set with mounted

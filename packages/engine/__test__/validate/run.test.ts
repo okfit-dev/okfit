@@ -7,7 +7,7 @@ import type { CommitLogEntry } from "@effected/git";
 import { Git, GitStamp, TreeIdentity } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import { ActorPattern, BundleRootNotFoundError, OkfitConfig } from "@okfit/core";
-import { GitHistory, PathHistoryEntry, Profiles } from "@okfit/profiles";
+import { GitHistory, PathHistoryEntry } from "@okfit/profiles";
 import { DateTime, Effect, FileSystem, Layer, Option, Schema } from "effect";
 import { Now, run } from "../../src/validate/run.js";
 import { V03_PROJECT } from "../fixtures/bundles.js";
@@ -22,6 +22,7 @@ import {
 	sessionPlatform,
 } from "../utils/bundle.js";
 import { TestPlatform } from "../utils/platform.js";
+import { softwareProject, softwareProjectConfig } from "../utils/profiles.js";
 import { ConsumerTrust } from "../utils/trust.js";
 
 // K-44: no CLI-owned fixtures. Profiles' clean bundle is read IN PLACE, by
@@ -39,8 +40,7 @@ const platform = Layer.mergeAll(Git.layer, GitFixture.layer, GitHistory.layer, C
 	Layer.provideMerge(TestPlatform),
 );
 const now = DateTime.makeUnsafe("2026-09-05T00:00:00Z");
-const profile = Profiles.softwareProject;
-const merged = OkfitConfig.merge(OkfitConfig.DEFAULTS, profile.config);
+const merged = OkfitConfig.merge(OkfitConfig.DEFAULTS, softwareProjectConfig);
 /**
  * This suite is about `run`'s own tier/profile-check plumbing, not the
  * `generated-at-drift` or `source-resource-missing` lints themselves. The
@@ -62,6 +62,7 @@ const mergedNoDrift = OkfitConfig.merge(merged, {
 describe("run", () => {
 	it.effect("loads, runs both tiers and the profile check, and collects into one RunResult", () =>
 		Effect.gen(function* () {
+			const profile = yield* softwareProject;
 			const root = resolve(PROFILES_FIXTURES, "software-project", "okf");
 			const result = yield* run({
 				root,
@@ -93,6 +94,7 @@ describe("run", () => {
 
 	it.effect("a bundle root that does not exist fails with BundleRootNotFoundError before any profile check runs", () =>
 		Effect.gen(function* () {
+			const profile = yield* softwareProject;
 			const root = resolve(PROFILES_FIXTURES, "does-not-exist");
 			const error = yield* Effect.flip(
 				run({ root, projectRoot: dirname(root), config: merged, profile: Option.some(profile), now }),
@@ -368,6 +370,7 @@ describe("Now", () => {
 describe("run — publication-drift lint", () => {
 	it.effect("appends a publication-drift diagnostic for a stale Publication", () =>
 		Effect.gen(function* () {
+			const profile = yield* softwareProject;
 			const root = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "okfit-run-publication-drift-")));
 			try {
 				yield* Effect.promise(() =>
@@ -386,8 +389,7 @@ describe("run — publication-drift lint", () => {
 					lint: {
 						...ONLY_DRIFT_LINT,
 						generated_at_drift: "off",
-						publication_drift: "warn",
-						publication_orphan: "off",
+						"software-project": { publication_drift: "warn", publication_orphan: "off" },
 						surface_unmatched: "off",
 					},
 				};
@@ -398,9 +400,14 @@ describe("run — publication-drift lint", () => {
 					profile: Option.some(profile),
 					now,
 				}).pipe(Effect.provide(Layer.mergeAll(Git.layerTest({}), GitHistory.layerTest({}))));
-				assert.strictEqual(result.report.lint.length, 1);
-				assert.strictEqual(result.report.lint[0]?.code, "publication-drift");
-				assert.strictEqual(result.report.lint[0]?.file, "pub.md");
+				// A profile's finding is the run's `profileDiagnostics` and not core's `lint` (report source `profile`).
+				assert.deepStrictEqual(result.report.lint, []);
+				// (The bundle has no Project either, which the profile's other check reports; this test is about the drift.)
+				const drift = result.profileDiagnostics.filter(({ code }) => code.startsWith("software-project/publication-"));
+				assert.deepStrictEqual(
+					drift.map(({ code, file }) => [code, file]),
+					[["software-project/publication-drift", "pub.md"]],
+				);
 			} finally {
 				yield* Effect.promise(() => rm(root, { recursive: true, force: true }));
 			}
@@ -426,8 +433,7 @@ describe("run — publication-drift lint", () => {
 					lint: {
 						...ONLY_DRIFT_LINT,
 						generated_at_drift: "off",
-						publication_drift: "error",
-						publication_orphan: "error",
+						"software-project": { publication_drift: "error", publication_orphan: "error" },
 						surface_unmatched: "off",
 					},
 				};
@@ -435,6 +441,7 @@ describe("run — publication-drift lint", () => {
 					Effect.provide(Layer.mergeAll(Git.layerTest({}), GitHistory.layerTest({}))),
 				);
 				assert.deepStrictEqual(result.report.lint, []);
+				assert.deepStrictEqual(result.profileDiagnostics, []);
 			} finally {
 				yield* Effect.promise(() => rm(root, { recursive: true, force: true }));
 			}
@@ -640,6 +647,49 @@ describe("run configPath (#506)", () => {
 		Effect.gen(function* () {
 			const named = yield* staleMessage({ configPath: "/p/okfit.toml" });
 			assert.include(named, 'okf_version in /p/okfit.toml is "0.2"');
+		}),
+	);
+});
+
+describe("run, a misspelt [lint] key in the config file", () => {
+	/** The `config-unknown-key` messages of a run over the config a file with the raw table `raw` decodes to. */
+	const unknownKeys = (raw: Record<string, unknown>) =>
+		Effect.gen(function* () {
+			const decoded = yield* Schema.decodeUnknownEffect(OkfitConfig)(raw);
+			const result = yield* run({
+				root: ROOT,
+				projectRoot: "/repo",
+				config: OkfitConfig.merge(sessionConfig(), decoded),
+				profile: Option.none(),
+				now,
+				tier: "edit",
+			});
+			return result.report.lint.filter((d) => d.code === "config-unknown-key").map((d) => d.message);
+		}).pipe(Effect.provide(sessionPlatform(SEED)));
+
+	it.effect("reports a stray core key once, as lint.<key>", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* unknownKeys({ lint: { brokn_links: "off", stale: "info" } }), [
+				'Unknown config key "lint.brokn_links"',
+			]);
+		}),
+	);
+
+	it.effect("reports it after a top-level unknown key, each once", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* unknownKeys({ mystery: 1, lint: { brokn_links: "off" } }), [
+				'Unknown config key "mystery"',
+				'Unknown config key "lint.brokn_links"',
+			]);
+		}),
+	);
+
+	it.effect("reports nothing for a correct [lint] and a [lint.<namespace>] table", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(
+				yield* unknownKeys({ lint: { broken_links: "off", stale: "info", recipes: { missing_photo: "off" } } }),
+				[],
+			);
 		}),
 	);
 });

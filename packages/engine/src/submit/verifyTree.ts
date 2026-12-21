@@ -1,6 +1,5 @@
 import { relative, sep } from "node:path";
 import { Diagnostic } from "@okfit/core";
-import type { ProfileDiagnostic } from "@okfit/profiles";
 import { asDeclaredCheckout } from "@okfit/profiles";
 import { DateTime, Effect, FileSystem, Option, Path } from "effect";
 import { provideConfig } from "../config/layer.js";
@@ -11,11 +10,11 @@ import { runSync } from "../sync/run.js";
 import { diagnosticsOf, runSet } from "../validate/runSet.js";
 
 /**
- * A finding that stops a submit: a core diagnostic or a profile's own, both severity `error`.
+ * A finding that stops a submit: a core diagnostic or a profile's own, at severity `error`.
  *
  * @public
  */
-export type TreeFinding = Diagnostic | ProfileDiagnostic;
+export type TreeFinding = Diagnostic;
 
 /**
  * What a worktree holds after its generated files are regenerated and every bundle is validated.

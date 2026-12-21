@@ -240,8 +240,7 @@ export interface ParsedFile {
  * @public
  */
 export type BundleReadEntry =
-	| { readonly file: string; readonly text: string }
-	| { readonly file: string; readonly refused: Diagnostic };
+	{ readonly file: string; readonly text: string } | { readonly file: string; readonly refused: Diagnostic };
 
 /**
  * The effectful half of loading: what the walk found and the text of every Markdown file, nothing parsed.

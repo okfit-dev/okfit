@@ -6239,7 +6239,7 @@ const literalPrefix = (word) => {
 	return prefix;
 };
 const basename = (name) => name.slice(name.lastIndexOf("/") + 1);
-const SHELLS$1 = /* @__PURE__ */ new Set([
+const SHELLS$2 = /* @__PURE__ */ new Set([
 	"bash",
 	"sh",
 	"dash",
@@ -6477,7 +6477,7 @@ var ShellCommand = class ShellCommand extends Class("ShellCommand")({
 		if (isNone(command.name)) return none$1();
 		const base = basename(command.name.value);
 		if (base === "eval") return evalScript(command.args, vars);
-		return SHELLS$1.has(base) ? shellScript(command.args, vars) : none$1();
+		return SHELLS$2.has(base) ? shellScript(command.args, vars) : none$1();
 	}
 	static fromSegment(segment) {
 		const words = segment.words;
@@ -9375,7 +9375,7 @@ var ShellSyntax = class ShellSyntax {
 	}
 	static parseEffect = fn("effected.shell.ShellSyntax.parseEffect")((input) => sync(() => ShellSyntax.parse(input)));
 };
-const MAX_NESTING = 8;
+const MAX_NESTING$1 = 8;
 const MAX_DIRS = 32;
 const parseArgs = (args, spec = {}) => {
 	const short = spec.short ?? "";
@@ -9526,7 +9526,7 @@ const OPERAND_READERS = {
 	sed: readSed,
 	perl: readPerl
 };
-const SHELLS = /* @__PURE__ */ new Set([
+const SHELLS$1 = /* @__PURE__ */ new Set([
 	"bash",
 	"sh",
 	"zsh",
@@ -9542,14 +9542,14 @@ const WRITING_OPERATORS = /* @__PURE__ */ new Map([
 	["&>>", "edit"],
 	["<>", "edit"]
 ]);
-const literalOf = (word) => getOrUndefined(word.literal);
+const literalOf$1 = (word) => getOrUndefined(word.literal);
 const plainVariable = (part, vars) => {
 	const name = part.expression;
 	if (!Object.hasOwn(vars, name)) return void 0;
 	return part.raw === `$${name}` || part.raw === `\${${name}}` ? vars[name] : void 0;
 };
 const textOf = (word, vars) => {
-	const literal = literalOf(word);
+	const literal = literalOf$1(word);
 	if (literal !== void 0 || vars === void 0) return literal;
 	let text = "";
 	for (const part of word.parts) switch (part.kind) {
@@ -9583,7 +9583,7 @@ const textOf = (word, vars) => {
 	}
 	return text;
 };
-const baseName = (name) => name.slice(name.lastIndexOf("/") + 1);
+const baseName$1 = (name) => name.slice(name.lastIndexOf("/") + 1);
 const cdTarget = (current, args) => {
 	const operands = parseArgs(args).operands;
 	const dir = operands[0];
@@ -9626,7 +9626,7 @@ const COMPOUND_HEAD = /* @__PURE__ */ new Set([
 const nestingAfter = (words, nesting) => {
 	let level = nesting;
 	for (const word of words) {
-		const text = literalOf(word);
+		const text = literalOf$1(word);
 		if (text === void 0) break;
 		if (COMPOUND_OPEN.has(text)) level++;
 		else if (COMPOUND_CLOSE.has(text)) level = Math.max(0, level - 1);
@@ -9638,13 +9638,13 @@ const nestingAfter = (words, nesting) => {
 };
 const commandWordOf = (words) => {
 	for (const word of words) {
-		const text = literalOf(word);
+		const text = literalOf$1(word);
 		if (text === void 0 || !(COMPOUND_OPEN.has(text) || COMPOUND_NEUTRAL.has(text) || text === "time")) return word;
 	}
 };
 const behindCoproc = (words) => {
 	for (const word of words) {
-		const text = literalOf(word);
+		const text = literalOf$1(word);
 		if (text === "coproc") return true;
 		if (text === void 0 || !(COMPOUND_OPEN.has(text) || COMPOUND_NEUTRAL.has(text) || text === "time")) return false;
 	}
@@ -9822,7 +9822,7 @@ const emit = (collector, kind, path, cwd) => {
 const collect = (source, cwd, depth, collector) => {
 	const walk = ShellSyntax.parse(source).allCommands();
 	if (walk.truncated) return false;
-	const walkHasCase = walk.scripts.some((nested) => nested.script.segments.some((segment) => segment.words.some((word) => literalOf(word) === "case")));
+	const walkHasCase = walk.scripts.some((nested) => nested.script.segments.some((segment) => segment.words.some((word) => literalOf$1(word) === "case")));
 	const cwdAt = [];
 	for (const nested of walk.scripts) {
 		const index = cwdAt.length;
@@ -9898,7 +9898,7 @@ const collect = (source, cwd, depth, collector) => {
 			const args = command.args.map((word) => wordOf(word, collector));
 			const operator = getOrUndefined(segment.operator);
 			if (name !== void 0) {
-				const base = baseName(name);
+				const base = baseName$1(name);
 				if ((base === "cd" || base === "pushd") && args.some(isMarked)) {
 					for (const arg of args) if (isMarked(arg)) emit(collector, "other", arg, current);
 					frames[frames.length - 1] = void 0;
@@ -9923,9 +9923,9 @@ const collect = (source, cwd, depth, collector) => {
 				} else if (base === "popd") {
 					frames[frames.length - 1] = void 0;
 					dirty[dirty.length - 1] = true;
-				} else if (SHELLS.has(base) || base === "eval") {
+				} else if (SHELLS$1.has(base) || base === "eval") {
 					const text = getOrUndefined(ShellCommand.commandString(command, collector.varMap));
-					if (text !== void 0 && depth < MAX_NESTING && !collect(text, current, depth + 1, collector)) return false;
+					if (text !== void 0 && depth < MAX_NESTING$1 && !collect(text, current, depth + 1, collector)) return false;
 				} else {
 					const reader = OPERAND_READERS[base];
 					if (reader !== void 0) for (const [kind, path] of reader(args)) emit(collector, kind, path, current);
@@ -10057,6 +10057,388 @@ const guardTargets = (command, cwd, deadline = noDeadline) => {
 		complete: true
 	};
 };
+const VARIABLE = "OKFIT_TRUSTED_ROOTS";
+const HAND_OVER = "Give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal.";
+const TOO_LONG_REASON = [
+	"okfit: refusing to run this command unchecked.",
+	"A word of an assignment in it is too long for the profile-code grant check to read, and only the user grants profile code.",
+	"Split it into smaller commands, or give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal."
+].join("\n");
+const trustDenyReason = (finding) => finding === "too-long" ? TOO_LONG_REASON : finding === "trust" ? [
+	"okfit: refusing to run `okfit trust`.",
+	"Profile code runs with the user's permissions, so only the user grants it: an agent must not grant it, on its own or when asked to.",
+	`${HAND_OVER} \`okfit trust --list\` and \`okfit trust --dry-run\` are allowed.`
+].join("\n") : [
+	`okfit: refusing to set ${VARIABLE}.`,
+	"It grants profile code to every okfit run it reaches, with no review, so only the user sets it: an agent must not grant profile code, on its own or when asked to.",
+	HAND_OVER
+].join("\n");
+const MAX_NESTING = 8;
+const SHELLS = /* @__PURE__ */ new Set([
+	"bash",
+	"sh",
+	"zsh",
+	"dash",
+	"ksh",
+	"eval"
+]);
+const STRING_RUNNERS = /* @__PURE__ */ new Set([
+	"fish",
+	"csh",
+	"tcsh",
+	"su",
+	"runuser",
+	"ssh",
+	"expect",
+	"busybox",
+	"script",
+	"watch",
+	"doas",
+	"sg"
+]);
+const READERS = /* @__PURE__ */ new Set([
+	"grep",
+	"egrep",
+	"fgrep",
+	"zgrep",
+	"rg",
+	"ag",
+	"ack",
+	"ugrep",
+	"cat",
+	"zcat",
+	"tac",
+	"nl",
+	"less",
+	"more",
+	"bat",
+	"ls",
+	"head",
+	"tail",
+	"wc",
+	"diff",
+	"which",
+	"whereis",
+	"type",
+	"man"
+]);
+const GIT_READERS = /* @__PURE__ */ new Set([
+	"grep",
+	"log",
+	"show",
+	"diff",
+	"blame",
+	"shortlog",
+	"describe",
+	"status",
+	"ls-files",
+	"ls-tree",
+	"cat-file",
+	"rev-list",
+	"reflog"
+]);
+const GIT_VALUE_OPTIONS = /* @__PURE__ */ new Set([
+	"-C",
+	"--git-dir",
+	"--work-tree",
+	"--namespace",
+	"--super-prefix"
+]);
+const gitReads = (words) => {
+	for (let i = 1; i < words.length; i++) {
+		const word = words[i];
+		if (word === void 0) return false;
+		if (word === "-c" || /^-c./.test(word) || word.startsWith("--config-env")) return false;
+		if (word.startsWith("-")) {
+			if (GIT_VALUE_OPTIONS.has(word)) i++;
+			continue;
+		}
+		if (!GIT_READERS.has(word)) return false;
+		return !(word === "grep" && words.slice(i + 1).some((arg) => arg !== void 0 && /^(?:-O|--open-files-in-pager)/.test(arg)));
+	}
+	return false;
+};
+const PRINTERS = /* @__PURE__ */ new Set(["echo", "printf"]);
+const INTERPRETERS = /* @__PURE__ */ new Set([
+	"node",
+	"nodejs",
+	"python",
+	"python3",
+	"ruby",
+	"perl",
+	"php",
+	"deno",
+	"bun",
+	"tsx",
+	"ts-node"
+]);
+const RUNNERS = /* @__PURE__ */ new Set([
+	"pnpm",
+	"npm",
+	"npx",
+	"pnpx",
+	"yarn",
+	"bun",
+	"bunx",
+	"dlx"
+]);
+const ASSIGNERS = /* @__PURE__ */ new Set([
+	"export",
+	"declare",
+	"typeset",
+	"readonly",
+	"local",
+	"env"
+]);
+const OTHER_SUBCOMMANDS = /* @__PURE__ */ new Set([
+	"validate",
+	"init",
+	"context",
+	"verify",
+	"sync",
+	"lint",
+	"graph",
+	"stale",
+	"query",
+	"mv",
+	"bundles",
+	"new",
+	"untrust"
+]);
+const baseName = (name) => name.slice(name.lastIndexOf("/") + 1);
+const stripExtension = (name) => name.replace(/\.(?:[cm]?[jt]s|cmd|exe|ps1|bat)$/i, "");
+const WINDOWS_NAME = /\.(?:cmd|exe|ps1|bat)$/i;
+const PACKAGE_DIRECTORIES = [
+	"node_modules/okfit/",
+	"@okfit/cli/",
+	"@okfit/plugin/",
+	"packages/cli/",
+	"packages/plugin/"
+];
+const underOkfitPackage = (word) => {
+	if (!/\.[cm]?[jt]s$/.test(word)) return false;
+	const padded = `/${word}`;
+	return PACKAGE_DIRECTORIES.some((directory) => padded.includes(`/${directory}`));
+};
+const namesOkfit = (word) => {
+	if (/^(?:npm:|jsr:)?(?:okfit|@okfit\/(?:cli|plugin))(?:@[^/\s]+)?$/.test(word)) return true;
+	const named = baseName(word);
+	const base = stripExtension(named);
+	if (base === "okfit" || WINDOWS_NAME.test(named) && base.toLowerCase() === "okfit") return true;
+	return base === "bin" && /(?:^|\/)(?:@okfit\/(?:cli|plugin)|packages\/(?:cli|plugin))\//.test(word);
+};
+const NEGATED_READ_ONLY = /^--(?:no-)?(?:list|dry-run)=|^--no-(?:list|dry-run)$/;
+const readOnlyFrom = (words) => {
+	const flag = new Array(words.length + 1).fill(false);
+	const negated = new Array(words.length + 1).fill(false);
+	const help = new Array(words.length + 1).fill(false);
+	for (let i = words.length - 1; i >= 0; i--) {
+		const word = words[i];
+		flag[i] = flag[i + 1] === true || word === "--list" || word === "--dry-run";
+		negated[i] = negated[i + 1] === true || word !== void 0 && NEGATED_READ_ONLY.test(word);
+		help[i] = word === "--" ? false : word === "--help" || word === "-h" || help[i + 1] === true;
+	}
+	return (from) => flag[from] === true && negated[from] !== true || help[from] === true;
+};
+const readOnly = (words) => readOnlyFrom(words)(0);
+const runsTrustFrom = (words) => {
+	const count = words.length;
+	const answer = new Uint8Array((count + 1) * 4);
+	for (let at = count - 1; at >= 0; at--) {
+		const word = words[at];
+		for (let ended = 0; ended < 2; ended++) {
+			answer[at * 4 + ended * 2 + 1] = answer[(at + 1) * 4 + ended * 2];
+			let value;
+			if (word === void 0) value = 1;
+			else if (ended === 0 && word === "--") value = answer[(at + 1) * 4 + 2];
+			else if (ended === 0 && word.startsWith("-")) value = answer[(at + 1) * 4 + (word === "--audience" ? 1 : 0)];
+			else if (word === "trust") value = 1;
+			else if (OTHER_SUBCOMMANDS.has(word)) value = 0;
+			else value = answer[(at + 1) * 4 + ended * 2];
+			answer[at * 4 + ended * 2] = value;
+		}
+	}
+	const readOnlyAt = readOnlyFrom(words);
+	return (from) => answer[from * 4] === 1 && !readOnlyAt(from);
+};
+const literalOf = (word) => getOrUndefined(word.literal);
+const unquote = (text) => {
+	if (!text.includes("'") && !text.includes("\"") && !text.includes("\\")) return text;
+	const out = [];
+	let quote;
+	for (let i = 0; i < text.length; i++) {
+		const char = text[i];
+		if (quote === "'") {
+			if (char === "'") quote = void 0;
+			else out.push(char);
+		} else if (char === "\\") {
+			const next = text[i + 1];
+			if (next === void 0) break;
+			if (quote === "\"" && !"$`\"\\\n".includes(next)) out.push(char);
+			out.push(next);
+			i++;
+		} else if (char === "'" && quote === void 0) quote = "'";
+		else if (char === "\"") quote = quote === "\"" ? void 0 : "\"";
+		else out.push(char);
+	}
+	return out.join("");
+};
+const ROOTS_WORD = new RegExp(`^["']?(?:(?:export|declare|typeset|readonly|local|env)\\s+(?:-\\S+\\s+)*)?${VARIABLE}\\+?=`);
+const ROOTS_TEXT = new RegExp(`(?:^|[\\s;&|("'\`])(?:(?:export|declare|typeset|readonly|local|env)\\s+(?:-\\S+\\s+)*)?${VARIABLE}\\+?=`);
+const ROOTS_CODE = new RegExp(`${VARIABLE}["'\\]}\\s]*(?:\\+?=(?!=)|:)`);
+const COMPUTED_NAME = /^["']?[^=\s$`]*[$`][^=\s]*=/;
+const assignsRoots = (text) => ROOTS_TEXT.test(text) || ROOTS_TEXT.test(unquote(text));
+const okfitThenTrust = (words) => {
+	const last = words.lastIndexOf("trust");
+	if (last < 0) return false;
+	const readOnlyAt = readOnlyFrom(words);
+	for (let i = 0; i < last; i++) if (namesOkfit(words[i]) && !readOnlyAt(i + 1)) return true;
+	return false;
+};
+const looseFinding = (text) => {
+	if (ROOTS_TEXT.test(text)) return "trusted-roots";
+	for (const statement of text.split(/[;&|\n]+/)) {
+		const words = statement.split(/[\s"'`()<>{}\\]+/).filter((word) => word !== "");
+		if (okfitThenTrust(words)) return "trust";
+	}
+};
+const CODE_SEPARATORS = /[\s"'`()<>{}[\],;:&|\\]+/;
+const codeFinding = (code) => {
+	if (ROOTS_TEXT.test(code) || ROOTS_CODE.test(code) || ROOTS_CODE.test(unquote(code))) return "trusted-roots";
+	return okfitThenTrust(code.split(CODE_SEPARATORS).filter((word) => word !== "")) ? "trust" : void 0;
+};
+const envSplitStrings = (words) => {
+	const strings = [];
+	const at = words.findIndex((word) => word !== void 0 && baseName(word) === "env");
+	if (at < 0) return strings;
+	for (let i = at + 1; i < words.length; i++) {
+		const word = words[i];
+		if (word === void 0 || !word.startsWith("-")) continue;
+		if (word.startsWith("--")) {
+			const [flag, ...value] = word.split("=");
+			if (flag.length < 3 || !"--split-string".startsWith(flag)) continue;
+			const given = value.join("=");
+			const next = given !== "" ? given : words[i + 1];
+			if (next !== void 0) strings.push(next);
+			continue;
+		}
+		const match = /^-[A-Za-z]*S([\s\S]*)$/.exec(word);
+		if (match === null) continue;
+		const next = match[1] !== "" ? match[1] : words[i + 1];
+		if (next !== void 0) strings.push(next);
+	}
+	return strings;
+};
+const gitConfigCommands = (words) => {
+	const commands = [];
+	const take = (pair) => {
+		const equals = pair?.indexOf("=") ?? -1;
+		if (pair === void 0 || equals < 0) return;
+		const value = pair.slice(equals + 1);
+		if (value.startsWith("!") || /\s/.test(value)) commands.push(value.startsWith("!") ? value.slice(1) : value);
+	};
+	for (let i = 1; i < words.length; i++) {
+		const word = words[i];
+		if (word === void 0) continue;
+		if (word === "-c") take(words[i + 1]);
+		else if (/^-c./.test(word) && !word.startsWith("--")) take(word.slice(2));
+		else if (word.startsWith("-O") && word.length > 2) commands.push(word.slice(2));
+		else if (word.startsWith("--open-files-in-pager=")) commands.push(word.slice(22));
+		else if (word.startsWith("alias.") && !word.includes("=") && words[i + 1]?.startsWith("!")) commands.push(words[i + 1].slice(1));
+	}
+	return commands;
+};
+const FILE_WRITERS = /* @__PURE__ */ new Set([
+	"tee",
+	"dd",
+	"sponge"
+]);
+const segmentFinding = (segment, nested, source) => {
+	const command = ShellCommand.fromSegment(segment);
+	const name = getOrUndefined(command.name);
+	const base = name === void 0 ? void 0 : baseName(name);
+	const reader = base !== void 0 && (READERS.has(base) || base === "git" && gitReads([name, ...command.args.map(literalOf)]));
+	const printer = base !== void 0 && PRINTERS.has(base);
+	if (segment.assignments.some((assignment) => assignment.name === VARIABLE)) return "trusted-roots";
+	if (!reader) {
+		const assigning = command.wrappers.includes("env") || base !== void 0 && ASSIGNERS.has(base);
+		for (const word of segment.words) {
+			const text = word.joined;
+			if (ROOTS_WORD.test(text) || ROOTS_WORD.test(unquote(text))) return "trusted-roots";
+			if (!assigning) continue;
+			if (text.length > 8192) return "too-long";
+			if (COMPUTED_NAME.test(text)) return "trusted-roots";
+		}
+	}
+	if (segment.redirections.some((redirection) => redirection.writes) || base !== void 0 && FILE_WRITERS.has(base)) {
+		for (const heredoc of segment.heredocs) if (assignsRoots(heredoc.joined)) return "trusted-roots";
+		for (const redirection of segment.redirections) if (redirection.mode === "hereString" && redirection.target.kind === "word" && assignsRoots(redirection.target.joined)) return "trusted-roots";
+	}
+	if (reader || printer) return void 0;
+	const words = [name, ...command.args.map(literalOf)];
+	for (const text of envSplitStrings(segment.words.map(literalOf))) {
+		const found = nested(text);
+		if (found !== void 0) return found;
+	}
+	if (base !== void 0 && SHELLS.has(base)) {
+		const text = getOrUndefined(ShellCommand.commandString(command));
+		if (text !== void 0) return nested(text);
+		for (const heredoc of segment.heredocs) {
+			const found = nested(heredoc.joined);
+			if (found !== void 0) return found;
+		}
+		for (const redirection of segment.redirections) {
+			if (redirection.mode !== "hereString" || redirection.target.kind !== "word") continue;
+			const found = nested(redirection.target.joined);
+			if (found !== void 0) return found;
+		}
+		return looseFinding(source);
+	}
+	const lines = [];
+	if (base !== void 0 && STRING_RUNNERS.has(base)) {
+		for (const word of words.slice(1)) if (word !== void 0 && /\s/.test(word)) lines.push(word);
+	}
+	if (base === "trap") {
+		for (const word of words.slice(1)) if (word !== void 0 && word !== "") lines.push(word);
+	}
+	if (base === "git") lines.push(...gitConfigCommands(words));
+	for (const text of lines) {
+		const found = nested(text);
+		if (found !== void 0) return found;
+	}
+	if (name === void 0 && command.args.length > 0 && words.includes("trust") && !readOnly(words)) return "trust";
+	const trustFrom = runsTrustFrom(words);
+	for (let i = 0; i < words.length; i++) {
+		const word = words[i];
+		if (word !== void 0 && (namesOkfit(word) || underOkfitPackage(word)) && trustFrom(i + 1)) return "trust";
+	}
+	if (base !== void 0 && RUNNERS.has(base) && words.includes(void 0) && words.includes("trust") && !readOnly(words)) return "trust";
+	if (base !== void 0 && INTERPRETERS.has(base)) {
+		for (const word of words.slice(1)) {
+			const found = word === void 0 ? void 0 : codeFinding(word);
+			if (found !== void 0) return found;
+		}
+		for (const heredoc of segment.heredocs) {
+			const found = codeFinding(heredoc.joined);
+			if (found !== void 0) return found;
+		}
+	}
+};
+const scriptFinding = (script, source, depth, check) => {
+	const walk = script.allCommands();
+	let unreadable = walk.truncated;
+	for (const { script: each } of walk.scripts) {
+		if (each.diagnostics.length > 0) unreadable = true;
+		for (const segment of each.segments) {
+			check();
+			const found = segmentFinding(segment, (text) => depth >= MAX_NESTING ? looseFinding(text) : textFinding(text, depth + 1, check), source);
+			if (found !== void 0) return found;
+		}
+	}
+	return unreadable ? looseFinding(source) : void 0;
+};
+const textFinding = (text, depth, check) => scriptFinding(ShellSyntax.parse(text), text, depth, check);
+const trustFinding = (command, check = noDeadline) => textFinding(command, 0, check);
 // src/guard/main.ts
 const WRITE_TOOLS = [
 	"Write",
@@ -10127,6 +10509,13 @@ const decide = (input, deps) => {
 			decision: "deny",
 			reason: TOO_COMPLEX_REASON
 		};
+		if (isBash) {
+			const finding = trustFinding(subject, deadlineAt(Math.min(now() + GUARD_BUDGET_MS, hardCap), now));
+			if (finding !== void 0) return {
+				decision: "deny",
+				reason: trustDenyReason(finding)
+			};
+		}
 		const roots = deps.snapshot(request.project_dir, Math.min(left, 8e3))?.envelope.roots ?? [];
 		if (roots.length === 0) return ALLOW;
 		const check = deadlineAt(Math.min(now() + GUARD_BUDGET_MS, hardCap), now);

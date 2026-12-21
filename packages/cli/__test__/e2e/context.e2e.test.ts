@@ -16,8 +16,8 @@ import { dirname, join, resolve } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { CONFIG_SCHEMA_VERSION, OkfitConfig } from "@okfit/core";
-import { contextEnvelope, describeChecks } from "@okfit/engine";
-import { Profiles } from "@okfit/profiles";
+import { ProfileResolver, contextEnvelope, describeChecks, describeProfile } from "@okfit/engine";
+import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";
 import { Effect, Option } from "effect";
 import { humanContext } from "../../src/render/context.js";
 import { copyFixtureInto, makeSandbox } from "./utils/fixtures.js";
@@ -40,6 +40,12 @@ const writeFileDeep = async (path: string, contents: string): Promise<void> => {
  * that drifts every time the profile grows. `OkfitConfig.merge` mirrors the
  * `DEFAULTS < profile` merge the CLI applies when no config file exists.
  */
+const SOFTWARE_PROJECT = Effect.runSync(
+	Effect.gen(function* () {
+		return Option.getOrThrow(yield* (yield* ProfileResolver).resolve("software-project"));
+	}).pipe(Effect.provide(ProfileResolver.layer({ builtins: BUILTIN_PROFILES }))),
+);
+const EXPECTED_CONFIG = OkfitConfig.merge(OkfitConfig.DEFAULTS, SOFTWARE_PROJECT.config);
 const EXPECTED_VOCABULARY = contextEnvelope({
 	projectRoot: "",
 	bundleRoot: "",
@@ -48,17 +54,28 @@ const EXPECTED_VOCABULARY = contextEnvelope({
 	profileRequested: null,
 	indexPath: "",
 	indexExists: false,
-	config: OkfitConfig.merge(OkfitConfig.DEFAULTS, Profiles.softwareProject.config),
+	config: EXPECTED_CONFIG,
 	checks: [],
 	configStates: [],
+	// No file of its own: every type, tag and string is the profile's. Its text is plain, so cleaning it changes nothing.
+	profileDescription: describeProfile({
+		config: EXPECTED_CONFIG,
+		profile: Option.some(SOFTWARE_PROJECT),
+		profileProse: new Set<string>(),
+	}),
 });
 /** The checks the engine registers for the default profile, as `describeChecks` lists them: what the command's `checks` must equal. */
-const SOFTWARE_PROJECT_CHECKS = describeChecks({
-	config: OkfitConfig.merge(OkfitConfig.DEFAULTS, Profiles.softwareProject.config),
-	profile: Option.some(Profiles.softwareProject),
-});
+const softwareProjectChecks = Effect.gen(function* () {
+	const software = yield* (yield* ProfileResolver).resolve("software-project");
+	return describeChecks({
+		config: OkfitConfig.merge(OkfitConfig.DEFAULTS, SOFTWARE_PROJECT.config),
+		profile: software,
+	});
+}).pipe(Effect.provide(ProfileResolver.layer({ builtins: BUILTIN_PROFILES })));
 const SOFTWARE_PROJECT_TYPES = EXPECTED_VOCABULARY.types;
 const SOFTWARE_PROJECT_TAGS = EXPECTED_VOCABULARY.tags;
+const SOFTWARE_PROJECT_SOURCE = EXPECTED_VOCABULARY.profile_source;
+const SOFTWARE_PROJECT_CODES = EXPECTED_VOCABULARY.codes;
 /** The human renderer's type block (bullets plus constraint lines), between the `types:` and `tags:` headers. */
 const HUMAN_LINES = humanContext(EXPECTED_VOCABULARY);
 const HUMAN_TYPE_LINES = HUMAN_LINES.slice(HUMAN_LINES.indexOf("types:") + 1, HUMAN_LINES.indexOf("tags:") - 1);
@@ -66,6 +83,7 @@ const HUMAN_TYPE_LINES = HUMAN_LINES.slice(HUMAN_LINES.indexOf("types:") + 1, HU
 describe("okfit context: human format", () => {
 	it.effect("prints the roots, profile, index.md status, and the full vocabulary", () =>
 		Effect.gen(function* () {
+			const SOFTWARE_PROJECT_CHECKS = yield* softwareProjectChecks;
 			const sandbox = yield* Effect.promise(() => makeSandbox());
 			yield* Effect.promise(() => copyFixtureInto(CLEAN_FIXTURE, sandbox.cwd));
 
@@ -78,6 +96,9 @@ describe("okfit context: human format", () => {
 				`bundle root: ${bundleRoot}`,
 				"config: (none)",
 				"profile: software-project",
+				...HUMAN_LINES.filter(
+					(line) => line.startsWith("profile source: ") || line.startsWith("profile description: "),
+				),
 				`index.md: ${join(bundleRoot, "index.md")} (exists)`,
 				"agent: (unset)",
 				// One line per check that does not run as implemented, then how many do.
@@ -85,6 +106,11 @@ describe("okfit context: human format", () => {
 					(check) => `check ${check.id}: ${check.status}`,
 				),
 				`checks: ${SOFTWARE_PROJECT_CHECKS.filter((check) => check.status === "implemented").length} implemented`,
+				"codes:",
+				// The text lists the profile's own codes; core's are in the JSON envelope only (`owner: "core"`).
+				...SOFTWARE_PROJECT_CODES.filter((code) => code.owner !== "core").map(
+					(code) => `  ${code.code}  ${code.severity}  ${code.description}`,
+				),
 				"",
 				"types:",
 				...HUMAN_TYPE_LINES,
@@ -103,6 +129,7 @@ describe("okfit context --format json", () => {
 		"deep-equals a fully specified envelope: schema 1, config_path null, the profile's types with constraints, and its tags",
 		() =>
 			Effect.gen(function* () {
+				const SOFTWARE_PROJECT_CHECKS = yield* softwareProjectChecks;
 				const sandbox = yield* Effect.promise(() => makeSandbox());
 				yield* Effect.promise(() => copyFixtureInto(CLEAN_FIXTURE, sandbox.cwd));
 
@@ -122,11 +149,13 @@ describe("okfit context --format json", () => {
 					config_path: null,
 					profile: "software-project",
 					profile_requested: null,
+					profile_source: SOFTWARE_PROJECT_SOURCE,
 					index_path: join(bundleRoot, "index.md"),
 					index_exists: true,
 					actors: { agent: null },
 					types: SOFTWARE_PROJECT_TYPES,
 					tags: SOFTWARE_PROJECT_TAGS,
+					codes: SOFTWARE_PROJECT_CODES,
 					trust: null,
 					checks: SOFTWARE_PROJECT_CHECKS,
 					// No config file was read: no source to state.
@@ -140,6 +169,7 @@ describe("okfit context --format json", () => {
 
 	it.effect("lists a config file as a committed source and a lint set to off as a check disabled by config", () =>
 		Effect.gen(function* () {
+			const SOFTWARE_PROJECT_CHECKS = yield* softwareProjectChecks;
 			const sandbox = yield* Effect.promise(() => makeSandbox());
 			yield* Effect.promise(() => copyFixtureInto(CLEAN_FIXTURE, sandbox.cwd));
 			const config = join(sandbox.cwd, "okfit.toml");

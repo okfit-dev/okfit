@@ -5,15 +5,44 @@ import { GitRef } from "@effected/git";
 import { GlobPattern } from "@effected/glob";
 import { HostedSchema } from "@effected/schemastore";
 import type { FileSystem } from "effect";
-import { Duration, Effect, Option, Result, Schema, SchemaGetter, SchemaIssue, SchemaTransformation } from "effect";
+import {
+	Duration,
+	Effect,
+	Option,
+	Result,
+	Schema,
+	SchemaAST,
+	SchemaGetter,
+	SchemaIssue,
+	SchemaTransformation,
+} from "effect";
 import { Actor, ActorPattern } from "./Actor.js";
 import type { DiagnosticSeverity, LintCode } from "./Diagnostic.js";
-import { LintLevel, LintTable } from "./LintTable.js";
+import { isLintCode } from "./Diagnostic.js";
+import { INTEGRITY_KEY } from "./Integrity.js";
+import { controlCharacterProblem } from "./internal/controlCharacter.js";
+import { hiddenIssue, nameIsVisible, namesAreVisible } from "./internal/hiddenNames.js";
+import { PLACEHOLDER_NAME_PATTERN, placeholdersIn } from "./internal/placeholders.js";
+import { SCAFFOLD_RESERVED_KEYS } from "./internal/scaffoldKeys.js";
+import { isLintStray, unknownPathsOf } from "./internal/unknownPaths.js";
+import type { UnsafeTextProblem } from "./internal/unsafeText.js";
+import { unsafeBodyProblem, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
+import {
+	LintConfig,
+	LintLevel,
+	LintNamespaceTable,
+	LintTable,
+	isTable,
+	lintKeyFor,
+	lintLevelIn,
+	lintNamespaceTable,
+} from "./LintTable.js";
+import type { ProfileCode } from "./ProfileCode.js";
 import { Reference } from "./Reference.js";
 import { RepoIdentity } from "./RepoIdentity.js";
 
-// `LintLevel` and `LintTable` live in ./LintTable.js; they stay reachable from this module.
-export { LintLevel, LintTable };
+// `LintLevel`, `LintTable` and the rest of the `[lint]` schemas live in ./LintTable.js; they stay reachable from this module.
+export { LintConfig, LintLevel, LintNamespaceTable, LintTable };
 
 const SHORT_DURATION_RE = /^(\d+)(h|d|w)$/;
 const LONG_DURATION_RE = /^\d+(?:\.\d+)?\s+(?:nanos?|micros?|millis?|seconds?|minutes?|hours?|days?|weeks?)$/;
@@ -112,6 +141,44 @@ export const StaleAfterDuration: Schema.Codec<Duration.Duration, string> = Schem
 export const FieldDeclaration = Schema.Struct({
 	description: Schema.String.annotate({ description: "What this extension field means." }),
 	values: Schema.optionalKey(
+		Schema.Record(Schema.String, Schema.String)
+			// An allowed value is not refused for a hidden character, as a type name is not (#581): front ends clean the names they show.
+			.annotate({
+				description: "The allowed values, each with a one-sentence description.",
+			}),
+	),
+	kind: Schema.optionalKey(
+		Schema.Literal("path").annotate({
+			description: '"path": the value is a concept id or file path, not one of an enumerated set.',
+			examples: ["path"],
+		}),
+	),
+	list: Schema.optionalKey(
+		Schema.Boolean.annotate({
+			description:
+				"The value is a list or a structure (entries, a mapping), not a string. A scaffold's derived option set leaves such a field, when the type requires it, for the author to write by hand. Absent: false.",
+			default: false,
+		}),
+	),
+}).annotate({
+	title: "Extension field",
+	description: "One `[types.<Name>.fields.<key>]` declaration.",
+});
+
+/**
+ * One option a scaffold takes: what `okfit new --set <name>=<value>` may set. The value is a string; `values`
+ * restricts it to an enum, `kind = "path"` marks it a concept id or file path.
+ * @public
+ */
+export const ScaffoldOption = Schema.Struct({
+	description: Schema.String.annotate({ description: "What this option sets." }),
+	required: Schema.optionalKey(
+		Schema.Boolean.annotate({
+			description: "Whether rendering fails when the option is absent. Absent: false.",
+			default: false,
+		}),
+	),
+	values: Schema.optionalKey(
 		Schema.Record(Schema.String, Schema.String).annotate({
 			description: "The allowed values, each with a one-sentence description.",
 		}),
@@ -123,9 +190,144 @@ export const FieldDeclaration = Schema.Struct({
 		}),
 	),
 }).annotate({
-	title: "Extension field",
-	description: "One `[types.<Name>.fields.<key>]` declaration.",
+	title: "Scaffold option",
+	description: "One `[types.<Name>.scaffold.options.<name>]` declaration.",
 });
+
+/**
+ * A literal frontmatter value a scaffold writes. A string, or a string inside a list, may hold `{option}`
+ * placeholders.
+ * @public
+ */
+export const ScaffoldFrontmatterValue = Schema.Union([
+	Schema.String,
+	Schema.Finite,
+	Schema.Boolean,
+	Schema.Array(Schema.String),
+]);
+
+/**
+ * The type of a {@link (ScaffoldFrontmatterValue:variable)}.
+ * @public
+ */
+export type ScaffoldFrontmatterValue = typeof ScaffoldFrontmatterValue.Type;
+
+/**
+ * A `types.<Name>.scaffold` declaration: how a new concept of the type is made. Every piece is optional and a piece
+ * left out takes the type's derived one (options for `title`, `description` and the required keys; frontmatter `type`
+ * and `status = "draft"`; body `# {title}`; file `{slug}.md`). `{option}` in a string stands for the option's value,
+ * `{slug}` for the slug of the `title` option, and `{{` for a literal `{`. `generated.by` and `generated.at` are never
+ * written from options.
+ * @public
+ */
+export const ScaffoldDeclaration = Schema.Struct({
+	options: Schema.optionalKey(
+		Schema.Record(Schema.String, ScaffoldOption)
+			.check(Schema.isPropertyNames(Schema.String.check(Schema.isPattern(PLACEHOLDER_NAME_PATTERN))))
+			.annotate({
+				description:
+					"The options the scaffold takes, keyed by name: a letter or underscore, then letters, digits, underscores or hyphens. `slug` is reserved.",
+			}),
+	),
+	frontmatter: Schema.optionalKey(
+		Schema.Record(Schema.String, ScaffoldFrontmatterValue).annotate({
+			description: `The frontmatter the scaffold writes after \`type\`, in order: literal values, with \`{option}\` in a string standing for an option's value. A key whose whole value is an option left unset is omitted. \`type\` and \`generated\` are written by okfit, and \`verified\` and \`${INTEGRITY_KEY}\` only by a human and \`okfit sync\`: none may be set here.`,
+		}),
+	),
+	body: Schema.optionalKey(
+		Schema.String.annotate({
+			description:
+				'The body template. `{option}` stands for an option\'s value and `{slug}` for the slug of `title`. `{{` is a literal `{` and a `}` is always literal text with no escape of its own, so `{{title}` is the text `{title}` and `{{title}}` is `{title}}`. A `{` that opens no placeholder (`{ "a": 1 }`) is literal too. It may not hold a bidi, invisible or control character other than a tab and a line break.',
+			examples: ["# {title}\n\n## Ingredients\n"],
+		}),
+	),
+	file: Schema.optionalKey(
+		Schema.String.annotate({
+			description:
+				"The new concept's path relative to the bundle root, with `{option}` and `{slug}` placeholders; it must end in `.md`. `{{` is a literal `{` and a `}` is always literal text, so `{{title}}` is `{title}}`. No segment may be empty, start with a dot (a hidden name such as `.git`), end in a space or a dot, hold `:` or a backslash, or be a Windows device name (`con`, `prn`, `aux`, `nul`, `com1` to `com9`, `lpt1` to `lpt9`, with or without an extension), and the file may not be `index.md` or `log.md` in any letter case.",
+			examples: ["recipes/{slug}.md"],
+		}),
+	),
+})
+	.annotate({
+		title: "Concept scaffold",
+		description: "One `[types.<Name>.scaffold]` declaration: how a new concept of this type is made.",
+	})
+	.check(
+		Schema.makeFilter((declaration) => {
+			const problems: Array<Schema.FilterIssue> = [];
+			for (const key of SCAFFOLD_RESERVED_KEYS) {
+				if (Object.hasOwn(declaration.frontmatter ?? {}, key)) {
+					problems.push({
+						path: ["frontmatter", key],
+						issue: `"${key}" is written by okfit or by a human (never by a scaffold) and may not be set in a scaffold's frontmatter`,
+					});
+				}
+			}
+			if (Object.hasOwn(declaration.options ?? {}, "slug")) {
+				problems.push({ path: ["options", "slug"], issue: '"slug" is reserved for the slug of the title option' });
+			}
+			if (declaration.options !== undefined) {
+				const used = placeholdersIn(declaration);
+				for (const name of used) {
+					if (name !== "slug" && !Object.hasOwn(declaration.options, name)) {
+						problems.push({
+							path: ["options"],
+							issue: `a template uses {${name}}, which the scaffold declares no option for`,
+						});
+					}
+				}
+				if (used.includes("slug") && !Object.hasOwn(declaration.options, "title")) {
+					problems.push({ path: ["options"], issue: "a template uses {slug}, which needs a `title` option" });
+				}
+			}
+			// A frontmatter key is an identifier the file spells out, so the strict path rule holds it (a joiner too). It is
+			// shown, never echoed, in the problem: the key is the one thing that is hostile.
+			for (const key of Object.keys(declaration.frontmatter ?? {})) {
+				if (unsafePathProblem(key) !== undefined) {
+					problems.push(hiddenIssue(["frontmatter"], "frontmatter key", key));
+				}
+			}
+			// What a template writes is what a reader sees: no bidi, invisible or control character in a literal either.
+			const literals: Array<{
+				path: Array<string>;
+				text: string | undefined;
+				check: (text: string) => UnsafeTextProblem | undefined;
+			}> = [
+				{ path: ["file"], text: declaration.file, check: unsafePathProblem },
+				{ path: ["body"], text: declaration.body, check: unsafeBodyProblem },
+			];
+			for (const [key, value] of Object.entries(declaration.frontmatter ?? {})) {
+				if (typeof value === "string")
+					literals.push({ path: ["frontmatter", key], text: value, check: unsafeTextProblem });
+				else if (Array.isArray(value)) {
+					for (const [index, item] of value.entries()) {
+						literals.push({ path: ["frontmatter", key, String(index)], text: item, check: unsafeTextProblem });
+					}
+				}
+			}
+			for (const { path, text, check } of literals) {
+				if (text === undefined) continue;
+				const problem = check(text);
+				if (problem !== undefined) {
+					problems.push({
+						path,
+						issue:
+							problem === "control-character"
+								? "a template may not hold a control character"
+								: "a template may not hold a bidi, zero-width or other invisible character",
+					});
+				}
+			}
+			return problems;
+		}),
+	);
+
+/**
+ * The type of a {@link (ScaffoldDeclaration:variable)}.
+ * @public
+ */
+export type ScaffoldDeclaration = typeof ScaffoldDeclaration.Type;
 
 /**
  * A `types.<Name>` declaration (spec 4.2).
@@ -153,14 +355,27 @@ export const TypeDeclaration = Schema.Struct({
 		}),
 	),
 	fields: Schema.optionalKey(
-		Schema.Record(Schema.String, FieldDeclaration).annotate({
-			description: "Extension fields this type's frontmatter may declare.",
-		}),
+		Schema.Record(Schema.String, FieldDeclaration)
+			// A field key is left alone for the same reason.
+			.annotate({
+				description: "Extension fields this type's frontmatter may declare.",
+			}),
 	),
-}).annotate({
-	title: "Concept type",
-	description: "One `[types.<Name>]` declaration.",
-});
+	scaffold: Schema.optionalKey(ScaffoldDeclaration),
+})
+	.annotate({
+		title: "Concept type",
+		description: "One `[types.<Name>]` declaration.",
+	})
+	.check(
+		Schema.makeFilter((declaration) =>
+			// A required key is spelt out as a frontmatter key by a scaffold, so it is held to the same strict rule.
+			(declaration.required ?? []).flatMap(
+				(key): Array<Schema.FilterIssue> =>
+					unsafePathProblem(key) === undefined ? [] : [hiddenIssue(["required"], "required key", key)],
+			),
+		),
+	);
 
 /**
  * A `tags.<name>` declaration (spec 4.2).
@@ -273,21 +488,6 @@ const repoField = (title: string, description: string) =>
 		),
 	);
 
-/**
- * Why `value` holds a control character, or `undefined` when it holds none: a C0 character (newline, ESC and NUL
- * included), DEL, a C1 character, or the line and paragraph separators U+2028 and U+2029. A path with one is never a
- * real directory name here, and the agent plugin tells paths to a model, so a config must not carry one.
- */
-const controlCharacterProblem = (value: string): string | undefined => {
-	for (const char of value) {
-		const code = char.codePointAt(0) as number;
-		if (code < 0x20 || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029) {
-			return `contains a control character (U+${code.toString(16).toUpperCase().padStart(4, "0")})`;
-		}
-	}
-	return undefined;
-};
-
 /** A string check refusing control characters, for a path key. */
 const noControlCharacters = Schema.makeFilter((value: string) => {
 	const problem = controlCharacterProblem(value);
@@ -356,12 +556,40 @@ export const okfitConfigFields = Schema.Struct({
 				}).check(noControlCharacters),
 			),
 			profile: Schema.optionalKey(
-				Schema.String.annotate({
-					title: "Profile name",
+				Schema.Union([
+					Schema.String.annotate({
+						title: "Profile name",
+						description:
+							'The named profile merged under `DEFAULTS < profile < file`, or "none" to disable profile merging.',
+						examples: ["software-project", "none"],
+					}).check(nameIsVisible("profile name", unsafePathProblem)),
+					Schema.Struct({
+						path: Schema.optionalKey(
+							Schema.String.annotate({
+								title: "Profile path",
+								description:
+									"A directory holding okfit-profile.toml, or a file with exactly that name, relative to the project root. It must resolve, through any link, inside the project.",
+								examples: ["profiles/recipes"],
+							}).check(nameIsVisible("profile path", unsafePathProblem)),
+						),
+						package: Schema.optionalKey(
+							Schema.String.annotate({
+								title: "Profile package",
+								description:
+									"An npm package among the project's own dependencies whose package.json names the manifest in `okfit.profile`.",
+								examples: ["@acme/okfit-profile"],
+							}).check(nameIsVisible("profile package", unsafePathProblem)),
+						),
+					}).annotate({
+						title: "Profile from a path or a package",
+						description:
+							"A profile that is not built in: set exactly one of `path` and `package`. Only a project's config (its file, its local overlay or --config) can name one. Its code module can run only when `[profiles] allow_code = true` is set in the project's config: for the project's own bundle and for a bundle inside the project's repository that no declared checkout holds; for a bundle in a declared checkout it can run only when that checkout is also `trusted`. Setting those keys does not run it by itself: the user must also grant the repository with `okfit trust` (or `OKFIT_TRUSTED_ROOTS` in CI).  Profile code is fully trusted code: it can hang okfit (the 5 second limit covers only the import promise, not a synchronous loop, a timer or an open handle) and it runs with your permissions.",
+					}),
+				]).annotate({
+					title: "Profile",
 					description:
-						'The named profile merged under `DEFAULTS < profile < file`, or "none" to disable profile merging.',
+						'The profile merged under `DEFAULTS < profile < file`: a built-in profile\'s name, "none" to disable profile merging, or a table naming a `path` or a `package`.',
 					default: "software-project",
-					examples: ["software-project", "none"],
 				}),
 			),
 			non_concepts: Schema.optionalKey(
@@ -391,20 +619,24 @@ export const okfitConfigFields = Schema.Struct({
 	concepts: Schema.optionalKey(
 		Schema.Struct({
 			required: Schema.optionalKey(
-				Schema.Array(Schema.String).annotate({
-					title: "Required frontmatter keys",
-					description: "Frontmatter keys every concept must carry, beyond the spec's required set.",
-					default: [],
-				}),
+				Schema.Array(Schema.String)
+					.annotate({
+						title: "Required frontmatter keys",
+						description: "Frontmatter keys every concept must carry, beyond the spec's required set.",
+						default: [],
+					})
+					.check(namesAreVisible("required key", unsafePathProblem)),
 			),
 			tags: Schema.optionalKey(
 				Schema.Struct({
 					required: Schema.optionalKey(
-						Schema.Array(Schema.String).annotate({
-							title: "Required tags",
-							description: "Tags every concept must carry.",
-							default: [],
-						}),
+						Schema.Array(Schema.String)
+							.annotate({
+								title: "Required tags",
+								description: "Tags every concept must carry.",
+								default: [],
+							})
+							.check(namesAreVisible("required tag", unsafeTextProblem)),
 					),
 				}),
 			),
@@ -441,18 +673,22 @@ export const okfitConfigFields = Schema.Struct({
 			description: "Who authors and verifies concepts in this bundle.",
 		}),
 	),
-	lint: Schema.optionalKey(LintTable),
+	lint: Schema.optionalKey(LintConfig),
 	types: Schema.optionalKey(
-		Schema.Record(Schema.String, TypeDeclaration).annotate({
-			title: "Concept type declarations",
-			description: "One entry per concept type, keyed by type name.",
-		}),
+		Schema.Record(Schema.String, TypeDeclaration)
+			// A type name is not refused for a hidden character: #581 declares one on purpose, and every front end cleans a name it shows.
+			.annotate({
+				title: "Concept type declarations",
+				description: "One entry per concept type, keyed by type name.",
+			}),
 	),
 	tags: Schema.optionalKey(
-		Schema.Record(Schema.String, TagDeclaration).annotate({
-			title: "Tag declarations",
-			description: "One entry per tag, keyed by tag name.",
-		}),
+		Schema.Record(Schema.String, TagDeclaration)
+			// A tag name is left alone for the same reason as a type name.
+			.annotate({
+				title: "Tag declarations",
+				description: "One entry per tag, keyed by tag name.",
+			}),
 	),
 	bundle_set: Schema.optionalKey(
 		Schema.Struct({
@@ -533,6 +769,14 @@ export const okfitConfigFields = Schema.Struct({
 					}),
 				),
 				access: Schema.optionalKey(Access),
+				trusted: Schema.optionalKey(
+					Schema.Boolean.annotate({
+						title: "Trusted checkout",
+						description:
+							"Whether okfit may run the code of a profile that a bundle in this checkout names. Absent means false: the profile's manifest still loads, its code module is never imported, and its checks are listed as `checkout-untrusted`. Setting it to true lets that code run on this machine with your permissions once the user has also granted the repository with `okfit trust` (or `OKFIT_TRUSTED_ROOTS` in CI); the key alone runs nothing. It never covers the checkout's git configuration, which stays in untrusted mode. Only this config file (the project's config, or its local overlay while git does not track it) can grant it; a bundle's own config cannot.",
+						examples: [true],
+					}),
+				),
 				purpose: Schema.optionalKey(
 					Schema.String.annotate({
 						title: "Purpose",
@@ -655,7 +899,33 @@ export const okfitConfigFields = Schema.Struct({
 			description: "How okfit bundles settle behaves for this project.",
 		}),
 	),
+	profiles: Schema.optionalKey(
+		Schema.Struct({
+			allow_code: Schema.optionalKey(
+				Schema.Boolean.annotate({
+					title: "Allow profile code",
+					description:
+						"Whether okfit may import and run the code module of a profile named by [bundle.profile] path or package. Absent means false: the code of such a profile is not imported, its manifest still loads, each declared check is listed as `profile-code-disallowed` and a `profile-code-skipped` finding says how to turn it on. Set true in the project's config (okfit.toml, or okfit.local.toml while git does not track it) to run the code of the project's own profile and of one a bundle in this repository names (outside a declared checkout); it then runs on this machine with your permissions whenever okfit validates the project, but only once the user has also granted the repository with `okfit trust` (or `OKFIT_TRUSTED_ROOTS` in CI): the key alone runs nothing, and until then a `profile-code-skipped` finding names the command to run. False wins: it counts if the project's config, its local overlay (okfit.local.toml) or a user-level or system config sets it, so a tracked true never undoes an untracked false and a user-level false holds profile code on this machine. Only false has effect from a user-level or system config: a true there grants nothing (config-misplaced-key), and a bundle's own config cannot set the key at all (config-misplaced-key). Profiles that ship with okfit and a profile with no code module are unaffected. The 5 second limit on an import covers only its promise: a module that blocks the thread or keeps the event loop alive (a timer, an open handle) can hang okfit when code is allowed.",
+					examples: [true],
+				}),
+			),
+		}).annotate({
+			title: "Profiles",
+			description:
+				"How okfit treats the code of profiles that are not built in. The project's config and its local overlay can switch it on or off; a user-level or system config can only switch it off.",
+		}),
+	),
 	extensions: Schema.Record(Schema.String, Schema.Unknown),
+	// Wire bookkeeping, not a key a human writes: set by a decode (`unknownPathsOf` over the raw document) when a known table
+	// held a key okfit ignored, stripped by the encode, and absent from the published document (`okfitConfigDocumentFields`
+	// lists its fields by name). A record keyed by dotted path, so the merge unions the layers; a rebuild of a config that
+	// does not carry the field loses it.
+	unknownPaths: Schema.optionalKey(
+		Schema.Record(Schema.String, Schema.Literal(true)).annotate({
+			description:
+				"Wire bookkeeping, set by a decode and never written back: the dotted paths of keys under a known table that okfit ignored (`lint.brokn_links`), each mapped to true. The `config-unknown-key` check reports each.",
+		}),
+	),
 });
 
 /**
@@ -722,6 +992,7 @@ export const okfitConfigDocumentFields = Schema.StructWithRest(
 		contribute: okfitConfigFields.fields.contribute,
 		submit: okfitConfigFields.fields.submit,
 		settle: okfitConfigFields.fields.settle,
+		profiles: okfitConfigFields.fields.profiles,
 		concepts: okfitConfigFields.fields.concepts,
 		lifecycle: okfitConfigFields.fields.lifecycle,
 		actors: okfitConfigFields.fields.actors,
@@ -739,7 +1010,10 @@ export const okfitConfigDocumentFields = Schema.StructWithRest(
 
 /**
  * The decoded config: spec 4.2's shape as a plain object (D-28). Every key is
- * optional except `extensions`, which holds unknown top-level keys verbatim (D-31).
+ * optional except `extensions`, which holds unknown top-level keys verbatim (D-31). `unknownPaths`, set by a decode and
+ * only when it dropped something, is a record keyed by the dotted path of each key under a known table that okfit
+ * ignored (`lint.brokn_links`). It is read evidence, not content: the encode never writes it, a config built any other way
+ * does not have it, and the merge unions the records of its layers.
  * @public
  */
 export type OkfitConfig = typeof okfitConfigFields.Type;
@@ -763,7 +1037,21 @@ interface RawTable {
 }
 
 const RawTable = Schema.Record(Schema.String, Schema.Unknown);
-const KNOWN_KEYS = new Set(Object.keys(okfitConfigFields.fields).filter((key) => key !== "extensions"));
+// The two fields the wire fills in itself: a key of that name in a file is an ordinary unknown key.
+const WIRE_FIELDS: ReadonlySet<string> = new Set(["extensions", "unknownPaths"]);
+const KNOWN_KEYS = new Set(Object.keys(okfitConfigFields.fields).filter((key) => !WIRE_FIELDS.has(key)));
+
+// `[lint]` once ignored a key it did not know. It now keeps a table (`[lint.<namespace>]`), so a value that is no table
+// and no core key is dropped here, as it always was, rather than failing the load or surviving into the config. The
+// dropped keys are named by `unknownPathsOf`, so `config-unknown-key` can report them.
+const withoutLintStrays = (lint: unknown): unknown => {
+	if (!isTable(lint)) return lint;
+	const kept: Record<string, unknown> = Object.create(null);
+	for (const [key, value] of Object.entries(lint as RawTable)) {
+		if (!isLintStray(key, value)) kept[key] = value;
+	}
+	return kept;
+};
 
 // Record<string, unknown> <-> struct, partitioning unknown top-level keys into
 // `extensions` (package-json internal/wire.ts precedent; contract deviation 4).
@@ -777,13 +1065,20 @@ const OkfitConfigWire = RawTable.pipe(
 				// reassign the prototype instead of storing the key.
 				const extensions: Record<string, unknown> = Object.create(null);
 				for (const [key, value] of Object.entries(raw)) {
-					if (KNOWN_KEYS.has(key)) known[key] = value;
+					if (key === "lint") known[key] = withoutLintStrays(value);
+					else if (KNOWN_KEYS.has(key)) known[key] = value;
 					else extensions[key] = value;
 				}
-				return { ...known, extensions } as unknown as OkfitConfigEncoded;
+				const unknownPaths = unknownPathsOf(raw);
+				return {
+					...known,
+					extensions,
+					...(Object.keys(unknownPaths).length === 0 ? {} : { unknownPaths }),
+				} as unknown as OkfitConfigEncoded;
 			},
 			encode: (encoded: OkfitConfigEncoded): RawTable => {
-				const { extensions, ...known } = encoded;
+				// `unknownPaths` is read evidence, not content: it is never written back.
+				const { extensions, unknownPaths: _readEvidence, ...known } = encoded;
 				// Typed fields win a collision: `extensions` can never shadow a known key.
 				return { ...extensions, ...known };
 			},
@@ -816,6 +1111,7 @@ const LINT_KEY: Record<LintCode, LintTableKey> = {
 	"legacy-timestamp": "legacy_timestamp",
 	"config-unknown-key": "config_unknown_key",
 	"config-okf-version-stale": "config_okf_version_stale",
+	"scaffold-invalid": "scaffold_invalid",
 	stale: "stale",
 	"walk-unreadable": "walk_unreadable",
 	"read-changed": "read_changed",
@@ -831,8 +1127,6 @@ const LINT_KEY: Record<LintCode, LintTableKey> = {
 	"generated-missing": "generated_missing",
 	"computation-missing": "computation_missing",
 	"generated-at-future": "generated_at_future",
-	"publication-drift": "publication_drift",
-	"publication-orphan": "publication_orphan",
 	"surface-unmatched": "surface_unmatched",
 	"index-metadata-invalid": "index_metadata_invalid",
 	"entry-ignored": "entry_ignored",
@@ -849,6 +1143,9 @@ const LINT_KEY: Record<LintCode, LintTableKey> = {
 	"config-misplaced-key": "config_misplaced_key",
 	"config-local-tracked": "config_local_tracked",
 	"bundle-config-invalid": "bundle_config_invalid",
+	"profile-unloadable": "profile_unloadable",
+	"profile-contract-unsupported": "profile_contract_unsupported",
+	"profile-code-skipped": "profile_code_skipped",
 };
 
 // D-34 defaults, keyed by the [lint] table spelling.
@@ -871,6 +1168,7 @@ const DEFAULT_LINT: Required<typeof LintTable.Type> = {
 	legacy_timestamp: "info",
 	config_unknown_key: "warn",
 	config_okf_version_stale: "warn",
+	scaffold_invalid: "warn",
 	stale: "info",
 	walk_unreadable: "warn",
 	read_changed: "warn",
@@ -886,8 +1184,6 @@ const DEFAULT_LINT: Required<typeof LintTable.Type> = {
 	generated_missing: "warn",
 	computation_missing: "warn",
 	generated_at_future: "warn",
-	publication_drift: "warn",
-	publication_orphan: "error",
 	surface_unmatched: "warn",
 	index_metadata_invalid: "warn",
 	entry_ignored: "warn",
@@ -904,14 +1200,49 @@ const DEFAULT_LINT: Required<typeof LintTable.Type> = {
 	config_misplaced_key: "warn",
 	config_local_tracked: "warn",
 	bundle_config_invalid: "error",
+	profile_unloadable: "error",
+	profile_contract_unsupported: "error",
+	profile_code_skipped: "info",
 };
 
 const toSeverity = (level: LintLevel): DiagnosticSeverity | "off" => (level === "warn" ? "warning" : level);
 
-const severityFor = (config: OkfitConfig, code: LintCode): DiagnosticSeverity | "off" => {
-	if (code === "unknown-type" && Object.keys(config.types ?? {}).length === 0) return "off";
+/**
+ * The defaults a profile's manifest declares for its codes: its `[codes]` table, keyed by the code's local name (the
+ * part after the namespace).
+ *
+ * @public
+ */
+export type ProfileCodeDefaults = Readonly<Record<string, { readonly default: LintLevel }>>;
+
+const severityFor = (
+	config: OkfitConfig,
+	code: LintCode | ProfileCode,
+	declared?: ProfileCodeDefaults,
+): DiagnosticSeverity | "off" => {
+	if (isLintCode(code)) {
+		if (code === "unknown-type" && Object.keys(config.types ?? {}).length === 0) return "off";
+		const key = LINT_KEY[code];
+		return toSeverity(config.lint?.[key] ?? DEFAULT_LINT[key]);
+	}
+	// `<namespace>/<local>`: the namespace's sub-table, else the manifest's default, else error. A code with no `/` is no
+	// profile code at all (the `ProfileCode` type forbids it): it fails closed.
+	const slash = code.indexOf("/");
+	if (slash === -1) return "error";
+	const namespace = code.slice(0, slash);
+	const local = code.slice(slash + 1);
+	const level =
+		lintLevelIn(lintNamespaceTable(config.lint, namespace), lintKeyFor(local)) ??
+		(declared !== undefined && Object.hasOwn(declared, local) ? declared[local]?.default : undefined);
+	return toSeverity(level ?? "error");
+};
+
+const lintCodeInfo = (code: LintCode): { readonly default: LintLevel; readonly description: string } => {
 	const key = LINT_KEY[code];
-	return toSeverity(config.lint?.[key] ?? DEFAULT_LINT[key]);
+	return {
+		default: DEFAULT_LINT[key],
+		description: SchemaAST.resolveDescription(LintTable.fields[key].ast) ?? "",
+	};
 };
 
 /** Recursively freezes plain objects and arrays in place; leaves other values (class instances) untouched. */
@@ -964,9 +1295,29 @@ export const OkfitConfig: Schema.Codec<OkfitConfig, Record<string, unknown>> & {
 	readonly fields: OkfitConfigFields;
 	readonly DEFAULTS: OkfitConfig;
 	readonly merge: (base: OkfitConfig, override: OkfitConfig) => OkfitConfig;
-	readonly severityFor: (config: OkfitConfig, code: LintCode) => DiagnosticSeverity | "off";
+	/**
+	 * The severity a code reports at, or `"off"`. A core code reads its `[lint]` key; a profile's code is always
+	 * `<namespace>/<name>` and reads `[lint.<namespace>]`, else `declared[<name>].default`, else error. `declared` is the profile manifest's `[codes]`.
+	 */
+	readonly severityFor: (
+		config: OkfitConfig,
+		code: LintCode | ProfileCode,
+		declared?: ProfileCodeDefaults,
+	) => DiagnosticSeverity | "off";
+	/**
+	 * What the `[lint]` table says of a core code: the level it reports at when the config sets none (`unknown-type`, which is
+	 * off while no type is declared, reports it as `error` here) and the words that say what a finding with it means.
+	 */
+	readonly lintCodeInfo: (code: LintCode) => { readonly default: LintLevel; readonly description: string };
 	readonly read: (path: string) => Effect.Effect<OkfitConfig, ConfigReadError, FileSystem.FileSystem>;
-} = Object.assign(OkfitConfigWire, { fields: okfitConfigFields.fields, DEFAULTS, merge, severityFor, read });
+} = Object.assign(OkfitConfigWire, {
+	fields: okfitConfigFields.fields,
+	DEFAULTS,
+	merge,
+	severityFor,
+	lintCodeInfo,
+	read,
+});
 
 /**
  * The only service in core: the config-file service tag for okfit's TOML

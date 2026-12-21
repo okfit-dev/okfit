@@ -28,9 +28,13 @@ export { provideConfig } from "./config/layer.js";
 export type { ConfigSourceInfo } from "./config/local.js";
 export { localConfigPath } from "./config/local.js";
 export { localTrackedFindings } from "./config/localTracked.js";
+export type { ProcessOwnerValue } from "./config/owner.js";
+export { HostRestriction, ProcessOwner, processOwnerOf } from "./config/owner.js";
+export type { ProfileProse } from "./config/prose.js";
+export { isProfileProse } from "./config/prose.js";
 export { repositoryTrustFor } from "./config/repositoryTrust.js";
 export type { ResolveProjectConfigInput, ResolvedProjectConfig } from "./config/resolve.js";
-export { resolveProjectConfig } from "./config/resolve.js";
+export { profileLabel, resolveProjectConfig } from "./config/resolve.js";
 export type { BundleEntry, BundleSet, BundleState, CheckoutEntry, PathPlacement, ReferenceRoot } from "./config/set.js";
 export {
 	BundleSetConfigError,
@@ -69,6 +73,7 @@ export {
 	InitOverwriteError,
 	MigrationWriteError,
 	MoveError,
+	NewError,
 	QueryConceptNotFoundError,
 	QuerySelectionError,
 	QueryUnknownVocabularyError,
@@ -84,12 +89,48 @@ export {
 	VerifyUnsupportedFrontmatterError,
 } from "./errors.js";
 export { describeFailure } from "./failureText.js";
+export type { ProfileGrantView, ProfileHeld, ProfileStanding } from "./grants/held.js";
+export { HeldReason, ProfileGrantState } from "./grants/held.js";
+export type { GrantLookup, GrantOverrideValue, ProfileGrantsValue } from "./grants/reference.js";
+export {
+	GrantOverride,
+	ProfileGrants,
+	grantsNothing,
+	ignoredRootsNote,
+	parseTrustedRoots,
+	profileGrantsFromFile,
+	profileGrantsLayer,
+	profileGrantsPath,
+} from "./grants/reference.js";
+export type { GrantRead, MergedGrant, PinnedProfile, ProfileGrantsFile } from "./grants/store.js";
+export {
+	GRANTS_FILE_NAME,
+	GrantStoreError,
+	MAX_GRANTS,
+	MAX_GRANTS_BYTES,
+	MAX_GRANT_PROFILES,
+	ProfileGrant,
+	pruneGrants,
+	readGrants,
+	recordGrant,
+	removeAllGrants,
+	removeGrant,
+} from "./grants/store.js";
+export type { TrustInput, TrustPlan, TrustProfile } from "./grants/trust.js";
+export { TrustError, applyTrust, planTrust, trustErrorOf } from "./grants/trust.js";
 export type { ConceptRef, SetGraph, SetGraphEdge, SetGraphOptions, SetGraphResult } from "./graph/runSet.js";
 export { runSetGraph } from "./graph/runSet.js";
 export type { GitignoreStep } from "./init/gitignore.js";
 export { LOCAL_CONFIG_IGNORE_PATTERNS, ensureConfigFileIgnored, ensureLocalConfigIgnored } from "./init/gitignore.js";
-export type { ScaffoldFile, ScaffoldOptions } from "./init/scaffold.js";
-export { CONFIG_RELATIVE_PATH, configValue, files, knowledgeRepoTargets, targetPaths } from "./init/scaffold.js";
+export type { ScaffoldFile, ScaffoldLayout, ScaffoldOptions } from "./init/scaffold.js";
+export {
+	CONFIG_RELATIVE_PATH,
+	configValue,
+	files,
+	knowledgeRepoTargets,
+	projectFrom,
+	targetPaths,
+} from "./init/scaffold.js";
 export type { MigrationCode, MigrationFinding, MigrationFixKind } from "./migrate/findings.js";
 export type { MigrationFixOptions, MigrationFixPlan } from "./migrate/fix.js";
 export { applyMigrationFixes, planMigrationFixes } from "./migrate/fix.js";
@@ -119,9 +160,28 @@ export {
 } from "./mounts/run.js";
 export type { MovePlan, PlanError, PlanMoveOptions, RunMoveOptions } from "./move/run.js";
 export { planMove, runMove } from "./move/run.js";
+export type { NewFailure, NewPlan, PlanNewOptions, RunNewOptions } from "./new/run.js";
+export { planNew, runNew } from "./new/run.js";
 export type { DocumentInput } from "./overlay/documents.js";
 export { provideDocuments, resolveDocumentPath } from "./overlay/documents.js";
 export { OkfitPlatform } from "./platform.js";
+export type { ProfileRefusal, ProfileSourceNote, ProfileSources } from "./profiles/external.js";
+export {
+	MANIFEST_FILE,
+	MAX_MANIFEST_BYTES,
+	MAX_MODULE_BYTES,
+	PROFILE_IMPORT_LIMIT,
+	PROFILE_IMPORT_TIMEOUT,
+} from "./profiles/external.js";
+export type {
+	LoadedProfile,
+	ProfileCodeState,
+	ProfileOrigin,
+	ProfileSource,
+} from "./profiles/load.js";
+export { ProfileRejected, loadProfile } from "./profiles/load.js";
+export type { BuiltinProfile, ProfileResolverShape } from "./profiles/resolver.js";
+export { ProfileResolver } from "./profiles/resolver.js";
 export type {
 	BundleConcept,
 	ConceptFilter,
@@ -133,10 +193,26 @@ export type {
 } from "./query/ConceptQuery.js";
 export { ConceptQuery } from "./query/ConceptQuery.js";
 export { BundlesEnvelope, bundlesEnvelope } from "./render/bundles.js";
-export { ContextEnvelope, ContextTag, ContextTrust, ContextType, contextEnvelope } from "./render/context.js";
+export type { ProfileDescription } from "./render/context.js";
+export {
+	ContextCode,
+	ContextEnvelope,
+	ContextOrigin,
+	ContextProfileGrant,
+	ContextProfileHeld,
+	ContextProfileSource,
+	ContextScaffold,
+	ContextScaffoldOption,
+	ContextTag,
+	ContextTrust,
+	ContextType,
+	contextEnvelope,
+	describeProfile,
+} from "./render/context.js";
 export type { Distribution } from "./render/distribution.js";
 export { forDiagnostics } from "./render/exit.js";
 export { foldCheckFailures } from "./render/failures.js";
+export { TrustEnvelope, TrustGrantRow, trustEnvelope, trustGrantRow } from "./render/grants.js";
 export { GraphEnvelope, graphSetEnvelope } from "./render/graph.js";
 export {
 	JsonBundle,
@@ -149,6 +225,7 @@ export {
 	setDiagnostics,
 } from "./render/json.js";
 export { MoveEnvelope, moveEnvelope } from "./render/move.js";
+export { NewEnvelope, newEnvelope } from "./render/new.js";
 export { UNTRUSTED_LINE_CAP, plainLine, untrustedLine } from "./render/plainLine.js";
 export {
 	ConceptSummary,

@@ -56,8 +56,8 @@ Run this loop; each step needs the one before it.
    then `list_concepts` for Surfaces and Publications, and
    `concept_neighbors` for what links to a source (grep the bundle only
    when the MCP server is not connected). Run `okfit validate` (as the
-   SessionStart context's `Run okfit as:` line gives it) or `validate_bundle` and read the three docs lints: `publication-drift`
-   (warn; a source changed since the page was rendered), `publication-orphan`
+   SessionStart context's `Run okfit as:` line gives it) or `validate_bundle` and read the three docs lints: `software-project/publication-drift`
+   (warn; a source changed since the page was rendered), `software-project/publication-orphan`
    (error; a `x-okfit-renders` path or surface no longer resolves) and
    `surface-unmatched` (warn; a Surface's `resource` path or glob matches nothing on disk).
    Only error severities fail `okfit validate`, so a clean exit can still carry
@@ -67,7 +67,7 @@ Run this loop; each step needs the one before it.
    there; report the recommendation. Writing Surfaces is step 4, which
    belongs to `{{agent okf-docs}}` or the main session.
 2. **Plan.** List the pages to render and why: drifted Publications first,
-   then any the user named. Stop and report on a `publication-orphan`; never
+   then any the user named. Stop and report on a `software-project/publication-orphan`; never
    guess a replacement source. Use `TaskCreate` for a multi-page run.
 3. **Render.** For each Publication, follow `docs-render`: read the Surface
    body as the style guide, read only the `x-okfit-renders` sources as facts, rewrite

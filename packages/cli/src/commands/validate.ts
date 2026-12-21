@@ -21,7 +21,7 @@ import {
 import { GitHistory } from "@okfit/profiles";
 import { Console, Effect, Layer, Option, Result, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import { bundleFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
+import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
 import {
 	bundleHeading,
 	documentBundle,
@@ -46,12 +46,6 @@ import type { ValidateUsageError } from "../internal/validate-usage.js";
 import { usageError } from "../internal/validate-usage.js";
 import { oneLine } from "../render/text.js";
 import { CLI_VERSION } from "../version.js";
-
-/** K-1: no `mustExist` — the handler stats the path itself, before building any layer. */
-const configFlag = Flag.File("config").pipe(
-	Flag.optional,
-	Flag.withDescription("explicit config file; skips discovery"),
-);
 
 /** Scope: report only these files' diagnostics; the bundle still loads whole so link lints stay right. */
 const targetsArg = Argument.String("targets").pipe(

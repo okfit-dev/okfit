@@ -42,14 +42,44 @@
 					]
 				},
 				"profile": {
-					"type": "string",
-					"title": "Profile name",
-					"description": "The named profile merged under `DEFAULTS < profile < file`, or \"none\" to disable profile merging.",
-					"default": "software-project",
-					"examples": [
-						"software-project",
-						"none"
-					]
+					"anyOf": [
+						{
+							"type": "string",
+							"title": "Profile name",
+							"description": "The named profile merged under `DEFAULTS < profile < file`, or \"none\" to disable profile merging.",
+							"examples": [
+								"software-project",
+								"none"
+							]
+						},
+						{
+							"type": "object",
+							"properties": {
+								"path": {
+									"type": "string",
+									"title": "Profile path",
+									"description": "A directory holding okfit-profile.toml, or a file with exactly that name, relative to the project root. It must resolve, through any link, inside the project.",
+									"examples": [
+										"profiles/recipes"
+									]
+								},
+								"package": {
+									"type": "string",
+									"title": "Profile package",
+									"description": "An npm package among the project's own dependencies whose package.json names the manifest in `okfit.profile`.",
+									"examples": [
+										"@acme/okfit-profile"
+									]
+								}
+							},
+							"additionalProperties": false,
+							"title": "Profile from a path or a package",
+							"description": "A profile that is not built in: set exactly one of `path` and `package`. Only a project's config (its file, its local overlay or --config) can name one. Its code module can run only when `[profiles] allow_code = true` is set in the project's config: for the project's own bundle and for a bundle inside the project's repository that no declared checkout holds; for a bundle in a declared checkout it can run only when that checkout is also `trusted`. Setting those keys does not run it by itself: the user must also grant the repository with `okfit trust` (or `OKFIT_TRUSTED_ROOTS` in CI).  Profile code is fully trusted code: it can hang okfit (the 5 second limit covers only the import promise, not a synchronous loop, a timer or an open handle) and it runs with your permissions."
+						}
+					],
+					"title": "Profile",
+					"description": "The profile merged under `DEFAULTS < profile < file`: a built-in profile's name, \"none\" to disable profile merging, or a table naming a `path` or a `package`.",
+					"default": "software-project"
 				},
 				"non_concepts": {
 					"type": "array",
@@ -227,6 +257,14 @@
 							"read-write"
 						]
 					},
+					"trusted": {
+						"type": "boolean",
+						"title": "Trusted checkout",
+						"description": "Whether okfit may run the code of a profile that a bundle in this checkout names. Absent means false: the profile's manifest still loads, its code module is never imported, and its checks are listed as `checkout-untrusted`. Setting it to true lets that code run on this machine with your permissions once the user has also granted the repository with `okfit trust` (or `OKFIT_TRUSTED_ROOTS` in CI); the key alone runs nothing. It never covers the checkout's git configuration, which stays in untrusted mode. Only this config file (the project's config, or its local overlay while git does not track it) can grant it; a bundle's own config cannot.",
+						"examples": [
+							true
+						]
+					},
 					"purpose": {
 						"type": "string",
 						"title": "Purpose",
@@ -392,6 +430,22 @@
 			"additionalProperties": false,
 			"title": "Settle",
 			"description": "How okfit bundles settle behaves for this project."
+		},
+		"profiles": {
+			"type": "object",
+			"properties": {
+				"allow_code": {
+					"type": "boolean",
+					"title": "Allow profile code",
+					"description": "Whether okfit may import and run the code module of a profile named by [bundle.profile] path or package. Absent means false: the code of such a profile is not imported, its manifest still loads, each declared check is listed as `profile-code-disallowed` and a `profile-code-skipped` finding says how to turn it on. Set true in the project's config (okfit.toml, or okfit.local.toml while git does not track it) to run the code of the project's own profile and of one a bundle in this repository names (outside a declared checkout); it then runs on this machine with your permissions whenever okfit validates the project, but only once the user has also granted the repository with `okfit trust` (or `OKFIT_TRUSTED_ROOTS` in CI): the key alone runs nothing, and until then a `profile-code-skipped` finding names the command to run. False wins: it counts if the project's config, its local overlay (okfit.local.toml) or a user-level or system config sets it, so a tracked true never undoes an untracked false and a user-level false holds profile code on this machine. Only false has effect from a user-level or system config: a true there grants nothing (config-misplaced-key), and a bundle's own config cannot set the key at all (config-misplaced-key). Profiles that ship with okfit and a profile with no code module are unaffected. The 5 second limit on an import covers only its promise: a module that blocks the thread or keeps the event loop alive (a timer, an open handle) can hang okfit when code is allowed.",
+					"examples": [
+						true
+					]
+				}
+			},
+			"additionalProperties": false,
+			"title": "Profiles",
+			"description": "How okfit treats the code of profiles that are not built in. The project's config and its local overlay can switch it on or off; a user-level or system config can only switch it off."
 		},
 		"concepts": {
 			"type": "object",
@@ -876,6 +930,28 @@
 					],
 					"title": "config-okf-version-stale",
 					"description": "The config sets okf_version and the bundle-root index.md declares a different one; the index decides how the bundle reads, so the config value is stale. Default \"warn\".",
+					"default": "warn",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"scaffold_invalid": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "scaffold-invalid",
+					"description": "A type's scaffold cannot be built: a template or an option names an option the scaffold does not take, so okfit new cannot make that type. Default \"warn\".",
 					"default": "warn",
 					"x-taplo": {
 						"docs": {
@@ -1438,7 +1514,7 @@
 						}
 					}
 				},
-				"publication_drift": {
+				"profile_unloadable": {
 					"type": "string",
 					"enum": [
 						"off",
@@ -1446,9 +1522,9 @@
 						"warn",
 						"error"
 					],
-					"title": "publication-drift",
-					"description": "A Publication's x-okfit-renders[].body is missing or no longer matches the current body of the concept it names, so the published page may restate stale facts. Default \"warn\".",
-					"default": "warn",
+					"title": "profile-unloadable",
+					"description": "A profile named by [bundle.profile] path or package could not be loaded (not found, outside the project, too large, not a valid manifest, or its code module failed), so the bundle validates against the defaults. Default \"error\".",
+					"default": "error",
 					"x-taplo": {
 						"docs": {
 							"enumValues": [
@@ -1460,7 +1536,7 @@
 						}
 					}
 				},
-				"publication_orphan": {
+				"profile_contract_unsupported": {
 					"type": "string",
 					"enum": [
 						"off",
@@ -1468,9 +1544,31 @@
 						"warn",
 						"error"
 					],
-					"title": "publication-orphan",
-					"description": "A Publication's x-okfit-surface or x-okfit-renders[].path does not resolve to a concept, or x-okfit-renders is not a list of { path, body } entries. Default \"error\".",
+					"title": "profile-contract-unsupported",
+					"description": "A profile named by [bundle.profile] path or package was written for a profile contract this okfit does not support, so the bundle validates against the defaults. Default \"error\".",
 					"default": "error",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"profile_code_skipped": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "profile-code-skipped",
+					"description": "A profile named by [bundle.profile] path or package has code that did not run, because [profiles] allow_code is not true, the checkout that holds the bundle is not trusted, or a file it comes from is owned by another user. The finding says why and how many declared checks did not run. Default \"info\".",
+					"default": "info",
 					"x-taplo": {
 						"docs": {
 							"enumValues": [
@@ -1615,9 +1713,34 @@
 					}
 				}
 			},
-			"additionalProperties": false,
+			"additionalProperties": {
+				"type": "object",
+				"additionalProperties": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "Lint severity",
+					"description": "off — never reported; info, warn, error — the diagnostic's rendered severity.",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"title": "Profile lint severities",
+				"description": "`[lint.<namespace>]`: severity overrides for the codes of the profile named <namespace>, keyed by the code name without the namespace and with hyphens written as underscores: `[lint.recipes] missing_photo = \"off\"` sets `recipes/missing-photo`."
+			},
 			"title": "Lint severities",
-			"description": "Per-code severity overrides. Any key omitted keeps its default."
+			"description": "Per-code severity overrides. Any key omitted keeps its default. A profile's codes are set in a sub-table named by the profile's namespace: [lint.recipes]."
 		},
 		"types": {
 			"type": "object",
@@ -1669,6 +1792,11 @@
 									"examples": [
 										"path"
 									]
+								},
+								"list": {
+									"type": "boolean",
+									"description": "The value is a list or a structure (entries, a mapping), not a string. A scaffold's derived option set leaves such a field, when the type requires it, for the author to write by hand. Absent: false.",
+									"default": false
 								}
 							},
 							"required": [
@@ -1679,6 +1807,96 @@
 							"description": "One `[types.<Name>.fields.<key>]` declaration."
 						},
 						"description": "Extension fields this type's frontmatter may declare."
+					},
+					"scaffold": {
+						"type": "object",
+						"properties": {
+							"options": {
+								"type": "object",
+								"additionalProperties": {
+									"type": "object",
+									"properties": {
+										"description": {
+											"type": "string",
+											"description": "What this option sets."
+										},
+										"required": {
+											"type": "boolean",
+											"description": "Whether rendering fails when the option is absent. Absent: false.",
+											"default": false
+										},
+										"values": {
+											"type": "object",
+											"additionalProperties": {
+												"type": "string"
+											},
+											"description": "The allowed values, each with a one-sentence description."
+										},
+										"kind": {
+											"type": "string",
+											"enum": [
+												"path"
+											],
+											"description": "\"path\": the value is a concept id or file path, not one of an enumerated set.",
+											"examples": [
+												"path"
+											]
+										}
+									},
+									"required": [
+										"description"
+									],
+									"additionalProperties": false,
+									"title": "Scaffold option",
+									"description": "One `[types.<Name>.scaffold.options.<name>]` declaration."
+								},
+								"propertyNames": {
+									"type": "string",
+									"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"
+								},
+								"description": "The options the scaffold takes, keyed by name: a letter or underscore, then letters, digits, underscores or hyphens. `slug` is reserved."
+							},
+							"frontmatter": {
+								"type": "object",
+								"additionalProperties": {
+									"anyOf": [
+										{
+											"type": "string"
+										},
+										{
+											"type": "number"
+										},
+										{
+											"type": "boolean"
+										},
+										{
+											"type": "array",
+											"items": {
+												"type": "string"
+											}
+										}
+									]
+								},
+								"description": "The frontmatter the scaffold writes after `type`, in order: literal values, with `{option}` in a string standing for an option's value. A key whose whole value is an option left unset is omitted. `type` and `generated` are written by okfit, and `verified` and `x-okfit-integrity` only by a human and `okfit sync`: none may be set here."
+							},
+							"body": {
+								"type": "string",
+								"description": "The body template. `{option}` stands for an option's value and `{slug}` for the slug of `title`. `{{` is a literal `{` and a `}` is always literal text with no escape of its own, so `{{title}` is the text `{title}` and `{{title}}` is `{title}}`. A `{` that opens no placeholder (`{ \"a\": 1 }`) is literal too. It may not hold a bidi, invisible or control character other than a tab and a line break.",
+								"examples": [
+									"# {title}\n\n## Ingredients\n"
+								]
+							},
+							"file": {
+								"type": "string",
+								"description": "The new concept's path relative to the bundle root, with `{option}` and `{slug}` placeholders; it must end in `.md`. `{{` is a literal `{` and a `}` is always literal text, so `{{title}}` is `{title}}`. No segment may be empty, start with a dot (a hidden name such as `.git`), end in a space or a dot, hold `:` or a backslash, or be a Windows device name (`con`, `prn`, `aux`, `nul`, `com1` to `com9`, `lpt1` to `lpt9`, with or without an extension), and the file may not be `index.md` or `log.md` in any letter case.",
+								"examples": [
+									"recipes/{slug}.md"
+								]
+							}
+						},
+						"additionalProperties": false,
+						"title": "Concept scaffold",
+						"description": "One `[types.<Name>.scaffold]` declaration: how a new concept of this type is made."
 					}
 				},
 				"additionalProperties": false,

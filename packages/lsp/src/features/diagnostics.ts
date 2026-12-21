@@ -40,6 +40,11 @@ export interface DiagnosticsFeature {
 	 * whose bundle root vanished.
 	 */
 	readonly onWatchedFiles: (paths: ReadonlyArray<string>) => Effect.Effect<void>;
+	/**
+	 * The user's profile-code grants file changed (`okfit trust`, `okfit untrust`): every workspace folder is resolved again, so each
+	 * profile is judged against the grants as they are now, and every live bundle is validated in full.
+	 */
+	readonly onGrantsChanged: Effect.Effect<void>;
 	/** The open-document memory `onDocumentEvent` records into: each open buffer's current text and version, for the features that compute edits against it. */
 	readonly documents: OpenDocuments;
 }
@@ -324,6 +329,15 @@ export const makeRevalidatePublisher = (
 		): Effect.Effect<void> =>
 			Effect.gen(function* () {
 				const report = setReportFor(folder, resolution, path, rejections);
+				// Why a profile's code did not run, for the finding that says so: each bundle's hold is the text its finding quotes.
+				const holds =
+					resolution._tag === "Resolved"
+						? resolution.set.bundles.flatMap((entry) => (entry.held === undefined ? [] : [entry.held]))
+						: [];
+				const heldFor = (finding: RenderedDiagnostic) =>
+					finding.code === "profile-code-skipped"
+						? holds.find((held) => finding.message.includes(held.because))
+						: undefined;
 				const unplaced = report.get(UNPLACED);
 				if (unplaced === undefined) {
 					unplacedLogged.delete(folder);
@@ -343,7 +357,7 @@ export const makeRevalidatePublisher = (
 					if (target === UNPLACED) continue;
 					after.set(
 						LspUri.fromPath(target, URI_OPTIONS),
-						findings.map((finding) => toLspDiagnostic(finding, undefined)),
+						findings.map((finding) => toLspDiagnostic(finding, undefined, heldFor(finding))),
 					);
 				}
 				if (after.size === 0) setFindings.delete(folder);
@@ -438,5 +452,16 @@ export const makeDiagnosticsFeature = (
 				yield* Effect.forEach(live, (handle) => handle.scheduler.schedule("full"), { discard: true });
 			});
 
-		return { onWatchedFiles, onDocumentEvent, documents };
+		/**
+		 * The user's profile-code grants file changed (`okfit trust` or `okfit untrust` ran): every folder is resolved again, which
+		 * judges each profile against the grants as they are now, and every live bundle is validated in full.
+		 */
+		const onGrantsChanged: Effect.Effect<void> = Effect.gen(function* () {
+			unserved.clear();
+			for (const folder of yield* registry.folders) yield* registry.refreshFolder(folder);
+			const live = yield* registry.sessions;
+			yield* Effect.forEach(live, (handle) => handle.scheduler.schedule("full"), { discard: true });
+		});
+
+		return { onWatchedFiles, onGrantsChanged, onDocumentEvent, documents };
 	});

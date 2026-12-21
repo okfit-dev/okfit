@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T23:20:13Z
+  at: 2026-12-21T03:58:47Z
 tags:
   - architecture
 verified:
@@ -39,7 +39,7 @@ verified:
     at: 2026-12-05T23:43:56Z
 x-okfit-integrity:
   generated:
-    body: f8e9eca2285ca22b
+    body: 3a2ed829834fc4a7
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:56Z
@@ -210,6 +210,14 @@ first that applies, placed in its entry so the 2,000-byte checkouts cap holds it
 | a `withdrawn` outcome | `okfit settle: the pull request for <topic> was withdrawn (closed)` |
 
 `waiting`, `repaired`, `requeued`, `dropped`, `busy`, `refused` and `leftover` alone add no line.
+
+**Held profile code.** When `context` reports `profile_source.held.remedy` equal to exactly `okfit trust` or `okfit trust
+--foreign-owner` (any other value, a reason, a profile name and a path are never printed), the hook adds one fixed line to the
+tail of the context, inside the 6,000-byte cap: ``okfit: this project's profile code is held on this machine, and only the user
+can allow it. Do not run the grant yourself; give the user this command in a ```bash code block: <run as> trust[ --foreign-owner]``,
+where `<run as>` is the project's own okfit invocation (`pnpm exec okfit`, else `okfit`). It is printed on both hosts, adds nothing
+when the profile ran, has no code or is held for a reason with no grant remedy, and goes away with `OKFIT_SESSION_HOOK=off`.
+The PreToolUse guard denies the command if an agent tries it anyway ([the grant](../decisions/profile-code-grants.md)).
 
 **The work is bounded, and linear.** The host kills a hook after its 20-second timeout (the `okfit context` call and the settle call below both fit) and macOS
 ships `/bin/bash` 3.2, where a global `${var//x/y}` over a large string is quadratic.
@@ -477,6 +485,63 @@ is noticed only when a config file changes or the snapshot expires. The envelope
 a failed CLI answer, expire after 60 seconds. Staleness is by modification-time
 equality, so two edits within one timestamp tick can be missed. This departs from
 the other hooks, which cache nothing across invocations.
+
+**The grant check.** Before it reads the CLI's answer, the guard denies one more thing, whatever the project says: a `Bash`
+command that runs `okfit trust` without an exact `--list` or `--dry-run`, or that assigns `OKFIT_TRUSTED_ROOTS`
+([profile code also needs a grant](../decisions/profile-code-grants.md)). The command is read with the same shell parser,
+through every nested script it reads (`sh -c`, `bash -c`, `eval`, heredocs and here-strings, command substitutions), so
+`pnpm exec okfit trust`, `npx @okfit/cli trust`, `deno run npm:@okfit/cli trust`, `node .../okfit.js trust --yes`, a script of the
+okfit package run by `node`, `okfit.cmd`, `okfit.exe` and `okfit.ps1`, `sudo`, `env` (its `-S` string too), `timeout` and `xargs`
+wrappers and a quoted or backslash-split word are read for what they run. The command string of `fish`, `csh`, `tcsh`, `busybox`,
+`su`, `ssh` and `expect`, a `trap` body and a `git -c alias.x='!…'` command are read like `sh -c`; so is the name of the variable
+after quote removal (`export OKFIT_TRUSTED_RO''OTS=x`), a heredoc or here-string written to a file (`cat <<EOF >> ~/.zshrc`,
+`tee -a rc <<< '…'`) when its body assigns the variable, and the code of `node -e`, `python -c`, `ruby -e`, `perl -e` and
+`deno eval` when it names `okfit` and `trust` as tokens (a `spawnSync("okfit", ["trust"])` has no blank in it) or assigns the
+variable. `okfit untrust`, `okfit trust --list` and `okfit trust --dry-run`
+(exact flags; `--list=x`, `--no-list` and `--no-dry-run` are not them) pass, and so do `okfit trust --help` and `-h`, with any
+other flag on the line (the CLI prints the usage first and acts on nothing, which an end-to-end test of the built CLI pins; a
+`--help` after `--` is an operand, not the flag). A command that only searches or lists passes whatever text it names: `grep`
+and its siblings (`egrep`, `fgrep`, `zgrep`, `rg`, `ag`, `ack`, `ugrep`), `cat` and its siblings (`zcat`, `tac`, `nl`, `less`,
+`more`, `bat`), `ls`, `head`, `tail`, `wc`, `diff`, `which`, `whereis`, `type`, `man`, and `git` with a reading subcommand (`grep`,
+`log`, `show`, `diff`, `blame`, `shortlog`, `describe`, `status`, `ls-files`, `ls-tree`, `cat-file`, `rev-list`, `reflog`) and no
+`-c`, `--config-env` or `git grep -O` (a config value or a pager can run a command, so those are read as command lines).
+`echo` and `printf` pass with `okfit trust` among their words and are denied when a word assigns `OKFIT_TRUSTED_ROOTS`, because
+`echo … >> ~/.zshrc` is how the assignment reaches a shell that reads it later and the check does not read the redirection to
+tell the two apart. The check reads no config, takes no snapshot and asks the
+CLI nothing, so it denies in a project with no config and when `okfit context` fails, and it runs only for `Bash` (a `Write` or
+`Edit` that puts the variable in a file is not read). Each deny is three lines, the reason the host shows the agent. For `okfit trust`:
+
+```text
+okfit: refusing to run `okfit trust`.
+Profile code runs with the user's permissions, so only the user grants it: an agent must not grant it, on its own or when asked to.
+Give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal. `okfit trust --list` and `okfit trust --dry-run` are allowed.
+```
+
+and for the variable:
+
+```text
+okfit: refusing to set OKFIT_TRUSTED_ROOTS.
+It grants profile code to every okfit run it reaches, with no review, so only the user sets it: an agent must not grant profile code, on its own or when asked to.
+Give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal.
+```
+
+A third deny covers a word the check will not read: a word over 8,192 characters in a segment that assigns (`export`,
+`declare`, `typeset`, `readonly`, `local`, `env`) is refused, never skipped, so a command built to outlast the hook's timeout
+(which the host answers by running the tool unchecked) gets no further. Every pattern the check applies runs in linear time in
+the command's length, and a plain long word of a command that assigns nothing (`echo`, `git commit -m`) is read as before:
+
+```text
+okfit: refusing to run this command unchecked.
+A word of an assignment in it is too long for the profile-code grant check to read, and only the user grants profile code.
+Split it into smaller commands, or give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal.
+```
+
+Not read, and so not denied (the list is illustrative, not complete, and is kept in [the Limitation](../limitations/guard-grant-unread-spellings.md)):
+a script in a file, an alias, a `package.json` script or a Makefile target, a variable that holds the command, `tmux send-keys`,
+`PROMPT_COMMAND`, `set -a`, `read` or `printf -v` into the variable, and a `Write` or `Edit` that persists it (an rc file,
+`.env`); a spelling the parser reads as something else is denied loosely (a command that names `okfit` and `trust` as tokens in an interpreter's code is denied even when it only prints them, as
+`python3 -c 'print("okfit trust")'`). The check
+fails open on an error of its own, like the rest of the guard, and honours `OKFIT_HOOKS=off`.
 
 **Fail open.** No Node, no CLI found, a CLI that fails or prints something
 unreadable, unreadable hook input, a tool call the wrapper cannot read, or any

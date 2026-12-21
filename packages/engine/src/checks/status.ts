@@ -1,9 +1,10 @@
-import type { AnyCheck } from "@okfit/core";
-import { DiagnosticSeverity, OkfitConfig, isLintCode } from "@okfit/core";
-import type { Profile } from "@okfit/profiles";
+import type { AnyCheck, ProfileCodeDefaults } from "@okfit/core";
+import { Profile as CoreProfile, DiagnosticSeverity, OkfitConfig, isLintCode } from "@okfit/core";
 import { Option, Schema } from "effect";
 import type { ConfigSourceInfo } from "../config/local.js";
 import type { SourceState } from "../engine/configFiles.js";
+import type { ProfileSourceNote } from "../profiles/external.js";
+import type { LoadedProfile } from "../profiles/load.js";
 import { untrustedLine } from "../render/plainLine.js";
 import { BUILTIN_CHECKS, profileChecksOf, withoutDisabled } from "./registry.js";
 
@@ -32,7 +33,11 @@ export type CheckLastRun = typeof CheckLastRun.Type;
  *
  * `status` is `planned` for a check the registry declares and does not run yet (whatever the config says of its codes),
  * `unavailable` for one the registry marks unavailable, `disabled-by-front-end` for one the front end switched off
- * by id, `disabled-by-config` for an implemented check whose codes are all `off`, and `implemented` otherwise.
+ * by id, `disabled-by-config` for an implemented check whose codes are all `off`, and `implemented` otherwise. A check a
+ * profile's manifest declares but whose code module was never loaded is listed with the reason: `profile-code-disallowed`
+ * when profile code is off (`[profiles] allow_code` is not `true` in the project's config, or a config says `false`), `checkout-untrusted` when the
+ * profile's checkout is not `trusted` in the project's config. A profile in either state loads its manifest and never its
+ * code, so its declared checks are listed from the manifest with that status; a built-in profile is never in either.
  *
  * `last_run` is present only in what an engine that has run the check reports (`Engine.checkStatus`); `okfit context`
  * and `describe_vocabulary` start no engine and never carry it.
@@ -46,7 +51,15 @@ export const CheckStatusEntry = Schema.Struct({
 	codes: Schema.Array(Schema.String),
 	kind: Schema.Literals(["memoized", "opaque"]),
 	severity: Schema.Union([DiagnosticSeverity, Schema.Literals(["off", "mixed"])]),
-	status: Schema.Literals(["implemented", "planned", "unavailable", "disabled-by-config", "disabled-by-front-end"]),
+	status: Schema.Literals([
+		"implemented",
+		"planned",
+		"unavailable",
+		"disabled-by-config",
+		"disabled-by-front-end",
+		"profile-code-disallowed",
+		"checkout-untrusted",
+	]),
 	requires: Schema.Array(Schema.Literals(["git", "disk"])),
 	last_run: Schema.optionalKey(CheckLastRun),
 });
@@ -60,21 +73,62 @@ export type CheckStatusEntry = typeof CheckStatusEntry.Type;
  */
 export interface DescribeChecksInput {
 	readonly config: OkfitConfig;
-	readonly profile: Option.Option<Profile>;
+	readonly profile: Option.Option<LoadedProfile>;
 	/** The ids of the checks the front end switched off (`EngineOptions.disabledChecks`). An id that is no registered check disables nothing; the engine logs one warning naming it. */
 	readonly disabledChecks?: ReadonlySet<string> | undefined;
 }
 
-/** The severity one code resolves to under the config: `error` for a code that has no lint entry. */
-const severityOfCode = (config: OkfitConfig, code: string): DiagnosticSeverity | "off" =>
-	isLintCode(code) ? OkfitConfig.severityFor(config, code) : "error";
+/**
+ * The severity one code resolves to under the config: a core lint code reads its `[lint]` key, a profile's code its
+ * `[lint.<namespace>]` key, else the default the profile's manifest declares for it (`error` when it declares none), and
+ * any other code is an `error`.
+ */
+const severityOfCode = (
+	config: OkfitConfig,
+	code: string,
+	declared: ProfileCodeDefaults | undefined,
+): DiagnosticSeverity | "off" =>
+	isLintCode(code) || CoreProfile.isProfileCode(code) ? OkfitConfig.severityFor(config, code, declared) : "error";
 
-/** The one severity every code shares, or `mixed`. */
-const severityOfCheck = (config: OkfitConfig, check: AnyCheck): CheckStatusEntry["severity"] => {
-	const resolved = new Set(check.codes.map((code) => severityOfCode(config, code)));
+/** The one severity every one of `codes` shares, or `mixed`. */
+const severityOfCodes = (
+	config: OkfitConfig,
+	codes: ReadonlyArray<string>,
+	declared: ProfileCodeDefaults | undefined,
+): CheckStatusEntry["severity"] => {
+	const resolved = new Set(codes.map((code) => severityOfCode(config, code, declared)));
 	const [only] = resolved;
 	return resolved.size === 1 && only !== undefined ? only : "mixed";
 };
+
+/**
+ * The checks a profile's manifest declares when its code module was never loaded (`disallowed` or `untrusted`), one entry
+ * each in the manifest's order, with the declaration the manifest gives and the reason it does not run. Empty for a profile
+ * whose code ran, or that has none.
+ */
+const unloadedChecksOf = (
+	config: OkfitConfig,
+	profile: Option.Option<LoadedProfile>,
+): ReadonlyArray<CheckStatusEntry> =>
+	Option.match(profile, {
+		onNone: () => [],
+		onSome: ({ manifest, code }) =>
+			code !== "disallowed" && code !== "untrusted"
+				? []
+				: Object.entries(manifest.checks ?? {}).map(([local, declaration]): CheckStatusEntry => {
+						const codes = CoreProfile.resolveCodes(manifest, declaration.codes);
+						return {
+							id: CoreProfile.qualify(manifest.profile.name, local),
+							source: "profile",
+							scope: declaration.scope,
+							codes: [...codes],
+							kind: declaration.kind,
+							severity: severityOfCodes(config, codes, manifest.codes),
+							status: code === "disallowed" ? "profile-code-disallowed" : "checkout-untrusted",
+							requires: [...(declaration.requires ?? [])],
+						};
+					}),
+	});
 
 /**
  * The checks `checks` and the profile's own describe, in registration order, over `input`. `describeChecks` over the
@@ -90,8 +144,8 @@ export const describeChecksOver = (
 	// The runner's own marking: a check whose id is in the set is `unavailable`. One that the registry declared `implemented`
 	// and this marks is the front end's doing.
 	const marked = withoutDisabled(declared, input.disabledChecks);
-	return declared.map((check, at): CheckStatusEntry => {
-		const severity = severityOfCheck(input.config, check);
+	const entries = declared.map((check, at): CheckStatusEntry => {
+		const severity = severityOfCodes(input.config, check.codes, Option.getOrUndefined(input.profile)?.manifest.codes);
 		const switchedOff = check.status === "implemented" && marked[at]?.status === "unavailable";
 		const status: CheckStatusEntry["status"] =
 			check.status === "planned"
@@ -114,6 +168,7 @@ export const describeChecksOver = (
 			requires: [...(check.requires ?? [])],
 		};
 	});
+	return [...entries, ...unloadedChecksOf(input.config, input.profile)];
 };
 
 /**
@@ -150,13 +205,15 @@ export type ConfigSourceState = typeof ConfigSourceState.Type;
  * reads a rejected config fails today and so never gets here; `recorded` (`Engine.sources()`, an engine that tolerates
  * a rejected file and keeps the last good value in force) turns a source it holds a rejection for into `rejected`, and
  * adds a rejected file that no source names. A rejection's message quotes the file, so the reason passes through the
- * plain-line filter and the 500 character cap.
+ * plain-line filter and the 500 character cap. `profiles` (the notes of what a resolution read of each external profile)
+ * adds a profile whose current text was refused as a `rejected` source of tier `profile`, with no engine needed.
  *
  * @public
  */
 export const describeConfigStates = (
 	sources: ReadonlyArray<ConfigSourceInfo>,
 	recorded: ReadonlyArray<SourceState> = [],
+	profiles: ReadonlyArray<ProfileSourceNote> = [],
 ): ReadonlyArray<ConfigSourceState> => {
 	const rejections = new Map(
 		recorded.flatMap((state) =>
@@ -175,5 +232,15 @@ export const describeConfigStates = (
 	const unnamed = [...rejections].flatMap(([path, rejection]) =>
 		named.has(path) ? [] : [state(path, rejection.role)],
 	);
-	return [...listed, ...unnamed];
+	// A profile a resolution read and refused (its manifest, or its module that was not imported) is a source of tier
+	// `profile` that is `rejected`, though no engine ran: the refusal is the resolution's own, kept as one plain line.
+	const refused = new Map(
+		profiles.flatMap((note) => (note.refusal === undefined ? [] : [[note.manifest, note.refusal] as const])),
+	);
+	const profile = [...refused].flatMap(([path, reason]) =>
+		named.has(path) || rejections.has(path)
+			? []
+			: [{ path, tier: "profile", state: "rejected" as const, reason: untrustedLine(reason) }],
+	);
+	return [...listed, ...unnamed, ...profile];
 };

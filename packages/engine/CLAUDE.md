@@ -24,7 +24,7 @@ src/
                              `at-malformed`: an `--at` that is not a timestamp, and `status-needs-one-concept`:
                              `--stable`/`--draft` with targets that resolve to more than one concept),
                              DocumentPathError, QueryUnknownVocabularyError, QueryConceptNotFoundError,
-                             QuerySelectionError, TargetResolutionError, MoveError
+                             QuerySelectionError, TargetResolutionError, MoveError, NewError
   config/
     anchor.ts             -- resolveProjectRoot, resolveBundleRoot (pure)
     issues.ts             -- describeConfigCause (internal): a ConfigValidationError reads `<key>: <reason>` (D8),
@@ -32,15 +32,30 @@ src/
     layer.ts              -- buildConfigLayer, provideConfig (the K-1 stat-before-layer)
     overlay.ts            -- readLocalOverlay (internal): `ConfigFile.readAll([local, project])` over the kit's `MergeStrategy.overlay`
                               merges the raw tables and decodes the merged document once; returns the local file's own decoded
-                              content (partial entries allowed): the paths of the merged value that `ConfigMerge.originOf`
-                              attributes to the local source's `document`
+                              content (partial entries allowed): `ConfigMerge.contributionOf` over the sources' documents, whose
+                              `sourcePath` maps `extensions.<k>` to `<k>` and each `unknownPaths` key (through core's `unknownPathSource`) to the raw path it names
     choose.ts              -- chooseBundle, BundleChoice (pure): the one bundle a call acts on (`name` exactly, else the own bundle
                               when `preferOwn`, else the only present one), or why none can be chosen (Unknown, NotPresent,
                               Ambiguous, None); the MCP server maps it to refusals as data
-    resolve.ts             -- resolveProjectConfig, DEFAULT_PROFILE_NAME
+    scaffolds.ts           -- scaffoldsOf: each type's `Scaffold.of` Result over a merged config (configFacts' `Scaffolds` and `describeProfile` share it)
+    prose.ts               -- ProfileProse, isProfileProse (`@public`), profileProseOf, NO_PROFILE_PROSE: which strings of a resolved config a profile
+                              wrote and the file did not override (type and tag descriptions, guidance, field and value descriptions, by path); `mergeWithProfile` returns it,
+                              `ResolvedProjectConfig` and `BundleEntry` carry it as `profileProse`, and a front end cleans those strings as another author's text even in the
+                              project's own bundle (MCP `describe_vocabulary`, the LSP hover; the CLI cleans every string)
+    resolve.ts             -- resolveProjectConfig, DEFAULT_PROFILE_NAME (a profile name resolves through `ProfileResolver`, so
+                              `ResolvedProjectConfig.profile` is `Option<LoadedProfile>` and every caller's R carries it)
                               (and mergeWithProfile, `@internal`: DEFAULTS < profile < file, shared with set.ts; resolveProjectConfig
                               is `readProjectConfigFile`, then `readLocalConfigFile` when `projectFilePathOf` names a file and
-                              `noLocal` is not set, then `resolveProjectConfigFrom`, which reads no file; all `@internal`)
+                              `noLocal` is not set (with `noLocal`, `readWithheldLocalFile`), then `resolveProjectConfigFrom`, which reads no config file but asks where the config sits; all `@internal`)
+    owner.ts               -- ProcessOwner (`@public` Context.Reference: the uid a front end provides from `process.getuid?.()`; the engine reads no
+                              `process`; the default is "not known", which holds all profile code), processOwnerOf (`@public`: the value a front end
+                              provides, asking explicitly for the working directory's owner only when the platform has no uid), HostRestriction (`@public`: a host that holds all profile code, e.g. an editor in restricted mode, gives
+                              a `reason()` read at each resolution), ownerOf / expectedOwner (`@internal`; the working directory's owner stands in only when `workingDirectory` was asked for)
+    workingRepository.ts   -- judgeWorkingRepository (`@internal`): whether the project's config files lie inside the git repository that holds the
+                              working directory (root = the nearest `.git` entry found by `Walker.ascendToMarker`, never by running git), or in the
+                              working directory itself when none does, and whether that `.git` (or the directory) and each config file are owned by the current user; real paths; fails closed. `resolveProjectConfigFrom` sets
+                              `ResolvedProjectConfig.configHeld` from it, and `codeFor` holds all profile code of such a config as `untrusted`. nestedRepositoryOf (`@internal`):
+                              the repository a bundle lies in when it is not the working one, which `set.ts` holds as `untrusted`
     set.ts                 -- resolveBundleSet (`resolveBundleSetWith(resolved, readConfigFile)`; `@internal` `ConfigReader`/`ConfigRead`
                               answer for every config file of the set), selectBundles, describesOwnBundle (pure: does the config, local overlay
                               included, describe a `[bundle]` bundle of its own; the language server gates on it), ownNameFromDirectory (public: the own
@@ -48,6 +63,47 @@ src/
                               BundleSetConfigError, UnknownBundleError: one resolved config as the bundles and checkouts it
                               describes, each bundle with its own governing okfit.toml (profile, lint, references), project
                               root, access and state; asks `Git` for the origin remote (never an error)
+  profiles/
+    load.ts                 -- loadProfile (the one loader, `okf/interfaces/profile-contract.md`: the manifest's `[profile] contract` is read first, then `Profile.decodeManifest`,
+                                then, for a profile with code, `register(api)` and a match of the checks it returns to `[checks]`: any
+                                difference refuses the profile whole with ProfileRejected, reasons `contract-unsupported`,
+                                `manifest-invalid`, `code-failed`, `checks-mismatch`), LoadedProfile (name, origin, the decoded
+                                manifest, `config`: its definition tables as a partial OkfitConfig, `checks`: a constant list, `code`),
+                                ProfileSource, ProfileOrigin, ProfileCodeState
+    resolver.ts             -- ProfileResolver (Context.Service; `layer({ builtins })`, bound once at a composition root: a layer
+                                memoizes by reference), BuiltinProfile, ProfileResolverShape: `resolve(name)` is `Option<LoadedProfile>`
+                                (`None` for `none` and any name no built-in has; the caller words the warning), one value per name
+                                (core `Cache`: loaded once for the layer's life, concurrent gets share the load), `checkIds` (every
+                                check any built-in adds, for `unknownDisabled`), `names` (the built-ins' names, in the order the front end
+                                listed them: what `okfit init` offers). A built-in that does not load is a defect of the front end that
+                                listed it. The engine names no profile of its own and imports neither `@okfit/profiles/software-project` nor
+                                `@okfit/profiles/builtin` (`boundaries.test.ts`): the front ends hand it `BUILTIN_PROFILES`
+                                A module that returns anything but `{ checks: [...] }` of checks with string ids and codes is `code-failed` (never a
+                                defect), a registered check is matched on status (`implemented`) and source (`profile`) too, codes and requires compare
+                                as sets. The thrown text is one plain line (`plainLine`), total over a value with no text form
+    external.ts             -- readProfile / loadTexts (internal), MAX_MANIFEST_BYTES, MAX_MODULE_BYTES, PROFILE_IMPORT_TIMEOUT, MANIFEST_FILE, ProfileSpec,
+                                ProfileScope, ProfileRefusal, ExternalOutcome: a profile a `[bundle.profile]` table names, by `path` or `package`. Locates it
+                                (a path relative to the project root; a package under `node_modules` from the project root up to, never past, the
+                                repository root, its `package.json` `okfit.profile` naming the manifest), reads manifest, `package.json` and entry module
+                                confined by real path (`confineReal`, `readConfinedPrefix`) under size bounds, takes a sha256 revision over the manifest
+                                and module text, and imports the module as `<file url>?okfit=<digest of the module text>` bounded by `PROFILE_IMPORT_TIMEOUT` and, per manifest, by `PROFILE_IMPORT_LIMIT` (64 distinct versions per process, a failed import included, and `PROFILE_IMPORT_MANIFEST_LIMIT` (256) manifests; past it, no import: last good or a `profile-unloadable` that asks for a restart), only when
+                                `scope.code` is `run`. Total: every refusal is a `ProfileRefusal` (`profile-unloadable`, `profile-contract-unsupported`)
+                                with one cleaned line that names no absolute path, never a failure or defect. `ProfileResolver.resolveExternal` keeps one
+                                deep-frozen result per (manifest real path, code state), holding only the current revision (externalCache.ts); `mergeWithProfile` returns the refusals as
+                                `profileFindings`, which `set.ts` turns into findings on the config file. `ProfileSources`/`ProfileSourceNote` (`@public`: the real manifest and module paths and the digest a load was read from) ride on `ExternalOutcome`, `ResolvedProjectConfig.profileSources` and `BundleEntry.profileSources`; the resolver keeps a last good load per (manifest real path, code state), bounded, for a content refusal only, and confines its module again before it serves it (`retain`); `engine/folders.ts` lists the files as sources of role `profile` and `resolveFolder.ts` records them per folder, so a change to one resolves only the folders that hold it. `scope.code` is decided from the consumer's
+                                own config only (`okf/decisions/profile-code-trust.md`): `resolve.ts` takes `[profiles] allow_code` (absent means off, true from the files below turns it on, false wins across the
+                                project file and the local overlay; a user-level or system config can only withhold, through `refusedBy`; a `HostRestriction` holds it too) into `ResolvedProjectConfig.profileCode`/`projectTier`,
+                                and `set.ts`'s `codeFor` adds the checkouts' `trusted` (`trustedCheckouts`, read from the two files only; every checkout containing the bundle must be trusted) and holds the code of a config that is held (outside the working repository, or a file owned by another user) and of a bundle in a nested repository no trusted checkout holds; `--no-local` reads the overlay for what it withholds only (`readWithheldLocalFile`); `disallowed`/`untrusted` load the manifest and never import the module
+  grants/                   -- the per-user profile-code grants (`okf/decisions/profile-code-grants.md`):
+                                store.ts (the grants file `<data dir>/profile-grants.json`: `readGrants` (never fails; an untrusted file is `Unusable`),
+                                `recordGrant`/`removeGrant`/`pruneGrants`/`removeAllGrants` under the kit's `AtomicFile.withLock` (a stale lock is taken over; the front end provides `CheckoutLockProcess`), `mergeGrant` (a pinned grant merges by manifest path with the root's earlier one; a mode or owner change replaces it whole), `GrantStoreError`, the strict schema and bounds),
+                                reference.ts (`ProfileGrants` and `GrantOverride` Context.References: the default grants nothing, a front end provides
+                                `profileGrantsLayer` and the override it parses from `OKFIT_TRUSTED_ROOTS` with `parseTrustedRoots`; `lookupGrant`, `grantsNothing`,
+                                `profileGrantsPath`), held.ts (`HeldReason`, `ProfileHeld`, the hold texts and remedies, `ProfileGrantView`, `standingOf`),
+                                judge.ts (`judgeCover`/`pinKeyOf`: a pinned grant covers a profile only at the digest it recorded), trust.ts (`planTrust`,
+                                `applyTrust`, `TrustError`: what `okfit trust` plans over a resolution under no grants, and records; the plan's ownership check covers the same files the later run's does (`judgedConfigFiles`, each bundle's own `okfit.toml`, the profile files), and `applyTrust` judges the repository again under the written grant and takes the grant back, refusing, when the code would still be held). The grant decides inside
+                                `judgeWorkingRepository`, `resolveProjectConfigFrom` and `set.ts`'s `codeFor`, and again in `ProfileResolver.resolveExternal`
+                                by the digest the loader read; `BundleEntry.held`/`grant` and `ContextProfileSource.held`/`grant` report it
   mounts/
     plumbing.ts             -- MountPlumbing (Context.Service: inspect/mount/update), MountSpec, MountState, MountOutcome, MountGitError:
                                 the only code that runs git commands which change a checkout (clone, submodule add/update --init,
@@ -117,13 +173,13 @@ src/
                                 package: it is internal here, `src/index.ts` names nothing from it, and no file in the
                                 workspace imports `effect/reactivity` (see `okf/decisions/fact-graph-on-effect-reactivity.md`)
     Engine.ts               -- makeEngine (public; `makeForFolders` under its public name), Engine, EngineOptions,
-                                EngineFolderServices, EngineServices (public); make (internal, pins only: the engine's own tests build it), makeForFolders
+                                EngineFolderServices (includes ProfileResolver), EngineServices (public); make (internal, pins only: the engine's own tests build it), makeForFolders
                                 (both take a last `EngineExtra { checks? }` that replaces `BUILTIN_CHECKS`; only tests pass it), EngineShape (internal: Engine plus `snapshot`
                                 and a `dispatch` that answers `recomputed`): events in, two lanes (the edit lane and the step
                                 queue, one apply turn for both), queries from committed state. Both capture the building fiber's
                                 services without its `Tracer.ParentSpan` (`capturedServices`), so a step's spans sit under the
                                 `Engine.dispatch` that asked for it, whatever span the engine was built in
-    events.ts               -- EngineEvent, EngineChange, BundleInputs, FolderInput, FolderState, FailureSite, FolderError,
+    events.ts               -- EngineEvent, EngineChange, BundleInputs (`profile: Option<LoadedProfile>`), FolderInput, FolderState, FailureSite, FolderError,
                                 BundleOutcome, EngineBundle, EngineOutcome (public); EventOutcome (internal: adds `recomputed`)
     run.ts                  -- resolveFolderSet, openDocuments, runEntries: the folder run recipe the CLI and the MCP server
                                 share (add the folder, open the call's documents as buffers, validate the present entries, read
@@ -133,9 +189,8 @@ src/
                                 computes the signals (`ReportFacts.trust`) and the run's migration report (a digest needs `Digest`, a migration
                                 a file read, so neither is a fact compute: it commits their inputs as sources), and assembles the `RunResult` from the bundle fact,
                                 `Validate.conformance`, and the report facts (the runner's diagnostics are merged in by `Engine`)
-    reportFacts.ts          -- makeReportFacts, migrationKey, ownParse (internal): the facts a `RunResult` is assembled from: `profileDiagnostics[root]`
-                                (`profile.check` over the bundle fact) and `legacyKeys[root]` (the ids that still carry a legacy key
-                                name), families over the root's inputs and the bundle; `signal[root\0file]` (one concept's trust signal without the
+    reportFacts.ts          -- makeReportFacts, migrationKey, ownParse (internal): the facts a `RunResult` is assembled from: `legacyKeys[root]` (the ids that still carry a legacy key
+                                name; a profile's findings are the checks' and `Engine.withChecks` splits them into `RunResult.profileDiagnostics`), families over the root's inputs and the bundle; `signal[root\0file]` (one concept's trust signal without the
                                 clock, a fact over its `signalInput[root\0file]` source and `humans[root]`; `trust` hashes the digest a
                                 bound verification needs outside the graph, only for a concept whose parse changed, and assembles the
                                 bundle's `signals[root]` with the staleness at `now`; `ownParse` takes the documents fact's parse only when it is the bundle's own document and frontmatter) and `migration[root\0target]` (`migrationFindings`)
@@ -179,23 +234,24 @@ src/
                                 `untracked` reads it and judges a reference only under a root with `ReferenceRoot.own`: the consumer's repository names it
                                 and no declared checkout holds the directory it lands in; a root in a checkout is skipped without asking git),
                                 status.ts (@public, the exception under checks/: CheckStatusEntry, CheckLastRun, DescribeChecksInput,
-                                describeChecks (pure: the built-in registry plus the profile's `Profile.checks`, each with its severity
+                                describeChecks (pure: the built-in registry plus the loaded profile's `checks`, each with its severity (a profile code's default is its manifest's `[codes]` default, passed as `severityFor`'s `declared`; so is the runner's severity family's)
                                 (`mixed` when its codes differ) and status: `planned` or `unavailable` as declared, `disabled-by-front-end`
                                 for a `disabledChecks` id, `disabled-by-config` when every code is `off`, else `implemented`;
                                 `config-local-tracked` is a set-step finding and never listed), ConfigSourceState and
                                 describeConfigStates (each config source `committed`, or `rejected` with its reason as one plain line,
                                 from `Engine.sources()`); `describeChecksOver` is the internal form over a registry the caller passes;
                                 `Engine.checkStatus(root)` adds `last_run` (age against the engine clock, the stored refresh reason) from
-                                `Runner.lastRuns(root)`; `okfit context` and `describe_vocabulary` call the pure two),
+                                `Runner.lastRuns(root)`; `okfit context` and `describe_vocabulary` call the pure two; a manifest check whose code did not load is listed after
+                                the registry's with status `profile-code-disallowed` or `checkout-untrusted`, by `unloadedChecksOf`),
                                 registry.ts (BUILTIN_CHECKS: the two load-time checks (`load-walk`, `load-document`), then core's checks in `LINT_CODE_ORDER` (`broken-links`, the
-                                per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, both halves of `actor-email`,
-                                `missing-index`) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below); a root's checks are these plus its profile's `Profile.checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
+                                per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, `scaffold-invalid` (reads `Facts.Scaffolds`), both halves of `actor-email`,
+                                `missing-index`) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below); a root's checks are these plus its loaded profile's `checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
                                 PRODUCER_ORDER: core's LINT_CODE_ORDER then `generated-at-drift`, the order of a file's findings in a report;
                                 rankOf(code, checkId): the load-time codes all rank -1, ahead of every producer, so a file's load findings lead
                                 it in the load's order; core's codes (and `generated-at-drift`) rank by code; the trailing checks (`verified-drift`,
                                 `resources`, `untracked`, `publications`, `surfaces`, `references`: TRAILING_ORDER) rank by the check that reported,
                                 so `resource-outside-project`, which two checks report, sits in each one's own place),
-                                configFacts.ts (makeConfigFacts: `Facts.TypeRules`, `Actors`, `ConfigFile` and `NonConcepts`, each a
+                                configFacts.ts (makeConfigFacts: `Facts.TypeRules` (REC-8: only `concepts` and, per type, `required`, `require_verified`, `fields` (core's `TYPE_RULE_KEYS`; a description edit reruns no reader), an allow-list, so a later `[types.<Name>]` key is left out until it has a projection), `Tags` (the tag definitions and `[concepts.tags] required`), `Scaffolds` (each type's `Scaffold.of` Result, held as a failure rather than reported: a finding for a bad scaffold is the new-codes work, so it waits for a new lint code), `Actors`, `ConfigFile` (its `extensionKeys`, the top-level unknown keys, and its `unknownPaths`, the keys of `OkfitConfig.unknownPaths` sorted: the dotted keys the config wire ignored under a known table, from any config file; `config-unknown-key` reports the top-level ones first) and `NonConcepts`, each a
                                 family fact over the root's inputs source holding only its part of the config, under structural
                                 equality, so another key's change does not move it),
                                 runner.ts (makeRunner: `due` the runs a check owes a root, `run` them (each inside the bundle's `repositoryTrustFor`, which
@@ -217,13 +273,17 @@ src/
                                   check that fails the same way for several documents leaves one diagnostic per document; the CLI and the MCP
                                   `validate_bundle` fold them with `foldCheckFailures` (render/failures.ts) after their own scope is applied
                                 - `EngineOptions.disabledChecks` ids that name no check (of the registry, of any named profile, or the set step's
-                                  `config-local-tracked`) are logged once as a warning when the engine is built (`unknownDisabled`)
+                                  `config-local-tracked`) are logged once as a warning when the engine is built (`unknownDisabled`; the profile check ids come from the resolver's `checkIds` when one is provided: always for a folder engine, optionally (`Effect.serviceOption`) for a pinned one)
                                 - a refresh request on a `full` event also owes every memoized check that requires `git` or `disk`,
                                   and drops what `GitFacts`/`DiskFacts` kept for the root, so each asks afresh
                                 - a result stamped after the event's `now` is owed without asking the policy; a `check`
                                   that throws reruns the check and adds one diagnostic naming the failure, and the result
                                   that carries it is owed again on the next `full` event,
                                   and so is a result whose run failed (not on `edit`)
+                                - the runner is total over a check: a `run` that throws or returns no Effect (`Effect.suspend`), a success that is no
+                                  list of well-formed diagnostics (`resultProblem`) and a failure with no text form (`describeThrown`) are each one failure
+                                  naming the check; the text of a check that is not in `env.checks` (a profile's) goes through `untrustedLine` in `admit` and
+                                  `aboutCheck`, a built-in's is untouched
                                 - the answer's reason is stored on the result; each run opens a `Check.run` span, ids and
                                   roles only
                                 - results go in the `result[<id>\0<root>\0<file>]` source family; a failed run (a typed
@@ -288,6 +348,13 @@ src/
                                 `index.md` itself and the non-concept Markdown (`readMarkdownSources`), writes nothing; apply writes atomically after the whole plan; the version
                                 fix is refused while any root-only reference stays (R41); re-records only
                                 `x-okfit-integrity.generated.body` (R44)
+  new/
+    run.ts                  -- NewPlan, planNew, runNew: `okfit new`'s plan/apply: renders the type's scaffold (`scaffoldOf`, the
+                                same resolver `scaffoldsOf` and `okfit context` use) with the options, the config's agent and
+                                the clock, checks the destination (a link at or above it, an existing entry, or a sibling whose name differs only in letter
+                                case or NFC form, refuses),
+                                then `AtomicFile.makeParents` and `AtomicFile.create` confined to the bundle root; guardWrite
+                                on the optional `entry`
   move/
     references.ts           -- Reference, ReferenceSource, referencesOf, rewriteReference: find every reference in a
                                 concept or other parsed file (body links, images, definitions; path-valued
@@ -382,7 +449,9 @@ src/
     sort.ts                          -- RenderedDiagnostic, DiagnosticSource (incl. "migrate"), collect, sort (pure)
     json.ts                           -- JsonDiagnostic/Envelope/ErrorEnvelope/Summary (`fix`, `target`, `migration_findings`), json, jsonError (pure)
     exit.ts                           -- Tally, tally, forDiagnostics (pure)
+    grants.ts                          -- TrustEnvelope, trustEnvelope, TrustGrantRow (`okfit trust` and `okfit untrust --format json`)
     move.ts                            -- MoveEnvelope, moveEnvelope (envelope half)
+    new.ts                             -- NewEnvelope, newEnvelope (envelope half of `okfit new`)
     bundles.ts                         -- BundlesEnvelope, bundlesEnvelope: `okfit bundles` / `bundles mount` / `bundles update` (exit_code 1 only when a checkout has an `error`)
     sync.ts                            -- SyncEnvelope (optional `clock_behind`, #509), SyncModeEnvelope, syncEnvelope (envelope half)
   index.ts                            -- public barrel; this is what @okfit/cli, @okfit/mcp and @okfit/lsp import. A name is in it
@@ -437,14 +506,16 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
 - Relative imports use `.js` extensions; built-ins use `node:`. Type imports
   are separate `import type` statements. TSDoc `@public` on every `src/`
   export. Tab indentation.
-- `effected.toml` keeps two `ae-forgotten-export` suppressions: `_base`,
-  for the inline `Schema.TaggedError` classes (`errors.ts`), and `"Now"`.
+- `effected.toml` keeps three `ae-forgotten-export` suppressions: `_base`,
+  for the inline `Schema.TaggedError` classes (`errors.ts`), `"Now"`, and `ProfileSpec`/`ProfileScope`/`ExternalOutcome`
+  (`@internal`, kept out of the barrel: a scope that says `run` imports a profile's code with no gate, and
+  `ProfileResolverShape.resolveExternal` is `@internal`; no other package imports them).
   `validate/run.ts`'s `Now` IS exported from the barrel (`index.ts:36`),
   kept `@internal`. K-49 kept `Now` out of the barrel when `commands/` and
   `validate/run.ts` lived in one package (a same-package import could reach
   `src/` directly); now that they are split across `@okfit/cli` and
   `@okfit/engine`, a cross-package import cannot reach into `src/`, so
-  `@okfit/cli`'s `main.ts` can only get `Now` through this barrel. Both
+  `@okfit/cli`'s `main.ts` can only get `Now` through this barrel. These
   suppressions are load-bearing here -- `dist/prod/issues.json`'s
   `suppressed` array is non-empty. A rule list replaces the bundler's
   default, so `_base` is restated beside `"Now"`. `@okfit/cli`'s own

@@ -20,17 +20,17 @@
 		"exitCode": 1
 	},
 	"validate profile-bad": {
-		"stdout": "(bundle) error project-missing No Project concept in the bundle; software-project expects exactly one at the bundle root (project.md)\n",
+		"stdout": "(bundle) error software-project/project-missing No Project concept in the bundle; software-project expects exactly one at the bundle root (project.md)\n",
 		"stderr": "1 errors, 0 warnings, 0 info in 1 concepts (okf)\n",
 		"exitCode": 1
 	},
 	"validate conformance-bad": {
-		"stdout": "(bundle) error project-missing No Project concept in the bundle; software-project expects exactly one at the bundle root (project.md)\nunclosed.md:1:1 error frontmatter-unclosed frontmatter opens with --- but never closes\n",
+		"stdout": "(bundle) error software-project/project-missing No Project concept in the bundle; software-project expects exactly one at the bundle root (project.md)\nunclosed.md:1:1 error frontmatter-unclosed frontmatter opens with --- but never closes\n",
 		"stderr": "2 errors, 0 warnings, 0 info in 0 concepts (okf)\n",
 		"exitCode": 2
 	},
 	"validate conformance-bad json": {
-		"stdout": "{\"schema\":1,\"okfit_version\":\"<v>\",\"engine_version\":\"<v>\",\"producer\":\"okfit\",\"distribution\":null,\"okf_version\":null,\"root\":\"<cwd>/okf\",\"profile\":\"software-project\",\"exit_code\":2,\"summary\":{\"conformance_errors\":1,\"lint_errors\":0,\"lint_warnings\":0,\"lint_info\":0,\"profile_errors\":1,\"migration_findings\":0,\"concepts\":0},\"diagnostics\":[{\"source\":\"profile\",\"file\":\"\",\"code\":\"project-missing\",\"severity\":\"error\",\"message\":\"No Project concept in the bundle; software-project expects exactly one at the bundle root (project.md)\"},{\"source\":\"core.conformance\",\"file\":\"unclosed.md\",\"code\":\"frontmatter-unclosed\",\"severity\":\"error\",\"message\":\"frontmatter opens with --- but never closes\",\"range\":{\"offset\":0,\"length\":3,\"line\":0,\"character\":0}}]}\n",
+		"stdout": "{\"schema\":1,\"okfit_version\":\"<v>\",\"engine_version\":\"<v>\",\"producer\":\"okfit\",\"distribution\":null,\"okf_version\":null,\"root\":\"<cwd>/okf\",\"profile\":\"software-project\",\"exit_code\":2,\"summary\":{\"conformance_errors\":1,\"lint_errors\":0,\"lint_warnings\":0,\"lint_info\":0,\"profile_errors\":1,\"migration_findings\":0,\"concepts\":0},\"diagnostics\":[{\"source\":\"profile\",\"file\":\"\",\"code\":\"software-project/project-missing\",\"severity\":\"error\",\"message\":\"No Project concept in the bundle; software-project expects exactly one at the bundle root (project.md)\"},{\"source\":\"core.conformance\",\"file\":\"unclosed.md\",\"code\":\"frontmatter-unclosed\",\"severity\":\"error\",\"message\":\"frontmatter opens with --- but never closes\",\"range\":{\"offset\":0,\"length\":3,\"line\":0,\"character\":0}}]}\n",
 		"stderr": "",
 		"exitCode": 2
 	},

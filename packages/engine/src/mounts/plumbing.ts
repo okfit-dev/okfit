@@ -144,14 +144,7 @@ export type MountState =
  * @public
  */
 export type MountAction =
-	| "added"
-	| "initialized"
-	| "cloned"
-	| "fast-forwarded"
-	| "pinned"
-	| "unchanged"
-	| "skipped"
-	| "unavailable";
+	"added" | "initialized" | "cloned" | "fast-forwarded" | "pinned" | "unchanged" | "skipped" | "unavailable";
 
 /**
  * Why a checkout was left alone.

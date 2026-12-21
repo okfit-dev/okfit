@@ -9,10 +9,11 @@ import type {
 	LintCode,
 	MemoizedInput,
 	OpaqueInput,
+	ProfileCode,
 	RefreshAnswer,
 	RefreshPolicy,
 } from "@okfit/core";
-import { Diagnostic, DiskFacts, Facts, GitFacts, OkfitConfig, isLintCode } from "@okfit/core";
+import { Diagnostic, DiskFacts, Facts, GitFacts, OkfitConfig, Profile, isLintCode } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path, Result } from "effect";
 import { checkFailureMessage } from "../../src/checkFailure.js";
@@ -169,6 +170,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		[Facts.Bundle, (root) => documents.bundle(root)],
 		[Facts.Now, () => clock],
 		[Facts.TypeRules, (root) => configFacts.typeRules(root)],
+		[Facts.Scaffolds, (root) => configFacts.scaffolds(root)],
 		[Facts.Actors, (root) => configFacts.actors(root)],
 		[Facts.ConfigFile, (root) => configFacts.configFile(root)],
 		[Facts.NonConcepts, (root) => configFacts.nonConcepts(root)],
@@ -278,11 +280,16 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		const root = rootOfKey(key);
 		const code = fileOfKey(key);
 		const inputs = env.inputsOf(root);
-		// A code is validated where the family is read: only a lint code has a severity.
+		// A code is validated where the family is read: only a lint code or a profile's code has a severity.
 		return (read) =>
 			Option.match(read(inputs), {
 				onNone: () => "off",
-				onSome: ({ config }) => OkfitConfig.severityFor(config, code as LintCode),
+				onSome: ({ config, profile }) =>
+					OkfitConfig.severityFor(
+						config,
+						code as LintCode | ProfileCode,
+						Option.getOrUndefined(profile)?.manifest.codes,
+					),
 			});
 	});
 
@@ -294,10 +301,13 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		return read.success;
 	};
 
-	const lintCodesOf = (check: AnyCheck): ReadonlyArray<string> => check.codes.filter((code) => isLintCode(code));
+	/** A code whose severity the config sets: a core lint code, or one a profile owns. */
+	const configurable = (code: string): boolean => isLintCode(code) || Profile.isProfileCode(code);
+
+	const configurableCodesOf = (check: AnyCheck): ReadonlyArray<string> => check.codes.filter(configurable);
 
 	const severityOf = (root: string, code: string): DiagnosticSeverity | "off" | undefined =>
-		isLintCode(code) ? valueIn(severities.get(severityKey(root, code))) : undefined;
+		configurable(code) ? valueIn(severities.get(severityKey(root, code))) : undefined;
 
 	/** A check is off for a root when every code it may emit is configured `off`; a code with no lint entry is never off. */
 	const disabled = (root: string, check: AnyCheck): boolean =>
@@ -331,7 +341,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		for (const [name, key] of Object.entries(check.reads)) {
 			revisions.set(`read:${name}`, facts.revision(factOf(key, root, file)));
 		}
-		for (const code of lintCodesOf(check)) {
+		for (const code of configurableCodesOf(check)) {
 			const fact = severities.get(severityKey(root, code));
 			valueIn(fact);
 			revisions.set(`severity:${code}`, facts.revision(fact));
@@ -599,7 +609,10 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 	};
 
 	return {
-		stats: () => ({ examined: 0, held: { readers: 0, parseWatch: 0, severityWatch: 0, resultWatch: 0 } }),
+		stats: () => ({
+			examined: 0,
+			held: { readers: 0, parseWatch: 0, severityWatch: 0, resultWatch: 0, severities: 0 },
+		}),
 		clock,
 		diskRevision,
 		references,
@@ -680,7 +693,8 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 			configFacts.release(root);
 			outsideHeld?.release(root);
 			references.remove(root);
-			for (const check of seen) for (const code of lintCodesOf(check)) severities.remove(severityKey(root, code));
+			for (const check of seen)
+				for (const code of configurableCodesOf(check)) severities.remove(severityKey(root, code));
 		},
 	};
 };

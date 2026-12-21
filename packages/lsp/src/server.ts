@@ -6,8 +6,9 @@
 
 import { LspTrace, LspUri } from "@effected/lsp";
 import type { Distribution } from "@okfit/engine";
-import type { Duration, Scope } from "effect";
-import { Cause, Deferred, Effect, Exit, Option, Queue } from "effect";
+import { HostRestriction, profileGrantsPath } from "@okfit/engine";
+import type { Duration } from "effect";
+import { Cause, Deferred, Effect, Exit, Option, Queue, Scope } from "effect";
 import { URI_OPTIONS } from "./convert/platform.js";
 import { registerCodeActions } from "./features/actions.js";
 import { registerCommands } from "./features/commands.js";
@@ -18,6 +19,7 @@ import { registerHover } from "./features/hover.js";
 import { registerInlayHints } from "./features/inlayHints.js";
 import { OKFIT_CODE_ACTION_KINDS, OKFIT_COMMANDS } from "./features/names.js";
 import { registerNavigation } from "./features/navigation.js";
+import { makeProfileWatchers } from "./features/profileWatchers.js";
 import { registerWorkspaceSymbols } from "./features/symbols.js";
 import type { ListenOutcome, LspTransportShape } from "./protocol/LspTransport.js";
 import { withMessageSpans } from "./protocol/messageSpans.js";
@@ -27,6 +29,7 @@ import type {
 	InitializeParams,
 	InitializeResult,
 } from "./protocol/types.js";
+import { makeCoalescer } from "./session/coalesce.js";
 import type { OpenDocuments } from "./session/documents.js";
 import type { SessionRegistryServices, SessionRegistryShape } from "./session/registry.js";
 import { makeSessionRegistry } from "./session/registry.js";
@@ -71,6 +74,9 @@ const initialFolders = (params: InitializeParams): ReadonlyArray<string> => {
 
 const DID_CHANGE_WORKSPACE_FOLDERS = "workspace/didChangeWorkspaceFolders";
 const DID_CHANGE_WATCHED_FILES = "workspace/didChangeWatchedFiles";
+
+/** How long the events for a profile's files stay quiet before they are read: a build tool rewrites a file as a burst. */
+const PROFILE_FILE_QUIET = "200 millis";
 
 /** The methods whose work `serve` queues: the four document events and the two workspace notifications. The compiler holds the span attribute to this bounded set. */
 type QueuedMethod =
@@ -126,11 +132,45 @@ const INITIALIZE_RESULT: InitializeResult = {
  * `didOpen`, `didSave` or `didClose` whose URI is not `file:` (it enqueues
  * nothing).
  *
+ * The client's `initializationOptions.workspaceTrusted` set to anything but `true` (a restricted-mode workspace sends
+ * `false`; absent means trusted) holds the code of every path or package profile in every project, whatever the config says, and the finding says so.
+ *
  * @public
  */
 export const serve = (
 	transport: LspTransportShape,
 	options?: ServeOptions,
+): Effect.Effect<ListenOutcome, never, ServeServices | Scope.Scope> =>
+	Effect.suspend(() => {
+		// What the client said of its workspace at `initialize`, read by the engine each time it resolves a project.
+		const host: HostBox = { reason: undefined };
+		return serveUnder(transport, options, host).pipe(
+			Effect.provideService(HostRestriction, { reason: () => host.reason }),
+		);
+	});
+
+/** What the client's `initializationOptions` said about the workspace: the reason profile code is held, once it is known. */
+interface HostBox {
+	reason: string | undefined;
+}
+
+/**
+ * Why the host holds profile code: a `workspaceTrusted` among the client's `initializationOptions` that is anything but
+ * boolean `true`. Only an absent key (no options, or options without it) or `true` is trusted, so a client that sends
+ * `"false"`, `0`, `{}` or `null` holds the code instead of running it by a misreading.
+ */
+const restrictionOf = (params: InitializeParams): string | undefined => {
+	const options = params.initializationOptions as unknown;
+	if (typeof options !== "object" || options === null || !("workspaceTrusted" in options)) return undefined;
+	return options.workspaceTrusted === true
+		? undefined
+		: "the editor is in restricted mode (the workspace is not trusted)";
+};
+
+const serveUnder = (
+	transport: LspTransportShape,
+	options: ServeOptions | undefined,
+	host: HostBox,
 ): Effect.Effect<ListenOutcome, never, ServeServices | Scope.Scope> =>
 	Effect.gen(function* () {
 		// Every request handler (and `initialized`) is registered on this wrapped transport, so the one wrap runs each in its span.
@@ -146,6 +186,9 @@ export const serve = (
 		// A full revalidate resolves its folder through the registry, built after the publisher: until it is set a
 		// revalidate validates what the window holds.
 		const linksBox: { registry: SessionRegistryShape | undefined } = { registry: undefined };
+		// The profile watchers need the registry, built after the publisher whose callback asks them to sync.
+		const watchersBox: { sync: Effect.Effect<void> | undefined } = { sync: undefined };
+		const serveScope = yield* Scope.Scope;
 		const publisher = yield* makeRevalidatePublisher(
 			traced,
 			{ get: (path) => memoryBox.documents?.get(path) ?? Effect.succeed(Option.none()) },
@@ -165,7 +208,15 @@ export const serve = (
 		const registry = yield* makeSessionRegistry({
 			delay,
 			maxWait,
-			onResolve: publisher.publishSet,
+			// A resolution may have moved the profile files; the client is asked in a fiber of its own, never in the caller's.
+			onResolve: (folder, resolution, rejections) =>
+				Effect.andThen(
+					publisher.publishSet(folder, resolution, rejections),
+					Effect.forkIn(
+						Effect.suspend(() => watchersBox.sync ?? Effect.void),
+						serveScope,
+					),
+				),
 			onFolderDropped: publisher.clearSet,
 			// A root whose entry changed, or whose config an event accepted, is warmed up afresh by the next `okfit/concepts`.
 			onEntryChanged: (handle) => forgetWarmup(handle.bundleRoot),
@@ -202,18 +253,40 @@ export const serve = (
 			enqueue(method === UNSPANNED_NOTIFICATION ? unit : LspTrace.notification(unit, method));
 
 		// Whether the client declared `textDocument.codeAction.disabledSupport`; set in `onInitialize`, read per request.
-		const capabilityBox = { disabledSupport: false };
+		// `watchProfiles`: whether it can register file watchers by relative pattern, which the profile files are watched by.
+		const capabilityBox = { disabledSupport: false, watchProfiles: false, initialized: false };
+		// The user's profile-code grants file: watched with the profile files, and a change to it judges every profile again.
+		const grantsFile = yield* profileGrantsPath;
+		const watchers = yield* makeProfileWatchers(
+			traced,
+			registry,
+			// A client takes no request from the server before it has sent `initialized`.
+			() => capabilityBox.watchProfiles && capabilityBox.initialized,
+			Effect.succeed([grantsFile]),
+		);
+		watchersBox.sync = watchers.sync;
 		yield* traced.onInitialize((params) =>
 			Effect.suspend(() => {
+				host.reason = restrictionOf(params);
 				capabilityBox.disabledSupport = params.capabilities.textDocument?.codeAction?.disabledSupport === true;
+				const watching = params.capabilities.workspace?.didChangeWatchedFiles;
+				capabilityBox.watchProfiles =
+					watching?.dynamicRegistration === true && watching.relativePatternSupport === true;
 				return Effect.as(registry.setFolders(initialFolders(params)), INITIALIZE_RESULT);
 			}),
 		);
 		yield* traced.onInitialized(() =>
-			Effect.logInfo(
-				distribution === undefined
-					? `okfit-lsp ${LSP_VERSION}`
-					: `okfit-lsp ${LSP_VERSION} via ${distribution.name} ${distribution.version}`,
+			Effect.andThen(
+				Effect.logInfo(
+					distribution === undefined
+						? `okfit-lsp ${LSP_VERSION}`
+						: `okfit-lsp ${LSP_VERSION} via ${distribution.name} ${distribution.version}`,
+				),
+				// The folders resolved during `initialize`, before the client could take a registration.
+				Effect.suspend(() => {
+					capabilityBox.initialized = true;
+					return Effect.forkIn(watchers.sync, serveScope);
+				}),
 			),
 		);
 		yield* traced.onNotification<DidChangeWorkspaceFoldersParams>(DID_CHANGE_WORKSPACE_FOLDERS, ({ event }) =>
@@ -225,11 +298,27 @@ export const serve = (
 				}),
 			),
 		);
+		const queueWatched = (paths: ReadonlyArray<string>) =>
+			enqueueNotification(DID_CHANGE_WATCHED_FILES, feature.onWatchedFiles(paths));
+		// A profile's files are rewritten by the tools that build them as a run of events, and each one that reached the
+		// engine would import the module again: they are gathered until the run has been quiet, then queued as one.
+		const profileChanges = yield* makeCoalescer(PROFILE_FILE_QUIET, queueWatched);
+		const grantsChanges = yield* makeCoalescer(PROFILE_FILE_QUIET, () =>
+			enqueueNotification(DID_CHANGE_WATCHED_FILES, feature.onGrantsChanged),
+		);
 		yield* traced.onNotification<DidChangeWatchedFilesParams>(DID_CHANGE_WATCHED_FILES, ({ changes }) =>
-			enqueueNotification(
-				DID_CHANGE_WATCHED_FILES,
-				feature.onWatchedFiles(pathsOf(changes.map((change) => change.uri))),
-			),
+			Effect.gen(function* () {
+				const paths = pathsOf(changes.map((change) => change.uri));
+				// A burst of events for the grants file is one re-judging, queued once it has been quiet like a profile's files.
+				if (paths.includes(grantsFile)) yield* grantsChanges.offer([grantsFile]);
+				const profileFiles = new Set(yield* registry.profileFiles);
+				const profile = paths.filter((path) => profileFiles.has(path));
+				if (profile.length > 0) yield* profileChanges.offer(profile);
+				const rest = paths.filter((path) => !profileFiles.has(path) && path !== grantsFile);
+				const onlyGrants = paths.length > 0 && paths.every((path) => path === grantsFile);
+				// A notification that names no profile file is queued as it always was, an empty one included.
+				if (!onlyGrants && (rest.length > 0 || profile.length === 0)) yield* queueWatched(rest);
+			}),
 		);
 		yield* registerDocumentSync(traced, (event) =>
 			enqueueNotification(DOCUMENT_EVENT_METHOD[event.kind], feature.onDocumentEvent(event)),
@@ -246,6 +335,10 @@ export const serve = (
 		yield* registerInlayHints(traced, registry, feature.documents);
 		yield* traced.onShutdown(() =>
 			Effect.gen(function* () {
+				// What a burst of profile file events has gathered is dropped, not queued: a server that is going away does not
+				// import a module version for an edit nobody will see the result of.
+				yield* profileChanges.discard;
+				yield* grantsChanges.discard;
 				// A marker unit: once it runs, every unit queued before shutdown has run and scheduled its revalidate.
 				const drained = yield* Deferred.make<void>();
 				yield* enqueue(Deferred.succeed(drained, undefined));

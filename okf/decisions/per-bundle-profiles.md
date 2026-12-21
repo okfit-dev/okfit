@@ -10,17 +10,17 @@ sources:
     title: runSet calls run once per bundle with that bundle's own profile and config.
   - resource: ../../packages/engine/src/config/resolve.ts
     title: mergeWithProfile resolves the profile a file names.
-  - resource: ../../packages/profiles/src/SoftwareProject.ts
+  - resource: ../../packages/profiles/src/software-project/project.ts
     title: The software-project profile and its Project rule.
   - resource: https://github.com/spencerbeggs/okfit/issues/444
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-11-29T06:10:17Z
+  at: 2026-12-20T17:27:39Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 5b45ffb8dae09e53
+    body: 25999e1081e0cc2c
 ---
 
 # Each bundle picks its own profile, and one Project at the bundle root is a per-bundle rule
@@ -58,3 +58,5 @@ checked against the vocabulary its own profile and config declare, not the
 consumer's. `okfit context` for a set with no bundle of its own reports no
 profile (see [A missing mount is not mounted, never an
 error](missing-mounts.md)).
+
+A profile that is not built in is named by a `[bundle.profile]` table with a `path` or a `package`; see [a profile resolves from a path or a package](profile-resolution.md).

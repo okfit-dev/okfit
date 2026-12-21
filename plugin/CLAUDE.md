@@ -38,7 +38,7 @@ plugin/
     pre-tool-use/guard.mjs             -- built from src/guard/ by `pnpm build:hooks`; git-ignored
     stop/remind.sh                     -- bash wrapper: maps the Stop event onto remind.mjs and emits the block
     stop/remind.mjs                    -- built from src/stop/; reminds once per distinct set of unsubmitted edits; git-ignored
-  src/guard/                           -- main, roots, path, targets, patch, deadline, cache: the access guard's TypeScript
+  src/guard/                           -- main, roots, path, targets, patch, deadline, cache: the access guard's TypeScript; trust: the profile-code grant guard (see below)
   src/validate/write-targets.ts        -- the validate hook's shell reader, on src/guard/targets.ts
   src/stop/                            -- main, fingerprint, record: the Stop reminder's TypeScript (runs the CLI through guard/cache.ts; record.ts reads a checkout's in-flight record, version 2, and is shared with the monitor)
   src/settle-monitor/                  -- main, lines: the settle monitor (`linesFor` is pure; main polls `okfit bundles settle --remote-only`)
@@ -52,7 +52,7 @@ plugin/
     lib/render-fixture.sh              -- __REPO_ROOT__ substitution
     fixtures/                          -- hook stdin envelopes, plus bundles/clean/ for the real-CLI smoke test
     manifest.bats, launchers.bats, session-start-orientation.bats, session-start-settle.bats,
-    session-start-submit.bats, post-tool-use-validate.bats, pre-tool-use-guard.bats, stop-remind.bats,
+    session-start-submit.bats, session-start-held.bats, post-tool-use-validate.bats, pre-tool-use-guard.bats, stop-remind.bats,
     settle-monitor.bats, agent-skill-registration.bats
 ```
 
@@ -157,6 +157,23 @@ and input to a running shell are not read (`okf/limitations/guard-unread-host-to
 replace. The contract, limits and message are in
 `okf/interfaces/plugin-hooks-contract.md`; the reasoning in
 `okf/decisions/access-guard-hook.md`.
+
+The same guard also keeps an agent from granting profile code (`src/guard/trust.ts`, the per-user profile-code grant,
+`okf/decisions/profile-code-grants.md`). Before it asks the CLI anything, `decide` reads every `Bash` command with
+`@effected/shell` and denies one that runs `okfit trust` without an exact `--list` or `--dry-run` (every spelling the parser
+resolves: `pnpm exec`, `npx`, `node …/okfit.js`, `sh -c`, `eval`, heredocs, substitutions, `sudo`/`env`/`timeout`/`xargs`
+wrappers, `env -S`, `fish`/`su`/`ssh`/`expect` command strings, `trap` bodies, git aliases, an interpreter's code string, the
+Windows names), or that assigns `OKFIT_TRUSTED_ROOTS` (a prefix, `export`, `declare`, `env`, a quote-split name, a heredoc written
+to a file). Every pattern runs in linear time, and a word over 8,192 characters in an assigning segment is denied unread. `okfit untrust` is allowed. This part
+reads no config and no CLI answer, so it applies whatever the project says and when `okfit context` fails; it honours
+`OKFIT_HOOKS=off` like every hook. The deny says the user grants profile code and to give them the command in a `bash` code
+block. Known limits (the list is illustrative, not complete; `okf/limitations/guard-grant-unread-spellings.md`): the guard
+fails open on an error of its own; a script in a file, an alias, a `package.json` script or Makefile target, a variable holding
+the command, `tmux send-keys`, `PROMPT_COMMAND`, `set -a`, `read`/`printf -v` into the variable, and a `Write`/`Edit` that puts the
+variable in an rc file or `.env` are not read. A search or a listing passes whatever text it names (`grep`, `rg`, `git grep`,
+`git log` and the other readers in the contract), and so does `okfit trust --help` or `-h`; `echo` and `printf` pass except with
+an assignment of the variable. `orientation.sh` adds one fixed line (the command only, matched against
+`okfit trust` and `okfit trust --foreign-owner`) when `okfit context` reports `profile_source.held.remedy`.
 
 The session and validate hooks source the pluginfinity hook library first, read input only
 through `hook_input`, take the project from `hook_project_dir`, and

@@ -28,7 +28,7 @@ import { Trust } from "@okfit/profiles";
 import type { DateTime } from "effect";
 import { Console, Effect, Option, Path, Result, Schema } from "effect";
 import { Argument, CliError, Command, Flag } from "effect/cli";
-import { bundleFlag, noLocalFlag } from "../internal/bundle-flag.js";
+import { bundleFlag, configFlag, noLocalFlag } from "../internal/bundle-flag.js";
 import type { ProjectSet } from "../internal/bundle-set.js";
 import {
 	actingBundles,
@@ -59,12 +59,6 @@ const idArg = Argument.String("target").pipe(
 const targetsArg = Argument.String("targets").pipe(
 	Argument.variadic({ min: 1 }),
 	Argument.withDescription("one or more concepts: ids or paths to concept files"),
-);
-
-/** K-1: no `mustExist` — the handler stats the path itself, before building any layer. */
-const configFlag = Flag.File("config").pipe(
-	Flag.optional,
-	Flag.withDescription("explicit config file; skips discovery"),
 );
 
 const typeFlag = Flag.String("type").pipe(

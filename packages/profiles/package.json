@@ -23,6 +23,8 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
+		"./software-project": "./src/software-project/index.ts",
+		"./builtin": "./src/builtin.ts",
 		"./package.json": "./package.json"
 	},
 	"scripts": {

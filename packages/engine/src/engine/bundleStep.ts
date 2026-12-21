@@ -128,8 +128,8 @@ export interface StepRequest {
 /**
  * Validates one bundle from its inputs, on whatever `FileSystem` the caller provides (the engine provides the overlay
  * one). It runs outside the fact graph's commit turn: the caller commits the result as a source. The report is assembled
- * from the bundle fact, the conformance tier (`Validate.conformance`, not a check) and the report facts (profile
- * diagnostics, legacy keys, signals, migration); the lint findings are the checks', which the engine adds after. A typed
+ * from the bundle fact, the conformance tier (`Validate.conformance`, not a check) and the report facts (legacy keys,
+ * signals, migration); the lint and profile findings are the checks', which the engine adds after. A typed
  * failure is the caller's to turn into a value.
  *
  * @internal
@@ -170,7 +170,7 @@ export const bundleStep = Effect.fn("Engine.bundleStep")(function* (
 	const run: RunResult = {
 		bundle,
 		report: { conformance: Validate.conformance(bundle), lint: [] },
-		profileDiagnostics: facts.getOrThrow(report.profileDiagnostics(root)),
+		profileDiagnostics: [],
 		signals: facts.current(report.signals.get(root)),
 		migration: runMigrationAt === undefined ? [] : facts.current(runMigrationAt),
 		legacyKeys: facts.getOrThrow(report.legacyKeys(root)),

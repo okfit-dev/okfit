@@ -79,6 +79,28 @@ export const buildConfigLayer = (options: {
 			});
 
 /**
+ * The `OkfitConfigFile` layer over the machine's own tiers alone: the user's XDG file, the native one and the system `/etc`
+ * one, with no project resolver. `discover` on it lists exactly the sources below a project file, which is what a run with
+ * `--config` (whose own layer reads the one explicit path and nothing else) still needs to ask them: whether any says
+ * `[profiles] allow_code = false`, a machine-wide refusal that a flag cannot lift. A malformed file there fails the read, as
+ * it does without `--config`.
+ *
+ * @internal
+ */
+export const machineConfigLayer = (options?: {
+	/** The system config root, defaulting to `/etc`; tests only, like {@link buildConfigLayer}'s. */
+	readonly systemConfigDir?: string;
+}): Layer.Layer<OkfitConfigFile, never, FileSystem.FileSystem | Path.Path | AppDirs | Xdg> =>
+	AppConfig.layer(OkfitConfigFile, {
+		filename: "config.toml",
+		schema: OkfitConfig,
+		codec: TomlCodec,
+		strategy: MergeStrategy.firstMatch(),
+		parseOptions: { errors: "all" },
+		systemEtc: options?.systemConfigDir === undefined ? true : { dir: options.systemConfigDir },
+	});
+
+/**
  * The K-1 pre-flight and the provide, in that order and in one place: stat
  * `explicitConfigPath` with `FileSystem.exists` and fail with
  * `ConfigPathNotFoundError` BEFORE `buildConfigLayer` is called at all. This

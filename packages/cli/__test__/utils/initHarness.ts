@@ -2,10 +2,11 @@ import { mkdir, mkdtemp, readFile, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CliExit } from "@effected/cli-kit";
-import { Now, OkfitPlatform } from "@okfit/engine";
+import { Now } from "@okfit/engine";
 import { ConfigProvider, DateTime, Effect, Option } from "effect";
 import { initProgram } from "../../src/commands/init.js";
 import type { InitConfigLocation } from "../../src/internal/initWizard.js";
+import { cliPlatform } from "../../src/internal/platform.js";
 
 /** A hermetic project directory plus the environment the platform reads (never the host's HOME/XDG). */
 export interface InitProject {
@@ -55,7 +56,7 @@ export const runInit = (
 		},
 		project.cwd,
 	).pipe(
-		Effect.provide(OkfitPlatform),
+		Effect.provide(cliPlatform),
 		Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))),
 		Effect.provide(CliExit.layer),
 		Effect.provideService(Now, DateTime.makeUnsafe("2026-10-01T00:00:00.000Z")),

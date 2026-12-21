@@ -1,17 +1,19 @@
 import { assert, describe, it } from "@effect/vitest";
 import { CoreChecks, OkfitConfig } from "@okfit/core";
-import { Profiles, Publications } from "@okfit/profiles";
 import { DateTime, Duration, Effect, Option } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import { describeChecks, describeChecksOver, describeConfigStates } from "../../src/checks/status.js";
 import type { Rejection, SourceState } from "../../src/engine/configFiles.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
+import type { LoadedProfile } from "../../src/profiles/load.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { probe } from "../utils/checks.js";
 import { NOW, NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { softwareProject } from "../utils/profiles.js";
 
 const DEFAULTS: OkfitConfig = OkfitConfig.DEFAULTS;
 const NO_PROFILE = Option.none();
+const PUBLICATIONS = "software-project/publications";
 
 /** `NOW` moved on by `minutes`. */
 const after = (minutes: number) => DateTime.add(NOW, { minutes });
@@ -53,21 +55,23 @@ describe("describeChecks", () => {
 		});
 	});
 
-	it("adds the checks of the profile after the built-in ones, and none for a profile that lists none", () => {
-		const software = Option.getOrThrow(Profiles.get("software-project"));
-		const withProfile = describeChecks({ config: DEFAULTS, profile: Option.some(software) });
-		const bare = describeChecks({ config: DEFAULTS, profile: NO_PROFILE });
-		assert.deepStrictEqual(
-			withProfile.slice(0, bare.length).map((entry) => entry.id),
-			bare.map((entry) => entry.id),
-		);
-		assert.deepStrictEqual(
-			withProfile.slice(bare.length).map((entry) => entry.id),
-			[Publications.check.id],
-		);
-		assert.isAbove(bare.length, 0);
-		assert.strictEqual(entryOf(withProfile, Publications.check.id).source, "profile");
-	});
+	it.effect("adds the checks of the profile after the built-in ones, and none for a profile that lists none", () =>
+		Effect.gen(function* () {
+			const software = yield* softwareProject;
+			const withProfile = describeChecks({ config: DEFAULTS, profile: Option.some(software) });
+			const bare = describeChecks({ config: DEFAULTS, profile: NO_PROFILE });
+			assert.deepStrictEqual(
+				withProfile.slice(0, bare.length).map((entry) => entry.id),
+				bare.map((entry) => entry.id),
+			);
+			assert.deepStrictEqual(
+				withProfile.slice(bare.length).map((entry) => entry.id),
+				["software-project/project", PUBLICATIONS],
+			);
+			assert.isAbove(bare.length, 0);
+			assert.strictEqual(entryOf(withProfile, PUBLICATIONS).source, "profile");
+		}),
+	);
 
 	it("resolves a check's severity from the config's lint table, and marks one whose codes are all off", () => {
 		const config: OkfitConfig = { ...DEFAULTS, lint: { ...DEFAULTS.lint, broken_links: "off", missing_index: "info" } };
@@ -117,30 +121,34 @@ describe("describeChecks", () => {
 		);
 	});
 
-	it("shows a check a front end switched off as disabled-by-front-end, and lists no entry for a finding that is no check", () => {
-		const software = Option.some(Option.getOrThrow(Profiles.get("software-project")));
-		// The language server's set: `config-local-tracked` is a finding of the set step, not a registered check.
-		const entries = describeChecks({ config: DEFAULTS, profile: software, disabledChecks: NO_GIT_CHECKS });
-		assert.strictEqual(entryOf(entries, "untracked").status, "disabled-by-front-end");
-		assert.isUndefined(entries.find((entry) => entry.id === "config-local-tracked"));
-		assert.deepStrictEqual(
-			entries.map((entry) => entry.id),
-			describeChecks({ config: DEFAULTS, profile: software }).map((entry) => entry.id),
-		);
-		// Only the named check is off: every other one keeps the status it has without the set.
-		const plain = describeChecks({ config: DEFAULTS, profile: software });
-		for (const entry of entries) {
-			if (entry.id === "untracked") continue;
-			assert.strictEqual(entry.status, entryOf(plain, entry.id).status, entry.id);
-		}
-		// A profile's own check is switched off by id too.
-		const publications = describeChecks({
-			config: DEFAULTS,
-			profile: software,
-			disabledChecks: new Set([Publications.check.id]),
-		});
-		assert.strictEqual(entryOf(publications, Publications.check.id).status, "disabled-by-front-end");
-	});
+	it.effect(
+		"shows a check a front end switched off as disabled-by-front-end, and lists no entry for a finding that is no check",
+		() =>
+			Effect.gen(function* () {
+				const software = Option.some(yield* softwareProject);
+				// The language server's set: `config-local-tracked` is a finding of the set step, not a registered check.
+				const entries = describeChecks({ config: DEFAULTS, profile: software, disabledChecks: NO_GIT_CHECKS });
+				assert.strictEqual(entryOf(entries, "untracked").status, "disabled-by-front-end");
+				assert.isUndefined(entries.find((entry) => entry.id === "config-local-tracked"));
+				assert.deepStrictEqual(
+					entries.map((entry) => entry.id),
+					describeChecks({ config: DEFAULTS, profile: software }).map((entry) => entry.id),
+				);
+				// Only the named check is off: every other one keeps the status it has without the set.
+				const plain = describeChecks({ config: DEFAULTS, profile: software });
+				for (const entry of entries) {
+					if (entry.id === "untracked") continue;
+					assert.strictEqual(entry.status, entryOf(plain, entry.id).status, entry.id);
+				}
+				// A profile's own check is switched off by id too.
+				const publications = describeChecks({
+					config: DEFAULTS,
+					profile: software,
+					disabledChecks: new Set([PUBLICATIONS]),
+				});
+				assert.strictEqual(entryOf(publications, PUBLICATIONS).status, "disabled-by-front-end");
+			}),
+	);
 
 	it("keeps `planned` over a front end's switch, and `disabled-by-front-end` over config", () => {
 		const planned = probe({ id: "later", code: "broken-links", scope: "bundle", reads: {}, status: "planned" }).check;
@@ -223,6 +231,35 @@ describe("describeConfigStates", () => {
 	});
 });
 
+describe("describeConfigStates over the profile files a resolution read", () => {
+	const sources = [{ path: "/repo/okfit.toml", tier: "project" as const }];
+	const note = (refusal: string | undefined) => ({
+		manifest: "/repo/prof/okfit-profile.toml",
+		module: "/repo/prof/checks.js",
+		digest: "d",
+		...(refusal === undefined ? {} : { refusal }),
+	});
+
+	it("lists a profile whose current text is refused as rejected, tier profile, with the reason as one plain line", () => {
+		const states = describeConfigStates(sources, [], [note('[bundle.profile] path "prof": not valid TOML\nat line 2')]);
+		assert.deepStrictEqual(states.at(-1), {
+			path: "/repo/prof/okfit-profile.toml",
+			tier: "profile",
+			state: "rejected",
+			reason: '[bundle.profile] path "prof": not valid TOML at line 2',
+		});
+		assert.strictEqual(states.length, 2);
+	});
+
+	it("lists nothing for a profile that loaded, and a manifest several bundles name once", () => {
+		assert.deepStrictEqual(describeConfigStates(sources, [], [note(undefined)]), [
+			{ path: "/repo/okfit.toml", tier: "project", state: "committed", reason: null },
+		]);
+		const states = describeConfigStates(sources, [], [note("refused"), note("refused")]);
+		assert.strictEqual(states.filter((state) => state.tier === "profile").length, 1);
+	});
+});
+
 describe("Engine.checkStatus", () => {
 	const SEED = {
 		[`${ROOT}/a.md`]: moduleConcept("A", "Text."),
@@ -276,4 +313,61 @@ describe("Engine.checkStatus", () => {
 			assert.strictEqual(NOW.epochMilliseconds + 14 * 60_000, after(14).epochMilliseconds);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
+});
+
+describe("describeChecks for a profile whose code did not load", () => {
+	/** A profile that declares one check and one code, as it stands when the switch kept its module from loading. */
+	const notLoaded = (code: "disallowed" | "untrusted"): LoadedProfile => ({
+		name: "recipes",
+		origin: "builtin",
+		manifest: {
+			profile: { name: "recipes", contract: 1, checks: "./checks.js" },
+			lint: {},
+			codes: { "missing-photo": { description: "A Recipe has no photo.", default: "warn" } },
+			checks: {
+				photos: { codes: ["missing-photo", "broken-links"], scope: "document", kind: "memoized", requires: ["disk"] },
+			},
+		},
+		config: { extensions: {} },
+		checks: [],
+		code,
+	});
+
+	it("lists a declared check as profile-code-disallowed when the config disallowed the code, with its declaration", () => {
+		// The project made the core code an error, so the check's two codes resolve differently (`warn` by the manifest).
+		const config: OkfitConfig = { ...DEFAULTS, lint: { ...DEFAULTS.lint, broken_links: "error" } };
+		const entries = describeChecks({ config, profile: Option.some(notLoaded("disallowed")) });
+		const bare = describeChecks({ config, profile: NO_PROFILE });
+		assert.deepStrictEqual(
+			entries.slice(0, bare.length).map((entry) => entry.id),
+			bare.map((entry) => entry.id),
+		);
+		assert.deepStrictEqual(entries.slice(bare.length), [
+			{
+				id: "recipes/photos",
+				source: "profile",
+				scope: "document",
+				codes: ["recipes/missing-photo", "broken-links"],
+				kind: "memoized",
+				severity: "mixed",
+				status: "profile-code-disallowed",
+				requires: ["disk"],
+			},
+		]);
+	});
+
+	it("lists it as checkout-untrusted when the profile's checkout is not trusted", () => {
+		const entries = describeChecks({ config: DEFAULTS, profile: Option.some(notLoaded("untrusted")) });
+		assert.strictEqual(entryOf(entries, "recipes/photos").status, "checkout-untrusted");
+	});
+
+	it("lists no check for a profile that has none, and keeps a loaded profile's checks as they were", () => {
+		const bare = describeChecks({ config: DEFAULTS, profile: NO_PROFILE });
+		const loaded = {
+			...notLoaded("disallowed"),
+			code: "none" as const,
+			manifest: { profile: { name: "recipes", contract: 1 } },
+		};
+		assert.strictEqual(describeChecks({ config: DEFAULTS, profile: Option.some(loaded) }).length, bare.length);
+	});
 });

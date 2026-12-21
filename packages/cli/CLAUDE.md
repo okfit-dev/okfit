@@ -14,7 +14,8 @@ may act on is `okf/decisions/cli-acts-on-every-writable-bundle.md`.
 
 `okfit context` prints the same orientation data (project root, bundle
 root, config path, profile, vocabulary, and the engine's `checks` with each
-one's status and the `config_states`) without loading the bundle — cheap
+one's status, the `config_states`, `profile_source`, the profile's `codes`, and each type's `origin` and `scaffold`)
+without loading the bundle — cheap
 enough for a Claude Code hook to call on every session and every in-bundle
 write.
 
@@ -26,7 +27,12 @@ resolver chain:
 - **`--config <file>` given:** the path is statted first (`FileSystem.exists`,
   before any layer is built — K-1), then `AppConfig.layer` is built with
   `resolvers: [ConfigResolver.explicitPath(path)]` and `xdg: false`. No
-  upward walk, no XDG probe, no `systemEtc` tier.
+  upward walk, no XDG probe, no `systemEtc` tier. The one exception is a
+  refusal: `readProjectConfigFile` (`config/resolve.ts`) still reads the user,
+  native and system tiers through `machineConfigLayer` to find a
+  `[profiles] allow_code = false` there (`refusedBy`), and reads nothing else
+  from them. A file there that does not parse fails the run, as it does without
+  the flag.
 - **No `--config`:** `AppConfig.layer` with
   `resolvers: [ConfigResolver.upwardWalk({ filenames: [".okfit.toml",
   "okfit.toml", ".config/okfit.toml"], cwd, name: "project" })]` (C-1/C-2,
@@ -40,7 +46,7 @@ skips it), on every present bundle by default and on one with `--bundle <name>`.
 it always printed (pinned by `__test__/e2e/single-bundle-output.snapshot.json`); the JSON envelopes only gain keys
 (`bundles`, `config_sources`, `checkouts` on `context` only when the config declares some, `bundle`, `cross_edges`, `by_bundle`). Writes go through the engine's access guard: a run
 over every bundle skips a read-only one with a note on stderr, a run that names one (or a file in it) is refused, exit
-`64`, as are an unknown `--bundle` and a bundle set that cannot exist. `mv` acts on the one bundle its target lies in; `sync --publication <id>` finds the bundle that holds the id as a
+`64`, as are an unknown `--bundle` and a bundle set that cannot exist. `mv` acts on the one bundle its target lies in; `new` makes its concept in the one bundle `--bundle` names, else the project's own, else the only present one (`creatingBundle`); `sync --publication <id>` finds the bundle that holds the id as a
 Publication (`publicationHolder`: one holder is used, several are a usage error naming them and asking for `--bundle`,
 a read-only holder is refused unless `--dry-run`). An id several bundles hold needs `--bundle` wherever it is a target. `validate --fix`
 fixes every bundle in its scope, each through `applyMigrationFixes`; it takes the several-bundle form (`by_bundle`) by how
@@ -97,10 +103,14 @@ Exit codes: `0` clean, `1` lint/profile errors, `2` conformance errors, `3`
 infrastructure failure, `64` usage error, `130` interrupt. See `README.md`
 for the full table and the JSON envelope.
 
+To run the built bin by hand, after `pnpm build`, preload the sibling resolver, as the e2e tests do: `node --import /abs/path/to/repo/lib/test/built-siblings.mjs /abs/path/to/repo/packages/cli/dist/prod/npm/pkg/bin/okfit.js <args>` (the bare bin cannot resolve its `@okfit/*` siblings).
+
 Global audience flags (`--audience <human|agent|ci>`, `--human`, `--agent`,
 `--ci`, env `OKFIT_AUDIENCE`; more than one is exit `64`) are valid on every
 subcommand. The audience shapes output and gates prompting; it never
-refuses a command. Prompts (the `okfit verify` picker, the `okfit init`
+refuses a command, except `okfit trust`, which refuses an agent audience when it would record a grant (`agentRefusal` in
+`commands/trust.ts`, exit `64`; `--list`, `--dry-run` and `untrust` are allowed): only the user grants profile code, and the
+refusal is a second layer behind the plugin's guard, not a boundary. Prompts (the `okfit verify` picker, the `okfit init`
 wizard) run only when interactive and are loaded lazily (`ink`/`react`);
 cancelling is exit `130` with nothing written. `render/human.ts`'s `line`
 and `human` take `{ paint }` (the kit's `SeverityPaint`), not `{ color }`.
@@ -169,6 +179,10 @@ src/
     sync.ts                     -- syncCommand: flags/argument, the full handler
     sync-confirm.ts             -- syncWithConfirm: the interactive plan-and-confirm; carries the clock warning on the screen
     mv.ts                        -- mvCommand: moves a concept and rewrites every reference (engine's runMove)
+    new.ts                       -- newCommand: makes one concept through its type's scaffold (engine's runNew); the bundle comes from creatingBundle
+    trust.ts                     -- trustCommand, untrustCommand: `okfit trust` (`okf/decisions/profile-code-grants.md`; plan over a resolution under no grants, confirm, record in the per-user
+                                    profile-code grants file; `--yes --dry-run --track --foreign-owner --list`) and `okfit untrust` (`--prune`, `--all`); imports no profile code.
+                                    `main.ts` provides the grants layer (`internal/platform.ts`) and the `OKFIT_TRUSTED_ROOTS` override
     query.ts                     -- queryCommand (list/get/neighbors subcommands over @okfit/engine's ConceptQuery; browse over every acting bundle)
     bundles.ts                    -- bundlesCommand (the list) with bundlesAddCommand / bundlesMountCommand / bundlesUpdateCommand beneath it, over the
                                     engine's inspectCheckouts / mountCheckouts / updateCheckouts; MountLayer (MountPlumbing on Git,
@@ -184,7 +198,8 @@ src/
     context.ts                  -- humanContext (human half; the envelope half is
                                     @okfit/engine's ContextEnvelope/contextEnvelope; prints a `check <id>: <status>`
                                     line per check that is not implemented, a `config rejected` line per rejected
-                                    source and `checks: <n> implemented`)
+                                    source and `checks: <n> implemented`; `profile source:`/`profile description:`,
+                                    a `codes:` block and a `scaffold:` line per type, every string through `oneLine`)
     human.ts                     -- Counts, line, human, humanDoc (the Doc form, with
                                     GitHub annotations), annotationDir, summary
     sync.ts                       -- humanSync (human half of @okfit/engine's SyncEnvelope), humanClockWarning (the one stderr line for
@@ -194,6 +209,8 @@ src/
                                       of @okfit/engine's VerifyEnvelope; the Doc forms print via Doc.print),
                                       notCurrentReason (the next step a skip or left-out line names, per kind)
     move.ts                        -- MoveLines, humanMoveDoc (human half of @okfit/engine's MoveEnvelope)
+    trust.ts                       -- trustPlanLines, humanTrustDoc, humanGrantsDoc, humanUntrustDoc (human half of the trust envelope; every value through oneLine)
+    new.ts                         -- NewLines, humanNewDoc (human half of @okfit/engine's NewEnvelope; every value through oneLine)
     stale.ts                       -- humanStale / humanStaleDoc (ids link to their concept file), humanMalformed, staleSummary
     bundles.ts                     -- humanBundles (human half of @okfit/engine's BundlesEnvelope: a block per checkout, outcome
                                       line first after mount/update), REASON_WORDS (one phrase per reason, closed over the union)
@@ -211,13 +228,13 @@ src/
                                       argument), publicationHolder (the bundle that holds a Publication id), documentBundle (the
                                       bundle a --document path belongs to), scopeSet / targetScopes (positional targets over
                                       several bundles), targetsAgree (--bundle X vs a target in another bundle),
-                                      destinationStays (mv), jsonBundles, printSkipped / printSources. Commands never re-derive any of it
+                                      destinationStays (mv), creatingBundle (new), jsonBundles, printSkipped / printSources. Commands never re-derive any of it
     report-set.ts                 -- reportOf / reportEnvelope: the findings, exit code and JSON envelope validate and lint share (the findings are narrowed to the targets, then a check failure every document shares is folded to one by the engine's `foldCheckFailures`)
     print-set.ts                  -- printSetText: validate/lint text over a set (a heading per bundle, the set's own
                                       findings under `project`, one line per not-mounted bundle); one bundle prints as before
     format.ts                     -- Format: the --format human|json GlobalFlag.Setting, attached with
-                                      Command.withGlobalFlags to the eight commands that have it (validate, context,
-                                      lint, stale, mv, sync, verify, query list/get/neighbors), and withFormat, which
+                                      Command.withGlobalFlags to the nine commands that have it (validate, context,
+                                      lint, stale, mv, new, sync, verify, query list/get/neighbors), and withFormat, which
                                       hands a handler its value as input.format; graph keeps a local --format
     usageEnvelope.ts              -- usageEnvelope (the exit-64 JsonErrorEnvelope main.ts's renderUsageError prints
                                       for a parse-time usage error under --format json), plus the graph-only
@@ -284,7 +301,7 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   it. `@okfit/cli` carries no `peerDependencies` block itself — it is where
   core's and profiles' Convention A dependency chain terminates, since a CLI
   bin is installed, never depended on.
-- `--format` is `CliFormat.flag(["json"], { aliases: { human: "auto" }, default: "human" })` declared once as the `Format` `GlobalFlag.Setting` (`internal/format.ts`) and attached with `Command.withGlobalFlags([Format])` to the eight commands that take it; handlers get the value through `withFormat` as `input.format`, and `main.ts`'s `renderUsageError` asks `setting(Format)` for the #485 envelope. `init` and the bare `query` group declare nothing, so `--format` there is an ordinary usage error. `graph` keeps a local flag (`custom: ["mermaid", "dot"]`, default `mermaid`) because effect 4.1.6 rejects two global settings with one flag name (spencerbeggs/effected#1435); `main.ts` checks its argv narrowly. JSON prints through `CliFormat.printJson(value, { indent: 0 })`, the same single-line bytes as before. Pass the explicit type arguments: `default` also feeds inference of the built-in set, which otherwise widens to include `human`.
+- `--format` is `CliFormat.flag(["json"], { aliases: { human: "auto" }, default: "human" })` declared once as the `Format` `GlobalFlag.Setting` (`internal/format.ts`) and attached with `Command.withGlobalFlags([Format])` to the nine commands that take it; handlers get the value through `withFormat` as `input.format`, and `main.ts`'s `renderUsageError` asks `setting(Format)` for the #485 envelope. `init` and the bare `query` group declare nothing, so `--format` there is an ordinary usage error. `graph` keeps a local flag (`custom: ["mermaid", "dot"]`, default `mermaid`) because effect 4.1.6 rejects two global settings with one flag name (spencerbeggs/effected#1435); `main.ts` checks its argv narrowly. JSON prints through `CliFormat.printJson(value, { indent: 0 })`, the same single-line bytes as before. Pass the explicit type arguments: `default` also feeds inference of the built-in set, which otherwise widens to include `human`.
 - **Paths are the kit's `CliPath`** (pure strings, no `Path` service). `render/human.ts#displayRoot` (`CliPath.shown` with `strict: true`, no `oneLine` wrap) is text for a
   person and strips control, bidi, invisible and private-use characters and turns look-alike spaces into spaces; a field a program reads back (a JSON `path` or `root`) uses `dataRoot`
   (`CliPath.relative` with `climb: 0`, else the path as given) so the bytes do not change. A file link is

@@ -43,13 +43,43 @@ validation on the file without any further setup.
   declares a different version, the lint `config-okf-version-stale` reports
   the config value as stale; okfit never edits the config file.
 - `[bundle]` -- `path` (default `"okf"`), `profile` (default
-  `"software-project"`), and `non_concepts`, an array of globs naming the
+  `"software-project"`; or a table, `[bundle.profile]` with exactly one of
+  `path = "tools/profile"` (a directory holding `okfit-profile.toml`, inside
+  the project) or `package = "@acme/okfit-profile"` (a dependency of the
+  project), which only a project's config can name; its code runs only when the project's config says `[profiles] allow_code = true` (for the project's own bundle and for a bundle in the project's repository that no declared checkout holds and that lies in no repository of its own), and for a bundle in a declared checkout only when that checkout is also `trusted`. Profile code is fully trusted code: it can hang okfit, since the 5 second limit covers only the import promise), and `non_concepts`, an array of globs naming the
   typeless or frontmatter-less `.md` files the bundle allows (OKF 0.3 §3.2
   lets such files exist; this is okfit's opinion). Core has no default; the
   software-project profile sets `**/README.md`, `**/AGENTS.md`,
   `**/CONTRIBUTING.md` and `**/SKILL.md`. A value in the config replaces
   that list; `[]` allows none; an invalid glob, or one with a `[` or `{` that never closes (to match the character write '\[' in single quotes or "\\[" in double quotes), fails config load. With no
   key at all the lint `non_concept_unlisted` is silent.
+- `[profiles]` -- `allow_code` (boolean, default `false`): whether okfit may import
+  the code of a profile named by `[bundle.profile]` `path` or `package`. It runs
+  only when the project file or `okfit.local.toml` says `true`; `false` in either
+  wins over a `true` in the other. A local file that git tracks grants nothing (a
+  clone would bring it), `config-local-tracked` says so. A user-level or system config can only withhold:
+  `false` there holds the code in every project, `true` there grants nothing and is
+  `config-misplaced-key`, and so is a `[profiles]` in a mounted bundle's own config.
+  Profiles that ship with okfit are unaffected. `[checkouts.<name>] trusted`
+  (default `false`) lets the code of a profile a bundle in that checkout names
+  run; only the project's config or its (untracked) local file can set it. A profile whose
+  code did not run still loads its manifest, `okfit context` lists its checks as
+  `profile-code-disallowed` or `checkout-untrusted`, and one
+  `profile_code_skipped` finding (`info`) says why. Turn the code on with
+  `allow_code = true` in the project's `okfit.toml` (or `okfit.local.toml`) once you
+  trust the repository; `--no-local` does not read a local `true` as a grant. `true`
+  alone is not enough: the user must also grant the repository on their machine with
+  `okfit trust` (it shows the profiles and digests, then asks; the code stays held as
+  `ungranted` until then, and again as `grant-stale` when the profile's manifest or entry
+  module changes; files the entry module imports are not checked). Only the
+  user grants: never run `okfit trust` yourself, never set `OKFIT_TRUSTED_ROOTS` (the
+  variable CI sets to grant its checkout), and when a profile is held for a grant, give the
+  user the command in a `bash` code block; the plugin's guard denies both, and the CLI itself
+  refuses `okfit trust` (exit 64) when its audience is an agent. `okfit trust
+  --list`, `--dry-run` and `okfit untrust` are fine to run. A config
+  found in a directory above the one you stand in, a file another user owns, a bundle
+  in a nested repository no trusted checkout holds, and an editor workspace in
+  restricted mode all hold the code too.
 - `[concepts]` -- `required` (array of frontmatter keys every concept must
   carry) and `tags.required` (array of tags every concept must carry).
 - `[lifecycle]` -- `default_stale_after`, a `StaleAfterDuration`: either
@@ -88,6 +118,10 @@ validation on the file without any further setup.
   | `legacy_timestamp` | `info` |
   | `config_unknown_key` | `warn` |
   | `config_okf_version_stale` | `warn` |
+  | `scaffold_invalid` | `warn` |
+  | `profile_unloadable` | `error` |
+  | `profile_contract_unsupported` | `error` |
+  | `profile_code_skipped` | `info` |
   | `stale` | `info` |
   | `walk_unreadable` | `warn` |
   | `read_changed` | `warn` |
@@ -103,8 +137,6 @@ validation on the file without any further setup.
   | `generated_missing` | `warn` |
   | `computation_missing` | `warn` |
   | `generated_at_future` | `warn` |
-  | `publication_drift` | `warn` |
-  | `publication_orphan` | `error` |
   | `surface_unmatched` | `warn` |
   | `index_metadata_invalid` | `warn` |
   | `entry_ignored` | `warn` |
@@ -126,6 +158,14 @@ validation on the file without any further setup.
   merged config declares no types at all, and `status_missing` (a concept
   with neither `status` nor `verified`, which the spec reads as `stable`)
   is the one severity the software-project profile raises, to `warn`.
+
+  A profile's own codes are written `<profile>/<name>` and are set in a
+  sub-table, `[lint.<profile>]`, under the name with its hyphens turned to
+  underscores. `software-project` has five: `project_missing`,
+  `project_multiple` and `project_not_at_root` (default `error`),
+  `publication_drift` (default `warn`) and `publication_orphan` (default
+  `error`). The last two used to be keys of `[lint]` itself; set there now,
+  they draw `config_unknown_key`, which names the table they moved to.
 - `[types.<Name>]` -- `description?`, `guidance?`, `required?: string[]`,
   `require_verified?: boolean`, and a `fields.<key>` sub-map (each field is
   `{description, values?, kind?: "path"}`).
@@ -276,7 +316,7 @@ Details that surprise:
   is exempt from `require-verified-unmet`, so a freshly authored bundle
   can validate clean before anyone has run `okfit verify`.
 
-The profile also carries a `layout` (`root.{index,log,project}` plus nineteen
+The profile also carries a `layout` (nineteen
 directories: `modules/`, `decisions/`, `conventions/`, `interfaces/`,
 `references/`, `runbooks/`, `glossary/`, `limitations/`, `models/`,
 `gotchas/`, `consumers/`, `roadmaps/`, `measurements/`, `invariants/`,

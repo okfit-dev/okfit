@@ -100,7 +100,7 @@ describe("runSet", () => {
 				});
 				const out = yield* runAll(dir);
 				const profileOf = (name: string) => resultOf(out.runs, name).profileDiagnostics.map((d) => d.code);
-				assert.deepStrictEqual(profileOf("aa"), ["project-missing"]);
+				assert.deepStrictEqual(profileOf("aa"), ["software-project/project-missing"]);
 				assert.deepStrictEqual(profileOf("bb"), []);
 			}),
 		),

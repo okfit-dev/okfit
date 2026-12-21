@@ -1,7 +1,7 @@
 /**
- * Named okfit configuration profiles: derivation of `generated.at` and
- * `generated.by` from git, and the `software-project` profile's config,
- * layout, and bundle checks.
+ * The okfit library half of profiles: derivation of `generated.at` and `generated.by` from git, provenance and trust,
+ * the Publication helpers and the profile frontmatter keys. The `software-project` profile itself is
+ * `@okfit/profiles/software-project`, and the list the distribution ships is `@okfit/profiles/builtin`.
  *
  * @packageDocumentation
  */
@@ -29,11 +29,8 @@ export {
 } from "./Derivation.js";
 export type { GitHistoryShape, PathLogOptions } from "./GitHistory.js";
 export { GitHistory, GitHistoryError, PathHistoryEntry } from "./GitHistory.js";
-export type { DocsPreset, Layout, LayoutDirectory, Profile, ProfileName, SurfaceTemplate } from "./Profile.js";
-export { PROFILE_NAMES, ProfileDiagnostic, ProfileDiagnosticCode } from "./Profile.js";
 export type { ProfileFieldName, ProfileKey } from "./ProfileKeys.js";
 export { PROFILE_FIELD_NAMES, ProfileKeys } from "./ProfileKeys.js";
-export { Profiles } from "./Profiles.js";
 export { Provenance } from "./Provenance.js";
 export type { RendersEntry } from "./Publications.js";
 export { PUBLICATION_TYPE, Publications, SURFACE_TYPE } from "./Publications.js";

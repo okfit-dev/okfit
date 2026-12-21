@@ -17,5 +17,5 @@ A concept's trust signal splits into the part that needs the clock and the part 
 
 ## Performance
 
-* `publication-drift` hashes no source while that code is `off`.
+* `software-project/publication-drift` hashes no source while that code is `off`.
 * `Trust.signals` no longer opens a `Trust.signal` span for each concept. A call to `Trust.signal` alone still opens it. A trace of an edit on a large bundle is much smaller; a dashboard that counted `Trust.signal` spans under `Validate.run` will see none there.

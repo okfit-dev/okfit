@@ -160,5 +160,4 @@ export type EngineFactServices = Digest.Digest | Path.Path | GitFacts | DiskFact
  * @public
  */
 export type OutsideService<Q extends OutsideState> =
-	| ("git" extends Q ? GitFacts : never)
-	| ("disk" extends Q ? DiskFacts : never);
+	("git" extends Q ? GitFacts : never) | ("disk" extends Q ? DiskFacts : never);

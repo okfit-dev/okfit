@@ -12,6 +12,7 @@ import {
 	contributionRules,
 	describeChecks,
 	describeConfigStates,
+	describeProfile,
 	describesOwnBundle,
 	jsonError,
 	provideConfig,
@@ -22,7 +23,7 @@ import {
 } from "@okfit/engine";
 import { Console, Effect, Layer, Option, Path, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
-import { bundleFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
+import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
 import {
 	exitForNamedInvalid,
 	notMountedLine,
@@ -40,12 +41,6 @@ import { CLI_VERSION } from "../version.js";
 
 /** What the session-start contribution report runs on: git and the live GitHub services. Bound once at module scope. */
 const ContributionLayer = Layer.mergeAll(Git.layer, SubmitGitHub.layer);
-
-/** K-1: no `mustExist` — the handler stats the path itself, before building any layer. */
-const configFlag = Flag.File("config").pipe(
-	Flag.optional,
-	Flag.withDescription("explicit config file; skips discovery"),
-);
 
 const trustFlag = Flag.Boolean("trust").pipe(
 	Flag.withDefault(false),
@@ -192,6 +187,12 @@ export const contextCommand = Command.make(
 				// missing token, no network or a timeout is `not-checked`, never an error).
 				const contributing = yield* contributionRules(set, checkouts).pipe(Effect.provide(ContributionLayer));
 
+				const profileDescription = describeProfile({
+					config: ownless ? { extensions: {} } : merged,
+					profile: ownless || requestedNone ? Option.none() : profile,
+					profileProse: primary === undefined ? resolved.profileProse : primary.profileProse,
+					...(primary === undefined ? {} : { standing: { held: primary.held, grant: primary.grant } }),
+				});
 				const envelope = contextEnvelope({
 					cliVersion: CLI_VERSION,
 					projectRoot,
@@ -215,7 +216,12 @@ export const contextCommand = Command.make(
 					// A set with no bundle of its own, or an invalid bundle, has no engine to describe: the registry is listed
 					// only for a bundle that could be loaded. Every source this command read is committed (it fails on a rejected one).
 					checks: unloadable ? [] : describeChecks({ config: merged, profile }),
-					configStates: describeConfigStates(set.sources),
+					configStates: describeConfigStates(
+						set.sources,
+						[],
+						[...resolved.profileSources, ...set.bundles.flatMap((entry) => entry.profileSources)],
+					),
+					profileDescription,
 					...(trust === undefined ? {} : { trust }),
 				});
 

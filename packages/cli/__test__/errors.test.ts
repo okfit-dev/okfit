@@ -11,6 +11,7 @@ import {
 	DocumentPathError,
 	InitOverwriteError,
 	MoveError,
+	NewError,
 	NotAPublicationError,
 	ProjectGitError,
 	PublicationNotFoundError,
@@ -20,6 +21,7 @@ import {
 	SyncPlanStaleError,
 	SyncPublicationConflictError,
 	TargetResolutionError,
+	TrustError,
 	UnknownBundleError,
 	UnknownCheckoutError,
 	VerifyConceptNotFoundError,
@@ -433,6 +435,33 @@ describe("renderFailure keeps a line break taken from an argument on one line (#
 		oneErrorLine(lines);
 	});
 
+	it("NewError: every reason is one error line, with the type, the file and the listed names cleaned", () => {
+		const reasons = [
+			new NewError({ reason: "unknown-type", type: forged, known: [forged, "Decision"] }),
+			new NewError({
+				reason: "scaffold",
+				type: forged,
+				problem: "ScaffoldOptionInvalid",
+				detail: `the option ${forged}`,
+			}),
+			new NewError({ reason: "destination-exists", type: forged, file: forged }),
+			new NewError({ reason: "symlinked", type: forged, file: forged }),
+			new NewError({ reason: "symlink-escape", type: forged, file: forged }),
+		];
+		for (const error of reasons) {
+			const lines = renderTyped(error);
+			assert.strictEqual(lines.length, 1, error.reason);
+			assert.isTrue((lines[0] ?? "").startsWith("error: "), error.reason);
+			oneErrorLine(lines);
+		}
+		assert.include(renderTyped(reasons[0] as NewError)[0] ?? "", `no concept type "${shown}"`);
+		assert.isFalse(
+			renderTyped(reasons[2] as NewError)
+				.join("\n")
+				.includes("NewError"),
+		);
+	});
+
 	it("MoveError: a destination on one line, a list of files kept as lines", () => {
 		const reserved = renderTyped(new MoveError({ reason: "reserved", detail: forged }));
 		assert.deepStrictEqual(reserved, [`error: ${shown} is a reserved file name`]);
@@ -537,7 +566,12 @@ describe("renderFailure: no refusal starts a line from a break inside a value (#
 		"MoveError (aliased)": (v) => new MoveError({ reason: "aliased", detail: MoveError.list([v("a"), v("b")]) }),
 		"MoveError (write-refused)": (v) =>
 			new MoveError({ reason: "write-refused", detail: MoveError.list([v("a"), v("b")]) }),
+		"NewError (unknown-type)": (v) => new NewError({ reason: "unknown-type", type: v("a"), known: [v("b"), v("c")] }),
+		"NewError (destination-exists)": (v) => new NewError({ reason: "destination-exists", type: v("a"), file: v("b") }),
+		"NewError (symlinked)": (v) => new NewError({ reason: "symlinked", type: v("a"), file: v("b") }),
+		"NewError (symlink-escape)": (v) => new NewError({ reason: "symlink-escape", type: v("a"), file: v("b") }),
 		RepositoryConfigRefusedError: (v) => new RepositoryConfigRefusedError({ directory: v("a"), keys: [v("b")] }),
+		TrustError: (v) => new TrustError({ reason: "owner", message: `a ${v("a")} b ${v("b")}` }),
 	};
 
 	/** The class names `instanceof`-tested in `errors.ts`, which a row must cover. */

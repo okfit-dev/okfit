@@ -5,15 +5,24 @@ import { ErrorText, UntrustedText } from "@effected/kit";
 import { descend } from "@effected/walker";
 import type { Access, ContributeConfig } from "@okfit/core";
 import { Diagnostic, OkfitConfig, Reference, RepoIdentity } from "@okfit/core";
-import type { Profile } from "@okfit/profiles";
 import { Effect, FileSystem, Option, Path, PlatformError, Runtime, Schema, Struct } from "effect";
+import type { Digest } from "effect/crypto";
 import { ConfigMalformedError } from "../errors.js";
+import type { ProfileGrantView, ProfileHeld } from "../grants/held.js";
+import { CODE_UNSET_BECAUSE, heldFor, standingOf, withForeignOwnerHint } from "../grants/held.js";
+import type { ProfileRefusal, ProfileScope, ProfileSourceNote } from "../profiles/external.js";
+import { foreignOwned } from "../profiles/external.js";
+import type { LoadedProfile } from "../profiles/load.js";
+import type { ProfileResolver } from "../profiles/resolver.js";
+import { untrustedLine } from "../render/plainLine.js";
 import { realOrAbsent, withinRoot } from "../validate/repository.js";
 import type { Boundary, BoundaryAnchor, KnownCheckout } from "./boundary.js";
 import { escapeText, resolveBoundary } from "./boundary.js";
 import type { ConfigSourceInfo } from "./local.js";
+import type { ProfileProse } from "./prose.js";
 import type { ResolvedProjectConfig } from "./resolve.js";
 import { mergeWithProfile } from "./resolve.js";
+import { nestedRepositoryOf } from "./workingRepository.js";
 
 /**
  * Whether a bundle's root is there and readable: `invalid` is a governing config that fails to parse, or a bundle whose
@@ -76,8 +85,22 @@ export interface BundleEntry {
 	readonly projectRoot: string;
 	/** `DEFAULTS < profile < the bundle's governing file`. */
 	readonly config: OkfitConfig;
-	readonly profile: Option.Option<Profile>;
+	readonly profile: Option.Option<LoadedProfile>;
 	readonly profileName: string;
+	/**
+	 * The strings of `config` the profile wrote and the bundle's own files did not override: another author's text, so a
+	 * front end shows it as it shows another repository's, even for the project's own bundle.
+	 */
+	readonly profileProse: ProfileProse;
+	/** The files the bundle's profile (by `path` or `package`) was read from, and why its current text is not in force when it is not: what the engine records as `profile` config sources. */
+	readonly profileSources: ReadonlyArray<ProfileSourceNote>;
+	/**
+	 * Why the bundle's profile code did not run, with the command or edit that lifts the hold (`undefined` when it ran, or the
+	 * profile is built in or has no code module).
+	 */
+	readonly held: ProfileHeld | undefined;
+	/** The state of the grant that covers the bundle's profile code; `null` for a built-in profile and one with no code module. */
+	readonly grant: ProfileGrantView | null;
 	readonly configPath: string | undefined;
 	readonly access: Access;
 	/**
@@ -267,6 +290,7 @@ const MISPLACED_KEYS = [
 	["contribute", "knowledge repository's root okfit.toml"],
 	["submit", "consumer's config (the project's okfit.toml)"],
 	["settle", "consumer's config (the project's okfit.toml)"],
+	["profiles", "consumer's config (the project's okfit.toml or its okfit.local.toml)"],
 ] as const;
 
 const narrower = (a: Access, b: Access): Access => (a === "read" || b === "read" ? "read" : "read-write");
@@ -502,8 +526,13 @@ const ownRepository = (
 interface Governing {
 	readonly state: BundleState;
 	readonly config: OkfitConfig;
-	readonly profile: Option.Option<Profile>;
+	readonly profile: Option.Option<LoadedProfile>;
 	readonly profileName: string;
+	readonly profileFindings: ReadonlyArray<ProfileRefusal>;
+	readonly profileSources: ReadonlyArray<ProfileSourceNote>;
+	readonly profileProse: ProfileProse;
+	readonly held: ProfileHeld | undefined;
+	readonly grant: ProfileGrantView | null;
 	readonly configPath: string | undefined;
 	readonly issues: ReadonlyArray<Diagnostic>;
 }
@@ -548,14 +577,29 @@ const readGoverning = (
 	options: {
 		readonly issueConfig: OkfitConfig;
 		readonly untrusted?: CheckoutOrigin & { readonly checkouts: ReadonlyArray<KnownCheckout> };
+		/** The repository a profile this bundle's config names may not leave, and whether its code may run there. */
+		readonly profileScope: Pick<ProfileScope, "confineRoot" | "code" | "owner" | "grant">;
+		/** Why the code of a profile this bundle's config names did not run, for the finding that says so (`profileScope.code` is not `run`). */
+		readonly withheld: ProfileHeld | undefined;
 	},
-): Effect.Effect<Governing, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
+): Effect.Effect<
+	Governing,
+	PlatformError.PlatformError,
+	FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver
+> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const file = path.join(root, GOVERNING_FILE);
 		const defaults = yield* mergeWithProfile({ extensions: {} });
-		const absent: Governing = { state: "not-mounted", ...defaults, configPath: undefined, issues: [] };
+		const absent: Governing = {
+			state: "not-mounted",
+			...defaults,
+			held: undefined,
+			grant: null,
+			configPath: undefined,
+			issues: [],
+		};
 		const { untrusted } = options;
 		// Under a checkout, a read the checkout makes fail is that bundle's finding, named for what failed.
 		const unreadable = (what: "directory" | "okfit.toml", target: string): Governing => ({
@@ -616,28 +660,162 @@ const readGoverning = (
 			parsed,
 			MISPLACED_KEYS.map(([key]) => key),
 		);
-		const merged = yield* mergeWithProfile(own);
-		const issues = MISPLACED_KEYS.filter(([key]) => parsed[key] !== undefined).flatMap(([key, where]) =>
-			severityIssue(
-				merged.config,
-				"config-misplaced-key",
-				file,
-				`"${key}" in ${file} is ignored; it belongs in the ${where}`,
+		// The bundle's own config names the profile: another user's file is not trusted to name code.
+		const foreignConfig =
+			options.profileScope.code === "run"
+				? yield* foreignOwned(
+						options.profileScope.owner,
+						[["the bundle's okfit.toml", file]],
+						options.profileScope.grant,
+					)
+				: undefined;
+		const foreignHold =
+			foreignConfig === undefined
+				? undefined
+				: heldFor("owner", withForeignOwnerHint(foreignConfig.because, foreignConfig.foreign), {
+						foreignOwner: foreignConfig.foreign,
+					});
+		const scope: ProfileScope = {
+			projectRoot: root,
+			...options.profileScope,
+			...(foreignHold === undefined ? {} : { code: "untrusted" as const }),
+		};
+		const merged = yield* mergeWithProfile(own, scope);
+		const because = foreignHold ?? options.withheld;
+		const issues = [
+			...MISPLACED_KEYS.filter(([key]) => parsed[key] !== undefined).flatMap(([key, where]) =>
+				severityIssue(
+					merged.config,
+					"config-misplaced-key",
+					file,
+					`"${key}" in ${file} is ignored; it belongs in the ${where}`,
+				),
 			),
-		);
-		return { state: "present", ...merged, configPath: file, issues } satisfies Governing;
+			// The consumer decides how loudly a mounted bundle's profile problems are told: a checkout's own `[lint]` must not
+			// be able to silence the note that its code did not run, or that its profile did not load.
+			...profileIssues(options.issueConfig, file, merged.profileFindings),
+			...skippedIssues(
+				options.issueConfig,
+				file,
+				merged.profile,
+				foreignHold?.because ?? merged.profileHeld ?? options.withheld?.because ?? "",
+			),
+		];
+		const standing = standingOf({
+			profile: merged.profile,
+			code: because,
+			loaded: { because: merged.profileHeld, reason: merged.profileHeldReason, matches: merged.profileDigestMatches },
+			grant: options.profileScope.grant,
+		});
+		return { state: "present", ...merged, ...standing, configPath: file, issues } satisfies Governing;
 	});
 
 /** One diagnostic at the severity the config gives `code`, or none when it is `off`. */
 const severityIssue = (
 	config: OkfitConfig,
-	code: "config-misplaced-key" | "bundle-config-invalid",
+	code: "config-misplaced-key" | "bundle-config-invalid" | "profile-code-skipped" | ProfileRefusal["code"],
 	file: string,
 	message: string,
 ): ReadonlyArray<Diagnostic> => {
 	const severity = OkfitConfig.severityFor(config, code);
 	return severity === "off" ? [] : [Diagnostic.make({ file, code, severity, message })];
 };
+
+/**
+ * The file of the project's own config that names the profile: its local overlay when that wrote `[bundle.profile]` (the
+ * overlay wins the merge), else the config file that won discovery.
+ */
+const profileFileOf = (
+	resolved: Pick<ResolvedProjectConfig, "configPath" | "sources" | "localConfig">,
+): string | undefined => {
+	const local = resolved.sources.find((source) => source.tier === "local");
+	return local !== undefined && Option.exists(resolved.localConfig, (config) => config.bundle?.profile !== undefined)
+		? local.path
+		: resolved.configPath;
+};
+
+/**
+ * The `profile-code-skipped` finding for a profile whose manifest loaded and whose code did not run, on the config file
+ * that names it: why, and how many declared checks did not run. None for a profile whose code ran, has none, or is built in.
+ */
+const skippedIssues = (
+	config: OkfitConfig,
+	file: string | undefined,
+	profile: Option.Option<LoadedProfile>,
+	because: string,
+): ReadonlyArray<Diagnostic> =>
+	Option.match(profile, {
+		onNone: () => [],
+		onSome: ({ code, manifest }) => {
+			if (code !== "disallowed" && code !== "untrusted") return [];
+			const declared = Object.keys(manifest.checks ?? {}).length;
+			return severityIssue(
+				config,
+				"profile-code-skipped",
+				file ?? "",
+				`the code of profile "${untrustedLine(manifest.profile.name)}" did not run: ${because}; ${declared} declared ${declared === 1 ? "check does" : "checks do"} not run (okfit context lists ${declared === 1 ? "it" : "them"})`,
+			);
+		},
+	});
+
+/**
+ * What the consumer's own config lets the code of a profile run, for a bundle inside the declared checkouts `within`
+ * (outermost first; none for a bundle outside every checkout), and the words that say why it does not. Only the
+ * consumer's config decides: its `[profiles] allow_code` (false wins) and the `trusted` of each checkout, read from the
+ * project's file or its local overlay and never from anything the checkout or the profile supplies. Code in a nested
+ * checkout runs only when every checkout that holds it is trusted: the owner of an outer repository controls what lies
+ * inside it.
+ */
+const codeFor = (
+	resolved: Pick<
+		ResolvedProjectConfig,
+		| "profileCode"
+		| "profileCodeOff"
+		| "profileCodeOffReason"
+		| "projectTier"
+		| "trustedCheckouts"
+		| "configHold"
+		| "grantHold"
+	>,
+	within: ReadonlyArray<string>,
+): { readonly code: ProfileScope["code"]; readonly because: string; readonly held: ProfileHeld | undefined } => {
+	const holding = (code: "disallowed" | "untrusted", held: ProfileHeld) => ({ code, because: held.because, held });
+	if (resolved.profileCode === "disallowed") {
+		return holding(
+			"disallowed",
+			heldFor(
+				resolved.projectTier ? (resolved.profileCodeOffReason ?? "config-unset") : "not-project",
+				resolved.projectTier
+					? (resolved.profileCodeOff ?? CODE_UNSET_BECAUSE)
+					: "the config that governs this run is not a project's config, which cannot allow profile code",
+			),
+		);
+	}
+	if (resolved.configHold !== undefined) return holding("untrusted", resolved.configHold);
+	// A grants file that cannot be trusted comes before the checkout rules; a repository that was merely never granted, after.
+	if (resolved.grantHold?.reason === "grants-unreadable") return holding("untrusted", resolved.grantHold);
+	const untrusted = within.find((name) => !resolved.trustedCheckouts.includes(name));
+	if (untrusted !== undefined) {
+		return holding(
+			"untrusted",
+			heldFor(
+				"checkout",
+				`checkout "${untrustedLine(untrusted)}" is not trusted (set trusted = true on [checkouts.${untrustedLine(untrusted)}] in the project's config to run it)`,
+			),
+		);
+	}
+	return resolved.grantHold === undefined
+		? { code: "run", because: "", held: undefined }
+		: holding("untrusted", resolved.grantHold);
+};
+
+/** The findings for a profile a config file names and that did not load, on that file, at the severity `config` gives each code. */
+const profileIssues = (
+	config: OkfitConfig,
+	file: string | undefined,
+	findings: ReadonlyArray<ProfileRefusal>,
+): ReadonlyArray<Diagnostic> =>
+	findings.flatMap((finding) => severityIssue(config, finding.code, file ?? "", finding.message));
 
 const rejectedIssues = (
 	config: OkfitConfig,
@@ -1053,7 +1231,7 @@ export const resolveBundleSet = (
 ): Effect.Effect<
 	BundleSet,
 	BundleSetConfigError | PlatformError.PlatformError,
-	FileSystem.FileSystem | Path.Path | Git
+	FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | Git
 > => resolveBundleSetWith(resolved, readConfigFile);
 
 /**
@@ -1068,7 +1246,7 @@ export const resolveBundleSetWith = (
 ): Effect.Effect<
 	BundleSet,
 	BundleSetConfigError | PlatformError.PlatformError,
-	FileSystem.FileSystem | Path.Path | Git
+	FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | Git
 > =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
@@ -1087,6 +1265,37 @@ export const resolveBundleSetWith = (
 		// Every finding of the set itself takes its severity from the consumer's effective config, never a default table.
 		const consumerConfig = resolved.config;
 		const issues: Array<Diagnostic> = [];
+		// `[profiles]` in a user-level or system config can only withhold: `allow_code = false` there holds profile code on this
+		// machine, and anything else is ignored and named.
+		if (
+			!resolved.projectTier &&
+			resolved.fileConfig.profiles !== undefined &&
+			resolved.fileConfig.profiles.allow_code !== false &&
+			resolved.configPath !== undefined
+		) {
+			issues.push(
+				...severityIssue(
+					consumerConfig,
+					"config-misplaced-key",
+					resolved.configPath,
+					`"profiles" in ${resolved.configPath} is ignored; only allow_code = false is honoured from a user-level or system config (it holds profile code on this machine), and allow_code = true belongs in the project's config (okfit.toml or okfit.local.toml)`,
+				),
+			);
+		}
+		// So is a checkout's `trusted` there: only the project's config can grant it.
+		if (!resolved.projectTier && resolved.configPath !== undefined) {
+			for (const [name, checkout] of Object.entries(resolved.fileConfig.checkouts ?? {})) {
+				if (checkout.trusted === undefined) continue;
+				issues.push(
+					...severityIssue(
+						consumerConfig,
+						"config-misplaced-key",
+						resolved.configPath,
+						`"trusted" of checkout "${untrustedLine(name)}" in ${resolved.configPath} is ignored; it belongs in the project's config (okfit.toml or okfit.local.toml), which is the only place that can trust a checkout`,
+					),
+				);
+			}
+		}
 
 		// The one rule (boundary.ts): a symbolic link that physically lives inside a declared checkout may not lead
 		// outside that checkout; a link stored anywhere else belongs to the consumer and is followed. Every path this
@@ -1374,30 +1583,75 @@ export const resolveBundleSetWith = (
 		// Read every bundle's governing config first: whether git is asked about the consumer's repository depends on them.
 		const governings = new Map<Draft, Governing>();
 		const defaultGoverning = yield* mergeWithProfile({ extensions: {} });
+		const ownCode = codeFor(resolved, []);
 		for (const draft of drafts) {
 			if (draft === own) continue;
 			const innermost = draft.within.at(-1);
+			// A bundle outside every declared checkout is the consumer's own unless a repository of its own holds it (a gitignored
+			// clone, an undeclared submodule): naming a directory as a bundle is not trusting that repository's code.
+			const nested =
+				innermost === undefined &&
+				(ownCode.code === "run" || ownCode.held?.reason === "ungranted") &&
+				Option.isSome(draft.real)
+					? yield* nestedRepositoryOf(draft.real.value, resolved.workingRepository)
+					: undefined;
+			const code =
+				innermost !== undefined
+					? codeFor(resolved, draft.within)
+					: nested === undefined
+						? ownCode
+						: {
+								code: "untrusted" as const,
+								because: "",
+								held: heldFor(
+									"nested-repository",
+									`the bundle lies in a nested git repository (${untrustedLine(path.basename(nested))}) that is not the working repository, and no declared checkout with trusted = true holds it (declare the repository under [checkouts] and trust it to run its profile's code)`,
+								),
+							};
 			governings.set(
 				draft,
 				Option.isSome(draft.blocked) || Option.isNone(draft.real)
 					? {
 							state: Option.isSome(draft.blocked) ? draft.blocked.value.state : "not-mounted",
 							...defaultGoverning,
+							held: undefined,
+							grant: null,
 							configPath: undefined,
 							issues: Option.isSome(draft.blocked) ? draft.blocked.value.issues : [],
 						}
 					: innermost === undefined
-						? yield* readGoverning(read, draft.root, draft.real.value, { issueConfig: consumerConfig })
+						? yield* readGoverning(read, draft.root, draft.real.value, {
+								issueConfig: consumerConfig,
+								// The consumer's own repository holds it: its profile code is the consumer's to run, unless its config says no.
+								profileScope: {
+									confineRoot: projectRoot,
+									code: code.code,
+									owner: resolved.codeOwner,
+									grant: resolved.grant,
+								},
+								withheld: code.held,
+							})
 						: // A read the checkout makes fail (an unreadable directory or config) cannot be judged: the bundle is
 							// invalid with the finding and the rest of the set goes on.
 							yield* readGoverning(read, draft.root, draft.real.value, {
 								issueConfig: consumerConfig,
 								untrusted: { checkout: innermost, bundle: draft.name, checkouts: known },
+								// A checkout's profile is another repository's: it stays inside that repository, and its code runs only
+								// when the consumer's own config trusts the checkout and allows profile code.
+								profileScope: {
+									confineRoot: known.find((c) => c.name === innermost)?.real ?? draft.real.value,
+									code: code.code,
+									owner: resolved.codeOwner,
+									grant: resolved.grant,
+								},
+								withheld: code.held,
 							}).pipe(
 								Effect.catch(() =>
 									Effect.succeed<Governing>({
 										state: "invalid",
 										...defaultGoverning,
+										held: undefined,
+										grant: null,
 										configPath: undefined,
 										issues: escapeIssue(
 											consumerConfig,
@@ -1433,6 +1687,18 @@ export const resolveBundleSetWith = (
 					config: resolved.config,
 					profile: resolved.profile,
 					profileName: resolved.profileName,
+					profileProse: resolved.profileProse,
+					profileSources: resolved.profileSources,
+					...standingOf({
+						profile: resolved.profile,
+						code: ownCode.held,
+						loaded: {
+							because: resolved.profileHeld,
+							reason: resolved.profileHeldReason,
+							matches: resolved.profileDigestMatches,
+						},
+						grant: resolved.grant,
+					}),
 					configPath: resolved.configPath,
 					access: draft.access,
 					...(draft.readOnlyBy.length > 0 ? { readOnlyBy: draft.readOnlyBy } : {}),
@@ -1441,7 +1707,16 @@ export const resolveBundleSetWith = (
 					checkout: draft.checkout,
 					purpose: draft.purpose,
 					references: yield* referencesOf(resolved.config, project, repo, presentCheckouts, known),
-					issues: Option.isSome(draft.blocked) ? draft.blocked.value.issues : [],
+					issues: [
+						...(Option.isSome(draft.blocked) ? draft.blocked.value.issues : []),
+						...profileIssues(resolved.config, profileFileOf(resolved), resolved.profileFindings),
+						...skippedIssues(
+							resolved.config,
+							profileFileOf(resolved),
+							resolved.profile,
+							resolved.profileHeld ?? ownCode.because,
+						),
+					],
 				};
 				bundles.push(ownEntry);
 				continue;
@@ -1456,6 +1731,10 @@ export const resolveBundleSetWith = (
 				config: governing.config,
 				profile: governing.profile,
 				profileName: governing.profileName,
+				profileProse: governing.profileProse,
+				profileSources: governing.profileSources,
+				held: governing.held,
+				grant: governing.grant,
 				configPath: governing.configPath,
 				access: draft.access,
 				...(draft.readOnlyBy.length > 0 ? { readOnlyBy: draft.readOnlyBy } : {}),

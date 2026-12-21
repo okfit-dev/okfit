@@ -10,10 +10,10 @@ tags:
   - release
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:25:45Z
+  at: 2026-12-21T04:04:26Z
 x-okfit-integrity:
   generated:
-    body: 04b943b38626944e
+    body: d2d65108d092e4a2
 ---
 
 # VS Code Extension
@@ -92,6 +92,12 @@ methods).
 - `src/resolve-server.ts` -- `resolveServer`: the pure, priority-ordered
   candidate-list builder plus the bundled launch's own host-Node check
   (Server resolution below).
+- `src/node-on-path.ts` -- `findNodeOnPath`: the pure walk that finds the `node` the
+  bundled server runs on when the host Node is too old (Server resolution below).
+- `src/grant-action.ts` and `src/grant-terminal.ts` -- the quick fix on a
+  `profile-code-skipped` diagnostic (Views and commands below): `grantActionFor` is the pure
+  decision over the diagnostic's `data.held.remedy`, `registerGrantAction` registers the code
+  action provider and its command.
 - `src/status.ts` (`vscode/src/status.ts:19-30`) -- `statusFor`: pure
   function from the active document's URI, the last `okfit/concepts`
   result and the workspace's current diagnostics to a `StatusView` (text,
@@ -159,7 +165,16 @@ tries each in turn:
    server it needed all along ever started.
 3. The server bundled into the extension itself, `dist/server.js`, built
    from `server/main.ts` -- always available, no installation required;
-   always the last candidate, so the list is never empty.
+   always the last candidate, so the list is empty only when the host Node is older than 24.11 and no safe `node` exists
+   (below), in which case no server starts and the extension says so.
+
+In a workspace that VS Code has not trusted (restricted mode), sources 1 and 2 are not candidates: both
+are code the repository's author could have put there, so `resolveServer` takes `trusted`
+(`vscode.workspace.isTrusted`, read at every start) and returns only the bundled server, without
+looking at the folders at all. `package.json` also lists `okfit.lsp.serverPath` in
+`capabilities.untrustedWorkspaces.restrictedConfigurations`, so VS Code ignores a workspace's value
+of it until the workspace is trusted. Trusting the workspace restarts the client (`restartOnTrustGrant`),
+which resolves again and now sees all three sources.
 
 When `resolveServer` drops at least one source-2 candidate, `extension.ts`
 shows one `window.showInformationMessage` per window per activation
@@ -196,9 +211,15 @@ or Cursor that lag upstream -- without verifying them, since only VS Code
 passed in as `hostNode` -- a pure `major.minor.patch` numeric comparison, no
 dependency) against `BUNDLED_NODE_FLOOR`: at or above it, source 3 launches
 as `{ kind: "module" }` in-process (`source: "bundled"`) exactly as before;
-below it, it launches as `{ kind: "command", command: "node", args:
-[bundledModule, "--stdio"] }` (`source: "bundled-path-node"`), requiring a
-Node `24.11+` on `PATH`, with a note explaining why.
+below it, it launches as `{ kind: "command", command: <absolute node>, args:
+[bundledModule, "--stdio"], cwd: <the extension's dist directory> }` (`source: "bundled-path-node"`), requiring a
+Node `24.11+` outside every workspace folder, with a note explaining why. `node-on-path.ts#findNodeOnPath` walks the extension host's own
+`PATH` and keeps only absolute entries, because a bare `node` is resolved by the operating system and a workspace can shape what it
+finds (a relative or empty `PATH` entry, a `node` file beside the folder); it refuses a `node` whose own, directory or real path lies
+inside a workspace folder. The server is never started from the workspace folder as its working directory (`vscode-languageclient`
+defaults to it), and in an untrusted workspace `PATH` is not read at all: with no safe `node` the extension starts no server and says so, until the
+workspace is trusted. The check is made once, before the spawn; a `PATH` entry outside the workspace that other users can write, and a swap
+between the check and the spawn, remain, and the `node` found is not version-checked.
 
 `extension.ts` registers two restart triggers before the very first
 `start()` runs: an `onDidChangeConfiguration` listener for an edit to
@@ -245,6 +266,18 @@ free it.
   `okfit.lsp.serverPath`), and skips the tree entirely; diagnostics, hover
   and navigation are unaffected either way, since they come from the
   language client itself.
+- **Allow profile code** (a quick fix, not a contributed command; its command id `okfit.openGrantTerminal` is not in
+  `package.json`). A `profile-code-skipped` diagnostic whose `data.held.remedy` is exactly `okfit trust` or `okfit trust
+  --foreign-owner` gets the action "Review and allow this repository's okfit profile code in a terminal...". Running it
+  opens an integrated terminal in the workspace folder and types the command without pressing Enter, so the user reads
+  what `okfit trust` shows and answers it themselves ([the grant](../decisions/profile-code-grants.md)). Where the folder
+  installs okfit (`node_modules/.bin/okfit` exists) the typed text is the project's own invocation, picked from a fixed table by
+  its lockfile (`pnpm exec okfit trust`, `npx --no okfit trust`, `yarn okfit trust`, `bunx okfit trust`); otherwise it is the bare
+  `okfit trust`. The diagnostic's remedy must equal one of two fixed strings, the typed text is one cell of a fixed table, and
+  neither is built from diagnostic text or a workspace file's content; the action is offered, and the command acts, only in a
+  trusted workspace and only for a folder that is a workspace folder, and the command re-checks its arguments because any
+  extension can run a command id. The extension writes no grant of its own. Where the project does not install okfit, it relies on
+  `okfit` being on the terminal's `PATH`.
 - **Language Status item** (`okfit.status`) -- one item for the whole
   activation, routed at `NO_BUNDLE_SELECTOR` (a pattern nothing on disk
   matches) when no live bundle owns the active document rather than being

@@ -1,17 +1,18 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { SnapshotNode } from "@effected/facts";
 import { FactGraph } from "@effected/facts";
-import { Profiles } from "@okfit/profiles";
 import { Effect, Graph, Option } from "effect";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
 import { macrotask } from "../utils/factGraph.js";
+import { softwareProject } from "../utils/profiles.js";
 
-// What a step's `RunResult` carries besides the lint findings comes from facts of the bundle: `profileDiagnostics`,
-// `legacyKeys` (facts over the bundle fact), `signals` (a source the step stores, because hashing is effectful) and
-// `migration` (a source per target, because it reads the Markdown that is not a concept).
+// What a step's `RunResult` carries besides the lint findings comes from facts of the bundle: `legacyKeys` (a fact
+// over the bundle fact), `signals` (a source the step stores, because hashing is effectful) and `migration` (a source
+// per target, because it reads the Markdown that is not a concept). A profile's findings are no fact of them: they are
+// the findings of the profile's checks, split out of the check report by the code's source.
 
 const A = `${ROOT}/a.md`;
 const LEGACY = `---\ntype: Module\ntitle: Legacy\nintegrity:\n---\n\n# Legacy\n\nBody.\n`;
@@ -28,10 +29,9 @@ const nodeOf = (engine: EngineShape, name: string) =>
 
 const started = () =>
 	Effect.gen(function* () {
+		const software = yield* softwareProject;
 		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-		yield* committing(engine, [
-			pinned(inputsAt(ROOT, { config: sessionConfig(), profile: Option.some(Profiles.softwareProject) })),
-		]);
+		yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), profile: Option.some(software) }))]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return engine;
 	});
@@ -41,20 +41,22 @@ const typed = (engine: EngineShape, text: string) =>
 
 describe("the facts a step's report is assembled from", () => {
 	it.effect(
-		"the graph holds legacyKeys, profileDiagnostics and signals for the bundle, and the report carries them",
+		"the graph holds legacyKeys and signals for the bundle, and the report carries them and the profile's findings",
 		() =>
 			Effect.gen(function* () {
 				const engine = yield* started();
-				for (const name of ["legacyKeys", "profileDiagnostics", "signals"]) {
+				for (const name of ["legacyKeys", "signals"]) {
 					assert.isDefined(yield* nodeOf(engine, name), name);
 				}
+				// Control: the profile's findings are no fact of the report any more; they are its checks' results.
+				assert.isUndefined(yield* nodeOf(engine, "profileDiagnostics"));
 				const result = Option.getOrThrow(yield* engine.result(ROOT));
 				assert.deepStrictEqual(result.legacyKeys, ["legacy"]);
 				assert.deepStrictEqual([...result.signals.keys()].sort(), ["a", "legacy", "v"]);
 				assert.strictEqual(result.signals.get("v")?.integrity, "drifted");
 				assert.deepStrictEqual(
 					result.profileDiagnostics.map(({ code }) => code),
-					["project-missing"],
+					["software-project/project-missing"],
 				);
 			}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
@@ -64,12 +66,10 @@ describe("the facts a step's report is assembled from", () => {
 			const engine = yield* started();
 			const before = {
 				legacyKeys: (yield* nodeOf(engine, "legacyKeys"))?.revision,
-				profileDiagnostics: (yield* nodeOf(engine, "profileDiagnostics"))?.revision,
 				signals: (yield* nodeOf(engine, "signals"))?.revision,
 			};
 			yield* typed(engine, moduleConcept("A", "More prose."));
 			assert.strictEqual((yield* nodeOf(engine, "legacyKeys"))?.revision, before.legacyKeys);
-			assert.strictEqual((yield* nodeOf(engine, "profileDiagnostics"))?.revision, before.profileDiagnostics);
 			assert.strictEqual((yield* nodeOf(engine, "signals"))?.revision, before.signals);
 			// Control: a legacy key in the edited concept moves `legacyKeys` and no other.
 			yield* typed(engine, LEGACY.replace("Legacy", "A"));

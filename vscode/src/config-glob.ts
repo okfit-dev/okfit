@@ -12,3 +12,12 @@ export const CONFIG_GLOB = "**/{.okfit.toml,okfit.toml,.config/okfit.toml}";
  * project with only a local file has no config to activate on.
  */
 export const LOCAL_CONFIG_GLOB = "**/{.okfit.local.toml,okfit.local.toml,.config/okfit.local.toml}";
+
+/**
+ * The documents the language client serves and the profile-code grant action is offered on: markdown files and the okfit
+ * config files, on disk. Shared so the two cannot disagree about where a diagnostic can appear.
+ */
+export const DOCUMENT_SELECTOR = [
+	{ scheme: "file", language: "markdown" },
+	{ scheme: "file", pattern: CONFIG_GLOB },
+] as const;

@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T00:23:55Z
+  at: 2026-12-21T04:11:00Z
 x-okfit-integrity:
   generated:
-    body: 0a6240fc45347d58
+    body: 4bd06f7db951fd57
 ---
 
 # Core
@@ -266,6 +266,23 @@ Core reads OKF v0.3 bundles and still reads v0.2 ones. The pieces:
   `Result<MarkdownDocument, MarkdownParseError>`; `Bundle.load` and `okfit mv`
   both parse through it, so the two cannot disagree about what a file is.
 
+## The profile contract and scaffolds
+
+`Profile.ts` is the public profile contract and `ProfileCode.ts` the leaf it and `Diagnostic.ts` share: types and
+schemas plus one frozen `Profile` object, no Node import and no state. `Profile.decodeManifest` is the one way to
+decode `okfit-profile.toml` (strict: an unknown key is a problem), `Profile.Header` reads the `[profile]` table alone,
+`Profile.CONTRACT` and `Profile.supports` judge the contract major, and `Profile.qualify`, `resolveCodes`,
+`reportSource`, `isProfileCode`, `isReservedNamespace` and `bundlePathProblem` are the pure helpers; `ProfileApi`,
+`ProfileModule` and `ProfileRegister` are what a code module is written against. The reserved namespaces and local
+names live in `ProfileCode.ts`, and `PROFILE_MAY_DEFAULT` in `LintTable.ts` says which `[lint]` keys a manifest may
+default. What the contract promises a profile author is [the profile contract](../interfaces/profile-contract.md); why
+it is shaped so is [the Decision](../decisions/profile-contract.md). `LintConfig` is `[lint]` plus the
+`[lint.<namespace>]` sub-tables, and `unknownLintKeys` is the source of the `config-unknown-key` finding for a
+sub-table the bundle's profile does not own. `Scaffold.ts` renders a type's scaffold purely (`Scaffold.of`,
+`Scaffold.render`, `Scaffold.slug`): `{ file, text, pending }` or a typed error, with time and actor as arguments, and
+refuses control, bidi and other invisible characters in a value, a body or a file path. `Facts.TypeRules`, `Tags`
+and `Scaffolds` are the narrow config projections a check reads.
+
 ## The check contract and the split loader
 
 `Check.ts` and `Facts.ts` are the contract a check is written against; core
@@ -311,8 +328,8 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   verification and status lints, `actor-prefix-unknown`, the footnote lints, the
   supersession lints, `computation-missing`, `non-concept-unlisted`,
   `generated-missing`, `generated-at-future`, `stale`), the bundle-level ones
-  (`config-unknown-key`, `config-okf-version-stale`, `actor-email` in two halves,
-  `missing-index`) and the two load-time ones, `load-walk` and `load-document`.
+  (`config-unknown-key`, `config-okf-version-stale`, `scaffold-invalid`, `actor-email` in two halves,
+  `missing-index`) and the two load-time ones, `load-walk` and `load-document`. `profile-unloadable` and `profile-contract-unsupported` are lint codes about the config with no check of their own: the engine's set step reports them on the config file that names a profile by table.
   Each body is a `*Findings` function in `internal/checks/` that the check calls,
   and `LINT_CODE_ORDER` is the order the codes report in. Core exports no
   function that runs every lint; `Validate.conformance` is the conformance tier

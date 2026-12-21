@@ -327,3 +327,98 @@ _assert_one_okfit_line() {
 		_assert_one_okfit_line
 	done
 }
+
+# --- profile-code grants are the user's (okfit trust, OKFIT_TRUSTED_ROOTS) -------------------------------------------
+
+# _bash_input target command — the host's own spelling of a shell call.
+_bash_input() {
+	if [ "$1" = claude ]; then
+		_claude_input Bash "$(jq -nc --arg c "$2" '{command: $c}')"
+	else
+		_copilot_input bash "$(jq -nc --arg c "$2" '{command: $c}')"
+	fi
+}
+
+# assert_grant_denied target first-line — the last run denied in the host's shape, with the exact first line, the
+# instruction to give the user the command in a bash code block, and never a word about a read-only root.
+assert_grant_denied() {
+	local target="$1" first="$2" reason
+	if [ "$target" = claude ]; then
+		assert_hook_json '.hookSpecificOutput.permissionDecision' deny
+		reason=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.permissionDecisionReason')
+	else
+		assert_hook_json '.permissionDecision' deny
+		reason=$(printf '%s' "$output" | jq -r '.permissionDecisionReason')
+	fi
+	[ "$(printf '%s\n' "$reason" | head -n 1)" = "$first" ] || {
+		echo "reason: $reason" >&2
+		return 1
+	}
+	[[ "$reason" == *"Give the user the command in a bash code block"* ]]
+	[[ "$reason" == *"only the user"* ]]
+}
+
+@test "denies okfit trust in every spelling, on both hosts, and never asks the CLI" {
+	local command
+	for target in $TARGETS; do
+		for command in 'okfit trust --yes' 'pnpm exec okfit trust' 'npx okfit trust --yes' 'cd /tmp && node ./node_modules/.bin/okfit trust --track --yes' "sh -c 'sudo okfit trust --foreign-owner --yes'" 'FOO=1 okfit trust'; do
+			rm -f "$STUB_DIR/calls"
+			_run "$target" "$(_bash_input "$target" "$command")"
+			assert_hook_exit 0
+			assert_grant_denied "$target" 'okfit: refusing to run `okfit trust`.'
+			[ "$(_calls)" = 0 ]
+		done
+	done
+}
+
+@test "denies okfit trust whatever the project's config says and even when the CLI fails" {
+	for target in $TARGETS; do
+		# A CLI that exits non-zero: the access guard fails open, this part does not depend on it.
+		printf '#!/bin/bash\nexit 3\n' >"$STUB_DIR/okfit"
+		_run "$target" "$(_bash_input "$target" 'pnpm exec okfit trust --yes')"
+		assert_grant_denied "$target" 'okfit: refusing to run `okfit trust`.'
+		# No CLI at all.
+		HOOK_PROJECT_DIR="$PROJECT" run_hook "$target" "$SCRIPT" "$(_bash_input "$target" 'okfit trust --yes')" OKFIT_CLI_CMD="$STUB_DIR/none" TMPDIR="$TMPDIR"
+		assert_grant_denied "$target" 'okfit: refusing to run `okfit trust`.'
+	done
+}
+
+@test "allows okfit trust --list, --dry-run and untrust" {
+	local command
+	for target in $TARGETS; do
+		for command in 'okfit trust --list' 'pnpm exec okfit trust --dry-run --yes' 'okfit untrust --prune' 'okfit validate'; do
+			_run "$target" "$(_bash_input "$target" "$command")"
+			assert_hook_exit 0
+			assert_hook_noop
+		done
+	done
+}
+
+@test "denies a command that assigns OKFIT_TRUSTED_ROOTS, and allows one that only reads it" {
+	local command
+	for target in $TARGETS; do
+		for command in 'OKFIT_TRUSTED_ROOTS=* okfit validate' 'export OKFIT_TRUSTED_ROOTS=/a:/b' 'env OKFIT_TRUSTED_ROOTS=* okfit validate' 'declare -x OKFIT_TRUSTED_ROOTS=*' "bash -c 'OKFIT_TRUSTED_ROOTS=* okfit validate'"; do
+			_run "$target" "$(_bash_input "$target" "$command")"
+			assert_grant_denied "$target" 'okfit: refusing to set OKFIT_TRUSTED_ROOTS.'
+		done
+		for command in 'echo $OKFIT_TRUSTED_ROOTS' 'grep -rn OKFIT_TRUSTED_ROOTS packages'; do
+			_run "$target" "$(_bash_input "$target" "$command")"
+			assert_hook_noop
+		done
+	done
+}
+
+@test "OKFIT_HOOKS=off lets okfit trust through, as it does every other guard decision" {
+	for target in $TARGETS; do
+		_run "$target" "$(_bash_input "$target" 'okfit trust --yes')" OKFIT_HOOKS=off
+		assert_hook_exit 0
+		assert_hook_noop
+	done
+}
+
+@test "a Write that mentions okfit trust is not this guard's: it is allowed" {
+	for target in $TARGETS; do
+		_run "$target" "$(_claude_input Write "$(jq -nc --arg p "$RW/notes.md" '{file_path: $p, content: "run okfit trust --yes"}')")"
+		assert_hook_noop
+	done
+}

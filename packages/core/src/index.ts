@@ -56,8 +56,16 @@ export {
 	LintCode,
 	isLintCode,
 } from "./Diagnostic.js";
-export type { BundleLayout, ConfigFileFacts, FactKey, TypeRules } from "./Facts.js";
-export { Facts } from "./Facts.js";
+export type {
+	BundleLayout,
+	ConfigFileFacts,
+	FactKey,
+	Scaffolds,
+	TagRules,
+	TypeRule,
+	TypeRules,
+} from "./Facts.js";
+export { Facts, TYPE_RULE_KEYS } from "./Facts.js";
 export { Generated } from "./Generated.js";
 export {
 	GENERATED_AT_TOLERANCE,
@@ -84,8 +92,22 @@ export {
 	IntegrityVerified,
 	OKFIT_KEY_PREFIX,
 } from "./Integrity.js";
+export { unknownPathSource } from "./internal/unknownPaths.js";
+export type { LintKey, LintProfile, UnknownLintKey } from "./LintTable.js";
+export {
+	LintConfig,
+	LintNamespaceTable,
+	PROFILE_MAY_DEFAULT,
+	lintKeyFor,
+	lintNamespaceTable,
+	unknownLintKeys,
+} from "./LintTable.js";
 export { LogDocument, LogGroup, LogItem } from "./LogDocument.js";
-export type { ContributeConfig, OkfitConfigFields } from "./OkfitConfig.js";
+export type {
+	ContributeConfig,
+	OkfitConfigFields,
+	ProfileCodeDefaults,
+} from "./OkfitConfig.js";
 export {
 	Access,
 	CONFIG_SCHEMA_VERSION,
@@ -95,6 +117,9 @@ export {
 	OkfitConfig,
 	OkfitConfigFile,
 	SCHEMA_DIRECTIVE,
+	ScaffoldDeclaration,
+	ScaffoldFrontmatterValue,
+	ScaffoldOption,
 	StaleAfterDuration,
 	TagDeclaration,
 	TypeDeclaration,
@@ -114,9 +139,29 @@ export type {
 	RepositoryLocation,
 } from "./OutsideFacts.js";
 export { DiskFacts, GitFacts } from "./OutsideFacts.js";
+export type {
+	ManifestProblem,
+	ProfileApi,
+	ProfileContract,
+	ProfileModule,
+	ProfileRegister,
+} from "./Profile.js";
+export { Profile, ProfileHeader, ProfileManifest } from "./Profile.js";
+export type { NamespacedName } from "./ProfileCode.js";
+export { ProfileCode } from "./ProfileCode.js";
 export type { NamedReference } from "./Reference.js";
 export { Reference } from "./Reference.js";
 export { RepoIdentity } from "./RepoIdentity.js";
+export type { RenderContext, RenderedConcept, ScaffoldError } from "./Scaffold.js";
+export {
+	Scaffold,
+	ScaffoldDefinition,
+	ScaffoldEncodeFailed,
+	ScaffoldFileInvalid,
+	ScaffoldOptionInvalid,
+	ScaffoldOptionMissing,
+	ScaffoldOptionUnknown,
+} from "./Scaffold.js";
 export { Source, UsageWindow } from "./Source.js";
 export { DerivedStatus, Status } from "./Status.js";
 export { Timestamp } from "./Timestamp.js";

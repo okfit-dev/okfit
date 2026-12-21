@@ -34,17 +34,44 @@ describe("Check.make", () => {
 		assert.deepStrictEqual(made.codes, ["broken-links", "frontmatter-unclosed"]);
 	});
 
-	it("refuses a namespaced code until a check can emit one", () => {
-		// `Diagnostic.code` is a closed union, so a namespaced code could be declared but never emitted.
-		assert.throws(
-			() =>
-				Check.make({ ...base, id: "software-project/example", codes: ["software-project/example"], kind: "memoized" }),
-			/software-project\/example/,
-		);
-		assert.throws(
-			() => Check.make({ ...base, codes: ["broken-links", "software-project/example"], kind: "opaque" }),
-			/software-project\/example/,
-		);
+	it("accepts a namespaced profile code", () => {
+		const made = Check.make({
+			...base,
+			id: "recipes/photos",
+			source: "profile",
+			codes: ["recipes/missing-photo"],
+			kind: "memoized",
+		});
+		assert.deepStrictEqual(made.codes, ["recipes/missing-photo"]);
+		const mixed = Check.make({ ...base, codes: ["broken-links", "software-project/example"], kind: "opaque" });
+		assert.deepStrictEqual(mixed.codes, ["broken-links", "software-project/example"]);
+	});
+
+	it("refuses the five spellings that were once bare profile codes", () => {
+		for (const code of [
+			"project-missing",
+			"project-multiple",
+			"project-not-at-root",
+			"publication-drift",
+			"publication-orphan",
+		]) {
+			assert.throws(
+				() => Check.make({ ...base, source: "profile", codes: [code], kind: "memoized" }),
+				new RegExp(code),
+			);
+		}
+	});
+
+	it("still refuses a bare namespace, a malformed namespaced code and any other bare code", () => {
+		for (const code of ["recipes", "Recipes/missing-photo", "recipes/", "recipes/a/b", "recipes/Photo"]) {
+			assert.throws(() => Check.make({ ...base, codes: [code], kind: "memoized" }), new RegExp(code));
+		}
+	});
+
+	it("refuses a code in a reserved namespace, however well formed", () => {
+		for (const code of ["markdown/x", "style/avoid", "security/leak", "core/x", "okfit/x", "none/x", "stale/x"]) {
+			assert.throws(() => Check.make({ ...base, codes: [code], kind: "memoized" }), new RegExp(code));
+		}
 	});
 
 	it("a memoized check may require the engine's Digest and no other service", () => {

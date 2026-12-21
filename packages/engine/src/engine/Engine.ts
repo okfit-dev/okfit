@@ -2,8 +2,8 @@ import type { Change, Recomputed, SnapshotNode, Source } from "@effected/facts";
 import { FactGraph } from "@effected/facts";
 import type { Git } from "@effected/git";
 import type { AppDirs, Xdg } from "@effected/xdg";
-import type { AnyCheck, BundleLoadError, LinkGraph, LoadedBundle } from "@okfit/core";
-import { Bundle, Graph, OkfitConfig } from "@okfit/core";
+import type { AnyCheck, BundleLoadError, Diagnostic, LinkGraph, LoadedBundle } from "@okfit/core";
+import { Bundle, Graph, OkfitConfig, Profile } from "@okfit/core";
 import type { ConceptSignal, GitHistory } from "@okfit/profiles";
 import type { Graph as EffectGraph, PlatformError, Scope } from "effect";
 import { Context, DateTime, Effect, Exit, FileSystem, Option, Path, Result, Semaphore, Tracer } from "effect";
@@ -20,6 +20,7 @@ import { readsOlderThan } from "../migrate/findings.js";
 import type { MigrationFixPlan } from "../migrate/fix.js";
 import { planMigrationFixes } from "../migrate/fix.js";
 import { OverlayDocuments, makeOverlayFileSystem } from "../overlay/layer.js";
+import { ProfileResolver } from "../profiles/resolver.js";
 import type { RenderedDiagnostic } from "../render/sort.js";
 import type { DiagnosticsByFile } from "../session/diff.js";
 import { diffDiagnostics, groupByFile } from "../session/diff.js";
@@ -81,7 +82,8 @@ export type EngineServices = FileSystem.FileSystem | Path.Path | Git | GitHistor
  *
  * @public
  */
-export type EngineFolderServices = FileSystem.FileSystem | Path.Path | Git | GitHistory | Digest.Digest | AppDirs | Xdg;
+export type EngineFolderServices =
+	FileSystem.FileSystem | Path.Path | Git | GitHistory | Digest.Digest | AppDirs | Xdg | ProfileResolver;
 
 /**
  * The services an engine captures when it is built, minus the span the building fiber was in. A step later runs under
@@ -297,7 +299,14 @@ const build = (
 		// reports them.
 		const checks = withoutDisabled(allChecks, options.disabledChecks);
 		// An id no check has leaves every check running: say so once, naming the ids (front-end constants, never user text).
-		const unknown = unknownDisabled(allChecks, options.disabledChecks);
+		// The built-in profiles' check ids come from the resolver when the caller provides one (a folder engine always does; a
+		// pinned engine, which resolves no profile, only when asked): without one, only the registry's ids are known.
+		const resolver = yield* Effect.serviceOption(ProfileResolver);
+		const profileChecks =
+			options.disabledChecks === undefined || options.disabledChecks.size === 0 || Option.isNone(resolver)
+				? new Set<string>()
+				: yield* resolver.value.checkIds;
+		const unknown = unknownDisabled(allChecks, options.disabledChecks, profileChecks);
 		if (unknown.length > 0) yield* Effect.logWarning(`disabledChecks names no check: ${unknown.join(", ")}`);
 		const path = yield* Path.Path;
 		const underlying = yield* FileSystem.FileSystem;
@@ -644,9 +653,19 @@ const build = (
 				recomputed.push(...facts.takeLog());
 				if (diagnostics.length === 0) return step;
 				const { run } = step.step;
+				// A finding whose code is a profile's reports under source `profile`: it is the run's `profileDiagnostics`, and
+				// every other finding is core's `lint`.
+				const ownedByProfile = (diagnostic: Diagnostic): boolean => Profile.reportSource(diagnostic.code) === "profile";
 				return {
 					_tag: "Stepped",
-					step: { ...step.step, run: { ...run, report: { ...run.report, lint: diagnostics } } },
+					step: {
+						...step.step,
+						run: {
+							...run,
+							report: { ...run.report, lint: diagnostics.filter((diagnostic) => !ownedByProfile(diagnostic)) },
+							profileDiagnostics: diagnostics.filter(ownedByProfile),
+						},
+					},
 				};
 			});
 

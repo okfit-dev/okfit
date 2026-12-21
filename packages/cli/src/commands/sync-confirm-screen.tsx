@@ -4,10 +4,14 @@ import { Confirm } from "@effected/cli-kit/ui";
 import { Box, Static, Text } from "ink";
 import type { ReactElement } from "react";
 
-/** What the sync confirm screen draws: the plan's lines, then the question. */
+/**
+ * What the plan confirm screen draws: the plan's lines, then the question. `initial` is the answer the screen starts on:
+ * Yes by default (`okfit sync`), No for a question whose answer grants something (`okfit trust`), so a bare Enter declines.
+ */
 export interface PlanConfirmOptions {
 	readonly lines: ReadonlyArray<string>;
 	readonly message: string;
+	readonly initial?: boolean;
 }
 
 /**
@@ -21,7 +25,7 @@ export const PlanConfirmScreen = (
 ): ReactElement => (
 	<Box flexDirection="column">
 		<Static items={[...props.lines]}>{(line, index) => <Text key={index}>{Fmt.sanitize(line)}</Text>}</Static>
-		<Confirm.View message={props.message} initial={true} onSubmit={props.onSubmit} />
+		<Confirm.View message={props.message} initial={props.initial ?? true} onSubmit={props.onSubmit} />
 	</Box>
 );
 

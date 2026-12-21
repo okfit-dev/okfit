@@ -27,6 +27,17 @@ __test__/
                         # checks/softwareProjectFixtures.test.ts and checks/presetsLint.test.ts: the lints core defines over the software-project
                         # profile's fixture bundles (read in place from packages/profiles/__test__/fixtures, never written; the engine's
                         # own lints switched off with `ENGINE_LINT_CHECKS`) and over its docs presets; utils/profileFixtures.ts: `runOnDisk`
+                        # checks/runner.test.ts also pins the runner's totality over a hostile check (a throw, a non-Effect, a Promise, a malformed success,
+                        # a failure with no text form: each one finding naming the check, the other checks still report; utils/checks.ts's `hostile`);
+                        # checks/profileText.test.ts: a profile check's message and failure text come out one plain line, a built-in's is untouched
+                        # (utils/profiles.ts's `hostileBuiltin`)
+  profiles/            # profiles/resolver.test.ts (also: a module that returns the wrong shape is `code-failed`, status/source/set mismatches,
+                        # the unknown-profile warning's name cleaned), profiles/severities.test.ts (a manifest-`off` code neither runs nor reports until the config sets a level);
+                        # config/profileProse.test.ts: which strings a profile wrote and the file did not override (utils/profiles.ts's `hostileProseBuiltin`);
+                        # profiles/resolver.test.ts: ProfileResolver over test built-ins (utils/profiles.ts: `fixtureBuiltin`, `resolverOver`, `testProfiles`,
+                        # `softwareProject`, which resolves the loaded profile once per test: two calls are two loaded profiles; `softwareProjectConfig` and
+                        # `softwareProjectLayout`, what it contributes to a config and to `okfit init`), loadProfile's refusals,
+                        # a manifest's default severity through the runner and `describeChecks`, and the `software-project` built-in loading through the one loader
   config/              # config/anchor.ts, config/layer.ts, config/resolve.ts
   context/             # context/run.ts
   engine/              # engine/{configFiles,bundleLayer,bundleStep,folders,folderStaging,folderValidate,render,run}.test.ts

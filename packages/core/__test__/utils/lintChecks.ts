@@ -11,6 +11,7 @@ import { Facts } from "../../src/Facts.js";
 import { Graph } from "../../src/Graph.js";
 import { OkfitConfig } from "../../src/OkfitConfig.js";
 import { OkfVersion } from "../../src/OkfVersion.js";
+import { Scaffold } from "../../src/Scaffold.js";
 import type { ValidationReport } from "../../src/Validate.js";
 import { Validate, loadTimeLint } from "../../src/Validate.js";
 
@@ -21,6 +22,7 @@ import { Validate, loadTimeLint } from "../../src/Validate.js";
 export const CORE_LINT_CHECKS: ReadonlyArray<AnyCheck> = [
 	CoreChecks.configUnknownKey,
 	CoreChecks.configOkfVersionStale,
+	CoreChecks.scaffoldInvalid,
 	CoreChecks.unknownType,
 	CoreChecks.requiredKeyMissing,
 	CoreChecks.fieldValueUnknown,
@@ -94,11 +96,15 @@ export const lintOf = (
 				if (key === Facts.ConfigFile) {
 					return {
 						extensionKeys: Object.keys(config.extensions),
+						unknownPaths: Object.keys(config.unknownPaths ?? {}).sort(),
 						okfVersion: config.okf_version,
 						path: options.configPath,
 					};
 				}
 				if (key === Facts.Layout) return Derive.layout(bundle);
+				if (key === Facts.Scaffolds) {
+					return Object.fromEntries(Object.keys(config.types ?? {}).map((name) => [name, Scaffold.of(name, config)]));
+				}
 				throw new Error(`no value for ${key.name}`);
 			};
 			for (const check of CORE_LINT_CHECKS) {

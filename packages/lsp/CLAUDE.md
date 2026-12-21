@@ -11,7 +11,8 @@ ever, to a bundle.
 ```text
 src/
   bin.ts         -- the shebang entry point: imports and awaits main()
-  main.ts        -- ProcessGuard.run crash guards, OkfitPlatform + Git.layer + GitHistory.layer,
+  main.ts        -- ProcessGuard.run crash guards, OkfitPlatform + Git.layer + GitHistory.layer, the profile-code grants
+                     (`profileGrantsLayer`, `GrantOverride` from `OKFIT_TRUSTED_ROOTS`),
                      LspStdio.launch/teardown under runMain; the process boundary -- owns process.stdin/stdout
                      and the exit code
   version.ts     -- LSP_VERSION, read from process.env.__PACKAGE_VERSION__, a
@@ -181,6 +182,17 @@ src/
                        fiber and a concept or command request each finish one
                        in-flight folder resolution before they stop
   features/
+    profileWatchers.ts -- makeProfileWatchers(transport, registry, supported, extraFiles?): { sync }; the user's grants file
+                       (`profileGrantsPath`) is watched with the profile files, and an event for it re-resolves every folder and
+                       revalidates every live bundle (`feature.onGrantsChanged`); the `profile-code-skipped` diagnostic carries
+                       `data.held { reason, remedy }`; one dynamic
+                       `workspace/didChangeWatchedFiles` registration (id `okfit-profile-files`) of relative patterns over the real
+                       manifest and module paths the engine loaded (`registry.profileFiles`, a source with a `digest`), never text from
+                       a manifest; only when the client declares dynamic registration and relative patterns, after `initialized`;
+                       at most 256 profile files (the grants file is watched besides, never cut by the cap), none whose name holds a glob character; one request at a time, each answered within ten
+                       seconds; a client that refuses it is not asked again. `registry.configChanged` also forwards these files'
+                       events, so a profile reloads through the engine's gate. `setReport.ts` places each entry's own issues
+                       (a profile that did not load), not only an invalid entry's
     documentSync.ts -- DocumentEvent, registerDocumentSync: the four
                        textDocument/did* notifications as events on
                        absolute paths; non-file URIs dropped;
@@ -322,7 +334,7 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   list sent is the URI's whole current set, read from the `Validated`
   outcome's `current`.
 - A bundle-level diagnostic (engine file `""`, for example
-  software-project's `project-missing`) publishes against the bundle
+  software-project's `software-project/project-missing`) publishes against the bundle
   root's `index.md`, together with that file's own diagnostics in one
   notification: either key changing resends both, and a revalidate that
   changes both sends the URI once. Dropping the session clears that URI once.
@@ -427,7 +439,7 @@ every bundle root all answer `null`/`[]` -- never a hang.
   `DateTime.now`) and an integrity line (current, none, or drifted with the
   reason) from `Trust.signals`; the `type:` value (located with
   `DiagnosticRange.forFrontmatterPath(document, ["type"])`) renders that
-  type's `description`/`guidance` from `session.config().types`; a top-level
+  type's `description`/`guidance` from `session.config().types` (a string a profile wrote, `session.profileProse()`, renders as another author's text even in the own bundle); a top-level
   frontmatter key on its own line (`^key:`, no leading whitespace, inside the
   frontmatter block) renders that field's `description` from
   `session.config().types[type].fields[key]` -- located with a one-line

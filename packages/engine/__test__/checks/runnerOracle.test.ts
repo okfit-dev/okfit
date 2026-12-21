@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { FactGraph } from "@effected/facts";
-import type { AnyCheck } from "@okfit/core";
+import type { AnyCheck, OkfitConfig } from "@okfit/core";
 import { Diagnostic, Facts } from "@okfit/core";
 import { Context, DateTime, Duration, Effect, Option } from "effect";
 import { EngineFacts } from "../../src/checks/engineFacts.js";
@@ -10,6 +10,7 @@ import { makeDocuments } from "../../src/engine/documents.js";
 import type { EngineExtra, EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { EngineChange, EventOutcome } from "../../src/engine/events.js";
+import type { LoadedProfile } from "../../src/profiles/load.js";
 import type { ReferenceContext } from "../../src/validate/references.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
@@ -26,6 +27,7 @@ import {
 	pinned,
 	validatedOf,
 } from "../utils/engine.js";
+import { gatedProfile } from "../utils/profiles.js";
 import { makeScanRunner } from "../utils/scanRunner.js";
 import { testDepth } from "../utils/testDepth.js";
 
@@ -154,6 +156,14 @@ const CONFIGS = [
 	{ broken_links: "off", superseded_by_unresolved: "off" },
 ] as const;
 
+/** What an engine is pinned with: the lint tables a `config` step cycles through, and the profile. */
+interface Setup {
+	readonly configs: ReadonlyArray<OkfitConfig["lint"]>;
+	readonly profile: Option.Option<LoadedProfile>;
+}
+
+const PLAIN: Setup = { configs: CONFIGS, profile: Option.none() };
+
 type Step =
 	| { readonly kind: "edit"; readonly file: string; readonly variant: number }
 	| { readonly kind: "full"; readonly refresh: boolean }
@@ -165,7 +175,7 @@ type Step =
 const describeStep = (step: Step): string => JSON.stringify(step);
 
 /** What each engine is dispatched, from the seed. The same steps go to both. */
-const stepsOf = (seed: number): ReadonlyArray<Step> => {
+const stepsOf = (seed: number, configCount: number): ReadonlyArray<Step> => {
 	const next = random(seed);
 	const pick = <A>(list: ReadonlyArray<A>): A => list[Math.floor(next() * list.length)] as A;
 	const open = new Set<string>();
@@ -185,7 +195,7 @@ const stepsOf = (seed: number): ReadonlyArray<Step> => {
 			const file = pick([...open]);
 			open.delete(file);
 			steps.push({ kind: "close", file });
-		} else if (roll < 0.93) steps.push({ kind: "config", at: Math.floor(next() * CONFIGS.length) });
+		} else if (roll < 0.93) steps.push({ kind: "config", at: Math.floor(next() * configCount) });
 		else steps.push({ kind: "later" });
 	}
 	return steps;
@@ -193,10 +203,10 @@ const stepsOf = (seed: number): ReadonlyArray<Step> => {
 
 const disk = Object.fromEntries(DISK.map((file) => [at(file), textOf(file, 0, DISK)]));
 
-const build = (extra: EngineExtra) =>
+const build = (extra: EngineExtra, setup: Setup) =>
 	Effect.gen(function* () {
 		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: checksOf(), ...extra });
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
+		yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), profile: setup.profile }))]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return engine;
 	}).pipe(Effect.provide(enginePlatform(disk)));
@@ -215,7 +225,7 @@ const seenOf = (outcome: EventOutcome): Seen => ({
 	),
 });
 
-const apply = (engine: EngineShape, step: Step, minutes: number) =>
+const apply = (engine: EngineShape, setup: Setup, step: Step, minutes: number) =>
 	Effect.gen(function* () {
 		const now = DateTime.add(NOW, { minutes });
 		const dispatch = (changes: ReadonlyArray<EngineChange>, tier: "edit" | "full", refresh = false) =>
@@ -230,11 +240,39 @@ const apply = (engine: EngineShape, step: Step, minutes: number) =>
 			case "close":
 				return seenOf(yield* dispatch([closed(at(step.file))], "edit"));
 			case "config":
-				yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(CONFIGS[step.at]) }))]);
+				yield* committing(engine, [
+					pinned(inputsAt(ROOT, { config: sessionConfig(setup.configs[step.at]), profile: setup.profile })),
+				]);
 				return seenOf(yield* dispatch([], "edit"));
 			case "later":
 				return seenOf(yield* dispatch([], "full"));
 		}
+	});
+
+/** Walks `SEEDS` seeds of random steps through the runner and the scan, and says how many runs and findings it saw. */
+const compareOver = (setup: Setup, mark: string) =>
+	Effect.gen(function* () {
+		let compared = 0;
+		let marked = 0;
+		let found = 0;
+		for (let seed = 1; seed <= SEEDS[DEPTH]; seed++) {
+			const real = yield* build({}, setup);
+			const scan = yield* build({ runner: makeScanRunner }, setup);
+			let minutes = 0;
+			let index = 0;
+			for (const step of stepsOf(seed, setup.configs.length)) {
+				if (step.kind === "later") minutes += 45;
+				const ours = yield* apply(real, setup, step, minutes);
+				const theirs = yield* apply(scan, setup, step, minutes);
+				const where = `seed ${seed} step ${index++} ${describeStep(step)}`;
+				assert.deepStrictEqual(ours.runs, theirs.runs, `runs, ${where}`);
+				assert.deepStrictEqual(ours.report, theirs.report, `report, ${where}`);
+				compared += ours.runs.length;
+				marked += ours.runs.filter((run) => run.startsWith(`${mark}|`)).length;
+				found += ours.report.filter((line) => line.includes(mark)).length;
+			}
+		}
+		return { compared, marked, found };
 	});
 
 describe("the runner against the scan it replaced", () => {
@@ -242,24 +280,35 @@ describe("the runner against the scan it replaced", () => {
 		`gives the scan's runs and report over random events (${SEEDS[DEPTH]} seeds)`,
 		() =>
 			Effect.gen(function* () {
-				let compared = 0;
-				for (let seed = 1; seed <= SEEDS[DEPTH]; seed++) {
-					const real = yield* build({});
-					const scan = yield* build({ runner: makeScanRunner });
-					let minutes = 0;
-					let index = 0;
-					for (const step of stepsOf(seed)) {
-						if (step.kind === "later") minutes += 45;
-						const ours = yield* apply(real, step, minutes);
-						const theirs = yield* apply(scan, step, minutes);
-						const where = `seed ${seed} step ${index++} ${describeStep(step)}`;
-						assert.deepStrictEqual(ours.runs, theirs.runs, `runs, ${where}`);
-						assert.deepStrictEqual(ours.report, theirs.report, `report, ${where}`);
-						compared += ours.runs.length;
-					}
-				}
+				const { compared } = yield* compareOver(PLAIN, "fz-text");
 				// Control: the walk ran checks, so equal lists are not equal for being empty.
 				assert.isAbove(compared, SEEDS[DEPTH] * 20);
+			}),
+		TIMEOUTS[DEPTH],
+	);
+
+	// A profile's code is configured by its own `[lint.fz]` table and declared `off` by its manifest: a config step that
+	// turns it on or off must start or stop its check, as the scan (which reads every severity afresh) does.
+	it.effect(
+		`gives the scan's runs and report when a config edit turns a profile's off-by-default code on and off (${SEEDS[DEPTH]} seeds)`,
+		() =>
+			Effect.gen(function* () {
+				const profile = yield* gatedProfile;
+				const setup: Setup = {
+					profile: Option.some(profile),
+					configs: [
+						{},
+						{ fz: { gate: "warn" } },
+						{ fz: { gate: "off" } },
+						{ fz: { gate: "error" } },
+						{ fz: { gate: "info" } },
+					],
+				};
+				const { compared, marked, found } = yield* compareOver(setup, "fz/gate");
+				// Control: the profile's check ran, and reported, so equal lists are not equal for being empty.
+				assert.isAbove(compared, SEEDS[DEPTH] * 20);
+				assert.isAbove(marked, SEEDS[DEPTH]);
+				assert.isAbove(found, SEEDS[DEPTH]);
 			}),
 		TIMEOUTS[DEPTH],
 	);

@@ -13,7 +13,9 @@ export interface Tally {
  * One pass over the collected diagnostics. `core.conformance` entries are
  * always severity `error` (D-33); the counts are still taken from `severity`
  * so a future non-error conformance code cannot silently change the exit
- * code. A `migrate` entry (`validate --target`) is never counted: it reports what would change under another
+ * code. A profile's finding (source `profile`) counts as core's lint finding does: its errors are `profileErrors`, and
+ * its warnings and info are `lintWarnings` and `lintInfo`, so a profile code that defaults to `warn` is in the summary
+ * as a core `warn` code is. A `migrate` entry (`validate --target`) is never counted: it reports what would change under another
  * OKF version, not a defect in the bundle (R50).
  *
  * @public
@@ -29,15 +31,12 @@ export const tally = (diagnostics: ReadonlyArray<RenderedDiagnostic>): Tally => 
 			if (d.severity === "error") conformanceErrors++;
 			continue;
 		}
-		if (d.source === "core.lint") {
-			if (d.severity === "error") lintErrors++;
-			else if (d.severity === "warning") lintWarnings++;
-			else lintInfo++;
-			continue;
-		}
 		if (d.source === "migrate") continue;
-		// d.source === "profile": always severity error (P-21); still gated on severity per the docstring above.
-		if (d.severity === "error") profileErrors++;
+		if (d.severity === "error") {
+			if (d.source === "core.lint") lintErrors++;
+			else profileErrors++;
+		} else if (d.severity === "warning") lintWarnings++;
+		else lintInfo++;
 	}
 	return { conformanceErrors, lintErrors, lintWarnings, lintInfo, profileErrors };
 };

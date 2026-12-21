@@ -93,6 +93,14 @@ const BUNDLE_PROJECT = [
 	"[types.Gated]",
 	"require_verified = true",
 	"",
+	// scaffold-invalid: a required key the derived template fills in, and a scaffold that declares no option for it.
+	"[types.Unscaffoldable]",
+	'required = ["owner"]',
+	"",
+	"[types.Unscaffoldable.scaffold.options.title]",
+	'description = "The title."',
+	"required = true",
+	"",
 ].join("\n");
 
 /**
@@ -234,8 +242,10 @@ const PUBLICATIONS_PROJECT = [
 	'profile = "software-project"',
 	"",
 	"[lint]",
-	'publication_drift = "info"',
 	'status_missing = "off"',
+	"",
+	"[lint.software-project]",
+	'publication_drift = "info"',
 	"",
 ].join("\n");
 
@@ -245,8 +255,8 @@ const profiled = (type: string, lines = "", body = "Body."): string =>
 
 /**
  * One own bundle under the software-project profile, the only one that runs the publication lints: a publication whose
- * rendered sources changed or were never stamped (`publication-drift`), and two whose surface or sources resolve to nothing
- * or to the wrong type (`publication-orphan`).
+ * rendered sources changed or were never stamped (`software-project/publication-drift`), and two whose surface or sources resolve to
+ * nothing or to the wrong type (`software-project/publication-orphan`).
  */
 export const PUBLICATIONS_TREE: CodesProject = {
 	committed: {
@@ -260,17 +270,17 @@ export const PUBLICATIONS_TREE: CodesProject = {
 		"okf/conventions/a.md": profiled("Convention", "stale_after: 2027-01-01T00:00:00Z\n"),
 		"okf/conventions/b.md": profiled("Convention", "stale_after: 2027-01-01T00:00:00Z\n"),
 		"okf/publications/index.md": "# Publications\n",
-		// publication-drift: a source whose body is not the stamped one, and one never stamped.
+		// software-project/publication-drift: a source whose body is not the stamped one, and one never stamped.
 		"okf/publications/drift.md": profiled(
 			"Publication",
 			"resource: ../../README.md\nx-okfit-surface: ../surfaces/readme.md\nx-okfit-renders:\n  - path: ../conventions/a.md\n    body: 0123456789abcdef\n  - path: ../conventions/b.md\n",
 		),
-		// publication-orphan: a surface that is no concept and a source that is no concept.
+		// software-project/publication-orphan: a surface that is no concept and a source that is no concept.
 		"okf/publications/orphan-a.md": profiled(
 			"Publication",
 			"resource: ../../README.md\nx-okfit-surface: ../surfaces/gone.md\nx-okfit-renders:\n  - path: ../conventions/nowhere.md\n    body: 0123456789abcdef\n",
 		),
-		// publication-orphan: a surface that is a concept of another type, and renders that is not a list.
+		// software-project/publication-orphan: a surface that is a concept of another type, and renders that is not a list.
 		"okf/publications/orphan-b.md": profiled(
 			"Publication",
 			"resource: ../../README.md\nx-okfit-surface: ../conventions/a.md\nx-okfit-renders: nothing\n",

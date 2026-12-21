@@ -2,11 +2,12 @@ import { CliExit, CliTheme } from "@effected/cli-kit";
 import { Git } from "@effected/git";
 import { GlobPattern } from "@effected/glob";
 import { OKF_SPEC_VERSION, OkfitConfig, OkfitConfigFile, SCHEMA_DIRECTIVE } from "@okfit/core";
-import type { RenderedDiagnostic, ScaffoldOptions } from "@okfit/engine";
+import type { LoadedProfile, RenderedDiagnostic, ScaffoldLayout, ScaffoldOptions } from "@okfit/engine";
 import {
 	CONFIG_RELATIVE_PATH,
 	InitOverwriteError,
 	Now,
+	ProfileResolver,
 	collect,
 	configValue,
 	describesOwnBundle,
@@ -16,6 +17,7 @@ import {
 	forDiagnostics,
 	knowledgeRepoTargets,
 	ownNameFromDirectory,
+	projectFrom,
 	provideConfig,
 	repositoryTrustFor,
 	resolveBundleRoot,
@@ -24,9 +26,10 @@ import {
 	run,
 	targetPaths,
 } from "@okfit/engine";
-import { GitHistory, Profiles } from "@okfit/profiles";
+import { GitHistory } from "@okfit/profiles";
 import { Console, DateTime, Effect, FileSystem, Layer, Option, Path, Result } from "effect";
 import { Command, Flag } from "effect/cli";
+import { configFlag } from "../internal/bundle-flag.js";
 import { InitAddBundleError, InitNestedError, InitUsageError } from "../internal/init-usage.js";
 import { placeInitTargets } from "../internal/initBoundary.js";
 import { refuseLinkedTargets } from "../internal/initLinks.js";
@@ -35,17 +38,12 @@ import { INIT_CONFIG_LOCATIONS, InitBundleDirError, checkBundleDir, initWizard }
 import { rootFlag } from "../internal/root.js";
 import type { Counts } from "../render/human.js";
 import { displayRoot, human, summary } from "../render/human.js";
-
-/** K-1: no `mustExist` — existence is checked by `provideConfig`, identical to `validate`'s flag. */
-const configFlag = Flag.File("config").pipe(
-	Flag.optional,
-	Flag.withDescription("explicit config file; skips discovery"),
-);
+import { oneLine } from "../render/text.js";
 
 /**
  * K-3: `Flag.String`, deliberately not `Flag.Literals` against
- * `PROFILE_NAMES` (`PROFILES/Profile.ts:10`) — an unrecognised name is a
- * CLI-rendered warning (K-4), matching `Profiles.get`'s own `Option.none`
+ * the resolver's built-in names — an unrecognised name is a
+ * CLI-rendered warning (K-4), matching `ProfileResolver.resolve`'s own `Option.none`
  * contract (P-38), not a parser-level `CliError.InvalidValue`.
  */
 const profileFlag = Flag.String("profile").pipe(
@@ -113,7 +111,7 @@ export const checkFlags = (input: InitInput): Effect.Effect<void, InitUsageError
 };
 
 /**
- * Stands in for `profile.config` when `Profiles.get` returns `None`.
+ * Stands in for the profile's config when the resolver answers `None`.
  * `OkfitConfig.merge` only visits `Object.keys(override)`
  * (`CORE/OkfitConfig.ts:229-245`), so merging this in leaves every other key
  * at the base's value — it exists only to satisfy `merge`'s signature.
@@ -127,10 +125,17 @@ const NO_PROFILE_CONFIG: OkfitConfig = { extensions: {} };
  * both at runtime — the same `??` fallback `commands/validate.ts`'s own
  * `DEFAULT_PROFILE_NAME` uses.
  */
-const DEFAULT_PROFILE_NAME: string = OkfitConfig.DEFAULTS.bundle?.profile ?? "software-project";
+const DEFAULT_PROFILE_NAME: string = (() => {
+	const profile = OkfitConfig.DEFAULTS.bundle?.profile;
+	return typeof profile === "string" ? profile : "software-project";
+})();
 
 /** See {@link DEFAULT_PROFILE_NAME}. */
 const DEFAULT_BUNDLE_PATH: string = OkfitConfig.DEFAULTS.bundle?.path ?? "okf";
+
+/** The `[layout]` a loaded profile's manifest declares, when it declares one. */
+const layoutOf = (profile: Option.Option<LoadedProfile>): Option.Option<ScaffoldLayout> =>
+	Option.flatMapNullishOr(profile, (resolved) => resolved.manifest.layout);
 
 const countsOf = (diagnostics: ReadonlyArray<RenderedDiagnostic>, concepts: number): Counts => ({
 	errors: diagnostics.filter((diagnostic) => diagnostic.severity === "error").length,
@@ -160,15 +165,14 @@ const countsOf = (diagnostics: ReadonlyArray<RenderedDiagnostic>, concepts: numb
  *  4. `profileName = Option.getOrElse(input.profile, () =>
  *     fileConfig.bundle?.profile ?? DEFAULTS.bundle.profile)` (K-3, the one
  *     difference from `validate`'s step 4), then `--bundle`/`--config-location`
- *     likewise, all three through `initWizard`. `Profiles.get(profileName)`.
+ *     likewise, all three through `initWizard`. the resolver resolves `profileName`.
  *     `None` and `profileName !== "none"` warns (K-4); `"none"` is silent.
  *  5. `merged = OkfitConfig.merge(OkfitConfig.merge(DEFAULTS, profileConfig),
  *     fileConfig)`, `profileConfig` falling back to `NO_PROFILE_CONFIG` when
  *     no profile resolved.
  *  6. `projectRoot`/`bundleRoot` via `@okfit/engine`'s `config/anchor.ts`; `now = yield* Now`;
- *     `layout` falls back to `Profiles.softwareProject.layout` when no
- *     profile resolved (this file's own decision 2 above — `Layout` has no
- *     `DEFAULTS` equivalent).
+ *     `layout` is the resolved profile's `[layout]`, else the default
+ *     profile's, resolved the same way.
  *  7. `paths = targetPaths(...)`; every path stat-ed; ANY existing fails
  *     with `InitOverwriteError` before a single byte is written (K-28).
  *  8. `mkdir -p` every target's parent, THEN write `configValue(...)`
@@ -249,6 +253,7 @@ export const initProgram = (input: InitInput, cwd: string) =>
 					? yield* requireKnowledgeRepository({ input, name: addBundleName, winner, cwd })
 					: undefined;
 				const defaultBundle = fileConfig.bundle?.path ?? DEFAULT_BUNDLE_PATH;
+				const resolver = yield* ProfileResolver;
 				const answers = yield* initWizard(
 					{
 						profile: input.profile,
@@ -257,18 +262,21 @@ export const initProgram = (input: InitInput, cwd: string) =>
 						location: Option.isSome(input.addBundle) ? Option.some("okfit.toml" as const) : input.configLocation,
 					},
 					{
-						profile: fileConfig.bundle?.profile ?? DEFAULT_PROFILE_NAME,
+						// A profile named by a table (a path or a package) is no name the built-in list offers: init scaffolds with the default.
+						profile: typeof fileConfig.bundle?.profile === "string" ? fileConfig.bundle.profile : DEFAULT_PROFILE_NAME,
 						bundle: defaultBundle,
 						location: CONFIG_RELATIVE_PATH,
 					},
+					resolver.names,
 				);
 				const profileName = answers.profile;
-				const profile = Profiles.get(profileName);
-				if (Option.isNone(profile) && profileName !== "none") {
+				// The engine's resolver is the one place a profile name becomes a loaded profile: its config and its layout.
+				const loaded = profileName === "none" ? Option.none() : yield* resolver.resolve(profileName);
+				if (Option.isNone(loaded) && profileName !== "none") {
 					yield* Console.error(`warning: unknown profile "${profileName}"; continuing with defaults`);
 				}
 
-				const profileConfig = Option.match(profile, {
+				const profileConfig = Option.match(loaded, {
 					onNone: () => NO_PROFILE_CONFIG,
 					onSome: (resolved) => resolved.config,
 				});
@@ -284,19 +292,33 @@ export const initProgram = (input: InitInput, cwd: string) =>
 				const bundleRoot = resolveBundleRoot(projectRoot, merged, path);
 				const now = yield* Now;
 
-				const layout = Option.match(profile, {
-					onNone: () => Profiles.softwareProject.layout,
-					onSome: (resolved) => resolved.layout,
+				// A profile that resolved gives its own layout; with none (or an unknown name, or a manifest with no `[layout]`) the
+				// bundle starts with the default profile's, and with nothing at all it starts with no directory.
+				const layout: ScaffoldLayout = yield* Option.match(layoutOf(loaded), {
+					onSome: Effect.succeed,
+					onNone: () =>
+						Effect.map(resolver.resolve(DEFAULT_PROFILE_NAME), (fallback) =>
+							Option.getOrElse(layoutOf(fallback), (): ScaffoldLayout => ({ directories: [] })),
+						),
 				});
+
+				// `project.md` goes through the `Project` scaffold of the resolved config when it declares one (the default
+				// profile does, and its text is the built-in template's, byte for byte). A scaffold that cannot make the file is
+				// said once, after the success line, and the built-in text is written.
+				const projectTitle = path.basename(projectRoot);
+				const rendered = Option.getOrUndefined(projectFrom(merged, projectTitle, now));
+				const project = rendered !== undefined && Result.isSuccess(rendered) ? rendered.success : undefined;
+				const scaffoldRefusal = rendered !== undefined && Result.isFailure(rendered) ? rendered.failure : undefined;
 
 				const scaffoldOptions: ScaffoldOptions = {
 					projectRoot,
 					bundleRoot,
 					layout,
 					profileName,
-					projectTitle: path.basename(projectRoot),
+					projectTitle,
 					today: DateTime.formatIso(now).slice(0, 10),
 					okfVersion: merged.okf_version ?? OKF_SPEC_VERSION,
+					...(project === undefined ? {} : { project }),
 				};
 
 				const paths = targetPaths(scaffoldOptions);
@@ -341,13 +363,22 @@ export const initProgram = (input: InitInput, cwd: string) =>
 				}
 
 				yield* Console.log(`Initialized ${displayRoot(cwd, bundleRoot)} with the ${profileName} profile`);
+				if (scaffoldRefusal !== undefined) {
+					// The scaffold took the project directory's name as the title: when it is that value the scaffold refuses, the
+					// scaffold is not at fault, so the note says whose text it was.
+					const cause =
+						scaffoldRefusal._tag === "ScaffoldOptionInvalid" && scaffoldRefusal.value === projectTitle
+							? "the Project scaffold was not used, because the project directory's name cannot be a title"
+							: "the Project scaffold could not make project.md";
+					yield* Console.error(`note: ${cause} (${oneLine(scaffoldRefusal.message)}); wrote the built-in project.md`);
+				}
 
 				yield* reportGitignore(cwd, projectRoot);
 				yield* reportShadow(shadowed);
 
 				// The git trust the self-validate's reads run under comes from where the boundary step placed the bundle: the
 				// consumer's own repository gets the pin form, a declared checkout stays strict.
-				const result = yield* run({ root: bundleRoot, projectRoot, config: merged, profile, now }).pipe(
+				const result = yield* run({ root: bundleRoot, projectRoot, config: merged, profile: loaded, now }).pipe(
 					repositoryTrustFor(placement),
 					Effect.provide(Layer.mergeAll(Git.layer, GitHistory.layer)),
 				);

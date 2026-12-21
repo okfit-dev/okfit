@@ -1,8 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Bundle } from "@okfit/core";
-import { Profiles } from "@okfit/profiles";
-import { Effect, Layer, Option, Path } from "effect";
+import { Bundle, OkfitConfig, Scaffold } from "@okfit/core";
+import { DateTime, Effect, Layer, Option, Path, Result } from "effect";
 import type { ScaffoldOptions } from "../../src/init/scaffold.js";
 import {
 	CONFIG_RELATIVE_PATH,
@@ -10,15 +9,17 @@ import {
 	configValue,
 	files,
 	knowledgeRepoTargets,
+	projectFrom,
 	targetPaths,
 } from "../../src/init/scaffold.js";
 import { withDir } from "../utils/git.js";
+import { softwareProjectConfig, softwareProjectLayout } from "../utils/profiles.js";
 import { setAt, tryResolvedAt, writeTree } from "../utils/set.js";
 
 const OPTIONS: ScaffoldOptions = {
 	projectRoot: "/tmp/my-repo",
 	bundleRoot: "/tmp/my-repo/okf",
-	layout: Profiles.softwareProject.layout,
+	layout: softwareProjectLayout,
 	profileName: "software-project",
 	projectTitle: "my-repo",
 	today: "2026-09-05",
@@ -60,7 +61,7 @@ describe("targetPaths", () => {
 			"/tmp/my-repo/okf/flows/index.md",
 			"/tmp/my-repo/okf/fixtures/index.md",
 		]);
-		assert.strictEqual(targetPaths(OPTIONS).length, 6 + Profiles.softwareProject.layout.directories.length);
+		assert.strictEqual(targetPaths(OPTIONS).length, 6 + softwareProjectLayout.directories.length);
 	});
 });
 
@@ -74,6 +75,20 @@ describe("configValue", () => {
 });
 
 describe("files", () => {
+	it.effect("project.md is what the software-project manifest's Project scaffold renders, byte for byte", () =>
+		Effect.gen(function* () {
+			const written = (yield* files(OPTIONS)).find((entry) => entry.path === "/tmp/my-repo/okf/project.md");
+			const config = OkfitConfig.merge(OkfitConfig.DEFAULTS, softwareProjectConfig);
+			const definition = Result.getOrThrow(Scaffold.of("Project", config));
+			const rendered = Result.getOrThrow(
+				Scaffold.render(definition, { title: "my-repo" }, { now: DateTime.makeUnsafe("2026-09-05T00:00:00Z") }),
+			);
+			assert.strictEqual(rendered.file, "project.md");
+			assert.deepStrictEqual(rendered.pending, []);
+			assert.strictEqual(rendered.text, written?.contents);
+		}),
+	);
+
 	it.effect("renders project.md's frontmatter with exactly four keys, byte-for-byte (K-26)", () =>
 		files(OPTIONS).pipe(
 			Effect.map((entries) => {
@@ -326,4 +341,113 @@ describe("KNOWLEDGE_REPO_CONFIG (okfit init --knowledge-repo)", () => {
 			}),
 		),
 	);
+});
+
+const NOW = DateTime.makeUnsafe("2026-09-05T00:00:00Z");
+const PROJECT_MD = "/tmp/my-repo/okf/project.md";
+const ROOT_INDEX = "/tmp/my-repo/okf/index.md";
+const contentsOf = (entries: ReadonlyArray<{ readonly path: string; readonly contents: string }>, path: string) =>
+	entries.find((entry) => entry.path === path)?.contents;
+
+describe("projectFrom (project.md through the Project scaffold)", () => {
+	const config = OkfitConfig.merge(OkfitConfig.DEFAULTS, softwareProjectConfig);
+
+	it("is none when the config declares no Project scaffold, so init keeps today's template", () => {
+		assert.isTrue(Option.isNone(projectFrom(OkfitConfig.DEFAULTS, "my-repo", NOW)));
+		// control: a Project type with no scaffold of its own is still none (the derived scaffold is not the template)
+		const bare = OkfitConfig.merge(OkfitConfig.DEFAULTS, { types: { Project: {} }, extensions: {} });
+		assert.isTrue(Option.isNone(projectFrom(bare, "my-repo", NOW)));
+		// control: the software-project config declares one
+		assert.isTrue(Option.isSome(projectFrom(config, "my-repo", NOW)));
+	});
+
+	it.effect(
+		"writes the same project.md and root index.md as the built-in template, for every title YAML could misread",
+		() =>
+			Effect.gen(function* () {
+				const titles = [
+					"my-repo",
+					"true",
+					"null",
+					"123",
+					"1.5e3",
+					"a: b",
+					"- item",
+					"#hash",
+					"it's",
+					'say "hi"',
+					"{braces}",
+					"*star",
+					"&anchor",
+					"!tag",
+					"%percent",
+					"@at",
+					"back`tick",
+					"日本語のリポジトリ",
+					"émigré",
+					"  padded  ",
+					"x".repeat(300),
+				];
+				for (const projectTitle of titles) {
+					const template = yield* files({ ...OPTIONS, projectTitle });
+					const rendered = Option.getOrThrow(projectFrom(config, projectTitle, NOW));
+					assert.isTrue(Result.isSuccess(rendered), `scaffold refused ${JSON.stringify(projectTitle)}`);
+					const scaffolded = yield* files({ ...OPTIONS, projectTitle, project: Result.getOrThrow(rendered) });
+					assert.strictEqual(contentsOf(scaffolded, PROJECT_MD), contentsOf(template, PROJECT_MD), projectTitle);
+					assert.strictEqual(contentsOf(scaffolded, ROOT_INDEX), contentsOf(template, ROOT_INDEX), projectTitle);
+					assert.deepStrictEqual(scaffolded, template, projectTitle);
+				}
+			}),
+	);
+
+	it.effect("follows the scaffold: a Project scaffold with another body is what project.md holds", () =>
+		Effect.gen(function* () {
+			const custom = OkfitConfig.merge(OkfitConfig.DEFAULTS, {
+				types: {
+					Project: {
+						scaffold: {
+							options: { title: { description: "The name.", required: true } },
+							frontmatter: { title: "{title}", description: "A custom project.", status: "stable" },
+							body: "# {title}\n\nCustom body.\n",
+							file: "project.md",
+						},
+					},
+				},
+				extensions: {},
+			});
+			const text = Result.getOrThrow(Option.getOrThrow(projectFrom(custom, "my-repo", NOW)));
+			const entries = yield* files({ ...OPTIONS, project: text });
+			assert.strictEqual(contentsOf(entries, PROJECT_MD), text);
+			assert.include(text, "status: stable");
+			assert.include(text, "Custom body.");
+			// the root index lists it by what the written file says, not by the built-in description
+			assert.include(contentsOf(entries, ROOT_INDEX) ?? "", "* [my-repo](project.md) - A custom project.");
+			// control: without the scaffold text the template is written
+			assert.notInclude(contentsOf(yield* files(OPTIONS), PROJECT_MD) ?? "", "Custom body.");
+		}),
+	);
+
+	it("fails typed, writing nothing, when the scaffold cannot make the project file", () => {
+		const needsMore = OkfitConfig.merge(OkfitConfig.DEFAULTS, {
+			types: {
+				Project: {
+					scaffold: {
+						options: {
+							title: { description: "The name.", required: true },
+							owner: { description: "Who owns it.", required: true },
+						},
+						frontmatter: { title: "{title}", owner: "{owner}" },
+					},
+				},
+			},
+			extensions: {},
+		});
+		const failed = Option.getOrThrow(projectFrom(needsMore, "my-repo", NOW));
+		assert.isTrue(Result.isFailure(failed));
+		assert.strictEqual(Result.isFailure(failed) ? failed.failure._tag : "", "ScaffoldOptionMissing");
+		// the title is hostile text: refused, never written as a frontmatter value
+		const hostile = Option.getOrThrow(projectFrom(config, `a${String.fromCodePoint(0x0a)}b`, NOW));
+		assert.isTrue(Result.isFailure(hostile));
+		assert.strictEqual(Result.isFailure(hostile) ? hostile.failure._tag : "", "ScaffoldOptionInvalid");
+	});
 });

@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T02:46:12Z
+  at: 2026-12-21T02:57:02Z
 x-okfit-integrity:
   generated:
-    body: 8c69f3d6ddc95e51
+    body: 1a951c14fd82973e
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -36,7 +36,7 @@ verified:
 
 `@okfit/cli` is the `okfit` bin: `okfit validate`, `okfit init`,
 `okfit context`, `okfit verify`, `okfit query`, `okfit sync`, `okfit lint`,
-`okfit graph`, `okfit stale`, `okfit mv` and `okfit bundles` (with `add`, `mount`, `update`, `settle` and `submit`); built on
+`okfit graph`, `okfit stale`, `okfit mv`, `okfit new`, `okfit trust`, `okfit untrust` and `okfit bundles` (with `add`, `mount`, `update`, `settle` and `submit`); built on
 `effect/cli` for the command tree, flags, and help, and
 `@effected/cli-kit`'s `CliRuntime.main`/`CliTheme`/`CliExit` for assembly,
 failure rendering, colour, and exit codes. It
@@ -83,6 +83,15 @@ valid UTF-8 (exit 3). `init` also makes `.gitignore` ignore the local config fil
 Behaviour per command, the exit-64 cases and the JSON additions are in
 `okf/interfaces/cli-commands.md`; the CLI never writes into a bundle the engine's
 guard refuses, and every helper that leads to a write takes a required bundle entry.
+
+## Profile-code grants
+
+`commands/trust.ts` holds `trustCommand` and `untrustCommand` ([the grant](../decisions/profile-code-grants.md); flags, envelope and exit
+codes in `okf/interfaces/cli-commands.md`). Both resolve the repository under no grants (`underNoGrants`: `ProfileGrants` answers none and
+`GrantOverride` is empty), so no profile code is imported while the command reads what it would grant; the engine's `planTrust`
+builds the plan, `commands/sync-confirm.ts#planPrompt` asks (a non-interactive run without `--yes` exits 64 and never asks), and
+`applyTrust` writes. `main.ts` provides `profileGrantsLayer` and the `OKFIT_TRUSTED_ROOTS` override to every other command, which
+therefore judge a grant the same way. `render/trust.ts` is the human half of the envelope; every path goes through `oneLine`.
 
 ## Bundles
 
@@ -147,7 +156,7 @@ detection), and giving more than one flag is exit `64`.
 `CliRuntime.main`'s `env: { audienceEnvVar: "OKFIT_AUDIENCE" }` wires the
 audience, `CliTheme` and the interactive-terminal gate, and `main.ts` runs
 the root command through `CliAudience.run`. The audience shapes presentation
-and decides whether prompting is allowed; it never refuses a command.
+and decides whether prompting is allowed; it never refuses a command, except `okfit trust`, which refuses an agent audience when it would record a grant (exit `64`).
 Interactivity is the audience being human with a terminal on stdin and
 stdout, and not `--format json`.
 
@@ -204,7 +213,8 @@ chain with a conditional resolver list (K-10/K-57), assembled in
 `AppConfig.layer(OkfitConfigFile, ...)` call varying only the chain
 options: `--config <file>` given -- the path is statted first, then the
 layer carries only `resolvers: [ConfigResolver.explicitPath(path)]` and
-`xdg: false`, no upward walk, no XDG probe. No `--config` -- the layer
+`xdg: false`, no upward walk, no XDG probe (the user, native and system tiers are still read for
+a `[profiles] allow_code = false`, which holds profile code whatever the flag says). No `--config` -- the layer
 carries `resolvers: [ConfigResolver.upwardWalk({ filenames: [".okfit.toml",
 "okfit.toml", ".config/okfit.toml"], name: "project" })]` and
 `systemEtc: true`, landing personal defaults at

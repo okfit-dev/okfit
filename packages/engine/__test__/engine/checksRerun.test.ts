@@ -1,7 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { OkfitConfig } from "@okfit/core";
 import { ActorPattern } from "@okfit/core";
-import { Profiles } from "@okfit/profiles";
 import { DateTime, Effect, Option, Schema } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
@@ -11,6 +10,7 @@ import { PUBLISHED_TREE } from "../fixtures/profileChecks.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { NOW, NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
 import { occurrences } from "../utils/occurrences.js";
+import { softwareProject } from "../utils/profiles.js";
 
 // The per-document core checks as the engine runs them: what each kind of change reruns, as exact `id\0file` sets.
 
@@ -58,8 +58,14 @@ const ALSO_PER_DOCUMENT = ["load-document", "actor-email-document", "verified-dr
  */
 const ENGINE_PER_DOCUMENT = ["resources", "surfaces", "references"];
 
-/** The ones that run once for the bundle: the walk's findings, the config's two and `actor-email`'s config half. `missing-index` is off in the session config. */
-const PER_BUNDLE = ["load-walk", "config-unknown-key", "config-okf-version-stale", "actor-email-config"];
+/** The ones that run once for the bundle: the walk's findings, the config's two, `scaffold-invalid` and `actor-email`'s config half. `missing-index` is off in the session config. */
+const PER_BUNDLE = [
+	"load-walk",
+	"config-unknown-key",
+	"config-okf-version-stale",
+	"scaffold-invalid",
+	"actor-email-config",
+];
 
 /** Every code on, so no check is left out of a run for want of a severity. */
 const config = (over: Partial<OkfitConfig> = {}): OkfitConfig => ({
@@ -151,10 +157,14 @@ describe("the per-document core checks, as the engine runs them", () => {
 			const outcome = yield* at(engine, "edit", [withConfig({ types: { Module: { required: ["title"] } } })]);
 			assert.deepStrictEqual(
 				runs(outcome),
-				expectedRuns(
-					["unknown-type", "required-key-missing", "field-value-unknown", "require-verified-unmet", "references"],
-					["a.md", "b.md"],
-				),
+				[
+					...expectedRuns(
+						["unknown-type", "required-key-missing", "field-value-unknown", "require-verified-unmet", "references"],
+						["a.md", "b.md"],
+					),
+					// A required key is an option of the type's derived scaffold, so the fact `scaffold-invalid` reads changes too.
+					...expectedRuns(["scaffold-invalid"], [""]),
+				].sort(),
 			);
 			// A key none of them read reruns none of them.
 			const unrelated = yield* at(engine, "edit", [
@@ -255,11 +265,10 @@ describe("the per-document core checks, as the engine runs them", () => {
 		() =>
 			Effect.gen(function* () {
 				// The session as the language server builds it: `disabledChecks` leaves `untracked` and the tracked-local finding to a
-				// save-time validate, and a keystroke is the `edit` tier. software-project adds the bundle-scope `publications`.
+				// save-time validate, and a keystroke is the `edit` tier. software-project adds the bundle-scope `project` and `publications`, both of which read the bundle.
+				const software = yield* softwareProject;
 				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-				yield* committing(engine, [
-					pinned(inputsAt(ROOT, { config: config(), profile: Option.some(Profiles.softwareProject) })),
-				]);
+				yield* committing(engine, [pinned(inputsAt(ROOT, { config: config(), profile: Option.some(software) }))]);
 				yield* at(engine, "full");
 				const outcome = yield* at(engine, "edit", [
 					{ _tag: "DocumentOpened", path: A, text: moduleConcept("A", "More prose.") },
@@ -268,7 +277,7 @@ describe("the per-document core checks, as the engine runs them", () => {
 					runs(outcome),
 					[
 						...expectedRuns([...PORTED, ...ALSO_PER_DOCUMENT, ...ENGINE_PER_DOCUMENT, "broken-links"], ["a.md"]),
-						...expectedRuns(["publications"], [""]),
+						...expectedRuns(["software-project/project", "software-project/publications"], [""]),
 					].sort(),
 				);
 				// Control: no git check ran, the disabled one included, and a bundle check that reads no bundle did not rerun.

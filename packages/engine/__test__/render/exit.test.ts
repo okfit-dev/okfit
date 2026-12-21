@@ -33,13 +33,36 @@ describe("tally", () => {
 
 	it.effect("a warning or info severity never increments an error count, for any source", () =>
 		Effect.sync(() => {
-			const t = tally([of("core.conformance", "warning"), of("profile", "info")]);
+			const t = tally([of("core.conformance", "warning"), of("profile", "info"), of("profile", "warning")]);
+			assert.strictEqual(t.conformanceErrors, 0);
+			assert.strictEqual(t.lintErrors, 0);
+			assert.strictEqual(t.profileErrors, 0);
+		}),
+	);
+
+	it.effect("a profile warning or info is counted as a lint one is: the summary reports every warning and info", () =>
+		Effect.sync(() => {
+			const t = tally([
+				of("profile", "warning"),
+				of("profile", "warning"),
+				of("profile", "info"),
+				of("core.lint", "warning"),
+				of("core.lint", "info"),
+			]);
 			assert.deepStrictEqual(t, {
+				conformanceErrors: 0,
+				lintErrors: 0,
+				lintWarnings: 3,
+				lintInfo: 2,
+				profileErrors: 0,
+			});
+			// Control: a profile error stays its own count, and is in no lint count.
+			assert.deepStrictEqual(tally([of("profile", "error")]), {
 				conformanceErrors: 0,
 				lintErrors: 0,
 				lintWarnings: 0,
 				lintInfo: 0,
-				profileErrors: 0,
+				profileErrors: 1,
 			});
 		}),
 	);
@@ -76,12 +99,15 @@ describe("forDiagnostics", () => {
 		}),
 	);
 
-	it.effect("warnings and info alone never move the exit code off 0", () =>
+	it.effect("warnings and info alone never move the exit code off 0, from a profile as from core", () =>
 		Effect.sync(() => {
 			assert.strictEqual(
 				forDiagnostics([of("core.lint", "warning"), of("core.lint", "info"), of("core.conformance", "warning")]),
 				0,
 			);
+			assert.strictEqual(forDiagnostics([of("profile", "warning"), of("profile", "info")]), 0);
+			// Control: the same warning beside a profile error is tier 1.
+			assert.strictEqual(forDiagnostics([of("profile", "warning"), of("profile", "error")]), 1);
 		}),
 	);
 

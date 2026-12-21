@@ -1,5 +1,4 @@
 import { Diagnostic, DiagnosticRange } from "@okfit/core";
-import type { ProfileDiagnostic } from "@okfit/profiles";
 import { Schema } from "effect";
 import type { MigrationFinding } from "../../src/migrate/findings.js";
 import type { JsonBundle } from "../../src/render/json.js";
@@ -26,8 +25,8 @@ export const singleBundleEnvelope = (
 		Diagnostic.make({ file: "", code: "config-unknown-key", severity: "warning", message: "unknown key" }),
 		Diagnostic.make({ file: "b.md", code: "broken-links", severity: "info", message: "broken link" }),
 	];
-	const profile: ReadonlyArray<ProfileDiagnostic> = [
-		{ file: "", code: "project-missing", severity: "error", message: "no project" },
+	const profile = [
+		Diagnostic.make({ file: "", code: "software-project/project-missing", severity: "error", message: "no project" }),
 	];
 	const migration: ReadonlyArray<MigrationFinding> = [
 		{
