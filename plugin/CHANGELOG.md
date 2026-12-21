@@ -1,5 +1,70 @@
 # @okfit/ai-plugins
 
+## 0.20.0
+
+### Breaking Changes
+
+#### The plugin expects a CLI that has `okfit trust` and `okfit new`
+
+- The authoring skill creates concepts with `okfit new`, and the session-start line for held profile code names `okfit trust`. A project on an older `@okfit/cli` should upgrade it. The skill says to write the file by hand when the CLI does not know `new`, and the held-code line appears only when the CLI reports a held profile.
+
+- **Migration:** upgrade `@okfit/cli` to a release that has `okfit trust`, `okfit untrust` and `okfit new` together with this plugin. The skills and the agent that name lint codes now use the renamed ones, `software-project/publication-drift` and `software-project/publication-orphan`.
+
+### Features
+
+#### The agent guard keeps agents from granting profile code
+
+- The PreToolUse guard denies a shell command that runs `okfit trust` and any command that assigns `OKFIT_TRUSTED_ROOTS`, in the spellings its shell parser resolves, in every project and whether or not the CLI can be asked. Only the user grants profile code. The denial tells the agent to give you the command in a `bash` code block. `okfit trust --list`, `--dry-run` and `--help`, and `okfit untrust`, are allowed, because they grant nothing.
+
+#### Held profile code is announced
+
+- The session-start hook adds one fixed line when a profile's code is held and a grant would lift it: the code is held on this machine, only the user can allow it, and here is the command to hand over.
+
+#### Skills
+
+- The `okf-authoring` skill creates a concept with `okfit new <type> --set name=value`, so the file starts with the type's scaffold and `status: draft`, plus a `generated` block when the config sets `[actors] agent`.
+- The `okf-config` skill covers `[bundle.profile]` as a table, `[profiles] allow_code`, `[checkouts.<name>] trusted`, grants and `OKFIT_TRUSTED_ROOTS`, and a profile's own lint codes in `[lint.<profile>]`.
+- The `docs-render` skill and the `okf-publisher` agent name the renamed codes. [#691][#691]
+
+### Bug Fixes
+
+- The settle lines from the session-start hook, the settle monitor and the Stop reminder now present dropping a pull request entry as the user's call, not an order. The hook and the monitor first tell the agent to run `okfit bundles settle <checkout>` to see why.
+- The settle monitor now reports a failure of a whole checkout, and an entry it can name only by its position (`#<n>`). A line that repeats within one poll is printed once.
+- The session-start hook keeps a "needs your resolution" line when it cuts its checkouts block to fit.
+- Stopping the session-start hook with TERM, INT or HUP now stops its settle call too, including a signal that arrives as the call starts and any child that ignores TERM, and removes the call's temporary file. A settle call that runs past its time limit ends its children the same way.
+- The settle monitor now starts when `NODE_OPTIONS` imports a module the plugin does not ship, and prints one line on stderr when its script cannot load. It also ignores an inherited `OKFIT_HOST_NODE_OPTIONS`. [#684][#684]
+
+* The session-start hook no longer opens the bundle's `index.md` itself. It asks the CLI for the text with `okfit context --trust --index-text`, which reads it confined to the bundle, so an `index.md` that is a link leaving the bundle is not followed.
+* The hook prints "could not be read" for an index that exists but cannot be read, where it used to treat it as missing.
+* A large `index.md` no longer makes the hook drop the bundle's types, tags and checkouts from its orientation.
+* With an older `okfit` CLI that does not know `--index-text`, the hook retries once without the flag, which costs one extra spawn, and falls back to reading the file itself, as before. It does that only when the CLI exited 64 and printed nothing, or printed the `UnrecognizedOption` error: a current CLI that fails for another reason, or reports the index unreadable, gets the "could not be read" line and the hook never opens the path.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/git | dependency | updated | 0.49.1 | 0.49.4 |
+
+- The Stop reminder and the settle monitor are rebuilt on the patch release of the git package they bundle. [#688][#688]
+
+### Other
+
+#### What is not closed
+
+- The fallback for an older CLI reads `index.md` the way the hook always did, following a link. That read is reached only by a CLI that rejected `--index-text`, which is a CLI old enough to have no confined read to offer. [#689][#689]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#684]: https://github.com/spencerbeggs/okfit/pull/684
+
+[#688]: https://github.com/spencerbeggs/okfit/pull/688
+
+[#689]: https://github.com/spencerbeggs/okfit/pull/689
+
+[#691]: https://github.com/spencerbeggs/okfit/pull/691
+
 ## 0.19.4
 
 ### Maintenance

@@ -1,5 +1,245 @@
 # @okfit/engine
 
+## 0.32.0
+
+### Breaking Changes
+
+#### The public surface is trimmed by 89 names
+
+- `@okfit/engine` no longer exports 89 names that nothing else in the okfit packages imported. The barrel now holds what the CLI, the MCP server, the language server and the plugin use. If your code imports one of the names below, it stops compiling on upgrade.
+
+- **Check and config plumbing:** `CheckLastRun`, `buildConfigLayer`, `DEFAULT_PROFILE_NAME`, `placeOwnBundle` and its type `OwnBundlePlacement`, `escapesBundle`, `escapesRoot`, the type `LinkClassification`
+
+- **Declare and init helpers:** `DeclareCheckoutCode`, `RESERVED_CHECKOUT_NAMES`, `LOCAL_CONFIG_IGNORE_COMMENT`, `KNOWLEDGE_REPO_CONFIG`, `TargetFailure`
+
+- **Reference, move and overlay internals:** `ExternalReferences`, `ReferenceCheck`, `ReferenceState`, `referencesOf`, `rewriteReference`, `readMarkdownSources`, `OverlayDocuments`, `layerOverlayFileSystem`, `makeOverlayFileSystem`, `withFallbackRange`, and the types `ExternalReferencesShape`, `Reference`, `ReferenceSource`, `UnlocatableReference`, `MarkdownSources`, `OverlayDocument`, `OverlayDocumentsShape`
+
+- **Envelope parts and helpers:** `ContextBundleEnvelope`, `ContextCheckoutEnvelope`, `ContextField`, `ContextFieldValue`, `DistributionField`, `GraphCrossEdgeEnvelope`, `GraphEdgeEnvelope`, `GraphNodeEnvelope`, `GraphSummary`, `graphEnvelope`, `JsonSummary`, `SetDiagnosticsField`, `json`, `StaleSummary`, `staleSetEnvelope`, `SyncBundleEnvelope`, `SyncModeEnvelope`, `tally`, `diagnosticsOf`, and the types `Tally`, `BundlesCheckout`, `BundlesCheckoutGit`
+
+- **Submit internals:** `ReplayConflict`, `branchFor`, `checkRules`, `classify`, `collectEdits`, `matchesNeedsApproval`, `policyOf`, `readRules`, `resolveSigning`, `resolveToken`, `verifyTree`, `withReplayTree`, and the types `CheckoutEdits`, `PullRequestStanding`, `PullRequestState`, `RulesCheck`, `RulesMismatch`, `RulesSummary`, `SettleStanding`, `Signing`, `SubmitPolicy`
+
+- **Verify and graph internals:** `migrationFindings`, `refusedCheckoutFinding`, `runGraph`, `notCurrentAt`, `notCurrentDetail`, `resolveBatchTypes`, `selectAttestable`, `selectPickerCandidates`, `selectStaleCandidates`, and the types `GraphRunOptions`, `GraphRunResult`, `AttestableSelection`, `DriftInspection`, `RevokeResult`, `VerifyBatchResult`, `VerifyResult`
+
+- **Migration:** none of these has a replacement under the same name, and they are not public API from here on. The set-level entry points `runSetGraph` and `graphSetEnvelope` stay exported. A result type you named (`VerifyResult`, `RevokeResult`, `VerifyBatchResult`) can be taken from the return type of the function that produces it. If you depend on another name in the list, open an issue so it can be exported on purpose.
+
+#### `contextEnvelope` requires `checks` and `configStates`
+
+- `contextEnvelope` used to treat a missing `checks` or `configStates` as an empty list. Both are now required inputs. Pass `describeChecks(...)` and `describeConfigStates(...)` for a bundle you describe, or `[]` for an envelope that describes no loadable bundle.
+
+- **Migration:** add `checks: []` and `configStates: []` to a call that omitted them; the envelope is the same as before. [#687][#687]
+
+#### Profile code never runs without a grant
+
+- A library consumer of `@okfit/engine` that provides no `ProfileGrants` and no `ProcessOwner` runs no profile code from a path or a package: the defaults fail closed and the profile's code is held. Built-in profiles and profiles without a code module are not affected.
+
+- **Migration:** a front end that wants such code to run provides `profileGrantsLayer` (or `profileGrantsFromFile`) and `ProcessOwner` (`processOwnerOf(process.getuid?.())`), and a `HostRestriction` when its host has its own notion of an untrusted workspace.
+
+#### Lint codes and check ids are renamed
+
+- `publication-drift`, `publication-orphan`, `project-missing`, `project-multiple` and `project-not-at-root` are now `software-project/<code>`, and the check id `publications` is now `software-project/publications` (the `project-*` codes are raised by the new check `software-project/project`). There are no aliases. `okfit context` lists the checks under the new ids, and the `project-*` codes can now be configured in `[lint.software-project]`.
+
+- A finding with a profile's code is reported with source `profile`, so the two `publication-*` findings move from `core.lint` to `profile` in a run's output, and an error among them counts in `profileErrors` of the summary, not `lintErrors`. A profile's warnings and info count with core's, in `lintWarnings` and `lintInfo`.
+
+- An id in `EngineOptions.disabledChecks` that names an old check id is logged as a warning (`disabledChecks names no check`) and disables nothing.
+
+- **Migration:** rename the codes and the check id in your own code, in `disabledChecks`, and in any config you generate.
+
+#### Profiles are loaded profiles, and the services that resolve a config grew
+
+- `BundleInputs.profile`, `ResolvedProjectConfig.profile` and `RunOptions.profile` are `Option<LoadedProfile>`, where they held a `Profile` from `@okfit/profiles`.
+
+- `RunResult.profileDiagnostics` is a list of core `Diagnostic`s, where it was a list of `ProfileDiagnostic`s.
+
+- `resolveProjectConfig` additionally needs `Digest`, `ProfileResolver`, `AppDirs`, `Xdg` and `Git` in its requirements, `resolveBundleSet` additionally needs `Digest` and `ProfileResolver`, and `EngineFolderServices` gains `ProfileResolver`. A caller provides `ProfileResolver.layer({ builtins })` with the list from `@okfit/profiles/builtin`, built once.
+
+- `describeConfigStates` takes a third parameter, `BundleEntry.profileSources` is required, and `BundleEntry` gains `held` and `grant`.
+
+- `ConfigRole` and the config source role gain `profile`, for the files a profile was loaded from.
+
+- `CheckStatusEntry.status` gains `profile-code-disallowed` and `checkout-untrusted`.
+
+- **Migration:** build the resolver layer once, provide the extra services where you resolve a config, and read a profile's findings from `profileDiagnostics`.
+
+* Every file `@okfit/engine` reads or writes under a bundle is now confined to the bundle root, so a symbolic link cannot lead a read or a write outside it. A file okfit refuses because of a link is a skip with a reason, and is never written through the link. That adds members to several unions and changes one return type, so TypeScript code that matches on them can stop compiling.
+
+#### New members of the skip and refusal reasons
+
+- `SkipReason`, and the `skipped[].reason` of the `sync` JSON output, gain `"symlinked"`: the file is, or sits under, a link that stays inside the bundle (an alias of another file). A link that leaves the bundle or dangles stays `"symlink-escape"`.
+
+- `VerifyBatchSkipReason`, and the `skipped[].reason` of `VerifyBatchEnvelope`, gain `"symlinked"` and `"symlink-escape"`, as sync's skips do: `symlinked` for a file that is, or sits under, a link that stays inside the bundle, `symlink-escape` for one that leaves it or cannot be resolved. A verify batch never lists a link out of the bundle (the loader drops it), so `symlink-escape` there means a link swapped in after the plan.
+
+- `VerifyConceptNotFoundError.reason` gains `"symlinked"` and `"symlink-escape"` (exit 3). A single id, an id list or a revoke that names a link out of the bundle now gets `symlink-escape`, where it got `not-a-concept`; its message does not send the person to a file the link points to, because there is none inside the bundle.
+
+- `PublicationNotFoundError.reason` gains `"symlinked"` and `"symlink-escape"`, and both exit 3 where every other reason of this error stays 64: a Publication that is refused because of a link is a file that exists, the same exit as verify gives for a link.
+
+- `runRevokeIds`' `skipped` entries can carry `"symlinked"` or `"symlink-escape"`.
+
+- `MoveError.reason` gains `"symlinked"` (a file the move would write is, or sits under, a link; refused at plan time, dry runs included), `"write-refused"` (a link appeared after the plan; nothing was moved) and `"aliased"` (a file in the bundle is a link to the file being moved, so the move would leave it pointing at nothing; refused at plan time, dry runs included, with the aliases listed one per line). `MoveError.list` is a new static helper that turns a list of paths into the one-item-per-line `detail` those reasons use.
+
+- The error union of `stampPublication` gains `SyncPlanStaleError`: the Publication changed between the load and the write, nothing was written, and the edit stands.
+
+- **Migration:** add the new members to an exhaustive `switch`, a `Record<SkipReason, ...>` or a `Match` on these types. Handle `"symlinked"` as a file that was not read or written because it is an alias of another file in the bundle: the person should sync, verify or move the file the link points to instead. Handle `"symlink-escape"` as a link out of the bundle: there is no file to name instead. Handle `"aliased"` as a refusal to move a file that other files link to. Match on the `PublicationNotFoundError` exit code through its `reason`, which now decides between 3 and 64. Handle `SyncPlanStaleError` from `stampPublication` by running the stamp again.
+
+#### `runRevokeIds` returns `{ revoked, skipped }`
+
+- `runRevokeIds` used to return an array of results. A link that appears after the plan used to abort the call after the first file had been written, without saying which. It now leaves that file alone, names it in `skipped`, and writes the rest.
+
+```ts
+// before
+const results = yield* runRevokeIds(options);
+// after
+const { revoked, skipped } = yield* runRevokeIds(options);
+```
+
+- **Migration:** read `revoked` where you read the array. Report `skipped`, whose entries are `{ id, reason }` with `reason` `"symlinked"` or `"symlink-escape"`.
+
+### Features
+
+#### Failures that every document shares fold into one
+
+- When a check fails the same way for every document (git unreachable, a held `index.lock`), the report used to carry the same finding once per document. The new `foldCheckFailures` takes the findings a front end is about to show and keeps the failure once, on the first document, with `(and N more documents)` appended. Findings that differ in text, check, bundle or severity each keep their own. A front end calls it after narrowing the report, so a run asked about one document still shows that document the failure.
+
+```ts
+import { foldCheckFailures } from "@okfit/engine";
+
+const shown = foldCheckFailures(diagnostics);
+```
+
+#### `untracked` judges files behind named references
+
+- A `name:path` resource that reaches a file in the project's own repository is now judged like any other cited path: `resource-ignored` and `resource-untracked` apply. A reference whose directory lies inside a declared checkout (a submodule or a path checkout) is skipped without asking git. `ReferenceRoot` gains an optional `own` flag that marks the first case.
+
+* `ownNameFromDirectory(bundleRoot, path)` is exported. It returns the name the project's own bundle takes from its directory when `[bundle] name` is not set, so a front end can name that bundle the way the engine does.
+
+#### Profiles by path or package
+
+- A bundle's `[bundle.profile]` can name a profile with `path` (a directory holding `okfit-profile.toml`) or `package` (an npm package of the project). `loadProfile` is the one loader of every profile, built-in or not, and it refuses a profile whole with a plain line per problem (`ProfileRejected`). `ProfileResolver` resolves a name or a table, keeps the last good load of a profile that later fails to load, and reports each source (`ProfileSources`, `ProfileSourceNote`). A profile that resolves outside its repository is refused before it is read. Reads and imports are bounded: `MAX_MANIFEST_BYTES`, `MAX_MODULE_BYTES`, `PROFILE_IMPORT_TIMEOUT` and `PROFILE_IMPORT_LIMIT` (64 versions of one manifest's module per process, after which `profile-unloadable` says to restart).
+
+#### Profile code trust
+
+- Profile code runs only when the project's own config opts in and the checkout it comes from is trusted:
+
+- `[profiles] allow_code` defaults to `false`, and `false` wins at every tier. A user-level or system config can only withhold, also under `--config`. A local overlay that git tracks, or that git cannot be asked about, grants nothing, and `--no-local` never lifts a refusal written there.
+
+- `[checkouts.<name>] trusted = true` trusts the profile code of bundles in that checkout. A bundle in a nested repository no checkout declares is held.
+
+- The project's config must lie inside the working repository, and the `.git` marker, the config file, the profile's manifest and its entry module must belong to the current user. A `.git` that is a link is no repository.
+
+- Held profile code leaves the manifest in force, never imports the module, and reports one `profile-code-skipped` finding that says why and what to do.
+
+#### Per-user grants
+
+- A project's `allow_code = true` is not consent on its own: the user must also have granted the repository on this machine, in `<data dir>/profile-grants.json`. `planTrust` and `applyTrust` back `okfit trust`; `readGrants`, `recordGrant`, `removeGrant`, `removeAllGrants` and `pruneGrants` manage the file, which fails closed (a link, another owner, a group- or world-writable file or directory, a size over 256 KiB or malformed content grants nothing, and is never overwritten). A grant pins the digest of the manifest and entry module by default, so a later edit holds the code again as `grant-stale`; `track` follows edits. `GrantOverride` and `parseTrustedRoots` carry `OKFIT_TRUSTED_ROOTS` for CI, which the engine itself never reads. `HeldReason` names why code is held (`host`, `config-false`, `config-unset`, `not-project`, `outside-repository`, `grants-unreadable`, `repository-marker`, `owner`, `checkout`, `nested-repository`, `ungranted`, `grant-stale`), each with the command or edit that lifts it.
+
+#### `okfit new` and scaffolds
+
+- `planNew` and `runNew` (with `NewError`, `NewEnvelope` and `newEnvelope`) make one concept through its type's scaffold, written whole or not at all, inside the bundle, never over an existing entry or through a link. `okfit init` writes `project.md` through the `Project` scaffold of the resolved config.
+
+#### What `context` reports
+
+- `contextEnvelope` gains `profile_source` (origin, path, contract, code state, `held` and `grant`), `codes` (core's lint codes with owner `core`, beside the profile's), each type's `origin` and `scaffold`, each tag's `origin`, check status `profile-code-disallowed` and `checkout-untrusted` for a declared check whose code did not run, and `config_states` entries of tier `profile`. `describeProfile`, `profileLabel`, `isProfileProse` and `TrustEnvelope` are exported, and a profile's own words reach a front end as one plain line.
+
+#### Checks
+
+- The runner reruns a check whose check object changed, and a profile's findings fold like core's lint findings when a check fails on several documents. A profile check that names a file that is no place in the bundle fails as that check and reports nothing else. What a profile's check says is cleaned to one plain line. [#691][#691]
+
+#### Writes never go through a link
+
+- `sync` (concepts, index, log), `sync --publication`, `verify` and `verify --revoke`, and `mv` write through a confined, atomic write. A file that is, or sits under, a link is a skip with a reason (`symlinked` or `symlink-escape`), including a link that appears after the plan was made.
+- `applySyncPlan` moves a refused write out of `written` into `skipped` under its reason. `--staged` no longer stages a file whose write was refused.
+- In a verify batch or an id list, a file that became a link after the plan is a skip and the rest are written. It is not a failure that stops the run half way.
+- `mv` reads the files it rewrites confined, refuses a source or a file with a link to it that is an alias, and checks the destination directory, and every directory above it, for a link before it creates any directory, then again after creating them and just before the rename. It refuses to move a file that an in-bundle link names (`aliased`). It also refuses a reserved name (`index.md`, `log.md`) in any letter case, as a destination file or as a directory of the destination.
+
+#### `okfit context` can return the index text
+
+- `ContextRunOptions.withIndexText` makes `runContext` read the bundle's root `index.md` once, confined to the bundle. `ContextResult` gains `indexText` (the first 2,000,000 bytes as UTF-8), `indexBytes` (the file's real size) and `indexUnreadable` (the index exists but could not be read). `ContextEnvelope` gains the optional `index_text`, `index_bytes` and `index_unreadable` keys, omitted when absent. An index that is a link out of the bundle is reported as absent, and one that cannot be read as unreadable, never as missing.
+
+### Bug Fixes
+
+- `Validate.run` ends its span exactly once, with the outcome of the step: a failed or refused bundle ends it as a failure, and an interruption can no longer leave it open. `okfit.diagnostics.count` now includes the `config-misplaced-key` findings a caller appends after the run (set `BundleInputs.entryIssues`).
+- A failed `Validate.run` span exports only the error's tag. `describeFailure` and the other failure messages now scrub the repository and work tree paths, anything through a `.git` directory (including paths with spaces and Windows paths), and GitHub tokens wherever they sit. Git's own remedy text shows `<checkout>` where a path stood.
+- An empty project root is warned about once, and the lints that judge a file against the project (`resources`, `surfaces`, `untracked`) report nothing for it. An unknown id in `disabledChecks` is logged. [#687][#687]
+
+* The project's own bundle, when `[bundle] name` is not set, takes its directory's name without line breaks, control characters, bidi controls or TAG characters, and `okf` when nothing is left.
+* A cleaned name equal to another bundle's fails as a duplicate. The error names the own bundle as taken from its directory and says to set `[bundle] name` to choose another. [#684][#684]
+
+- `mergeLog` keeps what an author wrote in `log.md` that is not a dated day: the title and any text under it, and every `##` section whose heading is not a date, which stays as written right after the dated group above it. It used to drop those sections when sync rewrote the file.
+- A write or a confined read that a link refuses says whether the link leads inside the bundle (`symlinked`) or out of it (`symlink-escape`) from the refusal itself, so a link loop on such a file is a `symlink-escape` skip rather than a failure, and a link swapped away again before the refusal is reported is no longer called `changed-during-read`.
+- A link loop, and a dangling link whose text leads back to itself (`alias -> missing/../alias`), is a `symlink-escape` skip everywhere, `classifyLink` and the pre-checks that use it included: it used to fail the call with the `PlatformError` of the loop or a `NotFound`. `classifyLink` now reads the answer and the real location off one `checkConfined` call.
+- A read that would otherwise take a whole very large `index.md` into memory stops at 2,000,000 bytes.
+
+* The git revision that keys cached check results is now read whole from the repository the bundle sits in. Inside a git hook, an exported `GIT_DIR` could make `HEAD` come from another repository.
+* Switching to another branch at the same commit now reruns the checks that read git [#684][#684]
+
+### Performance
+
+- After an edit, the check runner reruns only the checks whose inputs changed, instead of asking every check about every document. A typical edit in this repository's own bundle took roughly a quarter of the time in our measurement on one machine.
+- `superseded-by-unresolved` reads only its own document's `superseded_by`, so a heading edit or an unrelated file no longer reruns it.
+- A bundle that declares no reference no longer reruns `references` when another bundle is edited.
+- `software-project/publication-drift` hashes no source while that code is `off`.
+- A concept's trust signal is computed once and kept, so an edit recomputes the edited concept's signal only.
+
+* Reference ranges, migration finding ranges and the fallback range given to a diagnostic without one are built from the document's line index instead of rescanning the file text per range. The ranges are identical. [#684][#684]
+
+### Refactoring
+
+- The engine's derived values are now held by `@effected/facts`, the kit's memoized derivation graph, in place of the engine's own copy. No report, exit code or exported name changes.
+- When the engine hits an internal failure of a derived value, the defect's message now names the value: it read `FactFailure`, and it reads `the fact "<name>[<key>]" failed`.
+- A check's failure line that quotes such a message shows the bundle's root as `<bundle>`, and the scrub every failure text goes through (`describeFailure`, the mount, settle and submit messages) turns a control character other than a line break or a tab into a space. [#690][#690]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/app | dependency | updated | 0.48.0 | 0.49.2 |
+| @effected/config-file | dependency | updated | 0.42.0 | 0.43.2 |
+| @effected/files | dependency | updated | 0.13.0 | 0.15.1 |
+| @effected/git | dependency | updated | 0.48.0 | 0.49.4 |
+| @effected/github | dependency | updated | 0.40.0 | 0.42.0 |
+| @effected/glob | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/kit | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/markdown | dependency | updated | 0.41.0 | 0.43.0 |
+| @effected/schemastore | dependency | updated | 0.37.4 | 0.38.2 |
+| @effected/store | dependency | updated | 0.27.1 | 0.27.2 |
+| @effected/walker | dependency | updated | 0.38.0 | 0.38.1 |
+| @effected/xdg | dependency | updated | 0.35.0 | 0.36.2 |
+| @effected/yaml | dependency | updated | 0.34.1 | 0.34.2 |
+| @okfit/core | dependency | updated | 0.20.0 | 0.21.0 |
+| @okfit/profiles | dependency | updated | 0.17.0 | 0.18.0 |
+| @effected/facts | dependency | added | — | 0.2.1 |
+
+[#684][#684]
+
+### Other
+
+#### What is not closed
+
+- Okfit does not write through a link, with these windows left, all of them races against another process on the same machine:
+
+- The kit's confined write checks the file just before the rename. A link that appears after that last check and before the rename is replaced, not followed, when it sits at the file itself. A parent directory moved out of the bundle and linked back in that window can still redirect the rename.
+
+- On macOS and Windows, a directory above a file swapped for a link during a read can still redirect that read. Linux closes this by checking the open file's real path.
+
+- The stale check of `sync` reads its targets without the confinement. A link swapped in after the plan whose destination holds different text fails with `SyncPlanStaleError` (exit 3) and nothing is written; one whose destination holds the same text is a skip.
+
+- `mv` checks the destination's directories for a link before it makes any, and again after. A directory link swapped in between those two checks can still get empty directories created through it, outside the bundle; nothing is written through it.
+
+- `mv`'s final rename acts on both the source and the destination path, and only the destination's directory is checked just before it: a parent of the source swapped for a link after the confined write of the moved file is the same class of race. [#689][#689]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#684]: https://github.com/spencerbeggs/okfit/pull/684
+
+[#687]: https://github.com/spencerbeggs/okfit/pull/687
+
+[#689]: https://github.com/spencerbeggs/okfit/pull/689
+
+[#690]: https://github.com/spencerbeggs/okfit/pull/690
+
+[#691]: https://github.com/spencerbeggs/okfit/pull/691
+
 ## 0.31.0
 
 ### Breaking Changes

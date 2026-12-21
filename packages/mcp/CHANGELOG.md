@@ -1,5 +1,81 @@
 # @okfit/mcp
 
+## 0.19.0
+
+### Breaking Changes
+
+#### Renamed lint codes and check id in tool results
+
+- `validate_bundle` and `describe_vocabulary` report `publication-drift`, `publication-orphan`, `project-missing`, `project-multiple` and `project-not-at-root` as `software-project/publication-drift` and so on, with no aliases, and the check id `publications` is now `software-project/publications` in `checks`. A client that matches on a code or a check id must use the new ones.
+
+- These findings now carry `"source": "profile"` instead of `"core.lint"`. In the `summary` of `validate_bundle`, an error among them counts in `profile_errors` instead of `lint_errors`, and a profile's warnings and info count in `lint_warnings` and `lint_info`.
+
+- **Migration:** a `[lint] publication_drift` or `publication_orphan` key in the project's config is ignored and shows up as a `config-unknown-key` warning that names the new home; move the setting to `[lint.software-project]`.
+
+#### `docs_presets[].surfaces[].frontmatter` is a record of strings
+
+- A docs preset surface's `frontmatter` in `describe_vocabulary` was a fixed set of Surface keys (`type`, `status`, `title`, `kind`, `audience` and so on). It is now an object of string values keyed by whatever the profile's manifest declares, because a profile that is not built in may carry keys of its own.
+
+- **Migration:** a client that read the fixed keys must read them by name from the record.
+
+#### Profile code is held until you grant it
+
+- A profile named by `path` or `package` runs its code only with `[profiles] allow_code = true` in the project's config and a grant made with `okfit trust` (or `OKFIT_TRUSTED_ROOTS` in the server's environment). Until then its checks are listed with status `profile-code-disallowed` or `checkout-untrusted`, its code never runs, and a `profile-code-skipped` finding says why. The server cannot grant.
+
+- **Migration:** run `okfit trust` in the repository, or set `OKFIT_TRUSTED_ROOTS` for the server, to run the code of a profile you have reviewed.
+
+### Features
+
+- `describe_vocabulary` returns `profile_source`: the profile's origin (`builtin`, `path` or `package`), version, contract, code state, `held` (`reason` and the `remedy` command) and `grant` (`state`, `at`, `digest_matches`).
+- `describe_vocabulary` returns `codes`: every code the profile declares with its default and its severity under the config, and core's lint codes with owner `core`.
+- Each type in `describe_vocabulary` carries `origin` and `scaffold` (the file pattern and the options `okfit new` takes), and each tag carries `origin`. A profile's own words in these fields come back as one plain line.
+- `config_states` lists a profile that was refused with tier `profile`, its manifest path and the reason. [#691][#691]
+
+### Bug Fixes
+
+- `validate_bundle` reports a check that failed the same way for many documents once, on the first, with `(and N more documents)`.
+- The `diagnostics` array of `validate_bundle` is shorter for such a failure: the folded entry's `message` ends `(and N more documents)`, and the summary counts follow the folded list.
+- The `describe_vocabulary` description says what `checks` (each check's severity and status, never when it last ran) and `config_states` (each config file: committed, or rejected with its reason) hold. [#687][#687]
+
+* `list_concepts` refuses a `type` or `tags` request that two declared names clean to, instead of silently using the first. The refusal shows every character the cleaning removes (a tab, a line break and a direction mark included) as a `<U+XXXX>` marker, lists up to five names and counts the rest, and says whose config declares them. A declared name that is exactly the request still wins.
+* The refusal for a type or tag that no config declares names the mounted bundle's config when the bundle is a mounted one.
+* A concept's `type` and `tags` in summaries and in `get_concept` lose line breaks, control characters, bidi controls and TAG characters, so an agent can pass back what it read. A tag that two written tags clean to, or that is written twice, is listed once. [#684][#684]
+
+- The concept and index resources are read through core's confined read, which on Linux now also refuses a file whose real location is outside the bundle, so a directory swapped for a link above the file during a read cannot redirect it. Where the platform does not report an open file's real path (macOS, Windows), that race can still win. [#689][#689]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/config-file | dependency | updated | 0.42.0 | 0.43.2 |
+| @effected/git | dependency | updated | 0.48.0 | 0.49.4 |
+| @effected/glob | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/kit | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/markdown | dependency | updated | 0.41.0 | 0.43.0 |
+| @effected/mcp-kit | dependency | updated | 0.25.0 | 0.26.0 |
+| @effected/schemastore | dependency | updated | 0.37.4 | 0.38.2 |
+| @effected/walker | dependency | updated | 0.38.0 | 0.38.1 |
+| @effected/xdg | dependency | updated | 0.35.0 | 0.36.2 |
+| @effected/yaml | dependency | updated | 0.34.1 | 0.34.2 |
+| @okfit/core | dependency | updated | 0.20.0 | 0.21.0 |
+| @okfit/engine | dependency | updated | 0.31.0 | 0.32.0 |
+| @okfit/profiles | dependency | updated | 0.17.0 | 0.18.0 |
+| @effected/files | dependency | added | — | 0.15.1 |
+
+[#684][#684]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#684]: https://github.com/spencerbeggs/okfit/pull/684
+
+[#687]: https://github.com/spencerbeggs/okfit/pull/687
+
+[#689]: https://github.com/spencerbeggs/okfit/pull/689
+
+[#691]: https://github.com/spencerbeggs/okfit/pull/691
+
 ## 0.18.0
 
 ### Features
