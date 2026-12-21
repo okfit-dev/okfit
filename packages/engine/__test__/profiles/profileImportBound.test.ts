@@ -6,6 +6,7 @@ import type { ProfileScope } from "../../src/profiles/external.js";
 import { PROFILE_IMPORT_LIMIT } from "../../src/profiles/external.js";
 import { ProfileResolver } from "../../src/profiles/resolver.js";
 import { withDir } from "../utils/git.js";
+import { trackedGrant } from "../utils/grants.js";
 import { testOwner } from "../utils/owner.js";
 import { PlainPlatform } from "../utils/platform.js";
 import { loadsOf, manifestText, moduleText, uniqueKey } from "../utils/profileReload.js";
@@ -16,7 +17,13 @@ import { writeTree } from "../utils/set.js";
 // bound. The module's identity is the digest of its own text, and a manifest's edits import nothing; past a bound of
 // distinct versions per manifest the module is no longer imported, and the last good profile stays in force.
 
-const owned = (root: string): ProfileScope => ({ projectRoot: root, confineRoot: root, code: "run", owner: testOwner });
+const owned = (root: string): ProfileScope => ({
+	projectRoot: root,
+	confineRoot: root,
+	code: "run",
+	owner: testOwner,
+	grant: trackedGrant(root),
+});
 const edit = (dir: string, key: string, version: number) =>
 	Effect.promise(() => writeFile(join(dir, "prof", "checks.js"), moduleText(key, `// version ${version}`), "utf8"));
 const resolve = (dir: string) =>

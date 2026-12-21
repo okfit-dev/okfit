@@ -7,6 +7,10 @@ import type { PlatformError } from "effect";
 import { Console, Effect, FileSystem, Option, Path, Struct } from "effect";
 import type { Digest } from "effect/crypto";
 import type { ConfigMalformedError } from "../errors.js";
+import type { HeldReason, ProfileHeld } from "../grants/held.js";
+import { FOREIGN_OWNER_HINT, grantHoldOf, heldFor, unreadableHold } from "../grants/held.js";
+import type { GrantLookup } from "../grants/reference.js";
+import { grantsNothing } from "../grants/reference.js";
 import type { ExternalOutcome, ProfileRefusal, ProfileScope, ProfileSourceNote } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import { ProfileResolver } from "../profiles/resolver.js";
@@ -22,6 +26,7 @@ import { HostRestriction } from "./owner.js";
 import type { ProfileProse } from "./prose.js";
 import { NO_PROFILE_PROSE, profileProseOf } from "./prose.js";
 import type { BundleSetConfigError } from "./set.js";
+import type { WorkingRepositoryJudgement } from "./workingRepository.js";
 import { judgeWorkingRepository } from "./workingRepository.js";
 
 /**
@@ -91,11 +96,30 @@ export interface ResolvedProjectConfig {
 	 * config (found by walking up to an ancestor directory, or planted in a shared one) holds all profile code.
 	 */
 	readonly configHeld: string | undefined;
+	/** {@link configHeld} with its reason and remedy (`owner` or `outside-repository`; `grants-unreadable` when the grants file decided first). */
+	readonly configHold: ProfileHeld | undefined;
 	/**
-	 * Why the loaded profile's code was held although the config allowed it: a file it is made of is owned by another user
-	 * (`undefined` when it was not). The profile's code state is then `untrusted`.
+	 * What the user's profile-code grants say about the working repository's root (the repository root, else the real working
+	 * directory): the one grant every bundle of the project is judged against, a trusted checkout's included.
+	 */
+	readonly grant: GrantLookup;
+	/**
+	 * The hold the grants alone make (the grants file cannot be trusted, or the repository has no grant), when everything before
+	 * them in the decision let the code through: the code is `untrusted`. `undefined` when a grant or the front end's override
+	 * covers the root, or an earlier hold decided.
+	 */
+	readonly grantHold: ProfileHeld | undefined;
+	/** Which reason switched the code off (`host`, `config-false`, `config-unset`, `not-project`); present exactly when {@link profileCode} is `disallowed`. */
+	readonly profileCodeOffReason?: HeldReason;
+	/**
+	 * Why the loaded profile's code was held although the config allowed it: a file it is made of is owned by another user, or
+	 * the grant does not cover it as it is now (`undefined` when it was not). The profile's code state is then `untrusted`.
 	 */
 	readonly profileHeld: string | undefined;
+	/** Which of the two it was (`owner` or `grant-stale`); present exactly when {@link profileHeld} is. */
+	readonly profileHeldReason?: HeldReason;
+	/** Whether the loaded profile's digest is the one the grant recorded; `null` when none was compared (no grant, or no code module). */
+	readonly profileDigestMatches?: boolean | null;
 	/** The user id profile code may come from (see `judgeWorkingRepository` in workingRepository.ts); `undefined` when none could be established. */
 	readonly codeOwner: number | undefined;
 	/**
@@ -172,8 +196,12 @@ export const mergeWithProfile = (
 		readonly profileFindings: ReadonlyArray<ProfileRefusal>;
 		/** The files a profile named by `path` or `package` was read from (none for a built-in), and why its current text is not in force. */
 		readonly profileSources: ReadonlyArray<ProfileSourceNote>;
-		/** Why the profile's code was held although the scope said `run`: a file it is made of is owned by another user. */
+		/** Why the profile's code was held although the scope said `run`: a file it is made of is owned by another user, or the grant does not cover it. */
 		readonly profileHeld: string | undefined;
+		/** Which of the two it was. */
+		readonly profileHeldReason: HeldReason | undefined;
+		/** Whether the profile's digest is the one the grant recorded; `undefined` when none was compared. */
+		readonly profileDigestMatches: boolean | null | undefined;
 	},
 	never,
 	ProfileResolver | FileSystem.FileSystem | Path.Path | Digest.Digest
@@ -186,6 +214,8 @@ export const mergeWithProfile = (
 		let profileFindings: ReadonlyArray<ProfileRefusal> = [];
 		let profileSources: ReadonlyArray<ProfileSourceNote> = [];
 		let profileHeld: string | undefined;
+		let profileHeldReason: HeldReason | undefined;
+		let profileDigestMatches: boolean | null | undefined;
 		if (typeof requested === "string") {
 			profileName = requested;
 			profile = requested === "none" ? Option.none() : yield* resolver.resolve(requested);
@@ -202,6 +232,8 @@ export const mergeWithProfile = (
 			profileFindings = refusal === undefined ? [] : [refusal];
 			profileSources = outcome.sources === undefined ? [] : [{ ...outcome.sources, refusal: refusal?.message }];
 			profileHeld = outcome._tag === "Loaded" ? outcome.heldBecause : undefined;
+			profileHeldReason = outcome._tag === "Loaded" ? outcome.heldReason : undefined;
+			profileDigestMatches = outcome._tag === "Loaded" ? outcome.digestMatches : undefined;
 		}
 		const base = Option.match(profile, {
 			onNone: () => OkfitConfig.DEFAULTS,
@@ -219,6 +251,8 @@ export const mergeWithProfile = (
 			profileFindings,
 			profileSources,
 			profileHeld,
+			profileHeldReason,
+			profileDigestMatches,
 		};
 	});
 
@@ -499,13 +533,28 @@ export const resolveProjectConfigFrom = (
 		});
 		// A config found by walking up to an ancestor directory is not the working repository's, and one another user planted
 		// is not the user's: neither can run profile code.
-		const judgement = ownsProject
+		const judgement: WorkingRepositoryJudgement = ownsProject
 			? yield* judgeWorkingRepository(input.cwd, [
 					...(discoveredSource === undefined ? [] : [discoveredPath ?? discoveredSource.path]),
 					...Option.match(local, { onNone: () => [], onSome: (file) => [file.path] }),
 				])
-			: { owner: undefined, gitRoot: undefined, held: undefined };
-		const configHeld = discoveredSource === undefined ? undefined : judgement.held;
+			: { owner: undefined, gitRoot: undefined, held: undefined, grant: grantsNothing(input.cwd) };
+		const { grant } = judgement;
+		// A grants file that cannot be trusted comes before a hold for ownership: the foreign-owner grant that would lift the
+		// ownership hold is itself not to be believed.
+		const configHold: ProfileHeld | undefined =
+			discoveredSource === undefined || judgement.held === undefined
+				? undefined
+				: judgement.heldReason === "owner" && grant.state === "unreadable"
+					? unreadableHold(grant)
+					: heldFor(
+							judgement.heldReason ?? "owner",
+							`${judgement.held}${judgement.foreignOwner === true ? FOREIGN_OWNER_HINT : ""}`,
+							{ foreignOwner: judgement.foreignOwner === true },
+						);
+		const configHeld = configHold?.because;
+		// The grants decide next: the repository must be granted on this machine, or the front end's override must cover it.
+		const grantHold = ownsProject && !codeSwitchedOff && configHold === undefined ? grantHoldOf(grant) : undefined;
 		const {
 			config: merged,
 			profile,
@@ -514,20 +563,27 @@ export const resolveProjectConfigFrom = (
 			profileFindings,
 			profileSources,
 			profileHeld: profileFilesHeld,
+			profileHeldReason,
+			profileDigestMatches,
 		} = yield* mergeWithProfile(
 			effectiveFile,
 			ownsProject
 				? {
 						projectRoot: configRoot,
 						confineRoot: configRoot,
-						code: codeSwitchedOff ? "disallowed" : configHeld !== undefined ? "untrusted" : "run",
+						code: codeSwitchedOff
+							? "disallowed"
+							: configHold !== undefined || grantHold !== undefined
+								? "untrusted"
+								: "run",
 						owner: judgement.owner,
+						grant,
 					}
 				: NOT_A_PROJECT_CONFIG,
 		);
 		// When the working directory's owner stood in for the user, a hold for ownership says so.
 		const profileHeld =
-			profileFilesHeld === undefined || judgement.ownerNote === undefined
+			profileFilesHeld === undefined || judgement.ownerNote === undefined || profileHeldReason !== "owner"
 				? profileFilesHeld
 				: `${profileFilesHeld} (${judgement.ownerNote})`;
 		const bundleRoot = resolveBundleRoot(projectRoot, merged, path);
@@ -538,25 +594,47 @@ export const resolveProjectConfigFrom = (
 				relative === "" || relative.startsWith("..") || path.isAbsolute(relative) ? path.basename(file) : relative,
 			);
 		};
-		const codeOff = !codeSwitchedOff
+		const trackedGrantsNothing =
+			localTracked && Option.exists(local, (file) => file.value.profiles?.allow_code === true);
+		const codeOffWhy: { readonly reason: HeldReason; readonly because: string } | undefined = !codeSwitchedOff
 			? undefined
 			: hostHeld !== undefined
-				? `${untrustedLine(hostHeld)}, which holds profile code (trust the workspace to run it)`
+				? {
+						reason: "host",
+						because: `${untrustedLine(hostHeld)}, which holds profile code (trust the workspace to run it)`,
+					}
 				: fileConfig.profiles?.allow_code === false
-					? `[profiles] allow_code is false in ${shown(discoveredPath ?? discoveredSource?.path ?? "")}`
+					? {
+							reason: "config-false",
+							because: `[profiles] allow_code is false in ${shown(discoveredPath ?? discoveredSource?.path ?? "")}`,
+						}
 					: Option.exists(found, (file) => file.unreadable === true || file.value.profiles?.allow_code === false)
-						? Option.match(found, {
-								onNone: () => "[profiles] allow_code is false in the project's config",
-								onSome: (file) =>
-									file.unreadable === true
-										? `${shown(file.path)} could not be read, so it is not known whether it forbids profile code`
-										: `[profiles] allow_code is false in ${shown(file.path)}`,
-							})
+						? {
+								reason: "config-false",
+								because: Option.match(found, {
+									onNone: () => "[profiles] allow_code is false in the project's config",
+									onSome: (file) =>
+										file.unreadable === true
+											? `${shown(file.path)} could not be read, so it is not known whether it forbids profile code`
+											: `[profiles] allow_code is false in ${shown(file.path)}`,
+								}),
+							}
 						: refusedBy !== undefined
-							? `[profiles] allow_code is false in the user-level config ${untrustedLine(refusedBy)}, which holds profile code on this machine`
-							: localTracked && Option.exists(local, (file) => file.value.profiles?.allow_code === true)
-								? `[profiles] allow_code = true in ${shown(Option.getOrThrow(local).path)} grants nothing, because git tracks that file and a clone would bring it; set it in the project's okfit.toml, or untrack the local file, to run profile code`
-								: "[profiles] allow_code is not set, so profile code stays off; set [profiles] allow_code = true in the project's config (okfit.toml or okfit.local.toml) to run it";
+							? {
+									reason: "config-false",
+									because: `[profiles] allow_code is false in the user-level config ${untrustedLine(refusedBy)}, which holds profile code on this machine`,
+								}
+							: trackedGrantsNothing
+								? {
+										reason: "config-unset",
+										because: `[profiles] allow_code = true in ${shown(Option.getOrThrow(local).path)} grants nothing, because git tracks that file and a clone would bring it; set it in the project's okfit.toml, or untrack the local file, to run profile code`,
+									}
+								: {
+										reason: "config-unset",
+										because:
+											"[profiles] allow_code is not set, so profile code stays off; set [profiles] allow_code = true in the project's config (okfit.toml or okfit.local.toml) to run it",
+									};
+		const codeOff = codeOffWhy?.because;
 
 		return {
 			projectRoot,
@@ -575,8 +653,18 @@ export const resolveProjectConfigFrom = (
 			projectTier: ownsProject,
 			profileCode: ownsProject && !codeSwitchedOff ? "run" : "disallowed",
 			...(codeOff === undefined ? {} : { profileCodeOff: codeOff }),
+			...(!ownsProject
+				? { profileCodeOffReason: "not-project" as const }
+				: codeOffWhy === undefined
+					? {}
+					: { profileCodeOffReason: codeOffWhy.reason }),
 			configHeld,
+			configHold,
+			grant,
+			grantHold,
 			profileHeld,
+			...(profileHeldReason === undefined ? {} : { profileHeldReason }),
+			...(profileDigestMatches === undefined ? {} : { profileDigestMatches }),
 			codeOwner: judgement.owner,
 			...(judgement.ownerNote === undefined ? {} : { codeOwnerNote: judgement.ownerNote }),
 			workingRepository: judgement.gitRoot,

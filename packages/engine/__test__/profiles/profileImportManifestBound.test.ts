@@ -4,6 +4,7 @@ import type { ProfileScope } from "../../src/profiles/external.js";
 import { PROFILE_IMPORT_LIMIT, PROFILE_IMPORT_MANIFEST_LIMIT } from "../../src/profiles/external.js";
 import { ProfileResolver } from "../../src/profiles/resolver.js";
 import { withDir } from "../utils/git.js";
+import { trackedGrant } from "../utils/grants.js";
 import { testOwner } from "../utils/owner.js";
 import { PlainPlatform } from "../utils/platform.js";
 import { manifestText, moduleText, uniqueKey } from "../utils/profileReload.js";
@@ -14,7 +15,13 @@ import { writeTree } from "../utils/set.js";
 // bounded too: past it a profile that was never imported is refused as the version bound refuses, and one already imported
 // still loads.
 
-const owned = (root: string): ProfileScope => ({ projectRoot: root, confineRoot: root, code: "run", owner: testOwner });
+const owned = (root: string): ProfileScope => ({
+	projectRoot: root,
+	confineRoot: root,
+	code: "run",
+	owner: testOwner,
+	grant: trackedGrant(root),
+});
 
 describe("the manifests whose imports a process counts", () => {
 	it.effect("past the bound a profile never imported before is refused, and an imported one still loads", () =>

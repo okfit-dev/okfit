@@ -1,5 +1,7 @@
 import { Walker } from "@effected/walker";
 import { Effect, FileSystem, Option, Path } from "effect";
+import type { GrantLookup } from "../grants/reference.js";
+import { grantsNothing, lookupGrant } from "../grants/reference.js";
 import { untrustedLine } from "../render/plainLine.js";
 import { withinRoot } from "../validate/repository.js";
 import { expectedOwner, ownerOf } from "./owner.js";
@@ -13,6 +15,11 @@ import { expectedOwner, ownerOf } from "./owner.js";
  *   finding gives to say the weaker check decided.
  * - `gitRoot`: the real path of the root of the git repository that holds the working directory, when one does.
  * - `held`: why the config's code is not trusted to run, as the words a finding gives; absent when it is.
+ * - `heldReason`: which kind of hold that is (`owner`, or `outside-repository`); present exactly when `held` is.
+ * - `foreignOwner`: the hold is a file owned by another user, which a `--foreign-owner` grant could lift (as against an owner
+ *   that could not be established).
+ * - `grant`: what the user's grants say about the root the judgement keys on (the repository root, else the real working
+ *   directory); a grant of a foreign owner, or the front end's override, is how a file owned by that user counts as the user's.
  *
  * @internal
  */
@@ -21,6 +28,9 @@ export interface WorkingRepositoryJudgement {
 	readonly ownerNote?: string;
 	readonly gitRoot: string | undefined;
 	readonly held: string | undefined;
+	readonly heldReason?: "owner" | "outside-repository";
+	readonly foreignOwner?: boolean;
+	readonly grant: GrantLookup;
 }
 
 /** What a finding says when the owner of the working directory stood in for the user. */
@@ -61,15 +71,29 @@ export const judgeWorkingRepository = (
 		const top = chain.at(-1) ?? here;
 		const repository = yield* fs.exists(path.join(top, ".git"));
 		const root = repository ? top : undefined;
-		const held = (why: string): WorkingRepositoryJudgement => ({
+		// The grant is keyed on the repository root, else on the real working directory: one lookup decides who may own the files.
+		const grant = yield* lookupGrant(root ?? here);
+		// A file owned by the user, by the user a `--foreign-owner` grant recorded, or by anyone under the front end's override
+		// (whose author vouches for the workspace) counts as the user's.
+		const accepts = (uid: number | undefined): boolean =>
+			grant.state === "environment" ||
+			(uid !== undefined && (uid === owner || (grant.owner !== null && uid === grant.owner)));
+		const held = (
+			why: string,
+			reason: "owner" | "outside-repository" = "owner",
+			foreign = false,
+		): WorkingRepositoryJudgement => ({
 			owner,
 			...(ownerNote === undefined ? {} : { ownerNote }),
 			gitRoot: root,
 			held: why,
+			heldReason: reason,
+			...(foreign ? { foreignOwner: true } : {}),
+			grant,
 		});
 		// A hold for ownership says when the working directory's owner stood in for the user: the weaker check decided.
-		const heldForOwner = (why: string) => held(ownerNote === undefined ? why : `${why} (${ownerNote})`);
-		if (owner === undefined) {
+		const heldForOwner = (why: string) => held(ownerNote === undefined ? why : `${why} (${ownerNote})`, "owner", true);
+		if (owner === undefined && grant.state !== "environment") {
 			return held(
 				source === "unknown"
 					? "the process owner is not known (the front end provided none), so no file is trusted to name profile code"
@@ -85,12 +109,12 @@ export const judgeWorkingRepository = (
 					"the git repository marker (.git) of the working repository is a link or cannot be inspected, so it is not trusted as a repository root",
 				);
 			}
-			if (Option.getOrUndefined(marker.value.uid) !== owner) {
+			if (!accepts(Option.getOrUndefined(marker.value.uid))) {
 				return heldForOwner(
 					"the git repository marker (.git) of the working repository is owned by another user, so it is not trusted as a repository root",
 				);
 			}
-		} else if ((yield* ownerOf(here)) !== owner) {
+		} else if (!accepts(yield* ownerOf(here))) {
 			return heldForOwner("the working directory is owned by another user and no git repository holds it");
 		}
 		for (const file of files) {
@@ -100,21 +124,24 @@ export const judgeWorkingRepository = (
 					repository
 						? "the project's config lies outside the git repository that holds the working directory (okfit runs profile code only from a config inside it)"
 						: "the project's config lies outside the working directory and no git repository holds the working directory (okfit runs profile code only from a config inside the repository that holds the working directory, or in the working directory itself)",
+					"outside-repository",
 				);
 			}
-			if ((yield* ownerOf(yield* fs.realPath(file))) !== owner) {
+			if (!accepts(yield* ownerOf(yield* fs.realPath(file)))) {
 				return heldForOwner(
 					`${untrustedLine(path.basename(file))} is owned by another user, so it is not trusted to name profile code`,
 				);
 			}
 		}
-		return { owner, ...(ownerNote === undefined ? {} : { ownerNote }), gitRoot: root, held: undefined };
+		return { owner, ...(ownerNote === undefined ? {} : { ownerNote }), gitRoot: root, held: undefined, grant };
 	}).pipe(
 		Effect.orElseSucceed(
 			(): WorkingRepositoryJudgement => ({
 				owner: undefined,
 				gitRoot: undefined,
 				held: "the working directory or the project's config could not be resolved",
+				heldReason: "owner",
+				grant: grantsNothing(cwd),
 			}),
 		),
 	);

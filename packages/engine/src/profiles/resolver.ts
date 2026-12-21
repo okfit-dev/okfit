@@ -3,8 +3,10 @@ import type { ProfileManifest, ProfileRegister } from "@okfit/core";
 import type { FileSystem } from "effect";
 import { Cache, Context, Effect, Layer, Option, Path } from "effect";
 import type { Digest } from "effect/crypto";
+import { FOREIGN_OWNER_HINT } from "../grants/held.js";
+import { judgeCover, pinKeyOf } from "../grants/judge.js";
 import type { ExternalOutcome, ProfileRefusal, ProfileScope, ProfileSources, ProfileSpec } from "./external.js";
-import { foreignOwned, loadTexts, readProfile, sourcesOf } from "./external.js";
+import { foreignOwned, loadTexts, profileNameOf, readProfile, sourcesOf } from "./external.js";
 import { makeExternalCache } from "./externalCache.js";
 import type { LoadedProfile } from "./load.js";
 import { loadProfile } from "./load.js";
@@ -139,6 +141,16 @@ export class ProfileResolver extends Context.Service<ProfileResolver, ProfileRes
 						const good = lastGood.get(keyOf(sources.manifest, scope.code));
 						if (good === undefined) return { _tag: "Refused", refusal, sources } as const;
 						const path = yield* Path.Path;
+						// Code that ran under an earlier grant is served again only while the grant still covers the very text it ran from:
+						// re-granting at a newer digest (or removing the grant) must not keep the old code in force.
+						if (
+							scope.code === "run" &&
+							good.sources.module !== undefined &&
+							judgeCover(scope.grant, pinKeyOf(scope.grant.root, good.sources.manifest, path), good.sources.digest, "")
+								.held !== undefined
+						) {
+							return { _tag: "Refused", refusal, sources } as const;
+						}
 						if (good.sources.module !== undefined) {
 							const moduleReal = good.sources.module;
 							const again = yield* Effect.result(
@@ -169,7 +181,26 @@ export class ProfileResolver extends Context.Service<ProfileResolver, ProfileRes
 											["the profile's manifest", read.sources?.manifest],
 											["the profile's code module", read.sources?.module],
 										] as const);
-							const heldBecause = requested.code === "run" ? yield* foreignOwned(requested.owner, files) : undefined;
+							const path = yield* Path.Path;
+							const foreign =
+								requested.code === "run" ? yield* foreignOwned(requested.owner, files, requested.grant) : undefined;
+							// What the user granted: a profile with a code module is judged against the grant by the digest of what was read. The
+							// digest is compared whatever the code state, so a context can say a tracked grant has drifted.
+							const cover =
+								read._tag === "Read" && read.texts.entry !== undefined
+									? judgeCover(
+											requested.grant,
+											pinKeyOf(requested.grant.root, read.texts.manifestReal, path),
+											read.revision,
+											profileNameOf(read.texts),
+										)
+									: undefined;
+							const grantHeld = requested.code === "run" && foreign === undefined ? cover?.held : undefined;
+							const heldBecause =
+								foreign !== undefined
+									? `${foreign.because}${foreign.foreign ? FOREIGN_OWNER_HINT : ""}`
+									: grantHeld?.because;
+							const heldReason = foreign !== undefined ? ("owner" as const) : grantHeld?.reason;
 							const scope: ProfileScope = heldBecause === undefined ? requested : { ...requested, code: "untrusted" };
 							if (read._tag === "Refused") {
 								return read.sources === undefined
@@ -187,7 +218,12 @@ export class ProfileResolver extends Context.Service<ProfileResolver, ProfileRes
 							);
 							if (outcome._tag === "Loaded") {
 								remember(scope.code, { profile: outcome.profile, sources });
-								return { ...outcome, sources, ...(heldBecause === undefined ? {} : { heldBecause }) } as const;
+								return {
+									...outcome,
+									sources,
+									...(heldBecause === undefined ? {} : { heldBecause, heldReason }),
+									...(cover === undefined ? {} : { digestMatches: cover.matches }),
+								} as const;
 							}
 							return yield* retain(scope, outcome.refusal, sources);
 						}),

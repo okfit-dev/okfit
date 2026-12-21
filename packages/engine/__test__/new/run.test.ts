@@ -876,6 +876,8 @@ describe("a read-only bundle", () => {
 		profileName: "none",
 		profileProse: NO_PROFILE_PROSE,
 		profileSources: [],
+		held: undefined,
+		grant: null,
 		configPath: undefined,
 		access,
 		readOnlyBy: access === "read" ? ["shared"] : [],

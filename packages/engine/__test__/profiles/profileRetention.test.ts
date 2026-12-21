@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import type { ProfileScope } from "../../src/profiles/external.js";
 import { ProfileResolver } from "../../src/profiles/resolver.js";
 import { withDir } from "../utils/git.js";
+import { trackedGrant } from "../utils/grants.js";
 import { entryNamed, ownedByAnother, testOwner } from "../utils/owner.js";
 import { PlainPlatform } from "../utils/platform.js";
 import { resolverOver } from "../utils/profiles.js";
@@ -12,7 +13,13 @@ import { writeTree } from "../utils/set.js";
 // were read or edited: a server that lives for days holds the same.
 
 const COUNT = 200;
-const owned = (root: string): ProfileScope => ({ projectRoot: root, confineRoot: root, code: "run", owner: testOwner });
+const owned = (root: string): ProfileScope => ({
+	projectRoot: root,
+	confineRoot: root,
+	code: "run",
+	owner: testOwner,
+	grant: trackedGrant(root),
+});
 
 describe("the resolver's last good profiles", () => {
 	it.effect("hold at most a bounded number of manifests however many profiles are loaded", () =>

@@ -19,6 +19,7 @@ import { ProfileResolver } from "../../src/profiles/resolver.js";
 import { describeProfile } from "../../src/render/context.js";
 import { diagnosticsOf, runSet } from "../../src/validate/runSet.js";
 import { withDir } from "../utils/git.js";
+import { trackedGrant } from "../utils/grants.js";
 import { testOwner } from "../utils/owner.js";
 import { PlainPlatform, TestPlatform } from "../utils/platform.js";
 import { resolverOver } from "../utils/profiles.js";
@@ -111,7 +112,13 @@ const load = (resolver: ProfileResolverShape, spec: ProfileSpec, scope: ProfileS
 	resolver.resolveExternal(spec, scope).pipe(Effect.provide(PlainPlatform));
 
 /** The scope of a project at `root` that owns its profiles' code. */
-const owned = (root: string): ProfileScope => ({ projectRoot: root, confineRoot: root, code: "run", owner: testOwner });
+const owned = (root: string): ProfileScope => ({
+	projectRoot: root,
+	confineRoot: root,
+	code: "run",
+	owner: testOwner,
+	grant: trackedGrant(root),
+});
 
 const refusalOf = (outcome: ExternalOutcome): ProfileRefusal => {
 	if (outcome._tag !== "Refused") throw new Error("expected a refusal, got a loaded profile");
@@ -874,7 +881,13 @@ describe("a profile named by package", () => {
 						yield* load(
 							resolver,
 							{ package: PKG },
-							{ projectRoot: join(dir, "sub/deeper"), confineRoot: dir, code: "run", owner: testOwner },
+							{
+								projectRoot: join(dir, "sub/deeper"),
+								confineRoot: dir,
+								code: "run",
+								owner: testOwner,
+								grant: trackedGrant(dir),
+							},
 						),
 					);
 					assert.strictEqual(nested, here);
@@ -894,7 +907,13 @@ describe("a profile named by package", () => {
 					yield* load(
 						resolver,
 						{ package: PKG },
-						{ projectRoot: join(dir, "repo/sub"), confineRoot: join(dir, "repo"), code: "run", owner: testOwner },
+						{
+							projectRoot: join(dir, "repo/sub"),
+							confineRoot: join(dir, "repo"),
+							code: "run",
+							owner: testOwner,
+							grant: trackedGrant(join(dir, "repo")),
+						},
 					),
 				);
 				assert.include(refusal.message, "not installed among the project's dependencies");

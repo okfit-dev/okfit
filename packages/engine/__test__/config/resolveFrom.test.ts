@@ -15,6 +15,7 @@ import {
 } from "../../src/config/resolve.js";
 import { testEnv } from "../utils/configEnv.js";
 import { withDir } from "../utils/git.js";
+import { grantAll } from "../utils/grants.js";
 import { testProcessOwner } from "../utils/owner.js";
 import { sharedResolver, testProfiles, withResolver } from "../utils/profiles.js";
 import { writeTree } from "../utils/set.js";
@@ -54,6 +55,7 @@ const offlineLayer = Layer.mergeAll(
 	testProfiles,
 	Git.layerTest(),
 	testProcessOwner,
+	grantAll,
 );
 
 /**
@@ -71,6 +73,7 @@ const contentDying = Layer.mergeAll(
 	testProfiles,
 	Git.layerTest(),
 	testProcessOwner,
+	grantAll,
 );
 
 describe("resolveProjectConfig is a composition", () => {

@@ -7,6 +7,7 @@ import type { FileSystem, Path } from "effect";
 import { Layer } from "effect";
 import type { Digest } from "effect/crypto";
 import type { ProfileResolver } from "../../src/profiles/resolver.js";
+import { grantAll } from "./grants.js";
 import { testProcessOwner } from "./owner.js";
 import { testProfiles } from "./profiles.js";
 
@@ -40,4 +41,5 @@ export const testEnv: Layer.Layer<
 	Layer.provideMerge(NodeCrypto.layerDigest),
 	Layer.provideMerge(testProfiles),
 	Layer.provideMerge(testProcessOwner),
+	Layer.provideMerge(grantAll),
 );

@@ -7,6 +7,8 @@ import { Duration, Effect, FileSystem, Option, Path, Result, Schema } from "effe
 import { Digest } from "effect/crypto";
 import { ownerOf } from "../config/owner.js";
 import { scrubText } from "../failureText.js";
+import type { HeldReason } from "../grants/held.js";
+import type { GrantLookup } from "../grants/reference.js";
 import { untrustedLine } from "../render/plainLine.js";
 import type { LoadedProfile, ProfileRejected } from "./load.js";
 import { judgeManifest, loadProfile } from "./load.js";
@@ -88,6 +90,9 @@ export interface ProfileSpec {
  *   repository, the consumer does not trust, or a file it comes from is not the current user's. In the last two only the manifest is read, the module is never imported, and the profile's code state is that word.
  * - `owner`: the user id the profile's manifest and code module must be owned by for `run`. A file another user owns
  *   (or any file, when this is `undefined`) holds the code as `untrusted`: the manifest still loads, the module is never imported.
+ * - `grant`: what the user's grants say about the repository the profile belongs to. A scope that says `run` still holds the
+ *   code unless the grant covers the profile as it was read (a pinned grant needs the digest to match), and a file owned by the
+ *   user a `--foreign-owner` grant recorded counts as the user's; the front end's override replaces the ownership check.
  *
  * @public
  */
@@ -96,6 +101,7 @@ export interface ProfileScope {
 	readonly confineRoot: string;
 	readonly code: "run" | "disallowed" | "untrusted";
 	readonly owner: number | undefined;
+	readonly grant: GrantLookup;
 }
 
 /**
@@ -125,9 +131,14 @@ export type ExternalOutcome =
 			readonly retained?: ProfileRefusal | undefined;
 			/**
 			 * Set when the scope said `run` and the profile's code was held anyway, because a file it is made of is not owned by the
-			 * current user: the words that say so. The profile's code state is then `untrusted`.
+			 * current user or the user's grant does not cover it as it is now: the words that say so. The profile's code state is
+			 * then `untrusted`.
 			 */
 			readonly heldBecause?: string | undefined;
+			/** Which it was: `owner`, or what the grant decided (`grant-stale`, and `ungranted` or `grants-unreadable` for a scope built without a covering grant); set with `heldBecause`. */
+			readonly heldReason?: HeldReason | undefined;
+			/** Whether the profile's digest is the one the grant recorded for it; `null` when the grant records none to compare. */
+			readonly digestMatches?: boolean | null | undefined;
 	  }
 	| {
 			readonly _tag: "Refused";
@@ -561,21 +572,40 @@ export const readProfile = (
 
 /**
  * Which of the files of a profile is not owned by `owner`, as the words a finding gives; `undefined` when every one is.
- * `files` are real paths. Without an owner nothing can be shown to be the user's, so the answer is a refusal too.
+ * `files` are real paths. Without an owner nothing can be shown to be the user's, so the answer is a refusal too. A file owned
+ * by the user a `--foreign-owner` grant recorded is the user's, and the front end's override accepts any owner. `foreign` says the
+ * refusal is a file another user owns, which a `--foreign-owner` grant could lift.
  *
  * @internal
  */
 export const foreignOwned = (
 	owner: number | undefined,
 	files: ReadonlyArray<readonly [what: string, file: string | undefined]>, // `what` is a noun phrase: "the profile's manifest"
-): Effect.Effect<string | undefined, never, FileSystem.FileSystem> =>
+	grant: Pick<GrantLookup, "state" | "owner">,
+): Effect.Effect<{ readonly because: string; readonly foreign: boolean } | undefined, never, FileSystem.FileSystem> =>
 	Effect.gen(function* () {
-		if (owner === undefined) return "okfit could not establish which user owns the files profile code comes from";
+		// The front end's override replaces the ownership check for the roots it names.
+		if (grant.state === "environment") return undefined;
+		if (owner === undefined) {
+			return {
+				because: "okfit could not establish which user owns the files profile code comes from",
+				foreign: false,
+			};
+		}
 		for (const [what, file] of files) {
-			if (file !== undefined && (yield* ownerOf(file)) !== owner) return `${what} is owned by another user`;
+			if (file === undefined) continue;
+			const uid = yield* ownerOf(file);
+			if (uid === owner || (uid !== undefined && grant.owner !== null && uid === grant.owner)) continue;
+			return { because: `${what} is owned by another user`, foreign: uid !== undefined };
 		}
 		return undefined;
 	});
+
+/** The profile's own name as its manifest gives it, cleaned; the label the config wrote when the manifest has none. */
+export const profileNameOf = (texts: ProfileTexts): string => {
+	const header = Schema.decodeUnknownResult(Profile.Header)(texts.manifest);
+	return untrustedLine(Result.isSuccess(header) ? header.success.profile.name : texts.display);
+};
 
 /** The sha256 of `text`, in hex. */
 const digestOf = (text: string) =>
