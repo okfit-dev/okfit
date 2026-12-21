@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // `grant-terminal.ts` imports `vscode`, which exists only in the extension host: a fake records what the code does with it.
@@ -152,6 +155,42 @@ describe("the profile-code grant action", () => {
 		it("types the foreign-owner command for that key", () => {
 			run("trust-foreign-owner", "file:///work/repo");
 			expect(host.terminals[0]?.sent).toEqual([{ text: "okfit trust --foreign-owner", addNewLine: false }]);
+		});
+
+		describe("in a folder that installs okfit", () => {
+			const installed = (lockfile: string | undefined) => {
+				const dir = mkdtempSync(join(tmpdir(), "okfit-grant-terminal-"));
+				mkdirSync(join(dir, "node_modules", ".bin"), { recursive: true });
+				writeFileSync(join(dir, "node_modules", ".bin", "okfit"), "#!/bin/sh\n");
+				if (lockfile !== undefined) writeFileSync(join(dir, lockfile), "");
+				host.folders = [{ uri: folderUri(dir) }];
+				return dir;
+			};
+
+			it.each([
+				["pnpm-lock.yaml", "pnpm exec okfit trust"],
+				["yarn.lock", "yarn okfit trust"],
+				["bun.lock", "bunx okfit trust"],
+				["package-lock.json", "npx --no okfit trust"],
+				[undefined, "npx --no okfit trust"],
+			])("types the project's own invocation for the lockfile %s, still without Enter", (lockfile, typed) => {
+				const dir = installed(lockfile);
+				run("trust", `file://${dir}`);
+				expect(host.terminals[0]?.sent).toEqual([{ text: typed, addNewLine: false }]);
+			});
+
+			it("types the foreign-owner form of the same invocation", () => {
+				const dir = installed("pnpm-lock.yaml");
+				run("trust-foreign-owner", `file://${dir}`);
+				expect(host.terminals[0]?.sent).toEqual([{ text: "pnpm exec okfit trust --foreign-owner", addNewLine: false }]);
+			});
+
+			it("types nothing and opens nothing when the workspace is not trusted, installed or not", () => {
+				const dir = installed("pnpm-lock.yaml");
+				host.trusted = false;
+				run("trust", `file://${dir}`);
+				expect(host.terminals).toEqual([]);
+			});
 		});
 
 		it("does nothing when the workspace is not trusted", () => {

@@ -50,12 +50,16 @@ src/
                               directory's or its real path; resolveServer spawns the absolute result from `dist/` and never
                               looks for it in an untrusted workspace (a bare `node` is resolved by the OS, and a workspace can
                               shape that)
-  grant-action.ts         -- GRANT_COMMANDS (the allow-list: `okfit trust`, `okfit trust --foreign-owner`), grantActionFor:
-                              the pure decision for the profile-code grant quick fix; the remedy in a `profile-code-skipped`
-                              diagnostic's `data.held` is matched against the two strings and never used as a command
+  grant-action.ts         -- GRANT_COMMANDS (the allow-list a diagnostic's remedy must equal: `okfit trust`, `okfit trust
+                              --foreign-owner`), grantActionFor: the pure decision for the profile-code grant quick fix; the
+                              remedy in a `profile-code-skipped` diagnostic's `data.held` is matched against the two strings and
+                              never used as a command. TERMINAL_COMMANDS (the fixed table of what is typed, by runner) and
+                              terminalCommandFor/packageManagerOf choose a cell from the folder's lockfile and whether
+                              `node_modules/.bin/okfit` exists
   grant-terminal.ts       -- registerGrantAction: the quick fix and its command `okfit.openGrantTerminal`, which opens a
-                              terminal in the workspace folder and types the fixed command without Enter, only in a trusted
-                              workspace; it re-checks its arguments (any extension can run a command id)
+                              terminal in the workspace folder and types the table's command (`pnpm exec okfit trust` where the
+                              project installs okfit, else `okfit trust`) without Enter, only in a trusted workspace; it
+                              re-checks its arguments (any extension can run a command id)
   debounce.ts             -- createDebouncer: a tiny trailing-edge debounce
                             with no vscode import, used by tree/provider.ts
                             to coalesce a burst of bundleChanged

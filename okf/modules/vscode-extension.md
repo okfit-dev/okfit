@@ -10,10 +10,10 @@ tags:
   - release
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T01:41:16Z
+  at: 2026-12-21T04:04:26Z
 x-okfit-integrity:
   generated:
-    body: 0526dfc1743af460
+    body: d2d65108d092e4a2
 ---
 
 # VS Code Extension
@@ -269,11 +269,15 @@ free it.
 - **Allow profile code** (a quick fix, not a contributed command; its command id `okfit.openGrantTerminal` is not in
   `package.json`). A `profile-code-skipped` diagnostic whose `data.held.remedy` is exactly `okfit trust` or `okfit trust
   --foreign-owner` gets the action "Review and allow this repository's okfit profile code in a terminal...". Running it
-  opens an integrated terminal in the workspace folder and types the fixed command without pressing Enter, so the user reads
-  what `okfit trust` shows and answers it themselves ([the grant](../decisions/profile-code-grants.md)). The command text is
-  looked up in a two-entry allow-list and never built from diagnostic text; the action is offered, and the command acts, only in a
+  opens an integrated terminal in the workspace folder and types the command without pressing Enter, so the user reads
+  what `okfit trust` shows and answers it themselves ([the grant](../decisions/profile-code-grants.md)). Where the folder
+  installs okfit (`node_modules/.bin/okfit` exists) the typed text is the project's own invocation, picked from a fixed table by
+  its lockfile (`pnpm exec okfit trust`, `npx --no okfit trust`, `yarn okfit trust`, `bunx okfit trust`); otherwise it is the bare
+  `okfit trust`. The diagnostic's remedy must equal one of two fixed strings, the typed text is one cell of a fixed table, and
+  neither is built from diagnostic text or a workspace file's content; the action is offered, and the command acts, only in a
   trusted workspace and only for a folder that is a workspace folder, and the command re-checks its arguments because any
-  extension can run a command id. The extension writes no grant of its own. It relies on `okfit` being on the terminal's `PATH`.
+  extension can run a command id. The extension writes no grant of its own. Where the project does not install okfit, it relies on
+  `okfit` being on the terminal's `PATH`.
 - **Language Status item** (`okfit.status`) -- one item for the whole
   activation, routed at `NO_BUNDLE_SELECTOR` (a pattern nothing on disk
   matches) when no live bundle owns the active document rather than being
