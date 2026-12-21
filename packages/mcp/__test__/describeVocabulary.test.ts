@@ -1,7 +1,9 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem } from "effect";
+import { CheckStatusName } from "@okfit/engine";
+import { Effect, FileSystem, Schema } from "effect";
 import type { DescribeVocabularyFound } from "../src/index.js";
+import { DescribeVocabularySuccess } from "../src/schema/tools.js";
 import { copyFixtureProject } from "./utils/fixtureProject.js";
 import { makeHarness } from "./utils/harness.js";
 
@@ -70,6 +72,21 @@ describe("describe_vocabulary", () => {
 			assert.deepStrictEqual(data.config_states, [
 				{ path: `${root}/.config/okfit.toml`, tier: "project", state: "committed", reason: null },
 			]);
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("its result schema carries every check status, and an unavailable one only with its reason", () =>
+		Effect.gen(function* () {
+			const { result } = yield* call("project");
+			const data = result.structuredContent as DescribeVocabularyFound;
+			const decode = Schema.decodeUnknownEffect(DescribeVocabularySuccess);
+			for (const status of CheckStatusName.literals) {
+				const check = { ...data.checks[0], status, ...(status === "unavailable" ? { reason: "no scanner" } : {}) };
+				const decoded = (yield* decode({ ...data, checks: [check] })) as DescribeVocabularyFound;
+				assert.deepStrictEqual(decoded.checks, [check], status);
+			}
+			const bare = { ...data.checks[0], status: "unavailable" };
+			assert.strictEqual((yield* Effect.flip(decode({ ...data, checks: [bare] })))._tag, "SchemaError");
 		}).pipe(Effect.scoped),
 	);
 

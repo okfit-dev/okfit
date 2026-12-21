@@ -321,6 +321,26 @@ describe("Check.make", () => {
 		> = made;
 		assert.strictEqual(typed.id, "x");
 	});
+
+	it("takes an unavailable status only with a reason, and never the front end's marker", () => {
+		const made = Check.make({
+			...base,
+			codes: ["broken-links"],
+			kind: "memoized",
+			status: { unavailable: "no scanner for this platform" },
+		});
+		assert.deepStrictEqual(made.status, { unavailable: "no scanner for this platform" });
+		for (const reason of ["", " \n", "\u200b\u001b"]) {
+			assert.throws(
+				() => Check.make({ ...base, codes: ["broken-links"], kind: "memoized", status: { unavailable: reason } }),
+				/unavailable and gives no reason/,
+			);
+		}
+		assert.throws(
+			() => Check.make({ ...base, codes: ["broken-links"], kind: "memoized", status: "disabled-by-front-end" }),
+			/disabled-by-front-end/,
+		);
+	});
 });
 
 describe("Check.refresh and Check.reuse", () => {

@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
-import type { AnyCheck } from "@okfit/core";
+import type { AnyCheck, CheckStatus } from "@okfit/core";
 import {
 	Bundle,
 	CORE_CODE_NAMESPACES,
@@ -14,7 +14,7 @@ import {
 import { Provenance, Trust } from "@okfit/profiles";
 import { Effect, Layer, Path } from "effect";
 import { ENGINE_CHECKS, EngineChecks } from "../../src/checks/engineChecks.js";
-import { BUILTIN_CHECKS, PRODUCER_ORDER, rankOf } from "../../src/checks/registry.js";
+import { BUILTIN_CHECKS, PRODUCER_ORDER, rankOf, withoutDisabled } from "../../src/checks/registry.js";
 import {
 	BUNDLE_TREE,
 	INTERLEAVED_TREE,
@@ -22,6 +22,7 @@ import {
 	REFERENCES_TREE,
 	STATE_TREE,
 } from "../fixtures/engine/codes.js";
+import { probe } from "../utils/checks.js";
 
 describe("the registry", () => {
 	it("registers the load-time checks, then core's checks in lint code order, then provenance's two checks, then `verified-drift`, then the engine's four; every code of the first ones is a lint code the producer order places", () => {
@@ -233,5 +234,17 @@ describe("the registry", () => {
 				"a lint code that two checks declare needs an entry in this list, with the reason it is split",
 			);
 		});
+	});
+
+	it("marks a check a front end switched off, and leaves one that does not run anyway as it is", () => {
+		const of = (id: string, status: CheckStatus) =>
+			probe({ id, code: "broken-links", scope: "bundle", reads: {}, status }).check;
+		const gone = { unavailable: "no scanner" };
+		const checks = [of("on", "implemented"), of("later", "planned"), of("gone", gone), of("kept", "implemented")];
+		assert.deepStrictEqual(
+			withoutDisabled(checks, new Set(["on", "later", "gone"])).map((check) => check.status),
+			["disabled-by-front-end", "planned", gone, "implemented"],
+		);
+		assert.strictEqual(withoutDisabled(checks, new Set()), checks);
 	});
 });

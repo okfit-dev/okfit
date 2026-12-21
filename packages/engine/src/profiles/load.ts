@@ -182,7 +182,8 @@ const mismatches = (manifest: ProfileManifest, checks: ReadonlyArray<AnyCheck>):
 			);
 		}
 		if (check.status !== "implemented") {
-			problems.push(`check "${check.id}" has status "${check.status}" but a profile's check is "implemented"`);
+			const status = typeof check.status === "object" ? "unavailable" : check.status;
+			problems.push(`check "${check.id}" has status "${status}" but a profile's check is "implemented"`);
 		}
 		if (check.source !== "profile") {
 			problems.push(`check "${check.id}" has source "${check.source}" but a profile's check is "profile"`);

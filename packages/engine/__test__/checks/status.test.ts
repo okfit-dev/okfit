@@ -1,8 +1,14 @@
 import { assert, describe, it } from "@effect/vitest";
 import { CoreChecks, OkfitConfig } from "@okfit/core";
-import { DateTime, Duration, Effect, Option } from "effect";
+import { DateTime, Duration, Effect, Option, Schema } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
-import { describeChecks, describeChecksOver, describeConfigStates } from "../../src/checks/status.js";
+import {
+	CheckStatusEntry,
+	CheckStatusName,
+	describeChecks,
+	describeChecksOver,
+	describeConfigStates,
+} from "../../src/checks/status.js";
 import type { Rejection, SourceState } from "../../src/engine/configFiles.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { LoadedProfile } from "../../src/profiles/load.js";
@@ -161,6 +167,60 @@ describe("describeChecks", () => {
 		});
 		assert.strictEqual(entryOf(entries, "later").status, "planned");
 		assert.strictEqual(entryOf(entries, "broken-links").status, "disabled-by-front-end");
+	});
+});
+
+describe("the status list", () => {
+	it("is these seven", () => {
+		assert.deepStrictEqual(CheckStatusName.literals, [
+			"implemented",
+			"planned",
+			"unavailable",
+			"disabled-by-config",
+			"disabled-by-front-end",
+			"profile-code-disallowed",
+			"checkout-untrusted",
+		]);
+	});
+
+	it("needs a reason for unavailable, and allows one nowhere else", () => {
+		const [plain] = describeChecksOver([CoreChecks.brokenLinks], { config: DEFAULTS, profile: NO_PROFILE });
+		const decode = Schema.decodeUnknownSync(CheckStatusEntry);
+		for (const status of CheckStatusName.literals) {
+			const bare = { ...plain, status };
+			const reasoned = { ...bare, reason: "no scanner" };
+			if (status === "unavailable") {
+				assert.throws(() => decode(bare));
+				assert.throws(() => decode({ ...bare, reason: "" }));
+				assert.deepStrictEqual(decode(reasoned), reasoned);
+			} else {
+				assert.deepStrictEqual(decode(bare), bare);
+				assert.throws(() => decode(reasoned), undefined, undefined, status);
+			}
+		}
+	});
+
+	it("carries an unavailable check's reason as one plain line, over config and a front end's switch", () => {
+		const gone = probe({
+			id: "gone",
+			code: "broken-links",
+			scope: "bundle",
+			reads: {},
+			status: { unavailable: "no\nscanner\u001b[31m here" },
+		}).check;
+		const off: OkfitConfig = { ...DEFAULTS, lint: { ...DEFAULTS.lint, broken_links: "off" } };
+		const [entry] = describeChecksOver([gone, CoreChecks.missingIndex], {
+			config: off,
+			profile: NO_PROFILE,
+			disabledChecks: new Set(["gone"]),
+		});
+		assert.strictEqual(entry?.status, "unavailable");
+		assert.match(entry?.reason ?? "", /^no scanner/);
+		assert.notInclude(entry?.reason ?? "", "\n");
+		assert.notInclude(entry?.reason ?? "", "\u001b");
+		// Control: no built-in check is unavailable, so no report carries a reason today.
+		const builtin = describeChecks({ config: DEFAULTS, profile: NO_PROFILE });
+		assert.isTrue(builtin.every((check) => !Object.hasOwn(check, "reason")));
 	});
 });
 

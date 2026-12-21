@@ -27,6 +27,7 @@ export type {
 	CheckReads,
 	CheckScope,
 	CheckStatus,
+	CheckUnavailable,
 	MemoizedInput,
 	OpaqueInput,
 	ReadValues,

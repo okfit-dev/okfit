@@ -62,8 +62,9 @@ export const profileChecksOf = (profile: Option.Option<LoadedProfile>): Readonly
 	Option.getOrUndefined(profile)?.checks ?? NONE;
 
 /**
- * `checks` with each one whose id is in `disabled` marked `unavailable`: a front end switched it off, so the runner does
- * not run it and its findings are never reported. The list itself is returned when nothing is disabled.
+ * `checks` with each one whose id is in `disabled` marked `disabled-by-front-end`: a front end switched it off, so the
+ * runner does not run it and its findings are never reported. One that does not run anyway (`planned`, unavailable) keeps
+ * its own status, and its reason. The list itself is returned when nothing is disabled.
  *
  * @internal
  */
@@ -73,7 +74,12 @@ export const withoutDisabled = (
 ): ReadonlyArray<AnyCheck> =>
 	disabled === undefined || disabled.size === 0
 		? checks
-		: checks.map((check): AnyCheck => (disabled.has(check.id) ? { ...check, status: "unavailable" } : check));
+		: checks.map(
+				(check): AnyCheck =>
+					check.status === "implemented" && disabled.has(check.id)
+						? { ...check, status: "disabled-by-front-end" }
+						: check,
+			);
 
 /** The id of the set step's finding that the local config file is tracked: a name a front end may switch off, and no check. */
 const LOCAL_TRACKED_ID = "config-local-tracked";

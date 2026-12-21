@@ -295,7 +295,7 @@ const build = (
 ): Effect.Effect<EngineShape, never, EngineServices | Scope.Scope> =>
 	Effect.gen(function* () {
 		// A front end that switches a check off (the language server leaves the git-backed one to a save-time `okfit
-		// validate`) leaves it unavailable: it never runs, and its codes still count as the check's, so nothing else
+		// validate`) marks it `disabled-by-front-end`: it never runs, and its codes still count as the check's, so nothing else
 		// reports them.
 		const checks = withoutDisabled(allChecks, options.disabledChecks);
 		// An id no check has leaves every check running: say so once, naming the ids (front-end constants, never user text).

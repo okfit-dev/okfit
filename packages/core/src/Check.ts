@@ -1,3 +1,4 @@
+import { UntrustedText } from "@effected/kit";
 import type { DateTime, Duration, Effect, Path } from "effect";
 import { Schema } from "effect";
 import type { Digest } from "effect/crypto";
@@ -15,12 +16,23 @@ import type { OutsideService, OutsideState } from "./OutsideFacts.js";
 export type CheckScope = "document" | "bundle" | "set";
 
 /**
- * Whether a check runs today: `planned` answers "not implemented" and never runs; `unavailable` is one a
- * front end switched off.
+ * The status of a check that cannot run here, with the reason a person reads in `okfit context` and
+ * `describe_vocabulary`.
  *
  * @public
  */
-export type CheckStatus = "implemented" | "planned" | "unavailable";
+export interface CheckUnavailable {
+	readonly unavailable: string;
+}
+
+/**
+ * Whether a check runs today; only `implemented` does. `planned` answers "not implemented"; {@link CheckUnavailable}
+ * says why the check cannot run; `disabled-by-front-end` marks one a front end switched off, which the engine sets and
+ * no check declares (`Check.make` refuses it).
+ *
+ * @public
+ */
+export type CheckStatus = "implemented" | "planned" | "disabled-by-front-end" | CheckUnavailable;
 
 /**
  * The facts a check reads, by the name its `run` receives them under.
@@ -147,6 +159,9 @@ const isCode = Schema.is(DiagnosticCode);
 
 const OUTSIDE_STATES: ReadonlyArray<string> = ["git", "disk"];
 
+/** Whether `text` still says something as the one plain line a front end prints: not only spaces and hidden characters. */
+const isVisible = (text: string): boolean => UntrustedText.line(text, { limit: Number.POSITIVE_INFINITY }) !== "";
+
 const assertValid = (
 	spec: CheckDeclaration<CheckReads, unknown> & { readonly kind: string; readonly refresh?: unknown },
 ) => {
@@ -157,6 +172,14 @@ const assertValid = (
 				`Check "${spec.id}" declares code "${code}", which is neither a core code (its families' codes included) nor a profile code ("<namespace>/<name>")`,
 			);
 		}
+	}
+	if (spec.status === "disabled-by-front-end") {
+		throw new Error(
+			`Check "${spec.id}" declares status "disabled-by-front-end", which only a front end's switch gives`,
+		);
+	}
+	if (typeof spec.status === "object" && !isVisible(spec.status.unavailable)) {
+		throw new Error(`Check "${spec.id}" is unavailable and gives no reason`);
 	}
 	if (spec.kind === "memoized" && spec.refresh !== undefined) {
 		throw new Error(`Check "${spec.id}" is memoized and cannot declare refresh`);
@@ -184,7 +207,7 @@ export const Check = {
 	/**
 	 * Declares a check. Throws (a programming error) when `codes` is empty, a code is not a core `LintCode` or
 	 * `ConformanceCode`, not a code of a family core owns (`markdown/<alias>`) and not a profile code
-	 * (`<namespace>/<name>`), a memoized check declares `refresh`, or a bundle- or set-scope check reads a
+	 * (`<namespace>/<name>`), `status` is `disabled-by-front-end` or an `unavailable` with no visible reason, a memoized check declares `refresh`, or a bundle- or set-scope check reads a
 	 * document-scope fact (a document-scope check may read a fact of any scope, and a set-scope check may read bundle- and set-scope facts). A memoized check's
 	 * requirements are limited to the engine services core can name (`Digest.Digest` and `Path.Path`) at the type level, and its
 	 * `run` receives no clock (read `Facts.Now`). A memoized check that uses `GitFacts` or `DiskFacts` must declare

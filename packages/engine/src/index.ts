@@ -9,7 +9,13 @@
 // can name them through this package (TS 7.1 TS2883).
 export type { AppDirs, Xdg, XdgEnvError } from "@effected/xdg";
 export type { DescribeChecksInput } from "./checks/status.js";
-export { CheckStatusEntry, ConfigSourceState, describeChecks, describeConfigStates } from "./checks/status.js";
+export {
+	CheckStatusEntry,
+	CheckStatusName,
+	ConfigSourceState,
+	describeChecks,
+	describeConfigStates,
+} from "./checks/status.js";
 export { assertWritable, readOnlySource, writableOf } from "./config/access.js";
 export type { DiscoveredConfig } from "./config/anchor.js";
 export { resolveBundleRoot, resolveProjectRoot } from "./config/anchor.js";
