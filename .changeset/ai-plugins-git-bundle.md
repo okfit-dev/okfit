@@ -8,4 +8,4 @@ The Stop reminder and the settle monitor are rebuilt on the patch release of the
 
 | Dependency    | Type       | Action  | From   | To     |
 | :------------ | :--------- | :------ | :----- | :----- |
-| @effected/git | dependency | updated | 0.49.1 | 0.49.2 |
+| @effected/git | dependency | updated | 0.49.1 | 0.49.4 |
