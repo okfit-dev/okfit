@@ -1,6 +1,15 @@
 import type { Fact, FactGraph, Source } from "@effected/facts";
-import type { ConfigFileFacts, OkfitConfig, Scaffolds, TagRules, TypeRule, TypeRules } from "@okfit/core";
-import { TYPE_RULE_KEYS } from "@okfit/core";
+import type {
+	ConfigFileFacts,
+	OkfitConfig,
+	ResolvedShape,
+	ResolvedShapes,
+	Scaffolds,
+	TagRules,
+	TypeRule,
+	TypeRules,
+} from "@okfit/core";
+import { Shape, TYPE_RULE_KEYS } from "@okfit/core";
 import { Option } from "effect";
 import { scaffoldsOf } from "../config/scaffolds.js";
 import type { BundleInputs } from "../engine/events.js";
@@ -15,6 +24,8 @@ import type { BundleInputs } from "../engine/events.js";
 export interface ConfigFacts {
 	/** `Facts.TypeRules`: the config's `concepts` table and, of each type, the `TYPE_RULE_KEYS`. */
 	readonly typeRules: (root: string) => Fact<TypeRules>;
+	/** `Facts.Shapes`: the resolved shape of every type that declares one. */
+	readonly shapes: (root: string) => Fact<ResolvedShapes>;
 	/** `Facts.Tags`: the tag definitions and the required tags. */
 	readonly tags: (root: string) => Fact<TagRules>;
 	/** `Facts.Scaffolds`: each declared type's scaffold, resolved. */
@@ -36,6 +47,23 @@ const ruleOf = (declaration: NonNullable<OkfitConfig["types"]>[string]): TypeRul
 	Object.fromEntries(
 		TYPE_RULE_KEYS.flatMap((key) => (declaration[key] === undefined ? [] : [[key, declaration[key]]])),
 	) as TypeRule;
+
+const NO_SHAPES: ResolvedShapes = new Map();
+
+/**
+ * The resolved shape of every type that declares one; a type whose shape is `false` or absent has no entry. A map, since
+ * a type may be named `constructor` or `__proto__`.
+ */
+const resolvedShapesOf = (types: OkfitConfig["types"]): ResolvedShapes =>
+	new Map(
+		Object.entries(types ?? {}).flatMap(
+			([name, declaration]): Array<[string, ResolvedShape]> =>
+				Option.match(Shape.resolve(name, declaration.shape), {
+					onNone: () => [],
+					onSome: (shape) => [[name, shape]],
+				}),
+		),
+	);
 
 const NO_CONFIG_FILE: ConfigFileFacts = { extensionKeys: [], unknownPaths: [], okfVersion: undefined, path: undefined };
 
@@ -62,6 +90,7 @@ export const makeConfigFacts = (
 				: Object.fromEntries(Object.entries(config.types).map(([name, declaration]) => [name, ruleOf(declaration)])),
 		concepts: config.concepts,
 	}));
+	const shapes = projection<ResolvedShapes>("shapes", NO_SHAPES, ({ config }) => resolvedShapesOf(config.types));
 	const tags = projection<TagRules>("tags", { tags: undefined, required: undefined }, ({ config }) => ({
 		tags: config.tags,
 		required: config.concepts?.tags?.required,
@@ -87,13 +116,14 @@ export const makeConfigFacts = (
 	return {
 		projectRoot: (root) => projectRoot.get(root),
 		typeRules: (root) => typeRules.get(root),
+		shapes: (root) => shapes.get(root),
 		tags: (root) => tags.get(root),
 		scaffolds: (root) => scaffolds.get(root),
 		actors: (root) => actors.get(root),
 		configFile: (root) => configFile.get(root),
 		nonConcepts: (root) => nonConcepts.get(root),
 		release: (root) => {
-			for (const family of [typeRules, tags, scaffolds, actors, configFile, nonConcepts, projectRoot])
+			for (const family of [typeRules, shapes, tags, scaffolds, actors, configFile, nonConcepts, projectRoot])
 				family.remove(root);
 		},
 	};

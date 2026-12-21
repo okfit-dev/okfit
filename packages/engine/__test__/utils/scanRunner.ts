@@ -106,9 +106,9 @@ const refusalOf = (cause: Cause.Cause<unknown>): RepositoryConfigRefusedError | 
  * Builds the runner over one fact graph. A check's `reads` keys resolve by identity to the documents' facts
  * (`Facts.Document` to the document's parse, `Facts.LinkTargets` to the bundle's link targets, `Facts.Bundle` to the
  * assembled bundle, `Facts.Layout`, `Facts.DeclaredVersion` and `Facts.Walk` to its projections, `EngineFacts.ProjectRoot` to the bundle's inputs and `EngineFacts.References` to the set step's context), to the config projections over the
- * bundle's inputs (`TypeRules`, `Actors`, `ConfigFile`, `NonConcepts`) and to the engine's clock (`Facts.Now`); a key it
- * cannot resolve, a set-scope check that is implemented, or two checks with one id is a defect here, not a check that
- * silently never runs.
+ * bundle's inputs (`TypeRules`, `Shapes`, `Actors`, `ConfigFile`, `NonConcepts`) and to the engine's clock (`Facts.Now`); a
+ * key it cannot resolve, a set-scope check that is implemented, or two checks with one id is a defect here, not a check
+ * that silently never runs.
  *
  * @internal
  */
@@ -183,6 +183,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		[Facts.Bundle, (root) => documents.bundle(root)],
 		[Facts.Now, () => clock],
 		[Facts.TypeRules, (root) => configFacts.typeRules(root)],
+		[Facts.Shapes, (root) => configFacts.shapes(root)],
 		[Facts.Scaffolds, (root) => configFacts.scaffolds(root)],
 		[Facts.Actors, (root) => configFacts.actors(root)],
 		[Facts.ConfigFile, (root) => configFacts.configFile(root)],
