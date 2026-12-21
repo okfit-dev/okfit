@@ -9,7 +9,7 @@ import { Effect, FileSystem, Option, Path, PlatformError, Runtime, Schema, Struc
 import type { Digest } from "effect/crypto";
 import { ConfigMalformedError } from "../errors.js";
 import type { ProfileGrantView, ProfileHeld } from "../grants/held.js";
-import { FOREIGN_OWNER_HINT, heldFor, standingOf } from "../grants/held.js";
+import { CODE_UNSET_BECAUSE, heldFor, standingOf, withForeignOwnerHint } from "../grants/held.js";
 import type { ProfileRefusal, ProfileScope, ProfileSourceNote } from "../profiles/external.js";
 import { foreignOwned } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
@@ -672,7 +672,7 @@ const readGoverning = (
 		const foreignHold =
 			foreignConfig === undefined
 				? undefined
-				: heldFor("owner", `${foreignConfig.because}${foreignConfig.foreign ? FOREIGN_OWNER_HINT : ""}`, {
+				: heldFor("owner", withForeignOwnerHint(foreignConfig.because, foreignConfig.foreign), {
 						foreignOwner: foreignConfig.foreign,
 					});
 		const scope: ProfileScope = {
@@ -786,7 +786,7 @@ const codeFor = (
 			heldFor(
 				resolved.projectTier ? (resolved.profileCodeOffReason ?? "config-unset") : "not-project",
 				resolved.projectTier
-					? (resolved.profileCodeOff ?? "[profiles] allow_code is not set in the project's config")
+					? (resolved.profileCodeOff ?? CODE_UNSET_BECAUSE)
 					: "the config that governs this run is not a project's config, which cannot allow profile code",
 			),
 		);

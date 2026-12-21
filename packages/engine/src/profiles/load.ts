@@ -204,8 +204,12 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const refuse = (profile: string, reason: ProfileRejected["reason"], problems: ReadonlyArray<string>): ProfileRejected =>
 	new ProfileRejected({ profile: plainLine(profile), reason, problems: problems.map(plainLine) });
 
-/** What a thrown or returned value says: total, because a profile's code may throw anything. {@link refuse} cleans it. */
-const textOf = (found: unknown): string => {
+/**
+ * What a thrown or returned value says: total, because a profile's code may throw anything. {@link refuse} cleans it.
+ *
+ * @internal
+ */
+export const textOf = (found: unknown): string => {
 	try {
 		return found instanceof Error ? found.message : String(found);
 	} catch {

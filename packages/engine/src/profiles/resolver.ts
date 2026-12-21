@@ -3,7 +3,7 @@ import type { ProfileManifest, ProfileRegister } from "@okfit/core";
 import type { FileSystem } from "effect";
 import { Cache, Context, Effect, Layer, Option, Path } from "effect";
 import type { Digest } from "effect/crypto";
-import { FOREIGN_OWNER_HINT } from "../grants/held.js";
+import { withForeignOwnerHint } from "../grants/held.js";
 import { judgeCover, pinKeyOf } from "../grants/judge.js";
 import type { ExternalOutcome, ProfileRefusal, ProfileScope, ProfileSources, ProfileSpec } from "./external.js";
 import { foreignOwned, loadTexts, profileNameOf, readProfile, sourcesOf } from "./external.js";
@@ -197,9 +197,7 @@ export class ProfileResolver extends Context.Service<ProfileResolver, ProfileRes
 									: undefined;
 							const grantHeld = requested.code === "run" && foreign === undefined ? cover?.held : undefined;
 							const heldBecause =
-								foreign !== undefined
-									? `${foreign.because}${foreign.foreign ? FOREIGN_OWNER_HINT : ""}`
-									: grantHeld?.because;
+								foreign !== undefined ? withForeignOwnerHint(foreign.because, foreign.foreign) : grantHeld?.because;
 							const heldReason = foreign !== undefined ? ("owner" as const) : grantHeld?.reason;
 							const scope: ProfileScope = heldBecause === undefined ? requested : { ...requested, code: "untrusted" };
 							if (read._tag === "Refused") {

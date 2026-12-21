@@ -5,13 +5,13 @@ import type { ProfileRegister } from "@okfit/core";
 import { Profile, readConfinedPrefix } from "@okfit/core";
 import { Duration, Effect, FileSystem, Option, Path, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
-import { ownerOf } from "../config/owner.js";
+import { countsAsUsers, ownerOf } from "../config/owner.js";
 import { scrubText } from "../failureText.js";
 import type { HeldReason } from "../grants/held.js";
 import type { GrantLookup } from "../grants/reference.js";
 import { untrustedLine } from "../render/plainLine.js";
 import type { LoadedProfile, ProfileRejected } from "./load.js";
-import { judgeManifest, loadProfile } from "./load.js";
+import { judgeManifest, loadProfile, textOf } from "./load.js";
 
 /**
  * The most bytes of a profile's manifest the loader reads: a manifest is data a repository or a dependency wrote, so its
@@ -244,14 +244,6 @@ const cleaned = (scope: ProfileScope, known: ReadonlyArray<string>, text: string
 			.replace(/(?<![\p{L}\p{N}_.@~-])(?:[A-Za-z]:\\|\\\\)[^\s'"`)]*/gu, "<path>")
 			.replace(/(?<![\p{L}\p{N}_.@~-])\/(?:[\p{L}\p{N}_.@~+ -]+\/)+[\p{L}\p{N}_.@~+-]*/gu, "<path>"),
 	);
-};
-
-const textOf = (found: unknown): string => {
-	try {
-		return found instanceof Error ? found.message : String(found);
-	} catch {
-		return "a value with no text form";
-	}
 };
 
 /** The real path of `candidate` when it stays inside `base`'s real path, else the reason it is refused, worded for a person. */
@@ -595,7 +587,7 @@ export const foreignOwned = (
 		for (const [what, file] of files) {
 			if (file === undefined) continue;
 			const uid = yield* ownerOf(file);
-			if (uid === owner || (uid !== undefined && grant.owner !== null && uid === grant.owner)) continue;
+			if (countsAsUsers(uid, owner, grant)) continue;
 			return { because: `${what} is owned by another user`, foreign: uid !== undefined };
 		}
 		return undefined;

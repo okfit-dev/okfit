@@ -53,7 +53,7 @@ export const grantsNothing = (root: string): GrantLookup => ({
 
 /**
  * The user's profile-code grants. The default grants nothing, so a library consumer that provides nothing runs no profile
- * code from a path or a package: the front ends provide {@link profileGrantsFromFile}. The engine reads no environment.
+ * code from a path or a package: the front ends provide {@link profileGrantsLayer}. The engine reads no environment.
  *
  * @public
  */

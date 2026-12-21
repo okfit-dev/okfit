@@ -1,4 +1,5 @@
 import { Context, Effect, FileSystem, Option } from "effect";
+import type { GrantLookup } from "../grants/reference.js";
 
 /**
  * What a front end tells the engine about who the current user is.
@@ -63,6 +64,21 @@ export const ownerOf = (file: string): Effect.Effect<number | undefined, never, 
 		const info = yield* fs.stat(file).pipe(Effect.option);
 		return Option.isSome(info) ? Option.getOrUndefined(info.value.uid) : undefined;
 	});
+
+/**
+ * Whether a file owned by `uid` counts as the user's: it is owned by `owner` (the user), or by the user a `--foreign-owner`
+ * grant recorded, or the front end's override covers the root (whose author vouches for the workspace). A file whose owner is
+ * not known never counts, unless the override does.
+ *
+ * @internal
+ */
+export const countsAsUsers = (
+	uid: number | undefined,
+	owner: number | undefined,
+	grant: Pick<GrantLookup, "state" | "owner">,
+): boolean =>
+	grant.state === "environment" ||
+	(uid !== undefined && (uid === owner || (grant.owner !== null && uid === grant.owner)));
 
 /**
  * The user id profile code may come from, and where it came from: `process` (the front end's id), `working-directory` (the

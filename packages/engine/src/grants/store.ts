@@ -423,7 +423,8 @@ const sameGrant = (a: ProfileGrant, b: ProfileGrant): boolean =>
 		);
 	});
 
-const byManifest = (a: PinnedProfile, b: PinnedProfile): number =>
+/** Orders profiles by manifest path. */
+export const byManifest = (a: { readonly manifest: string }, b: { readonly manifest: string }): number =>
 	a.manifest < b.manifest ? -1 : a.manifest > b.manifest ? 1 : 0;
 
 /**

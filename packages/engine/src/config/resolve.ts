@@ -8,7 +8,7 @@ import { Console, Effect, FileSystem, Option, Path, Struct } from "effect";
 import type { Digest } from "effect/crypto";
 import type { ConfigMalformedError } from "../errors.js";
 import type { HeldReason, ProfileHeld } from "../grants/held.js";
-import { FOREIGN_OWNER_HINT, grantHoldOf, heldFor, unreadableHold } from "../grants/held.js";
+import { grantHoldOf, heldFor, unreadableHold, withForeignOwnerHint } from "../grants/held.js";
 import type { GrantLookup } from "../grants/reference.js";
 import { grantsNothing } from "../grants/reference.js";
 import type { ExternalOutcome, ProfileRefusal, ProfileScope, ProfileSourceNote } from "../profiles/external.js";
@@ -551,11 +551,9 @@ export const resolveProjectConfigFrom = (
 				? undefined
 				: judgement.heldReason === "owner" && grant.state === "unreadable"
 					? unreadableHold(grant)
-					: heldFor(
-							judgement.heldReason ?? "owner",
-							`${judgement.held}${judgement.foreignOwner === true ? FOREIGN_OWNER_HINT : ""}`,
-							{ foreignOwner: judgement.foreignOwner === true },
-						);
+					: heldFor(judgement.heldReason ?? "owner", withForeignOwnerHint(judgement.held, judgement.foreignOwner), {
+							foreignOwner: judgement.foreignOwner === true,
+						});
 		const configHeld = configHold?.because;
 		// The grants decide next: the repository must be granted on this machine, or the front end's override must cover it.
 		const grantHold = ownsProject && !codeSwitchedOff && configHold === undefined ? grantHoldOf(grant) : undefined;

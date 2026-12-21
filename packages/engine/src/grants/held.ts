@@ -58,6 +58,16 @@ export const codeStateOf = (reason: HeldReason): "disallowed" | "untrusted" =>
 /** The words that follow an ownership hold that a `--foreign-owner` grant could lift. */
 export const FOREIGN_OWNER_HINT = "; if you trust this repository, run `okfit trust --foreign-owner` in it";
 
+/** What a `config-unset` hold says when no more specific words came from the config. */
+export const CODE_UNSET_BECAUSE = "[profiles] allow_code is not set in the project's config";
+
+/** The remedy of an ownership hold that a `--foreign-owner` grant could lift. */
+export const FOREIGN_OWNER_REMEDY = "okfit trust --foreign-owner";
+
+/** `because`, followed by {@link FOREIGN_OWNER_HINT} when a `--foreign-owner` grant could lift the hold. */
+export const withForeignOwnerHint = (because: string, foreignOwner: boolean | undefined): string =>
+	foreignOwner === true ? `${because}${FOREIGN_OWNER_HINT}` : because;
+
 const REMEDIES: Readonly<Record<HeldReason, string | null>> = {
 	host: null,
 	"config-false": "remove allow_code = false from the config that sets it",
@@ -81,7 +91,7 @@ export const heldFor = (
 ): ProfileHeld => ({
 	reason,
 	because,
-	remedy: reason === "owner" && options.foreignOwner === true ? "okfit trust --foreign-owner" : REMEDIES[reason],
+	remedy: reason === "owner" && options.foreignOwner === true ? FOREIGN_OWNER_REMEDY : REMEDIES[reason],
 });
 
 /**

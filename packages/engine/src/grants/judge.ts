@@ -39,7 +39,6 @@ export const judgeCover = (grant: GrantLookup, key: string | undefined, digest: 
 	const matches = grant.state === "granted" || grant.state === "track" ? pinned === digest : null;
 	switch (grant.state) {
 		case "environment":
-			return { held: undefined, matches };
 		case "track":
 			return { held: undefined, matches };
 		case "unreadable":

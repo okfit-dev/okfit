@@ -4,7 +4,7 @@ import type { GrantLookup } from "../grants/reference.js";
 import { grantsNothing, lookupGrant } from "../grants/reference.js";
 import { untrustedLine } from "../render/plainLine.js";
 import { withinRoot } from "../validate/repository.js";
-import { expectedOwner, ownerOf } from "./owner.js";
+import { countsAsUsers, expectedOwner, ownerOf } from "./owner.js";
 
 /**
  * What {@link judgeWorkingRepository} found.
@@ -73,11 +73,7 @@ export const judgeWorkingRepository = (
 		const root = repository ? top : undefined;
 		// The grant is keyed on the repository root, else on the real working directory: one lookup decides who may own the files.
 		const grant = yield* lookupGrant(root ?? here);
-		// A file owned by the user, by the user a `--foreign-owner` grant recorded, or by anyone under the front end's override
-		// (whose author vouches for the workspace) counts as the user's.
-		const accepts = (uid: number | undefined): boolean =>
-			grant.state === "environment" ||
-			(uid !== undefined && (uid === owner || (grant.owner !== null && uid === grant.owner)));
+		const accepts = (uid: number | undefined): boolean => countsAsUsers(uid, owner, grant);
 		const held = (
 			why: string,
 			reason: "owner" | "outside-repository" | "repository-marker" = "owner",

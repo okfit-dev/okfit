@@ -3,13 +3,11 @@ import { ownerOf } from "../config/owner.js";
 import type { ResolvedProjectConfig } from "../config/resolve.js";
 import type { BundleEntry, BundleSet } from "../config/set.js";
 import { untrustedLine } from "../render/plainLine.js";
+import { CODE_UNSET_BECAUSE, FOREIGN_OWNER_HINT, FOREIGN_OWNER_REMEDY } from "./held.js";
 import { pinKeyOf } from "./judge.js";
 import { profileGrantsFromFile } from "./reference.js";
 import type { GrantStoreError, MergedGrant, PinnedProfile, ProfileGrant } from "./store.js";
-import { mergeGrant, recordGrant } from "./store.js";
-
-/** The remedy of an ownership hold a `--foreign-owner` grant lifts. */
-const FOREIGN_OWNER_REMEDY = "okfit trust --foreign-owner";
+import { byManifest, mergeGrant, recordGrant } from "./store.js";
 
 /**
  * `okfit trust` was refused: `blocked` (the project's config does not allow profile code, or the working repository is not
@@ -112,7 +110,7 @@ export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: Trust
 	const blocked = (message: string) => new TrustError({ reason: "blocked", message: untrustedLine(message) });
 	if (resolved.profileCode === "disallowed") {
 		return yield* blocked(
-			`profile code is off here, so there is nothing to grant: ${resolved.profileCodeOff ?? "[profiles] allow_code is not set in the project's config"}`,
+			`profile code is off here, so there is nothing to grant: ${resolved.profileCodeOff ?? CODE_UNSET_BECAUSE}`,
 		);
 	}
 	// Only an ownership hold that `--foreign-owner` can lift is the plan's to judge below. Any other hold (the config outside the
@@ -182,10 +180,10 @@ export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: Trust
 	if (other !== undefined && !input.foreignOwner) {
 		return yield* new TrustError({
 			reason: "owner",
-			message: `the repository or a file of its profile is owned by another user (uid ${other}); if you trust this repository, run \`okfit trust --foreign-owner\` in it`,
+			message: `the repository or a file of its profile is owned by another user (uid ${other})${FOREIGN_OWNER_HINT}`,
 		});
 	}
-	const sortedProfiles = profiles.toSorted((a, b) => (a.manifest < b.manifest ? -1 : a.manifest > b.manifest ? 1 : 0));
+	const sortedProfiles = profiles.toSorted(byManifest);
 	const merged = mergeGrant(
 		input.existing.find((grant) => grant.root === root),
 		grantOf(root, "", input.mode, other ?? null, sortedProfiles),
