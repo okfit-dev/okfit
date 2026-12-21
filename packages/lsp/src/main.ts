@@ -68,7 +68,17 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 			const [
 				NodeRuntime,
 				{ LspStdio },
-				{ OkfitPlatform, ProcessOwner, ProfileResolver, processOwnerOf, telemetryRequested },
+				{
+					GrantOverride,
+					OkfitPlatform,
+					ProcessOwner,
+					ProfileResolver,
+					ignoredRootsNote,
+					parseTrustedRoots,
+					processOwnerOf,
+					profileGrantsLayer,
+					telemetryRequested,
+				},
 				{ Git },
 				{ GitHistory },
 				{ BUILTIN_PROFILES },
@@ -76,6 +86,7 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 				{ serverLogger },
 				{ makeReferenceTransport },
 				{ serve },
+				{ delimiter, isAbsolute },
 			] = await Promise.all([
 				import("@effect/platform-node/NodeRuntime"),
 				import("@effected/lsp"),
@@ -87,6 +98,7 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 				import("./internal/serverLogger.js"),
 				import("./protocol/reference.js"),
 				import("./server.js"),
+				import("node:path"),
 			]);
 
 			// Export spans over OTLP only when the standard `OTEL_*` variables ask for it. The exporter module is
@@ -100,6 +112,16 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 
 			// Built once for the process: a layer memoizes by reference, and every window shares the one resolver.
 			const profiles = ProfileResolver.layer({ builtins: BUILTIN_PROFILES });
+			// The user's profile-code grants, read from the data directory at each resolution, and `OKFIT_TRUSTED_ROOTS`, the one
+			// override. A note about ignored entries goes to stderr: stdout is the JSON-RPC wire.
+			const { override, ignored } = parseTrustedRoots(process.env.OKFIT_TRUSTED_ROOTS, { delimiter, isAbsolute });
+			if (ignored > 0) {
+				process.stderr.write(`${ignoredRootsNote(override.source, ignored)}\n`);
+			}
+			const grants = Layer.merge(
+				profileGrantsLayer.pipe(Layer.provide(OkfitPlatform)),
+				Layer.succeed(GrantOverride, override),
+			);
 
 			const program = Effect.gen(function* () {
 				const transport = yield* makeReferenceTransport({ streams: { input: process.stdin, output: process.stdout } });
@@ -126,6 +148,7 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 						// Who the user is, for the check that profile code comes from files they own (the engine reads no `process`). A
 						// platform with no user id asks, explicitly, for the owner of the working directory instead.
 						Layer.provideMerge(Layer.succeed(ProcessOwner, processOwnerOf(process.getuid?.()))),
+						Layer.provideMerge(grants),
 						Layer.provideMerge(telemetry?.layer ?? Layer.empty),
 						Layer.provideMerge(serverLogger),
 					),

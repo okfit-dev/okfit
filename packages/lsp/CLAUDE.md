@@ -11,7 +11,8 @@ ever, to a bundle.
 ```text
 src/
   bin.ts         -- the shebang entry point: imports and awaits main()
-  main.ts        -- ProcessGuard.run crash guards, OkfitPlatform + Git.layer + GitHistory.layer,
+  main.ts        -- ProcessGuard.run crash guards, OkfitPlatform + Git.layer + GitHistory.layer, the profile-code grants
+                     (`profileGrantsLayer`, `GrantOverride` from `OKFIT_TRUSTED_ROOTS`),
                      LspStdio.launch/teardown under runMain; the process boundary -- owns process.stdin/stdout
                      and the exit code
   version.ts     -- LSP_VERSION, read from process.env.__PACKAGE_VERSION__, a
@@ -181,7 +182,10 @@ src/
                        fiber and a concept or command request each finish one
                        in-flight folder resolution before they stop
   features/
-    profileWatchers.ts -- makeProfileWatchers(transport, registry, supported): { sync }; one dynamic
+    profileWatchers.ts -- makeProfileWatchers(transport, registry, supported, extraFiles?): { sync }; the user's grants file
+                       (`profileGrantsPath`) is watched with the profile files, and an event for it re-resolves every folder and
+                       revalidates every live bundle (`feature.onGrantsChanged`); the `profile-code-skipped` diagnostic carries
+                       `data.held { reason, remedy }`; one dynamic
                        `workspace/didChangeWatchedFiles` registration (id `okfit-profile-files`) of relative patterns over the real
                        manifest and module paths the engine loaded (`registry.profileFiles`, a source with a `digest`), never text from
                        a manifest; only when the client declares dynamic registration and relative patterns, after `initialized`;

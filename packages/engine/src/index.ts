@@ -96,6 +96,7 @@ export {
 	GrantOverride,
 	ProfileGrants,
 	grantsNothing,
+	ignoredRootsNote,
 	parseTrustedRoots,
 	profileGrantsFromFile,
 	profileGrantsLayer,

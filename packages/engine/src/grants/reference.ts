@@ -87,21 +87,6 @@ export const profileGrantsFromFile = (file: string): ProfileGrantsValue => ({
 });
 
 /**
- * The layer a front end provides: the grants of the file in the application's data directory ({@link GRANTS_FILE_NAME}).
- * Bind it once at the composition root.
- *
- * @public
- */
-export const profileGrantsLayer: Layer.Layer<never, never, AppDirs | Path.Path> = Layer.effect(
-	ProfileGrants,
-	Effect.gen(function* () {
-		const dirs = yield* AppDirs;
-		const path = yield* Path.Path;
-		return profileGrantsFromFile(path.join(dirs.dirs.data, GRANTS_FILE_NAME));
-	}),
-);
-
-/**
  * The path of the grants file in the application's data directory: where `okfit trust` writes and where an editor watches.
  *
  * @public
@@ -111,6 +96,17 @@ export const profileGrantsPath: Effect.Effect<string, never, AppDirs | Path.Path
 	const path = yield* Path.Path;
 	return path.join(dirs.dirs.data, GRANTS_FILE_NAME);
 });
+
+/**
+ * The layer a front end provides: the grants of the file in the application's data directory ({@link GRANTS_FILE_NAME}).
+ * Bind it once at the composition root.
+ *
+ * @public
+ */
+export const profileGrantsLayer: Layer.Layer<never, never, AppDirs | Path.Path> = Layer.effect(
+	ProfileGrants,
+	Effect.map(profileGrantsPath, profileGrantsFromFile),
+);
 
 /**
  * What the front end read from the environment (`OKFIT_TRUSTED_ROOTS`): `roots` is `"any"` (every root), a list of absolute
@@ -153,6 +149,14 @@ export const parseTrustedRoots = (
 	const roots = entries.filter((entry) => options.isAbsolute(entry));
 	return { override: { roots, source }, ignored: entries.length - roots.length };
 };
+
+/**
+ * The one line a front end tells the user when {@link parseTrustedRoots} dropped `ignored` entries (never called with zero).
+ *
+ * @public
+ */
+export const ignoredRootsNote = (source: string, ignored: number): string =>
+	`${source} names ${ignored} ${ignored === 1 ? "entry that is not an absolute path" : "entries that are not absolute paths"}; ignored`;
 
 /**
  * The grant that applies to `root` (a real path): the override when it covers the root, else what the grants file says.

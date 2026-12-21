@@ -30,8 +30,12 @@ interface Watcher {
 	readonly kind: number;
 }
 
-/** The watchers of every registration the server asked for, in order. */
-const registrations = (requests: ReadonlyArray<{ readonly method: string; readonly params: unknown }>) =>
+/** The grants file the server watches beside the profile files: the user's `profile-grants.json` in the application's data directory. */
+const GRANTS_FILE = "profile-grants.json";
+const isGrantsWatcher = (watcher: Watcher): boolean => watcher.globPattern.pattern === GRANTS_FILE;
+
+/** The watchers of every registration the server asked for that names a profile file, in order, the grants file's own left out (the next test reads it): the first registration, made before any profile is read, holds the grants file alone. */
+const allRegistrations = (requests: ReadonlyArray<{ readonly method: string; readonly params: unknown }>) =>
 	requests
 		.filter((request) => request.method === REGISTER)
 		.map(
@@ -39,6 +43,10 @@ const registrations = (requests: ReadonlyArray<{ readonly method: string; readon
 				(request.params as { registrations: ReadonlyArray<{ registerOptions: { watchers: ReadonlyArray<Watcher> } }> })
 					.registrations[0]?.registerOptions.watchers ?? [],
 		);
+const registrations = (requests: ReadonlyArray<{ readonly method: string; readonly params: unknown }>) =>
+	allRegistrations(requests)
+		.map((watchers) => watchers.filter((watcher) => !isGrantsWatcher(watcher)))
+		.filter((watchers) => watchers.length > 0);
 
 /** Waits until the server has asked `count` times for `method`; fails the test when it has not within ten seconds. */
 const asked = (h: { readonly serverRequests: ReadonlyArray<{ readonly method: string }> }, method: string, count = 1) =>
@@ -48,6 +56,19 @@ const asked = (h: { readonly serverRequests: ReadonlyArray<{ readonly method: st
 			yield* Effect.sleep("50 millis");
 		}
 		assert.fail(`the server never sent ${method} ${count} time(s)`);
+	});
+
+/** Waits until the server has registered `count` times for profile files (the first registration holds the grants file alone). */
+const registeredProfiles = (
+	h: { readonly serverRequests: ReadonlyArray<{ readonly method: string; readonly params: unknown }> },
+	count = 1,
+) =>
+	Effect.gen(function* () {
+		for (let turn = 0; turn < 200; turn++) {
+			if (registrations(h.serverRequests).length >= count) return;
+			yield* Effect.sleep("50 millis");
+		}
+		assert.fail(`the server never registered profile files ${count} time(s)`);
 	});
 
 const patternOf = (file: string): Watcher => ({
@@ -73,16 +94,38 @@ describe("watching a profile's files", () => {
 				const key = uniqueKey();
 				const h = yield* makeServeHarness({ clientCapabilities: WATCHING_CLIENT });
 				h.onServerRequest(REGISTER, () => null);
+				h.onServerRequest(UNREGISTER, () => null);
 				yield* addPathProfile(h.root, key);
 				yield* h.initialize;
 				yield* h.open(OPEN);
 				yield* h.drainUntil((publish) => publish.uri === h.uriOf(OPEN) && noteOn(publish).length > 0, "20 seconds");
 				const manifest = yield* realOf(join(h.root, "prof", "okfit-profile.toml"));
 				const module = yield* realOf(join(h.root, "prof", "checks.js"));
-				yield* asked(h, REGISTER);
+				yield* registeredProfiles(h);
 				const [only, ...rest] = registrations(h.serverRequests);
 				assert.lengthOf(rest, 0);
 				assert.sameDeepMembers([...(only ?? [])], [patternOf(manifest), patternOf(module)]);
+			}),
+		60_000,
+	);
+
+	it.live(
+		"watches the user's grants file too, in the application's data directory",
+		() =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				const h = yield* makeServeHarness({ clientCapabilities: WATCHING_CLIENT });
+				h.onServerRequest(REGISTER, () => null);
+				h.onServerRequest(UNREGISTER, () => null);
+				yield* addPathProfile(h.root, key);
+				yield* h.initialize;
+				yield* h.open(OPEN);
+				yield* asked(h, REGISTER);
+				const [only] = allRegistrations(h.serverRequests);
+				const grants = (only ?? []).filter(isGrantsWatcher);
+				assert.lengthOf(grants, 1);
+				assert.strictEqual(grants[0]?.kind, 7);
+				assert.match(grants[0]?.globPattern.baseUri ?? "", /\/okfit$/u);
 			}),
 		60_000,
 	);
@@ -115,6 +158,7 @@ describe("watching a profile's files", () => {
 				const outside = join(mkdtempSync(join(tmpdir(), "okfit-lsp-outside-")), "prof");
 				const h = yield* makeServeHarness({ clientCapabilities: WATCHING_CLIENT });
 				h.onServerRequest(REGISTER, () => null);
+				h.onServerRequest(UNREGISTER, () => null);
 				yield* linkProfileOutside(h.root, key, outside);
 				yield* h.initialize;
 				yield* h.open(OPEN);
@@ -139,11 +183,12 @@ describe("watching a profile's files", () => {
 				const key = uniqueKey();
 				const h = yield* makeServeHarness({ clientCapabilities: WATCHING_CLIENT });
 				h.onServerRequest(REGISTER, () => null);
+				h.onServerRequest(UNREGISTER, () => null);
 				yield* addPathProfile(h.root, key, { module: "we{ird}.js" });
 				yield* h.initialize;
 				yield* h.open(OPEN);
 				yield* h.drainUntil((publish) => publish.uri === h.uriOf(OPEN) && noteOn(publish).length > 0, "20 seconds");
-				yield* asked(h, REGISTER);
+				yield* registeredProfiles(h);
 				const manifest = yield* realOf(join(h.root, "prof", "okfit-profile.toml"));
 				assert.deepStrictEqual(registrations(h.serverRequests), [[patternOf(manifest)]]);
 			}),
@@ -168,7 +213,7 @@ describe("watching a profile's files", () => {
 				yield* rewrite(manifest, MANIFEST.replace('default = "error"', 'default = "warn"'));
 				yield* watched(h, [manifest]);
 				yield* h.drainUntil((publish) => publish.uri === h.uriOf(OPEN), "20 seconds");
-				assert.lengthOf(registrations(h.serverRequests), 1);
+				assert.lengthOf(allRegistrations(h.serverRequests), 1);
 			}),
 		60_000,
 	);
@@ -182,6 +227,7 @@ describe("a profile edited just before shutdown", () => {
 				const key = uniqueKey();
 				const h = yield* makeServeHarness({ clientCapabilities: WATCHING_CLIENT });
 				h.onServerRequest(REGISTER, () => null);
+				h.onServerRequest(UNREGISTER, () => null);
 				yield* addPathProfile(h.root, key);
 				yield* h.initialize;
 				yield* h.open(OPEN);
@@ -210,6 +256,7 @@ describe("a profile edited in place", () => {
 				const key = uniqueKey();
 				const h = yield* makeServeHarness({ clientCapabilities: WATCHING_CLIENT });
 				h.onServerRequest(REGISTER, () => null);
+				h.onServerRequest(UNREGISTER, () => null);
 				yield* addPathProfile(h.root, key);
 				yield* h.initialize;
 				yield* h.open(OPEN);
@@ -262,6 +309,7 @@ describe("a profile edited in place", () => {
 				const key = uniqueKey();
 				const h = yield* makeServeHarness({ clientCapabilities: WATCHING_CLIENT });
 				h.onServerRequest(REGISTER, () => null);
+				h.onServerRequest(UNREGISTER, () => null);
 				h.onServerRequest(UNREGISTER, () => null);
 				yield* addPathProfile(h.root, key);
 				yield* h.initialize;

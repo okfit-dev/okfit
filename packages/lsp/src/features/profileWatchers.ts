@@ -63,6 +63,8 @@ export const makeProfileWatchers = (
 	transport: LspTransportShape,
 	registry: SessionRegistryShape,
 	supported: () => boolean,
+	/** Files watched besides the profiles': the user's profile-code grants file, whose change re-judges every profile. */
+	extraFiles: Effect.Effect<ReadonlyArray<string>> = Effect.succeed([]),
 ): Effect.Effect<ProfileWatchers> =>
 	Effect.gen(function* () {
 		/** The files registered now, sorted and joined: what a later `sync` compares with. `undefined`: nothing registered. */
@@ -75,7 +77,9 @@ export const makeProfileWatchers = (
 			.withPermit(
 				Effect.gen(function* () {
 					if (!supported() || (yield* Ref.get(refused))) return;
-					const files = [...new Set(yield* registry.profileFiles)].sort().slice(0, MAX_WATCHED_PROFILE_FILES);
+					const files = [...new Set([...(yield* registry.profileFiles), ...(yield* extraFiles)])]
+						.sort()
+						.slice(0, MAX_WATCHED_PROFILE_FILES);
 					const watchers = files.flatMap((file) => {
 						const watcher = watcherFor(file);
 						return watcher === undefined ? [] : [watcher];

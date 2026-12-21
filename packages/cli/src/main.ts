@@ -8,7 +8,15 @@ import { delimiter, isAbsolute } from "node:path";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import { CliAudience, CliRuntime } from "@effected/cli-kit";
 import type { Distribution } from "@effected/kit";
-import { GrantOverride, Now, ProcessOwner, parseTrustedRoots, processOwnerOf, telemetryRequested } from "@okfit/engine";
+import {
+	GrantOverride,
+	Now,
+	ProcessOwner,
+	ignoredRootsNote,
+	parseTrustedRoots,
+	processOwnerOf,
+	telemetryRequested,
+} from "@okfit/engine";
 import { DateTime, Effect, Option } from "effect";
 import { rootCommand } from "./commands/root.js";
 import { renderFailure } from "./errors.js";
@@ -65,9 +73,7 @@ export const main = (options: MainOptions = {}): void => {
 	const program = Effect.gen(function* () {
 		const now = yield* nowEffect;
 		if (ignored > 0) {
-			yield* Effect.logWarning(
-				`${override.source} names ${ignored} ${ignored === 1 ? "entry that is not an absolute path" : "entries that are not absolute paths"}; ignored`,
-			);
+			yield* Effect.logWarning(ignoredRootsNote(override.source, ignored));
 		}
 		return yield* CliAudience.run(rootCommand, { version: CLI_VERSION }).pipe(
 			Effect.provideService(Now, now),

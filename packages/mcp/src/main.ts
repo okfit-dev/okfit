@@ -49,7 +49,17 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 		load: async () => {
 			// No static imports of the server graph above this line.
 			const NodeRuntime = await import("@effect/platform-node/NodeRuntime");
-			const { OkfitPlatform, ProcessOwner, processOwnerOf, telemetryRequested } = await import("@okfit/engine");
+			const {
+				GrantOverride,
+				OkfitPlatform,
+				ProcessOwner,
+				ignoredRootsNote,
+				parseTrustedRoots,
+				processOwnerOf,
+				profileGrantsLayer,
+				telemetryRequested,
+			} = await import("@okfit/engine");
+			const { delimiter, isAbsolute } = await import("node:path");
 			const { Layer } = await import("effect");
 			const { resolveMcpProjectRoot } = await import("./internal/projectRoot.js");
 			const { ServerLayer } = await import("./server.js");
@@ -58,7 +68,23 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 			// Who the user is, for the check that profile code comes from files they own (the engine reads no `process`). A
 			// platform with no user id asks, explicitly, for the owner of the working directory instead.
 			const owner = Layer.succeed(ProcessOwner, processOwnerOf(process.getuid?.()));
-			const layer = ServerLayer(projectRoot, options).pipe(Layer.provide(OkfitPlatform), Layer.provideMerge(owner));
+			// The user's profile-code grants, read from the data directory at each call, so a grant written while the server runs counts
+			// on the next one; and `OKFIT_TRUSTED_ROOTS`, the one override, for a run no person is at. The server cannot ask the user, so
+			// without a grant a repository's profile code stays held (`profile-code-skipped` names the command to run in a terminal).
+			const { override, ignored } = parseTrustedRoots(process.env.OKFIT_TRUSTED_ROOTS, { delimiter, isAbsolute });
+			if (ignored > 0) {
+				// stdout is the protocol: a note goes to stderr.
+				process.stderr.write(`${ignoredRootsNote(override.source, ignored)}\n`);
+			}
+			const grants = Layer.merge(
+				profileGrantsLayer.pipe(Layer.provide(OkfitPlatform)),
+				Layer.succeed(GrantOverride, override),
+			);
+			const layer = ServerLayer(projectRoot, options).pipe(
+				Layer.provide(OkfitPlatform),
+				Layer.provideMerge(owner),
+				Layer.provideMerge(grants),
+			);
 			// Export spans over OTLP only when the standard `OTEL_*` variables ask for it. The exporter module
 			// is loaded by a dynamic import, so a server that asks for nothing never loads it (`boundaries.test.ts`
 			// holds that `./telemetry.js` is imported nowhere else, and an e2e that the built server loads it only
