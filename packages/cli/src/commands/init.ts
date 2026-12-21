@@ -29,6 +29,7 @@ import {
 import { GitHistory } from "@okfit/profiles";
 import { Console, DateTime, Effect, FileSystem, Layer, Option, Path, Result } from "effect";
 import { Command, Flag } from "effect/cli";
+import { configFlag } from "../internal/bundle-flag.js";
 import { InitAddBundleError, InitNestedError, InitUsageError } from "../internal/init-usage.js";
 import { placeInitTargets } from "../internal/initBoundary.js";
 import { refuseLinkedTargets } from "../internal/initLinks.js";
@@ -38,12 +39,6 @@ import { rootFlag } from "../internal/root.js";
 import type { Counts } from "../render/human.js";
 import { displayRoot, human, summary } from "../render/human.js";
 import { oneLine } from "../render/text.js";
-
-/** K-1: no `mustExist` — existence is checked by `provideConfig`, identical to `validate`'s flag. */
-const configFlag = Flag.File("config").pipe(
-	Flag.optional,
-	Flag.withDescription("explicit config file; skips discovery"),
-);
 
 /**
  * K-3: `Flag.String`, deliberately not `Flag.Literals` against

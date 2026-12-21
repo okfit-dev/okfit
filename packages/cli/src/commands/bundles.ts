@@ -31,7 +31,7 @@ import {
 import { GitHistory } from "@okfit/profiles";
 import { Console, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import { noLocalFlag } from "../internal/bundle-flag.js";
+import { configFlag, noLocalFlag } from "../internal/bundle-flag.js";
 import { resolveSet } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
 import { MountLayer } from "../internal/mount-layer.js";
@@ -46,12 +46,6 @@ import { SubmitEnvelope, humanSubmit, submitEnvelope, submitExitCode } from "../
 import { oneLine } from "../render/text.js";
 import { CLI_VERSION } from "../version.js";
 import { CheckoutLockLayer } from "./checkout-lock.js";
-
-/** K-1: no `mustExist`; `provideConfig` stats the path before any layer is built. */
-const configFlag = Flag.File("config").pipe(
-	Flag.optional,
-	Flag.withDescription("explicit config file; skips discovery"),
-);
 
 const fetchFlag = Flag.Boolean("fetch").pipe(
 	Flag.withDefault(false),

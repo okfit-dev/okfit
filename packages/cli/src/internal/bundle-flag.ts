@@ -1,6 +1,17 @@
 import { Flag } from "effect/cli";
 
 /**
+ * `--config <file>`: use this config file and skip discovery. The flag does not require the file to exist: `provideConfig`
+ * stats the path before any layer is built, so a missing file is the engine's refusal and not the parser's.
+ *
+ * @public
+ */
+export const configFlag = Flag.File("config").pipe(
+	Flag.optional,
+	Flag.withDescription("explicit config file; skips discovery"),
+);
+
+/**
  * `--bundle <name>`: run the command on one bundle of the project's bundle set instead of every present one. An
  * unknown name is a refused request (exit 64) that lists the declared bundles.
  *

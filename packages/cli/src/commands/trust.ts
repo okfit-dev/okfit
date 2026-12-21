@@ -24,7 +24,7 @@ import {
 import type { Path } from "effect";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
-import { bundleFlag, noLocalFlag } from "../internal/bundle-flag.js";
+import { bundleFlag, configFlag, noLocalFlag } from "../internal/bundle-flag.js";
 import { resolveSet } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
 import { escapingInvisibles } from "../internal/json-escape.js";
@@ -33,11 +33,6 @@ import { humanGrantsDoc, humanTrustDoc, humanUntrustDoc, trustPlanLines } from "
 import { CLI_VERSION } from "../version.js";
 import { CheckoutLockLayer } from "./checkout-lock.js";
 import { planPrompt } from "./sync-confirm.js";
-
-const configFlag = Flag.File("config").pipe(
-	Flag.optional,
-	Flag.withDescription("explicit config file; skips discovery"),
-);
 
 /** What `okfit trust` and `okfit untrust` resolve a repository under: nothing is granted, so nothing it reads is imported. */
 const underNoGrants = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -61,13 +56,14 @@ const grantsOf = (
 		return read._tag === "Absent" ? [] : read.file.grants;
 	});
 
-/** Prints the envelope as the whole of stdout (K-22: a failure under json prints its own envelope instead), with invisible characters in its strings written as JSON escapes (a root is a path a hostile repository can name). */
-const printEnvelope = (envelope: TrustEnvelope) =>
-	escapingInvisibles(CliFormat.printJson(Schema.encodeSync(TrustEnvelope)(envelope), { indent: 0 }));
+/** Prints `value` as the whole of stdout, with invisible characters in its strings written as JSON escapes (a root is a path a hostile repository can name). */
+const printJson = (value: unknown) => escapingInvisibles(CliFormat.printJson(value, { indent: 0 }));
+
+const printEnvelope = (envelope: TrustEnvelope) => printJson(Schema.encodeSync(TrustEnvelope)(envelope));
 
 /**
- * Runs `body` with this process's facts for the grants file's lock (so a lock whose holder died is taken over at once); under
- * `--format json` a failure also prints its envelope (K-22).
+ * Runs `program` with this process's facts for the grants file's lock (so a lock whose holder died is taken over at once); under
+ * `--format json` a failure also prints its envelope on stdout.
  */
 const withFailureEnvelope = <A, E, R>(json: boolean, program: Effect.Effect<A, E, R>) => {
 	const body = program.pipe(Effect.provide(CheckoutLockLayer));
@@ -75,11 +71,7 @@ const withFailureEnvelope = <A, E, R>(json: boolean, program: Effect.Effect<A, E
 		? Effect.gen(function* () {
 				const distribution = yield* CurrentDistribution;
 				return yield* body.pipe(
-					Effect.tapError((error) =>
-						escapingInvisibles(
-							CliFormat.printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)), { indent: 0 }),
-						),
-					),
+					Effect.tapError((error) => printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)))),
 				);
 			})
 		: body;

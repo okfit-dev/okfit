@@ -3,7 +3,7 @@ import { CurrentDistribution } from "@effected/kit";
 import { NewEnvelope, Now, jsonError, newEnvelope, provideConfig, runNew } from "@okfit/engine";
 import { Effect, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import { bundleFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
+import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
 import { creatingBundle, printSources, resolveSet } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
 import { rootFlag } from "../internal/root.js";
@@ -21,12 +21,6 @@ const setFlag = Flag.KeyValuePair("set").pipe(
 	Flag.withDescription(
 		"an option of the type's scaffold, name=value; repeat it for each (a later one of the same name wins)",
 	),
-);
-
-/** K-1: no `mustExist`; the handler stats it via `provideConfig`. */
-const configFlag = Flag.File("config").pipe(
-	Flag.optional,
-	Flag.withDescription("explicit config file; skips discovery"),
 );
 
 const dryRunFlag = Flag.Boolean("dry-run").pipe(
@@ -108,7 +102,7 @@ export const newCommand = Command.make(
 				}
 			}).pipe(provideConfig({ explicitConfigPath: input.config, discoveryCwd }));
 
-			// K-22: under --format json an infrastructure failure ALSO gets a stdout envelope.
+			// Under --format json an infrastructure failure also gets a stdout envelope.
 			if (input.format === "json") {
 				return yield* body.pipe(
 					Effect.tapError((error) =>

@@ -14,7 +14,7 @@ import {
 } from "@okfit/engine";
 import { Console, DateTime, Effect, Option, Path, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
-import { bundleFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
+import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
 import {
 	actingBundles,
 	bundleHeading,
@@ -30,12 +30,6 @@ import { displayRoot } from "../render/human.js";
 import { humanMalformed, humanStaleDoc, staleSummary } from "../render/stale.js";
 import { CLI_VERSION } from "../version.js";
 import { reverifyStale } from "./stale-verify.js";
-
-/** K-1: no `mustExist` — the handler stats the path itself, before building any layer. */
-const configFlag = Flag.File("config").pipe(
-	Flag.optional,
-	Flag.withDescription("explicit config file; skips discovery"),
-);
 
 const verifyFlag = Flag.Boolean("verify").pipe(
 	Flag.withDefault(false),

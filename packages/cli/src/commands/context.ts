@@ -23,7 +23,7 @@ import {
 } from "@okfit/engine";
 import { Console, Effect, Layer, Option, Path, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
-import { bundleFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
+import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
 import {
 	exitForNamedInvalid,
 	notMountedLine,
@@ -41,12 +41,6 @@ import { CLI_VERSION } from "../version.js";
 
 /** What the session-start contribution report runs on: git and the live GitHub services. Bound once at module scope. */
 const ContributionLayer = Layer.mergeAll(Git.layer, SubmitGitHub.layer);
-
-/** K-1: no `mustExist` — the handler stats the path itself, before building any layer. */
-const configFlag = Flag.File("config").pipe(
-	Flag.optional,
-	Flag.withDescription("explicit config file; skips discovery"),
-);
 
 const trustFlag = Flag.Boolean("trust").pipe(
 	Flag.withDefault(false),

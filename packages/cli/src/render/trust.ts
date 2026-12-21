@@ -8,6 +8,10 @@ const fact = (text: string) => Doc.line(text, { wrap: false });
 /** The shortest digest prefix a person can compare. */
 const SHORT = 12;
 
+/** The line for a bundle whose profile a grant would leave out, with why. */
+const leftOutLine = (each: TrustPlan["skipped"][number]): string =>
+	`left out (bundle ${oneLine(each.bundle)}): ${oneLine(each.because)}`;
+
 /**
  * The lines that say what a grant would cover: the repository's root, then each profile with its two files, their size and the
  * start of the digest the grant pins. Every path and name is cleaned: they come from a repository's own files.
@@ -20,7 +24,7 @@ export const trustPlanLines = (plan: TrustPlan, mode: "pinned" | "track"): Reado
 		`  code module: ${oneLine(profile.module)}`,
 		`  digest: ${profile.digest.slice(0, SHORT)}${profile.pin === null ? " (outside the repository: cannot be pinned)" : ""}`,
 	]),
-	...plan.skipped.map((each) => `left out (bundle ${oneLine(each.bundle)}): ${oneLine(each.because)}`),
+	...plan.skipped.map(leftOutLine),
 	...plan.kept.map(
 		(kept) =>
 			`kept unchanged from the grant this repository holds: ${oneLine(kept.manifest)} (digest ${kept.digest.slice(0, SHORT)})`,
@@ -49,7 +53,7 @@ export const humanTrustDoc = (input: {
 					input.plan.skipped.length === 0
 						? `no profile of ${oneLine(input.plan.root)} needs a grant`
 						: `nothing can be granted in ${oneLine(input.plan.root)}: the profiles found there are left out, below`,
-					...input.plan.skipped.map((each) => `left out (bundle ${oneLine(each.bundle)}): ${oneLine(each.because)}`),
+					...input.plan.skipped.map(leftOutLine),
 				]
 			: [
 					...trustPlanLines(input.plan, input.mode),
