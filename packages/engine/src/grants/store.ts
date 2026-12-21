@@ -485,6 +485,11 @@ export const mergeGrant = <Grant extends Omit<ProfileGrant, "at">>(
  * reason `limit` past {@link MAX_GRANTS}, {@link MAX_GRANT_PROFILES} or {@link MAX_GRANTS_BYTES}, `unusable` when the file cannot
  * be trusted (never overwritten), `locked` when another writer holds the lock past `lockTimeout` (five seconds by default).
  *
+ * @remarks
+ * Writes what lets profile code run on this machine, for the okfit CLI: its `okfit trust` and `okfit untrust` refuse an agent's
+ * audience before they call this (only the user grants profile code), and nothing here checks who asks. An embedder that calls it
+ * takes that decision on itself.
+ *
  * @public
  */
 export const recordGrant = Effect.fn("ProfileGrants.record")(function* (
@@ -523,6 +528,11 @@ export const recordGrant = Effect.fn("ProfileGrants.record")(function* (
  * Removes the grant of `root`: `removed`, or `absent` when it holds none (or there is no file; none is created). An
  * unusable file is never rewritten.
  *
+ * @remarks
+ * Writes what lets profile code run on this machine, for the okfit CLI: its `okfit trust` and `okfit untrust` refuse an agent's
+ * audience before they call this (only the user grants profile code), and nothing here checks who asks. An embedder that calls it
+ * takes that decision on itself.
+ *
  * @public
  */
 export const removeGrant = Effect.fn("ProfileGrants.remove")(function* (
@@ -541,6 +551,11 @@ export const removeGrant = Effect.fn("ProfileGrants.remove")(function* (
 /**
  * Removes every grant for which `keep` answers `false`, and answers their roots (in file order). An unusable file is never
  * rewritten; no file is none removed.
+ *
+ * @remarks
+ * Writes what lets profile code run on this machine, for the okfit CLI: its `okfit trust` and `okfit untrust` refuse an agent's
+ * audience before they call this (only the user grants profile code), and nothing here checks who asks. An embedder that calls it
+ * takes that decision on itself.
  *
  * @public
  */
@@ -564,6 +579,11 @@ export const pruneGrants = Effect.fn("ProfileGrants.prune")(function* (
 
 /**
  * Removes every grant, and answers how many went. An unusable file is never rewritten; no file is none removed.
+ *
+ * @remarks
+ * Writes what lets profile code run on this machine, for the okfit CLI: its `okfit trust` and `okfit untrust` refuse an agent's
+ * audience before they call this (only the user grants profile code), and nothing here checks who asks. An embedder that calls it
+ * takes that decision on itself.
  *
  * @public
  */

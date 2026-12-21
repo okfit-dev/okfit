@@ -112,6 +112,10 @@ const unloadedBecause = (entry: BundleEntry): string | undefined =>
  * Plans a grant for the working repository from its resolution under no grants. The project's `allow_code = true` must be in
  * place already: this never turns it on. Imports nothing and writes nothing.
  *
+ * @remarks
+ * Reads for the okfit CLI's trust flow, which refuses an agent's audience before it plans or records a grant (only the user grants
+ * profile code); the grant writers it feeds ({@link applyTrust}, `recordGrant`) check nothing about who asks.
+ *
  * @public
  */
 export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: TrustInput) {
@@ -252,6 +256,11 @@ const grantOf = (
  * Records `plan` in the grants file `file` (`mode` `track` follows edits to the profile; `pinned` covers only the digests
  * read): `recorded`, or `unchanged` when the root already held exactly this grant. A profile that lies outside the repository
  * cannot be pinned and is left out of a pinned grant.
+ *
+ * @remarks
+ * Writes what lets profile code run on this machine, for the okfit CLI: its `okfit trust` and `okfit untrust` refuse an agent's
+ * audience before they call this (only the user grants profile code), and nothing here checks who asks. An embedder that calls it
+ * takes that decision on itself.
  *
  * @public
  */
