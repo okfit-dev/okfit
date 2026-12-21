@@ -112,3 +112,28 @@ describe("the config-unknown-key message for a stray key under [profiles]", () =
 		assert.notInclude(other ?? "", "was not applied");
 	});
 });
+
+describe("the published schema's words about running profile code", () => {
+	const descriptionsByTitle = (node: unknown, found: Map<string, string> = new Map()): Map<string, string> => {
+		if (Array.isArray(node)) for (const each of node) descriptionsByTitle(each, found);
+		else if (typeof node === "object" && node !== null) {
+			const record = node as Record<string, unknown>;
+			if (typeof record.title === "string" && typeof record.description === "string") {
+				found.set(record.title, record.description);
+			}
+			for (const each of Object.values(record)) descriptionsByTitle(each, found);
+		}
+		return found;
+	};
+
+	it("each key that switches code on says the user must also grant the repository", () => {
+		const titles = descriptionsByTitle(
+			Schema.toJsonSchemaDocument(okfitConfigDocumentFields, { onExcessProperty: "error" }).schema,
+		);
+		for (const title of ["Allow profile code", "Trusted checkout", "Profile from a path or a package"]) {
+			const description = titles.get(title) ?? "";
+			assert.include(description, "`okfit trust`", title);
+			assert.include(description, "OKFIT_TRUSTED_ROOTS", title);
+		}
+	});
+});
