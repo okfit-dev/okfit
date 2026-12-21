@@ -17,11 +17,11 @@ sources:
     title: The per-user grant that a project's own allow_code = true now also needs.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T01:41:16Z
+  at: 2026-12-21T02:32:26Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 5cd075ac4214f59f
+    body: a9aaefc22b9fd36d
 ---
 
 # Profile code runs only where the consumer's own config lets it, and false wins
@@ -53,10 +53,13 @@ consumer's own config files.
   while git does not track it; a tracked one comes with every clone, so its `allow_code = true` and
   `[checkouts.<name>] trusted = true` are withheld exactly as under `--no-local` (its content
   otherwise applies, and a `false` in it still refuses). Config resolution asks git
-  (`isTrackedByGit`, the question `config-local-tracked` asks) only when the file grants something; a
-  question git cannot answer (no repository, no git) is not tracking, so outside a repository the local
-  file is honoured. The `config-local-tracked` finding says so, and so does the finding that says why the
-  code stayed off.
+  (`trackingOf`, the question `config-local-tracked` asks) only when the file grants something. It
+  fails closed: only "not a repository" is a real "not tracked", so outside a repository the local
+  file is honoured; a question git cannot answer (git is not installed, it refused the directory, it
+  failed) counts as tracked, so the local file's `allow_code = true` and `trusted = true` grant
+  nothing and a `false` in it still refuses. The finding that says why the code stayed off says which
+  it was (git tracks the file, or git could not say). The `config-local-tracked` finding itself is
+  only for a file git lists, and says its grants count for nothing.
 - **A user-level or system config can only withhold.** `allow_code = false` there holds profile
   code in every project on the machine, and the finding names the file that said so; any `false`
   at any tier wins. That holds under `--config <file>` too: the explicit file is the only project

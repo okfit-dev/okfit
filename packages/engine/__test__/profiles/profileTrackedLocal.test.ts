@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { Git } from "@effected/git";
+import { Git, GitCommandError, NotARepositoryError } from "@effected/git";
 import { Effect, Layer, Option } from "effect";
 import { localTrackedFindings } from "../../src/config/localTracked.js";
 import { commit, git, initRepo, withDir } from "../utils/git.js";
@@ -147,6 +147,91 @@ describe("a local file that git tracks grants nothing", () => {
 				const resolved = yield* resolvedAt(dir);
 				assert.strictEqual(resolved.profileCode, "run");
 				assert.strictEqual(loadsOf(key), 1);
+			}),
+		),
+	);
+
+	// Git that cannot answer is not "not tracked": a file whose tracking is unknown is treated as tracked, so a clone's grant
+	// never runs code because git was missing, broken or refused the directory. Only "not a repository" is a real "no".
+	const failing = (error: GitCommandError | NotARepositoryError) =>
+		Git.layerTest({ lsFiles: () => Effect.fail(error) });
+	const broken = (cwd: string) =>
+		failing(new GitCommandError({ kind: "failed", args: ["ls-files"], cwd, stderr: "fatal: boom", detail: "boom" }));
+
+	it.effect("when git cannot answer, the local file's allow_code = true grants nothing and the finding says why", () =>
+		withDir("okfit-tracked-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* repository(dir, ownProject("", key));
+				yield* writeTree(dir, { "okfit.local.toml": "[profiles]\nallow_code = true\n" });
+				const resolved = yield* resolvedAt(dir, broken(dir));
+				assert.strictEqual(resolved.profileCode, "disallowed");
+				assert.include(resolved.profileCodeOff ?? "", "okfit.local.toml");
+				assert.include(resolved.profileCodeOff ?? "", "git could not say whether that file is tracked");
+				assert.strictEqual(loadsOf(key), 0);
+			}),
+		),
+	);
+
+	it.effect("when git cannot answer, a checkout's trusted = true in the local file grants nothing", () =>
+		withDir("okfit-tracked-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* repository(dir, mountedProject("[profiles]\nallow_code = true\n", key));
+				yield* writeTree(dir, { "okfit.local.toml": "[checkouts.ss]\ntrusted = true\n" });
+				const held = yield* resolvedAt(dir, broken(dir));
+				assert.deepStrictEqual(held.trustedCheckouts, []);
+				assert.strictEqual(loadsOf(key), 0);
+			}),
+		),
+	);
+
+	it.effect("when git cannot answer, a false in the local file still refuses", () =>
+		withDir("okfit-tracked-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* repository(dir, ownProject("[profiles]\nallow_code = true\n", key));
+				yield* writeTree(dir, { "okfit.local.toml": "[profiles]\nallow_code = false\n" });
+				const resolved = yield* resolvedAt(dir, broken(dir));
+				assert.strictEqual(resolved.profileCode, "disallowed");
+				assert.include(resolved.profileCodeOff ?? "", "allow_code is false in okfit.local.toml");
+			}),
+		),
+	);
+
+	it.effect("'not a repository' is a real answer: the local file is honoured", () =>
+		withDir("okfit-tracked-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* writeTree(dir, ownProject("", key));
+				yield* writeTree(dir, { "okfit.local.toml": "[profiles]\nallow_code = true\n" });
+				const resolved = yield* resolvedAt(dir, failing(new NotARepositoryError({ cwd: dir })));
+				assert.strictEqual(resolved.profileCode, "run");
+				assert.strictEqual(loadsOf(key), 1);
+			}),
+		),
+	);
+
+	it.effect("with git not installed (the spawn fails), the local file's allow_code = true grants nothing", () =>
+		withDir("okfit-tracked-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* writeTree(dir, ownProject("", key));
+				yield* writeTree(dir, { "okfit.local.toml": "[profiles]\nallow_code = true\n" });
+				const resolved = yield* resolvedAt(
+					dir,
+					failing(
+						new GitCommandError({
+							kind: "failed",
+							args: ["ls-files"],
+							cwd: dir,
+							stderr: "",
+							detail: "spawn git ENOENT",
+						}),
+					),
+				);
+				assert.strictEqual(resolved.profileCode, "disallowed");
+				assert.strictEqual(loadsOf(key), 0);
 			}),
 		),
 	);

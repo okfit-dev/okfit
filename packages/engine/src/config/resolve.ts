@@ -20,7 +20,8 @@ import { resolveBundleRoot, resolveProjectRoot } from "./anchor.js";
 import { machineConfigLayer } from "./layer.js";
 import type { ConfigSourceInfo } from "./local.js";
 import { localConfigPath, tierOfResolver } from "./local.js";
-import { isTrackedByGit } from "./localTracked.js";
+import type { Tracking } from "./localTracked.js";
+import { trackingOf } from "./localTracked.js";
 import { readLocalOverlay } from "./overlay.js";
 import { HostRestriction } from "./owner.js";
 import type { ProfileProse } from "./prose.js";
@@ -456,9 +457,11 @@ export const resolveProjectConfigFrom = (
 		const local = Option.filter(found, (file) => file.refusalsOnly !== true);
 		// A local file that git tracks is no longer private to this machine: a clone brings it, so its grants count for
 		// nothing, as under `--no-local`, while the rest of it applies and a refusal in it still holds. Git is asked only
-		// when the file grants something, and an unanswerable question (no repository) is no tracking.
-		const localTracked =
-			Option.isSome(local) && grantsOf(local.value.value) ? yield* isTrackedByGit(local.value.path) : false;
+		// when the file grants something. It fails closed: "not a repository" is a real "not tracked", but a question git cannot
+		// answer (git missing, the directory refused) counts as tracked, so no grant runs on a guess.
+		const tracking: Tracking =
+			Option.isSome(local) && grantsOf(local.value.value) ? yield* trackingOf(local.value.path) : "untracked";
+		const localTracked = tracking !== "untracked";
 		const localConfig: Option.Option<OkfitConfig> = Option.map(local, (file) =>
 			localTracked ? withoutGrants(file.value) : file.value,
 		);
@@ -627,7 +630,10 @@ export const resolveProjectConfigFrom = (
 							: trackedGrantsNothing
 								? {
 										reason: "config-unset",
-										because: `[profiles] allow_code = true in ${shown(Option.getOrThrow(local).path)} grants nothing, because git tracks that file and a clone would bring it; set it in the project's okfit.toml, or untrack the local file, to run profile code`,
+										because:
+											tracking === "unknown"
+												? `[profiles] allow_code = true in ${shown(Option.getOrThrow(local).path)} grants nothing, because git could not say whether that file is tracked (git is missing or refused the directory); set it in the project's okfit.toml, or fix git, to run profile code`
+												: `[profiles] allow_code = true in ${shown(Option.getOrThrow(local).path)} grants nothing, because git tracks that file and a clone would bring it; set it in the project's okfit.toml, or untrack the local file, to run profile code`,
 									}
 								: {
 										reason: "config-unset",
