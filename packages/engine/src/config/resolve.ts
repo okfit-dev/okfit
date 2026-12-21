@@ -28,7 +28,7 @@ import type { ProfileProse } from "./prose.js";
 import { NO_PROFILE_PROSE, profileProseOf } from "./prose.js";
 import type { BundleSetConfigError } from "./set.js";
 import type { WorkingRepositoryJudgement } from "./workingRepository.js";
-import { judgeWorkingRepository } from "./workingRepository.js";
+import { judgeWorkingRepository, judgedConfigFiles } from "./workingRepository.js";
 
 /**
  * The profile name core's `OkfitConfig.DEFAULTS.bundle.profile` sets at runtime
@@ -538,10 +538,7 @@ export const resolveProjectConfigFrom = (
 		// A config found by walking up to an ancestor directory is not the working repository's, and one another user planted
 		// is not the user's: neither can run profile code.
 		const judgement: WorkingRepositoryJudgement = ownsProject
-			? yield* judgeWorkingRepository(input.cwd, [
-					...(discoveredSource === undefined ? [] : [discoveredPath ?? discoveredSource.path]),
-					...Option.match(local, { onNone: () => [], onSome: (file) => [file.path] }),
-				])
+			? yield* judgeWorkingRepository(input.cwd, judgedConfigFiles(loaded))
 			: { owner: undefined, gitRoot: undefined, held: undefined, grant: grantsNothing(input.cwd) };
 		const { grant } = judgement;
 		// A grants file that cannot be trusted comes before a hold for ownership: the foreign-owner grant that would lift the

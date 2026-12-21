@@ -2,6 +2,7 @@ import { Clock, Effect, FileSystem, Option, Path, Runtime, Schema } from "effect
 import { ownerOf } from "../config/owner.js";
 import type { ResolvedProjectConfig } from "../config/resolve.js";
 import type { BundleEntry, BundleSet } from "../config/set.js";
+import { judgedConfigFiles } from "../config/workingRepository.js";
 import { untrustedLine } from "../render/plainLine.js";
 import { CODE_UNSET_BECAUSE, FOREIGN_OWNER_HINT, FOREIGN_OWNER_REMEDY } from "./held.js";
 import { pinKeyOf } from "./judge.js";
@@ -126,7 +127,9 @@ export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: Trust
 
 	const profiles: Array<TrustProfile> = [];
 	const skipped: Array<{ readonly bundle: string; readonly because: string }> = [];
-	const files = new Set<string>(resolved.configPath === undefined ? [] : [resolved.configPath]);
+	// The files the later run's ownership check covers: the project file and its local overlay (the same list the resolver
+	// judges), then, below, each bundle's own governing okfit.toml and its profile's files.
+	const files = new Set<string>(judgedConfigFiles(resolved.sources));
 	let unpinned = 0;
 	for (const entry of set.bundles) {
 		if (entry.grant === null || entry.held === undefined) {
@@ -163,6 +166,8 @@ export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: Trust
 			);
 			files.add(source.manifest);
 			files.add(source.module);
+			// A bundle's own config names its profile: another user's file is not trusted to name code (`readGoverning` judges it).
+			if (entry.configPath !== undefined) files.add(entry.configPath);
 			profiles.push({
 				bundle: entry.name,
 				name: untrustedLine(name),

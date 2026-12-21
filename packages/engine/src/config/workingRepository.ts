@@ -38,6 +38,16 @@ const WORKING_DIRECTORY_OWNER_NOTE =
 	"the user was taken to be the owner of the working directory, because the platform reports no user id";
 
 /**
+ * The config files a resolution's working-repository judgement covers: every project-tier config file it loaded, the
+ * project file and its local overlay. The one list both the resolver (which judges them) and `okfit trust` (which plans
+ * the ownership the later run will judge) take, so the plan cannot cover fewer files than the run checks.
+ *
+ * @internal
+ */
+export const judgedConfigFiles = (sources: ReadonlyArray<{ readonly path: string }>): ReadonlyArray<string> =>
+	sources.map((source) => source.path);
+
+/**
  * Whether the config files `files` may run profile code for the user standing in `cwd`: every one lies inside the git
  * repository that holds the working directory (the repository root or below, where the root is the nearest directory at or
  * above `cwd` that holds a `.git`, a directory or the file a linked worktree and a submodule have) or, when no repository

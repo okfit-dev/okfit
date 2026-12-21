@@ -1,15 +1,15 @@
 import { mkdir, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { readGrants } from "../../src/grants/store.js";
 import { TrustError, applyTrust, planTrust } from "../../src/grants/trust.js";
 import { withDir } from "../utils/git.js";
 import { resolveUnder } from "../utils/grantRun.js";
-import { grantNoneValue } from "../utils/grants.js";
+import { grantNoneValue, grantPinnedValue } from "../utils/grants.js";
 import { entryNamed as named, ownedByAnother, testOwner } from "../utils/owner.js";
 import { PlainPlatform } from "../utils/platform.js";
-import { writeTree } from "../utils/set.js";
+import { entryNamed as bundleNamed, writeTree } from "../utils/set.js";
 
 // What `okfit trust` plans and records, over a real temporary repository and the resolution under no grants.
 
@@ -164,6 +164,55 @@ describe("planTrust", () => {
 					assert.notInclude(JSON.stringify(plan.skipped), dir);
 				}),
 			),
+	);
+
+	it.effect(
+		"a local overlay another user owns needs --foreign-owner, which records that uid, and then the code runs",
+		() =>
+			withDir("okfit-trust-", (dir) =>
+				Effect.gen(function* () {
+					yield* writeTree(dir, { ...repo(), "okfit.local.toml": "# local\n" });
+					const foreign = named("okfit.local.toml");
+					const failure = yield* Effect.flip(planOver(dir, false, foreign));
+					assert.instanceOf(failure, TrustError);
+					assert.strictEqual((failure as TrustError).reason, "owner");
+					const plan = yield* planOver(dir, true, foreign);
+					assert.strictEqual(plan.owner, (testOwner ?? 0) + 1);
+					// What the plan recorded is what a later run needs: with that owner granted, the code runs.
+					const { set } = yield* resolveUnder(dir, {
+						grants: grantPinnedValue(dir, {}, { mode: "track", owner: plan.owner }),
+						foreign,
+					});
+					assert.strictEqual(Option.getOrThrow(bundleNamed(set, "okf").profile).code, "ran");
+				}),
+			),
+	);
+
+	it.effect("a mounted bundle's own okfit.toml another user owns needs --foreign-owner too", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					".git/HEAD": "ref: refs/heads/main\n",
+					"okfit.toml": `[profiles]\nallow_code = true\n\n[bundle]\npath = "okf"\n\n[checkouts.ss]\nrepo = "o/n"\npath = "ss"\nkind = "path"\nbundles = ["aa"]\ntrusted = true\n`,
+					"okf/index.md": "# Index\n",
+					"ss/aa/okfit.toml": '[bundle]\npath = "."\n[bundle.profile]\npath = "../prof"\n',
+					"ss/aa/index.md": "# Index\n",
+					"ss/prof/okfit-profile.toml": MANIFEST,
+					"ss/prof/checks.js": MODULE,
+				});
+				const foreign = (path: string) => path.endsWith("/ss/aa/okfit.toml");
+				const failure = yield* Effect.flip(planOver(dir, false, foreign));
+				assert.instanceOf(failure, TrustError);
+				assert.strictEqual((failure as TrustError).reason, "owner");
+				const plan = yield* planOver(dir, true, foreign);
+				assert.strictEqual(plan.owner, (testOwner ?? 0) + 1);
+				const { set } = yield* resolveUnder(dir, {
+					grants: grantPinnedValue(dir, {}, { mode: "track", owner: plan.owner }),
+					foreign,
+				});
+				assert.strictEqual(Option.getOrThrow(bundleNamed(set, "aa").profile).code, "ran");
+			}),
+		),
 	);
 
 	it.effect("a pinned grant with nothing pinnable and nothing kept is refused, nothing written", () =>
