@@ -89,6 +89,29 @@ export {
 	VerifyUnsupportedFrontmatterError,
 } from "./errors.js";
 export { describeFailure } from "./failureText.js";
+export type { GrantLookup, GrantOverrideValue, ProfileGrantsValue } from "./grants/reference.js";
+export {
+	GrantOverride,
+	ProfileGrants,
+	parseTrustedRoots,
+	profileGrantsFromFile,
+	profileGrantsLayer,
+	profileGrantsPath,
+} from "./grants/reference.js";
+export type { GrantRead, PinnedProfile, ProfileGrantsFile } from "./grants/store.js";
+export {
+	GRANTS_FILE_NAME,
+	GrantStoreError,
+	MAX_GRANTS,
+	MAX_GRANTS_BYTES,
+	MAX_GRANT_PROFILES,
+	ProfileGrant,
+	pruneGrants,
+	readGrants,
+	recordGrant,
+	removeAllGrants,
+	removeGrant,
+} from "./grants/store.js";
 export type { ConceptRef, SetGraph, SetGraphEdge, SetGraphOptions, SetGraphResult } from "./graph/runSet.js";
 export { runSetGraph } from "./graph/runSet.js";
 export type { GitignoreStep } from "./init/gitignore.js";
