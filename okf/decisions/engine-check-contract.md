@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T23:05:33Z
+  at: 2026-12-21T23:09:35Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: b3641cc07c622435
+    body: 7db207ed568e321c
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -109,9 +109,10 @@ the walk) and facts over them.
   check declares (below), so a memoized check that requires `FileSystem` or `Git`
   directly does not compile (`Path` is pure and fixed for the engine's life, so a
   check takes its path operations from the service and imports no `node:path`).
-  It throws on a memoized check that declares `refresh`, a check with no code, a
-  namespaced code, and a bundle- or set-scope check that reads a document-scope
-  fact. No built-in check is opaque any more.
+  It throws on a check with no code, a code that is neither core's, a core-owned
+  family's nor a profile's, the status `disabled-by-front-end`, an `unavailable`
+  reason with no visible text, a memoized check that declares `refresh`, and a
+  bundle- or set-scope check that reads a document-scope fact. No built-in check is opaque any more.
 - **The clock is a fact (Spencer).** `Facts.Now` (set scope) is a source the
   engine commits on every `full` event and on the first event that validates
   something, whatever its tier, so a lone `edit` run (`--skip-provenance`) has a
