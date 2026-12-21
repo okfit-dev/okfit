@@ -94,6 +94,7 @@ export const contextCommand = Command.make(
 					bundle: input.bundle,
 					noLocal: input.noLocal,
 					cwd,
+					enclosingNote: true,
 					// context reads no bundle: a project that has not made one yet is a valid answer (index_exists: false).
 					requireRoot: false,
 				});

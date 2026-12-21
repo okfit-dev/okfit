@@ -252,6 +252,7 @@ const handle = (mode: BundlesMode, input: BundlesInput & { readonly fetch: boole
 			noLocal: input.noLocal,
 			cwd,
 			requireRoot: false,
+			enclosingNote: mode === "list",
 		});
 
 		const body = Effect.gen(function* () {

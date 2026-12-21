@@ -141,6 +141,7 @@ const run = <A, E, R>(
 				bundle: input.bundle,
 				noLocal: input.noLocal,
 				cwd,
+				enclosingNote: true,
 			});
 			const now = yield* Now;
 			yield* use({ project, now, cwd, path, distribution });

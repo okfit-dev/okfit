@@ -5,13 +5,14 @@
 // The end-to-end scenario of multi-bundle slice 1: a project with its own `[bundle]`, a checkout whose root config
 // discovers two bundles, and a local file adding a third. Spawns the built bin; each run builds its own temp copy.
 
-import { rm } from "node:fs/promises";
+import { rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { makeSandbox, writeSeedInto } from "./utils/fixtures.js";
 import { runOkfit } from "./utils/okfit.js";
 import { TestPlatform } from "./utils/platform.js";
+import { commit, initRepo } from "./utils/repo.js";
 import { note, setProject, withoutSetKeys } from "./utils/set.js";
 
 interface Report {
@@ -117,6 +118,128 @@ describe("the bundle set, end to end", () => {
 				report.bundles.map((b) => b.name),
 				["kit", "patterns"],
 			);
+		}),
+	);
+
+	it.effect("a root inside a declared checkout gets one stderr note, and the same stdout and exit code", () =>
+		Effect.gen(function* () {
+			const { cwd, env } = yield* scenario;
+			// `stale --format json` prints the time it ran at.
+			const sandbox = { cwd, env: { ...env, OKFIT_NOW: "2026-09-02T00:00:00.000Z" } };
+			const expected =
+				'note: bundles/shared/kit lies inside checkout "shared", declared by okfit.toml; okfit treats it as its own project\n';
+			const args = ["--root", "bundles/shared/kit"];
+			const commands = [["validate"], ["validate", "--format", "json"], ["stale"], ["stale", "--format", "json"]];
+			const inside: Array<{ readonly stdout: string; readonly stderr: string; readonly exitCode: number }> = [];
+			for (const command of commands) {
+				const run = yield* runOkfit([...command, ...args], sandbox).pipe(Effect.provide(TestPlatform));
+				// The note comes first, once; what follows is the command's own stderr (`validate`'s text summary).
+				assert.isTrue(run.stderr.startsWith(expected), `${command.join(" ")}: ${run.stderr}`);
+				inside.push({ stdout: run.stdout, stderr: run.stderr.slice(expected.length), exitCode: run.exitCode });
+			}
+			// The same tree with nothing declaring the checkout: no note, and nothing else differs.
+			yield* Effect.promise(async () => {
+				await rm(join(sandbox.cwd, "okfit.toml"));
+				await rm(join(sandbox.cwd, "okfit.local.toml"));
+			});
+			for (const [index, command] of commands.entries()) {
+				const run = yield* runOkfit([...command, ...args], sandbox).pipe(Effect.provide(TestPlatform));
+				assert.deepStrictEqual(
+					{ stdout: run.stdout, stderr: run.stderr, exitCode: run.exitCode },
+					inside[index],
+					command.join(" "),
+				);
+			}
+		}),
+	);
+
+	it.effect(
+		"the declaring project itself gets no note, and --no-local leaves out a checkout only the local file declares",
+		() =>
+			Effect.gen(function* () {
+				const sandbox = yield* scenario;
+				const own = yield* runOkfit(["validate"], sandbox).pipe(Effect.provide(TestPlatform));
+				assert.notInclude(own.stderr, "lies inside checkout");
+				yield* Effect.promise(async () => {
+					await rename(join(sandbox.cwd, "okfit.toml"), join(sandbox.cwd, "okfit.local.toml"));
+				});
+				yield* Effect.promise(() => writeSeedInto(sandbox.cwd, { "okfit.toml": 'repo = "acme/app"\n' }));
+				const args = ["validate", "--root", "bundles/shared/kit"];
+				const local = yield* runOkfit(args, sandbox).pipe(Effect.provide(TestPlatform));
+				assert.include(local.stderr, "declared by okfit.local.toml");
+				const without = yield* runOkfit([...args, "--no-local"], sandbox).pipe(Effect.provide(TestPlatform));
+				assert.notInclude(without.stderr, "lies inside checkout");
+			}),
+	);
+
+	it.effect("from inside the checkout the note names the root as . and the config by its absolute path", () =>
+		Effect.gen(function* () {
+			const { cwd, env } = yield* scenario;
+			const run = yield* runOkfit(["bundles"], { cwd: join(cwd, "bundles", "shared", "kit"), env }).pipe(
+				Effect.provide(TestPlatform),
+			);
+			assert.strictEqual(
+				run.stderr,
+				`note: . lies inside checkout "shared", declared by ${join(cwd, "okfit.toml")}; okfit treats it as its own project\n`,
+			);
+		}),
+	);
+
+	it.effect("every reading command prints the note once", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* scenario;
+			for (const command of [
+				["validate"],
+				["lint"],
+				["context"],
+				["graph"],
+				["query", "list"],
+				["query", "get", "x"],
+				["query", "neighbors", "x"],
+				["stale"],
+				["bundles"],
+			]) {
+				const run = yield* runOkfit([...command, "--root", "bundles/shared/kit"], sandbox).pipe(
+					Effect.provide(TestPlatform),
+				);
+				assert.strictEqual(run.exitCode, 0, `${command.join(" ")}: ${run.stderr}`);
+				assert.strictEqual(run.stderr.split("lies inside checkout").length, 2, command.join(" "));
+			}
+		}),
+	);
+
+	it.effect("a command that writes prints no note", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* scenario;
+			// `sync` reads git history, so the project is a committed repository.
+			yield* Effect.promise(() => initRepo(sandbox.cwd, sandbox.env));
+			yield* Effect.promise(() =>
+				commit(sandbox.cwd, { message: "seed", authoredAt: "2026-09-02T00:00:00+00:00" }, sandbox.env),
+			);
+			for (const command of [
+				["sync", "--dry-run"],
+				["mv", "x", "y", "--dry-run"],
+				["bundles", "mount"],
+			]) {
+				const run = yield* runOkfit([...command, "--root", "bundles/shared/kit"], sandbox).pipe(
+					Effect.provide(TestPlatform),
+				);
+				// Exit 0: each got past resolving its project, so the missing note is not a command that never ran.
+				assert.strictEqual(run.exitCode, 0, `${command.join(" ")}: ${run.stderr}`);
+				assert.notInclude(run.stderr, "lies inside checkout", command.join(" "));
+			}
+		}),
+	);
+
+	it.effect("a command that fails still prints the note once, first", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* scenario;
+			const run = yield* runOkfit(["validate", "--root", "bundles/shared/kit", "--bundle", "nope"], sandbox).pipe(
+				Effect.provide(TestPlatform),
+			);
+			assert.strictEqual(run.exitCode, 64);
+			assert.isTrue(run.stderr.startsWith("note: bundles/shared/kit lies inside checkout"), run.stderr);
+			assert.strictEqual(run.stderr.split("lies inside checkout").length, 2);
 		}),
 	);
 });

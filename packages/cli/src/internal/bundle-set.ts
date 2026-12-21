@@ -15,6 +15,7 @@ import {
 	chooseBundle,
 	collect,
 	describeBundle,
+	enclosingCheckout,
 	forDiagnostics,
 	loadSet,
 	readOnlySource,
@@ -72,9 +73,26 @@ export const selectSet = (
 		readonly bundle: Option.Option<string>;
 		/** Fail as a single-bundle project always did when its only bundle's root is missing (default). `context` reads no bundle and passes `false`. */
 		readonly requireRoot?: boolean;
+		readonly cwd: string;
+		readonly noLocal: boolean;
+		/** Say on stderr that the project root lies inside a checkout another config declares. A reading command passes `true`; default `false`. */
+		readonly enclosingNote?: boolean;
 	},
 ) =>
 	Effect.gen(function* () {
+		// First, so a command that fails to select or load a bundle has still said which project it acts on.
+		if (input.enclosingNote === true) {
+			const { projectRoot } = resolved;
+			const enclosing = yield* enclosingCheckout({ projectRoot, noLocal: input.noLocal });
+			if (Option.isSome(enclosing)) {
+				const { checkout, config } = enclosing.value;
+				yield* Console.error(
+					oneLine(
+						`note: ${displayRoot(input.cwd, projectRoot)} lies inside checkout "${checkout}", declared by ${displayRoot(input.cwd, config)}; okfit treats it as its own project`,
+					),
+				);
+			}
+		}
 		const selected = yield* selectBundles(set, input.bundle);
 		const own = set.own;
 		const only = selected[0];
@@ -104,6 +122,8 @@ export const resolveSet = (input: {
 	readonly cwd: string;
 	/** Fail as a single-bundle project always did when its only bundle's root is missing (default). `context` reads no bundle and passes `false`. */
 	readonly requireRoot?: boolean;
+	/** Passed on to {@link selectSet}: a reading command passes `true`. */
+	readonly enclosingNote?: boolean;
 }) =>
 	Effect.gen(function* () {
 		const resolved = yield* resolveProjectConfig({

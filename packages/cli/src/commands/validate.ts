@@ -206,7 +206,12 @@ export const validateCommand = Command.make(
 				// One engine, one resolution of the folder: the set is read from the config on disk, before any document.
 				const engine = yield* makeEngine({});
 				const folderSet = yield* resolveFolderSet(engine, folder, { now, tier });
-				const project = yield* selectSet(folderSet.resolved, folderSet.set, { bundle: input.bundle });
+				const project = yield* selectSet(folderSet.resolved, folderSet.set, {
+					bundle: input.bundle,
+					cwd,
+					noLocal: input.noLocal,
+					enclosingNote: true,
+				});
 				const { set, selected } = project;
 				// `--document` overlays one bundle: `--bundle`'s, or the one that holds the path. With none present nothing
 				// is overlaid on a bundle (the project root stands in, as it always did); a named bundle that is not mounted is a
