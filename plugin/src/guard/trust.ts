@@ -10,30 +10,45 @@ import { noDeadline } from "./deadline.js";
  * - `trust`: a shell command that runs `okfit trust`, in any spelling the parser resolves, without `--list` or `--dry-run`.
  * - `trusted-roots`: a shell command that assigns `OKFIT_TRUSTED_ROOTS`, the variable that grants profile code to every
  *   okfit run it reaches.
+ * - `too-long`: an assignment with a word too long to read, which the guard refuses instead of skipping.
  */
-export type TrustFinding = "trust" | "trusted-roots";
+export type TrustFinding = "trust" | "trusted-roots" | "too-long";
+
+/**
+ * The longest word of an assigning segment (`export`, `declare`, `env`, …) the guard judges. A longer one is refused: no
+ * real assignment needs it, and a word that long can hide the variable's name behind work the guard cannot afford.
+ */
+export const MAX_ASSIGNING_WORD = 8192;
 
 const VARIABLE = "OKFIT_TRUSTED_ROOTS";
 
 const HAND_OVER =
 	"Give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal.";
 
+const TOO_LONG_REASON = [
+	"okfit: refusing to run this command unchecked.",
+	"A word of an assignment in it is too long for the profile-code grant check to read, and only the user grants profile code.",
+	"Split it into smaller commands, or give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal.",
+].join("\n");
+
 /**
  * The refusal text for a finding: three lines joined by a newline, no trailing newline. It says the user grants profile
  * code and tells the agent to hand over the command in a bash code block.
  */
 export const trustDenyReason = (finding: TrustFinding): string =>
-	finding === "trust"
-		? [
-				"okfit: refusing to run `okfit trust`.",
-				"Profile code runs with the user's permissions, so only the user grants it: an agent must not grant it, on its own or when asked to.",
-				`${HAND_OVER} \`okfit trust --list\` and \`okfit trust --dry-run\` are allowed.`,
-			].join("\n")
-		: [
-				`okfit: refusing to set ${VARIABLE}.`,
-				"It grants profile code to every okfit run it reaches, with no review, so only the user sets it: an agent must not grant profile code, on its own or when asked to.",
-				HAND_OVER,
-			].join("\n");
+	finding === "too-long"
+		? TOO_LONG_REASON
+		: finding === "trust"
+			? [
+					"okfit: refusing to run `okfit trust`.",
+					"Profile code runs with the user's permissions, so only the user grants it: an agent must not grant it, on its own or when asked to.",
+					`${HAND_OVER} \`okfit trust --list\` and \`okfit trust --dry-run\` are allowed.`,
+				].join("\n")
+			: [
+					`okfit: refusing to set ${VARIABLE}.`,
+					"It grants profile code to every okfit run it reaches, with no review, so only the user sets it: an agent must not grant profile code, on its own or when asked to.",
+					HAND_OVER,
+				].join("\n");
 
 /** How many nested command strings (`bash -c`, `eval`, a heredoc fed to a shell) are followed. */
 const MAX_NESTING = 8;
@@ -158,8 +173,12 @@ const ROOTS_TEXT = new RegExp(
 	`(?:^|[\\s;&|("'\`])(?:(?:export|declare|typeset|readonly|local|env)\\s+(?:-\\S+\\s+)*)?${VARIABLE}\\+?=`,
 );
 
-/** A `NAME=value` word whose name holds an expansion: it may be the variable under another spelling. */
-const COMPUTED_NAME = /^["']?[^=\s]*[$`][^=\s]*\+?=/;
+/**
+ * A `NAME=value` word whose name holds an expansion: it may be the variable under another spelling. The class before the
+ * first expansion character leaves it no other way to match, so the scan is linear (a class that could also take the
+ * expansion character backtracked once per `$`, quadratic in a long word).
+ */
+const COMPUTED_NAME = /^["']?[^=\s$`]*[$`][^=\s]*=/;
 
 /**
  * A command text read loosely, for what the parser cannot give words for (an unreadable command, a script piped to a
@@ -197,7 +216,9 @@ const segmentFinding = (
 		for (const word of segment.words) {
 			const text = word.joined;
 			if (ROOTS_WORD.test(text)) return "trusted-roots";
-			if (assigning && COMPUTED_NAME.test(text)) return "trusted-roots";
+			if (!assigning) continue;
+			if (text.length > MAX_ASSIGNING_WORD) return "too-long";
+			if (COMPUTED_NAME.test(text)) return "trusted-roots";
 		}
 	}
 	if (reader || printer) return undefined;

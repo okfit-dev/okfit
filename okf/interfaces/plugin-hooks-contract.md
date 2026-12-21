@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T01:41:16Z
+  at: 2026-12-21T03:43:22Z
 tags:
   - architecture
 verified:
@@ -39,7 +39,7 @@ verified:
     at: 2026-12-05T23:43:56Z
 x-okfit-integrity:
   generated:
-    body: 7d171cee8ccfa51a
+    body: f2947d8c3a622b1c
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:56Z
@@ -509,6 +509,17 @@ and for the variable:
 okfit: refusing to set OKFIT_TRUSTED_ROOTS.
 It grants profile code to every okfit run it reaches, with no review, so only the user sets it: an agent must not grant profile code, on its own or when asked to.
 Give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal.
+```
+
+A third deny covers a word the check will not read: a word over 8,192 characters in a segment that assigns (`export`,
+`declare`, `typeset`, `readonly`, `local`, `env`) is refused, never skipped, so a command built to outlast the hook's timeout
+(which the host answers by running the tool unchecked) gets no further. Every pattern the check applies runs in linear time in
+the command's length, and a plain long word of a command that assigns nothing (`echo`, `git commit -m`) is read as before:
+
+```text
+okfit: refusing to run this command unchecked.
+A word of an assignment in it is too long for the profile-code grant check to read, and only the user grants profile code.
+Split it into smaller commands, or give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal.
 ```
 
 Not read, and so not denied: a

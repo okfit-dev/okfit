@@ -10057,10 +10057,14 @@ const guardTargets = (command, cwd, deadline = noDeadline) => {
 		complete: true
 	};
 };
-// src/guard/trust.ts
 const VARIABLE = "OKFIT_TRUSTED_ROOTS";
 const HAND_OVER = "Give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal.";
-const trustDenyReason = (finding) => finding === "trust" ? [
+const TOO_LONG_REASON = [
+	"okfit: refusing to run this command unchecked.",
+	"A word of an assignment in it is too long for the profile-code grant check to read, and only the user grants profile code.",
+	"Split it into smaller commands, or give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal."
+].join("\n");
+const trustDenyReason = (finding) => finding === "too-long" ? TOO_LONG_REASON : finding === "trust" ? [
 	"okfit: refusing to run `okfit trust`.",
 	"Profile code runs with the user's permissions, so only the user grants it: an agent must not grant it, on its own or when asked to.",
 	`${HAND_OVER} \`okfit trust --list\` and \`okfit trust --dry-run\` are allowed.`
@@ -10173,7 +10177,7 @@ const runsTrust = (rest) => {
 const literalOf = (word) => getOrUndefined(word.literal);
 const ROOTS_WORD = new RegExp(`^["']?(?:(?:export|declare|typeset|readonly|local|env)\\s+(?:-\\S+\\s+)*)?${VARIABLE}\\+?=`);
 const ROOTS_TEXT = new RegExp(`(?:^|[\\s;&|("'\`])(?:(?:export|declare|typeset|readonly|local|env)\\s+(?:-\\S+\\s+)*)?${VARIABLE}\\+?=`);
-const COMPUTED_NAME = /^["']?[^=\s]*[$`][^=\s]*\+?=/;
+const COMPUTED_NAME = /^["']?[^=\s$`]*[$`][^=\s]*=/;
 const looseFinding = (text) => {
 	if (ROOTS_TEXT.test(text)) return "trusted-roots";
 	for (const statement of text.split(/[;&|\n]+/)) {
@@ -10196,7 +10200,9 @@ const segmentFinding = (segment, nested, source) => {
 		for (const word of segment.words) {
 			const text = word.joined;
 			if (ROOTS_WORD.test(text)) return "trusted-roots";
-			if (assigning && COMPUTED_NAME.test(text)) return "trusted-roots";
+			if (!assigning) continue;
+			if (text.length > 8192) return "too-long";
+			if (COMPUTED_NAME.test(text)) return "trusted-roots";
 		}
 	}
 	if (reader || printer) return void 0;
