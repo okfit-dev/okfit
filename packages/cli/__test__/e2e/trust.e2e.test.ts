@@ -119,6 +119,29 @@ describe("okfit trust, through the built bin", () => {
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 
+	it.effect(
+		"--track with --foreign-owner is refused with exit 64 before anything is planned, and nothing is written",
+		() =>
+			Effect.gen(function* () {
+				const sandbox = yield* Effect.promise(() => makeSandbox());
+				yield* Effect.promise(() => seedProfileProject(sandbox.cwd));
+				const refused = yield* runOkfit(["trust", "--track", "--foreign-owner", "--yes"], sandbox);
+				assert.strictEqual(refused.exitCode, 64, refused.stderr);
+				assert.include(refused.stderr, "--track and --foreign-owner do not combine");
+				const json = yield* runOkfit(["trust", "--track", "--foreign-owner", "--yes", "--format", "json"], sandbox);
+				assert.strictEqual(json.exitCode, 64, json.stderr);
+				assert.strictEqual((JSON.parse(json.stdout) as { exit_code: number }).exit_code, 64);
+				assert.isFalse(
+					yield* Effect.promise(() =>
+						stat(grantsFileOf(sandbox)).then(
+							() => true,
+							() => false,
+						),
+					),
+				);
+			}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
 	it.effect("untrust holds the code again; untrust says so when there is no grant", () =>
 		Effect.gen(function* () {
 			const sandbox = yield* Effect.promise(() => makeSandbox());

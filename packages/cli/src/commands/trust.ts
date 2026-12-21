@@ -114,6 +114,14 @@ export const trustCommand = Command.make(
 				const discoveryCwd = Option.getOrElse(input.root, () => cwd);
 				const distribution = Option.getOrUndefined(yield* CurrentDistribution);
 				const json = input.format === "json";
+				// A path-only grant of another user's files would run whatever they hold, forever: refused before anything is read.
+				if (input.track && input.foreignOwner) {
+					return yield* new TrustError({
+						reason: "blocked",
+						message:
+							"--track and --foreign-owner do not combine: a path-only grant of another user's files would run whatever they come to hold; drop --track to pin what you reviewed",
+					});
+				}
 				const file = yield* profileGrantsPath;
 				const base = { okfitVersion: CLI_VERSION, ...(distribution === undefined ? {} : { distribution }) };
 
