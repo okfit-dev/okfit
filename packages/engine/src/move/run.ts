@@ -18,7 +18,7 @@ import { readConfined, writeConfined } from "../sync/write.js";
 import { Targets } from "../targets/resolve.js";
 import { stripBom } from "../verify/locate.js";
 import type { LeftReference, OtherBundleEdits } from "./across.js";
-import { planAcross } from "./across.js";
+import { labelOf, planAcross } from "./across.js";
 import type { LoadedText, MoveEdit } from "./edits.js";
 import { editText, occupied, stillAsLoaded } from "./edits.js";
 import { referencesOf, rewriteReference } from "./references.js";
@@ -40,7 +40,7 @@ import { readMarkdownSources } from "./sources.js";
  * and `integrity-unsupported`).
  *
  * The other bundles of the set are in `others` (their edits), `left` (the references that keep their old text, with the
- * reason) and `notMounted`; all three are empty for a set of one bundle. {@link runMove} does not write `others` yet.
+ * reason) and `notMounted`; all three are empty for a set of one bundle.
  *
  * @public
  */
@@ -384,30 +384,35 @@ export const planMove = (
 	Effect.map(planWithSources(options), ({ plan }) => plan);
 
 /**
- * Plan the move, then (unless `dryRun`) write it: every referrer atomically, the moved file's new
- * text over its old path, then a rename to the destination (its directory created first). Nothing is
- * written until the whole plan succeeded; the writes themselves are not transactional (the rename is last).
+ * Plan the move, then (unless `dryRun`) write it, each file atomically and in this order: the files of the other
+ * bundles (`plan.others`, in set order), the referrers in the concept's own bundle, the moved file's new text over its
+ * old path, then a rename to the destination. Only the destination's directories are made before that. Nothing is
+ * written until the whole plan succeeded, and nothing in a bundle whose access is `read`.
  *
  * No edit made since the plan read a file is written over (#537): once the destination's directories stand, every file
- * the plan was computed from, rewritten or not, is read again, and one that changed or is gone refuses the move
- * ({@link MoveError} `changed-during-read`) with nothing written. Each file is compared once more just before its own
- * write; a change met there stops the move too. The destination is checked again before the first write
+ * the plan was computed from, rewritten or not and in whichever bundle, is read again, and one that changed or is gone
+ * refuses the move ({@link MoveError} `changed-during-read`) with nothing written. Each file is compared once more just
+ * before its own write; a change met there stops the move too. The destination is checked again before the first write
  * (`destination-exists`) and before the rename, so a file or link that appeared there is not replaced. An edit saved
- * between the last check and the write or rename call itself is not seen.
+ * between that last comparison and the atomic rename over the same file is still lost, and so is a file that appears at
+ * the destination between its last check and the final rename: the file system offers no compare-and-replace. A file
+ * added to a bundle after the bundle was loaded is not seen, so a reference in it is neither rewritten nor listed.
  *
- * A failure once the writes have begun that is not a link is a {@link MoveWriteError}: it names the file, every file
- * already written, and how to finish the move, by running it again or, once the moved file's own links were rewritten
- * for its new place, by the rename alone. An interrupt during the writes waits until the move is made.
+ * The writes are not transactional and nothing is rolled back. What stops them part way is one of two errors, and each
+ * names every file already written, one of another bundle as `<path> (bundle <name>)`: {@link MoveError}
+ * `write-refused` when a link appeared at a path, and {@link MoveWriteError} for anything else, which also says how to
+ * finish the move, by running it again or, once the moved file's own links were rewritten for its new place, by the
+ * rename alone. An interrupt during the writes waits until the move is made.
  *
- * No write goes through a link (#534): each is confined to the bundle root, and the destination's directories are made
- * one level at a time inside it, each checked as it is made, and checked again right before the rename. A link swapped
- * in between two levels can have the one next level made through it, an empty directory, and no file. A link at one of
- * the paths is refused at plan time (an alias), or, when it appeared after the plan, with {@link MoveError}
- * `write-refused` naming the refused file and every file already rewritten (the moved file's old path among them once
- * its new text is written); nothing is moved then, because the rename is last. A link swapped in between the kit's last
- * check and its rename call can still redirect that one call: the file system names files by path.
- * The final rename acts on both paths and is checked on the destination side only: a parent of the source swapped for a link
- * after the confined write of the moved file is the same class of race.
+ * No write goes through a link (#534): each is confined to the root of its own bundle, and the destination's directories
+ * are made one level at a time inside the concept's, each checked as it is made, and checked again right before the
+ * rename. A link swapped in between two levels can have the one next level made through it, an empty directory, and no
+ * file. A link at one of the own bundle's paths is refused at plan time (an alias; another bundle's is listed in
+ * `plan.left`), or, when it appeared after the plan, with `write-refused` naming the refused file first (the moved
+ * file's old path is among the written ones once its new text is written); nothing is moved then, because the rename is
+ * last. A link swapped in between the kit's last check and its rename call can still redirect that one call: the file
+ * system names files by path. The final rename acts on both paths and is checked on the destination side only: a parent
+ * of the source swapped for a link after the confined write of the moved file is the same class of race.
  * An alias of the moved file is refused at plan time ({@link MoveError} `aliased`).
  *
  * @public
@@ -448,33 +453,44 @@ export const runMove = Effect.fn("Move.run")(function* (
 		const failed = (file: string, reason: string) =>
 			new MoveWriteError({ file, reason, written: [...written], from: plan.from, to: plan.to, finish });
 		const failedAt = (file: string) => (error: PlatformError.PlatformError) => failed(file, error.message);
-		/** Writes `edit` over `file`, where it is before the rename, unless the file no longer holds what the edit was made from. */
-		const write = Effect.fnUntraced(function* (file: string, edit: MoveEdit) {
-			const target = path.join(options.bundleRoot, file);
+		/**
+		 * Writes `edit` over `file` of the bundle at `root`, where it is before the rename, unless the file no longer holds
+		 * what the edit was made from. `label` is how a refusal, a failure and `written` name it.
+		 */
+		const writeEdit = Effect.fnUntraced(function* (root: string, file: string, edit: MoveEdit, label: string) {
+			const target = path.join(root, file);
 			// A file that is gone has changed as surely as one that was edited.
-			const read = yield* readConfined(options.bundleRoot, target).pipe(
+			const read = yield* readConfined(root, target).pipe(
 				Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)),
-				Effect.mapError(failedAt(file)),
+				Effect.mapError(failedAt(label)),
 			);
-			if (read !== undefined && "refused" in read) return yield* refuse(file);
+			if (read !== undefined && "refused" in read) return yield* refuse(label);
 			if (read?.text !== edit.before) {
 				// Before the first write nothing was done, and the refusal says so.
 				if (written.length === 0)
-					return yield* new MoveError({ reason: "changed-during-read", detail: MoveError.list([file]) });
-				return yield* failed(file, "it changed since okfit mv read it");
+					return yield* new MoveError({ reason: "changed-during-read", detail: MoveError.list([label]) });
+				return yield* failed(label, "it changed since okfit mv read it");
 			}
-			const refused = yield* writeConfined(options.bundleRoot, target, edit.text).pipe(Effect.mapError(failedAt(file)));
-			if (refused !== undefined) return yield* refuse(file);
-			written.push(file);
+			const refused = yield* writeConfined(root, target, edit.text).pipe(Effect.mapError(failedAt(label)));
+			if (refused !== undefined) return yield* refuse(label);
+			written.push(label);
 		});
 		// An interrupt waits for the writes and the rename: it never leaves the move half made.
 		yield* Effect.uninterruptible(
 			Effect.gen(function* () {
+				// The other bundles come first, so the concept's own bundle is changed only once they all are.
+				for (const entry of options.set.bundles) {
+					const other = plan.others.find(({ bundle }) => bundle === entry.name);
+					if (other === undefined) continue;
+					// The plan has no edits for a `read` bundle; this is the guard every writer runs on the bundle it writes.
+					yield* guardWrite(entry, false);
+					for (const edit of other.edits) yield* writeEdit(entry.root, edit.path, edit, labelOf(edit.path, entry));
+				}
 				for (const edit of plan.edits) {
-					if (edit.path !== plan.to) yield* write(edit.path, edit);
+					if (edit.path !== plan.to) yield* writeEdit(options.bundleRoot, edit.path, edit, edit.path);
 				}
 				if (moved !== undefined) {
-					yield* write(plan.from, moved);
+					yield* writeEdit(options.bundleRoot, plan.from, moved, plan.from);
 					if (moved.text !== moved.before) finish = "rename";
 				}
 				// The rename lands the file in the destination directory: a link there, swapped in after the plan, would

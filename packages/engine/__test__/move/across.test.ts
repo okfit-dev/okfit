@@ -1,16 +1,17 @@
 import { mkdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemFaults } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Derivation } from "@okfit/profiles";
 import type { FileSystem } from "effect";
 import { DateTime, Effect, Layer, PlatformError } from "effect";
-import { MoveError } from "../../src/errors.js";
+import { MoveError, MoveWriteError } from "../../src/errors.js";
 import type { LeftReference } from "../../src/move/across.js";
 import type { MovePlan } from "../../src/move/run.js";
 import { planMove, runMove } from "../../src/move/run.js";
 import { BODY, DIGEST, bindBodies, bindFixtures } from "../utils/binding.js";
+import { faultEveryCall } from "../utils/everyCall.js";
 import { withDir } from "../utils/git.js";
 import { TestPlatform } from "../utils/platform.js";
 import { entryNamed, setAt, writeTree } from "../utils/set.js";
@@ -490,4 +491,259 @@ describe("an edited concept of another bundle", () => {
 			),
 		);
 	}
+});
+
+describe("the writes of a move over several bundles", () => {
+	/** `aa` and `bb` name `x`; `kb/a.md` links to it; `x` links to a file of its own bundle and to one of `aa`. */
+	const project: Record<string, string> = {
+		...tree,
+		"bb/okfit.toml": own(KB_REF),
+		"aa/named.md": NAMED,
+		"bb/named.md": NAMED,
+		"kb/a.md": concept("See [x](decisions/x.md).\n"),
+		"kb/decisions/x.md": concept("See [a](../a.md) and [named](../../aa/named.md).\n"),
+	};
+	const AA_READ = { "okfit.toml": PROJECT.replace('path = "aa"\n', 'path = "aa"\naccess = "read"\n') };
+	const MARK = "Typed by a person.\n";
+	const typing = (file: string) => Effect.promise(async () => writeFile(file, (await readFile(file, "utf8")) + MARK));
+	const files = (dir: string) => Effect.promise(() => treeOf(dir));
+
+	/** Runs the move, with `faults` on the file system of the run alone. */
+	const runAt = (
+		dir: string,
+		options: { readonly to?: string; readonly dryRun?: boolean; readonly faults?: MemoryFileSystemFaults } = {},
+	) =>
+		Effect.flatMap(optionsAt(dir, options.to), (move) => runMove({ ...move, dryRun: options.dryRun ?? false })).pipe(
+			Effect.provide(Layer.provideMerge(MemoryFileSystem.layerFaulty(options.faults ?? {}), TestPlatform)),
+		);
+
+	/** How many file system calls a dry run makes: the plan's own. */
+	const plannedAt = (dir: string) =>
+		Effect.gen(function* () {
+			let calls = 0;
+			const counting = MemoryFileSystem.interleave(() => Effect.void, {
+				when: () => {
+					calls++;
+					return false;
+				},
+			});
+			yield* runAt(dir, { dryRun: true, faults: faultEveryCall(counting) });
+			return calls;
+		});
+
+	/** The tree the same move leaves when nothing disturbs it. */
+	const undisturbed = (to?: string) =>
+		withDir("okfit-across-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, project);
+				yield* runAt(dir, to === undefined ? {} : { to });
+				return yield* files(dir);
+			}),
+		);
+
+	/** Fails the `nth` rename: each atomic write makes one, and the last is the move itself. */
+	const failRename = (nth: number): MemoryFileSystemFaults => {
+		let renames = 0;
+		return { rename: (_from, to) => (++renames === nth ? denied("rename", String(to)) : undefined) };
+	};
+
+	const crossEdges = (dir: string) =>
+		Effect.map(graphAt(dir), ({ graph }) =>
+			graph.cross.map(({ from, to, via }) => `${from.bundle}:${from.id} -> ${to.bundle}:${to.id} (${via})`).sort(),
+		);
+
+	for (const [to, linked] of [
+		["topics/y", "[a](../a.md) and [named](../../aa/named.md)"],
+		["deep/er/y", "[a](../../a.md) and [named](../../../aa/named.md)"],
+	] as const) {
+		it.effect(`writes every bundle, and the references resolve (${to})`, () =>
+			withDir("okfit-across-", (dir) =>
+				Effect.gen(function* () {
+					yield* writeTree(dir, project);
+					const before = yield* crossEdges(dir);
+					assert.lengthOf(before, 3);
+					yield* runAt(dir, { to });
+					assert.deepStrictEqual(
+						yield* crossEdges(dir),
+						before.map((edge) => edge.replace("kb:decisions/x", `kb:${to}`)).sort(),
+					);
+					const after = yield* files(dir);
+					assert.isUndefined(after["kb/decisions/x.md"]);
+					assert.include(after[`kb/${to}.md`], linked);
+					assert.include(after["kb/a.md"], `[x](${to}.md)`);
+					for (const bundle of ["aa", "bb"]) assert.include(after[`${bundle}/named.md`], `[x](kb-ref:${to}.md)`);
+				}),
+			),
+		);
+	}
+
+	it.effect("the order is the other bundles, the own bundle, the rename", () =>
+		withDir("okfit-across-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, project);
+				const targets: Array<string> = [];
+				yield* runAt(dir, {
+					faults: {
+						rename: (_from, to) => {
+							targets.push(relative(dir, String(to)));
+							return undefined;
+						},
+					},
+				});
+				assert.deepStrictEqual(targets, [
+					"aa/named.md",
+					"bb/named.md",
+					"kb/a.md",
+					"kb/decisions/x.md",
+					"kb/topics/y.md",
+				]);
+			}),
+		),
+	);
+
+	it.effect("a dry run writes nothing in any bundle", () =>
+		withDir("okfit-across-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, project);
+				const before = yield* files(dir);
+				const { plan } = yield* runAt(dir, { dryRun: true });
+				assert.deepStrictEqual(yield* files(dir), before);
+				assert.deepStrictEqual(plan, yield* planAt(dir));
+				assert.deepStrictEqual(editedIn(plan), [
+					["aa", ["named.md"]],
+					["bb", ["named.md"]],
+				]);
+			}),
+		),
+	);
+
+	for (const [what, over, file, detail] of [
+		["a file of another bundle", {}, "bb/named.md", "named.md (bundle bb)"],
+		[
+			"an unedited file of a read-only bundle",
+			{ ...AA_READ, "aa/other.md": concept() },
+			"aa/other.md",
+			"other.md (bundle aa)",
+		],
+	] as const) {
+		it.effect(`${what} that changed after the plan refuses the whole move`, () =>
+			withDir("okfit-across-", (dir) =>
+				Effect.gen(function* () {
+					yield* writeTree(dir, { ...project, ...over });
+					const before = yield* files(dir);
+					const last = yield* plannedAt(dir);
+					let calls = 0;
+					const swap = MemoryFileSystem.interleave(() => typing(join(dir, file)), { when: () => ++calls === last + 1 });
+					const error = yield* Effect.flip(runAt(dir, { faults: faultEveryCall(swap) }));
+					assert.strictEqual(swap.ran, 1);
+					assert.instanceOf(error, MoveError);
+					assert.strictEqual((error as MoveError).reason, "changed-during-read");
+					assert.strictEqual((error as MoveError).detail, detail);
+					// The destination's directory is made before the comparison, and holds nothing.
+					const { "kb/topics/": _made, ...after } = yield* files(dir);
+					assert.deepStrictEqual(after, { ...before, [file]: before[file] + MARK });
+				}),
+			),
+		);
+	}
+
+	const failedAs = (error: unknown, expected: Pick<MoveWriteError, "file" | "written" | "finish">) => {
+		assert.instanceOf(error, MoveWriteError);
+		const { file, written, finish } = error as MoveWriteError;
+		assert.deepStrictEqual({ file, written, finish }, expected);
+	};
+
+	it.effect("a failure in another bundle names the bundle, and running again finishes the move", () =>
+		withDir("okfit-across-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, project);
+				failedAs(yield* Effect.flip(runAt(dir, { faults: failRename(2) })), {
+					file: "named.md (bundle bb)",
+					written: ["named.md (bundle aa)"],
+					finish: "run-again",
+				});
+				yield* runAt(dir);
+				assert.deepStrictEqual(yield* files(dir), yield* undisturbed());
+			}),
+		),
+	);
+
+	it.effect("a failure of the rename names every file in every bundle, and the rename finishes the move", () =>
+		withDir("okfit-across-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, project);
+				// Deeper than the old place, so the moved file's own links change with it: running again would break them.
+				const to = "deep/er/y";
+				failedAs(yield* Effect.flip(runAt(dir, { to, faults: failRename(5) })), {
+					file: "deep/er/y.md",
+					written: ["named.md (bundle aa)", "named.md (bundle bb)", "a.md", "decisions/x.md"],
+					finish: "rename",
+				});
+				yield* Effect.promise(() => rename(join(dir, "kb/decisions/x.md"), join(dir, "kb/deep/er/y.md")));
+				assert.deepStrictEqual(yield* files(dir), yield* undisturbed(to));
+			}),
+		),
+	);
+
+	it.effect("a file of another bundle edited once the writes have begun is not written over", () =>
+		withDir("okfit-across-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, project);
+				// Before the first rename, `aa/named.md`'s own: every comparison but the one at `bb/named.md`'s write is done.
+				const swap = MemoryFileSystem.interleave(() => typing(join(dir, "bb/named.md")), { nth: 1 });
+				failedAs(yield* Effect.flip(runAt(dir, { faults: { rename: swap } })), {
+					file: "named.md (bundle bb)",
+					written: ["named.md (bundle aa)"],
+					finish: "run-again",
+				});
+				const after = yield* files(dir);
+				assert.strictEqual(after["bb/named.md"], NAMED + MARK);
+				assert.strictEqual(after["kb/a.md"], project["kb/a.md"]);
+			}),
+		),
+	);
+
+	it.effect("a link swapped in at a file of another bundle is not written through", () =>
+		withDir("okfit-across-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, { ...project, "outside.md": NAMED });
+				const file = join(dir, "bb/named.md");
+				const swap = MemoryFileSystem.interleave(
+					() =>
+						Effect.promise(async () => {
+							await rm(file);
+							await symlink("../outside.md", file);
+						}),
+					{ nth: 1 },
+				);
+				const error = yield* Effect.flip(runAt(dir, { faults: { rename: swap } }));
+				assert.strictEqual(swap.ran, 1);
+				assert.instanceOf(error, MoveError);
+				assert.strictEqual((error as MoveError).reason, "write-refused");
+				assert.strictEqual((error as MoveError).detail, "named.md (bundle bb)\nnamed.md (bundle aa)");
+				const after = yield* files(dir);
+				assert.strictEqual(after["outside.md"], NAMED);
+				assert.strictEqual(after["bb/named.md"], "-> ../outside.md");
+				assert.strictEqual(after["kb/decisions/x.md"], project["kb/decisions/x.md"]);
+			}),
+		),
+	);
+
+	it.effect("a read bundle's files are never written", () =>
+		withDir("okfit-across-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, { ...project, ...AA_READ });
+				const before = yield* Effect.promise(() => treeOf(join(dir, "aa")));
+				const { plan } = yield* runAt(dir);
+				assert.deepStrictEqual(yield* Effect.promise(() => treeOf(join(dir, "aa"))), before);
+				assert.deepStrictEqual(
+					plan.left.map(({ bundle, reason }) => [bundle, reason]),
+					[["aa", "read-only"]],
+				);
+				const after = yield* files(dir);
+				assert.isDefined(after["kb/topics/y.md"]);
+				assert.include(after["bb/named.md"], "kb-ref:topics/y.md");
+			}),
+		),
+	);
 });

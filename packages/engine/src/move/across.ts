@@ -101,7 +101,13 @@ interface Row {
 }
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-const labelOf = (file: string, entry: BundleEntry): string => `${file} (bundle ${entry.name})`;
+
+/**
+ * How a refusal or a failure names a file of a bundle other than the moved concept's.
+ *
+ * @internal
+ */
+export const labelOf = (file: string, entry: BundleEntry): string => `${file} (bundle ${entry.name})`;
 
 /** The questions a value of one other bundle is asked about the moved concept. */
 const asking = (
