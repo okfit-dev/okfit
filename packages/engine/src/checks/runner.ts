@@ -317,8 +317,9 @@ const refusalOf = (cause: Cause.Cause<unknown>): RepositoryConfigRefusedError | 
 /**
  * Builds the runner over one fact graph. A check's `reads` keys resolve by identity to the documents' facts
  * (`Facts.Document` to the document's parse, `Facts.Outline` and `Facts.OutlineShape` to its heading outline and that
- * outline's shape, `Facts.LinkTargets` to the bundle's link targets, `Facts.Bundle` to the assembled bundle,
- * `Facts.Layout`, `Facts.DeclaredVersion` and `Facts.Walk` to its projections,
+ * outline's shape, `Facts.Markdown` to the text and parse of any Markdown file, concept or not, `Facts.LinkTargets` to
+ * the bundle's link targets, `Facts.Bundle` to the assembled bundle, `Facts.Layout`, `Facts.DeclaredVersion` and
+ * `Facts.Walk` to its projections,
  * `EngineFacts.ProjectRoot` to the bundle's inputs and `EngineFacts.References` to the set step's context), to the
  * config projections over the bundle's inputs (`TypeRules`, `Shapes`, `Tags`, `Scaffolds`, `Actors`,
  * `ConfigFile`, `NonConcepts`) and to the engine's clock (`Facts.Now`); a key it cannot resolve, a set-scope check that
@@ -384,6 +385,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			(root, file) => {
 				if (file === undefined) throw new Error("Facts.OutlineShape is read for a document-scope run");
 				return documents.outlineShape(root, file);
+			},
+		],
+		[
+			Facts.Markdown,
+			(root, file) => {
+				if (file === undefined) throw new Error("Facts.Markdown is read for a document-scope run");
+				return documents.markdown(root, file);
 			},
 		],
 		[Facts.LinkTargets, (root) => documents.linkTargets(root)],

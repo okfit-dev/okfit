@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { FactGraph } from "@effected/facts";
-import type { AnyCheck, OkfitConfig } from "@okfit/core";
+import type { AnyCheck, MarkdownFile, OkfitConfig } from "@okfit/core";
 import { Diagnostic, Facts } from "@okfit/core";
 import { Context, DateTime, Duration, Effect, Option } from "effect";
 import { EngineFacts } from "../../src/checks/engineFacts.js";
@@ -109,6 +109,18 @@ const checksOf = (): ReadonlyArray<AnyCheck> => [
 				`len ${sourceOf(values).length % 5} of ${String(values.targets).length % 3}`,
 			),
 		],
+	}).check,
+	probe({
+		id: "fz-markdown",
+		code: "footnote-source-unknown",
+		scope: "document",
+		reads: { markdown: Facts.Markdown },
+		give: ({ file, values }) => {
+			const held = values.markdown as MarkdownFile | undefined;
+			return [
+				finding(file ?? "", "footnote-source-unknown", `text ${held?.text.length} of ${held?.document?.source.length}`),
+			];
+		},
 	}).check,
 	probe({
 		id: "fz-layout",

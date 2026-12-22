@@ -172,6 +172,13 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 				return documents.outlineShape(root, file);
 			},
 		],
+		[
+			Facts.Markdown,
+			(root, file) => {
+				if (file === undefined) throw new Error("Facts.Markdown is read for a document-scope run");
+				return documents.markdown(root, file);
+			},
+		],
 		[Facts.LinkTargets, (root) => documents.linkTargets(root)],
 		[
 			Facts.SupersededByTarget,

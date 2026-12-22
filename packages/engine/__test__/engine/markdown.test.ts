@@ -1,9 +1,14 @@
 import { assert, describe, it } from "@effect/vitest";
 import { FactGraph } from "@effected/facts";
-import type { BundleRead } from "@okfit/core";
-import { Diagnostic } from "@okfit/core";
+import type { BundleRead, MarkdownFile, OkfitConfig } from "@okfit/core";
+import { Diagnostic, Facts } from "@okfit/core";
+import { Effect } from "effect";
 import { makeDocuments } from "../../src/engine/documents.js";
-import { moduleConcept } from "../utils/bundle.js";
+import type { EngineShape } from "../../src/engine/Engine.js";
+import { make as makePinned } from "../../src/engine/Engine.js";
+import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
+import { probe } from "../utils/checks.js";
+import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, opened, pinned } from "../utils/engine.js";
 import { macrotask, snapshotNodes } from "../utils/factGraph.js";
 
 // The text and the parse of every Markdown file as a fact beside the concept's own parse: `Facts.Markdown`.
@@ -130,4 +135,135 @@ describe("the markdown fact over a fact graph of its own", () => {
 		assert.deepStrictEqual(labels(), []);
 		facts.dispose();
 	});
+});
+
+describe("a check that reads the markdown fact, as the engine runs it", () => {
+	const at = (file: string) => `${ROOT}/${file}`;
+	const FILES = { ...KINDS, "b.md": moduleConcept("B") };
+	const ALL = Object.keys(FILES).sort();
+	/** The bundle, with a file that is not Markdown beside it. */
+	const SEED = {
+		...Object.fromEntries(Object.entries(FILES).map(([file, text]) => [at(file), text])),
+		[at("data.txt")]: "# not markdown\n",
+	};
+
+	/** An engine with one reader of the fact and one of `Facts.Document`, validated once on the `full` tier. */
+	const started = Effect.gen(function* () {
+		const seen = new Map<string, MarkdownFile | undefined>();
+		const markdown = probe({
+			id: "reads-markdown",
+			code: "footnote-undefined",
+			scope: "document",
+			reads: { markdown: Facts.Markdown },
+			give: ({ file, values }) => {
+				seen.set(file ?? "", values.markdown as MarkdownFile | undefined);
+				return [];
+			},
+		});
+		const document = probe({
+			id: "reads-document",
+			code: "footnote-source-unknown",
+			scope: "document",
+			reads: { document: Facts.Document },
+		});
+		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [markdown.check, document.check] });
+		yield* committing(engine, [pinned(inputsAt())]);
+		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
+		const first = markdown.runs.toSorted();
+		/** What `event` reran, by reader, each as sorted files. */
+		const rerunBy = <E, R>(event: Effect.Effect<unknown, E, R>) =>
+			Effect.gen(function* () {
+				const [fromMarkdown, fromDocument] = [markdown.runs.length, document.runs.length];
+				yield* event;
+				return {
+					markdown: markdown.runs.slice(fromMarkdown).toSorted(),
+					document: document.runs.slice(fromDocument).toSorted(),
+				};
+			});
+		return { engine, seen, first, rerunBy };
+	});
+
+	const edit = (engine: EngineShape, file: string, text: string) =>
+		engine.dispatch(eventOf([opened(at(file), text)], { validate: [ROOT], tier: "edit" }));
+
+	const repin = (engine: EngineShape, config: OkfitConfig) =>
+		Effect.gen(function* () {
+			yield* committing(engine, [pinned(inputsAt(ROOT, { config }))]);
+			yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "edit" }));
+		});
+
+	it.effect("the first event gives it every Markdown file of the bundle, and nothing else", () =>
+		Effect.gen(function* () {
+			const { seen, first } = yield* started;
+			assert.deepStrictEqual(first, ALL);
+			for (const [file, text] of Object.entries(FILES)) {
+				assert.strictEqual(seen.get(file)?.text, text, file);
+				assert.strictEqual(seen.get(file)?.document?.source, text, file);
+			}
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	it.effect("an edit of a file that is no concept reruns the readers for that file only, over its new text", () =>
+		Effect.gen(function* () {
+			const { engine, seen, rerunBy } = yield* started;
+			const text = "# Notes\n\nEdited.\n";
+			const outcome = yield* edit(engine, "notes.md", text);
+			assert.strictEqual(seen.get("notes.md")?.text, text);
+			assert.strictEqual(seen.get("notes.md")?.document?.source, text);
+			assert.deepStrictEqual(
+				outcome.recomputed.filter((fact) => fact.name === "markdown").map((fact) => fact.key),
+				[`${ROOT}\0notes.md`],
+			);
+			assert.deepStrictEqual((yield* rerunBy(edit(engine, "log.md", "# Log\n"))).markdown, ["log.md"]);
+			assert.deepStrictEqual((yield* rerunBy(edit(engine, "a.md", moduleConcept("A", "New.")))).markdown, ["a.md"]);
+			// The same text again, and a full event over files nobody changed, rerun nothing.
+			assert.deepStrictEqual((yield* rerunBy(edit(engine, "notes.md", text))).markdown, []);
+			const full = engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
+			assert.deepStrictEqual((yield* rerunBy(full)).markdown, []);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	it.effect("a file that is new to the bundle is read, and no other file is read again", () =>
+		Effect.gen(function* () {
+			const { engine, rerunBy } = yield* started;
+			assert.deepStrictEqual((yield* rerunBy(edit(engine, "new.md", "# New\n"))).markdown, ["new.md"]);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	it.effect("a new okf_version reruns the readers for the index only, though every concept is reparsed", () =>
+		Effect.gen(function* () {
+			const { engine, rerunBy } = yield* started;
+			const ran = yield* rerunBy(edit(engine, "index.md", rootIndex("0.3")));
+			assert.deepStrictEqual(ran.markdown, ["index.md"]);
+			// Control: the reader of the parse is run for each concept too.
+			assert.deepStrictEqual(ran.document, ["a.md", "b.md", "index.md"]);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	it.effect("a config edit reruns nothing, unless it moves the level of the reader's own code", () =>
+		Effect.gen(function* () {
+			const { engine, rerunBy } = yield* started;
+			const base = sessionConfig();
+			const others: ReadonlyArray<OkfitConfig> = [
+				{ ...base, types: { Module: {}, Note: {} } },
+				{ ...base, bundle: { ...base.bundle, non_concepts: ["notes.md"] } },
+				sessionConfig({ broken_links: "off" }),
+			];
+			for (const config of others) assert.deepStrictEqual((yield* rerunBy(repin(engine, config))).markdown, []);
+			// Control: `footnote-undefined` is `warn` by default.
+			const moved = yield* rerunBy(repin(engine, sessionConfig({ footnote_undefined: "error" })));
+			assert.deepStrictEqual(moved.markdown, ALL);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	it.effect("the built-in checks do not read it, so no file is parsed for it", () =>
+		Effect.gen(function* () {
+			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+			yield* committing(engine, [pinned(inputsAt())]);
+			const outcome = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
+			const names = new Set(outcome.recomputed.map((fact) => fact.name));
+			assert.isTrue(names.has("parsed"));
+			assert.isFalse(names.has("markdown"));
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
 });
