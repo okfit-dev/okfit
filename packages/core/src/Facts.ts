@@ -108,7 +108,10 @@ export interface ConfigFileFacts {
 export interface OverrideSelectors {
 	/** What turns a bundle-relative path into one the globs are written against. */
 	readonly prefix: string;
-	/** Sorted by id. One a profile supplied, and no project file changed, is left out: the project cannot fix it. */
+	/**
+	 * Sorted by id. One whose `files` are the profile's is left out, whatever else the project adds to it: the project did
+	 * not write the globs and cannot fix them.
+	 */
 	readonly entries: ReadonlyArray<FileSelector & { readonly id: string }>;
 }
 

@@ -119,6 +119,32 @@ describe("an override, through the engine", () => {
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
+	it.effect("reports a bundle check's own failure as an error when only an override turns its code on", () =>
+		Effect.gen(function* () {
+			const fails = probe({
+				id: "p",
+				code: "broken-links",
+				scope: "bundle",
+				reads: {},
+				failWith: () => new Error("no"),
+			});
+			const run = (level: "off" | "info") =>
+				Effect.flatMap(
+					started(
+						configOf({ gen: { files: ["okf/gen/**"], lint: { broken_links: "warn" } } }, { broken_links: level }),
+						{
+							checks: [fails.check],
+						},
+					),
+					(engine) => found(engine, "broken-links"),
+				);
+			// The failure is about no file, and the base level there is `off`: it is told all the same, not hidden.
+			assert.deepStrictEqual(yield* run("off"), [" error"]);
+			// Control: a base level that reports is the one it takes.
+			assert.deepStrictEqual(yield* run("info"), [" info"]);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
 	it.effect("applies to a bundle check's finding by its path, a missing file's included", () =>
 		Effect.gen(function* () {
 			const engine = yield* started(
@@ -153,6 +179,18 @@ describe("an override, through the engine", () => {
 				projectRoot: ROOT,
 			});
 			assert.deepStrictEqual(yield* found(engine, "broken-links"), ["a.md warning"]);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	it.effect("reads paths from the bundle when there is no project root, or the bundle is outside it", () =>
+		Effect.gen(function* () {
+			for (const projectRoot of ["", "/elsewhere"]) {
+				const engine = yield* started(
+					configOf({ gen: { files: ["gen/**", "okf/a.md"], lint: { broken_links: "off" } } }),
+					{ projectRoot },
+				);
+				assert.deepStrictEqual(yield* found(engine, "broken-links"), ["a.md warning"], projectRoot);
+			}
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
@@ -282,6 +320,9 @@ describe("override-unmatched, through the engine", () => {
 		Effect.gen(function* () {
 			assert.deepStrictEqual(yield* messagesUnder(GONE, undefined), []);
 			assert.deepStrictEqual(yield* messagesUnder(GONE, { gone: { lint: { broken_links: "error" } } }), []);
+			// The dead glob is still the profile's when the project adds kinds to it, or writes the same files again.
+			assert.deepStrictEqual(yield* messagesUnder(GONE, { gone: { kinds: ["concept"] } }), []);
+			assert.deepStrictEqual(yield* messagesUnder(GONE, { gone: { files: [...GONE.gone.files] } }), []);
 			const own = yield* messagesUnder(GONE, { gone: { files: ["okf/absent/**"] } });
 			assert.lengthOf(own, 1);
 			assert.include(own[0], '"okf/absent/**"');

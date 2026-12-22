@@ -39,7 +39,7 @@ export interface ConfigFacts {
 	readonly configFile: (root: string) => Fact<ConfigFileFacts>;
 	/** `Facts.UnknownLintKeys`: the lint keys that set nothing under the bundle's profile. */
 	readonly unknownLintKeys: (root: string) => Fact<ReadonlyArray<UnknownLintKey>>;
-	/** `Facts.OverrideSelectors`: what each override selects, but for one that is the profile's own as it wrote it. */
+	/** `Facts.OverrideSelectors`: what each override selects, but for one whose `files` are the profile's. */
 	readonly overrideSelectors: (root: string) => Fact<OverrideSelectors>;
 	/** `Facts.NonConcepts`: the globs of `[bundle] non_concepts`. */
 	readonly nonConcepts: (root: string) => Fact<ReadonlyArray<string> | undefined>;
@@ -76,7 +76,10 @@ const NO_CONFIG_FILE: ConfigFileFacts = { extensionKeys: [], unknownPaths: [], o
 
 const NO_OVERRIDES: OverrideSelectors = { prefix: "", entries: [] };
 
-/** What each override of the merged config selects, sorted by id, without those that select exactly what the profile's do. */
+/**
+ * What each override of the merged config selects, sorted by id, without those whose `files` are the profile's. Only a glob
+ * can be dead, so `kinds` the project adds to a profile's override do not make the profile's globs its own.
+ */
 const selectorsOf = ({ config, profile }: BundleInputs): OverrideSelectors["entries"] => {
 	const supplied = Option.getOrUndefined(profile)?.config.overrides ?? {};
 	return Object.entries(config.overrides ?? {})
@@ -84,7 +87,7 @@ const selectorsOf = ({ config, profile }: BundleInputs): OverrideSelectors["entr
 		.flatMap(([id, { files, kinds }]) => {
 			// An own key: an id may be `constructor`.
 			const own = Object.hasOwn(supplied, id) ? supplied[id] : undefined;
-			if (own !== undefined && Equal.equals(own.files, files) && Equal.equals(own.kinds, kinds)) return [];
+			if (own !== undefined && Equal.equals(own.files, files)) return [];
 			return [{ id, ...(files === undefined ? {} : { files }), ...(kinds === undefined ? {} : { kinds }) }];
 		});
 };
