@@ -102,6 +102,14 @@ describe("renderFailure", () => {
 				'error: "decisions/x" is, or sits under, a symbolic link that leaves the bundle, so okfit never reads or writes through it',
 			],
 		);
+		assert.deepStrictEqual(
+			renderTyped(
+				new VerifyConceptNotFoundError({ id: "decisions/x", root: "/abs/okf", reason: "changed-since-shown" }),
+			),
+			[
+				'error: "decisions/x" changed or was removed since it was shown, so nothing was written; run okfit verify again',
+			],
+		);
 	});
 
 	it("renders a refused request about the bundle set as one error line, and each exits 64", () => {

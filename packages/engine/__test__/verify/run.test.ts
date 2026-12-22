@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
@@ -6,7 +6,7 @@ import { Git } from "@effected/git";
 import type { ActorPattern, ConceptId } from "@okfit/core";
 import { Bundle, Derive, OkfitConfig } from "@okfit/core";
 import { Derivation, Trust } from "@okfit/profiles";
-import { DateTime, Effect, Layer } from "effect";
+import { DateTime, Effect, Layer, Result } from "effect";
 import { TestClock } from "effect/testing";
 import type { VerifyNotCurrentError, VerifySelectionError, VerifyStatusUnknownError } from "../../src/errors.js";
 import {
@@ -1194,4 +1194,94 @@ describe("runVerify and runVerifyBatch refuse a verification that would not be c
 			}),
 		);
 	});
+});
+
+describe("runVerify covers what its prompt showed (#605)", () => {
+	const AT = DateTime.makeUnsafe("2026-09-16T12:00:00Z");
+	const id = "decisions/d";
+	const config = OkfitConfig.merge(OkfitConfig.DEFAULTS, {
+		types: { Decision: { require_verified: true } },
+		actors: { humans: ["human:ada" as ActorPattern] },
+		extensions: {},
+	});
+	const platform = Layer.mergeAll(Git.layerTest({ configGet: identityConfigGet }), TestPlatform);
+	const PLAIN = "---\ntype: Decision\ntitle: D\n---\n\n# D\n";
+	const UNHASHABLE = '---\ntype: Decision\ntitle: "x\\uD800"\n---\n';
+	const CHANGED =
+		'"decisions/d" changed or was removed since it was shown, so nothing was written; run okfit verify again';
+
+	/** Inspects the concept `text` makes, runs `change` on its file, then verifies it with what the inspection showed. */
+	const inspectThenVerify = (text: string, change: (file: string) => Promise<void>, dryRun = false) =>
+		Effect.acquireUseRelease(
+			Effect.promise(() => mkdtemp(join(tmpdir(), "okfit-verify-shown-"))),
+			(root) =>
+				Effect.gen(function* () {
+					const file = join(root, "decisions", "d.md");
+					yield* Effect.promise(async () => {
+						await mkdir(join(root, "decisions"));
+						await writeFile(file, text);
+					});
+					const { content } = yield* inspectDrift({ id, bundleRoot: root, config, now: AT });
+					yield* Effect.promise(() => change(file));
+					const look = Effect.promise(() => readFile(file, "utf8").catch(() => undefined));
+					const before = yield* look;
+					const result = yield* Effect.result(
+						runVerify({
+							id,
+							bundleRoot: root,
+							entry: entryOf(root, "read-write"),
+							projectRoot: root,
+							config,
+							at: AT,
+							dryRun,
+							shown: content,
+						}),
+					);
+					return { content, result, before, after: yield* look };
+				}),
+			(root) => Effect.promise(() => rm(root, { recursive: true, force: true })),
+		).pipe(Effect.provide(platform));
+
+	for (const dryRun of [false, true]) {
+		for (const [what, change] of [
+			["edited", (file: string) => appendFile(file, "\nOne more line.\n")],
+			["deleted", (file: string) => rm(file)],
+			["left with no frontmatter", (file: string) => writeFile(file, "# D\n")],
+			["made unhashable", (file: string) => writeFile(file, UNHASHABLE)],
+		] as const) {
+			it.effect(`refuses a concept ${what} since it was shown (dryRun ${dryRun})`, () =>
+				Effect.gen(function* () {
+					const { result, before, after } = yield* inspectThenVerify(PLAIN, change, dryRun);
+					const error = Result.isFailure(result) ? result.failure : undefined;
+					assert.strictEqual(error?._tag, "VerifyConceptNotFoundError");
+					assert.strictEqual(error?.message, CHANGED);
+					assert.strictEqual(after, before);
+				}),
+			);
+		}
+	}
+
+	it.effect("verifies a concept that is as it was shown", () =>
+		Effect.gen(function* () {
+			const { content, result, after } = yield* inspectThenVerify(PLAIN, () => Promise.resolve());
+			assert.isTrue(Result.isSuccess(result));
+			if (Result.isSuccess(result)) assert.strictEqual(result.success.content, content);
+			assert.include(after, "by: human:ada");
+		}),
+	);
+
+	it.effect("an unhashable concept is shown as null and refused as unhashable; once it hashes, as changed", () =>
+		Effect.gen(function* () {
+			const still = yield* inspectThenVerify(UNHASHABLE, () => Promise.resolve());
+			assert.isNull(still.content);
+			assert.strictEqual(
+				Result.isFailure(still.result) ? still.result.failure._tag : undefined,
+				"VerifyContentUnhashableError",
+			);
+			assert.strictEqual(still.after, UNHASHABLE);
+			const fixed = yield* inspectThenVerify(UNHASHABLE, (file) => writeFile(file, PLAIN));
+			assert.strictEqual(Result.isFailure(fixed.result) ? fixed.result.failure.message : undefined, CHANGED);
+			assert.strictEqual(fixed.after, PLAIN);
+		}),
+	);
 });

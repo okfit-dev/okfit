@@ -51,6 +51,17 @@ const UNDECODABLE_CODES: ReadonlySet<string> = new Set([
 	"type-missing",
 ]);
 
+/** The content digest of `concept` as loaded, the one `x-okfit-integrity.verified` binds; `null` when it cannot be hashed. */
+const contentOf = (concept: LoadedConcept) =>
+	Effect.map(Trust.contentDigest(concept), (digest) => (Result.isSuccess(digest) ? digest.success : null));
+
+/**
+ * What a refusal is to a person who was shown the concept (#605): a link is still a link, and anything else (gone, no
+ * longer a concept, changed under this run) is a change since then.
+ */
+const sinceShown = (reason: VerifyConceptNotFoundError["reason"]) =>
+	reason === "symlinked" || reason === "symlink-escape" ? reason : "changed-since-shown";
+
 /** @public */
 export interface VerifyOptions {
 	readonly id: string;
@@ -69,6 +80,8 @@ export interface VerifyOptions {
 	readonly dryRun: boolean;
 	/** Issue #185: also set the concept's `status` in the same write. */
 	readonly status?: "stable" | "draft";
+	/** The content digest of what the person was shown (`DriftInspection.content`); absent when nothing was shown. */
+	readonly shown?: string | null;
 }
 
 /** @internal */
@@ -429,6 +442,10 @@ const resolveConcept = (bundle: LoadedBundle, rawId: string) =>
  * with `VerifyStatusUnknownError`, unless `options.status` replaces it in the
  * same write. `verify` is mechanical, not config-aware.
  *
+ * With `options.shown`, a concept whose content differs from what the person was shown, or that is gone, no longer loads
+ * or changes under this run, fails with `VerifyConceptNotFoundError` (`changed-since-shown`), a dry run included, and
+ * nothing is written (#605). One that could not be hashed, and still cannot, fails with `VerifyContentUnhashableError`.
+ *
  * @public
  */
 export const runVerify = Effect.fn("Verify.runVerify")(function* (options: VerifyOptions) {
@@ -438,10 +455,20 @@ export const runVerify = Effect.fn("Verify.runVerify")(function* (options: Verif
 	// core path. Its diagnostics feed the `undecodable` reason below.
 	const bundle = yield* Bundle.load({ root: options.bundleRoot });
 
+	// #605: to a person who was shown the concept, one that is gone or changes under this run changed since then.
+	const asShown = (error: VerifyConceptNotFoundError) =>
+		options.shown === undefined
+			? error
+			: new VerifyConceptNotFoundError({ id: error.id, root: error.root, reason: sinceShown(error.reason) });
+
 	// Steps 7a-7d: tolerant id, reserved files, undecodable concepts.
-	const { id, concept } = yield* resolveConcept(bundle, options.id);
+	const { id, concept } = yield* resolveConcept(bundle, options.id).pipe(Effect.mapError(asShown));
 	// #534: an alias is refused, in a dry run too, before anything is read for it.
 	yield* refuseLinked(bundle, concept);
+	// #605: the person agreed to what they were shown, so this comes before any other rule judges the concept.
+	if (options.shown !== undefined && (yield* contentOf(concept)) !== options.shown) {
+		return yield* new VerifyConceptNotFoundError({ id, root: bundle.root, reason: "changed-since-shown" });
+	}
 
 	// Step 8 (V-7, V-18): once per process, always the git identity (okfit.actor first), allow-listed by [actors].humans.
 	const actor = yield* Derivation.verifier({ cwd: options.projectRoot, config: options.config });
@@ -456,12 +483,16 @@ export const runVerify = Effect.fn("Verify.runVerify")(function* (options: Verif
 	// classification, and the edit itself is computed unconditionally so a
 	// dry run reports the exact fragment it would write.
 	const prepared = yield* prepareVerify(bundle, concept, actor, options.at, options.status, options.now);
-	if ("refused" in prepared) return yield* linkRefusal(bundle.root, id, prepared.refused);
+	if ("refused" in prepared) return yield* asShown(linkRefusal(bundle.root, id, prepared.refused));
 	const prior = yield* Trust.signal(concept, options.config, options.at);
 
 	// Step 15 (I4/V-16): a temp file beside the real target, then a rename
 	// over it, mode preserved -- see `writeVerified`'s own comments.
-	if (!options.dryRun) yield* writeVerified(bundle.root, id, prepared);
+	if (!options.dryRun) {
+		yield* writeVerified(bundle.root, id, prepared).pipe(
+			Effect.catchTag("VerifyConceptNotFoundError", (error) => Effect.fail(asShown(error))),
+		);
+	}
 
 	return {
 		id,
@@ -493,6 +524,8 @@ export interface DriftInspection {
 	readonly drift: DriftReason | null;
 	/** When `x-okfit-integrity.verified` was bound, the time the shown patch is measured from; absent when unbound. */
 	readonly boundAt?: DateTime.Utc;
+	/** The content digest of the concept as inspected; `null` when its content cannot be hashed. */
+	readonly content: string | null;
 }
 
 /**
@@ -527,6 +560,7 @@ export const inspectDrift = Effect.fn("Verify.inspectDrift")(function* (options:
 		id,
 		absolutePath: path.join(bundle.root, concept.path),
 		drift: signal.drift?.reason ?? null,
+		content: yield* contentOf(concept),
 		...(boundAt === undefined ? {} : { boundAt }),
 	} satisfies DriftInspection;
 });
@@ -848,12 +882,8 @@ export const runVerifyIds = Effect.fn("Verify.runVerifyIds")(function* (options:
 	const concepts = new Map<string, LoadedConcept | undefined>();
 	const skips = new Map<string, VerifySkip>();
 	const skip = (entry: VerifySkip) => skips.set(entry.id, entry);
-	// To a person who was shown the concept, a change under this run is a change since then.
 	const skipRefused = (id: string, refused: LinkRefusal) =>
-		skip({
-			id,
-			reason: refused === "changed-during-read" && options.shown?.has(id) === true ? "changed-since-shown" : refused,
-		});
+		skip({ id, reason: options.shown?.has(id) === true ? sinceShown(refused) : refused });
 	for (const rawId of options.ids) {
 		const resolved = yield* Effect.result(resolveConcept(bundle, rawId));
 		if (Result.isSuccess(resolved)) {
@@ -864,7 +894,7 @@ export const runVerifyIds = Effect.fn("Verify.runVerifyIds")(function* (options:
 		const { id, reason } = resolved.failure;
 		if (options.shown?.has(id) !== true) return yield* resolved.failure;
 		concepts.set(id, undefined);
-		skip({ id, reason: reason === "symlinked" || reason === "symlink-escape" ? reason : "changed-since-shown" });
+		skip({ id, reason: sinceShown(reason) });
 	}
 
 	const prepared: Array<{ readonly id: string; readonly conceptPath: string } & PreparedVerify> = [];
@@ -879,8 +909,7 @@ export const runVerifyIds = Effect.fn("Verify.runVerifyIds")(function* (options:
 		// #605: the person agreed to what they were shown, so this comes before any other rule judges the concept.
 		const was = options.shown?.get(id);
 		if (was !== undefined) {
-			const digest = yield* Trust.contentDigest(concept);
-			if ((Result.isSuccess(digest) ? digest.success : null) !== was) {
+			if ((yield* contentOf(concept)) !== was) {
 				skip({ id, reason: "changed-since-shown" });
 				continue;
 			}
@@ -978,8 +1007,7 @@ const offeredRows = Effect.fn("Verify.offeredRows")(function* (bundle: LoadedBun
 	const offered: Array<PickerCandidate> = [];
 	for (const row of rows) {
 		const concept = byId.get(row.id);
-		const digest = concept === undefined ? undefined : yield* Trust.contentDigest(concept);
-		const content = digest !== undefined && Result.isSuccess(digest) ? digest.success : null;
+		const content = concept === undefined ? null : yield* contentOf(concept);
 		offered.push({ ...row, path: path.join(bundle.root, row.path), content });
 	}
 	return offered;

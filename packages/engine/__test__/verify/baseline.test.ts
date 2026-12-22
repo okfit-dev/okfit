@@ -118,21 +118,33 @@ it.effect("a revoke of several skips a file that changed after the plan", () =>
 	}),
 );
 
+/** The content digest of `a` and `b` as {@link racing} seeds them, by id: what a person was shown. */
+const digests = Effect.gen(function* () {
+	const bundle = yield* Bundle.load({ root: ROOT });
+	const shown = new Map<string, string>();
+	for (const [id, concept] of bundle.concepts) {
+		shown.set(id, yield* Derivation.contentDigest(concept.frontmatter.raw, concept.document.source));
+	}
+	return shown;
+}).pipe(Effect.provide(Layer.mergeAll(seedPlatform({ [A]: text("A"), [B]: text("B") }), NodeCrypto.layerDigest)));
+
 for (const [when, nth] of moments) {
+	for (const [what, change, left] of changes) {
+		it.effect(`a single shown concept ${what} ${when} is refused as changed-since-shown`, () =>
+			Effect.gen(function* () {
+				const shown = (yield* digests).get("b") ?? null;
+				assert.isNotNull(shown);
+				const { result, b } = yield* racing(nth, change, Effect.flip(runVerify({ ...verify, id: "b", shown })));
+				assert.strictEqual(result._tag, "VerifyConceptNotFoundError");
+				assert.strictEqual((result as { readonly reason?: unknown }).reason, "changed-since-shown");
+				assert.strictEqual(b, left);
+			}),
+		);
+	}
+
 	it.effect(`a shown concept edited ${when} is changed-since-shown, in the order of the ids`, () =>
 		Effect.gen(function* () {
-			const bundle = yield* Bundle.load({ root: ROOT }).pipe(
-				Effect.provide(seedPlatform({ [A]: text("A"), [B]: text("B") })),
-			);
-			const shown = new Map<string, string>();
-			for (const [id, concept] of bundle.concepts) {
-				shown.set(
-					id,
-					yield* Derivation.contentDigest(concept.frontmatter.raw, concept.document.source).pipe(
-						Effect.provide(NodeCrypto.layerDigest),
-					),
-				);
-			}
+			const shown = yield* digests;
 			shown.set("gone", "sha256:gone");
 			const { result, b } = yield* racing(nth, edit, runVerifyIds({ ...verify, ids: ["b", "gone", "a"], shown }));
 			assert.deepStrictEqual(result.skipped, [
