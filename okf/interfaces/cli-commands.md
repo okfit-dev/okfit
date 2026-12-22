@@ -125,11 +125,15 @@ Per command, over several bundles:
   bundle never changes it. One rule holds every checkout: a symbolic link that physically lives inside a declared checkout may not lead outside that checkout, and a symbolic link that lives anywhere else belongs to the consumer and is followed. A bundle whose path (from any table, the own `[bundle]` included, through any alias) or `okfit.toml` goes through a link that leaves its checkout is `invalid`: it is not loaded, and it carries one `bundle-config-invalid` finding (default `error`, so exit `1`) that names the checkout and the link. A checkout whose own path goes through another checkout's link out contributes no bundles and puts one such finding under `project`. A path inside a checkout that cannot be read (a permission failure on a directory the checkout controls) makes that bundle, or that checkout, `invalid` the same way, never a failed command; the same failure in the consumer's own files is still exit `3`. A checkout whose directory is the project root or contains it (`path = "."`) is a config error, exit `64`, naming the checkout. The boundary and access are judged from the project root okfit is run against; running okfit with a root inside a checkout treats that directory as the project. Every command that resolves the bundle set, whether it reads or writes, then prints one note on stderr, once and in every output format: `note: <root> lies inside checkout "<name>", declared by <config>; okfit treats it as its own project`. A command that writes says so too because the `access` that config gives the checkout is not consulted from there. `init`, `trust --list`, `untrust --all` and `untrust --prune` resolve no set and do not print it. It changes no exit code. `validate --fix` and `--document` over several bundles are described under [okfit validate](#okfit-validate).
 - **`graph`** draws each bundle's graph and then the edges that cross bundles
   (named references and relative sibling links), as comments in Mermaid and DOT
-  output; with several bundles each is introduced by a comment heading.
+  output; with several bundles each is introduced by a comment heading. It loads
+  every present bundle, and an edge between two bundles is listed once per source,
+  target and kind, however often the link is written.
 - **`query list|get|neighbors`** read every present bundle; `get` and `neighbors`
   find the bundle that holds the id or path and name the bundles when several
   hold an id (use `--bundle`). `query browse` opens one browser over every present
-  bundle, read-only ones included (see [okfit query](#okfit-query)).
+  bundle, read-only ones included (see [okfit query](#okfit-query)). `query list`
+  accepts a type or tag that any bundle of the run declares; a bundle that does
+  not declare it lists nothing, and a name none declares is exit `64`.
 - **`stale`** reports every present selected bundle. `stale --verify` opens one
   picker over every bundle it may write (see [okfit stale](#okfit-stale)).
 - **A named `invalid` bundle** (`--bundle <name>`): `stale`, `graph`, `query

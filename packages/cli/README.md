@@ -405,7 +405,7 @@ layer (the same one the MCP `list_concepts`, `get_concept` and
 
 - `okfit query list [--root <dir>]` lists concepts as summaries (id, type, title,
   description, status, tags, path, tier, integrity, stale, staleness). Filters: `--type <Type>` and
-  `--tag <tag>` (repeatable, each must be declared in the config),
+  `--tag <tag>` (repeatable, each must be declared by a bundle of the run),
   `--status draft|stable|deprecated` (repeatable), `--verified` (a human's
   verification is current), `--unverified` (no current verification, tier `unverified`), `--drifted`
   (edited since a human verified it) and `--stale` (`stale_after` passed).

@@ -197,8 +197,9 @@ src/
                                 bound verification needs outside the graph, only for a concept whose parse changed, and assembles the
                                 bundle's `signals[root]` with the staleness at `now`; `ownParse` takes the documents fact's parse only when it is the bundle's own document and frontmatter) and `migration[root\0target]` (`migrationFindings`)
                                 source families the step commits; all compared structurally, so a prose keystroke moves none of them
-    setStep.ts              -- makeSetSteps: the set step (once per folder per event), reference contexts,
-                                refused checkouts, setRun
+    setStep.ts              -- makeSetSteps: the set step (once per folder per event; loads the bundles to validate and those
+                                their references point into), loadPinned (the same load for an event with a `pinnedSet`),
+                                reference contexts, refused checkouts, setRun
     documents.ts            -- makeDocuments, makeDocumentReads (internal): each bundle's walk and each Markdown file's text are
                                 sources (`walk[root]`, `text[root\0file]`), each parse is a fact (`parsed`, which also reads
                                 `rootFallback[root]`, the root index's declared version), the bundle a step validates is the
@@ -307,15 +308,19 @@ src/
                                 `--skip-provenance`: no git command), `target`, `bundleName`, `references`; internal `disabledChecks`),
                                 RunResult (`migration`), run: one batch on a fresh engine (`make`, pins only) that pins the bundle and
                                 validates it at the tier; the engine reads the bundle itself
-    runSet.ts              -- runSet: loads the set, pins each present requested bundle on one fresh engine and validates them in one
-                                event at `tier`; adds each entry's issues and, on the `full` tier unless `config-local-tracked` is in
+    neededBundles.ts       -- neededBundles, narrowedTo (internal): which present bundles a selection needs (itself and those its
+                                declared reference roots overlap; not followed further); the one rule of runSet and the set step
+    runSet.ts              -- runSet: pins each present requested bundle on one fresh engine and validates them in one event at
+                                `tier`, handing it the set (`pinnedSet`) so the engine reads each needed bundle once; adds each entry's issues and, on the `full` tier unless `config-local-tracked` is in
                                 `disabledChecks`, the set's tracked-local finding
     repository.ts           -- withinRoot, resourceCandidates, locateResource: a repository `resource` is
                                 checked only inside the project root (R1); resource-outside-project
     references.ts           -- ReferenceContext, ReferenceResolution, resolveReference, referenceFindings (the `references` check's body): a named reference
                                 `<name>:<path>` resolved under a reference root (concept in a loaded bundle, file, not-mounted,
-                                missing, undeclared); the path is confined to the root (lexical, then confineReal); runSet
-                                builds each bundle's context, `RunOptions.references` carries it into `run`
+                                missing, undeclared); the path is confined to the root (lexical, then confineReal); the set
+                                step builds each bundle's context, `RunOptions.references` carries one into `run`; loadSet
+                                (every present bundle or a failure, for runSetGraph and front ends) and loadEach (each present bundle or its
+                                own load error)
     resources.ts / untracked.ts / surfaces.ts -- resourceFindings, untrackedFindings, surfaceFindings: the bodies of the
                                 `resources`, `untracked` and `surfaces` checks (each takes the project root); the lints
                                 themselves are checks of the engine (`ENGINE_CHECKS`)

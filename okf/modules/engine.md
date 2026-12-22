@@ -499,10 +499,17 @@ holds `assertWritable`, `writableOf` and the `guardWrite` each writer (`sync`,
 for `context`. `config/enclosing.ts#enclosingCheckout` finds the declared checkout a project root
 lies inside: it looks for a config in each directory above the root and never fails.
 
-`validate/runSet.ts#runSet` loads every present bundle once (`validate/references.ts#loadSet`,
-so a reference can land in any bundle even when `--bundle` selected one; `lint` and the submit tree check still use it, while the engine's set step loads the set only when a bundle to validate declares a reference), then calls
-`run` once per selected present bundle with that bundle's own config, profile and
-project root, appends its own findings, and adds the set-level findings.
+`validate/neededBundles.ts#neededBundles` decides what a run loads, for `runSet` and for
+the engine's set step alike: the bundles to validate and every present bundle that one of
+their declared reference roots overlaps, as written or by real path. The references of a
+referenced bundle are not followed. `validate/runSet.ts#runSet` (`lint` and the submit
+tree check) pins the selected present bundles on one fresh engine, each with its own
+config, profile and project root, and hands its set to the engine
+(`EngineEvent.pinnedSet`), which reads each needed bundle once; `runSet` then appends each
+entry's own findings and adds the set-level findings. A needed bundle that cannot be read
+fails the run, and any other bundle is not read. `validate/references.ts#loadSet` still
+loads every present bundle or fails whole, for `runSetGraph` and the front ends' whole-set reads; `loadEach` beside it loads
+each present bundle on its own and answers per bundle, with the bundle or its load error.
 `validate/references.ts` holds `resolveReference` (the four outcomes, with the
 lexical check before any disk access and `confinedReal` after), `referenceValues` (the
 one enumeration of values that may be references) and `referenceFindings`, the body of the `references` check.
@@ -978,20 +985,23 @@ bundle and reference context the set step prepared. The set step (`setStep.ts`)
 runs once per folder per event, for a folder the event resolved or that holds a
 bundle the event validates. It publishes the folder's own findings (the set's
 issues and, on the `full` tier unless `config-local-tracked` is in `disabledChecks`, the
-tracked-local-config finding). It loads the set once when a folder bundle to validate declares a
-reference; a pinned bundle is never prepared. Then:
+tracked-local-config finding). When a folder bundle to validate declares a reference and needs a
+context, it loads once the bundles to validate and those the references of the ones that need a context
+point into (`neededBundles`), and no other bundle of the set; a pinned bundle is never prepared. Then:
 
 - On the `full` tier, when any folder bundle to validate declares a reference,
   every one of them takes a freshly built reference context. When none
   declares one there is no load and no context.
 - On the `edit` tier a bundle's last context is reused under the entry's
-  current declarations and never rebuilt. When a bundle that declares a
-  reference has none, the set loads once and every bundle to validate without a
-  context takes one for that event; one that has a context keeps it. Only a
+  current declarations while it holds every bundle they need. It is built again
+  when a config change makes it name a bundle it does not hold. When a bundle
+  that declares a reference has no context, or one that no longer covers it,
+  there is one load, and every bundle to validate without a context takes one for
+  that event; one whose context still serves keeps it. Only a
   bundle that declares a reference stores the context it took, so one that
-  declares none loads afresh when it later gains a reference. A kept context's
-  snapshot of the set stays as old as the bundle's last `full`-tier event or
-  first load.
+  declares none loads afresh when it later gains a reference. A context holds the
+  bundles its own bundle needs, whatever else the event validates, and a kept
+  one's snapshot of them stays as old as the load it was built from.
 
 The event that adds a folder runs the set step too, on its own tier, even when
 it validates nothing: it publishes the folder's own findings, and the
@@ -999,7 +1009,7 @@ tracked-local-config check is among them only on the `full` tier. A front end
 adds a folder on the run's tier (the CLI and `validate_bundle` do), so those
 findings are the ones a `full` run reports.
 
-A set that fails to load fails the bundles to validate with it. On the `full`
+A load that fails fails the bundles to validate with it. On the `full`
 tier that is every one of them. On the `edit` tier it is only those that needed
 the load; one with a context carries on.
 
