@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T07:54:02Z
+  at: 2026-12-22T09:23:42Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 2272e185d39c8c76
+    body: 07bc7fa5561a70f8
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -140,10 +140,11 @@ Per command, over several bundles:
 - **The findings of the set itself** (a checkout whose root config does not
   parse or cannot be read, a discovery pattern that does not compile, a nested
   checkout whose path leaves its outer one, an unknown key of a config that has
-  no bundle of its own) are printed by every command that
-  runs over the set under a `project (<root>)` heading (on stderr for `sync`, as
-  a comment for `graph`), and its JSON envelope carries them as `diagnostics`
-  with no `bundle` field. `sync` and `stale` exit by their severity, as
+  no bundle of its own) are printed by `validate`,
+  `lint`, `stale`, `sync`, `graph`, `query list` and `context`, when they run over
+  the set, under a `project (<root>)` heading (on stderr for `sync`, as a comment
+  for `graph`), and the JSON envelope carries them as `diagnostics` with no
+  `bundle` field. `sync` and `stale` exit by their severity, as
   `validate` does; `graph`, `query list` and `context` are listings and keep
   their exit code. A command that names one present bundle prints none of them.
   `context` reports an `invalid` own bundle like no loadable bundle:

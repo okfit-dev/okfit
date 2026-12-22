@@ -10,7 +10,7 @@
 
 ## Features
 
-* `[overrides.<id>]` sets severities for some of the files. `files` (globs, relative to the project root of the config) and `kinds` (`concept`, `index`, `log`, `bundle-file`) say which, and `lint` holds the severities. An empty glob, or a `!` alone, is refused. It beats `[lint]` for those files, and overrides apply in the order of their ids. A severity an existing config sets does not change.
+* `[overrides.<id>]` sets severities for some of the files. `files` (globs, relative to the project root of the config) and `kinds` (`concept`, `index`, `log`, `bundle-file`) say which, and `lint` holds the severities. It beats `[lint]` for those files, and overrides apply in the order of their ids. A severity an existing config sets does not change. An empty glob, or a `!` alone, is refused.
 * `[lint.markdown] default` sets every code of the `markdown` family that has no key of its own.
 * `[markdown.rules.<id>]`, also inside an override, holds the settings of one markdown rule. No rule reads it yet.
 * A profile manifest may carry `[overrides]` and `[markdown.rules]`. Its overrides may set only the codes its `[lint]` may, and each must have `files` or `kinds`. A profile's override beats a general `[lint]` key of the project, and the project changes it by writing the same override id.

@@ -121,9 +121,6 @@ validation on the file without any further setup.
   | `config_unknown_key` | `warn` |
   | `config_okf_version_stale` | `warn` |
   | `scaffold_invalid` | `warn` |
-  | `profile_unloadable` | `error` |
-  | `profile_contract_unsupported` | `error` |
-  | `profile_code_skipped` | `info` |
   | `stale` | `info` |
   | `walk_unreadable` | `warn` |
   | `read_changed` | `warn` |
@@ -148,6 +145,9 @@ validation on the file without any further setup.
   | `type_missing` | `warn` |
   | `symlink_escape` | `warn` |
   | `non_concept_unlisted` | `warn` |
+  | `profile_unloadable` | `error` |
+  | `profile_contract_unsupported` | `error` |
+  | `profile_code_skipped` | `info` |
   | `shape_section_missing` | `warn` |
   | `shape_section_order` | `info` |
   | `shape_section_content` | `warn` |
