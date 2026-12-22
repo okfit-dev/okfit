@@ -486,6 +486,61 @@ layer(submitPlatform)("a recorded local commit is trusted only when held or okfi
 		},
 	);
 
+	/** `effect` with every read of `commit` failing: a git failure, which says nothing about whose commit it is. */
+	const unreadable = <A, E, R>(commit: string, effect: Effect.Effect<A, E, R>) =>
+		effect.pipe(
+			Effect.updateService(Git, (real) => ({
+				...real,
+				readObject: (cwd, oid) =>
+					oid === commit
+						? Effect.fail(GitCommandError.make({ kind: "failed", args: ["cat-file"], cwd, exitCode: 128, stderr: "x" }))
+						: real.readObject(cwd, oid),
+			})),
+		);
+
+	it.effect("submit when a lost commit cannot be read: a failure, never the advice to drop its entry", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMore.") }, 1);
+			addPull(github, 1, "fix-a", a.localCommit, { review: "REVIEW_REQUIRED" });
+			yield* writeRecord(world, [a]);
+			yield* deleteLocal(world);
+			yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+			const [text, heads] = [recordText(world), yield* world.remoteHeads];
+			const outcome = (yield* unreadable(a.localCommit, submitCheckouts(yield* world.set, optionsFor("fix-b"))))[0];
+			assert.strictEqual(outcome?._tag, "Failed", JSON.stringify(outcome));
+			assert.notInclude(JSON.stringify(outcome), "--drop");
+			assert.deepStrictEqual([recordText(world), yield* world.remoteHeads], [text, heads]);
+			// The failure gone, the refusal names the settle that puts the commit back.
+			assert.include(
+				yield* refusedSubmit(world),
+				"run okfit bundles settle kb, which puts back what the checkout lost",
+			);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("a drop refused while a waiting entry's commit cannot be read: no advice to drop that one too", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* ownUnder(world);
+			const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMore.") }, 1);
+			const b = yield* localEntry(world, "fix-b", { "beta/idea.md": NOTE("\n\nMine.") }, 2);
+			addPull(github, 1, "fix-a", a.localCommit, { review: "REVIEW_REQUIRED" });
+			addPull(github, 2, "fix-b", b.localCommit, { review: "REVIEW_REQUIRED" });
+			yield* writeRecord(world, [a, b]);
+			const at = yield* GitFixture.git(world.checkout, ["rev-parse", "HEAD"]);
+			const outcomes = settledOf(
+				yield* unreadable(a.localCommit, settleIn(world, github, "foreground", { names: ["kb"], drop: ["fix-b"] })),
+			).outcomes;
+			assert.strictEqual(outcomes[1]?._tag, "Failed", JSON.stringify(outcomes));
+			assert.notInclude(JSON.stringify(outcomes), "with --drop too");
+			assert.strictEqual(yield* GitFixture.git(world.checkout, ["rev-parse", "HEAD"]), at);
+			assert.lengthOf((yield* readRecord(world)).entries, 2);
+		}).pipe(Effect.provide(github.layer));
+	});
+
 	it.effect("a drop beside an entry whose commit is not okfit's own: it says to drop that one too, and works", () => {
 		const github = fakeGitHub();
 		return Effect.gen(function* () {

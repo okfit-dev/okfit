@@ -209,7 +209,8 @@ export const hasTrailers = (message: string, lines: ReadonlyArray<string>): bool
 
 /**
  * Whether a commit's raw text has one time for author and committer, which one `git commit` gives. An amend or a rebase
- * keeps the message and the author's time but sets the committer's, so a message alone would pass an edited commit.
+ * keeps the message and the author's time but sets the committer's, so a message alone would pass an edited commit. An
+ * amend that also resets the author's time (`--reset-author`), or one in the same second as the commit, still passes.
  *
  * @internal
  */
@@ -249,13 +250,12 @@ const madeIn = (dir: string, entry: InFlightEntry, commit: string, made = madeFo
 
 /**
  * Whether a settle could put the entry's local commit back once the checkout has lost it: only one okfit made for it
- * ({@link okfitMade}), since any other is then not trusted. One that cannot be read counts as not okfit's. The caller
- * opens the `inCheckout` scope.
+ * ({@link okfitMade}), since any other is then not trusted. A git failure stays one, never "no": that answer tells the
+ * user to drop the entry. The caller opens the `inCheckout` scope and maps the failure.
  *
  * @internal
  */
-export const comesBack = (dir: string, entry: InFlightEntry): Effect.Effect<boolean, never, Git> =>
-	madeIn(dir, entry, entry.localCommit).pipe(Effect.orElseSucceed(() => false));
+export const comesBack = (dir: string, entry: InFlightEntry) => madeIn(dir, entry, entry.localCommit);
 
 const TOPIC_TRAILER = "Okfit-Topic: ";
 

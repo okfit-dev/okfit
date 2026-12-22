@@ -595,8 +595,8 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 				};
 
 				if (options.check) {
-					// An earlier update's checkout move is unfinished, or left a commit no entry names: a real submit is refused
-					// for it, so the check says so.
+					// An earlier update's checkout move is unfinished, or left a commit no entry names. A real submit first tries to
+					// finish the move in its settle step and is refused when that fails; a check moves nothing, so it always is.
 					const left = Option.getOrUndefined(yield* retiredLeft({ checkout, dir }, inflight));
 					if (left !== undefined) {
 						return yield* refused(
