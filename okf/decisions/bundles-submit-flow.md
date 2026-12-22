@@ -37,11 +37,11 @@ sources:
     title: The consumer trailer only for a public consumer, and submit carrying only files under bundle roots.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T12:01:39Z
+  at: 2026-12-22T13:47:22Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: e7e7932aaf56b112
+    body: 43df2877241aaa63
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:27Z
@@ -203,19 +203,20 @@ These are the settled calls.
   settle hold one lock per checkout for a whole run (`busy`). The record is
   written before the checkout moves, so a failed move never leaves an open pull
   request unrecorded.
-- **`checkout-moved`: never reset what a submit did not collect.** A submit never resets an
-  existing `okf/local` that holds commits beyond `origin/<followed>` or an
-  in-flight local commit, and never moves a checkout holding anything it did not
-  collect (the move onto `okf/local` and the push flow's fast-forward both check
-  that the checkout still holds exactly the collected edits). A submit refuses (`checkout-moved`) when an in-flight
-  local commit is no longer reachable from `HEAD`, when the checkout has left
-  `okf/local` while commits are recorded, or when `okf/local` holds commits
-  beyond `origin/<followed>` and the checkout is not on it, or when the checkout
-  is off `okf/local` (detached or on a named branch) and `HEAD` holds commits
-  beyond `origin/<followed>`, which the move would orphan, or when the checkout is on
-  `okf/local` and `HEAD` holds a commit there that the record does not name, which a
-  new submit would build on. The checkout is moved
-  only when it still holds exactly the edits that were collected (same `HEAD`,
+- **`checkout-moved`: never reset what a submit did not collect.** A submit never resets
+  an existing `okf/local` that holds commits beyond `origin/<followed>` or an in-flight
+  local commit, and never moves a checkout holding anything it did not collect (the move
+  onto `okf/local` and the push flow's fast-forward both check that the checkout still
+  holds exactly the collected edits). A submit refuses (`checkout-moved`) when an
+  in-flight local commit is no longer reachable from `HEAD`, when the checkout has left
+  `okf/local` while commits are recorded, or when `okf/local` holds commits beyond
+  `origin/<followed>` and the checkout is not on it, or when the checkout is off
+  `okf/local` (detached or on a named branch) and `HEAD` holds commits beyond
+  `origin/<followed>`, which the move would orphan, or when the checkout is on
+  `okf/local` and `HEAD` holds a commit there that the record does not name, which a new
+  submit would build on. An update refuses over such a commit wherever it finds it, on
+  `HEAD` or on `okf/local` (see [bundles settle](bundles-settle-flow.md)). The checkout
+  is moved only when it still holds exactly the edits that were collected (same `HEAD`,
   same paths, same bytes); otherwise it is left as it is.
 - **Refusals** happen before any change to the checkout or the remote (the
   in-flight record may be refreshed first), each with a stable code:

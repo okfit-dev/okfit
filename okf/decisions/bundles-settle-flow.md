@@ -41,11 +41,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T13:09:05Z
+  at: 2026-12-22T13:47:22Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 880e3f4c9a7e5924
+    body: 422454b8421258c4
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:26Z
@@ -365,28 +365,34 @@ since its content is the same. When several commits match, the run refuses and n
 A commit neither recorded nor adopted refuses every checkout move, as a move would
 orphan it, and refuses a new submit on `okf/local`, which would build on it, and an
 update, which could push the pull request without its change. The refusals name such
-commits and a way on that loses none of them. When no recorded commit
-is a clean place to go back to, that way is to save them on a branch, delete `okf/local`
-and run a foreground settle, which puts the local commits of the changes still in flight
-back. It puts none back while an entry is invalid or names a commit that is not okfit's
-own, so the message then says to drop that entry too. A submit that finds a recorded
-commit gone, on `okf/local` or together with that branch, names the same settle. An
-update's refusal differs in one step, since such a commit may be the resolution itself,
-committed by hand: once saved on a branch, the commits are taken back as working edits
-with a mixed `git reset` to a commit that holds every recorded one and no other (the
-fork point from the followed branch when none is recorded). A recorded commit that an
-amend replaced counts, so the reset goes back to it and the amended files are edits on
-top. That commit must leave the followed branch where `HEAD` does, or the branch's newer
-changes would read as edits. On a branch of the user's own the same commits are named.
-There the reset is offered when `okf/local` holds nothing, or stands on that commit,
-which the user then returns to; otherwise the way is back to `okf/local` first. A clean
-checkout and one with edits get the same answer. Going back with
-`reset --keep`, as a new submit advises, would take the resolution out of the files and
-the update would push without it. When no such commit exists on `okf/local`, the way is the branch, the
-deletion of `okf/local` and the settle above, then bringing the saved changes back. An
-update with nothing to push names the same commits and the same way instead of only
-asking for an edit. When the followed branch already holds the change's local commit, the
-refusal names the drop instead.
+commits and a way on that loses none of them. When no recorded commit is a clean place
+to go back to, that way is to save them on a branch, delete `okf/local` and run a
+foreground settle, which puts the local commits of the changes still in flight back. It
+puts none back while an entry is invalid or names a commit that is not okfit's own, so
+the message then says to drop that entry too. A submit that finds a recorded commit
+gone, on `okf/local` or together with that branch, names the same settle. An update's
+refusal differs in one step, since such a commit may be the resolution itself, committed
+by hand: once saved on a branch, the commits are taken back as working edits with a
+mixed `git reset` to a commit that holds every recorded one and no other (the fork point
+from the followed branch when none is recorded). A recorded commit that `HEAD` lost
+counts only when one of the user's commits carries both trailers of its entry, as an
+amend that keeps the message does: the reset goes back to it and the amended files are
+edits on top. Without such a commit no reset is offered. Work begun on the followed
+branch never held the recorded change, so a reset would turn its undoing into a working
+edit and the update would take it out of the pull request. That commit must leave the
+followed branch where `HEAD` does, or the branch's newer changes would read as edits. On
+a branch of the user's own the same commits are named. There the reset is offered when
+`okf/local` holds nothing, or stands on that commit, which the user then returns to;
+otherwise the way is back to `okf/local` first. When only `okf/local` holds such commits
+and the checkout is elsewhere, the refusal names them and sends the user back to it. An
+update never offers to delete that branch without saving them first. A clean checkout
+and one with edits get the same answer. Going back with `reset --keep`, as a new submit
+advises, would take the resolution out of the files and the update would push without
+it. When no such commit exists on `okf/local`, the way is the branch, the deletion of
+`okf/local` and the settle above, then bringing the saved changes back. An update with
+nothing to push names the same commits and the same way instead of only asking for an
+edit. When the followed branch already holds the change's local commit, the refusal
+names the drop instead.
 
 `--drop <topic>` (or `--drop '#<n>'`, the entry's 1-based position, which exists only
 for an entry whose topic is not a valid topic) forgets an entry of exactly one

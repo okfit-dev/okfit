@@ -7,7 +7,7 @@
 * A submit that updates a pull request applies its title to the new commit and to the pull request; `Updated.titleKept` says when GitHub did not confirm it
 * `AlreadyOpen` and `NothingToSubmit` carry `dropTopic` when the submit's own entry still needs resolving and there is nothing to push
 * `Updated.editsStay` says that no settle finishes the checkout's move, so the submitted edits stay working changes until the pull request is merged
-* `AlreadyOpen.unrecorded` names commits the checkout holds that okfit did not record, on `okf/local` or another branch, and how to take them back as working edits
+* `AlreadyOpen.unrecorded` names commits the checkout holds that okfit did not record, on `okf/local` or another branch, and how to keep their change
 * A backup made while a conflict is resolved has its topic in its file name, and `backupTopic` reads it
 * `SubmitSettled` lists `overwrittenGenerated`, the generated files a submit's settle step replaced
 
@@ -16,7 +16,7 @@
 * A change that adds a conflict example to a document is no longer refused as `unresolved-conflict` once its real conflict is resolved
 * The `checkout-moved` refusal for a lost local commit names the settle that puts it back
 * The `checkout-moved` refusal of an update whose local commit the followed branch already holds names the drop, `okfit bundles settle <checkout> --drop <topic>`
-* The `checkout-moved` refusal of an update over commits okfit did not record names them and a way out that keeps their change, also for an amended commit and for one on a branch of the user's own; the ones it gave dropped it
+* The `checkout-moved` refusal of an update over commits okfit did not record, on `HEAD` or on an `okf/local` the checkout left, names them and a way out that keeps both their change and the pull request's; it no longer says to delete `okf/local` before they are saved
 * A checkout move no longer removes a leftover temporary worktree that holds a person's commit or that a person switched to a branch of their own
 * The `unresolved-conflict` refusal says what to do when the conflict is resolved and the marker lines left are an example
 * A submit no longer says the checkout was left as it is when its move stopped after the switch: it names the settle that lists the backup
