@@ -1288,8 +1288,9 @@ const resetIndex = (job: SettleJob, tip: string) =>
  *    Nor is a commit on the branch `okfit-settle/checkout`: each one beyond the base is in `recorded` or reads as one a
  *    killed build made, else `CheckoutNotBuilt`, with the branch kept.
  *    Then what a killed run left registered is removed (`clearLeftoverTrees`): a worktree at one of okfit's temporary
- *    paths, but a replay's on its own `okfit-submit/` branch, and the branch `okfit-settle/checkout` step 5 needs,
- *    unless a worktree still stands on it (step 5 then refuses). The caller holds the checkout's lock.
+ *    paths, but a replay's on its own `okfit-submit/` branch or a detached one that is not clean, and the branch
+ *    `okfit-settle/checkout` step 5 needs, unless a worktree still stands on it (step 5 then refuses). The caller holds
+ *    the checkout's lock.
  *    Backups an earlier run left under `okfit-settle/` are listed in `leftover`, never removed or applied again.
  * 3. The snapshot, read once: `HEAD`, every working change (rename detection off) but nested repositories and the
  *    generated files of a writable bundle, and the index's entries; then what each such path holds (bytes, kind,

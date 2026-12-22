@@ -179,6 +179,20 @@ layer(submitPlatform)("settleCheckouts: a killed run's side tree", (it) => {
 		}).pipe(Effect.provide(github.layer));
 	});
 
+	it.effect("a file in a detached tree at okfit's own temporary paths: the tree stays, and the Land runs", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* landing(github);
+			const trees = ["okfit-submit-abc123", "okfit-settle-abc123"].map((name) => join(world.dir, name, "tree"));
+			for (const tree of trees) {
+				yield* gitIn(world, ["worktree", "add", "-q", "--detach", tree, "HEAD"]);
+				writeFileSync(join(tree, "mine.md"), "mine\n");
+			}
+			assert.strictEqual(onlyOutcome(yield* settleIn(world, github, "foreground"))._tag, "Landed");
+			for (const tree of trees) assert.strictEqual(readFileSync(join(tree, "mine.md"), "utf8"), "mine\n");
+		}).pipe(Effect.provide(github.layer));
+	});
+
 	it.effect(
 		"a killed replay's tree on its own branch is not taken here: the tree is the proof its branch is okfit's",
 		() => {

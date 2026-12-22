@@ -41,11 +41,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T08:17:44Z
+  at: 2026-12-22T09:33:19Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: e86500b42ab92705
+    body: a2b1dcc48abaac23
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:26Z
@@ -310,9 +310,9 @@ CLI gives the engine the real process id and a liveness probe, so a dead owner's
 lock is taken over at once; a lock file that does not parse is judged stale by
 its modification time, and a lock dated more than 60 seconds ahead is stale. Before
 it builds, each checkout move removes what a killed run left: worktrees at okfit's
-temporary paths and the side branch `okfit-settle/checkout`. A replay's worktree on its
-own `okfit-submit/` branch stays here, as it is the only proof that a branch with no
-commit of its own is okfit's; the next submit or settle removes the two together (see Known limits). A
+temporary paths, but a detached one that is not clean, and the side branch
+`okfit-settle/checkout`. A replay's worktree on its own `okfit-submit/` branch stays
+here, as it is the only proof that a branch with no commit of its own is okfit's; the next submit or settle removes the two together (see Known limits). A
 commit on the side branch that is neither recorded nor reads as one settle built refuses
 the move instead, with nothing removed.
 
@@ -426,16 +426,22 @@ flow.
   record, with a way on.
 - What a killed run left is told apart by shape. A worktree at one of okfit's temporary
   paths is removed with whatever it holds, except one on an `okfit-submit/` branch (next
-  point). An amend that also resets the author's time, of a commit on
-  `okfit-settle/checkout` or `okfit-submit/<topic>`, reads as okfit's own.
+  point) and a detached one with a changed or untracked file, or whose status cannot be
+  read: okfit writes no file of its own there, so that file is a person's. An amend
+  that also resets the author's time, of a commit on `okfit-settle/checkout` or
+  `okfit-submit/<topic>`, reads as okfit's own.
 - A submit, and a settle that may write (`--remote-only` included), remove the
   `okfit-submit/<topic>` branch and temporary worktree a killed run left before they push
   or move anything, when they can tell those are okfit's. A person's commit there keeps
   the branch and its worktree. So does a changed or untracked file beside okfit's own
   commit, since okfit leaves that worktree clean, and a status that cannot be read: no
   edit is lost where okfit can tell. That holds too once the followed branch has okfit's
-  commit, after a merge commit or a fast-forward. It cannot tell in a worktree with no
-  commit yet, where the replay's own files are not committed either, nor for a file git ignores: those go
+  commit, after a merge commit or a fast-forward. A squash merge that keeps the message
+  leaves such a commit at the followed tip too, so a later replay of the topic starts on
+  it; the branch's reflog shows that okfit never committed there, and both go. When the
+  reflog cannot show it (switched off, expired, or the run was killed while it made its
+  local commit), both stay unless the worktree is clean. It cannot tell in a worktree
+  with no commit yet, where the replay's own files are not committed either, nor for a file git ignores: those go
   with the worktree. A run that stops earlier leaves both for the next one: a submit with nothing to
   submit, refused by its first checks or with `--check`, and a settle with nothing in
   flight, with `--check`, or in the background behind an unfinished move or a commit left
