@@ -196,7 +196,8 @@ export const noBundlesLine = (
  * hostile nested checkout, a rejected discovered name, an unknown key of a config with no bundle of its own), for every
  * command that runs over the set: none when `--bundle` names one bundle, as `validate` does. `lines` is the
  * `project (<root>)` heading and one line per finding, as `validate`'s text prints them; `json` is the envelope's
- * `diagnostics` key; `code` is what they contribute to an exit code (`sync` and `stale` count it; the listings `graph`, `query list` and `context` only print).
+ * `diagnostics` key; `code` is what they contribute to an exit code (`sync` and `stale` count it; the listings `graph`,
+ * `query list` and `context` only print).
  *
  * @internal
  */

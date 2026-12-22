@@ -70,7 +70,10 @@ const markdownStrays: Walker = (raw) => markdownStraysAt(raw, "");
 /** The keys an `[overrides.<id>]` table reads. */
 const OVERRIDE_KEYS: ReadonlySet<string> = new Set(["files", "kinds", "lint", "markdown"]);
 
-/** What each `[overrides.<id>]` table holds that okfit does not read: its own keys, then its `lint`'s, then its `markdown`'s. */
+/**
+ * What each `[overrides.<id>]` table holds that okfit does not read: its own keys, then its `lint`'s, then its
+ * `markdown`'s.
+ */
 const overrideStrays: Walker = (raw) =>
 	isTable(raw.overrides)
 		? Object.entries(raw.overrides as RawTable).flatMap(([id, override]) => {

@@ -306,7 +306,8 @@ export type ProfileHeader = typeof ProfileHeader.Type;
  * The schema of `okfit-profile.toml`, over an already-parsed TOML value (core parses no file). Built from
  * `OkfitConfig`'s own pieces, so the definition tables (`[concepts]`, `[types]`, `[tags]`, `[lint]`,
  * `[markdown]`, `[overrides]`) and `[bundle] non_concepts` are the same schemas, `[profile]` adds the identity,
- * `[codes]` and `[checks]` add what the profile owns, `[[docs_presets]]` is the docs presets as data, and `[layout]` is `okfit init`'s scaffolding.
+ * `[codes]` and `[checks]` add what the profile owns, `[[docs_presets]]` is the docs presets as data, and `[layout]` is
+ * `okfit init`'s scaffolding.
  *
  * Decode a manifest with {@link Profile.decodeManifest}, the one documented way: this schema alone ignores a key it
  * does not know, which would let a typo pass in silence. The schema is reached as `Profile.Manifest`; this name is

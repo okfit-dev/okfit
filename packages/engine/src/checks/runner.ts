@@ -113,12 +113,13 @@ export interface Runner {
 	 * The runs owed for a root: every implemented check with a code that is not `off` in every file, for each scope key
 	 * (each document of `files` that holds a parse, for a document-scope check; the root, for a bundle-scope one), whose
 	 * stored revisions (the facts it reads, the severity of its codes, which files are concepts when an override of one
-	 * selects by kind, and the revision of each outside state it requires) moved, or that has no result. An opaque check, and a memoized one that requires `git`, is not owed on the `edit` tier,
-	 * where it keeps its last result. On a `full` event it is owed when `event.refresh` asks for it, when its reads moved
-	 * or it has no result, and then by its refresh policy: `maxAge` is owed once the result is that old, a `check` policy
-	 * when it answers refresh (it is asked on every `full` event, with the facts it reads and the result's age at
-	 * `event.now`), and a check with no policy on every `full` event. A result made after `event.now` (the clock moved
-	 * back) has no age: it is owed whatever the policy says, and a `check` policy is not asked.
+	 * selects by kind, and the revision of each outside state it requires) moved, or that has no result. An opaque check,
+	 * and a memoized one that requires `git`, is not owed on the `edit` tier, where it keeps its last result. On a `full`
+	 * event it is owed when `event.refresh` asks for it, when its reads moved or it has no result, and then by its refresh
+	 * policy: `maxAge` is owed once the result is that old, a `check` policy when it answers refresh (it is asked on every
+	 * `full` event, with the facts it reads and the result's age at `event.now`), and a check with no policy on every
+	 * `full` event. A result made after `event.now` (the clock moved back) has no age: it is owed whatever the policy says,
+	 * and a `check` policy is not asked.
 	 */
 	readonly due: (
 		root: string,
@@ -1013,7 +1014,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 
 	/**
 	 * An error finding about the check itself, under the first of its codes that is not `off` in `file`, at that code's
-	 * severity there (`error` for a code that has no lint entry, or when every one is `off`).
+	 * severity there (`error` for a code that has no lint entry, or when every one is `off`). A bundle check whose codes are
+	 * off in `[lint]` and on only through an override is the last case: its failure is about no file, where they are off,
+	 * and hiding a check that failed is worse than an error nobody set.
 	 */
 	const aboutCheck = (check: AnyCheck, root: string, file: string | undefined, text: string): Diagnostic => {
 		// Every message about a check passes the root scrub here, whatever built it: a file a check named, a code it gave,

@@ -76,7 +76,10 @@ export interface LoadedProfile {
 	/** Where the profile was read from, as it is shown (a path inside the project, or a package name); absent for a built-in. */
 	readonly path?: string;
 	readonly manifest: ProfileManifest;
-	/** The manifest's definition tables (`concepts`, `bundle.non_concepts`, `lint`, `markdown`, `overrides`, `types`, `tags`) as the partial config merged as `DEFAULTS < profile < file`. */
+	/**
+	 * The manifest's definition tables (`concepts`, `bundle.non_concepts`, `lint`, `markdown`, `overrides`, `types`,
+	 * `tags`) as the partial config merged as `DEFAULTS < profile < file`.
+	 */
 	readonly config: OkfitConfig;
 	/** The checks the profile adds, each under the id the engine runs it by. A constant list. */
 	readonly checks: ReadonlyArray<AnyCheck>;

@@ -62,10 +62,12 @@ export interface MemoizedInput<T extends CheckReads> {
 	readonly file: string | undefined;
 	readonly values: ReadValues<T>;
 	/**
-	 * The codes of the check no finding of this run can have, so a check that weighs one code at a cost (a digest, a
-	 * lookup) can skip it: for a document-scope check those `off` at its file, for any other those `off` in every file.
-	 * A code that is `off` in `[lint]` and set by an override is therefore not in the set of a bundle run. The runner reruns the check when a code's severity changes, so the set is as current as the
-	 * result. Absent when the caller says nothing, which means none is off.
+	 * The codes of the check that are `off`, so a check that weighs one code at a cost (a digest, a lookup) can skip it:
+	 * for a document run those `off` at its file, for a bundle run those `off` in every file. A code that is `off` in
+	 * `[lint]` and set by an override is therefore not in the set of a bundle run. A document check does not run at all
+	 * for a file where every one of its codes is `off`, so a finding that run would give about another file is not given:
+	 * a check that reports about other files has the bundle scope. The runner reruns the check when a code's severity
+	 * changes, so the set is as current as the result. Absent when the caller says nothing, which means none is off.
 	 */
 	readonly off?: ReadonlySet<string> | undefined;
 }

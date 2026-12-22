@@ -27,7 +27,7 @@ export type CheckLastRun = typeof CheckLastRun.Type;
 
 /**
  * Whether a check runs, and why not when it does not: the one list `okfit context` and `describe_vocabulary` answer from.
- * {@link CheckStatusEntry} says what each means.
+ * {@link (CheckStatusEntry:variable)} says what each means.
  *
  * @public
  */
@@ -49,7 +49,8 @@ export type CheckStatusName = typeof CheckStatusName.Type;
  * under the config, and whether it runs.
  *
  * `severity` is the one severity every code resolves to, `off` when every code is off, and `mixed` when the codes
- * resolve differently, or one of them does from file to file (an `[overrides.<id>]` sets it). A code with no lint entry resolves to `error`, as a failed run reports it.
+ * resolve differently, or one of them does from file to file (an `[overrides.<id>]` sets it). A code with no lint entry
+ * resolves to `error`, as a failed run reports it.
  *
  * `status` is `planned` for a check the registry declares and does not run yet (whatever the config says of its codes),
  * `unavailable` for one that cannot run, with the `reason` as one plain line (`reason` is present for this status and for
@@ -101,9 +102,10 @@ export interface DescribeChecksInput {
 }
 
 /**
- * Every severity one code resolves to under the config, its base one and each override's. The base: a core lint code reads its `[lint]` key; a core-owned family's code
- * its `[lint.<family>]` key, else that table's `default`, else `off`; a profile's code its `[lint.<namespace>]` key, else
- * the default the profile's manifest declares for it (`error` when it declares none); any other code is an `error`.
+ * Every severity one code resolves to under the config, its base one and each override's. The base: a core lint code
+ * reads its `[lint]` key; a core-owned family's code its `[lint.<family>]` key, else that table's `default`, else `off`;
+ * a profile's code its `[lint.<namespace>]` key, else the default the profile's manifest declares for it (`error` when it
+ * declares none); any other code is an `error`.
  */
 const severitiesOfCode = (
 	config: OkfitConfig,

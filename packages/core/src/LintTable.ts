@@ -520,8 +520,9 @@ export type LintKey = keyof typeof LintTable.fields;
 /**
  * Which core codes a profile's manifest may set a default severity for in its `[lint]` table and in the `lint` of
  * each of its `[overrides.<id>]`: `true` for a code about a bundle's content (style and structure: links, indexes,
- * footnotes, supersession, required keys, types and values), `false` for every code that guards trust, provenance, confinement, safety or the config. A profile is third-party
- * data, so it may not quietly turn off what a reader relies on; the project's own config can still set any code.
+ * footnotes, supersession, required keys, types and values), `false` for every code that guards trust, provenance,
+ * confinement, safety or the config. A profile is third-party data, so it may not quietly turn off what a reader relies
+ * on; the project's own config can still set any code.
  *
  * Every key of {@link (LintTable:variable)} is classified here, explicitly: a new core code does not compile, and
  * the test `profileLintDefaults` fails, until someone says which side it is on. When unsure, classify it `false`: a

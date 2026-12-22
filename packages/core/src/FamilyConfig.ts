@@ -37,11 +37,16 @@ const unknownAt = (path: ReadonlyArray<string>, reason?: string): UnknownLintKey
 	message: `Unknown config key ${shown(path.map(pathKey).join("."))}${reason === undefined ? "" : `: ${reason}`}`,
 });
 
-/** Whether `key` is spelt as a code of `family` is in its table: no hyphen, and an alias once its underscores are hyphens. */
+/**
+ * Whether `key` is spelt as a code of `family` is in its table: no hyphen, and an alias once its underscores are hyphens.
+ */
 const spellsCodeOf = (family: CoreCodeNamespace, key: string): boolean =>
 	!key.includes("-") && coreNamespaceOf(`${family.name}/${key.replaceAll("_", "-")}`) !== undefined;
 
-/** Why `key` of the table of `family` sets nothing, with the spelling to use when there is one; `undefined` when it sets something. */
+/**
+ * Why `key` of the table of `family` sets nothing, with the spelling to use when there is one; `undefined` when it sets
+ * something.
+ */
 const familyKeyProblem = (family: CoreCodeNamespace, key: string): string | undefined => {
 	if (key === "default" || spellsCodeOf(family, key)) return undefined;
 	const spelling = lintKeyFor(key);

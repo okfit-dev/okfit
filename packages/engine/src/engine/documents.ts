@@ -106,8 +106,10 @@ export interface Documents {
 	readonly outlineShape: (root: string, file: string) => Fact<OutlineShape | undefined>;
 	/**
 	 * The text and the parse of one Markdown file, concept or not (`Facts.Markdown`): `undefined` for a file whose read
-	 * was refused. A concept's document is its own parse, reused; a file that is no concept is parsed here, on first
-	 * read, so a bundle with no reader of the fact pays nothing. Two values are equal when their text is.
+	 * was refused. A concept's document is the one its parse holds when the value is first made; a file that is no concept
+	 * is parsed here, on first read, so a bundle with no reader of the fact pays nothing. Two values are equal when their
+	 * text is, so after an `okf_version` edit, which reparses every concept, the kept value may hold the older document,
+	 * equal to the one the parse holds now.
 	 */
 	readonly markdown: (root: string, file: string) => Fact<MarkdownFile | undefined>;
 	/** `Bundle.assemble` over the root's walk and every file's parse; what `Bundle.load` gives for the same reads. */
