@@ -141,8 +141,10 @@ describe("okfitConfigDocumentFields", () => {
 	});
 
 	it("promises no fix for a shape finding, which no front end offers yet (#715)", () => {
-		const { lint, types } = properties();
-		const text = JSON.stringify({ lint, types });
+		// Only the shape keys: another lint or type property may describe a fix that exists.
+		const lint = Object.entries(properties().lint?.properties as object).filter(([key]) => key.startsWith("shape_"));
+		const type = properties().types?.additionalProperties as Record<string, Record<string, unknown>>;
+		const text = JSON.stringify({ lint, shape: type.properties?.shape });
 		assert.include(text, "has no heading for it", "control: the shape severities are in the text");
 		assert.include(text, "The heading text", "control: the shape table is in the text");
 		assert.notMatch(text, /\bfix(es)?\b/i);

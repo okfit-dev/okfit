@@ -795,34 +795,38 @@ describe("Shape.fix over every arrangement of headings", () => {
 		length === 0 ? [[]] : arrangements(length - 1).flatMap((head) => HEADINGS.map((heading) => [...head, heading]));
 	const ALL = [0, 1, 2, 3, 4].flatMap(arrangements);
 
-	/** The findings other than `order` ones, as strings: what an insertion must not disturb. */
-	const stable = (text: string): ReadonlyArray<string> =>
-		Shape.compare(decision, outlineOf(text))
-			.filter((finding) => finding._tag !== "order")
-			.map((finding) => brief(text, finding).replace(/ @ .*/, ""));
+	/** The findings over `text` other than `order` ones, as strings: what an insertion must not disturb. */
+	const stable = (text: string, findings: ReadonlyArray<ShapeFinding>): ReadonlyArray<string> =>
+		findings.filter((finding) => finding._tag !== "order").map((finding) => brief(text, finding).replace(/ @ .*/, ""));
 
 	it("removes each Missing finding and adds none but the new section being empty", () => {
 		let applied = 0;
 		for (const sequence of ALL) {
 			const text = body(sequence.map((heading) => [heading, "Text."] as const));
-			const before = Shape.compare(decision, outlineOf(text));
+			// Parsed once per arrangement, and once per edit below: there are thousands of edits.
+			const outline = outlineOf(text);
+			const before = Shape.compare(decision, outline);
+			const stableBefore = stable(text, before);
+			const oldHeadings = headingsOf(outline);
 			const inOrder = before.every((finding) => finding._tag !== "order");
 			for (const finding of before) {
 				if (finding._tag !== "missing") continue;
-				const edit = Shape.fix(decision, outlineOf(text), finding.section);
+				const edit = Shape.fix(decision, outline, finding.section);
 				// Every arrangement here has a place: no unclosed HTML, a depth-2 insertion beside depth-2 sections.
 				assert.isTrue(Result.isSuccess(edit), `${sequence.join(" | ")}: ${finding.section}`);
 				const after = applyEdit(text, Result.getOrThrow(edit));
-				const next = Shape.compare(decision, outlineOf(after));
+				const nextOutline = outlineOf(after);
+				const next = Shape.compare(decision, nextOutline);
+				const stableAfter = stable(after, next);
 				const label = `${sequence.join(" | ")}: ${finding.section}`;
 				assert.isFalse(
 					next.some((item) => item._tag === "missing" && item.section === finding.section),
 					`${label}: the Missing finding stays`,
 				);
-				const added = stable(after).filter((line) => !stable(text).includes(line));
+				const added = stableAfter.filter((line) => !stableBefore.includes(line));
 				assert.deepStrictEqual(added, [`content ${finding.section}`], label);
 				assert.deepStrictEqual(
-					stable(text).filter((line) => !stable(after).includes(line)),
+					stableBefore.filter((line) => !stableAfter.includes(line)),
 					[`missing ${finding.section}`],
 					label,
 				);
@@ -833,8 +837,7 @@ describe("Shape.fix over every arrangement of headings", () => {
 						`${label}: an Order finding appears`,
 					);
 				// The heading is present once at depth 2, and every old heading is unchanged and in place.
-				const oldHeadings = headingsOf(outlineOf(text));
-				const newHeadings = headingsOf(outlineOf(after));
+				const newHeadings = headingsOf(nextOutline);
 				assert.strictEqual(newHeadings.length, oldHeadings.length + 1, label);
 				const heading = `2 ${decision.sections.find((candidate) => candidate.id === finding.section)?.heading}`;
 				assert.strictEqual(oldHeadings.filter((line) => line === heading).length, 0, label);

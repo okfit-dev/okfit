@@ -5,7 +5,7 @@ import type { OkfitConfig } from "@okfit/core";
 
 type Types = NonNullable<OkfitConfig["types"]>;
 
-/** A concept of `type`: frontmatter, then `body`. The first heading of a body that opens with `# ` is on line 5 (draft: 6). */
+/** A concept of `type`: frontmatter, then `body`. The first heading of a body that opens with `# ` is on line 6 (draft: 7). */
 const doc = (type: string, body: string, status?: string): string =>
 	`---\ntype: ${type}\ntitle: ${type}\n${status === undefined ? "" : `status: ${status}\n`}---\n\n${body}`;
 
