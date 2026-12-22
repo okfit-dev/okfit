@@ -3,7 +3,7 @@ import { CliEnv, CliExit, CliLinks } from "@effected/cli-kit";
 import { CliUiTest } from "@effected/cli-kit/ui/testing";
 import { DateTime, Effect, Exit, Fiber, Layer, Option } from "effect";
 import { reverifyStale } from "../../src/commands/stale-verify.js";
-import { bundleEntry, platform, read, setOf, withBundle } from "../utils/picker.js";
+import { appendLine, bundleEntry, platform, read, setOf, withBundle } from "../utils/picker.js";
 
 const NOW = DateTime.makeUnsafe("2026-10-09T00:00:00Z");
 
@@ -68,6 +68,27 @@ describe("reverifyStale", () => {
 					assert.include(text, "stale_after: 2027-01-07T00:00:00Z");
 					assert.include(text, "by: human:ada");
 					assert.include(yield* session.stdout, "verified decisions/old by human:ada at 2026-10-09T00:00:00Z");
+				}),
+			),
+		),
+	);
+
+	it.effect("a concept edited while the confirm is up is skipped and keeps its stale_after (#605)", () =>
+		withBundle(FILES, (root) =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const { session, fiber } = yield* start(root);
+					const list = yield* session.next({ contains: "Re-verify which stale concepts?" });
+					yield* list.press("space", "enter");
+					const confirm = yield* session.next({ contains: "Attest 1 concept(s) as human:ada?" });
+					yield* appendLine(root, "decisions/old.md", "An edit nobody was shown.");
+					const edited = yield* read(root, "decisions/old.md");
+					yield* confirm.press("enter");
+					yield* Fiber.join(fiber);
+					const text = yield* read(root, "decisions/old.md");
+					assert.include(text, "stale_after: 2026-01-01T00:00:00Z");
+					assert.strictEqual(text, edited);
+					assert.include(yield* session.stdout, "skipped decisions/old: changed or was removed since it was shown");
 				}),
 			),
 		),
