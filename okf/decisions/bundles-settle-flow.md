@@ -41,11 +41,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T15:04:37Z
+  at: 2026-12-22T16:09:00Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: b6ef23b4b277515f
+    body: 6c93ee46e9ea008c
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:26Z
@@ -396,7 +396,14 @@ then bringing the saved changes back.
 The longer way brings changes back with `git cherry-pick -n`, one commit at a time and the
 oldest first, never by copying whole files: the files on `okf/local` may hold a later fix
 that a file from the user's branch lacks, and a copy would undo it without a word, where a
-cherry-pick shows a conflict. An older commit okfit made for an entry in flight is named
+cherry-pick shows a conflict when both change the same lines. It shows none for what the
+user removed from okfit's own commit. An amended commit, or one made after a soft reset,
+does not hold the removed part, so the pick brings no removal, and the settle has put that
+part back. Whenever `HEAD` lost a recorded commit, the text therefore names the `git diff`
+from it to `HEAD` and has the user take the removed part out again by hand. It is said for
+every such commit, since one made after a soft reset carries no trailer that shows what it
+replaces. The diff also shows what the user's branch never had, such as a later fix, and
+the text says that this must stay. An older commit okfit made for an entry in flight is named
 apart, to be left out. It is told by the topic's trailer and by one time for author and
 committer, which an amend that resets the author's time keeps too, so the text adds "unless
 you amended it". A merge is named apart as well, since it has no change of its own to
@@ -468,6 +475,8 @@ flow.
   If a required check fails later, an update with only the fix takes the rest of the
   change out of the pull request. Bring the change back from that branch before
   submitting.
+- Nothing checks that the user took a removed part of okfit's own commit out again on the
+  longer way out. A user who skips that step gets an `Updated` that still pushes it.
 - A submit does not look for stopped backups. It lists earlier ones only when its
   settle step moved the checkout.
 - When an update finds that the base moved again, it pushes nothing and resolves the
