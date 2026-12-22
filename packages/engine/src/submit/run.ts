@@ -605,7 +605,7 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 						Effect.flatMap(
 							Option.match({
 								onNone: () => Effect.succeed(Option.none<string>()),
-								onSome: (followed) => unrecordedIn({ checkout, dir, followed, set }, file, shown),
+								onSome: (followed) => unrecordedIn({ checkout, dir, followed, set }, file, shown, options.topic),
 							}),
 						),
 					);
@@ -859,7 +859,7 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 					const marked = live.findIndex((entry) => entry.state === "needs-resolution" && entry.topic === options.topic);
 					if (marked >= 0) {
 						// First, since they may be the change itself: a clean checkout gets the same answer (`nothingFor`).
-						const strays = yield* unrecordedIn(settleJob, file, shown);
+						const strays = yield* unrecordedIn(settleJob, file, shown, options.topic);
 						if (Option.isSome(strays)) return yield* refused(name, "checkout-moved", strays.value);
 						const onLocal = yield* localState(settleJob, live, shown, file.retired);
 						if (Option.isSome(onLocal.refusal)) return yield* refused(name, "checkout-moved", onLocal.refusal.value);

@@ -10,7 +10,7 @@ import { makeLedger } from "../settle/ledger.js";
 import { checkoutMoves } from "../settle/moves.js";
 import { rebuildEntry } from "../settle/rebuild.js";
 import type { Adoption } from "../settle/trust.js";
-import { cleanTip, readAdoption, shownCommits } from "../settle/trust.js";
+import { cleanTip, madeEarlier, readAdoption, shownCommits } from "../settle/trust.js";
 import type { CheckoutEdits } from "./edits.js";
 import { OBJECT_ID, editsPatch, failWith, inCheckout, printable } from "./edits.js";
 import type { InFlightEntry, InFlightFile } from "./inflight.js";
@@ -122,6 +122,70 @@ const resetTip = (
 	);
 
 /**
+ * How the longer way out has the change of `strays` brought back, once they are saved on a branch and the checkout holds
+ * the recorded commits again.
+ *
+ * @remarks
+ * A cherry-pick, not a copy of the files: it brings only what a commit changed and shows a clash, where whole files from
+ * an older commit would undo what a later update pushed without a word. A commit okfit made before for an entry in flight
+ * ({@link madeEarlier}) is named apart, to be left out: its change is in the recorded commit already. That it was
+ * not amended is a guess, so the text says so. A merge has no change of its own to pick. One that cannot be read is
+ * taken as the user's.
+ */
+const bringBack = (job: ReadJob, file: InFlightFile, shown: string, strays: ReadonlyArray<string>) =>
+	Effect.gen(function* () {
+		const git = yield* Git;
+		const mine: Array<string> = [];
+		const merges: Array<string> = [];
+		const earlier: Array<string> = [];
+		// `rev-list` gives the newest first, and changes are brought back in the order they were made.
+		for (const commit of strays.toReversed()) {
+			const text = yield* git.readObject(job.dir, commit).pipe(
+				inCheckout,
+				Effect.map(Option.match({ onNone: () => "", onSome: (object) => object.text })),
+				Effect.orElseSucceed(() => ""),
+			);
+			const [header = ""] = text.split("\n\n", 1);
+			if (madeEarlier(text, file.entries)) earlier.push(commit);
+			else if ((header.match(/^parent /gm) ?? []).length > 1) merges.push(commit);
+			else mine.push(commit);
+		}
+		return [
+			mine.length === 0
+				? ""
+				: ` bring back what your commits change (${shownCommits(mine)}), one at a time and the oldest first, with git -C ${shown} cherry-pick -n <commit>, and where it reports a conflict keep both changes in the file and git -C ${shown} add it (do not copy whole files from your branch: those here may hold later fixes),`,
+			merges.length === 0 ? "" : ` bring back by hand what you changed in a merge itself (${shownCommits(merges)}),`,
+			earlier.length === 0
+				? ""
+				: ` leave out what is an earlier version okfit made of a change in flight (${shownCommits(earlier)}), unless you amended it,`,
+		].join("");
+	});
+
+/**
+ * What a way out adds when okfit has no local commit of the entry `topic` that the update is for: the push is then the
+ * working edits alone, so its change must be in the files, and a stash or another branch may hold it instead. Empty
+ * otherwise. The pushed commit is named as the place it can be had from, when the checkout has it.
+ */
+const wholeChange = (job: ReadJob, file: InFlightFile, shown: string, topic: string) =>
+	Effect.gen(function* () {
+		const entry = file.entries.find((each) => each.topic === topic);
+		if (entry === undefined || entry.localCommit !== "") return "";
+		const git = yield* Git;
+		const pushed = Option.getOrElse(entry.pushedCommit, () => "");
+		const info = OBJECT_ID.test(pushed)
+			? yield* git.objectInfo(job.dir, pushed).pipe(
+					inCheckout,
+					Effect.orElseSucceed(() => Option.none()),
+				)
+			: Option.none();
+		const id = pushed.slice(0, 12);
+		const from = Option.isSome(info)
+			? ` (git -C ${shown} show ${id} prints it, git -C ${shown} cherry-pick -n ${id} brings back what they lack)`
+			: "";
+		return ` make sure the files then hold the pull request's whole change: okfit has no local commit of it, so an update replaces it with what they hold${from},`;
+	});
+
+/**
  * Why an update is refused while `HEAD` or `okf/local` holds commits the record does not name, and a way out that loses
  * none of them: they may be the resolution itself, committed by hand. None when both hold only recorded ones.
  *
@@ -130,8 +194,10 @@ const resetTip = (
  * keeps every file as it is and makes their change working edits, which is what an update pushes. On another branch
  * than `okf/local` that reset is offered only when the update can go on from there: `okf/local` holds nothing, or
  * stands on that same commit, so that returning to it changes no file. Otherwise the user returns to `okf/local`, or,
- * without one to return to, a settle puts the recorded commits back; what theirs change is then brought back by hand.
- * An amended recorded commit gets that longer way too. When only `okf/local` holds such commits, the user is sent back
+ * without one to return to, a settle puts the recorded commits back; what theirs change is then brought back
+ * ({@link bringBack}). An amended recorded commit gets that longer way too. Either way out also says what an update of
+ * an entry with no local commit replaces ({@link wholeChange}): a reset leaves the files as they are, and they may never
+ * have held its change. When only `okf/local` holds such commits, the user is sent back
  * to it alone, where the next submit gives the rest.
  */
 const straysIn = (
@@ -139,6 +205,7 @@ const straysIn = (
 	file: InFlightFile,
 	base: string,
 	shown: string,
+	topic: string,
 	held: { readonly head: string; readonly beyond: ReadonlyArray<string> },
 ) =>
 	Effect.gen(function* () {
@@ -163,18 +230,19 @@ const straysIn = (
 			);
 		}
 		const on = branch === LOCAL_BRANCH;
+		const whole = yield* wholeChange(job, file, shown, topic);
 		const tip = yield* resetTip(job, file, base, held);
 		const found = `HEAD holds commits okfit did not record (${shownCommits(strays)}), so okfit will not update the pull request: the change it was opened for could be lost; keep them on a branch of your own first (git -C ${shown} branch <name>), `;
 		if (Option.isSome(tip)) {
 			const reset = `take them back as working edits with git -C ${shown} reset ${tip.value.slice(0, 12)}, which leaves the files as they are,`;
 			// A tip that is no recorded commit is the fork point: nothing in flight is a commit, so okf/local is not needed.
 			if (on || (localBeyond.length === 0 && !known.has(tip.value)))
-				return Option.some(`${found}${reset} then submit again`);
+				return Option.some(`${found}${reset}${whole} then submit again`);
 			if (local === tip.value) {
-				return Option.some(`${found}${reset} ${goBack}, which keeps them, then submit again`);
+				return Option.some(`${found}${reset} ${goBack}, which keeps them,${whole} then submit again`);
 			}
 		}
-		const bring = "then bring what your commits change back into the files and submit again";
+		const bring = `then${yield* bringBack(job, file, shown, strays)}${whole} submit again`;
 		if (local !== undefined) return Option.some(`${found}${goBack}, ${bring}`);
 		const settle = `run okfit bundles settle ${printable(job.checkout.name)}, which puts back the changes still in flight or says what to drop first`;
 		const stand =
@@ -185,19 +253,19 @@ const straysIn = (
 	});
 
 /**
- * {@link straysIn} on its own, before anything is measured or moved: read only and best effort, none when a read
- * fails. A commit okfit made and never recorded is not counted.
+ * {@link straysIn} for the entry `topic` on its own, before anything is measured or moved: read only and best effort,
+ * none when a read fails. A commit okfit made and never recorded is not counted.
  *
  * @internal
  */
-export const unrecordedIn = (job: ReadJob, file: InFlightFile, shown: string) =>
+export const unrecordedIn = (job: ReadJob, file: InFlightFile, shown: string, topic: string) =>
 	Effect.gen(function* () {
 		const base = yield* fetchedBase(job);
 		if (Option.isNone(base)) return Option.none<string>();
 		const { adopted, ambiguous } = yield* readAdoption({ ...job, base: base.value }, file);
 		if (ambiguous.length > 0) return Option.none<string>();
 		const now = { ...file, entries: withAdopted(file, adopted) };
-		return yield* straysIn(job, now, base.value, shown, yield* beyondBase(job, base.value));
+		return yield* straysIn(job, now, base.value, shown, topic, yield* beyondBase(job, base.value));
 	}).pipe(Effect.orElseSucceed(() => Option.none<string>()));
 
 /** The record's entries, the adopted ones with the commit okfit made for each. */
@@ -217,7 +285,7 @@ const withAdopted = (file: InFlightFile, adopted: Adoption["adopted"]): Readonly
 const sourceOf = (job: SettleJob, file: InFlightFile, entry: InFlightEntry, base: string, shown: string) =>
 	Effect.gen(function* () {
 		const held = yield* beyondBase(job, base);
-		const strays = yield* straysIn(job, file, base, shown, held);
+		const strays = yield* straysIn(job, file, base, shown, entry.topic, held);
 		if (Option.isSome(strays)) return Result.fail(strays.value);
 		if (entry.localCommit !== "" && !held.beyond.includes(entry.localCommit)) {
 			return Result.fail(alreadyFollowed(job.checkout.name, entry.topic));
