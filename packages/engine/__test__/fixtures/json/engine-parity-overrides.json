@@ -1,0 +1,171 @@
+{
+	"report": {
+		"schema": 1,
+		"engine_version": "0.0.0",
+		"okf_version": null,
+		"root": "<root>",
+		"profile": null,
+		"bundles": [
+			{
+				"name": "okf",
+				"path": "okf",
+				"access": "read-write",
+				"state": "present",
+				"declared_in": "project",
+				"concepts": 3,
+				"okf_version": "0.3",
+				"profile": null
+			},
+			{
+				"name": "aa",
+				"path": "aa",
+				"access": "read-write",
+				"state": "present",
+				"declared_in": "project",
+				"concepts": 1,
+				"okf_version": null,
+				"profile": null
+			}
+		],
+		"config_sources": [
+			{
+				"path": "<root>/okfit.toml",
+				"tier": "project"
+			}
+		],
+		"exit_code": 1,
+		"summary": {
+			"conformance_errors": 0,
+			"lint_errors": 2,
+			"lint_warnings": 3,
+			"lint_info": 1,
+			"profile_errors": 0,
+			"migration_findings": 0,
+			"concepts": 4
+		},
+		"diagnostics": [
+			{
+				"source": "core.lint",
+				"file": "",
+				"code": "override-unmatched",
+				"severity": "warning",
+				"message": "[overrides.ideas]: \"aa/ideas/**\" in files matches no file of the bundle",
+				"bundle": "aa"
+			},
+			{
+				"source": "core.lint",
+				"file": "ideas/x.md",
+				"code": "broken-links",
+				"severity": "info",
+				"message": "Link target \"missing.md\" does not exist in the bundle",
+				"range": {
+					"offset": 81,
+					"length": 18,
+					"line": 9,
+					"character": 4
+				},
+				"bundle": "aa"
+			},
+			{
+				"source": "core.lint",
+				"file": "",
+				"code": "override-unmatched",
+				"severity": "warning",
+				"message": "[overrides.gone]: \"okf/gone/**\" in files matches no file of the bundle",
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "a.md",
+				"code": "broken-links",
+				"severity": "warning",
+				"message": "Link target \"missing.md\" does not exist in the bundle",
+				"range": {
+					"offset": 81,
+					"length": 18,
+					"line": 9,
+					"character": 4
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "strict/c.md",
+				"code": "broken-links",
+				"severity": "error",
+				"message": "Link target \"missing.md\" does not exist in the bundle",
+				"range": {
+					"offset": 81,
+					"length": 18,
+					"line": 9,
+					"character": 4
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "strict/index.md",
+				"code": "missing-index",
+				"severity": "error",
+				"message": "Directory \"strict\" has no index.md",
+				"bundle": "okf"
+			}
+		]
+	},
+	"order": [
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "",
+			"code": "override-unmatched",
+			"severity": "warning",
+			"offset": null,
+			"message": "[overrides.gone]: \"okf/gone/**\" in files matches no file of the bundle"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "a.md",
+			"code": "broken-links",
+			"severity": "warning",
+			"offset": 81,
+			"message": "Link target \"missing.md\" does not exist in the bundle"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "strict/c.md",
+			"code": "broken-links",
+			"severity": "error",
+			"offset": 81,
+			"message": "Link target \"missing.md\" does not exist in the bundle"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "strict/index.md",
+			"code": "missing-index",
+			"severity": "error",
+			"offset": null,
+			"message": "Directory \"strict\" has no index.md"
+		},
+		{
+			"bundle": "aa",
+			"tier": "lint",
+			"file": "",
+			"code": "override-unmatched",
+			"severity": "warning",
+			"offset": null,
+			"message": "[overrides.ideas]: \"aa/ideas/**\" in files matches no file of the bundle"
+		},
+		{
+			"bundle": "aa",
+			"tier": "lint",
+			"file": "ideas/x.md",
+			"code": "broken-links",
+			"severity": "info",
+			"offset": 81,
+			"message": "Link target \"missing.md\" does not exist in the bundle"
+		}
+	]
+}

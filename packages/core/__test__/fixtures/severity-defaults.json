@@ -51,5 +51,13 @@
  "bundle-config-invalid": "error",
  "profile-unloadable": "error",
  "profile-contract-unsupported": "error",
- "profile-code-skipped": "info"
+ "profile-code-skipped": "info",
+ "shape-section-missing": "warning",
+ "shape-section-order": "info",
+ "shape-section-content": "warning",
+ "shape-section-unexpected": "info",
+ "shape-section-duplicate": "warning",
+ "shape-lead-missing": "warning",
+ "shape-section-words": "warning",
+ "override-unmatched": "warning"
 }

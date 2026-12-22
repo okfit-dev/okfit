@@ -6,7 +6,7 @@
 // scenario of `utils/set.ts`: the project's own `okf`, a checkout `shared` holding `kit` and `patterns`, and
 // `private`, declared only in `okfit.local.toml`.
 
-import { chmod, readFile, rm } from "node:fs/promises";
+import { chmod, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
@@ -49,6 +49,9 @@ const v02Set = (options?: Parameters<typeof setProject>[0]) => ({
 	"bundles/shared/kit/index.md": V02_INDEX,
 	"bundles/shared/patterns/index.md": V02_INDEX,
 });
+
+/** The preload that logs every file a run opens; see `utils/openObserver.mjs`. */
+const OPEN_OBSERVER = new URL("./utils/openObserver.mjs", import.meta.url).href;
 
 const V02_INDEX = '---\nokf_version: "0.2"\n---\n\n# Index\n';
 
@@ -123,9 +126,8 @@ describe("okfit validate over a bundle set", () => {
 		}),
 	);
 
-	// The engine's set step loads the other bundles only when a bundle it validates declares a reference, so a named
-	// bundle with none is validated alone, whatever another present bundle is. `runSet` loaded every present bundle and
-	// failed this run (exit 3) with the one it could not read.
+	// A run loads the bundles it validates and the present ones their declared references point into, and no others, so a
+	// named bundle with no references is validated alone, whatever another present bundle is.
 	it.effect.skipIf(process.getuid?.() === 0)(
 		"--bundle <name> validates a bundle with no references though another present bundle cannot be read",
 		() =>
@@ -144,7 +146,7 @@ describe("okfit validate over a bundle set", () => {
 					);
 					assert.deepStrictEqual(envelope.diagnostics, []);
 
-					// Control: `okf` declares a reference to `kit`, so it needs the set loaded and fails with the bundle it cannot read.
+					// Control: `okf` declares a reference to `kit`, so it needs `kit` loaded and fails when it cannot be read.
 					const referencing = yield* runOkfit(["validate", "--bundle", "okf"], sandbox);
 					assert.strictEqual(referencing.exitCode, 3, referencing.stderr);
 					assert.include(referencing.stderr, "kit");
@@ -152,9 +154,33 @@ describe("okfit validate over a bundle set", () => {
 					const all = yield* runOkfit(["validate"], sandbox);
 					assert.strictEqual(all.exitCode, 3, all.stderr);
 				}).pipe(Effect.ensuring(Effect.promise(() => chmod(unreadable, 0o644))));
-				// Control: the read permission is what fails them. Restored, the run that needs the set succeeds.
+				// Control: the read permission is what fails them. Restored, the run that needs `kit` succeeds.
 				const restored = yield* runOkfit(["validate", "--bundle", "okf"], sandbox);
 				assert.strictEqual(restored.exitCode, 0, restored.stderr);
+			}).pipe(Effect.provide(TestPlatform)),
+	);
+
+	// `okf` references `kit` and nothing else, so `patterns` is no part of the run (#622).
+	it.effect.skipIf(process.getuid?.() === 0)(
+		"validate and lint both ignore an unreadable bundle the named one does not reference, and both fail on one it does",
+		() =>
+			Effect.gen(function* () {
+				const sandbox = yield* Effect.promise(() => makeSandbox());
+				yield* Effect.promise(() => writeSeedInto(sandbox.cwd, setProject()));
+				const index = (bundle: string) => join(sandbox.cwd, "bundles", "shared", bundle, "index.md");
+				const exitCodes = (bundle: string, args: ReadonlyArray<string>) =>
+					Effect.gen(function* () {
+						yield* Effect.promise(() => chmod(index(bundle), 0o000));
+						const codes: Array<number> = [];
+						for (const command of ["validate", "lint"]) {
+							codes.push((yield* runOkfit([command, ...args, "--format", "json"], sandbox)).exitCode);
+						}
+						return codes;
+					}).pipe(Effect.ensuring(Effect.promise(() => chmod(index(bundle), 0o644))));
+				assert.deepStrictEqual(yield* exitCodes("patterns", ["--bundle", "okf"]), [0, 0]);
+				assert.deepStrictEqual(yield* exitCodes("kit", ["--bundle", "okf"]), [3, 3]);
+				// Control: over every bundle, `patterns` is selected.
+				assert.deepStrictEqual(yield* exitCodes("patterns", []), [3, 3]);
 			}).pipe(Effect.provide(TestPlatform)),
 	);
 
@@ -346,6 +372,34 @@ describe("okfit validate over a bundle set", () => {
 			);
 		}),
 	);
+	it.effect("lint --bundle X with a target of X opens each document it needs once", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* Effect.promise(() => makeSandbox());
+			yield* Effect.promise(() => writeSeedInto(sandbox.cwd, setProject()));
+			const log = join(sandbox.cwd, "opened.log");
+			for (const targets of [[], ["okf/idea.md"], ["idea"], ["idea", "okf/index.md"]]) {
+				yield* Effect.promise(() => writeFile(log, ""));
+				const run = yield* runOkfit(["lint", "--bundle", "okf", ...targets], {
+					cwd: sandbox.cwd,
+					env: { ...sandbox.env, OKFIT_TEST_OPEN_LOG: log },
+					nodeArgs: ["--import", OPEN_OBSERVER],
+				});
+				assert.strictEqual(run.exitCode, 0, `${targets.join(" ")}: ${run.stderr}`);
+				const opened = (yield* Effect.promise(() => readFile(log, "utf8")))
+					.split("\n")
+					.filter((path) => path.endsWith(".md"))
+					.map((path) => path.split("/").slice(-2).join("/"))
+					.sort();
+				// `okf` references `kit`, so both are read; `patterns` and `private` are not.
+				assert.deepStrictEqual(
+					opened,
+					["kit/index.md", "kit/x.md", "okf/idea.md", "okf/index.md"],
+					`targets: ${targets.join(" ")}`,
+				);
+			}
+		}).pipe(Effect.provide(TestPlatform)),
+	);
+
 	it.effect("--bundle X with a target that lies in another declared bundle is a usage error naming all three", () =>
 		Effect.gen(function* () {
 			for (const args of [
@@ -367,6 +421,39 @@ describe("okfit validate over a bundle set", () => {
 			assert.strictEqual(missing.result.exitCode, 64);
 			assert.notInclude(missing.result.stderr, "disagrees");
 		}),
+	);
+
+	it.effect.skipIf(process.getuid?.() === 0)(
+		"--bundle with targets ignores a bundle it does not need that cannot be read, and still names the bundle that holds one",
+		() =>
+			Effect.gen(function* () {
+				const sandbox = yield* Effect.promise(() => makeSandbox());
+				yield* Effect.promise(() => writeSeedInto(sandbox.cwd, setProject()));
+				const index = (bundle: string) => join(sandbox.cwd, "bundles", "shared", bundle, "index.md");
+				const run = (command: string, bundle: string, target: string) =>
+					runOkfit([command, "--bundle", bundle, target], sandbox);
+				yield* Effect.gen(function* () {
+					yield* Effect.promise(() => chmod(index("patterns"), 0o000));
+					for (const command of ["validate", "lint"]) {
+						for (const target of ["okf/idea.md", "idea"]) {
+							const held = yield* run(command, "okf", target);
+							assert.strictEqual(held.exitCode, 0, `${command} ${target}: ${held.stderr}`);
+						}
+						const other = yield* run(command, "okf", "x");
+						assert.strictEqual(other.exitCode, 64, other.stderr);
+						assert.include(other.stderr, "--bundle okf disagrees with x, which lies in bundle kit");
+						const missing = yield* run(command, "okf", "nothing-here.md");
+						assert.strictEqual(missing.exitCode, 64, missing.stderr);
+						assert.notInclude(missing.stderr, "disagrees");
+						// Control: the named bundle itself must load, whatever the target: an id, a path in it, a path in another.
+						for (const target of ["a", "bundles/shared/patterns/a.md", "okf/idea.md"]) {
+							const unread = yield* run(command, "patterns", target);
+							assert.strictEqual(unread.exitCode, 3, `${command} ${target}: ${unread.stderr}`);
+							assert.include(unread.stderr, 'bundles/shared/patterns" could not be read');
+						}
+					}
+				}).pipe(Effect.ensuring(Effect.promise(() => chmod(index("patterns"), 0o644))));
+			}).pipe(Effect.provide(TestPlatform)),
 	);
 
 	it.effect(

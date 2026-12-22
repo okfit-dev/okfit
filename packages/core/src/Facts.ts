@@ -1,10 +1,14 @@
+import type { MarkdownDocument, MarkdownOutline, OutlineShape } from "@effected/markdown";
 import type { DateTime, Option, Result } from "effect";
 import type { LoadedBundle, ParsedFile } from "./Bundle.js";
 import type { CheckScope } from "./Check.js";
 import type { Diagnostic } from "./Diagnostic.js";
+import type { UnknownLintKey } from "./FamilyConfig.js";
+import type { FileSelector } from "./FileScope.js";
 import type { LinkResolution, LinkTargets } from "./Graph.js";
 import type { OkfitConfig } from "./OkfitConfig.js";
 import type { ScaffoldDefinition, ScaffoldOptionUnknown } from "./Scaffold.js";
+import type { ResolvedShape } from "./Shape.js";
 
 /**
  * The name of one fact a check reads: a typed handle, never a value. `scope` is the widest unit the fact
@@ -70,6 +74,15 @@ export interface TagRules {
 export type Scaffolds = Readonly<Record<string, Result.Result<ScaffoldDefinition, ScaffoldOptionUnknown>>>;
 
 /**
+ * The resolved shape of each concept type that declares one, by type name: what {@link Facts.Shapes} holds. A type with
+ * no shape, or whose shape is `false`, has no entry. A map, so a type named `constructor` or `__proto__` is an entry like
+ * any other and a type named `toString` is not one.
+ *
+ * @public
+ */
+export type ResolvedShapes = ReadonlyMap<string, ResolvedShape>;
+
+/**
  * What a check says about the config file itself: the top-level keys it did not recognise (in the order the file gave
  * them), the dotted paths of the keys it ignored under a known table (sorted, one record across every layer), the
  * `okf_version` it states and the path it was read from.
@@ -87,7 +100,23 @@ export interface ConfigFileFacts {
 }
 
 /**
- * What `missing-index` reads of a bundle's layout.
+ * What `override-unmatched` reads of a config: which files each `[overrides.<id>]` selects, and how a path of the bundle
+ * is spelt for its globs.
+ *
+ * @public
+ */
+export interface OverrideSelectors {
+	/** What turns a bundle-relative path into one the globs are written against. */
+	readonly prefix: string;
+	/**
+	 * Sorted by id. One whose `files` are the profile's is left out, whatever else the project adds to it: the project did
+	 * not write the globs and cannot fix them.
+	 */
+	readonly entries: ReadonlyArray<FileSelector & { readonly id: string }>;
+}
+
+/**
+ * What `missing-index` and `override-unmatched` read of a bundle's layout.
  *
  * @public
  */
@@ -100,6 +129,23 @@ export interface BundleLayout {
 	readonly readChangedIndexes: ReadonlySet<string>;
 }
 
+/**
+ * One Markdown file as {@link Facts.Markdown} holds it, whatever the file is to the bundle: its text and the parse of
+ * that text.
+ *
+ * @public
+ */
+export interface MarkdownFile {
+	/** The file as the load read it, frontmatter included. */
+	readonly text: string;
+	/**
+	 * The parse of `text` as `Bundle.parseDocument` gives it, so every offset is an offset into `text`. `undefined` only
+	 * when the kit cannot parse the file (nesting past its limit). A file whose frontmatter fence never closes has a parse
+	 * in which the fence is ordinary text.
+	 */
+	readonly document: MarkdownDocument | undefined;
+}
+
 const key = <A>(name: string, scope: CheckScope): FactKey<A> => ({ _tag: "FactKey", name, scope });
 
 /**
@@ -110,6 +156,24 @@ const key = <A>(name: string, scope: CheckScope): FactKey<A> => ({ _tag: "FactKe
 export const Facts = {
 	/** One document's parse: its concept (when it is one), its parse findings, its index or log. */
 	Document: key<ParsedFile>("Document", "document"),
+	/**
+	 * One concept's heading outline, with the source range and the counts of every section: what a check reads to place a
+	 * finding or to insert a missing section. `undefined` when the file is no concept. It is a new value on every edit
+	 * that reparses the document, so a check that reads it reruns on each; a check that reads only what a section holds
+	 * reads {@link Facts.OutlineShape}.
+	 */
+	Outline: key<MarkdownOutline | undefined>("Outline", "document"),
+	/**
+	 * The same outline without its ranges and counts, compared with `Equal.equals`: an edit that changes prose or moves
+	 * offsets leaves it equal, so a check that reads it does not rerun. `undefined` when the file is no concept.
+	 */
+	OutlineShape: key<OutlineShape | undefined>("OutlineShape", "document"),
+	/**
+	 * The text and the parse of any Markdown file the walk loads: a concept, an index, a log or none of these. `undefined`
+	 * when the read was refused. Two values are equal when the text is, so a check that reads it reruns for a file only
+	 * when that file's text changes. It is core's own and not in {@link ProfileFacts}.
+	 */
+	Markdown: key<MarkdownFile | undefined>("Markdown", "document"),
 	/** What every document's links resolve against: the bundle's files, concept ids and heading slugs. */
 	LinkTargets: key<LinkTargets>("LinkTargets", "bundle"),
 	/**
@@ -127,6 +191,12 @@ export const Facts = {
 	Now: key<DateTime.Utc>("Now", "set"),
 	/** The concept types and concept-level requirements the config declares, without a type's scaffold. */
 	TypeRules: key<TypeRules>("TypeRules", "bundle"),
+	/**
+	 * The resolved shape of every concept type that declares one, for the whole bundle: each `[types.<Name>.shape]`
+	 * resolved (`Shape.resolve`), the resolution's notes included. Two values are equal when every shape is, so a config
+	 * rebuilt from the same declarations and an edit of any other key leave it.
+	 */
+	Shapes: key<ResolvedShapes>("Shapes", "bundle"),
 	/** The tag definitions the config declares and the tags every concept must carry. */
 	Tags: key<TagRules>("Tags", "bundle"),
 	/** The scaffold of each declared type, resolved: what `okfit new` makes a concept of the type with. */
@@ -135,9 +205,19 @@ export const Facts = {
 	Actors: key<OkfitConfig["actors"]>("Actors", "bundle"),
 	/** The config file's own state: its unknown keys, its `okf_version` and its path. */
 	ConfigFile: key<ConfigFileFacts>("ConfigFile", "bundle"),
+	/**
+	 * The keys of `[lint]` and of each override's `lint` that set nothing under the bundle's profile (`unknownFamilyKeys`).
+	 * Two values are equal when they name the same keys in the same words, so an edit of a level leaves it.
+	 */
+	UnknownLintKeys: key<ReadonlyArray<UnknownLintKey>>("UnknownLintKeys", "bundle"),
+	/**
+	 * What each override of the config selects. Two values are equal when they select by the same globs and kinds, so an edit
+	 * of what an override sets leaves it.
+	 */
+	OverrideSelectors: key<OverrideSelectors>("OverrideSelectors", "bundle"),
 	/** The globs of `[bundle] non_concepts`, or `undefined` when the key is absent. */
 	NonConcepts: key<ReadonlyArray<string> | undefined>("NonConcepts", "bundle"),
-	/** The bundle's layout, enough for `missing-index`. */
+	/** The bundle's layout, enough for `missing-index` and `override-unmatched`. */
 	Layout: key<BundleLayout>("Layout", "bundle"),
 	/** The `okf_version` the bundle-root `index.md` declares, as written (`OkfVersion.declared`). */
 	DeclaredVersion: key<Option.Option<string>>("DeclaredVersion", "bundle"),
@@ -148,3 +228,27 @@ export const Facts = {
 	 */
 	Walk: key<ReadonlyArray<Diagnostic>>("Walk", "bundle"),
 } as const;
+
+/**
+ * The facts a profile's code may read: the profile contract's own list, handed to `register(api)` as `api.Facts`. Each is
+ * the same handle as in {@link Facts}. A new key of {@link Facts} is left out on purpose, so core can add a fact without
+ * promising it to profiles; adding a key here widens the profile contract.
+ *
+ * @public
+ */
+export const ProfileFacts = Object.freeze({
+	Document: Facts.Document,
+	LinkTargets: Facts.LinkTargets,
+	SupersededByTarget: Facts.SupersededByTarget,
+	Bundle: Facts.Bundle,
+	Now: Facts.Now,
+	TypeRules: Facts.TypeRules,
+	Tags: Facts.Tags,
+	Scaffolds: Facts.Scaffolds,
+	Actors: Facts.Actors,
+	ConfigFile: Facts.ConfigFile,
+	NonConcepts: Facts.NonConcepts,
+	Layout: Facts.Layout,
+	DeclaredVersion: Facts.DeclaredVersion,
+	Walk: Facts.Walk,
+});

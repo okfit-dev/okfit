@@ -11,10 +11,14 @@ import { VerifySelectionError } from "../errors.js";
  * `verified` entry is bound, current by OKF 0.3 §5.3 (its `at` is not before `generated.at`), and covering the
  * concept's current content, and `"not-current"` means the concept's `generated.at` is later than the verification
  * time, so a verification made then would not count (OKF 0.3 §5.3). `"changed-during-read"` is a concept that
- * changed under the load and so was not considered at all (a transient skip: run the batch again). `"symlinked"` is a
+ * changed under the load, and so was not considered, or was edited or deleted between the load and its write (a
+ * transient skip: run the batch again). `"symlinked"` is a
  * concept that is, or sits under, a link that stays inside the bundle: nothing is written through a link, so it is
  * passed over and the file it points to is verified under its own id (#534). `"symlink-escape"` is the same for a link
  * that leaves the bundle (or cannot be resolved): it has no file inside the bundle to verify instead.
+ * `"changed-since-shown"` and `"content-unhashable"` are given only for a concept the person was shown (`shown` of
+ * `runVerifyIds`, #605): the first when its text differs from what was shown, or it is gone; the second when its
+ * content cannot be hashed, so there is nothing to bind a verification to.
  *
  * @public
  */
@@ -26,7 +30,9 @@ export type VerifyBatchSkipReason =
 	| "not-current"
 	| "changed-during-read"
 	| "symlinked"
-	| "symlink-escape";
+	| "symlink-escape"
+	| "changed-since-shown"
+	| "content-unhashable";
 
 /**
  * Why a verification at `at` would not count for a concept (OKF 0.3 5.3), as encoded timestamps. `kind` compares
@@ -215,6 +221,8 @@ export interface PickerCandidate {
 	 * preview diff is measured from; `null` when nothing is bound.
 	 */
 	readonly boundAt: string | null;
+	/** The text of the concept file this row was made from, without a BOM: what `runVerifyIds` compares as `shown`. */
+	readonly source: string;
 }
 
 const boundAtOf = (concept: LoadedConcept): string | null => {
@@ -258,6 +266,7 @@ export const selectPickerCandidates = (
 			stale: signals.get(id)?.stale ?? false,
 			path: concept.path,
 			boundAt: boundAtOf(concept),
+			source: concept.document.source,
 		});
 	}
 	return rows.toSorted((a, b) => (a.type < b.type ? -1 : a.type > b.type ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -296,6 +305,7 @@ export const selectStaleCandidates = (
 			stale: signals.get(item.id)?.stale ?? false,
 			path: concept.path,
 			boundAt: boundAtOf(concept),
+			source: concept.document.source,
 		});
 	}
 	return rows.toSorted((a, b) => (a.type < b.type ? -1 : a.type > b.type ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

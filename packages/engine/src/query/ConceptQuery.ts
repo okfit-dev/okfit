@@ -1,7 +1,7 @@
 import type { DerivedStatus, GraphNodeKind, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
 import { ConceptId, Derive, Graph } from "@okfit/core";
 import type { ConceptSignal } from "@okfit/profiles";
-import { Effect, Option, Result } from "effect";
+import { Effect, Option } from "effect";
 import { changedConceptIds } from "../changedDuringLoad.js";
 import { QueryConceptNotFoundError, QueryUnknownVocabularyError } from "../errors.js";
 import type { ConceptRef, SetGraphResult } from "../graph/runSet.js";
@@ -244,27 +244,43 @@ export const ConceptQuery = {
 		}),
 	/**
 	 * {@link ConceptQuery.list} over several bundles: each concept comes with its bundle, bundles in the order given and
-	 * concepts by id within one. A type or tag is judged against each bundle's own vocabulary, so a bundle that does not
-	 * declare it contributes nothing; a value that no bundle declares fails as `list` does (the first bundle's error).
+	 * concepts by id within one. A type or tag is accepted when any of the members declares it; the first one that none
+	 * declares fails (types before tags), with the names all the members declare as `valid`. A bundle is then filtered
+	 * by its own vocabulary: by the requested types it declares, and it contributes nothing when it declares none of
+	 * them or lacks a requested tag. No members is an empty list, whatever the filter.
 	 */
 	listInSet: (
 		members: ReadonlyArray<SetConceptMember>,
 		filter: ConceptFilter,
 	): Effect.Effect<ReadonlyArray<BundleConcept>, QueryUnknownVocabularyError> =>
 		Effect.gen(function* () {
-			const found: Array<BundleConcept> = [];
-			let firstFailure: QueryUnknownVocabularyError | undefined;
-			let succeeded = 0;
-			for (const member of members) {
-				const listed = yield* Effect.result(ConceptQuery.list(member.bundle, member.config, filter, member.signals));
-				if (Result.isFailure(listed)) {
-					firstFailure ??= listed.failure;
-					continue;
-				}
-				succeeded += 1;
-				for (const concept of listed.success) found.push({ bundle: member.name, concept });
+			if (members.length === 0) return [];
+			const types = filter.types ?? [];
+			const tags = filter.tags ?? [];
+			const declaredTypes = new Set(members.flatMap(({ config }) => Object.keys(config.types ?? {})));
+			const declaredTags = new Set(members.flatMap(({ config }) => Object.keys(config.tags ?? {})));
+			const type = types.find((name) => !declaredTypes.has(name));
+			if (type !== undefined) {
+				return yield* Effect.fail(
+					new QueryUnknownVocabularyError({ kind: "type", requested: type, valid: [...declaredTypes].toSorted() }),
+				);
 			}
-			if (succeeded === 0 && firstFailure !== undefined) return yield* Effect.fail(firstFailure);
+			const tag = tags.find((name) => !declaredTags.has(name));
+			if (tag !== undefined) {
+				return yield* Effect.fail(
+					new QueryUnknownVocabularyError({ kind: "tag", requested: tag, valid: [...declaredTags].toSorted() }),
+				);
+			}
+			const found: Array<BundleConcept> = [];
+			for (const member of members) {
+				const ownTypes = types.filter((name) => Object.hasOwn(member.config.types ?? {}, name));
+				// `list` reads an empty `types` as no filter, so a member that declares none of them is skipped here.
+				if (types.length > 0 && ownTypes.length === 0) continue;
+				if (!tags.every((name) => Object.hasOwn(member.config.tags ?? {}, name))) continue;
+				const narrowed = { ...filter, types: ownTypes };
+				const listed = yield* ConceptQuery.list(member.bundle, member.config, narrowed, member.signals);
+				for (const concept of listed) found.push({ bundle: member.name, concept });
+			}
 			return found;
 		}),
 

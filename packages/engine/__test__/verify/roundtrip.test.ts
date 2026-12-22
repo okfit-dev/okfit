@@ -9,6 +9,7 @@ import { Derivation, GitHistory, Trust } from "@okfit/profiles";
 import { DateTime, Effect, FileSystem, Layer, Option } from "effect";
 import { runSync } from "../../src/sync/run.js";
 import { runRevoke, runVerify } from "../../src/verify/run.js";
+import { entryOf } from "../utils/entry.js";
 import { countLines } from "../utils/frontmatter.js";
 import { identityConfigGet } from "../utils/gitIdentity.js";
 import { TestPlatform } from "../utils/platform.js";
@@ -67,13 +68,23 @@ describe("integrity round trip: sync, verify, re-stamp, re-verify, revoke", () =
 				const read = () => Effect.promise(() => readFile(file, "utf8"));
 				const layer = services(root);
 				const sync = () =>
-					runSync({ bundleRoot: root, config, modes: new Set(["generated"]), dryRun: false }).pipe(
-						Effect.provide(layer),
-					);
+					runSync({
+						bundleRoot: root,
+						entry: entryOf(root, "read-write"),
+						config,
+						modes: new Set(["generated"]),
+						dryRun: false,
+					}).pipe(Effect.provide(layer));
 				const verify = (at: DateTime.Utc) =>
-					runVerify({ id: "decisions/a", bundleRoot: root, projectRoot: root, config, at, dryRun: false }).pipe(
-						Effect.provide(layer),
-					);
+					runVerify({
+						id: "decisions/a",
+						bundleRoot: root,
+						entry: entryOf(root, "read-write"),
+						projectRoot: root,
+						config,
+						at,
+						dryRun: false,
+					}).pipe(Effect.provide(layer));
 				const signal = () =>
 					Effect.gen(function* () {
 						const bundle = yield* Bundle.load({ root });
@@ -131,6 +142,7 @@ describe("integrity round trip: sync, verify, re-stamp, re-verify, revoke", () =
 				const revoked = yield* runRevoke({
 					id: "decisions/a",
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					dryRun: false,

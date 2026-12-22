@@ -186,8 +186,8 @@ export class SubmitGitHub extends Context.Service<
 		readonly connect: (token: Redacted.Redacted<string>) => Layer.Layer<GitHubClient | PullRequest>;
 		/**
 		 * The required checks of pull request `pr` whose latest run on `headSha` failed, timed out, was cancelled or needs
-		 * an action, as sanitized names. Runs with the services `connect` built and a `Repo`. Never fails: any read failure
-		 * is `{ failedRequired: [] }`.
+		 * an action, as sanitized names. Runs with the services `connect` built and a `Repo`. Never fails: a typed read
+		 * failure, or no answer within ten seconds, is `{ failedRequired: [] }`. A defect is a bug and is not hidden.
 		 */
 		readonly headChecks: (
 			pr: number,
@@ -217,7 +217,7 @@ export class SubmitGitHub extends Context.Service<
 				Effect.provide(Layer.mergeAll(Ruleset.layer, CheckRun.layer)),
 				Effect.timeoutOption("10 seconds"),
 				Effect.map(Option.getOrElse((): HeadChecks => ({ failedRequired: [] }))),
-				Effect.catchCause(() => Effect.succeed<HeadChecks>({ failedRequired: [] })),
+				Effect.catch(() => Effect.succeed<HeadChecks>({ failedRequired: [] })),
 			),
 	});
 }

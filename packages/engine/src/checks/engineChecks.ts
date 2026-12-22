@@ -1,12 +1,13 @@
 import type { AnyCheck, DiskFactsShape, GitFactsShape } from "@okfit/core";
 import { Check, DiskFacts, Facts, GitFacts, OkfVersion } from "@okfit/core";
 import { Effect, Path } from "effect";
-import type { ReferenceContext, ReferenceDisk } from "../validate/references.js";
+import type { ReferenceContext, ReferenceDisk, ReferenceResolution } from "../validate/references.js";
 import {
 	locateOwnReferenceOn,
 	referenceFindings,
 	referenceValuesIn,
 	resolveReferenceOn,
+	undeclaredRenders,
 } from "../validate/references.js";
 import type { ResourceDisk } from "../validate/repository.js";
 import { locateResourceOn, realOrAbsentOn } from "../validate/repository.js";
@@ -45,6 +46,17 @@ const NO_PROJECT = (projectRoot: string): boolean => projectRoot === "";
 
 /** Every finding a check gives is an `error`: the runner re-severities it by code (and drops an `off` one). */
 const AT = "error" as const;
+
+/** The severities the `references` check reports at. */
+const REFERENCES_AT = { undeclared: AT, "not-mounted": AT, missing: AT, "local-only": AT } as const;
+
+/** The context of a bundle that declares no references. */
+const NO_REFERENCES: ReferenceContext = {
+	references: new Map(),
+	loaded: new Map(),
+	localOnly: new Set(),
+	declaredIn: "project",
+};
 
 /**
  * The engine's own lints as checks, one per lint of `validate/`: the bodies are the lints' (`resourceFindings`,
@@ -157,8 +169,10 @@ export const EngineChecks = {
 			}),
 	}),
 	/**
-	 * The four `reference-*` codes for one document's named references, against the context the set step committed. A
-	 * bundle with no context, or one that declares no references, answers `[]`.
+	 * The four `reference-*` codes for one document's named references, against the context the set step committed. In a
+	 * bundle with no context, or one that declares no references, a value with a colon may be anything and is left alone,
+	 * except a Publication's render source: the profile's orphan finding leaves one of that shape to this check, so it is
+	 * `reference-undeclared` here unless the bundle's own config declares the name (a run given no context cannot resolve it).
 	 */
 	references: Check.make({
 		id: "references",
@@ -173,18 +187,30 @@ export const EngineChecks = {
 			targets: Facts.LinkTargets,
 			types: Facts.TypeRules,
 			context: EngineFacts.References,
+			declared: EngineFacts.DeclaredReferences,
 		},
-		run: ({ values: { document, targets, types, context } }) =>
+		run: ({ values: { document, targets, types, context, declared } }) =>
 			Effect.gen(function* () {
 				const concept = document.concept;
-				if (concept === undefined || context === undefined || context.references.size === 0) return [];
+				if (concept === undefined) return [];
+				if (context === undefined || context.references.size === 0) {
+					return yield* referenceFindings(
+						undeclaredRenders(concept, types, targets),
+						context ?? NO_REFERENCES,
+						REFERENCES_AT,
+						(value) => {
+							const text = value.trim();
+							const name = text.slice(0, text.indexOf(":"));
+							return Effect.succeed<ReferenceResolution>(
+								declared.includes(name) ? { _tag: "none" } : { _tag: "undeclared", name },
+							);
+						},
+					);
+				}
 				const path = yield* Path.Path;
 				const disk = referenceDiskOf(yield* DiskFacts);
-				return yield* referenceFindings(
-					referenceValuesIn(concept, types, targets),
-					context,
-					{ undeclared: AT, "not-mounted": AT, missing: AT, "local-only": AT },
-					(value) => resolveReferenceOn(disk, path, context, value),
+				return yield* referenceFindings(referenceValuesIn(concept, types, targets), context, REFERENCES_AT, (value) =>
+					resolveReferenceOn(disk, path, context, value),
 				);
 			}),
 	}),

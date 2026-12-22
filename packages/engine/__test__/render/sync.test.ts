@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
-import { SyncEnvelope, syncEnvelope } from "../../src/render/sync.js";
+import { PublicationEnvelope, SyncEnvelope, syncEnvelope } from "../../src/render/sync.js";
 import type { SyncResult } from "../../src/sync/run.js";
 import { ENGINE_VERSION } from "../../src/version.js";
 
@@ -127,6 +127,22 @@ describe("syncEnvelope", () => {
 		assert.strictEqual(built.dry_run, true);
 		assert.strictEqual(built.exit_code, 0);
 		assert.deepStrictEqual(Schema.decodeUnknownSync(SyncEnvelope)(Schema.encodeSync(SyncEnvelope)(built)), built);
+	});
+
+	it("a publication's digest row may be stamped, kept for a bundle that is not mounted, or never stamped", () => {
+		const publication = {
+			id: "publications/pr",
+			written: true,
+			digests: [
+				{ path: "kit:x.md", body: "0123456789abcdef" },
+				{ path: "gone:y.md", body: "fedcba9876543210", state: "not-mounted" as const },
+				{ path: "gone:z.md", state: "not-mounted" as const },
+			],
+		};
+		assert.deepStrictEqual(Schema.decodeUnknownSync(PublicationEnvelope)(publication), publication);
+		assert.throws(() =>
+			Schema.decodeUnknownSync(PublicationEnvelope)({ ...publication, digests: [{ path: "x", state: "gone" }] }),
+		);
 	});
 
 	it("omits the publication key when none is given", () => {

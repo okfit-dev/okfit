@@ -10,12 +10,13 @@ import { DistributionField } from "./distribution.js";
 import { tally } from "./exit.js";
 import type { RenderedDiagnostic } from "./sort.js";
 import { sort } from "./sort.js";
+import { ReportSource } from "./source.js";
 
 const FixKind = Schema.Literals(["okf-version", "root-relative-path"] satisfies ReadonlyArray<MigrationFixKind>);
 
 /** One entry of the `diagnostics` array (K-21). @public */
 export const JsonDiagnostic = Schema.Struct({
-	source: Schema.Literals(["core.conformance", "core.lint", "profile", "migrate"]),
+	source: ReportSource,
 	file: Schema.String,
 	code: Schema.String,
 	severity: DiagnosticSeverity,

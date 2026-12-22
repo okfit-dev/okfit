@@ -32,7 +32,7 @@ import { GitHistory } from "@okfit/profiles";
 import { Console, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { configFlag, noLocalFlag } from "../internal/bundle-flag.js";
-import { resolveSet } from "../internal/bundle-set.js";
+import { printEnclosingNote, resolveSet } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
 import { MountLayer } from "../internal/mount-layer.js";
 import { rootFlag } from "../internal/root.js";
@@ -244,18 +244,21 @@ const handle = (mode: BundlesMode, input: BundlesInput & { readonly fetch: boole
 		const distribution = yield* CurrentDistribution;
 		const json = input.format === "json";
 
-		const resolve = resolveSet({
-			root: input.root,
-			config: input.config,
-			// These commands act on checkouts, not bundles: there is no --bundle here.
-			bundle: Option.none(),
-			noLocal: input.noLocal,
-			cwd,
-			requireRoot: false,
-		});
+		const resolve = (enclosingNote: boolean) =>
+			resolveSet({
+				root: input.root,
+				config: input.config,
+				// These commands act on checkouts, not bundles: there is no --bundle here.
+				bundle: Option.none(),
+				noLocal: input.noLocal,
+				cwd,
+				requireRoot: false,
+				enclosingNote,
+			});
 
 		const body = Effect.gen(function* () {
-			const project = yield* resolve;
+			// `bundles add` printed the note before it wrote the declaration.
+			const project = yield* resolve(input.added === undefined);
 			const names = input.names;
 			let reports: ReadonlyArray<CheckoutReport>;
 			let setError: { readonly message: string; readonly hint: string | undefined } | undefined;
@@ -271,7 +274,7 @@ const handle = (mode: BundlesMode, input: BundlesInput & { readonly fetch: boole
 				// exist: two mounted repositories each hold a bundle of one name) the write is still reported, from its own
 				// reports, and the failure rides beside it: it never hides what was changed.
 				const again = yield* Effect.result(
-					Effect.flatMap(resolve, (next) => inspectCheckouts(next.set, { fetch: false, names })),
+					Effect.flatMap(resolve(false), (next) => inspectCheckouts(next.set, { fetch: false, names })),
 				);
 				if (Result.isSuccess(again)) {
 					reports = mergeFresh(written, again.success);
@@ -445,8 +448,10 @@ const failure = (error: { readonly message: string }, json: boolean, distributio
 /**
  * `okfit bundles add`: validate first (the config's own checks and the engine's per-checkout rules, on the set the
  * declaration would make, with nothing written), then write the table, then mount that one checkout.
+ *
+ * @internal
  */
-const handleAdd = (input: {
+export const handleAdd = (input: {
 	readonly repo: string;
 	readonly root: Option.Option<string>;
 	readonly config: Option.Option<string>;
@@ -497,6 +502,8 @@ const handleAdd = (input: {
 				cwd,
 				noLocal: false,
 			});
+			// First, as `selectSet` prints it, and once: the resolves below leave it out.
+			yield* printEnclosingNote(resolved.projectRoot, { cwd, noLocal: false });
 			const project = resolved.sources.find((source) => source.tier === "project");
 			if (project === undefined) {
 				return yield* new DeclareCheckoutError({
@@ -541,6 +548,7 @@ const handleAdd = (input: {
 					noLocal: false,
 					cwd,
 					requireRoot: false,
+					enclosingNote: false,
 				});
 				const tracked = yield* localTrackedFindings(again.set).pipe(Effect.provide(Git.layer));
 				for (const finding of tracked) yield* Console.error(`warning: ${oneLine(finding.message)}`);
@@ -640,9 +648,14 @@ const submitFlags = {
 	),
 	title: Flag.String("title").pipe(
 		Flag.optional,
-		Flag.withDescription("the commit subject and the pull request title (required unless --check)"),
+		Flag.withDescription(
+			"the commit subject and the pull request title, also when the submit updates a pull request (required unless --check)",
+		),
 	),
-	body: Flag.String("body").pipe(Flag.optional, Flag.withDescription("the pull request body")),
+	body: Flag.String("body").pipe(
+		Flag.optional,
+		Flag.withDescription("the pull request body (not changed when the submit updates a pull request)"),
+	),
 	check: Flag.Boolean("check").pipe(
 		Flag.withDefault(false),
 		Flag.withDescription("run only the local checks and say what a submit would do: no network, nothing written"),
@@ -778,13 +791,13 @@ const settleFlags = {
 	remoteOnly: Flag.Boolean("remote-only").pipe(
 		Flag.withDefault(false),
 		Flag.withDescription(
-			"never change the checkout's files, index, HEAD or branches (what the background monitor runs): it may still push, ask for a merge and write the record",
+			"never change the checkout's files, index, HEAD or branches, but for the okfit-submit/<topic> branch and temporary worktree a killed run left, which it removes (what the background monitor runs): it may still fetch, push, ask for a merge and write the record",
 		),
 	),
 	drop: Flag.String("drop").pipe(
 		Flag.atLeast(0),
 		Flag.withDescription(
-			"forget an in-flight entry of the one named checkout, by topic or by '#<n>' position quoted (for example '#12'; an unquoted # starts a shell comment); its pull request is left open; repeatable",
+			"forget an in-flight entry of the one named checkout, or take out a commit an earlier update left behind with no entry, by topic or by '#<n>' position quoted (for example '#12'; an unquoted # starts a shell comment); its pull request is left open; repeatable",
 		),
 	),
 	names: namesArg,
@@ -922,7 +935,7 @@ export const bundlesSettleCommand = Command.make(
 ).pipe(
 	Command.withGlobalFlags([Format]),
 	Command.withDescription(
-		"Bring the pull requests okfit opened for writable checkouts up to date: land the merged ones into the checkout, withdraw the closed ones (their change is saved as a patch under the checkout's git directory), and repair a conflict or a failed check. A change that needs a person's edit is marked needs-resolution; edit the files it names, then run okfit bundles submit with the same --topic. --check changes nothing; --remote-only never touches the checkout's files, index, HEAD or branches (the background monitor's mode); --drop <topic> forgets one in-flight entry of the one named checkout and leaves its pull request open (write a position as '#<n>', quoted, since an unquoted # starts a shell comment). The GitHub token comes from GH_TOKEN, GITHUB_TOKEN or `gh auth token`, never a flag. A refused request exits 64, a change that needs resolving or a failed step exits 1.",
+		"Bring the pull requests okfit opened for writable checkouts up to date: land the merged ones into the checkout, withdraw the closed ones (their change is saved as a patch under the checkout's git directory), and repair a conflict or a failed check. A change that needs a person's edit is marked needs-resolution; edit the files it names, then run okfit bundles submit with the same --topic. --check changes nothing; --remote-only never touches the checkout's files, index, HEAD or branches (the background monitor's mode); --drop <topic> forgets one in-flight entry of the one named checkout and leaves its pull request open, or takes out a commit an earlier update left behind with no entry; the change is saved as a patch when it has a commit (write a position as '#<n>', quoted, since an unquoted # starts a shell comment). The GitHub token comes from GH_TOKEN, GITHUB_TOKEN or `gh auth token`, never a flag. A refused request exits 64, a change that needs resolving or a failed step exits 1.",
 	),
 );
 

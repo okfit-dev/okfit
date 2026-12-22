@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { deflateSync } from "node:zlib";
@@ -217,8 +216,8 @@ export const plantShortName = (world: SettleWorld, ref: string) =>
  * checking them against the name. A fetch that brings `target` then keeps the forgery, since the object is "present".
  */
 export const forgeLooseObject = (world: SettleWorld, from: string, forged: string, target: string) =>
-	Effect.sync(() => {
-		const raw = execFileSync("git", ["-C", from, "cat-file", "commit", forged]);
+	Effect.gen(function* () {
+		const raw = yield* GitFixture.gitBytes(from, ["cat-file", "commit", forged]);
 		const dir = join(world.checkout, ".git", "objects", target.slice(0, 2));
 		mkdirSync(dir, { recursive: true });
 		writeFileSync(join(dir, target.slice(2)), deflateSync(Buffer.concat([Buffer.from(`commit ${raw.length}\0`), raw])));

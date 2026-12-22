@@ -82,7 +82,7 @@ describe("localTrackedFindings", () => {
 		withDir("okfit-lt-", (dir) =>
 			Effect.gen(function* () {
 				const keeper = (level: string) => ({
-					"okfit.toml": `profile = "none"\n[bundles.okf]\npath = "okf"\n[lint]\nconfig_local_tracked = "${level}"\n`,
+					"okfit.toml": `[bundles.okf]\npath = "okf"\n[lint]\nconfig_local_tracked = "${level}"\n`,
 					"okf/index.md": "# Index\n",
 				});
 				yield* seeded(dir, keeper("error"));

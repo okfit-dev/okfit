@@ -8,6 +8,7 @@ import { planMove, runMove } from "../../src/move/run.js";
 import type { ProjectSeed } from "../fixtures/bundles.js";
 import { V03_PROJECT } from "../fixtures/bundles.js";
 import { denyAccess, linkOutOnSecondOpen, mountProject, seedPlatform } from "../utils/bundle.js";
+import { entryOf, setOf } from "../utils/entry.js";
 
 const AT = DateTime.makeUnsafe("2026-09-16T12:00:00Z");
 const config: OkfitConfig = { ...OkfitConfig.DEFAULTS, types: { Metric: {}, "Attested Computation": {} } };
@@ -20,6 +21,8 @@ const move = (to = "metrics/gross-margin", from = "metrics/margin", dryRun = fal
 	to,
 	cwd: "/repo/okf",
 	bundleRoot: "/repo/okf",
+	entry: entryOf("/repo/okf", "read-write"),
+	set: setOf([entryOf("/repo/okf", "read-write")]),
 	config,
 	now: AT,
 	dryRun,
@@ -130,6 +133,34 @@ describe("mv over a non-concept file agrees with the same body in a concept", ()
 			assert.isAbove(fine.edits.length, 0);
 		}),
 	);
+
+	for (const [what, at, change] of [
+		["removed before", "before", () => Effect.void],
+		[
+			"saved again during",
+			"after",
+			(fs: FileSystem.FileSystem, file: string) => fs.writeFileString(file, "# Saved again\n"),
+		],
+	] as const) {
+		it.effect(`a Markdown file ${what} its read, after the load, refuses the move (changed-during-read)`, () =>
+			Effect.gen(function* () {
+				const file = "/repo/okf/README.md";
+				let opens = 0;
+				const swap = MemoryFileSystem.interleave((fs) => Effect.andThen(fs.remove(file), change(fs, file)), {
+					path: file,
+					at,
+					when: () => ++opens === 2,
+				});
+				const error = yield* Effect.flip(
+					plan(mountProject({ ...V03_PROJECT, "okf/README.md": "# Read me\n" }), undefined, { open: swap }),
+				);
+				assert.strictEqual(swap.ran, 1);
+				assert.instanceOf(error, MoveError);
+				const { reason, detail } = error as MoveError;
+				assert.deepStrictEqual({ reason, detail }, { reason: "changed-during-read", detail: "README.md" });
+			}),
+		);
+	}
 
 	it.effect("an empty frontmatter block is a non-concept: the move runs and the link is rewritten", () =>
 		Effect.gen(function* () {

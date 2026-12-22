@@ -9,6 +9,7 @@ import { DateTime, Effect, Layer, Option } from "effect";
 import { planSync } from "../../src/sync/run.js";
 import { V03_PROJECT } from "../fixtures/bundles.js";
 import { ROOT, mountProject, seedPlatform } from "../utils/bundle.js";
+import { entryOf } from "../utils/entry.js";
 
 /**
  * A concept that changes under the load (an editor's atomic save) is left out of the loaded bundle. Sync must not
@@ -56,6 +57,7 @@ describe("planSync: a file that changed during the load", () => {
 		);
 	const options = {
 		bundleRoot: ROOT,
+		entry: entryOf(ROOT, "read-write"),
 		config: OkfitConfig.DEFAULTS,
 		modes: new Set(["index", "log"] as const),
 		dryRun: true,

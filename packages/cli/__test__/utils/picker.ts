@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Git } from "@effected/git";
@@ -84,6 +84,10 @@ export const withBundle = <A, E, R>(
 	);
 
 export const read = (root: string, file: string) => Effect.promise(() => readFile(join(root, file), "utf8"));
+
+/** Adds a line to a bundle file, as an editor would while a screen is up. */
+export const appendLine = (root: string, file: string, line: string) =>
+	Effect.promise(() => appendFile(join(root, file), `\n${line}\n`));
 
 /** Replaces {@link DIGEST} in the named bundle files with each concept's real content digest (it excludes `integrity`). */
 export const bindFixtures = (root: string, names: ReadonlyArray<string>) =>

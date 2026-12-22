@@ -2,7 +2,7 @@ import { CliFormat, Doc } from "@effected/cli-kit";
 import { CurrentDistribution } from "@effected/kit";
 import { MoveEnvelope, Now, jsonError, moveEnvelope, provideConfig, runMove } from "@okfit/engine";
 import { ProfileKeys } from "@okfit/profiles";
-import { Effect, Option, Schema } from "effect";
+import { Console, Effect, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
 import { destinationStays, holdingBundle, printSources, resolveSet } from "../internal/bundle-set.js";
@@ -10,6 +10,7 @@ import { Format, withFormat } from "../internal/format.js";
 import { rootFlag } from "../internal/root.js";
 import { dataRoot } from "../render/human.js";
 import { humanMoveDoc } from "../render/move.js";
+import { oneLine } from "../render/text.js";
 import { CLI_VERSION } from "../version.js";
 
 const fromArg = Argument.String("from").pipe(Argument.withDescription("the concept to move: an id or a path"));
@@ -55,8 +56,9 @@ export const mvCommand = Command.make(
 					cwd,
 				});
 				if (input.verbose) yield* printSources(project.set);
-				// A move rewrites one bundle: the one that holds `from`. The engine refuses a read-only one.
-				const entry = yield* holdingBundle(project, [input.from], cwd);
+				// The concept moves within the bundle that holds it, which the engine refuses when it is read-only. A bundle that
+				// cannot be read does not stop the move: the plan reports it as left.
+				const entry = yield* holdingBundle(project, [input.from], cwd, { tolerant: true });
 				yield* destinationStays(project, entry, input.to, cwd);
 				const now = yield* Now;
 				const result = yield* runMove({
@@ -68,6 +70,7 @@ export const mvCommand = Command.make(
 					now,
 					dryRun: input.dryRun,
 					entry,
+					set: project.set,
 				});
 				const { plan } = result;
 				const from = plan.from.slice(0, -3);
@@ -81,12 +84,20 @@ export const mvCommand = Command.make(
 						dryRun: result.dryRun,
 						edits: plan.edits.map(({ path: editPath, count }) => ({ path: editPath, count })),
 						drifts: plan.drifts,
+						others: plan.others,
+						left: plan.left,
 						// exactOptionalPropertyTypes: omit the key rather than set it to undefined.
 						...(Option.isSome(distribution) ? { distribution: distribution.value } : {}),
 					});
 					yield* CliFormat.printJson(Schema.encodeSync(MoveEnvelope)(envelope), { indent: 0 });
 				} else {
-					yield* Doc.print(humanMoveDoc({ from, to, edits: plan.edits, drifts: plan.drifts, dryRun: result.dryRun }));
+					const { edits, drifts, others, left } = plan;
+					yield* Doc.print(humanMoveDoc({ from, to, edits, drifts, others, left, dryRun: result.dryRun }));
+				}
+				if (plan.notMounted.length > 0) {
+					yield* Console.error(
+						`note: not mounted here, so any reference to the moved concept in them was not checked: ${plan.notMounted.map(oneLine).join(", ")}`,
+					);
 				}
 			}).pipe(provideConfig({ explicitConfigPath: input.config, discoveryCwd }));
 
@@ -104,7 +115,7 @@ export const mvCommand = Command.make(
 ).pipe(
 	Command.withGlobalFlags([Format]),
 	Command.withDescription(
-		"Move a concept to a new path and rewrite every reference to it across the bundle (body links, " +
+		"Move a concept to a new path and rewrite every reference to it across the bundle and in the other writable bundles of the project (body links, " +
 			`path fields including superseded_by, ${ProfileKeys.supersedes}, Publication ${ProfileKeys.renders}, and links in Markdown files that are not concepts). ` +
 			"A rewritten concept that a human had verified drifts and needs re-verifying (okfit verify); run okfit sync afterwards to regenerate index.md and the generated stamps.",
 	),

@@ -9,7 +9,13 @@
 // can name them through this package (TS 7.1 TS2883).
 export type { AppDirs, Xdg, XdgEnvError } from "@effected/xdg";
 export type { DescribeChecksInput } from "./checks/status.js";
-export { CheckStatusEntry, ConfigSourceState, describeChecks, describeConfigStates } from "./checks/status.js";
+export {
+	CheckStatusEntry,
+	CheckStatusName,
+	ConfigSourceState,
+	describeChecks,
+	describeConfigStates,
+} from "./checks/status.js";
 export { assertWritable, readOnlySource, writableOf } from "./config/access.js";
 export type { DiscoveredConfig } from "./config/anchor.js";
 export { resolveBundleRoot, resolveProjectRoot } from "./config/anchor.js";
@@ -24,6 +30,8 @@ export type {
 	ContextSubmit,
 } from "./config/contextBundles.js";
 export { applyCheckoutReports, runContextSet } from "./config/contextBundles.js";
+export type { EnclosingCheckout } from "./config/enclosing.js";
+export { enclosingCheckout } from "./config/enclosing.js";
 export { provideConfig } from "./config/layer.js";
 export type { ConfigSourceInfo } from "./config/local.js";
 export { localConfigPath } from "./config/local.js";
@@ -73,6 +81,7 @@ export {
 	InitOverwriteError,
 	MigrationWriteError,
 	MoveError,
+	MoveWriteError,
 	NewError,
 	QueryConceptNotFoundError,
 	QuerySelectionError,
@@ -132,7 +141,7 @@ export {
 	targetPaths,
 } from "./init/scaffold.js";
 export type { MigrationCode, MigrationFinding, MigrationFixKind } from "./migrate/findings.js";
-export type { MigrationFixOptions, MigrationFixPlan } from "./migrate/fix.js";
+export type { ApplyMigrationFixesOptions, MigrationFixOptions, MigrationFixPlan } from "./migrate/fix.js";
 export { applyMigrationFixes, planMigrationFixes } from "./migrate/fix.js";
 export type { CheckoutDeclaration } from "./mounts/declare.js";
 export {
@@ -158,6 +167,8 @@ export {
 	mountUrl,
 	updateCheckouts,
 } from "./mounts/run.js";
+export type { LeftReason, LeftReference, OtherBundleEdits } from "./move/across.js";
+export type { MoveEdit } from "./move/edits.js";
 export type { MovePlan, PlanError, PlanMoveOptions, RunMoveOptions } from "./move/run.js";
 export { planMove, runMove } from "./move/run.js";
 export type { NewFailure, NewPlan, PlanNewOptions, RunNewOptions } from "./new/run.js";
@@ -245,8 +256,10 @@ export {
 } from "./render/query.js";
 export type { CollectedSet } from "./render/set.js";
 export { collectSet, describeBundle, setEnvelope, setLevelFindings } from "./render/set.js";
-export type { DiagnosticSource, RenderedDiagnostic } from "./render/sort.js";
+export type { RenderedDiagnostic } from "./render/sort.js";
 export { collect, sort } from "./render/sort.js";
+export type { DiagnosticSource } from "./render/source.js";
+export { KNOWN_SOURCES, ReportSource } from "./render/source.js";
 export { MalformedStaleItem, StaleEnvelope, StaleItem, staleEnvelope, staleSetReport } from "./render/stale.js";
 export { PublicationEnvelope, SyncEnvelope, syncEnvelope } from "./render/sync.js";
 export type { VerifyEnvelopeRefusalReason } from "./render/verify.js";
@@ -270,7 +283,15 @@ export type {
 	SettleRefusalCode,
 	SettleReport,
 } from "./settle/index.js";
-export { REASONS, REASON_NEXT, settleCheckouts, settleNext, signInBackground } from "./settle/index.js";
+export {
+	REASONS,
+	REASON_NEXT,
+	SettleDropRefusalCode,
+	backupTopic,
+	settleCheckouts,
+	settleNext,
+	signInBackground,
+} from "./settle/index.js";
 export type { StaleRunOptions, StaleRunResult } from "./stale/run.js";
 export { runStale } from "./stale/run.js";
 export type {
@@ -317,8 +338,14 @@ export { telemetryRequested } from "./telemetry.js";
 export { telemetryOffLine } from "./telemetryOff.js";
 export type { ContextTrustOptions } from "./trust/run.js";
 export { runContextTrust } from "./trust/run.js";
-export type { LoadedSet, ReferenceContext, ReferenceResolution, ReferenceValue } from "./validate/references.js";
-export { loadSet, referenceContextFor, referenceValues, resolveReference } from "./validate/references.js";
+export type {
+	BundleLoad,
+	LoadedSet,
+	ReferenceContext,
+	ReferenceResolution,
+	ReferenceValue,
+} from "./validate/references.js";
+export { loadEach, loadSet, referenceContextFor, referenceValues, resolveReference } from "./validate/references.js";
 export type { RunOptions, RunResult } from "./validate/run.js";
 export { Now, run } from "./validate/run.js";
 export type { BundleRun, SetRunOptions, SetRunResult } from "./validate/runSet.js";

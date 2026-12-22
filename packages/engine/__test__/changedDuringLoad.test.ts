@@ -20,6 +20,7 @@ import { Targets } from "../src/targets/resolve.js";
 import { runVerify, runVerifyBatch } from "../src/verify/run.js";
 import { UNDECLARED_PROJECT, V03_PROJECT } from "./fixtures/bundles.js";
 import { ROOT, mountProject, seedPlatform } from "./utils/bundle.js";
+import { entryOf, setOf } from "./utils/entry.js";
 import { identityConfigGet } from "./utils/gitIdentity.js";
 
 /**
@@ -71,6 +72,7 @@ describe("a file that changed during the load", () => {
 					bundleRoot: ROOT,
 					config,
 					now: AT,
+					set: setOf([entryOf(ROOT, "read-write")]),
 				}),
 			);
 			assert.strictEqual(swap.ran, 1, "the swap must have run during the load");
@@ -91,6 +93,7 @@ describe("a file that changed during the load", () => {
 				bundleRoot: ROOT,
 				config,
 				now: AT,
+				set: setOf([entryOf(ROOT, "read-write")]),
 			});
 			assert.strictEqual(swap.ran, 1, "the call was reached, and nothing was swapped");
 			assert.strictEqual(plan.to, "metrics/margin-new.md");
@@ -128,6 +131,7 @@ describe("a file that changed during the load", () => {
 		return Effect.gen(function* () {
 			const batch = yield* runVerifyBatch({
 				bundleRoot: ROOT,
+				entry: entryOf(ROOT, "read-write"),
 				projectRoot: "/repo",
 				config,
 				dryRun: true,
@@ -170,7 +174,15 @@ describe("a file that changed during the load", () => {
 		const [layer, swap] = swapping(mountProject(V03_PROJECT));
 		return Effect.gen(function* () {
 			const verify = yield* Effect.flip(
-				runVerify({ id: "metrics/revenue", bundleRoot: ROOT, projectRoot: "/repo", config, dryRun: true, at: AT }),
+				runVerify({
+					id: "metrics/revenue",
+					bundleRoot: ROOT,
+					entry: entryOf(ROOT, "read-write"),
+					projectRoot: "/repo",
+					config,
+					dryRun: true,
+					at: AT,
+				}),
 			);
 			assert.instanceOf(verify, VerifyConceptNotFoundError);
 			assert.strictEqual((verify as VerifyConceptNotFoundError).reason, "changed-during-read");

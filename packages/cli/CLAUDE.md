@@ -46,9 +46,9 @@ skips it), on every present bundle by default and on one with `--bundle <name>`.
 it always printed (pinned by `__test__/e2e/single-bundle-output.snapshot.json`); the JSON envelopes only gain keys
 (`bundles`, `config_sources`, `checkouts` on `context` only when the config declares some, `bundle`, `cross_edges`, `by_bundle`). Writes go through the engine's access guard: a run
 over every bundle skips a read-only one with a note on stderr, a run that names one (or a file in it) is refused, exit
-`64`, as are an unknown `--bundle` and a bundle set that cannot exist. `mv` acts on the one bundle its target lies in; `new` makes its concept in the one bundle `--bundle` names, else the project's own, else the only present one (`creatingBundle`); `sync --publication <id>` finds the bundle that holds the id as a
+`64`, as are an unknown `--bundle` and a bundle set that cannot exist. `mv` acts on the one bundle its target lies in and rewrites the references to it in the other writable ones; `new` makes its concept in the one bundle `--bundle` names, else the project's own, else the only present one (`creatingBundle`); `sync --publication <id>` finds the bundle that holds the id as a
 Publication (`publicationHolder`: one holder is used, several are a usage error naming them and asking for `--bundle`,
-a read-only holder is refused unless `--dry-run`). An id several bundles hold needs `--bundle` wherever it is a target. `validate --fix`
+a read-only holder is refused unless `--dry-run`) and passes the set, so a `<name>:<path>` source is stamped from its own bundle. An id several bundles hold needs `--bundle` wherever it is a target. `validate --fix`
 fixes every bundle in its scope, each through `applyMigrationFixes`; it takes the several-bundle form (`by_bundle`) by how
 many present bundles the run acts on, so a present bundle that did not load (a checkout whose git config okfit will not run
 git under) is a `failed` entry there (exit_code 2) instead of the run becoming a one-bundle run. The scope is first computed from the positional
@@ -97,7 +97,7 @@ bundle could not be loaded and `"failed"` (the envelope's own literal) when its 
 `validate --fix`'s `by_bundle.failed.message` uses too. Failure text that
 can carry untrusted data goes through `oneLine` in `renderFailure`/`printSkipped`; the engine's `failureExitCode` is the
 one exit-code reader. Every helper here that leads to a write takes a
-required `entry` (the engine's own options leave it optional). `validate` runs on the engine's folder recipe (`makeEngine`, `resolveFolderSet`, `runEntries`: one scoped engine and one resolution of the folder per run, `--fix`'s re-run included; a `--document` is checked and handed to that engine as an open buffer by the engine's `openDocuments`, in one `DocumentOpened` event that validates nothing), so `config-local-tracked` comes from the engine's set step; the other commands still call `resolveSet` and `runSet`.
+required `entry` (as the engine's own options do). `validate` runs on the engine's folder recipe (`makeEngine`, `resolveFolderSet`, `runEntries`: one scoped engine and one resolution of the folder per run, `--fix`'s re-run included; a `--document` is checked and handed to that engine as an open buffer by the engine's `openDocuments`, in one `DocumentOpened` event that validates nothing), so `config-local-tracked` comes from the engine's set step; the other commands still call `resolveSet` and `runSet`.
 
 Exit codes: `0` clean, `1` lint/profile errors, `2` conformance errors, `3`
 infrastructure failure, `64` usage error, `130` interrupt. See `README.md`
@@ -166,7 +166,7 @@ src/
                                     (no `height`)
     verify-set.ts               -- planFor (the plan a no-target run draws from: a lone bundle is planned as a dry run and its typed
                                     failure surfaces as it always did), verifyPicked (pick, then runVerifyIds per picked bundle through
-                                    perBundle, refusal codes set here), verifyBatched (--all/--type: one runVerifyBatch per Ready bundle,
+                                    perBundle with `shown`, the file texts of that bundle's rows, refusal codes set here), verifyBatched (--all/--type: one runVerifyBatch per Ready bundle,
                                     a refusal skipped with refusalLine and its code, JSON array for several bundles)
     verify-preview.tsx          -- previewScreen: the kit's MultiSelect.screen with `footer` (refusals, then empty bundles) and,
                                     when a row is drifted, an `aside` drawing the highlighted row's diff (Preview: DocView over
@@ -178,7 +178,7 @@ src/
                                     load only when it mounts; the only .tsx module (tsconfig sets jsx react-jsx)
     sync.ts                     -- syncCommand: flags/argument, the full handler
     sync-confirm.ts             -- syncWithConfirm: the interactive plan-and-confirm; carries the clock warning on the screen
-    mv.ts                        -- mvCommand: moves a concept and rewrites every reference (engine's runMove)
+    mv.ts                        -- mvCommand: moves a concept and rewrites every reference, in other writable bundles too (engine's runMove)
     new.ts                       -- newCommand: makes one concept through its type's scaffold (engine's runNew); the bundle comes from creatingBundle
     trust.ts                     -- trustCommand, untrustCommand: `okfit trust` (`okf/decisions/profile-code-grants.md`; plan over a resolution under no grants, confirm, record in the per-user
                                     profile-code grants file; `--yes --dry-run --track --foreign-owner --list`) and `okfit untrust` (`--prune`, `--all`); imports no profile code.
@@ -225,7 +225,7 @@ src/
                                       bundle set, then selectSet: --bundle selection, which `validate` calls on the set the
                                       engine's folder recipe resolved), actingBundles (the bundles a command with no target
                                       acts on), holdingBundle (the one bundle a target lies in; --bundle must agree with a path
-                                      argument), publicationHolder (the bundle that holds a Publication id), documentBundle (the
+                                      argument; `tolerant`, for mv, passes over a bundle that cannot be read), publicationHolder (the bundle that holds a Publication id), documentBundle (the
                                       bundle a --document path belongs to), scopeSet / targetScopes (positional targets over
                                       several bundles), targetsAgree (--bundle X vs a target in another bundle),
                                       destinationStays (mv), creatingBundle (new), jsonBundles, printSkipped / printSources. Commands never re-derive any of it

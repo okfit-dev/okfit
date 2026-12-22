@@ -3,7 +3,7 @@ import type { Actor, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/cor
 import { Bundle, ConceptId, Derive, INTEGRITY_KEY, Timestamp, generatedAtIsFuture } from "@okfit/core";
 import type { DriftReason } from "@okfit/profiles";
 import { Derivation, Trust } from "@okfit/profiles";
-import { DateTime, Effect, Option, Path, Schema } from "effect";
+import { DateTime, Effect, Option, Path, Result, Schema } from "effect";
 import { changedConceptIds, escapedConceptIds } from "../changedDuringLoad.js";
 import { guardWrite } from "../config/access.js";
 import type { BundleEntry } from "../config/set.js";
@@ -51,6 +51,13 @@ const UNDECODABLE_CODES: ReadonlySet<string> = new Set([
 	"type-missing",
 ]);
 
+/**
+ * What a refusal is to a person who was shown the concept (#605): a link is still a link, and anything else (gone, no
+ * longer a concept, changed under this run) is a change since then.
+ */
+const sinceShown = (reason: VerifyConceptNotFoundError["reason"] | VerifySkip["reason"]) =>
+	reason === "symlinked" || reason === "symlink-escape" ? reason : "changed-since-shown";
+
 /** @public */
 export interface VerifyOptions {
 	readonly id: string;
@@ -60,8 +67,8 @@ export interface VerifyOptions {
 	readonly projectRoot: string;
 	/** Already merged `DEFAULTS < profile < file` by the caller. */
 	readonly config: OkfitConfig;
-	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. Absent: no access check. */
-	readonly entry?: BundleEntry;
+	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. */
+	readonly entry: BundleEntry;
 	/** The time the verification is dated: `--at` when given, else the run's clock. */
 	readonly at: DateTime.Utc;
 	/** The clock, to tell a `generated.at` later than now from one later than `--at`; absent: no refusal says "later than now". */
@@ -69,6 +76,8 @@ export interface VerifyOptions {
 	readonly dryRun: boolean;
 	/** Issue #185: also set the concept's `status` in the same write. */
 	readonly status?: "stable" | "draft";
+	/** The text of the concept file the person was shown (`DriftInspection.source`); absent when nothing was shown. */
+	readonly shown?: string;
 }
 
 /** @internal */
@@ -108,8 +117,8 @@ export interface VerifyBatchOptions {
 	readonly bundleRoot: string;
 	readonly projectRoot: string;
 	readonly config: OkfitConfig;
-	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. Absent: no access check. */
-	readonly entry?: BundleEntry;
+	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. */
+	readonly entry: BundleEntry;
 	readonly at: DateTime.Utc;
 	/** The clock; absent: no refusal says "later than now". */
 	readonly now?: DateTime.Utc;
@@ -142,7 +151,25 @@ interface PreparedVerify {
 	readonly statusFragment: string | null;
 	readonly priorAt: ReadonlyArray<string>;
 	readonly content: string;
+	/** The file as it was read for the edit, BOM included: what must still be there when it is written. */
+	readonly before: string;
 }
+
+/** `readConfined`, with an absent file answered as `changed-during-read`: the load read it, so it was there. */
+const readAgain = (root: string, target: string) =>
+	readConfined(root, target).pipe(
+		Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed({ refused: "changed-during-read" as const })),
+	);
+
+/**
+ * Why `target` may not be written: a link stands there now, or its text is no longer `before` (#605). Asked just before
+ * each write. A change in the moment between this look and the kit's rename is still overwritten: `AtomicFile.write` has
+ * no compare-and-write without a lock file.
+ */
+const movedSince = (root: string, target: string, before: string) =>
+	Effect.map(readAgain(root, target), (read): LinkRefusal | undefined =>
+		"refused" in read ? read.refused : read.text === before ? undefined : "changed-during-read",
+	);
 
 /**
  * Refuses a verification time (`--at`) more than the clock-skew tolerance (`GENERATED_AT_TOLERANCE`) later than `now`: a verification
@@ -191,7 +218,10 @@ const notCurrentRefusal = (
 	return detail === undefined ? undefined : new VerifyNotCurrentError({ id: concept.id, ...detail });
 };
 
-/** Steps 9-14 of runVerify: read, locate (fail closed), splice; no write. */
+/**
+ * Steps 9-14 of runVerify: read, locate (fail closed), splice; no write. A file that a link stands at now, or whose text
+ * is no longer the one the load read (#605), is an answer, not a failure: `{ refused }`.
+ */
 const prepareVerify = Effect.fn("Verify.prepareVerify")(function* (
 	bundle: LoadedBundle,
 	concept: LoadedConcept,
@@ -209,20 +239,22 @@ const prepareVerify = Effect.fn("Verify.prepareVerify")(function* (
 	const stale = notCurrentRefusal(concept, when, now);
 	if (stale !== undefined) return yield* stale;
 	const at = Schema.encodeSync(Timestamp)(when);
+	const path = yield* Path.Path;
+	const absolutePath = path.join(bundle.root, concept.path);
+	// `readFileString` decodes without the BOM, which would make `stripBom` a no-op and silently drop it on write-back;
+	// `readConfined` (`AtomicFile.readText`, confined to the bundle root) keeps it in `text`.
+	const read = yield* readAgain(bundle.root, absolutePath);
+	if ("refused" in read) return { refused: read.refused };
+	const { text: before } = read;
+	const { text, bom } = stripBom(before);
+	// Before the digest, so a changed file is never reported as unhashable. The loader's source has no BOM.
+	if (text !== concept.document.source) return { refused: "changed-during-read" as const };
 	// Every key verify writes is excluded from the digest, so this equals the digest of the written file.
 	const content = yield* Derivation.contentDigest(concept.frontmatter.raw, concept.document.source).pipe(
 		Effect.catchTag("ContentUnhashableError", (error) =>
 			Effect.fail(new VerifyContentUnhashableError({ id: concept.id, path: error.path, detail: error.detail })),
 		),
 	);
-	const path = yield* Path.Path;
-	const absolutePath = path.join(bundle.root, concept.path);
-	// `readFileString` decodes without the BOM, which would make `stripBom` a no-op and silently drop it on write-back;
-	// `readConfined` (`AtomicFile.readText`, confined to the bundle root) keeps it in `text`.
-	const read = yield* readConfined(bundle.root, absolutePath);
-	if ("refused" in read) return yield* linkRefusal(bundle.root, concept.id, read.refused);
-	const { text: source } = read;
-	const { text, bom } = stripBom(source);
 	const located = yield* locate(text);
 	if (located._tag === "unsupported") {
 		return yield* new VerifyUnsupportedFrontmatterError({ id: concept.id, shape: located.shape, key: "verified" });
@@ -285,6 +317,7 @@ const prepareVerify = Effect.fn("Verify.prepareVerify")(function* (
 		statusFragment: statusEdit?.content ?? null,
 		priorAt,
 		content,
+		before,
 	} satisfies PreparedVerify;
 });
 
@@ -298,30 +331,40 @@ const linkRefusal = (root: string, id: string, refused: LinkRefusal) =>
 /**
  * The I4/V-16 atomic write: temp beside the file, mode preserved, rename; confined to the bundle root, so it is never
  * written through a link (#534). A link in the way, one that appeared after {@link refuseLinked} looked, is refused as
- * `symlinked`, with the file as it was.
+ * `symlinked` or `symlink-escape`, and a file edited or deleted since it was read as `changed-during-read`
+ * ({@link movedSince}), with the file as it was.
  */
 const writeVerified = Effect.fn("Verify.writeVerified")(function* (
 	root: string,
 	id: string,
-	absolutePath: string,
-	finalText: string,
+	prepared: { readonly absolutePath: string; readonly finalText: string; readonly before: string },
 ) {
-	const refused = yield* writeConfined(root, absolutePath, finalText);
+	const refused =
+		(yield* movedSince(root, prepared.absolutePath, prepared.before)) ??
+		(yield* writeConfined(root, prepared.absolutePath, prepared.finalText));
 	if (refused !== undefined) return yield* linkRefusal(root, id, refused);
 });
 
 /**
- * Writes each prepared file of a batch or an id list, confined. A link that appeared after the plan was made is not an
- * error that stops the run half way: that file is skipped (`symlinked` or `symlink-escape`), as sync skips a refused
- * write, and the rest are written. `written` holds the entries that landed, in order; `refused` the skips.
+ * Writes each prepared file of a batch or an id list, confined. A link that appeared after the plan was made, or a file
+ * edited or deleted since, is not an error that stops the run half way: that file is skipped (`symlinked`,
+ * `symlink-escape` or `changed-during-read`), as sync skips a refused write, and the rest are written. Each file is
+ * looked at just before its own write, not all of them once. `written` holds the entries that landed, in order; `refused` the skips.
  */
 const writePrepared = Effect.fn("Verify.writePrepared")(function* <
-	A extends { readonly id: string; readonly absolutePath: string; readonly finalText: string },
+	A extends {
+		readonly id: string;
+		readonly absolutePath: string;
+		readonly finalText: string;
+		readonly before: string;
+	},
 >(root: string, prepared: ReadonlyArray<A>) {
 	const written: Array<A> = [];
 	const refused: Array<VerifySkip> = [];
 	for (const entry of prepared) {
-		const reason = yield* writeConfined(root, entry.absolutePath, entry.finalText);
+		const reason =
+			(yield* movedSince(root, entry.absolutePath, entry.before)) ??
+			(yield* writeConfined(root, entry.absolutePath, entry.finalText));
 		if (reason === undefined) written.push(entry);
 		else refused.push({ id: entry.id, reason });
 	}
@@ -395,6 +438,11 @@ const resolveConcept = (bundle: LoadedBundle, rawId: string) =>
  * with `VerifyStatusUnknownError`, unless `options.status` replaces it in the
  * same write. `verify` is mechanical, not config-aware.
  *
+ * With `options.shown`, a concept whose text differs from what the person was shown, or that is gone, no longer loads
+ * or changes under this run, fails with `VerifyConceptNotFoundError` (`changed-since-shown`), a dry run included, and
+ * nothing is written (#605). The whole text counts, `status` and `stale_after` included: the content digest leaves out
+ * the keys a verification writes, so it would let one undo an edit to them.
+ *
  * @public
  */
 export const runVerify = Effect.fn("Verify.runVerify")(function* (options: VerifyOptions) {
@@ -404,10 +452,20 @@ export const runVerify = Effect.fn("Verify.runVerify")(function* (options: Verif
 	// core path. Its diagnostics feed the `undecodable` reason below.
 	const bundle = yield* Bundle.load({ root: options.bundleRoot });
 
+	// #605: to a person who was shown the concept, one that is gone or changes under this run changed since then.
+	const asShown = (error: VerifyConceptNotFoundError) =>
+		options.shown === undefined
+			? error
+			: new VerifyConceptNotFoundError({ id: error.id, root: error.root, reason: sinceShown(error.reason) });
+
 	// Steps 7a-7d: tolerant id, reserved files, undecodable concepts.
-	const { id, concept } = yield* resolveConcept(bundle, options.id);
+	const { id, concept } = yield* resolveConcept(bundle, options.id).pipe(Effect.mapError(asShown));
 	// #534: an alias is refused, in a dry run too, before anything is read for it.
 	yield* refuseLinked(bundle, concept);
+	// #605: the person agreed to what they were shown, so this comes before any other rule judges the concept.
+	if (options.shown !== undefined && concept.document.source !== options.shown) {
+		return yield* new VerifyConceptNotFoundError({ id, root: bundle.root, reason: "changed-since-shown" });
+	}
 
 	// Step 8 (V-7, V-18): once per process, always the git identity (okfit.actor first), allow-listed by [actors].humans.
 	const actor = yield* Derivation.verifier({ cwd: options.projectRoot, config: options.config });
@@ -422,11 +480,16 @@ export const runVerify = Effect.fn("Verify.runVerify")(function* (options: Verif
 	// classification, and the edit itself is computed unconditionally so a
 	// dry run reports the exact fragment it would write.
 	const prepared = yield* prepareVerify(bundle, concept, actor, options.at, options.status, options.now);
+	if ("refused" in prepared) return yield* asShown(linkRefusal(bundle.root, id, prepared.refused));
 	const prior = yield* Trust.signal(concept, options.config, options.at);
 
 	// Step 15 (I4/V-16): a temp file beside the real target, then a rename
 	// over it, mode preserved -- see `writeVerified`'s own comments.
-	if (!options.dryRun) yield* writeVerified(bundle.root, id, prepared.absolutePath, prepared.finalText);
+	if (!options.dryRun) {
+		yield* writeVerified(bundle.root, id, prepared).pipe(
+			Effect.catchTag("VerifyConceptNotFoundError", (error) => Effect.fail(asShown(error))),
+		);
+	}
 
 	return {
 		id,
@@ -458,6 +521,8 @@ export interface DriftInspection {
 	readonly drift: DriftReason | null;
 	/** When `x-okfit-integrity.verified` was bound, the time the shown patch is measured from; absent when unbound. */
 	readonly boundAt?: DateTime.Utc;
+	/** The text of the concept file as inspected, without a BOM: what `runVerify` compares as `shown`. */
+	readonly source: string;
 }
 
 /**
@@ -492,6 +557,7 @@ export const inspectDrift = Effect.fn("Verify.inspectDrift")(function* (options:
 		id,
 		absolutePath: path.join(bundle.root, concept.path),
 		drift: signal.drift?.reason ?? null,
+		source: concept.document.source,
 		...(boundAt === undefined ? {} : { boundAt }),
 	} satisfies DriftInspection;
 });
@@ -506,8 +572,8 @@ export interface RevokeOptions {
 	readonly bundleRoot: string;
 	readonly projectRoot: string;
 	readonly config: OkfitConfig;
-	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. Absent: no access check. */
-	readonly entry?: BundleEntry;
+	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. */
+	readonly entry: BundleEntry;
 	readonly dryRun: boolean;
 }
 
@@ -531,7 +597,8 @@ export interface RevokeResult {
 
 /**
  * What {@link runRevokeIds} did: `revoked` holds the concepts whose entries were removed (or, under a dry run, would
- * be), in the order given; `skipped` the ones a link kept it from writing, after the plan was made.
+ * be), in the order given; `skipped` the ones it did not write because a link appeared there, or the file was edited or
+ * deleted, after the plan was made.
  *
  * @internal
  */
@@ -546,10 +613,11 @@ const prepareRevoke = Effect.fn("Verify.prepareRevoke")(function* (bundle: Loade
 
 	const path = yield* Path.Path;
 	const absolutePath = path.join(bundle.root, concept.path);
-	const read = yield* readConfined(bundle.root, absolutePath);
+	const read = yield* readAgain(bundle.root, absolutePath);
 	if ("refused" in read) return yield* linkRefusal(bundle.root, id, read.refused);
-	const { text: source } = read;
-	const { text, bom } = stripBom(source);
+	const { text: before } = read;
+	const { text, bom } = stripBom(before);
+	if (text !== concept.document.source) return yield* linkRefusal(bundle.root, id, "changed-during-read");
 
 	const entries = yield* locateVerifiedEntries(text, actor);
 	if (entries._tag === "unsupported") {
@@ -582,6 +650,7 @@ const prepareRevoke = Effect.fn("Verify.prepareRevoke")(function* (bundle: Loade
 	return {
 		absolutePath,
 		finalText,
+		before,
 		result: {
 			id,
 			bundleRoot: bundle.root,
@@ -611,7 +680,7 @@ export const runRevoke = Effect.fn("Verify.runRevoke")(function* (options: Revok
 	const bundle = yield* Bundle.load({ root: options.bundleRoot });
 	const actor = yield* Derivation.verifier({ cwd: options.projectRoot, config: options.config });
 	const prepared = yield* prepareRevoke(bundle, options.id, actor);
-	if (!options.dryRun) yield* writeVerified(bundle.root, prepared.result.id, prepared.absolutePath, prepared.finalText);
+	if (!options.dryRun) yield* writeVerified(bundle.root, prepared.result.id, prepared);
 	return { ...prepared.result, dryRun: options.dryRun } satisfies RevokeResult;
 });
 
@@ -625,18 +694,19 @@ export interface RevokeIdsOptions {
 	readonly bundleRoot: string;
 	readonly projectRoot: string;
 	readonly config: OkfitConfig;
-	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. Absent: no access check. */
-	readonly entry?: BundleEntry;
+	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. */
+	readonly entry: BundleEntry;
 	readonly dryRun: boolean;
 }
 
 /**
  * {@link runRevoke} for several concepts: every revoke is prepared before the
  * first write, so one concept with nothing to revoke (or an unsupported shape,
- * or an unknown id) fails the call with the tree untouched. A link that appears
- * after the plan is not a failure that stops the run half way: that file is
- * left alone and named in `skipped` (`symlinked` or `symlink-escape`),
- * and the rest are written, as in a verify batch. Duplicate ids collapse to
+ * or an unknown id) fails the call with the tree untouched. A link that appears,
+ * or a file edited or deleted, after the plan is not a failure that stops the run
+ * half way: that file is left alone and named in `skipped` (`symlinked`,
+ * `symlink-escape` or `changed-during-read`), and the rest are written, as in a
+ * verify batch. Duplicate ids collapse to
  * one. `revoked` comes back in the order given.
  *
  * @public
@@ -654,6 +724,7 @@ export const runRevokeIds = Effect.fn("Verify.runRevokeIds")(function* (options:
 		id: entry.result.id,
 		absolutePath: entry.absolutePath,
 		finalText: entry.finalText,
+		before: entry.before,
 		result: entry.result,
 	}));
 	const { written, refused } = options.dryRun
@@ -704,11 +775,12 @@ export const runVerifyBatch = Effect.fn("Verify.runVerifyBatch")(function* (opti
 			linkedSkips.push({ id: concept.id, reason: linked });
 			continue;
 		}
-		prepared.push({
-			id: concept.id,
-			conceptPath: concept.path,
-			...(yield* prepareVerify(bundle, concept, actor, options.at, undefined, options.now)),
-		});
+		const plan = yield* prepareVerify(bundle, concept, actor, options.at, undefined, options.now);
+		if ("refused" in plan) {
+			linkedSkips.push({ id: concept.id, reason: plan.refused });
+			continue;
+		}
+		prepared.push({ id: concept.id, conceptPath: concept.path, ...plan });
 	}
 
 	const { written, refused } = options.dryRun
@@ -740,8 +812,8 @@ export interface VerifyIdsOptions {
 	readonly bundleRoot: string;
 	readonly projectRoot: string;
 	readonly config: OkfitConfig;
-	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. Absent: no access check. */
-	readonly entry?: BundleEntry;
+	/** The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry run never. */
+	readonly entry: BundleEntry;
 	readonly at: DateTime.Utc;
 	/** The clock; absent: no refusal says "later than now". */
 	readonly now?: DateTime.Utc;
@@ -758,6 +830,12 @@ export interface VerifyIdsOptions {
 	 * Default `false`: plain verify never touches `stale_after`.
 	 */
 	readonly refreshStaleAfter?: boolean;
+	/**
+	 * What the person was shown, by concept id: the `source` of the picker row. A concept whose text differs now (its
+	 * `status` or `stale_after` alone is enough), or that is gone, is skipped as `changed-since-shown`. An id with no
+	 * entry is not compared.
+	 */
+	readonly shown?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -774,6 +852,10 @@ export interface VerifyIdsOptions {
  * the rest are verified; when every id is skipped nothing is written and the call succeeds.
  * Duplicate ids (after normalisation) are written
  * once. With `promote`, a draft's `status` becomes `stable` in the same write.
+ *
+ * An id with an entry in `shown` is one the person picked from a list (#605), so it never fails the call by being gone:
+ * a concept that changed, no longer loads or was removed since is skipped as `changed-since-shown`, before its status or
+ * its date is judged, and one whose content cannot be hashed as `content-unhashable`.
  *
  * @public
  */
@@ -794,44 +876,72 @@ export const runVerifyIds = Effect.fn("Verify.runVerifyIds")(function* (options:
 				)
 			: undefined;
 
-	const concepts = new Map<string, LoadedConcept>();
+	// Every id once, in the order given; `skips` is read back in this order, whichever step skipped an id.
+	const concepts = new Map<string, LoadedConcept | undefined>();
+	const skips = new Map<string, VerifySkip>();
+	const skip = (entry: VerifySkip) => skips.set(entry.id, entry);
+	const skipRefused = (id: string, refused: VerifySkip["reason"]) =>
+		skip({ id, reason: options.shown?.has(id) === true ? sinceShown(refused) : refused });
 	for (const rawId of options.ids) {
-		const { id, concept } = yield* resolveConcept(bundle, rawId);
-		concepts.set(id, concept);
+		const resolved = yield* Effect.result(resolveConcept(bundle, rawId));
+		if (Result.isSuccess(resolved)) {
+			concepts.set(resolved.success.id, resolved.success.concept);
+			continue;
+		}
+		// The error carries the normalised id, the key of `shown`.
+		const { id, reason } = resolved.failure;
+		if (options.shown?.has(id) !== true) return yield* resolved.failure;
+		concepts.set(id, undefined);
+		skip({ id, reason: sinceShown(reason) });
 	}
 
 	const prepared: Array<{ readonly id: string; readonly conceptPath: string } & PreparedVerify> = [];
-	const skipped: Array<VerifySkip> = [];
 	for (const [id, concept] of concepts) {
+		if (concept === undefined) continue;
 		// #534: an alias is skipped, never written through; the id of the file it points to verifies it.
 		const linked = yield* linkOf(bundle, concept);
 		if (linked !== undefined) {
-			skipped.push({ id, reason: linked });
+			skipRefused(id, linked);
 			continue;
+		}
+		// #605: the person agreed to what they were shown, so this comes before any other rule judges the concept.
+		const was = options.shown?.get(id);
+		if (was !== undefined) {
+			if (concept.document.source !== was) {
+				skip({ id, reason: "changed-since-shown" });
+				continue;
+			}
+			// One row that cannot be hashed must not fail the whole list.
+			if (Result.isFailure(yield* Trust.contentDigest(concept))) {
+				skip({ id, reason: "content-unhashable" });
+				continue;
+			}
 		}
 		// An unknown status is never verified here: skip it (#507), before the not-current check, so it is never
 		// written. `okfit verify <one id>` still refuses it, through `runVerify`.
 		if (Derive.status(concept.frontmatter) === "unknown") {
-			skipped.push(unknownStatusSkip(id, concept));
+			skip(unknownStatusSkip(id, concept));
 			continue;
 		}
 		// A concept whose `generated.at` is later than `at` cannot be verified now: skip it, verify the rest.
 		const notCurrent = notCurrentDetail(concept, options.at, options.now);
 		if (notCurrent !== undefined) {
-			skipped.push({ id, reason: "not-current", notCurrent });
+			skip({ id, reason: "not-current", notCurrent });
 			continue;
 		}
 		const status = options.promote === true && Derive.status(concept.frontmatter) === "draft" ? "stable" : undefined;
-		prepared.push({
-			id,
-			conceptPath: concept.path,
-			...(yield* prepareVerify(bundle, concept, actor, options.at, status, options.now, staleAfter)),
-		});
+		const plan = yield* prepareVerify(bundle, concept, actor, options.at, status, options.now, staleAfter);
+		if ("refused" in plan) {
+			skipRefused(id, plan.refused);
+			continue;
+		}
+		prepared.push({ id, conceptPath: concept.path, ...plan });
 	}
 
 	const { written, refused } = options.dryRun
 		? { written: prepared, refused: [] }
 		: yield* writePrepared(bundle.root, prepared);
+	for (const { id, reason } of refused) skipRefused(id, reason);
 
 	return {
 		bundleRoot: bundle.root,
@@ -839,7 +949,7 @@ export const runVerifyIds = Effect.fn("Verify.runVerifyIds")(function* (options:
 		at,
 		dryRun: options.dryRun,
 		verified: written.map(({ id, conceptPath, fragment }) => ({ id, conceptPath, fragment })),
-		skipped: [...skipped, ...refused],
+		skipped: [...concepts.keys()].flatMap((id) => skips.get(id) ?? []),
 	} satisfies VerifyBatchResult;
 });
 
@@ -885,12 +995,9 @@ const leaveOutNotCurrent = (
 	return { candidates: keep, leftOut: leftOut.toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) };
 };
 
-/** The rows with `path` joined onto the bundle root, so the picker's callers get absolute file paths. */
-const absolutePaths = (
-	rows: ReadonlyArray<PickerCandidate>,
-	path: Path.Path,
-	root: string,
-): ReadonlyArray<PickerCandidate> => rows.map((row) => ({ ...row, path: path.join(root, row.path) }));
+/** The offered rows as the picker's callers get them: `path` joined onto the bundle root. */
+const offeredRows = (bundle: LoadedBundle, rows: ReadonlyArray<PickerCandidate>) =>
+	Effect.map(Path.Path, (path) => rows.map((row) => ({ ...row, path: path.join(bundle.root, row.path) })));
 
 /**
  * The interactive verify picker's starting point: loads the bundle, resolves
@@ -906,7 +1013,6 @@ export const loadPickerCandidates = Effect.fn("Verify.loadPickerCandidates")(fun
 	const by = yield* Derivation.verifier({ cwd: options.projectRoot, config: options.config });
 	const now = options.now ?? (yield* DateTime.now);
 	const signals = yield* Trust.signals(bundle, options.config, now);
-	const path = yield* Path.Path;
 	const kept = leaveOutNotCurrent(
 		bundle,
 		selectPickerCandidates(bundle, options.config, by, signals),
@@ -915,7 +1021,7 @@ export const loadPickerCandidates = Effect.fn("Verify.loadPickerCandidates")(fun
 	);
 	return {
 		by,
-		candidates: absolutePaths(kept.candidates, path, bundle.root),
+		candidates: yield* offeredRows(bundle, kept.candidates),
 		leftOut: kept.leftOut,
 	} satisfies PickerRows;
 });
@@ -933,7 +1039,6 @@ export const loadStaleCandidates = Effect.fn("Verify.loadStaleCandidates")(funct
 	const bundle = yield* Bundle.load({ root: options.bundleRoot });
 	const by = yield* Derivation.verifier({ cwd: options.projectRoot, config: options.config });
 	const signals = yield* Trust.signals(bundle, options.config, options.now);
-	const path = yield* Path.Path;
 	const kept = leaveOutNotCurrent(
 		bundle,
 		selectStaleCandidates(bundle, Derive.staleReport(bundle, options.now), by, signals),
@@ -942,7 +1047,7 @@ export const loadStaleCandidates = Effect.fn("Verify.loadStaleCandidates")(funct
 	);
 	return {
 		by,
-		candidates: absolutePaths(kept.candidates, path, bundle.root),
+		candidates: yield* offeredRows(bundle, kept.candidates),
 		leftOut: kept.leftOut,
 	} satisfies PickerRows;
 });

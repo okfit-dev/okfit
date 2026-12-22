@@ -11,6 +11,7 @@ import {
 	DocumentPathError,
 	InitOverwriteError,
 	MoveError,
+	MoveWriteError,
 	NewError,
 	NotAPublicationError,
 	ProjectGitError,
@@ -88,6 +89,22 @@ describe("renderFailure", () => {
 		);
 	});
 
+	it("renders a publication source in another bundle that cannot be stamped as one error line with no hint", () => {
+		const wording = {
+			"reference-undeclared":
+				"whose name is not declared under [references]; declare it or fix that x-okfit-renders entry",
+			"reference-missing": "which does not exist there; fix that x-okfit-renders entry",
+			"reference-not-a-concept": "which is not a concept of a bundle okfit loads here; fix that x-okfit-renders entry",
+		} as const;
+		for (const reason of ["reference-undeclared", "reference-missing", "reference-not-a-concept"] as const) {
+			const error = new PublicationNotFoundError({ id: "kit:y.md", publication: "publications/x", reason });
+			assert.deepStrictEqual(renderTyped(error), [
+				`error: a x-okfit-renders entry of "publications/x" points at "kit:y.md", ${wording[reason]}`,
+			]);
+			assert.strictEqual(error[Runtime.errorExitCode], 64);
+		}
+	});
+
 	it("says a link out of the bundle leaves it, and does not send the user to the file it points to", () => {
 		assert.deepStrictEqual(
 			renderTyped(new PublicationNotFoundError({ id: "publications/x", reason: "symlink-escape" })),
@@ -99,6 +116,14 @@ describe("renderFailure", () => {
 			renderTyped(new VerifyConceptNotFoundError({ id: "decisions/x", root: "/abs/okf", reason: "symlink-escape" })),
 			[
 				'error: "decisions/x" is, or sits under, a symbolic link that leaves the bundle, so okfit never reads or writes through it',
+			],
+		);
+		assert.deepStrictEqual(
+			renderTyped(
+				new VerifyConceptNotFoundError({ id: "decisions/x", root: "/abs/okf", reason: "changed-since-shown" }),
+			),
+			[
+				'error: "decisions/x" changed or was removed since it was shown, so nothing was written; run okfit verify again',
 			],
 		);
 	});
@@ -566,6 +591,15 @@ describe("renderFailure: no refusal starts a line from a break inside a value (#
 		"MoveError (aliased)": (v) => new MoveError({ reason: "aliased", detail: MoveError.list([v("a"), v("b")]) }),
 		"MoveError (write-refused)": (v) =>
 			new MoveError({ reason: "write-refused", detail: MoveError.list([v("a"), v("b")]) }),
+		MoveWriteError: (v) =>
+			new MoveWriteError({
+				file: v("a"),
+				reason: v("b"),
+				written: [v("c")],
+				from: "x.md",
+				to: "y.md",
+				finish: "run-again",
+			}),
 		"NewError (unknown-type)": (v) => new NewError({ reason: "unknown-type", type: v("a"), known: [v("b"), v("c")] }),
 		"NewError (destination-exists)": (v) => new NewError({ reason: "destination-exists", type: v("a"), file: v("b") }),
 		"NewError (symlinked)": (v) => new NewError({ reason: "symlinked", type: v("a"), file: v("b") }),

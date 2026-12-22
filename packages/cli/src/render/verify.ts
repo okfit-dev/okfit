@@ -121,12 +121,16 @@ const skippedReason = (entry: VerifySkip, input: VerifyBatchLines): string =>
 					: entry.reason === "not-current" && entry.notCurrent !== undefined
 						? notCurrentReason(entry.notCurrent)
 						: entry.reason === "changed-during-read"
-							? "changed while the bundle was read, so the batch did not consider it; run okfit verify again"
+							? "changed or was removed while okfit was running, so it was not verified; run okfit verify again"
 							: entry.reason === "symlinked"
 								? "is, or sits under, a symbolic link, so okfit never writes through it; verify the file it points to"
 								: entry.reason === "symlink-escape"
 									? SYMLINK_ESCAPE_SKIP
-									: entry.reason;
+									: entry.reason === "changed-since-shown"
+										? "changed or was removed since it was shown, so it was not verified; run okfit verify again"
+										: entry.reason === "content-unhashable"
+											? "its content cannot be hashed, so it was not verified"
+											: entry.reason;
 
 const skippedLine = (entry: VerifySkip, input: VerifyBatchLines): string =>
 	`skipped ${entry.id}: ${skippedReason(entry, input)}`;
@@ -142,7 +146,7 @@ export const humanRevokeSkipped = (entry: VerifySkip): string =>
 		? `skipped ${entry.id}: is, or sits under, a symbolic link, so okfit never writes through it; revoke from the file it points to`
 		: entry.reason === "symlink-escape"
 			? `skipped ${entry.id}: ${SYMLINK_ESCAPE_SKIP}`
-			: `skipped ${entry.id}: changed while the bundle was read, so nothing was revoked; run okfit verify --revoke again`;
+			: `skipped ${entry.id}: changed or was removed while okfit was running, so nothing was revoked; run okfit verify --revoke again`;
 
 /**
  * V-11-at-batch-scale (#138): one line per skipped candidate, then one line

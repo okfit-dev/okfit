@@ -10,10 +10,10 @@ tags:
   - config
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T05:19:34Z
+  at: 2026-12-22T07:54:02Z
 x-okfit-integrity:
   generated:
-    body: 72fdd35acaf0cdb8
+    body: '8375838074e72821'
 ---
 
 # The profile contract
@@ -34,16 +34,19 @@ manifest whose body this okfit cannot decode. The file must be called exactly `o
 | Table | Holds |
 | --- | --- |
 | `[profile]` | `name` (required: the namespace of the profile's codes and check ids), `contract` (required: the contract major it was written for), `version` and `description` (informational, shown by `okfit context`), `checks` (the code module, a path relative to the manifest; absent means no code) |
-| `[concepts]`, `[types.<Name>]`, `[tags.<name>]` | The same definition tables `okfit.toml` has, merged `DEFAULTS < profile < file`; a type may carry a `scaffold` |
+| `[concepts]`, `[types.<Name>]`, `[tags.<name>]` | The same definition tables `okfit.toml` has, merged `DEFAULTS < profile < file`; a type may carry a `scaffold` and a [`shape`](okfit-config-schema.md#typesnameshape) (the sections of its concepts' bodies), which core's own `shape` check reads, so it is checked with the profile's code withheld |
 | `[bundle] non_concepts` | The only `[bundle]` key a profile contributes; the bundle's `name`, `path` and `profile` belong to the project |
 | `[lint]` | A core code's default severity under this profile, restricted by `PROFILE_MAY_DEFAULT`: a key about a trust, provenance, confinement or config code is refused, naming the code |
+| `[overrides.<id>]` | [Severities for some of the files](okfit-config-schema.md#overridesid), relative to the project root of the config that uses the profile. Its `lint` is held to `PROFILE_MAY_DEFAULT` as `[lint]` is, and it must have `files`, `kinds` or both. It beats a general `[lint]` key of the project, which changes it by writing the same id |
+| `[markdown.rules.<id>]` | The settings of one markdown rule; no rule reads them yet |
 | `[codes.<name>]` | A code the profile owns: `description` and `default` severity, written without the namespace |
-| `[checks.<name>]` | A check the code module must provide: `codes`, `scope` (`document`, `bundle` or `set`), `kind` (`memoized` or `opaque`) and optional `requires` (`git`, `disk`) |
+| `[checks.<name>]` | A check the code module must provide: `codes`, `scope` (`document`, `bundle` or `set`), `kind` (`memoized` or `opaque`) and optional `requires` (`git`, `disk`). A `document` check does not run for a file where all its codes are `off`, so give a check that reports about other files the scope `bundle` |
 | `[[docs_presets]]` | The docs-surface presets the profile offers |
 | `[layout]` | What `okfit init` scaffolds |
 
 A profile's `[lint.<namespace>]` sub-table in the project's config sets the severity of its own codes
-(`[lint.recipes] missing_photo = "off"`: the code's name with each hyphen written as an underscore, as core's own keys are); a key there the bundle's profile does not declare is `config-unknown-key`.
+(`[lint.recipes] missing_photo = "off"`: the code's name with each hyphen written as an underscore, as core's own keys are); a key there the bundle's profile does not declare is `config-unknown-key`, and in a manifest a problem.
+`default` is no key of a profile's own table: it sets nothing there and is reported the same way. It works in `[lint.markdown]`, a family core owns.
 A manifest cannot carry `[profiles]`, `[checkouts]` or trust of any kind: the schema is closed and refuses them.
 A path in `[layout]` or a preset is relative and stays inside the bundle (`Profile.bundlePathProblem`).
 
@@ -58,12 +61,14 @@ A path in `[layout]` or a preset is relative and stays inside the bundle (`Profi
 - A namespace may not be `none`, a bare core `[lint]` key (today `stale`) or one of `core`, `okf`, `okfit`,
   `markdown`, `markdownlint`, `shape`, `style`, `security`, `profile` and `migrate`
   (`Profile.isReservedNamespace`). The bare lint keys grow with `LintTable`, so a later core key reserves its name.
-- A diagnostic's `code` is a core conformance or lint code or a profile code. There is no bare alias for a profile
+- A diagnostic's `code` is a core conformance or lint code, a code of a family core owns (`markdown/<alias>`) or a
+  profile code. There is no bare alias for a profile
   code: the five codes of the built-in `software-project` profile are `software-project/project-missing`,
   `project-multiple`, `project-not-at-root`, `publication-drift` and `publication-orphan`, set in
-  `[lint.software-project]`. A check may also emit a core lint code, never a conformance code.
+  `[lint.software-project]`. A profile's check may also emit a core lint code, never a conformance code or a core
+  family's `markdown/<alias>`.
 - Where a finding is reported from (`Profile.reportSource`): a conformance code is `core.conformance`, a core lint
-  code `core.lint`, a profile code `profile`.
+  code `core.lint`, a `markdown/<alias>` code `markdown`, a profile code `profile`.
 
 ## The code module
 
@@ -72,16 +77,26 @@ The default export is `ProfileRegister`: `(api: ProfileApi) => ProfileModule`, w
 `Diagnostic`, `DiagnosticRange`, `Effect`, `Path` and `Digest`. A module imports only types from `@okfit/core` and
 builds every Effect with `api.Effect`, because a repository's dependencies and a globally installed okfit resolve
 different copies of `effect` and the runner cannot run an Effect from another copy. A profile defines no facts: it
-declares checks that read the facts `Facts` publishes, and a check that reads a key the engine does not supply
+declares checks that read the facts `api.Facts` publishes, and a check that reads a key the engine does not supply
 refuses the profile.
+
+`api.Facts` is `ProfileFacts`, a frozen object of fourteen facts and not every fact core has: `Document`,
+`LinkTargets`, `SupersededByTarget`, `Bundle`, `Now`, `TypeRules`, `Tags`, `Scaffolds`, `Actors`, `ConfigFile`,
+`NonConcepts`, `Layout`, `DeclaredVersion` and `Walk`. A fact core adds for its own checks (`Outline`, `OutlineShape`,
+`Markdown`, `Shapes`, `OverrideSelectors` and `UnknownLintKeys` today) is not in it and is no part of the contract until it is added on purpose
+([why](../decisions/profile-contract.md)).
 
 ## The contract version
 
 `Profile.CONTRACT` is `{ current: 1, supported: [1, 1] }`; `Profile.supports(n)` is the test. A manifest written for
 another major still decodes (its `[profile] contract` is any positive integer), so the loader can name it.
 
-**What a new version means.** Any addition a profile can come to depend on is a new contract version: a manifest key or
-table, a `ProfileApi` member, a new value of an existing key. An older okfit then refuses a newer profile as
+**Before okfit 1.0.0 the version does not move.** Contract 1 changes in place until then: a key, a table or a member may
+be added to it and the number stays 1. An okfit released before such an addition answers `manifest-invalid` or
+`code-failed` for a profile that uses it, so until 1.0.0 a profile and the okfit that reads it are upgraded together.
+
+**What a new version means.** From okfit 1.0.0 on, any addition a profile can come to depend on is a new contract version: a
+manifest key or table, a `ProfileApi` member, a new value of an existing key. An older okfit then refuses a newer profile as
 `profile-contract-unsupported`, with the message "written for contract N; this okfit supports M", and not as
 `manifest-invalid` (the strict decode meeting a key it does not know) or `code-failed` (the module reaching a member that
 is not there). The loader reads `[profile] contract` on its own and first, so the refusal holds whatever else in the

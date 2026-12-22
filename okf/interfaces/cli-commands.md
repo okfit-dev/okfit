@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T19:41:21Z
+  at: 2026-12-22T19:00:18Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: dae51e2ebd719be9
+    body: f8cfecc514e51a00
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -122,14 +122,23 @@ Per command, over several bundles:
   a `project` heading. A bundle that is not mounted is the line `bundle <name>
   (<path>): not mounted`. Positional targets narrow the findings to the bundle
   that holds them. The exit code is the worst across bundles, and a not-mounted
-  bundle never changes it. One rule holds every checkout: a symbolic link that physically lives inside a declared checkout may not lead outside that checkout, and a symbolic link that lives anywhere else belongs to the consumer and is followed. A bundle whose path (from any table, the own `[bundle]` included, through any alias) or `okfit.toml` goes through a link that leaves its checkout is `invalid`: it is not loaded, and it carries one `bundle-config-invalid` finding (default `error`, so exit `1`) that names the checkout and the link. A checkout whose own path goes through another checkout's link out contributes no bundles and puts one such finding under `project`. A path inside a checkout that cannot be read (a permission failure on a directory the checkout controls) makes that bundle, or that checkout, `invalid` the same way, never a failed command; the same failure in the consumer's own files is still exit `3`. A checkout whose directory is the project root or contains it (`path = "."`) is a config error, exit `64`, naming the checkout. The boundary and access are judged from the project root okfit is run against; running okfit with a root inside a checkout treats that directory as the project. `validate --fix` and `--document` over several bundles are described under [okfit validate](#okfit-validate).
+  bundle never changes it. Both load the bundles the run selects and the present
+  bundles their declared `[references]` point into, and no others; the references
+  of those bundles are not followed. A reference whose root covers several bundles
+  needs all of them. A bundle the run needs and cannot read fails it (exit `3`);
+  any other unreadable bundle does not matter, also to the check that each
+  positional target is the named bundle's own. One rule holds every checkout: a symbolic link that physically lives inside a declared checkout may not lead outside that checkout, and a symbolic link that lives anywhere else belongs to the consumer and is followed. A bundle whose path (from any table, the own `[bundle]` included, through any alias) or `okfit.toml` goes through a link that leaves its checkout is `invalid`: it is not loaded, and it carries one `bundle-config-invalid` finding (default `error`, so exit `1`) that names the checkout and the link. A checkout whose own path goes through another checkout's link out contributes no bundles and puts one such finding under `project`. A path inside a checkout that cannot be read (a permission failure on a directory the checkout controls) makes that bundle, or that checkout, `invalid` the same way, never a failed command; the same failure in the consumer's own files is still exit `3`. A checkout whose directory is the project root or contains it (`path = "."`) is a config error, exit `64`, naming the checkout. The boundary and access are judged from the project root okfit is run against; running okfit with a root inside a checkout treats that directory as the project. Every command that resolves the bundle set, whether it reads or writes, then prints one note on stderr, once and in every output format: `note: <root> lies inside checkout "<name>", declared by <config>; okfit treats it as its own project`. A command that writes says so too because the `access` that config gives the checkout is not consulted from there. `init`, `trust --list`, `untrust --all` and `untrust --prune` resolve no set and do not print it. It changes no exit code. `validate --fix` and `--document` over several bundles are described under [okfit validate](#okfit-validate).
 - **`graph`** draws each bundle's graph and then the edges that cross bundles
   (named references and relative sibling links), as comments in Mermaid and DOT
-  output; with several bundles each is introduced by a comment heading.
+  output; with several bundles each is introduced by a comment heading. It loads
+  every present bundle, and an edge between two bundles is listed once per source,
+  target and kind, however often the link is written.
 - **`query list|get|neighbors`** read every present bundle; `get` and `neighbors`
   find the bundle that holds the id or path and name the bundles when several
   hold an id (use `--bundle`). `query browse` opens one browser over every present
-  bundle, read-only ones included (see [okfit query](#okfit-query)).
+  bundle, read-only ones included (see [okfit query](#okfit-query)). `query list`
+  accepts a type or tag that any bundle of the run declares; a bundle that does
+  not declare it lists nothing, and a name none declares is exit `64`.
 - **`stale`** reports every present selected bundle. `stale --verify` opens one
   picker over every bundle it may write (see [okfit stale](#okfit-stale)).
 - **A named `invalid` bundle** (`--bundle <name>`): `stale`, `graph`, `query
@@ -139,10 +148,12 @@ Per command, over several bundles:
   its note, and over every bundle these report commands exit `0`.
 - **The findings of the set itself** (a checkout whose root config does not
   parse or cannot be read, a discovery pattern that does not compile, a nested
-  checkout whose path leaves its outer one) are printed by every command that
-  runs over the set under a `project (<root>)` heading (on stderr for `sync`, as
-  a comment for `graph`), and its JSON envelope carries them as `diagnostics`
-  with no `bundle` field. `sync` and `stale` exit by their severity, as
+  checkout whose path leaves its outer one, an unknown key of a config that has
+  no bundle of its own) are printed by `validate`,
+  `lint`, `stale`, `sync`, `graph`, `query list` and `context`, when they run over
+  the set, under a `project (<root>)` heading (on stderr for `sync`, as a comment
+  for `graph`), and the JSON envelope carries them as `diagnostics` with no
+  `bundle` field. `sync` and `stale` exit by their severity, as
   `validate` does; `graph`, `query list` and `context` are listings and keep
   their exit code. A command that names one present bundle prints none of them.
   `context` reports an `invalid` own bundle like no loadable bundle:
@@ -161,11 +172,13 @@ Per command, over several bundles:
   a read-only bundle is skipped with a stderr note (`note: skipped bundle "<name>":
   read-only (checkout "<checkout>")`) and does not fail the run. An `invalid` bundle is never written: its findings are printed on stderr and `sync` exits with the code they give (`1` for the default `error`). `--publication <id>` acts on the one bundle that holds the id as a Publication.
 - **`verify <target>`** and **`mv <from>`** write to the bundle that holds the
-  target. Batch `verify` (`--all`, `--type`) and the picker act on every bundle
+  target, and `mv` also rewrites the references to the moved concept that the other
+  writable bundles hold (see [okfit mv](#okfit-mv)). Batch `verify` (`--all`, `--type`) and the picker act on every bundle
   they may write (see [okfit verify](#okfit-verify)). A `mv` destination that lies
   in another bundle is a usage error. See [Some commands still need one
-  bundle](../limitations/one-bundle-commands.md) and [okfit mv does not rewrite
-  references held by other bundles](../limitations/mv-cross-bundle-references.md).
+  bundle](../limitations/one-bundle-commands.md) and [okfit mv does not follow a
+  relative path into another bundle from
+  frontmatter](../limitations/mv-cross-bundle-references.md).
 - **The rule for a command with no target.** It acts on every present bundle it may
   act on, and `--bundle <name>` narrows it to one; a command with a target acts on the
   bundle that holds the target. A bundle that is not mounted or invalid is never
@@ -404,19 +417,19 @@ profile it asked for.
 
 `context` also says which checks it would run and how each config file fared,
 without running any. The JSON envelope's `checks` lists the registry for the bundle's
-profile, in report order: per check `id`, `source` (`core.lint`, `core.conformance` or
-`profile`), `scope`, `codes`, `kind`, `severity` (the code's configured level, or
-`mixed` when its codes differ, `off` when all are off), `status` (`implemented`,
-`planned`, `unavailable`, `disabled-by-config` when every code is `off`, and, for a check a profile's
+profile, in report order: per check `id`, `source` (an open string: today `core.lint`, `core.conformance`,
+`profile` or `markdown`, and a reader must accept one it does not know), `scope`, `codes`, `kind`, `severity` (the code's configured level, or
+`mixed` when its codes differ or an `[overrides.<id>]` gives one of them another severity for some files, `off` when all are off everywhere), `status` (`implemented`,
+`planned`, `unavailable` for a check that cannot run, `disabled-by-config` when every code is `off`, and, for a check a profile's
 manifest declares whose code module was not loaded, `profile-code-disallowed` when profile code is off (`[profiles] allow_code` is not `true` in the project's config, or a config says `false`) or `checkout-untrusted` when the profile's checkout is not `trusted` in the project's config; such a check is listed from the
-manifest, so the reason is visible (its manifest is read, its code never runs, and one `profile-code-skipped` info finding on the config file that names the profile says why and how many checks do not run); a built-in profile is never in either state) and `requires` (`git`, `disk`). `config_states` lists each config file the command read as `{ path, tier,
+manifest, so the reason is visible (its manifest is read, its code never runs, and one `profile-code-skipped` info finding on the config file that names the profile says why and how many checks do not run); a built-in profile is never in either state), `reason` (one plain line that says why, present when `status` is `unavailable` and never otherwise) and `requires` (`git`, `disk`). `config_states` lists each config file the command read as `{ path, tier,
 state, reason }`, `state` being `committed` or `rejected`; a malformed config file stops `context`
 before it can print, so every config file is `committed`. A path or package profile whose current text was refused
 (a manifest that is not valid, a module that does not load) is listed `rejected` with tier `profile`, its manifest's
 path (cleaned of control characters and line breaks as the MCP server cleans every path it prints, because a profile's directory is another party's name; the paths of the other tiers are the project's own and are printed as read) and the reason as one plain line. `codes` lists core's lint codes (`owner: "core"`, `source: "core.lint"`, with their default
 and description) beside the profile's own (the human output prints only the profile's). A set with no bundle of its own,
 or an invalid bundle, answers `checks: []`. The human output prints one line `check <id>: <status>`
-for each check that does not run as implemented (none by default), a `config rejected (<tier>): <path>: <reason>` line per rejected
+(`check <id>: unavailable (<reason>)` for an unavailable one) for each check that does not run as implemented (one line by default, `check shape-words: planned`), a `config rejected (<tier>): <path>: <reason>` line per rejected
 source, and `checks: <n> implemented`. The SessionStart hook reads the JSON and picks its fields,
 so it is unaffected.
 
@@ -427,7 +440,7 @@ the manifest's contract major, `path` where it was read from (`null` for a built
 (the profile has no code), `disallowed` (the project's config switched profile code off) or `untrusted` (the profile's bundle is in a checkout the project's config does not trust): in both the manifest is read and the code never runs, and `state` `committed` or `rejected`; `rejected` is reserved, and nothing produces it yet (a profile that does not load is a `profile-unloadable` or `profile-contract-unsupported` finding on the config file, and the bundle has no `profile_source`; `profile_requested` shows `path:<path>` or `package:<name>`). `held` is `null` when the profile's code ran (or it has none) and otherwise `{ reason, remedy }`: `reason` one of `host`, `config-false`, `config-unset`, `not-project`, `outside-repository`, `grants-unreadable`, `repository-marker`, `owner`, `checkout`, `nested-repository`, `ungranted` and `grant-stale`, and `remedy` the exact command (`okfit trust`, `okfit trust --foreign-owner`) or config edit that lifts the hold, `null` when the user has none to run (the editor holds the code, or the owner could not be established). `grant` is `null` for a built-in profile and one with no code, else `{ state, at, digest_matches }`: `state` `granted`, `track`, `stale`, `absent`, `environment` or `unreadable`, `at` when the user granted it (`null` for none), `digest_matches` whether the profile's digest is still the one a pinned grant recorded (`null` when none was compared). Both are additive and appear on the top-level `profile_source` only (a bundle's own entry in `bundles` carries its own). `codes` lists the codes
 the profile declares, sorted, each `{ code, owner, source, default, severity, description }`: `code` is namespaced
 (`software-project/publication-drift`), `default` the manifest's level, `severity` what it resolves to under the
-config (`off` when the project turned it off) and `source` where a finding with it reports; it is `[]` with no profile.
+config with no override applied (`off` when the project turned it off) and `source` where a finding with it reports (the same open string as a check's); it is `[]` with no profile.
 Each `types[]` entry gains `origin` (`profile` when the profile declares the type and the project's files change
 nothing of it, `project` when only the project's files declare it or there is no profile, `both` when the project
 changes what the profile declares), `scaffold` (how `okfit new` makes a concept of the type: `{ file, options }`, the
@@ -461,7 +474,7 @@ drifted concept of any other type, that does not hold the current binding by
 you (a drifted concept is re-offered); `--type <Type>` (repeatable) narrows or
 replaces that selection, and then only the named types are taken, drifted or not; `status: draft` and `deprecated` concepts and ones you
 already verified are reported as skipped, each line naming its next step (a draft: `okfit verify <id> --stable` to settle it or `--draft` to keep it; a deprecated one: set its status, or `okfit verify <id> --stable`; an already-verified one: nothing to do, and if it is past `stale_after`, `okfit stale --verify` rolls that date forward; an id list attests drafts and deprecated concepts, only a batch skips them; the suggested command works unless the concept is also not current, and then its refusal says what to do) (`VerifyBatchEnvelope.skipped[].reason`
-is `draft`, `deprecated`, `unknown-status`, `already-verified`, `not-current`, `changed-during-read` (a concept that changed while the bundle was being read: it was not considered, run the batch again) or `symlinked` (the concept is, or sits under, a link that stays inside the bundle, so nothing is written through it; verify the file it points to; a file that becomes a link between the plan and its write is skipped the same way, never an error that stops the run half way; a link swapped in between the kit's last check and its rename call can still redirect that one call) or `symlink-escape` (the same for a link that leaves the bundle or cannot be resolved, as sync tells the two apart; the loader drops such a file, so it is a skip only when the link appeared after the plan, and the line does not send you to the file the link points to); `already-verified` now means you hold the current binding, whose entry is current by §5.3, so a verification made before the concept's last change is not skipped). The dry run prints one fragment per concept in write
+is `draft`, `deprecated`, `unknown-status`, `already-verified`, `not-current`, `changed-during-read` (a concept that changed while the bundle was being read, or was edited or deleted between the load and its write: nothing is written to it, run the batch again), `changed-since-shown` (a concept picked in a picker that changed or was removed since the list showed it: nothing is written to it, the others are verified and the exit code is `0`; run the picker again), `content-unhashable` (a picked concept whose content cannot be hashed, so there is nothing to bind a verification to; the others are verified) or `symlinked` (the concept is, or sits under, a link that stays inside the bundle, so nothing is written through it; verify the file it points to; a file that becomes a link between the plan and its write is skipped the same way, never an error that stops the run half way; a link swapped in between the kit's last check and its rename call can still redirect that one call) or `symlink-escape` (the same for a link that leaves the bundle or cannot be resolved, as sync tells the two apart; the loader drops such a file, so it is a skip only when the link appeared after the plan, and the line does not send you to the file the link points to); `already-verified` now means you hold the current binding, whose entry is current by §5.3, so a verification made before the concept's last change is not skipped). The dry run prints one fragment per concept in write
 order so the set can be confirmed before anything is spliced; a single
 unsupported `verified` shape fails the whole batch with nothing written.
 `--stable` or `--draft` sets `status` in the same write as the attestation,
@@ -534,8 +547,11 @@ and never stops the others. The writes are the one-bundle writers, run once per 
   `64` for a usage-tier failure). A lone read-only bundle is `64` (refused before the picker
   opens), while several read-only bundles are skipped and the run exits `0`: read-only is a
   declared state, not a failure. Ctrl-C between bundles leaves the earlier bundles written and
-  the later ones untouched, and exits `130`. The picker attests a concept's content as it is when
-  written, not as it was previewed (a follow-up will carry the previewed digest).
+  the later ones untouched, and exits `130`. Each row carries the text of the
+  file it was made from, and a concept whose file differs when it is written is skipped as
+  `changed-since-shown`. Any change counts, one to `status`, `stale_after`, `generated` or `verified`
+  alone too: the write would otherwise promote a concept someone just moved back to draft, or
+  overwrite a new `stale_after`. A row whose content cannot be hashed is still listed.
 - *JSON* (`--format json`, batch only; the picker needs a terminal). One present bundle
   prints the bare `VerifyBatchEnvelope` it always did. Several print one array with an
   envelope per bundle in set order, once, at the end. Each names its `bundle`. A bundle
@@ -548,7 +564,12 @@ On a drifted concept, for a human audience on an interactive terminal,
 commit at or before the bound `at` to the working tree and asks to confirm;
 an `unbound` concept has no baseline, so it says so instead. `--no-diff`
 skips the diff and the confirm. Non-interactive and JSON runs carry no diff;
-the single-concept envelope gains an optional `prior_integrity`.
+the single-concept envelope gains an optional `prior_integrity`. When it showed
+what changed and asked, and the concept changed or was removed before the write, it
+fails with exit `3` (`VerifyConceptNotFoundError` reason `changed-since-shown`), names the
+concept and says to run `okfit verify` again. A run that showed nothing (`--no-diff`, a
+pipe) compares only the load with the write, and an edit or a deletion in between is the
+exit `3` of `changed-during-read`.
 
 `okfit verify --revoke <target>...` removes every `verified` entry by the resolved
 current actor, so it can never remove someone else's attestation. When the
@@ -732,8 +753,14 @@ another type at that id does not count; with `--bundle` it is that bundle). Seve
 are exit `64` naming them and asking for `--bundle`; a holder that is read-only is refused
 with `64` unless the run is a `--dry-run`. A bundle that cannot be read is not a holder,
 and when exactly one other holds the id a `note: could not read bundle "<name>"` line goes
-to stderr. A publication's render sources are resolved only inside the holder bundle, so a
-source held by another bundle fails as not found. It restamps one Publication's `x-okfit-renders` digests from the
+to stderr. A render source is a path in the holder bundle, or `<name>:<path>` with a name the
+holder's `[references]` declares. A named source that is a concept of another mounted bundle is
+stamped from that bundle, whatever its access: only the Publication's own file is written. One whose
+bundle is not mounted here keeps its digest as it was and gets one
+`note: source "<source>" of <id> is not mounted here, so its digest was left as it was` line on
+stderr, in every format. An undeclared name, a path that is missing there and a file that is no concept of a
+bundle okfit loads here are each exit `64` with nothing written, and so is a relative path that leads
+out of the bundle. A bundle that cannot be read fails the run only when a source is in it. It restamps one Publication's `x-okfit-renders` digests from the
 current bodies of its source concepts, after its page has been
 re-rendered, and runs nothing else (`--dry-run` and `--format` still
 apply). Combining it with `--only`, `--staged` or `--since` is a usage
@@ -747,7 +774,9 @@ is not a block-style list of entries fails exit `3`, like any other
 unsupported frontmatter shape. Success exits `0`. Plain `okfit sync` never
 restamps Publications. In the JSON envelope the three modes are all
 `selected: false` and an extra `publication` member carries `id`,
-`written` and the stamped `digests`.
+`written` and `digests`, one `{ path, body }` per source in the order of `x-okfit-renders`. A source
+that is not mounted has `state: "not-mounted"` and the `body` it kept; `body` is absent when that
+source was never stamped.
 
 ## okfit lint
 
@@ -790,8 +819,9 @@ key unless the edge came from a named frontmatter path field, `raw`).
 bundle and lists every concept whose `stale_after` instant has already
 passed as of now, sorted by id, each with how many whole days past it.
 `OKFIT_NOW` (K-47) substitutes for the wall clock the same way it does for
-every other command. This is a report, not a check: exit is always `0`,
-even when concepts are stale — the `stale` lint rule, part of `okfit
+every other command. This is a report, not a check: a stale concept never
+changes the exit code, though a finding of the set itself or a named
+`invalid` bundle can (see the bullets on both above) — the `stale` lint rule, part of `okfit
 validate`/`okfit lint`, is where staleness can fail a run (at whatever
 severity `[lint].stale` is configured). The human format prints one line
 per stale concept, `<id>  <stale_after ISO>  (<N> days past)`, to stdout,
@@ -813,7 +843,7 @@ same actor overwrites that actor's own `verified[].at` instead of appending a
 second entry. `--dry-run` prints what would be written and writes nothing. A
 non-interactive `stale --verify` is exit `64`, as is `--dry-run` without
 `--verify`; Esc, `q`, Ctrl-C or answering no exits `130` with nothing
-written. Bare `okfit stale` is unchanged, a report that always exits `0`. Over several
+written. Bare `okfit stale` is unchanged, a report whose exit code stale concepts never change. Over several
 bundles `--verify` opens one picker over the stale concepts of every bundle it may write,
 under the rules in [okfit verify](#okfit-verify) (grouped by bundle, refusals in the
 footer and on stderr, the highest exit code), and each picked concept is written in its own
@@ -843,23 +873,54 @@ bare, file-relative, `./`, dropped `.md`, fragments, quoting). The moved file's 
 outbound relative links are recomputed, including angle-bracketed body links whose
 path holds a space.
 
-A file that changed while the bundle was being read (`read-changed`) is missing from the load, so its
-links to the moved file would be left behind: `mv` refuses (`MoveError` `changed-during-read`, exit
-`64`, naming the files) and writes nothing; run it again.
+In a project with several bundles `mv` also rewrites the references to the moved concept that the
+other present, writable bundles hold: named references (`kit:decisions/old.md`) in a body or a path field, and
+relative body links between sibling bundles, in concepts and in Markdown files that are not concepts. Each keeps its
+spelling, and an edited concept's body digest is re-recorded under its own bundle's config. A reference
+it cannot change never refuses the move. It is left as it was and listed with one of five reasons:
+`read-only` (its bundle is), `unreadable` (the bundle, a file, or a path the reference names cannot be read, so it may
+still refer to the old path), `outside-root` (no path under the reference's root names the new
+place), `symlinked` (a link stands at the file, or on the reference's way to the concept) and
+`unrewritable` (its text cannot be located, or the new path cannot be written where it stands). Bundles that are not
+mounted get one note on stderr that names them. What is neither rewritten nor listed: [okfit mv does not
+follow a relative path into another bundle from
+frontmatter](../limitations/mv-cross-bundle-references.md), which also lists four smaller cases, such as a body link that
+reaches the concept through a directory link, wherever that link stands.
+
+`mv` does not change the globs in `[overrides.<id>] files`. An override whose glob matched the old path and does not match
+the new one stops applying to the concept, and `override-unmatched` reports it only when the glob then matches no file.
+
+A file that changed since it was read, in any bundle `mv` read (a read-only one included), refuses the move
+(`MoveError` `changed-during-read`, exit `64`, naming the files, another bundle's as `<path> (bundle
+<name>)`) and nothing is written; run it again. Every file read is compared with the disk before the first
+write, and each edited file once more just before its own. An edit saved between that last comparison and the
+replacement is lost: the file system has no compare-and-replace. `mv` looks again for a file at the
+destination before the first write (`destination-exists`, exit `64`) and just before the rename, and does not
+replace one it finds.
+
+The other bundles are written first, then the concept's own bundle, then the file is renamed. Nothing is
+rolled back. A refusal before anything was written is exit `64`. A failure after the first write, or a write or the rename
+that itself fails, is `MoveWriteError`, exit `3`, with one exception: a link found at a file `mv` is about to write is
+`write-refused`, exit `64`, even after other files were written (below).
+`MoveWriteError` is one line that names the file that failed, the files already written and one of two ways to
+finish: run `okfit mv` again, or, once the moved file's own links were recomputed for its new place, rename the file by hand, since a second run would recompute them
+from the old place and break them. A file that changed after the first write, or a file at the destination or a link
+at its directory that appeared by the time of the rename, fails the same way.
 
 `mv` never writes through a link (#534). Every read and write of a file inside the bundle is confined to
 the bundle root. A move whose source is a link that stays inside the bundle (an alias), or that would have to
 rewrite one, is refused at plan time, a dry run included (`MoveError` `symlinked`, exit `64`, naming the
 files, nothing written). The one exception is an alias whose planned text is its target's own planned text
 (an alias beside its target): it is left a link and not written, and it reads through to the target's
-rewrite. A link swapped in after the plan, at a referrer, at the moved file or at the destination
-directory, is refused when the write reaches it (`MoveError` `write-refused`, exit `64`): the first line
-of its detail is the refused file, the rest are the files already rewritten, one per line, and nothing is
+rewrite. A link swapped in after the plan at a referrer or at the moved file is `changed-during-read`
+when the comparison before the first write meets it, and `write-refused` (`MoveError`, exit `64`) when a
+write reaches it later. One at the destination directory is `write-refused` before the first write and
+`MoveWriteError` (exit `3`) at the check before the rename: remove the link first, then finish the move as
+the message says. For `write-refused` the first line of its detail is the refused file, the rest are the files already rewritten, one per line, and nothing is
 moved, since the rename is last. The files already rewritten stay rewritten; their links name the
-destination. The destination's directory, and every directory above it, is checked for a link before any directory is
-made (the nearest one that exists is asked when it is not made yet), so a link swapped in after the plan has nothing
-created through it; a link swapped in between that check and the directories being made is still caught by the check
-after, which leaves only empty directories. A link swapped in between the kit's last check and its rename call can still
+destination. The destination's directories are made one level at a time, each confined to the bundle root, before
+any file is written, so a link swapped in after the plan has nothing created through it; a link swapped in between two
+levels can have one empty directory made through it, and no file. A link swapped in between the kit's last check and its rename call can still
 redirect that one call. The final rename acts on both the source and the destination path and is confined only on the
 destination side (the directory check just before it): a parent of the source swapped for a link after the confined
 write of the moved file is the same class of race.
@@ -893,7 +954,9 @@ names it, fix it first), and a link that
 would need rewriting for this move and whose URL cannot be located (an unrelated
 link the locator cannot read does not block it). `--format json` prints a
 `MoveEnvelope` (schema 1): `from`, `to`, `path`, `dry_run`, `edits` (`path`,
-`count`), `drifts`. A Markdown file that is not a concept (no frontmatter, or
+`count`), `drifts`, and two keys about other bundles, each left out when it would be empty: `rewritten`
+(`bundle`, `path`, `count` and `drifts`, a boolean) and `left` (`bundle`, `reason`, and `path` and
+`reference` when they are known). A Markdown file that is not a concept (no frontmatter, or
 frontmatter with no `type`, such as a `README.md`) does not block a move: its body
 links, and any path fields of a typeless frontmatter block, are rewritten like a
 concept's, and it is listed in `edits` only when it changes. `mv` rewrites
@@ -1220,7 +1283,9 @@ is kept through it.
 - **Requests.** `--topic` (a kebab-case slug of at most 60 characters: lower-case letters and digits joined by single
   hyphens) and `--title` (the commit subject and pull request title) are required unless `--check`; a missing one,
   or a `--topic` that is not a slug (checked whenever it is given), is a usage error, exit `64`, before any checkout
-  is read. `--body` is the pull request body.
+  is read. `--body` is the pull request body. A submit that updates a marked pull request (`updated`, below) applies
+  `--title` to the new commit and to the pull request, and ignores `--body`: the body stays as it is. A submit with
+  nothing to push sends no title.
 - **`--check`** runs the local checks only (no network, no token, nothing written, the in-flight record read but not
   refreshed) and says what a submit would do: `<name>: would submit <n> file(s)`.
   In check mode a would-submit outcome has no `pr` and no `branch`, so a caller tells check mode from a real submit
@@ -1257,19 +1322,22 @@ is kept through it.
   Every value from git, GitHub or a file is cut to one line.
 - **`--format json`** prints one document: `schema` (`"okfit.bundles.submit/1"`) and `outcomes`, one object per
   checkout with `checkout`, `path` (the checkout's directory relative to the project root, POSIX, `.` for the root
-  itself), `outcome` (`submitted`, `already-open`, `held`, `nothing-to-submit`, `refused`,
-  `conflict`, `invalid`, `failed`) and, where the outcome has them, `pr` (`number`, and `url` for a pull request
-  opened; `held` and `already-open` carry the number only), `branch`, `code` (the refusal code, or the failed step),
-  `message`, `paths`, `waiting_on_approval`, `pushed` (the commit a push-flow submit pushed) and `checkout_moved`
-  (on a submit that ran, not a `--check`: whether the checkout now holds the change as a commit), and on `submitted`
-  and `nothing-to-submit`, `not_carried` (the changed paths left in place outside every bundle okfit may write,
-  present only when there are some), and on a submit those paths kept in place, `checkout_kept_by` (the paths) and
-  `remediation` (the submitted edits are still working changes; discard them once the change is merged),
-  `overwritten_generated` (the generated `index.md` and `log.md` files whose local content a move replaced with the
-  regenerated ones; the human line adds `; local generated files replaced by the regenerated ones: <paths>`); on a
-  `nothing-to-submit` whose edits the followed branch already holds, `already_on` (`branch`, `paths`) and
-  `remediation` (discard them; the human line says the same in parentheses). A failure that is not an outcome (an unknown name, the usage
-  errors, a config that cannot be read) prints the error envelope instead.
+  itself), `outcome` (`submitted`, `already-open`, `held`, `nothing-to-submit`, `refused`, `conflict`, `invalid`,
+  `failed`) and, where the outcome has them, `pr` (`number`, and `url` for a pull request opened; `held` and
+  `already-open` carry the number only), `branch`, `code` (the refusal code, or the failed step), `message`, `paths`,
+  `waiting_on_approval`, `pushed` (the commit a push-flow submit pushed) and `checkout_moved` (on a submit that ran,
+  not a `--check`: whether the checkout now holds the change as a commit), and on `submitted` and `nothing-to-submit`,
+  `not_carried` (the changed paths left in place outside every bundle okfit may write, present only when there are
+  some), and on a submit those paths kept in place, `checkout_kept_by` (the paths) and `remediation` (the submitted
+  edits are still working changes; discard them once the change is merged), `overwritten_generated` (the generated
+  `index.md` and `log.md` files whose local content a move replaced with the regenerated ones; the human line adds `;
+  local generated files replaced by the regenerated ones: <paths>`); on a `nothing-to-submit` whose edits the followed
+  branch already holds, `already_on` (`branch`, `paths`) and `remediation` (discard them; the human line says the same
+  in parentheses). An `already-open` or `nothing-to-submit` whose own entry settle marked `needs-resolution` has a
+  `remediation` too, which the human line adds in parentheses: edit the files and submit the topic again, look first
+  at the patches saved under `okfit-settle/`, or, as the user's call, give the change up with `okfit bundles settle
+  <checkout> --drop <topic>`. A failure that is not an outcome (an unknown name, the usage errors, a config that
+  cannot be read) prints the error envelope instead.
 - **Exit codes.** `0` when every checkout is `submitted`, `already-open`, `held` or `nothing-to-submit`; `1` for a
   `conflict`, `invalid` or `failed` checkout; `64` for a refused one, which wins over `1`; `3` for a config that
   cannot be read.
@@ -1285,48 +1353,75 @@ checkout with nothing in flight makes no network call. The GitHub token comes fr
 token`, never a flag. `submit` runs the same step first.
 
 - **Modes.** The default is a foreground run, which does everything. `--remote-only` (the background monitor's mode)
-  never changes the checkout's files, index, `HEAD` or branches; what needs the checkout is reported `needs-foreground`.
+  never changes the checkout's files, index, `HEAD` or branches, but for the `okfit-submit/<topic>` branch and temporary
+  worktree a killed run left, which it removes when it can tell they are okfit's and sees no edit of a person's beside
+  okfit's commit there; what needs the checkout is reported `needs-foreground`.
   `--check` reads only: no push, no merge request, nothing written. `--check` with `--remote-only` is a usage error
   (`64`). `--drop <topic>` (repeatable) forgets an in-flight entry of the one named checkout and leaves its pull request
   open; it is foreground only and needs exactly one checkout, else `64`. An entry whose topic is not a topic is named
   `#<n>`, its position from 1 as a report shows it; quote it (`--drop '#2'`), since an unquoted `#` starts a shell comment.
+  `--drop` also takes the topic (or the `#<n>` its row shows) of a commit an earlier update left in the checkout with no
+  entry any more: its change is saved as a patch and the commit is taken out of the checkout. Until every such commit is
+  named in one run, settle does not move the checkout.
 - **Lock.** A checkout is settled under a lock in its git directory. The CLI gives the engine this process's id and a
   probe (`process.kill(pid, 0)`: `EPERM` is running, `ESRCH` is gone), so a lock whose holder died is taken over at once,
   for `settle` and `submit` alike; a lock held by a running process is `busy`.
 - **Outcomes**, one per in-flight entry: `landed`, `repaired`, `requeued`, `waiting` (`on`: `queue`, `checks`,
   `approval`), `needs-resolution` (`reason`, `paths`, and a failed `check`), `withdrawn` (`patch`), `needs-foreground`
-  (`action`), `failed` (`operation`), `dropped` (`patch` when one was saved). A checkout is `settled`, `busy` or `refused`
-  (`code`).
-- **Output.** Human: one line per outcome, `kb: landed fix-a (#12): ...`. A `needs-resolution` entry adds the reason and
-  the files. An outcome whose `next` (below) asks for a step adds it as `next: <command>`: `submit` is `okfit bundles
-  submit <checkout> --topic <topic> --title "<text>"`, `drop` is `okfit bundles settle <checkout> --drop <topic>` (`'#<n>'`
-  for an entry whose topic is not a topic), `settle` is `okfit bundles settle <checkout>`. A failed finishing move names
-  its real failed step, and its unfinished entry's `next` is `drop`. Pin drift names `okfit bundles update <checkout>`. Patches this run saved and ones earlier runs
-  left are listed separately with how to take one back (`git apply` from the checkout, then delete the file); an edit okfit
-  could not confirm in the working tree is `saved, check it`. Nothing in flight prints `nothing in flight`. Diagnostic
-  text (a failed step's message, a refusal's message) goes to stderr only. Everything printed from the in-flight record
-  is okfit's own text or a validated value: a reason only when it is one of okfit's fixed reasons, a topic only when it is
-  a topic, paths relative to the checkout.
+  (`action`), `failed` (`operation`), `dropped` (`patch` when one was saved; `unsaved`: `true`, only when the entry had a
+  commit and none of its commits could be read, so nothing was saved; `from`, only when the patch was read from a commit
+  nothing shows okfit made: that commit's id). A commit left in the checkout with no entry has a row of its own after the
+  entries', with `pr` `0`. A checkout is `settled`, `busy` or `refused` (`code`).
+- **Output.** Human: one line per outcome, `kb: landed fix-a (#12): ...`. A `needs-resolution` entry adds the reason
+  and the files. An outcome whose `next` (below) asks for a step adds it as `next: <command>`: `submit` is `okfit
+  bundles submit <checkout> --topic <topic> --title "<text>"`, `drop` is `okfit bundles settle <checkout> --drop
+  <topic>` (`'#<n>'` for an entry whose topic is not a topic), `settle` is `okfit bundles settle <checkout>`. A
+  command several outcomes share is printed once per checkout, under the last of them. Commits left behind by earlier
+  updates, invalid entries and entries whose local commit is not trusted share one `--drop` command that names them
+  all, since settle moves the checkout off none of them while another stays; their rows come before the others, whose
+  own commands may be refused until then (the JSON keeps the record's order). An unfinished entry's command names all
+  of those and the entry, since it can be dropped only with them; dropping the others first may be enough for its move
+  to finish. A failed finishing move names its real failed step, and its unfinished entry's `next` is `drop`. Pin
+  drift names `okfit bundles update <checkout>`. Patches this run saved are listed with how to take one back (`git
+  apply` from the checkout, then delete the file). `backups left behind` lists files that may hold edits that are not
+  in the checkout, with no command, since some of those edits may be back already; okfit never deletes them. A backup
+  made while a topic's conflict was resolved is listed with `for <topic>` after its path. A foreground run lists a
+  backup whose move stopped also when nothing is in flight. An edit okfit could not confirm in the working tree is
+  `saved, check it`. With nothing in flight and nothing to list it prints `nothing in flight`. Diagnostic text (a
+  failed step's message, a refusal's message) goes to stderr only. Everything printed from the in-flight record is
+  okfit's own text or a validated value: a reason only when it is one of okfit's fixed reasons, a topic only when it
+  is a topic, paths relative to the checkout.
 - **`--format json`** prints `{ "schema": "okfit.bundles.settle/1", "checkouts": [...] }`: per checkout `checkout`,
   `status`, and for a settled one `outcomes` (each `status` the kebab-case word, `topic`, `pr`, `next`, and its own keys),
   `behind`, `pin_drift`, `on_followed`, `conflicted`, `saved`, `unapplied`, `leftover`, `overwritten_generated`. No
   free-form message is in the document. `next` is one fixed word okfit decides: `submit` (fix the files and submit the
-  same topic, which updates the pull request: only for an entry settle marked for a conflict, a failed required check or
-  a rebuild that does not validate), `drop` (no submit can fix it: a cap, a commit okfit did not push, a pull request
-  that is not okfit's, no recorded commit, an unfinished update move, an invalid entry), `settle` (run a foreground
-  settle) or `none`.
+  same topic, which updates the pull request: only for an entry settle marked for a conflict, a failed required check, a
+  rebuild that does not validate, or edits that no longer apply on the followed branch), `drop` (no submit can fix it: a
+  cap, a commit okfit did not push, a pull request that is not okfit's, no recorded commit, an unfinished update move, an invalid entry, an entry whose local commit is
+  neither in the checkout nor one okfit made for it, a commit in the checkout whose entry is gone), `settle` (run a
+  foreground settle) or `none`.
 - **Exit codes.** `0` for landed, repaired, requeued, waiting, withdrawn, needs-foreground, dropped, busy and nothing in
   flight; `1` for `needs-resolution` or a failed step (a `--drop` that matched nothing included); `64` for a refusal,
   which wins over `1`; `3` for a config that cannot be read.
 
-`okfit bundles submit` also reports what settle added: `updated` (a marked pull request updated: `pr`, `branch`, `paths`,
-`checkout_moved`; when the checkout was left as it is the next `okfit bundles settle <checkout>` finishes it), a `held`
-that names `resolve_topic` when the change waits behind a `needs-resolution` entry, and the refusal codes `busy`,
-`unsettled`, `unresolved-conflict`, `foreign-commit`, `in-merge-queue` and `pull-request-not-open` (all `64`).
-`submit --check` with an unfinished update move is refused `unsettled`. When the settle step a submit runs first did
-something to the checkout, the outcome carries `settled` in JSON (`landed` and `withdrawn`, each `topic` and `pr`, a
-withdrawn one's `patch`; `saved`, `unapplied`, `leftover`, `conflicted`, each checked and placed as settle's own), and the
-human output prints settle's lines for them under the submit line; nothing is added when it did nothing.
+`okfit bundles submit` also reports what settle added: `updated` (a marked pull request updated: `pr`, `branch`,
+`paths`, `checkout_moved`; when the checkout was left as it is the next `okfit bundles settle <checkout>` finishes it,
+except after a conflict was resolved, where the submitted edits stay working changes until the pull request is merged;
+`title_kept`: `true`, only when GitHub did not confirm the pull request's new title, which the pushed commit has and
+which changes no exit code; `remediation`: what to do about either, as the human line says), a `held` that names
+`resolve_topic` when the change waits behind a `needs-resolution` entry, and the refusal codes `busy`, `unsettled`,
+`unresolved-conflict`, `foreign-commit`, `in-merge-queue` and `pull-request-not-open` (all `64`). `submit --check` is
+refused `unsettled` while an update's move is unfinished; a plain `submit` finishes that move in its own settle step
+first, and is refused only when that step could not. Both are refused `unsettled` while the checkout holds a commit
+whose entry is gone. When the settle step a submit runs first did something to the checkout, the outcome carries
+`settled` in JSON (`landed` and `withdrawn`, each `topic` and `pr`, a withdrawn one's `patch`; `saved`, `unapplied`,
+`leftover`, `conflicted`, each checked and placed as settle's own), and the human output prints settle's lines for
+them under the submit line; nothing is added when it did nothing. `settled.overwritten_generated`, present only when
+it names something, lists the generated files whose local content the settle step's move replaced. `settled.outside`,
+present only when it names something, lists the conflict paths the submit stopped waiting for because a link in a
+directory above leads them out of the checkout, and the human output says so on a line of its own. Such a path is
+dropped only when git does not track it and no `needs-resolution` entry names it; otherwise the submit is refused
+`unresolved-conflict` and asks for the directory to be put back.
 
 ## Config discovery
 
@@ -1398,7 +1493,9 @@ and edge. `sync` adds `by_bundle` (each bundle's own `generated`, `index` and
 bundle when the run holds one, else the project's own `[bundle]` bundle's when it
 is in the run, and the "not selected" value when it is not, so a reader of the
 single-bundle shape keeps reading the project's own bundle.
-`summary` counts a finding once, by where it came from: `conformance_errors` for a core conformance error, and for a core lint finding `lint_errors`, `lint_warnings` or `lint_info` by its severity. A profile's finding (its `source` is `profile`) counts in `profile_errors` when it is an error and in `lint_warnings` or `lint_info` when it is a warning or info, so `lint_warnings` and `lint_info` hold core and profile findings together and `lint_errors` holds core ones alone; the exit code is `1` when `lint_errors` or `profile_errors` is not `0`. `summary` gains `migration_findings` (the count of `migrate` diagnostics, whether or not `--target` was given: 0 without it), and the envelope gains `target` when `--target` is given and `fixes` (`applied`, `refused`, `drifts`, `dry_run`) after `--fix`.
+A diagnostic's `source` is an open string: a consumer must accept a value it does not know. The known values are `core.conformance`, `core.lint`, `profile`, `migrate` and `markdown` (the source of a `markdown/<alias>` code, a family core owns; no check reports one yet).
+
+`summary` counts a finding once, by where it came from: `conformance_errors` for a core conformance error, and for a core lint finding `lint_errors`, `lint_warnings` or `lint_info` by its severity. A finding of a code family core owns (`source` `markdown`) counts as a core lint finding does, so its error is in `lint_errors` and exits `1`. A profile's finding (its `source` is `profile`) counts in `profile_errors` when it is an error and in `lint_warnings` or `lint_info` when it is a warning or info, so `lint_warnings` and `lint_info` hold core and profile findings together and `lint_errors` holds core ones alone; the exit code is `1` when `lint_errors` or `profile_errors` is not `0`. `summary` gains `migration_findings` (the count of `migrate` diagnostics, whether or not `--target` was given: 0 without it), and the envelope gains `target` when `--target` is given and `fixes` (`applied`, `refused`, `drifts`, `dry_run`) after `--fix`.
 
 Four of those fields are about versions, and only two of them are worth
 comparing. `engine_version` is the `@okfit/engine` that produced the

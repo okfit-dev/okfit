@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T01:41:16Z
+  at: 2026-12-22T19:00:18Z
 tags:
   - architecture
 verified:
@@ -45,7 +45,7 @@ verified:
     at: 2026-12-03T23:14:35Z
 x-okfit-integrity:
   generated:
-    body: f4d856b044f79441
+    body: cec3276712a67222
   verified:
     by: human:spencer
     at: 2026-12-03T23:14:35Z
@@ -149,7 +149,7 @@ Which file each belongs in:
 | --- | --- |
 | The consumer's config (committed) | `repo`, `[bundle]`, `[bundles]`, `[checkouts]` (`trusted` included), `[bundle_set]` (a knowledge repository also keeps it in its root config), `[submit]`, `[settle]`, `[profiles]` |
 | The local file (ignored) | any key, `[submit]` and `[settle]` included; typically a checkout or bundle private to one machine |
-| A mounted bundle's own `okfit.toml` | `[bundle]` (`path = "."`, `profile`, `non_concepts`), `[lint]`, `[types]`, `[tags]`, `[actors]`, `[lifecycle]`, `[concepts]`, `[references]` |
+| A mounted bundle's own `okfit.toml` | `[bundle]` (`path = "."`, `profile`, `non_concepts`), `[lint]`, `[markdown]`, `[overrides]`, `[types]`, `[tags]`, `[actors]`, `[lifecycle]`, `[concepts]`, `[references]` |
 | A knowledge repository's root `okfit.toml` | `[bundle_set]`, `[contribute]` |
 
 `bundles`, `checkouts`, `repo`, `submit`, `settle` and `profiles` in a mounted bundle's own config, and
@@ -165,6 +165,112 @@ whose real directory contains the bundle, however its path is spelled; the own
 read-write](../decisions/bundle-access.md)).
 
 A checkout's root config is read only as `okfit.toml` at the checkout's top level, and a mounted bundle's governing config only as `<bundle>/okfit.toml`; the other spellings (`.okfit.toml`, `.config/okfit.toml`) are not looked for there. A checkout is another repository's content, held by one rule: a symbolic link that physically lives inside a declared checkout may not lead outside that checkout, and a symbolic link that lives anywhere else belongs to the consumer and is followed. A bundle directory, an `okfit.toml` or a nested `[checkouts.<name>] path` that goes through such a link is not read, and the bundle (or the nested checkout) is `invalid` ([a bundle's project root is its own](../decisions/per-bundle-project-root.md)).
+
+## `[types.<Name>.shape]`
+
+A type may declare the shape of its concepts' bodies: the sections at heading
+depth 2, their order and what each must hold. Core declares no shape, and no
+built-in profile does either, so without one nothing is checked. The keys of the
+table, all optional:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `sections` | none | The declared sections, a table keyed by section id (`[types.<Name>.shape.sections.<id>]`). An id is lower-case words joined by hyphens. |
+| `order` | `[]` | Section ids: the relative order of the listed sections when they are present. An id that names no section is set aside. |
+| `lead` | `"optional"` | `"required"` when text must sit under the title before the first section. |
+| `extra_sections` | `"allow"` | `"forbid"` reports a section the shape does not declare. |
+
+The keys of one section:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `heading` | none | The heading text: matched by slug, so case and punctuation do not matter, and quoted in messages. Needed once the layers are merged; a section that never gets one is set aside. |
+| `aliases` | `[]` | Other heading texts that count as this section. |
+| `required` | `true` | Whether the section must be present. |
+| `allow_empty` | `false` | Whether a present section may hold nothing. |
+| `contains` | `[]` | Kinds of block it must hold: `ordered_list`, `unordered_list`, `list` (either kind), `table`, `code_fence`. |
+| `min_links` | `0` | How many links it must hold. |
+| `min_words` | none | How many words it must hold, at least 1. Nothing checks it yet. |
+| `role` | none | `"procedure"` or `"explanation"`: data for later style rules. Nothing checks it. |
+
+A section's subsections count as its content. A `heading` or alias that holds a
+control character (a line break included), a bidi override, a zero-width space or another
+invisible character is refused at decode, and the message shows a marker in place of the
+character. The joiners and direction marks that Persian, Indic and emoji text need are allowed.
+
+Layers merge key by key, so a later layer may change one key of a section and
+keep the rest; a list (`order`, `aliases`, `contains`) replaces the whole list.
+`shape = false` turns the type's shape off at that layer. A table in a layer
+above a `false` starts from nothing: it stands alone and none of the sections
+below the `false` comes back, whatever order the files are merged in.
+
+A misspelt key of a shape table or of a section is ignored and reported as
+`config-unknown-key` with its dotted path (`types.Decision.shape.sections.context.requred`),
+from whichever config file holds it; a misspelt table is named once, without what
+is under it. A profile manifest may carry a `shape` too, and there an unknown key
+refuses the manifest.
+
+## `[overrides.<id>]`
+
+An override sets severities for some of the files. The id is a name of your choice: a lower-case letter, then
+lower-case letters, digits or hyphens, up to 64 characters in all.
+
+| Key | Meaning |
+| --- | --- |
+| `files` | Globs relative to the project root of the config that holds them (for a mounted bundle's own config, that bundle's root). An entry that starts with `!` leaves files out, whatever its place in the list, and at least one entry must not. An empty entry, or a `!` alone, is refused. |
+| `kinds` | Kinds of file: `concept`, `index` (an `index.md`), `log` (a `log.md`) and `bundle-file` (a file of the bundle that is none of the others). |
+| `lint` | The same table as `[lint]`, sub-tables included. |
+| `markdown` | The same table as [`[markdown]`](#markdownrulesid). |
+
+Paths in `files` are written without a leading `./` and without a trailing `/`: `okf/generated/**` selects what a directory
+holds, and `./okf/generated/**` and `okf/generated/` select nothing. A wildcard does not match a segment that starts with a
+dot, so `**` selects nothing in a bundle at `.okf`. Name the segment: `.okf/**`.
+
+`okfit mv` does not change these globs. After a move, check any override that named the old path: `override-unmatched`
+reports it only when its globs match no file any more.
+
+With both `files` and `kinds`, a file must match both. With neither, the override applies to no file and
+`override-unmatched` says so. That is not a decode error, because the local file may add `lint` to an id whose `files` are
+in the project file.
+
+```toml
+[lint]
+broken_links = "error"
+
+[lint.markdown]
+default = "warn"
+
+[overrides.generated]
+files = ["okf/generated/**", "!okf/generated/keep.md"]
+
+[overrides.generated.lint]
+broken_links = "info"
+
+[overrides.generated.lint.markdown]
+default = "off"
+```
+
+A code's severity at a file, from the lowest to the highest:
+
+1. the code's default;
+2. the profile's `[lint]`, the project file's, then the local file's;
+3. each `[overrides.<id>.lint]` that selects the file, in the order of the ids (plain code-unit order): the last one that
+   sets the code wins.
+
+So a profile's override beats a general `[lint]` key of the project. The project changes it by writing the same id, since
+tables with one id merge across the layers key by key; a list (`files`, `kinds`) replaces the whole list.
+
+A finding about no file (one about the config) takes the severity with no override, and so does a finding of the bundle set
+itself. The one exception is a check of the whole bundle that itself fails. When its codes are `off` with no override and an
+override turns one on, the check runs, and its failure is reported as an `error`: hiding a check that failed would be worse.
+`unknown-type` stays off while no type is declared, whatever an override says, and a conformance error has no
+severity to set.
+
+## `[markdown.rules.<id>]`
+
+The settings of one markdown rule, keyed by the rule's name as its code spells it (`[markdown.rules.line-length]`). The
+table is kept as written and okfit does not check it: no rule reads it yet. Whether a rule reports, and how, is set in
+`[lint.markdown]`.
 
 ## Defaults
 
@@ -198,7 +304,7 @@ A config that fails decode is reported as `malformed config <path>: <key>:
 
 ## Lint severities
 
-The forty-nine default lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, and the seven bundle-set codes in the last paragraph of this section): `broken_links`, `missing_index`,
+The sixty-one default lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, `override_unmatched`, the three about a profile, the seven `shape_*` codes and the seven bundle-set codes, all in this section): `broken_links`, `missing_index`,
 `footnote_source_unknown`, `footnote_undefined`, `log_frontmatter`, `config_unknown_key`,
 `walk_unreadable` (a directory could not be read while walking), `read_changed` (a file was replaced while it was being read, so it is left out of that load: try again; output derived from the changed file is held back), `generated_at_drift`, `source_resource_missing`, `generated_missing`,
 `surface_unmatched`, `verified_before_change` and `verified_drift` default `warn`;
@@ -211,8 +317,26 @@ The ten codes added for OKF v0.3 default `warn`, except `resource_outside_projec
 `non_concept_unlisted` (default `warn`) is an okfit opinion, not OKF conformance (§3.2 allows such files): it reports a `.md` file that `frontmatter_missing` or `type_missing` skipped and that no glob of `[bundle] non_concepts` matches. It is silent while `non_concepts` is absent.
 `computation_missing` (default `warn`) reports an Attested Computation concept with no computation: no `computation` value (an empty or null `computation:` counts as absent) and no computation in the body under the bundle's declared reading (under 0.3 a fenced block in the `Computation` section at any heading level; under 0.2 a non-empty depth-one `Computation` section). `config_okf_version_stale` (default `warn`, bundle-level) fires when the config sets `okf_version` and the root index declares a different one, compared as versions when both parse and as strings otherwise; its message names the config file that sets `okf_version`, or says "the config" when no file is known, and when the root index's version does not parse it asks to correct `index.md` instead of offering that value (#499), and `--fix` never edits the config. `generated_at_future` (default `warn`) fires on a concept whose `generated.at` is more than five minutes later than now, because no verification can count against it (OKF 0.3 §5.3) and a single `okfit verify <id>` refuses it (a selection skips it); the message says `okfit sync` re-stamps it, or, when a verification dated between now and the stamp would then count, that sync will not and a human must correct `generated.at` or that verification.
 `scaffold_invalid` (default `warn`, bundle-level) reports a type whose scaffold cannot be built, so `okfit new` cannot make that type: a template or a derived piece (a required key, `title`, `description`) names an option the scaffold declares none for. It reads the same scaffolds `okfit context` lists, one finding per type, its message the failure `okfit new` would give (one plain line, hidden characters written as markers), no file and no range. A profile's manifest may not set its default (it is a code about the config, not about a bundle's content); the project's `[lint]` can.
+`override_unmatched` (default `warn`, bundle-level, never a profile's to default) reports each glob of an [override's](#overridesid) `files` that matches no file of the bundle, and an override with neither `files` nor `kinds`; the finding is about no file. Each glob is judged alone, a `!` entry is not judged, and an `index.md` that a directory owes counts as a file, since `missing_index` reports at its path. An override whose `files` are the profile's is not judged, since the project did not write those globs: it stays so when the project adds `kinds` or `lint` to that id, or repeats the profile's `files` exactly.
 `profile_code_skipped` (default `info`, never a profile's to default) is the finding on the config file that names a profile whose manifest loaded and whose code did not run, because `[profiles] allow_code` is not `true` in the project's config, the user has not granted the repository (or the profile changed since they did), the bundle's checkout is not `trusted` (or the bundle lies in a repository of its own that no trusted checkout holds), a file the code comes from is owned by another user, or the host is in restricted mode: it says why and how many declared checks do not run, and `okfit context` lists each of them as `profile-code-disallowed` or `checkout-untrusted`. See [who may run profile code](../decisions/profile-code-trust.md) and [the grant](../decisions/profile-code-grants.md).
 `profile_unloadable` and `profile_contract_unsupported` (both default `error`, never a profile's to default) are findings on the config file that names a profile by table: `[bundle.profile]` with exactly one of `path` (a directory holding `okfit-profile.toml`, or the manifest itself, relative to the project root, resolving inside the project) or `package` (an npm package among the project's own dependencies whose `package.json` names the manifest in `okfit.profile`). Only a project's config (the project file, its local overlay, or `--config`) can name a profile this way; the same table in a user-level config is `profile_unloadable`. `path` names a directory that holds `okfit-profile.toml`, or a file with exactly that name, and a manifest or `package.json` that does not parse is reported by position, never by content. A profile that is not found, resolves or links outside the repository, is over its size bound, does not decode, or whose code module fails to load or returns something unreadable is `profile_unloadable`; one written for a contract this okfit does not support is `profile_contract_unsupported`, naming both. Either way the bundle validates against the defaults. The string form (`profile = "software-project"`, `"none"`) is unchanged, and an unknown name still only warns on stderr. A key of `[bundle.profile]` other than `path` and `package` is `config-unknown-key` naming `bundle.profile.<key>`. The schema label stays `1.0`; the published schema changed under the contract rule (`bundle.profile` became a union of a name and a table), allowed with `--allow=contract`. See [A profile resolves from a path or a package](../decisions/profile-resolution.md).
+
+A code of the `markdown` family (`markdown/<alias>`) is set in `[lint.markdown]`, by its name with each hyphen written as
+an underscore. `default` in that table sets every code of the family that has no key of its own there; a code that nothing
+sets is `off`. Within one `[lint]` or one override the code's own key wins over `default`, and an override that sets only
+`default` beats a key in the base `[lint.markdown]`. `default` works for the families core owns and sets nothing in a
+profile's table. No check reports a `markdown/` code yet.
+
+The seven `shape_*` codes report a body that departs from the shape its type declares
+([above](#typesnameshape)); a profile may default each, and a type with no shape draws none.
+`shape_section_missing` (default `warn`): a required section has no heading at depth 2; the message says at which other depth
+one was found, if any. `shape_section_order` (`info`): a section sits out of the order `order` gives.
+`shape_section_content` (`warn`): a section is empty, or lacks a kind of block or the number of links its shape asks.
+`shape_section_unexpected` (`info`): a section the shape does not declare, under `extra_sections = "forbid"`.
+`shape_section_duplicate` (`warn`): a second heading of a declared section. `shape_lead_missing` (`warn`): no text under the
+title where `lead = "required"`. `shape_section_words` (`warn`) is planned: the key is accepted and nothing raises the code yet.
+A missing section or lead is reported at the title's heading and the others at the heading they are about. Drafts are
+checked like any other concept.
 
 `status_missing` defaults `off`, because the spec reads an absent `status`
 as `stable` and core keeps no opinion about it -- the software-project
@@ -256,8 +380,8 @@ concept with no `generated` block would otherwise only surface as a skip in
 for an unwritten key or an untagged plain null. A `generated` it skips (`""`, `[]`, a
 tagged or anchored null, `{}`, or no readable `by`) and a legacy `timestamp` alone
 draw a message that says to set `generated.by` by hand.
-The seven bundle-set codes ([named references](../decisions/named-references.md), [which config governs](../decisions/config-authority.md), [the local file](../decisions/local-config-file.md)) are `reference_not_mounted` (the repository a name stands for is not present here, so the target is not checked; default `info`), `reference_missing` (the root is present and the target is not, or the root's own `path` names no directory in a repository that is present; `warn`), `reference_undeclared` (a `name:path` whose name no `[references]` table declares; `warn`), `reference_local_only` (a committed bundle references a bundle only the local file declares; `info`), `config_misplaced_key` (a key in the wrong file, ignored; `warn`), `config_local_tracked` (git tracks the local file; `warn`) and `bundle_config_invalid` (a mounted bundle's own `okfit.toml` or a checkout's root config does not decode, or a checkout's bundle or config is a link that leaves the checkout; `error`).
-`surface_unmatched` is the one docs-surface lint core names; it runs in `@okfit/engine`. The two publication lints are the `software-project` profile's own codes, `software-project/publication-drift` (default `warn`) and `software-project/publication-orphan` (default `error`), set with `publication_drift` and `publication_orphan` in `[lint.software-project]` (so are `project_missing`, `project_multiple` and `project_not_at_root`, default `error`); under any other profile those checks do not run. The old top-level `[lint] publication_drift` and `publication_orphan` keys are gone with no alias: a config that still sets one draws `config-unknown-key` with the hint `it is now publication_drift in [lint.software-project]`. The schema label stays `1.0`.
+The seven bundle-set codes ([named references](../decisions/named-references.md), [which config governs](../decisions/config-authority.md), [the local file](../decisions/local-config-file.md)) are `reference_not_mounted` (the repository a name stands for is not present here, so the target is not checked; default `info`), `reference_missing` (the root is present and the target is not, or the root's own `path` names no directory in a repository that is present; `warn`), `reference_undeclared` (a `name:path` whose name no `[references]` table declares, in a bundle that declares at least one reference, or as a Publication's render source in any bundle; `warn`), `reference_local_only` (a committed bundle references a bundle only the local file declares; `info`), `config_misplaced_key` (a key in the wrong file, ignored; `warn`), `config_local_tracked` (git tracks the local file; `warn`) and `bundle_config_invalid` (a mounted bundle's own `okfit.toml` or a checkout's root config does not decode, or a checkout's bundle or config is a link that leaves the checkout; `error`).
+`surface_unmatched` is the one docs-surface lint core names; it runs in `@okfit/engine`. The two publication lints are the `software-project` profile's own codes, `software-project/publication-drift` (default `warn`) and `software-project/publication-orphan` (default `error`), set with `publication_drift` and `publication_orphan` in `[lint.software-project]` (so are `project_missing`, `project_multiple` and `project_not_at_root`, default `error`); under any other profile those checks do not run. A render source written `<name>:<path>` is the reference lints' to report, never `publication-orphan`, and its drift is not reported (#720). So in a bundle that declares no references such a source is a `reference-undeclared` warning set by `reference_undeclared`, where it was a `publication-orphan` error, and `okfit validate` can exit `0` where it failed before; set `reference_undeclared = "error"` in `[lint]` to keep the failure. The old top-level `[lint] publication_drift` and `publication_orphan` keys are gone with no alias: a config that still sets one draws `config-unknown-key` with the hint `it is now publication_drift in [lint.software-project]`. The schema label stays `1.0`.
 
 ## Unknown keys go to extensions
 
@@ -270,7 +394,20 @@ whichever config file holds it (the project file, the local overlay or a mounted
 checkout's own file): the config decode names it in `OkfitConfig.unknownPaths`, a
 record keyed by dotted path that the merge unions across files and that is never
 written back to a file or published in the JSON Schema. A key that is no plain
-word is quoted in its path (`lint."a.b"`).
+word is quoted in its path (`lint."a.b"`). A misspelt key of a
+[shape table](#typesnameshape), of `[markdown]` or of an override is reported the same way.
+
+`config-unknown-key` also reports, in `[lint]` and in each override's `lint`, what is well formed and sets nothing: a
+`[lint.<namespace>]` table that is neither `[lint.markdown]` nor the bundle's profile's (any such table, when no profile is
+loaded), a key of the profile's table that none of its codes spells (`default` among them), and a key of `[lint.markdown]`
+that no rule's name could be spelt as. Okfit has no list of the markdown rules yet, so a well-formed key there that names
+no rule is not reported.
+
+A config with no bundle of its own (one that only mounts bundles) is checked too: its unknown keys are findings of the
+bundle set, on the file that holds each, the project file or the local one.
+
+A top-level `markdown` or `overrides` of the wrong shape (`markdown = "x"`) is a table okfit reads that does not decode, so
+the config is malformed; it is not an unknown key.
 
 ## Published JSON Schema
 
@@ -314,12 +451,12 @@ profile: it is a `StructWithAdditional`, so core's keys are `properties` and
 every other key is a table, written as `additionalProperties` holding the
 namespace table's schema. An editor flags a misspelt core key
 (`brokn_links = "off"`, a string where a table is wanted) and accepts
-`[lint.recipes]`.
+`[lint.recipes]`. Both `lint` tables, the root's and an override's, are published in full.
 
 A profile manifest (`okfit-profile.toml`) holds the same `[lint]` table, with one
 limit the project's own config does not have: it may set a default only for the codes
 about a bundle's content (links, indexes, footnotes, supersession, required keys,
-types and values, status, surfaces) and for its own `[lint.<namespace>]` codes. A
+types and values, status, surfaces, document shapes) and for its own `[lint.<namespace>]` codes. A
 core code that guards trust, provenance, confinement or the config (`verified-drift`,
 `stale`, `symlink-escape`, `config-local-tracked` and the rest) is not the profile's to
 default, and a manifest that sets one is refused at decode with the code named. Core

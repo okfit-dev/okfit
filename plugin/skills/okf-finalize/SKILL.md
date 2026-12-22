@@ -109,7 +109,9 @@ Where a step says `okfit <command>`, the SessionStart context's `Run okfit as:` 
 
    A session may also start with an `okfit settle:` line about an earlier pull
    request, and `okfit bundles settle` reports what became of each one. Act on
-   two of its outcomes here, by the `next:` line each one prints (`next` in JSON).
+   two of its outcomes here, by its next step: the `next:` line under it, or under a
+   later outcome of the same checkout that asks for the same command (in JSON, `next`
+   on each outcome).
    For `needs-resolution` whose next step is a submit, run `okfit bundles settle
    <checkout>` to read the reason and the files: the pull request conflicts with the
    followed branch (the clashing files now hold conflict markers in the checkout),
@@ -122,7 +124,8 @@ Where a step says `okfit <command>`, the SessionStart context's `Run okfit as:` 
    markers. For `needs-foreground`, the change needs a run that may move the
    checkout: run `okfit bundles settle <checkout>` and report what it prints. Stop
    and report, never work around it, on `failed`, and on every entry whose next
-   step is a drop (`next: okfit bundles settle <checkout> --drop <topic>`): a pull
+   step is a drop (`next: okfit bundles settle <checkout> --drop <topic>`, with one
+   `--drop` for each entry that has to go in the same run): a pull
    request okfit will not touch because its branch holds a commit okfit did not
    push, a capped entry, an update whose checkout move keeps failing. No submit fixes
    those, and dropping is the user's call. A submit reports what its settle step did

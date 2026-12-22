@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { StoreDocument } from "@effected/schemastore";
-import { Result, Schema } from "effect";
+import { Result, Schema, SchemaAST } from "effect";
+import { CORE_CODE_NAMESPACES } from "../src/CoreCode.js";
 import { LintTable } from "../src/LintTable.js";
 import {
 	CONFIG_SCHEMA_VERSION,
@@ -41,7 +42,7 @@ const document = () =>
 const properties = () => document().properties as Record<string, Record<string, unknown>>;
 
 describe("okfitConfigDocumentFields", () => {
-	it("drops extensions and keeps the other fifteen top-level keys", () => {
+	it("drops extensions and keeps every other top-level key", () => {
 		assert.deepStrictEqual(Object.keys(properties()).sort(), [
 			"actors",
 			"bundle",
@@ -52,7 +53,9 @@ describe("okfitConfigDocumentFields", () => {
 			"contribute",
 			"lifecycle",
 			"lint",
+			"markdown",
 			"okf_version",
+			"overrides",
 			"profiles",
 			"references",
 			"repo",
@@ -61,6 +64,25 @@ describe("okfitConfigDocumentFields", () => {
 			"tags",
 			"types",
 		]);
+	});
+
+	it("says how the globs of an override are written", () => {
+		const said = JSON.stringify(properties().overrides);
+		assert.include(said, "a segment that starts with a dot");
+		assert.include(said, "`.okf/**`");
+		assert.include(said, "no leading `./` and no trailing `/`");
+	});
+
+	it("describes config_unknown_key and overrides as they behave", () => {
+		// Descriptions editors show, so they say what the check reports and which override wins.
+		const unknown = LintTable.fields.config_unknown_key.ast;
+		const said = SchemaAST.resolveDescription(unknown) ?? "";
+		assert.notInclude(said, "a top-level key the schema does not recognize");
+		assert.include(said, "at the top level or inside a table");
+		assert.include(said, "sets nothing");
+		const overrides = properties().overrides.description as string;
+		assert.include(overrides, "`[lint.markdown] default`");
+		assert.include(overrides, "even one that an earlier override or the base table names");
 	});
 
 	it("keeps title and description on the checked name and repo strings", () => {
@@ -95,7 +117,7 @@ describe("okfitConfigDocumentFields", () => {
 		assert.strictEqual(root.additionalProperties, undefined);
 		assert.strictEqual(root.required, undefined);
 		assert.deepStrictEqual(root.allOf, [{ type: "object", additionalProperties: {} }]);
-		for (const key of ["bundle", "concepts", "lifecycle", "actors", "submit", "settle", "lint"]) {
+		for (const key of ["bundle", "concepts", "lifecycle", "actors", "submit", "settle", "lint", "markdown"]) {
 			assert.strictEqual(properties()[key]?.additionalProperties, false, key);
 		}
 		const settleProps = properties().settle?.properties as Record<string, Record<string, unknown>>;
@@ -111,19 +133,17 @@ describe("okfitConfigDocumentFields", () => {
 	// builds (`StoreDocument`); core's own generator spells the same rule as a `patternProperties` key that no core key
 	// matches, which is why this reads the published form.
 	describe("[lint], as published", () => {
-		const published = () => {
+		const publishedProperties = () => {
 			const built = StoreDocument.fromSchemaResult(okfitConfigDocumentFields, { $id: okfitConfigSchemaHost.$id });
 			assert.isTrue(Result.isSuccess(built));
-			return (Result.getOrThrow(built).toJson().properties as Record<string, Record<string, unknown>>).lint as Record<
-				string,
-				unknown
-			>;
+			return Result.getOrThrow(built).toJson().properties as Record<string, Record<string, unknown>>;
 		};
+		const published = () => publishedProperties().lint as Record<string, unknown>;
 
 		it("is one object: core keys under properties, every other key a namespace table, no pattern", () => {
 			const lint = published();
 			assert.strictEqual(lint.type, "object");
-			assert.deepStrictEqual(Object.keys(lint.properties as object), Object.keys(LintTable.fields));
+			assert.deepStrictEqual(Object.keys(lint.properties as object), [...Object.keys(LintTable.fields), "markdown"]);
 			assert.isUndefined(lint.allOf);
 			assert.isUndefined(lint.patternProperties);
 			const table = lint.additionalProperties as Record<string, unknown>;
@@ -132,12 +152,41 @@ describe("okfitConfigDocumentFields", () => {
 			assert.strictEqual(levels.type, "string");
 			assert.deepStrictEqual(levels.enum, ["off", "info", "warn", "error"]);
 		});
+
+		it("offers a family's `default`, and takes a level under any other key of its table", () => {
+			const lint = published().properties as Record<string, Record<string, unknown>>;
+			const family = lint.markdown as Record<string, unknown>;
+			const level = (family.properties as Record<string, Record<string, unknown>>).default;
+			assert.deepStrictEqual(level?.enum, ["off", "info", "warn", "error"]);
+			assert.isString(level?.description);
+			const other = family.additionalProperties as Record<string, unknown>;
+			assert.deepStrictEqual(other.enum, ["off", "info", "warn", "error"]);
+		});
+
+		it("declares every family core owns, in [lint] and in an override's", () => {
+			const override = publishedProperties().overrides?.additionalProperties as Record<string, unknown>;
+			const { lint } = override.properties as Record<string, Record<string, unknown>>;
+			for (const { name } of CORE_CODE_NAMESPACES) {
+				assert.property(published().properties, name);
+				assert.property(lint?.properties, name);
+			}
+		});
 	});
 
 	it("carries the root title and a description ending in the docs URL", () => {
 		const root = document();
 		assert.strictEqual(root.title, "okfit config");
 		assert.isTrue(String(root.description).endsWith("\nhttps://github.com/spencerbeggs/okfit#configuration"));
+	});
+
+	it("promises no fix for a shape finding, which no front end offers yet (#715)", () => {
+		// Only the shape keys: another lint or type property may describe a fix that exists.
+		const lint = Object.entries(properties().lint?.properties as object).filter(([key]) => key.startsWith("shape_"));
+		const type = properties().types?.additionalProperties as Record<string, Record<string, unknown>>;
+		const text = JSON.stringify({ lint, shape: type.properties?.shape });
+		assert.include(text, "has no heading for it", "control: the shape severities are in the text");
+		assert.include(text, "The heading text", "control: the shape table is in the text");
+		assert.notMatch(text, /\bfix(es)?\b/i);
 	});
 
 	it("carries titles, descriptions, defaults and examples on the scalar fields", () => {
@@ -165,7 +214,7 @@ describe("okfitConfigDocumentFields", () => {
 		);
 	});
 
-	it("gives each of the forty-four lint keys its own rendered code as the title", () => {
+	it("gives each lint key its own rendered code as the title", () => {
 		const lint = properties().lint?.properties as Record<string, Record<string, unknown>>;
 		assert.deepStrictEqual(
 			Object.entries(lint).map(([key, value]) => [key, value.title]),
@@ -223,6 +272,15 @@ describe("okfitConfigDocumentFields", () => {
 				["value_malformed", "value-malformed"],
 				["value_unknown", "value-unknown"],
 				["non_concept_unlisted", "non-concept-unlisted"],
+				["shape_section_missing", "shape-section-missing"],
+				["shape_section_order", "shape-section-order"],
+				["shape_section_content", "shape-section-content"],
+				["shape_section_unexpected", "shape-section-unexpected"],
+				["shape_section_duplicate", "shape-section-duplicate"],
+				["shape_lead_missing", "shape-lead-missing"],
+				["shape_section_words", "shape-section-words"],
+				["override_unmatched", "override-unmatched"],
+				["markdown", "Markdown rule severities"],
 			],
 		);
 		assert.strictEqual(

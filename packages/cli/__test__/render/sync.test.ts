@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { SyncResult } from "@okfit/engine";
-import { humanClockWarning, humanSync } from "../../src/render/sync.js";
+import type { PublicationEnvelope, SyncResult } from "@okfit/engine";
+import { humanClockWarning, humanPublication, humanSync, publicationNotes } from "../../src/render/sync.js";
+import { HOSTILE, isCleanLine } from "../utils/picker.js";
 
 const EMPTY_MODE = { selected: true, written: [], unchanged: [], migrated: [], skipped: [] } as const;
 
@@ -197,5 +198,68 @@ describe("humanClockWarning (#509)", () => {
 
 	it("is absent without clockBehind", () => {
 		assert.isUndefined(humanClockWarning(baseResult));
+	});
+});
+
+describe("humanPublication and publicationNotes (#606)", () => {
+	const mounted: PublicationEnvelope = {
+		id: "publications/p",
+		written: true,
+		digests: [
+			{ path: "../modules/x.md", body: "0123456789abcdef" },
+			{ path: "kit:x.md", body: "fedcba9876543210" },
+		],
+	};
+
+	it("prints a stamped digest, a kept one and a source that was never stamped, each on its line", () => {
+		const result: PublicationEnvelope = {
+			id: "publications/p",
+			written: true,
+			digests: [
+				{ path: "kit:x.md", body: "0123456789abcdef" },
+				{ path: "gone:x.md", body: "fedcba9876543210", state: "not-mounted" },
+				{ path: "gone:y.md", state: "not-mounted" },
+			],
+		};
+		assert.deepStrictEqual(humanPublication(result, false), [
+			"publication publications/p:",
+			"  kit:x.md 0123456789abcdef",
+			"  gone:x.md fedcba9876543210 (not mounted, kept)",
+			"  gone:y.md (not mounted, never stamped)",
+			"restamped publications/p",
+		]);
+		// one note per source left alone, and none for the stamped one
+		assert.deepStrictEqual(publicationNotes(result), [
+			'note: source "gone:x.md" of publications/p is not mounted here, so its digest was left as it was',
+			'note: source "gone:y.md" of publications/p is not mounted here, so its digest was left as it was',
+		]);
+	});
+
+	it("has no notes, and the lines it always had, when every source is mounted", () => {
+		assert.deepStrictEqual(publicationNotes(mounted), []);
+		assert.deepStrictEqual(humanPublication(mounted, false), [
+			"publication publications/p:",
+			"  ../modules/x.md 0123456789abcdef",
+			"  kit:x.md fedcba9876543210",
+			"restamped publications/p",
+		]);
+	});
+
+	it("keeps a hostile path on one clean line, in the lines and in the note", () => {
+		const result: PublicationEnvelope = {
+			id: "publications/p",
+			written: false,
+			digests: [
+				{ path: `kit:${HOSTILE}.md`, body: "0123456789abcdef" },
+				{ path: `gone:${HOSTILE}.md`, body: HOSTILE, state: "not-mounted" },
+				{ path: `gone:${HOSTILE}.md`, state: "not-mounted" },
+			],
+		};
+		const lines = humanPublication(result, false);
+		const notes = publicationNotes(result);
+		assert.lengthOf(lines, 5);
+		assert.lengthOf(notes, 2);
+		for (const line of [...lines, ...notes]) assert.isTrue(isCleanLine(line), JSON.stringify(line));
+		assert.include(notes[0], "gone:evil");
 	});
 });

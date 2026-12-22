@@ -3,7 +3,7 @@ import { Git, GitRemote } from "@effected/git";
 import type { GitHubError, GitHubGraphQLError, PullRequestInfo, Repo } from "@effected/github";
 import { PullRequest } from "@effected/github";
 import type { FileSystem, Path } from "effect";
-import { Effect, Option, Result } from "effect";
+import { Effect, Option, Result, Schedule } from "effect";
 import type { MountGitError } from "../mounts/plumbing.js";
 import {
 	OBJECT_ID,
@@ -16,10 +16,11 @@ import {
 } from "../submit/edits.js";
 import type { InFlightEntry } from "../submit/inflight.js";
 import type { SubmitInvalid, SubmitNothing, SubmitOutsideRoots, SubmitSigningTimeout } from "../submit/publish.js";
-import { REPLAY_PREFIX, commitTree } from "../submit/publish.js";
+import { REPLAY_PREFIX, commitTree, retitled } from "../submit/publish.js";
 import type { TreeVerdict } from "../submit/verifyTree.js";
 import type { SettleJob } from "./change.js";
 import { REFUSAL, assertAllowed, dropTracking, entryPatch, fetchTip, refusal, validateEntry } from "./change.js";
+import { hasTrailers } from "./trust.js";
 
 /**
  * What rebuilding an entry's change on the moved base came to.
@@ -97,13 +98,13 @@ const isOneCommitBeyond = (job: SettleJob, tree: string, commit: string, base: s
 	});
 
 /**
- * Whether a commit message is one okfit's submit wrote for `topic`: a whole line `Okfit-Topic: <topic>` in its last
- * paragraph, the trailer block (never the title or the body, and never a substring of a line).
+ * Whether a commit message carries okfit's trailer for `topic` ({@link hasTrailers}). Text anyone can write: it
+ * separates okfit's commits from a person's ordinary ones, and proves nothing about who made it.
  */
-const hasTopicTrailer = (message: string, topic: string): boolean => {
-	const paragraphs = message.replace(/\s+$/, "").split(/\r?\n[ \t]*\r?\n/);
-	return paragraphs.length >= 2 && (paragraphs.at(-1) ?? "").split(/\r?\n/).includes(`Okfit-Topic: ${topic}`);
-};
+const hasTopicTrailer = (message: string, topic: string): boolean => hasTrailers(message, [`Okfit-Topic: ${topic}`]);
+
+/** How often the branch is read again when the read after a failed push fails too: 0.5, 1 and 2 seconds apart. */
+const REREAD = { times: 3, schedule: Schedule.exponential("500 millis") };
 
 type LeaseResult =
 	| { readonly _tag: "Pushed"; readonly info: PullRequestInfo }
@@ -117,7 +118,7 @@ type LeaseResult =
  * The push carries an explicit lease, `--force-with-lease=refs/heads/<branch>:<pushedCommit>` (the kit's `expect`), which
  * needs no tracking ref and so works against a bare URL. In order: fetch the branch into okfit's own tracking ref
  * (`trackingRef`) and require it to be `pushedCommit`
- * (else `Foreign`), require it to be one okfit-made commit on the base (one parent, one commit beyond, an
+ * (else `Foreign`), require it to be one commit carrying okfit's trailer on the base (one parent, one commit beyond, an
  * `Okfit-Topic` trailer for the entry's topic; else `Foreign`), re-read the pull request, which must be this repository's, headed at the entry's branch and based on
  * the followed one (else a refusal), open (else `NotOpen`), out of the merge queue (else `InQueue`) and headed at
  * `pushedCommit` (else `Foreign`), then push. A push the lease refuses (the branch moved after the fetch) is
@@ -171,8 +172,13 @@ const leasePush = (job: SettleJob, entry: InFlightEntry, pushed: string, tree: s
 			);
 		if (Result.isFailure(sent)) {
 			// A failed push is not proof the remote refused it (the connection can drop after the ref moved): the branch
-			// read again by its full ref decides. Holding the commit just made, it was pushed.
-			const head = yield* fetchTip(job, tree, branch).pipe(Effect.orElseSucceed(() => Option.none<string>()));
+			// read again by its full ref decides. Holding the commit just made, it was pushed. A read that fails is tried
+			// again; one that answers is final. Longer than that, the push counts as failed and the next run sees `Foreign`:
+			// recognising it then would need the made commit in the record.
+			const head = yield* fetchTip(job, tree, branch).pipe(
+				Effect.retry(REREAD),
+				Effect.orElseSucceed(() => Option.none<string>()),
+			);
 			if (Option.contains(head, made) && OBJECT_ID.test(made)) {
 				return { _tag: "Pushed", info } as const satisfies LeaseResult;
 			}
@@ -203,7 +209,8 @@ export type RebuildServices = Git | FileSystem.FileSystem | Path.Path | PullRequ
 /**
  * Rebuilds an in-flight entry's change on the moved base in a side worktree (`withBaseTree` at `origin/<followed>`:
  * nothing is read from the checkout's working tree), regenerates and validates it, makes one commit with the original
- * message, and pushes it over okfit's own branch under a lease.
+ * message (under a new subject when `title` is given; the body and the trailers stay), and pushes it over okfit's own
+ * branch under a lease.
  *
  * @remarks
  * The entry is vetted first ({@link validateEntry}); a hostile record is a `MountGitError` before anything is fetched.
@@ -230,6 +237,8 @@ export const rebuildEntry = (
 		 * working changes (no local commit), where `extra` already holds the whole change.
 		 */
 		readonly withEntry?: boolean;
+		/** The new commit's subject; unset, the pushed commit's message is reused whole (settle's own repairs). */
+		readonly title?: string;
 	},
 ): Effect.Effect<RebuildResult, RebuildError, RebuildServices> =>
 	Effect.gen(function* () {
@@ -301,7 +310,7 @@ export const rebuildEntry = (
 							edits: { bundles, paths: carried },
 						},
 						tree,
-						message,
+						options.title === undefined ? message : retitled(message, options.title),
 						options.signTimeoutMillis,
 					).pipe(
 						Effect.map((commit) => ({ commit })),

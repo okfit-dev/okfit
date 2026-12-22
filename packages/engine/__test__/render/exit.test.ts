@@ -78,6 +78,20 @@ describe("tally", () => {
 			});
 		}),
 	);
+
+	it("counts a core-owned family's findings as lint, and its error exits 1", () => {
+		const found = [of("markdown", "error"), of("markdown", "warning"), of("markdown", "info")];
+		assert.deepStrictEqual(tally(found), {
+			conformanceErrors: 0,
+			lintErrors: 1,
+			lintWarnings: 1,
+			lintInfo: 1,
+			profileErrors: 0,
+		});
+		assert.strictEqual(forDiagnostics(found), 1);
+		// Control: without the error the run passes.
+		assert.strictEqual(forDiagnostics(found.slice(1)), 0);
+	});
 });
 
 describe("forDiagnostics", () => {

@@ -2,8 +2,10 @@
 // order is injected, GH_TOKEN, GITHUB_TOKEN, then `gh auth token`; the env doubles are ConfigProviders and gh is a
 // fake spawner, so nothing reads the real environment or runs the real gh.
 import { assert, describe, it } from "@effect/vitest";
-import { GitHubClient, GitHubFixtures, Repo, RepoRef } from "@effected/github";
-import { ConfigProvider, Effect, Exit, Option, Redacted } from "effect";
+import { GitHubClient, GitHubFixtures, PullRequest, Repo, RepoRef } from "@effected/github";
+import type { Layer } from "effect";
+import { Cause, ConfigProvider, Effect, Exit, Fiber, Option, Redacted } from "effect";
+import { TestClock } from "effect/testing";
 import { SubmitGitHub, isPublicRepository } from "../../src/submit/github.js";
 import type { PullRequestState } from "../../src/submit/index.js";
 import { checkName, classify, classifyForSettle, resolveToken } from "../../src/submit/index.js";
@@ -155,7 +157,10 @@ describe("SubmitGitHub.headChecks", () => {
 		head_sha: "a".repeat(40),
 	});
 
-	const read = (paginate: Record<string, ReadonlyArray<unknown>>) => {
+	const read = (
+		paginate: NonNullable<Parameters<typeof GitHubClient.layerFixture>[0]["paginate"]>,
+		pullsLayer?: Layer.Layer<PullRequest>,
+	) => {
 		const pulls = fakePulls();
 		pulls.pulls.set(1, { info: pullRequest({ number: 1, base: "main" }), standing: {} });
 		return Effect.gen(function* () {
@@ -163,7 +168,7 @@ describe("SubmitGitHub.headChecks", () => {
 			return yield* access.headChecks(1, "a".repeat(40));
 		}).pipe(
 			Effect.provide(SubmitGitHub.layer),
-			Effect.provide(pulls.layer),
+			Effect.provide(pullsLayer ?? pulls.layer),
 			Effect.provide(GitHubClient.layerFixture({ paginate })),
 			Repo.provide(RepoRef.make({ owner: "o", repo: "kb" })),
 		);
@@ -193,9 +198,27 @@ describe("SubmitGitHub.headChecks", () => {
 		}),
 	);
 
-	it.effect("a failed read is no failed checks", () =>
+	it.effect("a typed read failure is no failed checks", () =>
 		Effect.gen(function* () {
-			assert.deepStrictEqual(yield* read({ [RULES]: [required("Validate")] }), { failedRequired: [] });
+			const boom = GitHubFixtures.failure({ status: 500, body: { message: "boom" } });
+			assert.deepStrictEqual(yield* read({ [RULES]: [required("Validate")], [RUNS]: boom }), { failedRequired: [] });
+		}),
+	);
+
+	it.effect("a read that never answers is no failed checks after ten seconds", () =>
+		Effect.gen(function* () {
+			const silent = PullRequest.layerTest({ get: () => Effect.never });
+			const fiber = yield* Effect.forkChild(read({}, silent));
+			yield* TestClock.adjust("10 seconds");
+			assert.deepStrictEqual(yield* Fiber.join(fiber), { failedRequired: [] });
+		}),
+	);
+
+	it.effect("a defect is not swallowed", () =>
+		Effect.gen(function* () {
+			// No RUNS route: the fixture dies naming it.
+			const exit = yield* Effect.exit(read({ [RULES]: [required("Validate")] }));
+			assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause), JSON.stringify(exit));
 		}),
 	);
 });

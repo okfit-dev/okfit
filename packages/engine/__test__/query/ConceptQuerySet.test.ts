@@ -138,4 +138,43 @@ describe("ConceptQuery over a set", () => {
 			}),
 		),
 	);
+
+	it.effect("a type or tag any selected bundle declares is accepted; one that none declares is refused", () =>
+		withDir("okfit-setquery-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					...FILES,
+					"aa/okfit.toml": own("[types.Note]\n[tags.hot]\n"),
+					"pv/okfit.toml": own("[types.Task]\n[tags.cold]\n"),
+					"pv/todo.md": concept().replace("type: Note", "type: Task"),
+				});
+				const result = yield* graphAt(dir);
+				const members = result.loaded.map(({ entry, bundle }) => ({
+					name: entry.name,
+					bundle,
+					config: entry.config,
+					signals: NO_SIGNALS,
+				}));
+				const both = yield* ConceptQuery.listInSet(members, { types: ["Note", "Task"] });
+				// pv's own `Note` is of a type pv does not declare, so pv contributes its `Task` only.
+				assert.deepStrictEqual(
+					both.map((c) => `${c.bundle}:${c.concept.id}`),
+					["aa:decisions/x", "aa:idea", "pv:todo"],
+				);
+				// Tags are AND: a bundle that declares only one of them holds no match, and nothing is refused.
+				assert.deepStrictEqual(yield* ConceptQuery.listInSet(members, { tags: ["hot", "cold"] }), []);
+
+				const typo = yield* Effect.flip(ConceptQuery.listInSet(members, { types: ["Note", "Nope"] }));
+				assert.deepStrictEqual([typo.kind, typo.requested, typo.valid], ["type", "Nope", ["Note", "Task"]]);
+				const tag = yield* Effect.flip(ConceptQuery.listInSet(members, { types: ["Task"], tags: ["warm"] }));
+				assert.deepStrictEqual([tag.kind, tag.requested, tag.valid], ["tag", "warm", ["cold", "hot"]]);
+
+				// Only the selected bundles count: with pv alone, aa's type is unknown.
+				const alone = members.filter((member) => member.name === "pv");
+				const unselected = yield* Effect.flip(ConceptQuery.listInSet(alone, { types: ["Note"] }));
+				assert.deepStrictEqual(unselected.valid, ["Task"]);
+				assert.deepStrictEqual(yield* ConceptQuery.listInSet([], { types: ["Note"] }), []);
+			}),
+		),
+	);
 });

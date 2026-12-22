@@ -907,7 +907,7 @@
 						"error"
 					],
 					"title": "config-unknown-key",
-					"description": "The config file declares a top-level key the schema does not recognize. Default \"warn\".",
+					"description": "The config file holds a key okfit ignores: one it does not know, at the top level or inside a table, or a [lint.<namespace>] table or key that sets nothing under the bundle's profile. Default \"warn\".",
 					"default": "warn",
 					"x-taplo": {
 						"docs": {
@@ -1413,7 +1413,7 @@
 						"error"
 					],
 					"title": "reference-undeclared",
-					"description": "A link uses a name:path form whose name no [references.<name>] declares, so it is read as an ordinary external link. Default \"warn\".",
+					"description": "A link or a Publication's render source uses a name:path form whose name no [references.<name>] declares, so it is not resolved. A render source is reported even when the bundle declares no references. Default \"warn\".",
 					"default": "warn",
 					"x-taplo": {
 						"docs": {
@@ -1711,6 +1711,231 @@
 							]
 						}
 					}
+				},
+				"shape_section_missing": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "shape-section-missing",
+					"description": "A concept's type declares a section in its shape ([types.<Name>.shape]) that is required, and the body has no heading for it. Default \"warn\".",
+					"default": "warn",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"shape_section_order": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "shape-section-order",
+					"description": "A section sits out of the relative order its type's shape declares in `order`. Default \"info\".",
+					"default": "info",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"shape_section_content": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "shape-section-content",
+					"description": "A section its type's shape declares is empty, holds none of a kind of block its shape requires (a numbered list, a table, a code block), or holds fewer links than its shape requires. Its subsections count as its content. Default \"warn\".",
+					"default": "warn",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"shape_section_unexpected": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "shape-section-unexpected",
+					"description": "A section its type's shape does not declare, where the shape sets extra_sections = \"forbid\". Default \"info\".",
+					"default": "info",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"shape_section_duplicate": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "shape-section-duplicate",
+					"description": "A second heading of a section its type's shape declares; the first one is the section. Default \"warn\".",
+					"default": "warn",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"shape_lead_missing": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "shape-lead-missing",
+					"description": "A concept's type declares lead = \"required\" in its shape, and no text sits under the title before the first section. Default \"warn\".",
+					"default": "warn",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"shape_section_words": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "shape-section-words",
+					"description": "A section holds fewer words than its shape's min_words. Planned: nothing raises it until the kit's prose view lands. Default \"warn\".",
+					"default": "warn",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"override_unmatched": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "override-unmatched",
+					"description": "A glob in the `files` of an [overrides.<id>] matches no file, or the override has neither `files` nor `kinds`, so it applies to nothing. A glob is judged against the files of the bundle, so one written for a file outside the bundle is reported too. An override that comes from the profile alone is not reported. Default \"warn\".",
+					"default": "warn",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"markdown": {
+					"type": "object",
+					"properties": {
+						"default": {
+							"type": "string",
+							"enum": [
+								"off",
+								"info",
+								"warn",
+								"error"
+							],
+							"title": "default",
+							"description": "The severity of every code of this family that no key of this table names.",
+							"x-taplo": {
+								"docs": {
+									"enumValues": [
+										"Never reported.",
+										"Reported as information.",
+										"Reported as a warning.",
+										"Reported as an error."
+									]
+								}
+							}
+						}
+					},
+					"additionalProperties": {
+						"type": "string",
+						"enum": [
+							"off",
+							"info",
+							"warn",
+							"error"
+						],
+						"title": "Lint severity",
+						"description": "off — never reported; info, warn, error — the diagnostic's rendered severity.",
+						"x-taplo": {
+							"docs": {
+								"enumValues": [
+									"Never reported.",
+									"Reported as information.",
+									"Reported as a warning.",
+									"Reported as an error."
+								]
+							}
+						}
+					},
+					"title": "Markdown rule severities",
+					"description": "`[lint.markdown]`: the severities of the `markdown/<rule>` codes. `default` sets every rule this table does not name; any other key is one rule's name with hyphens written as underscores: `[lint.markdown] line_length = \"off\"` sets `markdown/line-length`. A rule that neither sets is off."
 				}
 			},
 			"additionalProperties": {
@@ -1741,6 +1966,1544 @@
 			},
 			"title": "Lint severities",
 			"description": "Per-code severity overrides. Any key omitted keeps its default. A profile's codes are set in a sub-table named by the profile's namespace: [lint.recipes]."
+		},
+		"markdown": {
+			"type": "object",
+			"properties": {
+				"rules": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "object",
+						"title": "Rule settings",
+						"description": "One rule's settings. They are kept as written: okfit does not check them yet."
+					},
+					"propertyNames": {
+						"type": "string",
+						"title": "Rule name",
+						"description": "A markdown rule's name: a lower-case letter, then lower-case letters, digits or hyphens, up to 64 characters in all.",
+						"examples": [
+							"line-length"
+						],
+						"pattern": "^[a-z][a-z0-9-]{0,63}$"
+					},
+					"title": "Markdown rule settings",
+					"description": "One table per rule, keyed by the rule's name as its code spells it: [markdown.rules.line-length]. Whether a rule reports, and how, is set in [lint.markdown]."
+				}
+			},
+			"additionalProperties": false,
+			"title": "Markdown rules",
+			"description": "How the markdown rules judge a file. Their severities are in [lint.markdown]."
+		},
+		"overrides": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "object",
+				"properties": {
+					"files": {
+						"type": "array",
+						"title": "Files",
+						"description": "Globs of the files this override applies to, relative to the project root of the config that holds it. An entry that starts with `!` leaves files out, whatever its place in the list. At least one entry must not start with `!`. A path has no leading `./` and no trailing `/`: `okf/generated/**` selects what a directory holds. A wildcard never matches a segment that starts with a dot, so `**` selects nothing in a bundle at `.okf`: name the segment, as in `.okf/**`.",
+						"examples": [
+							[
+								"okf/generated/**",
+								"!okf/generated/keep.md"
+							]
+						],
+						"minItems": 1,
+						"items": {
+							"type": "string"
+						}
+					},
+					"kinds": {
+						"type": "array",
+						"title": "File kinds",
+						"description": "The kinds of file this override applies to. When `files` is set too, a file must match both.",
+						"examples": [
+							[
+								"index",
+								"log"
+							]
+						],
+						"minItems": 1,
+						"items": {
+							"type": "string",
+							"enum": [
+								"concept",
+								"index",
+								"log",
+								"bundle-file"
+							],
+							"title": "File kind",
+							"description": "concept — a file that loads as a concept; index — an index.md; log — a log.md; bundle-file — a file of the bundle that is none of the others."
+						}
+					},
+					"lint": {
+						"type": "object",
+						"properties": {
+							"broken_links": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "broken-links",
+								"description": "A link in a concept's body or a path field in its frontmatter does not resolve, or names a #heading its target concept does not have. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"missing_index": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "missing-index",
+								"description": "A concept-holding directory has no index.md file in the bundle (an index.md that exists but fails to load is reported by its own error instead). Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"unknown_type": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "unknown-type",
+								"description": "A concept's type is not one of the config's declared [types.<Name>]. Default \"error\", off when no types are declared.",
+								"default": "error",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"required_key_missing": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "required-key-missing",
+								"description": "A concept is missing a frontmatter key its type or concepts.required requires. Default \"error\".",
+								"default": "error",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"field_value_unknown": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "field-value-unknown",
+								"description": "A frontmatter field's value is not one of its declared values. Default \"error\".",
+								"default": "error",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"require_verified_unmet": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "require-verified-unmet",
+								"description": "A concept whose type sets require_verified = true carries no verified entry and is not a draft. Default \"error\".",
+								"default": "error",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"verified_before_change": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "verified-before-change",
+								"description": "A concept has verification events, but the ones at or after generated.at give a lower trust tier than all of them would: the content changed after it was verified (OKF 0.3 §5.3, \"verified before the last change\"). Draft, deprecated and unknown-status concepts are exempt. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"family_invalid": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "family-invalid",
+								"description": "okfit's own x-okfit-integrity family does not match its shape. Default \"error\".",
+								"default": "error",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"computation_runtime_missing": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "computation-runtime-missing",
+								"description": "A referenced computation's runtime is not available. Default \"error\".",
+								"default": "error",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"footnote_source_unknown": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "footnote-source-unknown",
+								"description": "A footnote's source does not resolve. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"footnote_undefined": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "footnote-undefined",
+								"description": "A footnote reference has no matching definition line in the body. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"log_frontmatter": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "log-frontmatter",
+								"description": "log.md carries frontmatter, which the spec reserves against. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"actor_prefix_unknown": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "actor-prefix-unknown",
+								"description": "An actor in generated.by, verified[].by or sources[].author uses a scheme other than human, team, process or a producer shape; it is accepted and read as non-human. Default \"info\".",
+								"default": "info",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"actor_email": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "actor-email",
+								"description": "An actor in generated.by, verified[].by, x-okfit-integrity.verified.by or [actors].humans contains \"@\", so an email address or domain is stored in the bundle or its config. Use a human:<id> without the domain. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"verified_actor_unknown": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "verified-actor-unknown",
+								"description": "A human verified[].by or x-okfit-integrity.verified.by matches no entry of a non-empty [actors].humans. Silent when the list is empty. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"legacy_timestamp": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "legacy-timestamp",
+								"description": "A concept uses the legacy timestamp field instead of generated.at. Default \"info\".",
+								"default": "info",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"config_unknown_key": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "config-unknown-key",
+								"description": "The config file holds a key okfit ignores: one it does not know, at the top level or inside a table, or a [lint.<namespace>] table or key that sets nothing under the bundle's profile. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"config_okf_version_stale": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "config-okf-version-stale",
+								"description": "The config sets okf_version and the bundle-root index.md declares a different one; the index decides how the bundle reads, so the config value is stale. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"scaffold_invalid": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "scaffold-invalid",
+								"description": "A type's scaffold cannot be built: a template or an option names an option the scaffold does not take, so okfit new cannot make that type. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"stale": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "stale",
+								"description": "A concept is past its stale_after instant. Default \"info\".",
+								"default": "info",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"walk_unreadable": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "walk-unreadable",
+								"description": "A directory in the bundle could not be read while walking. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"read_changed": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "read-changed",
+								"description": "A file in the bundle was replaced while it was being read, so it was left out of this load; reading again may succeed. Output derived from the changed file is held back: its own stamp, and the indexes and log that would list it. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"frontmatter_missing": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "frontmatter-missing",
+								"description": "A .md file other than index.md or log.md has no frontmatter, so it is not a concept and is skipped (OKF 0.3 §3.2). Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"type_missing": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "type-missing",
+								"description": "A .md file's frontmatter has no non-empty string type, so it is not a concept and is skipped (OKF 0.3 §3.2). Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"symlink_escape": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "symlink-escape",
+								"description": "A file or directory in the bundle is a symbolic link whose target lies outside the bundle root or cannot be resolved (a missing target, a link loop, an unreadable target); it is not read, nothing under it is walked, and it is not part of the bundle. Pruned directory names such as node_modules are not checked, and hidden ones only when hidden files are included (OKF 0.3 §3.2). Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"generated_at_drift": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "generated-at-drift",
+								"description": "A committed concept's generated.at is missing or does not match its last body-changing commit, and is not otherwise authoritative (issue #19: a stamp recorded during the unchanged-body run survives a squash/rebase merge). Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"verified_drift": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "verified-drift",
+								"description": "A concept's latest human verification no longer covers its current content: the body or authored frontmatter changed since, the binding (x-okfit-integrity.verified) is missing, a later human entry is unbound, or the bound verifier is not in a non-empty [actors].humans. Draft and deprecated concepts are exempt, since okfit verify refuses them. A signal to re-verify, not a gate. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"status_missing": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "status-missing",
+								"description": "A concept carries neither status nor verified, so it silently reads as stable (issue #110). Off by default because the spec reads an absent status as stable; the software-project profile raises it to \"warn\".",
+								"default": "off",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"source_resource_missing": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "source-resource-missing",
+								"description": "A resource or sources[].resource path resolves neither in the bundle nor on disk relative to the concept (issue #106). Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"resource_ignored": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "resource-ignored",
+								"description": "A resource or sources[].resource path names a file that exists locally but is gitignored, so every other checkout sees it missing (issue #279). Skipped outside a git repository and under --skip-provenance. Default \"error\".",
+								"default": "error",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"resource_untracked": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "resource-untracked",
+								"description": "A resource or sources[].resource path names a file that exists locally but git does not track yet; not raised once the file is staged (issue #279). Skipped outside a git repository and under --skip-provenance. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"resource_outside_project": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "resource-outside-project",
+								"description": "A resource value resolves outside the project root, directly or through a symlink, so okfit never reads, stats or asks git about the target (okfit's repository check, not OKF). Default \"info\".",
+								"default": "info",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"superseded_by_orphan": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "superseded-by-orphan",
+								"description": "A concept carries superseded_by but its status is not deprecated; superseded_by has a meaning only with status: deprecated (OKF 0.3 §5.4). Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"superseded_by_unresolved": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "superseded-by-unresolved",
+								"description": "A deprecated concept's superseded_by resolves to an asset, an external value or the concept itself rather than a replacement concept (OKF 0.3 §5.4). A missing target is reported by broken-links. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"generated_missing": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "generated-missing",
+								"description": "A concept has no readable generated block (none, one written without a readable generated.by, or only a legacy timestamp) while actors.agent is configured; okfit sync creates one that is unwritten or a plain null, and the others need a hand edit (issue #73). Default \"warn\"; silent when actors.agent is unset.",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"computation_missing": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "computation-missing",
+								"description": "An Attested Computation has no computation: no computation key, and nothing in its Computation section that the bundle's OKF version reads as one (under 0.3 the first fenced block, §10.3; under 0.2 the text of a top-level section), so it is not attestable. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"generated_at_future": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "generated-at-future",
+								"description": "A concept's generated.at is more than 5 minutes later than now, so no verification can count yet (OKF 0.3 §5.3) and okfit verify refuses it; run okfit sync, which re-stamps it to now (commit any edits to it first). Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"reference_not_mounted": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "reference-not-mounted",
+								"description": "A named reference resolves to a declared repository, but no checkout of it is present here, so the target is not checked. Default \"info\".",
+								"default": "info",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"reference_missing": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "reference-missing",
+								"description": "A named reference resolves to a mounted checkout or the consumer's own repository, but the path it names does not exist there. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"reference_undeclared": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "reference-undeclared",
+								"description": "A link or a Publication's render source uses a name:path form whose name no [references.<name>] declares, so it is not resolved. A render source is reported even when the bundle declares no references. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"reference_local_only": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "reference-local-only",
+								"description": "A named reference resolves only through a checkout declared in the ignored local config file, so a clean clone cannot check it. Default \"info\".",
+								"default": "info",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"config_misplaced_key": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "config-misplaced-key",
+								"description": "A config key sits in the wrong file: a consumer-only table such as [checkouts] in a mounted bundle's own okfit.toml. The key is ignored and the message names the right file. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"config_local_tracked": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "config-local-tracked",
+								"description": "The local config file (okfit.local.toml and its two other spellings) is tracked by git, so it is no longer private to one checkout. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"bundle_config_invalid": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "bundle-config-invalid",
+								"description": "A mounted bundle's own okfit.toml is missing or fails to decode, or a checkout's bundle (or its okfit.toml) is a link that leaves the checkout, so the bundle cannot be validated. Default \"error\".",
+								"default": "error",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"profile_unloadable": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "profile-unloadable",
+								"description": "A profile named by [bundle.profile] path or package could not be loaded (not found, outside the project, too large, not a valid manifest, or its code module failed), so the bundle validates against the defaults. Default \"error\".",
+								"default": "error",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"profile_contract_unsupported": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "profile-contract-unsupported",
+								"description": "A profile named by [bundle.profile] path or package was written for a profile contract this okfit does not support, so the bundle validates against the defaults. Default \"error\".",
+								"default": "error",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"profile_code_skipped": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "profile-code-skipped",
+								"description": "A profile named by [bundle.profile] path or package has code that did not run, because [profiles] allow_code is not true, the checkout that holds the bundle is not trusted, or a file it comes from is owned by another user. The finding says why and how many declared checks did not run. Default \"info\".",
+								"default": "info",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"surface_unmatched": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "surface-unmatched",
+								"description": "A Surface's resource glob matches no file or directory; legitimate in a brand-new monorepo, so it only warns. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"index_metadata_invalid": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "index-metadata-invalid",
+								"description": "The bundle-root index.md frontmatter carries an okf_version that is not a quoted <major>.<minor> string, or a title, description or license that is not a string; the value is read best-effort. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"entry_ignored": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "entry-ignored",
+								"description": "An entry or mapping the spec defines (a sources, verified or parameters entry, generated) lacks a REQUIRED key or has one okfit cannot read, so it is ignored (OKF 0.3 §11.2 rule 3). Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"value_malformed": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "value-malformed",
+								"description": "A defined value okfit cannot read in its defined shape (wrong type, unparsable timestamp, malformed optional key) is read as absent; a malformed stale_after reads as malformed, never fresh (OKF 0.3 §5.5, §11.2). Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"value_unknown": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "value-unknown",
+								"description": "A defined key carries a value outside its vocabulary (today: status); the value is kept and the concept is not read as current knowledge (OKF 0.3 §5.4, §11.2 rule 4). Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"non_concept_unlisted": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "non-concept-unlisted",
+								"description": "A .md file is not a concept (no frontmatter, or no type) and matches no glob in [bundle] non_concepts. An okfit opinion, not OKF conformance (§3.2 allows such files). Silent when non_concepts is absent. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"shape_section_missing": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "shape-section-missing",
+								"description": "A concept's type declares a section in its shape ([types.<Name>.shape]) that is required, and the body has no heading for it. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"shape_section_order": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "shape-section-order",
+								"description": "A section sits out of the relative order its type's shape declares in `order`. Default \"info\".",
+								"default": "info",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"shape_section_content": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "shape-section-content",
+								"description": "A section its type's shape declares is empty, holds none of a kind of block its shape requires (a numbered list, a table, a code block), or holds fewer links than its shape requires. Its subsections count as its content. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"shape_section_unexpected": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "shape-section-unexpected",
+								"description": "A section its type's shape does not declare, where the shape sets extra_sections = \"forbid\". Default \"info\".",
+								"default": "info",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"shape_section_duplicate": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "shape-section-duplicate",
+								"description": "A second heading of a section its type's shape declares; the first one is the section. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"shape_lead_missing": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "shape-lead-missing",
+								"description": "A concept's type declares lead = \"required\" in its shape, and no text sits under the title before the first section. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"shape_section_words": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "shape-section-words",
+								"description": "A section holds fewer words than its shape's min_words. Planned: nothing raises it until the kit's prose view lands. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"override_unmatched": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "override-unmatched",
+								"description": "A glob in the `files` of an [overrides.<id>] matches no file, or the override has neither `files` nor `kinds`, so it applies to nothing. A glob is judged against the files of the bundle, so one written for a file outside the bundle is reported too. An override that comes from the profile alone is not reported. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"markdown": {
+								"type": "object",
+								"properties": {
+									"default": {
+										"type": "string",
+										"enum": [
+											"off",
+											"info",
+											"warn",
+											"error"
+										],
+										"title": "default",
+										"description": "The severity of every code of this family that no key of this table names.",
+										"x-taplo": {
+											"docs": {
+												"enumValues": [
+													"Never reported.",
+													"Reported as information.",
+													"Reported as a warning.",
+													"Reported as an error."
+												]
+											}
+										}
+									}
+								},
+								"additionalProperties": {
+									"type": "string",
+									"enum": [
+										"off",
+										"info",
+										"warn",
+										"error"
+									],
+									"title": "Lint severity",
+									"description": "off — never reported; info, warn, error — the diagnostic's rendered severity.",
+									"x-taplo": {
+										"docs": {
+											"enumValues": [
+												"Never reported.",
+												"Reported as information.",
+												"Reported as a warning.",
+												"Reported as an error."
+											]
+										}
+									}
+								},
+								"title": "Markdown rule severities",
+								"description": "`[lint.markdown]`: the severities of the `markdown/<rule>` codes. `default` sets every rule this table does not name; any other key is one rule's name with hyphens written as underscores: `[lint.markdown] line_length = \"off\"` sets `markdown/line-length`. A rule that neither sets is off."
+							}
+						},
+						"additionalProperties": {
+							"type": "object",
+							"additionalProperties": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "Lint severity",
+								"description": "off — never reported; info, warn, error — the diagnostic's rendered severity.",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"title": "Profile lint severities",
+							"description": "`[lint.<namespace>]`: severity overrides for the codes of the profile named <namespace>, keyed by the code name without the namespace and with hyphens written as underscores: `[lint.recipes] missing_photo = \"off\"` sets `recipes/missing-photo`."
+						},
+						"title": "Lint severities",
+						"description": "Per-code severity overrides. Any key omitted keeps its default. A profile's codes are set in a sub-table named by the profile's namespace: [lint.recipes]."
+					},
+					"markdown": {
+						"type": "object",
+						"properties": {
+							"rules": {
+								"type": "object",
+								"additionalProperties": {
+									"type": "object",
+									"title": "Rule settings",
+									"description": "One rule's settings. They are kept as written: okfit does not check them yet."
+								},
+								"propertyNames": {
+									"type": "string",
+									"title": "Rule name",
+									"description": "A markdown rule's name: a lower-case letter, then lower-case letters, digits or hyphens, up to 64 characters in all.",
+									"examples": [
+										"line-length"
+									],
+									"pattern": "^[a-z][a-z0-9-]{0,63}$"
+								},
+								"title": "Markdown rule settings",
+								"description": "One table per rule, keyed by the rule's name as its code spells it: [markdown.rules.line-length]. Whether a rule reports, and how, is set in [lint.markdown]."
+							}
+						},
+						"additionalProperties": false,
+						"title": "Markdown rules",
+						"description": "How the markdown rules judge a file. Their severities are in [lint.markdown]."
+					}
+				},
+				"additionalProperties": false,
+				"title": "Override",
+				"description": "One `[overrides.<id>]` table: the files it applies to (`files`, `kinds` or both; with neither it applies to none) and what it sets for them."
+			},
+			"propertyNames": {
+				"type": "string",
+				"title": "Override id",
+				"description": "An override's id: a lower-case letter, then lower-case letters, digits or hyphens, up to 64 characters in all.",
+				"examples": [
+					"generated"
+				],
+				"pattern": "^[a-z][a-z0-9-]{0,63}$"
+			},
+			"title": "Overrides",
+			"description": "Severities and rule settings for some of the files, keyed by an id of your choice. An override beats the base tables for the files it selects; when several select a file they apply in the order of their ids, and the last one that sets a code wins. An override's `[lint.markdown] default` sets every code of the family that the same override does not name, even one that an earlier override or the base table names. Tables with the same id in several config layers merge."
 		},
 		"types": {
 			"type": "object",
@@ -1897,6 +3660,173 @@
 						"additionalProperties": false,
 						"title": "Concept scaffold",
 						"description": "One `[types.<Name>.scaffold]` declaration: how a new concept of this type is made."
+					},
+					"shape": {
+						"anyOf": [
+							{
+								"type": "boolean",
+								"enum": [
+									false
+								],
+								"description": "false turns the type's shape off."
+							},
+							{
+								"type": "object",
+								"properties": {
+									"order": {
+										"type": "array",
+										"title": "Section order",
+										"description": "The relative order of the listed sections when they are present. A list replaces the one a lower layer wrote.",
+										"default": [],
+										"examples": [
+											[
+												"context",
+												"decision",
+												"consequences"
+											]
+										],
+										"items": {
+											"type": "string",
+											"title": "Section id",
+											"description": "A section's id: lower-case words joined by hyphens. `order` and `sections` name a section by it.",
+											"examples": [
+												"context",
+												"alternatives-rejected"
+											],
+											"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+										}
+									},
+									"lead": {
+										"type": "string",
+										"enum": [
+											"optional",
+											"required"
+										],
+										"title": "Lead",
+										"description": "Whether text must sit under the title before the first section.",
+										"default": "optional"
+									},
+									"extra_sections": {
+										"type": "string",
+										"enum": [
+											"allow",
+											"forbid"
+										],
+										"title": "Extra sections",
+										"description": "Whether a section the shape does not declare is reported.",
+										"default": "allow"
+									},
+									"sections": {
+										"type": "object",
+										"additionalProperties": {
+											"type": "object",
+											"properties": {
+												"heading": {
+													"type": "string",
+													"title": "Heading",
+													"description": "The heading text: matched (by slug, so case and punctuation do not matter) and quoted in messages. Required once the layers are merged.",
+													"examples": [
+														"Alternatives rejected"
+													]
+												},
+												"aliases": {
+													"type": "array",
+													"title": "Aliases",
+													"description": "Other heading texts that count as this section.",
+													"default": [],
+													"examples": [
+														[
+															"Rejected",
+															"Alternatives considered"
+														]
+													],
+													"items": {
+														"type": "string"
+													}
+												},
+												"required": {
+													"type": "boolean",
+													"title": "Required",
+													"description": "Whether the section must be present.",
+													"default": true
+												},
+												"allow_empty": {
+													"type": "boolean",
+													"title": "Allow empty",
+													"description": "Whether a present section may hold nothing. Its subsections count as its content.",
+													"default": false
+												},
+												"contains": {
+													"type": "array",
+													"title": "Must contain",
+													"description": "Kinds of block the section must hold, itself or in a subsection: ordered_list, unordered_list, list (either kind), table, code_fence.",
+													"default": [],
+													"examples": [
+														[
+															"ordered_list"
+														]
+													],
+													"items": {
+														"type": "string",
+														"enum": [
+															"ordered_list",
+															"unordered_list",
+															"list",
+															"table",
+															"code_fence"
+														]
+													}
+												},
+												"min_links": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 9007199254740991,
+													"title": "Minimum links",
+													"description": "How many links the section must hold, itself or in its subsections.",
+													"default": 0
+												},
+												"min_words": {
+													"type": "integer",
+													"minimum": 1,
+													"maximum": 9007199254740991,
+													"title": "Minimum words",
+													"description": "How many words the section must hold. Declared now; nothing checks it until the prose view of the kit lands."
+												},
+												"role": {
+													"type": "string",
+													"enum": [
+														"procedure",
+														"explanation"
+													],
+													"title": "Role",
+													"description": "Data for the style rules: whether the section's text is a procedure or an explanation. Nothing checks it."
+												}
+											},
+											"additionalProperties": false,
+											"title": "Section",
+											"description": "One `[types.<Name>.shape.sections.<id>]` table."
+										},
+										"propertyNames": {
+											"type": "string",
+											"title": "Section id",
+											"description": "A section's id: lower-case words joined by hyphens. `order` and `sections` name a section by it.",
+											"examples": [
+												"context",
+												"alternatives-rejected"
+											],
+											"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+										},
+										"title": "Sections",
+										"description": "The declared sections, keyed by id. A layer adds to the table and may change one key of a section."
+									}
+								},
+								"additionalProperties": false,
+								"title": "Document shape",
+								"description": "One `[types.<Name>.shape]` table: the structure a concept body of this type holds."
+							}
+						],
+						"title": "Document shape",
+						"description": "The structure a concept body of this type holds: a table of sections, or false to turn the shape off at this layer."
 					}
 				},
 				"additionalProperties": false,

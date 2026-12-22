@@ -17,10 +17,10 @@ sources:
     title: The bundle set model slice 1 built.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T19:42:38Z
+  at: 2026-12-22T04:59:14Z
 x-okfit-integrity:
   generated:
-    body: 2b15742e8a2e2f12
+    body: 1bad097aba76e361
   verified:
     by: human:spencer
     at: 2026-12-08T19:45:53Z
@@ -187,12 +187,12 @@ written form and the present or absent checks.
 
 ## Known gaps
 
-- `okfit mv` does not rewrite a reference held by another bundle ([limitation](../limitations/mv-cross-bundle-references.md)).
+- `okfit mv` neither rewrites nor lists a path field that names the moved concept by a relative
+  path into a sibling bundle ([limitation](../limitations/mv-cross-bundle-references.md)).
 - The VS Code extension serves one bundle ([limitation](../limitations/single-bundle-front-ends.md)).
-- An id several bundles hold, `mv`, and a publication whose render sources are in another
-  bundle still need one bundle ([limitation](../limitations/one-bundle-commands.md)).
+- An id several bundles hold and `mv` still need one bundle
+  ([limitation](../limitations/one-bundle-commands.md)).
+- Drift is not reported for a render source in another bundle (#720).
 - `[contribute]` is acted on only by `okfit bundles submit` and `okfit bundles settle`,
   and a checkout's `kind` only by `mount`, `update` and `submit`; the knowledge repository's
   `[contribute]` does not narrow a bundle's access.
-- The engine's writers keep `entry` optional, so a direct engine caller that omits
-  it is not guarded; every CLI path passes it.

@@ -1,11 +1,12 @@
 import type { Option, Redacted } from "effect";
+import { Schema } from "effect";
 import type { SubmitRefusal } from "../submit/policy.js";
 import { isTopic } from "../submit/policy.js";
 
 /**
  * How far a settle run may go. `foreground` does everything; `remote-only` (what the monitor runs) never changes the
- * checkout's files, index, `HEAD` or branches, but may fetch, push under the lease, request auto-merge and write the
- * in-flight record; `check` only reads: no push, no auto-merge request, no record write and no checkout change.
+ * checkout's files, index, `HEAD` or branches, but for the `okfit-submit/<topic>` branch and temporary worktree a killed
+ * run left, which it removes; it may fetch, push under the lease, request auto-merge and write the in-flight record; `check` only reads: no push, no auto-merge request, no record write and no checkout change.
  *
  * @public
  */
@@ -31,7 +32,8 @@ export interface SettleOptions {
 	/**
 	 * In-flight entries to forget, foreground only (any other mode is `Refused` `drop-needs-foreground`): a topic,
 	 * matched exactly, or `#<n>` (the entry's position in the record, from 1, as a report names an entry whose topic is
-	 * not a topic). Their pull requests and the remote are never touched.
+	 * not a topic). Their pull requests and the remote are never touched. The name of a `REASONS.orphanCommit` row takes
+	 * that commit out of the checkout, its change saved; every such commit must be named in one run.
 	 */
 	readonly drop?: ReadonlyArray<string>;
 }
@@ -43,7 +45,8 @@ export interface SettleOptions {
  * branch, say). `Withdrawn.patch` and `Dropped.patch` are relative to the checkout's git directory.
  *
  * @remarks
- * What is safe to print where a model reads it: `_tag`, `topic`, `pr`, `on`, `action`, `operation`, `reason` (always
+ * What is safe to print where a model reads it: `_tag`, `topic`, `pr`, `on`, `action`, `unsaved`, `from` (always an
+ * object id), `operation`, `reason` (always
  * one of okfit's own fixed phrases, never text from the record or GitHub), `check` (a required check's name through
  * `checkName`: one line, at most 80 characters, control and format characters replaced), and the path lists, each
  * path printable. `Failed.message` is not: it is diagnostic text for a person, and for a git failure it is the kit's
@@ -79,29 +82,52 @@ export type SettleOutcome =
 			readonly action: "land" | "resolve" | "withdraw" | "sign" | "finish";
 	  }
 	| { readonly _tag: "Failed"; readonly topic: string; readonly operation: string; readonly message: string }
-	| { readonly _tag: "Dropped"; readonly topic: string; readonly patch: Option.Option<string> };
+	| {
+			readonly _tag: "Dropped";
+			readonly topic: string;
+			readonly patch: Option.Option<string>;
+			/** Present only when the entry had a commit and nothing of it could be saved: none of its commits can be read. */
+			readonly unsaved?: true;
+			/** Present only when the patch was read from a commit nothing shows okfit made: that commit's object id. */
+			readonly from?: string;
+	  };
 
 /**
- * Why settle refused a checkout: submit's preflight codes, and `drop-needs-foreground` (a `drop` outside a foreground
- * run).
+ * Why settle refused a `drop`: `drop-needs-foreground` (a `drop` outside a foreground run) and `drop-needs-one-checkout`
+ * (a `drop` without exactly one named checkout).
  *
  * @public
  */
-export type SettleRefusalCode = SubmitRefusal["code"] | "drop-needs-foreground" | "drop-needs-one-checkout";
+export const SettleDropRefusalCode = Schema.Literals(["drop-needs-foreground", "drop-needs-one-checkout"]);
+/** @public */
+export type SettleDropRefusalCode = typeof SettleDropRefusalCode.Type;
+
+/**
+ * Why settle refused a checkout: submit's preflight codes, `drop-needs-foreground` (a `drop` outside a foreground run)
+ * and `drop-needs-one-checkout` (a `drop` without exactly one named checkout).
+ *
+ * @public
+ */
+export type SettleRefusalCode = SubmitRefusal["code"] | SettleDropRefusalCode;
 
 /**
  * What settle came to for one checkout.
  *
  * @remarks
- * `Settled` holds one outcome per in-flight entry, in record order, and per checkout: `behind`, the commits the
+ * `Settled` holds one outcome per in-flight entry, in record order, then one (`pr` `0`) per commit the checkout holds
+ * and the record names whose entry is gone, and per checkout: `behind`, the commits the
  * fetched followed branch has beyond the checkout's `HEAD`; `pinDrift`, whether the checkout's `HEAD` differs from the
  * gitlink the consumer's index records (false when it records none); `onFollowed`, whether the checkout is on its
  * followed branch; `conflicted`, the paths the record lists as holding conflict markers settle wrote; and, from the
  * checkout moves, `saved` (patch files this run kept under the git directory, relative to it), `unapplied` (paths
- * whose edit okfit could not confirm is fully in the working tree: saved, check it), `leftover` (backups earlier runs
- * left, never removed) and `overwrittenGenerated` (generated files whose working edits the move replaced). `Busy`:
- * another run holds the checkout's lock, nothing changed. `Refused`: the checkout was refused, with submit's preflight
- * code or `drop-needs-foreground`.
+ * whose edit okfit could not confirm is fully in the working tree: saved, check it), `leftover` (backups that may hold
+ * edits the working tree does not have: every one an earlier run left when this run moved the checkout, and in a
+ * foreground run each one whose edits the working tree does not show and whose move stopped before a report named it,
+ * or was an update's, which names none; never removed) and
+ * `overwrittenGenerated` (generated files whose working edits the move replaced). `Busy`: another run holds the
+ * checkout's lock, nothing changed. `Refused`: the checkout was refused, with submit's preflight code,
+ * `drop-needs-foreground` (a `drop` outside a foreground run) or `drop-needs-one-checkout` (a `drop` without exactly one
+ * named checkout).
  *
  * Safe to print where a model reads it: every field but `Refused.message` and each outcome's `Failed.message` (see
  * {@link SettleOutcome}): `checkout` (the consumer's own name for it), `behind`, `pinDrift`, `onFollowed`, `code` and
@@ -147,7 +173,7 @@ export const REASONS = {
 	alreadyOnBase:
 		"the followed branch already holds this change but the pull request is still open; close the pull request, or drop the entry with okfit bundles settle <checkout> --drop <topic or '#n'>",
 	unfinished:
-		"okfit could not finish moving this checkout after an earlier update, so nothing else was done; run okfit bundles settle <checkout> to see the failing step, or drop the entry with okfit bundles settle <checkout> --drop <topic>",
+		"okfit could not finish moving this checkout after an earlier update, so nothing else was done; run okfit bundles settle <checkout> to see the failing step, or drop the entry with okfit bundles settle <checkout> --drop <topic>, naming in the same run every invalid or untrusted entry and every commit left behind (repeat --drop)",
 	dropMiss: "a --drop name matched no in-flight entry in this checkout; nothing was dropped for it",
 	dropNeedsOne: "--drop forgets entries of one checkout: name exactly one checkout with it",
 	blocked:
@@ -163,6 +189,10 @@ export const REASONS = {
 		"the knowledge repository's [contribute] branch pattern needs a prefix ending in `/` before {topic} (such as okf/{topic}) before okfit rewrites a branch; or drop the entry with okfit bundles settle <checkout> --drop <topic or '#n'>, naming every invalid entry of the checkout in the same run (repeat --drop)",
 	badEntry:
 		"the in-flight entry does not name okfit's own branch for its topic, so okfit will not act on it; drop it with okfit bundles settle <checkout> --drop <topic or '#n'>, naming every invalid entry of the checkout in the same run (repeat --drop)",
+	untrustedCommit:
+		"the in-flight entry names a local commit that is neither in this checkout nor one okfit made for it, so okfit will not push or rebuild it; dropping the entry is the user's call: okfit bundles settle <checkout> --drop <topic or '#n'>",
+	orphanCommit:
+		"this checkout holds a commit of an earlier update whose in-flight entry is gone, so okfit will not move the checkout; dropping it is the user's call: okfit bundles settle <checkout> --drop <topic or '#n'> saves its change as a patch and takes it out of the checkout (repeat --drop to name every such commit in one run)",
 } as const;
 
 /**
@@ -203,6 +233,8 @@ export const REASON_NEXT: { readonly [K in keyof typeof REASONS]: SettleNext } =
 	blocked: "settle",
 	dropMiss: "none",
 	dropNeedsOne: "none",
+	untrustedCommit: "drop",
+	orphanCommit: "drop",
 };
 
 const NEXT_BY_REASON: ReadonlyMap<string, SettleNext> = new Map(

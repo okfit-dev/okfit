@@ -8,6 +8,7 @@ import { Derivation, GitHistory } from "@okfit/profiles";
 import { DateTime, Effect, FileSystem, Layer, Option, Path } from "effect";
 import { applySyncPlan, planSync } from "../../src/sync/run.js";
 import { ROOT } from "../utils/bundle.js";
+import { entryOf } from "../utils/entry.js";
 
 const AT = "2026-06-01T08:00:00Z";
 const EDIT = "\n\nAn edit that landed after the load.\n";
@@ -81,6 +82,7 @@ describe("planSync: the baseline is what the load read", () => {
 		);
 	const options = (modes: ReadonlyArray<"generated" | "index" | "log">) => ({
 		bundleRoot: ROOT,
+		entry: entryOf(ROOT, "read-write"),
 		config: OkfitConfig.DEFAULTS,
 		modes: new Set(modes),
 		dryRun: true,

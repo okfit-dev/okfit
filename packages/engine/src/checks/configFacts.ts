@@ -1,9 +1,21 @@
 import type { Fact, FactGraph, Source } from "@effected/facts";
-import type { ConfigFileFacts, OkfitConfig, Scaffolds, TagRules, TypeRule, TypeRules } from "@okfit/core";
-import { TYPE_RULE_KEYS } from "@okfit/core";
-import { Option } from "effect";
+import type {
+	ConfigFileFacts,
+	OkfitConfig,
+	OverrideSelectors,
+	ResolvedShape,
+	ResolvedShapes,
+	Scaffolds,
+	TagRules,
+	TypeRule,
+	TypeRules,
+	UnknownLintKey,
+} from "@okfit/core";
+import { Shape, TYPE_RULE_KEYS, unknownFamilyKeys } from "@okfit/core";
+import { Equal, Option } from "effect";
 import { scaffoldsOf } from "../config/scaffolds.js";
 import type { BundleInputs } from "../engine/events.js";
+import { lintProfileOf } from "../profiles/load.js";
 
 /**
  * The narrow views of a bundle's config a check reads. Each is a fact over the bundle's inputs source that holds only
@@ -15,6 +27,8 @@ import type { BundleInputs } from "../engine/events.js";
 export interface ConfigFacts {
 	/** `Facts.TypeRules`: the config's `concepts` table and, of each type, the `TYPE_RULE_KEYS`. */
 	readonly typeRules: (root: string) => Fact<TypeRules>;
+	/** `Facts.Shapes`: the resolved shape of every type that declares one. */
+	readonly shapes: (root: string) => Fact<ResolvedShapes>;
 	/** `Facts.Tags`: the tag definitions and the required tags. */
 	readonly tags: (root: string) => Fact<TagRules>;
 	/** `Facts.Scaffolds`: each declared type's scaffold, resolved. */
@@ -23,10 +37,16 @@ export interface ConfigFacts {
 	readonly actors: (root: string) => Fact<OkfitConfig["actors"]>;
 	/** `Facts.ConfigFile`: the unknown top-level keys and ignored nested ones, the stated `okf_version` and the config file's path. */
 	readonly configFile: (root: string) => Fact<ConfigFileFacts>;
+	/** `Facts.UnknownLintKeys`: the lint keys that set nothing under the bundle's profile. */
+	readonly unknownLintKeys: (root: string) => Fact<ReadonlyArray<UnknownLintKey>>;
+	/** `Facts.OverrideSelectors`: what each override selects, but for one whose `files` are the profile's. */
+	readonly overrideSelectors: (root: string) => Fact<OverrideSelectors>;
 	/** `Facts.NonConcepts`: the globs of `[bundle] non_concepts`. */
 	readonly nonConcepts: (root: string) => Fact<ReadonlyArray<string> | undefined>;
 	/** `EngineFacts.ProjectRoot`: the absolute project root; `""` for a root with no inputs. */
 	readonly projectRoot: (root: string) => Fact<string>;
+	/** `EngineFacts.DeclaredReferences`: the names under `[references]`, sorted. */
+	readonly declaredReferences: (root: string) => Fact<ReadonlyArray<string>>;
 	/** Drops the root's members of every family. */
 	readonly release: (root: string) => void;
 }
@@ -37,16 +57,53 @@ const ruleOf = (declaration: NonNullable<OkfitConfig["types"]>[string]): TypeRul
 		TYPE_RULE_KEYS.flatMap((key) => (declaration[key] === undefined ? [] : [[key, declaration[key]]])),
 	) as TypeRule;
 
-const NO_CONFIG_FILE: ConfigFileFacts = { extensionKeys: [], unknownPaths: [], okfVersion: undefined, path: undefined };
+const NO_SHAPES: ResolvedShapes = new Map();
 
 /**
- * Builds the config projections over one fact graph. `inputsOf` names the source that holds a bundle's inputs.
+ * The resolved shape of every type that declares one; a type whose shape is `false` or absent has no entry. A map, since
+ * a type may be named `constructor` or `__proto__`.
+ */
+const resolvedShapesOf = (types: OkfitConfig["types"]): ResolvedShapes =>
+	new Map(
+		Object.entries(types ?? {}).flatMap(
+			([name, declaration]): Array<[string, ResolvedShape]> =>
+				Option.match(Shape.resolve(name, declaration.shape), {
+					onNone: () => [],
+					onSome: (shape) => [[name, shape]],
+				}),
+		),
+	);
+
+const NO_CONFIG_FILE: ConfigFileFacts = { extensionKeys: [], unknownPaths: [], okfVersion: undefined, path: undefined };
+
+const NO_OVERRIDES: OverrideSelectors = { prefix: "", entries: [] };
+
+/**
+ * What each override of the merged config selects, sorted by id, without those whose `files` are the profile's. Only a glob
+ * can be dead, so `kinds` the project adds to a profile's override do not make the profile's globs its own.
+ */
+const selectorsOf = ({ config, profile }: BundleInputs): OverrideSelectors["entries"] => {
+	const supplied = Option.getOrUndefined(profile)?.config.overrides ?? {};
+	return Object.entries(config.overrides ?? {})
+		.sort(([a], [b]) => (a < b ? -1 : 1))
+		.flatMap(([id, { files, kinds }]) => {
+			// An own key: an id may be `constructor`.
+			const own = Object.hasOwn(supplied, id) ? supplied[id] : undefined;
+			if (own !== undefined && Equal.equals(own.files, files)) return [];
+			return [{ id, ...(files === undefined ? {} : { files }), ...(kinds === undefined ? {} : { kinds }) }];
+		});
+};
+
+/**
+ * Builds the config projections over one fact graph. `inputsOf` names the source that holds a bundle's inputs, `prefixOf`
+ * what a path relative to a bundle's root takes in front to be relative to its project root.
  *
  * @internal
  */
 export const makeConfigFacts = (
 	facts: FactGraph,
 	inputsOf: (root: string) => Source<Option.Option<BundleInputs>>,
+	prefixOf: (projectRoot: string, root: string) => string,
 ): ConfigFacts => {
 	/** A family whose member for a root projects the root's inputs, or `none` when it has none. */
 	const projection = <A>(name: string, none: A, project: (inputs: BundleInputs) => A) =>
@@ -62,6 +119,7 @@ export const makeConfigFacts = (
 				: Object.fromEntries(Object.entries(config.types).map(([name, declaration]) => [name, ruleOf(declaration)])),
 		concepts: config.concepts,
 	}));
+	const shapes = projection<ResolvedShapes>("shapes", NO_SHAPES, ({ config }) => resolvedShapesOf(config.types));
 	const tags = projection<TagRules>("tags", { tags: undefined, required: undefined }, ({ config }) => ({
 		tags: config.tags,
 		required: config.concepts?.tags?.required,
@@ -76,6 +134,13 @@ export const makeConfigFacts = (
 		okfVersion: config.okf_version,
 		path: configPath,
 	}));
+	const unknownLintKeys = projection<ReadonlyArray<UnknownLintKey>>("unknownLintKeys", [], ({ config, profile }) =>
+		unknownFamilyKeys(config, lintProfileOf(profile)),
+	);
+	const overrideSelectors = projection<OverrideSelectors>("overrideSelectors", NO_OVERRIDES, (inputs) => {
+		const entries = selectorsOf(inputs);
+		return entries.length === 0 ? NO_OVERRIDES : { prefix: prefixOf(inputs.projectRoot, inputs.root), entries };
+	});
 	const nonConcepts = projection<ReadonlyArray<string> | undefined>(
 		"nonConcepts",
 		undefined,
@@ -83,17 +148,36 @@ export const makeConfigFacts = (
 	);
 
 	const projectRoot = projection<string>("projectRoot", "", (inputs) => inputs.projectRoot);
+	const declaredReferences = projection<ReadonlyArray<string>>("declaredReferences", [], ({ config }) =>
+		Object.keys(config.references ?? {}).sort(),
+	);
 
 	return {
+		declaredReferences: (root) => declaredReferences.get(root),
 		projectRoot: (root) => projectRoot.get(root),
 		typeRules: (root) => typeRules.get(root),
+		shapes: (root) => shapes.get(root),
 		tags: (root) => tags.get(root),
 		scaffolds: (root) => scaffolds.get(root),
 		actors: (root) => actors.get(root),
 		configFile: (root) => configFile.get(root),
+		unknownLintKeys: (root) => unknownLintKeys.get(root),
+		overrideSelectors: (root) => overrideSelectors.get(root),
 		nonConcepts: (root) => nonConcepts.get(root),
 		release: (root) => {
-			for (const family of [typeRules, tags, scaffolds, actors, configFile, nonConcepts, projectRoot])
+			for (const family of [
+				typeRules,
+				shapes,
+				tags,
+				scaffolds,
+				actors,
+				configFile,
+				unknownLintKeys,
+				overrideSelectors,
+				nonConcepts,
+				projectRoot,
+				declaredReferences,
+			])
 				family.remove(root);
 		},
 	};

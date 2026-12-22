@@ -7,6 +7,7 @@ import { OkfitConfig } from "@okfit/core";
 import { Derivation, GitHistory } from "@okfit/profiles";
 import { DateTime, Effect, FileSystem, Layer, Option } from "effect";
 import { applySyncPlan, planSync, runSync } from "../../src/sync/run.js";
+import { entryOf } from "../utils/entry.js";
 import { TestPlatform } from "../utils/platform.js";
 
 const AT = "2026-06-01T08:00:00Z";
@@ -49,6 +50,7 @@ const seed = async (root: string): Promise<void> => {
 
 const options = (root: string, dryRun: boolean) => ({
 	bundleRoot: root,
+	entry: entryOf(root, "read-write"),
 	config: OkfitConfig.DEFAULTS,
 	modes: new Set(["generated", "index"] as const),
 	dryRun,

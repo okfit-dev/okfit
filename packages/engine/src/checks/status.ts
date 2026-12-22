@@ -1,12 +1,14 @@
-import type { AnyCheck, ProfileCodeDefaults } from "@okfit/core";
-import { Profile as CoreProfile, DiagnosticSeverity, OkfitConfig, isLintCode } from "@okfit/core";
+import type { AnyCheck, CheckStatus, OkfitConfig, ProfileCodeDefaults, ResolvedSeverity } from "@okfit/core";
+import { Profile as CoreProfile, DiagnosticSeverity, severitiesOf } from "@okfit/core";
 import { Option, Schema } from "effect";
 import type { ConfigSourceInfo } from "../config/local.js";
 import type { SourceState } from "../engine/configFiles.js";
 import type { ProfileSourceNote } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import { untrustedLine } from "../render/plainLine.js";
+import { ReportSource } from "../render/source.js";
 import { BUILTIN_CHECKS, profileChecksOf, withoutDisabled } from "./registry.js";
+import { configuredScope } from "./severity.js";
 
 /**
  * When a check last ran for a bundle, as an engine that keeps results reports it: the age of its newest stored result
@@ -24,15 +26,35 @@ export const CheckLastRun = Schema.Struct({
 export type CheckLastRun = typeof CheckLastRun.Type;
 
 /**
+ * Whether a check runs, and why not when it does not: the one list `okfit context` and `describe_vocabulary` answer from.
+ * {@link (CheckStatusEntry:variable)} says what each means.
+ *
+ * @public
+ */
+export const CheckStatusName = Schema.Literals([
+	"implemented",
+	"planned",
+	"unavailable",
+	"disabled-by-config",
+	"disabled-by-front-end",
+	"profile-code-disallowed",
+	"checkout-untrusted",
+]);
+/** @public */
+export type CheckStatusName = typeof CheckStatusName.Type;
+
+/**
  * One check as `okfit context` and `describe_vocabulary` list it: what it is (its id, where it comes from, how much it
  * looks at, the codes it may emit, memoized or opaque, the outside state it needs), the severity its codes resolve to
  * under the config, and whether it runs.
  *
  * `severity` is the one severity every code resolves to, `off` when every code is off, and `mixed` when the codes
- * resolve differently. A code with no lint entry resolves to `error`, as a failed run reports it.
+ * resolve differently, or one of them does from file to file (an `[overrides.<id>]` sets it). A code with no lint entry
+ * resolves to `error`, as a failed run reports it.
  *
  * `status` is `planned` for a check the registry declares and does not run yet (whatever the config says of its codes),
- * `unavailable` for one the registry marks unavailable, `disabled-by-front-end` for one the front end switched off
+ * `unavailable` for one that cannot run, with the `reason` as one plain line (`reason` is present for this status and for
+ * no other), `disabled-by-front-end` for one the front end switched off
  * by id, `disabled-by-config` for an implemented check whose codes are all `off`, and `implemented` otherwise. A check a
  * profile's manifest declares but whose code module was never loaded is listed with the reason: `profile-code-disallowed`
  * when profile code is off (`[profiles] allow_code` is not `true` in the project's config, or a config says `false`), `checkout-untrusted` when the
@@ -46,23 +68,24 @@ export type CheckLastRun = typeof CheckLastRun.Type;
  */
 export const CheckStatusEntry = Schema.Struct({
 	id: Schema.String,
-	source: Schema.Literals(["core.lint", "core.conformance", "profile"]),
+	source: ReportSource,
 	scope: Schema.Literals(["document", "bundle", "set"]),
 	codes: Schema.Array(Schema.String),
 	kind: Schema.Literals(["memoized", "opaque"]),
 	severity: Schema.Union([DiagnosticSeverity, Schema.Literals(["off", "mixed"])]),
-	status: Schema.Literals([
-		"implemented",
-		"planned",
-		"unavailable",
-		"disabled-by-config",
-		"disabled-by-front-end",
-		"profile-code-disallowed",
-		"checkout-untrusted",
-	]),
+	status: CheckStatusName,
+	reason: Schema.optionalKey(Schema.String.check(Schema.isNonEmpty())),
 	requires: Schema.Array(Schema.Literals(["git", "disk"])),
 	last_run: Schema.optionalKey(CheckLastRun),
-});
+}).check(
+	Schema.makeFilter(
+		(entry) =>
+			(entry.status === "unavailable") === (entry.reason !== undefined) ||
+			(entry.status === "unavailable"
+				? 'Expected a reason for the status "unavailable"'
+				: `Expected no reason for the status "${entry.status}"`),
+	),
+);
 /** @public */
 export type CheckStatusEntry = typeof CheckStatusEntry.Type;
 
@@ -79,24 +102,27 @@ export interface DescribeChecksInput {
 }
 
 /**
- * The severity one code resolves to under the config: a core lint code reads its `[lint]` key, a profile's code its
- * `[lint.<namespace>]` key, else the default the profile's manifest declares for it (`error` when it declares none), and
- * any other code is an `error`.
+ * Every severity one code resolves to under the config, its base one and each override's. The base: a core lint code
+ * reads its `[lint]` key; a core-owned family's code its `[lint.<family>]` key, else that table's `default`, else `off`;
+ * a profile's code its `[lint.<namespace>]` key, else the default the profile's manifest declares for it (`error` when it
+ * declares none); any other code is an `error`.
  */
-const severityOfCode = (
+const severitiesOfCode = (
 	config: OkfitConfig,
 	code: string,
 	declared: ProfileCodeDefaults | undefined,
-): DiagnosticSeverity | "off" =>
-	isLintCode(code) || CoreProfile.isProfileCode(code) ? OkfitConfig.severityFor(config, code, declared) : "error";
+): ReadonlyArray<ResolvedSeverity> => {
+	const scoped = configuredScope(config, code, declared);
+	return scoped === undefined ? ["error"] : severitiesOf(scoped);
+};
 
-/** The one severity every one of `codes` shares, or `mixed`. */
+/** The one severity every one of `codes` has in every file, or `mixed`. */
 const severityOfCodes = (
 	config: OkfitConfig,
 	codes: ReadonlyArray<string>,
 	declared: ProfileCodeDefaults | undefined,
 ): CheckStatusEntry["severity"] => {
-	const resolved = new Set(codes.map((code) => severityOfCode(config, code, declared)));
+	const resolved = new Set(codes.flatMap((code) => severitiesOfCode(config, code, declared)));
 	const [only] = resolved;
 	return resolved.size === 1 && only !== undefined ? only : "mixed";
 };
@@ -130,6 +156,15 @@ const unloadedChecksOf = (
 					}),
 	});
 
+/** What a check's own (marked) status and the severity of its codes come to. Config switches off only a check that would run. */
+const statusOf = (
+	status: CheckStatus,
+	severity: CheckStatusEntry["severity"],
+): Pick<CheckStatusEntry, "status" | "reason"> =>
+	typeof status === "object"
+		? { status: "unavailable", reason: untrustedLine(status.unavailable) }
+		: { status: status === "implemented" && severity === "off" ? "disabled-by-config" : status };
+
 /**
  * The checks `checks` and the profile's own describe, in registration order, over `input`. `describeChecks` over the
  * built-in registry; the engine's own tests (and `Engine.checkStatus`) pass the registry the engine runs.
@@ -140,23 +175,10 @@ export const describeChecksOver = (
 	checks: ReadonlyArray<AnyCheck>,
 	input: DescribeChecksInput,
 ): ReadonlyArray<CheckStatusEntry> => {
-	const declared = [...checks, ...profileChecksOf(input.profile)];
-	// The runner's own marking: a check whose id is in the set is `unavailable`. One that the registry declared `implemented`
-	// and this marks is the front end's doing.
-	const marked = withoutDisabled(declared, input.disabledChecks);
-	const entries = declared.map((check, at): CheckStatusEntry => {
+	// The runner's own marking, so a check a front end switched off is listed as the runner treats it.
+	const marked = withoutDisabled([...checks, ...profileChecksOf(input.profile)], input.disabledChecks);
+	const entries = marked.map((check): CheckStatusEntry => {
 		const severity = severityOfCodes(input.config, check.codes, Option.getOrUndefined(input.profile)?.manifest.codes);
-		const switchedOff = check.status === "implemented" && marked[at]?.status === "unavailable";
-		const status: CheckStatusEntry["status"] =
-			check.status === "planned"
-				? "planned"
-				: check.status === "unavailable"
-					? "unavailable"
-					: switchedOff
-						? "disabled-by-front-end"
-						: severity === "off"
-							? "disabled-by-config"
-							: "implemented";
 		return {
 			id: check.id,
 			source: check.source,
@@ -164,7 +186,7 @@ export const describeChecksOver = (
 			codes: [...check.codes],
 			kind: check.kind,
 			severity,
-			status,
+			...statusOf(check.status, severity),
 			requires: [...(check.requires ?? [])],
 		};
 	});

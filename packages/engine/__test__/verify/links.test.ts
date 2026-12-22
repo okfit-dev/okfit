@@ -12,6 +12,7 @@ import type { Path } from "effect";
 import { DateTime, Effect, FileSystem, Layer } from "effect";
 import { runRevoke, runRevokeIds, runVerify, runVerifyBatch, runVerifyIds } from "../../src/verify/run.js";
 import { ROOT, seedPlatform } from "../utils/bundle.js";
+import { entryOf } from "../utils/entry.js";
 import { identityConfigGet } from "../utils/gitIdentity.js";
 import { TestPlatform } from "../utils/platform.js";
 
@@ -49,6 +50,7 @@ const withAlias = <A, E, R>(
 
 const options = (root: string, dryRun: boolean) => ({
 	bundleRoot: root,
+	entry: entryOf(root, "read-write"),
 	projectRoot: root,
 	config,
 	at: AT,
@@ -114,7 +116,13 @@ describe("verify never writes through a link (#534)", () => {
 		withAlias(
 			(root, files) =>
 				Effect.gen(function* () {
-					const base = { bundleRoot: root, projectRoot: root, config, dryRun: false };
+					const base = {
+						bundleRoot: root,
+						entry: entryOf(root, "read-write"),
+						projectRoot: root,
+						config,
+						dryRun: false,
+					};
 					const one = yield* Effect.flip(runRevoke({ ...base, id: "alias" }));
 					assert.strictEqual(one._tag, "VerifyConceptNotFoundError");
 					const many = yield* Effect.flip(runRevokeIds({ ...base, ids: ["real", "alias"] }));
@@ -365,7 +373,13 @@ describe("verify tells a link out of the bundle from an alias", () => {
 		).pipe(Effect.provide(platform));
 	const reasonOf = <E extends { readonly _tag: string }>(error: E) =>
 		error._tag === "VerifyConceptNotFoundError" ? (error as unknown as { reason: string }).reason : error._tag;
-	const base = (root: string) => ({ bundleRoot: root, projectRoot: root, config, dryRun: false });
+	const base = (root: string) => ({
+		bundleRoot: root,
+		entry: entryOf(root, "read-write"),
+		projectRoot: root,
+		config,
+		dryRun: false,
+	});
 	const VERIFIED_DECISION = `---\ntype: Decision\ntitle: Real\n${VERIFIED}---\n\n# Real\n`;
 
 	for (const dryRun of [false, true]) {

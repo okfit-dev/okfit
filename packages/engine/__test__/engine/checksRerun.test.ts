@@ -46,10 +46,10 @@ const PORTED = [
 ];
 
 /**
- * The checks of the load-time and bundle-level ports that run for every document: the load findings, `actor-email`'s
- * concept half and profiles' `verified-drift`.
+ * The other checks that run for every document: the load findings, `actor-email`'s concept half, profiles'
+ * `verified-drift` and core's `shape`.
  */
-const ALSO_PER_DOCUMENT = ["load-document", "actor-email-document", "verified-drift"];
+const ALSO_PER_DOCUMENT = ["load-document", "actor-email-document", "verified-drift", "shape"];
 
 /**
  * The engine's own lints that run for every document: `untracked` is left out (these engines switch it off, as the language
@@ -58,11 +58,12 @@ const ALSO_PER_DOCUMENT = ["load-document", "actor-email-document", "verified-dr
  */
 const ENGINE_PER_DOCUMENT = ["resources", "surfaces", "references"];
 
-/** The ones that run once for the bundle: the walk's findings, the config's two, `scaffold-invalid` and `actor-email`'s config half. `missing-index` is off in the session config. */
+/** The ones that run once for the bundle: the walk's findings, the config's three, `scaffold-invalid` and `actor-email`'s config half. `missing-index` is off in the session config. */
 const PER_BUNDLE = [
 	"load-walk",
 	"config-unknown-key",
 	"config-okf-version-stale",
+	"override-unmatched",
 	"scaffold-invalid",
 	"actor-email-config",
 ];

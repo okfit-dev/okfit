@@ -9,7 +9,7 @@ sources:
   - resource: ../../packages/core/src/Check.ts
     title: The contract - Check.make and its refusals, CheckScope, CheckStatus, RefreshPolicy and RefreshAnswer.
   - resource: ../../packages/core/src/Facts.ts
-    title: The fact keys a check reads (Document, LinkTargets, Bundle, Now, TypeRules, Actors, ConfigFile, NonConcepts, Layout, DeclaredVersion, Walk) and their scopes.
+    title: The fact keys a check reads (Document, LinkTargets, Bundle, Now, TypeRules, Actors, ConfigFile, NonConcepts, Layout, DeclaredVersion, Walk, Outline, OutlineShape, Markdown, Shapes) and their scopes.
   - resource: ../../packages/core/src/OutsideFacts.ts
     title: GitFacts and DiskFacts, the services a check that declares requires is given.
   - resource: ../../packages/core/src/CoreChecks.ts
@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T08:53:17Z
+  at: 2026-12-22T07:54:02Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 54ebbed7de8a376e
+    body: b82f44197b348e3e
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -88,13 +88,13 @@ engine's `engine/documents.ts` holds as sources (one per file's text, one for
 the walk) and facts over them.
 
 - **A check is data and an Effect (Spencer).** It declares its `id`, the
-  `codes` it may emit (at least one, each a core code: a namespaced code cannot
-  be emitted until `Diagnostic.code` admits one, #598), its report `source`,
-  `scope` (`document`, `bundle` or `set`), `status` (`implemented`, `planned`,
-  `unavailable`), the facts it `reads` and a `kind`. `run` is an Effect, so its
+  `codes` it may emit (at least one, each a core code, a code of a family core
+  owns or a profile's code), its report `source`,
+  `scope` (`document`, `bundle` or `set`), `status` (`implemented`, `planned` or
+  `{ unavailable: "<reason>" }`), the facts it `reads` and a `kind`. `run` is an Effect, so its
   failure is typed and it has a span. A planned check never runs. A check may
   emit several codes; `[lint]` stays keyed by code and a check is skipped only
-  when every one of its codes is `off`. A diagnostic whose code the check did not
+  when every one of its codes is `off`, in `[lint]` and in every override. A diagnostic whose code the check did not
   declare is dropped and replaced by one failure naming the check.
 - **The kind is declared, and a memoized check's requirements are typed
   (Spencer).** A `memoized` check runs again only when the revision of a fact it
@@ -109,16 +109,17 @@ the walk) and facts over them.
   check declares (below), so a memoized check that requires `FileSystem` or `Git`
   directly does not compile (`Path` is pure and fixed for the engine's life, so a
   check takes its path operations from the service and imports no `node:path`).
-  It throws on a memoized check that declares `refresh`, a check with no code, a
-  namespaced code, and a bundle- or set-scope check that reads a document-scope
-  fact. No built-in check is opaque any more.
+  It throws on a check with no code, a code that is neither core's, a core-owned
+  family's nor a profile's, the status `disabled-by-front-end`, an `unavailable`
+  reason with no visible text, a memoized check that declares `refresh`, and a
+  bundle- or set-scope check that reads a document-scope fact. No built-in check is opaque any more.
 - **The clock is a fact (Spencer).** `Facts.Now` (set scope) is a source the
   engine commits on every `full` event and on the first event that validates
   something, whatever its tier, so a lone `edit` run (`--skip-provenance`) has a
   clock and a keystroke never moves it. An event that validates nothing (the
   language server's first, which only adds its folders at an epoch it has no time
   for) commits none. A memoized check's `run` input carries no `now`
-  (`MemoizedInput`: root, file, the read values and `off`, the check's own codes the root's config turns off); it reads `Facts.Now` and
+  (`MemoizedInput`: root, file, the read values and `off`, the check's own codes that are `off` at that file for a document run, or `off` in every file for a bundle run); it reads `Facts.Now` and
   reruns when the clock moves, which is how `stale` and `generated-at-future`
   report against `OKFIT_NOW` in a CLI run and are not rerun by a keystroke in a
   session. An opaque check's input (`OpaqueInput`) keeps `now`. `Trust.check`
@@ -178,6 +179,17 @@ the walk) and facts over them.
   random edits, `full` events, refresh requests, documents that come and go and changes of config. Rejected: an index
   from each fact to the results that read it, kept in the graph, which would have the graph know what a check is; and a
   per-check vector of the non-document reads, which needs the touched files from somewhere anyway.
+- **One severity resolution, and it is scoped.** `OkfitConfig.scopedSeverityFor` gives a code's base severity and the
+  overrides that set it; `severityFor` is that value read at a file. The runner's severity fact holds the scoped value
+  and each finding is resolved at its own file, one about no file at the base. A code that is `off` in `[lint]` and set in
+  one override is checked. A document check does not run for a file where all its codes are off, so a finding that run
+  would give about another file is not given: a check that reports about other files has the `bundle` scope. When an
+  override of one of a check's codes selects by `kinds`, the check also depends on which files are concepts
+  (`conceptPaths`): a file that stops being one changes its kind though nothing the check read has moved. An override with
+  `files` alone adds nothing, since a path does not change.
+- **`override-unmatched` is a check, not a decode error.** Whether a glob matches needs the bundle's list of files, which
+  decode does not have. An override with neither `files` nor `kinds` is not refused at decode either: the local file may
+  add `lint` to an id whose `files` are in the project file, and each file decodes on its own.
 - **Results stay in memory (Spencer).** Each result is a member of the
   `result` source family, keyed by check id, root and file, and holds the
   diagnostics, the revisions the run read, when it ran and the reason. The
@@ -196,7 +208,9 @@ the walk) and facts over them.
 - **A failed run is one diagnostic (Spencer).** A check whose run fails, by a
   typed failure or a defect, is stored as one diagnostic that names the check,
   under the first of its codes that is not `off` and at that code's configured
-  severity, and the other checks still report. The cause is not lost: it is
+  severity, and the other checks still report. A bundle check whose codes are off in
+  `[lint]` and on only through an override reports its failure as an `error`: the
+  failure is about no file, where the codes are off, and hiding a check that failed is worse. The cause is not lost: it is
   logged as a warning, and the `Check.run` span ends as a failure or a defect.
   The runner is total over a check: a `run` that throws or returns something that is
   no Effect, a success that is no list of well-formed diagnostics (an entry whose `code`
@@ -247,7 +261,7 @@ the walk) and facts over them.
   the language server publish in.
 - **Every lint is a check (Spencer).** Core's per-document, bundle-level and
   load-time lints (`load-walk`, `load-document`, `config-unknown-key`,
-  `config-okf-version-stale`, `scaffold-invalid`, `actor-email` in two halves, `missing-index`, the
+  `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid`, `actor-email` in two halves, `missing-index`, the
   rest per document, each reading only the narrow facts it needs: `TypeRules`,
   `Actors`, `ConfigFile`, `NonConcepts`, `Layout`, `DeclaredVersion`, `Walk`);
   profiles' provenance pair and `Trust.check` (`verified-drift`); and the
@@ -266,11 +280,13 @@ the walk) and facts over them.
   `register(api)`; the loader refuses a profile whose two disagree.) A root's checks are the built-in ones plus its profile's, so switching the
   profile away from software-project drops the publication findings and their
   stored results. Provenance and trust stay built in, as they ran under every
-  profile before.
+  profile before. `shape` is core's check too: it judges a body against the shape its
+  type declares, in the config or in a profile's manifest, and runs when the profile's
+  code is withheld.
 - **The coarse step is gone, and the flags became a tier and a set (Spencer).**
   `RunOptions` and `SetRunOptions` take `tier` (`full` by default; `edit` is
   `--skip-provenance`) in place of the skip flags, and `EngineOptions.disabledChecks`
-  (check ids) in place of `untracked`: a disabled check is `unavailable`, so it is
+  (check ids) in place of `untracked`: a disabled check is marked `disabled-by-front-end`, so it is
   not run and reports nothing. The language server disables `untracked` and
   `config-local-tracked`. `config-local-tracked` stays a set-step finding (the
   engine runs no set-scope check yet) that reads the same set. `run` and
@@ -309,18 +325,41 @@ the walk) and facts over them.
   parity report cites one.
 - **A check says what state it is in (Spencer).** A planned, disabled or
   unavailable check shows that status: `describeChecks` lists the registry with
-  each check's id, source, scope, codes, kind, severity, `requires` and status
-  (`implemented`, `planned`, `unavailable`, `disabled-by-config` when every code
-  is `off`, `disabled-by-front-end`), and `describeConfigStates` lists each
+  each check's id, source, scope, codes, kind, severity, `requires` and status.
+  The statuses are one list (`CheckStatusName`): `implemented`, `planned`,
+  `unavailable`, `disabled-by-config` when every code is `off` in every file,
+  `disabled-by-front-end`, and `profile-code-disallowed` and `checkout-untrusted`
+  for a check whose profile code was withheld. An `unavailable` check cannot run
+  and must say why: `Check.make` refuses a reason with no visible text, and the
+  entry carries it as `reason`, one plain line, which no other status has. A
+  check a front end switched off has a marker of its own, which a check cannot
+  declare; one that is already `planned` or `unavailable` keeps its status and
+  reason. `describeConfigStates` lists each
   config file as `committed` or `rejected`. `okfit context` and
   `describe_vocabulary` carry both as `checks` and `config_states`, computed from
   the registry and the resolved config with no live engine. `Engine.checkStatus`
   adds the last run's age and reason for a root; no front end shows it, because
   only the language server keeps results and it has no context command. The
   validate envelope does not change.
+- **The report's `source` is an open string, and belongs to the code's
+  definition (Spencer, 2026-12-21).** In published JSON a consumer must accept a
+  `source` it does not know; the known values are documented (`KNOWN_SOURCES`).
+  Inside okfit it stays a typed set, so a source that a count or a fold does not
+  handle is a compile error. `Profile.reportSource` looks the source up where the
+  code is defined: a bare core code's own entry, else its core-owned family's
+  (`CORE_CODE_NAMESPACES`, today `markdown/<alias>` with the source `markdown`),
+  else `profile`. A core-owned family's finding is a lint finding: it is counted
+  and folded as one. No check reports a `markdown/` code yet.
 
 ## Alternatives rejected
 
+- **A severity decided at decode.** A config does not know the bundle's files or which of them are concepts, so decode
+  could only expand globs against a list that goes stale with the next edit.
+- **A second resolver in the engine for paths.** Core's `severityFor` and the engine's could then disagree on the order of
+  the layers. The engine keeps core's scoped value and only makes the paths relative to the project root.
+- **A closed set of values for the report's `source`.** Every new code family
+  would be a breaking change to the report: a consumer that decodes the envelope
+  would refuse a whole report for one source it does not know.
 - **Judge a file behind a reference into a checkout against that checkout.**
   Rejected for `untracked`. It would run git in another repository from this
   bundle's check, under this bundle's trust, where the checkout needs the sealed

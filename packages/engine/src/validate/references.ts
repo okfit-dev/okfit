@@ -8,7 +8,8 @@ import type {
 	OkfitConfig,
 } from "@okfit/core";
 import { Bundle, Diagnostic, DiagnosticRange, Graph, Reference } from "@okfit/core";
-import type { PlatformError } from "effect";
+import { PUBLICATION_TYPE, ProfileKeys, Publications } from "@okfit/profiles";
+import type { PlatformError, Result } from "effect";
 import { Effect, FileSystem, Option, Path } from "effect";
 import type { BundleEntry, BundleSet, ReferenceRoot } from "../config/set.js";
 import { fieldPaths, locateDestination } from "../move/references.js";
@@ -328,12 +329,13 @@ export const referenceValuesOf = (
 	}
 	const source = concept.document.source;
 	for (const link of concept.document.links) {
-		const type = link.node.type;
-		if (link.url === undefined || (type !== "link" && type !== "image" && type !== "definition")) continue;
+		const { node } = link;
+		if (link.url === undefined || (node.type !== "link" && node.type !== "image" && node.type !== "definition"))
+			continue;
 		const kind = resolvesAs(concept.path, link.url);
 		if (kind !== "url" && kind !== "external") continue;
-		const { start, end } = link.node.position;
-		const at = locateDestination(source.slice(start.offset, end.offset), link.url, type);
+		const { start, end } = node.position;
+		const at = locateDestination(source, node, link.url);
 		const range =
 			at < 0
 				? DiagnosticRange.fromDocument(concept.document, start.offset, end.offset - start.offset)
@@ -369,7 +371,8 @@ export const referenceValuesIn = (
 	referenceValuesOf(concept, config, (from, url) => Graph.resolveIn(targets, from, url)._tag);
 
 /**
- * Every present bundle of a set, loaded: what a reference may land in, selected or not.
+ * The loaded bundles of a set a reference may land in: every present one from {@link loadSet}, or only those a
+ * validation needs.
  *
  * @public
  */
@@ -398,8 +401,32 @@ export const loadSet = (set: BundleSet): Effect.Effect<LoadedSet, BundleLoadErro
 	});
 
 /**
- * What `entry`'s references resolve against in a set: its own declared roots and the loaded bundles of the whole set.
- * The one construction behind `runSet` and `runSetGraph`.
+ * One present bundle of a set, loaded, or why it could not be.
+ *
+ * @public
+ */
+export interface BundleLoad {
+	readonly entry: BundleEntry;
+	readonly bundle: Result.Result<LoadedBundle, BundleLoadError>;
+}
+
+/**
+ * Loads every present bundle of `set` on its own, in set order; one that fails to load does not stop the others, as it
+ * does {@link loadSet}.
+ *
+ * @public
+ */
+export const loadEach = (
+	set: BundleSet,
+): Effect.Effect<ReadonlyArray<BundleLoad>, never, FileSystem.FileSystem | Path.Path> =>
+	Effect.forEach(
+		set.bundles.filter((entry) => entry.state === "present"),
+		(entry) => Effect.map(Effect.result(Bundle.load({ root: entry.root })), (bundle) => ({ entry, bundle })),
+	);
+
+/**
+ * What `entry`'s references resolve against in a set: its own declared roots and the bundles `set` holds.
+ * The one construction behind the engine's set step and `runSetGraph`.
  *
  * @public
  */
@@ -434,3 +461,29 @@ export const referenceFindings = <R>(
 		}
 		return diagnostics;
 	});
+
+/**
+ * The render sources of a Publication that have the shape of a named reference and are no concept of the bundle: the
+ * sources the profile's orphan finding leaves to the `references` check. `[]` for any other concept, and for a bundle
+ * whose config declares no Publication type.
+ *
+ * @internal
+ */
+export const undeclaredRenders = (
+	concept: LoadedConcept,
+	config: { readonly types?: OkfitConfig["types"] | undefined },
+	targets: LinkTargets,
+): ReadonlyArray<ReferenceValue> => {
+	if (concept.frontmatter.type !== PUBLICATION_TYPE || !Object.hasOwn(config.types ?? {}, PUBLICATION_TYPE)) return [];
+	return (Publications.rendersOf(concept) ?? [])
+		.filter(
+			(entry) =>
+				Publications.isNamedSource(entry.path) &&
+				!targets.concepts.has(Publications.resolveRef(concept.path, entry.path)),
+		)
+		.map((entry) => ({
+			file: concept.path,
+			value: entry.path,
+			range: DiagnosticRange.forFrontmatterPath(concept.document, [ProfileKeys.renders, entry.index, "path"]),
+		}));
+};

@@ -1,5 +1,5 @@
 import type { SettleNext, SettleOutcome, SettleReport, SubmitSettled } from "@okfit/engine";
-import { REASONS, SubmitRefusalCode, isTopic, settleNext } from "@okfit/engine";
+import { REASONS, SettleDropRefusalCode, SubmitRefusalCode, backupTopic, isTopic, settleNext } from "@okfit/engine";
 import { Option, Schema } from "effect";
 import { oneLine } from "./text.js";
 
@@ -17,6 +17,7 @@ const KNOWN_REASONS: ReadonlySet<string> = new Set(Object.values(REASONS));
 /** An entry's position in the record, `#<n>` from 1: what an outcome names an entry whose topic is not a topic, and what `--drop` takes for it. */
 export const POSITION = /^#[1-9][0-9]{0,8}$/;
 const OPERATION = /^[A-Za-z0-9_.-]{1,40}$/;
+const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 /** The checkout-level failure (the fetch, say) has no entry: its topic is empty. */
 const NO_TOPIC = "";
 
@@ -49,6 +50,9 @@ const reasonOf = (reason: string): string => (KNOWN_REASONS.has(reason) ? reason
 
 const operationOf = (operation: string): string => (OPERATION.test(operation) ? operation : "unknown");
 
+/** A commit id as an object id, else `unknown`. */
+const commitOf = (id: string): string => (OBJECT_ID.test(id) ? id : "unknown");
+
 const checkOf = (name: string): string => oneLine(name).slice(0, 80);
 
 const ABSOLUTE = /^(?:[/\\]|[A-Za-z]:)/;
@@ -75,6 +79,8 @@ const placed = (view: SettleView, checkout: string) => {
 	};
 };
 
+type Placed = ReturnType<typeof placed>;
+
 const KEBAB: Readonly<Record<SettleOutcome["_tag"], string>> = {
 	Landed: "landed",
 	Repaired: "repaired",
@@ -98,6 +104,10 @@ const OutcomeRow = Schema.Struct({
 	patch: Schema.optionalKey(Schema.String),
 	action: Schema.optionalKey(Schema.String),
 	operation: Schema.optionalKey(Schema.String),
+	/** On a dropped row only: `true` when none of the entry's commits could be read, so nothing was saved. */
+	unsaved: Schema.optionalKey(Schema.Boolean),
+	/** On a dropped row only: the commit the patch was read from, when okfit did not make it. */
+	from: Schema.optionalKey(Schema.String),
 	/** What the agent does next, one of four fixed words: `submit`, `drop`, `settle` or `none`. */
 	next: NextWord,
 });
@@ -139,8 +149,8 @@ export const SettleEnvelope = Schema.Struct({
 /** @public */
 export type SettleEnvelope = typeof SettleEnvelope.Type;
 
-const outcomeRow = (outcome: SettleOutcome, view: SettleView, checkout: string): typeof OutcomeRow.Type => {
-	const { path: pathIn, patch } = placed(view, checkout);
+const outcomeRow = (outcome: SettleOutcome, at: Placed): typeof OutcomeRow.Type => {
+	const { path: pathIn, patch } = at;
 	const base = { status: KEBAB[outcome._tag], topic: topicOf(outcome.topic), next: nextOf(outcome) };
 	switch (outcome._tag) {
 		case "Landed":
@@ -167,13 +177,13 @@ const outcomeRow = (outcome: SettleOutcome, view: SettleView, checkout: string):
 			return {
 				...base,
 				...Option.match(outcome.patch, { onNone: () => ({}), onSome: (path) => ({ patch: patch(path) }) }),
+				...(outcome.unsaved === undefined ? {} : { unsaved: outcome.unsaved }),
+				...(outcome.from === undefined ? {} : { from: commitOf(outcome.from) }),
 			};
 	}
 };
 
-const isRefusalCode = Schema.is(
-	Schema.Union([SubmitRefusalCode, Schema.Literals(["drop-needs-foreground", "drop-needs-one-checkout"])]),
-);
+const isRefusalCode = Schema.is(Schema.Union([SubmitRefusalCode, SettleDropRefusalCode]));
 
 const rowOf = (report: SettleReport, view: SettleView): SettleRow => {
 	const checkout = oneLine(report.checkout);
@@ -183,13 +193,14 @@ const rowOf = (report: SettleReport, view: SettleView): SettleRow => {
 		case "Refused":
 			return { checkout, status: "refused", code: isRefusalCode(report.code) ? report.code : "unknown" };
 		case "Settled": {
-			const { path, patch } = placed(view, report.checkout);
+			const at = placed(view, report.checkout);
+			const { path, patch } = at;
 			const paths = (list: ReadonlyArray<string>) => list.map(path);
 			const patches = (list: ReadonlyArray<string>) => list.map(patch);
 			return {
 				checkout,
 				status: "settled",
-				outcomes: report.outcomes.map((outcome) => outcomeRow(outcome, view, report.checkout)),
+				outcomes: report.outcomes.map((outcome) => outcomeRow(outcome, at)),
 				behind: positive(report.behind),
 				pin_drift: report.pinDrift,
 				on_followed: report.onFollowed,
@@ -246,6 +257,8 @@ const FOREGROUND: Readonly<Record<"land" | "resolve" | "withdraw" | "sign" | "fi
 };
 
 const APPLY = "git apply <path> from the checkout to take it back, then delete the file";
+/** A backup is no plain way back: some of its edits may be in the working tree again, so no command is offered for it. */
+const MAY_HOLD = "may hold edits that are not in the checkout; okfit keeps these files until you delete them";
 
 /** What the human renderer prints: `stdout` is okfit's own text, `stderr` the diagnostic detail lines. */
 export interface HumanSettle {
@@ -253,20 +266,27 @@ export interface HumanSettle {
 	readonly stderr: ReadonlyArray<string>;
 }
 
+/** A `--drop` flag for a name it can take: a topic, or a position quoted for the shell; none for anything else. */
+const dropFlag = (topic: string): ReadonlyArray<string> =>
+	isTopic(topic) ? [`--drop ${topic}`] : POSITION.test(topic) ? [`--drop '${topic}'`] : [];
+
 /**
- * The line naming what to do next, chosen by the outcome's `next` alone: the submit of its topic, the drop of its
- * topic (or of its position, `'#<n>'`, for an entry whose topic is not a topic), a foreground settle, or nothing.
+ * The line naming what to do next, chosen by the outcome's `next` alone: the submit of its topic, the drop of `drops`
+ * (each a topic, or a position, `'#<n>'`, for an entry whose topic is not a topic), a foreground settle, or nothing.
  */
-const nextLine = (next: SettleNext, topic: string, here: string): ReadonlyArray<string> => {
+const nextLine = (
+	next: SettleNext,
+	topic: string,
+	drops: ReadonlyArray<string>,
+	here: string,
+): ReadonlyArray<string> => {
 	switch (next) {
 		case "submit":
 			return isTopic(topic) ? [`  next: okfit bundles submit${here} --topic ${topic} --title "<text>"`] : [];
-		case "drop":
-			return isTopic(topic)
-				? [`  next: okfit bundles settle${here} --drop ${topic}`]
-				: POSITION.test(topic)
-					? [`  next: okfit bundles settle${here} --drop '${topic}'`]
-					: [];
+		case "drop": {
+			const flags = drops.flatMap(dropFlag);
+			return flags.length === 0 ? [] : [`  next: okfit bundles settle${here} ${flags.join(" ")}`];
+		}
 		case "settle":
 			return [`  next: okfit bundles settle${here}`];
 		case "none":
@@ -274,15 +294,39 @@ const nextLine = (next: SettleNext, topic: string, here: string): ReadonlyArray<
 	}
 };
 
-const humanOutcome = (outcome: SettleOutcome, name: string, view: SettleView, checkout: string) => {
-	const own = humanOwn(outcome, name, view, checkout);
-	const here = name === "" ? "" : ` ${oneLine(checkout)}`;
-	return { stdout: [...own.stdout, ...nextLine(nextOf(outcome), topicOf(outcome.topic), here)], stderr: own.stderr };
+/** The reasons whose rows one run drops together: settle moves the checkout off none of them while another stays. */
+const DROPPED_TOGETHER: ReadonlySet<string> = new Set([
+	REASONS.orphanCommit,
+	REASONS.badEntry,
+	REASONS.noNamespace,
+	REASONS.untrustedCommit,
+]);
+
+const isDroppedTogether = (outcome: SettleOutcome): boolean =>
+	outcome._tag === "NeedsResolution" && DROPPED_TOGETHER.has(outcome.reason);
+
+/**
+ * An outcome's lines, its next step kept apart so {@link humanSettled} prints each once. `together` names every
+ * commit of an earlier update the checkout still holds, every invalid entry and every one whose commit is not trusted:
+ * settle moves the checkout off them only when one run names them all, so each one's next step is the same command. An
+ * unfinished entry goes only with all of them, but may need no drop once they are gone: its command names them and it.
+ */
+const humanOutcome = (
+	outcome: SettleOutcome,
+	name: string,
+	here: string,
+	together: ReadonlyArray<string>,
+	at: Placed,
+) => {
+	const topic = topicOf(outcome.topic);
+	const unfinished = outcome._tag === "NeedsResolution" && outcome.reason === REASONS.unfinished;
+	const drops = isDroppedTogether(outcome) ? together : unfinished ? [...new Set([...together, topic])] : [topic];
+	return { ...humanOwn(outcome, name, at), next: nextLine(nextOf(outcome), topic, drops, here) };
 };
 
 /** An outcome's own lines, before its next step. */
-const humanOwn = (outcome: SettleOutcome, name: string, view: SettleView, checkout: string) => {
-	const { path: pathIn, patch } = placed(view, checkout);
+const humanOwn = (outcome: SettleOutcome, name: string, at: Placed): HumanSettle => {
+	const { path: pathIn, patch } = at;
 	const topic = topicOf(outcome.topic);
 	const pr = "pr" in outcome ? positive(outcome.pr) : 0;
 	const who = [topic, pr > 0 ? `(#${pr})` : ""].filter((part) => part !== "").join(" ");
@@ -333,8 +377,14 @@ const humanOwn = (outcome: SettleOutcome, name: string, view: SettleView, checko
 					head(
 						"dropped",
 						Option.match(outcome.patch, {
-							onNone: () => "the pull request was left open",
-							onSome: (path) => `the pull request was left open; its change is saved as ${patch(path)}`,
+							onNone: () =>
+								`the pull request was left open${outcome.unsaved === true ? "; its commit could not be read, so nothing was saved" : ""}`,
+							onSome: (path) =>
+								`the pull request was left open; its change is saved as ${patch(path)}${
+									outcome.from === undefined
+										? ""
+										: `, read from commit ${commitOf(outcome.from).slice(0, 12)}, which okfit did not make: check that it is yours`
+								}`,
 						}),
 					),
 				],
@@ -347,14 +397,26 @@ const humanSettled = (report: Extract<SettleReport, { _tag: "Settled" }>, view: 
 	const checkout = report.checkout;
 	const name = checkout === "" ? "" : `${oneLine(checkout)}: `;
 	const here = checkout === "" ? "" : ` ${oneLine(checkout)}`;
-	const { path: pathIn, patch } = placed(view, checkout);
+	const at = placed(view, checkout);
+	const { path: pathIn, patch } = at;
 	const paths = (list: ReadonlyArray<string>) => list.map(pathIn).join(", ");
-	const patches = (list: ReadonlyArray<string>) => list.map(patch).join(", ");
-	const parts = report.outcomes.map((outcome) => humanOutcome(outcome, name, view, checkout));
+	const patches = (list: ReadonlyArray<string>) =>
+		list
+			.map(
+				(item) =>
+					`${patch(item)}${Option.match(backupTopic(item), { onNone: () => "", onSome: (topic) => ` for ${topic}` })}`,
+			)
+			.join(", ");
+	const together = [...new Set(report.outcomes.filter(isDroppedTogether).map((outcome) => topicOf(outcome.topic)))];
+	// The rows that share a drop come first: while one of them stays, another entry's command may be refused.
+	const ordered = [...report.outcomes].sort((a, b) => Number(isDroppedTogether(b)) - Number(isDroppedTogether(a)));
+	const parts = ordered.map((outcome) => humanOutcome(outcome, name, here, together, at));
+	// A command several outcomes ask for is printed once, under the last of them.
+	const lastNext = (line: string, index: number) => !parts.slice(index + 1).some(({ next }) => next.includes(line));
 	const behind = positive(report.behind);
 	return {
 		stdout: [
-			...parts.flatMap((part) => part.stdout),
+			...parts.flatMap((part, index) => [...part.stdout, ...part.next.filter((line) => lastNext(line, index))]),
 			...(report.conflicted.length === 0 ? [] : [`${name}conflict markers in: ${paths(report.conflicted)}`]),
 			...(report.unapplied.length === 0
 				? []
@@ -362,7 +424,9 @@ const humanSettled = (report: Extract<SettleReport, { _tag: "Settled" }>, view: 
 						`${name}saved, check it: ${paths(report.unapplied)} (okfit could not confirm the edit is fully in the working tree; the saved patch holds it)`,
 					]),
 			...(report.saved.length === 0 ? [] : [`${name}saved by this run: ${patches(report.saved)} (${APPLY})`]),
-			...(report.leftover.length === 0 ? [] : [`${name}left by earlier runs: ${patches(report.leftover)} (${APPLY})`]),
+			...(report.leftover.length === 0
+				? []
+				: [`${name}backups left behind: ${patches(report.leftover)} (${MAY_HOLD})`]),
 			...(report.overwrittenGenerated.length === 0
 				? []
 				: [`${name}generated files whose working edits were replaced: ${paths(report.overwrittenGenerated)}`]),
@@ -408,6 +472,9 @@ export const humanSettle = (reports: ReadonlyArray<SettleReport>, view: SettleVi
  * What `okfit bundles submit --format json` adds as `settled` when the settle step a submit runs first did something to
  * the checkout: the pull requests it `landed` and `withdrew` (`topic`, `pr`, and a withdrawn change's `patch`), and the
  * `saved`, `unapplied`, `leftover` and `conflicted` lists, each value checked and placed as a settle row's.
+ * `overwritten_generated`, only when there is one, lists the generated files whose working edits the step's move
+ * replaced. `outside`, only when there is one, lists the conflict paths the submit no longer waits for, since they lead
+ * out of the checkout.
  *
  * @public
  */
@@ -418,6 +485,8 @@ export const SettledStep = Schema.Struct({
 	unapplied: Schema.Array(Schema.String),
 	leftover: Schema.Array(Schema.String),
 	conflicted: Schema.Array(Schema.String),
+	overwritten_generated: Schema.optionalKey(Schema.Array(Schema.String)),
+	outside: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 /** @public */
 export type SettledStep = typeof SettledStep.Type;
@@ -440,17 +509,35 @@ export const settledStepRow = (checkout: string, step: SubmitSettled, view: Sett
 		unapplied: step.unapplied.map(path),
 		leftover: step.leftover.map(patch),
 		conflicted: step.conflicted.map(path),
+		...(step.overwrittenGenerated.length === 0 ? {} : { overwritten_generated: step.overwrittenGenerated.map(path) }),
+		...(step.outside === undefined ? {} : { outside: step.outside.map(path) }),
 	};
+};
+
+/** The line for the conflict paths a submit no longer waits for, none when there is none. */
+const outsideLines = (checkout: string, outside: ReadonlyArray<string>, view: SettleView): ReadonlyArray<string> => {
+	if (outside.length === 0) return [];
+	const { path } = placed(view, checkout);
+	const lead = outside.length === 1 ? "it leads" : "they lead";
+	return [
+		`${oneLine(checkout)}: no longer waiting for a conflict in: ${outside.map(path).join(", ")} (${lead} out of the checkout)`,
+	];
 };
 
 /**
  * The lines a submit prints under its own for what its settle step did, in the settle report's wording: a landed and a
- * withdrawn pull request each, then the conflicted, unapplied ("saved, check it"), saved and leftover lists.
+ * withdrawn pull request each, then the conflicted, unapplied ("saved, check it"), saved, leftover and
+ * replaced generated files lists, and last the conflict paths the submit no longer waits for because they lead out of
+ * the checkout.
  *
  * @public
  */
-export const settledStepLines = (checkout: string, step: SubmitSettled, view: SettleView = {}): ReadonlyArray<string> =>
-	humanSettled(
+export const settledStepLines = (
+	checkout: string,
+	step: SubmitSettled,
+	view: SettleView = {},
+): ReadonlyArray<string> => [
+	...humanSettled(
 		{
 			_tag: "Settled",
 			checkout,
@@ -465,7 +552,9 @@ export const settledStepLines = (checkout: string, step: SubmitSettled, view: Se
 			saved: step.saved,
 			unapplied: step.unapplied,
 			leftover: step.leftover,
-			overwrittenGenerated: [],
+			overwrittenGenerated: step.overwrittenGenerated,
 		},
 		view,
-	).stdout;
+	).stdout,
+	...outsideLines(checkout, step.outside ?? [], view),
+];

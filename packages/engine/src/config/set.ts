@@ -4,7 +4,7 @@ import { GlobPattern } from "@effected/glob";
 import { ErrorText, UntrustedText } from "@effected/kit";
 import { descend } from "@effected/walker";
 import type { Access, ContributeConfig } from "@okfit/core";
-import { Diagnostic, OkfitConfig, Reference, RepoIdentity } from "@okfit/core";
+import { Diagnostic, OkfitConfig, Reference, RepoIdentity, unknownConfigKeys } from "@okfit/core";
 import { Effect, FileSystem, Option, Path, PlatformError, Runtime, Schema, Struct } from "effect";
 import type { Digest } from "effect/crypto";
 import { ConfigMalformedError } from "../errors.js";
@@ -13,6 +13,7 @@ import { CODE_UNSET_BECAUSE, heldFor, standingOf, withForeignOwnerHint } from ".
 import type { ProfileRefusal, ProfileScope, ProfileSourceNote } from "../profiles/external.js";
 import { foreignOwned } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
+import { lintProfileOf } from "../profiles/load.js";
 import type { ProfileResolver } from "../profiles/resolver.js";
 import { untrustedLine } from "../render/plainLine.js";
 import { realOrAbsent, withinRoot } from "../validate/repository.js";
@@ -200,7 +201,10 @@ export interface BundleSet {
 	/** The consumer's effective config (`DEFAULTS < profile < file`): its `[lint]` governs every finding of the set itself. */
 	readonly config: OkfitConfig;
 	readonly sources: ReadonlyArray<ConfigSourceInfo>;
-	/** Findings that belong to no bundle: a checkout root config that does not parse, a discovered directory whose name is not a bundle name. */
+	/**
+	 * Findings that belong to no bundle: a checkout root config that does not parse, a discovered directory whose name is not
+	 * a bundle name, an unknown key of a config that describes no bundle of its own.
+	 */
 	readonly issues: ReadonlyArray<Diagnostic>;
 }
 
@@ -713,12 +717,35 @@ const readGoverning = (
 /** One diagnostic at the severity the config gives `code`, or none when it is `off`. */
 const severityIssue = (
 	config: OkfitConfig,
-	code: "config-misplaced-key" | "bundle-config-invalid" | "profile-code-skipped" | ProfileRefusal["code"],
+	code:
+		| "config-misplaced-key"
+		| "config-unknown-key"
+		| "bundle-config-invalid"
+		| "profile-code-skipped"
+		| ProfileRefusal["code"],
 	file: string,
 	message: string,
 ): ReadonlyArray<Diagnostic> => {
 	const severity = OkfitConfig.severityFor(config, code);
 	return severity === "off" ? [] : [Diagnostic.make({ file, code, severity, message })];
+};
+
+/**
+ * The `config-unknown-key` findings of a config that describes no bundle of its own, which no bundle's check reads: the
+ * keys the winning file holds, on that file, then those only its local overlay holds, on the overlay. A key in both is
+ * told once.
+ */
+const unknownKeyIssues = (resolved: ResolvedProjectConfig): ReadonlyArray<Diagnostic> => {
+	const profile = lintProfileOf(resolved.profile);
+	const inFile = unknownConfigKeys(resolved.fileConfig, profile);
+	const inLocal = Option.match(resolved.localConfig, {
+		onNone: () => [],
+		onSome: (config) => unknownConfigKeys(config, profile).filter((message) => !inFile.includes(message)),
+	});
+	const localPath = resolved.sources.find((source) => source.tier === "local")?.path;
+	const on = (file: string | undefined, messages: ReadonlyArray<string>) =>
+		messages.flatMap((message) => severityIssue(resolved.config, "config-unknown-key", file ?? "", message));
+	return [...on(resolved.configPath, inFile), ...on(localPath, inLocal)];
 };
 
 /**
@@ -1491,6 +1518,7 @@ export const resolveBundleSetWith = (
 		const drafts: Array<Draft> = [];
 		const own: Draft | undefined = describesOwnBundle(resolved) ? yield* place(ownDraft(resolved, path)) : undefined;
 		if (own !== undefined) drafts.push(own);
+		else issues.push(...unknownKeyIssues(resolved));
 		for (const [name, direct] of Object.entries(declared.bundles ?? {})) {
 			if (consumed.has(name)) continue;
 			drafts.push(

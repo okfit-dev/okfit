@@ -176,26 +176,136 @@ export const fieldPaths = (
 const DESTINATION_AFTER = new Set([")", ">", " ", "\t", "\n"]);
 
 /**
- * The destination of a link, image or definition inside its node's source slice: the first
- * occurrence of `url` right after `](` / `](<` (inline) or after `]:` and whitespace (definition),
- * never the link text or a title. Shared with the reference lint.
+ * What may follow an image's own destination up to the node's end: the closing `>`, one title and the `)`. A `>` also
+ * stands at the start of a line inside a block quote. `\x22` and `\x27` are the two quotes. Sticky: set `lastIndex`.
+ */
+const AFTER_IMAGE_DESTINATION =
+	/[\s>]*(?:(?<=[\s>])(?:\x22(?:\\[\s\S]|[^\x22\\])*\x22|\x27(?:\\[\s\S]|[^\x27\\])*\x27|\((?:\\[\s\S]|[^()\\])*\))[\s>]*)?\)$/y;
+
+/** A body node with a destination of its own. */
+type LinkNode = Extract<MarkdownDocument["links"][number]["node"], { readonly type: "link" | "image" | "definition" }>;
+
+/**
+ * The destination `url` of a link, image or definition in `source`, as an offset from the node's start: the first
+ * occurrence of `url` right after `](` / `](<` (inline) or after `]:` and whitespace (definition), never the link
+ * text, a title or the destination of something the link holds (`[![a](x.md)](x.md)`). An image keeps its description
+ * as plain text, so what that holds has no position: its own destination is the last one only a title can follow (one
+ * that ends in a quote and stands in the description can look as if a title followed it; none in a title can). `-1`
+ * when it is not there as written. Shared with the reference lint.
  *
  * @internal
  */
-export const locateDestination = (slice: string, url: string, type: "link" | "image" | "definition"): number => {
+export const locateDestination = (source: string, node: LinkNode, url: string): number => {
+	const { type } = node;
+	const { start, end } = node.position;
+	const slice = source.slice(start.offset, end.offset);
+	const inner = type === "link" ? node.children.at(-1)?.position.end.offset : undefined;
+	const from = inner === undefined ? 0 : inner - start.offset;
+	const closes = (at: number): boolean => {
+		AFTER_IMAGE_DESTINATION.lastIndex = at;
+		return AFTER_IMAGE_DESTINATION.test(slice);
+	};
 	const opener = type === "definition" ? /\]:[ \t]*\n?[ \t]*<?/y : /\]\([ \t]*\n?[ \t]*<?/y;
-	for (let at = slice.indexOf(url); at >= 0; at = slice.indexOf(url, at + 1)) {
+	let found = -1;
+	for (let at = slice.indexOf(url, from); at >= 0; at = slice.indexOf(url, at + 1)) {
 		const after = at + url.length >= slice.length ? " " : (slice[at + url.length] as string);
-		if (!DESTINATION_AFTER.has(after)) continue;
+		if (!DESTINATION_AFTER.has(after) || (type === "image" && !closes(at + url.length))) continue;
 		// Does an opener end exactly at `at`? Try each opener start before it.
-		for (let start = at - 1; start >= 0 && at - start <= 16; start--) {
+		for (let start = at - 1; start >= from && at - start <= 16; start--) {
 			if (slice[start] !== "]") continue;
 			opener.lastIndex = start;
 			const match = opener.exec(slice);
-			if (match !== null && start + match[0].length === at) return at;
+			if (match === null || start + match[0].length !== at) continue;
+			if (type !== "image") return at;
+			found = at;
+			break;
 		}
 	}
-	return -1;
+	return found;
+};
+
+/**
+ * One body link destination or path field value and, when its exact text was found, where it is written.
+ *
+ * @internal
+ */
+export interface LocatedValue {
+	/** The decoded value. */
+	readonly raw: string;
+	readonly body: boolean;
+	/** Where in the file it stands: its text, or the link or field that holds it when the text was not found. */
+	readonly at: number;
+	readonly field?: PathField;
+	/** Absent when the text in the file is not the value itself (an escape, a block scalar), so it cannot be replaced. */
+	readonly reference?: Reference;
+}
+
+/**
+ * Every body link destination (links, images and definitions with a URL) and path field value (see {@link fieldPaths})
+ * that `wanted` accepts, body first, each with the place its exact text is written. A blank field value is skipped.
+ *
+ * @internal
+ */
+export const locatedValues = (
+	concept: ReferenceSource,
+	config: OkfitConfig,
+	wanted: (raw: string) => boolean,
+): ReadonlyArray<LocatedValue> => {
+	const source = concept.document.source;
+	const values: Array<LocatedValue> = [];
+	for (const link of concept.document.links) {
+		const { node } = link;
+		if (link.url === undefined || (node.type !== "link" && node.type !== "image" && node.type !== "definition"))
+			continue;
+		if (!wanted(link.url)) continue;
+		const { start } = node.position;
+		const at = locateDestination(source, node, link.url);
+		if (at < 0) {
+			values.push({ raw: link.url, body: true, at: start.offset });
+			continue;
+		}
+		values.push({
+			raw: link.url,
+			body: true,
+			at: start.offset + at,
+			reference: {
+				file: concept.path,
+				offset: start.offset + at,
+				length: link.url.length,
+				raw: link.url,
+				quote: "",
+				...(at > 0 && source[start.offset + at - 1] === "<" ? { angle: true as const } : {}),
+			},
+		});
+	}
+	for (const { path, value, field } of fieldPaths(concept, config)) {
+		if (value.trim() === "" || !wanted(value)) continue;
+		const named = field === undefined ? {} : { field };
+		const range = DiagnosticRange.forFrontmatterPath(concept.document, path);
+		const text = range === undefined ? "" : source.slice(range.offset, range.offset + range.length);
+		const first = text[0];
+		const quoted = text.length >= 2 && (first === '"' || first === "'") && text.at(-1) === first;
+		const raw = quoted ? text.slice(1, -1) : text;
+		if (range === undefined || raw !== value) {
+			values.push({ raw: value, body: false, at: range?.offset ?? 0, ...named });
+			continue;
+		}
+		values.push({
+			raw: value,
+			body: false,
+			at: range.offset,
+			...named,
+			reference: {
+				file: concept.path,
+				offset: range.offset + (quoted ? 1 : 0),
+				length: raw.length,
+				raw,
+				quote: quoted ? (first as "'" | '"') : "",
+				...named,
+			},
+		});
+	}
+	return values;
 };
 
 /**
@@ -213,56 +323,18 @@ export const referencesOf = (
 	readonly unlocatable: ReadonlyArray<string>;
 	readonly unlocatableRefs: ReadonlyArray<UnlocatableReference>;
 } => {
-	const source = concept.document.source;
 	const references: Array<Reference> = [];
 	const unlocatable: Array<string> = [];
 	const unlocatableRefs: Array<UnlocatableReference> = [];
-	for (const link of concept.document.links) {
-		const type = link.node.type;
-		if (link.url === undefined || (type !== "link" && type !== "image" && type !== "definition")) continue;
-		// A URL can never name a bundle path: nothing to rewrite, nothing to locate.
-		if (isUrl(link.url.trim())) continue;
-		const { start, end } = link.node.position;
-		const slice = source.slice(start.offset, end.offset);
-		const at = locateDestination(slice, link.url, type);
-		if (at < 0) {
-			unlocatable.push(`${concept.path}: ${link.url}`);
-			unlocatableRefs.push({ entry: `${concept.path}: ${link.url}`, raw: link.url });
+	// A URL can never name a bundle path: nothing to rewrite, nothing to locate.
+	for (const { raw, field, reference } of locatedValues(concept, config, (value) => !isUrl(value.trim()))) {
+		if (reference !== undefined) {
+			references.push(reference);
 			continue;
 		}
-		references.push({
-			file: concept.path,
-			offset: start.offset + at,
-			length: link.url.length,
-			raw: link.url,
-			quote: "",
-			...(at > 0 && slice[at - 1] === "<" ? { angle: true as const } : {}),
-		});
-	}
-	for (const { path, value, field } of fieldPaths(concept, config)) {
-		if (value.trim() === "" || isUrl(value.trim())) continue;
-		const range = DiagnosticRange.forFrontmatterPath(concept.document, path);
-		const text = range === undefined ? "" : source.slice(range.offset, range.offset + range.length);
-		const first = text[0];
-		const quoted = text.length >= 2 && (first === '"' || first === "'") && text.at(-1) === first;
-		const raw = quoted ? text.slice(1, -1) : text;
-		if (range === undefined || raw !== value) {
-			unlocatable.push(`${concept.path}: ${value}`);
-			unlocatableRefs.push({
-				entry: `${concept.path}: ${value}`,
-				raw: value,
-				...(field === undefined ? {} : { field }),
-			});
-			continue;
-		}
-		references.push({
-			file: concept.path,
-			offset: range.offset + (quoted ? 1 : 0),
-			length: raw.length,
-			raw,
-			quote: quoted ? (first as "'" | '"') : "",
-			...(field === undefined ? {} : { field }),
-		});
+		const entry = `${concept.path}: ${raw}`;
+		unlocatable.push(entry);
+		unlocatableRefs.push({ entry, raw, ...(field === undefined ? {} : { field }) });
 	}
 	return { references, unlocatable, unlocatableRefs };
 };

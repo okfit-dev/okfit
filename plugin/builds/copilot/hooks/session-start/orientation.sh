@@ -438,10 +438,12 @@ if [ -n "$settle_names" ] && [ "$settle_names" != "[]" ]; then
 						| (first($o[] | select(.status == "withdrawn")) // null) as $withdrawn
 						| (if $nr != null then
 								($nr.topic | topic) as $t | ($nr.pr | pr) as $p | ($nr.next | next) as $n
+								# With two or more entries to drop, one drop alone may be refused: settle prints the commands, in the order to run them.
+								| ([$o[] | select(.status == "needs-resolution" and .next == "drop")] | length > 1) as $many
 								| "okfit settle: \($c) has a pull request" + (if $p != null then " (#\($p))" else "" end)
 								+ (if $t != null then " for \($t)" else "" end) + " that needs your resolution; "
 								+ (if $t != null and $n == "submit" then "run okfit bundles submit \($c) --topic \($t) --title \"<text>\""
-								   elif $t != null and $n == "drop" then "a submit cannot fix it; run okfit bundles settle \($c) to see why, or dropping it is the user\u0027s call: okfit bundles settle \($c) --drop \($t)"
+								   elif $t != null and $n == "drop" and ($many | not) then "a submit cannot fix it; run okfit bundles settle \($c) to see why, or dropping it is the user\u0027s call: okfit bundles settle \($c) --drop \($t)"
 								   else "run okfit bundles settle \($c)" end)
 						 elif any($o[]; .status == "needs-foreground") then "okfit settle: \($c) needs a foreground update; run okfit bundles settle \($c)"
 						 elif any($o[]; .status == "failed") then "okfit settle: \($c) could not update a pull request; run okfit bundles settle \($c) to see why"

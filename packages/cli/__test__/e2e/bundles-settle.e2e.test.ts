@@ -14,7 +14,16 @@ import { REASONS } from "@okfit/engine";
 import { Effect, Schema } from "effect";
 import { SettleEnvelope } from "../../src/render/settle.js";
 import { run } from "./utils/mounts.js";
-import { badEntry, deadPid, hasControl, settleSandbox, writeLock, writeRecord } from "./utils/settle.js";
+import {
+	badEntry,
+	deadPid,
+	hasControl,
+	localCommit,
+	readRecord,
+	settleSandbox,
+	writeLock,
+	writeRecord,
+} from "./utils/settle.js";
 
 const TOKEN = { GH_TOKEN: "placeholder-token" };
 
@@ -84,6 +93,49 @@ describe("okfit bundles settle", () => {
 			assert.isFalse(existsSync(join(world.gitDir, "okfit-settle.lock")), "the taken-over lock was released");
 		}),
 	);
+
+	// fix-b's update was pushed, and its commit cannot be read, so its checkout move fails on every run.
+	for (const [what, beside] of [
+		["a commit left behind", "orphan"],
+		["an invalid entry", "invalid"],
+	] as const) {
+		it.effect(`an unfinished update beside ${what}: following the printed drops empties the record`, () =>
+			Effect.gen(function* () {
+				const world = yield* settleSandbox("okfit-settle-");
+				const a = yield* localCommit(world, "fix-a");
+				const b = yield* localCommit(world, "fix-b");
+				const unfinished = badEntry({
+					topic: "fix-b",
+					branch: "okf/fix-b",
+					pr: 13,
+					paths: ["alpha/fix-b.md"],
+					pushedCommit: "b".repeat(40),
+				});
+				const retired = { topic: "fix-b", commit: b };
+				yield* beside === "orphan"
+					? writeRecord(world, [unfinished], [{ topic: "fix-a", commit: a }, retired])
+					: writeRecord(
+							world,
+							[badEntry({ localCommit: a, pushedCommit: a, paths: ["alpha/fix-a.md"] }), unfinished],
+							[retired],
+						);
+				const first = yield* run(world.sandbox, ["bundles", "settle"], TOKEN);
+				const drops = first.stdout.split("\n").filter((line) => line.includes("--drop") && line.startsWith("  next: "));
+				assert.deepStrictEqual(
+					drops,
+					["  next: okfit bundles settle kb --drop fix-a", "  next: okfit bundles settle kb --drop fix-a --drop fix-b"],
+					`${first.stdout}${first.stderr}`,
+				);
+				for (const line of drops) {
+					yield* run(world.sandbox, line.replace("  next: okfit ", "").split(" "), TOKEN);
+				}
+				const { entries, retired: left } = yield* readRecord(world);
+				assert.deepStrictEqual([entries, left], [[], []]);
+				const after = yield* run(world.sandbox, ["bundles", "settle"], TOKEN);
+				assert.strictEqual(after.stdout, "nothing in flight\n", after.stderr);
+			}),
+		);
+	}
 
 	it.effect("a hostile record prints no escape sequence, no forged line and no message in either format", () =>
 		Effect.gen(function* () {

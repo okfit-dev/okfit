@@ -2,8 +2,39 @@
 
 ## 2026-12-22
 
+* Updated Access is read or read-write, and okfit's own writers refuse a read-only bundle
+* Updated CLI
+* Updated Engine
+* Updated Several bundles, mounted bundles and visibility
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated MCP
+* Updated A reference to another bundle or to code is name:path, declared per bundle, with four outcomes
+* Updated Exit codes are a fixed six-value total order
+* Updated Some commands still need one bundle, and sync --publication reads sources from its own bundle only
+* Updated The language server serves every present bundle, one bundle per document, chosen by path
+* Updated okfit mv does not follow a relative path into another bundle from frontmatter
+* Updated A CLI command with no target acts on every bundle it may act on, and refuses before anything interactive
+* Updated Profiles
+* Updated Some commands still need one bundle
+* Updated okfit config file schema
+* Updated Engine
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated okfit bundles settle follows submitted pull requests until they land, repairing by lease-guarded rebuild or handing the conflict to the agent
+* Updated okfit bundles submit carries a checkout's edits to its knowledge repository by the flow it declares, one pull request in flight per checkout
+* Updated Agent plugin hooks contract
+* Updated Git inside a mounted checkout runs untrusted and acts only on a config it can vouch for
 * Updated Tests run in tiers chosen by file name and two named lists, and e2e children run built siblings
 * Updated Workspace
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated A profile is a manifest plus an optional module that gets okfit's runtime as an argument
+* Updated Core
+* Updated Engine
+* Updated The profile contract
+* Updated okfit config file schema
+* Updated Markdown that is not a concept is skipped, not an error
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context
+* Updated integrity frontmatter family
 
 ## 2026-12-21
 

@@ -5,7 +5,7 @@ import { Effect, Path, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { Check } from "../src/Check.js";
 import { Diagnostic, DiagnosticCode, DiagnosticRange } from "../src/Diagnostic.js";
-import { Facts } from "../src/Facts.js";
+import { Facts, ProfileFacts } from "../src/Facts.js";
 import { LintTable, lintNamespaceTable } from "../src/LintTable.js";
 import { okfitConfigFields } from "../src/OkfitConfig.js";
 import type { ProfileApi } from "../src/Profile.js";
@@ -191,10 +191,12 @@ describe("Profile.Manifest", () => {
 describe("Profile.Manifest, definitions it shares with OkfitConfig", () => {
 	const scaffoldToml = readFileSync(new URL("./fixtures/profile/recipes-scaffold.toml", import.meta.url), "utf8");
 
-	it("takes its type, tag and lint tables from OkfitConfig's own fields, so a new key in them needs no edit here", () => {
+	it("takes its type, tag, lint, markdown and override tables from OkfitConfig's own fields, so a new key in them needs no edit here", () => {
 		assert.strictEqual(Profile.Manifest.fields.types, okfitConfigFields.fields.types);
 		assert.strictEqual(Profile.Manifest.fields.tags, okfitConfigFields.fields.tags);
 		assert.strictEqual(Profile.Manifest.fields.lint, okfitConfigFields.fields.lint);
+		assert.strictEqual(Profile.Manifest.fields.markdown, okfitConfigFields.fields.markdown);
+		assert.strictEqual(Profile.Manifest.fields.overrides, okfitConfigFields.fields.overrides);
 	});
 
 	it.effect("accepts a [types.Recipe.scaffold] table and a [lint.recipes] sub-table", () =>
@@ -289,6 +291,7 @@ describe("Profile codes", () => {
 		assert.strictEqual(Profile.reportSource("software-project/publication-drift"), "profile");
 		assert.strictEqual(Profile.reportSource("software-project/project-missing"), "profile");
 		assert.strictEqual(Profile.reportSource("recipes/missing-photo"), "profile");
+		assert.strictEqual(Profile.reportSource("markdown/line-length"), "markdown");
 	});
 
 	it.effect("Diagnostic.code admits a profile code and nothing else new", () =>
@@ -447,11 +450,14 @@ describe("Profile, the reserved names", () => {
 	);
 
 	it("is never a profile code: markdown/x, style/avoid and none/x are not namespaced names", () => {
-		for (const code of ["markdown/x", "style/avoid", "security/leak", "profile/x", "migrate/x", "none/x", "stale/x"]) {
+		for (const code of ["style/avoid", "security/leak", "profile/x", "migrate/x", "none/x", "stale/x"]) {
 			assert.isFalse(Profile.isNamespacedName(code), code);
 			assert.isFalse(Profile.isProfileCode(code), code);
 			assert.isFalse(Schema.is(DiagnosticCode)(code), code);
 		}
+		// A core family's code is a diagnostic code, and still never a profile's.
+		assert.isFalse(Profile.isNamespacedName("markdown/x"));
+		assert.isFalse(Profile.isProfileCode("markdown/x"));
 		assert.isTrue(Profile.isProfileCode("markdowns/x"));
 		assert.isTrue(Profile.isProfileCode("mystyle/x"));
 	});
@@ -550,6 +556,19 @@ describe("Profile.Header and Profile.decodeManifest", () => {
 		}),
 	);
 
+	it("takes [lint.markdown] default in [lint] and in an override, and judges an override's tables as [lint]'s", () => {
+		const profile = { name: "recipes", contract: 1 };
+		const family = { markdown: { default: "warn" } };
+		assert.deepStrictEqual(problemsOf({ profile, lint: family }), []);
+		assert.deepStrictEqual(problemsOf({ profile, overrides: { a: { files: ["okf/**"], lint: family } } }), []);
+		const typo = problemsOf({
+			profile,
+			overrides: { a: { files: ["okf/**"], lint: { recpes: { missing_photo: "off" } } } },
+		});
+		assert.strictEqual(typo.length, 1, typo.join(" | "));
+		assert.isTrue(typo[0]?.startsWith("overrides.a.lint.recpes:"), typo[0]);
+	});
+
 	it.effect("refuses a stray scalar under [lint], so none survives into a merged config as a table", () =>
 		Effect.gen(function* () {
 			const stray = yield* manifest((value) => {
@@ -599,6 +618,17 @@ describe("Profile.Manifest, codes and checks", () => {
 			assert.include(error.message, "frontmatter-unclosed");
 		}),
 	);
+
+	it("refuses a check that declares a core-owned family's code", () => {
+		const problems = problemsOf({
+			profile: { name: "recipes", contract: 1 },
+			checks: { lines: { codes: ["markdown/line-length"], scope: "document", kind: "memoized" } },
+		});
+		assert.isTrue(
+			problems.some((line) => line.startsWith("checks.lines.codes.0:")),
+			problems.join(" | "),
+		);
+	});
 
 	it.effect("refuses a code that spells a conformance code, as it does a lint code", () =>
 		Effect.gen(function* () {
@@ -660,7 +690,52 @@ describe("Profile.Manifest, codes and checks", () => {
 	});
 });
 
+/** What a profile's code may read (#736): frozen. A new key of `Facts` stays out until the contract says otherwise. */
+const EXPOSED = [
+	"Actors",
+	"Bundle",
+	"ConfigFile",
+	"DeclaredVersion",
+	"Document",
+	"Layout",
+	"LinkTargets",
+	"NonConcepts",
+	"Now",
+	"Scaffolds",
+	"SupersededByTarget",
+	"Tags",
+	"TypeRules",
+	"Walk",
+];
+
 describe("Profile, the contract object", () => {
+	it("exposes exactly fourteen facts to a profile, each the handle core's own checks read", () => {
+		assert.deepStrictEqual(Object.keys(ProfileFacts).sort(), EXPOSED);
+		assert.isTrue(Object.isFrozen(ProfileFacts));
+		for (const [name, key] of Object.entries(ProfileFacts)) {
+			assert.strictEqual<unknown>(key, Facts[name as keyof typeof Facts], name);
+		}
+		// Control: core has facts of its own that a profile is not given.
+		assert.includeMembers(Object.keys(Facts), [
+			"Markdown",
+			"Outline",
+			"OutlineShape",
+			"OverrideSelectors",
+			"Shapes",
+			"UnknownLintKeys",
+		]);
+	});
+
+	it("leaves core's own facts out of the type of the api", () => {
+		const api = { Facts: ProfileFacts } as unknown as ProfileApi;
+		// @ts-expect-error the outline is not part of the profile contract
+		assert.isUndefined(api.Facts.Outline);
+		// @ts-expect-error nor are the resolved shapes
+		assert.isUndefined(api.Facts.Shapes);
+		// @ts-expect-error nor is the text and parse of a file that is no concept
+		assert.isUndefined(api.Facts.Markdown);
+	});
+
 	it("is frozen: assigning a member throws in strict mode", () => {
 		assert.isTrue(Object.isFrozen(Profile));
 		const mutable = Profile as unknown as Record<string, unknown>;
@@ -677,7 +752,7 @@ describe("Profile, the contract object", () => {
 		const api: ProfileApi = {
 			contract: 1,
 			Check,
-			Facts,
+			Facts: ProfileFacts,
 			Diagnostic,
 			DiagnosticRange,
 			Effect,

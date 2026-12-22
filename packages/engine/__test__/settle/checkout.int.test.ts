@@ -228,6 +228,100 @@ layer(submitPlatform)("rebuildCheckout", (it) => {
 		}),
 	);
 
+	it.effect("Resolve: a conflict example the entry itself adds counts in the baseline", () =>
+		Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* seedKnowledge(world, { "alpha/long.md": LONG() });
+			const marked = yield* localEntry(world, "fix-a", {
+				"alpha/long.md": LONG({ 1: CONFLICT_EXAMPLE, 11: "Mine eleven." }),
+			});
+			yield* upstreamAdds(world, { "alpha/long.md": LONG({ 11: "Theirs eleven." }) });
+			const result = yield* rebuildCheckout(yield* jobFor(world), plan(world, { marked: Option.some(marked) }));
+			assert.deepStrictEqual(result.conflicted, ["alpha/long.md"]);
+			assert.deepStrictEqual(result.baselines, [{ path: "alpha/long.md", baseline: 2 }]);
+			const text = readIn(world, "alpha/long.md") ?? "";
+			assert.strictEqual(text.match(/^(?:<{7}|>{7})(?: |$)/gm)?.length, 4, "the example's two and settle's two");
+		}),
+	);
+
+	it.effect("Resolve: a conflict example the followed version removed does not count, though the entry held it", () =>
+		Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* seedKnowledge(world, { "alpha/long.md": LONG({ 1: CONFLICT_EXAMPLE }) });
+			const marked = yield* localEntry(world, "fix-a", {
+				"alpha/long.md": LONG({ 1: CONFLICT_EXAMPLE, 11: "Mine eleven." }),
+			});
+			yield* upstreamAdds(world, { "alpha/long.md": LONG({ 11: "Theirs eleven." }) });
+			const result = yield* rebuildCheckout(yield* jobFor(world), plan(world, { marked: Option.some(marked) }));
+			const text = readIn(world, "alpha/long.md") ?? "";
+			assert.strictEqual(text.match(/^(?:<{7}|>{7})(?: |$)/gm)?.length, 2, "settle's two only");
+			// A baseline of 2 would read settle's own markers as resolved, and a submit would push them.
+			assert.deepStrictEqual(result.baselines, [{ path: "alpha/long.md", baseline: 0 }]);
+		}),
+	);
+
+	it.effect("Resolve: a conflict example only in an unsubmitted edit that did not land does not count", () =>
+		Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* seedKnowledge(world, { "alpha/long.md": LONG() });
+			const marked = yield* localEntry(world, "fix-a", { "alpha/long.md": LONG({ 11: "Mine eleven." }) });
+			yield* world.write("alpha/long.md", LONG({ 1: CONFLICT_EXAMPLE, 11: "Mine eleven." }));
+			yield* upstreamAdds(world, { "alpha/long.md": LONG({ 11: "Theirs eleven." }) });
+			const job = yield* jobFor(world);
+			const result = yield* rebuildCheckout(job, plan(world, { marked: Option.some(marked) }));
+			// git does not apply the later patch to a file the marked one left conflicted: only the backup has the example.
+			const text = readIn(world, "alpha/long.md") ?? "";
+			assert.strictEqual(text.match(/^(?:<{7}|>{7})(?: |$)/gm)?.length, 2, "settle's two only");
+			assert.strictEqual(result.saved.length, 1, JSON.stringify(result));
+			assert.include(readFileSync(join(job.gitDir, result.saved[0] ?? ""), "utf8"), "+<<<<<<< ours");
+			assert.deepStrictEqual(result.baselines, [{ path: "alpha/long.md", baseline: 0 }]);
+		}),
+	);
+
+	it.effect("Resolve: a conflict example in the unsubmitted edit that conflicts itself counts in the baseline", () =>
+		Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* seedKnowledge(world, { "alpha/long.md": LONG() });
+			const marked = yield* localEntry(world, "fix-a", { "alpha/long.md": LONG({ 6: "Mine six." }) });
+			yield* world.write("alpha/long.md", LONG({ 1: CONFLICT_EXAMPLE, 6: "Mine six.", 11: "Later eleven." }));
+			yield* upstreamAdds(world, { "alpha/long.md": LONG({ 11: "Theirs eleven." }) });
+			const result = yield* rebuildCheckout(yield* jobFor(world), plan(world, { marked: Option.some(marked) }));
+			const text = readIn(world, "alpha/long.md") ?? "";
+			assert.include(text, "Mine six.", "control: the marked change landed");
+			assert.strictEqual(text.match(/^(?:<{7}|>{7})(?: |$)/gm)?.length, 4, "the example's two and settle's two");
+			assert.deepStrictEqual(result.baselines, [{ path: "alpha/long.md", baseline: 2 }]);
+		}),
+	);
+
+	it.effect("Resolve: an example both sides added counts once, though the followed version removed another", () =>
+		Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* seedKnowledge(world, { "alpha/long.md": LONG({ 1: CONFLICT_EXAMPLE }) });
+			const marked = yield* localEntry(world, "fix-a", {
+				"alpha/long.md": LONG({ 1: CONFLICT_EXAMPLE, 6: CONFLICT_EXAMPLE, 11: "Mine eleven." }),
+			});
+			yield* upstreamAdds(world, { "alpha/long.md": LONG({ 6: CONFLICT_EXAMPLE, 11: "Theirs eleven." }) });
+			const result = yield* rebuildCheckout(yield* jobFor(world), plan(world, { marked: Option.some(marked) }));
+			const text = readIn(world, "alpha/long.md") ?? "";
+			assert.strictEqual(text.match(/^(?:<{7}|>{7})(?: |$)/gm)?.length, 4, "one example's two and settle's two");
+			// A baseline of 4 would read settle's own markers as resolved, and a submit would push them.
+			assert.deepStrictEqual(result.baselines, [{ path: "alpha/long.md", baseline: 2 }]);
+		}),
+	);
+
+	it.effect("Resolve: a conflict example the entry itself removes does not count, though upstream still has it", () =>
+		Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* seedKnowledge(world, { "alpha/long.md": LONG({ 1: CONFLICT_EXAMPLE }) });
+			const marked = yield* localEntry(world, "fix-a", { "alpha/long.md": LONG({ 11: "Mine eleven." }) });
+			yield* upstreamAdds(world, { "alpha/long.md": LONG({ 1: CONFLICT_EXAMPLE, 11: "Theirs eleven." }) });
+			const result = yield* rebuildCheckout(yield* jobFor(world), plan(world, { marked: Option.some(marked) }));
+			const text = readIn(world, "alpha/long.md") ?? "";
+			assert.strictEqual(text.match(/^(?:<{7}|>{7})(?: |$)/gm)?.length, 2, "settle's two only");
+			assert.deepStrictEqual(result.baselines, [{ path: "alpha/long.md", baseline: 0 }]);
+		}),
+	);
+
 	it.effect("Resolve: a later unsubmitted edit to the marked entry's file is applied on top of it", () =>
 		Effect.gen(function* () {
 			const world = yield* makeWorld();
@@ -295,6 +389,7 @@ layer(submitPlatform)("rebuildCheckout", (it) => {
 				// Its change was applied once, from the working edits: one carried patch, kept because it conflicted.
 				assert.strictEqual((text.match(/^<<<<<<< /gm) ?? []).length, 1, "one conflict, not two");
 				assert.strictEqual(result.saved.length, 1, JSON.stringify(result));
+				assert.match(result.saved[0] ?? "", /^okfit-settle\/unsubmitted-fix-a-[0-9a-f]{40}\.patch$/);
 				assert.include(readFileSync(join(job.gitDir, result.saved[0] ?? ""), "utf8"), "Mine.");
 			}),
 	);
@@ -745,7 +840,7 @@ layer(submitPlatform)("rebuildCheckout, what the switch must not lose", (it) => 
 				assert.deepStrictEqual(result.conflicted, ["alpha/long.md"], "the marked patch's markers");
 				assert.deepStrictEqual(result.unapplied, [], "the path is conflicted, so it is not also unapplied");
 				assert.strictEqual(result.saved.length, 1);
-				assert.match(result.saved[0] ?? "", /^okfit-settle\/unsubmitted-[0-9a-f]+\.patch$/);
+				assert.match(result.saved[0] ?? "", /^okfit-settle\/unsubmitted-fix-a-[0-9a-f]+\.patch$/);
 				assert.include(readFileSync(join(job.gitDir, result.saved[0] ?? ""), "utf8"), "Later eleven.");
 			}),
 	);
@@ -756,11 +851,17 @@ layer(submitPlatform)("rebuildCheckout, what the switch must not lose", (it) => 
 			const job = yield* jobFor(world);
 			mkdirSync(join(job.gitDir, "okfit-settle"));
 			const leftover = join(job.gitDir, "okfit-settle", `unsubmitted-${"a".repeat(40)}.patch`);
+			const named = join(job.gitDir, "okfit-settle", `unsubmitted-fix-a-${"b".repeat(40)}.patch`);
 			writeFileSync(leftover, "an earlier run's edits\n");
+			writeFileSync(named, "a resolve's edits\n");
 			const result = yield* rebuildCheckout(job, plan(world));
-			assert.deepStrictEqual(result.leftover, [`okfit-settle/unsubmitted-${"a".repeat(40)}.patch`]);
+			assert.deepStrictEqual(result.leftover, [
+				`okfit-settle/unsubmitted-${"a".repeat(40)}.patch`,
+				`okfit-settle/unsubmitted-fix-a-${"b".repeat(40)}.patch`,
+			]);
 			assert.deepStrictEqual(result.saved, []);
 			assert.strictEqual(readFileSync(leftover, "utf8"), "an earlier run's edits\n");
+			assert.strictEqual(readFileSync(named, "utf8"), "a resolve's edits\n");
 		}),
 	);
 
@@ -1238,6 +1339,8 @@ layer(submitPlatform)("rebuildCheckout, the one rule for deleting a backup", (it
 			assert.deepStrictEqual(result.conflicted, ["beta/idea.md"]);
 			assert.deepStrictEqual(result.unapplied, []);
 			assert.strictEqual(result.saved.length, 1, JSON.stringify(result));
+			// No entry is carried back, so the edits belong to no topic okfit knows.
+			assert.match(result.saved[0] ?? "", /^okfit-settle\/unsubmitted-[0-9a-f]{40}\.patch$/);
 			assert.include(readFileSync(join(job.gitDir, result.saved[0] ?? ""), "utf8"), "Beta mine.");
 		}),
 	);

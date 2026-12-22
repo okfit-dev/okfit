@@ -12,6 +12,7 @@ import { GitHistory } from "@okfit/profiles";
 import { DateTime, Effect, Layer } from "effect";
 import { runSync } from "../../src/sync/run.js";
 import { unstagedPaths } from "../../src/sync/unstaged.js";
+import { entryOf } from "../utils/entry.js";
 import { git } from "../utils/git.js";
 import { TestPlatform } from "../utils/platform.js";
 
@@ -87,6 +88,7 @@ describe("runSync over a project that holds a nested repository", () => {
 					restat();
 					const result = yield* runSync({
 						bundleRoot: join(root, "okf"),
+						entry: entryOf(join(root, "okf"), "read-write"),
 						config: OkfitConfig.DEFAULTS,
 						modes: new Set(["generated", "index", "log"]),
 						dryRun: true,

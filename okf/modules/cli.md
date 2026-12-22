@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T02:57:02Z
+  at: 2026-12-22T04:59:14Z
 x-okfit-integrity:
   generated:
-    body: 1a951c14fd82973e
+    body: 169bef97cec0fc72
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -68,11 +68,14 @@ bundle set by default. `internal/bundle-flag.ts` declares the three flags;
 `internal/bundle-set.ts` is the one path to the bundles (`resolveSet`: resolve the
 config, resolve the set, select with `--bundle` through `selectSet`, which `validate`
 calls on the set the engine's folder recipe resolved: `validate` builds one engine, resolves the folder once,
-and hands a `--document` to it as an open buffer rather than building a second engine under the overlay; the re-run after `--fix` validates again on that engine; the engine loads the whole set only when a bundle to validate declares a reference, so `validate --bundle <name>` on a bundle with no references does not load the others, while `lint` still loads every present bundle through `runSet`) and holds the four ways a command finds
+and hands a `--document` to it as an open buffer rather than building a second engine under the overlay; the re-run after `--fix` validates again on that engine; `validate` and `lint` load the selected bundles and those their references point into) and holds the four ways a command finds
 its bundles: `actingBundles` (a command with no target: the bundle `--bundle` names, else
-every present one), `holdingBundle` (the one bundle a target lies in),
+every present one), `holdingBundle` (the one bundle a target lies in; an id lookup fails when a present bundle cannot be read, and with
+its `tolerant` option, which `mv` passes, that bundle is passed over when a readable one holds the target),
 `publicationHolder` (the bundle that holds a Publication id) and `documentBundle` (the bundle
-a `--document` path belongs to); `internal/per-bundle.ts` is the shared run-per-bundle loop
+a `--document` path belongs to). `selectSet` also prints, for every command, the stderr note that the project root lies inside a
+declared checkout (`printEnclosingNote`, on the engine's `enclosingCheckout`); a command that resolves
+the set again passes `enclosingNote: false`, so the note is printed once. `internal/per-bundle.ts` is the shared run-per-bundle loop
 (a heading per bundle, the highest exit code, a failed bundle reported while the others
 go on) and `commands/verify-set.ts` the plan-then-write flow of `verify` and
 `stale --verify`;
@@ -162,7 +165,7 @@ stdout, and not `--format json`.
 
 Four commands prompt, only when interactive: bare `okfit verify` opens a
 picker (`commands/verify-picker.ts`: a MultiSelect by type, then a Confirm
-with a promote-drafts toggle, then one `runVerifyIds` (all-or-nothing writes; an unknown status or a not-current concept is skipped with its reason) in
+with a promote-drafts toggle, then one `runVerifyIds` (all-or-nothing writes; an unknown status, a not-current concept or one that changed since the picker showed it is skipped with its reason) in
 [Engine](engine.md); when any row is drifted the list is
 `commands/verify-preview.tsx`: the same selection keys beside a two-pane
 preview of the highlighted row's diff since its verification was bound);

@@ -321,11 +321,9 @@ layer(submitPlatform)("rebuildEntry, the branch's name and shape", (it) => {
 				yield* forgeLooseObject(world, other, forged, real);
 				const believed = yield* GitFixture.git(world.checkout, ["log", "-1", "--format=%B", real]);
 				assert.include(believed, "Okfit-Topic: fix-a", "control: git log reads the forged bytes under the name");
-				const exit = yield* Effect.exit(rebuild(github, job, recorded));
-				assert.isTrue(
-					exit._tag === "Failure" || exit.value._tag === "Foreign",
-					`the forgery passed: ${JSON.stringify(exit)}`,
-				);
+				const error = yield* Effect.flip(rebuild(github, job, recorded));
+				assert.strictEqual(error._tag, "MountGitError", JSON.stringify(error));
+				if (error._tag === "MountGitError") assert.strictEqual(error.operation, "lease-shape");
 				assert.strictEqual(yield* world.remote.head(entry.branch), real, "not pushed");
 			}).pipe(Effect.provide(github.layer));
 		},

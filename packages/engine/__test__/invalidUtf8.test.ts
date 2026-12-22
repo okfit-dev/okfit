@@ -11,6 +11,7 @@ import { runMove } from "../src/move/run.js";
 import { syncIndex } from "../src/sync/index.js";
 import { stampPublication } from "../src/sync/publication.js";
 import { runRevoke, runVerify } from "../src/verify/run.js";
+import { entryOf, setOf } from "./utils/entry.js";
 import { identityConfigGet } from "./utils/gitIdentity.js";
 import { TestPlatform } from "./utils/platform.js";
 
@@ -86,9 +87,15 @@ describe("a file that is not valid UTF-8 is refused by name and left byte-identi
 			assertRefusedUnchanged(
 				root,
 				"decisions/a.md",
-				runVerify({ id: "decisions/a", bundleRoot: root, projectRoot: root, config, at: AT, dryRun: false }).pipe(
-					Effect.provide(platform),
-				),
+				runVerify({
+					id: "decisions/a",
+					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
+					projectRoot: root,
+					config,
+					at: AT,
+					dryRun: false,
+				}).pipe(Effect.provide(platform)),
 			),
 		),
 	);
@@ -98,9 +105,14 @@ describe("a file that is not valid UTF-8 is refused by name and left byte-identi
 			assertRefusedUnchanged(
 				root,
 				"decisions/a.md",
-				runRevoke({ id: "decisions/a", bundleRoot: root, projectRoot: root, config, dryRun: false }).pipe(
-					Effect.provide(platform),
-				),
+				runRevoke({
+					id: "decisions/a",
+					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
+					projectRoot: root,
+					config,
+					dryRun: false,
+				}).pipe(Effect.provide(platform)),
 			),
 		),
 	);
@@ -118,9 +130,12 @@ describe("a file that is not valid UTF-8 is refused by name and left byte-identi
 				assertRefusedUnchanged(
 					root,
 					"publications/p.md",
-					stampPublication({ bundleRoot: root, id: "publications/p", dryRun: false }).pipe(
-						Effect.provide(TestPlatform),
-					),
+					stampPublication({
+						bundleRoot: root,
+						entry: entryOf(root, "read-write"),
+						id: "publications/p",
+						dryRun: false,
+					}).pipe(Effect.provide(TestPlatform)),
 				),
 		);
 	});
@@ -141,6 +156,8 @@ describe("a file that is not valid UTF-8 is refused by name and left byte-identi
 						to: "decisions/beta",
 						cwd: root,
 						bundleRoot: root,
+						entry: entryOf(root, "read-write"),
+						set: setOf([entryOf(root, "read-write")]),
 						config,
 						now: AT,
 						dryRun: false,
@@ -195,9 +212,15 @@ describe("a file that is not valid UTF-8 is refused by name and left byte-identi
 					// The loader decodes the file as lenient UTF-8: NUL-separated text has no frontmatter fence, so it is
 					// not a concept and the strict read is never reached. What actually happens is a typed not-found.
 					const error = yield* Effect.flip(
-						runVerify({ id: "decisions/a", bundleRoot: root, projectRoot: root, config, at: AT, dryRun: false }).pipe(
-							Effect.provide(platform),
-						),
+						runVerify({
+							id: "decisions/a",
+							bundleRoot: root,
+							entry: entryOf(root, "read-write"),
+							projectRoot: root,
+							config,
+							at: AT,
+							dryRun: false,
+						}).pipe(Effect.provide(platform)),
 					);
 					assert.strictEqual(error._tag, "VerifyConceptNotFoundError");
 					assert.deepStrictEqual(yield* Effect.promise(() => snapshot(root)), before);

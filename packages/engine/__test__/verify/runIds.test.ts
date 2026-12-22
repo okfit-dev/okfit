@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
@@ -7,6 +7,7 @@ import type { ActorPattern } from "@okfit/core";
 import { Bundle, Derive, OkfitConfig } from "@okfit/core";
 import { DateTime, Effect, Exit, Layer } from "effect";
 import { runVerifyIds } from "../../src/verify/run.js";
+import { entryOf } from "../utils/entry.js";
 import { identityConfigGet } from "../utils/gitIdentity.js";
 import { TestPlatform } from "../utils/platform.js";
 
@@ -44,6 +45,7 @@ describe("runVerifyIds (issue #214)", () => {
 
 	const options = (root: string, ids: ReadonlyArray<string>, extra: { dryRun?: boolean; promote?: boolean } = {}) => ({
 		bundleRoot: root,
+		entry: entryOf(root, "read-write"),
 		projectRoot: root,
 		config,
 		at: AT,
@@ -175,6 +177,189 @@ describe("runVerifyIds (issue #214)", () => {
 			}),
 		),
 	);
+
+	/** The text of every concept as it is now, by id: what a picker made from it would carry. */
+	const shownIn = (root: string) =>
+		Effect.map(
+			Bundle.load({ root }),
+			(bundle) => new Map<string, string>([...bundle.concepts].map(([id, concept]) => [id, concept.document.source])),
+		).pipe(Effect.provide(platform));
+	const UNHASHABLE = '---\ntype: Decision\ntitle: "x\\uD800"\n---\n';
+	const three = ["a", "b", "c"].map((name) => [`decisions/${name}.md`, decision(name)] as const);
+	const ids = ["decisions/a", "decisions/b", "decisions/c"];
+
+	for (const dryRun of [false, true]) {
+		it.effect(
+			`skips what changed or disappeared since it was shown, and verifies the rest (dryRun ${dryRun}, #605)`,
+			() =>
+				withRoot(three, (root) =>
+					Effect.gen(function* () {
+						const shown = yield* shownIn(root);
+						const edited = `${decision("a")}\nOne more line.\n`;
+						yield* Effect.promise(() => writeFile(join(root, "decisions/a.md"), edited));
+						yield* Effect.promise(() => rm(join(root, "decisions/b.md")));
+						const result = yield* runVerifyIds({ ...options(root, ids, { dryRun }), shown }).pipe(
+							Effect.provide(platform),
+						);
+						assert.deepStrictEqual(result.skipped, [
+							{ id: "decisions/a", reason: "changed-since-shown" },
+							{ id: "decisions/b", reason: "changed-since-shown" },
+						]);
+						assert.deepStrictEqual(
+							result.verified.map((entry) => entry.id),
+							["decisions/c"],
+						);
+						assert.strictEqual(yield* read(root, "decisions/a.md"), edited);
+					}),
+				),
+		);
+	}
+
+	it.effect("a shown concept that no longer parses, or became unhashable, is changed-since-shown (#605)", () =>
+		withRoot(three, (root) =>
+			Effect.gen(function* () {
+				const shown = yield* shownIn(root);
+				yield* Effect.promise(() => writeFile(join(root, "decisions/a.md"), "no frontmatter\n"));
+				yield* Effect.promise(() => writeFile(join(root, "decisions/b.md"), UNHASHABLE));
+				const result = yield* runVerifyIds({ ...options(root, ids), shown }).pipe(Effect.provide(platform));
+				assert.deepStrictEqual(
+					result.skipped.map((entry) => entry.reason),
+					["changed-since-shown", "changed-since-shown"],
+				);
+				assert.strictEqual(result.verified.length, 1);
+			}),
+		),
+	);
+
+	const verifiedNow = "verified:\n  - by: human:ada\n    at: 2026-09-16T12:30:00Z\n";
+	for (const [what, was, now, extra] of [
+		["moved back to draft, with promote on", "status: stable\n", "status: draft\n", { promote: true }],
+		["deprecated", "status: stable\n", "status: deprecated\n", {}],
+		["promoted", "status: draft\n", "status: stable\n", {}],
+		[
+			"given another stale_after, under refreshStaleAfter",
+			"stale_after: 2026-01-01T00:00:00Z\n",
+			"stale_after: 2027-12-01T00:00:00Z\n",
+			{ refreshStaleAfter: true },
+		],
+		["verified by the same person since", "", verifiedNow, { refreshStaleAfter: true }],
+	] as const) {
+		it.effect(`a concept ${what} is changed-since-shown and keeps the edit (#605)`, () =>
+			withRoot(
+				[
+					["decisions/a.md", decision("A", "status: draft\n")],
+					["decisions/b.md", decision("B", was)],
+				],
+				(root) =>
+					Effect.gen(function* () {
+						const shown = yield* shownIn(root);
+						const edited = decision("B", now);
+						yield* Effect.promise(() => writeFile(join(root, "decisions/b.md"), edited));
+						const result = yield* runVerifyIds({
+							...options(root, ["decisions/a", "decisions/b"]),
+							...extra,
+							shown,
+						}).pipe(Effect.provide(platform));
+						assert.deepStrictEqual(result.skipped, [{ id: "decisions/b", reason: "changed-since-shown" }]);
+						assert.deepStrictEqual(
+							result.verified.map((entry) => entry.id),
+							["decisions/a"],
+						);
+						assert.strictEqual(yield* read(root, "decisions/b.md"), edited);
+					}),
+			),
+		);
+	}
+
+	it.effect("a changed concept is changed-since-shown before its status or its date is judged (#605)", () =>
+		withRoot(three, (root) =>
+			Effect.gen(function* () {
+				const shown = yield* shownIn(root);
+				yield* Effect.promise(() => writeFile(join(root, "decisions/a.md"), decision("Other", "status: archived\n")));
+				const result = yield* runVerifyIds({ ...options(root, ["decisions/a"]), shown }).pipe(Effect.provide(platform));
+				assert.deepStrictEqual(result.skipped, [{ id: "decisions/a", reason: "changed-since-shown" }]);
+			}),
+		),
+	);
+
+	it.effect("a shown row that is still unhashable is skipped, and the others are verified (#605)", () =>
+		withRoot(three, (root) =>
+			Effect.gen(function* () {
+				yield* Effect.promise(() => writeFile(join(root, "decisions/a.md"), UNHASHABLE));
+				const shown = yield* shownIn(root);
+				const result = yield* runVerifyIds({ ...options(root, ids), shown }).pipe(Effect.provide(platform));
+				assert.deepStrictEqual(result.skipped, [{ id: "decisions/a", reason: "content-unhashable" }]);
+				assert.strictEqual(result.verified.length, 2);
+			}),
+		),
+	);
+
+	it.effect(
+		"a shown concept replaced by a link keeps the link's reason, and nothing is written through it (#605)",
+		() =>
+			withRoot(three, (root) =>
+				Effect.gen(function* () {
+					const shown = yield* shownIn(root);
+					const outside = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "okfit-verify-ids-out-")));
+					try {
+						yield* Effect.promise(async () => {
+							await writeFile(join(outside, "a.md"), decision("a"));
+							for (const [name, target] of [
+								["a", join(outside, "a.md")],
+								["b", "c.md"],
+							] as const) {
+								await rm(join(root, `decisions/${name}.md`));
+								await symlink(target, join(root, `decisions/${name}.md`));
+							}
+						});
+						const result = yield* runVerifyIds({ ...options(root, ["decisions/a", "decisions/b"]), shown }).pipe(
+							Effect.provide(platform),
+						);
+						assert.deepStrictEqual(result.skipped, [
+							{ id: "decisions/a", reason: "symlink-escape" },
+							{ id: "decisions/b", reason: "symlinked" },
+						]);
+						assert.deepStrictEqual(result.verified, []);
+						assert.strictEqual(yield* read(outside, "a.md"), decision("a"));
+						assert.strictEqual(yield* read(root, "decisions/c.md"), decision("c"));
+					} finally {
+						yield* Effect.promise(() => rm(outside, { recursive: true, force: true }));
+					}
+				}),
+			),
+	);
+
+	it.effect("without `shown` an unknown id still fails the whole call (#605)", () =>
+		withRoot(three, (root) =>
+			Effect.gen(function* () {
+				const error = yield* runVerifyIds(options(root, ["decisions/a", "decisions/nope"])).pipe(
+					Effect.provide(platform),
+					Effect.flip,
+				);
+				assert.strictEqual(error._tag, "VerifyConceptNotFoundError");
+			}),
+		),
+	);
+
+	it.effect("looks `shown` up by the normalised id, and compares nothing for an id with no entry (#605)", () =>
+		withRoot(three, (root) =>
+			Effect.gen(function* () {
+				const shown = yield* shownIn(root);
+				shown.delete("decisions/b");
+				for (const name of ["a", "b"]) {
+					yield* Effect.promise(() => writeFile(join(root, `decisions/${name}.md`), decision("Other")));
+				}
+				const result = yield* runVerifyIds({ ...options(root, ["/decisions/a.md", "decisions/b"]), shown }).pipe(
+					Effect.provide(platform),
+				);
+				assert.deepStrictEqual(result.skipped, [{ id: "decisions/a", reason: "changed-since-shown" }]);
+				assert.deepStrictEqual(
+					result.verified.map((entry) => entry.id),
+					["decisions/b"],
+				);
+			}),
+		),
+	);
 });
 
 describe("runVerifyIds refreshStaleAfter (issue #228)", () => {
@@ -211,6 +396,7 @@ describe("runVerifyIds refreshStaleAfter (issue #228)", () => {
 	const run = (root: string, ids: ReadonlyArray<string>, refreshStaleAfter?: boolean) =>
 		runVerifyIds({
 			bundleRoot: root,
+			entry: entryOf(root, "read-write"),
 			projectRoot: root,
 			config,
 			at: AT,
@@ -280,6 +466,7 @@ describe("runVerifyIds refreshStaleAfter (issue #228)", () => {
 				Effect.gen(function* () {
 					const result = yield* runVerifyIds({
 						bundleRoot: root,
+						entry: entryOf(root, "read-write"),
 						projectRoot: root,
 						config,
 						at: AT,
@@ -361,6 +548,7 @@ describe("runVerifyIds skips a status outside the vocabulary (OKF 0.3 5.4, #507)
 	) =>
 		runVerifyIds({
 			bundleRoot: root,
+			entry: entryOf(root, "read-write"),
 			projectRoot: root,
 			config,
 			at: AT,
@@ -492,6 +680,7 @@ describe("runVerifyIds refuses a verification that would not be current (OKF 0.3
 				yield* Effect.promise(() => writeFile(join(root, "decisions/l.md"), late));
 				const args = {
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,
@@ -536,6 +725,7 @@ describe("runVerifyIds refuses a verification that would not be current (OKF 0.3
 				yield* Effect.promise(() => writeFile(join(root, "decisions/m.md"), later));
 				const result = yield* runVerifyIds({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,
@@ -578,6 +768,7 @@ describe("runVerifyIds refuses a verification that would not be current (OKF 0.3
 				}
 				const result = yield* runVerifyIds({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,
@@ -603,6 +794,7 @@ describe("runVerifyIds refuses a verification that would not be current (OKF 0.3
 				yield* Effect.promise(() => writeFile(join(root, "decisions/l.md"), late));
 				const result = yield* runVerifyIds({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,
@@ -634,6 +826,7 @@ describe("runVerifyIds refuses a verification that would not be current (OKF 0.3
 				yield* Effect.promise(() => writeFile(join(root, "decisions/near.md"), stamp("2026-09-16T12:02:00Z")));
 				const args = {
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,

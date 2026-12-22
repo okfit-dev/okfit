@@ -956,7 +956,7 @@ describe.skipIf(!ptyAvailable)("the verify pickers over several bundles", () => 
 	);
 
 	it(
-		"a concept deleted after the list was drawn fails only its bundle; the later bundle is still written",
+		"a concept deleted after the list was drawn is skipped; the later bundle is still written (#605)",
 		async () => {
 			const { sandbox, env } = await twoBundleSandbox();
 			try {
@@ -965,6 +965,30 @@ describe.skipIf(!ptyAvailable)("the verify pickers over several bundles", () => 
 					env,
 					steps: markBoth(/Attest 2 concept\(s\) in 2 bundle\(s\)\?/, "Attest which concepts?", () =>
 						rm(join(sandbox.cwd, "okf/same.md")),
+					),
+				});
+				assert.strictEqual(run.exitCode, 0, run.output);
+				assert.include(await readFile(join(sandbox.cwd, "team/same.md"), "utf8"), "human:ada");
+				assert.include(run.output, "verified same by human:ada");
+				assert.include(run.output, "skipped same: changed or was removed since it was shown");
+				assert.include(run.output, "bundle team (team)\nverified same by human:ada");
+			} finally {
+				await removeSandbox(sandbox);
+			}
+		},
+		TIMEOUT,
+	);
+
+	it(
+		"a bundle deleted after the list was drawn fails alone; the later bundle is still written",
+		async () => {
+			const { sandbox, env } = await twoBundleSandbox();
+			try {
+				const run = await runPty(["verify", "--human"], {
+					cwd: sandbox.cwd,
+					env,
+					steps: markBoth(/Attest 2 concept\(s\) in 2 bundle\(s\)\?/, "Attest which concepts?", () =>
+						rm(join(sandbox.cwd, "okf"), { recursive: true }),
 					),
 				});
 				// the first bundle fails (exit 3, its typed failure under its heading); the second is written

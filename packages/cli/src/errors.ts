@@ -10,6 +10,7 @@ import {
 	DocumentPathError,
 	InitOverwriteError,
 	MoveError,
+	MoveWriteError,
 	NewError,
 	NotAPublicationError,
 	ProjectGitError,
@@ -156,7 +157,7 @@ const relativeToCwd = (path: string, cwd: string): string => {
  *    prints through `oneLine` too (#521): a `TargetResolutionError` is one `error:` line then one line per further
  *    argument that did not resolve, with no class name; a `MoveError` is one line, except the ones that list files
  *    (`unloaded-files`, `changed-during-read`, `unrewritable`, `symlinked`, `aliased`, `write-refused`), whose lines are kept and each
- *    cleaned. `ConfigPathNotFoundError`, `UnknownBundleError`, the `init` refusals, `DocumentStdinIsTerminalError`,
+ *    cleaned, and a `MoveWriteError` is always one. `ConfigPathNotFoundError`, `UnknownBundleError`, the `init` refusals, `DocumentStdinIsTerminalError`,
  *    `SyncPlanStaleError` and `SyncPublicationConflictError` are one line too.
  * 6. A defect (`details.isDefect`: a `die`, a thrown exception, a bug) that no
  *    rule above claimed renders as `error: ` plus the kit's report for the
@@ -259,6 +260,8 @@ export const renderFailure = (error: unknown, details: FailureDetails): Readonly
 			? failureLines(error.message)
 			: [`error: ${oneLine(error.message)}`];
 	}
+	// `mv` failed part way: one line naming the file, what was already written and how to finish.
+	if (error instanceof MoveWriteError) return [`error: ${oneLine(error.message)}`];
 	// `new` refusals: one line each; the message already quotes the type, the file and the option cleaned.
 	if (error instanceof NewError) return [`error: ${oneLine(error.message)}`];
 	if (error instanceof DocumentStdinIsTerminalError) return [`error: ${oneLine(error.message)}`];

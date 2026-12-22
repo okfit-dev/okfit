@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { OkfitConfig } from "@okfit/core";
 import { Actor } from "@okfit/core";
-import { contextEnvelope } from "@okfit/engine";
+import { CheckStatusName, contextEnvelope } from "@okfit/engine";
 import { Effect, Schema } from "effect";
 import { humanContext } from "../../src/render/context.js";
 
@@ -313,7 +313,7 @@ describe("humanContext checkouts", () => {
 });
 
 describe("humanContext check block", () => {
-	const entry = (id: string, status: "implemented" | "planned" | "disabled-by-config" | "disabled-by-front-end") =>
+	const entry = (id: string, status: CheckStatusName, reason?: string) =>
 		({
 			id,
 			source: "core.lint",
@@ -322,8 +322,32 @@ describe("humanContext check block", () => {
 			kind: "memoized",
 			severity: "error",
 			status,
+			...(reason === undefined ? {} : { reason }),
 			requires: [],
 		}) as const;
+
+	it("prints every status that is not implemented, and the reason of an unavailable check", () => {
+		const statuses = CheckStatusName.literals;
+		const lines = humanContext(
+			contextEnvelope({
+				...baseInput,
+				config: fullConfig,
+				checks: statuses.map((status) => entry(status, status, status === "unavailable" ? "no scanner" : undefined)),
+			}),
+		);
+		assert.deepStrictEqual(
+			lines.filter((line) => line.startsWith("check ")),
+			[
+				"check planned: planned",
+				"check unavailable: unavailable (no scanner)",
+				"check disabled-by-config: disabled-by-config",
+				"check disabled-by-front-end: disabled-by-front-end",
+				"check profile-code-disallowed: profile-code-disallowed",
+				"check checkout-untrusted: checkout-untrusted",
+			],
+		);
+		assert.include(lines, "checks: 1 implemented");
+	});
 
 	it.effect("prints one line per check that is not implemented, then the count of those that are", () =>
 		Effect.sync(() => {

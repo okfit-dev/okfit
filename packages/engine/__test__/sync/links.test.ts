@@ -10,6 +10,7 @@ import { GitHistory } from "@okfit/profiles";
 import { DateTime, Effect, Layer } from "effect";
 import { applySyncPlan, planSync, runSync } from "../../src/sync/run.js";
 import { writeConfined } from "../../src/sync/write.js";
+import { entryOf } from "../utils/entry.js";
 import { TestPlatform } from "../utils/platform.js";
 
 /**
@@ -61,6 +62,7 @@ describe("sync never writes through a link (#534)", () => {
 					git(root, ["add", "okf/real.md", "okf/alias.md"]);
 					const result = yield* runSync({
 						bundleRoot: join(root, "okf"),
+						entry: entryOf(join(root, "okf"), "read-write"),
 						config: OkfitConfig.DEFAULTS,
 						modes: new Set(["generated"]),
 						dryRun,
@@ -98,6 +100,7 @@ describe("sync never writes through a link (#534)", () => {
 						git(root, ["add", "okf/linked/a.md", "okf/plain/b.md"]);
 						const result = yield* runSync({
 							bundleRoot: join(root, "okf"),
+							entry: entryOf(join(root, "okf"), "read-write"),
 							config: OkfitConfig.DEFAULTS,
 							modes: new Set(["index"]),
 							dryRun,
@@ -133,6 +136,7 @@ describe("sync never writes through a link (#534)", () => {
 					// `--only index` runs no git, so the plan needs no commit.
 					const plan = yield* planSync({
 						bundleRoot: join(root, "okf"),
+						entry: entryOf(join(root, "okf"), "read-write"),
 						config: OkfitConfig.DEFAULTS,
 						modes: new Set(["index"]),
 						dryRun: false,
@@ -174,6 +178,7 @@ describe("sync never writes through a link (#534)", () => {
 					git(root, ["add", "okf/a.md", "okf/b.md"]);
 					const plan = yield* planSync({
 						bundleRoot: join(root, "okf"),
+						entry: entryOf(join(root, "okf"), "read-write"),
 						config: OkfitConfig.DEFAULTS,
 						modes: new Set(["generated"]),
 						dryRun: false,

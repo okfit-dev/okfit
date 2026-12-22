@@ -1,4 +1,5 @@
 import { LintTable, isTable } from "../LintTable.js";
+import { ShapeSection, ShapeTable } from "../Shape.js";
 
 /** A raw TOML table: what a parser hands the config wire before any schema has judged it. */
 interface RawTable {
@@ -8,7 +9,7 @@ interface RawTable {
 const PLAIN_KEY = /^[A-Za-z0-9_-]+$/u;
 
 /** One key of a dotted path: a plain word as it is, anything else quoted, so `lint."a.b"` stays one path. */
-const pathKey = (key: string): string => (PLAIN_KEY.test(key) ? key : JSON.stringify(key));
+export const pathKey = (key: string): string => (PLAIN_KEY.test(key) ? key : JSON.stringify(key));
 
 /**
  * The raw path a key of the `unknownPathsOf` record names, the inverse of its quoting: `lint.brokn_links` is
@@ -46,11 +47,47 @@ export const isLintStray = (key: string, value: unknown): boolean =>
 /** The paths a walker finds ignored under one known table of the raw document, in file order. */
 type Walker = (raw: RawTable) => ReadonlyArray<string>;
 
-const lintStrays: Walker = (raw) =>
+/** The strays of the `lint` table of `raw`, each path under `at`: the root's (`""`) or an override's. */
+const lintStraysAt = (raw: RawTable, at: string): ReadonlyArray<string> =>
 	isTable(raw.lint)
 		? Object.entries(raw.lint as RawTable)
 				.filter(([key, value]) => isLintStray(key, value))
-				.map(([key]) => `lint.${pathKey(key)}`)
+				.map(([key]) => `${at}lint.${pathKey(key)}`)
+		: [];
+
+const lintStrays: Walker = (raw) => lintStraysAt(raw, "");
+
+/** The keys of the `markdown` table of `raw` other than `rules`, each path under `at`. */
+const markdownStraysAt = (raw: RawTable, at: string): ReadonlyArray<string> =>
+	isTable(raw.markdown)
+		? Object.keys(raw.markdown as RawTable)
+				.filter((key) => key !== "rules")
+				.map((key) => `${at}markdown.${pathKey(key)}`)
+		: [];
+
+const markdownStrays: Walker = (raw) => markdownStraysAt(raw, "");
+
+/** The keys an `[overrides.<id>]` table reads. */
+const OVERRIDE_KEYS: ReadonlySet<string> = new Set(["files", "kinds", "lint", "markdown"]);
+
+/**
+ * What each `[overrides.<id>]` table holds that okfit does not read: its own keys, then its `lint`'s, then its
+ * `markdown`'s.
+ */
+const overrideStrays: Walker = (raw) =>
+	isTable(raw.overrides)
+		? Object.entries(raw.overrides as RawTable).flatMap(([id, override]) => {
+				if (!isTable(override)) return [];
+				const table = override as RawTable;
+				const at = `overrides.${pathKey(id)}.`;
+				return [
+					...Object.keys(table)
+						.filter((key) => !OVERRIDE_KEYS.has(key))
+						.map((key) => `${at}${pathKey(key)}`),
+					...lintStraysAt(table, at),
+					...markdownStraysAt(table, at),
+				];
+			})
 		: [];
 
 /** The keys of a `[bundle.profile]` table that are neither `path` nor `package`: ignored, and named. */
@@ -108,10 +145,42 @@ const checkoutStrays: Walker = (raw) =>
 		: [];
 
 /**
+ * The keys of each `[types.<Name>.shape]` table, and of each of its `sections`, that the schema does not declare. A
+ * misspelt table is named as the table, with nothing under it. `shape = false` and any value that is no table have none.
+ */
+const shapeStrays: Walker = (raw) =>
+	isTable(raw.types)
+		? Object.entries(raw.types as RawTable).flatMap(([name, type]) => {
+				const shape = isTable(type) ? (type as RawTable).shape : undefined;
+				if (!isTable(shape)) return [];
+				const at = `types.${pathKey(name)}.shape`;
+				return Object.entries(shape as RawTable).flatMap(([key, value]) => {
+					if (!Object.hasOwn(ShapeTable.fields, key)) return [`${at}.${pathKey(key)}`];
+					if (key !== "sections" || !isTable(value)) return [];
+					return Object.entries(value as RawTable).flatMap(([id, section]) =>
+						isTable(section)
+							? Object.keys(section as RawTable)
+									.filter((field) => !Object.hasOwn(ShapeSection.fields, field))
+									.map((field) => `${at}.sections.${pathKey(id)}.${pathKey(field)}`)
+							: [],
+					);
+				});
+			})
+		: [];
+
+/**
  * The walkers, one per known table that ignores a key it does not know. A table that gains one adds it here: the wire,
  * the local overlay and every other reader of a raw document then agree on what was ignored.
  */
-const WALKERS: ReadonlyArray<Walker> = [lintStrays, profileStrays, profilesStrays, checkoutStrays];
+const WALKERS: ReadonlyArray<Walker> = [
+	lintStrays,
+	markdownStrays,
+	overrideStrays,
+	profileStrays,
+	profilesStrays,
+	checkoutStrays,
+	shapeStrays,
+];
 
 /**
  * The dotted paths of the keys under a known table of the raw config document that okfit ignores, as a record keyed by

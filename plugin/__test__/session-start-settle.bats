@@ -140,6 +140,18 @@ _settle_lines() { context_text | grep '^  okfit settle: ' || true; }
 	done
 }
 
+@test "two entries to drop in one checkout: the line names no drop command, only settle, which prints the one that works" {
+	local second target
+	for second in '{"status":"needs-resolution","topic":"fix-b","pr":13,"next":"drop"}' '{"status":"needs-resolution","topic":"#2","pr":0,"next":"drop"}'; do
+		_stub_settle "$(_doc "[{\"status\":\"needs-resolution\",\"topic\":\"fix-a\",\"pr\":12,\"next\":\"drop\"},$second]")"
+		for target in $TARGETS; do
+			_run "$target" startup
+			assert_hook_exit 0
+			[ "$(_settle_lines)" = '  okfit settle: kb has a pull request (#12) for fix-a that needs your resolution; run okfit bundles settle kb' ]
+		done
+	done
+}
+
 @test "landed adds one line, waiting adds none" {
 	_stub_settle "$(_doc '[{"status":"landed","topic":"fix-a","pr":12},{"status":"waiting","topic":"fix-b","pr":13,"on":"checks"}]')"
 	_run claude startup

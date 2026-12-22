@@ -20,11 +20,11 @@ sources:
     title: repositoryTrustFor, the one place a bundle's placement grants the consumer's trust or seals a checkout.
 generated:
   by: okfit/claude-code
-  at: 2026-12-05T05:59:45Z
+  at: 2026-12-22T06:57:24Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: e2b6614907d56147
+    body: 9d91e244fe191d4c
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:29Z
@@ -163,7 +163,7 @@ one resolver replaced them.
   vetted (its topic, its branch name, its commit ids) before anything is fetched or
   pushed for it. Its one force push, a lease over okfit's own branch, runs only
   after the guards in [bundles settle](bundles-settle-flow.md): the remote branch
-  holds the recorded commit, which is one okfit-made commit on the base, and the
+  holds the recorded commit, which is one commit on the base with okfit's trailer for the topic, and the
   pull request is open and out of the queue. The push carries the kit's
   explicit lease (`--force-with-lease=refs/heads/<branch>:<pushedCommit>`, an
   expected commit id), which needs no tracking ref and so works against a bare

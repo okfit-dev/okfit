@@ -37,11 +37,11 @@ sources:
     title: The consumer trailer only for a public consumer, and submit carrying only files under bundle roots.
 generated:
   by: okfit/claude-code
-  at: 2026-12-03T22:31:31Z
+  at: 2026-12-22T13:47:22Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 500c41245281293f
+    body: 43df2877241aaa63
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:27Z
@@ -78,17 +78,18 @@ These are the settled calls.
   `origin/<followed branch>`, so edits made against an old pin still go out. A real
   conflict stops and hands back to the agent (`Conflict`, with the paths); the
   checkout is untouched.
-- **One pull request in flight per checkout.** A later change is `Held` behind it
-  (exit 0, edits left as they are), with one exception: a pull request waiting
-  only on a human approval does not hold the next change, so a review never
-  blocks routine concept edits. A change that touches a path the
-  approval-waiting pull request also touches is held, not stacked. The same topic
-  with new edits is held behind its own pull request and never pushed onto its
-  branch, with one exception: when `settle` marked that pull request's entry
-  `needs-resolution`, a submit under the same topic updates it (`Updated`), through
-  settle's lease push and with the repair caps reset, and a submit under any
-  other topic is `Held` behind the marked entry. The same topic with no new edits
-  is `AlreadyOpen`. See [bundles settle](bundles-settle-flow.md).
+- **One pull request in flight per checkout.** A later change is `Held` behind it (exit
+  0, edits left as they are), with one exception: a pull request waiting only on a human
+  approval does not hold the next change, so a review never blocks routine concept
+  edits. A change that touches a path the approval-waiting pull request also touches is
+  held, not stacked. The same topic with new edits is held behind its own pull request
+  and never pushed onto its branch, with one exception: when `settle` marked that pull
+  request's entry `needs-resolution`, a submit under the same topic updates it
+  (`Updated`), through settle's lease push and with the repair caps reset, and a submit
+  under any other topic is `Held` behind the marked entry. The update applies `--title`
+  to the commit and to the pull request; the body stays. The same topic with no new
+  edits is `AlreadyOpen`, and names the drop as the user's call when the entry is
+  marked. See [bundles settle](bundles-settle-flow.md).
 - **Trigger.** The agent runs submit as the last step of its finalize sweep. A Stop
   hook only reminds; it never submits, because Stop fires every turn, not every
   task, and would submit half-done work.
@@ -172,13 +173,16 @@ These are the settled calls.
   error or a touched directory that is no longer a bundle; findings elsewhere are
   notes, because the queue's `Validate` is the full gate. Then commit (signed or
   not), push a new branch (never an existing one, except to reuse a remote branch of
-  the topic that already holds exactly this change, and except the update of a
-  `needs-resolution` entry, which goes through settle's lease push and is never a
-  plain push), open the pull request with
+  the topic that already holds exactly this change and has an open pull request or
+  never had one, and except the update of a `needs-resolution` entry, which goes
+  through settle's lease push and is never a plain push; the branch of a closed pull
+  request is left as it is and the next number is taken), open the pull request with
   `upsert`, and request auto-merge when `merge = "auto-squash"`. Push flow
   commits and pushes to the followed branch itself, rebuilding on a fresh
   `origin/<followed>` up to three times when it loses a race, then reports
-  `Conflict`.
+  `Conflict`. A temporary worktree and its branch that a killed run left are removed
+  at the start of the next submit, when okfit can tell they are its own ([settle's
+  known limits](bundles-settle-flow.md)).
 - **In-flight changes are local commits.** After a pull request opens, the checkout
   moves onto the local branch `okf/local`: `origin/<followed>` plus one local
   commit per in-flight change, made with hooks off and never signed or pushed (the
@@ -193,22 +197,26 @@ These are the settled calls.
   and the repair, re-request and rejection counts; beside the entries it lists the
   conflicted paths and the retired local commits. A version 1 file still reads. It
   is read without the network. A submit to a pull-request checkout with something in flight runs a foreground
-  `settle` for it first, inside the command and never prunes an entry itself: an entry whose pull request merged or
+  `settle` for it first, inside the command and over the submit's own GitHub session
+  (one token, one client), and never prunes an entry itself: an entry whose pull request merged or
   closed and that settle could not move refuses the submit `unsettled`. Submit and
   settle hold one lock per checkout for a whole run (`busy`). The record is
   written before the checkout moves, so a failed move never leaves an open pull
   request unrecorded.
-- **`checkout-moved`: never reset what a submit did not collect.** A submit never resets an
-  existing `okf/local` that holds commits beyond `origin/<followed>` or an
-  in-flight local commit, and never moves a checkout holding anything it did not
-  collect (the move onto `okf/local` and the push flow's fast-forward both check
-  that the checkout still holds exactly the collected edits). A submit refuses (`checkout-moved`) when an in-flight
-  local commit is no longer reachable from `HEAD`, when the checkout has left
-  `okf/local` while commits are recorded, or when `okf/local` holds commits
-  beyond `origin/<followed>` and the checkout is not on it, or when the checkout
-  is off `okf/local` (detached or on a named branch) and `HEAD` holds commits
-  beyond `origin/<followed>`, which the move would orphan. The checkout is moved
-  only when it still holds exactly the edits that were collected (same `HEAD`,
+- **`checkout-moved`: never reset what a submit did not collect.** A submit never resets
+  an existing `okf/local` that holds commits beyond `origin/<followed>` or an in-flight
+  local commit, and never moves a checkout holding anything it did not collect (the move
+  onto `okf/local` and the push flow's fast-forward both check that the checkout still
+  holds exactly the collected edits). A submit refuses (`checkout-moved`) when an
+  in-flight local commit is no longer reachable from `HEAD`, when the checkout has left
+  `okf/local` while commits are recorded, or when `okf/local` holds commits beyond
+  `origin/<followed>` and the checkout is not on it, or when the checkout is off
+  `okf/local` (detached or on a named branch) and `HEAD` holds commits beyond
+  `origin/<followed>`, which the move would orphan, or when the checkout is on
+  `okf/local` and `HEAD` holds a commit there that the record does not name, which a new
+  submit would build on. An update refuses over such a commit wherever it finds it, on
+  `HEAD` or on `okf/local` (see [bundles settle](bundles-settle-flow.md)). The checkout
+  is moved only when it still holds exactly the edits that were collected (same `HEAD`,
   same paths, same bytes); otherwise it is left as it is.
 - **Refusals** happen before any change to the checkout or the remote (the
   in-flight record may be refreshed first), each with a stable code:

@@ -8,7 +8,7 @@ import { PUBLICATION_TYPE, Publications, SURFACE_TYPE } from "../Publications.js
 const DRIFT = "software-project/publication-drift";
 const ORPHAN = "software-project/publication-orphan";
 
-const { resolveRef, rendersOf } = Publications;
+const { isNamedSource, resolveRef, rendersOf } = Publications;
 
 const compare = (a: Diagnostic, b: Diagnostic): number =>
 	a.file < b.file ? -1 : a.file > b.file ? 1 : a.code < b.code ? -1 : a.code > b.code ? 1 : 0;
@@ -98,7 +98,9 @@ const publicationFindings = (
 					onSome: (key) => bundle.concepts.get(key),
 				});
 				if (source === undefined) {
-					if (orphanSeverity !== "off") {
+					// A `<name>:<path>` source is the engine's `references` check to judge: it knows which names the bundle
+					// declares. Its text is another bundle's, which this check cannot read, so it is never drift here either.
+					if (!isNamedSource(entry.path) && orphanSeverity !== "off") {
 						push(
 							concept,
 							ORPHAN,
@@ -133,10 +135,11 @@ const publicationFindings = (
 /**
  * `software-project/publications`: `publication-orphan` when an `x-okfit-surface` or `x-okfit-renders[].path` does not
  * resolve to a bundle concept (or `renders` is malformed), and `publication-drift` when a rendered source's body digest
- * no longer matches the stamped `x-okfit-renders[].body`. Memoized over the assembled bundle, which holds every source a
- * page renders, so it reads nothing on disk and needs only `Digest`; it reruns when any document moves. The runner gives
- * each finding its configured severity and drops an `off` one, and tells the check which of its codes are `off`, so a
- * bundle with drift `off` hashes no source.
+ * no longer matches the stamped `x-okfit-renders[].body`. A source written as a named reference (`<name>:<path>`) that is
+ * no concept of the bundle is left to the engine's `references` check. Memoized over the assembled bundle, which holds
+ * every source of its own a page renders, so it reads nothing on disk and needs only `Digest`; it reruns when any
+ * document moves. The runner gives each finding its configured severity and drops an `off` one, and tells the check which
+ * of its codes are `off`, so a bundle with drift `off` hashes no source.
  */
 export const publicationsCheck = (api: ProfileApi): AnyCheck =>
 	api.Check.make({

@@ -7,7 +7,6 @@ import {
 	Now,
 	SyncEnvelope,
 	SyncPublicationConflictError,
-	assertWritable,
 	collect,
 	forDiagnostics,
 	jsonError,
@@ -35,7 +34,7 @@ import {
 import { Format, withFormat } from "../internal/format.js";
 import { rootFlag } from "../internal/root.js";
 import { dataRoot, line } from "../render/human.js";
-import { humanClockWarning, humanPublication, humanSync } from "../render/sync.js";
+import { humanClockWarning, humanPublication, humanSync, publicationNotes } from "../render/sync.js";
 import { CLI_VERSION } from "../version.js";
 import { syncWithConfirm } from "./sync-confirm.js";
 
@@ -176,13 +175,15 @@ export const syncCommand = Command.make(
 					];
 					if (conflicts.length > 0) return yield* new SyncPublicationConflictError({ flags: conflicts });
 					const entry = yield* publicationHolder(project, input.publication.value, cwd);
-					// A dry run writes nothing, so it is never refused; any other run needs a bundle that may be written.
-					if (!input.dryRun) yield* assertWritable(entry);
 					const stamped = yield* stampPublication({
 						bundleRoot: entry.root,
 						id: input.publication.value,
+						entry,
 						dryRun: input.dryRun,
+						set,
 					});
+					// On stderr in every format, so `--format json` stays one document on stdout.
+					for (const note of publicationNotes(stamped)) yield* Console.error(note);
 					if (input.format === "json") {
 						const envelope = syncEnvelope({
 							okfitVersion: CLI_VERSION,

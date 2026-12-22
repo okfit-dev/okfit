@@ -91,6 +91,13 @@ export const REFERENCING_TREE: Readonly<Record<string, string>> = {
 	"cc/cl/index.md": "# Cl\n",
 };
 
+/** {@link REFERENCING_TREE} where `aa` references `bb` and `bb` references `cl`: a chain that must not be followed. */
+export const CHAINED_TREE: Readonly<Record<string, string>> = {
+	...REFERENCING_TREE,
+	"cc/aa/okfit.toml": `${OWN}\n[references.bb]\nrepo = "o/n"\npath = "bb"\n`,
+	"cc/bb/okfit.toml": `${OWN}\n[references.cl]\nrepo = "o/n"\npath = "cl"\n`,
+};
+
 /** A directory name with a control character in it: another repository can name a directory anything its file system allows. */
 export const BELL_DIR = "mid\u0007dle";
 

@@ -153,7 +153,8 @@ export const LintTable = Schema.Struct({
 	config_unknown_key: Schema.optionalKey(
 		LintLevel.annotate({
 			title: "config-unknown-key",
-			description: 'The config file declares a top-level key the schema does not recognize. Default "warn".',
+			description:
+				'The config file holds a key okfit ignores: one it does not know, at the top level or inside a table, or a [lint.<namespace>] table or key that sets nothing under the bundle\'s profile. Default "warn".',
 			default: "warn",
 		}),
 	),
@@ -333,7 +334,7 @@ export const LintTable = Schema.Struct({
 		LintLevel.annotate({
 			title: "reference-undeclared",
 			description:
-				'A link uses a name:path form whose name no [references.<name>] declares, so it is read as an ordinary external link. Default "warn".',
+				'A link or a Publication\'s render source uses a name:path form whose name no [references.<name>] declares, so it is not resolved. A render source is reported even when the bundle declares no references. Default "warn".',
 			default: "warn",
 		}),
 	),
@@ -441,6 +442,69 @@ export const LintTable = Schema.Struct({
 			default: "warn",
 		}),
 	),
+	shape_section_missing: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "shape-section-missing",
+			description:
+				'A concept\'s type declares a section in its shape ([types.<Name>.shape]) that is required, and the body has no heading for it. Default "warn".',
+			default: "warn",
+		}),
+	),
+	shape_section_order: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "shape-section-order",
+			description: 'A section sits out of the relative order its type\'s shape declares in `order`. Default "info".',
+			default: "info",
+		}),
+	),
+	shape_section_content: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "shape-section-content",
+			description:
+				'A section its type\'s shape declares is empty, holds none of a kind of block its shape requires (a numbered list, a table, a code block), or holds fewer links than its shape requires. Its subsections count as its content. Default "warn".',
+			default: "warn",
+		}),
+	),
+	shape_section_unexpected: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "shape-section-unexpected",
+			description:
+				'A section its type\'s shape does not declare, where the shape sets extra_sections = "forbid". Default "info".',
+			default: "info",
+		}),
+	),
+	shape_section_duplicate: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "shape-section-duplicate",
+			description:
+				'A second heading of a section its type\'s shape declares; the first one is the section. Default "warn".',
+			default: "warn",
+		}),
+	),
+	shape_lead_missing: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "shape-lead-missing",
+			description:
+				'A concept\'s type declares lead = "required" in its shape, and no text sits under the title before the first section. Default "warn".',
+			default: "warn",
+		}),
+	),
+	shape_section_words: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "shape-section-words",
+			description:
+				"A section holds fewer words than its shape's min_words. Planned: nothing raises it until the kit's prose view lands. Default \"warn\".",
+			default: "warn",
+		}),
+	),
+	override_unmatched: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "override-unmatched",
+			description:
+				'A glob in the `files` of an [overrides.<id>] matches no file, or the override has neither `files` nor `kinds`, so it applies to nothing. A glob is judged against the files of the bundle, so one written for a file outside the bundle is reported too. An override that comes from the profile alone is not reported. Default "warn".',
+			default: "warn",
+		}),
+	),
 }).annotate({
 	title: "Lint severities",
 	description: "Per-code severity overrides. Any key omitted keeps its default.",
@@ -454,10 +518,11 @@ export const LintTable = Schema.Struct({
 export type LintKey = keyof typeof LintTable.fields;
 
 /**
- * Which core codes a profile's manifest may set a default severity for in its `[lint]` table: `true` for a code about a
- * bundle's content (style and structure: links, indexes, footnotes, supersession, required keys, types and values),
- * `false` for every code that guards trust, provenance, confinement, safety or the config. A profile is third-party
- * data, so it may not quietly turn off what a reader relies on; the project's own config can still set any code.
+ * Which core codes a profile's manifest may set a default severity for in its `[lint]` table and in the `lint` of
+ * each of its `[overrides.<id>]`: `true` for a code about a bundle's content (style and structure: links, indexes,
+ * footnotes, supersession, required keys, types and values), `false` for every code that guards trust, provenance,
+ * confinement, safety or the config. A profile is third-party data, so it may not quietly turn off what a reader relies
+ * on; the project's own config can still set any code.
  *
  * Every key of {@link (LintTable:variable)} is classified here, explicitly: a new core code does not compile, and
  * the test `profileLintDefaults` fails, until someone says which side it is on. When unsure, classify it `false`: a
@@ -480,6 +545,13 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	superseded_by_unresolved: true,
 	surface_unmatched: true,
 	index_metadata_invalid: true,
+	shape_section_missing: true,
+	shape_section_order: true,
+	shape_section_content: true,
+	shape_section_unexpected: true,
+	shape_section_duplicate: true,
+	shape_lead_missing: true,
+	shape_section_words: true,
 	// Trust and provenance: who verified what, and what the stamps say.
 	require_verified_unmet: false,
 	verified_before_change: false,
@@ -518,6 +590,7 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	config_unknown_key: false,
 	config_okf_version_stale: false,
 	scaffold_invalid: false,
+	override_unmatched: false,
 	config_misplaced_key: false,
 	config_local_tracked: false,
 	bundle_config_invalid: false,
@@ -547,6 +620,34 @@ export const LintNamespaceTable = Schema.Record(Schema.String, LintLevel)
 export type LintNamespaceTable = typeof LintNamespaceTable.Type;
 
 /**
+ * The `[lint.<family>]` sub-table of a code family core owns (`[lint.markdown]`): `default`, the level of every code of
+ * the family no key names, and one key per code, spelt as in {@link (LintNamespaceTable:variable)}. `default` is declared
+ * so an editor offers it.
+ *
+ * @public
+ */
+export const FamilyLintTable: Schema.Codec<LintNamespaceTable, LintNamespaceTable> = StructWithAdditional(
+	Schema.Struct({
+		default: Schema.optionalKey(
+			LintLevel.annotate({
+				title: "default",
+				description: "The severity of every code of this family that no key of this table names.",
+			}),
+		),
+	}),
+	LintLevel,
+)
+	.annotate({
+		title: "Markdown rule severities",
+		description:
+			'`[lint.markdown]`: the severities of the `markdown/<rule>` codes. `default` sets every rule this table does not name; any other key is one rule\'s name with hyphens written as underscores: `[lint.markdown] line_length = "off"` sets `markdown/line-length`. A rule that neither sets is off.',
+	})
+	.check(keysAreVisible("[lint] code key", unsafePathProblem)) as unknown as Schema.Codec<
+	LintNamespaceTable,
+	LintNamespaceTable
+>;
+
+/**
  * The decoded `[lint]` table: core's keys and one {@link (LintNamespaceTable:type)} per profile namespace. The index signature
  * admits a level as well as a table (and `undefined`, so `Partial` and a spread stay assignable under
  * `exactOptionalPropertyTypes`): a TypeScript index signature covers the declared keys too. Read a
@@ -558,13 +659,21 @@ export type LintConfig = typeof LintTable.Type & {
 	readonly [namespace: string]: LintLevel | LintNamespaceTable | undefined;
 };
 
-/** The `[lint]` keys that are core's own: a name outside them is a profile namespace's, so it names a sub-table. */
-const CORE_KEYS: ReadonlySet<string> = new Set(Object.keys(LintTable.fields));
+/**
+ * The `[lint]` keys that are core's own: a name outside them is a namespace's, so it names a sub-table.
+ *
+ * @internal
+ */
+export const CORE_KEYS: ReadonlySet<string> = new Set(Object.keys(LintTable.fields));
 
-// Core's keys are declared; every other key is a profile namespace, so it holds a table. `StructWithAdditional` gives each
-// key exactly one judge (a bare `String` rest would also judge the core keys), and the published JSON Schema is
-// `properties` plus `additionalProperties`. A misspelt core key (a scalar) fails as a non-table.
-const LintConfigSchema = StructWithAdditional(LintTable, LintNamespaceTable)
+// Core's keys are declared, and so is the table of each family core owns (`markdown`: in the published table, not in
+// `LintTable`, whose fields are the list of core's codes); every other key is a profile namespace, so it holds a table.
+// `StructWithAdditional` gives each key exactly one judge (a bare `String` rest would also judge the core keys), and the
+// published JSON Schema is `properties` plus `additionalProperties`. A misspelt core key (a scalar) fails as a non-table.
+const LintConfigSchema = StructWithAdditional(
+	Schema.Struct({ ...LintTable.fields, markdown: Schema.optionalKey(FamilyLintTable) }),
+	LintNamespaceTable,
+)
 	.annotate({
 		title: "Lint severities",
 		description:
@@ -624,74 +733,4 @@ export const lintNamespaceTable = (
 	if (lint === undefined || CORE_KEYS.has(namespace) || !Object.hasOwn(lint, namespace)) return undefined;
 	const value: unknown = (lint as Readonly<Record<string, unknown>>)[namespace];
 	return isTable(value) ? value : undefined;
-};
-
-/**
- * The bundle's profile as `unknownLintKeys` needs it: its namespace and the local names of the codes whose severity
- * `[lint.<namespace>]` may set.
- *
- * @public
- */
-export interface LintProfile {
-	readonly namespace: string;
-	readonly codes: ReadonlyArray<string>;
-}
-
-/**
- * One key of `[lint]` that sets nothing. `path` runs from `lint`: `["lint", "recipes", "missing_foto"]`, or
- * `["lint", "cooking"]` for a table that is not the bundle's profile's.
- *
- * @public
- */
-export interface UnknownLintKey {
-	readonly path: ReadonlyArray<string>;
-	readonly message: string;
-}
-
-const quoted = (names: ReadonlyArray<string>): string => names.map((name) => `"${name}"`).join(", ");
-
-/**
- * The keys of `[lint]` that set no severity, for the `config-unknown-key` finding, in file order: a
- * `[lint.<namespace>]` table when the bundle's profile has another namespace or there is no profile (one finding for
- * the table) and a key inside the profile's own table that none of its codes spells. Core's keys are never reported.
- *
- * It reports only what the `lint` value it is given still holds. A stray scalar directly under `[lint]` never reaches
- * it from a config file or a manifest: the config wire drops it and records it in `OkfitConfig.unknownPaths`
- * (`lint.<key>`), and a manifest's strict schema refuses it. A non-table value that is not a core key is reported
- * defensively, for a `lint` built by another route. Pure: the caller passes the profile (`undefined` for none) and
- * decides the finding's severity from `config_unknown_key`.
- *
- * @public
- */
-export const unknownLintKeys = (
-	lint: LintConfig | undefined,
-	profile: LintProfile | undefined,
-): ReadonlyArray<UnknownLintKey> => {
-	if (lint === undefined) return [];
-	const problems: Array<UnknownLintKey> = [];
-	for (const [name, value] of Object.entries(lint)) {
-		if (CORE_KEYS.has(name)) continue;
-		if (!isTable(value)) {
-			problems.push({ path: ["lint", name], message: `Unknown config key "lint.${name}"` });
-			continue;
-		}
-		if (profile === undefined || profile.namespace !== name) {
-			const reason =
-				profile === undefined
-					? "the bundle has no profile"
-					: `the bundle's profile is "${profile.namespace}", so only [lint.${profile.namespace}] sets a profile's severities`;
-			problems.push({ path: ["lint", name], message: `Unknown config key "lint.${name}": ${reason}` });
-			continue;
-		}
-		const known = profile.codes.map(lintKeyFor);
-		for (const key of Object.keys(value)) {
-			if (known.includes(key)) continue;
-			const declared = known.length === 0 ? "it declares no code" : `its codes are ${quoted(known)}`;
-			problems.push({
-				path: ["lint", name, key],
-				message: `Unknown config key "lint.${name}.${key}": the profile "${name}" has no such code (${declared})`,
-			});
-		}
-	}
-	return problems;
 };

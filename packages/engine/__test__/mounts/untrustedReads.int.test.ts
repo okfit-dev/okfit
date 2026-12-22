@@ -19,6 +19,7 @@ import { GitHistory, asConsumerRepository } from "@okfit/profiles";
 import { DateTime, Effect, FileSystem, Layer, Path } from "effect";
 import { runSync } from "../../src/sync/run.js";
 import { committedView } from "../../src/sync/staged.js";
+import { entryOf } from "../utils/entry.js";
 import { lintUntrackedResources } from "../utils/lints.js";
 import { GitFixtureLayer, MODE_KEYS, hookedRepo, isUntrusted, ownSpawns, subcommand } from "../utils/spawns.js";
 
@@ -96,6 +97,7 @@ layer(SyncLayer)("untrusted mode on the engine's read-only git calls", (it) => {
 			const { spawns } = yield* traced(
 				runSync({
 					bundleRoot: path.join(repo, "okf"),
+					entry: entryOf(path.join(repo, "okf"), "read-write"),
 					config: OkfitConfig.DEFAULTS,
 					modes: new Set(["generated", "index", "log"]),
 					dryRun: true,
@@ -121,6 +123,7 @@ layer(SyncLayer)("untrusted mode on the engine's read-only git calls", (it) => {
 			const { spawns } = yield* traced(
 				runSync({
 					bundleRoot: path.join(repo, "okf"),
+					entry: entryOf(path.join(repo, "okf"), "read-write"),
 					config: OkfitConfig.DEFAULTS,
 					modes: new Set(["generated", "index", "log"]),
 					dryRun: true,
@@ -145,6 +148,7 @@ layer(SyncLayer)("untrusted mode on the engine's read-only git calls", (it) => {
 			const { spawns } = yield* traced(
 				runSync({
 					bundleRoot: path.join(repo, "okf"),
+					entry: entryOf(path.join(repo, "okf"), "read-write"),
 					config: OkfitConfig.DEFAULTS,
 					modes: new Set(["index"]),
 					dryRun: false,
@@ -220,6 +224,7 @@ layer(SyncLayer)("untrusted mode on the engine's read-only git calls", (it) => {
 				const { result, spawns } = yield* traced(
 					runSync({
 						bundleRoot: path.join(repo, "okf"),
+						entry: entryOf(path.join(repo, "okf"), "read-write"),
 						config: OkfitConfig.DEFAULTS,
 						modes: new Set(["index"]),
 						dryRun: true,

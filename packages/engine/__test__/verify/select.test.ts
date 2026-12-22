@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -238,10 +239,12 @@ describe("selectPickerCandidates (picker)", () => {
 					const bundle = yield* Bundle.load({ root }).pipe(Effect.provide(TestPlatform));
 					const signals = yield* Trust.signals(bundle, OkfitConfig.DEFAULTS, NOW).pipe(Effect.provide(TestPlatform));
 					const rows = selectPickerCandidates(bundle, config, "human:ada", signals);
+					const onDisk = (name: string) => readFileSync(join(root, name), "utf8");
 					assert.deepStrictEqual(rows, [
 						{
 							id: "decisions/a",
 							path: "decisions/a.md",
+							source: onDisk("decisions/a.md"),
 							boundAt: null,
 							type: "Decision",
 							status: "stable",
@@ -254,6 +257,7 @@ describe("selectPickerCandidates (picker)", () => {
 						{
 							id: "decisions/b",
 							path: "decisions/b.md",
+							source: onDisk("decisions/b.md"),
 							boundAt: null,
 							type: "Decision",
 							status: "draft",
@@ -266,6 +270,7 @@ describe("selectPickerCandidates (picker)", () => {
 						{
 							id: "decisions/d",
 							path: "decisions/d.md",
+							source: onDisk("decisions/d.md"),
 							boundAt: "2026-09-01T00:00:00.000Z",
 							type: "Decision",
 							status: "stable",
@@ -278,6 +283,7 @@ describe("selectPickerCandidates (picker)", () => {
 						{
 							id: "gotchas/z",
 							path: "gotchas/z.md",
+							source: onDisk("gotchas/z.md"),
 							boundAt: null,
 							type: "Gotcha",
 							status: "stable",
@@ -341,6 +347,7 @@ describe("loadPreviews (verify picker diff preview)", () => {
 			stale: false,
 			path,
 			boundAt,
+			source: "",
 		}) satisfies PickerCandidate;
 
 	it.effect("diffs a drifted candidate inside a repository and skips every row that is not drifted", () =>

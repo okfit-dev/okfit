@@ -4,6 +4,8 @@ import type { LoadedBundle } from "@okfit/core";
 import { Bundle, ConceptId } from "@okfit/core";
 import type {
 	BundleEntry,
+	BundleLoad,
+	BundleRun,
 	BundleSet,
 	JsonBundle,
 	RenderedDiagnostic,
@@ -15,7 +17,9 @@ import {
 	chooseBundle,
 	collect,
 	describeBundle,
+	enclosingCheckout,
 	forDiagnostics,
+	loadEach,
 	loadSet,
 	readOnlySource,
 	resolveBundleSet,
@@ -55,6 +59,25 @@ export interface ProjectSet {
 const namedOf = (project: ProjectSet): BundleEntry | undefined => (project.named ? project.selected[0] : undefined);
 
 /**
+ * Says on stderr that the project root lies inside a checkout another config declares, when it does: that config's
+ * `access` is not consulted from here, so a command that writes needs it as much as one that reads. {@link selectSet}
+ * prints it for every command that resolves a set.
+ *
+ * @internal
+ */
+export const printEnclosingNote = (projectRoot: string, input: { readonly cwd: string; readonly noLocal: boolean }) =>
+	Effect.gen(function* () {
+		const enclosing = yield* enclosingCheckout({ projectRoot, noLocal: input.noLocal });
+		if (Option.isNone(enclosing)) return;
+		const { checkout, config } = enclosing.value;
+		yield* Console.error(
+			oneLine(
+				`note: ${displayRoot(input.cwd, projectRoot)} lies inside checkout "${checkout}", declared by ${displayRoot(input.cwd, config)}; okfit treats it as its own project`,
+			),
+		);
+	});
+
+/**
  * Selects from a resolved `set` what `--bundle` names, and builds the {@link ProjectSet} every command takes from there.
  *
  * @remarks
@@ -72,9 +95,15 @@ export const selectSet = (
 		readonly bundle: Option.Option<string>;
 		/** Fail as a single-bundle project always did when its only bundle's root is missing (default). `context` reads no bundle and passes `false`. */
 		readonly requireRoot?: boolean;
+		readonly cwd: string;
+		readonly noLocal: boolean;
+		/** Print {@link printEnclosingNote} (default). A command that already printed it, and resolves again, passes `false`. */
+		readonly enclosingNote?: boolean;
 	},
 ) =>
 	Effect.gen(function* () {
+		// First, so a command that fails to select or load a bundle has still said which project it acts on.
+		if (input.enclosingNote !== false) yield* printEnclosingNote(resolved.projectRoot, input);
 		const selected = yield* selectBundles(set, input.bundle);
 		const own = set.own;
 		const only = selected[0];
@@ -104,6 +133,8 @@ export const resolveSet = (input: {
 	readonly cwd: string;
 	/** Fail as a single-bundle project always did when its only bundle's root is missing (default). `context` reads no bundle and passes `false`. */
 	readonly requireRoot?: boolean;
+	/** Passed on to {@link selectSet}: `false` when the command already printed the note. */
+	readonly enclosingNote?: boolean;
 }) =>
 	Effect.gen(function* () {
 		const resolved = yield* resolveProjectConfig({
@@ -169,9 +200,10 @@ export const describeNoBundles = (input: {
 };
 
 /**
- * The one line every command that runs over the set prints when the set holds no bundle at all (a knowledge repository
- * that has none yet), or `undefined` when it holds any, mounted or not. A command prefixes it as its own output needs
- * (`graph` as a comment); none changes an exit code, as an absent bundle never does.
+ * The one line `validate`, `lint`, `stale`, `sync`, `graph`, `query list` and `context` print in text output when the
+ * set holds no bundle at all (a knowledge repository that has none yet), or `undefined` when it holds any, mounted or
+ * not. A command prefixes it as its own output needs (`graph` as a comment); none changes an exit code, as an absent
+ * bundle never does. A command that needs one bundle quotes it in its usage error instead (`noneAvailable`).
  *
  * @internal
  */
@@ -193,10 +225,12 @@ export const noBundlesLine = (
 
 /**
  * The findings of the set itself (`set.issues`: a checkout whose root config does not parse or cannot be read, a
- * hostile nested checkout, a rejected discovered name), for every command that runs over the set: none when
- * `--bundle` names one bundle, as `validate` does. `lines` is the `project (<root>)` heading and one line per finding,
- * as `validate`'s text prints them; `json` is the envelope's `diagnostics` key; `code` is what they contribute to an
- * exit code (`sync` and `stale` count it; the listings `graph`, `query list` and `context` only print).
+ * hostile nested checkout, a rejected discovered name, an unknown key of a config with no bundle of its own), for
+ * `stale`, `sync`, `graph`, `query list` and `context`: none when `--bundle` names one bundle. `validate` and `lint`
+ * print the same findings through `reportOf`; no other command prints those of the project's set. `lines` is the
+ * `project (<root>)` heading and one line per finding, as `validate`'s text prints them; `json` is the envelope's
+ * `diagnostics` key; `code` is what they contribute to an exit code (`sync` and `stale` count it; the listings `graph`,
+ * `query list` and `context` only print).
  *
  * @internal
  */
@@ -299,24 +333,58 @@ const noneAvailable = (project: ProjectSet, cwd: string, purpose: string) =>
 const disagreement = (named: BundleEntry, target: string, owner: BundleEntry) =>
 	usage(`--bundle ${named.name} disagrees with ${target}, which lies in bundle ${owner.name}`);
 
-/** The longest-rooted present bundle that holds the existing file `arg` names (absolute, or relative to `cwd`). */
+/** The entry with the longest root that holds `file` by name alone; a root does not hold itself. */
+const longestHolder = (
+	roots: ReadonlyArray<{ readonly entry: BundleEntry; readonly root: string }>,
+	file: string,
+	path: Path.Path,
+): BundleEntry | undefined => {
+	let best: { readonly entry: BundleEntry; readonly length: number } | undefined;
+	for (const { entry, root } of roots) {
+		const relative = path.relative(root, file);
+		if (relative === "" || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+			continue;
+		}
+		if (best === undefined || root.length > best.length) best = { entry, length: root.length };
+	}
+	return best?.entry;
+};
+
+/**
+ * The longest-rooted present bundle that holds the existing file `arg` names (absolute, or relative to `cwd`).
+ *
+ * @remarks
+ * `arg` is compared by name with each bundle's `root` and `realRoot` first, but that never answers alone: a path inside
+ * one bundle can be a link into another, a path outside every bundle can be an alias into one, and a missing path must
+ * fall through to id lookup. So the disk is still asked about `arg` itself, and the match by name decides only when
+ * `arg` exists and its real path cannot be resolved. A bundle root is resolved only when the set has no `realRoot`
+ * for it.
+ */
 const ownerByPath = (entries: ReadonlyArray<BundleEntry>, arg: string, cwd: string) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const absolute = path.isAbsolute(arg) ? arg : path.resolve(cwd, arg);
+		const named = longestHolder(
+			entries.flatMap((entry) => [
+				{ entry, root: entry.root },
+				...(entry.realRoot === undefined ? [] : [{ entry, root: entry.realRoot }]),
+			]),
+			absolute,
+			path,
+		);
 		if (!(yield* fs.exists(absolute).pipe(Effect.orElseSucceed(() => false)))) return undefined;
-		const real = yield* fs.realPath(absolute).pipe(Effect.orElseSucceed(() => absolute));
-		let best: { readonly entry: BundleEntry; readonly length: number } | undefined;
-		for (const entry of entries) {
-			const root = yield* fs.realPath(entry.root).pipe(Effect.orElseSucceed(() => entry.root));
-			const relative = path.relative(root, real);
-			if (relative === "" || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-				continue;
-			}
-			if (best === undefined || root.length > best.length) best = { entry, length: root.length };
-		}
-		return best?.entry;
+		const real = yield* Effect.option(fs.realPath(absolute));
+		if (Option.isNone(real)) return named;
+		const realRoots = yield* Effect.forEach(entries, (entry) =>
+			Effect.map(
+				entry.realRoot === undefined
+					? fs.realPath(entry.root).pipe(Effect.orElseSucceed(() => entry.root))
+					: Effect.succeed(entry.realRoot),
+				(root) => ({ entry, root }),
+			),
+		);
+		return longestHolder(realRoots, real.value, path);
 	});
 
 /**
@@ -327,8 +395,19 @@ const ownerByPath = (entries: ReadonlyArray<BundleEntry>, arg: string, cwd: stri
  * `--bundle` must agree with a path argument that lies in another bundle (a usage error). Arguments that lie in
  * different bundles are a usage error: a command acts on one bundle at a time. An id several bundles hold is
  * ambiguous and names the bundles. An id none holds fails with the target error of the first bundle.
+ *
+ * One bundle that cannot be read fails the id lookup. With `tolerant` it is passed over when a readable one holds the
+ * target; when none does, its load failure is still the answer, since it may be the holder.
  */
-export const holdingBundle = (project: ProjectSet, args: ReadonlyArray<string>, cwd: string) =>
+export const holdingBundle = (
+	project: ProjectSet,
+	args: ReadonlyArray<string>,
+	cwd: string,
+	options?: {
+		/** Pass over a bundle that cannot be read when a readable one holds the target. */
+		readonly tolerant?: boolean;
+	},
+) =>
 	Effect.gen(function* () {
 		const present = presentOf(project.set.bundles);
 		const owners = new Map<string, { readonly entry: BundleEntry; readonly arg: string }>();
@@ -355,19 +434,28 @@ export const holdingBundle = (project: ProjectSet, args: ReadonlyArray<string>, 
 		const first = candidates[0];
 		if (first === undefined) return yield* noneAvailable(project, cwd, "to resolve the target in");
 		if (candidates.length === 1) return first;
-		const loaded = yield* loadSet(project.set);
+		const loads = options?.tolerant === true ? yield* loadEach(project.set) : undefined;
+		const unread = loads?.map(({ bundle }) => bundle).find(Result.isFailure)?.failure;
+		const loaded =
+			loads === undefined
+				? new Map([...(yield* loadSet(project.set)).loaded].map(([root, { bundle }]) => [root, bundle]))
+				: new Map(
+						loads.flatMap(({ entry, bundle }) =>
+							Result.isSuccess(bundle) ? [[entry.root, bundle.success] as const] : [],
+						),
+					);
 		const holders: Array<BundleEntry> = [];
 		let failure: TargetResolutionError | PlatformError.PlatformError | undefined;
 		// Which bundles hold each argument, to tell "no bundle holds them all" from "no bundle holds one of them".
 		const heldBy = new Map<string, Array<string>>(args.map((arg) => [arg, []]));
 		for (const entry of candidates) {
-			const own = loaded.loaded.get(entry.root);
+			const own = loaded.get(entry.root);
 			if (own === undefined) continue;
-			const found = yield* Effect.result(Targets.resolve(args, own.bundle, cwd));
+			const found = yield* Effect.result(Targets.resolve(args, own, cwd));
 			if (found._tag === "Success") holders.push(entry);
 			else failure ??= found.failure;
 			for (const arg of args) {
-				if ((yield* Effect.result(Targets.resolve([arg], own.bundle, cwd)))._tag === "Success") {
+				if ((yield* Effect.result(Targets.resolve([arg], own, cwd)))._tag === "Success") {
 					heldBy.get(arg)?.push(entry.name);
 				}
 			}
@@ -384,6 +472,7 @@ export const holdingBundle = (project: ProjectSet, args: ReadonlyArray<string>, 
 				`${args.join(", ")} lie in different bundles (${[...heldBy].map(([arg, names]) => `${arg}: ${names.join(", ")}`).join("; ")}); run one bundle at a time`,
 			);
 		}
+		if (unread !== undefined) return yield* unread;
 		if (failure !== undefined) return yield* failure;
 		return yield* usage(`${args.join(", ")} is held by no bundle`);
 	});
@@ -641,25 +730,41 @@ export const loadedByName = (set: BundleSet) =>
 /**
  * With `--bundle X`, every positional target must be X's: a target that lies in another declared bundle (a path inside
  * it, or an id only it holds) is a usage error naming the target, that bundle and X, not a bare "not found".
+ *
+ * @remarks
+ * X is not read for a path inside it, nor when `runs` (what the command already ran) holds it loaded. The other bundles
+ * are loaded only for a target that is neither a path into a bundle nor held by X, and one that cannot be read is
+ * passed over: only X itself must load, also before a disagreement is reported.
  */
-export const targetsAgree = (project: ProjectSet, targets: ReadonlyArray<string>, cwd: string) =>
+export const targetsAgree = (
+	project: ProjectSet,
+	targets: ReadonlyArray<string>,
+	cwd: string,
+	runs: ReadonlyArray<BundleRun> = [],
+) =>
 	Effect.gen(function* () {
 		const named = namedOf(project);
 		if (named === undefined || named.state !== "present" || targets.length === 0) return;
 		const everyone = presentOf(project.set.bundles);
-		const others = everyone.filter((entry) => entry.name !== named.name);
-		const loaded = yield* loadSet(project.set);
-		const own = loaded.loaded.get(named.root)?.bundle;
+		const ran = runs.find(({ entry }) => entry.name === named.name);
+		let own = ran === undefined ? undefined : Option.getOrUndefined(ran.result)?.bundle;
+		let others: ReadonlyArray<BundleLoad> | undefined;
 		for (const target of targets) {
 			const owner = yield* ownerByPath(everyone, target, cwd);
-			if (owner !== undefined && owner.name !== named.name) return yield* disagreement(named, target, owner);
-			if (owner !== undefined || own === undefined) continue;
+			if (owner?.name === named.name) continue;
+			own ??= yield* Bundle.load({ root: named.root });
+			if (owner !== undefined) return yield* disagreement(named, target, owner);
 			if ((yield* Effect.result(Targets.resolve([target], own, cwd, { files: true })))._tag === "Success") continue;
-			for (const other of others) {
-				const bundle = loaded.loaded.get(other.root)?.bundle;
-				if (bundle === undefined) continue;
-				if ((yield* Effect.result(Targets.resolve([target], bundle, cwd, { files: true })))._tag === "Success") {
-					return yield* disagreement(named, target, other);
+			others ??= yield* loadEach({
+				...project.set,
+				bundles: everyone.filter((entry) => entry.name !== named.name),
+			});
+			for (const { entry, bundle } of others) {
+				if (Result.isFailure(bundle)) continue;
+				if (
+					(yield* Effect.result(Targets.resolve([target], bundle.success, cwd, { files: true })))._tag === "Success"
+				) {
+					return yield* disagreement(named, target, entry);
 				}
 			}
 		}

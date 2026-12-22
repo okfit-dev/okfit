@@ -28,6 +28,7 @@ import { rootFlag } from "../internal/root.js";
 import { dataRoot } from "../render/human.js";
 import { humanRevokeDoc, humanRevokeSkipped, humanVerifyDoc } from "../render/verify.js";
 import { CLI_VERSION } from "../version.js";
+import type { Reverify } from "./verify-confirm.js";
 import { confirmReverify } from "./verify-confirm.js";
 import { planFor, printBatchResult, verifyBatched, verifyPicked } from "./verify-set.js";
 
@@ -347,7 +348,7 @@ export const verifyCommand = Command.make(
 
 				// A drifted concept on a terminal: show what changed and ask first.
 				// Declining is exit 0 with nothing written.
-				const proceed = yield* confirmReverify({
+				const decision: Reverify = yield* confirmReverify({
 					id: singleId,
 					bundleRoot: resolved.bundleRoot,
 					projectRoot: resolved.projectRoot,
@@ -358,7 +359,7 @@ export const verifyCommand = Command.make(
 					dryRun: input.dryRun,
 					...(status === undefined ? {} : { status }),
 				}).pipe(repositoryTrustFor(entry));
-				if (!proceed) {
+				if (!decision.proceed) {
 					yield* Console.log(`not re-verified: ${singleId}; nothing written`);
 					return;
 				}
@@ -373,6 +374,7 @@ export const verifyCommand = Command.make(
 					now,
 					dryRun: input.dryRun,
 					...(status === undefined ? {} : { status }),
+					...(decision.shown === undefined ? {} : { shown: decision.shown }),
 				});
 
 				const displayPath = `${dataRoot(cwd, result.bundleRoot)}/${result.conceptPath}`;

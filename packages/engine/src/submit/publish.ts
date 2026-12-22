@@ -1,4 +1,5 @@
 import { Git } from "@effected/git";
+import type { GitHubError, Repo } from "@effected/github";
 import { PullRequest } from "@effected/github";
 import { Data, Effect, FileSystem, Option, Path } from "effect";
 import type { BundleSet, CheckoutEntry } from "../config/set.js";
@@ -127,6 +128,18 @@ const commitMessage = (job: Publish): string =>
 		[`Okfit-Topic: ${job.topic}`, ...Option.toArray(job.consumer).map((repo) => `Okfit-Consumer: ${repo}`)].join("\n"),
 	].join("\n\n");
 
+/**
+ * A commit message under a new title: its first paragraph replaced, the body and the trailer block kept. A blank title
+ * changes nothing. A message of one paragraph is kept whole under the title, since that paragraph may be the trailers.
+ *
+ * @internal
+ */
+export const retitled = (message: string, title: string): string => {
+	if (title.trim() === "") return message;
+	const at = message.indexOf("\n\n");
+	return at === -1 ? `${title}\n\n${message}` : `${title}${message.slice(at)}`;
+};
+
 const localMessage = (job: Publish, branch: string): string =>
 	`okfit: in flight on ${branch}: ${job.title}\n\nOkfit-Topic: ${job.topic}\nOkfit-Branch: ${branch}`;
 
@@ -200,8 +213,21 @@ const contentOf = (tree: string, ref: string, roots: ReadonlyArray<string>) =>
 	});
 
 /**
+ * Whether a submit may put its change behind the remote branch `name`: no pull request ever had it as head, or one is
+ * open.
+ */
+const openOrNever = (name: string): Effect.Effect<boolean, GitHubError, PullRequest | Repo> =>
+	Effect.gen(function* () {
+		const pulls = yield* (yield* PullRequest).list({ head: name, state: "all" });
+		return pulls.length === 0 || pulls.some((pull) => pull.state === "open");
+	});
+
+/**
  * The first remote branch of this topic (`okf/<topic>`, `okf/<topic>-2`, ...) whose content, generated files aside,
- * is exactly what `tree` committed: an earlier submit that pushed and stopped before its pull request was opened.
+ * is exactly what `tree` committed: an earlier submit that pushed and stopped before its pull request was opened, or
+ * one whose pull request is still open. A branch whose pull requests are all closed or merged is skipped: someone
+ * ended that request on purpose, and reopening its branch would undo that. GitHub is asked only about a branch whose
+ * content matches, and an answer it cannot give fails the submit.
  */
 const reusable = (job: Publish, tree: string, taken: ReadonlyArray<string>) =>
 	Effect.gen(function* () {
@@ -220,16 +246,19 @@ const reusable = (job: Publish, tree: string, taken: ReadonlyArray<string>) =>
 		for (const name of candidates) {
 			yield* git.fetch(tree, { remote: job.url, ref: `refs/heads/${name}`, recurseSubmodules: false });
 			const tip = yield* git.revParse(tree, "FETCH_HEAD");
-			if ((yield* contentOf(tree, tip, roots)) === ours) return Option.some({ branch: name, tip });
+			if ((yield* contentOf(tree, tip, roots)) === ours && (yield* openOrNever(name))) {
+				return Option.some({ branch: name, tip });
+			}
 		}
 		return Option.none<{ readonly branch: string; readonly tip: string }>();
 	}).pipe(untrusted);
 
 /**
  * The pull-request flow from the replay on: build the branch in a temporary worktree at `origin/<followed>`, push it
- * (or reuse a remote branch of the topic that already holds exactly this change), open or update its pull request
- * with auto-merge per `[contribute] merge`. Off `okf/local` it also builds, unsigned in the worktree, the local commit
- * {@link moveCheckout} later puts the checkout on. The checkout itself is not touched.
+ * (or reuse a remote branch of the topic that already holds exactly this change and whose pull request is open or was
+ * never opened), open or update its pull request with auto-merge per `[contribute] merge`. Off `okf/local` it also
+ * builds, unsigned in the worktree, the local commit {@link moveCheckout} later puts the checkout on. The checkout
+ * itself is not touched.
  *
  * @internal
  */

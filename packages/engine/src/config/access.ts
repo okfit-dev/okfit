@@ -53,12 +53,10 @@ export const writableOf = (
 });
 
 /**
- * The guard each writer runs on its optional `entry`: nothing when no entry was given (every caller before the set
- * existed) or when the run is a dry run, which reports and writes nothing; {@link assertWritable} otherwise.
+ * The guard each writer runs on its `entry` before it writes: {@link assertWritable}, or nothing for a dry run, which
+ * reports and writes nothing.
  *
  * @internal
  */
-export const guardWrite = (
-	entry: BundleEntry | undefined,
-	dryRun: boolean,
-): Effect.Effect<void, BundleReadOnlyError> => (entry === undefined || dryRun ? Effect.void : assertWritable(entry));
+export const guardWrite = (entry: BundleEntry, dryRun: boolean): Effect.Effect<void, BundleReadOnlyError> =>
+	dryRun ? Effect.void : assertWritable(entry);

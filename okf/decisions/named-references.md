@@ -18,13 +18,15 @@ sources:
     title: The four reference lint codes and their default severities.
   - resource: https://github.com/okfit-dev/okfit/issues/444
     title: The design questions this Decision answers.
+  - resource: https://github.com/okfit-dev/okfit/issues/722
+    title: How a change to cited code is to be recorded, decided and not built.
 generated:
   by: okfit/claude-code
-  at: 2026-11-29T07:00:19Z
+  at: 2026-12-22T11:51:58Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 843fcc976996b95b
+    body: f81bb6ff8e278100
 ---
 
 # A reference to another bundle or to code is name:path, declared per bundle, with four outcomes
@@ -86,8 +88,8 @@ the project root. So a bundle mounted in its subject repository resolves
   directory in a repository that is present (a typo) is missing too, with a
   message that names the root's `path` and the repository.
 - **Undeclared** (`reference-undeclared`, `warn`). A value shaped
-  `<valid-name>:<path>` in a bundle that declares at least one reference, whose
-  name no `[references]` table declares. URLs, `mailto:` addresses and drive
+  `<valid-name>:<path>`, in a bundle that declares at least one reference, or as a
+  Publication's render source in any bundle, whose name no `[references]` table declares. URLs, `mailto:` addresses and drive
   letters are never undeclared references.
 
 A fifth lint, **`reference-local-only`** (`info`), flags a bundle declared in a
@@ -102,6 +104,15 @@ when both bundles are loaded, and stays silent when the sibling is absent, as it
 does for any external link. Everything else (own bundle to mounted bundle, any
 bundle to code) uses the named form.
 
+## Decided, not built yet
+
+**Drift of cited code is recorded as a content digest per cited file, not as a
+commit id.** The maintainer ruled this on 2026-12-21 (`issue 722`). The digests
+have a reserved key, `x-okfit-integrity.verified.resources`, described in
+[integrity frontmatter](../interfaces/integrity-frontmatter.md#reserved-key-not-built).
+The accepted cost is that a moved or renamed cited file reads as missing, not as
+changed. Nothing records or checks these digests today.
+
 ## Alternatives rejected
 
 A relative path everywhere works with no tooling but only while both bundles
@@ -112,12 +123,16 @@ not say which repository a name means. Letting the consumer declare reference
 names would make a bundle's references mean different things in different
 repositories.
 
+A commit id of the subject repository, as the record of cited code, needs history
+that a shallow CI checkout or a mounted clone may not have, and it changes on every
+unrelated commit.
+
 ## Consequences
 
 Reading a reference touches the disk only under a reference root that resolved
 to a declared checkout or to the consumer's repository (see [A bundle's project
 root is its own, and a reference root widens what okfit may read](per-bundle-project-root.md)).
-`reference-not-mounted` means "not checked", and never "passed". `okfit mv` does
-not rewrite a reference held by another bundle (see [okfit mv does not follow
-references across bundles](../limitations/mv-cross-bundle-references.md)). A
+`reference-not-mounted` means "not checked", and never "passed". `okfit mv`
+rewrites a named reference that another writable bundle holds to the moved concept, and
+lists the ones it leaves (see [okfit CLI](../interfaces/cli-commands.md#okfit-mv)). A
 sibling link is a graph edge only; no lint judges it.

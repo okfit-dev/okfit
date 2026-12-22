@@ -55,7 +55,15 @@ const subjectOf = (topic: string): Subject | undefined =>
 const entryOf = (subject: Subject): string =>
 	subject.kind === "topic" ? subject.topic : subject.kind === "position" ? `entry ${subject.position.slice(1)}` : "";
 
-/** What a needs-resolution entry is told to do, by its `next` word alone. Dropping is advised, never ordered: it is the user's call. */
+/** Whether a row asks for a drop, its other fields unread. */
+const asksForDrop = (row: unknown): boolean =>
+	isRecord(row) && row.status === "needs-resolution" && nextOf(row.next) === "drop";
+
+/**
+ * What a needs-resolution entry is told to do, by its `next` word alone. Dropping is advised, never ordered: it is the
+ * user's call. A `drop` reaches here only for the one such entry of its checkout: with several, one drop alone may be
+ * refused, so the caller passes `settle`, whose output gives the commands in the order to run them.
+ */
 const resolutionStep = (next: Next, subject: Subject, checkout: string): string => {
 	if (next === "submit" && subject.kind === "topic") {
 		return `resolve it, then run okfit bundles submit ${checkout} --topic ${subject.topic} --title "<text>"`;
@@ -90,7 +98,11 @@ const isForegroundAction = (value: unknown): value is ForegroundAction =>
 	typeof value === "string" && Object.hasOwn(FOREGROUND, value);
 
 /** The verdict on one outcome row of a settled checkout, or `undefined` for a row that is not the expected shape. */
-const verdictOf = (checkout: string, row: unknown): { key: string; verdict: Verdict } | undefined => {
+const verdictOf = (
+	checkout: string,
+	row: unknown,
+	manyDrops: boolean,
+): { key: string; verdict: Verdict } | undefined => {
 	if (!isRecord(row) || typeof row.status !== "string" || typeof row.topic !== "string") return undefined;
 	const subject = subjectOf(row.topic);
 	if (subject === undefined) return undefined;
@@ -109,7 +121,7 @@ const verdictOf = (checkout: string, row: unknown): { key: string; verdict: Verd
 			key,
 			verdict: {
 				state: `needs-resolution:${next}:${row.pr}`,
-				line: `okfit: the pull request (#${row.pr}) for ${entryOf(subject)} in ${checkout} needs your resolution; ${resolutionStep(next, subject, checkout)}`,
+				line: `okfit: the pull request (#${row.pr}) for ${entryOf(subject)} in ${checkout} needs your resolution; ${resolutionStep(manyDrops && next === "drop" ? "settle" : next, subject, checkout)}`,
 			},
 		};
 	}
@@ -145,7 +157,7 @@ const verdictOf = (checkout: string, row: unknown): { key: string; verdict: Verd
 				key,
 				verdict: {
 					state: state(`needs-resolution:${next}`),
-					line: `okfit: the pull request for ${topic} in ${checkout} (#${pr}) needs your resolution; ${resolutionStep(next, subject, checkout)}`,
+					line: `okfit: the pull request for ${topic} in ${checkout} (#${pr}) needs your resolution; ${resolutionStep(manyDrops && next === "drop" ? "settle" : next, subject, checkout)}`,
 				},
 			};
 		}
@@ -189,9 +201,11 @@ export const linesFor = (
 		if (!isRecord(report) || report.status !== "settled" || !Array.isArray(report.outcomes)) continue;
 		const checkout = report.checkout;
 		if (typeof checkout !== "string" || !CHECKOUT_NAME.test(checkout) || !allowed.has(checkout)) continue;
-		for (const row of (report.outcomes as ReadonlyArray<unknown>).slice(0, MAX_OUTCOMES)) {
+		const outcomes: ReadonlyArray<unknown> = report.outcomes;
+		const manyDrops = outcomes.filter(asksForDrop).length > 1;
+		for (const row of outcomes.slice(0, MAX_OUTCOMES)) {
 			if (next.size >= MAX_ENTRIES) break;
-			const found = verdictOf(checkout, row);
+			const found = verdictOf(checkout, row, manyDrops);
 			if (found === undefined) continue;
 			next.set(found.key, found.verdict.state);
 			const line = found.verdict.line;

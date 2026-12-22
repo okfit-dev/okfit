@@ -370,9 +370,15 @@ function inTemporaryTree<A, E, R>(
 
 			const branchFree = Effect.gen(function* () {
 				if (yield* git.refExists(dir, `refs/heads/${branch}`).pipe(Effect.mapError(fail("branch-exists")))) {
+					// Git deletes no branch a worktree stands on, so the way out names it. One that cannot be listed reads as none.
+					const stood = (yield* git.worktreeList(dir).pipe(Effect.orElseSucceed(() => []))).some(
+						(each) => each.branch === `refs/heads/${branch}`,
+					);
 					return yield* refuse(
 						"branch-exists",
-						`the checkout already has a local branch "${branch}"; delete it or pick another topic`,
+						stood
+							? `the checkout already has a local branch "${branch}" with a worktree on it (git worktree list names it); save what you need from both, remove the worktree and delete the branch, or pick another topic`
+							: `the checkout already has a local branch "${branch}"; delete it or pick another topic`,
 					);
 				}
 			});

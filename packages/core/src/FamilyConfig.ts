@@ -1,0 +1,140 @@
+import type { CoreCodeNamespace } from "./CoreCode.js";
+import { CORE_CODE_NAMESPACES, coreNamespaceOf } from "./CoreCode.js";
+import { pathKey } from "./internal/unknownPaths.js";
+import { shown } from "./internal/unsafeText.js";
+import type { LintConfig } from "./LintTable.js";
+import { CORE_KEYS, isTable, lintKeyFor } from "./LintTable.js";
+import type { OkfitConfig } from "./OkfitConfig.js";
+
+/**
+ * The bundle's profile as `unknownLintKeys` needs it: its namespace and the local names of the codes whose severity
+ * `[lint.<namespace>]` may set.
+ *
+ * @public
+ */
+export interface LintProfile {
+	readonly namespace: string;
+	readonly codes: ReadonlyArray<string>;
+}
+
+/**
+ * One lint key that sets nothing. `path` runs from the root of the config: `["lint", "recipes", "missing_foto"]`,
+ * `["lint", "cooking"]` for a table that is not the bundle's profile's, or
+ * `["overrides", "generated", "lint", "cooking"]` for one in an override.
+ *
+ * @public
+ */
+export interface UnknownLintKey {
+	readonly path: ReadonlyArray<string>;
+	readonly message: string;
+}
+
+const quoted = (names: ReadonlyArray<string>): string => names.map((name) => `"${name}"`).join(", ");
+
+/** The finding for the key at `path`: the path as `OkfitConfig.unknownPaths` spells one, on one plain line, then why. */
+const unknownAt = (path: ReadonlyArray<string>, reason?: string): UnknownLintKey => ({
+	path,
+	message: `Unknown config key ${shown(path.map(pathKey).join("."))}${reason === undefined ? "" : `: ${reason}`}`,
+});
+
+/**
+ * Whether `key` is spelt as a code of `family` is in its table: no hyphen, and an alias once its underscores are hyphens.
+ */
+const spellsCodeOf = (family: CoreCodeNamespace, key: string): boolean =>
+	!key.includes("-") && coreNamespaceOf(`${family.name}/${key.replaceAll("_", "-")}`) !== undefined;
+
+/**
+ * Why `key` of the table of `family` sets nothing, with the spelling to use when there is one; `undefined` when it sets
+ * something.
+ */
+const familyKeyProblem = (family: CoreCodeNamespace, key: string): string | undefined => {
+	if (key === "default" || spellsCodeOf(family, key)) return undefined;
+	const spelling = lintKeyFor(key);
+	return spellsCodeOf(family, spelling)
+		? `write it "${spelling}"`
+		: `a key of [lint.${family.name}] is "default" or a rule's name, in lower case with hyphens written as underscores`;
+};
+
+/** Why `key` of the profile's own table sets nothing, or `undefined` when one of its codes spells it. */
+const profileKeyProblem = (profile: LintProfile, key: string): string | undefined => {
+	const known = profile.codes.map(lintKeyFor);
+	if (known.includes(key)) return undefined;
+	if (key === "default") {
+		const families = CORE_CODE_NAMESPACES.map(({ name }) => `[lint.${name}]`).join(", ");
+		return `"default" sets nothing in a profile's table, only in ${families}`;
+	}
+	const declared = known.length === 0 ? "it declares no code" : `its codes are ${quoted(known)}`;
+	return `the profile "${profile.namespace}" has no such code (${declared})`;
+};
+
+/**
+ * The keys of one lint table that set no severity, for the `config-unknown-key` finding, in file order. `at` is where the
+ * table sits: `["lint"]`, or `["overrides", "generated", "lint"]`. Reported are:
+ *
+ * - a `[lint.<namespace>]` table that is neither a family's core owns nor the bundle's profile's (one finding for the
+ *   table);
+ * - a key of the profile's own table that none of its codes spells, `default` among them;
+ * - a key of a core-owned family's table (`[lint.markdown]`) that is not `default` and that no code of the family could be
+ *   spelt as. Okfit has no list of the family's rules yet, so a well-formed key that names no rule is not reported.
+ *
+ * Core's keys are never reported.
+ *
+ * It reports only what the `lint` value it is given still holds. A stray scalar directly under `[lint]` never reaches
+ * it from a config file or a manifest: the config wire drops it and records it in `OkfitConfig.unknownPaths`
+ * (`lint.<key>`), and a manifest's strict schema refuses it. A non-table value that is not a core key is reported
+ * defensively, for a `lint` built by another route. Pure: the caller passes the profile (`undefined` for none) and
+ * decides the finding's severity from `config_unknown_key`.
+ *
+ * @public
+ */
+export const unknownLintKeys = (
+	lint: LintConfig | undefined,
+	profile: LintProfile | undefined,
+	at: ReadonlyArray<string> = ["lint"],
+): ReadonlyArray<UnknownLintKey> => {
+	if (lint === undefined) return [];
+	const problems: Array<UnknownLintKey> = [];
+	for (const [name, value] of Object.entries(lint)) {
+		if (CORE_KEYS.has(name)) continue;
+		if (!isTable(value)) {
+			problems.push(unknownAt([...at, name]));
+			continue;
+		}
+		const family = CORE_CODE_NAMESPACES.find((namespace) => namespace.name === name);
+		const problemOf =
+			family !== undefined
+				? (key: string) => familyKeyProblem(family, key)
+				: profile?.namespace === name
+					? (key: string) => profileKeyProblem(profile, key)
+					: undefined;
+		if (problemOf === undefined) {
+			const reason =
+				profile === undefined
+					? "no profile is loaded for the bundle"
+					: `the bundle's profile is "${profile.namespace}", so only [lint.${profile.namespace}] sets a profile's severities`;
+			problems.push(unknownAt([...at, name], reason));
+			continue;
+		}
+		for (const key of Object.keys(value)) {
+			const reason = problemOf(key);
+			if (reason !== undefined) problems.push(unknownAt([...at, name, key], reason));
+		}
+	}
+	return problems;
+};
+
+/**
+ * {@link unknownLintKeys} over `[lint]`, then over the `lint` of each `[overrides.<id>]`, ids sorted: every lint key of a
+ * config or a manifest that sets nothing.
+ *
+ * @public
+ */
+export const unknownFamilyKeys = (
+	config: Pick<OkfitConfig, "lint" | "overrides">,
+	profile: LintProfile | undefined,
+): ReadonlyArray<UnknownLintKey> => [
+	...unknownLintKeys(config.lint, profile),
+	...Object.entries(config.overrides ?? {})
+		.sort(([a], [b]) => (a < b ? -1 : 1))
+		.flatMap(([id, override]) => unknownLintKeys(override.lint, profile, ["overrides", id, "lint"])),
+];

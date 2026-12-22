@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T04:11:00Z
+  at: 2026-12-22T04:59:14Z
 x-okfit-integrity:
   generated:
-    body: f4117cf10b793cfd
+    body: ec21335ae545f5a4
 ---
 
 # Profiles
@@ -199,8 +199,11 @@ alias and draw `config-unknown-key` with a hint to the new table. A Publication 
 source concept reports drift. An orphan is reported for an `x-okfit-surface` that
 resolves to no bundle concept or to a concept whose type is not `Surface`
 (the message names the actual type), an `x-okfit-renders[].path` that resolves to
-nothing, an empty `x-okfit-renders` list, or a malformed one. An absent `x-okfit-surface` is
-skipped here and left to `required-key-missing`.
+nothing and is not a named source, an empty `x-okfit-renders` list, or a malformed one. An absent `x-okfit-surface` is
+skipped here and left to `required-key-missing`. `Publications.isNamedSource(raw)` says whether a
+render source has the shape `<name>:<path>`; one that has it is left to the engine's `references` check
+(`reference-undeclared`, `reference-missing` or `reference-not-mounted`), and neither check reports its
+drift (#720).
 `Publications.resolveRef(from, raw)` resolves a reference to a bundle-relative
 id: a leading `/` starts from the bundle root, anything else from the
 referencing file's directory; a `#` or `?` suffix is stripped and the value is

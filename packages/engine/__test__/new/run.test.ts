@@ -10,6 +10,7 @@ import { NO_PROFILE_PROSE } from "../../src/config/prose.js";
 import type { BundleEntry } from "../../src/config/set.js";
 import { BundleReadOnlyError, NewError } from "../../src/errors.js";
 import { planNew, runNew } from "../../src/new/run.js";
+import { entryOf } from "../utils/entry.js";
 import { HANG_TIMEOUT } from "../utils/linkFixture.js";
 import type { TestServices } from "../utils/platform.js";
 import { TestPlatform } from "../utils/platform.js";
@@ -70,6 +71,7 @@ describe("runNew", () => {
 						type: "Decision",
 						options: DECISION,
 						bundleRoot: okf,
+						entry: entryOf(okf, "read-write"),
 						config,
 						profile: yield* profile,
 						now: NOW,
@@ -117,6 +119,7 @@ describe("runNew", () => {
 					type: "Decision",
 					options: DECISION,
 					bundleRoot: okf,
+					entry: entryOf(okf, "read-write"),
 					config: yield* configWith(),
 					profile: yield* profile,
 					now: NOW,
@@ -135,6 +138,7 @@ describe("runNew", () => {
 					type: "Convention",
 					options: { title: "Name files for topics", description: "Two to four words." },
 					bundleRoot: okf,
+					entry: entryOf(okf, "read-write"),
 					config: yield* configWith(),
 					profile: yield* profile,
 					now: NOW,
@@ -154,6 +158,7 @@ describe("runNew", () => {
 					type: "Convention",
 					options: { title: "Name files for topics", description: "Two to four words." },
 					bundleRoot: okf,
+					entry: entryOf(okf, "read-write"),
 					config: yield* configWith(),
 					profile: yield* profile,
 					now: NOW,
@@ -241,6 +246,7 @@ describe("a value that reads as YAML or frontmatter syntax is written as the tex
 							type: "Decision",
 							options: { title: `Case ${index}`, description: value },
 							bundleRoot: okf,
+							entry: entryOf(okf, "read-write"),
 							config,
 							profile: loaded,
 							now: NOW,
@@ -278,6 +284,7 @@ describe("a refusal writes nothing", () => {
 				type,
 				options,
 				bundleRoot: okf,
+				entry: entryOf(okf, "read-write"),
 				config: yield* configWith(extra),
 				profile: yield* profile,
 				now: NOW,
@@ -518,6 +525,7 @@ describe("a link is never written through", () => {
 				type: "Decision",
 				options: DECISION,
 				bundleRoot: okf,
+				entry: entryOf(okf, "read-write"),
 				config: yield* configWith(),
 				profile: yield* profile,
 				now: NOW,
@@ -674,6 +682,7 @@ describe("a link is never written through", () => {
 								type: "Note",
 								options: { title: "T", where: "deep/er/still" },
 								bundleRoot: okf,
+								entry: entryOf(okf, "read-write"),
 								config: yield* configWith(where),
 								profile: yield* profile,
 								now: NOW,
@@ -731,6 +740,7 @@ describe("a link is never written through", () => {
 					type: "Decision",
 					options: DECISION,
 					bundleRoot: okf,
+					entry: entryOf(okf, "read-write"),
 					config: yield* configWith(),
 					profile: yield* profile,
 					now: NOW,

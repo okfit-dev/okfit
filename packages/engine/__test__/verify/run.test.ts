@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
@@ -6,7 +6,7 @@ import { Git } from "@effected/git";
 import type { ActorPattern, ConceptId } from "@okfit/core";
 import { Bundle, Derive, OkfitConfig } from "@okfit/core";
 import { Derivation, Trust } from "@okfit/profiles";
-import { DateTime, Effect, Layer } from "effect";
+import { DateTime, Effect, Layer, Result } from "effect";
 import { TestClock } from "effect/testing";
 import type { VerifyNotCurrentError, VerifySelectionError, VerifyStatusUnknownError } from "../../src/errors.js";
 import {
@@ -20,6 +20,7 @@ import {
 } from "../../src/verify/run.js";
 import { notCurrentDetail } from "../../src/verify/select.js";
 import { DIGEST, bindFixtures } from "../utils/binding.js";
+import { entryOf } from "../utils/entry.js";
 import { identityConfigGet } from "../utils/gitIdentity.js";
 import { TestPlatform } from "../utils/platform.js";
 
@@ -59,6 +60,7 @@ describe("runVerifyBatch (issue #138)", () => {
 					yield* Effect.promise(() => writeFile(join(root, "module.md"), "---\ntype: Module\ntitle: M\n---\n\n# M\n"));
 					const result = yield* runVerifyBatch({
 						bundleRoot: root,
+						entry: entryOf(root, "read-write"),
 						projectRoot: root,
 						config,
 						at: AT,
@@ -91,6 +93,7 @@ describe("runVerifyBatch (issue #138)", () => {
 				yield* Effect.promise(() => writeFile(join(root, "decisions", "d.md"), deprecated));
 				const result = yield* runVerifyBatch({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,
@@ -114,6 +117,7 @@ describe("runVerifyBatch (issue #138)", () => {
 				yield* Effect.promise(() => writeFile(join(root, "module.md"), "---\ntype: Module\ntitle: M\n---\n\n# M\n"));
 				const result = yield* runVerifyBatch({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,
@@ -126,6 +130,7 @@ describe("runVerifyBatch (issue #138)", () => {
 				);
 				const error = yield* runVerifyBatch({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,
@@ -151,6 +156,7 @@ describe("runVerifyBatch (issue #138)", () => {
 				const before = yield* Effect.promise(() => readFile(join(root, "decisions", "a.md"), "utf8"));
 				const error = yield* runVerifyBatch({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,
@@ -172,6 +178,7 @@ describe("runVerifyBatch (issue #138)", () => {
 				yield* Effect.promise(() => writeFile(join(root, "module.md"), "---\ntype: Module\ntitle: M\n---\n\n# M\n"));
 				const error = yield* runVerifyBatch({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,
@@ -223,6 +230,7 @@ describe("runVerify status (issue #185)", () => {
 		runVerify({
 			id: "decisions/a",
 			bundleRoot: root,
+			entry: entryOf(root, "read-write"),
 			projectRoot: root,
 			config,
 			at: AT,
@@ -383,6 +391,7 @@ describe("runVerify binds x-okfit-integrity.verified", () => {
 		runVerify({
 			id: "decisions/a",
 			bundleRoot: root,
+			entry: entryOf(root, "read-write"),
 			projectRoot: root,
 			config,
 			at,
@@ -536,7 +545,14 @@ describe("runVerify refuses a status outside the vocabulary (OKF 0.3 5.4, R7/R11
 				for (const [name, text] of Object.entries(seed)) {
 					yield* Effect.promise(() => writeFile(join(root, "decisions", `${name}.md`), text));
 				}
-				const base = { bundleRoot: root, projectRoot: root, config, at: AT, dryRun: false } as const;
+				const base = {
+					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
+					projectRoot: root,
+					config,
+					at: AT,
+					dryRun: false,
+				} as const;
 				for (const [name, raw] of [
 					["archived", "archived"],
 					["numeric", "5"],
@@ -594,6 +610,7 @@ describe("runVerify refuses a status outside the vocabulary (OKF 0.3 5.4, R7/R11
 				}
 				const result = yield* runVerifyBatch({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					projectRoot: root,
 					config,
 					at: AT,
@@ -628,6 +645,7 @@ describe("runVerify and runVerifyBatch refuse a verification that would not be c
 	const generated = `generated:\n  by: process:sync\n  at: ${GENERATED}\n`;
 	const base = (root: string, at: string) => ({
 		bundleRoot: root,
+		entry: entryOf(root, "read-write"),
 		projectRoot: root,
 		config,
 		at: DateTime.makeUnsafe(at),
@@ -1045,6 +1063,23 @@ describe("runVerify and runVerifyBatch refuse a verification that would not be c
 		),
 	);
 
+	it.effect("loadPickerCandidates gives each row the text it was made from, one that cannot be hashed too (#605)", () =>
+		withRoot(
+			{ "decisions/a.md": doc("A", ""), "decisions/b.md": '---\ntype: Decision\ntitle: "x\\uD800"\n---\n' },
+			(root) =>
+				Effect.gen(function* () {
+					const rows = yield* loadPickerCandidates({ bundleRoot: root, projectRoot: root, config });
+					assert.deepStrictEqual(
+						rows.candidates.map((row) => [row.id, row.source]),
+						[
+							["decisions/a", doc("A", "")],
+							["decisions/b", '---\ntype: Decision\ntitle: "x\\uD800"\n---\n'],
+						],
+					);
+				}).pipe(Effect.provide(platform)),
+		),
+	);
+
 	it.effect("loadStaleCandidates leaves out a not-current row and names it in leftOut (#470)", () =>
 		withRoot(
 			{
@@ -1155,4 +1190,94 @@ describe("runVerify and runVerifyBatch refuse a verification that would not be c
 			}),
 		);
 	});
+});
+
+describe("runVerify covers what its prompt showed (#605)", () => {
+	const AT = DateTime.makeUnsafe("2026-09-16T12:00:00Z");
+	const id = "decisions/d";
+	const config = OkfitConfig.merge(OkfitConfig.DEFAULTS, {
+		types: { Decision: { require_verified: true } },
+		actors: { humans: ["human:ada" as ActorPattern] },
+		extensions: {},
+	});
+	const platform = Layer.mergeAll(Git.layerTest({ configGet: identityConfigGet }), TestPlatform);
+	const PLAIN = "---\ntype: Decision\ntitle: D\n---\n\n# D\n";
+	const UNHASHABLE = '---\ntype: Decision\ntitle: "x\\uD800"\n---\n';
+	const CHANGED =
+		'"decisions/d" changed or was removed since it was shown, so nothing was written; run okfit verify again';
+
+	/** Inspects the concept `text` makes, runs `change` on its file, then verifies it with what the inspection showed. */
+	const inspectThenVerify = (text: string, change: (file: string) => Promise<void>, dryRun = false) =>
+		Effect.acquireUseRelease(
+			Effect.promise(() => mkdtemp(join(tmpdir(), "okfit-verify-shown-"))),
+			(root) =>
+				Effect.gen(function* () {
+					const file = join(root, "decisions", "d.md");
+					yield* Effect.promise(async () => {
+						await mkdir(join(root, "decisions"));
+						await writeFile(file, text);
+					});
+					const { source } = yield* inspectDrift({ id, bundleRoot: root, config, now: AT });
+					yield* Effect.promise(() => change(file));
+					const look = Effect.promise(() => readFile(file, "utf8").catch(() => undefined));
+					const before = yield* look;
+					const result = yield* Effect.result(
+						runVerify({
+							id,
+							bundleRoot: root,
+							entry: entryOf(root, "read-write"),
+							projectRoot: root,
+							config,
+							at: AT,
+							dryRun,
+							shown: source,
+						}),
+					);
+					return { source, result, before, after: yield* look };
+				}),
+			(root) => Effect.promise(() => rm(root, { recursive: true, force: true })),
+		).pipe(Effect.provide(platform));
+
+	for (const dryRun of [false, true]) {
+		for (const [what, change] of [
+			["edited", (file: string) => appendFile(file, "\nOne more line.\n")],
+			["deleted", (file: string) => rm(file)],
+			["left with no frontmatter", (file: string) => writeFile(file, "# D\n")],
+			["made unhashable", (file: string) => writeFile(file, UNHASHABLE)],
+			["deprecated", (file: string) => writeFile(file, PLAIN.replace("title: D\n", "title: D\nstatus: deprecated\n"))],
+		] as const) {
+			it.effect(`refuses a concept ${what} since it was shown (dryRun ${dryRun})`, () =>
+				Effect.gen(function* () {
+					const { result, before, after } = yield* inspectThenVerify(PLAIN, change, dryRun);
+					const error = Result.isFailure(result) ? result.failure : undefined;
+					assert.strictEqual(error?._tag, "VerifyConceptNotFoundError");
+					assert.strictEqual(error?.message, CHANGED);
+					assert.strictEqual(after, before);
+				}),
+			);
+		}
+	}
+
+	it.effect("verifies a concept that is as it was shown", () =>
+		Effect.gen(function* () {
+			const { source, result, after } = yield* inspectThenVerify(PLAIN, () => Promise.resolve());
+			assert.isTrue(Result.isSuccess(result));
+			assert.strictEqual(source, PLAIN);
+			assert.include(after, "by: human:ada");
+		}),
+	);
+
+	it.effect("an unhashable concept is refused as unhashable; once it hashes, as changed", () =>
+		Effect.gen(function* () {
+			const still = yield* inspectThenVerify(UNHASHABLE, () => Promise.resolve());
+			assert.strictEqual(
+				Result.isFailure(still.result) ? still.result.failure._tag : undefined,
+				"VerifyContentUnhashableError",
+			);
+			assert.strictEqual(still.after, UNHASHABLE);
+			const fixed = yield* inspectThenVerify(UNHASHABLE, (file) => writeFile(file, PLAIN));
+			assert.strictEqual(Result.isFailure(fixed.result) ? fixed.result.failure.message : undefined, CHANGED);
+			assert.strictEqual(fixed.after, PLAIN);
+		}),
+	);
 });

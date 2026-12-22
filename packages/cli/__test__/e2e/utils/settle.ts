@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Effect } from "effect";
 import { makeRemote } from "../../utils/remotes.js";
@@ -62,12 +62,38 @@ export const badEntry = (over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
-export const writeRecord = (world: SettleSandbox, entries: ReadonlyArray<unknown>) =>
+export const writeRecord = (
+	world: SettleSandbox,
+	entries: ReadonlyArray<unknown>,
+	retired: ReadonlyArray<{ readonly topic: string; readonly commit: string }> = [],
+) =>
 	Effect.promise(() =>
 		writeFile(
 			join(world.gitDir, "okfit-submit.json"),
-			JSON.stringify({ version: 2, entries, conflicted: [], retired: [] }),
+			JSON.stringify({ version: 2, entries, conflicted: [], retired }),
 		),
+	);
+
+/** A local commit on `okf/local` as okfit makes one for `topic`, adding `alpha/<topic>.md`. Its id. */
+export const localCommit = (world: SettleSandbox, topic: string) =>
+	Effect.promise(async () => {
+		if (git(world.kb, ["rev-parse", "--abbrev-ref", "HEAD"]).trim() !== "okf/local") {
+			git(world.kb, ["checkout", "-q", "-b", "okf/local"]);
+		}
+		await writeFile(join(world.kb, "alpha", `${topic}.md`), note(`\n\nEdit for ${topic}.`));
+		git(world.kb, ["add", "-A"]);
+		git(world.kb, ["commit", "-qm", `Edit for ${topic}\n\nOkfit-Topic: ${topic}\nOkfit-Branch: okf/${topic}`]);
+		return git(world.kb, ["rev-parse", "HEAD"]).trim();
+	});
+
+/** The in-flight record as the file holds it. */
+export const readRecord = (world: SettleSandbox) =>
+	Effect.promise(
+		async () =>
+			JSON.parse(await readFile(join(world.gitDir, "okfit-submit.json"), "utf8")) as {
+				readonly entries: ReadonlyArray<unknown>;
+				readonly retired: ReadonlyArray<unknown>;
+			},
 	);
 
 /** A lock file naming `pid`, written just now (so only the pid, never the age, can make it stale). */

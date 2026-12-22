@@ -1,6 +1,8 @@
+import { UntrustedText } from "@effected/kit";
 import type { DateTime, Duration, Effect, Path } from "effect";
 import { Schema } from "effect";
 import type { Digest } from "effect/crypto";
+import type { CodeSource } from "./CoreCode.js";
 import type { Diagnostic } from "./Diagnostic.js";
 import { DiagnosticCode } from "./Diagnostic.js";
 import type { FactKey } from "./Facts.js";
@@ -14,12 +16,23 @@ import type { OutsideService, OutsideState } from "./OutsideFacts.js";
 export type CheckScope = "document" | "bundle" | "set";
 
 /**
- * Whether a check runs today: `planned` answers "not implemented" and never runs; `unavailable` is one a
- * front end switched off.
+ * The status of a check that cannot run here, with the reason a person reads in `okfit context` and
+ * `describe_vocabulary`.
  *
  * @public
  */
-export type CheckStatus = "implemented" | "planned" | "unavailable";
+export interface CheckUnavailable {
+	readonly unavailable: string;
+}
+
+/**
+ * Whether a check runs today; only `implemented` does. `planned` answers "not implemented"; {@link CheckUnavailable}
+ * says why the check cannot run; `disabled-by-front-end` marks one a front end switched off, which the engine sets and
+ * no check declares (`Check.make` refuses it).
+ *
+ * @public
+ */
+export type CheckStatus = "implemented" | "planned" | "disabled-by-front-end" | CheckUnavailable;
 
 /**
  * The facts a check reads, by the name its `run` receives them under.
@@ -49,9 +62,12 @@ export interface MemoizedInput<T extends CheckReads> {
 	readonly file: string | undefined;
 	readonly values: ReadValues<T>;
 	/**
-	 * The codes of the check configured `off` for this root, so a check that weighs one code at a cost (a digest, a
-	 * lookup) can skip it. The runner reruns the check when a code's severity changes, so the set is as current as the
-	 * result. Absent when the caller says nothing, which means none is off.
+	 * The codes of the check that are `off`, so a check that weighs one code at a cost (a digest, a lookup) can skip it:
+	 * for a document run those `off` at its file, for a bundle run those `off` in every file. A code that is `off` in
+	 * `[lint]` and set by an override is therefore not in the set of a bundle run. A document check does not run at all
+	 * for a file where every one of its codes is `off`, so a finding that run would give about another file is not given:
+	 * a check that reports about other files has the bundle scope. The runner reruns the check when a code's severity
+	 * changes, so the set is as current as the result. Absent when the caller says nothing, which means none is off.
 	 */
 	readonly off?: ReadonlySet<string> | undefined;
 }
@@ -103,7 +119,7 @@ export interface CheckDeclaration<T extends CheckReads, R, I extends MemoizedInp
 	readonly id: string;
 	/** The codes it may emit; severity is per code. */
 	readonly codes: ReadonlyArray<string>;
-	readonly source: "core.lint" | "core.conformance" | "profile";
+	readonly source: CodeSource;
 	readonly scope: CheckScope;
 	readonly status: CheckStatus;
 	readonly reads: T;
@@ -146,6 +162,9 @@ const isCode = Schema.is(DiagnosticCode);
 
 const OUTSIDE_STATES: ReadonlyArray<string> = ["git", "disk"];
 
+/** Whether `text` still says something as the one plain line a front end prints: not only spaces and hidden characters. */
+const isVisible = (text: string): boolean => UntrustedText.line(text, { limit: Number.POSITIVE_INFINITY }) !== "";
+
 const assertValid = (
 	spec: CheckDeclaration<CheckReads, unknown> & { readonly kind: string; readonly refresh?: unknown },
 ) => {
@@ -153,9 +172,17 @@ const assertValid = (
 	for (const code of spec.codes) {
 		if (!isCode(code)) {
 			throw new Error(
-				`Check "${spec.id}" declares code "${code}", which is neither a core code nor a profile code ("<namespace>/<name>")`,
+				`Check "${spec.id}" declares code "${code}", which is neither a core code (its families' codes included) nor a profile code ("<namespace>/<name>")`,
 			);
 		}
+	}
+	if (spec.status === "disabled-by-front-end") {
+		throw new Error(
+			`Check "${spec.id}" declares status "disabled-by-front-end", which only a front end's switch gives`,
+		);
+	}
+	if (typeof spec.status === "object" && !isVisible(spec.status.unavailable)) {
+		throw new Error(`Check "${spec.id}" is unavailable and gives no reason`);
 	}
 	if (spec.kind === "memoized" && spec.refresh !== undefined) {
 		throw new Error(`Check "${spec.id}" is memoized and cannot declare refresh`);
@@ -182,9 +209,9 @@ const assertValid = (
 export const Check = {
 	/**
 	 * Declares a check. Throws (a programming error) when `codes` is empty, a code is not a core `LintCode` or
-	 * `ConformanceCode` and not a profile code (`<namespace>/<name>`), a memoized
-	 * check declares `refresh`, or a bundle- or set-scope check reads a document-scope fact (a document-scope check
-	 * may read a fact of any scope, and a set-scope check may read bundle- and set-scope facts). A memoized check's
+	 * `ConformanceCode`, not a code of a family core owns (`markdown/<alias>`) and not a profile code
+	 * (`<namespace>/<name>`), `status` is `disabled-by-front-end` or an `unavailable` with no visible reason, a memoized check declares `refresh`, or a bundle- or set-scope check reads a
+	 * document-scope fact (a document-scope check may read a fact of any scope, and a set-scope check may read bundle- and set-scope facts). A memoized check's
 	 * requirements are limited to the engine services core can name (`Digest.Digest` and `Path.Path`) at the type level, and its
 	 * `run` receives no clock (read `Facts.Now`). A memoized check that uses `GitFacts` or `DiskFacts` must declare
 	 * `requires: ["git"]` or `["disk"]`; a service it uses and did not declare does not compile. An opaque check

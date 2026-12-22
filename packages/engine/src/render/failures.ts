@@ -1,5 +1,15 @@
 import { isCheckFailure } from "../checkFailure.js";
 import type { RenderedDiagnostic } from "./sort.js";
+import type { DiagnosticSource } from "./source.js";
+
+/** Whether a source's findings come from checks that can fail, one finding per document, and so are folded. */
+const FOLDS: Readonly<Record<DiagnosticSource, boolean>> = {
+	"core.conformance": false,
+	"core.lint": true,
+	profile: true,
+	migrate: false,
+	markdown: true,
+};
 
 /**
  * Folds the findings a failed check, a core one or a profile's, left on several documents into one, on the first, for a report a front end has
@@ -22,8 +32,7 @@ export const foldCheckFailures = (
 	const more = new Map<number, number>();
 	const kept: Array<RenderedDiagnostic> = [];
 	for (const diagnostic of diagnostics) {
-		const ownsCheck = diagnostic.source === "core.lint" || diagnostic.source === "profile";
-		if (!ownsCheck || diagnostic.file === "" || !isCheckFailure(diagnostic.message)) {
+		if (!FOLDS[diagnostic.source] || diagnostic.file === "" || !isCheckFailure(diagnostic.message)) {
 			kept.push(diagnostic);
 			continue;
 		}

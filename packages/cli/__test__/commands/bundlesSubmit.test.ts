@@ -417,6 +417,18 @@ describe("what a submit says since settle", () => {
 		assert.deepStrictEqual(humanSubmit([updated({ checkoutMoved: false })]), [
 			"alpha: updated #12 on okf/fix-a (2 files); the pull request was updated but the checkout was left as it is: the next okfit bundles settle alpha finishes it",
 		]);
+		assert.strictEqual(
+			rowOf(updated({ checkoutMoved: false }))?.remediation,
+			"the pull request was updated but the checkout was left as it is: the next okfit bundles settle alpha finishes it",
+		);
+	});
+
+	it("an update whose edits stay working changes names no settle that would move them now", () => {
+		const stay = updated({ checkoutMoved: false, editsStay: true });
+		const text =
+			"the pull request was updated but the checkout was left as it is: the submitted edits are still working changes there, so keep them until #12 is merged; the okfit bundles settle alpha after that clears them";
+		assert.deepStrictEqual(humanSubmit([stay]), [`alpha: updated #12 on okf/fix-a (2 files); ${text}`]);
+		assert.strictEqual(rowOf(stay)?.remediation, text);
 	});
 
 	it("an update's row carries the pull request, the branch, the paths and whether the checkout moved", () => {
@@ -428,6 +440,69 @@ describe("what a submit says since settle", () => {
 			paths: ["a/idea.md", "a/other.md"],
 			checkout_moved: true,
 		});
+	});
+
+	it("an update whose title GitHub did not take says so", () => {
+		const kept = updated({ titleKept: true });
+		assert.deepStrictEqual(humanSubmit([kept]), [
+			"alpha: updated #12 on okf/fix-a (2 files); the commit has the new title, but GitHub did not confirm it for #12: check the pull request's title",
+		]);
+		const row = rowOf(kept);
+		assert.strictEqual(row?.title_kept, true);
+		assert.strictEqual(
+			row?.remediation,
+			"the commit has the new title, but GitHub did not confirm it for #12: check the pull request's title",
+		);
+		assert.strictEqual(submitExitCode([kept]), 0);
+		const both = humanSubmit([updated({ checkoutMoved: false, titleKept: true })])[0] ?? "";
+		assert.include(both, "the next okfit bundles settle alpha finishes it; the commit has the new title");
+		assert.strictEqual(
+			rowOf(updated({ checkoutMoved: false, titleKept: true }))?.remediation,
+			"the pull request was updated but the checkout was left as it is: the next okfit bundles settle alpha finishes it; the commit has the new title, but GitHub did not confirm it for #12: check the pull request's title",
+		);
+	});
+
+	const WAY_ON =
+		"nothing was pushed, and the pull request of fix-a still needs its change resolved: edit the files and submit the topic again (okfit bundles settle alpha says why it waits); a patch an earlier run saved under okfit-settle/ in the checkout's git directory may hold edits the files lack, so look there first; giving it up is the user's call: okfit bundles settle alpha --drop fix-a, which leaves the pull request open";
+
+	it("a marked entry with nothing to push names the drop as the user's call, once", () => {
+		const open: SubmitOutcome = { _tag: "AlreadyOpen", checkout: "alpha", pr: 12, dropTopic: "fix-a" };
+		assert.deepStrictEqual(humanSubmit([open]), [`alpha: already open as #12 (${WAY_ON})`]);
+		assert.strictEqual(rowOf(open)?.remediation, WAY_ON);
+		assert.strictEqual(submitExitCode([open]), 0);
+		const nothing: SubmitOutcome = {
+			_tag: "NothingToSubmit",
+			checkout: "alpha",
+			notCarried: [],
+			alreadyOn: Option.some({ branch: "main", paths: ["a/idea.md"] }),
+			dropTopic: "fix-a",
+		};
+		const merged = "the checkout still holds edits main already has, as working changes; discard them (a/idea.md)";
+		assert.deepStrictEqual(humanSubmit([nothing]), [`alpha: nothing to submit (${merged}; ${WAY_ON})`]);
+		assert.strictEqual(rowOf(nothing)?.remediation, `${merged}; ${WAY_ON}`);
+	});
+
+	it("a marked entry whose resolution was committed by hand: the commits, never just 'edit the files'", () => {
+		const open: SubmitOutcome = {
+			_tag: "AlreadyOpen",
+			checkout: "alpha",
+			pr: 12,
+			dropTopic: "fix-a",
+			unrecorded: "HEAD holds commits okfit did not record (abc); keep them, then submit again",
+		};
+		const text = WAY_ON.replace(
+			"edit the files and submit the topic again",
+			"HEAD holds commits okfit did not record (abc); keep them, then submit again",
+		);
+		assert.notStrictEqual(text, WAY_ON);
+		assert.deepStrictEqual(humanSubmit([open]), [`alpha: already open as #12 (${text})`]);
+		assert.strictEqual(rowOf(open)?.remediation, text);
+	});
+
+	it("a drop topic that is not a topic is never printed", () => {
+		const open: SubmitOutcome = { _tag: "AlreadyOpen", checkout: "alpha", pr: 12, dropTopic: "x; rm -rf ." };
+		assert.deepStrictEqual(humanSubmit([open]), ["alpha: already open as #12"]);
+		assert.notProperty(rowOf(open), "remediation");
 	});
 
 	it("a hold behind an entry that needs resolving names its topic and the command to resolve it", () => {
@@ -450,13 +525,12 @@ describe("what a submit says since settle", () => {
 		assert.deepStrictEqual(rowOf(hostile), rowOf(OUTCOMES.held as SubmitOutcome));
 	});
 
-	it("each of the six refusals the settle step added has a human line and exits 64", () => {
+	it("five of the six refusals the settle step added carry a hint; each exits 64", () => {
 		const hint: Readonly<Record<string, string>> = {
 			busy: "run it again once the other okfit run is done",
 			unsettled: "run okfit bundles settle alpha",
-			"unresolved-conflict": "resolve the conflict markers in those files, then submit again",
 			"foreign-commit": "a person pushed to the pull request's branch",
-			"in-merge-queue": "the pull request is in the merge queue; submit again once it merges",
+			"in-merge-queue": "the pull request is in the merge queue; submit again once it leaves the queue",
 			"pull-request-not-open": "run okfit bundles settle alpha to land or withdraw it",
 		};
 		for (const [code, text] of Object.entries(hint)) {
@@ -466,6 +540,21 @@ describe("what a submit says since settle", () => {
 			assert.include(line, text, code);
 			assert.strictEqual(submitExitCode([refused]), 64, code);
 		}
+	});
+
+	it("unsettled says the settle command once when the engine's message already gives it", () => {
+		const message =
+			"the pull request #1 of fix-a is merged but still in flight: settle could not land it (checkout); run okfit bundles settle alpha to see why, then submit again";
+		const refused: SubmitOutcome = { _tag: "Refused", checkout: "alpha", code: "unsettled", message };
+		assert.deepStrictEqual(humanSubmit([refused]), [`alpha: refused (unsettled): ${message}`]);
+	});
+
+	it("unresolved-conflict says the remedy once: the engine's message already ends with it", () => {
+		const message =
+			"a.md holds more conflict marker lines (starting <<<<<<< or >>>>>>>) than okfit counted as the file's own; resolve the conflict settle wrote there, or, if it is resolved and those lines are an example, reword the example, then submit again";
+		const refused: SubmitOutcome = { _tag: "Refused", checkout: "alpha", code: "unresolved-conflict", message };
+		assert.deepStrictEqual(humanSubmit([refused]), [`alpha: refused (unresolved-conflict): ${message}`]);
+		assert.strictEqual(submitExitCode([refused]), 64);
 	});
 
 	it("a refusal that existed before keeps its released line", () => {
@@ -483,6 +572,7 @@ describe("the settle step's notes on a submit", () => {
 		unapplied: [],
 		leftover: [],
 		conflicted: [],
+		overwrittenGenerated: [],
 		...over,
 	});
 	const rowOf = (outcome: SubmitOutcome) => {
@@ -533,6 +623,38 @@ describe("the settle step's notes on a submit", () => {
 			lines.join("\n"),
 		);
 		assert.deepStrictEqual((rowOf(outcome).settled as { unapplied: unknown }).unapplied, ["alpha/gone.md"]);
+	});
+
+	it("names a conflict path that leads out of the checkout; without one there is no key", () => {
+		const outcome = { ...submitted(), settled: step({ outside: ["escape/x.md"] }) };
+		assert.deepStrictEqual(humanSubmit([outcome]).slice(1), [
+			"alpha: no longer waiting for a conflict in: escape/x.md (it leads out of the checkout)",
+		]);
+		assert.deepStrictEqual((rowOf(outcome).settled as { outside?: unknown }).outside, ["escape/x.md"]);
+		const two = { ...submitted(), settled: step({ conflicted: ["a.md"], outside: ["escape/x.md", "/etc/passwd"] }) };
+		assert.deepStrictEqual(humanSubmit([two]).slice(1), [
+			"alpha: conflict markers in: a.md",
+			"alpha: no longer waiting for a conflict in: escape/x.md, <outside the checkout> (they lead out of the checkout)",
+		]);
+		assert.notProperty(
+			rowOf({ ...submitted(), settled: step({ saved: ["okfit-settle/a.patch"] }) }).settled,
+			"outside",
+		);
+	});
+
+	it("names the generated files whose working edits the step replaced, placed as paths", () => {
+		const outcome = { ...submitted(), settled: step({ overwrittenGenerated: ["alpha/index.md"] }) };
+		assert.deepStrictEqual(humanSubmit([outcome]), [
+			"alpha: submitted #12 https://github.com/o/kb/pull/12",
+			"alpha: generated files whose working edits were replaced: alpha/index.md",
+		]);
+		assert.deepStrictEqual((rowOf(outcome).settled as { overwritten_generated?: unknown }).overwritten_generated, [
+			"alpha/index.md",
+		]);
+		const outside = { ...submitted(), settled: step({ overwrittenGenerated: ["/etc/passwd"] }) };
+		assert.deepStrictEqual((rowOf(outside).settled as { overwritten_generated?: unknown }).overwritten_generated, [
+			"<outside the checkout>",
+		]);
 	});
 
 	it("record and GitHub values go through settle's own checks: no hostile topic or path reaches a line", () => {

@@ -18,12 +18,25 @@ const REASON_TEXT = {
 } as const satisfies Record<DriftReason, string>;
 
 /**
+ * What the re-verify prompt decided. `shown` is the text of the concept file as it was shown, for `runVerify` to
+ * compare with (#605); it is set only when something was printed about the concept.
+ *
+ * @internal
+ */
+export type Reverify = { readonly proceed: false } | { readonly proceed: true; readonly shown?: string };
+
+/**
  * An interactive single-id `okfit verify <id>` on a drifted concept shows what
  * changed since the verification was bound and asks `Re-verify <id>?` before
- * `runVerify` writes anything. Resolves to `false` when the person declines
- * (the caller exits 0 with nothing written) and to `true` for everything else:
- * not drifted, not interactive, `--no-diff`, `--dry-run`, or a prompt that
- * cannot mount (a pipe never blocks).
+ * `runVerify` writes anything. Resolves to `{ proceed: false }` when the person
+ * declines (the caller exits 0 with nothing written) and to `{ proceed: true }`
+ * for everything else: a "yes", not drifted, not interactive, `--no-diff`,
+ * `--dry-run`, or a prompt that cannot mount (a pipe never blocks). Only a run
+ * that printed what changed carries `shown`, so an edit made while the prompt
+ * was up is refused by the write and never verified unseen.
+ *
+ * The patch is read from disk just after the inspection's load, so an edit
+ * between the two is refused although it was shown: never a wrong verification.
  *
  * The gate is `CliInteractive`, the same audience and terminal decision
  * `syncWithConfirm` uses: a person on a terminal, never the agent or CI
@@ -54,7 +67,7 @@ export const confirmReverify = (options: {
 	readonly status?: "stable" | "draft";
 }) =>
 	Effect.gen(function* () {
-		if (options.noDiff || options.dryRun || !(yield* CliInteractive)) return true;
+		if (options.noDiff || options.dryRun || !(yield* CliInteractive)) return { proceed: true } satisfies Reverify;
 		// A human the allow-list refuses fails here, before any patch or prompt is shown.
 		yield* Derivation.verifier({ cwd: options.projectRoot, config: options.config });
 		const inspection = yield* inspectDrift({
@@ -66,7 +79,7 @@ export const confirmReverify = (options: {
 			// OKF 0.3 5.4: inspectDrift refuses an unknown status exactly as the write would, before any diff or prompt.
 			...(options.status === undefined ? {} : { status: options.status }),
 		});
-		if (inspection.drift === null) return true;
+		if (inspection.drift === null) return { proceed: true } satisfies Reverify;
 		const change: ChangeSince | undefined =
 			inspection.drift === "unbound" || inspection.boundAt === undefined
 				? ({ _tag: "no-baseline", reason: "unbound" } satisfies ChangeSince)
@@ -86,5 +99,7 @@ export const confirmReverify = (options: {
 		const answer = yield* CliUi.prompt(Confirm.screen({ message: `Re-verify ${inspection.id}?`, initial: false })).pipe(
 			Effect.catchTag("NotInteractive", () => Effect.succeed(undefined)),
 		);
-		return answer === undefined || answer.confirmed;
+		return answer === undefined || answer.confirmed
+			? ({ proceed: true, shown: inspection.source } satisfies Reverify)
+			: ({ proceed: false } satisfies Reverify);
 	});

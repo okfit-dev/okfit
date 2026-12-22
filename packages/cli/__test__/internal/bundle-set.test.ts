@@ -1,12 +1,15 @@
+import { chmod, mkdir, realpath, rename, symlink } from "node:fs/promises";
+import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import type { BundleEntry } from "@okfit/engine";
-import { Effect, Option } from "effect";
+import { Effect, FileSystem, Layer, Option, PlatformError } from "effect";
 import { TestConsole } from "effect/testing";
 import type { ProjectSet } from "../../src/internal/bundle-set.js";
 import {
 	actingBundles,
 	bundleHeading,
 	documentBundle,
+	holdingBundle,
 	printSkipped,
 	printUnavailable,
 	printUnreadable,
@@ -420,6 +423,186 @@ describe("documentBundle", () => {
 					assert.include(reason, "forged");
 				}).pipe(Effect.provide(TestPlatform)),
 			),
+		),
+	);
+});
+
+describe("holdingBundle, a path argument", () => {
+	const files = [
+		["a/x.md", module("X")],
+		["b/y.md", module("Y")],
+	] as const;
+	const two = (root: string) => [
+		entryOf(join(root, "a"), "read-write", { name: "a", realRoot: join(root, "a") }),
+		entryOf(join(root, "b"), "read-write", { name: "b", realRoot: join(root, "b") }),
+	];
+	const real = (dir: string) => Effect.promise(() => realpath(dir));
+
+	it.effect("does not resolve a bundle root the set already resolved", () =>
+		withBundle(files, (dir) =>
+			Effect.gen(function* () {
+				const root = yield* real(dir);
+				const resolved: Array<string> = [];
+				const recording = Layer.effect(
+					FileSystem.FileSystem,
+					Effect.map(FileSystem.FileSystem, (fs) => ({
+						...fs,
+						realPath: (path: string) => {
+							resolved.push(path);
+							return fs.realPath(path);
+						},
+					})),
+				);
+				const holder = yield* holdingBundle(projectOf(two(root)), ["b/y.md"], root).pipe(Effect.provide(recording));
+				assert.strictEqual(holder.name, "b");
+				assert.deepStrictEqual(resolved, [join(root, "b/y.md")]);
+			}).pipe(Effect.provide(TestPlatform)),
+		),
+	);
+
+	it.effect("a path through a link belongs to the bundle it resolves into", () =>
+		withBundle(files, (dir) =>
+			Effect.gen(function* () {
+				const root = yield* real(dir);
+				yield* Effect.promise(() => symlink(join(root, "b/y.md"), join(root, "a/link.md")));
+				assert.strictEqual((yield* holdingBundle(projectOf(two(root)), ["a/link.md"], root)).name, "b");
+			}).pipe(Effect.provide(TestPlatform)),
+		),
+	);
+
+	it.effect("a path outside every bundle by name belongs to the bundle its link leads into", () =>
+		withBundle(files, (dir) =>
+			Effect.gen(function* () {
+				const root = yield* real(dir);
+				yield* Effect.promise(() => symlink(join(root, "b"), join(root, "alias")));
+				assert.strictEqual((yield* holdingBundle(projectOf(two(root)), ["alias/y.md"], root)).name, "b");
+			}).pipe(Effect.provide(TestPlatform)),
+		),
+	);
+
+	it.effect("a bundle placed through the consumer's link is matched by its real root", () =>
+		withBundle(files, (dir) =>
+			Effect.gen(function* () {
+				const root = yield* real(dir);
+				yield* Effect.promise(async () => {
+					await mkdir(join(root, "store"));
+					await rename(join(root, "b"), join(root, "store/b"));
+					await symlink(join(root, "store/b"), join(root, "b"));
+				});
+				const [a] = two(root);
+				if (a === undefined) return assert.fail("no bundle a");
+				const b = entryOf(join(root, "b"), "read-write", { name: "b", realRoot: join(root, "store/b") });
+				for (const arg of ["b/y.md", "store/b/y.md"]) {
+					assert.strictEqual((yield* holdingBundle(projectOf([a, b]), [arg], root)).name, "b", arg);
+				}
+			}).pipe(Effect.provide(TestPlatform)),
+		),
+	);
+
+	it.effect("a missing path under one bundle's root is looked up as an id", () =>
+		withBundle([...files, ["b/a/z.md", module("Z")]], (dir) =>
+			Effect.gen(function* () {
+				const root = yield* real(dir);
+				// `a/z` does not exist under bundle a, and is the id of a concept in b.
+				assert.strictEqual((yield* holdingBundle(projectOf(two(root)), ["a/z"], root)).name, "b");
+			}).pipe(Effect.provide(TestPlatform)),
+		),
+	);
+
+	it.effect("--bundle must still agree with a path", () =>
+		withBundle(files, (dir) =>
+			Effect.gen(function* () {
+				const root = yield* real(dir);
+				const reason = yield* reasonOf(
+					holdingBundle(projectOf(two(root), { named: "a" }), ["b/y.md"], root) as Effect.Effect<
+						BundleEntry,
+						ValidateUsageError,
+						FileSystem.FileSystem
+					>,
+				);
+				assert.strictEqual(reason, "--bundle a disagrees with b/y.md, which lies in bundle b");
+			}).pipe(Effect.provide(TestPlatform)),
+		),
+	);
+
+	it.effect("a path whose real path cannot be resolved belongs to the bundle that holds it by name", () =>
+		withBundle(files, (dir) =>
+			Effect.gen(function* () {
+				const root = yield* real(dir);
+				// The set placed b behind a link, so only its `root` holds the argument.
+				const [a] = two(root);
+				if (a === undefined) return assert.fail("no bundle a");
+				const b = entryOf(join(root, "b"), "read-write", { name: "b", realRoot: join(root, "store/b") });
+				const unresolvable = Layer.effect(
+					FileSystem.FileSystem,
+					Effect.map(FileSystem.FileSystem, (fs) => ({
+						...fs,
+						realPath: (path: string) =>
+							Effect.fail(
+								PlatformError.systemError({
+									_tag: "PermissionDenied",
+									module: "FileSystem",
+									method: "realPath",
+									pathOrDescriptor: path,
+								}),
+							),
+					})),
+				);
+				const holder = yield* holdingBundle(projectOf([a, b]), ["b/y.md"], root).pipe(Effect.provide(unresolvable));
+				assert.strictEqual(holder.name, "b");
+			}).pipe(Effect.provide(TestPlatform)),
+		),
+	);
+});
+
+describe("holdingBundle, an id beside a bundle that cannot be read", () => {
+	const files = [
+		["lost/w.md", module("W")],
+		["a/x.md", module("X")],
+		["a/both.md", module("Both")],
+		["b/z.md", module("Z")],
+		["b/both.md", module("Both")],
+	] as const;
+	/** The three bundles, the file of `lost` unreadable (removing the fixture needs only its directory). */
+	const project = (root: string) =>
+		Effect.promise(async () => {
+			await chmod(join(root, "lost/w.md"), 0o000);
+			return projectOf(["lost", "a", "b"].map((name) => entryOf(join(root, name), "read-write", { name })));
+		});
+
+	it.effect("fails with the load failure, as it always did", () =>
+		withBundle(files, (root) =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(holdingBundle(yield* project(root), ["z"], root));
+				assert.strictEqual(error._tag, "BundleReadError");
+			}).pipe(Effect.provide(TestPlatform)),
+		),
+	);
+
+	it.effect("tolerant: answers the one readable holder", () =>
+		withBundle(files, (root) =>
+			Effect.gen(function* () {
+				assert.strictEqual((yield* holdingBundle(yield* project(root), ["z"], root, { tolerant: true })).name, "b");
+			}).pipe(Effect.provide(TestPlatform)),
+		),
+	);
+
+	it.effect("tolerant: with no readable holder it is still the load failure, since that bundle may hold the id", () =>
+		withBundle(files, (root) =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(holdingBundle(yield* project(root), ["nope"], root, { tolerant: true }));
+				assert.strictEqual(error._tag, "BundleReadError");
+			}).pipe(Effect.provide(TestPlatform)),
+		),
+	);
+
+	it.effect("tolerant: two readable holders are still ambiguous", () =>
+		withBundle(files, (root) =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(holdingBundle(yield* project(root), ["both"], root, { tolerant: true }));
+				assert.instanceOf(error, ValidateUsageError);
+				assert.include(error.message, "both is held by bundles a, b; name one with --bundle");
+			}).pipe(Effect.provide(TestPlatform)),
 		),
 	);
 });

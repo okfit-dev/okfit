@@ -1,6 +1,6 @@
-import type { AnyCheck, OkfitConfig, ProfileApi, ProfileManifest, ProfileRegister } from "@okfit/core";
-import { Check, Diagnostic, DiagnosticRange, Facts, Profile } from "@okfit/core";
-import { Effect, Path, Result, Schema } from "effect";
+import type { AnyCheck, LintProfile, OkfitConfig, ProfileApi, ProfileManifest, ProfileRegister } from "@okfit/core";
+import { Check, Diagnostic, DiagnosticRange, Profile, ProfileFacts } from "@okfit/core";
+import { Effect, Option, Path, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { plainLine } from "../render/plainLine.js";
 
@@ -76,12 +76,24 @@ export interface LoadedProfile {
 	/** Where the profile was read from, as it is shown (a path inside the project, or a package name); absent for a built-in. */
 	readonly path?: string;
 	readonly manifest: ProfileManifest;
-	/** The manifest's definition tables (`concepts`, `bundle.non_concepts`, `lint`, `types`, `tags`) as the partial config merged as `DEFAULTS < profile < file`. */
+	/**
+	 * The manifest's definition tables (`concepts`, `bundle.non_concepts`, `lint`, `markdown`, `overrides`, `types`,
+	 * `tags`) as the partial config merged as `DEFAULTS < profile < file`.
+	 */
 	readonly config: OkfitConfig;
 	/** The checks the profile adds, each under the id the engine runs it by. A constant list. */
 	readonly checks: ReadonlyArray<AnyCheck>;
 	readonly code: ProfileCodeState;
 }
+
+/** The loaded profile as core's unknown lint key functions take it, `undefined` when none is loaded. @internal */
+export const lintProfileOf = (profile: Option.Option<LoadedProfile>): LintProfile | undefined =>
+	Option.getOrUndefined(
+		Option.map(profile, ({ manifest }) => ({
+			namespace: manifest.profile.name,
+			codes: Object.keys(manifest.codes ?? {}),
+		})),
+	);
 
 /** The one key the contract check needs: a positive whole number, read apart from every other key of the manifest. */
 const ContractOnly = Schema.Struct({
@@ -108,6 +120,8 @@ const configOf = (manifest: ProfileManifest): OkfitConfig => ({
 	...(manifest.concepts === undefined ? {} : { concepts: manifest.concepts }),
 	...(manifest.bundle === undefined ? {} : { bundle: manifest.bundle }),
 	...(manifest.lint === undefined ? {} : { lint: manifest.lint }),
+	...(manifest.markdown === undefined ? {} : { markdown: manifest.markdown }),
+	...(manifest.overrides === undefined ? {} : { overrides: manifest.overrides }),
 	...(manifest.types === undefined ? {} : { types: manifest.types }),
 	...(manifest.tags === undefined ? {} : { tags: manifest.tags }),
 	extensions: {},
@@ -120,7 +134,7 @@ const configOf = (manifest: ProfileManifest): OkfitConfig => ({
 const api: ProfileApi = {
 	contract: Profile.CONTRACT.current,
 	Check,
-	Facts,
+	Facts: ProfileFacts,
 	Diagnostic,
 	DiagnosticRange,
 	Effect,
@@ -182,7 +196,8 @@ const mismatches = (manifest: ProfileManifest, checks: ReadonlyArray<AnyCheck>):
 			);
 		}
 		if (check.status !== "implemented") {
-			problems.push(`check "${check.id}" has status "${check.status}" but a profile's check is "implemented"`);
+			const status = typeof check.status === "object" ? "unavailable" : check.status;
+			problems.push(`check "${check.id}" has status "${status}" but a profile's check is "implemented"`);
 		}
 		if (check.source !== "profile") {
 			problems.push(`check "${check.id}" has source "${check.source}" but a profile's check is "profile"`);

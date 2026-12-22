@@ -8,7 +8,7 @@ tags:
 status: draft
 generated:
   by: okfit/claude-code
-  at: 2026-12-08T07:51:11Z
+  at: 2026-12-22T03:32:32Z
 sources:
   - resource: ../../packages/lsp/src/session/registry.ts
     title: The registry of sessions keyed by bundle root, the set resolution and the access it holds.
@@ -20,7 +20,7 @@ sources:
     title: The publisher, the set report and the refused-checkout finding.
 x-okfit-integrity:
   generated:
-    body: 60056d5e1e06a157
+    body: 52572548b6aae556
 ---
 
 # The language server serves every present bundle, one bundle per document, chosen by path
@@ -89,6 +89,9 @@ reports). The session stays; the next revalidate that succeeds clears it.
   A file opened in a mounted bundle would still get no diagnostics and no actions.
 - **Refusing every edit server-side.** The server writes nothing; the client applies
   edits, so the guard has to be what the server offers and re-checks.
+- **Renaming a concept across bundles from the editor (#723).** The language server gets no
+  cross-bundle rename; moving a concept is `okfit mv`, which rewrites the references in the
+  other writable bundles too.
 
 ## Cost
 

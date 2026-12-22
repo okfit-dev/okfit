@@ -2,12 +2,15 @@ import type { Effect, Path } from "effect";
 import { Result, Schema, SchemaIssue } from "effect";
 import type { Digest } from "effect/crypto";
 import type { AnyCheck, Check } from "./Check.js";
+import type { CodeSource } from "./CoreCode.js";
 import type { Diagnostic, DiagnosticCode, DiagnosticRange } from "./Diagnostic.js";
-import { ConformanceCode, isLintCode } from "./Diagnostic.js";
-import type { Facts } from "./Facts.js";
+import { ConformanceCode, codeSourceOf, isLintCode } from "./Diagnostic.js";
+import type { ProfileFacts } from "./Facts.js";
+import { unknownFamilyKeys } from "./FamilyConfig.js";
+import type { FileSelector } from "./FileScope.js";
 import { shown, unsafeBodyProblem, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
 import type { LintKey } from "./LintTable.js";
-import { LintLevel, PROFILE_MAY_DEFAULT, unknownLintKeys } from "./LintTable.js";
+import { LintLevel, PROFILE_MAY_DEFAULT } from "./LintTable.js";
 import { okfitConfigFields } from "./OkfitConfig.js";
 import type { NamespacedName, ProfileCode } from "./ProfileCode.js";
 import {
@@ -141,9 +144,34 @@ const ProfileLayout = Schema.Struct({
 
 interface ManifestShape {
 	readonly lint?: Readonly<Record<string, unknown>>;
+	readonly overrides?: Readonly<
+		Record<string, FileSelector & { readonly lint?: Readonly<Record<string, unknown>> | undefined }>
+	>;
 	readonly codes?: Readonly<Record<string, typeof ProfileCodeDeclaration.Type>>;
 	readonly checks?: Readonly<Record<string, typeof ProfileCheckDeclaration.Type>>;
 }
+
+/**
+ * The keys of one `[lint]`-shaped table (`at` is its path) that a profile may not set. A profile defaults its own codes and
+ * the core codes about a bundle's content, never a trust, provenance, confinement or config code (PROFILE_MAY_DEFAULT is
+ * the one list). A namespace table is a profile's own codes.
+ */
+const deniedLintProblems = (
+	lint: Readonly<Record<string, unknown>> | undefined,
+	at: ReadonlyArray<string>,
+): ReadonlyArray<Schema.FilterIssue> =>
+	Object.entries(lint ?? {}).flatMap(([key, level]) =>
+		typeof level === "string" &&
+		Object.hasOwn(PROFILE_MAY_DEFAULT, key) &&
+		PROFILE_MAY_DEFAULT[key as LintKey] === false
+			? [
+					{
+						path: [...at, key],
+						issue: `a profile may not set a default for the core code "${key.replaceAll("_", "-")}" ([${at.join(".")}] ${key}): it guards trust, provenance, confinement or the config, so only the project's own config sets it`,
+					},
+				]
+			: [],
+	);
 
 /** The cross-table rules the field schemas cannot hold: what a manifest may not say about its own codes and checks. */
 const manifestProblems = (manifest: ManifestShape): ReadonlyArray<Schema.FilterIssue> => {
@@ -157,14 +185,13 @@ const manifestProblems = (manifest: ManifestShape): ReadonlyArray<Schema.FilterI
 			});
 		}
 	}
-	// A profile defaults its own codes and the core codes about a bundle's content, never a trust, provenance,
-	// confinement or config code (PROFILE_MAY_DEFAULT is the one list). A namespace table is a profile's own codes.
-	for (const [key, level] of Object.entries(manifest.lint ?? {})) {
-		if (typeof level !== "string") continue;
-		if (Object.hasOwn(PROFILE_MAY_DEFAULT, key) && PROFILE_MAY_DEFAULT[key as LintKey] === false) {
+	problems.push(...deniedLintProblems(manifest.lint, ["lint"]));
+	for (const [id, override] of Object.entries(manifest.overrides ?? {})) {
+		problems.push(...deniedLintProblems(override.lint, ["overrides", id, "lint"]));
+		if (override.files === undefined && override.kinds === undefined) {
 			problems.push({
-				path: ["lint", key],
-				issue: `a profile may not set a default for the core code "${key.replaceAll("_", "-")}" ([lint] ${key}): it guards trust, provenance, confinement or the config, so only the project's own config sets it`,
+				path: ["overrides", id],
+				issue: `override "${id}" selects nothing: set files, kinds or both`,
 			});
 		}
 	}
@@ -277,9 +304,10 @@ export type ProfileHeader = typeof ProfileHeader.Type;
 
 /**
  * The schema of `okfit-profile.toml`, over an already-parsed TOML value (core parses no file). Built from
- * `OkfitConfig`'s own pieces, so the definition tables (`[concepts]`, `[types]`, `[tags]`, `[lint]`) and
- * `[bundle] non_concepts` are the same schemas, `[profile]` adds the identity, `[codes]` and `[checks]` add what the
- * profile owns, `[[docs_presets]]` is the docs presets as data, and `[layout]` is `okfit init`'s scaffolding.
+ * `OkfitConfig`'s own pieces, so the definition tables (`[concepts]`, `[types]`, `[tags]`, `[lint]`,
+ * `[markdown]`, `[overrides]`) and `[bundle] non_concepts` are the same schemas, `[profile]` adds the identity,
+ * `[codes]` and `[checks]` add what the profile owns, `[[docs_presets]]` is the docs presets as data, and `[layout]` is
+ * `okfit init`'s scaffolding.
  *
  * Decode a manifest with {@link Profile.decodeManifest}, the one documented way: this schema alone ignores a key it
  * does not know, which would let a typo pass in silence. The schema is reached as `Profile.Manifest`; this name is
@@ -303,6 +331,8 @@ export const ProfileManifest = Schema.Struct({
 	types: okfitConfigFields.fields.types,
 	tags: okfitConfigFields.fields.tags,
 	lint: okfitConfigFields.fields.lint,
+	markdown: okfitConfigFields.fields.markdown,
+	overrides: okfitConfigFields.fields.overrides,
 	codes: Schema.optionalKey(
 		Schema.Record(Schema.String, ProfileCodeDeclaration)
 			.check(Schema.isPropertyNames(LocalName))
@@ -356,7 +386,8 @@ const segmentOf = (segment: PropertyKey | { readonly key: PropertyKey }): string
  * Decodes a parsed manifest strictly: a key the manifest does not know is a problem, not silence. It reports every
  * problem at once, each with its key path, in the order found: the schema's (an unknown key such as `[type.Recipe]`,
  * `[tag.x]` or `legacey = true` on a code, a bad value, a rule across tables) and, once the schema accepts the
- * manifest, the `[lint]` keys that set nothing (`[lint.recpes]`, from `unknownLintKeys`).
+ * manifest, the keys of `[lint]` and of each override's `lint` that set nothing (`[lint.recpes]`, from
+ * `unknownFamilyKeys`).
  */
 const decodeManifest = (input: unknown): Result.Result<ProfileManifest, ReadonlyArray<ManifestProblem>> => {
 	const decoded = decodeStrict(input);
@@ -369,7 +400,7 @@ const decodeManifest = (input: unknown): Result.Result<ProfileManifest, Readonly
 		);
 	}
 	const manifest = decoded.success;
-	const unknown = unknownLintKeys(manifest.lint, {
+	const unknown = unknownFamilyKeys(manifest, {
 		namespace: manifest.profile.name,
 		codes: Object.keys(manifest.codes ?? {}),
 	});
@@ -389,7 +420,8 @@ export interface ProfileApi {
 	/** The contract major this okfit writes (`Profile.CONTRACT.current`). */
 	readonly contract: number;
 	readonly Check: typeof Check;
-	readonly Facts: typeof Facts;
+	/** The facts a profile may read, not every fact core has. */
+	readonly Facts: typeof ProfileFacts;
 	readonly Diagnostic: typeof Diagnostic;
 	readonly DiagnosticRange: typeof DiagnosticRange;
 	readonly Effect: typeof Effect;
@@ -467,7 +499,7 @@ export const Profile: {
 	 */
 	readonly bundlePathProblem: (value: string) => string | undefined;
 	/** Where a finding with `code` renders in the JSON report: its `source`. */
-	readonly reportSource: (code: DiagnosticCode) => "core.conformance" | "core.lint" | "profile";
+	readonly reportSource: (code: DiagnosticCode) => CodeSource;
 } = Object.freeze({
 	Manifest: ProfileManifest,
 	Header: ProfileHeader,
@@ -488,8 +520,5 @@ export const Profile: {
 			return `${manifest.profile.name}/${code}`;
 		}),
 	bundlePathProblem,
-	reportSource: (code: DiagnosticCode): "core.conformance" | "core.lint" | "profile" => {
-		if (isConformanceCode(code)) return "core.conformance";
-		return isLintCode(code) ? "core.lint" : "profile";
-	},
+	reportSource: codeSourceOf,
 });

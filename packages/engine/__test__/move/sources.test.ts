@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Bundle } from "@okfit/core";
-import { Effect } from "effect";
+import { Effect, FileSystem } from "effect";
 import { readMarkdownSources } from "../../src/move/sources.js";
 import type { ProjectSeed } from "../fixtures/bundles.js";
 import { V03_PROJECT } from "../fixtures/bundles.js";
@@ -74,5 +74,48 @@ describe("readMarkdownSources", () => {
 				}),
 			),
 		),
+	);
+
+	// The migration caller asks for neither: a changed file is still `unreadable` there, and a missing one fails the read.
+	const readAfterLoad = (options: { readonly gone?: "fail" | "changed"; readonly remove: boolean }) =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const bundle = yield* Bundle.load({ root: ROOT });
+			if (options.remove) yield* fs.remove(`${ROOT}/README.md`);
+			const { gone } = options;
+			return yield* readMarkdownSources(bundle, { reserved: false, ...(gone === undefined ? {} : { gone }) });
+		});
+
+	it.effect("a file gone since the load fails the read, or is listed as changed when asked", () =>
+		Effect.gen(function* () {
+			for (const options of [{ remove: true }, { remove: true, gone: "fail" }] as const) {
+				const error = yield* Effect.flip(readAfterLoad(options).pipe(Effect.provide(projectPlatform(SEED))));
+				assert.strictEqual(error._tag === "PlatformError" ? error.reason._tag : error._tag, "NotFound");
+			}
+			const { sources, changed, unreadable } = yield* readAfterLoad({ remove: true, gone: "changed" }).pipe(
+				Effect.provide(projectPlatform(SEED)),
+			);
+			assert.deepStrictEqual({ changed, unreadable }, { changed: ["README.md"], unreadable: ["README.md"] });
+			assert.deepStrictEqual(
+				sources.map((s) => s.path),
+				["notes.md"],
+			);
+		}),
+	);
+
+	it.effect("a file replaced under the read is changed, and still unreadable", () =>
+		Effect.gen(function* () {
+			const file = `${ROOT}/README.md`;
+			let opens = 0;
+			const swap = MemoryFileSystem.interleave(
+				(fs) => Effect.andThen(fs.remove(file), fs.writeFileString(file, "# Again\n")),
+				{ path: file, at: "after", when: () => ++opens === 2 },
+			);
+			const { changed, unreadable } = yield* readAfterLoad({ remove: false }).pipe(
+				Effect.provide(seedPlatform(mountProject(SEED), { open: swap })),
+			);
+			assert.strictEqual(swap.ran, 1);
+			assert.deepStrictEqual({ changed, unreadable }, { changed: ["README.md"], unreadable: ["README.md"] });
+		}),
 	);
 });

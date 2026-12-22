@@ -12,6 +12,7 @@ import { UnsupportedFrontmatterError } from "../../src/edits/FrontmatterEdits.js
 import { SyncPlanStaleError } from "../../src/errors.js";
 import { NotAPublicationError, PublicationNotFoundError, stampPublication } from "../../src/sync/publication.js";
 import { ROOT, seedPlatform } from "../utils/bundle.js";
+import { entryOf } from "../utils/entry.js";
 import { TestPlatform } from "../utils/platform.js";
 
 const withBundle = <A, E>(
@@ -42,7 +43,12 @@ describe("stampPublication", () => {
 	it.effect("keeps a leading BOM on the Publication it rewrites", () =>
 		withBundle({ ...files, "publications/p.md": `\uFEFF${PUB}` }, (root) =>
 			Effect.gen(function* () {
-				const result = yield* stampPublication({ bundleRoot: root, id: "publications/p", dryRun: false });
+				const result = yield* stampPublication({
+					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
+					id: "publications/p",
+					dryRun: false,
+				});
 				assert.isTrue(result.written);
 				const bytes = yield* Effect.promise(() => readFile(join(root, "publications/p.md")));
 				assert.deepStrictEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
@@ -55,7 +61,12 @@ describe("stampPublication", () => {
 			Effect.gen(function* () {
 				const da = yield* Derivation.bodyDigest(MOD_A);
 				const db = yield* Derivation.bodyDigest(MOD_B);
-				const first = yield* stampPublication({ bundleRoot: root, id: "publications/p", dryRun: false });
+				const first = yield* stampPublication({
+					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
+					id: "publications/p",
+					dryRun: false,
+				});
 				assert.strictEqual(first.written, true);
 				assert.deepStrictEqual(first.digests, [
 					{ path: "../modules/a.md", body: da },
@@ -63,7 +74,12 @@ describe("stampPublication", () => {
 				]);
 				const after = yield* Effect.promise(() => readFile(join(root, "publications/p.md"), "utf8"));
 				assert.ok(after.includes(`body: ${da}`) && after.includes(`body: ${db}`));
-				const second = yield* stampPublication({ bundleRoot: root, id: "publications/p", dryRun: false });
+				const second = yield* stampPublication({
+					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
+					id: "publications/p",
+					dryRun: false,
+				});
 				assert.strictEqual(second.written, false);
 				assert.strictEqual(yield* Effect.promise(() => readFile(join(root, "publications/p.md"), "utf8")), after);
 			}),
@@ -81,7 +97,12 @@ describe("stampPublication", () => {
 			(root) =>
 				Effect.gen(function* () {
 					const da = yield* Derivation.bodyDigest(MOD_A);
-					const result = yield* stampPublication({ bundleRoot: root, id: "publications/p", dryRun: false });
+					const result = yield* stampPublication({
+						bundleRoot: root,
+						entry: entryOf(root, "read-write"),
+						id: "publications/p",
+						dryRun: false,
+					});
 					assert.strictEqual(result.written, true);
 					const after = yield* Effect.promise(() => readFile(join(root, "publications/p.md"), "utf8"));
 					assert.notInclude(after, "body_sha256");
@@ -94,7 +115,12 @@ describe("stampPublication", () => {
 	it.effect("writes nothing on dryRun but reports written: true", () =>
 		withBundle(files, (root) =>
 			Effect.gen(function* () {
-				const result = yield* stampPublication({ bundleRoot: root, id: "publications/p", dryRun: true });
+				const result = yield* stampPublication({
+					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
+					id: "publications/p",
+					dryRun: true,
+				});
 				assert.strictEqual(result.written, true);
 				assert.strictEqual(yield* Effect.promise(() => readFile(join(root, "publications/p.md"), "utf8")), PUB);
 			}),
@@ -106,7 +132,14 @@ describe("stampPublication", () => {
 			"---\ntype: Publication\nresource: page.md\nx-okfit-surface: surfaces/s\nx-okfit-renders: nope\n---\n\nNotes.\n";
 		return withBundle({ ...files, "publications/p.md": bad }, (root) =>
 			Effect.gen(function* () {
-				const e = yield* Effect.flip(stampPublication({ bundleRoot: root, id: "publications/p", dryRun: false }));
+				const e = yield* Effect.flip(
+					stampPublication({
+						bundleRoot: root,
+						entry: entryOf(root, "read-write"),
+						id: "publications/p",
+						dryRun: false,
+					}),
+				);
 				assert.ok(e instanceof UnsupportedFrontmatterError);
 				assert.strictEqual(e.key, "x-okfit-renders");
 				assert.strictEqual(e.shape, "malformed");
@@ -117,21 +150,36 @@ describe("stampPublication", () => {
 
 	it.effect("fails PublicationNotFoundError for an unknown id", () =>
 		withBundle(files, (root) =>
-			Effect.map(Effect.flip(stampPublication({ bundleRoot: root, id: "publications/nope", dryRun: false })), (e) => {
-				assert.ok(e instanceof PublicationNotFoundError);
-				assert.strictEqual(e.id, "publications/nope");
-				assert.strictEqual(e[Runtime.errorExitCode], 64);
-			}),
+			Effect.map(
+				Effect.flip(
+					stampPublication({
+						bundleRoot: root,
+						entry: entryOf(root, "read-write"),
+						id: "publications/nope",
+						dryRun: false,
+					}),
+				),
+				(e) => {
+					assert.ok(e instanceof PublicationNotFoundError);
+					assert.strictEqual(e.id, "publications/nope");
+					assert.strictEqual(e[Runtime.errorExitCode], 64);
+				},
+			),
 		),
 	);
 
 	it.effect("fails NotAPublicationError for a Module", () =>
 		withBundle(files, (root) =>
-			Effect.map(Effect.flip(stampPublication({ bundleRoot: root, id: "modules/a", dryRun: false })), (e) => {
-				assert.ok(e instanceof NotAPublicationError);
-				assert.strictEqual(e.type, "Module");
-				assert.strictEqual(e[Runtime.errorExitCode], 64);
-			}),
+			Effect.map(
+				Effect.flip(
+					stampPublication({ bundleRoot: root, entry: entryOf(root, "read-write"), id: "modules/a", dryRun: false }),
+				),
+				(e) => {
+					assert.ok(e instanceof NotAPublicationError);
+					assert.strictEqual(e.type, "Module");
+					assert.strictEqual(e[Runtime.errorExitCode], 64);
+				},
+			),
 		),
 	);
 
@@ -141,7 +189,14 @@ describe("stampPublication", () => {
 			const bad = pubFile("  - path: ../modules/a.md\n  - path: ../modules/ghost.md");
 			return withBundle({ ...files, "publications/p.md": bad }, (root) =>
 				Effect.gen(function* () {
-					const e = yield* Effect.flip(stampPublication({ bundleRoot: root, id: "publications/p", dryRun: false }));
+					const e = yield* Effect.flip(
+						stampPublication({
+							bundleRoot: root,
+							entry: entryOf(root, "read-write"),
+							id: "publications/p",
+							dryRun: false,
+						}),
+					);
 					assert.ok(e instanceof PublicationNotFoundError);
 					assert.strictEqual(e.id, "modules/ghost");
 					assert.strictEqual(e[Runtime.errorExitCode], 64);
@@ -174,7 +229,9 @@ describe("stampPublication: a file that changed during the load", () => {
 	it.effect("the publication itself dropped as changed answers the transient wording", () => {
 		const [layer, swap] = swapped(`${ROOT}/publications/p.md`);
 		return Effect.gen(function* () {
-			const error = yield* Effect.flip(stampPublication({ bundleRoot: ROOT, id: "publications/p", dryRun: true }));
+			const error = yield* Effect.flip(
+				stampPublication({ bundleRoot: ROOT, entry: entryOf(ROOT, "read-write"), id: "publications/p", dryRun: true }),
+			);
 			assert.strictEqual(swap.ran, 1, "the swap must have run during the load");
 			assert.instanceOf(error, PublicationNotFoundError);
 			assert.strictEqual(error.reason, "changed-during-read");
@@ -185,7 +242,9 @@ describe("stampPublication: a file that changed during the load", () => {
 	it.effect("a render source dropped as changed answers the transient wording, naming the source", () => {
 		const [layer, swap] = swapped(`${ROOT}/modules/b.md`);
 		return Effect.gen(function* () {
-			const error = yield* Effect.flip(stampPublication({ bundleRoot: ROOT, id: "publications/p", dryRun: true }));
+			const error = yield* Effect.flip(
+				stampPublication({ bundleRoot: ROOT, entry: entryOf(ROOT, "read-write"), id: "publications/p", dryRun: true }),
+			);
 			assert.strictEqual(swap.ran, 1, "the swap must have run during the load");
 			assert.instanceOf(error, PublicationNotFoundError);
 			assert.strictEqual(error.reason, "changed-during-read");
@@ -197,7 +256,12 @@ describe("stampPublication: a file that changed during the load", () => {
 	it.effect("control: a source that does not exist is still not found", () => {
 		return Effect.gen(function* () {
 			const error = yield* Effect.flip(
-				stampPublication({ bundleRoot: ROOT, id: "publications/missing", dryRun: true }),
+				stampPublication({
+					bundleRoot: ROOT,
+					entry: entryOf(ROOT, "read-write"),
+					id: "publications/missing",
+					dryRun: true,
+				}),
 			);
 			assert.instanceOf(error, PublicationNotFoundError);
 			assert.isUndefined(error.reason);
@@ -212,12 +276,24 @@ describe("stampPublication never writes through a link (#534)", () => {
 			withBundle({ ...files, "publications/real.md": PUB }, (root) =>
 				Effect.gen(function* () {
 					yield* Effect.promise(() => symlink("real.md", join(root, "publications/alias.md")));
-					const refusal = yield* Effect.flip(stampPublication({ bundleRoot: root, id: "publications/alias", dryRun }));
+					const refusal = yield* Effect.flip(
+						stampPublication({
+							bundleRoot: root,
+							entry: entryOf(root, "read-write"),
+							id: "publications/alias",
+							dryRun,
+						}),
+					);
 					assert.strictEqual(refusal._tag, "PublicationNotFoundError");
 					if (refusal._tag === "PublicationNotFoundError") assert.strictEqual(refusal.reason, "symlinked");
 					assert.strictEqual(yield* Effect.promise(() => readFile(join(root, "publications/real.md"), "utf8")), PUB);
 					// Control: the file's own id is stamped (reported under a dry run).
-					const result = yield* stampPublication({ bundleRoot: root, id: "publications/real", dryRun });
+					const result = yield* stampPublication({
+						bundleRoot: root,
+						entry: entryOf(root, "read-write"),
+						id: "publications/real",
+						dryRun,
+					});
 					assert.isTrue(result.written);
 				}),
 			),
@@ -251,7 +327,14 @@ describe("stampPublication tells a link out of the bundle from an alias", () => 
 							await writeFile(outside, PUB);
 							await symlink(outside, join(root, "publications/out.md"));
 						});
-						const refusal = yield* Effect.flip(stampPublication({ bundleRoot: root, id: "publications/out", dryRun }));
+						const refusal = yield* Effect.flip(
+							stampPublication({
+								bundleRoot: root,
+								entry: entryOf(root, "read-write"),
+								id: "publications/out",
+								dryRun,
+							}),
+						);
 						assert.strictEqual(refusal._tag, "PublicationNotFoundError");
 						if (refusal._tag === "PublicationNotFoundError") {
 							assert.strictEqual(refusal.reason, "symlink-escape");
@@ -279,7 +362,9 @@ describe("stampPublication: a Publication edited between the load and the write"
 	it.effect("fails SyncPlanStaleError naming the file, and the edit is still there", () => {
 		const [layer, swap] = provide((fs) => fs.writeFileString(file, EDITED));
 		return Effect.gen(function* () {
-			const error = yield* Effect.flip(stampPublication({ bundleRoot: ROOT, id: "publications/p", dryRun: false }));
+			const error = yield* Effect.flip(
+				stampPublication({ bundleRoot: ROOT, entry: entryOf(ROOT, "read-write"), id: "publications/p", dryRun: false }),
+			);
 			assert.strictEqual(swap.ran, 1, "the edit must have landed before the write");
 			assert.instanceOf(error, SyncPlanStaleError);
 			assert.deepStrictEqual((error as SyncPlanStaleError).paths, [file]);
@@ -290,7 +375,12 @@ describe("stampPublication: a Publication edited between the load and the write"
 	it.effect("control: with nothing editing the file, the same run stamps it", () => {
 		const [layer, swap] = provide(() => Effect.void);
 		return Effect.gen(function* () {
-			const result = yield* stampPublication({ bundleRoot: ROOT, id: "publications/p", dryRun: false });
+			const result = yield* stampPublication({
+				bundleRoot: ROOT,
+				entry: entryOf(ROOT, "read-write"),
+				id: "publications/p",
+				dryRun: false,
+			});
 			assert.strictEqual(swap.ran, 1, "the write's read was reached, and nothing was edited");
 			assert.isTrue(result.written);
 			assert.notStrictEqual(yield* (yield* FileSystem.FileSystem).readFileString(file), PUB);

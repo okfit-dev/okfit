@@ -24,6 +24,16 @@ export const makeInitProject = async (): Promise<InitProject> => {
 export const removeInitProject = (project: InitProject): Promise<void> =>
 	rm(project.root, { recursive: true, force: true });
 
+/** The environment a command run in `project` reads: its own HOME and XDG directories, never the host's. */
+export const hermeticEnv = (project: InitProject) => ({
+	HOME: join(project.root, "home"),
+	XDG_CONFIG_HOME: join(project.root, "xdg"),
+	XDG_STATE_HOME: join(project.root, "xdg"),
+	XDG_CACHE_HOME: join(project.root, "xdg"),
+	XDG_DATA_HOME: join(project.root, "xdg"),
+	NO_COLOR: "1",
+});
+
 /** `initProgram` with the platform, a fixed clock and a sandboxed environment provided. */
 export const runInit = (
 	project: InitProject,
@@ -36,14 +46,6 @@ export const runInit = (
 		readonly config?: string;
 	} = {},
 ) => {
-	const env = {
-		HOME: join(project.root, "home"),
-		XDG_CONFIG_HOME: join(project.root, "xdg"),
-		XDG_STATE_HOME: join(project.root, "xdg"),
-		XDG_CACHE_HOME: join(project.root, "xdg"),
-		XDG_DATA_HOME: join(project.root, "xdg"),
-		NO_COLOR: "1",
-	};
 	return initProgram(
 		{
 			root: Option.none(),
@@ -57,7 +59,7 @@ export const runInit = (
 		project.cwd,
 	).pipe(
 		Effect.provide(cliPlatform),
-		Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))),
+		Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: hermeticEnv(project) }))),
 		Effect.provide(CliExit.layer),
 		Effect.provideService(Now, DateTime.makeUnsafe("2026-10-01T00:00:00.000Z")),
 	);

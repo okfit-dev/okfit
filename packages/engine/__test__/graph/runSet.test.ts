@@ -97,9 +97,31 @@ describe("runSetGraph", () => {
 					to: { bundle: "pv", id: "decisions/x" },
 					via: "sibling" as const,
 				};
-				assert.deepStrictEqual(out.graph.cross, [edge, edge]);
+				// two links, one edge: both go from idea to decisions/x as a sibling
+				assert.deepStrictEqual(out.graph.cross, [edge]);
 				// control: aa's own graph classed the link external, so it holds no edge for it
 				assert.strictEqual(out.graph.graphs.get("aa")?.edges.length, 0);
+			}),
+		),
+	);
+
+	it.effect("a repeated reference is one edge, and a reference and a sibling link to one concept stay two", () =>
+		withDir("okfit-setgraph-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(
+					dir,
+					twoBundles(
+						"See [x](pvt:decisions/x.md), [again](pvt:decisions/x.md#why) and [y](../pv/decisions/x.md).\n",
+						'[references.pvt]\nrepo = "o/n"\npath = "pv"\n',
+					),
+				);
+				const out = yield* graphAt(dir);
+				assert.deepStrictEqual(
+					out.graph.cross.map(
+						(edge) => `${edge.from.bundle}:${edge.from.id} ${edge.to.bundle}:${edge.to.id} ${edge.via}`,
+					),
+					["aa:idea pv:decisions/x reference", "aa:idea pv:decisions/x sibling"],
+				);
 			}),
 		),
 	);

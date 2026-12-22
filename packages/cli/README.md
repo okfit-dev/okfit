@@ -361,7 +361,8 @@ with the exact fragment.
 
 Verifying a concept that has drifted since its last verification first
 prints the git diff since that verification, then asks to confirm; answering
-no writes nothing. `--no-diff` skips the diff. Without a terminal the confirm
+no writes nothing. If the concept changed or was removed while the question was
+on screen, nothing is written and the exit code is `3`; run it again. `--no-diff` skips the diff. Without a terminal the confirm
 cannot be asked, so the verification proceeds as it always did.
 
 `okfit verify --revoke <id>` removes the current actor's own `verified`
@@ -379,7 +380,8 @@ OKF 0.3 §5.3, and the binding covers the current content (okfit's own integrity
 rule); one made before the concept's last change is not, so the concept is
 selected again. A batch skips a
 concept and reports why: `draft`, `deprecated`, `unknown-status`, `already-verified` or
-`not-current` (its `generated.at` is later than the verification time). A batch never re-attests a
+`not-current` (its `generated.at` is later than the verification time), or that it changed, was removed or
+became a link while the batch ran. A batch never re-attests a
 `deprecated` concept; verifying one by id is still allowed.
 
 Bare `okfit verify` in a terminal opens a picker: every concept of a
@@ -388,7 +390,7 @@ any type, drafts included and deprecated and unknown-status excluded, grouped by
 section, Enter continues). A confirm step follows, with a "promote K drafts
 to stable" toggle that is on by default. With several bundles the confirm lists each bundle it
 will write; on a short terminal that list scrolls (`u`/`d`) and yes is unavailable until its last line has been shown. The picked concepts are attested in
-one all-or-nothing write; a concept whose `generated.at` is later than the verification time is left out, and one `left out <id>: ...` line per concept names it and the next step. When a candidate is drifted, the picker shows a
+one all-or-nothing write; a concept whose `generated.at` is later than the verification time is left out, and one `left out <id>: ...` line per concept names it and the next step. A picked concept whose content changed, or that was removed, since the list showed it is skipped, and the others are verified. When a candidate is drifted, the picker shows a
 two-pane screen that previews its diff since the last verification (or why
 there is no baseline to diff against). Esc, `q`, Ctrl-C or answering no exits `130` with
 nothing written. Without a terminal (a pipe, an agent or CI audience, or
@@ -405,7 +407,7 @@ layer (the same one the MCP `list_concepts`, `get_concept` and
 
 - `okfit query list [--root <dir>]` lists concepts as summaries (id, type, title,
   description, status, tags, path, tier, integrity, stale, staleness). Filters: `--type <Type>` and
-  `--tag <tag>` (repeatable, each must be declared in the config),
+  `--tag <tag>` (repeatable, each must be declared by a bundle of the run),
   `--status draft|stable|deprecated` (repeatable), `--verified` (a human's
   verification is current), `--unverified` (no current verification, tier `unverified`), `--drifted`
   (edited since a human verified it) and `--stale` (`stale_after` passed).
@@ -515,8 +517,18 @@ re-records it, so `sync` keeps that concept's `generated.at`; a concept whose di
 already stale, was never recorded, or is still on okfit's old key names is re-linked
 but not re-recorded; once the move is committed, the next `okfit sync` re-stamps its `generated.at`, or reports the concept when it cannot edit
 its frontmatter (both key spellings present, an old key that `sync` cannot rename in place, or an integrity block in a layout okfit does not edit). Refusals (destination exists, outside the
-bundle, a reserved file, an unlocatable link) are exit `64` with nothing
+bundle, a reserved file, an unlocatable link, a file that changed since it was read) are exit `64` with nothing
 written.
+
+In a project with several bundles, `mv` also rewrites the named references and relative body links to the
+concept that the other writable bundles hold, and lists each one it left with the reason (a read-only bundle, for
+example). Those never stop the move. Bundles that are not mounted get one note on stderr. If a write fails part way, the exit
+code is `3` and the error names the files already written and how to finish. The exception is a symbolic link found at a
+file `mv` is about to write: that is `write-refused`, exit `64`, even after other files were written, and the error names
+those files. A link found at the destination directory after the writes is exit `3`.
+
+`mv` does not change the globs in `[overrides.<id>] files`, so an override that named the old path stops applying to the
+moved concept. `override-unmatched` warns only when the glob then matches no file.
 
 ### `okfit new`
 
@@ -568,7 +580,7 @@ down to the JSON bytes.
   `note: skipped bundle "<name>": type "<T>" is not declared`, and it is exit `64` only when none
   declares it. A lone read-only bundle is `64`; several read-only bundles are skipped with exit
   `0`. Ctrl-C between bundles leaves the earlier bundles written and the later ones untouched
-  (exit `130`), and the picker attests a concept as it is when written, not as previewed. With `--format json`, one
+  (exit `130`), and the picker skips a concept whose file changed since it was shown. With `--format json`, one
   bundle prints the usual `VerifyBatchEnvelope`; several print an array with one envelope
   per bundle, each naming its `bundle`, and a bundle that refused or failed carries
   `refused` (`reason`, `message`) in place of `verified_by` and `verified_at`, with its own
@@ -585,10 +597,12 @@ down to the JSON bytes.
   as `<bundle>: <id>` and Enter follows it when that bundle is browsed; otherwise it is drawn dim
   and nothing happens.
 - `sync --publication <id>` acts on the bundle that holds the id as a Publication, and
-  resolves the publication's render sources inside that bundle only. Several holders are
-  exit `64` asking for `--bundle`.
+  restamps a render source written `name:path` from the mounted bundle it names. A source that is
+  not mounted keeps its digest, with a note on stderr; an undeclared, missing or non-concept source
+  is exit `64`. Several holders are exit `64` asking for `--bundle`.
 - An id several bundles hold (`verify <ids>`, `query get`, `query neighbors`) is exit `64`
-  asking for `--bundle`; `mv` acts on the bundle its target lies in.
+  asking for `--bundle`; `mv` acts on the bundle its target lies in, and rewrites the
+  references to it in the other writable bundles.
 
 The exit code is the highest across bundles. Stdout holds results; in text output a skipped
 or refused bundle is one line on stderr (`--format json` carries a refused bundle as an
@@ -711,6 +725,11 @@ nothing else (no summary line, no warnings — those still go to stderr):
 }
 ```
 
+A diagnostic's `source` says where the finding comes from. It is an open string:
+its values today are `core.conformance`, `core.lint`, `profile`, `migrate` and
+`markdown` (no check reports `markdown` yet), and a script that reads the report
+must accept a value it does not know.
+
 With `--target 0.3` the envelope also carries `target` and each `migrate`
 diagnostic may carry `fix` (`okf-version` or `root-relative-path`); with
 `--fix` it adds `fixes` (the engine's `JsonFixes`): `{ applied: [{ path, fixes }],
@@ -740,7 +759,8 @@ envelope to stdout and exits `3`:
 `dry_run`, `exit_code`, and `prior_integrity` when the concept was drifted and the diff was shown), where `status` is `{ "from": ..., "to": ... }` when
 `--stable` or `--draft` was given and `null` otherwise. With `--all` or
 `--type` it prints `VerifyBatchEnvelope`, whose `skipped[].reason` is one of
-`draft`, `deprecated`, `unknown-status`, `already-verified` or `not-current`.
+`draft`, `deprecated`, `unknown-status`, `already-verified`, `not-current`,
+`changed-during-read`, `symlinked` or `symlink-escape`.
 With `--revoke` it prints a revoke envelope carrying `removed` (how many of the
 actor's entries were removed), `binding_cleared` (whether `x-okfit-integrity.verified`
 was cleared) and `revoked_by` (the actor).

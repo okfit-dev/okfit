@@ -6,6 +6,9 @@ export interface MissingIndexFinding extends Located {
 	readonly file: string;
 }
 
+/** The path of the `index.md` of `dir`, `""` for the bundle root. */
+export const indexPathOf = (dir: string): string => (dir === "" ? "index.md" : `${dir}/index.md`);
+
 /**
  * `missing-index`, shared by the lint rule and the bundle-scope check: each directory that owes an `index.md`
  * (`layout.indexDirs`, sorted) whose index is not among the walked files. An `index.md` that is in the bundle but did not
@@ -16,7 +19,7 @@ export interface MissingIndexFinding extends Located {
 export const missingIndexFindings = (layout: BundleLayout): ReadonlyArray<MissingIndexFinding> => {
 	const files = new Set(layout.files);
 	return [...layout.indexDirs].flatMap((dir) => {
-		const file = dir === "" ? "index.md" : `${dir}/index.md`;
+		const file = indexPathOf(dir);
 		if (files.has(file) || layout.readChangedIndexes.has(file)) return [];
 		return [{ file, range: undefined, message: `Directory "${dir === "" ? "." : dir}" has no index.md` }];
 	});

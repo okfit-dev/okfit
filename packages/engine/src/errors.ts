@@ -48,7 +48,8 @@ export class InitOverwriteError extends Schema.TaggedError<InitOverwriteError>()
  * load left it out: transient, run again), or `"symlinked"` (the concept is, or sits under, a symbolic link: no writer
  * goes through a link, so an alias is never verified or revoked, #534), or `"symlink-escape"` (the same, for a link that
  * leaves the bundle or cannot be resolved: the loader drops it, so it is not a concept, and the message does not send the
- * user to the file it points to). `root` is the absolute bundle root, kept OFF `message`
+ * user to the file it points to), or `"changed-since-shown"` (the person was shown the concept, and its text differs
+ * now (its `status` or `stale_after` alone is enough) or it is gone, so a verification would not cover what they agreed to, #605). `root` is the absolute bundle root, kept OFF `message`
  * so K-51's relativisation rule has nothing to apply to and the human
  * line and the JSON envelope's `message` are identical.
  *
@@ -66,6 +67,7 @@ export class VerifyConceptNotFoundError extends Schema.TaggedError<VerifyConcept
 			"changed-during-read",
 			"symlinked",
 			"symlink-escape",
+			"changed-since-shown",
 		]),
 		diagnosticCode: Schema.optionalKey(Schema.String),
 	},
@@ -75,6 +77,9 @@ export class VerifyConceptNotFoundError extends Schema.TaggedError<VerifyConcept
 		if (this.reason === "changed-during-read") return changedWhileRead(`${this.id}.md`);
 		if (this.reason === "symlinked") return symlinkedMessage(this.id);
 		if (this.reason === "symlink-escape") return symlinkEscapeMessage(this.id);
+		if (this.reason === "changed-since-shown") {
+			return `"${this.id}" changed or was removed since it was shown, so nothing was written; run okfit verify again`;
+		}
 		const detail = this.diagnosticCode === undefined ? this.reason : `${this.reason}: ${this.diagnosticCode}`;
 		return `no concept "${this.id}" in this bundle (${detail})`;
 	}
@@ -499,10 +504,12 @@ export class MigrationWriteError extends Schema.TaggedError<MigrationWriteError>
  * written, dry run included) lists the files the move would have to write that are, or sit under, a link: `okfit mv`
  * never writes through one, so the moved file or a file with a link to it that is an alias of another file in the bundle
  * is refused rather than written through to the file it points to. `write-refused` is the same rule met at write time,
- * a link that appeared after the plan: `detail` is the refused file on its first line, then the files already
- * rewritten, one per line (nothing was moved: the rename is last). `aliased` lists (one per line) the files that are
- * links, inside the bundle, to the moved file: the move would leave each pointing at nothing, whether or not a link in
- * it needs rewriting, so it is refused, a dry run included.
+ * a link that appeared after the plan at a file about to be written, or at the destination's directory before the first
+ * write: `detail` is the refused file on its first line, then the files already rewritten, one per line (nothing was
+ * moved: the rename is last). The same link at the destination's directory after the writes is a
+ * {@link MoveWriteError}. `aliased` lists (one per line) the files that are links, inside the bundle, to the moved
+ * file: the move would leave each pointing at nothing, whether or not a link in it needs rewriting, so it is refused,
+ * a dry run included.
  *
  * @public
  */
@@ -554,6 +561,40 @@ export class MoveError extends Schema.TaggedError<MoveError>()("MoveError", {
 			return `${refused} became, or now sits under, a link while the move was being written, so it was not written and nothing was moved; ${written.length === 0 ? "no file was written before it" : `these files were already rewritten, so their links now name the destination:\n${written.join("\n")}`}`;
 		}
 		return `these links could not be located for rewriting; nothing was moved:\n${detail}`;
+	}
+}
+
+/**
+ * `okfit mv` failed after it began to write, for a reason that is not a link at a file it was about to write (that is
+ * {@link MoveError} `write-refused`): a file could not be read back or written, the last rename failed, a file changed
+ * after the first write, or a file appeared at the destination or a link at its directory. Nothing is rolled back.
+ * Exit 3, as for {@link MigrationWriteError}.
+ *
+ * @public
+ */
+export class MoveWriteError extends Schema.TaggedError<MoveWriteError>()("MoveWriteError", {
+	/** The file that failed; another bundle's is `<path> (bundle <name>)`, here and in `written`. */
+	file: Schema.String,
+	reason: Schema.String,
+	/** In the order they were written; the moved file by its old path. */
+	written: Schema.Array(Schema.String),
+	from: Schema.String,
+	to: Schema.String,
+	/**
+	 * `rename` once the moved file's links were rewritten for its new place while it is still at the old one: a second
+	 * run would compute them again from the old place and break them.
+	 */
+	finish: Schema.Literals(["run-again", "rename"]),
+}) {
+	override readonly [Runtime.errorExitCode] = 3;
+	override get message(): string {
+		const done =
+			this.written.length === 0 ? "no file was written before it" : `already written: ${this.written.join(", ")}`;
+		const finish =
+			this.finish === "run-again"
+				? "run okfit mv again to finish the move"
+				: `once nothing is at ${this.to}, rename ${this.from} to ${this.to} by hand to finish the move`;
+		return `could not write ${this.file}: ${this.reason}; ${done}; ${finish}`;
 	}
 }
 

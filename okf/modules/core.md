@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T19:41:21Z
+  at: 2026-12-22T06:57:01Z
 x-okfit-integrity:
   generated:
-    body: 00c3bdd3b535bd4b
+    body: b3dcf1f044be634c
 ---
 
 # Core
@@ -41,8 +41,8 @@ per-family schema files -- `Actor.ts` (with `ActorPattern` and the `Actor.matche
 `Generated.ts`, `Verification.ts`, `Status.ts`, `AttestedComputation.ts` --
 sit alongside `Concept.ts`, `Bundle.ts`, `Graph.ts`, `Derive.ts`, and
 `Validate.ts` (the conformance tier, `Validate.conformance`, and `loadTimeLint`); `Check.ts`, `Facts.ts`, `OutsideFacts.ts` and `CoreChecks.ts` hold the check contract
-([below](#the-check-contract-and-the-split-loader)). `OkfitConfig.ts` holds the spec 4.2 struct, `DEFAULTS`,
-`merge`, `severityFor`, `read`, the `OkfitConfigFile` tag, and the whole
+([below](#the-check-contract-and-the-split-loader)); `Shape.ts` holds document shapes ([below](#document-shapes)). `OkfitConfig.ts` holds the spec 4.2 struct, `DEFAULTS`,
+`merge`, `scopedSeverityFor`, `severityFor`, `read`, the `OkfitConfigFile` tag, and the whole
 config JSON Schema contract -- `okfitConfigDocumentFields`,
 `CONFIG_SCHEMA_VERSION`, `okfitConfigSchemaHost`, `SCHEMA_DIRECTIVE` --
 which `lib/configs/schemastore.config.ts` publishes to the repo-root
@@ -50,7 +50,10 @@ which `lib/configs/schemastore.config.ts` publishes to the repo-root
 version, not the producer version, is what a report is compared
 on](../decisions/comparable-version.md)).
 `LintTable.ts` holds the `[lint]` table and `DEFAULT_LINT`, split out of
-`OkfitConfig.ts`; `RepoIdentity.ts` normalises a repository to `host/owner/name`
+`OkfitConfig.ts`. `FileScope.ts` holds what an override selects (`FileKind`, `selectsFile`) and a scoped severity with its
+reading at a file (`severityAt`, `severitiesOf`); `FamilyConfig.ts` says which lint keys set nothing (`unknownLintKeys` for one
+table, `unknownFamilyKeys` for `[lint]` and every override's `lint`). It is a module of its own because `CoreCode.ts` reaches
+`LintTable.ts` through `ProfileCode.ts`, so `LintTable.ts` cannot ask which families core owns. `RepoIdentity.ts` normalises a repository to `host/owner/name`
 (idempotent, built on `GitRemote.parseIdentity` with `minSegments: 2` and `strict`); `Reference.ts` is the `name:path` parser
 with the name pattern and reserved schemes. The config struct also carries the
 bundle-set keys `repo`, `bundle.name`, `bundle_set`, `bundles`, `checkouts`,
@@ -101,8 +104,9 @@ target, resolved from its concept's directory, lands outside the bundle
 root as an external reference: no graph node and no `broken-links`
 diagnostic, exactly like a URL (`packages/core/README.md:26`).
 `OkfitConfig.merge` deep-merges tables, applied `DEFAULTS < profile < file`
-by the caller (`packages/core/README.md:15-24`). The `[lint]` table's
-forty-four keys, including `generated_at_drift`, `generated_missing`,
+by the caller (`packages/core/README.md:15-24`). A type's `shape` is the one
+key with a merge rule of its own ([below](#document-shapes)). The `[lint]` table's
+sixty-one keys, including `generated_at_drift`, `generated_missing`,
 `verified_before_change` (default `warn`) and the
 ten added for OKF v0.3 (`index_metadata_invalid`, `entry_ignored`,
 `value_malformed`, `value_unknown`, `frontmatter_missing`, `type_missing`,
@@ -277,11 +281,38 @@ decode `okfit-profile.toml` (strict: an unknown key is a problem), `Profile.Head
 names live in `ProfileCode.ts`, and `PROFILE_MAY_DEFAULT` in `LintTable.ts` says which `[lint]` keys a manifest may
 default. What the contract promises a profile author is [the profile contract](../interfaces/profile-contract.md); why
 it is shaped so is [the Decision](../decisions/profile-contract.md). `LintConfig` is `[lint]` plus the
-`[lint.<namespace>]` sub-tables, and `unknownLintKeys` is the source of the `config-unknown-key` finding for a
-sub-table the bundle's profile does not own. `Scaffold.ts` renders a type's scaffold purely (`Scaffold.of`,
+`[lint.<namespace>]` sub-tables, and `unknownFamilyKeys` is the source of the `config-unknown-key` finding for a
+sub-table or key that sets nothing under the bundle's profile. A manifest may carry `[overrides]` and `[markdown.rules]`, the same
+schemas as the config's. `Scaffold.ts` renders a type's scaffold purely (`Scaffold.of`,
 `Scaffold.render`, `Scaffold.slug`): `{ file, text, pending }` or a typed error, with time and actor as arguments, and
 refuses control, bidi and other invisible characters in a value, a body or a file path. `Facts.TypeRules`, `Tags`
 and `Scaffolds` are the narrow config projections a check reads.
+
+## Document shapes
+
+`Shape.ts` is the structure a type's concept bodies hold, declared as `[types.<Name>.shape]`
+([the keys](../interfaces/okfit-config-schema.md#typesnameshape)): the schema (`Shape.Declaration`, a table or `false`)
+and four pure functions. `Shape.resolve` fills the defaults and computes the slugs each section matches by; it never
+fails, and it notes what it set aside (a section with no heading, two sections with one slug, an `order` entry that names
+no section). `Shape.compare` gives the departures of a `MarkdownOutline` from a resolved shape, each with its lint code and
+range. `Shape.insertion` and `Shape.fix` give the edit that adds a missing section where `order` puts it, or the reason
+there is none; no finding carries a fix.
+
+- **A declared heading holds no hidden character.** A `heading` or alias with a control character (a line break included), a
+  bidi override, a zero-width space or another invisible character is refused at decode, since a message quotes it and a
+  fix writes it. The refusal shows a marker and not the character. It is the rule for text and not the stricter one for
+  paths, so the joiners and direction marks that Persian, Indic and emoji text need are allowed.
+- **`false`, then a table, starts from nothing.** `internal/shapeMerge.ts` merges a type's `shape` and marks a table that
+  follows `false`, so a profile merged under it later does not bring its sections back.
+- **A misspelt shape key is a `config-unknown-key`**, named by the `shapeStrays` walker of `internal/unknownPaths.ts`.
+
+## Codes and their sources
+
+`CoreCode.ts` holds the code families core owns: `CORE_CODE_NAMESPACES` gives each family's name and report source
+in report order (today `markdown`), `MarkdownCode` is the schema of `markdown/<alias>`, a member of `DiagnosticCode`,
+and `coreNamespaceOf` finds a code's family. A family's name is also a reserved namespace, so no profile can take it.
+`Profile.reportSource` answers a `CodeSource` from where the code is defined, not from its shape: a bare code's entry
+in `Diagnostic.ts`, else its family's source, else `profile`. No check reports a `markdown/` code yet.
 
 ## The check contract and the split loader
 
@@ -291,9 +322,11 @@ when a check reruns ([A check is declared in core as data with an Effect run,
 and the engine reruns it by what it read](../decisions/engine-check-contract.md)).
 
 - **A check is data.** `Check.make` takes an `id`, the `codes` it may emit (at
-  least one, each a core code), a report
+  least one, each a core code, a core-owned family's or a profile's), a report
   `source`, a `scope` (`CheckScope`: `document`, `bundle` or `set`), a `status`
-  (`CheckStatus`: `implemented`, `planned` or `unavailable`), the facts it
+  (`CheckStatus`: `implemented`, `planned` or `{ unavailable: "<reason>" }`; the
+  fourth value, `disabled-by-front-end`, is the engine's mark for a check a front
+  end switched off, and no check may declare it), the facts it
   `reads` by name, the outside state it `requires` (`git`, `disk`; default none),
   a `kind` and a `run`. `run` receives the root, the file of a document-scope
   run and the read values, and returns an Effect of diagnostics; a memoized
@@ -302,8 +335,8 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   check may declare a `RefreshPolicy` (`maxAge`, or a pure `check` over its own facts, the result's
   age and `now`, answering a boolean or `Check.refresh(reason)` /
   `Check.reuse(reason)`). `Check.make` throws on a check with no code, a code
-  that is not a core code (a namespaced code cannot be emitted, since
-  `Diagnostic.code` is a closed union, until #598), a memoized check that declares
+  that is none of those three, the status `disabled-by-front-end`, an
+  `unavailable` reason with no visible text, a memoized check that declares
   `refresh`, and a bundle- or set-scope check that reads a document-scope fact. The
   types limit a memoized check's requirements to `Digest` and `Path` plus the `GitFacts` and
   `DiskFacts` it declares in `requires`, so one that needs `FileSystem` or `Git`
@@ -314,10 +347,19 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   scope), `Facts.LinkTargets`, `Facts.Bundle`, `Facts.TypeRules`, `Facts.Actors`,
   `Facts.ConfigFile`, `Facts.NonConcepts`, `Facts.Layout`, `Facts.DeclaredVersion`
   and `Facts.Walk` (bundle scope) and `Facts.Now` (set scope, the clock) are typed
-  handles; the engine resolves them to values. The config facts hold only their
+  handles, and so are the three behind document shapes: `Facts.Outline` (a concept's
+  headings with their ranges and counts) and `Facts.OutlineShape` (the same without
+  them), document scope, and `Facts.Shapes` (every type's resolved shape), bundle
+  scope. `Facts.UnknownLintKeys` (the lint keys that set nothing) and `Facts.OverrideSelectors` (what each override
+  selects) are bundle scope and core's own. The engine resolves them all to values. `Facts.Markdown` (document scope) is a
+  `MarkdownFile`, the text and the parse of any Markdown file the walk loads: a
+  concept, an index, a log or none of these. `Facts.Document` still holds a parse for
+  a concept only. The config facts hold only their
   part of the config (the type rules, the actor lists, the config file's own
   keys, the non-concept list), so another key's change does not rerun a check. A
-  document-scope check may read a fact of any scope.
+  document-scope check may read a fact of any scope. A profile gets `ProfileFacts`,
+  a frozen list of fourteen, and not `Facts`: a new fact is left out of it on purpose
+  ([The profile contract](../interfaces/profile-contract.md#the-code-module)).
 - **Outside state is a service.** `OutsideFacts.ts` declares `GitFacts` and
   `DiskFacts` (and their shapes, `EngineFactServices`, `OutsideState`) that the
   engine provides to a check that declares `requires`; core names them and holds
@@ -327,8 +369,9 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   lint core reports: `broken-links`, the per-document lints (the type rules, the
   verification and status lints, `actor-prefix-unknown`, the footnote lints, the
   supersession lints, `computation-missing`, `non-concept-unlisted`,
-  `generated-missing`, `generated-at-future`, `stale`), the bundle-level ones
-  (`config-unknown-key`, `config-okf-version-stale`, `scaffold-invalid`, `actor-email` in two halves,
+  `generated-missing`, `generated-at-future`, `stale`, and `shape`, one check for the six
+  live `shape-*` codes, beside the planned `shape-words`), the bundle-level ones
+  (`config-unknown-key`, `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid`, `actor-email` in two halves,
   `missing-index`) and the two load-time ones, `load-walk` and `load-document`. `profile-unloadable` and `profile-contract-unsupported` are lint codes about the config with no check of their own: the engine's set step reports them on the config file that names a profile by table.
   Each body is a `*Findings` function in `internal/checks/` that the check calls,
   and `LINT_CODE_ORDER` is the order the codes report in. Core exports no

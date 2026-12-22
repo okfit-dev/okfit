@@ -12,7 +12,7 @@ import * as PlatformErrorMod from "effect/PlatformError";
 import type { BundleReadOnlyError, MigrationWriteError } from "../../src/errors.js";
 import type { MigrationFixKind } from "../../src/migrate/findings.js";
 import { migrationFindings } from "../../src/migrate/findings.js";
-import type { MigrationFixOptions } from "../../src/migrate/fix.js";
+import type { ApplyMigrationFixesOptions } from "../../src/migrate/fix.js";
 import { applyMigrationFixes, planMigrationFixes, writeMigrationPlan } from "../../src/migrate/fix.js";
 import { readMarkdownSources } from "../../src/move/sources.js";
 import { tally } from "../../src/render/exit.js";
@@ -30,6 +30,7 @@ import {
 } from "../fixtures/bundles.js";
 import { ROOT, mountProject, sessionPlatform } from "../utils/bundle.js";
 import { callHook } from "../utils/callHook.js";
+import { entryOf } from "../utils/entry.js";
 import { TestPlatform } from "../utils/platform.js";
 
 type Exactly<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
@@ -59,7 +60,14 @@ const read = (file: string) =>
 const optionsFor = (
 	bundle: LoadedBundle,
 	extra: { readonly files?: ReadonlyArray<string>; readonly only?: ReadonlyArray<MigrationFixKind> } = {},
-): MigrationFixOptions => ({ bundle, config: CONFIG, target: "0.3", now: NOW, ...extra });
+): Omit<ApplyMigrationFixesOptions, "dryRun"> => ({
+	bundle,
+	config: CONFIG,
+	target: "0.3",
+	now: NOW,
+	entry: entryOf(bundle.root, "read-write"),
+	...extra,
+});
 
 const apply = (bundle: LoadedBundle, extra: Parameters<typeof optionsFor>[1] = {}) =>
 	applyMigrationFixes({ ...optionsFor(bundle, extra), dryRun: false });

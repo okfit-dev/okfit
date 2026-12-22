@@ -323,9 +323,11 @@ The profile's two checks run through the engine like core's: `software-project/p
 | `software-project/project-multiple` | `project_multiple` | `error` | more than one `Project`, one diagnostic per extra concept |
 | `software-project/project-not-at-root` | `project_not_at_root` | `error` | a `Project` whose path contains `/` |
 | `software-project/publication-drift` | `publication_drift` | `warn` | a source changed since the Publication was rendered |
-| `software-project/publication-orphan` | `publication_orphan` | `error` | a Publication names a surface or source that is no concept of the right type |
+| `software-project/publication-orphan` | `publication_orphan` | `error` | a Publication names a surface or source that is no concept of the right type; a source written `name:path` is left to core's `reference-*` codes |
 
 `publication_drift` and `publication_orphan` were once keys of core's `[lint]` table; they are not any more, and a config that still sets one there gets a `config-unknown-key` warning that names the new home.
+
+A render source written `name:path` is a reference into another bundle. The engine reports it as `reference-undeclared` or `reference-missing` (both `warn`) or `reference-not-mounted` (`info`), set in `[lint]`, and its drift is not reported yet. In a bundle that declares no references it is always `reference-undeclared`.
 
 ## Layout
 

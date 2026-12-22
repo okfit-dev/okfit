@@ -284,6 +284,10 @@ describe("loadProfile", { timeout: 60_000 }, () => {
 			Effect.gen(function* () {
 				for (const [patch, problem] of [
 					[{ status: "planned" }, 'check "probe/late" has status "planned" but a profile\'s check is "implemented"'],
+					[
+						{ status: { unavailable: "x" } },
+						'check "probe/late" has status "unavailable" but a profile\'s check is "implemented"',
+					],
 					[{ source: "core.lint" }, 'check "probe/late" has source "core.lint" but a profile\'s check is "profile"'],
 				] as const) {
 					const [why, problems] = yield* reason(patched(patch));

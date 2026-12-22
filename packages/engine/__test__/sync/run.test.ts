@@ -10,6 +10,7 @@ import { OkfitConfig } from "@okfit/core";
 import { Derivation, GitHistory } from "@okfit/profiles";
 import { ConfigProvider, DateTime, Effect, FileSystem, Layer, Option } from "effect";
 import { planSync, runSync } from "../../src/sync/run.js";
+import { entryOf } from "../utils/entry.js";
 import { TestPlatform } from "../utils/platform.js";
 
 const AT = "2026-06-01T08:00:00Z";
@@ -84,6 +85,7 @@ describe("runSync: lazy provenance walk (issue #21)", () => {
 				yield* Effect.promise(() => writeFile(join(root, "index.md"), "# Index\n"));
 				const result = yield* runSync({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					config: OkfitConfig.DEFAULTS,
 					modes: new Set(["generated", "index", "log"]),
 					dryRun: true,
@@ -112,6 +114,7 @@ describe("runSync: lazy provenance walk (issue #21)", () => {
 				yield* Effect.promise(() => writeFile(join(root, "index.md"), "# Index\n"));
 				const result = yield* runSync({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					config: OkfitConfig.DEFAULTS,
 					modes: new Set(["generated", "index", "log"]),
 					dryRun: true,
@@ -136,6 +139,7 @@ describe("runSync: lazy provenance walk (issue #21)", () => {
 				yield* Effect.promise(() => legacyConcept(root, "b.md", "B"));
 				const result = yield* runSync({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					config: OkfitConfig.DEFAULTS,
 					modes: new Set(["generated"]),
 					dryRun: true,
@@ -160,6 +164,7 @@ describe("runSync: lazy provenance walk (issue #21)", () => {
 				yield* Effect.promise(() => writeFile(join(root, "index.md"), "# Index\n"));
 				yield* runSync({
 					bundleRoot: root,
+					entry: entryOf(root, "read-write"),
 					config: OkfitConfig.DEFAULTS,
 					modes: new Set(["index"]),
 					dryRun: true,
@@ -204,6 +209,7 @@ describe("runSync --staged (issue #140)", () => {
 				git(root, ["add", "okf/new.md"]);
 				const result = yield* runSync({
 					bundleRoot: join(root, "okf"),
+					entry: entryOf(join(root, "okf"), "read-write"),
 					config: OkfitConfig.DEFAULTS,
 					modes: new Set(["generated", "index"]),
 					dryRun: false,
@@ -238,6 +244,7 @@ describe("runSync --staged (issue #140)", () => {
 				git(root, ["add", "okf/new.md"]);
 				const result = yield* runSync({
 					bundleRoot: join(root, "okf"),
+					entry: entryOf(join(root, "okf"), "read-write"),
 					config: OkfitConfig.DEFAULTS,
 					modes: new Set(["generated"]),
 					dryRun: false,
@@ -273,6 +280,7 @@ describe("runSync --staged (issue #140)", () => {
 				git(root, ["add", "okf/new.md"]);
 				const result = yield* runSync({
 					bundleRoot: join(root, "okf"),
+					entry: entryOf(join(root, "okf"), "read-write"),
 					config: OkfitConfig.DEFAULTS,
 					modes: new Set(["generated"]),
 					dryRun: false,
@@ -299,6 +307,7 @@ describe("runSync --staged (issue #140)", () => {
 					yield* Effect.promise(() => symlink(target, join(root, "okf", "log.md")));
 					const result = yield* runSync({
 						bundleRoot: join(root, "okf"),
+						entry: entryOf(join(root, "okf"), "read-write"),
 						config: OkfitConfig.DEFAULTS,
 						modes: new Set(["log"]),
 						dryRun: false,
@@ -343,6 +352,7 @@ describe("runSync --staged (issue #140)", () => {
 						git(root, ["add", "okf/linked/a.md", "okf/plain/b.md"]);
 						const result = yield* runSync({
 							bundleRoot: join(root, "okf"),
+							entry: entryOf(join(root, "okf"), "read-write"),
 							config: OkfitConfig.DEFAULTS,
 							modes: new Set(["index", "log"]),
 							dryRun,
@@ -394,6 +404,7 @@ describe("runSync --staged (issue #140)", () => {
 				git(root, ["add", "okf/one.md"]);
 				const result = yield* runSync({
 					bundleRoot: join(root, "okf"),
+					entry: entryOf(join(root, "okf"), "read-write"),
 					config: OkfitConfig.DEFAULTS,
 					modes: new Set(["generated"]),
 					dryRun: false,
@@ -423,6 +434,7 @@ describe("runSync --staged (issue #140)", () => {
 				yield* Effect.promise(() => writeFile(file, edited));
 				const options = {
 					bundleRoot: join(root, "okf"),
+					entry: entryOf(join(root, "okf"), "read-write"),
 					config: OkfitConfig.DEFAULTS,
 					modes: new Set(["generated" as const]),
 				};
@@ -454,6 +466,7 @@ describe("runSync --staged (issue #140)", () => {
 				git(root, ["add", "okf/old.md"]);
 				const result = yield* runSync({
 					bundleRoot: join(root, "okf"),
+					entry: entryOf(join(root, "okf"), "read-write"),
 					config: OkfitConfig.DEFAULTS,
 					modes: new Set(["generated"]),
 					dryRun: false,
@@ -476,6 +489,7 @@ describe("runSync --staged (issue #140)", () => {
 		const plan = (root: string, staged: boolean) =>
 			planSync({
 				bundleRoot: join(root, "okf"),
+				entry: entryOf(join(root, "okf"), "read-write"),
 				config: OkfitConfig.DEFAULTS,
 				modes: new Set(["index"]),
 				dryRun: true,
@@ -588,6 +602,7 @@ describe("runSync --staged (issue #140)", () => {
 				git(root, ["add", "okf/a.md"]);
 				const result = yield* runSync({
 					bundleRoot: join(root, "okf"),
+					entry: entryOf(join(root, "okf"), "read-write"),
 					config: OkfitConfig.DEFAULTS,
 					modes: new Set(["generated"]),
 					dryRun: true,
@@ -634,6 +649,7 @@ describe("runSync --staged (issue #140)", () => {
 				git(root, ["add", "okf/a.md", "okf/c.md"]);
 				const result = yield* runSync({
 					bundleRoot: join(root, "okf"),
+					entry: entryOf(join(root, "okf"), "read-write"),
 					config: OkfitConfig.DEFAULTS,
 					modes: new Set(["generated"]),
 					dryRun: false,
@@ -672,6 +688,7 @@ describe("runSync --staged (issue #140)", () => {
 					for (const dryRun of [true, false]) {
 						const result = yield* runSync({
 							bundleRoot: join(root, "okf"),
+							entry: entryOf(join(root, "okf"), "read-write"),
 							config: OkfitConfig.DEFAULTS,
 							modes: new Set(["generated"]),
 							dryRun,
@@ -706,6 +723,7 @@ describe("runSync --staged (issue #140)", () => {
 				git(root, ["add", "okf/a.md"]);
 				const result = yield* runSync({
 					bundleRoot: join(root, "okf"),
+					entry: entryOf(join(root, "okf"), "read-write"),
 					config: OkfitConfig.DEFAULTS,
 					modes: new Set(["generated"]),
 					dryRun: false,
@@ -745,6 +763,7 @@ describe("runSync --staged (issue #140)", () => {
 				process.env.GIT_DIR = git(tree, ["rev-parse", "--absolute-git-dir"]).trim();
 				const result = yield* runSync({
 					bundleRoot: join(tree, "okf"),
+					entry: entryOf(join(tree, "okf"), "read-write"),
 					config: OkfitConfig.DEFAULTS,
 					modes: new Set(["generated", "index"]),
 					dryRun: false,
@@ -792,6 +811,7 @@ describe("runSync --staged (issue #140)", () => {
 				process.env.GIT_WORK_TREE = work;
 				const result = yield* runSync({
 					bundleRoot: join(work, "okf"),
+					entry: entryOf(join(work, "okf"), "read-write"),
 					config: OkfitConfig.DEFAULTS,
 					modes: new Set(["generated"]),
 					dryRun: true,
@@ -827,6 +847,7 @@ describe("runSync --staged (issue #140)", () => {
 				git(root, ["add", "okf/decisions/choice.md"]);
 				const plan = yield* planSync({
 					bundleRoot: join(link, "okf"),
+					entry: entryOf(join(link, "okf"), "read-write"),
 					config: OkfitConfig.DEFAULTS,
 					modes: ALL,
 					dryRun: false,
@@ -863,6 +884,7 @@ describe("runSync --staged (issue #140)", () => {
 					git(root, ["add", "okf/old.md", "okf/new.md"]);
 					const result = yield* runSync({
 						bundleRoot: join(root, "okf"),
+						entry: entryOf(join(root, "okf"), "read-write"),
 						config: OkfitConfig.DEFAULTS,
 						modes: ALL,
 						dryRun: false,
@@ -886,6 +908,7 @@ describe("runSync --staged (issue #140)", () => {
 				git(root, ["add", "."]);
 				const options = {
 					bundleRoot: join(root, "okf"),
+					entry: entryOf(join(root, "okf"), "read-write"),
 					config: OkfitConfig.DEFAULTS,
 					modes: ALL,
 					dryRun: false,
@@ -920,6 +943,7 @@ describe("runSync --staged (issue #140)", () => {
 				git(root, ["add", "okf/new.md"]);
 				const result = yield* runSync({
 					bundleRoot: join(root, "okf"),
+					entry: entryOf(join(root, "okf"), "read-write"),
 					config: OkfitConfig.DEFAULTS,
 					modes: ALL,
 					dryRun: false,
@@ -950,6 +974,7 @@ describe("runSync: the clock warning (#509)", () => {
 	const sync = (root: string, modes: ReadonlyArray<"generated" | "index" | "log">) =>
 		runSync({
 			bundleRoot: root,
+			entry: entryOf(root, "read-write"),
 			config: OkfitConfig.DEFAULTS,
 			modes: new Set(modes),
 			dryRun: true,
