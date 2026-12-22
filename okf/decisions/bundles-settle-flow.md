@@ -22,7 +22,7 @@ sources:
   - resource: ../../packages/engine/src/submit/markers.ts
     title: How a listed conflict path is read, and when it leaves the list.
   - resource: ../../packages/engine/src/submit/leftoverTrees.ts
-    title: The removal of a killed run's worktrees and side branch.
+    title: The removal of a killed run's worktrees and branches.
   - resource: ../../packages/engine/src/submit/inflight.ts
     title: The version 2 in-flight record.
   - resource: ../../packages/engine/src/submit/lock.ts
@@ -41,11 +41,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T06:00:55Z
+  at: 2026-12-22T06:44:33Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: baedb867f281eace
+    body: 704d1d00a7b89ed3
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:26Z
@@ -175,15 +175,17 @@ validation, commit and signing: the rest.
    repository.
 3. The remote branch holds the recorded `pushedCommit`, else `Foreign`.
 4. That commit is exactly one commit beyond the base the tree was built on, and its
-   message carries `Okfit-Topic: <topic>` as a trailer line.
+   message carries `Okfit-Topic: <topic>` as a trailer line (text anyone can write; the
+   lease and the recorded commit are the real guard).
 5. The pull request is the one okfit opened for that branch into the followed
    branch in this repository, open, out of the merge queue, and headed at
    `pushedCommit`. Its head must be a branch of the pull request's own repository:
    a pull request whose head is a fork, or a deleted repository (read from
    `headRepo`), is not okfit's and is refused.
 6. The push is the explicit lease. A push the lease refuses is `Foreign`. A push that
-   reports failure is checked against the fetched tip and counted as pushed when
-   the tip is the commit okfit made.
+   reports failure is checked against the branch read again, up to four times over a few
+   seconds while that read itself fails, and counted as pushed when the tip is the
+   commit okfit made.
 
 `Foreign` means the branch holds a commit okfit did not push. Nothing retries, and
 the entry is reported with a fixed reason and, for a cap or a foreign commit, the
@@ -234,9 +236,10 @@ or closed entries silently: an entry settle could not settle refuses the submit
 
 The new state is built in a side tree and switched to in one step. Every carried
 working edit is backed up under the git directory's `okfit-settle/` before the
-switch. A backup is deleted only when the working tree holds exactly those bytes,
-and nothing there is ever overwritten (a taken name gets a `-<n>` suffix). The
-report says what was `saved` (this run), what is `leftover` (backups that may hold
+switch. A backup is deleted only when the working tree holds exactly those bytes, or
+when the move it was made for was refused before anything moved, so the edits are still
+where they were, and nothing there is ever overwritten (a taken name gets a `-<n>`
+suffix). The report says what was `saved` (this run), what is `leftover` (backups that may hold
 edits the working tree lacks), `unapplied` (saved, to be checked) and `conflicted`.
 Edits to generated files
 (`index.md`, `log.md`) are not saved, since `sync` regenerates them; a replaced one
@@ -301,7 +304,8 @@ lock is taken over at once; a lock file that does not parse is judged stale by
 its modification time, and a lock dated more than 60 seconds ahead is stale. Before
 it builds, each checkout move removes what a killed run left: worktrees at okfit's
 temporary paths and the side branch `okfit-settle/checkout`. A replay's worktree on its
-own `okfit-submit/` branch stays, as it is the only proof that the branch is okfit's. A
+own `okfit-submit/` branch stays here, as it is the only proof that the branch is
+okfit's; the next submit or settle removes the two together (see Known limits). A
 commit on the side branch that is neither recorded nor reads as one settle built refuses
 the move instead, with nothing removed.
 
@@ -416,6 +420,15 @@ flow.
 - What a killed run left is told apart by shape. A worktree at one of okfit's temporary
   paths is removed with whatever it holds, and an amend of a commit on
   `okfit-settle/checkout` that also resets the author's time reads as settle's own.
+- A submit, and a settle that may write (`--remote-only` included), remove the
+  `okfit-submit/<topic>` branch and temporary worktree a killed run left before they push
+  or move anything, when they can tell those are okfit's; a settle that stops earlier
+  (nothing in flight, or a background run behind an unfinished move or a commit left
+  behind) leaves them for the next run; a branch they cannot tell stays and blocks that
+  topic with `branch-exists`.
+- A push whose acknowledgement is lost while the remote stays unreadable is reported as a
+  failed push, and the next run reports the branch `Foreign`. Recognising it then needs
+  the made commit in the record.
 - A hook the host kills with SIGKILL can leave a foreground settle running (a TERM,
   INT or HUP stops its group and removes its output). Settle is safe to
   interrupt: each move builds to the side and switches once, and a run that stops

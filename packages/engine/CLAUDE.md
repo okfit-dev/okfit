@@ -455,7 +455,9 @@ src/
                                   is-running seam a front end provides; the default takes over by age alone)
     leftoverTrees.ts           -- clearLeftoverTrees (removes the registered worktrees `owned` picks, then a branch, that a killed run
                                   left; the caller holds the lock and has checked the branch holds no commit but okfit's own),
-                                  isTempTree (all `@internal`)
+                                  isTempTree, clearReplayLeftovers (the `okfit-submit/<topic>` branches and worktrees a killed replay
+                                  left, only those it can tell are okfit's; submit and settle call it under the lock before they push
+                                  or move anything) (all `@internal`)
   settle/
     trust.ts                   -- which commits of the in-flight record the checkout holds and which okfit made (all `@internal`): readHeld,
                                   heldBy, heldBeyondBase (a failed git read is a typed failure, never "not held"), okfitMade, namesEntry,

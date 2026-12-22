@@ -37,11 +37,11 @@ sources:
     title: The consumer trailer only for a public consumer, and submit carrying only files under bundle roots.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T05:13:13Z
+  at: 2026-12-22T06:44:33Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 946b014dcb69c6db
+    body: 7a546eb9235dc251
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:27Z
@@ -172,13 +172,16 @@ These are the settled calls.
   error or a touched directory that is no longer a bundle; findings elsewhere are
   notes, because the queue's `Validate` is the full gate. Then commit (signed or
   not), push a new branch (never an existing one, except to reuse a remote branch of
-  the topic that already holds exactly this change, and except the update of a
-  `needs-resolution` entry, which goes through settle's lease push and is never a
-  plain push), open the pull request with
+  the topic that already holds exactly this change and has an open pull request or
+  never had one, and except the update of a `needs-resolution` entry, which goes
+  through settle's lease push and is never a plain push; the branch of a closed pull
+  request is left as it is and the next number is taken), open the pull request with
   `upsert`, and request auto-merge when `merge = "auto-squash"`. Push flow
   commits and pushes to the followed branch itself, rebuilding on a fresh
   `origin/<followed>` up to three times when it loses a race, then reports
-  `Conflict`.
+  `Conflict`. A temporary worktree and its branch that a killed run left are removed
+  at the start of the next submit, when okfit can tell they are its own ([settle's
+  known limits](bundles-settle-flow.md)).
 - **In-flight changes are local commits.** After a pull request opens, the checkout
   moves onto the local branch `okf/local`: `origin/<followed>` plus one local
   commit per in-flight change, made with hooks off and never signed or pushed (the

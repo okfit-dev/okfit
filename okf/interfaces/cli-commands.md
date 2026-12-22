@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T07:09:30Z
+  at: 2026-12-22T07:09:32Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 7a3a3cf407b3b4a1
+    body: 34591879a1c3876f
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -1361,8 +1361,9 @@ token`, never a flag. `submit` runs the same step first.
 - **Output.** Human: one line per outcome, `kb: landed fix-a (#12): ...`. A `needs-resolution` entry adds the reason and
   the files. An outcome whose `next` (below) asks for a step adds it as `next: <command>`: `submit` is `okfit bundles
   submit <checkout> --topic <topic> --title "<text>"`, `drop` is `okfit bundles settle <checkout> --drop <topic>` (`'#<n>'`
-  for an entry whose topic is not a topic), `settle` is `okfit bundles settle <checkout>`. A failed finishing move names
-  its real failed step, and its unfinished entry's `next` is `drop`. Pin drift names `okfit bundles update <checkout>`. Patches this run saved
+  for an entry whose topic is not a topic), `settle` is `okfit bundles settle <checkout>`. A command several outcomes
+  share is printed once per checkout, under the last of them, and commits left behind by earlier updates share one
+  `--drop` command that names them all. A failed finishing move names its real failed step, and its unfinished entry's `next` is `drop`. Pin drift names `okfit bundles update <checkout>`. Patches this run saved
   are listed with how to take one back (`git apply` from the checkout, then delete the file). `backups left behind` lists
   files that may hold edits that are not in the checkout, with no command, since some of those edits may be back already;
   okfit never deletes them. A foreground run lists a backup whose move stopped also when nothing is in flight. An edit okfit
@@ -1375,9 +1376,9 @@ token`, never a flag. `submit` runs the same step first.
   `status`, and for a settled one `outcomes` (each `status` the kebab-case word, `topic`, `pr`, `next`, and its own keys),
   `behind`, `pin_drift`, `on_followed`, `conflicted`, `saved`, `unapplied`, `leftover`, `overwritten_generated`. No
   free-form message is in the document. `next` is one fixed word okfit decides: `submit` (fix the files and submit the
-  same topic, which updates the pull request: only for an entry settle marked for a conflict, a failed required check or
-  a rebuild that does not validate), `drop` (no submit can fix it: a cap, a commit okfit did not push, a pull request
-  that is not okfit's, no recorded commit, an unfinished update move, an invalid entry, an entry whose local commit is
+  same topic, which updates the pull request: only for an entry settle marked for a conflict, a failed required check, a
+  rebuild that does not validate, or edits that no longer apply on the followed branch), `drop` (no submit can fix it: a
+  cap, a commit okfit did not push, a pull request that is not okfit's, no recorded commit, an unfinished update move, an invalid entry, an entry whose local commit is
   neither in the checkout nor one okfit made for it, a commit in the checkout whose entry is gone), `settle` (run a
   foreground settle) or `none`.
 - **Exit codes.** `0` for landed, repaired, requeued, waiting, withdrawn, needs-foreground, dropped, busy and nothing in
