@@ -16,7 +16,8 @@
 //
 // The stored reports are `fixtures/json/engine-parity-{single,set}.json` (one report each), `engine-parity-codes.json`
 // (the reports of the every-code projects of `fixtures/engine/codes.ts`, each by name, and beside each the findings in the
-// order the producers ran in, as `<name>-order`) and `engine-parity-interleaved.json` (a report and its unsorted order).
+// order the producers ran in, as `<name>-order`), and `engine-parity-interleaved.json` and `engine-parity-shapes.json` (a
+// report and its unsorted order each).
 // `OKFIT_WRITE_SNAPSHOT=1` rewrites all of them from the engine's current report; never do that to make a failing run pass.
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -30,6 +31,7 @@ import {
 	INTERLEAVED_TREE,
 	PUBLICATIONS_TREE,
 	REFERENCES_TREE,
+	SHAPES_TREE,
 	STATE_TREE,
 	UNCOVERED_CODES,
 } from "../fixtures/engine/codes.js";
@@ -62,6 +64,7 @@ const STORED_SET = join(import.meta.dirname, "..", "fixtures", "json", "engine-p
 const STORED_DIR = join(import.meta.dirname, "..", "fixtures", "json");
 const STORED_CODES = join(STORED_DIR, "engine-parity-codes.json");
 const STORED_INTERLEAVED = join(STORED_DIR, "engine-parity-interleaved.json");
+const STORED_SHAPES = join(STORED_DIR, "engine-parity-shapes.json");
 
 /** The stored report at `path`, or `undefined` while the stored files are being written. */
 const storedAt = (path: string): unknown => (WRITE ? undefined : JSON.parse(readFileSync(path, "utf8")));
@@ -438,6 +441,49 @@ describe("the engine's validate report equals runSet's for every code", () => {
 							'Required key "team" is missing',
 						]);
 					}
+				}),
+			).pipe(Effect.provide(realGitPlatform)),
+		FIXTURE_TIMEOUT,
+	);
+});
+
+describe("the shape check over a project that declares shapes", () => {
+	it.effect(
+		"shapes: equal in value and in the order inside each file, and equal to the stored report (its own file)",
+		() =>
+			withDir("okfit-parity-shapes-", (dir) =>
+				Effect.gen(function* () {
+					yield* seedProject(dir, SHAPES_TREE);
+					const options = { now: NOW } as const;
+					const mine = yield* engineRun(dir, options);
+					const theirs = yield* referenceRun(dir, options);
+					const order = unsortedFindings(theirs);
+					assert.deepStrictEqual(withinFiles(unsortedFindings(mine)), withinFiles(order));
+					const report = withoutRoot(yield* bothFor(dir, options), dir);
+					const stored = withoutRootList(order, dir);
+					if (WRITE) writeFileSync(STORED_SHAPES, `${JSON.stringify({ report, order: stored }, null, "\t")}\n`);
+					else {
+						const kept: { readonly report: unknown; readonly order: ReadonlyArray<Readonly<Record<string, unknown>>> } =
+							JSON.parse(readFileSync(STORED_SHAPES, "utf8"));
+						assert.deepStrictEqual(report, kept.report);
+						assert.deepStrictEqual(withinFiles(stored), withinFiles(kept.order));
+					}
+					// Non-vacuity: every implemented shape code is raised, and the mounted bundle was judged by its own shapes.
+					const raised = new Set(codesIn(report));
+					for (const code of [
+						"shape-section-missing",
+						"shape-section-order",
+						"shape-section-content",
+						"shape-section-unexpected",
+						"shape-section-duplicate",
+						"shape-lead-missing",
+					])
+						assert.isTrue(raised.has(code), code);
+					const inAa = order.filter((entry) => entry.bundle === "aa" && String(entry.code).startsWith("shape-"));
+					assert.deepStrictEqual(
+						inAa.map((entry) => entry.message),
+						['Type "Runbook" requires a section "Rollback"'],
+					);
 				}),
 			).pipe(Effect.provide(realGitPlatform)),
 		FIXTURE_TIMEOUT,

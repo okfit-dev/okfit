@@ -165,7 +165,7 @@ describe("okfitConfigDocumentFields", () => {
 		);
 	});
 
-	it("gives each of the forty-four lint keys its own rendered code as the title", () => {
+	it("gives each lint key its own rendered code as the title", () => {
 		const lint = properties().lint?.properties as Record<string, Record<string, unknown>>;
 		assert.deepStrictEqual(
 			Object.entries(lint).map(([key, value]) => [key, value.title]),
@@ -223,6 +223,13 @@ describe("okfitConfigDocumentFields", () => {
 				["value_malformed", "value-malformed"],
 				["value_unknown", "value-unknown"],
 				["non_concept_unlisted", "non-concept-unlisted"],
+				["shape_section_missing", "shape-section-missing"],
+				["shape_section_order", "shape-section-order"],
+				["shape_section_content", "shape-section-content"],
+				["shape_section_unexpected", "shape-section-unexpected"],
+				["shape_section_duplicate", "shape-section-duplicate"],
+				["shape_lead_missing", "shape-lead-missing"],
+				["shape_section_words", "shape-section-words"],
 			],
 		);
 		assert.strictEqual(

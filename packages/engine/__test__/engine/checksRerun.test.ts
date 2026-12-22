@@ -46,10 +46,10 @@ const PORTED = [
 ];
 
 /**
- * The checks of the load-time and bundle-level ports that run for every document: the load findings, `actor-email`'s
- * concept half and profiles' `verified-drift`.
+ * The other checks that run for every document: the load findings, `actor-email`'s concept half, profiles'
+ * `verified-drift` and core's `shape`.
  */
-const ALSO_PER_DOCUMENT = ["load-document", "actor-email-document", "verified-drift"];
+const ALSO_PER_DOCUMENT = ["load-document", "actor-email-document", "verified-drift", "shape"];
 
 /**
  * The engine's own lints that run for every document: `untracked` is left out (these engines switch it off, as the language

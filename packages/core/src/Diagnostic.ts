@@ -79,6 +79,13 @@ export const LintCode = Schema.Literals([
 	"profile-unloadable",
 	"profile-contract-unsupported",
 	"profile-code-skipped",
+	"shape-section-missing",
+	"shape-section-order",
+	"shape-section-content",
+	"shape-section-unexpected",
+	"shape-section-duplicate",
+	"shape-lead-missing",
+	"shape-section-words",
 ]);
 /** @public */
 export type LintCode = typeof LintCode.Type;

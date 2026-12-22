@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Toml } from "@effected/toml";
 import { Effect, Schema } from "effect";
+import type { LintCode } from "../src/Diagnostic.js";
+import { LintCode as LintCodeSchema } from "../src/Diagnostic.js";
 import { unknownPathSource, unknownPathsOf } from "../src/internal/unknownPaths.js";
 import { OkfitConfig, okfitConfigDocumentFields } from "../src/OkfitConfig.js";
 import { Shape } from "../src/Shape.js";
@@ -45,6 +47,17 @@ const DECISION_TABLE = {
 	order: ["context", "decision"],
 	sections: { context: { heading: "Context" }, decision: { heading: "Decision", aliases: ["Choice"] } },
 } as const;
+
+/** The seven codes of the shape check, each with its `[lint]` key and its default severity (S7). */
+const SHAPE_CODES = [
+	["shape-section-missing", "shape_section_missing", "warning"],
+	["shape-section-order", "shape_section_order", "info"],
+	["shape-section-content", "shape_section_content", "warning"],
+	["shape-section-unexpected", "shape_section_unexpected", "info"],
+	["shape-section-duplicate", "shape_section_duplicate", "warning"],
+	["shape-lead-missing", "shape_lead_missing", "warning"],
+	["shape-section-words", "shape_section_words", "warning"],
+] as const;
 
 describe("Shape.Declaration in a config", () => {
 	it.effect("decodes the Decision and Runbook tables of the design", () =>
@@ -177,6 +190,39 @@ role = "explanation"
 		assert.deepStrictEqual<unknown>(decode({ sections: { consequences: { required: false } } }), {
 			sections: { consequences: { required: false } },
 		});
+	});
+});
+
+describe("the shape codes", () => {
+	it("are lint codes with the defaults of S7", () => {
+		for (const [code, key, severity] of SHAPE_CODES) {
+			assert.isTrue(LintCodeSchema.literals.includes(code as LintCode), code);
+			assert.strictEqual(OkfitConfig.severityFor(OkfitConfig.DEFAULTS, code), severity, code);
+			assert.strictEqual(
+				OkfitConfig.severityFor({ lint: { [key]: "off" }, extensions: {} }, code),
+				"off",
+				`${code} off`,
+			);
+			assert.strictEqual(
+				OkfitConfig.severityFor({ lint: { [key]: "error" }, extensions: {} }, code),
+				"error",
+				`${code} error`,
+			);
+		}
+	});
+
+	it("each has its [lint] key in the config", () => {
+		const decoded = decodeConfig({ lint: Object.fromEntries(SHAPE_CODES.map(([, key]) => [key, "info"])) });
+		assert.deepStrictEqual(
+			Object.keys(decoded.lint ?? {}),
+			SHAPE_CODES.map(([, key]) => key),
+		);
+		assert.throws(() => decodeConfig({ lint: { shape_section_missing: "loud" } }));
+	});
+
+	it("shape-section-words is declared and planned: nothing in this slice raises it", () => {
+		// The words check waits for the kit's prose view (S19); this names the code for the coverage list in the engine's parity test.
+		assert.isTrue(LintCodeSchema.literals.includes("shape-section-words"));
 	});
 });
 

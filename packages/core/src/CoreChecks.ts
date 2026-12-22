@@ -28,6 +28,7 @@ import type { Located } from "./internal/checks/located.js";
 import { missingIndexFindings } from "./internal/checks/missingIndex.js";
 import { nonConceptUnlistedFindings } from "./internal/checks/nonConcept.js";
 import { scaffoldInvalidFindings } from "./internal/checks/scaffold.js";
+import { SHAPE_CODES, shapeFindings, shapeOfType } from "./internal/checks/shape.js";
 import { supersededByOrphanFindings, supersededByUnresolvedFindings } from "./internal/checks/supersession.js";
 import {
 	fieldValueUnknownFindings,
@@ -184,7 +185,7 @@ export const CoreChecks = {
 		({ actors }) => actorEmailConfigFindings(actors),
 		"actor-email-config",
 	),
-	/** `config-unknown-key`: a top-level key of the config okfit did not recognise, or a key it ignored under a known table. Reads `Facts.ConfigFile`. */
+	/** `config-unknown-key`: a key of the config okfit did not recognise: top-level, or one it ignored under a known table, such as a misspelt key of a shape table. Reads `Facts.ConfigFile`. */
 	configUnknownKey: bundleCheck("config-unknown-key", { configFile: Facts.ConfigFile }, ({ configFile }) =>
 		configUnknownKeyFindings(configFile.extensionKeys, configFile.unknownPaths),
 	),
@@ -294,4 +295,44 @@ export const CoreChecks = {
 	),
 	/** `stale` for one document: past its `stale_after` at the clock. Reads `Facts.Now`. */
 	stale: conceptCheck("stale", { now: Facts.Now }, (concept, { now }) => staleFindings(concept, now)),
+	/**
+	 * The `shape-*` codes for one document: how its heading outline departs from the shape its type declares (a missing
+	 * or duplicated section, one out of order or unexpected, one that lacks what the shape requires of it, a missing
+	 * lead). Reads the document, its ranged `Facts.Outline` (so a range is never stale) and the bundle's `Facts.Shapes`,
+	 * from which it takes its own type's shape: a document that is no concept, or whose type declares no shape, yields
+	 * nothing. Drafts are checked like any other.
+	 */
+	shape: Check.make({
+		id: "shape",
+		codes: SHAPE_CODES,
+		source: "core.lint",
+		scope: "document",
+		status: "implemented",
+		kind: "memoized",
+		reads: { document: Facts.Document, outline: Facts.Outline, shapes: Facts.Shapes },
+		run: ({ values: { document, outline, shapes } }) =>
+			Effect.sync(() => {
+				const { concept } = document;
+				const shape = concept === undefined ? undefined : shapeOfType(shapes, concept.frontmatter.type);
+				return concept === undefined || outline === undefined || shape === undefined
+					? []
+					: shapeFindings(concept, shape, outline).map((entry) =>
+							found(concept.path, entry.code, entry.message, entry.range),
+						);
+			}),
+	}),
+	/**
+	 * `shape-section-words`: a section holding fewer words than its shape asks. Planned: it waits for the prose view of the
+	 * markdown kit, so it never runs.
+	 */
+	shapeWords: Check.make({
+		id: "shape-words",
+		codes: ["shape-section-words"],
+		source: "core.lint",
+		scope: "document",
+		status: "planned",
+		kind: "memoized",
+		reads: { shapes: Facts.Shapes },
+		run: () => Effect.succeed([]),
+	}),
 };

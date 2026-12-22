@@ -263,13 +263,16 @@ describe("documents in the engine's graph", () => {
 			const resultLabels = [...documentChecks].map((id) => `result[${id}\0${keyOf("b.md")}]`);
 			assert.strictEqual(occurrences(before, `parsed[${keyOf("b.md")}]`), 1);
 			assert.strictEqual(occurrences(before, `text[${keyOf("b.md")}]`), 1);
+			assert.strictEqual(occurrences(before, `outline[${keyOf("b.md")}]`), 1);
 			assert.strictEqual(occurrences(before, `result[broken-links\0${keyOf("b.md")}]`), 1);
 			const others = before.filter((label) => !/^(parsed|text)\[/.test(label));
 			assert.isAbove(others.length, 1);
-			// Every other member is the stored result of a document-scope check, the concept's trust signal and its input, or its
-			// `superseded_by` resolution.
+			// Every other member is the stored result of a document-scope check, the heading outline the `shape` check reads, the
+			// concept's trust signal and its input, or its `superseded_by` resolution.
 			assert.deepStrictEqual(
-				others.filter((label) => !resultLabels.includes(label) && !/^(signal|signalInput|supersededBy)\[/.test(label)),
+				others.filter(
+					(label) => !resultLabels.includes(label) && !/^(outline|signal|signalInput|supersededBy)\[/.test(label),
+				),
 				[],
 			);
 			assert.strictEqual(new Set(others).size, others.length);

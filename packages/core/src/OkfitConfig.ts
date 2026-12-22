@@ -1154,6 +1154,13 @@ const LINT_KEY: Record<LintCode, LintTableKey> = {
 	"profile-unloadable": "profile_unloadable",
 	"profile-contract-unsupported": "profile_contract_unsupported",
 	"profile-code-skipped": "profile_code_skipped",
+	"shape-section-missing": "shape_section_missing",
+	"shape-section-order": "shape_section_order",
+	"shape-section-content": "shape_section_content",
+	"shape-section-unexpected": "shape_section_unexpected",
+	"shape-section-duplicate": "shape_section_duplicate",
+	"shape-lead-missing": "shape_lead_missing",
+	"shape-section-words": "shape_section_words",
 };
 
 // D-34 defaults, keyed by the [lint] table spelling.
@@ -1211,6 +1218,13 @@ const DEFAULT_LINT: Required<typeof LintTable.Type> = {
 	profile_unloadable: "error",
 	profile_contract_unsupported: "error",
 	profile_code_skipped: "info",
+	shape_section_missing: "warn",
+	shape_section_order: "info",
+	shape_section_content: "warn",
+	shape_section_unexpected: "info",
+	shape_section_duplicate: "warn",
+	shape_lead_missing: "warn",
+	shape_section_words: "warn",
 };
 
 const toSeverity = (level: LintLevel): DiagnosticSeverity | "off" => (level === "warn" ? "warning" : level);

@@ -75,6 +75,13 @@ describe("which core codes a profile may default", () => {
 		assert.deepStrictEqual(problemsOf(manifestWith({ broken_links: "off", status_missing: "warn" })), []);
 	});
 
+	it("lets a profile default every shape code: they are about a body's structure", () => {
+		const keys = Object.keys(LintTable.fields).filter((key) => key.startsWith("shape_"));
+		assert.lengthOf(keys, 7);
+		for (const key of keys) assert.isTrue(PROFILE_MAY_DEFAULT[key as keyof typeof PROFILE_MAY_DEFAULT], key);
+		assert.deepStrictEqual(problemsOf(manifestWith(Object.fromEntries(keys.map((key) => [key, "off"])))), []);
+	});
+
 	it.effect("leaves the project's own config free to set any code, a denied one included", () =>
 		Effect.gen(function* () {
 			const config = yield* Schema.decodeUnknownEffect(OkfitConfig)({ lint: { verified_drift: "off" } });
