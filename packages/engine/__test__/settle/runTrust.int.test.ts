@@ -10,6 +10,7 @@ import { GitFixture } from "@effected/git/testing";
 import { Effect, Option } from "effect";
 import type { SettleOutcome } from "../../src/settle/index.js";
 import { REASONS, settleNext } from "../../src/settle/index.js";
+import { submitCheckouts } from "../../src/submit/index.js";
 import type { SettleWorld } from "../utils/settleWorld.js";
 import {
 	addPull,
@@ -23,7 +24,7 @@ import {
 	settledOf,
 	writeRecord,
 } from "../utils/settleWorld.js";
-import { NOTE, fakeGitHub, makeWorld, submitPlatform, upstreamAdds } from "../utils/submitWorld.js";
+import { NOTE, fakeGitHub, makeWorld, optionsFor, submitPlatform, upstreamAdds } from "../utils/submitWorld.js";
 
 /** A commit in the checkout's object store, on no branch, with `message`. */
 const looseCommit = (world: SettleWorld, message: string) =>
@@ -150,6 +151,181 @@ layer(submitPlatform)("a recorded local commit is trusted only when held or okfi
 			yield* GitFixture.git(world.checkout, ["checkout", "-q", "main"]);
 			yield* settleIn(world, github, "foreground");
 			assert.deepStrictEqual((yield* readRecord(world)).built, ["e".repeat(40)]);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("okf/local amended by the user: the Land is refused, naming the commit and the way back", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMore.") }, 1);
+			addPull(github, 1, "fix-a", a.localCommit);
+			mergePull(github, 1);
+			yield* writeRecord(world, [a]);
+			yield* upstreamAdds(world, { "alpha/idea.md": NOTE("\n\nMore.") });
+			yield* GitFixture.git(world.checkout, [
+				"-c",
+				"user.name=t",
+				"-c",
+				"user.email=t@t",
+				"commit",
+				"-q",
+				"--amend",
+				"-m",
+				"mine now",
+			]);
+			const mine = (yield* GitFixture.git(world.checkout, ["rev-parse", "HEAD"])).trim();
+			const outcome = onlyOutcome(yield* settleIn(world, github, "foreground"));
+			assert.strictEqual(outcome._tag, "Failed", JSON.stringify(outcome));
+			if (outcome._tag === "Failed") {
+				assert.include(
+					outcome.message,
+					`HEAD holds commits okfit did not record (${mine.slice(0, 12)}), which moving the checkout would orphan; settle will not move it; save them on a branch of your own first, then put okf/local back to ${a.localCommit.slice(0, 12)} and run settle again`,
+				);
+			}
+			assert.strictEqual((yield* GitFixture.git(world.checkout, ["rev-parse", "HEAD"])).trim(), mine);
+			yield* GitFixture.git(world.checkout, ["branch", "mine"]);
+			yield* GitFixture.git(world.checkout, ["reset", "-q", "--hard", a.localCommit]);
+			assert.strictEqual(onlyOutcome(yield* settleIn(world, github, "foreground"))._tag, "Landed");
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("a stray and no recorded commit: it says how to go on without one", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMore.") }, 1);
+			addPull(github, 1, "fix-a", a.localCommit);
+			mergePull(github, 1);
+			yield* GitFixture.git(world.checkout, ["commit", "-q", "--amend", "-m", "amended, no trailers"]);
+			yield* writeRecord(world, [{ ...a, localCommit: "" }]);
+			const mine = (yield* GitFixture.git(world.checkout, ["rev-parse", "HEAD"])).trim();
+			const outcome = onlyOutcome(yield* settleIn(world, github, "foreground"));
+			if (outcome._tag !== "Failed") return assert.fail(JSON.stringify(outcome));
+			assert.include(outcome.message, mine.slice(0, 12));
+			assert.include(
+				outcome.message,
+				"save them on a branch of your own, switch to the followed branch, delete okf/local and run settle again",
+			);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("a commit of the user's under okfit's: the way out printed works", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const git = (...args: ReadonlyArray<string>) => GitFixture.git(world.checkout, [...args]);
+			yield* git("checkout", "-q", "-B", "okf/local");
+			yield* world.write("alpha/own.md", NOTE("\n\nMy own."));
+			yield* git("add", "alpha/own.md");
+			yield* git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "my own");
+			const own = (yield* git("rev-parse", "HEAD")).trim();
+			const b = yield* localEntry(world, "fix-b", { "beta/idea.md": NOTE("\n\nMine.") }, 2);
+			addPull(github, 2, "fix-b", b.localCommit);
+			mergePull(github, 2);
+			yield* writeRecord(world, [b]);
+			yield* upstreamAdds(world, { "beta/idea.md": NOTE("\n\nMine.") });
+			const refused = onlyOutcome(yield* settleIn(world, github, "foreground"));
+			if (refused._tag !== "Failed") return assert.fail(JSON.stringify(refused));
+			assert.include(refused.message, own.slice(0, 12));
+			assert.include(refused.message, "switch to the followed branch, delete okf/local and run settle again");
+			yield* git("branch", "mine");
+			yield* git("switch", "-q", "main");
+			yield* git("branch", "-q", "-D", "okf/local");
+			assert.strictEqual(onlyOutcome(yield* settleIn(world, github, "foreground"))._tag, "Landed");
+			assert.strictEqual((yield* git("rev-parse", "mine^")).trim(), own);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("submit does not build on a commit the record does not name", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMore.") }, 1);
+			addPull(github, 1, "fix-a", a.localCommit);
+			yield* writeRecord(world, [a]);
+			yield* GitFixture.git(world.checkout, ["commit", "-q", "--amend", "-m", "mine now"]);
+			const mine = (yield* GitFixture.git(world.checkout, ["rev-parse", "HEAD"])).trim();
+			yield* settleIn(world, github, "foreground", { names: ["kb"], drop: ["fix-a"] });
+			yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+			const heads = yield* world.remoteHeads;
+			const outcome = (yield* submitCheckouts(yield* world.set, optionsFor("fix-b")))[0];
+			if (outcome?._tag !== "Refused") return assert.fail(JSON.stringify(outcome));
+			assert.strictEqual(outcome.code, "checkout-moved");
+			assert.include(outcome.message, mine.slice(0, 12));
+			assert.deepStrictEqual(yield* world.remoteHeads, heads, "nothing pushed");
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("strays off okf/local: each way out printed works, and a long list is cut", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const git = (...args: ReadonlyArray<string>) => GitFixture.git(world.checkout, [...args]);
+			const own = (message: string) =>
+				git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", message);
+			const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMore.") }, 1);
+			addPull(github, 1, "fix-a", a.localCommit);
+			mergePull(github, 1);
+			yield* writeRecord(world, [a]);
+			yield* upstreamAdds(world, { "alpha/idea.md": NOTE("\n\nMore.") });
+			for (let n = 1; n <= 7; n++) yield* own(`mine ${n}`);
+			const strays = (yield* git("rev-list", "-7", "HEAD")).trim().split("\n");
+			const listed = `${strays
+				.slice(0, 5)
+				.map((id) => id.slice(0, 12))
+				.join(", ")}, and 2 more`;
+			yield* git("switch", "-q", "main");
+			yield* own("on main");
+			const onMain = (yield* git("rev-parse", "HEAD")).trim();
+
+			const first = onlyOutcome(yield* settleIn(world, github, "foreground"));
+			if (first._tag !== "Failed") return assert.fail(JSON.stringify(first));
+			assert.include(
+				first.message,
+				`HEAD holds commits okfit did not record (${onMain.slice(0, 12)}), which moving the checkout would orphan; settle will not move it; save them on a branch of your own, put the followed branch back to its origin and run settle again`,
+			);
+			yield* git("branch", "mine-main");
+			yield* git("reset", "-q", "--hard", "origin/main");
+
+			const second = onlyOutcome(yield* settleIn(world, github, "foreground"));
+			if (second._tag !== "Failed") return assert.fail(JSON.stringify(second));
+			assert.include(
+				second.message,
+				`okf/local holds commits okfit did not record (${listed}), which moving the checkout would orphan; settle will not move it; save them on a branch of your own, delete okf/local and run settle again`,
+			);
+			yield* git("branch", "mine-local", "okf/local");
+			yield* git("branch", "-q", "-D", "okf/local");
+			assert.strictEqual(onlyOutcome(yield* settleIn(world, github, "foreground"))._tag, "Landed");
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("submit beside a waiting entry: the way out printed keeps that entry's commit, and works", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const git = (...args: ReadonlyArray<string>) => GitFixture.git(world.checkout, [...args]);
+			const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMore.") }, 1);
+			addPull(github, 1, "fix-a", a.localCommit, { review: "REVIEW_REQUIRED" });
+			yield* writeRecord(world, [a]);
+			yield* git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "mine");
+			const mine = (yield* git("rev-parse", "HEAD")).trim();
+			yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+			const refused = (yield* submitCheckouts(yield* world.set, optionsFor("fix-b")))[0];
+			if (refused?._tag !== "Refused") return assert.fail(JSON.stringify(refused));
+			assert.strictEqual(refused.code, "checkout-moved");
+			assert.include(refused.message, mine.slice(0, 12));
+			yield* git("branch", "mine");
+			const wayOut = /git -C \S+ (reset --keep [0-9a-f]{12}), then submit again$/.exec(refused.message);
+			if (wayOut?.[1] === undefined) {
+				yield* git("switch", "-q", "main");
+				yield* git("branch", "-q", "-D", "okf/local");
+				yield* settleIn(world, github, "foreground");
+			} else {
+				yield* git(...wayOut[1].split(" "));
+			}
+			const outcome = (yield* submitCheckouts(yield* world.set, optionsFor("fix-b")))[0];
+			assert.strictEqual(outcome?._tag, "Submitted", JSON.stringify(outcome));
 		}).pipe(Effect.provide(github.layer));
 	});
 });

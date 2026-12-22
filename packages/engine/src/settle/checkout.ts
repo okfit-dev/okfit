@@ -14,6 +14,7 @@ import { isTopic } from "../submit/policy.js";
 import { LOCAL_BRANCH, sameBytes, wouldLose } from "../submit/publish.js";
 import type { SettleJob } from "./change.js";
 import { REFUSAL, assertAllowed, commitPatch, detachedTree, entryPatch, refusal, validateEntry } from "./change.js";
+import { shownCommits } from "./trust.js";
 
 /**
  * One dropped change: its commits (object ids) in the order to try, and where its patch goes, which must be
@@ -52,6 +53,11 @@ export interface CheckoutPlan {
 	readonly withdraw: Option.Option<{ readonly entry: InFlightEntry; readonly patchPath: string }>;
 	/** Every local commit okfit recorded for this checkout, the landed or withdrawn entry's included. */
 	readonly recorded: ReadonlyArray<string>;
+	/**
+	 * The recorded local commit (an object id) a refusal over a commit okfit did not record may offer to put `okf/local`
+	 * back to. It is offered only when that leaves no such commit there.
+	 */
+	readonly restore?: string;
 	/**
 	 * Entries being forgotten (`settle --drop`): each saved as {@link saveDropped} saves it (`entry.localCommit` must be
 	 * an object id) and left out of the new state. Unlike `withdraw`, a dropped entry's own names are not vetted: it may
@@ -395,27 +401,51 @@ const refuseUnsafe = (job: SettleJob, plan: CheckoutPlan) =>
 /**
  * Step 2, the commits the switch would leave behind must all be okfit's: `HEAD` is on `okf/local` or the followed
  * branch, every commit it holds beyond the base is a recorded one, and so is every one `okf/local` holds when `HEAD` is
- * elsewhere. As strict as submit's own check before it moves a checkout.
+ * elsewhere. As strict as submit's own check before it moves a checkout. The refusal names the commits, and a way out
+ * that leaves none of them where the next run would refuse again.
  */
-const refuseStrays = (job: SettleJob, recorded: ReadonlyArray<string>) =>
+const refuseStrays = (job: SettleJob, { recorded, restore }: Pick<CheckoutPlan, "recorded" | "restore">) =>
 	Effect.gen(function* () {
 		const git = yield* Git;
 		const known = new Set(recorded);
+		/** The commits of `<base>..<tip>` okfit did not record. */
+		const unknownIn = (tip: string) =>
+			git
+				.revList(job.dir, `${job.base}..${tip}`)
+				.pipe(Effect.map((commits) => commits.filter((commit) => !known.has(commit))));
+		const refused = (holder: string, commits: ReadonlyArray<string>, wayOut: string) =>
+			`${holder} holds commits okfit did not record (${shownCommits(commits)}), which moving the checkout would orphan; settle will not move it; save them on a branch of your own${wayOut} and run settle again`;
 		const strays = yield* Effect.gen(function* () {
 			const branch = Option.getOrUndefined(yield* git.currentBranch(job.dir));
 			if (branch !== LOCAL_BRANCH && branch !== job.followed)
-				return "HEAD is on neither okf/local nor the followed branch";
-			const beyond = yield* git.revList(job.dir, `${job.base}..HEAD`);
-			if (beyond.some((commit) => !known.has(commit))) return "HEAD holds commits okfit did not record";
+				return "HEAD is on neither okf/local nor the followed branch, which moving the checkout would orphan; settle will not move it";
+			const beyond = yield* unknownIn("HEAD");
+			if (beyond.length > 0) {
+				if (branch !== LOCAL_BRANCH) {
+					return refused("HEAD", beyond, ", put the followed branch back to its origin");
+				}
+				// A commit under the recorded one, or a range that cannot be read: going back to it would not be a way out.
+				const clean =
+					restore !== undefined &&
+					(yield* unknownIn(restore).pipe(
+						Effect.map((commits) => commits.length === 0),
+						Effect.orElseSucceed(() => false),
+					));
+				return refused(
+					"HEAD",
+					beyond,
+					clean
+						? ` first, then put okf/local back to ${restore.slice(0, 12)}`
+						: ", switch to the followed branch, delete okf/local",
+				);
+			}
 			if (branch !== LOCAL_BRANCH && (yield* git.refExists(job.dir, `refs/heads/${LOCAL_BRANCH}`))) {
-				const held = yield* git.revList(job.dir, `${job.base}..refs/heads/${LOCAL_BRANCH}`);
-				if (held.some((commit) => !known.has(commit))) return "okf/local holds commits okfit did not record";
+				const held = yield* unknownIn(`refs/heads/${LOCAL_BRANCH}`);
+				if (held.length > 0) return refused(LOCAL_BRANCH, held, ", delete okf/local");
 			}
 			return undefined;
 		}).pipe(inCheckout, Effect.mapError(notBuilt(job, "local-commits")));
-		if (strays !== undefined) {
-			return yield* stop(`${strays}, which moving the checkout would orphan; settle will not move it`);
-		}
+		if (strays !== undefined) return yield* stop(strays);
 	});
 
 /** The name of the `n`th backup for `tip`: `unsubmitted-<tip>.patch`, then `unsubmitted-<tip>-2.patch` and on. */
@@ -1062,7 +1092,7 @@ export const rebuildCheckout = (
 		yield* Effect.addFinalizer(() => removeIfEmpty(settleDirOf(job)));
 		const writable = bundleRootsOf(job.checkout, job.set, { writable: true });
 		const { withdraw, marked } = yield* refuseUnsafe(job, plan);
-		yield* refuseStrays(job, plan.recorded);
+		yield* refuseStrays(job, plan);
 		const leftovers = yield* listLeftovers(job);
 		const snapshot = yield* readSnapshot(job, writable);
 		const markedPatch =

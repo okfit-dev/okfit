@@ -16,6 +16,29 @@ export type TrustJob = Pick<SettleJob, "checkout" | "dir">;
 
 const LOCAL_REF = `refs/heads/${LOCAL_BRANCH}`;
 
+/**
+ * Commits as a message names them: 12 characters each, at most five, then how many more.
+ *
+ * @internal
+ */
+export const shownCommits = (commits: ReadonlyArray<string>): string => {
+	const named = commits.slice(0, 5).map((commit) => commit.slice(0, 12));
+	const more = commits.length - named.length;
+	return `${named.join(", ")}${more > 0 ? `, and ${more} more` : ""}`;
+};
+
+/**
+ * The local commit of the latest submitted entry that has one (an object id): the checkout as okfit last left it, which
+ * a refusal over commits okfit did not record may offer to go back to.
+ *
+ * @internal
+ */
+export const latestLocal = (entries: ReadonlyArray<InFlightEntry>): string | undefined =>
+	entries
+		.filter((entry) => OBJECT_ID.test(entry.localCommit))
+		.sort((a, b) => a.submittedAt.localeCompare(b.submittedAt))
+		.at(-1)?.localCommit;
+
 /** {@link heldBy}'s read, for a caller that opens the `inCheckout` scope and maps the failure. */
 const heldIn = (dir: string, commits: ReadonlyArray<string>, tip: string) =>
 	Effect.gen(function* () {

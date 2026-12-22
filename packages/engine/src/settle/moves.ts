@@ -8,7 +8,7 @@ import type { SettleRun, Step } from "./entry.js";
 import { shownPr, shownTopic } from "./entry.js";
 import type { SettleOutcome } from "./outcome.js";
 import { REASONS } from "./outcome.js";
-import { awaitsMove, heldBeyondBase, namesEntry, okfitMade } from "./trust.js";
+import { awaitsMove, heldBeyondBase, latestLocal, namesEntry, okfitMade } from "./trust.js";
 
 /**
  * How one entry is rebuilt by a `rebuild` move: `as` (the entry with its pushed commit as `localCommit`, the change its
@@ -439,6 +439,7 @@ export const checkoutMoves = (
 				}
 				return;
 			}
+			const restore = latestLocal(ledger.live().map(entryAt));
 			/** The commits this move recorded before its switch. */
 			let pending: ReadonlyArray<string> = [];
 			const plan: CheckoutPlan = {
@@ -456,6 +457,7 @@ export const checkoutMoves = (
 						? Option.some({ entry: entryAt(move.index), patchPath: patchPathFor(job.gitDir, entryAt(move.index)) })
 						: Option.none(),
 				recorded: [...known],
+				...(restore === undefined ? {} : { restore }),
 				drops: [
 					...[...sources].flatMap(([index, { commits }]) => {
 						const [first] = commits;

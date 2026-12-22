@@ -8,9 +8,10 @@ import { failureText } from "../failureText.js";
 import { MountGitError } from "../mounts/plumbing.js";
 import { UnknownCheckoutError } from "../mounts/run.js";
 import type { SettleJob } from "../settle/change.js";
+import { recordedCommits } from "../settle/entry.js";
 import type { SettleReport } from "../settle/outcome.js";
 import { REASONS } from "../settle/outcome.js";
-import { retiredLeft } from "../settle/trust.js";
+import { latestLocal, retiredLeft, shownCommits } from "../settle/trust.js";
 import type { CheckoutEdits } from "./edits.js";
 import { ReplayConflict, collectEdits, printable, inCheckout as untrusted, untrustedConfigMessage } from "./edits.js";
 import type { PullRequestStanding } from "./github.js";
@@ -234,8 +235,10 @@ export const ORPHAN_UNFETCHED =
  * holding commits beyond `origin/<followed>` is never reset, nor is a `HEAD` off `okf/local` (detached or on a named
  * branch) that holds commits beyond it: the move would orphan them. An entry whose `localCommit` is empty was never
  * moved into the checkout (its edits are still working changes there), so it does not count; a commit okfit retired
- * (`retired`) counts as recorded for the move off `okf/local`. `shown` is the checkout
- * as the hint prints it, relative to the project.
+ * (`retired`) counts as recorded for the move off `okf/local`. With `known` (every commit the record names) a commit
+ * `HEAD` holds on `okf/local` beyond `origin/<followed>` that is not in it refuses too: a new submit would build on it.
+ * An update leaves `known` out, since it measures `HEAD` itself. `shown` is the checkout as the hint prints it,
+ * relative to the project.
  */
 const localState = (
 	dir: string,
@@ -243,6 +246,7 @@ const localState = (
 	live: ReadonlyArray<InFlightEntry>,
 	shown: string,
 	retired: ReadonlyArray<RetiredCommit>,
+	known?: ReadonlySet<string>,
 ) =>
 	Effect.gen(function* () {
 		const git = yield* Git;
@@ -250,6 +254,11 @@ const localState = (
 		const on = Option.getOrUndefined(current) === LOCAL_BRANCH;
 		const back = `return to it with git -C ${shown} switch ${LOCAL_BRANCH}`;
 		const refuse = (message: string) => ({ on, refusal: Option.some(message) });
+		const unread = `could not tell whether HEAD holds commits beyond origin/${followed}, so the checkout is not moved; fetch origin, then submit again`;
+		/** The commits `HEAD` holds beyond `origin/<followed>`; undefined when they cannot be read. */
+		const beyondOrigin = git
+			.revList(dir, `refs/remotes/origin/${followed}..HEAD`)
+			.pipe(Effect.orElseSucceed(() => undefined));
 		const recorded = live.filter((entry) => entry.localCommit !== "");
 		const head = yield* git.revParse(dir, "HEAD");
 		const lost: Array<InFlightEntry> = [];
@@ -264,7 +273,35 @@ const localState = (
 				`HEAD no longer holds the local commit of ${lost.map((entry) => `${entry.branch} (${entry.localCommit.slice(0, 12)})`).join(", ")}, still in flight; ${on ? `restore ${LOCAL_BRANCH} to hold it` : back}`,
 			);
 		}
-		if (on) return { on, refusal: Option.none<string>() };
+		if (on) {
+			if (known === undefined) return { on, refusal: Option.none<string>() };
+			const beyond = yield* beyondOrigin;
+			if (beyond === undefined) return refuse(unread);
+			const strays = beyond.filter((commit) => !known.has(commit));
+			if (strays.length > 0) {
+				const found = `HEAD holds commits okfit did not record (${shownCommits(strays)}), and a submit would build on them; save them on a branch of your own`;
+				// Deleting okf/local would lose the commits of the changes still in flight, which the next submit refuses. So
+				// going back to the recorded one is offered when it holds all of them and none okfit did not record.
+				const restore = latestLocal(recorded);
+				if (restore !== undefined) {
+					const left = yield* git
+						.revList(dir, `refs/remotes/origin/${followed}..${restore}`)
+						.pipe(Effect.orElseSucceed(() => undefined));
+					const keepsAll = recorded.every(
+						({ localCommit }) => !beyond.includes(localCommit) || left?.includes(localCommit),
+					);
+					if (left?.every((commit) => known.has(commit)) && keepsAll) {
+						return refuse(
+							`${found}, go back to the commit okfit recorded with git -C ${shown} reset --keep ${restore.slice(0, 12)}, then submit again`,
+						);
+					}
+				}
+				return refuse(
+					`${found}, switch to the followed branch, delete ${LOCAL_BRANCH}, run okfit bundles settle, then submit again`,
+				);
+			}
+			return { on, refusal: Option.none<string>() };
+		}
 		// A commit okfit retired counts as recorded too: a move off okf/local would reset the branch that holds it.
 		if (recorded.length + retired.length > 0) {
 			return refuse(
@@ -274,14 +311,8 @@ const localState = (
 		// Off okf/local the move resets that branch onto the new change, so a commit HEAD holds beyond origin/<followed>
 		// (detached or on a named branch) would be left reachable only from the reflog. No recorded commit is left to
 		// exclude here: any recorded one refused above.
-		const unpublished = yield* git
-			.revList(dir, `refs/remotes/origin/${followed}..HEAD`)
-			.pipe(Effect.orElseSucceed(() => undefined));
-		if (unpublished === undefined) {
-			return refuse(
-				`could not tell whether HEAD holds commits beyond origin/${followed}, so the checkout is not moved; fetch origin, then submit again`,
-			);
-		}
+		const unpublished = yield* beyondOrigin;
+		if (unpublished === undefined) return refuse(unread);
 		if (unpublished.length > 0) {
 			const named = unpublished.slice(0, 5).map((sha) => sha.slice(0, 12));
 			const listed = `${named.join(", ")}${unpublished.length > named.length ? ", ..." : ""}`;
@@ -671,7 +702,7 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 						});
 					}
 
-					const onLocal = yield* localState(dir, followed, live, shown, file.retired);
+					const onLocal = yield* localState(dir, followed, live, shown, file.retired, recordedCommits(file));
 					if (Option.isSome(onLocal.refusal)) return yield* refused(name, "checkout-moved", onLocal.refusal.value);
 					const published = yield* withGitHub(publishPullRequest(job, onLocal.on));
 					// Recorded before the checkout moves, so a move or a later write that fails never leaves an open PR unrecorded.
