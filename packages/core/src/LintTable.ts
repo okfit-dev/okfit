@@ -333,7 +333,7 @@ export const LintTable = Schema.Struct({
 		LintLevel.annotate({
 			title: "reference-undeclared",
 			description:
-				'A link uses a name:path form whose name no [references.<name>] declares, so it is read as an ordinary external link. Default "warn".',
+				'A link or a Publication\'s render source uses a name:path form whose name no [references.<name>] declares, so it is not resolved. A render source is reported even when the bundle declares no references. Default "warn".',
 			default: "warn",
 		}),
 	),

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
@@ -258,6 +258,41 @@ describe("runVerifyIds (issue #214)", () => {
 				assert.strictEqual(result.verified.length, 2);
 			}),
 		),
+	);
+
+	it.effect(
+		"a shown concept replaced by a link keeps the link's reason, and nothing is written through it (#605)",
+		() =>
+			withRoot(three, (root) =>
+				Effect.gen(function* () {
+					const shown = yield* digests(root);
+					const outside = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "okfit-verify-ids-out-")));
+					try {
+						yield* Effect.promise(async () => {
+							await writeFile(join(outside, "a.md"), decision("a"));
+							for (const [name, target] of [
+								["a", join(outside, "a.md")],
+								["b", "c.md"],
+							] as const) {
+								await rm(join(root, `decisions/${name}.md`));
+								await symlink(target, join(root, `decisions/${name}.md`));
+							}
+						});
+						const result = yield* runVerifyIds({ ...options(root, ["decisions/a", "decisions/b"]), shown }).pipe(
+							Effect.provide(platform),
+						);
+						assert.deepStrictEqual(result.skipped, [
+							{ id: "decisions/a", reason: "symlink-escape" },
+							{ id: "decisions/b", reason: "symlinked" },
+						]);
+						assert.deepStrictEqual(result.verified, []);
+						assert.strictEqual(yield* read(outside, "a.md"), decision("a"));
+						assert.strictEqual(yield* read(root, "decisions/c.md"), decision("c"));
+					} finally {
+						yield* Effect.promise(() => rm(outside, { recursive: true, force: true }));
+					}
+				}),
+			),
 	);
 
 	it.effect("without `shown` an unknown id still fails the whole call (#605)", () =>

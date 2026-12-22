@@ -59,7 +59,7 @@ const contentOf = (concept: LoadedConcept) =>
  * What a refusal is to a person who was shown the concept (#605): a link is still a link, and anything else (gone, no
  * longer a concept, changed under this run) is a change since then.
  */
-const sinceShown = (reason: VerifyConceptNotFoundError["reason"]) =>
+const sinceShown = (reason: VerifyConceptNotFoundError["reason"] | VerifySkip["reason"]) =>
 	reason === "symlinked" || reason === "symlink-escape" ? reason : "changed-since-shown";
 
 /** @public */
@@ -364,7 +364,7 @@ const writePrepared = Effect.fn("Verify.writePrepared")(function* <
 	},
 >(root: string, prepared: ReadonlyArray<A>) {
 	const written: Array<A> = [];
-	const refused: Array<{ readonly id: string; readonly reason: LinkRefusal }> = [];
+	const refused: Array<VerifySkip> = [];
 	for (const entry of prepared) {
 		const reason =
 			(yield* movedSince(root, entry.absolutePath, entry.before)) ??
@@ -882,7 +882,7 @@ export const runVerifyIds = Effect.fn("Verify.runVerifyIds")(function* (options:
 	const concepts = new Map<string, LoadedConcept | undefined>();
 	const skips = new Map<string, VerifySkip>();
 	const skip = (entry: VerifySkip) => skips.set(entry.id, entry);
-	const skipRefused = (id: string, refused: LinkRefusal) =>
+	const skipRefused = (id: string, refused: VerifySkip["reason"]) =>
 		skip({ id, reason: options.shown?.has(id) === true ? sinceShown(refused) : refused });
 	for (const rawId of options.ids) {
 		const resolved = yield* Effect.result(resolveConcept(bundle, rawId));

@@ -198,6 +198,20 @@ describe("humanVerifyBatch", () => {
 		]);
 	});
 
+	it("says a concept changed or was removed during the run, whether or not the batch had planned it (#605)", () => {
+		const lines = humanVerifyBatch({
+			by: "human:ada",
+			at: "2026-09-16T12:00:00Z",
+			dryRun: false,
+			verified: [],
+			skipped: [{ id: "decisions/x", reason: "changed-during-read" }],
+		});
+		assert.deepStrictEqual(lines, [
+			"skipped decisions/x: changed or was removed while okfit was running, so it was not verified; run okfit verify again",
+			"verified 0, skipped 1",
+		]);
+	});
+
 	it("renders the skips of a picked concept that changed, or whose content cannot be hashed (#605)", () => {
 		const lines = humanVerifyBatch({
 			by: "human:ada",
@@ -452,7 +466,7 @@ describe("humanRevokeSkipped", () => {
 		);
 		assert.strictEqual(
 			humanRevokeSkipped({ id: "decisions/x", reason: "changed-during-read" }),
-			"skipped decisions/x: changed while the bundle was read, so nothing was revoked; run okfit verify --revoke again",
+			"skipped decisions/x: changed or was removed while okfit was running, so nothing was revoked; run okfit verify --revoke again",
 		);
 	});
 });
