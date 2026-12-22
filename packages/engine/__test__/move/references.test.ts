@@ -477,6 +477,12 @@ describe("locatedValues", () => {
 				["![`](x.md) ]`](@x.md)", [0]],
 				["![``](x.md) ` ]``](@x.md)", [0]],
 				["![a ` b](@x.md)", [0]],
+				// A bracket in raw HTML, an autolink or a title inside the description does not count as one of its own.
+				['![<b t="]"> [i](x.md)](@x.md)', [0]],
+				['![<b t="[">](@x.md "](x.md) ")', [0]],
+				["![<https://e.org/]> [i](x.md)](<@x.md> '](x.md)')", [0]],
+				['![[i](x.md "]") b](@x.md (t))', [0]],
+				["![a [b](x.md)](@x.md\n  \"](x.md 'q')\")", [0]],
 				// No link holds a link, so only the image is one here.
 				["[![a [b](x.md)](@x.md) c](x.md)", [0]],
 			];

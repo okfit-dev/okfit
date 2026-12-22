@@ -176,38 +176,11 @@ export const fieldPaths = (
 const DESTINATION_AFTER = new Set([")", ">", " ", "\t", "\n"]);
 
 /**
- * Where an image's description closes in its source: at the `]` that balances the `![`, past escapes and code spans.
- * The node keeps the description as plain text only, so what it holds (a link with the same destination) has no position.
+ * What may follow an image's own destination up to the node's end: the closing `>`, one title and the `)`. A `>` also
+ * stands at the start of a line inside a block quote. Sticky: set `lastIndex`.
  */
-const descriptionEnd = (slice: string): number => {
-	const runAt = (at: number): number => {
-		let end = at;
-		while (slice[end] === "`") end++;
-		return end - at;
-	};
-	/** Past the code span whose opening run is at `at`, or past the run alone when none closes it. */
-	const pastCode = (at: number): number => {
-		const opening = runAt(at);
-		for (let next = slice.indexOf("`", at + opening); next >= 0; ) {
-			const run = runAt(next);
-			if (run === opening) return next + run;
-			next = slice.indexOf("`", next + run);
-		}
-		return at + opening;
-	};
-	let depth = 0;
-	for (let at = 1; at < slice.length; ) {
-		const char = slice[at];
-		if (char === "`") {
-			at = pastCode(at);
-			continue;
-		}
-		if (char === "[") depth++;
-		else if (char === "]" && --depth === 0) return at;
-		at += char === "\\" ? 2 : 1;
-	}
-	return 0;
-};
+const AFTER_IMAGE_DESTINATION =
+	/[\s>]*(?:(?<=[\s>])(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^()\\])*\))[\s>]*)?\)$/y;
 
 /** A body node with a destination of its own. */
 type LinkNode = Extract<MarkdownDocument["links"][number]["node"], { readonly type: "link" | "image" | "definition" }>;
@@ -215,8 +188,9 @@ type LinkNode = Extract<MarkdownDocument["links"][number]["node"], { readonly ty
 /**
  * The destination `url` of a link, image or definition in `source`, as an offset from the node's start: the first
  * occurrence of `url` right after `](` / `](<` (inline) or after `]:` and whitespace (definition), never the link
- * text, a title or the destination of something the link holds (`[![a](x.md)](x.md)`). `-1` when it is not there as
- * written. Shared with the reference lint.
+ * text, a title or the destination of something the link holds (`[![a](x.md)](x.md)`). An image keeps its description
+ * as plain text, so what that holds has no position: its own destination is the one only a title can follow. `-1` when
+ * it is not there as written. Shared with the reference lint.
  *
  * @internal
  */
@@ -225,11 +199,15 @@ export const locateDestination = (source: string, node: LinkNode, url: string): 
 	const { start, end } = node.position;
 	const slice = source.slice(start.offset, end.offset);
 	const inner = type === "link" ? node.children.at(-1)?.position.end.offset : undefined;
-	const from = type === "image" ? descriptionEnd(slice) : inner === undefined ? 0 : inner - start.offset;
+	const from = inner === undefined ? 0 : inner - start.offset;
+	const closes = (at: number): boolean => {
+		AFTER_IMAGE_DESTINATION.lastIndex = at;
+		return AFTER_IMAGE_DESTINATION.test(slice);
+	};
 	const opener = type === "definition" ? /\]:[ \t]*\n?[ \t]*<?/y : /\]\([ \t]*\n?[ \t]*<?/y;
 	for (let at = slice.indexOf(url, from); at >= 0; at = slice.indexOf(url, at + 1)) {
 		const after = at + url.length >= slice.length ? " " : (slice[at + url.length] as string);
-		if (!DESTINATION_AFTER.has(after)) continue;
+		if (!DESTINATION_AFTER.has(after) || (type === "image" && !closes(at + url.length))) continue;
 		// Does an opener end exactly at `at`? Try each opener start before it.
 		for (let start = at - 1; start >= from && at - start <= 16; start--) {
 			if (slice[start] !== "]") continue;
