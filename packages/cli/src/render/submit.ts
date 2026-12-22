@@ -331,7 +331,7 @@ const REFUSAL_HINTS: Readonly<Partial<Record<string, (checkout: string) => strin
 	unsettled: (checkout) => `run okfit bundles settle ${checkout}`,
 	"foreign-commit": (checkout) =>
 		`a person pushed to the pull request's branch and okfit will not overwrite it: resolve it by hand, or okfit bundles settle ${checkout} --drop <topic>`,
-	"in-merge-queue": () => "the pull request is in the merge queue; submit again once it merges",
+	"in-merge-queue": () => "the pull request is in the merge queue; submit again once it leaves the queue",
 	"pull-request-not-open": (checkout) => `run okfit bundles settle ${checkout} to land or withdraw it`,
 };
 

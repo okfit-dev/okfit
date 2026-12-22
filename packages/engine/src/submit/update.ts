@@ -10,7 +10,7 @@ import { makeLedger } from "../settle/ledger.js";
 import { checkoutMoves } from "../settle/moves.js";
 import { rebuildEntry } from "../settle/rebuild.js";
 import type { Adoption } from "../settle/trust.js";
-import { cleanTip, comesBack, readAdoption, replacedIn, shownCommits } from "../settle/trust.js";
+import { cleanTip, readAdoption, shownCommits } from "../settle/trust.js";
 import type { CheckoutEdits } from "./edits.js";
 import { OBJECT_ID, editsPatch, failWith, inCheckout, printable } from "./edits.js";
 import type { InFlightEntry, InFlightFile } from "./inflight.js";
@@ -88,12 +88,11 @@ const beyondBase = (job: ReadJob, base: string) =>
  * or when that cannot be read.
  *
  * @remarks
- * A recorded commit `HEAD` lost counts only when one of `HEAD`'s own commits replaces it, as an amend does
- * ({@link replacedIn}): the files then hold its change, as the user left it. Without one there is no commit to go back
- * to: work begun on the followed branch never held that change, so a reset would make its undoing a working edit and an
- * update would push that. The lost commit has to be okfit's own, as a settle that puts it back requires. The commit gone
- * back to must also leave the followed branch where `HEAD` does; from an older one, that branch's newer changes would
- * read as the user's edits.
+ * None too when `HEAD` lost the recorded commit of any entry, unless the followed branch holds it. The files may then
+ * lack its change, so a reset to it would make the undoing of that change a working edit, which an update pushes. No
+ * commit of the user's is taken as proof that they hold it: an amend carries okfit's trailers, but so does an older
+ * commit okfit made for the same entry. The commit gone back to must also leave the followed branch where `HEAD` does;
+ * from an older one, that branch's newer changes would read as the user's edits.
  */
 const resetTip = (
 	job: ReadJob,
@@ -107,15 +106,11 @@ const resetTip = (
 		const fork = yield* git.mergeBaseOption(job.dir, base, head);
 		if (Option.isNone(fork)) return Option.none<string>();
 		const must = beyond.filter((commit) => known.has(commit));
-		const own = beyond.filter((commit) => !known.has(commit));
-		for (const entry of file.entries) {
-			const commit = entry.localCommit;
+		for (const { localCommit: commit } of file.entries) {
 			if (commit === "" || must.includes(commit)) continue;
-			if (!OBJECT_ID.test(commit) || !(yield* comesBack(job.dir, entry))) return Option.none<string>();
+			if (!OBJECT_ID.test(commit)) return Option.none<string>();
 			// One the followed branch already holds needs no putting back.
-			if (Option.contains(yield* git.mergeBaseOption(job.dir, commit, base), commit)) continue;
-			if (!(yield* replacedIn(job.dir, entry, own))) return Option.none<string>();
-			must.push(commit);
+			if (!Option.contains(yield* git.mergeBaseOption(job.dir, commit, base), commit)) return Option.none<string>();
 		}
 		const tip = yield* cleanTip(job.dir, base, [...must, fork.value], known, must);
 		if (Option.isNone(tip)) return tip;
@@ -131,12 +126,13 @@ const resetTip = (
  * none of them: they may be the resolution itself, committed by hand. None when both hold only recorded ones.
  *
  * @remarks
- * Saved on a branch first: a reset moves the branch `HEAD` is on. Then the mixed reset to {@link resetTip}, which keeps
- * every file as it is and makes their change working edits, which is what an update pushes. On another branch than
- * `okf/local` that reset is offered only when the update can go on from there: `okf/local` holds nothing, or stands on
- * that same commit, so that returning to it changes no file. Otherwise the user returns to `okf/local`, or, without one
- * to return to, a settle puts the recorded commits back; what theirs change is then brought back by hand. When only
- * `okf/local` holds such commits, the user is sent back to it alone, where the next submit gives the rest.
+ * Saved on a branch first: a reset moves the branch `HEAD` is on. Then the mixed reset to {@link resetTip}, which
+ * keeps every file as it is and makes their change working edits, which is what an update pushes. On another branch
+ * than `okf/local` that reset is offered only when the update can go on from there: `okf/local` holds nothing, or
+ * stands on that same commit, so that returning to it changes no file. Otherwise the user returns to `okf/local`, or,
+ * without one to return to, a settle puts the recorded commits back; what theirs change is then brought back by hand.
+ * An amended recorded commit gets that longer way too. When only `okf/local` holds such commits, the user is sent back
+ * to it alone, where the next submit gives the rest.
  */
 const straysIn = (
 	job: ReadJob,

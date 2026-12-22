@@ -530,7 +530,7 @@ describe("what a submit says since settle", () => {
 			busy: "run it again once the other okfit run is done",
 			unsettled: "run okfit bundles settle alpha",
 			"foreign-commit": "a person pushed to the pull request's branch",
-			"in-merge-queue": "the pull request is in the merge queue; submit again once it merges",
+			"in-merge-queue": "the pull request is in the merge queue; submit again once it leaves the queue",
 			"pull-request-not-open": "run okfit bundles settle alpha to land or withdraw it",
 		};
 		for (const [code, text] of Object.entries(hint)) {

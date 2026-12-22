@@ -257,21 +257,6 @@ const madeIn = (dir: string, entry: InFlightEntry, commit: string, made = madeFo
  */
 export const comesBack = (dir: string, entry: InFlightEntry) => madeIn(dir, entry, entry.localCommit);
 
-/**
- * Whether one of `commits` replaces the entry's local commit: it carries both trailers of the entry, which an amend
- * keeps. A commit with a new message does not count, whatever it changes. The caller opens the `inCheckout` scope and
- * maps the failure.
- *
- * @internal
- */
-export const replacedIn = (dir: string, entry: InFlightEntry, commits: ReadonlyArray<string>) =>
-	Effect.gen(function* () {
-		for (const commit of commits) {
-			if (yield* madeIn(dir, entry, commit)) return true;
-		}
-		return false;
-	});
-
 const TOPIC_TRAILER = "Okfit-Topic: ";
 
 /**
