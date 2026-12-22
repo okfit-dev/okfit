@@ -103,6 +103,25 @@ layer(submitPlatform)("a recorded local commit is trusted only when held or okfi
 		});
 	}
 
+	it.effect("an invalid entry beside an untrusted commit: its drop fails alone, and naming both takes both", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const a = { ...(yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMore.") }, 1)), branch: "main" };
+			yield* writeRecord(world, [
+				a,
+				entryOf("fix-b", yield* looseCommit(world, "someone's work"), ["beta/idea.md"], 2),
+			]);
+			const dropping = (...drop: ReadonlyArray<string>) =>
+				settleIn(world, github, "foreground", { names: ["kb"], drop }).pipe(
+					Effect.map((reports) => settledOf(reports).outcomes.map((outcome) => outcome._tag)),
+				);
+			assert.notInclude(yield* dropping("fix-a"), "Dropped");
+			assert.strictEqual((yield* readRecord(world)).entries.length, 2);
+			assert.deepStrictEqual(yield* dropping("fix-a", "fix-b"), ["Dropped", "Dropped"]);
+		}).pipe(Effect.provide(github.layer));
+	});
+
 	it.effect("a local commit HEAD lost but okfit made is trusted: the entry lands", () => {
 		const github = fakeGitHub();
 		return Effect.gen(function* () {

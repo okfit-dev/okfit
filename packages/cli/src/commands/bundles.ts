@@ -786,7 +786,7 @@ const settleFlags = {
 	remoteOnly: Flag.Boolean("remote-only").pipe(
 		Flag.withDefault(false),
 		Flag.withDescription(
-			"never change the checkout's files, index, HEAD or branches (what the background monitor runs): it may still push, ask for a merge and write the record",
+			"never change the checkout's files, index, HEAD or branches, but for the okfit-submit/<topic> branch and temporary worktree a killed run left, which it removes (what the background monitor runs): it may still fetch, push, ask for a merge and write the record",
 		),
 	),
 	drop: Flag.String("drop").pipe(

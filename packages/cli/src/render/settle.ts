@@ -294,16 +294,21 @@ const nextLine = (
 	}
 };
 
-/** The reasons whose rows one run has to drop together: settle moves the checkout off none of them while another stays. */
-const DROPPED_TOGETHER: ReadonlySet<string> = new Set([REASONS.orphanCommit, REASONS.badEntry, REASONS.noNamespace]);
+/** The reasons whose rows one run drops together: settle moves the checkout off none of them while another stays. */
+const DROPPED_TOGETHER: ReadonlySet<string> = new Set([
+	REASONS.orphanCommit,
+	REASONS.badEntry,
+	REASONS.noNamespace,
+	REASONS.untrustedCommit,
+]);
 
 const isDroppedTogether = (outcome: SettleOutcome): boolean =>
 	outcome._tag === "NeedsResolution" && DROPPED_TOGETHER.has(outcome.reason);
 
 /**
  * An outcome's lines, its next step kept apart so {@link humanSettled} prints each once. `together` names every
- * commit of an earlier update the checkout still holds and every invalid entry: settle moves the checkout off them only
- * when one run names them all, so each one's next step is the same command.
+ * commit of an earlier update the checkout still holds, every invalid entry and every one whose commit is not trusted:
+ * settle moves the checkout off them only when one run names them all, so each one's next step is the same command.
  */
 const humanOutcome = (
 	outcome: SettleOutcome,
@@ -397,7 +402,9 @@ const humanSettled = (report: Extract<SettleReport, { _tag: "Settled" }>, view: 
 	const paths = (list: ReadonlyArray<string>) => list.map(pathIn).join(", ");
 	const patches = (list: ReadonlyArray<string>) => list.map(patch).join(", ");
 	const together = [...new Set(report.outcomes.filter(isDroppedTogether).map((outcome) => topicOf(outcome.topic)))];
-	const parts = report.outcomes.map((outcome) => humanOutcome(outcome, name, here, together, at));
+	// The rows that share a drop come first: while one of them stays, another entry's command may be refused.
+	const ordered = [...report.outcomes].sort((a, b) => Number(isDroppedTogether(b)) - Number(isDroppedTogether(a)));
+	const parts = ordered.map((outcome) => humanOutcome(outcome, name, here, together, at));
 	// A command several outcomes ask for is printed once, under the last of them.
 	const lastNext = (line: string, index: number) => !parts.slice(index + 1).some(({ next }) => next.includes(line));
 	const behind = positive(report.behind);

@@ -467,6 +467,13 @@ describe("what a submit says since settle", () => {
 		}
 	});
 
+	it("unsettled says the settle command once when the engine's message already gives it", () => {
+		const message =
+			"the pull request #1 of fix-a is merged but still in flight: settle could not land it (checkout); run okfit bundles settle alpha to see why, then submit again";
+		const refused: SubmitOutcome = { _tag: "Refused", checkout: "alpha", code: "unsettled", message };
+		assert.deepStrictEqual(humanSubmit([refused]), [`alpha: refused (unsettled): ${message}`]);
+	});
+
 	it("unresolved-conflict says the remedy once: the engine's message already ends with it", () => {
 		const message =
 			"a.md still holds the conflict markers settle wrote (lines starting <<<<<<< or >>>>>>>); resolve the conflict, then submit again";

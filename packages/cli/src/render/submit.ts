@@ -253,7 +253,8 @@ const submitLine = (outcome: SubmitOutcome): string => {
 
 /**
  * What to do about the refusals the settle step added: okfit's own text, by code. `unresolved-conflict` has none: the
- * engine's message already ends with the remedy.
+ * engine's message already ends with the remedy. One the message already gives (`unsettled` over a merged or closed pull
+ * request) is not printed again.
  */
 const REFUSAL_HINTS: Readonly<Partial<Record<string, (checkout: string) => string>>> = {
 	busy: () => "run it again once the other okfit run is done",
@@ -302,8 +303,9 @@ const humanLine = (outcome: SubmitOutcome): string => {
 				onSome: (on) => `${name}: nothing to submit (${mergedRemediation(on)})`,
 			});
 		case "Refused": {
+			const message = oneLine(outcome.message);
 			const hint = REFUSAL_HINTS[outcome.code]?.(name);
-			return `${name}: refused (${outcome.code}): ${oneLine(outcome.message)}${hint === undefined ? "" : `; ${hint}`}`;
+			return `${name}: refused (${outcome.code}): ${message}${hint === undefined || message.includes(hint) ? "" : `; ${hint}`}`;
 		}
 		case "Conflict":
 			return outcome.paths.length === 0

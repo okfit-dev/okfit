@@ -387,7 +387,7 @@ describe("next: lines, once per checkout", () => {
 		]);
 	});
 
-	it("invalid entries share it too: one that stays keeps the checkout from moving off the others", () => {
+	it("invalid entries and untrusted commits share it too: one that stays keeps the others from being dropped", () => {
 		const row = (topic: string, reason: string) => needsResolution({ topic, reason, paths: [] });
 		const lines = out([
 			settled([
@@ -398,11 +398,35 @@ describe("next: lines, once per checkout", () => {
 			]),
 		]);
 		assert.deepStrictEqual(nextLines(lines), [
-			"  next: okfit bundles settle kb --drop fix-c",
-			"  next: okfit bundles settle kb --drop fix-a --drop '#2' --drop fix-d",
+			"  next: okfit bundles settle kb --drop fix-a --drop '#2' --drop fix-c --drop fix-d",
 		]);
 		const patternless = out([settled([row("fix-a", REASONS.noNamespace), row("fix-b", REASONS.noNamespace)])]);
 		assert.deepStrictEqual(nextLines(patternless), ["  next: okfit bundles settle kb --drop fix-a --drop fix-b"]);
+	});
+
+	it("the shared drop comes before every other command: none of them works while an entry it names stays", () => {
+		const row = (topic: string, reason: string) => needsResolution({ topic, reason, paths: [] });
+		const reports = [
+			settled([
+				row("fix-a", REASONS.unfinished),
+				failed("fix-b"),
+				row("#3", REASONS.badEntry),
+				row("fix-d", REASONS.foreign),
+			]),
+		];
+		const lines = out(reports);
+		assert.deepStrictEqual(nextLines(lines), [
+			"  next: okfit bundles settle kb --drop '#3'",
+			"  next: okfit bundles settle kb --drop fix-a",
+			settleLine,
+			"  next: okfit bundles settle kb --drop fix-d",
+		]);
+		assert.strictEqual(lines[0], "kb: needs-resolution #3 (#12)");
+		assert.deepStrictEqual(
+			documentOf(reports).checkouts[0]?.outcomes?.map(({ topic }) => topic),
+			["fix-a", "fix-b", "#3", "fix-d"],
+			"the document keeps the record's order",
+		);
 	});
 
 	it("each checkout has its own", () => {
