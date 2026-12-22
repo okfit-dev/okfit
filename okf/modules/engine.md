@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T05:36:19Z
+  at: 2026-12-22T07:09:27Z
 x-okfit-integrity:
   generated:
-    body: 6759ecfa44e3855b
+    body: 18def2b77ab8ea70
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -586,13 +586,16 @@ set's checkouts onto it. Checkout reads and `verifyTree.ts`'s validation of the
 edited tree run strict (sealed as a declared checkout). `inflight.ts` holds the version 2
 record, `lock.ts` the per-checkout lock settle and submit share (the kit's `AtomicFile.withLock`), `markers.ts` the
 read of a conflicted path against its baseline, `settleStep.ts` the foreground
-settle a submit runs first and `update.ts` the update of a `needs-resolution` entry's pull request.
+settle a submit runs first, `update.ts` the update of a `needs-resolution` entry's pull request and
+`leftoverTrees.ts` the removal of worktrees and a side branch a killed run left.
 
 `settle/` follows each in-flight pull request until it lands:
 `run.ts` (`settleCheckouts`) preflights each writable checkout, takes its lock and
 reports one outcome per entry; `entry.ts` is the state table, the marks and the
 caps; `rebuild.ts` rebuilds an entry's change on the fetched base and makes the one
 lease push; `change.ts` vets a record entry and reads its change as a patch;
+`trust.ts` answers from the checkout which recorded commits it holds and which okfit
+made, and finds a commit okfit made but never recorded;
 `checkout.ts` builds a checkout's new state to the side, backs up carried edits
 under the git directory's `okfit-settle/` and switches once; `moves.ts` makes Land,
 Withdraw, Resolve and `--drop` over it and gates on an unfinished move;

@@ -453,6 +453,15 @@ src/
     lock.ts                    -- withCheckoutLock (`okfit-settle.lock` in the git directory: the kit's `AtomicFile.withLock`,
                                   confined to it; a stale lock is taken over by the kit), CheckoutBusy, CheckoutLockProcess (the pid and
                                   is-running seam a front end provides; the default takes over by age alone)
+    leftoverTrees.ts           -- clearLeftoverTrees (removes the registered worktrees `owned` picks, then a branch, that a killed run
+                                  left; the caller holds the lock and has checked the branch holds no commit but okfit's own),
+                                  isTempTree (all `@internal`)
+  settle/
+    trust.ts                   -- which commits of the in-flight record the checkout holds and which okfit made (all `@internal`): readHeld,
+                                  heldBy, heldBeyondBase (a failed git read is a typed failure, never "not held"), okfitMade, namesEntry,
+                                  hasTrailers, untrustedIndexes, splitRetired, strandedBuilt, goneBuilt, retiredLeft, readAdoption (a local
+                                  commit okfit made and a stopped run never recorded), and the words and way back a refusal over
+                                  unrecorded commits prints (shownCommits, latestLocal, cleanTip, waitFor)
   init/
     scaffold.ts                   -- CONFIG_RELATIVE_PATH, ScaffoldOptions, ScaffoldFile,
                                       configValue, targetPaths, files (pure/Effect-typed, no process);

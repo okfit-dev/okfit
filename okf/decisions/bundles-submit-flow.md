@@ -37,11 +37,11 @@ sources:
     title: The consumer trailer only for a public consumer, and submit carrying only files under bundle roots.
 generated:
   by: okfit/claude-code
-  at: 2026-12-03T22:31:31Z
+  at: 2026-12-22T05:13:13Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 500c41245281293f
+    body: 946b014dcb69c6db
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:27Z
@@ -207,7 +207,9 @@ These are the settled calls.
   `okf/local` while commits are recorded, or when `okf/local` holds commits
   beyond `origin/<followed>` and the checkout is not on it, or when the checkout
   is off `okf/local` (detached or on a named branch) and `HEAD` holds commits
-  beyond `origin/<followed>`, which the move would orphan. The checkout is moved
+  beyond `origin/<followed>`, which the move would orphan, or when the checkout is on
+  `okf/local` and `HEAD` holds a commit there that the record does not name, which a
+  new submit would build on. The checkout is moved
   only when it still holds exactly the edits that were collected (same `HEAD`,
   same paths, same bytes); otherwise it is left as it is.
 - **Refusals** happen before any change to the checkout or the remote (the

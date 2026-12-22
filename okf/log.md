@@ -17,6 +17,10 @@
 * Updated Profiles
 * Updated Some commands still need one bundle
 * Updated okfit config file schema
+* Updated Engine
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated okfit bundles settle follows submitted pull requests until they land, repairing by lease-guarded rebuild or handing the conflict to the agent
+* Updated okfit bundles submit carries a checkout's edits to its knowledge repository by the flow it declares, one pull request in flight per checkout
 
 ## 2026-12-21
 
