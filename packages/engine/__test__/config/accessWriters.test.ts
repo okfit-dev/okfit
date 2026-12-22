@@ -17,7 +17,7 @@ import { applySyncPlan, planSync, runSync } from "../../src/sync/run.js";
 import { runRevoke, runRevokeIds, runVerify, runVerifyBatch, runVerifyIds } from "../../src/verify/run.js";
 import { V02_PROJECT } from "../fixtures/bundles.js";
 import { ROOT, mountProject, sessionPlatform } from "../utils/bundle.js";
-import { entryOf } from "../utils/entry.js";
+import { entryOf, setOf } from "../utils/entry.js";
 import { git } from "../utils/git.js";
 import { identityConfigGet } from "../utils/gitIdentity.js";
 import { TestPlatform } from "../utils/platform.js";
@@ -310,6 +310,7 @@ describe("runMove", () => {
 			now: AT,
 			dryRun: false,
 			entry: readWrite(root),
+			set: setOf([readWrite(root)]),
 			...over,
 		});
 

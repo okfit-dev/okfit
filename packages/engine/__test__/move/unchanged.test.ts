@@ -9,7 +9,7 @@ import { DateTime, Deferred, Effect, Fiber, FileSystem, Layer, PlatformError, Re
 import { MoveError, MoveWriteError } from "../../src/errors.js";
 import { runMove } from "../../src/move/run.js";
 import { ROOT, mountProject, seedPlatform } from "../utils/bundle.js";
-import { entryOf } from "../utils/entry.js";
+import { entryOf, setOf } from "../utils/entry.js";
 import { faultEveryCall } from "../utils/everyCall.js";
 import { withDir } from "../utils/git.js";
 import { TestPlatform } from "../utils/platform.js";
@@ -32,6 +32,7 @@ const options = {
 	config: OkfitConfig.DEFAULTS,
 	now: AT,
 	entry: entryOf(ROOT, "read-write"),
+	set: setOf([entryOf(ROOT, "read-write")]),
 };
 const platform = (faults?: MemoryFileSystemFaults, seed: MemoryFileSystemSeed = SEED) =>
 	Layer.mergeAll(seedPlatform(seed, faults), NodeCrypto.layerDigest);
@@ -305,7 +306,15 @@ describe("a move that fails part way names what was written", () => {
 			}
 		});
 	const move = (dir: string, to = "topics/b2") =>
-		runMove({ ...options, to, cwd: dir, bundleRoot: dir, entry: entryOf(dir, "read-write"), dryRun: false });
+		runMove({
+			...options,
+			to,
+			cwd: dir,
+			bundleRoot: dir,
+			entry: entryOf(dir, "read-write"),
+			set: setOf([entryOf(dir, "read-write")]),
+			dryRun: false,
+		});
 	const tree = (dir: string) => Effect.promise(() => treeOf(dir));
 	/** The tree the same move leaves when nothing disturbs it. */
 	const undisturbed = withDir("okfit-mv-", (dir) =>

@@ -20,7 +20,7 @@ import { Targets } from "../src/targets/resolve.js";
 import { runVerify, runVerifyBatch } from "../src/verify/run.js";
 import { UNDECLARED_PROJECT, V03_PROJECT } from "./fixtures/bundles.js";
 import { ROOT, mountProject, seedPlatform } from "./utils/bundle.js";
-import { entryOf } from "./utils/entry.js";
+import { entryOf, setOf } from "./utils/entry.js";
 import { identityConfigGet } from "./utils/gitIdentity.js";
 
 /**
@@ -72,6 +72,7 @@ describe("a file that changed during the load", () => {
 					bundleRoot: ROOT,
 					config,
 					now: AT,
+					set: setOf([entryOf(ROOT, "read-write")]),
 				}),
 			);
 			assert.strictEqual(swap.ran, 1, "the swap must have run during the load");
@@ -92,6 +93,7 @@ describe("a file that changed during the load", () => {
 				bundleRoot: ROOT,
 				config,
 				now: AT,
+				set: setOf([entryOf(ROOT, "read-write")]),
 			});
 			assert.strictEqual(swap.ran, 1, "the call was reached, and nothing was swapped");
 			assert.strictEqual(plan.to, "metrics/margin-new.md");

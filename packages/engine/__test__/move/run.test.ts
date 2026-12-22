@@ -17,7 +17,7 @@ import type { ProjectSeed } from "../fixtures/bundles.js";
 import { V02_PROJECT, V03_PROJECT } from "../fixtures/bundles.js";
 import { BODY, DIGEST, bindBodies, bindFixtures } from "../utils/binding.js";
 import { projectPlatform } from "../utils/bundle.js";
-import { entryOf } from "../utils/entry.js";
+import { entryOf, setOf } from "../utils/entry.js";
 import { faultEveryCall } from "../utils/everyCall.js";
 import { HANG_TIMEOUT } from "../utils/linkFixture.js";
 import type { TestServices } from "../utils/platform.js";
@@ -80,12 +80,16 @@ const withBundle = <A, E>(
 		);
 	}).pipe(Effect.provide(TestPlatform));
 
+/** The set of the memfs suites: the one bundle at `/repo/okf`. */
+const repoSet = setOf([entryOf("/repo/okf", "read-write")]);
+
 const base = (okf: string, cwd: string, from: string, to: string) => ({
 	from,
 	to,
 	cwd,
 	bundleRoot: okf,
 	entry: entryOf(okf, "read-write"),
+	set: setOf([entryOf(okf, "read-write")]),
 	config,
 	now: AT,
 });
@@ -529,7 +533,7 @@ describe("planMove over an OKF 0.3 bundle (memfs)", () => {
 	const platform = Layer.mergeAll(projectPlatform(base), NodeCrypto.layerDigest);
 	const pathsConfig: OkfitConfig = { ...OkfitConfig.DEFAULTS, types: { Metric: {}, "Attested Computation": {} } };
 	const plan = (from: string, to: string, project: ProjectSeed = base) =>
-		planMove({ from, to, cwd: "/repo/okf", bundleRoot: "/repo/okf", config: pathsConfig, now: AT }).pipe(
+		planMove({ from, to, cwd: "/repo/okf", bundleRoot: "/repo/okf", config: pathsConfig, now: AT, set: repoSet }).pipe(
 			Effect.provide(Layer.mergeAll(projectPlatform(project), NodeCrypto.layerDigest)),
 		);
 
@@ -571,7 +575,7 @@ describe("planMove with non-concept Markdown (memfs)", () => {
 	const config2: OkfitConfig = { ...OkfitConfig.DEFAULTS, types: { Metric: {}, "Attested Computation": {} } };
 	const platformFor = (project: ProjectSeed) => Layer.mergeAll(projectPlatform(project), NodeCrypto.layerDigest);
 	const plan = (project: ProjectSeed, from = "metrics/margin", to = "metrics/gross-margin") =>
-		planMove({ from, to, cwd: "/repo/okf", bundleRoot: "/repo/okf", config: config2, now: AT }).pipe(
+		planMove({ from, to, cwd: "/repo/okf", bundleRoot: "/repo/okf", config: config2, now: AT, set: repoSet }).pipe(
 			Effect.provide(platformFor(project)),
 		);
 	/** The bundle once the plan is applied: edited texts written, the moved file under its new name. */
@@ -678,6 +682,7 @@ describe("planMove with non-concept Markdown (memfs)", () => {
 					cwd: "/repo/okf",
 					bundleRoot: "/repo/okf",
 					entry: entryOf("/repo/okf", "read-write"),
+					set: repoSet,
 					config: config2,
 					now: AT,
 					dryRun,

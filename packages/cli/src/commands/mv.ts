@@ -68,6 +68,7 @@ export const mvCommand = Command.make(
 					now,
 					dryRun: input.dryRun,
 					entry,
+					set: project.set,
 				});
 				const { plan } = result;
 				const from = plan.from.slice(0, -3);

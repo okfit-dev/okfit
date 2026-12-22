@@ -1,6 +1,12 @@
+import { MarkdownEdit } from "@effected/markdown";
+import type { LoadedConcept, OkfitConfig } from "@okfit/core";
 import { Bundle } from "@okfit/core";
 import type { Path } from "effect";
 import { Effect, FileSystem } from "effect";
+import type { Digest } from "effect/crypto";
+import { rerecordBodyDigest } from "../edits/bodyDigest.js";
+import { keyRenamesFor, legacyIntegrity } from "../sync/legacyKeys.js";
+import type { ReferenceSource } from "./references.js";
 
 /**
  * One file a move rewrites.
@@ -29,6 +35,39 @@ export interface LoadedText {
 	/** How a refusal names it: `file`, or `file (bundle <name>)` for another bundle's. */
 	readonly label: string;
 }
+
+/** A file with the replacements to make in it: a concept, whose recorded digest is looked after, or other Markdown. */
+type EditInput = (
+	| { readonly concept: LoadedConcept; readonly isConcept: true }
+	| { readonly concept: ReferenceSource; readonly isConcept: false }
+) & { readonly pending: ReadonlyArray<MarkdownEdit>; readonly config: OkfitConfig };
+
+/**
+ * The new text of one file (no byte-order mark) and whether a digest that matched could not be re-recorded.
+ *
+ * A link-only edit leaves the recorded body digest stale, and the next sync would read that as an authored change and
+ * re-stamp `generated.at`: it is re-recorded when it matched. A concept on old key names is left to sync (it renames the
+ * keys first); a layout that cannot be edited is `unrecordable`. `config` is the file's own bundle's.
+ *
+ * @internal
+ */
+export const editText: (
+	input: EditInput,
+) => Effect.Effect<{ readonly text: string; readonly unrecordable: boolean }, never, Digest.Digest> = Effect.fn(
+	"Move.editText",
+)(function* (input: EditInput) {
+	const before = input.concept.document.source;
+	if (input.pending.length === 0) return { text: before, unrecordable: false };
+	const after = MarkdownEdit.applyAll(before, input.pending);
+	if (!input.isConcept || legacyIntegrity(input.concept, keyRenamesFor(input.config)) !== undefined)
+		return { text: after, unrecordable: false };
+	const kept = yield* rerecordBodyDigest({
+		recorded: input.concept.frontmatter.integrity?.generated?.body,
+		before,
+		after,
+	});
+	return { text: kept.text, unrecordable: kept.outcome === "unrecordable" };
+});
 
 /**
  * The labels of the files that no longer read as they did, in the order given. Each is read again as the loader reads it

@@ -11,7 +11,7 @@ import { runMove } from "../src/move/run.js";
 import { syncIndex } from "../src/sync/index.js";
 import { stampPublication } from "../src/sync/publication.js";
 import { runRevoke, runVerify } from "../src/verify/run.js";
-import { entryOf } from "./utils/entry.js";
+import { entryOf, setOf } from "./utils/entry.js";
 import { identityConfigGet } from "./utils/gitIdentity.js";
 import { TestPlatform } from "./utils/platform.js";
 
@@ -157,6 +157,7 @@ describe("a file that is not valid UTF-8 is refused by name and left byte-identi
 						cwd: root,
 						bundleRoot: root,
 						entry: entryOf(root, "read-write"),
+						set: setOf([entryOf(root, "read-write")]),
 						config,
 						now: AT,
 						dryRun: false,

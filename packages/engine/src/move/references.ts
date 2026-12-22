@@ -207,6 +207,8 @@ export interface LocatedValue {
 	/** The decoded value. */
 	readonly raw: string;
 	readonly body: boolean;
+	/** Where in the file it stands: its text, or the link or field that holds it when the text was not found. */
+	readonly at: number;
 	readonly field?: PathField;
 	/** Absent when the text in the file is not the value itself (an escape, a block scalar), so it cannot be replaced. */
 	readonly reference?: Reference;
@@ -233,12 +235,13 @@ export const locatedValues = (
 		const slice = source.slice(start.offset, end.offset);
 		const at = locateDestination(slice, link.url, type);
 		if (at < 0) {
-			values.push({ raw: link.url, body: true });
+			values.push({ raw: link.url, body: true, at: start.offset });
 			continue;
 		}
 		values.push({
 			raw: link.url,
 			body: true,
+			at: start.offset + at,
 			reference: {
 				file: concept.path,
 				offset: start.offset + at,
@@ -258,12 +261,13 @@ export const locatedValues = (
 		const quoted = text.length >= 2 && (first === '"' || first === "'") && text.at(-1) === first;
 		const raw = quoted ? text.slice(1, -1) : text;
 		if (range === undefined || raw !== value) {
-			values.push({ raw: value, body: false, ...named });
+			values.push({ raw: value, body: false, at: range?.offset ?? 0, ...named });
 			continue;
 		}
 		values.push({
 			raw: value,
 			body: false,
+			at: range.offset,
 			...named,
 			reference: {
 				file: concept.path,

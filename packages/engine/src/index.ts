@@ -161,6 +161,7 @@ export {
 	mountUrl,
 	updateCheckouts,
 } from "./mounts/run.js";
+export type { LeftReason, LeftReference, OtherBundleEdits } from "./move/across.js";
 export type { MoveEdit } from "./move/edits.js";
 export type { MovePlan, PlanError, PlanMoveOptions, RunMoveOptions } from "./move/run.js";
 export { planMove, runMove } from "./move/run.js";

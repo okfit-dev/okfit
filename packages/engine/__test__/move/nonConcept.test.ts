@@ -8,7 +8,7 @@ import { planMove, runMove } from "../../src/move/run.js";
 import type { ProjectSeed } from "../fixtures/bundles.js";
 import { V03_PROJECT } from "../fixtures/bundles.js";
 import { denyAccess, linkOutOnSecondOpen, mountProject, seedPlatform } from "../utils/bundle.js";
-import { entryOf } from "../utils/entry.js";
+import { entryOf, setOf } from "../utils/entry.js";
 
 const AT = DateTime.makeUnsafe("2026-09-16T12:00:00Z");
 const config: OkfitConfig = { ...OkfitConfig.DEFAULTS, types: { Metric: {}, "Attested Computation": {} } };
@@ -22,6 +22,7 @@ const move = (to = "metrics/gross-margin", from = "metrics/margin", dryRun = fal
 	cwd: "/repo/okf",
 	bundleRoot: "/repo/okf",
 	entry: entryOf("/repo/okf", "read-write"),
+	set: setOf([entryOf("/repo/okf", "read-write")]),
 	config,
 	now: AT,
 	dryRun,

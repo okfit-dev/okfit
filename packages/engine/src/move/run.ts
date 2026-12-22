@@ -10,17 +10,17 @@ import { Effect, FileSystem, Option, Path } from "effect";
 import type { Digest } from "effect/crypto";
 import { changedFiles } from "../changedDuringLoad.js";
 import { guardWrite } from "../config/access.js";
-import type { BundleEntry } from "../config/set.js";
+import type { BundleEntry, BundleSet } from "../config/set.js";
 import { classifyLink } from "../confinement.js";
-import { rerecordBodyDigest } from "../edits/bodyDigest.js";
 import type { BundleReadOnlyError, TargetResolutionError } from "../errors.js";
 import { MoveError, MoveWriteError } from "../errors.js";
-import { keyRenamesFor, legacyIntegrity } from "../sync/legacyKeys.js";
 import { readConfined, writeConfined } from "../sync/write.js";
 import { Targets } from "../targets/resolve.js";
 import { stripBom } from "../verify/locate.js";
+import type { LeftReference, OtherBundleEdits } from "./across.js";
+import { planAcross } from "./across.js";
 import type { LoadedText, MoveEdit } from "./edits.js";
-import { occupied, stillAsLoaded } from "./edits.js";
+import { editText, occupied, stillAsLoaded } from "./edits.js";
 import { referencesOf, rewriteReference } from "./references.js";
 import { readMarkdownSources } from "./sources.js";
 
@@ -39,6 +39,9 @@ import { readMarkdownSources } from "./sources.js";
  * integrity block in a layout it does not edit; `sync` skips those as `legacy-key-conflict`, `legacy-key-unsupported`
  * and `integrity-unsupported`).
  *
+ * The other bundles of the set are in `others` (their edits), `left` (the references that keep their old text, with the
+ * reason) and `notMounted`; all three are empty for a set of one bundle. {@link runMove} does not write `others` yet.
+ *
  * @public
  */
 export interface MovePlan {
@@ -48,6 +51,12 @@ export interface MovePlan {
 	readonly toPath: string;
 	readonly edits: ReadonlyArray<MoveEdit>;
 	readonly drifts: ReadonlyArray<string>;
+	/** The edits of each other bundle that has any, in set order. */
+	readonly others: ReadonlyArray<OtherBundleEdits>;
+	/** What in the other bundles was left as it was: in set order, then by file and position. */
+	readonly left: ReadonlyArray<LeftReference>;
+	/** Declared bundles that are not mounted here, so what they refer to is not known. */
+	readonly notMounted: ReadonlyArray<string>;
 }
 
 /** @public */
@@ -60,6 +69,8 @@ export interface PlanMoveOptions {
 	readonly bundleRoot: string;
 	readonly config: OkfitConfig;
 	readonly now: DateTime.Utc;
+	/** The set `bundleRoot` belongs to: its other present bundles are searched for references to the moved concept. */
+	readonly set: BundleSet;
 }
 
 /** @public */
@@ -267,14 +278,14 @@ const planWithSources = Effect.fn("Move.plan")(function* (
 	// Files saved again since the load: their new text was computed from the old one, so writing it would undo that edit.
 	const resaved: Array<string> = [];
 	const drifts = new Set<string>();
-	const renames = keyRenamesFor(options.config);
 	// A file the move would write that is a link (an alias of another file in the bundle, or under one) is never read or
 	// written: its text is the target's, so writing it would write the target with links computed for the wrong place.
 	// An alias whose planned text is the target's own planned text (the target is rewritten anyway, and the alias reads
 	// through to it) is left out of the edits; any other refuses the plan.
 	const linked: Array<string> = [];
 	const aliases: Array<{ readonly path: string; readonly target: string; readonly text: string }> = [];
-	for (const { concept, isConcept, references } of found) {
+	for (const item of found) {
+		const { concept, isConcept, references } = item;
 		const isMoved = concept.path === source.path;
 		const fromNew = isMoved ? destination : concept.path;
 		const pending: Array<MarkdownEdit> = [];
@@ -292,20 +303,9 @@ const planWithSources = Effect.fn("Move.plan")(function* (
 				pending.push(MarkdownEdit.make({ offset: reference.offset, length: reference.length, content: next }));
 		}
 		if (pending.length === 0 && !isMoved) continue;
-		let text = pending.length === 0 ? concept.document.source : MarkdownEdit.applyAll(concept.document.source, pending);
 		const id = concept.path.slice(0, -3);
-		// A link-only edit leaves the recorded body digest stale, and the next sync would read that as an authored
-		// change and re-stamp `generated.at`: re-record it when it matched. A concept on old key names is left to
-		// sync (it renames the keys first); a layout that cannot be edited is listed instead.
-		if (isConcept && pending.length > 0 && legacyIntegrity(concept, renames) === undefined) {
-			const kept = yield* rerecordBodyDigest({
-				recorded: concept.frontmatter.integrity?.generated?.body,
-				before: concept.document.source,
-				after: text,
-			});
-			text = kept.text;
-			if (kept.outcome === "unrecordable") drifts.add(id);
-		}
+		const { text, unrecordable } = yield* editText({ ...item, pending, config: options.config });
+		if (unrecordable) drifts.add(id);
 		const classified = yield* classifyLink(bundle.root, concept.path);
 		if (classified._tag !== "Confined") {
 			if (!isMoved && classified._tag === "Inside")
@@ -337,6 +337,13 @@ const planWithSources = Effect.fn("Move.plan")(function* (
 	if (linked.length > 0)
 		return yield* new MoveError({ reason: "symlinked", detail: MoveError.list(linked.toSorted()) });
 	edits.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+	const across = yield* planAcross({
+		set: options.set,
+		own: bundle,
+		from: source.path,
+		to: destination,
+		now: options.now,
+	});
 	return {
 		plan: {
 			from: source.path,
@@ -345,6 +352,9 @@ const planWithSources = Effect.fn("Move.plan")(function* (
 			toPath: toAbsolute,
 			edits,
 			drifts: [...drifts].sort(),
+			others: across.others,
+			left: across.left,
+			notMounted: across.notMounted,
 		},
 		sources: found
 			.map(({ concept }) => ({
@@ -353,7 +363,8 @@ const planWithSources = Effect.fn("Move.plan")(function* (
 				text: concept.document.source,
 				label: concept.path,
 			}))
-			.toSorted((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0)),
+			.toSorted((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0))
+			.concat(across.sources),
 	};
 });
 
@@ -362,6 +373,8 @@ const planWithSources = Effect.fn("Move.plan")(function* (
  * moved file's own outbound references), and compute the new text of each file that changes. Pure of
  * writes; refuses with {@link MoveError} when the destination is unusable, any body link cannot be
  * located for rewriting, or a file it would rewrite was saved again since it was loaded (`changed-during-read`).
+ * The other bundles of `set` are planned too. Nothing there refuses the move but a file that changed while it was read:
+ * a reference that cannot be rewritten is listed in `left`.
  *
  * @public
  */
