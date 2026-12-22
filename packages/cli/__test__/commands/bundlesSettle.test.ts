@@ -42,6 +42,13 @@ describe("bundlesSettleCommand", () => {
 		for (const name of ["check", "remote-only", "drop", "root", "config", "no-local"]) assert.include(flags, name);
 		assert.notInclude(flags, "token");
 	});
+
+	it("the help says --drop also takes out a commit left behind with no entry", () => {
+		assert.include(
+			bundlesSettleCommand.description,
+			"or takes out a commit an earlier update left behind with no entry; the change is saved as a patch when it has a commit",
+		);
+	});
 });
 
 describe("settleUsage", () => {

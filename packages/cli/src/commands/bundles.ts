@@ -792,7 +792,7 @@ const settleFlags = {
 	drop: Flag.String("drop").pipe(
 		Flag.atLeast(0),
 		Flag.withDescription(
-			"forget an in-flight entry of the one named checkout, by topic or by '#<n>' position quoted (for example '#12'; an unquoted # starts a shell comment); its pull request is left open; repeatable",
+			"forget an in-flight entry of the one named checkout, or take out a commit an earlier update left behind with no entry, by topic or by '#<n>' position quoted (for example '#12'; an unquoted # starts a shell comment); its pull request is left open; repeatable",
 		),
 	),
 	names: namesArg,
@@ -930,7 +930,7 @@ export const bundlesSettleCommand = Command.make(
 ).pipe(
 	Command.withGlobalFlags([Format]),
 	Command.withDescription(
-		"Bring the pull requests okfit opened for writable checkouts up to date: land the merged ones into the checkout, withdraw the closed ones (their change is saved as a patch under the checkout's git directory), and repair a conflict or a failed check. A change that needs a person's edit is marked needs-resolution; edit the files it names, then run okfit bundles submit with the same --topic. --check changes nothing; --remote-only never touches the checkout's files, index, HEAD or branches (the background monitor's mode); --drop <topic> forgets one in-flight entry of the one named checkout and leaves its pull request open (write a position as '#<n>', quoted, since an unquoted # starts a shell comment). The GitHub token comes from GH_TOKEN, GITHUB_TOKEN or `gh auth token`, never a flag. A refused request exits 64, a change that needs resolving or a failed step exits 1.",
+		"Bring the pull requests okfit opened for writable checkouts up to date: land the merged ones into the checkout, withdraw the closed ones (their change is saved as a patch under the checkout's git directory), and repair a conflict or a failed check. A change that needs a person's edit is marked needs-resolution; edit the files it names, then run okfit bundles submit with the same --topic. --check changes nothing; --remote-only never touches the checkout's files, index, HEAD or branches (the background monitor's mode); --drop <topic> forgets one in-flight entry of the one named checkout and leaves its pull request open, or takes out a commit an earlier update left behind with no entry; the change is saved as a patch when it has a commit (write a position as '#<n>', quoted, since an unquoted # starts a shell comment). The GitHub token comes from GH_TOKEN, GITHUB_TOKEN or `gh auth token`, never a flag. A refused request exits 64, a change that needs resolving or a failed step exits 1.",
 	),
 );
 
