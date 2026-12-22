@@ -41,11 +41,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T14:24:20Z
+  at: 2026-12-22T15:04:37Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: b4c5b903c828fc30
+    body: b6ef23b4b277515f
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:26Z
@@ -391,9 +391,24 @@ without saving them first. A clean checkout and one with edits get the same answ
 Going back with `reset --keep`, as a new submit advises, would take the resolution out
 of the files and the update would push without it. When no reset is offered on
 `okf/local`, the way is the branch, the deletion of `okf/local` and the settle above,
-then bringing the saved changes back. An update with nothing to push names the same
-commits and the same way instead of only asking for an edit. When the followed branch
-already holds the change's local commit, the refusal names the drop instead.
+then bringing the saved changes back.
+
+The longer way brings changes back with `git cherry-pick -n`, one commit at a time and the
+oldest first, never by copying whole files: the files on `okf/local` may hold a later fix
+that a file from the user's branch lacks, and a copy would undo it without a word, where a
+cherry-pick shows a conflict. An older commit okfit made for an entry in flight is named
+apart, to be left out. It is told by the topic's trailer and by one time for author and
+committer, which an amend that resets the author's time keeps too, so the text adds "unless
+you amended it". A merge is named apart as well, since it has no change of its own to
+pick. When okfit has no local commit of the entry being updated, every way out that saves
+commits also says that the files must hold the pull request's whole change, since the
+update replaces it with what they hold, and names the pushed commit to see it and to pick
+what is missing. A reset leaves the files as they are, and they may never have held that
+change: it can be in a stash or on another branch.
+
+An update with nothing to push names the same commits and the same way instead of only
+asking for an edit. When the followed branch already holds the change's local commit,
+the refusal names the drop instead.
 
 `--drop <topic>` (or `--drop '#<n>'`, the entry's 1-based position, which exists only
 for an entry whose topic is not a valid topic) forgets an entry of exactly one
@@ -441,15 +456,18 @@ flow.
   commit. When a stopped move left part of them only in its backup, or the user
   discarded them, the update replaces the full pull request with a partial one. A
   foreground settle names the backup, but nothing holds the update back, and discarded
-  edits are not noticed at all. Nor is a resolution committed on a branch that is
-  neither `HEAD` nor `okf/local`: when `HEAD` is then a branch at an older local commit
-  of the same change, the reset that the refusal offers leads to such an update, without
-  what later updates had pushed. The same happens to an entry whose commit was never
-  recorded and cannot be adopted, once the user has followed the printed way out (save
-  the commit on a branch, delete `okf/local`, settle again): no settle puts that commit
-  back, so the change is only on the pull request and the user's own branch. If a
-  required check fails later, an update with only the fix takes the rest of the change
-  out of the pull request. Bring the change back from that branch before submitting.
+  edits are not noticed at all. Nor is a resolution that is in a stash, or on a branch
+  that is neither `HEAD` nor `okf/local`: an update from a checkout without it takes the
+  whole original change, and whatever later updates had pushed, out of the pull request.
+  When `HEAD` holds commits okfit did not record, the refusal says so beside its way
+  out, but the submit after it goes through whether or not the user brought the change
+  back; without such commits nothing says it. The same happens to an entry whose commit
+  was never recorded and cannot be adopted, once the user has followed the printed way
+  out (save the commit on a branch, delete `okf/local`, settle again): no settle puts
+  that commit back, so the change is only on the pull request and the user's own branch.
+  If a required check fails later, an update with only the fix takes the rest of the
+  change out of the pull request. Bring the change back from that branch before
+  submitting.
 - A submit does not look for stopped backups. It lists earlier ones only when its
   settle step moved the checkout.
 - When an update finds that the base moved again, it pushes nothing and resolves the
