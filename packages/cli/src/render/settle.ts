@@ -471,8 +471,10 @@ export const humanSettle = (reports: ReadonlyArray<SettleReport>, view: SettleVi
 /**
  * What `okfit bundles submit --format json` adds as `settled` when the settle step a submit runs first did something to
  * the checkout: the pull requests it `landed` and `withdrew` (`topic`, `pr`, and a withdrawn change's `patch`), and the
- * `saved`, `unapplied`, `leftover` and `conflicted` lists, each value checked and placed as a settle row's. `outside`,
- * only when there is one, lists the conflict paths the submit no longer waits for, since they lead out of the checkout.
+ * `saved`, `unapplied`, `leftover` and `conflicted` lists, each value checked and placed as a settle row's.
+ * `overwritten_generated`, only when there is one, lists the generated files whose working edits the step's move
+ * replaced. `outside`, only when there is one, lists the conflict paths the submit no longer waits for, since they lead
+ * out of the checkout.
  *
  * @public
  */
@@ -483,6 +485,7 @@ export const SettledStep = Schema.Struct({
 	unapplied: Schema.Array(Schema.String),
 	leftover: Schema.Array(Schema.String),
 	conflicted: Schema.Array(Schema.String),
+	overwritten_generated: Schema.optionalKey(Schema.Array(Schema.String)),
 	outside: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 /** @public */
@@ -506,6 +509,7 @@ export const settledStepRow = (checkout: string, step: SubmitSettled, view: Sett
 		unapplied: step.unapplied.map(path),
 		leftover: step.leftover.map(patch),
 		conflicted: step.conflicted.map(path),
+		...(step.overwrittenGenerated.length === 0 ? {} : { overwritten_generated: step.overwrittenGenerated.map(path) }),
 		...(step.outside === undefined ? {} : { outside: step.outside.map(path) }),
 	};
 };
@@ -522,8 +526,9 @@ const outsideLines = (checkout: string, outside: ReadonlyArray<string>, view: Se
 
 /**
  * The lines a submit prints under its own for what its settle step did, in the settle report's wording: a landed and a
- * withdrawn pull request each, then the conflicted, unapplied ("saved, check it"), saved and leftover lists,
- * and last the conflict paths the submit no longer waits for because they lead out of the checkout.
+ * withdrawn pull request each, then the conflicted, unapplied ("saved, check it"), saved, leftover and
+ * replaced generated files lists, and last the conflict paths the submit no longer waits for because they lead out of
+ * the checkout.
  *
  * @public
  */
@@ -547,7 +552,7 @@ export const settledStepLines = (
 			saved: step.saved,
 			unapplied: step.unapplied,
 			leftover: step.leftover,
-			overwrittenGenerated: [],
+			overwrittenGenerated: step.overwrittenGenerated,
 		},
 		view,
 	).stdout,

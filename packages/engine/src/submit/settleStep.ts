@@ -34,8 +34,9 @@ export const settleFirst = (set: BundleSet, checkout: CheckoutEntry, session: Gi
  * What a submit's settle step did to the checkout, from the settle report: the pull requests it landed and withdrew
  * (with the withdrawn change's patch, relative to the git directory), the patch files it kept (`saved`), the paths whose
  * edit it could not confirm is in the working tree (`unapplied`: saved, check it), the backups earlier runs left
- * (`leftover`) and the paths it wrote conflict markers into (`conflicted`). The values are the settle report's own, as
- * safe to print as it says ({@link SettleReport}). `outside`, present only when it names something, is the submit's own:
+ * (`leftover`), the paths it wrote conflict markers into (`conflicted`) and the generated files whose working edits its
+ * move replaced (`overwrittenGenerated`). The values are the settle report's own, as safe to print as it says
+ * ({@link SettleReport}). `outside`, present only when it names something, is the submit's own:
  * the conflict paths it no longer waits for because a directory above them leads out of the checkout, as `printable` text.
  *
  * @public
@@ -47,6 +48,7 @@ export interface SubmitSettled {
 	readonly unapplied: ReadonlyArray<string>;
 	readonly leftover: ReadonlyArray<string>;
 	readonly conflicted: ReadonlyArray<string>;
+	readonly overwrittenGenerated: ReadonlyArray<string>;
 	readonly outside?: ReadonlyArray<string>;
 }
 
@@ -62,6 +64,7 @@ export const NOTHING_SETTLED: SubmitSettled = {
 	unapplied: [],
 	leftover: [],
 	conflicted: [],
+	overwrittenGenerated: [],
 };
 
 /**
@@ -88,6 +91,7 @@ export const settledBy = (
 		unapplied: report.unapplied,
 		leftover: report.leftover,
 		conflicted: report.conflicted.filter((path) => !listed.has(path)),
+		overwrittenGenerated: report.overwrittenGenerated,
 	};
 	const empty = Object.values(settled).every((list: ReadonlyArray<unknown>) => list.length === 0);
 	return empty ? Option.none() : Option.some(settled);

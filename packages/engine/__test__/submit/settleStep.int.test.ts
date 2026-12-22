@@ -293,6 +293,7 @@ layer(switchFlakyPlatform)("submitCheckouts: the settle step", (it) => {
 				unapplied: [],
 				leftover: [],
 				conflicted: [],
+				overwrittenGenerated: [],
 				outside: ["escape/x.md"],
 			});
 			assert.deepStrictEqual((yield* readRecord(world)).conflicted, []);

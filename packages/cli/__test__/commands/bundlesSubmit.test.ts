@@ -539,6 +539,7 @@ describe("the settle step's notes on a submit", () => {
 		unapplied: [],
 		leftover: [],
 		conflicted: [],
+		overwrittenGenerated: [],
 		...over,
 	});
 	const rowOf = (outcome: SubmitOutcome) => {
@@ -606,6 +607,21 @@ describe("the settle step's notes on a submit", () => {
 			rowOf({ ...submitted(), settled: step({ saved: ["okfit-settle/a.patch"] }) }).settled,
 			"outside",
 		);
+	});
+
+	it("names the generated files whose working edits the step replaced, placed as paths", () => {
+		const outcome = { ...submitted(), settled: step({ overwrittenGenerated: ["alpha/index.md"] }) };
+		assert.deepStrictEqual(humanSubmit([outcome]), [
+			"alpha: submitted #12 https://github.com/o/kb/pull/12",
+			"alpha: generated files whose working edits were replaced: alpha/index.md",
+		]);
+		assert.deepStrictEqual((rowOf(outcome).settled as { overwritten_generated?: unknown }).overwritten_generated, [
+			"alpha/index.md",
+		]);
+		const outside = { ...submitted(), settled: step({ overwrittenGenerated: ["/etc/passwd"] }) };
+		assert.deepStrictEqual((rowOf(outside).settled as { overwritten_generated?: unknown }).overwritten_generated, [
+			"<outside the checkout>",
+		]);
 	});
 
 	it("record and GitHub values go through settle's own checks: no hostile topic or path reaches a line", () => {
