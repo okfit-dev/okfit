@@ -243,25 +243,27 @@ const HELD_BACK = "settle did nothing for this entry while an earlier update's c
 /**
  * The outcomes of a foreground run whose finishing move failed. A `drop` of an unfinished entry (one whose topic has a
  * retired commit and whose change is its pushed commit) still runs: its change is saved from the pushed commit (the
- * whole change the pull request holds), else from the retired commit, and the entry and its retired commit leave the
+ * whole change the pull request holds), else, when that cannot be read, from the retired commit, and the entry and its retired commit leave the
  * record; when the drop names every unfinished entry the other dropped entries go in the same move, since nothing is
  * then left to finish, and otherwise they wait for a finish that succeeds. Each unfinished entry not dropped is
  * `NeedsResolution` `unfinished` (whose `next` is `drop`); every other entry not dropped is `NeedsResolution` with its
  * reason when it is invalid or its commit is not trusted, else `Failed` `finish`. The failed move's own
  * outcomes (its real operation and diagnostic message) follow as checkout-level `Failed`, or one `finish` failure when the move could not be planned.
+ * The entries in `forgotten` were dropped, or failed to be, before the finish: they keep that outcome and are not in `drops`.
  */
 const unfinishedReport = (
 	run: Pick<SettleRun, "job" | "untrusted">,
 	file: InFlightFile,
 	moves: CheckoutMoves,
 	drops: ReadonlySet<number>,
+	forgotten: ReadonlySet<number>,
 ) =>
 	Effect.gen(function* () {
 		const retiredOf = new Map(file.retired.map((item) => [item.topic, item.commit]));
 		const unfinished = file.entries.flatMap((entry, index) =>
 			entry.localCommit === "" && retiredOf.has(entry.topic) ? [index] : [],
 		);
-		const causes = new Map(moves.done().outcomes);
+		const causes = new Map([...moves.done().outcomes].filter(([index]) => !forgotten.has(index)));
 		const own = [...drops].filter((index) => unfinished.includes(index));
 		if (own.length > 0) {
 			const every = unfinished.every((index) => drops.has(index));
@@ -269,7 +271,8 @@ const unfinishedReport = (
 				own.map((index) => {
 					const entry = file.entries[index] as InFlightEntry;
 					const pushed = Option.getOrUndefined(Option.filter(entry.pushedCommit, (commit) => OBJECT_ID.test(commit)));
-					return [index, pushed ?? (retiredOf.get(entry.topic) as string)] as const;
+					const retired = retiredOf.get(entry.topic) as string;
+					return [index, pushed === undefined ? [retired] : [pushed, retired]] as const;
 				}),
 			);
 			yield* moves.drop((every ? [...drops] : own).sort(byIndex), sources);
@@ -277,7 +280,7 @@ const unfinishedReport = (
 		const after = moves.done().outcomes;
 		const perEntry = file.entries.map((entry, index): SettleOutcome => {
 			const made = after.get(index);
-			// An outcome the drop made (Dropped, or its own failure), never the finishing move's, which follows below.
+			// An outcome a drop made (Dropped, or its own failure), never the finishing move's, which follows below.
 			if (made !== undefined && made !== causes.get(index)) return made;
 			const topic = shownTopic(entry, index);
 			const needs = (reason: string): SettleOutcome => ({
@@ -474,14 +477,33 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 		const missed = (options.drop ?? []).filter((name) => matchesOf(name).length === 0).length;
 		const misses = Array.from({ length: missed }, dropMiss);
 
+		// A dropped entry whose commit the checkout does not hold leaves the record with no checkout move, so neither a
+		// stray commit nor a finish that fails holds it back. Unless `HEAD` may hold a rebuilt copy of one: then only a move
+		// takes that copy out of the checkout.
+		const locals = new Set(file.entries.map((entry) => entry.localCommit));
+		const copyHeld = file.built.some((commit) => held.has(commit) && !locals.has(commit));
+		const isLoose = (index: number) => {
+			const local = file.entries[index]?.localCommit ?? "";
+			return local !== "" && !held.has(local);
+		};
+		const forgotten = new Set(moves === undefined || copyHeld ? [] : [...drops].filter(isLoose).sort(byIndex));
+		if (moves !== undefined) yield* moves.forget([...forgotten]);
+		const moving = new Set([...drops].filter((index) => !forgotten.has(index)));
+
 		// First the move an earlier update could not finish (the gate above sent any other mode away): only once it is
 		// made does anything else run. Failing, nothing else moves, pushes or is written, but a drop of an unfinished
 		// entry itself (the way out of a finish that keeps failing).
 		let outcomes: ReadonlyArray<SettleOutcome>;
 		if (moves !== undefined && !(yield* moves.finish())) {
-			outcomes = yield* unfinishedReport(run, { ...file, retired: run.ledger.file().retired }, moves, drops);
+			outcomes = yield* unfinishedReport(
+				run,
+				{ ...file, retired: run.ledger.file().retired },
+				moves,
+				moving,
+				forgotten,
+			);
 		} else {
-			if (moves !== undefined) yield* moves.drop([...drops].sort(byIndex));
+			if (moves !== undefined) yield* moves.drop([...moving].sort(byIndex));
 
 			// The remote half of every other entry, each on its own: a typed failure is that entry's outcome.
 			const steps = new Map<number, Step>();

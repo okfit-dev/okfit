@@ -43,7 +43,8 @@ export interface SettleOptions {
  * branch, say). `Withdrawn.patch` and `Dropped.patch` are relative to the checkout's git directory.
  *
  * @remarks
- * What is safe to print where a model reads it: `_tag`, `topic`, `pr`, `on`, `action`, `operation`, `reason` (always
+ * What is safe to print where a model reads it: `_tag`, `topic`, `pr`, `on`, `action`, `unsaved`, `from` (always an
+ * object id), `operation`, `reason` (always
  * one of okfit's own fixed phrases, never text from the record or GitHub), `check` (a required check's name through
  * `checkName`: one line, at most 80 characters, control and format characters replaced), and the path lists, each
  * path printable. `Failed.message` is not: it is diagnostic text for a person, and for a git failure it is the kit's
@@ -79,7 +80,15 @@ export type SettleOutcome =
 			readonly action: "land" | "resolve" | "withdraw" | "sign" | "finish";
 	  }
 	| { readonly _tag: "Failed"; readonly topic: string; readonly operation: string; readonly message: string }
-	| { readonly _tag: "Dropped"; readonly topic: string; readonly patch: Option.Option<string> };
+	| {
+			readonly _tag: "Dropped";
+			readonly topic: string;
+			readonly patch: Option.Option<string>;
+			/** Present only when the entry had a commit and nothing of it could be saved: none of its commits can be read. */
+			readonly unsaved?: true;
+			/** Present only when the patch was read from a commit nothing shows okfit made: that commit's object id. */
+			readonly from?: string;
+	  };
 
 /**
  * Why settle refused a checkout: submit's preflight codes, and `drop-needs-foreground` (a `drop` outside a foreground

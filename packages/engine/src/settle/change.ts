@@ -231,8 +231,13 @@ export const entryPatch = (
 		return yield* patchAt(job, commit);
 	});
 
-/** `commit`'s diff against its first parent, generated files left out, read in a temporary detached worktree. */
-const patchAt = (job: SettleJob, commit: string) =>
+/**
+ * A temporary detached worktree of the checkout at `ref`, removed with the scope: its directory. A failure to add it is
+ * `worktree-add`.
+ *
+ * @internal
+ */
+export const detachedTree = (job: SettleJob, ref: string) =>
 	E.gen(function* () {
 		const git = yield* Git;
 		const fs = yield* FileSystem.FileSystem;
@@ -244,12 +249,20 @@ const patchAt = (job: SettleJob, commit: string) =>
 		const tree = path.join(temp, "tree");
 		yield* E.addFinalizer(() => git.worktreeRemove(job.dir, tree, { force: true }).pipe(inCheckout, E.ignore));
 		yield* git
-			.worktreeAdd(job.dir, tree, { ref: commit, detach: true })
+			.worktreeAdd(job.dir, tree, { ref, detach: true })
 			.pipe(inCheckout, E.mapError(fail("worktree-add", tree)));
+		return tree;
+	});
+
+/** `commit`'s diff against its first parent, generated files left out, read in a temporary detached worktree. */
+const patchAt = (job: SettleJob, commit: string) =>
+	E.gen(function* () {
+		const git = yield* Git;
+		const tree = yield* detachedTree(job, commit);
 		const exclude = generatedExcludes(bundleRootsOf(job.checkout, job.set, { writable: true }));
 		return yield* git
 			.workTreePatch(tree, `${commit}^1`, { exclude })
-			.pipe(inCheckout, E.mapError(fail("entry-patch", tree)));
+			.pipe(inCheckout, E.mapError(failWith(job.checkout, job.dir, tree, "entry-patch")));
 	}).pipe(E.scoped);
 
 /**

@@ -13,7 +13,29 @@ import type { ConflictedPath, InFlightEntry, InFlightRecordError } from "../subm
 import { isTopic } from "../submit/policy.js";
 import { LOCAL_BRANCH, sameBytes, wouldLose } from "../submit/publish.js";
 import type { SettleJob } from "./change.js";
-import { REFUSAL, assertAllowed, commitPatch, entryPatch, refusal, validateEntry } from "./change.js";
+import { REFUSAL, assertAllowed, commitPatch, detachedTree, entryPatch, refusal, validateEntry } from "./change.js";
+
+/**
+ * One dropped change: its commits (object ids) in the order to try, and where its patch goes, which must be
+ * {@link dropPatchPathFor} of the entry (named from `entry.localCommit`).
+ *
+ * @internal
+ */
+export interface DropPlan {
+	readonly entry: InFlightEntry;
+	readonly patchPath: string;
+	readonly sources: ReadonlyArray<string>;
+}
+
+/**
+ * A saved patch: its name relative to the git directory, and the commit it was read from.
+ *
+ * @internal
+ */
+export interface SavedDrop {
+	readonly name: string;
+	readonly commit: string;
+}
 
 /**
  * What a checkout is rebuilt into: the entries that stay in flight as local commits, the one entry carried back as
@@ -31,11 +53,11 @@ export interface CheckoutPlan {
 	/** Every local commit okfit recorded for this checkout, the landed or withdrawn entry's included. */
 	readonly recorded: ReadonlyArray<string>;
 	/**
-	 * Entries being forgotten (`settle --drop`): each local commit (an object id) saved to its `patchPath`, which must
-	 * be {@link dropPatchPathFor} of the entry, and left out of the new state. Unlike `withdraw`, a dropped entry's own
-	 * names are not vetted: it may be one that fails `validateEntry`, which is why it is dropped.
+	 * Entries being forgotten (`settle --drop`): each saved as {@link saveDropped} saves it (`entry.localCommit` must be
+	 * an object id) and left out of the new state. Unlike `withdraw`, a dropped entry's own names are not vetted: it may
+	 * be one that fails `validateEntry`, which is why it is dropped.
 	 */
-	readonly drops?: ReadonlyArray<{ readonly entry: InFlightEntry; readonly patchPath: string }>;
+	readonly drops?: ReadonlyArray<DropPlan>;
 	/**
 	 * Records the local commits the side tree made (object ids) before the switch, as the record's `built`: a run that
 	 * stops after the switch then leaves `HEAD` holding only commits okfit recorded. A failure stops the move before
@@ -91,8 +113,8 @@ export interface CheckoutResult {
 	readonly unapplied: ReadonlyArray<string>;
 	/** The withdrawn entry's patch as written, relative to the git directory: a taken name gets a `-<n>` suffix. */
 	readonly withdrawn: Option.Option<string>;
-	/** Each dropped entry's patch as written, relative to the git directory, in `plan.drops` order. */
-	readonly dropped: ReadonlyArray<string>;
+	/** Each dropped entry's patch as written, in `plan.drops` order; `undefined` where no commit of it could be read. */
+	readonly dropped: ReadonlyArray<SavedDrop | undefined>;
 	/**
 	 * Backups earlier runs left under the git directory (`okfit-settle/unsubmitted-*.patch`), relative to it: reported,
 	 * never removed and never applied again.
@@ -539,14 +561,54 @@ const saveWithdraw = (job: SettleJob, withdraw: { readonly entry: InFlightEntry;
 		Effect.flatMap((patch) => saveFresh(job, stemOf(withdraw.patchPath), patch, "the withdrawn change")),
 	);
 
-/** Step 4, each dropped entry's local commit saved where {@link dropPatchPathFor} puts it. */
-const saveDrops = (job: SettleJob, drops: NonNullable<CheckoutPlan["drops"]>) =>
-	Effect.forEach(drops, (drop) =>
-		commitPatch(job, drop.entry.localCommit).pipe(
-			Effect.mapError(notBuilt(job, "entry-patch")),
-			Effect.flatMap((patch) => saveFresh(job, stemOf(drop.patchPath), patch, "the dropped change")),
-		),
-	);
+/** The steps of `commitPatch` that fail when the commit itself cannot be read: the next source is tried. */
+const UNREADABLE = new Set<string>(["worktree-add", "entry-patch"]);
+
+/** The patch of the first of `sources` that can be read, and that commit. Any other failure fails. */
+const firstReadable = (job: SettleJob, sources: ReadonlyArray<string>) =>
+	Effect.gen(function* () {
+		for (const commit of sources) {
+			if (!OBJECT_ID.test(commit)) continue;
+			const patch = yield* commitPatch(job, commit).pipe(
+				Effect.map(Option.some),
+				Effect.catchIf(
+					(error) => UNREADABLE.has(error.operation),
+					() => Effect.succeed(Option.none<Uint8Array>()),
+				),
+			);
+			if (Option.isSome(patch)) return Option.some({ commit, patch: patch.value });
+		}
+		return Option.none<{ readonly commit: string; readonly patch: Uint8Array }>();
+	});
+
+/**
+ * Saves the first readable of `sources`; none when no commit can be read. A failed save fails.
+ *
+ * @remarks
+ * The checkout's own config must pass the allow-list first. "Cannot be read" is trusted only while the machine can still
+ * read a commit: `HEAD` is checked out into a temporary worktree before none is answered, and a failure there (a full
+ * disk, say) is `CheckoutNotBuilt`, so the change is not let go.
+ *
+ * @internal
+ */
+export const saveDropped = (
+	job: SettleJob,
+	drop: DropPlan,
+): EffectType.Effect<Option.Option<SavedDrop>, Failure, Git | FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		yield* assertAllowed(job).pipe(Effect.mapError(notBuilt(job, "entry-patch")));
+		const read = yield* firstReadable(job, drop.sources).pipe(Effect.mapError(notBuilt(job, "entry-patch")));
+		if (Option.isNone(read)) {
+			yield* detachedTree(job, "HEAD").pipe(Effect.scoped, Effect.mapError(notBuilt(job, "entry-patch")));
+			return Option.none<SavedDrop>();
+		}
+		const file = yield* saveFresh(job, stemOf(drop.patchPath), read.value.patch, "the dropped change");
+		return Option.some<SavedDrop>({ name: savedName(job, file), commit: read.value.commit });
+	});
+
+/** Step 4, each dropped entry's change saved by {@link saveDropped}, in order: `undefined` where nothing could be. */
+const saveDrops = (job: SettleJob, drops: ReadonlyArray<DropPlan>) =>
+	Effect.forEach(drops, (drop) => saveDropped(job, drop).pipe(Effect.map(Option.getOrUndefined)));
 
 /** What the side tree came to: its tip, the local commit of each kept entry, and the topics that did not apply. */
 interface Built {
@@ -950,7 +1012,7 @@ const resetIndex = (job: SettleJob, tip: string) =>
  *    against `HEAD`; then the holdings again, which must not have changed (`CheckoutNotBuilt` otherwise). A path staged in one version and changed again in the work tree is carried as its work-tree
  *    version; the staged version is not kept.
  * 4. The withdrawn entry's change, read from the object store with no fetch (`entryPatch`), and each dropped
- *    entry's local commit (`commitPatch`), written under
+ *    entry's first readable commit (`saveDropped`), written under
  *    `<gitDir>/okfit-settle/` with `AtomicFile` confined to the git directory (a link, or a file where the directory
  *    goes, refuses, and the message says so).
  * 5. In a temporary worktree at `job.base` (no fetch, `withTreeAt`), each `keep` entry with a local commit is applied
@@ -1044,10 +1106,10 @@ export const rebuildCheckout = (
 			overwrittenGenerated: regenerated,
 			onFollowed,
 			withdrawn: Option.map(Option.fromNullishOr(withdrawn), (file) => savedName(job, file)),
-			dropped: dropped.map((file) => savedName(job, file)),
+			dropped,
 			saved: [
 				...(withdrawn === undefined ? [] : [savedName(job, withdrawn)]),
-				...dropped.map((file) => savedName(job, file)),
+				...dropped.flatMap((drop) => (drop === undefined ? [] : [drop.name])),
 				...(kept === undefined ? [] : [savedName(job, kept)]),
 			].sort(),
 			unapplied: applied.unappliedPaths,

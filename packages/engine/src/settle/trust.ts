@@ -135,13 +135,35 @@ const madeFor = (text: string, entry: InFlightEntry): boolean => {
 	return split !== -1 && hasTrailers(text.slice(split + 2), trailers);
 };
 
+/** {@link okfitMade}'s read, for a caller that opens the `inCheckout` scope and maps the failure. */
+const madeIn = (dir: string, entry: InFlightEntry, commit: string) =>
+	Effect.gen(function* () {
+		const git = yield* Git;
+		const object = yield* git
+			.readObject(dir, commit)
+			.pipe(Effect.catchTag("ObjectHashMismatchError", () => Effect.succeedNone));
+		return Option.exists(object, ({ type, text }) => type === "commit" && madeFor(text, entry));
+	});
+
 /**
- * The indexes of the entries whose `localCommit` is neither in `held` ({@link readHeld}) nor a commit okfit made for
- * that topic and branch, told by both trailers of the commit's own bytes.
+ * Whether `commit` can be read and carries both of the entry's trailers, held or not.
  *
  * @remarks
  * An id that names no object, no commit, or bytes that do not hash to it is not okfit's own; any other git failure is a
  * typed failure (`record-trust`), never an answer.
+ *
+ * @internal
+ */
+export const okfitMade = (
+	job: TrustJob,
+	entry: InFlightEntry,
+	commit: string,
+): Effect.Effect<boolean, MountGitError, Git> =>
+	madeIn(job.dir, entry, commit).pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "record-trust")));
+
+/**
+ * The indexes of the entries whose `localCommit` is neither in `held` ({@link readHeld}) nor a commit okfit made for
+ * that topic and branch, told by both trailers of the commit's own bytes. Fails as {@link okfitMade} does.
  *
  * @internal
  */
@@ -151,15 +173,10 @@ export const untrustedIndexes = (
 	held: ReadonlySet<string>,
 ): Effect.Effect<ReadonlySet<number>, MountGitError, Git> =>
 	Effect.gen(function* () {
-		const git = yield* Git;
 		const untrusted = new Set<number>();
 		for (const [index, entry] of file.entries.entries()) {
 			if (entry.localCommit === "" || held.has(entry.localCommit)) continue;
-			const object = yield* git
-				.readObject(job.dir, entry.localCommit)
-				.pipe(Effect.catchTag("ObjectHashMismatchError", () => Effect.succeedNone));
-			const own = Option.exists(object, ({ type, text }) => type === "commit" && madeFor(text, entry));
-			if (!own) untrusted.add(index);
+			if (!(yield* madeIn(job.dir, entry, entry.localCommit))) untrusted.add(index);
 		}
 		return untrusted;
 	}).pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "record-trust")));
