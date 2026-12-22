@@ -73,7 +73,8 @@ const ordered = (a: SetGraphEdge, b: SetGraphEdge): number =>
 	compare(a.to.id, b.to.id) ||
 	compare(a.via, b.via);
 
-const percentDecode = (raw: string): string => {
+/** `raw` percent-decoded, or as written when it is not valid percent-encoding. @internal */
+export const percentDecode = (raw: string): string => {
 	try {
 		return decodeURIComponent(raw);
 	} catch {
@@ -82,17 +83,31 @@ const percentDecode = (raw: string): string => {
 };
 
 /**
+ * Where a relative link into another bundle lands: the concept, and the pair of roots that led to it.
+ *
+ * @internal
+ */
+export interface SiblingTarget {
+	readonly ref: ConceptRef;
+	/** The target bundle's root and the linking bundle's root, both as written or both real: whichever pair matched. */
+	readonly root: string;
+	readonly from: string;
+}
+
+/**
  * The concept of another loaded bundle that the relative link `url`, written in `file` of `entry`, lands on.
  * Containment is by lexical path first and by real root second (a bundle reached through a symlinked checkout), and only
  * the roots of loaded bundles are resolved: the target itself is matched against the other bundle's concept table and is
  * never stat'ed.
+ *
+ * @internal
  */
-const siblingConcept = (
-	entry: BundleEntry,
+export const siblingTarget = (
+	entry: Pick<BundleEntry, "root">,
 	file: string,
 	url: string,
 	set: LoadedSet,
-): Effect.Effect<ConceptRef | undefined, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
+): Effect.Effect<SiblingTarget | undefined, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
 		const target = percentDecode(stripSuffix(url.trim()));
@@ -113,7 +128,8 @@ const siblingConcept = (
 				const rel = path.relative(base.value, absolute).split(path.sep).join("/");
 				// The same lookup a link makes: the written `.md` file, or a bare name that gains the extension.
 				const id = rel.endsWith(".md") ? rel.slice(0, -3) : rel.includes(".") ? undefined : rel;
-				if (id !== undefined && bundle.concepts.has(id as ConceptId)) return { bundle: name, id };
+				if (id !== undefined && bundle.concepts.has(id as ConceptId))
+					return { ref: { bundle: name, id }, root: base.value, from: spelling.own };
 			}
 		}
 		return undefined;
@@ -166,8 +182,9 @@ export const runSetGraph = (
 					const type = link.node.type;
 					if (link.url === undefined || (type !== "link" && type !== "image" && type !== "definition")) continue;
 					if (Graph.resolve(bundle, concept.path, link.url)._tag !== "external") continue;
-					const to = yield* siblingConcept(entry, concept.path, link.url, loadedSet);
-					if (to !== undefined) cross.push({ from: { bundle: entry.name, id: concept.id }, to, via: "sibling" });
+					const to = yield* siblingTarget(entry, concept.path, link.url, loadedSet);
+					if (to !== undefined)
+						cross.push({ from: { bundle: entry.name, id: concept.id }, to: to.ref, via: "sibling" });
 				}
 			}
 		}

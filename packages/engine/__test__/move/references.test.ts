@@ -3,7 +3,7 @@ import { MemoryFileSystem } from "@effected/memfs";
 import type { LoadedBundle, LoadedConcept, PathField } from "@okfit/core";
 import { Bundle, Graph, OkfitConfig } from "@okfit/core";
 import { Effect, Layer, Path } from "effect";
-import { referencesOf, rewriteReference } from "../../src/move/references.js";
+import { locatedValues, referencesOf, rewriteReference } from "../../src/move/references.js";
 
 const ROOT = "/repo/okf";
 const doc = (type: string, title: string, extra = "", body = "") =>
@@ -427,6 +427,49 @@ describe("referencesOf, OKF 0.2 root fallback", () => {
 				// Control: the unrewritten value no longer resolves once the file has moved.
 				assert.notStrictEqual(kind(Graph.resolve(afterMove, "computations/ytd.md", ref.raw, ref.field)), "concept");
 			}
+		}),
+	);
+});
+
+describe("locatedValues", () => {
+	it.effect("locates the values referencesOf skips as URLs, body first, and leaves referencesOf as it was", () =>
+		Effect.gen(function* () {
+			const root = "/repo/named";
+			const bundle = yield* Bundle.load({ root }).pipe(
+				Effect.provide(
+					Layer.mergeAll(
+						MemoryFileSystem.layerWith({
+							[`${root}/n.md`]: doc("Decision", "N", 'resource: "kit:x.md"\n', "See [x](kit:x.md).\n"),
+						}),
+						Path.layer,
+					),
+				),
+			);
+			const concept = conceptAt(bundle, "n.md");
+			const values = locatedValues(concept, config, () => true);
+			assert.deepStrictEqual(
+				values.map(({ raw, body, field, reference }) => [raw, body, field, reference?.quote]),
+				[
+					["kit:x.md", true, undefined, ""],
+					["kit:x.md", false, "resource", '"'],
+				],
+			);
+			for (const { reference } of values) {
+				const { offset, length } = reference ?? { offset: 0, length: 0 };
+				assert.strictEqual(concept.document.source.slice(offset, offset + length), "kit:x.md");
+			}
+			assert.deepStrictEqual(referencesOf(concept, config), { references: [], unlocatable: [], unlocatableRefs: [] });
+		}),
+	);
+
+	it.effect("answers a value whose exact text is not in the file without a reference", () =>
+		Effect.gen(function* () {
+			const bundle = yield* load;
+			const values = locatedValues(conceptAt(bundle, "topics/blocky.md"), config, () => true);
+			assert.deepStrictEqual(
+				values.map(({ body, field, reference }) => [body, field, reference]),
+				[[false, "resource", undefined]],
+			);
 		}),
 	);
 });
