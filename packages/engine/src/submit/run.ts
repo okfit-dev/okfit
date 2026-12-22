@@ -127,7 +127,8 @@ export type SubmitOutcomeOf =
 			readonly dropTopic?: string;
 			/**
 			 * Present beside `dropTopic` when `HEAD`, on any branch, or `okf/local` holds commits okfit did not record, which
-			 * may be the resolution itself: okfit's own sentence naming them and what to do so that an update carries them.
+			 * may be the resolution itself, or when `HEAD` lost the recorded commit of the change and the checkout has, or may
+			 * have, uncommitted changes: okfit's own sentence saying which and what to do so that an update carries them.
 			 */
 			readonly unrecorded?: string;
 	  }

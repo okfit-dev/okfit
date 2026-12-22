@@ -280,7 +280,8 @@ const commitFirst = (job: ReadJob, shown: string, add: "-u" | "-A", branchOff = 
  * reset may have made its change working edits, new files untracked, so every change asks for the commit, on a new
  * branch when the checkout is on the followed one. Either way out also says what an update of an entry with no local
  * commit replaces ({@link wholeChange}): a reset leaves the files as they are, and they may never have held its change.
- * When only `okf/local` holds such commits, the user is sent back to it alone, where the next submit gives the rest.
+ * When only `okf/local` holds such commits, and `HEAD` did not lose the recorded commit of `topic`, the user is sent back
+ * to it alone, where the next submit gives the rest.
  */
 const straysIn = (
 	job: ReadJob,

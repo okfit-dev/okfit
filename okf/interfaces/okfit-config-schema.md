@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T17:29:16Z
+  at: 2026-12-22T19:00:18Z
 tags:
   - architecture
 verified:
@@ -45,7 +45,7 @@ verified:
     at: 2026-12-03T23:14:35Z
 x-okfit-integrity:
   generated:
-    body: 06817dca4323099f
+    body: cec3276712a67222
   verified:
     by: human:spencer
     at: 2026-12-03T23:14:35Z
@@ -225,6 +225,9 @@ lower-case letters, digits or hyphens, up to 64 characters in all.
 Paths in `files` are written without a leading `./` and without a trailing `/`: `okf/generated/**` selects what a directory
 holds, and `./okf/generated/**` and `okf/generated/` select nothing. A wildcard does not match a segment that starts with a
 dot, so `**` selects nothing in a bundle at `.okf`. Name the segment: `.okf/**`.
+
+`okfit mv` does not change these globs. After a move, check any override that named the old path: `override-unmatched`
+reports it only when its globs match no file any more.
 
 With both `files` and `kinds`, a file must match both. With neither, the override applies to no file and
 `override-unmatched` says so. That is not a decode error, because the local file may add `lint` to an id whose `files` are

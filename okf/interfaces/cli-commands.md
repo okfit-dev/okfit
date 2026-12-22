@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T18:29:33Z
+  at: 2026-12-22T19:00:18Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 2f5e2280a39172a6
+    body: f8cfecc514e51a00
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -819,8 +819,9 @@ key unless the edge came from a named frontmatter path field, `raw`).
 bundle and lists every concept whose `stale_after` instant has already
 passed as of now, sorted by id, each with how many whole days past it.
 `OKFIT_NOW` (K-47) substitutes for the wall clock the same way it does for
-every other command. This is a report, not a check: exit is always `0`,
-even when concepts are stale — the `stale` lint rule, part of `okfit
+every other command. This is a report, not a check: a stale concept never
+changes the exit code, though a finding of the set itself or a named
+`invalid` bundle can (see the bullets on both above) — the `stale` lint rule, part of `okfit
 validate`/`okfit lint`, is where staleness can fail a run (at whatever
 severity `[lint].stale` is configured). The human format prints one line
 per stale concept, `<id>  <stale_after ISO>  (<N> days past)`, to stdout,
@@ -842,7 +843,7 @@ same actor overwrites that actor's own `verified[].at` instead of appending a
 second entry. `--dry-run` prints what would be written and writes nothing. A
 non-interactive `stale --verify` is exit `64`, as is `--dry-run` without
 `--verify`; Esc, `q`, Ctrl-C or answering no exits `130` with nothing
-written. Bare `okfit stale` is unchanged, a report that always exits `0`. Over several
+written. Bare `okfit stale` is unchanged, a report whose exit code stale concepts never change. Over several
 bundles `--verify` opens one picker over the stale concepts of every bundle it may write,
 under the rules in [okfit verify](#okfit-verify) (grouped by bundle, refusals in the
 footer and on stderr, the highest exit code), and each picked concept is written in its own
@@ -885,6 +886,9 @@ mounted get one note on stderr that names them. What is neither rewritten nor li
 follow a relative path into another bundle from
 frontmatter](../limitations/mv-cross-bundle-references.md), which also lists four smaller cases, such as a body link that
 reaches the concept through a directory link, wherever that link stands.
+
+`mv` does not change the globs in `[overrides.<id>] files`. An override whose glob matched the old path and does not match
+the new one stops applying to the concept, and `override-unmatched` reports it only when the glob then matches no file.
 
 A file that changed since it was read, in any bundle `mv` read (a read-only one included), refuses the move
 (`MoveError` `changed-during-read`, exit `64`, naming the files, another bundle's as `<path> (bundle

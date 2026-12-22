@@ -7,7 +7,7 @@
 * A submit that updates a pull request applies its title to the new commit and to the pull request; `Updated.titleKept` says when GitHub did not confirm it
 * `AlreadyOpen` and `NothingToSubmit` carry `dropTopic` when the submit's own entry still needs resolving and there is nothing to push
 * `Updated.editsStay` says that no settle finishes the checkout's move, so the submitted edits stay working changes until the pull request is merged
-* `AlreadyOpen.unrecorded` names commits the checkout holds that okfit did not record, on `okf/local` or another branch, and how to keep their change
+* `AlreadyOpen.unrecorded` names commits the checkout holds that okfit did not record, on `okf/local` or another branch, and how to keep their change. It is also set when `HEAD` lost the recorded commit of the change and the checkout has, or may have, uncommitted changes
 * A backup made while a conflict is resolved has its topic in its file name, and `backupTopic` reads it
 * `SubmitSettled` lists `overwrittenGenerated`, the generated files a submit's settle step replaced
 

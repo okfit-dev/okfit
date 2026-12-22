@@ -41,11 +41,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T17:59:11Z
+  at: 2026-12-22T19:00:18Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: be020aaaa4be045a
+    body: e96253f139d4822f
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:26Z
@@ -495,7 +495,8 @@ flow.
   submitting.
 - Nothing checks that the user took a removed part of okfit's own commit out again on the
   longer way out. A user who skips that step gets an `Updated` that still pushes it.
-- When only `okf/local` holds commits okfit did not record, an update sends the user back to
+- When only `okf/local` holds commits okfit did not record, and `HEAD` did not lose a recorded
+  commit of the change (it has none, or `HEAD` still holds it), an update sends the user back to
   it with `git switch okf/local` and does not ask for a commit first. A tracked file the user
   deleted elsewhere without staging the deletion, and that `okf/local` changes, is then
   written again without a word. Delete it again there before submitting.

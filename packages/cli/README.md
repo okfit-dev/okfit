@@ -527,6 +527,9 @@ code is `3` and the error names the files already written and how to finish. The
 file `mv` is about to write: that is `write-refused`, exit `64`, even after other files were written, and the error names
 those files. A link found at the destination directory after the writes is exit `3`.
 
+`mv` does not change the globs in `[overrides.<id>] files`, so an override that named the old path stops applying to the
+moved concept. `override-unmatched` warns only when the glob then matches no file.
+
 ### `okfit new`
 
 `okfit new <type> --set name=value ...` makes one concept through its type's scaffold: the
