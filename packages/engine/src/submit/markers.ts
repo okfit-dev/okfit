@@ -1,10 +1,12 @@
 import { dirname, join } from "node:path";
 import { AtomicFile } from "@effected/files";
-import { Effect, FileSystem } from "effect";
+import { Git } from "@effected/git";
+import { Effect, FileSystem, Option } from "effect";
 import { isAbsence } from "../config/boundary.js";
 import { classifyLink } from "../confinement.js";
 import { markerLines } from "../settle/checkout.js";
-import type { ConflictedPath } from "./inflight.js";
+import { inCheckout, printable } from "./edits.js";
+import type { ConflictedPath, InFlightFile } from "./inflight.js";
 
 /**
  * Whether a path the record lists is one settle could have written: a plain checkout-relative POSIX path (not empty,
@@ -119,4 +121,46 @@ export const unresolvedConflicts = (dir: string, listed: ReadonlyArray<Conflicte
 		);
 		const read = yield* readConflicted(dir, open);
 		return { ...read, changed: read.changed || open.length !== listed.length };
+	});
+
+/** Every path the checkout's `HEAD` or index tracks; none when that cannot be read. */
+const trackedPaths = (dir: string) =>
+	Effect.gen(function* () {
+		const git = yield* Git;
+		const entries = [...(yield* git.lsTree(dir, "HEAD")), ...(yield* git.lsFiles(dir))];
+		return new Set(entries.map((entry) => entry.path));
+	}).pipe(inCheckout, Effect.option);
+
+/**
+ * The record's conflicted paths as a submit takes them: {@link unresolvedConflicts}, where a path that leads out of the
+ * checkout leaves the list only when it cannot come back.
+ *
+ * @remarks
+ * A path that `HEAD` or the index tracks, or that an entry waiting for its resolution names, stays `unresolved`: once
+ * its directory is put back, the markers settle wrote are in the checkout again, and a record that had forgotten the
+ * path would let a submit push them. The same when git cannot say what is tracked. `linkedOut` names those of
+ * `unresolved` that refuse only because a directory above them leads out.
+ *
+ * @internal
+ */
+export const recordedConflicts = (dir: string, file: InFlightFile) =>
+	Effect.gen(function* () {
+		const read = yield* unresolvedConflicts(dir, file.conflicted);
+		if (read.outside.length === 0) return { ...read, linkedOut: [] as ReadonlyArray<string> };
+		const tracked = yield* trackedPaths(dir);
+		// An entry holds its conflict paths as `printable` text.
+		const waiting = new Set(
+			file.entries.flatMap((entry) => (entry.state === "needs-resolution" ? entry.conflictPaths : [])),
+		);
+		const linkedOut = read.outside.filter(
+			(path) => Option.isNone(tracked) || tracked.value.has(path) || waiting.has(printable(path)),
+		);
+		const kept = new Set([...read.unresolved.map(({ path }) => path), ...linkedOut]);
+		const unresolved = file.conflicted.filter(({ path }) => kept.has(path));
+		return {
+			unresolved,
+			changed: unresolved.length !== file.conflicted.length,
+			outside: read.outside.filter((path) => !kept.has(path)),
+			linkedOut,
+		};
 	});

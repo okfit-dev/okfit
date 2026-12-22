@@ -6,7 +6,7 @@
 // the new change goes out, a merged or closed entry settle could not move refuses the submit (nothing is pruned
 // silently any more), conflict markers settle wrote refuse every topic until they are resolved, and a submit under
 // another topic waits behind an entry settle marked needs-resolution.
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { assert, layer } from "@effect/vitest";
 import { Effect, Option } from "effect";
@@ -278,6 +278,91 @@ layer(switchFlakyPlatform)("submitCheckouts: the settle step", (it) => {
 				outside: ["escape/x.md"],
 			});
 			assert.deepStrictEqual((yield* readRecord(world)).conflicted, []);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect(
+		"a tracked conflict path moved out behind a link is not forgotten: its markers never reach the remote",
+		() => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				yield* submittedEntry(world, github);
+				yield* upstreamAdds(world, { "alpha/idea.md": NOTE("\n\nOther.") });
+				pullOf(github).standing = { status: "DIRTY" };
+				yield* settleIn(world, github, "foreground");
+				assert.match(readIn(world, "alpha/idea.md") ?? "", /^<{7}/m);
+				const pushed = yield* world.remote.head("okf/fix-a");
+				const { conflicted } = yield* readRecord(world);
+				const alpha = join(world.checkout, "alpha");
+				const refusedWith = (check: boolean) =>
+					Effect.gen(function* () {
+						const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a", { check })));
+						assert.strictEqual(outcome._tag, "Refused", JSON.stringify(outcome));
+						assert.notProperty(outcome.settled ?? {}, "outside");
+						assert.deepStrictEqual((yield* readRecord(world)).conflicted, conflicted, "still listed");
+						assert.strictEqual(yield* world.remote.head("okf/fix-a"), pushed, "nothing pushed");
+						if (outcome._tag !== "Refused") return "";
+						assert.strictEqual(outcome.code, "unresolved-conflict");
+						assert.include(outcome.message, "alpha/idea.md");
+						return outcome.message;
+					});
+
+				// Another edit, so there is something to submit while the directory is away.
+				yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+				renameSync(alpha, join(world.dir, "out"));
+				symlinkSync(join(world.dir, "out"), alpha);
+				for (const check of [true, false]) assert.include(yield* refusedWith(check), "put the directory back");
+
+				// The directory comes back as it was, its markers still in the file.
+				rmSync(alpha);
+				renameSync(join(world.dir, "out"), alpha);
+				assert.notInclude(yield* refusedWith(false), "put the directory back");
+				assert.strictEqual((yield* readRecord(world)).entries[0]?.state, "needs-resolution");
+
+				// Resolved, the same topic goes out.
+				yield* world.write("alpha/idea.md", NOTE("\n\nMore and other."));
+				const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
+				assert.strictEqual(outcome._tag, "Updated", JSON.stringify(outcome));
+				assert.deepStrictEqual((yield* readRecord(world)).conflicted, []);
+			}).pipe(Effect.provide(github.layer));
+		},
+	);
+
+	it.effect("an untracked path outside stays listed while an entry waits for its resolution", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* submittedEntry(world, github);
+			const entry = (yield* readRecord(world)).entries[0];
+			assert.isDefined(entry);
+			if (entry === undefined) return;
+			// The failed check keeps settle from clearing the mark.
+			github.failedChecks.set(1, ["ci / test"]);
+			mkdirSync(join(world.dir, "out"));
+			// The entry holds its paths as printable text, the list holds them raw.
+			const file = "x\u0007.md";
+			writeFileSync(join(world.dir, "out", file), MARKED);
+			symlinkSync(join(world.dir, "out"), join(world.checkout, "escape"));
+			yield* writeRecord(
+				world,
+				[
+					{
+						...entry,
+						state: "needs-resolution",
+						reason: Option.some(REASONS.checkFailed),
+						conflictPaths: ["escape/x?.md"],
+					},
+				],
+				[`escape/${file}`],
+			);
+			yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+			const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-b", { check: true })));
+			assert.strictEqual(outcome._tag, "Refused", JSON.stringify(outcome));
+			if (outcome._tag === "Refused") assert.strictEqual(outcome.code, "unresolved-conflict");
+			const real = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-b")));
+			assert.strictEqual(real._tag, "Refused", JSON.stringify(real));
+			assert.lengthOf((yield* readRecord(world)).conflicted, 1);
 		}).pipe(Effect.provide(github.layer));
 	});
 

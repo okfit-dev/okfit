@@ -19,7 +19,7 @@ import { SubmitGitHub, classify, isPublicRepository } from "./github.js";
 import type { ConflictedPath, InFlightEntry, InFlightFile, RetiredCommit } from "./inflight.js";
 import { InFlightRecord } from "./inflight.js";
 import { withCheckoutLock } from "./lock.js";
-import { unresolvedConflicts } from "./markers.js";
+import { recordedConflicts } from "./markers.js";
 import type { SubmitPolicy } from "./policy.js";
 import { SubmitRefusal, isTopic, matchesNeedsApproval, policyOf } from "./policy.js";
 import {
@@ -407,7 +407,8 @@ const outcomeOf = (
  * pull-request checkout with anything in flight, a foreground settle of it (`settleCheckouts`, which lands merged and
  * withdraws closed entries) and its edits read again; the record's conflicted paths (one still holding more marker lines
  * than its baseline is `Refused` `unresolved-conflict`, a resolved one leaves the list, and one that leads out
- * of the checkout leaves it and is named in `settled.outside`); the in-flight record refreshed
+ * of the checkout refuses too while git tracks it or an entry waits for it, and otherwise leaves the list and is named
+ * in `settled.outside`); the in-flight record refreshed
  * against GitHub (an entry still merged or closed is `Refused` `unsettled`: only settle removes an entry), the
  * one-in-flight rule (`Held`; an entry settle marked needs-resolution holds every other topic), the replay,
  * regeneration and validation (`Invalid`), commit, push and pull request; the new entry records the commit pushed. With
@@ -518,12 +519,31 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 					);
 				}
 
-				const refuseUnresolved = (unresolved: ReadonlyArray<ConflictedPath>) =>
-					refused(
+				const refuseUnresolved = (markers: {
+					readonly unresolved: ReadonlyArray<ConflictedPath>;
+					readonly linkedOut: ReadonlyArray<string>;
+				}) => {
+					const read = markers.unresolved.flatMap(({ path }) =>
+						markers.linkedOut.includes(path) ? [] : [printable(path)],
+					);
+					const away = markers.linkedOut.map(printable);
+					return refused(
 						name,
 						"unresolved-conflict",
-						`${unresolved.map(({ path }) => printable(path)).join(", ")} still ${unresolved.length === 1 ? "holds" : "hold"} the conflict markers settle wrote (lines starting <<<<<<< or >>>>>>>); resolve the conflict, then submit again`,
+						[
+							...(read.length > 0
+								? [
+										`${read.join(", ")} still ${read.length === 1 ? "holds" : "hold"} the conflict markers settle wrote (lines starting <<<<<<< or >>>>>>>); resolve the conflict, then submit again`,
+									]
+								: []),
+							...(away.length > 0
+								? [
+										`${away.join(", ")} had conflict markers settle wrote and cannot be read, because a link in a directory above leads out of the checkout; put the directory back, resolve the conflict, then submit again`,
+									]
+								: []),
+						].join("; "),
 					);
+				};
 
 				if (options.check) {
 					// An earlier update's checkout move is unfinished, or left a commit no entry names: a real submit is refused
@@ -536,8 +556,8 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 							left === REASONS.orphanCommit ? `${left}; ${ORPHAN_UNFETCHED}` : left,
 						);
 					}
-					const markers = yield* unresolvedConflicts(dir, inflight.conflicted);
-					if (markers.unresolved.length > 0) return yield* refuseUnresolved(markers.unresolved);
+					const markers = yield* recordedConflicts(dir, inflight);
+					if (markers.unresolved.length > 0) return yield* refuseUnresolved(markers);
 					const marked = entries.find((entry) => entry.state === "needs-resolution" && entry.topic !== options.topic);
 					const hold = sameTopic ?? marked ?? entries.find((entry) => overlaps(edits.paths, entry));
 					return Option.some<SubmitOutcome>(
@@ -622,7 +642,7 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 					if (left !== undefined) return yield* refused(name, "unsettled", left);
 
 					// Conflict markers settle wrote refuse every topic until resolved; a resolved path leaves the list.
-					const markers = yield* unresolvedConflicts(dir, file.conflicted);
+					const markers = yield* recordedConflicts(dir, file);
 					if (markers.changed) {
 						file = { ...file, conflicted: markers.unresolved };
 						yield* record.write(gitDir, file);
@@ -633,7 +653,7 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 							outside: markers.outside.map(printable),
 						});
 					}
-					if (markers.unresolved.length > 0) return yield* refuseUnresolved(markers.unresolved);
+					if (markers.unresolved.length > 0) return yield* refuseUnresolved(markers);
 
 					const job: Publish = {
 						checkout,
