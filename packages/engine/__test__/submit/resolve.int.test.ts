@@ -1196,6 +1196,42 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 		}).pipe(Effect.provide(github.layer));
 	});
 
+	it.effect(
+		"an edit only a reported backup holds: the settle names no backup again, and the patch outlives the drop",
+		() => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				yield* submittedEntry(world, github);
+				yield* world.write("alpha/idea.md", NOTE("\n\nMore.\n\nNever submitted."));
+				yield* upstreamAdds(world, { "alpha/idea.md": NOTE("\n\nOther.") });
+				pullOf(github).standing = { status: "DIRTY" };
+				const first = (yield* settleIn(world, github, "foreground"))[0];
+				const saved = first?._tag === "Settled" ? first.saved : [];
+				assert.lengthOf(saved, 1, JSON.stringify(first));
+				assert.match(saved[0] ?? "", /^okfit-settle\/unsubmitted-/);
+				const backup = () => readFileSync(join(world.checkout, ".git", saved[0] ?? ""), "utf8");
+
+				yield* world.write("alpha/idea.md", NOTE("\n\nOther."));
+				const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
+				assert.deepStrictEqual(outcome, { _tag: "AlreadyOpen", checkout: "kb", pr: 1, dropTopic: "fix-a" });
+
+				// The way out a submit prints: the settle says why the entry waits, but the backup was reported once already, so
+				// the printed text must send the user to the directory itself.
+				const again = (yield* settleIn(world, github, "foreground", { names: ["kb"] }))[0];
+				if (again?._tag !== "Settled") throw new Error(JSON.stringify(again));
+				assert.strictEqual(again.outcomes[0]?._tag, "NeedsResolution");
+				assert.deepStrictEqual([again.saved, again.unapplied, again.leftover], [[], [], []]);
+				assert.include(backup(), "Never submitted.");
+
+				yield* settleIn(world, github, "foreground", { names: ["kb"], drop: ["fix-a"] });
+				assert.deepStrictEqual((yield* readRecord(world)).entries, []);
+				assert.notInclude(readIn(world, "alpha/idea.md") ?? "", "Never submitted.");
+				assert.include(backup(), "Never submitted.", "the only copy of the edit is still there");
+			}).pipe(Effect.provide(github.layer));
+		},
+	);
+
 	it.effect("the followed branch took the resolution meanwhile: NothingToSubmit names the topic to drop", () => {
 		const github = fakeGitHub();
 		return Effect.gen(function* () {

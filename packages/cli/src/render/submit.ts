@@ -123,14 +123,15 @@ const mergedRemediation = (on: { readonly branch: string; readonly paths: Readon
 
 /**
  * What to do when a submit pushed nothing for its own entry settle marked: nothing when `dropTopic` is absent or not a
- * topic (it is read from the in-flight record). The settle that names backups comes before the drop, since a backup may
- * hold the only copy of an edit.
+ * topic (it is read from the in-flight record). The saved patches come before the drop, since one may hold the only copy
+ * of an edit. The text sends the user to their directory: a settle names a backup again only while its move is
+ * unfinished, so it is silent about one an earlier run reported.
  */
 const dropRemediation = (outcome: Nothing | Extract<SubmitOutcome, { readonly _tag: "AlreadyOpen" }>) => {
 	const topic = outcome.dropTopic;
 	if (topic === undefined || !isTopic(topic)) return undefined;
 	const settle = `okfit bundles settle ${oneLine(outcome.checkout)}`;
-	return `nothing was pushed, and the pull request of ${topic} still needs its change resolved: edit the files and submit the topic again (${settle} says why it waits, and names a backup when edits are missing); giving it up is the user's call: ${settle} --drop ${topic}, which leaves the pull request open`;
+	return `nothing was pushed, and the pull request of ${topic} still needs its change resolved: edit the files and submit the topic again (${settle} says why it waits); a patch an earlier run saved under okfit-settle/ in the checkout's git directory may hold edits the files lack, so look there first; giving it up is the user's call: ${settle} --drop ${topic}, which leaves the pull request open`;
 };
 
 /** Everything to do about a nothing-to-submit: the edits the followed branch already holds, then the marked entry. */

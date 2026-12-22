@@ -447,7 +447,7 @@ describe("what a submit says since settle", () => {
 	});
 
 	const WAY_ON =
-		"nothing was pushed, and the pull request of fix-a still needs its change resolved: edit the files and submit the topic again (okfit bundles settle alpha says why it waits, and names a backup when edits are missing); giving it up is the user's call: okfit bundles settle alpha --drop fix-a, which leaves the pull request open";
+		"nothing was pushed, and the pull request of fix-a still needs its change resolved: edit the files and submit the topic again (okfit bundles settle alpha says why it waits); a patch an earlier run saved under okfit-settle/ in the checkout's git directory may hold edits the files lack, so look there first; giving it up is the user's call: okfit bundles settle alpha --drop fix-a, which leaves the pull request open";
 
 	it("a marked entry with nothing to push names the drop as the user's call, once", () => {
 		const open: SubmitOutcome = { _tag: "AlreadyOpen", checkout: "alpha", pr: 12, dropTopic: "fix-a" };
