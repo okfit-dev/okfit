@@ -44,6 +44,33 @@ const addTree = (world: SettleWorld, name: string) => {
 	return GitFixture.git(world.checkout, ["worktree", "add", "-q", "-b", SIDE, tree, "HEAD"]).pipe(Effect.as(tree));
 };
 
+const IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@t"];
+
+const gitIn = (world: SettleWorld, args: ReadonlyArray<string>) =>
+	GitFixture.git(world.checkout, [...args]).pipe(Effect.map((out) => out.trim()));
+
+/** The side branch at `HEAD` plus one commit such as a killed build leaves, which no record names. Its sha. */
+const leaveBuilt = (world: SettleWorld) =>
+	Effect.gen(function* () {
+		const message = "okfit: in flight on okf/fix-b\n\nOkfit-Topic: fix-b\nOkfit-Branch: okf/fix-b";
+		const args = [...IDENTITY, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", message];
+		const commit = yield* gitIn(world, args);
+		yield* gitIn(world, ["branch", SIDE, commit]);
+		return commit;
+	});
+
+/** The next settle refuses, names the side branch's `commit`, and leaves it and the checkout as they were. */
+const keepsSide = (world: SettleWorld, github: SettleGitHub, commit: string) =>
+	Effect.gen(function* () {
+		const head = yield* gitIn(world, ["rev-parse", "HEAD"]);
+		const outcome = onlyOutcome(yield* settleIn(world, github, "foreground"));
+		assert.strictEqual(outcome._tag, "Failed");
+		assert.include(JSON.stringify(outcome), `${SIDE} holds commits okfit did not record (${commit.slice(0, 12)})`);
+		assert.strictEqual(yield* gitIn(world, ["rev-parse", `refs/heads/${SIDE}`]), commit);
+		assert.strictEqual(yield* gitIn(world, ["rev-parse", "HEAD"]), head);
+		return outcome;
+	});
+
 layer(submitPlatform)("settleCheckouts: a killed run's side tree", (it) => {
 	for (const [label, deleted] of [
 		["still on disk", false],
@@ -68,6 +95,67 @@ layer(submitPlatform)("settleCheckouts: a killed run's side tree", (it) => {
 			yield* GitFixture.git(world.checkout, ["branch", SIDE]);
 			assert.strictEqual(onlyOutcome(yield* settleIn(world, github, "foreground"))._tag, "Landed");
 			assert.deepStrictEqual(yield* settleLeftovers(world), { extraWorktrees: 0, refs: "" });
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("the branch holds a commit a killed build made and never recorded: removed, and the Land runs", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* landing(github);
+			yield* leaveBuilt(world);
+			assert.strictEqual(onlyOutcome(yield* settleIn(world, github, "foreground"))._tag, "Landed");
+			assert.deepStrictEqual(yield* settleLeftovers(world), { extraWorktrees: 0, refs: "" });
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("the branch holds a commit of the user's: kept, and the way out the refusal prints works", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* landing(github);
+			yield* leaveBuilt(world);
+			yield* gitIn(world, ["checkout", "-q", SIDE]);
+			yield* world.write("alpha/mine.md", NOTE("\n\nMine."));
+			yield* gitIn(world, ["add", "--", "alpha/mine.md"]);
+			yield* gitIn(world, [...IDENTITY, "commit", "-q", "-m", "mine"]);
+			const mine = yield* gitIn(world, ["rev-parse", "HEAD"]);
+			yield* gitIn(world, ["checkout", "-q", "okf/local"]);
+			yield* keepsSide(world, github, mine);
+
+			yield* gitIn(world, ["branch", "mine", SIDE]);
+			yield* gitIn(world, ["branch", "-D", SIDE]);
+			assert.strictEqual(onlyOutcome(yield* settleIn(world, github, "foreground"))._tag, "Landed");
+			assert.strictEqual(yield* gitIn(world, ["rev-parse", "refs/heads/mine"]), mine);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("the user committed in the leftover worktree: it stays with its branch, and the way out names it", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* landing(github);
+			const tree = yield* addTree(world, "okfit-submit-abc123");
+			yield* GitFixture.git(tree, [...IDENTITY, "commit", "-q", "--allow-empty", "-m", "mine"]);
+			writeFileSync(join(tree, "unsaved.md"), "unsaved\n");
+			const mine = yield* gitIn(world, ["rev-parse", SIDE]);
+			const outcome = yield* keepsSide(world, github, mine);
+			assert.include(JSON.stringify(outcome), "remove the worktree on it");
+			assert.strictEqual(readFileSync(join(tree, "unsaved.md"), "utf8"), "unsaved\n");
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("the branch holds a commit of okfit's the user amended: kept, though it carries okfit's message", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* landing(github);
+			yield* leaveBuilt(world);
+			yield* gitIn(world, ["checkout", "-q", SIDE]);
+			yield* world.write("alpha/mine.md", NOTE("\n\nMine."));
+			yield* gitIn(world, ["add", "--", "alpha/mine.md"]);
+			// An amend keeps the author time; the explicit one stands for a commit made earlier than this second.
+			const date = "2026-01-01T00:00:00Z";
+			yield* gitIn(world, [...IDENTITY, "commit", "-q", "--amend", "--no-edit", "--date", date]);
+			const amended = yield* gitIn(world, ["rev-parse", "HEAD"]);
+			yield* gitIn(world, ["checkout", "-q", "okf/local"]);
+			yield* keepsSide(world, github, amended);
 		}).pipe(Effect.provide(github.layer));
 	});
 

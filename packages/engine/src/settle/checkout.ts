@@ -178,6 +178,24 @@ export const dropPatchPathFor = (gitDir: string, entry: InFlightEntry): string =
 const localMessage = (entry: InFlightEntry): string =>
 	`okfit: in flight on ${entry.branch}\n\nOkfit-Topic: ${entry.topic}\nOkfit-Branch: ${entry.branch}`;
 
+/** Exactly what {@link localMessage} writes: the title and the trailer name the same branch. */
+const LOCAL_MESSAGE = /^okfit: in flight on (.+)\n\nOkfit-Topic: .+\nOkfit-Branch: \1\n*$/;
+
+/**
+ * Whether a commit's raw text reads as one {@link buildSide} made and nobody rewrote: {@link localMessage}'s exact
+ * message, and one time for author and committer, which one `git commit` gives. An amend or a rebase keeps the message
+ * and the author's time but sets the committer's, so the message alone would pass an edited commit.
+ */
+const readsAsBuilt = (text: string): boolean => {
+	const split = text.indexOf("\n\n");
+	if (split === -1 || !LOCAL_MESSAGE.test(text.slice(split + 2))) return false;
+	const header = text.slice(0, split);
+	const [author, committer] = [/^author .*> (\d+ [+-]\d+)$/m, /^committer .*> (\d+ [+-]\d+)$/m].map(
+		(line) => line.exec(header)?.[1],
+	);
+	return author !== undefined && author === committer;
+};
+
 /** The working changes settle carries over the switch, read once. */
 interface Snapshot {
 	readonly head: string;
@@ -501,6 +519,32 @@ const refuseStrays = (
 			});
 		}).pipe(inCheckout, Effect.mapError(notBuilt(job, "local-commits")));
 		if (strays !== undefined) return yield* stop(strays);
+	});
+
+/**
+ * Refuses when deleting the side branch would lose a commit that is not okfit's to delete: every commit it holds beyond
+ * the base must be a recorded one or read as one a killed build made ({@link readsAsBuilt}), which is only a copy of a
+ * recorded change. A read that fails refuses too. The branch and any worktree on it are left as they are.
+ */
+const refuseSideCommits = (job: SettleJob, recorded: ReadonlyArray<string>) =>
+	Effect.gen(function* () {
+		const git = yield* Git;
+		const ref = `refs/heads/${SIDE_BRANCH}`;
+		const refused = yield* Effect.gen(function* () {
+			if (!(yield* git.refExists(job.dir, ref))) return undefined;
+			const known = new Set(recorded);
+			const beyond = (yield* git.revList(job.dir, `${job.base}..${ref}`)).filter((commit) => !known.has(commit));
+			const unknown = yield* Effect.filter(beyond, (commit) =>
+				git
+					.readObject(job.dir, commit)
+					.pipe(Effect.map((object) => !Option.exists(object, ({ text }) => readsAsBuilt(text)))),
+			);
+			if (unknown.length === 0) return undefined;
+			// Git deletes no branch a worktree stands on, so the way out names it.
+			const stood = (yield* git.worktreeList(job.dir)).some((tree) => tree.branch === ref);
+			return `the branch ${SIDE_BRANCH} holds commits okfit did not record (${shownCommits(unknown)}); settle will not delete them; save them on a branch of your own, ${stood ? "remove the worktree on it, " : ""}delete ${SIDE_BRANCH} and run settle again`;
+		}).pipe(inCheckout, Effect.mapError(notBuilt(job, "side-branch")));
+		if (refused !== undefined) return yield* stop(refused);
 	});
 
 /** The name of the `n`th backup for `tip`: `unsubmitted-<tip>.patch`, then `unsubmitted-<tip>-2.patch` and on. */
@@ -1090,6 +1134,8 @@ const resetIndex = (job: SettleJob, tip: string) =>
  *    object id and its patch path {@link dropPatchPathFor} of it.
  * 2. No commit is orphaned: `HEAD` is on `okf/local` or the followed branch, every commit it holds beyond the base is
  *    in `recorded`, and so is every one `okf/local` holds when `HEAD` is elsewhere (`CheckoutNotBuilt` otherwise).
+ *    Nor is a commit on the branch `okfit-settle/checkout`: each one beyond the base is in `recorded` or reads as one a
+ *    killed build made, else `CheckoutNotBuilt`, with the branch kept.
  *    Then what a killed run left registered is removed (`clearLeftoverTrees`): a worktree at one of okfit's temporary
  *    paths, but a replay's on its own `okfit-submit/` branch, and the branch `okfit-settle/checkout` step 5 needs,
  *    unless a worktree still stands on it (step 5 then refuses). The caller holds the checkout's lock.
@@ -1152,6 +1198,7 @@ export const rebuildCheckout = (
 		const writable = bundleRootsOf(job.checkout, job.set, { writable: true });
 		const { withdraw, marked } = yield* refuseUnsafe(job, plan);
 		yield* refuseStrays(job, plan);
+		yield* refuseSideCommits(job, plan.recorded);
 		yield* clearLeftoverTrees(job.dir, isLeftoverTree, SIDE_BRANCH);
 		const leftovers = yield* listLeftovers(job);
 		const snapshot = yield* readSnapshot(job, writable);

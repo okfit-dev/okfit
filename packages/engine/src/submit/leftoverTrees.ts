@@ -23,6 +23,8 @@ export const isTempTree = (path: string, prefix: "okfit-submit-" | "okfit-settle
  * its own open: the makers are `withReplayTree`, `withBaseTree`, `withTreeAt` and settle's detached tree (`patchAt`),
  * every caller of them runs under the lock, and `submit --check`, which takes no lock, returns before making one.
  *
+ * `branch` is deleted whatever it holds: the caller first makes sure that loses no commit but okfit's own.
+ *
  * `dir` itself is never removed, whatever `owned` answers. A worktree the user locked stays, since git refuses it, and
  * so does `branch` while any worktree stands on it. A failed listing removes nothing.
  *
