@@ -17,6 +17,11 @@
  *   `Re-verify as <actor>` (`isPreferred`), the same edit as Mark verified; a
  *   draft or deprecated concept, or an unresolvable actor, gets none. When it
  *   is offered, the identical `Mark verified by` action is skipped.
+ *   For each `shape-section-missing` diagnostic (same shape check) whose
+ *   message, its depth clause aside, is still one the current text earns: `Insert section "<Name>"`,
+ *   which inserts the empty section where the type's shape orders it. A
+ *   section with no place gets none. Not preferred: the author still has to
+ *   write it. In a read-only bundle it is disabled, as the migration ones are.
  * - **Status actions** (kind `okfit.status`). `Set status: <status>` for each
  *   status the raw frontmatter `status` is not already (all three when it has
  *   no explicit status), in `Status`'s literal order, minus any a quick fix
@@ -49,6 +54,7 @@
 import type { Git } from "@effected/git";
 import { LspUri } from "@effected/lsp";
 import { ConceptId, Status } from "@okfit/core";
+import { untrustedLine } from "@okfit/engine";
 import { DateTime, Effect, Option, Result } from "effect";
 import type { Digest } from "effect/crypto";
 import { URI_OPTIONS } from "../convert/platform.js";
@@ -63,6 +69,7 @@ import {
 	describeFailure,
 	editTarget,
 	resolveActor,
+	sectionInsertions,
 	statusTextEdits,
 	verifiedStableTextEdits,
 	verifiedTextEdits,
@@ -77,16 +84,21 @@ const STATUSES: ReadonlyArray<Status> = Status.literals;
 /** The statuses a `status-missing` quick fix offers, the first preferred. */
 const QUICK_FIX_STATUSES: ReadonlyArray<Status> = ["draft", "stable"];
 
-/** `diagnostics`' own entry for `code`, `convert/diagnostic.ts`'s exact shape (`code`, `data.source`). */
-const diagnosticWith = (
-	diagnostics: CodeActionParams["context"]["diagnostics"],
-	code: string,
-): CodeActionParams["context"]["diagnostics"][number] | undefined =>
-	diagnostics.find(
+type ContextDiagnostics = CodeActionParams["context"]["diagnostics"];
+
+/** `diagnostics`' own entries for `code`, `convert/diagnostic.ts`'s exact shape (`code`, `data.source`). */
+const diagnosticsWith = (diagnostics: ContextDiagnostics, code: string): ContextDiagnostics =>
+	diagnostics.filter(
 		(diagnostic) =>
 			diagnostic.code === code &&
 			(diagnostic.data === undefined || (diagnostic.data as { readonly source?: unknown }).source === "core.lint"),
 	);
+
+/**
+ * A `shape-section-missing` message without the depth it says the heading was found at. A heading typed or removed at
+ * another depth since the diagnostic changes that clause, and the section is still missing.
+ */
+const withoutDepth = (message: string): string => message.replace(/ \(found at depth \d+\)$/, "");
 
 /** Whether `kind` is one of `only`'s kinds or nested under one (LSP code action kinds are dot-hierarchical). */
 const named = (only: ReadonlyArray<string>, kind: string): boolean =>
@@ -201,10 +213,7 @@ export const registerCodeActions = (
 			Effect.gen(function* () {
 				const only = params.context.only;
 				if (only !== undefined && !named(only, CODE_ACTION_KIND_QUICKFIX)) return [];
-				const byKind = new Map<
-					keyof typeof MIGRATION_TITLES,
-					Array<CodeActionParams["context"]["diagnostics"][number]>
-				>();
+				const byKind = new Map<keyof typeof MIGRATION_TITLES, Array<ContextDiagnostics[number]>>();
 				for (const diagnostic of params.context.diagnostics) {
 					const data = diagnostic.data as { readonly source?: unknown; readonly fix?: unknown } | undefined;
 					if (data?.source !== "migrate" || typeof data.fix !== "string" || !(data.fix in MIGRATION_TITLES)) continue;
@@ -242,6 +251,44 @@ export const registerCodeActions = (
 				});
 			});
 
+		/**
+		 * One `quickfix` per section a `shape-section-missing` diagnostic of the request is about. A diagnostic names its
+		 * section only in its message, so it is matched by the message the current text earns, as the publisher sent it, the
+		 * depth clause aside: a finding the buffer no longer has matches nothing and gets no action.
+		 */
+		const insertSectionActions = (
+			params: CodeActionParams,
+			uri: string,
+			target: EditTarget,
+			disabledSupport: boolean,
+		): Effect.Effect<ReadonlyArray<CodeAction>> =>
+			Effect.gen(function* () {
+				const only = params.context.only;
+				if (only !== undefined && !named(only, CODE_ACTION_KIND_QUICKFIX)) return [];
+				const reported = diagnosticsWith(params.context.diagnostics, "shape-section-missing");
+				const { handle } = target;
+				const readOnly = handle.access === "read";
+				if (reported.length === 0 || (readOnly && !disabledSupport)) return [];
+				const shown = handle.own ? (text: string) => text : untrustedLine;
+				return (yield* sectionInsertions(target)).flatMap(({ heading, message, edits }): ReadonlyArray<CodeAction> => {
+					const earned = withoutDepth(shown(message));
+					const diagnostics = reported.filter(
+						({ message: sent }) => typeof sent === "string" && withoutDepth(sent) === earned,
+					);
+					if (diagnostics.length === 0) return [];
+					return [
+						{
+							title: `Insert section "${shown(heading)}"`,
+							kind: CODE_ACTION_KIND_QUICKFIX,
+							diagnostics,
+							...(readOnly
+								? { disabled: { reason: readOnlyReason(handle) } }
+								: { edit: versionedEdit(uri, target, edits) }),
+						},
+					];
+				});
+			});
+
 		yield* transport.onRequest<CodeActionParams, ReadonlyArray<CodeAction>>("textDocument/codeAction", (params) =>
 			Effect.gen(function* () {
 				const uri = params.textDocument.uri;
@@ -252,6 +299,7 @@ export const registerCodeActions = (
 				const found = yield* editTarget(registry, documents, path.value);
 				if (Option.isNone(found)) return migration;
 				const target = found.value;
+				const insertSections = yield* insertSectionActions(params, uri, target, disabledSupport);
 				// The derived status: an unknown one offers every Set status (choosing one fixes it) and no enabled verify action
 				// (only a disabled one, when the client supports it).
 				const derived = derivedStatusOf(target.status);
@@ -266,12 +314,13 @@ export const registerCodeActions = (
 					const reason = readOnlyReason(target.handle);
 					return [
 						...migration,
+						...insertSections,
 						...(offer("okfit.status") ? [{ title: "Set status", kind: "okfit.status", disabled: { reason } }] : []),
 						...(offer("okfit.verify") ? [{ title: "Mark verified", kind: "okfit.verify", disabled: { reason } }] : []),
 					];
 				}
-				const actions: Array<CodeAction> = [...migration];
-				const statusMissing = diagnosticWith(params.context.diagnostics, "status-missing");
+				const actions: Array<CodeAction> = [...migration, ...insertSections];
+				const statusMissing = diagnosticsWith(params.context.diagnostics, "status-missing")[0];
 				const quickFixes =
 					statusMissing !== undefined && (only === undefined || named(only, CODE_ACTION_KIND_QUICKFIX))
 						? QUICK_FIX_STATUSES
@@ -288,7 +337,7 @@ export const registerCodeActions = (
 				}
 
 				let reverifyOffered = false;
-				const verifiedDrift = diagnosticWith(params.context.diagnostics, "verified-drift");
+				const verifiedDrift = diagnosticsWith(params.context.diagnostics, "verified-drift")[0];
 				if (verifiedDrift !== undefined && (only === undefined || named(only, CODE_ACTION_KIND_QUICKFIX))) {
 					const actor = yield* actorFor(target.handle);
 					if (Option.isSome(actor)) {

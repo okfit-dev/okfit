@@ -36,6 +36,7 @@
 * Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context
 * Updated integrity frontmatter family
 * Added The software-project profile ships ten document shapes with their lints off
+* Updated LSP
 
 ## 2026-12-21
 

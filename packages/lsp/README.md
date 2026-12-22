@@ -132,6 +132,11 @@ both drop the version when applying a code action -- so it stays safe only
 because it is computed from the current buffer at request time, not because
 a stale one is refused.
 
+A `shape-section-missing` diagnostic carries an `Insert section "<Name>"` quick
+fix. It adds the empty section where the type's shape orders it, and leaves the
+text to you: the section is reported as empty until you write it. A section that
+has no place in the document gets no quick fix.
+
 Hover on a concept shows its `integrity` (`current`, `drifted` or `none`),
 inlay hints append `· drifted` to a drifted concept's hint, and a
 `verified-drift` diagnostic carries a preferred `Re-verify as <actor>` quick
