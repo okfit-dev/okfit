@@ -258,6 +258,26 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 		}).pipe(Effect.provide(github.layer));
 	});
 
+	it.effect("the baseline: an example in an edit that never landed does not let settle's markers through", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* seedKnowledge(world, { "alpha/long.md": LONG() });
+			yield* world.write("alpha/long.md", LONG({ 11: "Mine eleven." }));
+			yield* submittedEntry(world, github, "fix-a", "\n\nMore.");
+			// Not submitted: settle cannot apply it to the file it leaves conflicted, so only its backup has the example.
+			yield* world.write("alpha/long.md", LONG({ 1: CONFLICT_EXAMPLE, 11: "Mine eleven." }));
+			yield* upstreamAdds(world, { "alpha/long.md": LONG({ 11: "Theirs eleven." }) });
+			pullOf(github).standing = { status: "DIRTY" };
+			yield* settleIn(world, github, "foreground");
+			assert.match(readIn(world, "alpha/long.md") ?? "", /^<{7}/m, "control: settle's markers are in the file");
+			const before = yield* world.remote.head("okf/fix-a");
+			const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
+			assert.strictEqual(outcome._tag === "Refused" ? outcome.code : outcome._tag, "unresolved-conflict");
+			assert.strictEqual(yield* world.remote.head("okf/fix-a"), before, "nothing pushed");
+		}).pipe(Effect.provide(github.layer));
+	});
+
 	it.effect("the base moved again: Conflict, nothing pushed; the checkout resolved onto the new base again", () => {
 		const github = fakeGitHub();
 		return Effect.gen(function* () {

@@ -260,6 +260,39 @@ layer(submitPlatform)("rebuildCheckout", (it) => {
 		}),
 	);
 
+	it.effect("Resolve: a conflict example only in an unsubmitted edit that did not land does not count", () =>
+		Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* seedKnowledge(world, { "alpha/long.md": LONG() });
+			const marked = yield* localEntry(world, "fix-a", { "alpha/long.md": LONG({ 11: "Mine eleven." }) });
+			yield* world.write("alpha/long.md", LONG({ 1: CONFLICT_EXAMPLE, 11: "Mine eleven." }));
+			yield* upstreamAdds(world, { "alpha/long.md": LONG({ 11: "Theirs eleven." }) });
+			const job = yield* jobFor(world);
+			const result = yield* rebuildCheckout(job, plan(world, { marked: Option.some(marked) }));
+			// git does not apply the later patch to a file the marked one left conflicted: only the backup has the example.
+			const text = readIn(world, "alpha/long.md") ?? "";
+			assert.strictEqual(text.match(/^(?:<{7}|>{7})(?: |$)/gm)?.length, 2, "settle's two only");
+			assert.strictEqual(result.saved.length, 1, JSON.stringify(result));
+			assert.include(readFileSync(join(job.gitDir, result.saved[0] ?? ""), "utf8"), "+<<<<<<< ours");
+			assert.deepStrictEqual(result.baselines, [{ path: "alpha/long.md", baseline: 0 }]);
+		}),
+	);
+
+	it.effect("Resolve: a conflict example in the unsubmitted edit that conflicts itself counts in the baseline", () =>
+		Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* seedKnowledge(world, { "alpha/long.md": LONG() });
+			const marked = yield* localEntry(world, "fix-a", { "alpha/long.md": LONG({ 6: "Mine six." }) });
+			yield* world.write("alpha/long.md", LONG({ 1: CONFLICT_EXAMPLE, 6: "Mine six.", 11: "Later eleven." }));
+			yield* upstreamAdds(world, { "alpha/long.md": LONG({ 11: "Theirs eleven." }) });
+			const result = yield* rebuildCheckout(yield* jobFor(world), plan(world, { marked: Option.some(marked) }));
+			const text = readIn(world, "alpha/long.md") ?? "";
+			assert.include(text, "Mine six.", "control: the marked change landed");
+			assert.strictEqual(text.match(/^(?:<{7}|>{7})(?: |$)/gm)?.length, 4, "the example's two and settle's two");
+			assert.deepStrictEqual(result.baselines, [{ path: "alpha/long.md", baseline: 2 }]);
+		}),
+	);
+
 	it.effect("Resolve: a later unsubmitted edit to the marked entry's file is applied on top of it", () =>
 		Effect.gen(function* () {
 			const world = yield* makeWorld();
