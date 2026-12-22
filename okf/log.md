@@ -35,6 +35,8 @@
 * Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
 * Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context
 * Updated integrity frontmatter family
+* Updated LSP
+* Updated The language server keeps serving from the last good config, and the CLI and the MCP server fail on a config that does not load
 
 ## 2026-12-21
 

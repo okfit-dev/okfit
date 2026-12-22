@@ -8,7 +8,7 @@ tags:
 status: draft
 generated:
   by: okfit/claude-code
-  at: 2026-12-08T18:29:54Z
+  at: 2026-12-22T20:10:48Z
 sources:
   - resource: ../../packages/lsp/src/session/window.ts
     title: The window engine, one Engine over every workspace folder, and its rejections.
@@ -24,7 +24,7 @@ sources:
     title: validate_bundle builds one engine per call.
 x-okfit-integrity:
   generated:
-    body: eb3ecd1b5562957a
+    body: 30825ac88dd4e0ec
   verified:
     by: human:spencer
     at: 2026-12-08T19:45:54Z
@@ -119,8 +119,11 @@ the engine until an engine outlives a call.
   still recorded as rejected.
 - The MCP server holds no last good config. A server-wide engine would give it one, and
   this Decision does not build it.
-- When the folder's config cannot be read at all (a `PlatformError`, for example permission
-  denied), `validate_bundle` refuses with one line, the config hint and no suggested tool.
+- When the project's config or its local override cannot be read at all (a `PlatformError`, for
+  example permission denied), `validate_bundle` refuses with the phase that failed, the file, the
+  config hint and `describe_vocabulary` as the suggested tool. A read that fails while the bundle
+  set is built is one line with the config hint and no suggested tool, because it can be about a
+  checkout's file.
 - A malformed TOML config's message now ends with the parser's code and position, in the
   CLI's stderr and JSON error envelope and in the engine's `ConfigMalformedError`.
 

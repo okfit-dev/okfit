@@ -7,10 +7,10 @@ resource: ../../packages/mcp
 x-okfit-kind: package
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T00:43:32Z
+  at: 2026-12-22T20:10:48Z
 x-okfit-integrity:
   generated:
-    body: 594d59e213874b65
+    body: 3dc5831a7f958b98
 ---
 
 # MCP
@@ -55,8 +55,11 @@ or a bundle its references point into, cannot be loaded, the same as `okfit vali
 spans read `tools/call validate_bundle` > `Engine.dispatch` > `Engine.bundleStep` > `Validate.run`. The other tools
 and the resources do not run on the engine yet: an engine built per call holds nothing between calls, so reading
 through it would add a whole validation per read for no gain; they move when an engine outlives a call. A
-`PlatformError` while the folder resolves is refused as one plain line with the config hint and no suggested tool,
-whichever file raised it (the engine's folder error does not say); the other tools keep the project-file text.
+folder that does not resolve is refused by the phase its engine state names: a failure to read the project's config or
+its local override keeps the project-file text, with the config hint and `describe_vocabulary` as the suggested tool, and
+a failure to build the bundle set, which can quote a checkout's files, is one plain line with the config hint and no
+suggested tool. A read that failed is led by its phase (`reading the local config file failed: ...`). The other tools
+resolve the config themselves and give the same refusals without the phase.
 
 `validate_bundle` takes an optional `refresh: true`, passed to the engine event as a refresh request: every opaque
 check, and every check that requires git or disk, runs again with fresh answers. The
