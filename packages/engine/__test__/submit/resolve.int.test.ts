@@ -189,6 +189,10 @@ const strayRefusal = (stray: string, tip: string, back = ""): string =>
 const commitFirst = (strays: ReadonlyArray<string>): string =>
 	`HEAD holds commits okfit did not record (${short(strays)}), so okfit will not update the pull request: the change it was opened for could be lost; the checkout also has changes that are not committed, and the way back can undo some of them without a word, such as a file you deleted; commit them in a commit of their own first (git -C kb add -u, then git -C kb commit), then submit again, which says how to keep your commits`;
 
+/** An update refused while `HEAD` lost the commit `recorded`, holds none of the user's and changes are not committed. */
+const lostCommitFirst = (recorded: string, branchOff = ""): string =>
+	`HEAD no longer holds the local commit of a change still in flight (${short([recorded])}), so okfit will not update the pull request; the checkout also has changes that are not committed, and the way back can undo some of them without a word, such as a file you deleted; commit them in a commit of their own first (${branchOff}git -C kb add -A, then git -C kb commit), then submit again, which says how to keep your commits`;
+
 /** Follows {@link commitFirst} with the commands it prints. The new commit's id. */
 const commitTracked = (world: SettleWorld) =>
 	Effect.gen(function* () {
@@ -708,6 +712,195 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 			);
 		}
 	}
+
+	// The same with nothing committed after the reset: `HEAD` then holds no commit of the user's to name.
+	for (const branch of ["okf/local", "mine"] as const) {
+		for (const change of [
+			"a deletion",
+			"a staged deletion",
+			"a staged revert",
+			"a deletion beside a new file",
+		] as const) {
+			it.effect(
+				`the recorded commit reset away on ${branch}, ${change} of a part of it not committed: it is kept`,
+				() => {
+					const github = fakeGitHub();
+					return Effect.gen(function* () {
+						const world = yield* makeWorld();
+						yield* world.write("alpha/other.md", NOTE("\n\nBad."));
+						yield* world.write("alpha/third.md", NOTE("\n\nThird."));
+						const { localCommit } = yield* checkFailed(world, github);
+						yield* pushedHolds(world, [["alpha/other.md", "Bad."]]);
+						if (branch === "mine") yield* git(world, ["switch", "-q", "-c", branch]);
+						// After a mixed reset the commit's new files are untracked, which is then all that git shows.
+						const untracked = change === "a deletion beside a new file";
+						yield* git(world, ["reset", "-q", untracked ? "--mixed" : "--soft", "HEAD~1"]);
+						if (untracked) yield* git(world, ["checkout", "-q", "--", "alpha/idea.md"]);
+						else yield* world.write("beta/idea.md", NOTE("\n\nFixed."));
+						if (change === "a staged deletion") yield* git(world, ["rm", "-q", "-f", "alpha/other.md"]);
+						else if (change === "a staged revert") yield* git(world, ["checkout", "-q", "main", "--", "alpha/idea.md"]);
+						else rmSync(join(world.checkout, "alpha/other.md"));
+
+						const first = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
+						assert.strictEqual(first._tag, "Refused");
+						assert.strictEqual(strayAnswer(first), lostCommitFirst(localCommit));
+						const mine = yield* commitAll(world, "my fix");
+						const answer = strayAnswer(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
+						const way = branch === "mine" ? TO_LOCAL : TO_SETTLE;
+						assert.strictEqual(answer, longWay(way, [mine], [], takenOut(localCommit, mine)));
+						yield* git(world, ["branch", "saved"]);
+						yield* branch === "mine" ? git(world, ["switch", "-q", "okf/local"]) : throughSettle(world, github);
+						yield* bringBack(world, answer);
+						const reverted = change === "a staged revert" || untracked;
+						if (reverted) {
+							assert.include(yield* git(world, ["diff", localCommit, mine, "--", "alpha/idea.md"]), "-More.");
+							yield* git(world, ["checkout", "-q", "main", "--", "alpha/idea.md"]);
+						}
+						if (change !== "a staged revert") yield* takeOut(world, answer, "alpha/other.md");
+						updatedOf(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
+						yield* pushedHolds(world, [["alpha/third.md", "Third."]]);
+						if (!untracked) yield* pushedHolds(world, [["beta/idea.md", "Fixed."]]);
+						if (reverted) assert.notInclude(yield* remoteGit(world, ["show", "okf/fix-a:alpha/idea.md"]), "More.");
+						else yield* pushedHolds(world, [["alpha/idea.md", "More."]]);
+						if (change === "a staged revert") yield* pushedHolds(world, [["alpha/other.md", "Bad."]]);
+						else {
+							const pushed = yield* remoteGit(world, ["ls-tree", "-r", "--name-only", "okf/fix-a"]);
+							assert.notInclude(pushed, "alpha/other.md");
+						}
+						yield* onABranch(world, [mine]);
+					}).pipe(Effect.provide(github.layer));
+				},
+			);
+		}
+	}
+
+	it.effect("okf/local reset, then left for a branch of the user's: each answer works and the deletion is kept", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* world.write("alpha/other.md", NOTE("\n\nBad."));
+			const { localCommit } = yield* checkFailed(world, github);
+			yield* git(world, ["reset", "-q", "--soft", "HEAD~1"]);
+			yield* git(world, ["rm", "-q", "-f", "alpha/other.md"]);
+			yield* git(world, ["switch", "-q", "-c", "mine"]);
+			const submit = submitCheckouts(yield* world.set, optionsFor("fix-a")).pipe(Effect.map(only));
+			assert.strictEqual(strayAnswer(yield* submit), lostCommitFirst(localCommit));
+			const mine = yield* commitAll(world, "my fix");
+			const away = strayAnswer(yield* submit);
+			assert.strictEqual(away, longWay(TO_LOCAL, [mine], [], takenOut(localCommit, mine)));
+			yield* git(world, ["branch", "saved"]);
+			yield* git(world, ["switch", "-q", "okf/local"]);
+			yield* bringBack(world, away);
+			// okf/local lost the recorded commit too, so what was brought back is asked for as a commit there.
+			assert.strictEqual(strayAnswer(yield* submit), lostCommitFirst(localCommit));
+			const again = yield* commitAll(world, "my fix again");
+			const answer = strayAnswer(yield* submit);
+			assert.strictEqual(answer, longWay(TO_SETTLE, [again], [], takenOut(localCommit, again)));
+			yield* git(world, ["branch", "saved-two"]);
+			yield* throughSettle(world, github);
+			yield* bringBack(world, answer);
+			yield* takeOut(world, answer, "alpha/other.md");
+			updatedOf(yield* submit);
+			assert.notInclude(yield* remoteGit(world, ["ls-tree", "-r", "--name-only", "okf/fix-a"]), "alpha/other.md");
+			yield* pushedHolds(world, [["alpha/idea.md", "More."]]);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	for (const gone of [false, true]) {
+		it.effect(
+			`a fix on the followed branch, okf/local ${gone ? "gone" : "there"}: it is committed on a new branch`,
+			() => {
+				const github = fakeGitHub();
+				return Effect.gen(function* () {
+					const world = yield* makeWorld();
+					const { localCommit } = yield* checkFailed(world, github);
+					yield* git(world, ["switch", "-q", "main"]);
+					if (gone) yield* git(world, ["branch", "-q", "-D", "okf/local"]);
+					const main = yield* git(world, ["rev-parse", "main"]);
+					yield* world.write("beta/idea.md", NOTE("\n\nFixed."));
+					const first = strayAnswer(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
+					assert.strictEqual(first, lostCommitFirst(localCommit, "git -C kb switch -c <name>, then "));
+					yield* git(world, ["switch", "-q", "-c", "mine"]);
+					const mine = yield* commitAll(world, "my fix");
+					const answer = strayAnswer(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
+					const settle = TO_SETTLE.replace(", delete okf/local", "");
+					assert.strictEqual(answer, longWay(gone ? settle : TO_LOCAL, [mine], [], takenOut(localCommit, mine)));
+					yield* git(world, ["switch", "-q", gone ? "main" : "okf/local"]);
+					if (gone) yield* settleIn(world, github, "foreground");
+					yield* bringBack(world, answer);
+					updatedOf(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
+					yield* pushedHolds(world, [
+						["alpha/idea.md", "More."],
+						["beta/idea.md", "Fixed."],
+					]);
+					assert.strictEqual(yield* git(world, ["rev-parse", "main"]), main);
+				}).pipe(Effect.provide(github.layer));
+			},
+		);
+	}
+
+	for (const committed of [true, false]) {
+		it.effect(
+			`git status unreadable, the user's fix ${committed ? "" : "not "}committed: a commit is asked for`,
+			() => {
+				const github = fakeGitHub();
+				return Effect.gen(function* () {
+					const world = yield* makeWorld();
+					yield* world.write("alpha/other.md", NOTE("\n\nBad."));
+					const { localCommit } = yield* checkFailed(world, github);
+					yield* world.write("beta/idea.md", NOTE("\n\nFixed."));
+					if (!committed) yield* git(world, ["reset", "-q", "--soft", "HEAD~1"]);
+					const mine = committed ? yield* amendAll(world) : "";
+					yield* git(world, ["rm", "-q", "-f", "alpha/other.md"]);
+					const answer = strayAnswer(
+						only(
+							yield* submitCheckouts(yield* world.set, optionsFor("fix-a")).pipe(
+								Effect.updateService(Git, (real) => ({
+									...real,
+									// The read of the way out alone: the one that asks for untracked files by name.
+									status: (cwd, options) =>
+										options?.untrackedFiles === undefined
+											? real.status(cwd, options)
+											: Effect.fail(gitFailure(cwd, "status")),
+								})),
+							),
+						),
+					);
+					assert.strictEqual(
+						answer,
+						(committed ? commitFirst([mine]) : lostCommitFirst(localCommit)).replace(
+							"the checkout also has changes that are not committed,",
+							"the checkout may also have changes that are not committed (git status could not be read there),",
+						),
+					);
+				}).pipe(Effect.provide(github.layer));
+			},
+		);
+	}
+
+	it.effect("more than five commits of the user's: the way out names every one to bring back", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* checkFailed(world, github);
+			yield* world.write("alpha/idea.md", NOTE("\n\nMore.\n\nFixed."));
+			const mine = [yield* amendAll(world)];
+			for (const n of [1, 2, 3, 4, 5, 6]) {
+				yield* world.write(`beta/n${n}.md`, NOTE(`\n\nNumber ${n}.`));
+				mine.push(yield* commitAll(world, `number ${n}`));
+			}
+			const answer = strayAnswer(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
+			assert.include(answer, ` bring back what your commits change (${short(mine)}), one at a time`);
+			yield* git(world, ["branch", "saved"]);
+			yield* throughSettle(world, github);
+			yield* bringBack(world, answer, ["alpha/idea.md", NOTE("\n\nMore.\n\nFixed.")]);
+			updatedOf(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
+			yield* pushedHolds(world, [
+				["alpha/idea.md", "Fixed."],
+				["beta/n6.md", "Number 6."],
+			]);
+		}).pipe(Effect.provide(github.layer));
+	});
 
 	for (const dirty of [false, true]) {
 		const how = dirty ? "with another edit" : "clean";

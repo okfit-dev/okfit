@@ -139,6 +139,9 @@ const resetTip = (
 		Effect.orElseSucceed(() => Option.none<string>()),
 	);
 
+/** Commits a way out has the user act on one by one: every one of them, where {@link shownCommits} stops at five. */
+const listed = (commits: ReadonlyArray<string>): string => commits.map((commit) => commit.slice(0, 12)).join(", ");
+
 /**
  * How the longer way out has the change of `strays` brought back, once they are saved on a branch and the checkout holds
  * the recorded commits again.
@@ -172,11 +175,11 @@ const bringBack = (job: ReadJob, file: InFlightFile, shown: string, strays: Read
 		return [
 			mine.length === 0
 				? ""
-				: ` bring back what your commits change (${shownCommits(mine)}), one at a time and the oldest first, with git -C ${shown} cherry-pick -n <commit>, and where it reports a conflict keep both changes in the file and git -C ${shown} add it (do not copy whole files from your branch: those here may hold later fixes),`,
-			merges.length === 0 ? "" : ` bring back by hand what you changed in a merge itself (${shownCommits(merges)}),`,
+				: ` bring back what your commits change (${listed(mine)}), one at a time and the oldest first, with git -C ${shown} cherry-pick -n <commit>, and where it reports a conflict keep both changes in the file and git -C ${shown} add it (do not copy whole files from your branch: those here may hold later fixes),`,
+			merges.length === 0 ? "" : ` bring back by hand what you changed in a merge itself (${listed(merges)}),`,
 			earlier.length === 0
 				? ""
-				: ` leave out what is an earlier version okfit made of a change in flight (${shownCommits(earlier)}), unless you amended it,`,
+				: ` leave out what is an earlier version okfit made of a change in flight (${listed(earlier)}), unless you amended it,`,
 		].join("");
 	});
 
@@ -233,8 +236,36 @@ const wholeChange = (job: ReadJob, file: InFlightFile, shown: string, topic: str
 	});
 
 /**
+ * What a refusal says instead of a way back while the checkout has uncommitted changes: commit them with `git add`
+ * `add` first. None when it has none; when that cannot be read, it may have some. Submodules' own changes are left out,
+ * since these commands would not commit them.
+ *
+ * @remarks
+ * `git switch` takes a deletion, or a staged revert, of what a recorded commit holds as already done, and the settle or
+ * a cherry-pick then writes the file again without a word. Committed, it is among what is brought back
+ * ({@link bringBack}) and in the diff of {@link takenOut}.
+ */
+const commitFirst = (job: ReadJob, shown: string, add: "-u" | "-A", branchOff = "") =>
+	Effect.gen(function* () {
+		const git = yield* Git;
+		const uncommitted = yield* git.status(job.dir, { untrackedFiles: add === "-u" ? "no" : "all" }).pipe(
+			inCheckout,
+			Effect.map((changes) => changes.length > 0),
+			Effect.orElseSucceed(() => undefined),
+		);
+		if (uncommitted === false) return Option.none<string>();
+		const has = uncommitted
+			? "also has changes that are not committed"
+			: "may also have changes that are not committed (git status could not be read there)";
+		return Option.some(
+			`the checkout ${has}, and the way back can undo some of them without a word, such as a file you deleted; commit them in a commit of their own first (${branchOff}git -C ${shown} add ${add}, then git -C ${shown} commit), then submit again, which says how to keep your commits`,
+		);
+	});
+
+/**
  * Why an update is refused while `HEAD` or `okf/local` holds commits the record does not name, and a way out that loses
- * none of them: they may be the resolution itself, committed by hand. None when both hold only recorded ones.
+ * none of them: they may be the resolution itself, committed by hand. None when both hold only recorded ones, unless
+ * `HEAD` lost the recorded commit of `topic` and the checkout has uncommitted changes.
  *
  * @remarks
  * Saved on a branch first: a reset moves the branch `HEAD` is on. Then the mixed reset to {@link resetTip}, which keeps
@@ -244,12 +275,12 @@ const wholeChange = (job: ReadJob, file: InFlightFile, shown: string, topic: str
  * to return to, a settle puts the recorded commits back; what theirs change is then brought back ({@link bringBack}),
  * and what they took out of a recorded commit taken out again ({@link takenOut}). An amended recorded commit gets that
  * longer way too. That way starts from committed changes only: over uncommitted ones to tracked files the user is first
- * told to commit them, and the next submit gives the rest. `git switch` takes a deletion, or a staged revert, of what a
- * recorded commit holds as already done, and the settle or a cherry-pick then writes the file again without a word.
- * Committed, it is among what is brought back and in the diff. An untracked file asks for no commit: git refuses to
- * write over one. Either way out also says what an update of an entry with no local commit replaces
- * ({@link wholeChange}): a reset leaves the files as they are, and they may never have held its change. When only
- * `okf/local` holds such commits, the user is sent back to it alone, where the next submit gives the rest.
+ * told to commit them ({@link commitFirst}), and the next submit gives the rest. An untracked file asks for no commit
+ * there: git refuses to write over one. When `HEAD` lost the recorded commit of `topic` and holds none of the user's, a
+ * reset may have made its change working edits, new files untracked, so every change asks for the commit, on a new
+ * branch when the checkout is on the followed one. Either way out also says what an update of an entry with no local
+ * commit replaces ({@link wholeChange}): a reset leaves the files as they are, and they may never have held its change.
+ * When only `okf/local` holds such commits, the user is sent back to it alone, where the next submit gives the rest.
  */
 const straysIn = (
 	job: ReadJob,
@@ -273,7 +304,17 @@ const straysIn = (
 			return { branch, local: yield* git.revParse(job.dir, ref), localBeyond };
 		}).pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "local-commits")));
 		const goBack = `return to ${LOCAL_BRANCH} with git -C ${shown} switch ${LOCAL_BRANCH}`;
+		const lost = yield* lostCommits(job, file, base, held.beyond);
 		if (strays.length === 0) {
+			const branchOff = branch === job.followed ? `git -C ${shown} switch -c <name>, then ` : "";
+			// Another entry's lost commit is left to the settle: okfit itself loses one when a move stops halfway.
+			const mayUndo = file.entries.some((entry) => entry.topic === topic && lost.includes(entry.localCommit));
+			const first = mayUndo ? yield* commitFirst(job, shown, "-A", branchOff) : Option.none<string>();
+			if (Option.isSome(first)) {
+				return Option.some(
+					`HEAD no longer holds the local commit of a change still in flight (${shownCommits(lost)}), so okfit will not update the pull request; ${first.value}`,
+				);
+			}
 			const away = localBeyond.filter((commit) => !known.has(commit));
 			if (away.length === 0) return Option.none<string>();
 			return Option.some(
@@ -282,7 +323,6 @@ const straysIn = (
 		}
 		const on = branch === LOCAL_BRANCH;
 		const whole = yield* wholeChange(job, file, shown, topic);
-		const lost = yield* lostCommits(job, file, base, held.beyond);
 		const tip = yield* resetTip(job, file, base, held, lost);
 		const refused = `HEAD holds commits okfit did not record (${shownCommits(strays)}), so okfit will not update the pull request: the change it was opened for could be lost;`;
 		const found = `${refused} keep them on a branch of your own first (git -C ${shown} branch <name>), `;
@@ -295,15 +335,8 @@ const straysIn = (
 				return Option.some(`${found}${reset} ${goBack}, which keeps them,${whole} then submit again`);
 			}
 		}
-		// Read without the submodules' own changes, which these commands would not commit.
-		const uncommitted = yield* git
-			.status(job.dir, { untrackedFiles: "no" })
-			.pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "local-commits")));
-		if (uncommitted.length > 0) {
-			return Option.some(
-				`${refused} the checkout also has changes that are not committed, and the way back can undo some of them without a word, such as a file you deleted; commit them in a commit of their own first (git -C ${shown} add -u, then git -C ${shown} commit), then submit again, which says how to keep your commits`,
-			);
-		}
+		const first = yield* commitFirst(job, shown, "-u");
+		if (Option.isSome(first)) return Option.some(`${refused} ${first.value}`);
 		const back = `${yield* bringBack(job, file, shown, strays)}${yield* takenOut(job, file, base, shown, held.head, lost)}`;
 		const bring = `then${back}${whole} submit again`;
 		if (local !== undefined) return Option.some(`${found}${goBack}, ${bring}`);
