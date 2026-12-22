@@ -2,8 +2,7 @@ name: Release Tests
 
 # The release tier (OKFIT_TEST_TIER=release; lib/scripts/test-tiers.ts holds the tier rules): the packed-install e2e
 # tests of the cli, mcp and plugin packages, and the depth-aware tests at full depth. The Savvy Web bot does not run it
-# yet; its lanes (silk.yml) run the rest of the pull request's checks: build, shell tests and the fast and e2e tiers
-# among them.
+# yet; its lanes (silk.yml) run the build, the shell tests, and the fast and e2e tiers.
 #
 # The packed-install tests pack several packages and install them under npm, pnpm and bun, so the job builds the whole
 # workspace. It runs only on the release PR (changeset-release/main) and on dispatch: what it checks gates a release,

@@ -17,8 +17,9 @@
  * package.
  *
  * The BATS suite (`pnpm test:bats`) reads no built output: its hooks run from the committed `plugin/builds/` trees, and
- * the real `okfit` it calls is the workspace shim for `packages/cli/src/bin.ts`, which runs from source. The Silk
- * workflow runs it after `ci:test` with no build of its own, so `fast` does not need to build anything for it.
+ * the real `okfit` it calls is the workspace shim for `packages/cli/src/bin.ts`, which runs from source. The bot's
+ * `Build` lane runs it after `ci:build`, and the suite needs nothing from that build, so `fast` does not build anything
+ * for it.
  *
  * The lists are checked against the test files, but only against the files the scan in
  * `packages/plugin/__test__/testBuilds.test.ts` can recognise: a module that anchors a path on `import.meta` and names
