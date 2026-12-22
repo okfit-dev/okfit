@@ -41,11 +41,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T06:44:33Z
+  at: 2026-12-22T06:57:24Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 704d1d00a7b89ed3
+    body: fff643cb707227b4
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:26Z
@@ -126,8 +126,9 @@ the settled calls. The five marked "Spencer's call" were his choice among option
 One run fetches `origin/<followed>` and reads each entry's pull request. A
 foreground run is session start on `startup`, a `submit`, or a person or agent
 running the command. `--remote-only` (the monitor's mode) never changes the
-checkout's files, index, `HEAD` or branches, but may fetch, push under the lease,
-ask for auto-merge and write the record. `--check` reads only. An action that
+checkout's files, index, `HEAD` or branches, but for the leftovers of a killed
+replay (see Known limits); it may fetch, push under the lease, ask for auto-merge
+and write the record. `--check` reads only. An action that
 needs the checkout is reported `needs-foreground` by any other mode.
 
 - **merged:** Land (foreground). The checkout is rebuilt to the side: the
@@ -304,8 +305,8 @@ lock is taken over at once; a lock file that does not parse is judged stale by
 its modification time, and a lock dated more than 60 seconds ahead is stale. Before
 it builds, each checkout move removes what a killed run left: worktrees at okfit's
 temporary paths and the side branch `okfit-settle/checkout`. A replay's worktree on its
-own `okfit-submit/` branch stays here, as it is the only proof that the branch is
-okfit's; the next submit or settle removes the two together (see Known limits). A
+own `okfit-submit/` branch stays here, as it is the only proof that a branch with no
+commit of its own is okfit's; the next submit or settle removes the two together (see Known limits). A
 commit on the side branch that is neither recorded nor reads as one settle built refuses
 the move instead, with nothing removed.
 
@@ -418,14 +419,23 @@ flow.
   file between the push and the checkout's base. It is refused as one okfit did not
   record, with a way on.
 - What a killed run left is told apart by shape. A worktree at one of okfit's temporary
-  paths is removed with whatever it holds, and an amend of a commit on
-  `okfit-settle/checkout` that also resets the author's time reads as settle's own.
+  paths is removed with whatever it holds, except one on an `okfit-submit/` branch (next
+  point). An amend that also resets the author's time, of a commit on
+  `okfit-settle/checkout` or `okfit-submit/<topic>`, reads as okfit's own.
 - A submit, and a settle that may write (`--remote-only` included), remove the
   `okfit-submit/<topic>` branch and temporary worktree a killed run left before they push
-  or move anything, when they can tell those are okfit's; a settle that stops earlier
-  (nothing in flight, or a background run behind an unfinished move or a commit left
-  behind) leaves them for the next run; a branch they cannot tell stays and blocks that
-  topic with `branch-exists`.
+  or move anything, when they can tell those are okfit's. A person's commit there keeps
+  the branch and its worktree; edits not committed in a worktree that goes are lost with
+  it. A run that stops earlier leaves both for the next one: a submit with nothing to
+  submit, refused by its first checks or with `--check`, and a settle with nothing in
+  flight, with `--check`, or in the background behind an unfinished move or a commit left
+  behind. A branch they cannot tell stays and blocks that topic with `branch-exists`: one
+  with a person's commit, or one with no commit whose worktree is already gone.
+- The lock is in the git directory, which each linked worktree of a repository has for
+  itself, while branches and the list of worktrees are shared. When two linked worktrees
+  of one knowledge repository are both checkouts, a run in one can take the live replay of
+  the other for a leftover and remove it. That run then fails; its edits stay in its
+  checkout.
 - A push whose acknowledgement is lost while the remote stays unreadable is reported as a
   failed push, and the next run reports the branch `Foreign`. Recognising it then needs
   the made commit in the record.
@@ -434,7 +444,7 @@ flow.
   interrupt: each move builds to the side and switches once, and a run that stops
   is repeated by the next one.
 - GitHub Copilot's session-start `source` values are unconfirmed. An unknown value
-  runs the background mode, which never changes the checkout.
+  runs the background mode, which never changes the checkout's files.
 
 ## Alternatives rejected
 

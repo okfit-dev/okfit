@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T07:09:32Z
+  at: 2026-12-22T07:09:35Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 34591879a1c3876f
+    body: 1b12e089b4fda6d1
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -1341,7 +1341,9 @@ checkout with nothing in flight makes no network call. The GitHub token comes fr
 token`, never a flag. `submit` runs the same step first.
 
 - **Modes.** The default is a foreground run, which does everything. `--remote-only` (the background monitor's mode)
-  never changes the checkout's files, index, `HEAD` or branches; what needs the checkout is reported `needs-foreground`.
+  never changes the checkout's files, index, `HEAD` or branches, but for the `okfit-submit/<topic>` branch and temporary
+  worktree a killed run left, which it removes when it can tell they are okfit's; what needs the checkout is reported
+  `needs-foreground`.
   `--check` reads only: no push, no merge request, nothing written. `--check` with `--remote-only` is a usage error
   (`64`). `--drop <topic>` (repeatable) forgets an in-flight entry of the one named checkout and leaves its pull request
   open; it is foreground only and needs exactly one checkout, else `64`. An entry whose topic is not a topic is named
@@ -1362,8 +1364,9 @@ token`, never a flag. `submit` runs the same step first.
   the files. An outcome whose `next` (below) asks for a step adds it as `next: <command>`: `submit` is `okfit bundles
   submit <checkout> --topic <topic> --title "<text>"`, `drop` is `okfit bundles settle <checkout> --drop <topic>` (`'#<n>'`
   for an entry whose topic is not a topic), `settle` is `okfit bundles settle <checkout>`. A command several outcomes
-  share is printed once per checkout, under the last of them, and commits left behind by earlier updates share one
-  `--drop` command that names them all. A failed finishing move names its real failed step, and its unfinished entry's `next` is `drop`. Pin drift names `okfit bundles update <checkout>`. Patches this run saved
+  share is printed once per checkout, under the last of them, and commits left behind by earlier updates and
+  invalid entries share one `--drop` command that names them all, since settle moves the checkout off none of them while
+  another stays. A failed finishing move names its real failed step, and its unfinished entry's `next` is `drop`. Pin drift names `okfit bundles update <checkout>`. Patches this run saved
   are listed with how to take one back (`git apply` from the checkout, then delete the file). `backups left behind` lists
   files that may hold edits that are not in the checkout, with no command, since some of those edits may be back already;
   okfit never deletes them. A foreground run lists a backup whose move stopped also when nothing is in flight. An edit okfit
