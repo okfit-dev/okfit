@@ -69,7 +69,6 @@ export const lintCommand = Command.make(
 					bundle: input.bundle,
 					noLocal: input.noLocal,
 					cwd,
-					enclosingNote: true,
 				});
 				const { set, selected } = project;
 				if (input.verbose) yield* printSources(set);

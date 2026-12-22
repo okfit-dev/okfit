@@ -185,7 +185,7 @@ describe("the bundle set, end to end", () => {
 		}),
 	);
 
-	it.effect("every reading command prints the note once", () =>
+	it.effect("every command that reads prints the note once", () =>
 		Effect.gen(function* () {
 			const sandbox = yield* scenario;
 			for (const command of [
@@ -208,7 +208,7 @@ describe("the bundle set, end to end", () => {
 		}),
 	);
 
-	it.effect("a command that writes prints no note", () =>
+	it.effect("every command that writes prints the note once, first", () =>
 		Effect.gen(function* () {
 			const sandbox = yield* scenario;
 			// `sync` reads git history, so the project is a committed repository.
@@ -216,19 +216,49 @@ describe("the bundle set, end to end", () => {
 			yield* Effect.promise(() =>
 				commit(sandbox.cwd, { message: "seed", authoredAt: "2026-09-02T00:00:00+00:00" }, sandbox.env),
 			);
-			for (const command of [
-				["sync", "--dry-run"],
-				["mv", "x", "y", "--dry-run"],
-				["bundles", "mount"],
-			]) {
-				const run = yield* runOkfit([...command, "--root", "bundles/shared/kit"], sandbox).pipe(
-					Effect.provide(TestPlatform),
-				);
-				// Exit 0: each got past resolving its project, so the missing note is not a command that never ran.
-				assert.strictEqual(run.exitCode, 0, `${command.join(" ")}: ${run.stderr}`);
-				assert.notInclude(run.stderr, "lies inside checkout", command.join(" "));
+			const add = ["bundles", "add", "acme/other", "--url", join(sandbox.cwd, "no-such-repository")];
+			// The exit code pins how far each command got. Refused: `new` (the bundle declares no type) and `trust` (code is
+			// off). `bundles add` runs at the checkout's root, and with a mount resolves three times (its URL names nothing: a row, exit 0).
+			const commands: ReadonlyArray<readonly [ReadonlyArray<string>, number]> = [
+				[["sync", "--dry-run"], 0],
+				[["mv", "x", "y", "--dry-run"], 0],
+				[["new", "Note", "--dry-run"], 64],
+				[["verify", "x", "--dry-run"], 0],
+				[["trust", "--yes"], 64],
+				[["untrust"], 0],
+				[["bundles", "mount"], 0],
+				[["bundles", "update"], 0],
+				[["bundles", "settle"], 0],
+				[["bundles", "submit", "--topic", "t", "--title", "feat: t", "--check"], 0],
+				[[...add, "--name", "one", "--local", "--no-mount"], 0],
+				[[...add, "--name", "two", "--local"], 0],
+			];
+			for (const [command, exitCode] of commands) {
+				const root = command[1] === "add" ? "bundles/shared" : "bundles/shared/kit";
+				const run = yield* runOkfit([...command, "--root", root], sandbox).pipe(Effect.provide(TestPlatform));
+				assert.strictEqual(run.exitCode, exitCode, `${command.join(" ")}: ${run.stderr}`);
+				assert.isTrue(run.stderr.startsWith(`note: ${root} lies inside checkout`), command.join(" "));
+				assert.strictEqual(run.stderr.split("lies inside checkout").length, 2, command.join(" "));
 			}
 		}),
+	);
+
+	it.effect(
+		"a write into a checkout declared read-only is refused from the project, and noted from a root inside it",
+		() =>
+			Effect.gen(function* () {
+				const sandbox = yield* Effect.promise(() => makeSandbox());
+				yield* Effect.promise(() => writeSeedInto(sandbox.cwd, setProject({ sharedAccess: "read" })));
+				const refused = yield* runOkfit(["mv", "x", "y", "--bundle", "kit"], sandbox).pipe(
+					Effect.provide(TestPlatform),
+				);
+				assert.strictEqual(refused.exitCode, 64, refused.stderr);
+				const moved = yield* runOkfit(["mv", "x", "d/y", "--root", "bundles/shared/kit"], sandbox).pipe(
+					Effect.provide(TestPlatform),
+				);
+				assert.strictEqual(moved.exitCode, 0, moved.stderr);
+				assert.include(moved.stderr, 'note: bundles/shared/kit lies inside checkout "shared", declared by okfit.toml');
+			}),
 	);
 
 	it.effect("a command that fails still prints the note once, first", () =>

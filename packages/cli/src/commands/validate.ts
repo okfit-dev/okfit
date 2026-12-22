@@ -210,7 +210,6 @@ export const validateCommand = Command.make(
 					bundle: input.bundle,
 					cwd,
 					noLocal: input.noLocal,
-					enclosingNote: true,
 				});
 				const { set, selected } = project;
 				// `--document` overlays one bundle: `--bundle`'s, or the one that holds the path. With none present nothing

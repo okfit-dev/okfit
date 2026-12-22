@@ -56,6 +56,25 @@ export interface ProjectSet {
 const namedOf = (project: ProjectSet): BundleEntry | undefined => (project.named ? project.selected[0] : undefined);
 
 /**
+ * Says on stderr that the project root lies inside a checkout another config declares, when it does: that config's
+ * `access` is not consulted from here, so a command that writes needs it as much as one that reads. {@link selectSet}
+ * prints it for every command that resolves a set.
+ *
+ * @internal
+ */
+export const printEnclosingNote = (projectRoot: string, input: { readonly cwd: string; readonly noLocal: boolean }) =>
+	Effect.gen(function* () {
+		const enclosing = yield* enclosingCheckout({ projectRoot, noLocal: input.noLocal });
+		if (Option.isNone(enclosing)) return;
+		const { checkout, config } = enclosing.value;
+		yield* Console.error(
+			oneLine(
+				`note: ${displayRoot(input.cwd, projectRoot)} lies inside checkout "${checkout}", declared by ${displayRoot(input.cwd, config)}; okfit treats it as its own project`,
+			),
+		);
+	});
+
+/**
  * Selects from a resolved `set` what `--bundle` names, and builds the {@link ProjectSet} every command takes from there.
  *
  * @remarks
@@ -75,24 +94,13 @@ export const selectSet = (
 		readonly requireRoot?: boolean;
 		readonly cwd: string;
 		readonly noLocal: boolean;
-		/** Say on stderr that the project root lies inside a checkout another config declares. A reading command passes `true`; default `false`. */
+		/** Print {@link printEnclosingNote} (default). A command that already printed it, and resolves again, passes `false`. */
 		readonly enclosingNote?: boolean;
 	},
 ) =>
 	Effect.gen(function* () {
 		// First, so a command that fails to select or load a bundle has still said which project it acts on.
-		if (input.enclosingNote === true) {
-			const { projectRoot } = resolved;
-			const enclosing = yield* enclosingCheckout({ projectRoot, noLocal: input.noLocal });
-			if (Option.isSome(enclosing)) {
-				const { checkout, config } = enclosing.value;
-				yield* Console.error(
-					oneLine(
-						`note: ${displayRoot(input.cwd, projectRoot)} lies inside checkout "${checkout}", declared by ${displayRoot(input.cwd, config)}; okfit treats it as its own project`,
-					),
-				);
-			}
-		}
+		if (input.enclosingNote !== false) yield* printEnclosingNote(resolved.projectRoot, input);
 		const selected = yield* selectBundles(set, input.bundle);
 		const own = set.own;
 		const only = selected[0];
@@ -122,7 +130,7 @@ export const resolveSet = (input: {
 	readonly cwd: string;
 	/** Fail as a single-bundle project always did when its only bundle's root is missing (default). `context` reads no bundle and passes `false`. */
 	readonly requireRoot?: boolean;
-	/** Passed on to {@link selectSet}: a reading command passes `true`. */
+	/** Passed on to {@link selectSet}: `false` when the command already printed the note. */
 	readonly enclosingNote?: boolean;
 }) =>
 	Effect.gen(function* () {

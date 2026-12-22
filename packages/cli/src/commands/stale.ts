@@ -87,7 +87,6 @@ export const staleCommand = Command.make(
 					bundle: input.bundle,
 					noLocal: input.noLocal,
 					cwd,
-					enclosingNote: true,
 				});
 				if (input.verbose) yield* printSources(project.set);
 				yield* exitForNamedInvalid(project, { printFindings: input.format === "json" });

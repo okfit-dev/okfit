@@ -32,7 +32,7 @@ import { GitHistory } from "@okfit/profiles";
 import { Console, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { configFlag, noLocalFlag } from "../internal/bundle-flag.js";
-import { resolveSet } from "../internal/bundle-set.js";
+import { printEnclosingNote, resolveSet } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
 import { MountLayer } from "../internal/mount-layer.js";
 import { rootFlag } from "../internal/root.js";
@@ -244,19 +244,21 @@ const handle = (mode: BundlesMode, input: BundlesInput & { readonly fetch: boole
 		const distribution = yield* CurrentDistribution;
 		const json = input.format === "json";
 
-		const resolve = resolveSet({
-			root: input.root,
-			config: input.config,
-			// These commands act on checkouts, not bundles: there is no --bundle here.
-			bundle: Option.none(),
-			noLocal: input.noLocal,
-			cwd,
-			requireRoot: false,
-			enclosingNote: mode === "list",
-		});
+		const resolve = (enclosingNote: boolean) =>
+			resolveSet({
+				root: input.root,
+				config: input.config,
+				// These commands act on checkouts, not bundles: there is no --bundle here.
+				bundle: Option.none(),
+				noLocal: input.noLocal,
+				cwd,
+				requireRoot: false,
+				enclosingNote,
+			});
 
 		const body = Effect.gen(function* () {
-			const project = yield* resolve;
+			// `bundles add` printed the note before it wrote the declaration.
+			const project = yield* resolve(input.added === undefined);
 			const names = input.names;
 			let reports: ReadonlyArray<CheckoutReport>;
 			let setError: { readonly message: string; readonly hint: string | undefined } | undefined;
@@ -272,7 +274,7 @@ const handle = (mode: BundlesMode, input: BundlesInput & { readonly fetch: boole
 				// exist: two mounted repositories each hold a bundle of one name) the write is still reported, from its own
 				// reports, and the failure rides beside it: it never hides what was changed.
 				const again = yield* Effect.result(
-					Effect.flatMap(resolve, (next) => inspectCheckouts(next.set, { fetch: false, names })),
+					Effect.flatMap(resolve(false), (next) => inspectCheckouts(next.set, { fetch: false, names })),
 				);
 				if (Result.isSuccess(again)) {
 					reports = mergeFresh(written, again.success);
@@ -498,6 +500,8 @@ const handleAdd = (input: {
 				cwd,
 				noLocal: false,
 			});
+			// First, as `selectSet` prints it, and once: the resolves below leave it out.
+			yield* printEnclosingNote(resolved.projectRoot, { cwd, noLocal: false });
 			const project = resolved.sources.find((source) => source.tier === "project");
 			if (project === undefined) {
 				return yield* new DeclareCheckoutError({
@@ -542,6 +546,7 @@ const handleAdd = (input: {
 					noLocal: false,
 					cwd,
 					requireRoot: false,
+					enclosingNote: false,
 				});
 				const tracked = yield* localTrackedFindings(again.set).pipe(Effect.provide(Git.layer));
 				for (const finding of tracked) yield* Console.error(`warning: ${oneLine(finding.message)}`);
