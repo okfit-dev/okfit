@@ -10,6 +10,7 @@ import type {
 	Diagnostic,
 	LinkResolution,
 	LoadedBundle,
+	MarkdownFile,
 	ParsedFile,
 } from "@okfit/core";
 import { Bundle, Derive, Graph, LinkTargets, LoadedConcept, OkfVersion } from "@okfit/core";
@@ -66,6 +67,10 @@ const sameEntry = (a: BundleReadEntry, b: BundleReadEntry): boolean => {
 	return "refused" in b && Equal.equals(a.refused, b.refused);
 };
 
+/** Two values are the same when their text is: the parse is made from the text and nothing else. */
+const sameMarkdown = (a: MarkdownFile | undefined, b: MarkdownFile | undefined): boolean =>
+	a === b || (a !== undefined && b !== undefined && a.text === b.text);
+
 /**
  * The documents of every bundle as sources and facts: the walk and the text of each Markdown file are sources, each
  * file's parse is a fact, and the bundle assembled from them is a fact, so an edit reparses only the edited file.
@@ -99,6 +104,12 @@ export interface Documents {
 	 * of it where they were.
 	 */
 	readonly outlineShape: (root: string, file: string) => Fact<OutlineShape | undefined>;
+	/**
+	 * The text and the parse of one Markdown file, concept or not (`Facts.Markdown`): `undefined` for a file whose read
+	 * was refused. A concept's document is its own parse, reused; a file that is no concept is parsed here, on first
+	 * read, so a bundle with no reader of the fact pays nothing. Two values are equal when their text is.
+	 */
+	readonly markdown: (root: string, file: string) => Fact<MarkdownFile | undefined>;
 	/** `Bundle.assemble` over the root's walk and every file's parse; what `Bundle.load` gives for the same reads. */
 	readonly bundle: (root: string) => Fact<LoadedBundle>;
 	/** What a document's links resolve against; two values are equal when no link could resolve differently. */
@@ -183,6 +194,20 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		"outlineShape",
 		(key) => (read) => read(outlineFamily.get(key))?.shape,
 		{ equals: Equal.equals },
+	);
+
+	const markdownFamily = facts.family<MarkdownFile | undefined>(
+		"markdown",
+		(key) => (read) => {
+			const entry = read(texts.get(key));
+			if (!("text" in entry)) return undefined;
+			const own = read(parsedFamily.get(key))?.concept?.document;
+			// A concept's document is taken only when it is this text's: a run early in a commit can see the parse before last,
+			// and the equality above would then keep the wrong pair.
+			const document = own?.source === entry.text ? own : Result.getOrUndefined(Bundle.parseDocument(entry.text));
+			return { text: entry.text, document };
+		},
+		{ equals: sameMarkdown },
 	);
 
 	/** What the root index's parse declares as `okf_version`, as written; `None` without a root index or a declaration. */
@@ -279,6 +304,7 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		parsed: (root, file) => parsedFamily.get(memberKey(root, file)),
 		outline: (root, file) => outlineFamily.get(memberKey(root, file)),
 		outlineShape: (root, file) => outlineShapeFamily.get(memberKey(root, file)),
+		markdown: (root, file) => markdownFamily.get(memberKey(root, file)),
 		bundle: (root) => bundleFamily.get(root),
 		linkTargets: (root) => linkTargetsFamily.get(root),
 		supersededBy: (root, file) => supersededByFamily.get(memberKey(root, file)),
@@ -295,6 +321,8 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 			// The outline reads the parse and its shape reads the outline, so each goes before what it reads.
 			for (const key of gone) outlineShapeFamily.remove(key);
 			for (const key of gone) outlineFamily.remove(key);
+			// The Markdown value reads the parse and the text, so it goes before both.
+			for (const key of gone) markdownFamily.remove(key);
 			if (keep === undefined) {
 				layoutFamily.remove(root);
 				walkFindingsFamily.remove(root);
