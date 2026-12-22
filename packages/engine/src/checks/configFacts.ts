@@ -8,8 +8,9 @@ import type {
 	TagRules,
 	TypeRule,
 	TypeRules,
+	UnknownLintKey,
 } from "@okfit/core";
-import { Shape, TYPE_RULE_KEYS } from "@okfit/core";
+import { Shape, TYPE_RULE_KEYS, unknownFamilyKeys } from "@okfit/core";
 import { Option } from "effect";
 import { scaffoldsOf } from "../config/scaffolds.js";
 import type { BundleInputs } from "../engine/events.js";
@@ -34,6 +35,8 @@ export interface ConfigFacts {
 	readonly actors: (root: string) => Fact<OkfitConfig["actors"]>;
 	/** `Facts.ConfigFile`: the unknown top-level keys and ignored nested ones, the stated `okf_version` and the config file's path. */
 	readonly configFile: (root: string) => Fact<ConfigFileFacts>;
+	/** `Facts.UnknownLintKeys`: the lint keys that set nothing under the bundle's profile. */
+	readonly unknownLintKeys: (root: string) => Fact<ReadonlyArray<UnknownLintKey>>;
 	/** `Facts.NonConcepts`: the globs of `[bundle] non_concepts`. */
 	readonly nonConcepts: (root: string) => Fact<ReadonlyArray<string> | undefined>;
 	/** `EngineFacts.ProjectRoot`: the absolute project root; `""` for a root with no inputs. */
@@ -105,6 +108,17 @@ export const makeConfigFacts = (
 		okfVersion: config.okf_version,
 		path: configPath,
 	}));
+	const unknownLintKeys = projection<ReadonlyArray<UnknownLintKey>>("unknownLintKeys", [], ({ config, profile }) =>
+		unknownFamilyKeys(
+			config,
+			Option.getOrUndefined(
+				Option.map(profile, ({ manifest }) => ({
+					namespace: manifest.profile.name,
+					codes: Object.keys(manifest.codes ?? {}),
+				})),
+			),
+		),
+	);
 	const nonConcepts = projection<ReadonlyArray<string> | undefined>(
 		"nonConcepts",
 		undefined,
@@ -121,9 +135,20 @@ export const makeConfigFacts = (
 		scaffolds: (root) => scaffolds.get(root),
 		actors: (root) => actors.get(root),
 		configFile: (root) => configFile.get(root),
+		unknownLintKeys: (root) => unknownLintKeys.get(root),
 		nonConcepts: (root) => nonConcepts.get(root),
 		release: (root) => {
-			for (const family of [typeRules, shapes, tags, scaffolds, actors, configFile, nonConcepts, projectRoot])
+			for (const family of [
+				typeRules,
+				shapes,
+				tags,
+				scaffolds,
+				actors,
+				configFile,
+				unknownLintKeys,
+				nonConcepts,
+				projectRoot,
+			])
 				family.remove(root);
 		},
 	};

@@ -556,6 +556,19 @@ describe("Profile.Header and Profile.decodeManifest", () => {
 		}),
 	);
 
+	it("takes [lint.markdown] default in [lint] and in an override, and judges an override's tables as [lint]'s", () => {
+		const profile = { name: "recipes", contract: 1 };
+		const family = { markdown: { default: "warn" } };
+		assert.deepStrictEqual(problemsOf({ profile, lint: family }), []);
+		assert.deepStrictEqual(problemsOf({ profile, overrides: { a: { files: ["okf/**"], lint: family } } }), []);
+		const typo = problemsOf({
+			profile,
+			overrides: { a: { files: ["okf/**"], lint: { recpes: { missing_photo: "off" } } } },
+		});
+		assert.strictEqual(typo.length, 1, typo.join(" | "));
+		assert.isTrue(typo[0]?.startsWith("overrides.a.lint.recpes:"), typo[0]);
+	});
+
 	it.effect("refuses a stray scalar under [lint], so none survives into a merged config as a table", () =>
 		Effect.gen(function* () {
 			const stray = yield* manifest((value) => {
@@ -703,7 +716,7 @@ describe("Profile, the contract object", () => {
 			assert.strictEqual<unknown>(key, Facts[name as keyof typeof Facts], name);
 		}
 		// Control: core has facts of its own that a profile is not given.
-		assert.includeMembers(Object.keys(Facts), ["Markdown", "Outline", "OutlineShape", "Shapes"]);
+		assert.includeMembers(Object.keys(Facts), ["Markdown", "Outline", "OutlineShape", "Shapes", "UnknownLintKeys"]);
 	});
 
 	it("leaves core's own facts out of the type of the api", () => {

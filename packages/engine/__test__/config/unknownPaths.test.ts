@@ -198,3 +198,78 @@ describe("a misspelt key of a shape table, whichever config file holds it", () =
 		),
 	);
 });
+
+describe("a lint table that sets nothing under the bundle's profile", () => {
+	/** The `config-unknown-key` findings of the project at `dir`, as severity and message. */
+	const reportedAt = (dir: string) =>
+		Effect.gen(function* () {
+			const resolved = yield* resolvedAt(dir);
+			const result = yield* run({
+				root: resolved.bundleRoot,
+				projectRoot: resolved.projectRoot,
+				config: resolved.config,
+				profile: resolved.profile,
+				configPath: resolved.configPath,
+				now,
+				tier: "edit",
+			}).pipe(Effect.provide(platform));
+			return result.report.lint
+				.filter(({ code }) => code === "config-unknown-key")
+				.map(({ severity, message }) => ({ severity, message }));
+		});
+	const BUNDLE = '[bundle]\npath = "okf"\n';
+	const tables = (level: string) =>
+		`${BUNDLE}[lint]
+${level}
+[lint.software-project]
+bogus_key = "off"
+[lint.cooking]
+x = "off"
+[overrides.gen]
+files = ["okf/**"]
+[overrides.gen.lint]
+brokn_links = "off"
+`;
+
+	it.effect("is reported once each, at the level config_unknown_key sets", () =>
+		withDir("okfit-unknown-", (dir) =>
+			Effect.gen(function* () {
+				for (const [level, severity] of [
+					["", "warning"],
+					['config_unknown_key = "error"', "error"],
+				] as const) {
+					yield* writeTree(dir, { "okfit.toml": tables(level), "okf/index.md": "# Okf\n" });
+					const found = yield* reportedAt(dir);
+					assert.deepStrictEqual(
+						found.map((entry) => entry.severity),
+						[severity, severity, severity],
+					);
+					for (const [at, path] of [
+						"overrides.gen.lint.brokn_links",
+						"lint.software-project.bogus_key",
+						"lint.cooking",
+					].entries()) {
+						assert.isTrue(found[at]?.message.startsWith(`Unknown config key "${path}"`), found[at]?.message);
+					}
+				}
+				yield* writeTree(dir, { "okfit.toml": tables('config_unknown_key = "off"') });
+				assert.deepStrictEqual(yield* reportedAt(dir), []);
+			}),
+		),
+	);
+
+	it.effect("is reported once when only the local file holds it", () =>
+		withDir("okfit-unknown-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"okfit.toml": BUNDLE,
+					"okfit.local.toml": '[lint.cooking]\nx = "off"\n',
+					"okf/index.md": "# Okf\n",
+				});
+				const found = yield* reportedAt(dir);
+				assert.strictEqual(found.length, 1);
+				assert.include(found[0]?.message, '"lint.cooking"');
+			}),
+		),
+	);
+});

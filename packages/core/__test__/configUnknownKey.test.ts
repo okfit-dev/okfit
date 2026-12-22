@@ -1,5 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import { configUnknownKeyFindings } from "../src/internal/checks/config.js";
+import { Effect, Schema } from "effect";
+import { configUnknownKeyFindings, unknownConfigKeys } from "../src/internal/checks/config.js";
+import { OkfitConfig } from "../src/OkfitConfig.js";
 
 const messages = (extensionKeys: ReadonlyArray<string>, unknownPaths: ReadonlyArray<string> = []) =>
 	configUnknownKeyFindings(extensionKeys, unknownPaths).map((found) => found.message);
@@ -34,4 +36,21 @@ describe("configUnknownKeyFindings, a key a file owner chose", () => {
 		const [message] = messages(["k".repeat(10_000)]);
 		assert.isBelow((message ?? "").length, 300);
 	});
+});
+
+describe("unknownConfigKeys, every ignored key of one config", () => {
+	it.effect("gives the top-level keys, then the dotted paths, then the lint keys", () =>
+		Effect.gen(function* () {
+			const config = yield* Schema.decodeUnknownEffect(OkfitConfig)({
+				mystery: 1,
+				lint: { brokn_links: "off", cooking: { x: "off" } },
+			});
+			assert.deepStrictEqual(unknownConfigKeys(config, undefined), [
+				'Unknown config key "mystery"',
+				'Unknown config key "lint.brokn_links"',
+				'Unknown config key "lint.cooking": no profile is loaded for the bundle',
+			]);
+			assert.deepStrictEqual(unknownConfigKeys(OkfitConfig.DEFAULTS, undefined), []);
+		}),
+	);
 });

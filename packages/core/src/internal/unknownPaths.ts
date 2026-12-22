@@ -9,7 +9,7 @@ interface RawTable {
 const PLAIN_KEY = /^[A-Za-z0-9_-]+$/u;
 
 /** One key of a dotted path: a plain word as it is, anything else quoted, so `lint."a.b"` stays one path. */
-const pathKey = (key: string): string => (PLAIN_KEY.test(key) ? key : JSON.stringify(key));
+export const pathKey = (key: string): string => (PLAIN_KEY.test(key) ? key : JSON.stringify(key));
 
 /**
  * The raw path a key of the `unknownPathsOf` record names, the inverse of its quoting: `lint.brokn_links` is

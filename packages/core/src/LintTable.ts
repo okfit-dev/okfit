@@ -648,8 +648,12 @@ export type LintConfig = typeof LintTable.Type & {
 	readonly [namespace: string]: LintLevel | LintNamespaceTable | undefined;
 };
 
-/** The `[lint]` keys that are core's own: a name outside them is a profile namespace's, so it names a sub-table. */
-const CORE_KEYS: ReadonlySet<string> = new Set(Object.keys(LintTable.fields));
+/**
+ * The `[lint]` keys that are core's own: a name outside them is a namespace's, so it names a sub-table.
+ *
+ * @internal
+ */
+export const CORE_KEYS: ReadonlySet<string> = new Set(Object.keys(LintTable.fields));
 
 // Core's keys are declared, and so is the table of each family core owns (`markdown`: in the published table, not in
 // `LintTable`, whose fields are the list of core's codes); every other key is a profile namespace, so it holds a table.
@@ -718,74 +722,4 @@ export const lintNamespaceTable = (
 	if (lint === undefined || CORE_KEYS.has(namespace) || !Object.hasOwn(lint, namespace)) return undefined;
 	const value: unknown = (lint as Readonly<Record<string, unknown>>)[namespace];
 	return isTable(value) ? value : undefined;
-};
-
-/**
- * The bundle's profile as `unknownLintKeys` needs it: its namespace and the local names of the codes whose severity
- * `[lint.<namespace>]` may set.
- *
- * @public
- */
-export interface LintProfile {
-	readonly namespace: string;
-	readonly codes: ReadonlyArray<string>;
-}
-
-/**
- * One key of `[lint]` that sets nothing. `path` runs from `lint`: `["lint", "recipes", "missing_foto"]`, or
- * `["lint", "cooking"]` for a table that is not the bundle's profile's.
- *
- * @public
- */
-export interface UnknownLintKey {
-	readonly path: ReadonlyArray<string>;
-	readonly message: string;
-}
-
-const quoted = (names: ReadonlyArray<string>): string => names.map((name) => `"${name}"`).join(", ");
-
-/**
- * The keys of `[lint]` that set no severity, for the `config-unknown-key` finding, in file order: a
- * `[lint.<namespace>]` table when the bundle's profile has another namespace or there is no profile (one finding for
- * the table) and a key inside the profile's own table that none of its codes spells. Core's keys are never reported.
- *
- * It reports only what the `lint` value it is given still holds. A stray scalar directly under `[lint]` never reaches
- * it from a config file or a manifest: the config wire drops it and records it in `OkfitConfig.unknownPaths`
- * (`lint.<key>`), and a manifest's strict schema refuses it. A non-table value that is not a core key is reported
- * defensively, for a `lint` built by another route. Pure: the caller passes the profile (`undefined` for none) and
- * decides the finding's severity from `config_unknown_key`.
- *
- * @public
- */
-export const unknownLintKeys = (
-	lint: LintConfig | undefined,
-	profile: LintProfile | undefined,
-): ReadonlyArray<UnknownLintKey> => {
-	if (lint === undefined) return [];
-	const problems: Array<UnknownLintKey> = [];
-	for (const [name, value] of Object.entries(lint)) {
-		if (CORE_KEYS.has(name)) continue;
-		if (!isTable(value)) {
-			problems.push({ path: ["lint", name], message: `Unknown config key "lint.${name}"` });
-			continue;
-		}
-		if (profile === undefined || profile.namespace !== name) {
-			const reason =
-				profile === undefined
-					? "the bundle has no profile"
-					: `the bundle's profile is "${profile.namespace}", so only [lint.${profile.namespace}] sets a profile's severities`;
-			problems.push({ path: ["lint", name], message: `Unknown config key "lint.${name}": ${reason}` });
-			continue;
-		}
-		const known = profile.codes.map(lintKeyFor);
-		for (const key of Object.keys(value)) {
-			if (known.includes(key)) continue;
-			const declared = known.length === 0 ? "it declares no code" : `its codes are ${quoted(known)}`;
-			problems.push({
-				path: ["lint", name, key],
-				message: `Unknown config key "lint.${name}.${key}": the profile "${name}" has no such code (${declared})`,
-			});
-		}
-	}
-	return problems;
 };

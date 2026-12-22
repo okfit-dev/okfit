@@ -9,6 +9,7 @@ import { GitFixture } from "@effected/git/testing";
 import { ActorPattern, BundleRootNotFoundError, OkfitConfig } from "@okfit/core";
 import { GitHistory, PathHistoryEntry } from "@okfit/profiles";
 import { DateTime, Effect, FileSystem, Layer, Option, Schema } from "effect";
+import type { LoadedProfile } from "../../src/profiles/load.js";
 import { Now, run } from "../../src/validate/run.js";
 import { V03_PROJECT } from "../fixtures/bundles.js";
 import { DIGEST, bindFixtures } from "../utils/binding.js";
@@ -652,15 +653,28 @@ describe("run configPath (#506)", () => {
 });
 
 describe("run, a misspelt [lint] key in the config file", () => {
+	/** A profile that owns `recipes/missing-photo`. */
+	const RECIPES: LoadedProfile = {
+		name: "recipes",
+		origin: "builtin",
+		manifest: {
+			profile: { name: "recipes", contract: 1 },
+			codes: { "missing-photo": { description: "A recipe has no photo.", default: "warn" } },
+		},
+		config: { extensions: {} },
+		checks: [],
+		code: "none",
+	};
+
 	/** The `config-unknown-key` messages of a run over the config a file with the raw table `raw` decodes to. */
-	const unknownKeys = (raw: Record<string, unknown>) =>
+	const unknownKeys = (raw: Record<string, unknown>, profile: Option.Option<LoadedProfile> = Option.none()) =>
 		Effect.gen(function* () {
 			const decoded = yield* Schema.decodeUnknownEffect(OkfitConfig)(raw);
 			const result = yield* run({
 				root: ROOT,
 				projectRoot: "/repo",
 				config: OkfitConfig.merge(sessionConfig(), decoded),
-				profile: Option.none(),
+				profile,
 				now,
 				tier: "edit",
 			});
@@ -684,12 +698,15 @@ describe("run, a misspelt [lint] key in the config file", () => {
 		}),
 	);
 
-	it.effect("reports nothing for a correct [lint] and a [lint.<namespace>] table", () =>
-		Effect.gen(function* () {
-			assert.deepStrictEqual(
-				yield* unknownKeys({ lint: { broken_links: "off", stale: "info", recipes: { missing_photo: "off" } } }),
-				[],
-			);
-		}),
+	it.effect(
+		"reports nothing for a correct [lint] and its profile's table, and the table when no profile is loaded",
+		() =>
+			Effect.gen(function* () {
+				const raw = { lint: { broken_links: "off", stale: "info", recipes: { missing_photo: "off" } } };
+				assert.deepStrictEqual(yield* unknownKeys(raw, Option.some(RECIPES)), []);
+				assert.deepStrictEqual(yield* unknownKeys(raw), [
+					'Unknown config key "lint.recipes": no profile is loaded for the bundle',
+				]);
+			}),
 	);
 });

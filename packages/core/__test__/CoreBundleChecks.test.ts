@@ -10,6 +10,7 @@ import type { LintCode } from "../src/Diagnostic.js";
 import { Diagnostic } from "../src/Diagnostic.js";
 import type { FactKey } from "../src/Facts.js";
 import { Facts } from "../src/Facts.js";
+import { unknownFamilyKeys } from "../src/FamilyConfig.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
 import { OkfVersion } from "../src/OkfVersion.js";
 import { loadTimeLint } from "../src/Validate.js";
@@ -90,6 +91,7 @@ const factValue = (
 			okfVersion: config.okf_version,
 			path: CONFIG_PATH,
 		};
+	if (key === Facts.UnknownLintKeys) return unknownFamilyKeys(config, undefined);
 	if (key === Facts.DeclaredVersion) return OkfVersion.declared(bundle);
 	if (key === Facts.Actors) return config.actors;
 	if (key === Facts.Layout) return Derive.layout(bundle);
@@ -182,7 +184,7 @@ describe("the bundle-level core checks", () => {
 				Object.values(check.reads)
 					.map((key) => key.name)
 					.sort();
-			assert.deepStrictEqual(reads(CoreChecks.configUnknownKey), ["ConfigFile"]);
+			assert.deepStrictEqual(reads(CoreChecks.configUnknownKey), ["ConfigFile", "UnknownLintKeys"]);
 			assert.deepStrictEqual(reads(CoreChecks.configOkfVersionStale), ["ConfigFile", "DeclaredVersion"]);
 			assert.deepStrictEqual(reads(CoreChecks.actorEmailConfig), ["Actors"]);
 			assert.deepStrictEqual(reads(CoreChecks.missingIndex), ["Layout"]);

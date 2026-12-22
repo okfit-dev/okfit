@@ -71,6 +71,8 @@ export type {
 	TypeRules,
 } from "./Facts.js";
 export { Facts, ProfileFacts, TYPE_RULE_KEYS } from "./Facts.js";
+export type { LintProfile, UnknownLintKey } from "./FamilyConfig.js";
+export { unknownFamilyKeys, unknownLintKeys } from "./FamilyConfig.js";
 export type {
 	FileSelector,
 	FileSubject,
@@ -105,8 +107,9 @@ export {
 	IntegrityVerified,
 	OKFIT_KEY_PREFIX,
 } from "./Integrity.js";
+export { unknownConfigKeys } from "./internal/checks/config.js";
 export { unknownPathSource } from "./internal/unknownPaths.js";
-export type { LintKey, LintProfile, UnknownLintKey } from "./LintTable.js";
+export type { LintKey } from "./LintTable.js";
 export {
 	FamilyLintTable,
 	LintConfig,
@@ -114,7 +117,6 @@ export {
 	PROFILE_MAY_DEFAULT,
 	lintKeyFor,
 	lintNamespaceTable,
-	unknownLintKeys,
 } from "./LintTable.js";
 export { LogDocument, LogGroup, LogItem } from "./LogDocument.js";
 export type {

@@ -3,6 +3,7 @@ import type { DateTime, Option, Result } from "effect";
 import type { LoadedBundle, ParsedFile } from "./Bundle.js";
 import type { CheckScope } from "./Check.js";
 import type { Diagnostic } from "./Diagnostic.js";
+import type { UnknownLintKey } from "./FamilyConfig.js";
 import type { LinkResolution, LinkTargets } from "./Graph.js";
 import type { OkfitConfig } from "./OkfitConfig.js";
 import type { ScaffoldDefinition, ScaffoldOptionUnknown } from "./Scaffold.js";
@@ -187,6 +188,11 @@ export const Facts = {
 	Actors: key<OkfitConfig["actors"]>("Actors", "bundle"),
 	/** The config file's own state: its unknown keys, its `okf_version` and its path. */
 	ConfigFile: key<ConfigFileFacts>("ConfigFile", "bundle"),
+	/**
+	 * The keys of `[lint]` and of each override's `lint` that set nothing under the bundle's profile (`unknownFamilyKeys`).
+	 * Two values are equal when they name the same keys in the same words, so an edit of a level leaves it.
+	 */
+	UnknownLintKeys: key<ReadonlyArray<UnknownLintKey>>("UnknownLintKeys", "bundle"),
 	/** The globs of `[bundle] non_concepts`, or `undefined` when the key is absent. */
 	NonConcepts: key<ReadonlyArray<string> | undefined>("NonConcepts", "bundle"),
 	/** The bundle's layout, enough for `missing-index`. */

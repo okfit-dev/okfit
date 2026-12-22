@@ -322,8 +322,8 @@ const refusalOf = (cause: Cause.Cause<unknown>): RepositoryConfigRefusedError | 
  * `Facts.Walk` to its projections,
  * `EngineFacts.ProjectRoot` to the bundle's inputs and `EngineFacts.References` to the set step's context), to the
  * config projections over the bundle's inputs (`TypeRules`, `Shapes`, `Tags`, `Scaffolds`, `Actors`,
- * `ConfigFile`, `NonConcepts`) and to the engine's clock (`Facts.Now`); a key it cannot resolve, a set-scope check that
- * is implemented, or two checks with one id is a defect here, not a check that silently never runs.
+ * `ConfigFile`, `UnknownLintKeys`, `NonConcepts`) and to the engine's clock (`Facts.Now`); a key it cannot resolve, a
+ * set-scope check that is implemented, or two checks with one id is a defect here, not a check that silently never runs.
  *
  * @internal
  */
@@ -410,6 +410,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		[Facts.Scaffolds, (root) => configFacts.scaffolds(root)],
 		[Facts.Actors, (root) => configFacts.actors(root)],
 		[Facts.ConfigFile, (root) => configFacts.configFile(root)],
+		[Facts.UnknownLintKeys, (root) => configFacts.unknownLintKeys(root)],
 		[Facts.NonConcepts, (root) => configFacts.nonConcepts(root)],
 		[Facts.Layout, (root) => documents.layout(root)],
 		[Facts.DeclaredVersion, (root) => documents.declaredVersion(root)],

@@ -104,6 +104,8 @@ const VALUES = [
 	"PROFILE_MAY_DEFAULT",
 	"lintKeyFor",
 	"lintNamespaceTable",
+	"unknownConfigKeys",
+	"unknownFamilyKeys",
 	"unknownLintKeys",
 	"unknownPathSource",
 	"TYPE_RULE_KEYS",

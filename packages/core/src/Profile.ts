@@ -6,10 +6,11 @@ import type { CodeSource } from "./CoreCode.js";
 import type { Diagnostic, DiagnosticCode, DiagnosticRange } from "./Diagnostic.js";
 import { ConformanceCode, codeSourceOf, isLintCode } from "./Diagnostic.js";
 import type { ProfileFacts } from "./Facts.js";
+import { unknownFamilyKeys } from "./FamilyConfig.js";
 import type { FileSelector } from "./FileScope.js";
 import { shown, unsafeBodyProblem, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
 import type { LintKey } from "./LintTable.js";
-import { LintLevel, PROFILE_MAY_DEFAULT, unknownLintKeys } from "./LintTable.js";
+import { LintLevel, PROFILE_MAY_DEFAULT } from "./LintTable.js";
 import { okfitConfigFields } from "./OkfitConfig.js";
 import type { NamespacedName, ProfileCode } from "./ProfileCode.js";
 import {
@@ -384,7 +385,8 @@ const segmentOf = (segment: PropertyKey | { readonly key: PropertyKey }): string
  * Decodes a parsed manifest strictly: a key the manifest does not know is a problem, not silence. It reports every
  * problem at once, each with its key path, in the order found: the schema's (an unknown key such as `[type.Recipe]`,
  * `[tag.x]` or `legacey = true` on a code, a bad value, a rule across tables) and, once the schema accepts the
- * manifest, the `[lint]` keys that set nothing (`[lint.recpes]`, from `unknownLintKeys`).
+ * manifest, the keys of `[lint]` and of each override's `lint` that set nothing (`[lint.recpes]`, from
+ * `unknownFamilyKeys`).
  */
 const decodeManifest = (input: unknown): Result.Result<ProfileManifest, ReadonlyArray<ManifestProblem>> => {
 	const decoded = decodeStrict(input);
@@ -397,7 +399,7 @@ const decodeManifest = (input: unknown): Result.Result<ProfileManifest, Readonly
 		);
 	}
 	const manifest = decoded.success;
-	const unknown = unknownLintKeys(manifest.lint, {
+	const unknown = unknownFamilyKeys(manifest, {
 		namespace: manifest.profile.name,
 		codes: Object.keys(manifest.codes ?? {}),
 	});
