@@ -1415,8 +1415,7 @@ describe("resolveBundleSet: bundles may not be nested (I1)", () => {
 });
 
 describe("resolveBundleSet: findings of the set take the consumer's [lint] (I5)", () => {
-	const consumer = (lint: string) =>
-		`profile = "none"\n[checkouts.shared]\nrepo = "o/n"\npath = "bundles/shared"\n${lint}`;
+	const consumer = (lint: string) => `[checkouts.shared]\nrepo = "o/n"\npath = "bundles/shared"\n${lint}`;
 	const tree = {
 		"bundles/shared/okfit.toml": "[bundle_set\n",
 		"bundles/shared/kit/okfit.toml": OWN,

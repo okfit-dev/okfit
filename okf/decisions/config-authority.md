@@ -14,11 +14,11 @@ sources:
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T18:26:54Z
+  at: 2026-12-22T06:57:01Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 9fb0c89626d14599
+    body: 0035349c1cc75519
 ---
 
 # A bundle's own config governs validation and the consumer's governs presence, location, access and context
@@ -36,11 +36,11 @@ the split has to be one rule.
   project's own `[bundle]` bundle is governed by `<bundle root>/okfit.toml`:
   the file is read, merged `DEFAULTS < profile < file`, and supplies the
   profile, lint table, types, tags, actors, staleness and `[references]`. It
-  travels with the bundle.
+  travels with the bundle. Its `[overrides]` govern its files, and their globs are relative to its root.
 - **The consumer's config governs presence, location, access and context.** It
   says which bundles and checkouts exist, where, with what `access`, and what
   `purpose` an agent is told. It cannot change a validation key of a mounted
-  bundle. The project's own `[bundle]` bundle is governed by the consumer's config, as before.
+  bundle, and its `[overrides]` do not reach into one, whatever path their globs name. The project's own `[bundle]` bundle is governed by the consumer's config, as before.
 - **A key in the wrong file is ignored with a warning.** In a mounted bundle's
   own config, `bundles`, `checkouts`, `repo` and `profiles` belong in the consumer's config,
   and `bundle_set` and `contribute` in the knowledge repository's root config. `[profiles]`

@@ -1,11 +1,20 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
-import type { AnyCheck } from "@okfit/core";
-import { Bundle, CoreChecks, LINT_CODE_ORDER, LintCode, OkfitConfig, isLintCode, loadTimeLint } from "@okfit/core";
+import type { AnyCheck, CheckStatus } from "@okfit/core";
+import {
+	Bundle,
+	CORE_CODE_NAMESPACES,
+	CoreChecks,
+	LINT_CODE_ORDER,
+	LintCode,
+	OkfitConfig,
+	isLintCode,
+	loadTimeLint,
+} from "@okfit/core";
 import { Provenance, Trust } from "@okfit/profiles";
 import { Effect, Layer, Path } from "effect";
 import { ENGINE_CHECKS, EngineChecks } from "../../src/checks/engineChecks.js";
-import { BUILTIN_CHECKS, PRODUCER_ORDER, rankOf } from "../../src/checks/registry.js";
+import { BUILTIN_CHECKS, PRODUCER_ORDER, rankOf, withoutDisabled } from "../../src/checks/registry.js";
 import {
 	BUNDLE_TREE,
 	INTERLEAVED_TREE,
@@ -13,6 +22,7 @@ import {
 	REFERENCES_TREE,
 	STATE_TREE,
 } from "../fixtures/engine/codes.js";
+import { probe } from "../utils/checks.js";
 
 describe("the registry", () => {
 	it("registers the load-time checks, then core's checks in lint code order, then provenance's two checks, then `verified-drift`, then the engine's four; every code of the first ones is a lint code the producer order places", () => {
@@ -21,6 +31,7 @@ describe("the registry", () => {
 			CoreChecks.loadDocument,
 			CoreChecks.configUnknownKey,
 			CoreChecks.configOkfVersionStale,
+			CoreChecks.overrideUnmatched,
 			CoreChecks.scaffoldInvalid,
 			CoreChecks.unknownType,
 			CoreChecks.requiredKeyMissing,
@@ -43,6 +54,8 @@ describe("the registry", () => {
 			CoreChecks.supersededByUnresolved,
 			CoreChecks.missingIndex,
 			CoreChecks.stale,
+			CoreChecks.shape,
+			CoreChecks.shapeWords,
 			Provenance.bodyCheck,
 			Provenance.gitCheck,
 			Trust.check,
@@ -85,7 +98,26 @@ describe("the registry", () => {
 		assert.deepStrictEqual(PRODUCER_ORDER, [...LINT_CODE_ORDER, "generated-at-drift"]);
 		// Control: the order names real codes, and a code of no check is still placed.
 		assert.isTrue(LINT_CODE_ORDER.every((code) => LintCode.literals.includes(code)));
-		assert.strictEqual(rankOf("stale"), LINT_CODE_ORDER.length - 1);
+		assert.strictEqual(rankOf("stale"), LINT_CODE_ORDER.indexOf("stale"));
+		// `override-unmatched` sits with the config's other two and moves no older code past another.
+		assert.strictEqual(rankOf("override-unmatched"), rankOf("config-okf-version-stale") + 1);
+		assert.strictEqual(rankOf("scaffold-invalid"), rankOf("override-unmatched") + 1);
+		// The shape codes follow every older one.
+		assert.strictEqual(rankOf("shape-section-missing"), rankOf("stale") + 1);
+		assert.strictEqual(rankOf("shape-section-words"), LINT_CODE_ORDER.length - 1);
+	});
+
+	it("places a core-owned family after every other finding, in the families' own order, so a new one moves nothing", () => {
+		const last = rankOf("resource-outside-project", "no-such-check");
+		// The rank of a code no list names is what it was before there were families.
+		assert.strictEqual(last, rankOf("recipes/missing-photo", "recipes/photos"));
+		assert.deepStrictEqual(
+			CORE_CODE_NAMESPACES.map(({ name }) => rankOf(`${name}/any-rule`)),
+			CORE_CODE_NAMESPACES.map((_, at) => last + 1 + at),
+		);
+		assert.strictEqual(rankOf("markdown/line-length", "any"), rankOf("markdown/no-inline-html"));
+		// Control: a malformed code is of no family.
+		assert.strictEqual(rankOf("markdown/MD013"), last);
 	});
 
 	describe("the load-time group", () => {
@@ -211,5 +243,17 @@ describe("the registry", () => {
 				"a lint code that two checks declare needs an entry in this list, with the reason it is split",
 			);
 		});
+	});
+
+	it("marks a check a front end switched off, and leaves one that does not run anyway as it is", () => {
+		const of = (id: string, status: CheckStatus) =>
+			probe({ id, code: "broken-links", scope: "bundle", reads: {}, status }).check;
+		const gone = { unavailable: "no scanner" };
+		const checks = [of("on", "implemented"), of("later", "planned"), of("gone", gone), of("kept", "implemented")];
+		assert.deepStrictEqual(
+			withoutDisabled(checks, new Set(["on", "later", "gone"])).map((check) => check.status),
+			["disabled-by-front-end", "planned", gone, "implemented"],
+		);
+		assert.strictEqual(withoutDisabled(checks, new Set()), checks);
 	});
 });

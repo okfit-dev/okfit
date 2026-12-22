@@ -64,7 +64,8 @@ src/
                               bundle's name when `[bundle] name` is unset, its directory's base name cleaned; `okfit init` names its refusals by it), BundleSet/BundleEntry/CheckoutEntry/ReferenceRoot,
                               BundleSetConfigError, UnknownBundleError: one resolved config as the bundles and checkouts it
                               describes, each bundle with its own governing okfit.toml (profile, lint, references), project
-                              root, access and state; asks `Git` for the origin remote (never an error)
+                              root, access and state; asks `Git` for the origin remote (never an error). A config with no bundle of its own has no
+                              bundle run, so `unknownKeyIssues` puts its `config-unknown-key` findings in `BundleSet.issues`, on the project or the local file
   profiles/
     load.ts                 -- loadProfile (the one loader, `okf/interfaces/profile-contract.md`: the manifest's `[profile] contract` is read first, then `Profile.decodeManifest`,
                                 then, for a profile with code, `register(api)` and a match of the checks it returns to `[checks]`: any
@@ -204,7 +205,12 @@ src/
                                 sources (`walk[root]`, `text[root\0file]`), each parse is a fact (`parsed`, which also reads
                                 `rootFallback[root]`, the root index's declared version), the bundle a step validates is the
                                 `bundle[root]` fact assembled from them, and `linkTargets[root]`, `layout[root]` (what `missing-index`
-                                reads), `walkFindings[root]` (what `load-walk` reads: the walk's findings, then each refused read's) and `declaredVersion[root]` project it. A `full` step
+                                reads), `walkFindings[root]` (what `load-walk` reads: the walk's findings, then each refused read's) and `declaredVersion[root]` project it; so does `conceptPaths[root]`, which files are concepts, equal as a set, read only for an override with `kinds`. `outline[root\0file]` (`Facts.Outline`: a concept's `MarkdownOutline`, a new value on every reparse,
+                                never cut off because it holds its document) and `outlineShape[root\0file]` (`Facts.OutlineShape`: its offset-free
+                                `shape` under `Equal.equals`, so a prose or offset-only edit leaves it and the checks that read it) are made on
+                                first read, from the parse, and released before it. `markdown[root\0file]` (`Facts.Markdown`: the text and the parse of
+                                any Markdown file, concept or not) is made on first read from the text, reuses a concept's own document, is
+                                equal while the text is, and is released before the parse and the text. A `full` step
                                 reads the whole bundle (`Bundle.read`); an `edit` step re-reads only the files touched since the
                                 root was last read (`Bundle.readFile`) and reads the whole bundle when it has nothing to go on.
                                 Reads go through the overlay file system
@@ -229,16 +235,16 @@ src/
                                 `GitFacts`/`DiskFacts`: `resources` and `surfaces` and `references` (`requires: ["disk"]`) and `untracked`
                                 (`requires: ["git", "disk"]`, so never on an `edit` event); the bodies are the lints' own
                                 (`resourceFindings`, `surfaceFindings`, `referenceFindings`, `untrackedFindings`), shared so the two cannot
-                                drift; `EngineOptions.disabledChecks` (check ids) leaves a check unavailable, so it is not run and reports nothing),
+                                drift; `EngineOptions.disabledChecks` (check ids) marks a check `disabled-by-front-end`, so it is not run and reports nothing),
                                 engineFacts.ts (EngineFacts.ProjectRoot, the bundle's project root; EngineFacts.References, the set step's
                                 reference context per bundle, a source family compared structurally by `sameReferenceContext`;
                                 EngineFacts.CitedReferences, document scope: the declared roots of the names one document's `resource`
                                 values cite (`citedNamesOf`), a family the runner keys by root and names, compared by `sameCitedReferences`;
                                 `untracked` reads it and judges a reference only under a root with `ReferenceRoot.own`: the consumer's repository names it
                                 and no declared checkout holds the directory it lands in; a root in a checkout is skipped without asking git),
-                                status.ts (@public, the exception under checks/: CheckStatusEntry, CheckLastRun, DescribeChecksInput,
+                                status.ts (@public, the exception under checks/: CheckStatusEntry, CheckStatusName (the one status list), CheckLastRun, DescribeChecksInput,
                                 describeChecks (pure: the built-in registry plus the loaded profile's `checks`, each with its severity (a profile code's default is its manifest's `[codes]` default, passed as `severityFor`'s `declared`; so is the runner's severity family's)
-                                (`mixed` when its codes differ) and status: `planned` or `unavailable` as declared, `disabled-by-front-end`
+                                (`mixed` when its codes differ, or an override gives one of them another severity) and status: `planned` or `unavailable` (with its `reason`, one plain line) as declared, `disabled-by-front-end`
                                 for a `disabledChecks` id, `disabled-by-config` when every code is `off`, else `implemented`;
                                 `config-local-tracked` is a set-step finding and never listed), ConfigSourceState and
                                 describeConfigStates (each config source `committed`, or `rejected` with its reason as one plain line,
@@ -246,15 +252,18 @@ src/
                                 `Engine.checkStatus(root)` adds `last_run` (age against the engine clock, the stored refresh reason) from
                                 `Runner.lastRuns(root)`; `okfit context` and `describe_vocabulary` call the pure two; a manifest check whose code did not load is listed after
                                 the registry's with status `profile-code-disallowed` or `checkout-untrusted`, by `unloadedChecksOf`),
+                                severity.ts (isConfigurableCode: a core lint code, a core-owned family's or a profile's; configuredScope: what the
+                                config gives it, a base severity and overrides (core's `scopedSeverityFor`), where only a profile's code reads the profile's `[codes]` default; the runner and status.ts both use it;
+                                `CodeScope` adds the prefix that makes a bundle path the config's; offEverywhere; kindOf: a file's `FileKind`),
                                 registry.ts (BUILTIN_CHECKS: the two load-time checks (`load-walk`, `load-document`), then core's checks in `LINT_CODE_ORDER` (`broken-links`, the
-                                per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, `scaffold-invalid` (reads `Facts.Scaffolds`), both halves of `actor-email`,
-                                `missing-index`) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below); a root's checks are these plus its loaded profile's `checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
+                                per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid` (reads `Facts.Scaffolds`), both halves of `actor-email`,
+                                `missing-index`; last `stale`, `shape` and the planned `shape-words`) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below); a root's checks are these plus its loaded profile's `checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
                                 PRODUCER_ORDER: core's LINT_CODE_ORDER then `generated-at-drift`, the order of a file's findings in a report;
                                 rankOf(code, checkId): the load-time codes all rank -1, ahead of every producer, so a file's load findings lead
                                 it in the load's order; core's codes (and `generated-at-drift`) rank by code; the trailing checks (`verified-drift`,
                                 `resources`, `untracked`, `publications`, `surfaces`, `references`: TRAILING_ORDER) rank by the check that reported,
-                                so `resource-outside-project`, which two checks report, sits in each one's own place),
-                                configFacts.ts (makeConfigFacts: `Facts.TypeRules` (REC-8: only `concepts` and, per type, `required`, `require_verified`, `fields` (core's `TYPE_RULE_KEYS`; a description edit reruns no reader), an allow-list, so a later `[types.<Name>]` key is left out until it has a projection), `Tags` (the tag definitions and `[concepts.tags] required`), `Scaffolds` (each type's `Scaffold.of` Result, held as a failure rather than reported: a finding for a bad scaffold is the new-codes work, so it waits for a new lint code), `Actors`, `ConfigFile` (its `extensionKeys`, the top-level unknown keys, and its `unknownPaths`, the keys of `OkfitConfig.unknownPaths` sorted: the dotted keys the config wire ignored under a known table, from any config file; `config-unknown-key` reports the top-level ones first) and `NonConcepts`, each a
+                                so `resource-outside-project`, which two checks report, sits in each one's own place; a core-owned family's code ranks after all of those, in the families' order),
+                                configFacts.ts (makeConfigFacts: `Facts.TypeRules` (REC-8: only `concepts` and, per type, `required`, `require_verified`, `fields` (core's `TYPE_RULE_KEYS`; a description edit reruns no reader), an allow-list, so a later `[types.<Name>]` key is left out until it has a projection), `Shapes` (every type's `Shape.resolve`d shape in one map for the bundle; a type with none, or `false`, has no entry), `Tags` (the tag definitions and `[concepts.tags] required`), `Scaffolds` (each type's `Scaffold.of` Result, held as a failure rather than reported: a finding for a bad scaffold is the new-codes work, so it waits for a new lint code), `Actors`, `ConfigFile` (its `extensionKeys`, the top-level unknown keys, and its `unknownPaths`, the keys of `OkfitConfig.unknownPaths` sorted: the dotted keys the config wire ignored under a known table, from any config file; `config-unknown-key` reports the top-level ones first), `UnknownLintKeys` (core's `unknownFamilyKeys` under the bundle's profile), `OverrideSelectors` (without an override whose `files` and `kinds` are the profile's own) and `NonConcepts`, each a
                                 family fact over the root's inputs source holding only its part of the config, under structural
                                 equality, so another key's change does not move it),
                                 runner.ts (makeRunner: `due` the runs a check owes a root, `run` them (each inside the bundle's `repositoryTrustFor`, which
@@ -264,7 +273,10 @@ src/
                                 `apply` on every `full` event and on the first event of either tier that validates something; a memoized check's `run`
                                 input carries no `now`):
                                 - owed: a check whose read facts' revisions, or whose codes' `severity[<root>\0<code>]`
-                                  facts, moved, or with no stored result; a check whose codes are all `off` is not run.
+                                  facts, moved, or with no stored result; a check whose codes are all `off`, in `[lint]` and in every override, is not run.
+                                  The severity fact holds a `CodeScope` and each finding is resolved at its own file (one about no file at the base).
+                                  A document run whose codes are all off at its file stores an empty result. A check with a `kinds` override of one of
+                                  its codes also depends on `conceptPaths`
                                   An `edit` event asks only about the pairs (check x scope key) whose nodes the graph's
                                   `watch` told the runner moved; a `full` event asks about every pair (`Runner.stats`
                                   counts the stored results examined; `__test__/utils/scanRunner.ts` is the old scan, the fuzz's oracle)
@@ -272,7 +284,7 @@ src/
                                   `EngineEvent.refresh` asks, its reads moved, it has no result, or its `refresh` policy
                                   answers refresh (`maxAge`: age at the event's `now` >= it; `check`: asked on every `full`
                                   event over the facts it lists; no policy: every `full` event)
-                                - the input a memoized check receives names the check's codes that are `off` (`off`); a document-scope
+                                - the input a memoized check receives names the check's codes that are `off` (`off`: at the file for a document run, everywhere for a bundle run); a document-scope
                                   check that fails the same way for several documents leaves one diagnostic per document; the CLI and the MCP
                                   `validate_bundle` fold them with `foldCheckFailures` (render/failures.ts) after their own scope is applied
                                 - `EngineOptions.disabledChecks` ids that name no check (of the registry, of any named profile, or the set step's
@@ -480,7 +492,8 @@ src/
                                     over a set, shared by the CLI and the MCP server), setLevelFindings (the findings of the set itself)
     stale.ts                         -- staleSetReport (the stale envelope of a run over entries of a set, as `okfit stale --format json` prints it)
     plainLine.ts                     -- plainLine, untrustedLine (500), UNTRUSTED_LINE_CAP: thin wrappers over the kit's `UntrustedText.line` (invisible/bidi/TAG removed, controls, breaks and blank fillers to a space, whitespace collapsed; a joiner between pictographs kept); names and paths use `UntrustedText.verbatim` directly, and the CLI's oneLine calls `UntrustedText.line` in `whitespace: "preserve"` mode
-    sort.ts                          -- RenderedDiagnostic, DiagnosticSource (incl. "migrate"), collect, sort (pure)
+    source.ts                        -- DiagnosticSource (the typed set: core's CodeSource and "migrate"), KNOWN_SOURCES, ReportSource (the open string of published JSON)
+    sort.ts                          -- RenderedDiagnostic, collect (a lint finding of a core-owned family takes the family's source), sort (pure)
     json.ts                           -- JsonDiagnostic/Envelope/ErrorEnvelope/Summary (`fix`, `target`, `migration_findings`), json, jsonError (pure)
     exit.ts                           -- Tally, tally, forDiagnostics (pure)
     grants.ts                          -- TrustEnvelope, trustEnvelope, TrustGrantRow (`okfit trust` and `okfit untrust --format json`)

@@ -158,6 +158,14 @@ describe("Diagnostic", () => {
 				"profile-unloadable",
 				"profile-contract-unsupported",
 				"profile-code-skipped",
+				"shape-section-missing",
+				"shape-section-order",
+				"shape-section-content",
+				"shape-section-unexpected",
+				"shape-section-duplicate",
+				"shape-lead-missing",
+				"shape-section-words",
+				"override-unmatched",
 			];
 			assert.deepStrictEqual([...codes].sort(), [...LintCode.literals].sort());
 			for (const code of codes) {

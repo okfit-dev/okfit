@@ -4,6 +4,7 @@ import { Digest } from "effect/crypto";
 import type { AnyCheck, CheckReads, Check as CheckType, MemoizedInput, OpaqueInput } from "../src/Check.js";
 import { Check } from "../src/Check.js";
 import { isLintCode } from "../src/Diagnostic.js";
+import type { MarkdownFile } from "../src/Facts.js";
 import { Facts } from "../src/Facts.js";
 import { DiskFacts, GitFacts } from "../src/OutsideFacts.js";
 
@@ -68,10 +69,15 @@ describe("Check.make", () => {
 		}
 	});
 
-	it("refuses a code in a reserved namespace, however well formed", () => {
-		for (const code of ["markdown/x", "style/avoid", "security/leak", "core/x", "okfit/x", "none/x", "stale/x"]) {
+	it("refuses a code in a reserved namespace no core family uses", () => {
+		for (const code of ["markdown/default", "style/avoid", "security/leak", "core/x", "okfit/x", "none/x", "stale/x"]) {
 			assert.throws(() => Check.make({ ...base, codes: [code], kind: "memoized" }), new RegExp(code));
 		}
+	});
+
+	it("accepts a core-owned family's code under the family's source", () => {
+		const made = Check.make({ ...base, source: "markdown", codes: ["markdown/line-length"], kind: "memoized" });
+		assert.deepStrictEqual([made.source, made.codes], ["markdown", ["markdown/line-length"]]);
 	});
 
 	it("a memoized check may require the engine's Digest and no other service", () => {
@@ -300,6 +306,34 @@ describe("Check.make", () => {
 		);
 	});
 
+	it("Facts.Markdown is one document's text and parse: a document-scope check reads it, a wider one may not", () => {
+		const made = Check.make({
+			...base,
+			codes: ["broken-links"],
+			kind: "memoized",
+			reads: { markdown: Facts.Markdown },
+			run: ({ values }) => {
+				// Type-level: the value is a file's text and parse, or nothing.
+				const held: MarkdownFile | undefined = values.markdown;
+				assert.isUndefined(held?.document);
+				return Effect.succeed([]);
+			},
+		});
+		assert.strictEqual(made.reads.markdown, Facts.Markdown);
+		assert.strictEqual(Facts.Markdown.name, "Markdown");
+		assert.throws(
+			() =>
+				Check.make({
+					...base,
+					scope: "bundle",
+					codes: ["broken-links"],
+					kind: "memoized",
+					reads: { markdown: Facts.Markdown },
+				}),
+			/Markdown|markdown/,
+		);
+	});
+
 	it("types a run's values from its reads", () => {
 		const made = Check.make({
 			...base,
@@ -315,6 +349,26 @@ describe("Check.make", () => {
 			never
 		> = made;
 		assert.strictEqual(typed.id, "x");
+	});
+
+	it("takes an unavailable status only with a reason, and never the front end's marker", () => {
+		const made = Check.make({
+			...base,
+			codes: ["broken-links"],
+			kind: "memoized",
+			status: { unavailable: "no scanner for this platform" },
+		});
+		assert.deepStrictEqual(made.status, { unavailable: "no scanner for this platform" });
+		for (const reason of ["", " \n", "\u200b\u001b"]) {
+			assert.throws(
+				() => Check.make({ ...base, codes: ["broken-links"], kind: "memoized", status: { unavailable: reason } }),
+				/unavailable and gives no reason/,
+			);
+		}
+		assert.throws(
+			() => Check.make({ ...base, codes: ["broken-links"], kind: "memoized", status: "disabled-by-front-end" }),
+			/disabled-by-front-end/,
+		);
 	});
 });
 

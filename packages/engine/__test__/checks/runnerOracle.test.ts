@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { FactGraph } from "@effected/facts";
-import type { AnyCheck, OkfitConfig } from "@okfit/core";
+import type { AnyCheck, MarkdownFile, OkfitConfig } from "@okfit/core";
 import { Diagnostic, Facts } from "@okfit/core";
 import { Context, DateTime, Duration, Effect, Option } from "effect";
 import { EngineFacts } from "../../src/checks/engineFacts.js";
@@ -48,13 +48,16 @@ const TIMEOUTS = { sample: 120_000, full: 600_000 } as const;
 const STEPS = 28;
 const DEPTH = testDepth();
 
-const DISK = ["d0.md", "d1.md", "d2.md", "d3.md"];
+/** A file that is never a concept, whatever is written to it. */
+const PLAIN_FILE = "n0.md";
+const DISK = ["d0.md", "d1.md", "d2.md", "d3.md", PLAIN_FILE];
 const EXTRA = ["e0.md", "e1.md"];
 const all = [...DISK, ...EXTRA];
 const at = (file: string) => `${ROOT}/${file}`;
 
 /** The text of document `file` in variant `variant`: prose, a marker some check reacts to, a heading, a link. */
 const textOf = (file: string, variant: number, others: ReadonlyArray<string>): string => {
+	if (file === PLAIN_FILE) return `# Notes\n\n${"Plain. ".repeat(variant)}\n`;
 	const title = file.replace(".md", "").toUpperCase();
 	const target = others[variant % others.length] ?? file;
 	switch (variant % 10) {
@@ -111,6 +114,18 @@ const checksOf = (): ReadonlyArray<AnyCheck> => [
 		],
 	}).check,
 	probe({
+		id: "fz-markdown",
+		code: "footnote-source-unknown",
+		scope: "document",
+		reads: { markdown: Facts.Markdown },
+		give: ({ file, values }) => {
+			const held = values.markdown as MarkdownFile | undefined;
+			return [
+				finding(file ?? "", "footnote-source-unknown", `text ${held?.text.length} of ${held?.document?.source.length}`),
+			];
+		},
+	}).check,
+	probe({
 		id: "fz-layout",
 		code: "unknown-type",
 		scope: "bundle",
@@ -156,11 +171,28 @@ const CONFIGS = [
 	{ broken_links: "off", superseded_by_unresolved: "off" },
 ] as const;
 
-/** What an engine is pinned with: the lint tables a `config` step cycles through, and the profile. */
+/**
+ * What an engine is pinned with: the lint tables a `config` step cycles through (and the `[overrides]` beside each, index
+ * for index), the profile, the types when they are not `sessionConfig()`'s, and the text an `edit` step writes when it is
+ * not `textOf`'s.
+ */
 interface Setup {
 	readonly configs: ReadonlyArray<OkfitConfig["lint"]>;
 	readonly profile: Option.Option<LoadedProfile>;
+	readonly types?: OkfitConfig["types"];
+	readonly overrides?: ReadonlyArray<OkfitConfig["overrides"]>;
+	readonly text?: typeof textOf;
 }
+
+/** The config `setup` pins at the place `index` of its cycle; the empty lint table with no override when there is none. */
+const configOf = (setup: Setup, index?: number): OkfitConfig => {
+	const overrides = index === undefined ? undefined : setup.overrides?.[index];
+	return {
+		...sessionConfig(index === undefined ? {} : setup.configs[index]),
+		...(setup.types === undefined ? {} : { types: setup.types }),
+		...(overrides === undefined ? {} : { overrides }),
+	};
+};
 
 const PLAIN: Setup = { configs: CONFIGS, profile: Option.none() };
 
@@ -206,7 +238,7 @@ const disk = Object.fromEntries(DISK.map((file) => [at(file), textOf(file, 0, DI
 const build = (extra: EngineExtra, setup: Setup) =>
 	Effect.gen(function* () {
 		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: checksOf(), ...extra });
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), profile: setup.profile }))]);
+		yield* committing(engine, [pinned(inputsAt(ROOT, { config: configOf(setup), profile: setup.profile }))]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return engine;
 	}).pipe(Effect.provide(enginePlatform(disk)));
@@ -232,7 +264,9 @@ const apply = (engine: EngineShape, setup: Setup, step: Step, minutes: number) =
 			engine.dispatch({ ...eventOf(changes, { validate: [ROOT], tier }), now, refresh });
 		switch (step.kind) {
 			case "edit":
-				return seenOf(yield* dispatch([edited(at(step.file), textOf(step.file, step.variant, all))], "edit"));
+				return seenOf(
+					yield* dispatch([edited(at(step.file), (setup.text ?? textOf)(step.file, step.variant, all))], "edit"),
+				);
 			case "full":
 				return seenOf(yield* dispatch([], "full", step.refresh));
 			case "add":
@@ -241,7 +275,7 @@ const apply = (engine: EngineShape, setup: Setup, step: Step, minutes: number) =
 				return seenOf(yield* dispatch([closed(at(step.file))], "edit"));
 			case "config":
 				yield* committing(engine, [
-					pinned(inputsAt(ROOT, { config: sessionConfig(setup.configs[step.at]), profile: setup.profile })),
+					pinned(inputsAt(ROOT, { config: configOf(setup, step.at), profile: setup.profile })),
 				]);
 				return seenOf(yield* dispatch([], "edit"));
 			case "later":
@@ -249,12 +283,16 @@ const apply = (engine: EngineShape, setup: Setup, step: Step, minutes: number) =
 		}
 	});
 
-/** Walks `SEEDS` seeds of random steps through the runner and the scan, and says how many runs and findings it saw. */
+/**
+ * Walks `SEEDS` seeds of random steps through the runner and the scan, and says how many runs and findings it saw. `plain` is how
+ * often the reader of `Facts.Markdown` ran for the file that is no concept.
+ */
 const compareOver = (setup: Setup, mark: string) =>
 	Effect.gen(function* () {
 		let compared = 0;
 		let marked = 0;
 		let found = 0;
+		let plain = 0;
 		for (let seed = 1; seed <= SEEDS[DEPTH]; seed++) {
 			const real = yield* build({}, setup);
 			const scan = yield* build({ runner: makeScanRunner }, setup);
@@ -269,10 +307,11 @@ const compareOver = (setup: Setup, mark: string) =>
 				assert.deepStrictEqual(ours.report, theirs.report, `report, ${where}`);
 				compared += ours.runs.length;
 				marked += ours.runs.filter((run) => run.startsWith(`${mark}|`)).length;
+				plain += ours.runs.filter((run) => run.startsWith(`fz-markdown|${ROOT}|${PLAIN_FILE}|`)).length;
 				found += ours.report.filter((line) => line.includes(mark)).length;
 			}
 		}
-		return { compared, marked, found };
+		return { compared, marked, found, plain };
 	});
 
 describe("the runner against the scan it replaced", () => {
@@ -280,9 +319,11 @@ describe("the runner against the scan it replaced", () => {
 		`gives the scan's runs and report over random events (${SEEDS[DEPTH]} seeds)`,
 		() =>
 			Effect.gen(function* () {
-				const { compared } = yield* compareOver(PLAIN, "fz-text");
+				const { compared, plain } = yield* compareOver(PLAIN, "fz-text");
 				// Control: the walk ran checks, so equal lists are not equal for being empty.
 				assert.isAbove(compared, SEEDS[DEPTH] * 20);
+				// The reader of the Markdown fact ran for the file that is no concept, as it was edited.
+				assert.isAbove(plain, SEEDS[DEPTH]);
 			}),
 		TIMEOUTS[DEPTH],
 	);
@@ -306,6 +347,54 @@ describe("the runner against the scan it replaced", () => {
 				};
 				const { compared, marked, found } = yield* compareOver(setup, "fz/gate");
 				// Control: the profile's check ran, and reported, so equal lists are not equal for being empty.
+				assert.isAbove(compared, SEEDS[DEPTH] * 20);
+				assert.isAbove(marked, SEEDS[DEPTH]);
+				assert.isAbove(found, SEEDS[DEPTH]);
+			}),
+		TIMEOUTS[DEPTH],
+	);
+
+	// The shape check reads the outline facts and the resolved shapes: its runs and findings must be the scan's as headings
+	// come and go and its code is switched off and on.
+	it.effect(
+		`gives the scan's runs and report over a type that declares a shape (${SEEDS[DEPTH]} seeds)`,
+		() =>
+			Effect.gen(function* () {
+				// `textOf` writes `## Heading N` for every N of an edit that ends in 3. With `Heading 3` alone the sampled seeds
+				// never write the section, so no finding would ever clear.
+				const aliases = [13, 23, 33, 43, 53, 63].map((variant) => `Heading ${variant}`);
+				const setup: Setup = {
+					profile: Option.none(),
+					configs: [{}, { shape_section_missing: "off" }, { shape_section_missing: "error" }],
+					types: { Module: { shape: { sections: { heading: { heading: "Heading 3", aliases } } } } },
+				};
+				const { compared, found } = yield* compareOver(setup, "shape-section-missing");
+				// Control: the shape was missed, and reported, so equal lists are not equal for being empty.
+				assert.isAbove(compared, SEEDS[DEPTH] * 20);
+				assert.isAbove(found, SEEDS[DEPTH]);
+			}),
+		TIMEOUTS[DEPTH],
+	);
+
+	// An override gives a code a severity per file: by path, over a base that is off; by kind, where a document that stops
+	// being a concept (every fourth variant is no concept) moves the severity of findings nothing else touched.
+	it.effect(
+		`gives the scan's runs and report as overrides come and go and files stop being concepts (${SEEDS[DEPTH]} seeds)`,
+		() =>
+			Effect.gen(function* () {
+				const setup: Setup = {
+					profile: Option.none(),
+					configs: [{}, { broken_links: "off" }, {}, {}],
+					overrides: [
+						undefined,
+						{ a: { files: ["okf/d0.md", "okf/e*.md"], lint: { broken_links: "error" } } },
+						{ a: { kinds: ["concept"], lint: { broken_links: "off" } } },
+						{ a: { kinds: ["bundle-file"], lint: { frontmatter_missing: "off", broken_links: "info" } } },
+					],
+					text: (file, variant, others) => (variant % 4 === 0 ? "# Plain\n" : textOf(file, variant, others)),
+				};
+				const { compared, marked, found } = yield* compareOver(setup, "broken-links");
+				// Control: the check ran, and reported, so equal lists are not equal for being empty.
 				assert.isAbove(compared, SEEDS[DEPTH] * 20);
 				assert.isAbove(marked, SEEDS[DEPTH]);
 				assert.isAbove(found, SEEDS[DEPTH]);

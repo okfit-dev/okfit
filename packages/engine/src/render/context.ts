@@ -14,6 +14,7 @@ import type { LoadedProfile } from "../profiles/load.js";
 import { ProfileCodeState } from "../profiles/load.js";
 import { JsonConfigSource, SetDiagnosticsField, copyConfigSources } from "./json.js";
 import { untrustedLine } from "./plainLine.js";
+import { ReportSource } from "./source.js";
 
 /** One enumerated value of a `fields[]` entry. @public */
 export const ContextFieldValue = Schema.Struct({
@@ -188,7 +189,7 @@ export type ContextProfileSource = typeof ContextProfileSource.Type;
 export const ContextCode = Schema.Struct({
 	code: Schema.String,
 	owner: Schema.String,
-	source: CheckStatusEntry.fields.source,
+	source: ReportSource,
 	default: LintLevel,
 	severity: Schema.Union([DiagnosticSeverity, Schema.Literal("off")]),
 	description: Schema.String,

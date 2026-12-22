@@ -27,6 +27,7 @@ export type {
 	CheckReads,
 	CheckScope,
 	CheckStatus,
+	CheckUnavailable,
 	MemoizedInput,
 	OpaqueInput,
 	ReadValues,
@@ -45,6 +46,8 @@ export {
 	readConfinedString,
 } from "./ConfinedRead.js";
 export { CoreChecks } from "./CoreChecks.js";
+export type { CodeSource, CoreCodeNamespace } from "./CoreCode.js";
+export { CORE_CODE_NAMESPACES, MarkdownCode, coreNamespaceOf } from "./CoreCode.js";
 export type { LogEntry, MalformedStaleAfter, RenderIndexOptions, StaleConcept } from "./Derive.js";
 export { Derive, Staleness, TrustTier } from "./Derive.js";
 export {
@@ -60,12 +63,25 @@ export type {
 	BundleLayout,
 	ConfigFileFacts,
 	FactKey,
+	MarkdownFile,
+	OverrideSelectors,
+	ResolvedShapes,
 	Scaffolds,
 	TagRules,
 	TypeRule,
 	TypeRules,
 } from "./Facts.js";
-export { Facts, TYPE_RULE_KEYS } from "./Facts.js";
+export { Facts, ProfileFacts, TYPE_RULE_KEYS } from "./Facts.js";
+export type { LintProfile, UnknownLintKey } from "./FamilyConfig.js";
+export { unknownFamilyKeys, unknownLintKeys } from "./FamilyConfig.js";
+export type {
+	FileSelector,
+	FileSubject,
+	ResolvedSeverity,
+	ScopedSeverity,
+	SeverityOverride,
+} from "./FileScope.js";
+export { FileKind, selectsFile, severitiesOf, severityAt } from "./FileScope.js";
 export { Generated } from "./Generated.js";
 export {
 	GENERATED_AT_TOLERANCE,
@@ -92,15 +108,16 @@ export {
 	IntegrityVerified,
 	OKFIT_KEY_PREFIX,
 } from "./Integrity.js";
+export { unknownConfigKeys } from "./internal/checks/config.js";
 export { unknownPathSource } from "./internal/unknownPaths.js";
-export type { LintKey, LintProfile, UnknownLintKey } from "./LintTable.js";
+export type { LintKey } from "./LintTable.js";
 export {
+	FamilyLintTable,
 	LintConfig,
 	LintNamespaceTable,
 	PROFILE_MAY_DEFAULT,
 	lintKeyFor,
 	lintNamespaceTable,
-	unknownLintKeys,
 } from "./LintTable.js";
 export { LogDocument, LogGroup, LogItem } from "./LogDocument.js";
 export type {
@@ -162,6 +179,19 @@ export {
 	ScaffoldOptionMissing,
 	ScaffoldOptionUnknown,
 } from "./Scaffold.js";
+export type {
+	ResolvedShape,
+	ResolvedShapeSection,
+	ShapeContentKind,
+	ShapeDeclaration,
+	ShapeFinding,
+	ShapeFixRefusal,
+	ShapeNote,
+	ShapeSection,
+	ShapeTable,
+	ShapeUnmet,
+} from "./Shape.js";
+export { Shape } from "./Shape.js";
 export { Source, UsageWindow } from "./Source.js";
 export { DerivedStatus, Status } from "./Status.js";
 export { Timestamp } from "./Timestamp.js";

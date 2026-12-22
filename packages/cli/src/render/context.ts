@@ -142,7 +142,8 @@ const checkoutLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 };
 
 /**
- * The check block: one line per check that does not run as implemented (`check <id>: <status>`), then how many do. Short on
+ * The check block: one line per check that does not run as implemented (`check <id>: <status>`, and why
+ * when it is unavailable), then how many do. Short on
  * purpose, since the session-start orientation can print it into every session; the full list is `--format json`'s
  * `checks`. Nothing for an envelope that lists none.
  */
@@ -152,7 +153,10 @@ const checkLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 	return [
 		...envelope.checks
 			.filter((check) => check.status !== "implemented")
-			.map((check) => `check ${oneLine(check.id)}: ${check.status}`),
+			.map(
+				(check) =>
+					`check ${oneLine(check.id)}: ${check.status}${check.reason === undefined ? "" : ` (${oneLine(check.reason)})`}`,
+			),
 		`checks: ${implemented} implemented`,
 	];
 };

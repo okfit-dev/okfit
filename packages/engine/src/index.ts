@@ -9,7 +9,13 @@
 // can name them through this package (TS 7.1 TS2883).
 export type { AppDirs, Xdg, XdgEnvError } from "@effected/xdg";
 export type { DescribeChecksInput } from "./checks/status.js";
-export { CheckStatusEntry, ConfigSourceState, describeChecks, describeConfigStates } from "./checks/status.js";
+export {
+	CheckStatusEntry,
+	CheckStatusName,
+	ConfigSourceState,
+	describeChecks,
+	describeConfigStates,
+} from "./checks/status.js";
 export { assertWritable, readOnlySource, writableOf } from "./config/access.js";
 export type { DiscoveredConfig } from "./config/anchor.js";
 export { resolveBundleRoot, resolveProjectRoot } from "./config/anchor.js";
@@ -250,8 +256,10 @@ export {
 } from "./render/query.js";
 export type { CollectedSet } from "./render/set.js";
 export { collectSet, describeBundle, setEnvelope, setLevelFindings } from "./render/set.js";
-export type { DiagnosticSource, RenderedDiagnostic } from "./render/sort.js";
+export type { RenderedDiagnostic } from "./render/sort.js";
 export { collect, sort } from "./render/sort.js";
+export type { DiagnosticSource } from "./render/source.js";
+export { KNOWN_SOURCES, ReportSource } from "./render/source.js";
 export { MalformedStaleItem, StaleEnvelope, StaleItem, staleEnvelope, staleSetReport } from "./render/stale.js";
 export { PublicationEnvelope, SyncEnvelope, syncEnvelope } from "./render/sync.js";
 export type { VerifyEnvelopeRefusalReason } from "./render/verify.js";

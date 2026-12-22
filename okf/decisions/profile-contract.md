@@ -1,13 +1,17 @@
 ---
 type: Decision
 title: A profile is a manifest plus an optional module that gets okfit's runtime as an argument
-description: Why a profile is split into a TOML manifest and a code module, why the module receives the running okfit's values instead of importing them, why every profile code and check id is namespaced with no bare alias, why one loader serves every profile, and what a profile may not define.
+description: Why a profile is split into a TOML manifest and a code module, why the module receives the running okfit's values instead of importing them, why the facts it may read are a frozen list, when the contract version starts to move, why every profile code and check id is namespaced with no bare alias, why one loader serves every profile, and what a profile may not define.
 tags:
   - architecture
   - config
 sources:
   - resource: ../../packages/core/src/Profile.ts
     title: The public contract, the manifest schema, ProfileApi and the helpers.
+  - resource: ../../packages/core/src/Facts.ts
+    title: Facts and ProfileFacts, the frozen list a profile's code gets.
+  - resource: https://github.com/okfit-dev/okfit/issues/736
+    title: The question of what ProfileApi promises when core adds a fact.
   - resource: ../../packages/engine/src/profiles/load.ts
     title: The one loader and the check-to-manifest match.
   - resource: ../../packages/profiles/src/builtin.ts
@@ -16,11 +20,11 @@ sources:
     title: What the contract is, from a profile author's side.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T05:19:34Z
+  at: 2026-12-22T01:32:24Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: c6cd91363f730258
+    body: d3a4879c4696b205
 ---
 
 # A profile is a manifest plus an optional module that gets okfit's runtime as an argument
@@ -43,10 +47,18 @@ must still describe its vocabulary when its code is withheld. The contract itsel
 - **The module receives okfit's runtime as an argument and imports only types.** `register(api)` gets `Check`,
   `Facts`, `Diagnostic`, `DiagnosticRange`, `Effect`, `Path` and `Digest` from the running okfit. Peer-importing
   `@okfit/core` and `effect` was rejected: a globally installed okfit and a repository's own dependencies resolve
-  different copies, and an Effect from another copy cannot be run. The cost is a narrower API for authors. Widening
-  `ProfileApi`, like adding a manifest key, is a new contract version, so an older okfit refuses a profile that uses
-  it with `profile-contract-unsupported` and its clear message, not with `manifest-invalid` or `code-failed`; a
+  different copies, and an Effect from another copy cannot be run. The cost is a narrower API for authors. From okfit
+  1.0.0 on, widening `ProfileApi`, like adding a manifest key, is a new contract version, so an older okfit refuses a
+  profile that uses it with `profile-contract-unsupported` and its clear message, not with `manifest-invalid` or `code-failed`; a
   version-floor key in the manifest was rejected, because the contract major already is the floor.
+- **`ProfileApi` is frozen at the surface it has today, and grows later by additions (Spencer, on issue 736).**
+  `api.Facts` is `ProfileFacts`, the fourteen facts a profile had when the ruling was made, and not core's whole `Facts`.
+  A new core fact is left out on purpose, so core can add one for its own checks, as it did for document shapes, without
+  promising it to every profile; putting one in the list is a decision of its own. Growing the surface before freezing it
+  was rejected, and so was marking a part of it unstable.
+- **Contract versions start to increment at okfit 1.0.0, not before (Spencer, 2026-12-21).** Until then contract 1
+  changes in place. The cost is that an older okfit refuses a profile that uses a newer key with `manifest-invalid`,
+  not with the message about versions.
 - **Every code and check id a profile owns is `<namespace>/<name>`, the namespace being `[profile] name`, with no
   bare alias.** A later core code cannot collide with a published profile's. The five codes the default profile
   once reported bare (`publication-drift`, `publication-orphan` and the three `project-*`) were renamed to

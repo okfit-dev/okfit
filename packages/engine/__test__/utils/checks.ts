@@ -1,4 +1,4 @@
-import type { AnyCheck, CheckReads, CheckScope, CheckStatus, RefreshPolicy } from "@okfit/core";
+import type { AnyCheck, CheckReads, CheckScope, CheckStatus, CodeSource, RefreshPolicy } from "@okfit/core";
 import { Check, Diagnostic } from "@okfit/core";
 import { Effect } from "effect";
 
@@ -17,8 +17,8 @@ export interface ProbeOptions {
 	readonly code: string;
 	/** More codes the check may emit, after `code`. */
 	readonly alsoCodes?: ReadonlyArray<string>;
-	/** The report source of the check; `core.lint` unless it declares a profile's code. */
-	readonly source?: "core.lint" | "core.conformance" | "profile";
+	/** The report source of the check; `core.lint` unless it declares a profile's code or a core-owned family's. */
+	readonly source?: CodeSource;
 	readonly scope: CheckScope;
 	readonly reads: CheckReads;
 	readonly status?: CheckStatus;

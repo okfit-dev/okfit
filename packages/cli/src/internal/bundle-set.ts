@@ -200,9 +200,10 @@ export const describeNoBundles = (input: {
 };
 
 /**
- * The one line every command that runs over the set prints when the set holds no bundle at all (a knowledge repository
- * that has none yet), or `undefined` when it holds any, mounted or not. A command prefixes it as its own output needs
- * (`graph` as a comment); none changes an exit code, as an absent bundle never does.
+ * The one line `validate`, `lint`, `stale`, `sync`, `graph`, `query list` and `context` print in text output when the
+ * set holds no bundle at all (a knowledge repository that has none yet), or `undefined` when it holds any, mounted or
+ * not. A command prefixes it as its own output needs (`graph` as a comment); none changes an exit code, as an absent
+ * bundle never does. A command that needs one bundle quotes it in its usage error instead (`noneAvailable`).
  *
  * @internal
  */
@@ -224,10 +225,12 @@ export const noBundlesLine = (
 
 /**
  * The findings of the set itself (`set.issues`: a checkout whose root config does not parse or cannot be read, a
- * hostile nested checkout, a rejected discovered name), for every command that runs over the set: none when
- * `--bundle` names one bundle, as `validate` does. `lines` is the `project (<root>)` heading and one line per finding,
- * as `validate`'s text prints them; `json` is the envelope's `diagnostics` key; `code` is what they contribute to an
- * exit code (`sync` and `stale` count it; the listings `graph`, `query list` and `context` only print).
+ * hostile nested checkout, a rejected discovered name, an unknown key of a config with no bundle of its own), for
+ * `stale`, `sync`, `graph`, `query list` and `context`: none when `--bundle` names one bundle. `validate` and `lint`
+ * print the same findings through `reportOf`; no other command prints those of the project's set. `lines` is the
+ * `project (<root>)` heading and one line per finding, as `validate`'s text prints them; `json` is the envelope's
+ * `diagnostics` key; `code` is what they contribute to an exit code (`sync` and `stale` count it; the listings `graph`,
+ * `query list` and `context` only print).
  *
  * @internal
  */

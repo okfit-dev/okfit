@@ -17,13 +17,18 @@ import {
 	SchemaTransformation,
 } from "effect";
 import { Actor, ActorPattern } from "./Actor.js";
-import type { DiagnosticSeverity, LintCode } from "./Diagnostic.js";
+import type { MarkdownCode } from "./CoreCode.js";
+import { coreNamespaceOf } from "./CoreCode.js";
+import type { LintCode } from "./Diagnostic.js";
 import { isLintCode } from "./Diagnostic.js";
+import type { FileSubject, ResolvedSeverity, ScopedSeverity, SeverityOverride } from "./FileScope.js";
+import { FileKind, severityAt } from "./FileScope.js";
 import { INTEGRITY_KEY } from "./Integrity.js";
 import { controlCharacterProblem } from "./internal/controlCharacter.js";
-import { hiddenIssue, nameIsVisible, namesAreVisible } from "./internal/hiddenNames.js";
+import { hiddenIssue, hiddenText, keysAreVisible, nameIsVisible, namesAreVisible } from "./internal/hiddenNames.js";
 import { PLACEHOLDER_NAME_PATTERN, placeholdersIn } from "./internal/placeholders.js";
 import { SCAFFOLD_RESERVED_KEYS } from "./internal/scaffoldKeys.js";
+import { withMergedShapes } from "./internal/shapeMerge.js";
 import { isLintStray, unknownPathsOf } from "./internal/unknownPaths.js";
 import type { UnsafeTextProblem } from "./internal/unsafeText.js";
 import { unsafeBodyProblem, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
@@ -38,8 +43,10 @@ import {
 	lintNamespaceTable,
 } from "./LintTable.js";
 import type { ProfileCode } from "./ProfileCode.js";
+import { LOCAL_NAME_PATTERN } from "./ProfileCode.js";
 import { Reference } from "./Reference.js";
 import { RepoIdentity } from "./RepoIdentity.js";
+import { ShapeDeclaration } from "./Shape.js";
 
 // `LintLevel`, `LintTable` and the rest of the `[lint]` schemas live in ./LintTable.js; they stay reachable from this module.
 export { LintConfig, LintLevel, LintNamespaceTable, LintTable };
@@ -362,6 +369,7 @@ export const TypeDeclaration = Schema.Struct({
 			}),
 	),
 	scaffold: Schema.optionalKey(ScaffoldDeclaration),
+	shape: Schema.optionalKey(ShapeDeclaration),
 })
 	.annotate({
 		title: "Concept type",
@@ -430,6 +438,27 @@ const unclosedGlobMessage = (glob: string): string | undefined => {
 		: undefined;
 };
 
+/** Why `glob` is no glob okfit can match with, or `undefined`. */
+const globProblem = (glob: string): string | undefined => {
+	const unclosed = unclosedGlobMessage(glob);
+	if (unclosed !== undefined) return `Expected a valid glob pattern, got ${JSON.stringify(glob)}: ${unclosed}`;
+	return Result.isSuccess(GlobPattern.compileResult(glob))
+		? undefined
+		: `Expected a valid glob pattern, got ${JSON.stringify(glob)}`;
+};
+
+/**
+ * Why `entry` cannot stand in an override's `files`, or `undefined`: a hidden character (shown, and then not judged
+ * further, so no other message echoes it), else that it holds no glob, else what is wrong with the glob after a leading `!`.
+ */
+const fileGlobProblem = (entry: string): string | undefined => {
+	if (unsafePathProblem(entry) !== undefined) return hiddenText("glob", entry);
+	if (entry === "") return 'Expected a glob, got "": an empty entry matches no file, so leave it out';
+	if (entry === "!")
+		return 'Expected a glob after "!", got nothing: write the files to leave out, as in "!okf/keep.md"';
+	return globProblem(entry.startsWith("!") ? entry.slice(1) : entry);
+};
+
 // Annotations go on the bare string BEFORE the checks: a check built with `makeFilter` has no JSON Schema
 // form, and a string whose last check is one drops its own annotations when lowered.
 const nameSchema = (annotations: {
@@ -455,6 +484,74 @@ const ReferenceName = nameSchema({
 	title: "Name",
 	description: `A bundle, checkout or reference name: ${NAME_DESCRIPTION}`,
 	examples: ["company", "kit"],
+});
+
+/** The id of an override or the name of a markdown rule, as a key (`isPropertyNames`). */
+const localName = (title: string, description: string, example: string) =>
+	Schema.String.annotate({
+		title,
+		description: `${description}: a lower-case letter, then lower-case letters, digits or hyphens, up to 64 characters in all.`,
+		examples: [example],
+	}).check(Schema.isPattern(LOCAL_NAME_PATTERN));
+
+// `[markdown]`, at the root and in an override. No rule exists yet to judge a rule's settings, so they are an open record.
+const MarkdownTable = Schema.Struct({
+	rules: Schema.optionalKey(
+		Schema.Record(
+			Schema.String,
+			Schema.Record(Schema.String, Schema.Unknown)
+				.annotate({
+					title: "Rule settings",
+					description: "One rule's settings. They are kept as written: okfit does not check them yet.",
+				})
+				.check(keysAreVisible("rule setting", unsafePathProblem)),
+		)
+			.check(Schema.isPropertyNames(localName("Rule name", "A markdown rule's name", "line-length")))
+			.annotate({
+				title: "Markdown rule settings",
+				description:
+					"One table per rule, keyed by the rule's name as its code spells it: [markdown.rules.line-length]. Whether a rule reports, and how, is set in [lint.markdown].",
+			}),
+	),
+}).annotate({
+	title: "Markdown rules",
+	description: "How the markdown rules judge a file. Their severities are in [lint.markdown].",
+});
+
+const OverrideTable = Schema.Struct({
+	files: Schema.optionalKey(
+		Schema.Array(Schema.String.check(Schema.makeFilter((entry: string) => fileGlobProblem(entry) ?? true)))
+			.annotate({
+				title: "Files",
+				description:
+					"Globs of the files this override applies to, relative to the project root of the config that holds it. An entry that starts with `!` leaves files out, whatever its place in the list. At least one entry must not start with `!`. A path has no leading `./` and no trailing `/`: `okf/generated/**` selects what a directory holds. A wildcard never matches a segment that starts with a dot, so `**` selects nothing in a bundle at `.okf`: name the segment, as in `.okf/**`.",
+				examples: [["okf/generated/**", "!okf/generated/keep.md"]],
+			})
+			.check(Schema.isMinLength(1, { message: "`files` must hold at least one glob; leave the key out instead" }))
+			.check(
+				Schema.makeFilter(
+					(files: ReadonlyArray<string>) =>
+						files.length === 0 ||
+						files.some((entry) => !entry.startsWith("!")) ||
+						'`files` must hold at least one glob that does not start with "!": a "!" entry only leaves files out',
+				),
+			),
+	),
+	kinds: Schema.optionalKey(
+		Schema.Array(FileKind)
+			.annotate({
+				title: "File kinds",
+				description: "The kinds of file this override applies to. When `files` is set too, a file must match both.",
+				examples: [["index", "log"]],
+			})
+			.check(Schema.isMinLength(1, { message: "`kinds` must hold at least one kind; leave the key out instead" })),
+	),
+	lint: Schema.optionalKey(LintConfig),
+	markdown: Schema.optionalKey(MarkdownTable),
+}).annotate({
+	title: "Override",
+	description:
+		"One `[overrides.<id>]` table: the files it applies to (`files`, `kinds` or both; with neither it applies to none) and what it sets for them.",
 });
 
 /**
@@ -593,18 +690,7 @@ export const okfitConfigFields = Schema.Struct({
 				}),
 			),
 			non_concepts: Schema.optionalKey(
-				Schema.Array(
-					Schema.String.check(
-						Schema.makeFilter((value: string) => {
-							const unclosed = unclosedGlobMessage(value);
-							if (unclosed !== undefined) {
-								return `Expected a valid glob pattern, got ${JSON.stringify(value)}: ${unclosed}`;
-							}
-							const compiled = GlobPattern.compileResult(value);
-							return Result.isSuccess(compiled) || `Expected a valid glob pattern, got ${JSON.stringify(value)}`;
-						}),
-					),
-				).annotate({
+				Schema.Array(Schema.String.check(Schema.makeFilter((value: string) => globProblem(value) ?? true))).annotate({
 					title: "Non-concept Markdown",
 					description:
 						"Globs, relative to the bundle root, of .md files that may have no frontmatter or no type (OKF 0.3 §3.2 lets a bundle hold README.md, AGENTS.md, CONTRIBUTING.md and SKILL.md). A `[` or `{` that never closes is rejected; to match the character itself write '\\[' in single quotes or \"\\\\[\" in double quotes. When set, any other typeless .md is the lint non-concept-unlisted, and the okfit plugin's hook stops an agent writing one. Absent: no restriction.",
@@ -674,6 +760,16 @@ export const okfitConfigFields = Schema.Struct({
 		}),
 	),
 	lint: Schema.optionalKey(LintConfig),
+	markdown: Schema.optionalKey(MarkdownTable),
+	overrides: Schema.optionalKey(
+		Schema.Record(Schema.String, OverrideTable)
+			.check(Schema.isPropertyNames(localName("Override id", "An override's id", "generated")))
+			.annotate({
+				title: "Overrides",
+				description:
+					"Severities and rule settings for some of the files, keyed by an id of your choice. An override beats the base tables for the files it selects; when several select a file they apply in the order of their ids, and the last one that sets a code wins. An override's `[lint.markdown] default` sets every code of the family that the same override does not name, even one that an earlier override or the base table names. Tables with the same id in several config layers merge.",
+			}),
+	),
 	types: Schema.optionalKey(
 		Schema.Record(Schema.String, TypeDeclaration)
 			// A type name is not refused for a hidden character: #581 declares one on purpose, and every front end cleans a name it shows.
@@ -997,6 +1093,8 @@ export const okfitConfigDocumentFields = Schema.StructWithRest(
 		lifecycle: okfitConfigFields.fields.lifecycle,
 		actors: okfitConfigFields.fields.actors,
 		lint: okfitConfigFields.fields.lint,
+		markdown: okfitConfigFields.fields.markdown,
+		overrides: okfitConfigFields.fields.overrides,
 		types: okfitConfigFields.fields.types,
 		tags: okfitConfigFields.fields.tags,
 	}),
@@ -1053,6 +1151,19 @@ const withoutLintStrays = (lint: unknown): unknown => {
 	return kept;
 };
 
+/** {@link withoutLintStrays} over the `lint` of each `[overrides.<id>]`, which holds the same table. */
+const withoutOverrideStrays = (overrides: unknown): unknown => {
+	if (!isTable(overrides)) return overrides;
+	const kept: Record<string, unknown> = Object.create(null);
+	for (const [id, override] of Object.entries(overrides as RawTable)) {
+		kept[id] =
+			isTable(override) && Object.hasOwn(override, "lint")
+				? { ...(override as RawTable), lint: withoutLintStrays((override as RawTable).lint) }
+				: override;
+	}
+	return kept;
+};
+
 // Record<string, unknown> <-> struct, partitioning unknown top-level keys into
 // `extensions` (package-json internal/wire.ts precedent; contract deviation 4).
 const OkfitConfigWire = RawTable.pipe(
@@ -1066,6 +1177,7 @@ const OkfitConfigWire = RawTable.pipe(
 				const extensions: Record<string, unknown> = Object.create(null);
 				for (const [key, value] of Object.entries(raw)) {
 					if (key === "lint") known[key] = withoutLintStrays(value);
+					else if (key === "overrides") known[key] = withoutOverrideStrays(value);
 					else if (KNOWN_KEYS.has(key)) known[key] = value;
 					else extensions[key] = value;
 				}
@@ -1089,8 +1201,13 @@ const OkfitConfigWire = RawTable.pipe(
 // `ConfigMerge.deep`: plain objects merge key-wise (null-prototype or not), arrays and everything
 // else are atomic, an own key on `override` wins even as `undefined`. It keeps own `__proto__`, `constructor` and
 // `prototype` keys as own data properties, so an unknown top-level table so named still reaches `extensions`.
+// A type's `shape` is merged by `withMergedShapes`: `false` then a table starts from nothing under any grouping of layers.
 const merge = (base: OkfitConfig, override: OkfitConfig): OkfitConfig =>
-	ConfigMerge.deep(base as Record<string, unknown>, override as Record<string, unknown>) as unknown as OkfitConfig;
+	withMergedShapes(
+		base,
+		override,
+		ConfigMerge.deep(base as Record<string, unknown>, override as Record<string, unknown>) as unknown as OkfitConfig,
+	);
 
 const LINT_KEY: Record<LintCode, LintTableKey> = {
 	"broken-links": "broken_links",
@@ -1146,6 +1263,14 @@ const LINT_KEY: Record<LintCode, LintTableKey> = {
 	"profile-unloadable": "profile_unloadable",
 	"profile-contract-unsupported": "profile_contract_unsupported",
 	"profile-code-skipped": "profile_code_skipped",
+	"shape-section-missing": "shape_section_missing",
+	"shape-section-order": "shape_section_order",
+	"shape-section-content": "shape_section_content",
+	"shape-section-unexpected": "shape_section_unexpected",
+	"shape-section-duplicate": "shape_section_duplicate",
+	"shape-lead-missing": "shape_lead_missing",
+	"shape-section-words": "shape_section_words",
+	"override-unmatched": "override_unmatched",
 };
 
 // D-34 defaults, keyed by the [lint] table spelling.
@@ -1203,9 +1328,17 @@ const DEFAULT_LINT: Required<typeof LintTable.Type> = {
 	profile_unloadable: "error",
 	profile_contract_unsupported: "error",
 	profile_code_skipped: "info",
+	shape_section_missing: "warn",
+	shape_section_order: "info",
+	shape_section_content: "warn",
+	shape_section_unexpected: "info",
+	shape_section_duplicate: "warn",
+	shape_lead_missing: "warn",
+	shape_section_words: "warn",
+	override_unmatched: "warn",
 };
 
-const toSeverity = (level: LintLevel): DiagnosticSeverity | "off" => (level === "warn" ? "warning" : level);
+const toSeverity = (level: LintLevel): ResolvedSeverity => (level === "warn" ? "warning" : level);
 
 /**
  * The defaults a profile's manifest declares for its codes: its `[codes]` table, keyed by the code's local name (the
@@ -1215,27 +1348,66 @@ const toSeverity = (level: LintLevel): DiagnosticSeverity | "off" => (level === 
  */
 export type ProfileCodeDefaults = Readonly<Record<string, { readonly default: LintLevel }>>;
 
+type ConfigurableCode = LintCode | MarkdownCode | ProfileCode;
+
+/**
+ * What one `[lint]`-shaped table (the config's own, or an override's) sets for a code: a core code's key; else the key of
+ * the code in its namespace's sub-table; else, for a family core owns, that sub-table's `default`. In a profile's
+ * sub-table `default` sets nothing. A code with no `/` that is no core code has no key.
+ */
+const levelSetIn = (lint: LintConfig | undefined, code: ConfigurableCode): LintLevel | undefined => {
+	if (isLintCode(code)) return lint?.[LINT_KEY[code]];
+	const slash = code.indexOf("/");
+	if (slash === -1) return undefined;
+	const table = lintNamespaceTable(lint, code.slice(0, slash));
+	return (
+		lintLevelIn(table, lintKeyFor(code.slice(slash + 1))) ??
+		(coreNamespaceOf(code) === undefined ? undefined : lintLevelIn(table, "default"))
+	);
+};
+
+/** The level of a code no table sets. A code that belongs to nobody (the types forbid it) fails closed, as an error. */
+const defaultLevelOf = (code: ConfigurableCode, declared: ProfileCodeDefaults | undefined): LintLevel => {
+	if (isLintCode(code)) return DEFAULT_LINT[LINT_KEY[code]];
+	if (coreNamespaceOf(code) !== undefined) return "off";
+	const slash = code.indexOf("/");
+	if (slash === -1 || declared === undefined) return "error";
+	const local = code.slice(slash + 1);
+	return (Object.hasOwn(declared, local) ? declared[local]?.default : undefined) ?? "error";
+};
+
+const scopedSeverityFor = (
+	config: OkfitConfig,
+	code: ConfigurableCode,
+	declared?: ProfileCodeDefaults,
+): ScopedSeverity => {
+	// With no declared type every type would be unknown, so no override turns the code on either.
+	if (code === "unknown-type" && Object.keys(config.types ?? {}).length === 0)
+		return { severity: "off", overrides: [] };
+	const overrides: Array<SeverityOverride> = [];
+	const tables = config.overrides ?? {};
+	// The default sort is by code unit: the order the overrides apply in, whatever the locale or the order in the file.
+	for (const id of Object.keys(tables).sort()) {
+		const { files, kinds, lint } = tables[id] ?? {};
+		// With neither it applies to no file, so no file has its severity.
+		if (files === undefined && kinds === undefined) continue;
+		const level = levelSetIn(lint, code);
+		if (level === undefined) continue;
+		overrides.push({
+			...(files === undefined ? {} : { files }),
+			...(kinds === undefined ? {} : { kinds }),
+			severity: toSeverity(level),
+		});
+	}
+	return { severity: toSeverity(levelSetIn(config.lint, code) ?? defaultLevelOf(code, declared)), overrides };
+};
+
 const severityFor = (
 	config: OkfitConfig,
-	code: LintCode | ProfileCode,
+	code: ConfigurableCode,
 	declared?: ProfileCodeDefaults,
-): DiagnosticSeverity | "off" => {
-	if (isLintCode(code)) {
-		if (code === "unknown-type" && Object.keys(config.types ?? {}).length === 0) return "off";
-		const key = LINT_KEY[code];
-		return toSeverity(config.lint?.[key] ?? DEFAULT_LINT[key]);
-	}
-	// `<namespace>/<local>`: the namespace's sub-table, else the manifest's default, else error. A code with no `/` is no
-	// profile code at all (the `ProfileCode` type forbids it): it fails closed.
-	const slash = code.indexOf("/");
-	if (slash === -1) return "error";
-	const namespace = code.slice(0, slash);
-	const local = code.slice(slash + 1);
-	const level =
-		lintLevelIn(lintNamespaceTable(config.lint, namespace), lintKeyFor(local)) ??
-		(declared !== undefined && Object.hasOwn(declared, local) ? declared[local]?.default : undefined);
-	return toSeverity(level ?? "error");
-};
+	at?: FileSubject,
+): ResolvedSeverity => severityAt(scopedSeverityFor(config, code, declared), at);
 
 const lintCodeInfo = (code: LintCode): { readonly default: LintLevel; readonly description: string } => {
 	const key = LINT_KEY[code];
@@ -1296,14 +1468,28 @@ export const OkfitConfig: Schema.Codec<OkfitConfig, Record<string, unknown>> & {
 	readonly DEFAULTS: OkfitConfig;
 	readonly merge: (base: OkfitConfig, override: OkfitConfig) => OkfitConfig;
 	/**
-	 * The severity a code reports at, or `"off"`. A core code reads its `[lint]` key; a profile's code is always
-	 * `<namespace>/<name>` and reads `[lint.<namespace>]`, else `declared[<name>].default`, else error. `declared` is the profile manifest's `[codes]`.
+	 * What a code resolves to: a base severity, and each `[overrides.<id>]` whose `lint` sets the code, in id order (by
+	 * code unit); one with neither `files` nor `kinds` applies to no file and is left out. In one table a core code reads
+	 * its key, a `<namespace>/<name>` code its key in `[lint.<namespace>]`, and a code of a family core owns
+	 * (`markdown/<alias>`) then reads that table's `default`. A base that sets nothing is the core code's default, `"off"`
+	 * for such a family, and `declared[<name>].default`, else error, for a profile's code: `declared` is the profile
+	 * manifest's `[codes]`. `unknown-type` is off everywhere while no type is declared.
+	 */
+	readonly scopedSeverityFor: (
+		config: OkfitConfig,
+		code: LintCode | MarkdownCode | ProfileCode,
+		declared?: ProfileCodeDefaults,
+	) => ScopedSeverity;
+	/**
+	 * The severity a code reports at in the file `at`, or `"off"`: `scopedSeverityFor` read there. With no file, the base
+	 * severity.
 	 */
 	readonly severityFor: (
 		config: OkfitConfig,
-		code: LintCode | ProfileCode,
+		code: LintCode | MarkdownCode | ProfileCode,
 		declared?: ProfileCodeDefaults,
-	) => DiagnosticSeverity | "off";
+		at?: FileSubject,
+	) => ResolvedSeverity;
 	/**
 	 * What the `[lint]` table says of a core code: the level it reports at when the config sets none (`unknown-type`, which is
 	 * off while no type is declared, reports it as `error` here) and the words that say what a finding with it means.
@@ -1314,6 +1500,7 @@ export const OkfitConfig: Schema.Codec<OkfitConfig, Record<string, unknown>> & {
 	fields: okfitConfigFields.fields,
 	DEFAULTS,
 	merge,
+	scopedSeverityFor,
 	severityFor,
 	lintCodeInfo,
 	read,

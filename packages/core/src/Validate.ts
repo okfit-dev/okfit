@@ -18,6 +18,7 @@ export interface ValidationReport {
 export const LINT_CODE_ORDER: ReadonlyArray<LintCode> = [
 	"config-unknown-key",
 	"config-okf-version-stale",
+	"override-unmatched",
 	"scaffold-invalid",
 	"unknown-type",
 	"required-key-missing",
@@ -39,6 +40,13 @@ export const LINT_CODE_ORDER: ReadonlyArray<LintCode> = [
 	"superseded-by-unresolved",
 	"missing-index",
 	"stale",
+	"shape-section-missing",
+	"shape-section-order",
+	"shape-section-content",
+	"shape-section-unexpected",
+	"shape-section-duplicate",
+	"shape-lead-missing",
+	"shape-section-words",
 ];
 
 /**

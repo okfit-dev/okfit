@@ -21,7 +21,7 @@ const findingsOf = (instance: unknown) =>
 		return yield* validator.validate(document, instance);
 	});
 
-layer(AjvInstanceValidator.layer)("the published config schema, over documents a user writes in [lint]", (it) => {
+layer(AjvInstanceValidator.layer)("the published config schema, over documents a user writes", (it) => {
 	it.effect("flags a misspelt core key, whatever its value", () =>
 		Effect.gen(function* () {
 			const findings = yield* findingsOf({ lint: { brokn_links: "off" } });
@@ -65,6 +65,46 @@ layer(AjvInstanceValidator.layer)("the published config schema, over documents a
 	it.effect("flags a core key that holds a table, which only a namespace may", () =>
 		Effect.gen(function* () {
 			assert.isAbove((yield* findingsOf({ lint: { broken_links: { x: "off" } } })).length, 0);
+		}),
+	);
+
+	it.effect("flags a misspelt key of a shape section, and accepts the correct table and shape = false", () =>
+		Effect.gen(function* () {
+			const section = (extra: Record<string, unknown>) => ({
+				types: { Decision: { shape: { sections: { context: { heading: "Context", ...extra } } } } },
+			});
+			assert.isAbove((yield* findingsOf(section({ requried: false }))).length, 0);
+			assert.deepStrictEqual(yield* findingsOf(section({ required: false })), []);
+			assert.deepStrictEqual(yield* findingsOf({ types: { Decision: { shape: false } } }), []);
+		}),
+	);
+
+	it.effect("accepts the family tables and an override, and flags a misspelt key of one", () =>
+		Effect.gen(function* () {
+			const accepted = {
+				lint: { markdown: { default: "warn", line_length: "off" } },
+				markdown: { rules: { "line-length": { max: 100, tables: false } } },
+				overrides: {
+					generated: {
+						files: ["okf/generated/**", "!okf/generated/keep.md"],
+						kinds: ["concept"],
+						lint: {
+							broken_links: "off",
+							markdown: { default: "off" },
+							"software-project": { publication_drift: "off" },
+						},
+						markdown: { rules: { "line-length": { max: 400 } } },
+					},
+				},
+			};
+			assert.deepStrictEqual(yield* findingsOf(accepted), []);
+			const paths = (instance: unknown) =>
+				Effect.map(findingsOf(instance), (findings) => findings.map((finding) => finding.path));
+			assert.deepStrictEqual(yield* paths({ overrides: { a: { lint: { brokn_links: "off" } } } }), [
+				"/overrides/a/lint/brokn_links",
+			]);
+			assert.lengthOf(yield* paths({ overrides: { a: { file: [] } } }), 1);
+			assert.lengthOf(yield* paths({ overrides: { a: { files: [] } } }), 1);
 		}),
 	);
 });

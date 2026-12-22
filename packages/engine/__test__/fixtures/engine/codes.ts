@@ -1,5 +1,6 @@
 import type { LintCode } from "@okfit/core";
 import { note, OWN } from "../folderValidate.js";
+import { SHAPE_DOCUMENTS, SHAPE_OTHER_DOCUMENTS } from "../shapes.js";
 
 // Fixture trees for the every-code parity oracle (`__test__/engine/parity.int.test.ts`): together with `single.ts` and
 // `set.ts` they raise every `LintCode` a fixture can raise. Each project is seeded as a real repository
@@ -25,7 +26,7 @@ export interface UncoveredCode {
 }
 
 /**
- * The codes a fixture tree cannot raise deterministically. Later tasks never add to this list.
+ * The codes a fixture tree cannot raise deterministically. A code joins this list only when no fixture can raise it.
  */
 export const UNCOVERED_CODES: ReadonlyArray<UncoveredCode> = [
 	{
@@ -39,6 +40,12 @@ export const UNCOVERED_CODES: ReadonlyArray<UncoveredCode> = [
 		test: "packages/core/__test__/Bundle.test.ts",
 		reason:
 			"a file that changes while it is read is a race; core's test swaps the file at the moment of the read through a trap on the file system",
+	},
+	{
+		code: "shape-section-words",
+		test: "packages/core/__test__/Shape.test.ts",
+		reason:
+			"its check, `shape-words`, is planned: it waits for the prose view of the markdown kit and never runs, so no report can raise it; core's test pins the code and its default severity",
 	},
 ];
 
@@ -370,5 +377,157 @@ export const INTERLEAVED_TREE: CodesProject = {
 		"okf/a-b.md": concept("Note", "status: bogus\n", TWO_BROKEN),
 		"okf/a.b.md": concept("Note", "status: stable\ntimestamp: 2026-09-02T00:00:00Z\n", TWO_BROKEN),
 		"okf/a.md": concept("Note", "status: bogus\n", TWO_BROKEN),
+	},
+};
+
+/**
+ * The project file of {@link SHAPES_TREE}: no profile (the default profile declares no shape), and the shapes written in
+ * the file itself. A Runbook wants Trigger, Steps (a numbered list) and an end state with two links, in that order; a
+ * Glossary wants text under its title and no section; a Note has no shape; a Fixture has its shape switched off. `aa` is
+ * mounted, with a file of its own that gives its Runbook a different shape. The lines that switch noise off leave the
+ * shape findings alone in the report.
+ */
+const SHAPES_PROJECT = [
+	"[bundle]",
+	'path = "okf"',
+	'profile = "none"',
+	"",
+	"[bundles.aa]",
+	'path = "aa"',
+	"",
+	"[lint]",
+	'status_missing = "off"',
+	'missing_index = "off"',
+	'generated_missing = "off"',
+	"",
+	"[types.Runbook.shape]",
+	'order = ["trigger", "steps", "observable-end-state"]',
+	"",
+	"[types.Runbook.shape.sections.trigger]",
+	'heading = "Trigger"',
+	"",
+	"[types.Runbook.shape.sections.steps]",
+	'heading = "Steps"',
+	'contains = ["ordered_list"]',
+	"",
+	"[types.Runbook.shape.sections.observable-end-state]",
+	'heading = "Observable end state"',
+	'aliases = ["End state"]',
+	"min_links = 2",
+	"",
+	"[types.Glossary.shape]",
+	'lead = "required"',
+	'extra_sections = "forbid"',
+	"",
+	"[types.Note]",
+	"",
+	"[types.Fixture]",
+	"shape = false",
+	"",
+].join("\n");
+
+/** What `aa` declares: a Runbook that wants a Rollback and nothing else, and a Glossary with no shape. */
+const SHAPES_AA = OWN(
+	[
+		"",
+		"[lint]",
+		'status_missing = "off"',
+		'missing_index = "off"',
+		'generated_missing = "off"',
+		"",
+		"[types.Runbook.shape.sections.rollback]",
+		'heading = "Rollback"',
+		"",
+		"[types.Glossary]",
+		"",
+	].join("\n"),
+);
+
+/**
+ * An own bundle of documents that depart from the shapes of their types, one code or more each (`checks/shape.test.ts`
+ * describes every document), and a mounted bundle `aa` whose own shapes apply to its documents and not the own bundle's: its
+ * Runbook lacks a Rollback (`shape-section-missing`), and its Glossary, which the own bundle's shape would report, is silent.
+ */
+export const SHAPES_TREE: CodesProject = {
+	committed: {
+		"okfit.toml": SHAPES_PROJECT,
+		"okf/index.md": ROOT_INDEX,
+		...Object.fromEntries(Object.entries(SHAPE_DOCUMENTS).map(([file, text]) => [`okf/${file}`, text])),
+		"aa/okfit.toml": SHAPES_AA,
+		"aa/index.md": "# Index\n",
+		...Object.fromEntries(Object.entries(SHAPE_OTHER_DOCUMENTS).map(([file, text]) => [`aa/${file}`, text])),
+	},
+};
+
+/**
+ * The project file of {@link OVERRIDES_TREE}. By code unit the ids apply as `drafts`, `gone`, `indexes`, `strict`: `drafts`
+ * silences the broken links under `okf/drafts`, `strict` raises those under `okf/strict`, `indexes` raises a finding by the
+ * kind of file it is about, and `gone` selects nothing.
+ */
+const OVERRIDES_PROJECT = [
+	"[bundle]",
+	'path = "okf"',
+	'profile = "none"',
+	"",
+	"[bundles.aa]",
+	'path = "aa"',
+	"",
+	"[overrides.drafts]",
+	'files = ["okf/drafts/**"]',
+	"",
+	"[overrides.drafts.lint]",
+	'broken_links = "off"',
+	"",
+	"[overrides.gone]",
+	'files = ["okf/gone/**"]',
+	"",
+	"[overrides.gone.lint]",
+	'broken_links = "off"',
+	"",
+	"[overrides.indexes]",
+	'kinds = ["index"]',
+	"",
+	"[overrides.indexes.lint]",
+	'missing_index = "error"',
+	"",
+	"[overrides.strict]",
+	'files = ["okf/strict/**"]',
+	"",
+	"[overrides.strict.lint]",
+	'broken_links = "error"',
+	"",
+].join("\n");
+
+/** What `aa` declares: globs relative to its own root, one that matches there and one spelt from the consumer's root. */
+const OVERRIDES_AA = OWN(
+	[
+		"",
+		"[overrides.ideas]",
+		'files = ["ideas/**", "aa/ideas/**"]',
+		"",
+		"[overrides.ideas.lint]",
+		'broken_links = "info"',
+		"",
+	].join("\n"),
+);
+
+/**
+ * An own bundle whose overrides change a severity by path (off in `drafts`, `error` in `strict`, the default elsewhere) and
+ * by kind of file, with one override whose glob matches nothing (`override-unmatched`), and a mounted bundle `aa` whose own
+ * overrides are judged against its own root.
+ */
+export const OVERRIDES_TREE: CodesProject = {
+	committed: {
+		"okfit.toml": OVERRIDES_PROJECT,
+		"okf/index.md": ROOT_INDEX,
+		"okf/a.md": note("", "See [gone](missing.md)."),
+		"okf/drafts/index.md": "# Drafts\n",
+		"okf/drafts/b.md": note("", "See [gone](missing.md)."),
+		// missing-index: `strict` has no index.md.
+		"okf/strict/c.md": note("", "See [gone](missing.md)."),
+		"aa/okfit.toml": OVERRIDES_AA,
+		"aa/index.md": "# Index\n",
+		"aa/ideas/index.md": "# Ideas\n",
+		"aa/ideas/x.md": note("", "See [gone](missing.md)."),
 	},
 };

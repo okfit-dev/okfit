@@ -1,4 +1,7 @@
 import { Option } from "effect";
+import type { LintProfile } from "../../FamilyConfig.js";
+import { unknownFamilyKeys } from "../../FamilyConfig.js";
+import type { OkfitConfig } from "../../OkfitConfig.js";
 import { OkfVersion } from "../../OkfVersion.js";
 import { shown } from "../unsafeText.js";
 import type { Located } from "./located.js";
@@ -30,14 +33,32 @@ const unknownPathMessage = (path: string): string =>
  * of a key it ignored under a known table (`lint.brokn_links`). The top-level keys come in the order the file gave them,
  * the dotted paths sorted (they are a record merged across layers, so a file order does not survive). A key is another person's text (a
  * mounted checkout's own file), so the message shows it on one plain line, hidden characters as markers, cut when long.
+ * Last come the messages of the lint keys that set nothing, which `unknownFamilyKeys` words under the same rule.
  */
 export const configUnknownKeyFindings = (
 	extensionKeys: ReadonlyArray<string>,
 	unknownPaths: ReadonlyArray<string>,
+	lintKeyMessages: ReadonlyArray<string> = [],
 ): ReadonlyArray<Located> =>
-	[...extensionKeys.map((key) => `Unknown config key ${shown(key)}`), ...unknownPaths.map(unknownPathMessage)].map(
-		(message) => ({ message, range: undefined }),
-	);
+	[
+		...extensionKeys.map((key) => `Unknown config key ${shown(key)}`),
+		...unknownPaths.map(unknownPathMessage),
+		...lintKeyMessages,
+	].map((message) => ({ message, range: undefined }));
+
+/**
+ * The message of every key of `config` that okfit ignores, as `config-unknown-key` words them: the unknown top-level
+ * keys, the dotted paths ignored under a known table, then the lint keys that set nothing under `profile` (`undefined`
+ * when none is loaded). It answers whatever level the config sets `config_unknown_key` to.
+ *
+ * @public
+ */
+export const unknownConfigKeys = (config: OkfitConfig, profile: LintProfile | undefined): ReadonlyArray<string> =>
+	configUnknownKeyFindings(
+		Object.keys(config.extensions),
+		Object.keys(config.unknownPaths ?? {}).sort(),
+		unknownFamilyKeys(config, profile).map(({ message }) => message),
+	).map(({ message }) => message);
 
 /**
  * `config-okf-version-stale`: the config's `okf_version` only fills a root index that declares none; once the index

@@ -263,13 +263,16 @@ describe("documents in the engine's graph", () => {
 			const resultLabels = [...documentChecks].map((id) => `result[${id}\0${keyOf("b.md")}]`);
 			assert.strictEqual(occurrences(before, `parsed[${keyOf("b.md")}]`), 1);
 			assert.strictEqual(occurrences(before, `text[${keyOf("b.md")}]`), 1);
+			assert.strictEqual(occurrences(before, `outline[${keyOf("b.md")}]`), 1);
 			assert.strictEqual(occurrences(before, `result[broken-links\0${keyOf("b.md")}]`), 1);
 			const others = before.filter((label) => !/^(parsed|text)\[/.test(label));
 			assert.isAbove(others.length, 1);
-			// Every other member is the stored result of a document-scope check, the concept's trust signal and its input, or its
-			// `superseded_by` resolution.
+			// Every other member is the stored result of a document-scope check, the heading outline the `shape` check reads, the
+			// concept's trust signal and its input, or its `superseded_by` resolution.
 			assert.deepStrictEqual(
-				others.filter((label) => !resultLabels.includes(label) && !/^(signal|signalInput|supersededBy)\[/.test(label)),
+				others.filter(
+					(label) => !resultLabels.includes(label) && !/^(outline|signal|signalInput|supersededBy)\[/.test(label),
+				),
 				[],
 			);
 			assert.strictEqual(new Set(others).size, others.length);
@@ -329,6 +332,28 @@ describe("makeDocuments over a fact graph of its own", () => {
 		facts.dispose();
 	});
 
+	it("the concept paths fact moves only when a file becomes a concept or stops being one", () => {
+		const { facts, documents } = setup();
+		const files = {
+			"a.md": text("A", "x"),
+			"index.md": rootIndex("0.3"),
+			"plain.md": "# Plain\n",
+			"sub/b.md": text("B", "x"),
+		};
+		facts.commit(documents.commitRead("/r", read(files)));
+		const paths = documents.conceptPaths("/r");
+		assert.deepStrictEqual([...facts.getOrThrow(paths)].sort(), ["a.md", "sub/b.md"]);
+		const first = facts.revision(paths);
+		const bundleBefore = facts.revision(documents.bundle("/r"));
+		facts.commit(documents.commitFiles("/r", [{ file: "a.md", text: text("A", "Other prose.") }]));
+		assert.isAbove(facts.revision(documents.bundle("/r")), bundleBefore);
+		assert.strictEqual(facts.revision(paths), first);
+		facts.commit(documents.commitFiles("/r", [{ file: "a.md", text: "# Plain\n" }]));
+		assert.deepStrictEqual([...facts.getOrThrow(paths)], ["sub/b.md"]);
+		assert.isAbove(facts.revision(paths), first);
+		facts.dispose();
+	});
+
 	it("rootFallback follows the root index's declared version, and an absent index reads as legacy", () => {
 		const { facts, documents } = setup();
 		facts.commit(documents.commitRead("/r", read({ "a.md": text("A", "x") })));
@@ -367,6 +392,7 @@ describe("makeDocuments over a fact graph of its own", () => {
 		facts.commit(documents.commitRead("/r", read({ "a.md": text("A", "x"), "b.md": text("B", "x") })));
 		facts.getOrThrow(documents.bundle("/r"));
 		facts.getOrThrow(documents.linkTargets("/r"));
+		facts.getOrThrow(documents.conceptPaths("/r"));
 		assert.deepStrictEqual([...(documents.files("/r") ?? [])], ["a.md", "b.md"]);
 		facts.commit(documents.commitRead("/r", read({ "a.md": text("A", "x") })));
 		documents.release("/r", new Set(["a.md"]));
@@ -391,6 +417,7 @@ describe("makeDocuments over a fact graph of its own", () => {
 		for (const file of Object.keys(files)) facts.getOrThrow(documents.parsed("/r", file));
 		facts.getOrThrow(documents.bundle("/r"));
 		facts.getOrThrow(documents.linkTargets("/r"));
+		facts.getOrThrow(documents.conceptPaths("/r"));
 		assert.doesNotThrow(() => documents.release("/r"));
 		await macrotask();
 		assert.deepStrictEqual(snapshotNodes(facts.snapshot()).map(FactGraph.label), []);

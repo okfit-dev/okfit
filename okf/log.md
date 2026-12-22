@@ -25,6 +25,16 @@
 * Updated Git inside a mounted checkout runs untrusted and acts only on a config it can vouch for
 * Updated Tests run in tiers chosen by file name and two named lists, and e2e children run built siblings
 * Updated Workspace
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated A profile is a manifest plus an optional module that gets okfit's runtime as an argument
+* Updated Core
+* Updated Engine
+* Updated The profile contract
+* Updated okfit config file schema
+* Updated Markdown that is not a concept is skipped, not an error
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context
+* Updated okfit-mcp — MCP tool and resource contract
 
 ## 2026-12-21
 

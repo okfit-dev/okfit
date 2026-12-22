@@ -4,8 +4,9 @@ import { Toml } from "@effected/toml";
 import { Effect, Schema } from "effect";
 import type { LintCode } from "../src/Diagnostic.js";
 import { LintCode as LintCodeSchema } from "../src/Diagnostic.js";
+import { unknownFamilyKeys, unknownLintKeys } from "../src/FamilyConfig.js";
 import { unknownPathSource, unknownPathsOf } from "../src/internal/unknownPaths.js";
-import { LintTable, lintKeyFor, lintNamespaceTable, unknownLintKeys } from "../src/LintTable.js";
+import { LintTable, lintKeyFor, lintNamespaceTable } from "../src/LintTable.js";
 import type { OkfitConfig } from "../src/OkfitConfig.js";
 import { OkfitConfig as OkfitConfigCodec } from "../src/OkfitConfig.js";
 import type { ProfileCode } from "../src/ProfileCode.js";
@@ -330,5 +331,67 @@ describe("unknownLintKeys", () => {
 
 	it("reports nothing for an absent [lint]", () => {
 		assert.deepStrictEqual(unknownLintKeys(undefined, profile), []);
+	});
+});
+
+describe("unknownFamilyKeys", () => {
+	const profile = { namespace: "recipes", codes: ["missing-photo"] };
+	const reported = (config: Pick<OkfitConfig, "lint" | "overrides">, given: typeof profile | undefined) =>
+		unknownFamilyKeys(config, given).map(({ path }) => path.join("."));
+	const pathsOf = (config: Pick<OkfitConfig, "lint" | "overrides">) => reported(config, profile);
+
+	it("takes a core-owned family's table with or without a profile, default included", () => {
+		const config = { lint: { markdown: { default: "warn", line_length: "off" } } } as const;
+		assert.deepStrictEqual(reported(config, profile), []);
+		assert.deepStrictEqual(reported(config, undefined), []);
+	});
+
+	it("reports a key of the family no rule alias can be spelt as, with the spelling to use", () => {
+		const found = unknownFamilyKeys({ lint: { markdown: { "line-length": "off", MD013: "off" } } }, profile);
+		assert.deepStrictEqual(
+			found.map(({ path }) => path.at(-1)),
+			["line-length", "MD013"],
+		);
+		assert.include(found[0]?.message, 'Unknown config key "lint.markdown.line-length"');
+		assert.include(found[0]?.message, '"line_length"');
+		// No alias is spelt with a capital, so there is no one spelling to offer.
+		assert.notInclude(found[1]?.message, '"MD013"');
+	});
+
+	it("reports default in a profile's table, where it sets nothing", () => {
+		const [found] = unknownFamilyKeys({ lint: { recipes: { default: "off" } } }, profile);
+		assert.deepStrictEqual(found?.path, ["lint", "recipes", "default"]);
+		assert.include(found?.message, "[lint.markdown]");
+	});
+
+	it("reports a namespace okfit holds and does not own yet", () => {
+		assert.deepStrictEqual(pathsOf({ lint: { security: { default: "off" } } }), ["lint.security"]);
+	});
+
+	it("judges each override's table and gives its whole path", () => {
+		const overrides = {
+			b: { files: ["x"], lint: { cooking: { a: "off" } } },
+			a: { files: ["x"], lint: { recipes: { nope: "off" } } },
+			c: { files: ["x"] },
+		} as const;
+		assert.deepStrictEqual(pathsOf({ overrides }), ["overrides.a.lint.recipes.nope", "overrides.b.lint.cooking"]);
+		assert.include(
+			unknownFamilyKeys({ overrides }, profile)[0]?.message,
+			'Unknown config key "overrides.a.lint.recipes.nope"',
+		);
+		// The base table comes first, whatever the ids.
+		assert.deepStrictEqual(pathsOf({ lint: { cooking: { a: "off" } }, overrides })[0], "lint.cooking");
+	});
+
+	it("quotes a dotted key, as unknownPaths does, and shows any key on one short plain line", () => {
+		const [dotted] = unknownFamilyKeys({ lint: { recipes: { "a.b": "off" } } }, profile);
+		assert.deepStrictEqual(dotted?.path, ["lint", "recipes", "a.b"]);
+		assert.include(dotted?.message, JSON.stringify('lint.recipes."a.b"'));
+		for (const table of ["recipes", "markdown"]) {
+			const [hostile] = unknownFamilyKeys({ lint: { [table]: { "a\u001b[31m\nb\u202e": "off" } } }, profile);
+			for (const hidden of ["\u001b", "\n", "\u202e"]) assert.notInclude(hostile?.message, hidden);
+			const [long] = unknownFamilyKeys({ lint: { [table]: { ["k".repeat(10_000)]: "off" } } }, profile);
+			assert.isBelow(long?.message.length ?? 0, 500);
+		}
 	});
 });

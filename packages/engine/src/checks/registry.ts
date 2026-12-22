@@ -1,5 +1,5 @@
 import type { AnyCheck } from "@okfit/core";
-import { CoreChecks, LINT_CODE_ORDER } from "@okfit/core";
+import { CORE_CODE_NAMESPACES, CoreChecks, LINT_CODE_ORDER, coreNamespaceOf } from "@okfit/core";
 import { Provenance, Trust } from "@okfit/profiles";
 import { Option } from "effect";
 import type { LoadedProfile } from "../profiles/load.js";
@@ -8,7 +8,8 @@ import { ENGINE_CHECKS } from "./engineChecks.js";
 /**
  * The checks every engine runs, in registration order: the two load-time checks (the walk's findings, then each
  * document's parse findings), core's checks in `LINT_CODE_ORDER` (the per-document lints, `broken-links`, the bundle
- * ones: the config's two, `scaffold-invalid`, `actor-email`'s two halves and `missing-index`), then provenance's two `generated-at-drift`
+ * ones: the config's three, `scaffold-invalid`, `actor-email`'s two halves and `missing-index`; last `shape`, a body
+ * against the shape its type declares, and the planned `shape-words`), then provenance's two `generated-at-drift`
  * checks (the body digest per document, then git history per document, served by `GitFacts`), then profiles'
  * `verified-drift` (`Trust.check`, one per document, under every profile), then the engine's own lints: `resources`,
  * `untracked`, `surfaces` and `references`. Every code a core rule reports, and every code of the engine's four lints,
@@ -22,6 +23,7 @@ export const BUILTIN_CHECKS: ReadonlyArray<AnyCheck> = [
 	CoreChecks.loadDocument,
 	CoreChecks.configUnknownKey,
 	CoreChecks.configOkfVersionStale,
+	CoreChecks.overrideUnmatched,
 	CoreChecks.scaffoldInvalid,
 	CoreChecks.unknownType,
 	CoreChecks.requiredKeyMissing,
@@ -44,6 +46,8 @@ export const BUILTIN_CHECKS: ReadonlyArray<AnyCheck> = [
 	CoreChecks.supersededByUnresolved,
 	CoreChecks.missingIndex,
 	CoreChecks.stale,
+	CoreChecks.shape,
+	CoreChecks.shapeWords,
 	Provenance.bodyCheck,
 	Provenance.gitCheck,
 	Trust.check,
@@ -62,8 +66,9 @@ export const profileChecksOf = (profile: Option.Option<LoadedProfile>): Readonly
 	Option.getOrUndefined(profile)?.checks ?? NONE;
 
 /**
- * `checks` with each one whose id is in `disabled` marked `unavailable`: a front end switched it off, so the runner does
- * not run it and its findings are never reported. The list itself is returned when nothing is disabled.
+ * `checks` with each one whose id is in `disabled` marked `disabled-by-front-end`: a front end switched it off, so the
+ * runner does not run it and its findings are never reported. One that does not run anyway (`planned`, unavailable) keeps
+ * its own status, and its reason. The list itself is returned when nothing is disabled.
  *
  * @internal
  */
@@ -73,7 +78,12 @@ export const withoutDisabled = (
 ): ReadonlyArray<AnyCheck> =>
 	disabled === undefined || disabled.size === 0
 		? checks
-		: checks.map((check): AnyCheck => (disabled.has(check.id) ? { ...check, status: "unavailable" } : check));
+		: checks.map(
+				(check): AnyCheck =>
+					check.status === "implemented" && disabled.has(check.id)
+						? { ...check, status: "disabled-by-front-end" }
+						: check,
+			);
 
 /** The id of the set step's finding that the local config file is tracked: a name a front end may switch off, and no check. */
 const LOCAL_TRACKED_ID = "config-local-tracked";
@@ -122,7 +132,8 @@ const LOAD_RANK = -1;
 /**
  * The position of a finding in the report: {@link LOAD_RANK} for a load-time code, its place in {@link PRODUCER_ORDER}
  * for a code that is listed, then the place of the check `checkId` among the trailing ones (a check not listed, or no
- * check named, after them all), and so past the end of {@link PRODUCER_ORDER} for any code that is not listed.
+ * check named, after them all), and so past the end of {@link PRODUCER_ORDER} for any code that is not listed. A code of
+ * a family core owns goes after every one of those, in the families' order, whichever check reports it.
  *
  * @internal
  */
@@ -130,6 +141,10 @@ export const rankOf = (code: string, checkId?: string): number => {
 	if (LOAD_CODES.has(code)) return LOAD_RANK;
 	const at = PRODUCER_ORDER.indexOf(code);
 	if (at >= 0) return at;
+	const family = coreNamespaceOf(code);
+	if (family !== undefined) {
+		return PRODUCER_ORDER.length + TRAILING_ORDER.length + 1 + CORE_CODE_NAMESPACES.indexOf(family);
+	}
 	const trailing = checkId === undefined ? -1 : TRAILING_ORDER.indexOf(checkId);
 	return PRODUCER_ORDER.length + (trailing < 0 ? TRAILING_ORDER.length : trailing);
 };

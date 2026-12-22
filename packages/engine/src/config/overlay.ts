@@ -64,7 +64,8 @@ export const readLocalOverlay = (
 		// Nothing was written locally: the file vanished between the caller's existence check and this read.
 		if (local < 0) return { extensions: {} };
 		const documents = sources.map((source) => source.document);
-		return ConfigMerge.contributionOf(documents, local, value, { sourcePath }) as unknown as OkfitConfig;
+		// A contribution leaves out a table the local file wrote nothing of, and a config always has `extensions`.
+		return { extensions: {}, ...ConfigMerge.contributionOf(documents, local, value, { sourcePath }) } as OkfitConfig;
 	}).pipe(
 		// Both files vanished between the caller's existence check and this read: nothing was written locally.
 		Effect.catchIf(

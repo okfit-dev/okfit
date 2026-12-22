@@ -1,8 +1,14 @@
 import { assert, describe, it } from "@effect/vitest";
 import { CoreChecks, OkfitConfig } from "@okfit/core";
-import { DateTime, Duration, Effect, Option } from "effect";
+import { DateTime, Duration, Effect, Option, Schema } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
-import { describeChecks, describeChecksOver, describeConfigStates } from "../../src/checks/status.js";
+import {
+	CheckStatusEntry,
+	CheckStatusName,
+	describeChecks,
+	describeChecksOver,
+	describeConfigStates,
+} from "../../src/checks/status.js";
 import type { Rejection, SourceState } from "../../src/engine/configFiles.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { LoadedProfile } from "../../src/profiles/load.js";
@@ -55,6 +61,67 @@ describe("describeChecks", () => {
 		});
 	});
 
+	it("does not call a check mixed for an override that applies to no file", () => {
+		const severityUnder = (kinds?: ReadonlyArray<"index">) => {
+			const overrides = { a: { ...(kinds === undefined ? {} : { kinds }), lint: { broken_links: "error" as const } } };
+			const entries = describeChecks({ config: { ...DEFAULTS, overrides }, profile: NO_PROFILE });
+			return entryOf(entries, "broken-links").severity;
+		};
+		assert.strictEqual(severityUnder(), "warning");
+		// Control: one that applies to some files does.
+		assert.strictEqual(severityUnder(["index"]), "mixed");
+	});
+
+	it("lists the shape checks with the literal entries `context` shows: `shape` implemented, `shape-words` planned", () => {
+		const entries = describeChecks({ config: DEFAULTS, profile: NO_PROFILE });
+		assert.deepStrictEqual(entryOf(entries, "shape"), {
+			id: "shape",
+			source: "core.lint",
+			scope: "document",
+			codes: [
+				"shape-section-missing",
+				"shape-section-order",
+				"shape-section-content",
+				"shape-section-unexpected",
+				"shape-section-duplicate",
+				"shape-lead-missing",
+			],
+			kind: "memoized",
+			// Its six codes have different default severities.
+			severity: "mixed",
+			status: "implemented",
+			requires: [],
+		});
+		assert.deepStrictEqual(entryOf(entries, "shape-words"), {
+			id: "shape-words",
+			source: "core.lint",
+			scope: "document",
+			codes: ["shape-section-words"],
+			kind: "memoized",
+			severity: "warning",
+			status: "planned",
+			requires: [],
+		});
+		// With every shape code `off` the implemented check is disabled by the config; the planned one stays planned.
+		const off = describeChecks({
+			config: {
+				...DEFAULTS,
+				lint: {
+					...DEFAULTS.lint,
+					shape_section_missing: "off",
+					shape_section_order: "off",
+					shape_section_content: "off",
+					shape_section_unexpected: "off",
+					shape_section_duplicate: "off",
+					shape_lead_missing: "off",
+				},
+			},
+			profile: NO_PROFILE,
+		});
+		assert.strictEqual(entryOf(off, "shape").status, "disabled-by-config");
+		assert.strictEqual(entryOf(off, "shape-words").status, "planned");
+	});
+
 	it.effect("adds the checks of the profile after the built-in ones, and none for a profile that lists none", () =>
 		Effect.gen(function* () {
 			const software = yield* softwareProject;
@@ -101,6 +168,22 @@ describe("describeChecks", () => {
 		assert.strictEqual(severityUnder("error", "off")?.status, "implemented");
 		assert.strictEqual(severityUnder("off", "off")?.severity, "off");
 		assert.strictEqual(severityUnder("off", "off")?.status, "disabled-by-config");
+	});
+
+	it("counts the severities an override gives a code: a check is off only when no file switches it on", () => {
+		const entryUnder = (base: "warn" | "off", override: "warn" | "off") => {
+			const config: OkfitConfig = {
+				...DEFAULTS,
+				lint: { ...DEFAULTS.lint, broken_links: base },
+				overrides: { gen: { files: ["okf/gen/**"], lint: { broken_links: override } } },
+			};
+			const { severity, status } = entryOf(describeChecks({ config, profile: NO_PROFILE }), "broken-links");
+			return { severity, status };
+		};
+		assert.deepStrictEqual(entryUnder("off", "warn"), { severity: "mixed", status: "implemented" });
+		assert.deepStrictEqual(entryUnder("warn", "off"), { severity: "mixed", status: "implemented" });
+		assert.deepStrictEqual(entryUnder("off", "off"), { severity: "off", status: "disabled-by-config" });
+		assert.deepStrictEqual(entryUnder("warn", "warn"), { severity: "warning", status: "implemented" });
 	});
 
 	it("shows a check a registry declares `planned` as planned, whatever the config says of its codes", () => {
@@ -161,6 +244,60 @@ describe("describeChecks", () => {
 		});
 		assert.strictEqual(entryOf(entries, "later").status, "planned");
 		assert.strictEqual(entryOf(entries, "broken-links").status, "disabled-by-front-end");
+	});
+});
+
+describe("the status list", () => {
+	it("is these seven", () => {
+		assert.deepStrictEqual(CheckStatusName.literals, [
+			"implemented",
+			"planned",
+			"unavailable",
+			"disabled-by-config",
+			"disabled-by-front-end",
+			"profile-code-disallowed",
+			"checkout-untrusted",
+		]);
+	});
+
+	it("needs a reason for unavailable, and allows one nowhere else", () => {
+		const [plain] = describeChecksOver([CoreChecks.brokenLinks], { config: DEFAULTS, profile: NO_PROFILE });
+		const decode = Schema.decodeUnknownSync(CheckStatusEntry);
+		for (const status of CheckStatusName.literals) {
+			const bare = { ...plain, status };
+			const reasoned = { ...bare, reason: "no scanner" };
+			if (status === "unavailable") {
+				assert.throws(() => decode(bare));
+				assert.throws(() => decode({ ...bare, reason: "" }));
+				assert.deepStrictEqual(decode(reasoned), reasoned);
+			} else {
+				assert.deepStrictEqual(decode(bare), bare);
+				assert.throws(() => decode(reasoned), undefined, undefined, status);
+			}
+		}
+	});
+
+	it("carries an unavailable check's reason as one plain line, over config and a front end's switch", () => {
+		const gone = probe({
+			id: "gone",
+			code: "broken-links",
+			scope: "bundle",
+			reads: {},
+			status: { unavailable: "no\nscanner\u001b[31m here" },
+		}).check;
+		const off: OkfitConfig = { ...DEFAULTS, lint: { ...DEFAULTS.lint, broken_links: "off" } };
+		const [entry] = describeChecksOver([gone, CoreChecks.missingIndex], {
+			config: off,
+			profile: NO_PROFILE,
+			disabledChecks: new Set(["gone"]),
+		});
+		assert.strictEqual(entry?.status, "unavailable");
+		assert.match(entry?.reason ?? "", /^no scanner/);
+		assert.notInclude(entry?.reason ?? "", "\n");
+		assert.notInclude(entry?.reason ?? "", "\u001b");
+		// Control: no built-in check is unavailable, so no report carries a reason today.
+		const builtin = describeChecks({ config: DEFAULTS, profile: NO_PROFILE });
+		assert.isTrue(builtin.every((check) => !Object.hasOwn(check, "reason")));
 	});
 });
 
@@ -369,5 +506,22 @@ describe("describeChecks for a profile whose code did not load", () => {
 			manifest: { profile: { name: "recipes", contract: 1 } },
 		};
 		assert.strictEqual(describeChecks({ config: DEFAULTS, profile: Option.some(loaded) }).length, bare.length);
+	});
+
+	it("does not give a core-owned family's code the default of a profile's code with the same local name", () => {
+		const held = notLoaded("disallowed");
+		const shadowing: LoadedProfile = {
+			...held,
+			manifest: { ...held.manifest, codes: { "line-length": { description: "x", default: "error" } }, checks: {} },
+		};
+		const family = probe({
+			id: "family",
+			code: "markdown/line-length",
+			source: "markdown",
+			scope: "bundle",
+			reads: {},
+		}).check;
+		const [entry] = describeChecksOver([family], { config: DEFAULTS, profile: Option.some(shadowing) });
+		assert.deepStrictEqual([entry?.source, entry?.severity, entry?.status], ["markdown", "off", "disabled-by-config"]);
 	});
 });

@@ -1,11 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { Actor, OkfitConfig } from "@okfit/core";
-import { Facts } from "@okfit/core";
+import { CoreChecks, Facts } from "@okfit/core";
 import { Effect, Option } from "effect";
 import { describeChecksOver } from "../../src/checks/status.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
+import type { LoadedProfile } from "../../src/profiles/load.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
@@ -314,4 +315,40 @@ describe("a profile code's severity is a fact per code, so one namespace's edit 
 			"implemented",
 		]);
 	});
+});
+
+describe("the lint keys that set nothing are a fact over the config and the profile", () => {
+	const profileNamed = (name: string, code: string): LoadedProfile => ({
+		name,
+		origin: "builtin",
+		manifest: {
+			profile: { name, contract: 1 },
+			codes: { [code]: { description: "A finding.", default: "warn" } },
+		},
+		config: { extensions: {} },
+		checks: [],
+		code: "none",
+	});
+
+	it.effect("a change of profile alone reruns config-unknown-key, and an edit of a core level does not", () =>
+		Effect.gen(function* () {
+			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [CoreChecks.configUnknownKey] });
+			const config = sessionConfig({ recipes: { missing_photo: "warn" } });
+			const event = (profile: LoadedProfile, held: OkfitConfig) =>
+				Effect.gen(function* () {
+					yield* committing(engine, [pinned(inputsAt(ROOT, { config: held, profile: Option.some(profile) }))]);
+					const outcome = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "edit" }));
+					const messages = ((yield* engine.bundleDiagnostics(ROOT)).get("") ?? []).map(({ message }) => message);
+					return { ran: ran(outcome), messages };
+				});
+			const recipes = profileNamed("recipes", "missing-photo");
+			assert.deepStrictEqual(yield* event(recipes, config), { ran: ["config-unknown-key"], messages: [] });
+			const other = yield* event(profileNamed("cooking", "burnt"), config);
+			assert.deepStrictEqual(other.ran, ["config-unknown-key"]);
+			assert.strictEqual(other.messages.length, 1);
+			assert.include(other.messages[0], '"lint.recipes"');
+			const edited = sessionConfig({ recipes: { missing_photo: "warn" }, broken_links: "error" });
+			assert.deepStrictEqual((yield* event(profileNamed("cooking", "burnt"), edited)).ran, []);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
 });

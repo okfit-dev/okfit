@@ -1,5 +1,6 @@
+import { MarkdownOutline } from "@effected/markdown";
 import type { DateTime } from "effect";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import type { LoadedBundle, ParsedFile } from "../../src/Bundle.js";
 import type { AnyCheck } from "../../src/Check.js";
 import { CoreChecks } from "../../src/CoreChecks.js";
@@ -8,10 +9,12 @@ import type { LintCode } from "../../src/Diagnostic.js";
 import { Diagnostic } from "../../src/Diagnostic.js";
 import type { FactKey } from "../../src/Facts.js";
 import { Facts } from "../../src/Facts.js";
+import { unknownFamilyKeys } from "../../src/FamilyConfig.js";
 import { Graph } from "../../src/Graph.js";
 import { OkfitConfig } from "../../src/OkfitConfig.js";
 import { OkfVersion } from "../../src/OkfVersion.js";
 import { Scaffold } from "../../src/Scaffold.js";
+import { Shape } from "../../src/Shape.js";
 import type { ValidationReport } from "../../src/Validate.js";
 import { Validate, loadTimeLint } from "../../src/Validate.js";
 
@@ -22,6 +25,7 @@ import { Validate, loadTimeLint } from "../../src/Validate.js";
 export const CORE_LINT_CHECKS: ReadonlyArray<AnyCheck> = [
 	CoreChecks.configUnknownKey,
 	CoreChecks.configOkfVersionStale,
+	CoreChecks.overrideUnmatched,
 	CoreChecks.scaffoldInvalid,
 	CoreChecks.unknownType,
 	CoreChecks.requiredKeyMissing,
@@ -44,6 +48,8 @@ export const CORE_LINT_CHECKS: ReadonlyArray<AnyCheck> = [
 	CoreChecks.supersededByUnresolved,
 	CoreChecks.missingIndex,
 	CoreChecks.stale,
+	CoreChecks.shape,
+	CoreChecks.shapeWords,
 ];
 
 /** What a run of core's lints is given besides the bundle and the config. */
@@ -101,9 +107,30 @@ export const lintOf = (
 						path: options.configPath,
 					};
 				}
+				if (key === Facts.UnknownLintKeys) return unknownFamilyKeys(config, undefined);
+				if (key === Facts.OverrideSelectors) {
+					const entries = Object.entries(config.overrides ?? {})
+						.sort(([a], [b]) => (a < b ? -1 : 1))
+						.map(([id, { files, kinds }]) => ({
+							id,
+							...(files === undefined ? {} : { files }),
+							...(kinds === undefined ? {} : { kinds }),
+						}));
+					return { prefix: "", entries };
+				}
 				if (key === Facts.Layout) return Derive.layout(bundle);
 				if (key === Facts.Scaffolds) {
 					return Object.fromEntries(Object.keys(config.types ?? {}).map((name) => [name, Scaffold.of(name, config)]));
+				}
+				if (key === Facts.Outline)
+					return document?.concept === undefined ? undefined : MarkdownOutline.of(document.concept.document);
+				if (key === Facts.Shapes) {
+					return new Map(
+						Object.entries(config.types ?? {}).flatMap(([type, declaration]) => {
+							const resolved = Shape.resolve(type, declaration.shape);
+							return Option.isSome(resolved) ? [[type, resolved.value] as const] : [];
+						}),
+					);
 				}
 				throw new Error(`no value for ${key.name}`);
 			};

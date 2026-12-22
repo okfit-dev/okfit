@@ -1,6 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import type { AnyCheck, Diagnostic, LoadedBundle, OkfitConfig, ProfileApi, ProfileManifest } from "@okfit/core";
-import { Check, DiagnosticRange, Diagnostic as DiagnosticValue, Facts, Profile } from "@okfit/core";
+import { Check, DiagnosticRange, Diagnostic as DiagnosticValue, Profile, ProfileFacts } from "@okfit/core";
 import { DateTime, Effect, Path } from "effect";
 import { Digest } from "effect/crypto";
 import { manifest } from "../../src/software-project/manifest.js";
@@ -10,7 +10,7 @@ import register from "../../src/software-project/register.js";
 export const api: ProfileApi = {
 	contract: Profile.CONTRACT.current,
 	Check,
-	Facts,
+	Facts: ProfileFacts,
 	Diagnostic: DiagnosticValue,
 	DiagnosticRange,
 	Effect,
@@ -28,6 +28,8 @@ export const configOf = (source: ProfileManifest): OkfitConfig => ({
 	...(source.concepts === undefined ? {} : { concepts: source.concepts }),
 	...(source.bundle === undefined ? {} : { bundle: source.bundle }),
 	...(source.lint === undefined ? {} : { lint: source.lint }),
+	...(source.markdown === undefined ? {} : { markdown: source.markdown }),
+	...(source.overrides === undefined ? {} : { overrides: source.overrides }),
 	...(source.types === undefined ? {} : { types: source.types }),
 	...(source.tags === undefined ? {} : { tags: source.tags }),
 	extensions: {},
