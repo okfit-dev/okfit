@@ -417,6 +417,80 @@ layer(submitPlatform)("a recorded local commit is trusted only when held or okfi
 		}).pipe(Effect.provide(github.layer));
 	});
 
+	it.effect("on okf/local beside a held commit without okfit's trailers: no drop of it, and the way out works", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const held = yield* ownUnder(world);
+			const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMore.") }, 1);
+			addPull(github, 3, "fix-x", held, { review: "REVIEW_REQUIRED" });
+			addPull(github, 1, "fix-a", a.localCommit, { review: "REVIEW_REQUIRED" });
+			yield* writeRecord(world, [entryOf("fix-x", held, ["alpha/own.md"], 3), a]);
+			yield* GitFixture.git(world.checkout, ["reset", "-q", "--hard", "HEAD~1"]);
+			yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+			assert.strictEqual(
+				yield* refusedSubmit(world),
+				`HEAD no longer holds the local commit of okf/fix-a (${a.localCommit.slice(0, 12)}), still in flight; run okfit bundles settle kb, which puts back what the checkout lost, then submit again`,
+			);
+			yield* settleIn(world, github, "foreground");
+			assert.lengthOf((yield* readRecord(world)).entries, 2, "neither pull request left the record");
+			const outcome = (yield* submitCheckouts(yield* world.set, optionsFor("fix-b")))[0];
+			assert.strictEqual(outcome?._tag, "Submitted", JSON.stringify(outcome));
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("on okf/local, no lost commit okfit's own: the way out drops it, promises nothing back, and works", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const foreign = yield* ownUnder(world);
+			addPull(github, 3, "fix-x", foreign, { review: "REVIEW_REQUIRED" });
+			yield* writeRecord(world, [entryOf("fix-x", foreign, ["alpha/own.md"], 3)]);
+			yield* GitFixture.git(world.checkout, ["reset", "-q", "--hard", "HEAD~1"]);
+			yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+			assert.strictEqual(
+				yield* refusedSubmit(world),
+				`HEAD no longer holds the local commit of okf/fix-x (${foreign.slice(0, 12)}), still in flight; drop what no settle puts back with okfit bundles settle kb --drop fix-x, run okfit bundles settle kb, then submit again`,
+			);
+			const dropped = settledOf(yield* settleIn(world, github, "foreground", { names: ["kb"], drop: ["fix-x"] }));
+			assert.strictEqual(dropped.outcomes[0]?._tag, "Dropped", JSON.stringify(dropped.outcomes));
+			yield* settleIn(world, github, "foreground");
+			const outcome = (yield* submitCheckouts(yield* world.set, optionsFor("fix-b")))[0];
+			assert.strictEqual(outcome?._tag, "Submitted", JSON.stringify(outcome));
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect(
+		"a lost commit while the commits beyond the followed branch cannot be read: it says that, no settle",
+		() => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMore.") }, 1);
+				addPull(github, 1, "fix-a", a.localCommit, { review: "REVIEW_REQUIRED" });
+				yield* writeRecord(world, [a]);
+				yield* GitFixture.git(world.checkout, ["reset", "-q", "--hard", "HEAD~1"]);
+				yield* ownCommit(world, "alpha/own.md");
+				yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+				const message = yield* refusedSubmit(world).pipe(
+					Effect.updateService(Git, (real) => ({
+						...real,
+						revList: (cwd, range, ...rest) =>
+							range === "refs/remotes/origin/main..HEAD"
+								? Effect.fail(
+										GitCommandError.make({ kind: "failed", args: ["rev-list"], cwd, exitCode: 128, stderr: "x" }),
+									)
+								: real.revList(cwd, range, ...rest),
+					})),
+				);
+				assert.strictEqual(
+					message,
+					`HEAD no longer holds the local commit of okf/fix-a (${a.localCommit.slice(0, 12)}), still in flight; could not tell whether HEAD holds commits beyond origin/main, so the checkout is not moved; fetch origin, then submit again`,
+				);
+			}).pipe(Effect.provide(github.layer));
+		},
+	);
+
 	it.effect("submit over a user commit under a waiting entry: the way out needs no wait and no drop", () => {
 		const github = fakeGitHub();
 		return Effect.gen(function* () {

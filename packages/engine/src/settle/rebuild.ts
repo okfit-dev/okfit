@@ -209,7 +209,8 @@ export type RebuildServices = Git | FileSystem.FileSystem | Path.Path | PullRequ
 /**
  * Rebuilds an in-flight entry's change on the moved base in a side worktree (`withBaseTree` at `origin/<followed>`:
  * nothing is read from the checkout's working tree), regenerates and validates it, makes one commit with the original
- * message (under a new subject when `title` is given; the body and the trailers stay), and pushes it over okfit's own branch under a lease.
+ * message (under a new subject when `title` is given; the body and the trailers stay), and pushes it over okfit's own
+ * branch under a lease.
  *
  * @remarks
  * The entry is vetted first ({@link validateEntry}); a hostile record is a `MountGitError` before anything is fetched.

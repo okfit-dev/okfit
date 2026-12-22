@@ -277,6 +277,8 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 			assert.strictEqual(yield* remoteGit(world, ["log", "-1", "--format=%s", "okf/fix-a"]), "A better title");
 			assert.match(yield* remoteGit(world, ["log", "-1", "--format=%B", "okf/fix-a"]), /\n\nOkfit-Topic: fix-a$/);
 			assert.strictEqual(pullOf(github).info.title, "A better title");
+			const patch = { title: "A better title" };
+			assert.deepStrictEqual(github.pulls.updates, [{ number: 1, patch }], "the title alone, never the body");
 
 			// The lease still knows the branch as okfit's: a second update goes out, with its own title.
 			yield* headAt(world, github, "okf/fix-a");
@@ -309,6 +311,66 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 			assert.strictEqual(pullOf(github).info.title, "Edit for fix-a");
 		}).pipe(Effect.provide(github.layer));
 	});
+
+	it.effect("an update that does not validate on the followed branch: Invalid, nothing pushed, no title sent", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const entry = yield* checkFailed(world, github);
+			yield* world.write("beta/idea.md", NOTE("\n\nThe fix."));
+			yield* upstreamAdds(world, {
+				"alpha/okfit.toml": '[bundle]\npath = "."\nprofile = "none"\n[lint]\nbroken_links = "error"\n',
+				"alpha/other.md": NOTE("\n\nSee [missing](./missing.md)."),
+			});
+			const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
+			assert.strictEqual(outcome._tag, "Invalid", JSON.stringify(outcome));
+			assert.strictEqual(yield* world.remote.head("okf/fix-a"), Option.getOrThrow(entry.pushedCommit));
+			assert.notInclude(github.pulls.calls, "update", "no title sent when nothing is pushed");
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect(
+		"the followed branch cannot be read after the push: still Updated with its title, the move unfinished",
+		() => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				const entry = yield* checkFailed(world, github);
+				yield* world.write("alpha/idea.md", NOTE("\n\nMore.\n\nFixed."));
+				// Auto-merge is asked for again right after the push, so every read of the base from then on is the move's.
+				let pushed = false;
+				github.pulls.control.onAutoMerge = Effect.sync(() => {
+					pushed = true;
+				});
+				const outcome = updatedOf(
+					only(
+						yield* submitCheckouts(yield* world.set, optionsFor("fix-a", { title: "A better title" })).pipe(
+							Effect.updateService(Git, (real) => ({
+								...real,
+								revParse: (cwd, ref, ...rest) =>
+									pushed && ref === "refs/remotes/origin/main^{commit}"
+										? Effect.fail(
+												GitCommandError.make({ kind: "failed", args: ["rev-parse"], cwd, exitCode: 128, stderr: "x" }),
+											)
+										: real.revParse(cwd, ref, ...rest),
+							})),
+						),
+					),
+				);
+				assert.isTrue(pushed, "control: the fault was armed");
+				assert.isFalse(outcome.checkoutMoved);
+				assert.strictEqual(pullOf(github).info.title, "A better title");
+				assert.deepStrictEqual((yield* readRecord(world)).retired, [{ topic: "fix-a", commit: entry.localCommit }]);
+				// The settle the outcome names finishes the move.
+				yield* headAt(world, github, "okf/fix-a");
+				yield* settleIn(world, github, "foreground");
+				const file = yield* readRecord(world);
+				assert.deepStrictEqual(file.retired, []);
+				assert.strictEqual(file.entries[0]?.localCommit, yield* git(world, ["rev-parse", "HEAD"]));
+				assert.include(readIn(world, "alpha/idea.md") ?? "", "Fixed.");
+			}).pipe(Effect.provide(github.layer));
+		},
+	);
 
 	it.effect("the title is asked for only after the record is written and the checkout has moved", () => {
 		const github = fakeGitHub();
@@ -362,6 +424,10 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 			// Unresolved: settle's own two lines are over the baseline.
 			const refused = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
 			assert.strictEqual(refused._tag === "Refused" ? refused.code : refused._tag, "unresolved-conflict");
+			assert.strictEqual(
+				refused._tag === "Refused" ? refused.message : "",
+				"alpha/long.md holds more conflict marker lines (starting <<<<<<< or >>>>>>>) than okfit counted as the file's own; resolve the conflict settle wrote there, or, if it is resolved and those lines are an example, reword the example, then submit again",
+			);
 			yield* world.write("alpha/long.md", LONG({ 1: CONFLICT_EXAMPLE, 11: "Both eleven." }));
 			const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
 			assert.strictEqual(outcome._tag, "Updated", JSON.stringify(outcome));
@@ -469,6 +535,7 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 				);
 			}
 			assert.strictEqual(yield* world.remote.head("okf/fix-a"), person, "nothing pushed");
+			assert.notInclude(github.pulls.calls, "update", "no title sent when nothing is pushed");
 			assert.strictEqual((yield* readRecord(world)).entries[0]?.state, "needs-resolution");
 			assert.include(readIn(world, "alpha/idea.md") ?? "", "Fixed.", "the fix is still a working change");
 		}).pipe(Effect.provide(github.layer));
@@ -493,6 +560,7 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 				);
 			}
 			assert.deepStrictEqual(github.pulls.control.mergeStates.get(1), [], "the lease read it");
+			assert.notInclude(github.pulls.calls, "update", "no title sent when nothing is pushed");
 			assert.strictEqual(yield* world.remote.head("okf/fix-a"), before, "nothing pushed");
 		}).pipe(Effect.provide(github.layer));
 	});
@@ -514,6 +582,7 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 				);
 			}
 			assert.deepStrictEqual(yield* world.remoteHeads, ["main"], "nothing pushed");
+			assert.notInclude(github.pulls.calls, "update", "no title sent when nothing is pushed");
 		}).pipe(Effect.provide(github.layer));
 	});
 
@@ -1249,6 +1318,7 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 				dropTopic: "fix-a",
 			});
 			assert.strictEqual((yield* readRecord(world)).entries[0]?.state, "needs-resolution", "still marked");
+			assert.notInclude(github.pulls.calls, "update", "no title sent when nothing is pushed");
 
 			yield* settleIn(world, github, "foreground", { names: ["kb"], drop: ["fix-a"] });
 			assert.deepStrictEqual((yield* readRecord(world)).entries, [], "the drop works");

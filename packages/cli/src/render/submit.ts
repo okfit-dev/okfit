@@ -28,7 +28,8 @@ const OutcomeName = Schema.Literals([
  * nothing-to-submit left in place because they sit outside every bundle the consumer may write, present only when
  * there are some, `overwritten_generated` for the generated files whose local content a move replaced, `checkout_kept_by` with `remediation` when such paths kept the checkout from moving, and on a
  * nothing-to-submit, `already_on` with `remediation` when the followed branch already holds the checkout's edits, and on an update,
- * `title_kept` with `remediation` when GitHub did not confirm the pull request's new title).
+ * `title_kept` when GitHub did not confirm the pull request's new title, with a `remediation` for that and for a checkout
+ * that was left as it is).
  * An already-open or nothing-to-submit whose own entry settle marked needs-resolution has a `remediation` too: how to
  * resolve it, or drop it.
  * On any outcome, `settled` says what the settle step a submit runs first did to the checkout (it lands merged and
@@ -58,7 +59,7 @@ export const SubmitRow = Schema.Struct({
 	title_kept: Schema.optionalKey(Schema.Boolean),
 	/** The not-carried paths a move of the checkout could have changed, so it was left as it is. */
 	checkout_kept_by: Schema.optionalKey(Schema.Array(Schema.String)),
-	/** What to do: about edits still in the checkout (submitted ones, or ones already merged), a title GitHub did not confirm, or a marked entry with nothing to push. */
+	/** What to do: about edits still in the checkout (submitted ones, or ones already merged), an update whose checkout move is unfinished, a title GitHub did not confirm, or a marked entry with nothing to push. */
 	remediation: Schema.optionalKey(Schema.String),
 	/** On a nothing-to-submit: the followed branch that already holds the checkout's edits, and their paths. */
 	already_on: Schema.optionalKey(Schema.Struct({ branch: Schema.String, paths: Schema.Array(Schema.String) })),
@@ -114,6 +115,21 @@ const keptRemediation = (outcome: Submitted): string => {
 /** What to do about an update whose new title GitHub did not confirm. */
 const titleRemediation = (pr: number): string =>
 	`the commit has the new title, but GitHub did not confirm it for #${pr}: check the pull request's title`;
+
+type Updated = Extract<SubmitOutcome, { readonly _tag: "Updated" }>;
+
+/** Everything to do after an update: the settle that finishes the checkout's move first, then the title. */
+const updatedRemediation = (outcome: Updated): string | undefined => {
+	const parts = [
+		...(outcome.checkoutMoved
+			? []
+			: [
+					`the pull request was updated but the checkout was left as it is: the next okfit bundles settle ${oneLine(outcome.checkout)} finishes it`,
+				]),
+		...(outcome.titleKept === true ? [titleRemediation(outcome.pr)] : []),
+	];
+	return parts.length === 0 ? undefined : parts.join("; ");
+};
 
 type Nothing = Extract<SubmitOutcome, { readonly _tag: "NothingToSubmit" }>;
 
@@ -196,7 +212,8 @@ const rowOf = (outcome: SubmitOutcome): SubmitRow => {
 				branch: outcome.branch,
 				paths: outcome.paths,
 				checkout_moved: outcome.checkoutMoved,
-				...(outcome.titleKept === true ? { title_kept: true, remediation: titleRemediation(outcome.pr) } : {}),
+				...(outcome.titleKept === true ? { title_kept: true } : {}),
+				...remediationOf(updatedRemediation(outcome)),
 			};
 		case "AlreadyOpen":
 			return {
@@ -325,11 +342,8 @@ const humanLine = (outcome: SubmitOutcome): string => {
 		}
 		case "Updated": {
 			const files = `${outcome.paths.length} file${outcome.paths.length === 1 ? "" : "s"}`;
-			const left = outcome.checkoutMoved
-				? ""
-				: `; the pull request was updated but the checkout was left as it is: the next okfit bundles settle ${name} finishes it`;
-			const title = outcome.titleKept === true ? `; ${titleRemediation(outcome.pr)}` : "";
-			return `${name}: updated #${outcome.pr} on ${oneLine(outcome.branch)} (${files})${left}${title}`;
+			const todo = updatedRemediation(outcome);
+			return `${name}: updated #${outcome.pr} on ${oneLine(outcome.branch)} (${files})${todo === undefined ? "" : `; ${todo}`}`;
 		}
 		case "AlreadyOpen": {
 			const drop = dropRemediation(outcome);

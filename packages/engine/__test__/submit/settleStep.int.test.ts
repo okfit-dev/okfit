@@ -68,6 +68,23 @@ layer(switchFlakyPlatform)("submitCheckouts: the settle step", (it) => {
 		}).pipe(Effect.provide(github.layer));
 	});
 
+	it.effect("a generated file the settle step's move replaced is named in what the submit reports", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* submittedEntry(world, github);
+			yield* upstreamAdds(world, { "alpha/idea.md": NOTE("\n\nMore.") });
+			mergePull(github);
+			yield* world.write("alpha/index.md", "# Edited by hand\n");
+			yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+			const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-b")));
+			assert.strictEqual(outcome._tag, "Submitted", JSON.stringify(outcome));
+			assert.strictEqual(outcome.settled?.landed.length, 1, "control: the settle step landed the merged one");
+			assert.deepStrictEqual(outcome.settled?.overwrittenGenerated, ["alpha/index.md"]);
+			assert.notInclude(readIn(world, "alpha/index.md") ?? "", "Edited by hand");
+		}).pipe(Effect.provide(github.layer));
+	});
+
 	it.effect("a submit and its settle step share one GitHub session", () => {
 		const github = fakeGitHub();
 		return Effect.gen(function* () {

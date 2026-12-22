@@ -102,8 +102,9 @@ export interface CheckoutResult {
 	readonly conflicted: ReadonlyArray<string>;
 	/**
 	 * Each of `conflicted` with its baseline, the marker lines the file holds of its own: what it held just before the
-	 * first apply that conflicted there, plus what the version applied then adds. A later version, which git does not apply
-	 * to a conflicted file, adds nothing. The ledger keeps the lower baseline of a path listed already. Sorted by path.
+	 * first apply that conflicted there, plus what the version applied then adds, up to the most any version holds, and
+	 * always at least two below what the file holds right after that apply (or 0): one conflict is settle's. A later
+	 * version, which git does not apply to a conflicted file, adds nothing. The ledger keeps the lower baseline of a path listed already. Sorted by path.
 	 */
 	readonly baselines: ReadonlyArray<ConflictedPath>;
 	/** Topics of `keep` entries that did not apply on the base: not committed (the caller sends them to Resolve). */

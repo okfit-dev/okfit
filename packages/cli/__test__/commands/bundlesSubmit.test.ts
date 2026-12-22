@@ -417,6 +417,10 @@ describe("what a submit says since settle", () => {
 		assert.deepStrictEqual(humanSubmit([updated({ checkoutMoved: false })]), [
 			"alpha: updated #12 on okf/fix-a (2 files); the pull request was updated but the checkout was left as it is: the next okfit bundles settle alpha finishes it",
 		]);
+		assert.strictEqual(
+			rowOf(updated({ checkoutMoved: false }))?.remediation,
+			"the pull request was updated but the checkout was left as it is: the next okfit bundles settle alpha finishes it",
+		);
 	});
 
 	it("an update's row carries the pull request, the branch, the paths and whether the checkout moved", () => {
@@ -444,6 +448,10 @@ describe("what a submit says since settle", () => {
 		assert.strictEqual(submitExitCode([kept]), 0);
 		const both = humanSubmit([updated({ checkoutMoved: false, titleKept: true })])[0] ?? "";
 		assert.include(both, "the next okfit bundles settle alpha finishes it; the commit has the new title");
+		assert.strictEqual(
+			rowOf(updated({ checkoutMoved: false, titleKept: true }))?.remediation,
+			"the pull request was updated but the checkout was left as it is: the next okfit bundles settle alpha finishes it; the commit has the new title, but GitHub did not confirm it for #12: check the pull request's title",
+		);
 	});
 
 	const WAY_ON =
@@ -518,7 +526,7 @@ describe("what a submit says since settle", () => {
 
 	it("unresolved-conflict says the remedy once: the engine's message already ends with it", () => {
 		const message =
-			"a.md still holds the conflict markers settle wrote (lines starting <<<<<<< or >>>>>>>); resolve the conflict, then submit again";
+			"a.md holds more conflict marker lines (starting <<<<<<< or >>>>>>>) than okfit counted as the file's own; resolve the conflict settle wrote there, or, if it is resolved and those lines are an example, reword the example, then submit again";
 		const refused: SubmitOutcome = { _tag: "Refused", checkout: "alpha", code: "unresolved-conflict", message };
 		assert.deepStrictEqual(humanSubmit([refused]), [`alpha: refused (unresolved-conflict): ${message}`]);
 		assert.strictEqual(submitExitCode([refused]), 64);

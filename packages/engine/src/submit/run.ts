@@ -301,15 +301,20 @@ const localState = (
 			const first = drops.length === 0 ? "" : `drop what no settle puts back with ${settle}${drops.join("")}, `;
 			return `${first}run ${settle}${what}, then submit again`;
 		};
-		/** The entries that keep a settle from putting anything back once the checkout holds no recorded commit. */
-		const readBlockers = Effect.gen(function* () {
-			const blockers = new Set<number>();
-			for (const [index, entry] of live.entries()) {
-				const invalid = Option.isSome(invalidReason(job, entry));
-				if (invalid || (entry.localCommit !== "" && !(yield* comesBack(dir, entry)))) blockers.add(index);
-			}
-			return blockers;
-		});
+		/**
+		 * The entries that keep a settle from putting anything back. `held` are those whose commit the checkout still has
+		 * when that settle runs, which settle trusts whoever made it: none once the way out deletes `okf/local`.
+		 */
+		const readBlockers = (held: ReadonlySet<InFlightEntry> = new Set()) =>
+			Effect.gen(function* () {
+				const blockers = new Set<number>();
+				for (const [index, entry] of live.entries()) {
+					const invalid = Option.isSome(invalidReason(job, entry));
+					const loose = entry.localCommit !== "" && !held.has(entry);
+					if (invalid || (loose && !(yield* comesBack(dir, entry)))) blockers.add(index);
+				}
+				return blockers;
+			});
 		const head = yield* git.revParse(dir, "HEAD");
 		const lost: Array<InFlightEntry> = [];
 		for (const entry of recorded) {
@@ -325,9 +330,14 @@ const localState = (
 				...recorded.map((entry) => entry.localCommit),
 				...retired.map((item) => item.commit),
 			]);
-			const own = ((yield* beyondOrigin) ?? []).filter((commit) => !recordedIds.has(commit));
+			const beyond = yield* beyondOrigin;
+			// Unknown is not "none": a settle moves nothing over a commit of the user's, so it could not be promised to work.
+			if (beyond === undefined) return refuse(`${found}; ${unread}`);
+			const own = beyond.filter((commit) => !recordedIds.has(commit));
 			const saveOwn = `save the commits HEAD holds beyond origin/${followed} on a branch of your own, `;
-			const blockers = yield* readBlockers;
+			// Only on okf/local with nothing to save does the settle run over the checkout as it is.
+			const stays = on && own.length === 0;
+			const blockers = yield* readBlockers(new Set(stays ? recorded.filter((entry) => !lost.includes(entry)) : []));
 			// Once every lost entry is dropped there is nothing left for that settle to put back.
 			const returns = lost.some((entry) => !blockers.has(live.indexOf(entry)));
 			const settleAgain = settleBack(blockers, returns ? ", which puts back what the checkout lost" : "");
@@ -369,7 +379,7 @@ const localState = (
 					);
 				}
 				// With nothing in flight there, there is nothing to put back.
-				const blockers = inFlight.length === 0 ? new Set<number>() : yield* readBlockers;
+				const blockers = inFlight.length === 0 ? new Set<number>() : yield* readBlockers();
 				const returning = inFlight
 					.filter(([index]) => !blockers.has(index))
 					.map(([index, entry]) => ({ shown: shownTopic(entry, index), commit: entry.localCommit }));
@@ -607,7 +617,8 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 						[
 							...(read.length > 0
 								? [
-										`${read.join(", ")} still ${read.length === 1 ? "holds" : "hold"} the conflict markers settle wrote (lines starting <<<<<<< or >>>>>>>); resolve the conflict, then submit again`,
+										// Only a count is known, so an example the resolution kept can be what is over it.
+										`${read.join(", ")} ${read.length === 1 ? "holds" : "hold"} more conflict marker lines (starting <<<<<<< or >>>>>>>) than okfit counted as ${read.length === 1 ? "the" : "each"} file's own; resolve the conflict settle wrote there, or, if it is resolved and those lines are an example, reword the example, then submit again`,
 									]
 								: []),
 							...(away.length > 0

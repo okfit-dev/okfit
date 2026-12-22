@@ -241,6 +241,30 @@ layer(submitPlatform)("clearReplayLeftovers", (it) => {
 		});
 	}
 
+	it.effect(
+		"a branch a kept worktree stands on: branch-exists says to remove that first, and the way out works",
+		() => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				const tree = yield* plantLeftover(world, "fix-a");
+				yield* commitIn(tree, okfitMessage("fix-a"));
+				writeFileSync(join(tree, "beta/mine.md"), NOTE("\n\nMine."));
+				const outcome = yield* submitFixA(world);
+				assert.strictEqual(outcome._tag, "Failed", JSON.stringify(outcome));
+				if (outcome._tag === "Failed") {
+					assert.strictEqual(
+						outcome.message,
+						'the checkout already has a local branch "okfit-submit/fix-a" with a worktree on it (git worktree list names it); save what you need from both, remove the worktree and delete the branch, or pick another topic',
+					);
+				}
+				yield* GitFixture.git(world.checkout, ["worktree", "remove", "--force", tree]);
+				yield* GitFixture.git(world.checkout, ["branch", "-q", "-D", "okfit-submit/fix-a"]);
+				assert.strictEqual((yield* submitFixA(world))._tag, "Submitted");
+			}).pipe(Effect.provide(github.layer));
+		},
+	);
+
 	it.effect("a person's commit on a leftover worktree's detached HEAD: the worktree stays", () =>
 		Effect.gen(function* () {
 			const world = yield* makeWorld();

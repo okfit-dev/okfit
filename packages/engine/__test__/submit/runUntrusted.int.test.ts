@@ -204,6 +204,8 @@ layer(submitPlatform)("submitCheckouts, armed", (it) => {
 				armHooks(world.checkout, markers);
 				const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
 				assert.strictEqual(outcome._tag, tag, JSON.stringify(outcome));
+				if (outcome._tag === "Updated")
+					assert.isTrue(outcome.checkoutMoved, "the move, where hooks would run, was made");
 				assert.deepStrictEqual(markersIn(markers), [], "a checkout hook ran during the update");
 			}).pipe(Effect.provide(github.layer));
 		});
