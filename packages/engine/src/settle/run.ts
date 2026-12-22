@@ -26,7 +26,7 @@ import type { CheckoutMoves } from "./moves.js";
 import { checkoutMoves } from "./moves.js";
 import type { SettleOptions, SettleOutcome, SettleRefusalCode, SettleReport } from "./outcome.js";
 import { REASONS } from "./outcome.js";
-import { heldBy, readHeld, splitRetired, untrustedIndexes } from "./trust.js";
+import { heldBy, readAdoption, readHeld, splitRetired, untrustedIndexes } from "./trust.js";
 
 /**
  * Whether a background (`remote-only`) settle may make a signed repair commit: `[settle] sign_in_background` of the
@@ -98,8 +98,9 @@ const pinDriftOf = (set: BundleSet, checkout: CheckoutEntry, head: string) =>
  * flight yields no report and makes no network call. Then a GitHub repository and a token (else `Refused` with
  * submit's code), the checkout's lock in every mode (`Busy` when another run holds it; not taken when `lockHeld`),
  * the record read again, the followed branch fetched into `refs/remotes/origin/<followed>` and read by that full ref
- * as the base. A foreground run drops the `drop` entries first; a `drop` name that matches no entry is a `Failed`
- * outcome (`drop`, topic `""`) after the entries'. Each other entry is settled by its pull request's state
+ * as the base. A local commit okfit made and a stopped run never recorded is recorded next; several for one entry are a
+ * `Failed` `adopt` outcome, and nothing else is done. A foreground run then drops the `drop` entries first; a `drop`
+ * name that matches no entry is a `Failed` outcome (`drop`, topic `""`) after the entries'. Each other entry is settled by its pull request's state
  * ({@link SettleOutcome}); its typed failure is its `Failed` outcome and the other entries still run. A foreground run
  * then makes the checkout moves (Land, Withdraw, Resolve), one switch each. The report carries one outcome per entry,
  * in record order.
@@ -355,14 +356,14 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 		const { dir, gitDir, url, policy, options, scrub } = prepared;
 		const git = yield* Git;
 		const record = yield* InFlightRecord;
-		const file: InFlightFile = yield* record.read(gitDir);
-		if (file.entries.length === 0) return nothingInFlight(checkout.name, options);
+		const read: InFlightFile = yield* record.read(gitDir);
+		if (read.entries.length === 0) return nothingInFlight(checkout.name, options);
 		const fail = (operation: string, message: string) =>
 			Option.some(settledFailure(checkout.name, { _tag: "Failed", topic: "", operation, message }));
-		if (options.mode === "foreground" && file.conflicted.length > 0) yield* clearUnmerged(dir, file);
+		if (options.mode === "foreground" && read.conflicted.length > 0) yield* clearUnmerged(dir, read);
 		// Which recorded commits the checkout still holds: a git failure here fails the run, and nothing is pruned.
-		const held = yield* readHeld({ checkout, dir }, file);
-		const split = splitRetired(file, held);
+		const recordedHeld = yield* readHeld({ checkout, dir }, read);
+		const split = splitRetired(read, recordedHeld);
 		// Such a retired commit means an update pushed and its checkout move did not finish: nothing else may happen to the
 		// checkout until a foreground run finishes it, so any other mode reports that and touches nothing (no fetch, no
 		// push, no record write).
@@ -370,7 +371,7 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 			return Option.some(
 				settledWith(
 					checkout.name,
-					file.entries.map(
+					read.entries.map(
 						(entry, index): SettleOutcome => ({
 							_tag: "NeedsForeground",
 							topic: shownTopic(entry, index),
@@ -404,6 +405,29 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 			return fail("fetch", `the followed branch ${followed} is not on the remote`);
 		}
 		const job: SettleJob = { ...draft, base: tip.value };
+		const ledger = yield* makeLedger(gitDir, read, options.mode !== "check");
+		// Before anything else is moved, pushed, marked or pruned: a local commit okfit made and a stopped run never wrote
+		// down is recorded, or the next move would drop it. With several to choose from the run does nothing.
+		const { adopted, ambiguous } = yield* readAdoption(job, read);
+		if (ambiguous.length > 0) {
+			return Option.some(
+				settledWith(
+					checkout.name,
+					ambiguous.map(
+						({ index, message }): SettleOutcome => ({
+							_tag: "Failed",
+							topic: shownTopic(read.entries[index] as InFlightEntry, index),
+							operation: "adopt",
+							message,
+						}),
+					),
+				),
+			);
+		}
+		yield* ledger.updateAll(adopted);
+		/** The record as this run starts from it: every entry at the index it was read at. */
+		const file = ledger.file();
+		const held = new Set([...recordedHeld, ...adopted.map(([, entry]) => entry.localCommit)]);
 		const untrusted = yield* untrustedIndexes(job, file, held);
 		let signing: Option.Option<Signing> = Option.none();
 		const run: SettleRun = {
@@ -411,7 +435,7 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 			mode: options.mode,
 			signInBackground: options.signInBackground,
 			signTimeoutMillis: options.signTimeoutMillis ?? DEFAULT_SIGN_TIMEOUT_MILLIS,
-			ledger: yield* makeLedger(gitDir, file, options.mode !== "check"),
+			ledger,
 			scrub,
 			signing: Effect.suspend(() =>
 				Option.isSome(signing)
@@ -487,10 +511,10 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 		const movedTo = moves?.done();
 
 		// The checkout as the run left it. A HEAD that cannot be read keeps every outcome already made and is reported.
-		const read = yield* Effect.result(git.revParse(dir, "HEAD").pipe(inCheckout));
-		const head = Result.isSuccess(read) ? Option.some(read.success) : Option.none<string>();
-		const unread: ReadonlyArray<SettleOutcome> = Result.isFailure(read)
-			? [{ _tag: "Failed", topic: "", operation: "head", message: printable(scrub(failureText(read.failure))) }]
+		const headRead = yield* Effect.result(git.revParse(dir, "HEAD").pipe(inCheckout));
+		const head = Result.isSuccess(headRead) ? Option.some(headRead.success) : Option.none<string>();
+		const unread: ReadonlyArray<SettleOutcome> = Result.isFailure(headRead)
+			? [{ _tag: "Failed", topic: "", operation: "head", message: printable(scrub(failureText(headRead.failure))) }]
 			: [];
 		const behind = Option.isNone(head)
 			? 0

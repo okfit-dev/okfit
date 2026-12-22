@@ -60,6 +60,25 @@ export const killAfterWrite =
 			})),
 		);
 
+/** Runs a submit and stops it right after it put its change into `checkout` as a local commit, before it records it. */
+export const killAfterSubmitMove =
+	(checkout: string) =>
+	<A, E, R>(run: Effect.Effect<A, E, R>) =>
+		run.pipe(
+			Effect.updateService(Git, (real) => ({
+				...real,
+				// Off okf/local submit switches to the commit it built; on it, it commits in the checkout itself.
+				checkout: (cwd, ref, options) =>
+					real
+						.checkout(cwd, ref, options)
+						.pipe(Effect.tap(() => (cwd === checkout ? Effect.die(KILLED) : Effect.void))),
+				commit: (cwd, message, options) =>
+					real
+						.commit(cwd, message, options)
+						.pipe(Effect.tap(() => (cwd === checkout ? Effect.die(KILLED) : Effect.void))),
+			})),
+		);
+
 const marked = (file: InFlightFile) => file.entries.filter((entry) => entry.state === "needs-resolution").length;
 
 /** The record writes of a checkout move, by name: `listed` comes before its switch, the others after. */

@@ -7,6 +7,7 @@ import { invalidIndexes, recordedCommits, shownPr } from "../settle/entry.js";
 import { makeLedger } from "../settle/ledger.js";
 import { checkoutMoves } from "../settle/moves.js";
 import { rebuildEntry } from "../settle/rebuild.js";
+import { readAdoption } from "../settle/trust.js";
 import type { CheckoutEdits } from "./edits.js";
 import { OBJECT_ID, editsPatch, failWith, inCheckout, printable } from "./edits.js";
 import type { InFlightEntry, InFlightFile } from "./inflight.js";
@@ -107,7 +108,8 @@ const movesFor = (input: UpdateInput, file: InFlightFile, base: string) =>
  *
  * @remarks
  * The entry is vetted first (`validateEntry`). Then the checkout is measured against the followed branch's fetched
- * tip: every commit `HEAD` holds beyond it must be one okfit recorded, and the entry's own recorded commit must be
+ * tip: a commit okfit made for an entry and never recorded is recorded (`readAdoption`; several for one entry are
+ * `Refused` `checkout-moved`), then every commit `HEAD` holds beyond it must be one okfit recorded, and the entry's own recorded commit must be
  * there, else `Refused` `checkout-moved` and nothing is pushed. A push always holds the pull request's change: when the
  * entry has a local commit, the push is that commit's change with the working edits (the fix) on top, as one commit;
  * when it has none, the working edits are the whole change (the conflict route). The record holds no retired commit
@@ -128,16 +130,25 @@ const movesFor = (input: UpdateInput, file: InFlightFile, base: string) =>
  */
 export const updateMarked = (input: UpdateInput) =>
 	Effect.gen(function* () {
-		const { job, file, index, edits } = input;
+		const { job, index, edits } = input;
 		const name = job.checkout.name;
-		const entry = file.entries[index] as InFlightEntry;
 		const refused = (
 			code: "checkout-moved" | "foreign-commit" | "in-merge-queue" | "pull-request-not-open",
 			message: string,
 		) => ({ _tag: "Refused", checkout: name, code, message }) satisfies SubmitOutcome;
-		yield* validateEntry(job, entry);
+		yield* validateEntry(job, input.file.entries[index] as InFlightEntry);
 		const measured = yield* fetchedBase(job);
 		if (Option.isNone(measured)) return refused("checkout-moved", STRAYS);
+		// The settle step has normally recorded a stopped run's commit already; it matters when that step failed.
+		const { adopted, ambiguous } = yield* readAdoption({ ...job, base: measured.value }, input.file);
+		if (ambiguous[0] !== undefined) return refused("checkout-moved", ambiguous[0].message);
+		const recorded = new Map(adopted);
+		const file: InFlightFile = {
+			...input.file,
+			entries: input.file.entries.map((each, at) => recorded.get(at) ?? each),
+		};
+		if (adopted.length > 0) yield* (yield* InFlightRecord).write(job.gitDir, file);
+		const entry = file.entries[index] as InFlightEntry;
 		const source = yield* sourceOf(job, file, entry, measured.value);
 		if (Result.isFailure(source)) return refused("checkout-moved", source.failure);
 		const extra = yield* editsPatch(job.checkout, edits);

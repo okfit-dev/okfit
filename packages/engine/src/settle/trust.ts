@@ -1,7 +1,7 @@
 import { Git } from "@effected/git";
 import { Effect, Option } from "effect";
 import type { MountGitError } from "../mounts/plumbing.js";
-import { failWith, inCheckout } from "../submit/edits.js";
+import { OBJECT_ID, bundleRootsOf, failWith, inCheckout, isGenerated } from "../submit/edits.js";
 import type { InFlightEntry, InFlightFile, RetiredCommit } from "../submit/inflight.js";
 import { LOCAL_BRANCH } from "../submit/publish.js";
 import type { SettleJob } from "./change.js";
@@ -14,6 +14,30 @@ import type { SettleJob } from "./change.js";
 export type TrustJob = Pick<SettleJob, "checkout" | "dir">;
 
 const LOCAL_REF = `refs/heads/${LOCAL_BRANCH}`;
+
+/** {@link heldBy}'s read, for a caller that opens the `inCheckout` scope and maps the failure. */
+const heldIn = (dir: string, commits: ReadonlyArray<string>, tip: string) =>
+	Effect.gen(function* () {
+		const git = yield* Git;
+		const held = new Set<string>();
+		for (const id of new Set(commits.filter((commit) => commit !== ""))) {
+			const info = yield* git.objectInfo(dir, id);
+			if (!Option.exists(info, (found) => found.type === "commit")) continue;
+			const base = yield* git.mergeBaseOption(dir, id, tip);
+			if (Option.contains(base, id)) held.add(id);
+		}
+		return held;
+	});
+
+/** The ids of `commits` reachable from `HEAD` or `okf/local`, as {@link heldIn} reads them. */
+const heldAnywhere = (dir: string, commits: ReadonlyArray<string>) =>
+	Effect.gen(function* () {
+		const git = yield* Git;
+		const inHead = yield* heldIn(dir, commits, "HEAD");
+		const rest = commits.filter((commit) => commit !== "" && !inHead.has(commit));
+		if (rest.length === 0 || !(yield* git.refExists(dir, LOCAL_REF))) return inHead;
+		return new Set([...inHead, ...(yield* heldIn(dir, rest, LOCAL_REF))]);
+	});
 
 /**
  * The ids of `commits` reachable from `tip` (an object id or a full ref).
@@ -28,21 +52,8 @@ export const heldBy = (
 	job: TrustJob,
 	commits: ReadonlyArray<string>,
 	tip: string,
-): Effect.Effect<ReadonlySet<string>, MountGitError, Git> => {
-	const ids = new Set(commits.filter((commit) => commit !== ""));
-	if (ids.size === 0) return Effect.succeed(new Set());
-	return Effect.gen(function* () {
-		const git = yield* Git;
-		const held = new Set<string>();
-		for (const id of ids) {
-			const info = yield* git.objectInfo(job.dir, id);
-			if (!Option.exists(info, (found) => found.type === "commit")) continue;
-			const base = yield* git.mergeBaseOption(job.dir, id, tip);
-			if (Option.contains(base, id)) held.add(id);
-		}
-		return held;
-	}).pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "record-trust")));
-};
+): Effect.Effect<ReadonlySet<string>, MountGitError, Git> =>
+	heldIn(job.dir, commits, tip).pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "record-trust")));
 
 /**
  * The record's local commit ids (entries, retired, built) reachable from `HEAD` or `refs/heads/okf/local`. Fails as
@@ -51,21 +62,11 @@ export const heldBy = (
  * @internal
  */
 export const readHeld = (job: TrustJob, file: InFlightFile): Effect.Effect<ReadonlySet<string>, MountGitError, Git> =>
-	Effect.gen(function* () {
-		const git = yield* Git;
-		const commits = [
-			...file.entries.map((entry) => entry.localCommit),
-			...file.retired.map((item) => item.commit),
-			...file.built,
-		];
-		const inHead = yield* heldBy(job, commits, "HEAD");
-		const rest = commits.filter((commit) => commit !== "" && !inHead.has(commit));
-		if (rest.length === 0) return inHead;
-		const local = yield* git
-			.refExists(job.dir, LOCAL_REF)
-			.pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "record-trust")));
-		return local ? new Set([...inHead, ...(yield* heldBy(job, rest, LOCAL_REF))]) : inHead;
-	});
+	heldAnywhere(job.dir, [
+		...file.entries.map((entry) => entry.localCommit),
+		...file.retired.map((item) => item.commit),
+		...file.built,
+	]).pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "record-trust")));
 
 /**
  * What the record's retired commits are, by {@link splitRetired}.
@@ -114,6 +115,13 @@ export const hasTrailers = (message: string, lines: ReadonlyArray<string>): bool
 	return lines.every((line) => trailers.includes(line));
 };
 
+/** Whether a commit's raw text carries both trailers of `entry`: what every local commit okfit makes for it does. */
+const madeFor = (text: string, entry: InFlightEntry): boolean => {
+	const split = text.indexOf("\n\n");
+	const trailers = [`Okfit-Topic: ${entry.topic}`, `Okfit-Branch: ${entry.branch}`];
+	return split !== -1 && hasTrailers(text.slice(split + 2), trailers);
+};
+
 /**
  * The indexes of the entries whose `localCommit` is neither in `held` ({@link readHeld}) nor a commit okfit made for
  * that topic and branch, told by both trailers of the commit's own bytes.
@@ -137,12 +145,147 @@ export const untrustedIndexes = (
 			const object = yield* git
 				.readObject(job.dir, entry.localCommit)
 				.pipe(Effect.catchTag("ObjectHashMismatchError", () => Effect.succeedNone));
-			const own = Option.exists(object, ({ type, text }) => {
-				const split = type === "commit" ? text.indexOf("\n\n") : -1;
-				const trailers = [`Okfit-Topic: ${entry.topic}`, `Okfit-Branch: ${entry.branch}`];
-				return split !== -1 && hasTrailers(text.slice(split + 2), trailers);
-			});
+			const own = Option.exists(object, ({ type, text }) => type === "commit" && madeFor(text, entry));
 			if (!own) untrusted.add(index);
 		}
 		return untrusted;
 	}).pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "record-trust")));
+
+/**
+ * What {@link readAdoption} found.
+ *
+ * @internal
+ */
+export interface Adoption {
+	/** The entries with the one commit okfit made for each: `updateAll`'s argument. */
+	readonly adopted: ReadonlyArray<readonly [index: number, entry: InFlightEntry]>;
+	/** Entries okfit made several commits for: nothing may move, push or be written. */
+	readonly ambiguous: ReadonlyArray<{ readonly index: number; readonly message: string }>;
+}
+
+const NO_ADOPTION: Adoption = { adopted: [], ambiguous: [] };
+
+const ambiguousMessage = (commits: ReadonlyArray<string>): string =>
+	`the checkout holds ${commits.length} commits okfit made for this entry (${commits.map((id) => id.slice(0, 12)).join(", ")}) and the record names none of them, so okfit will not choose; save them on a branch of your own, switch to the followed branch, delete okf/local, then run it again`;
+
+/** A commit's first parent, from its raw text: the header lines before the first blank one. */
+const firstParent = (text: string): Option.Option<string> =>
+	Option.fromNullishOr(
+		text
+			.split("\n\n", 1)[0]
+			?.split("\n")
+			.find((line) => line.startsWith("parent "))
+			?.slice("parent ".length),
+	);
+
+/** What a commit makes of each path it changes against its first parent: `<mode> <blob>`, or `""` for a removal. */
+type Change = ReadonlyMap<string, string>;
+
+const sameChange = (a: Change, b: Change): boolean =>
+	a.size === b.size && [...a].every(([path, made]) => b.get(path) === made);
+
+/**
+ * The {@link Change} of `commit`, whose raw text is `text`, the generated files under `writable` left out; none when it
+ * has no parent the object store holds. The caller opens the `inCheckout` scope.
+ */
+const changeOf = (dir: string, commit: string, text: string, writable: ReadonlyArray<string>) =>
+	Effect.gen(function* () {
+		const git = yield* Git;
+		const parent = Option.getOrUndefined(firstParent(text));
+		if (parent === undefined || Option.isNone(yield* git.objectInfo(dir, parent))) return Option.none<Change>();
+		const [after, before] = yield* Effect.all([git.lsTree(dir, commit), git.lsTree(dir, parent)]);
+		const was = new Map(before.map((entry) => [entry.path, `${entry.mode} ${entry.oid}`]));
+		const now = new Map(after.map((entry) => [entry.path, `${entry.mode} ${entry.oid}`]));
+		return Option.some<Change>(
+			new Map(
+				[...new Set([...was.keys(), ...now.keys()])]
+					.filter((path) => was.get(path) !== now.get(path) && !isGenerated(path, writable))
+					.map((path) => [path, now.get(path) ?? ""]),
+			),
+		);
+	});
+
+/**
+ * Which recorded entries lack the local commit okfit made for them: a run that stopped between its checkout move and
+ * its record write made one and never wrote it down. Reads only; empty, with no git call, when no entry qualifies.
+ *
+ * @remarks
+ * An entry qualifies when its commit was never recorded (`open`, no `localCommit`, no retired commit of its topic; a
+ * Resolve leaves `needs-resolution`, so an entry whose edits are working changes after one does not), or is out of date
+ * (its `localCommit` is held nowhere while `built` names commits). Its commit is one beyond `job.base` that `HEAD` or
+ * `okf/local` holds and the record names for nothing else, whose trailers name the entry's topic and branch, and that is
+ * in `built` or makes exactly the change its pushed commit makes: the same paths, each with the same mode and blob,
+ * generated files aside. Trailers alone prove nothing: a commit the user amended keeps them. For an out-of-date entry
+ * only a commit in `built` counts. Every git failure, an unreadable candidate included, is a typed failure (`adopt`).
+ *
+ * @internal
+ */
+export const readAdoption = (
+	job: TrustJob & Pick<SettleJob, "base" | "set">,
+	file: InFlightFile,
+): Effect.Effect<Adoption, MountGitError, Git> => {
+	const retiredTopics = new Set(file.retired.map((item) => item.topic));
+	const unrecorded = (entry: InFlightEntry) =>
+		entry.state === "open" && entry.localCommit === "" && !retiredTopics.has(entry.topic);
+	const maybeStale = file.built.length === 0 ? [] : file.entries.filter((entry) => entry.localCommit !== "");
+	if (maybeStale.length === 0 && !file.entries.some(unrecorded)) return Effect.succeed(NO_ADOPTION);
+	return Effect.gen(function* () {
+		const git = yield* Git;
+		const { dir, base } = job;
+		const held = yield* heldAnywhere(
+			dir,
+			maybeStale.map((entry) => entry.localCommit),
+		);
+		const wanting = [...file.entries.entries()].filter(
+			([, entry]) => unrecorded(entry) || (maybeStale.includes(entry) && !held.has(entry.localCommit)),
+		);
+		if (wanting.length === 0) return NO_ADOPTION;
+
+		const beyond = new Set(yield* git.revList(dir, `${base}..HEAD`));
+		if (yield* git.refExists(dir, LOCAL_REF)) {
+			for (const commit of yield* git.revList(dir, `${base}..${LOCAL_REF}`)) beyond.add(commit);
+		}
+		for (const entry of file.entries) beyond.delete(entry.localCommit);
+		for (const item of file.retired) beyond.delete(item.commit);
+		const candidates: Array<{ readonly commit: string; readonly text: string }> = [];
+		for (const commit of beyond) {
+			const object = yield* git.readObject(dir, commit);
+			if (Option.isNone(object))
+				return yield* Effect.fail({ message: "a commit the checkout holds could not be read" });
+			candidates.push({ commit, text: object.value.text });
+		}
+
+		const built = new Set(file.built);
+		const writable = bundleRootsOf(job.checkout, job.set, { writable: true });
+		/** What the entry's pushed commit changes; none when it names no commit the object store holds, or a root one. */
+		const pushedChange = (entry: InFlightEntry) =>
+			Effect.gen(function* () {
+				const pushed = Option.getOrUndefined(Option.filter(entry.pushedCommit, (id) => OBJECT_ID.test(id)));
+				if (pushed === undefined) return Option.none<Change>();
+				const object = yield* git.readObject(dir, pushed);
+				return Option.isSome(object) && object.value.type === "commit"
+					? yield* changeOf(dir, pushed, object.value.text, writable)
+					: Option.none<Change>();
+			});
+
+		const adopted: Array<readonly [number, InFlightEntry]> = [];
+		const ambiguous: Array<{ readonly index: number; readonly message: string }> = [];
+		for (const [index, entry] of wanting) {
+			const made = candidates.filter(({ text }) => madeFor(text, entry));
+			const matches = made.filter(({ commit }) => built.has(commit)).map(({ commit }) => commit);
+			const others = entry.localCommit === "" ? made.filter(({ commit }) => !built.has(commit)) : [];
+			const wanted = others.length === 0 ? Option.none<Change>() : yield* pushedChange(entry);
+			if (Option.isSome(wanted)) {
+				for (const { commit, text } of others) {
+					const change = yield* changeOf(dir, commit, text, writable);
+					if (Option.exists(change, (found) => sameChange(found, wanted.value))) matches.push(commit);
+				}
+			}
+			const [only] = matches;
+			if (only === undefined) continue;
+			if (matches.length === 1) adopted.push([index, { ...entry, localCommit: only }]);
+			else ambiguous.push({ index, message: ambiguousMessage(matches) });
+		}
+		return { adopted, ambiguous };
+	}).pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "adopt")));
+};
