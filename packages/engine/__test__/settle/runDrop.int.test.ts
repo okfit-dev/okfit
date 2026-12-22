@@ -337,4 +337,54 @@ layer(submitPlatform)("settleCheckouts: dropping an entry whose commit is lost",
 			assert.strictEqual((yield* world.branch).trim(), "main");
 		}).pipe(Effect.provide(github.layer));
 	});
+
+	// Each entry beside the unfinished one also keeps the checkout where it is, so neither goes without the other.
+	for (const [what, beside] of [
+		["a commit left behind with no entry", "orphan"],
+		["an invalid entry the checkout holds", "invalid"],
+	] as const) {
+		it.effect(`an unfinished move that keeps failing beside ${what}: only naming both drops them`, () => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMore.") }, 1);
+				const b = yield* localEntry(world, "fix-b", { "beta/idea.md": NOTE("\n\nMine.") }, 2);
+				const unfinished = { ...b, localCommit: "", pushedCommit: Option.some("b".repeat(40)) };
+				const retired = { topic: "fix-b", commit: b.localCommit };
+				yield* beside === "orphan"
+					? writeRecord(world, [unfinished], [], [{ topic: "fix-a", commit: a.localCommit }, retired])
+					: writeRecord(world, [{ ...a, branch: "main" }, unfinished], [], [retired]);
+				const [text, at] = [recordText(world), yield* head(world)];
+				const reasons = settledOf(yield* settleIn(world, github, "foreground")).outcomes.flatMap((outcome) =>
+					outcome._tag === "NeedsResolution" ? [[outcome.topic, outcome.reason]] : [],
+				);
+				assert.deepStrictEqual(Object.fromEntries(reasons), {
+					"fix-a": beside === "orphan" ? REASONS.orphanCommit : REASONS.badEntry,
+					"fix-b": REASONS.unfinished,
+				});
+				for (const alone of ["fix-a", "fix-b"]) {
+					const outcomes = settledOf(yield* dropping(world, github, alone)).outcomes;
+					assert.notInclude(
+						outcomes.map((outcome) => outcome._tag),
+						"Dropped",
+					);
+					assert.deepStrictEqual([recordText(world), yield* head(world)], [text, at], alone);
+				}
+				const patches = settledOf(yield* dropping(world, github, "fix-a", "fix-b")).outcomes.flatMap((outcome) =>
+					outcome._tag === "Dropped" ? [patchText(world, Option.getOrThrow(outcome.patch))] : [],
+				);
+				assert.strictEqual(patches.length, 2);
+				for (const change of ["More.", "Mine."]) assert.include(patches.join("\n"), change);
+				const file = yield* readRecord(world);
+				assert.deepStrictEqual([file.entries, file.retired, file.built], [[], [], []]);
+			}).pipe(Effect.provide(github.layer));
+		});
+	}
+
+	it("the unfinished reason says what has to be named with the entry", () => {
+		assert.include(
+			REASONS.unfinished,
+			"naming in the same run every invalid or untrusted entry and every commit left behind (repeat --drop)",
+		);
+	});
 });

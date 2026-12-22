@@ -62,7 +62,7 @@ const asksForDrop = (row: unknown): boolean =>
 /**
  * What a needs-resolution entry is told to do, by its `next` word alone. Dropping is advised, never ordered: it is the
  * user's call. A `drop` reaches here only for the one such entry of its checkout: with several, one drop alone may be
- * refused, so the caller passes `settle`, whose output names the command that works.
+ * refused, so the caller passes `settle`, whose output gives the commands in the order to run them.
  */
 const resolutionStep = (next: Next, subject: Subject, checkout: string): string => {
 	if (next === "submit" && subject.kind === "topic") {

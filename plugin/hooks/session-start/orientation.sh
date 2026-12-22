@@ -438,7 +438,7 @@ if [ -n "$settle_names" ] && [ "$settle_names" != "[]" ]; then
 						| (first($o[] | select(.status == "withdrawn")) // null) as $withdrawn
 						| (if $nr != null then
 								($nr.topic | topic) as $t | ($nr.pr | pr) as $p | ($nr.next | next) as $n
-								# With two or more entries to drop, one drop alone may be refused: settle prints the command that works.
+								# With two or more entries to drop, one drop alone may be refused: settle prints the commands, in the order to run them.
 								| ([$o[] | select(.status == "needs-resolution" and .next == "drop")] | length > 1) as $many
 								| "okfit settle: \($c) has a pull request" + (if $p != null then " (#\($p))" else "" end)
 								+ (if $t != null then " for \($t)" else "" end) + " that needs your resolution; "

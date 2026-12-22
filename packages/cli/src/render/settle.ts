@@ -308,7 +308,8 @@ const isDroppedTogether = (outcome: SettleOutcome): boolean =>
 /**
  * An outcome's lines, its next step kept apart so {@link humanSettled} prints each once. `together` names every
  * commit of an earlier update the checkout still holds, every invalid entry and every one whose commit is not trusted:
- * settle moves the checkout off them only when one run names them all, so each one's next step is the same command.
+ * settle moves the checkout off them only when one run names them all, so each one's next step is the same command. An
+ * unfinished entry goes only with all of them, but may need no drop once they are gone: its command names them and it.
  */
 const humanOutcome = (
 	outcome: SettleOutcome,
@@ -318,10 +319,9 @@ const humanOutcome = (
 	at: Placed,
 ) => {
 	const topic = topicOf(outcome.topic);
-	return {
-		...humanOwn(outcome, name, at),
-		next: nextLine(nextOf(outcome), topic, isDroppedTogether(outcome) ? together : [topic], here),
-	};
+	const unfinished = outcome._tag === "NeedsResolution" && outcome.reason === REASONS.unfinished;
+	const drops = isDroppedTogether(outcome) ? together : unfinished ? [...new Set([...together, topic])] : [topic];
+	return { ...humanOwn(outcome, name, at), next: nextLine(nextOf(outcome), topic, drops, here) };
 };
 
 /** An outcome's own lines, before its next step. */

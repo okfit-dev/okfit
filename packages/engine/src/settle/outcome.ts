@@ -173,7 +173,7 @@ export const REASONS = {
 	alreadyOnBase:
 		"the followed branch already holds this change but the pull request is still open; close the pull request, or drop the entry with okfit bundles settle <checkout> --drop <topic or '#n'>",
 	unfinished:
-		"okfit could not finish moving this checkout after an earlier update, so nothing else was done; run okfit bundles settle <checkout> to see the failing step, or drop the entry with okfit bundles settle <checkout> --drop <topic>",
+		"okfit could not finish moving this checkout after an earlier update, so nothing else was done; run okfit bundles settle <checkout> to see the failing step, or drop the entry with okfit bundles settle <checkout> --drop <topic>, naming in the same run every invalid or untrusted entry and every commit left behind (repeat --drop)",
 	dropMiss: "a --drop name matched no in-flight entry in this checkout; nothing was dropped for it",
 	dropNeedsOne: "--drop forgets entries of one checkout: name exactly one checkout with it",
 	blocked:
