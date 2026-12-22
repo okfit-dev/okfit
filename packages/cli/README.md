@@ -521,7 +521,9 @@ written.
 In a project with several bundles, `mv` also rewrites the named references and relative body links to the
 concept that the other writable bundles hold, and lists each one it left with the reason (a read-only bundle, for
 example). Those never stop the move. Bundles that are not mounted get one note on stderr. If a write fails part way, the exit
-code is `3` and the error names the files already written and how to finish.
+code is `3` and the error names the files already written and how to finish. The exception is a symbolic link found at a
+file `mv` is about to write: that is `write-refused`, exit `64`, even after other files were written, and the error names
+those files. A link found at the destination directory after the writes is exit `3`.
 
 ### `okfit new`
 

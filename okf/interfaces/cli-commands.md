@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T03:51:55Z
+  at: 2026-12-22T04:21:38Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 933c9957d071246e
+    body: 0376191822449de4
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -865,7 +865,8 @@ place), `symlinked` (a link stands at the file, or on the reference's way to the
 `unrewritable` (its text cannot be located, or the new path cannot be written where it stands). Bundles that are not
 mounted get one note on stderr that names them. What is neither rewritten nor listed: [okfit mv does not
 follow a relative path into another bundle from
-frontmatter](../limitations/mv-cross-bundle-references.md).
+frontmatter](../limitations/mv-cross-bundle-references.md), which also lists four smaller cases, such as a body link that goes
+through a directory link inside the concept's own bundle.
 
 A file that changed since it was read, in any bundle `mv` read (a read-only one included), refuses the move
 (`MoveError` `changed-during-read`, exit `64`, naming the files, another bundle's as `<path> (bundle
@@ -876,9 +877,10 @@ destination before the first write (`destination-exists`, exit `64`) and just be
 replace one it finds.
 
 The other bundles are written first, then the concept's own bundle, then the file is renamed. Nothing is
-rolled back. A failure once that comparison has passed is `MoveWriteError`, exit `3`, one line that names the
-file that failed, the files already written and one of two ways to finish: run `okfit mv` again, or, once the moved
-file's own links were recomputed for its new place, rename the file by hand, since a second run would recompute them
+rolled back. A failure once that comparison has passed is `MoveWriteError`, exit `3`, with one exception: a link found
+at a file `mv` is about to write is `write-refused`, exit `64`, even after other files were written (below).
+`MoveWriteError` is one line that names the file that failed, the files already written and one of two ways to
+finish: run `okfit mv` again, or, once the moved file's own links were recomputed for its new place, rename the file by hand, since a second run would recompute them
 from the old place and break them. A file that changed after the first write, or a file at the destination or a link
 at its directory that appeared by the time of the rename, fails the same way.
 
