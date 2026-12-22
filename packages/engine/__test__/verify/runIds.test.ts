@@ -5,8 +5,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
 import type { ActorPattern } from "@okfit/core";
 import { Bundle, Derive, OkfitConfig } from "@okfit/core";
-import { Trust } from "@okfit/profiles";
-import { DateTime, Effect, Exit, Layer, Result } from "effect";
+import { DateTime, Effect, Exit, Layer } from "effect";
 import { runVerifyIds } from "../../src/verify/run.js";
 import { entryOf } from "../utils/entry.js";
 import { identityConfigGet } from "../utils/gitIdentity.js";
@@ -179,16 +178,12 @@ describe("runVerifyIds (issue #214)", () => {
 		),
 	);
 
-	const digests = (root: string) =>
-		Effect.gen(function* () {
-			const bundle = yield* Bundle.load({ root });
-			const out = new Map<string, string | null>();
-			for (const [id, concept] of bundle.concepts) {
-				const digest = yield* Trust.contentDigest(concept);
-				out.set(id, Result.isSuccess(digest) ? digest.success : null);
-			}
-			return out;
-		}).pipe(Effect.provide(platform));
+	/** The text of every concept as it is now, by id: what a picker made from it would carry. */
+	const shownIn = (root: string) =>
+		Effect.map(
+			Bundle.load({ root }),
+			(bundle) => new Map<string, string>([...bundle.concepts].map(([id, concept]) => [id, concept.document.source])),
+		).pipe(Effect.provide(platform));
 	const UNHASHABLE = '---\ntype: Decision\ntitle: "x\\uD800"\n---\n';
 	const three = ["a", "b", "c"].map((name) => [`decisions/${name}.md`, decision(name)] as const);
 	const ids = ["decisions/a", "decisions/b", "decisions/c"];
@@ -199,7 +194,7 @@ describe("runVerifyIds (issue #214)", () => {
 			() =>
 				withRoot(three, (root) =>
 					Effect.gen(function* () {
-						const shown = yield* digests(root);
+						const shown = yield* shownIn(root);
 						const edited = `${decision("a")}\nOne more line.\n`;
 						yield* Effect.promise(() => writeFile(join(root, "decisions/a.md"), edited));
 						yield* Effect.promise(() => rm(join(root, "decisions/b.md")));
@@ -223,7 +218,7 @@ describe("runVerifyIds (issue #214)", () => {
 	it.effect("a shown concept that no longer parses, or became unhashable, is changed-since-shown (#605)", () =>
 		withRoot(three, (root) =>
 			Effect.gen(function* () {
-				const shown = yield* digests(root);
+				const shown = yield* shownIn(root);
 				yield* Effect.promise(() => writeFile(join(root, "decisions/a.md"), "no frontmatter\n"));
 				yield* Effect.promise(() => writeFile(join(root, "decisions/b.md"), UNHASHABLE));
 				const result = yield* runVerifyIds({ ...options(root, ids), shown }).pipe(Effect.provide(platform));
@@ -236,10 +231,50 @@ describe("runVerifyIds (issue #214)", () => {
 		),
 	);
 
+	const verifiedNow = "verified:\n  - by: human:ada\n    at: 2026-09-16T12:30:00Z\n";
+	for (const [what, was, now, extra] of [
+		["moved back to draft, with promote on", "status: stable\n", "status: draft\n", { promote: true }],
+		["deprecated", "status: stable\n", "status: deprecated\n", {}],
+		["promoted", "status: draft\n", "status: stable\n", {}],
+		[
+			"given another stale_after, under refreshStaleAfter",
+			"stale_after: 2026-01-01T00:00:00Z\n",
+			"stale_after: 2027-12-01T00:00:00Z\n",
+			{ refreshStaleAfter: true },
+		],
+		["verified by the same person since", "", verifiedNow, { refreshStaleAfter: true }],
+	] as const) {
+		it.effect(`a concept ${what} is changed-since-shown and keeps the edit (#605)`, () =>
+			withRoot(
+				[
+					["decisions/a.md", decision("A", "status: draft\n")],
+					["decisions/b.md", decision("B", was)],
+				],
+				(root) =>
+					Effect.gen(function* () {
+						const shown = yield* shownIn(root);
+						const edited = decision("B", now);
+						yield* Effect.promise(() => writeFile(join(root, "decisions/b.md"), edited));
+						const result = yield* runVerifyIds({
+							...options(root, ["decisions/a", "decisions/b"]),
+							...extra,
+							shown,
+						}).pipe(Effect.provide(platform));
+						assert.deepStrictEqual(result.skipped, [{ id: "decisions/b", reason: "changed-since-shown" }]);
+						assert.deepStrictEqual(
+							result.verified.map((entry) => entry.id),
+							["decisions/a"],
+						);
+						assert.strictEqual(yield* read(root, "decisions/b.md"), edited);
+					}),
+			),
+		);
+	}
+
 	it.effect("a changed concept is changed-since-shown before its status or its date is judged (#605)", () =>
 		withRoot(three, (root) =>
 			Effect.gen(function* () {
-				const shown = yield* digests(root);
+				const shown = yield* shownIn(root);
 				yield* Effect.promise(() => writeFile(join(root, "decisions/a.md"), decision("Other", "status: archived\n")));
 				const result = yield* runVerifyIds({ ...options(root, ["decisions/a"]), shown }).pipe(Effect.provide(platform));
 				assert.deepStrictEqual(result.skipped, [{ id: "decisions/a", reason: "changed-since-shown" }]);
@@ -251,8 +286,7 @@ describe("runVerifyIds (issue #214)", () => {
 		withRoot(three, (root) =>
 			Effect.gen(function* () {
 				yield* Effect.promise(() => writeFile(join(root, "decisions/a.md"), UNHASHABLE));
-				const shown = yield* digests(root);
-				assert.isNull(shown.get("decisions/a"));
+				const shown = yield* shownIn(root);
 				const result = yield* runVerifyIds({ ...options(root, ids), shown }).pipe(Effect.provide(platform));
 				assert.deepStrictEqual(result.skipped, [{ id: "decisions/a", reason: "content-unhashable" }]);
 				assert.strictEqual(result.verified.length, 2);
@@ -265,7 +299,7 @@ describe("runVerifyIds (issue #214)", () => {
 		() =>
 			withRoot(three, (root) =>
 				Effect.gen(function* () {
-					const shown = yield* digests(root);
+					const shown = yield* shownIn(root);
 					const outside = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "okfit-verify-ids-out-")));
 					try {
 						yield* Effect.promise(async () => {
@@ -310,7 +344,7 @@ describe("runVerifyIds (issue #214)", () => {
 	it.effect("looks `shown` up by the normalised id, and compares nothing for an id with no entry (#605)", () =>
 		withRoot(three, (root) =>
 			Effect.gen(function* () {
-				const shown = yield* digests(root);
+				const shown = yield* shownIn(root);
 				shown.delete("decisions/b");
 				for (const name of ["a", "b"]) {
 					yield* Effect.promise(() => writeFile(join(root, `decisions/${name}.md`), decision("Other")));

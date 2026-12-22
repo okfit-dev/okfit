@@ -23,7 +23,7 @@ import { changeSince } from "./diff.js";
 import { locateIntegrity, removeIntegrityVerified, spliceIntegrityVerified } from "./integrity.js";
 import { documentNewline, locate, locateTopLevelScalar, locateVerifiedAt, stripBom } from "./locate.js";
 import { locateVerifiedEntries } from "./revoke.js";
-import type { PickerCandidate, PickerRow, VerifySkip } from "./select.js";
+import type { PickerCandidate, VerifySkip } from "./select.js";
 import {
 	notCurrentDetail,
 	resolveBatchTypes,
@@ -51,10 +51,6 @@ const UNDECODABLE_CODES: ReadonlySet<string> = new Set([
 	"type-missing",
 ]);
 
-/** The content digest of `concept` as loaded, the one `x-okfit-integrity.verified` binds; `null` when it cannot be hashed. */
-const contentOf = (concept: LoadedConcept) =>
-	Effect.map(Trust.contentDigest(concept), (digest) => (Result.isSuccess(digest) ? digest.success : null));
-
 /**
  * What a refusal is to a person who was shown the concept (#605): a link is still a link, and anything else (gone, no
  * longer a concept, changed under this run) is a change since then.
@@ -80,8 +76,8 @@ export interface VerifyOptions {
 	readonly dryRun: boolean;
 	/** Issue #185: also set the concept's `status` in the same write. */
 	readonly status?: "stable" | "draft";
-	/** The content digest of what the person was shown (`DriftInspection.content`); absent when nothing was shown. */
-	readonly shown?: string | null;
+	/** The text of the concept file the person was shown (`DriftInspection.source`); absent when nothing was shown. */
+	readonly shown?: string;
 }
 
 /** @internal */
@@ -442,9 +438,10 @@ const resolveConcept = (bundle: LoadedBundle, rawId: string) =>
  * with `VerifyStatusUnknownError`, unless `options.status` replaces it in the
  * same write. `verify` is mechanical, not config-aware.
  *
- * With `options.shown`, a concept whose content differs from what the person was shown, or that is gone, no longer loads
+ * With `options.shown`, a concept whose text differs from what the person was shown, or that is gone, no longer loads
  * or changes under this run, fails with `VerifyConceptNotFoundError` (`changed-since-shown`), a dry run included, and
- * nothing is written (#605). One that could not be hashed, and still cannot, fails with `VerifyContentUnhashableError`.
+ * nothing is written (#605). The whole text counts, `status` and `stale_after` included: the content digest leaves out
+ * the keys a verification writes, so it would let one undo an edit to them.
  *
  * @public
  */
@@ -466,7 +463,7 @@ export const runVerify = Effect.fn("Verify.runVerify")(function* (options: Verif
 	// #534: an alias is refused, in a dry run too, before anything is read for it.
 	yield* refuseLinked(bundle, concept);
 	// #605: the person agreed to what they were shown, so this comes before any other rule judges the concept.
-	if (options.shown !== undefined && (yield* contentOf(concept)) !== options.shown) {
+	if (options.shown !== undefined && concept.document.source !== options.shown) {
 		return yield* new VerifyConceptNotFoundError({ id, root: bundle.root, reason: "changed-since-shown" });
 	}
 
@@ -524,8 +521,8 @@ export interface DriftInspection {
 	readonly drift: DriftReason | null;
 	/** When `x-okfit-integrity.verified` was bound, the time the shown patch is measured from; absent when unbound. */
 	readonly boundAt?: DateTime.Utc;
-	/** The content digest of the concept as inspected; `null` when its content cannot be hashed. */
-	readonly content: string | null;
+	/** The text of the concept file as inspected, without a BOM: what `runVerify` compares as `shown`. */
+	readonly source: string;
 }
 
 /**
@@ -560,7 +557,7 @@ export const inspectDrift = Effect.fn("Verify.inspectDrift")(function* (options:
 		id,
 		absolutePath: path.join(bundle.root, concept.path),
 		drift: signal.drift?.reason ?? null,
-		content: yield* contentOf(concept),
+		source: concept.document.source,
 		...(boundAt === undefined ? {} : { boundAt }),
 	} satisfies DriftInspection;
 });
@@ -834,10 +831,11 @@ export interface VerifyIdsOptions {
 	 */
 	readonly refreshStaleAfter?: boolean;
 	/**
-	 * What the person was shown, by concept id: the `content` of the picker row. A concept whose content differs now, or
-	 * that is gone, is skipped as `changed-since-shown`. An id with no entry is not compared.
+	 * What the person was shown, by concept id: the `source` of the picker row. A concept whose text differs now (its
+	 * `status` or `stale_after` alone is enough), or that is gone, is skipped as `changed-since-shown`. An id with no
+	 * entry is not compared.
 	 */
-	readonly shown?: ReadonlyMap<string, string | null>;
+	readonly shown?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -857,7 +855,7 @@ export interface VerifyIdsOptions {
  *
  * An id with an entry in `shown` is one the person picked from a list (#605), so it never fails the call by being gone:
  * a concept that changed, no longer loads or was removed since is skipped as `changed-since-shown`, before its status or
- * its date is judged, and one whose content could not be hashed, and still cannot, as `content-unhashable`.
+ * its date is judged, and one whose content cannot be hashed as `content-unhashable`.
  *
  * @public
  */
@@ -909,12 +907,12 @@ export const runVerifyIds = Effect.fn("Verify.runVerifyIds")(function* (options:
 		// #605: the person agreed to what they were shown, so this comes before any other rule judges the concept.
 		const was = options.shown?.get(id);
 		if (was !== undefined) {
-			if ((yield* contentOf(concept)) !== was) {
+			if (concept.document.source !== was) {
 				skip({ id, reason: "changed-since-shown" });
 				continue;
 			}
-			// Unhashable then and now: one bad row must not fail the whole list.
-			if (was === null) {
+			// One row that cannot be hashed must not fail the whole list.
+			if (Result.isFailure(yield* Trust.contentDigest(concept))) {
 				skip({ id, reason: "content-unhashable" });
 				continue;
 			}
@@ -981,11 +979,11 @@ interface PickerRows {
 /** Drops the rows whose concept is not current at `at`, recording each (sorted by id) with its detail in `leftOut`. */
 const leaveOutNotCurrent = (
 	bundle: LoadedBundle,
-	rows: ReadonlyArray<PickerRow>,
+	rows: ReadonlyArray<PickerCandidate>,
 	at: DateTime.Utc,
 	now: DateTime.Utc,
-): { readonly candidates: ReadonlyArray<PickerRow>; readonly leftOut: ReadonlyArray<VerifySkip> } => {
-	const keep: Array<PickerRow> = [];
+): { readonly candidates: ReadonlyArray<PickerCandidate>; readonly leftOut: ReadonlyArray<VerifySkip> } => {
+	const keep: Array<PickerCandidate> = [];
 	const leftOut: Array<VerifySkip> = [];
 	const byId = new Map<string, LoadedConcept>(bundle.concepts);
 	for (const row of rows) {
@@ -997,21 +995,9 @@ const leaveOutNotCurrent = (
 	return { candidates: keep, leftOut: leftOut.toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) };
 };
 
-/**
- * The offered rows as the picker's callers get them: `path` joined onto the bundle root, and `content` the digest of the
- * concept the row was made from (#605). A concept that cannot be hashed gets `null`, so it never fails the list.
- */
-const offeredRows = Effect.fn("Verify.offeredRows")(function* (bundle: LoadedBundle, rows: ReadonlyArray<PickerRow>) {
-	const path = yield* Path.Path;
-	const byId = new Map<string, LoadedConcept>(bundle.concepts);
-	const offered: Array<PickerCandidate> = [];
-	for (const row of rows) {
-		const concept = byId.get(row.id);
-		const content = concept === undefined ? null : yield* contentOf(concept);
-		offered.push({ ...row, path: path.join(bundle.root, row.path), content });
-	}
-	return offered;
-});
+/** The offered rows as the picker's callers get them: `path` joined onto the bundle root. */
+const offeredRows = (bundle: LoadedBundle, rows: ReadonlyArray<PickerCandidate>) =>
+	Effect.map(Path.Path, (path) => rows.map((row) => ({ ...row, path: path.join(bundle.root, row.path) })));
 
 /**
  * The interactive verify picker's starting point: loads the bundle, resolves

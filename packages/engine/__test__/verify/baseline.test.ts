@@ -3,8 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
 import { MemoryFileSystem } from "@effected/memfs";
 import type { ActorPattern } from "@okfit/core";
-import { Bundle, OkfitConfig } from "@okfit/core";
-import { Derivation } from "@okfit/profiles";
+import { OkfitConfig } from "@okfit/core";
 import { DateTime, Effect, FileSystem, Layer } from "effect";
 import { runRevoke, runRevokeIds, runVerify, runVerifyBatch, runVerifyIds } from "../../src/verify/run.js";
 import { ROOT, seedPlatform } from "../utils/bundle.js";
@@ -118,23 +117,22 @@ it.effect("a revoke of several skips a file that changed after the plan", () =>
 	}),
 );
 
-/** The content digest of `a` and `b` as {@link racing} seeds them, by id: what a person was shown. */
-const digests = Effect.gen(function* () {
-	const bundle = yield* Bundle.load({ root: ROOT });
-	const shown = new Map<string, string>();
-	for (const [id, concept] of bundle.concepts) {
-		shown.set(id, yield* Derivation.contentDigest(concept.frontmatter.raw, concept.document.source));
-	}
-	return shown;
-}).pipe(Effect.provide(Layer.mergeAll(seedPlatform({ [A]: text("A"), [B]: text("B") }), NodeCrypto.layerDigest)));
+/** The text of `a` and `b` as {@link racing} seeds them, by id: what a person was shown. */
+const SHOWN: ReadonlyMap<string, string> = new Map([
+	["a", text("A")],
+	["b", text("B")],
+	["gone", text("Gone")],
+]);
 
 for (const [when, nth] of moments) {
 	for (const [what, change, left] of changes) {
 		it.effect(`a single shown concept ${what} ${when} is refused as changed-since-shown`, () =>
 			Effect.gen(function* () {
-				const shown = (yield* digests).get("b") ?? null;
-				assert.isNotNull(shown);
-				const { result, b } = yield* racing(nth, change, Effect.flip(runVerify({ ...verify, id: "b", shown })));
+				const { result, b } = yield* racing(
+					nth,
+					change,
+					Effect.flip(runVerify({ ...verify, id: "b", shown: text("B") })),
+				);
 				assert.strictEqual(result._tag, "VerifyConceptNotFoundError");
 				assert.strictEqual((result as { readonly reason?: unknown }).reason, "changed-since-shown");
 				assert.strictEqual(b, left);
@@ -144,9 +142,11 @@ for (const [when, nth] of moments) {
 
 	it.effect(`a shown concept edited ${when} is changed-since-shown, in the order of the ids`, () =>
 		Effect.gen(function* () {
-			const shown = yield* digests;
-			shown.set("gone", "sha256:gone");
-			const { result, b } = yield* racing(nth, edit, runVerifyIds({ ...verify, ids: ["b", "gone", "a"], shown }));
+			const { result, b } = yield* racing(
+				nth,
+				edit,
+				runVerifyIds({ ...verify, ids: ["b", "gone", "a"], shown: SHOWN }),
+			);
 			assert.deepStrictEqual(result.skipped, [
 				{ id: "b", reason: "changed-since-shown" },
 				{ id: "gone", reason: "changed-since-shown" },

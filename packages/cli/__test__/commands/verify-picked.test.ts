@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { CliEnv, CliExit, CliLinks } from "@effected/cli-kit";
@@ -13,6 +13,8 @@ const EDIT = "An edit nobody was shown.";
 const SKIPPED_A = "skipped a: changed or was removed since it was shown";
 
 const decision = (title: string, body = title): string => `---\ntype: Decision\ntitle: ${title}\n---\n\n# ${body}\n`;
+
+const DRAFT = decision("Beta").replace("title: Beta\n", "title: Beta\nstatus: draft\n");
 
 const FILES: ReadonlyArray<readonly [string, string]> = [
 	["a.md", decision("Alpha")],
@@ -79,6 +81,33 @@ describe("verifyPicked writes only what the picker showed (#605)", () => {
 					assert.include(text, EDIT);
 					assert.notInclude(text, "human:ada");
 				}),
+		),
+	);
+
+	it.effect("a stable concept moved back to draft while the confirm is up is not promoted with the drafts shown", () =>
+		withBundles(
+			[
+				[
+					["a.md", decision("Alpha")],
+					["b.md", DRAFT],
+				],
+			],
+			([root = ""]) =>
+				Effect.scoped(
+					Effect.gen(function* () {
+						const { session, fiber } = yield* start([root]);
+						const list = yield* session.next({ contains: "Attest which concepts?" });
+						yield* list.press({ char: "a" }, "enter");
+						const confirm = yield* session.next({ contains: "promote 1 draft(s) to stable" });
+						const edited = DRAFT.replaceAll("Beta", "Alpha");
+						yield* Effect.promise(() => writeFile(join(root, "a.md"), edited));
+						yield* confirm.press("enter");
+						assert.strictEqual(yield* Fiber.join(fiber), 0);
+						assert.include(yield* session.stdout, SKIPPED_A);
+						assert.strictEqual(yield* read(root, "a.md"), edited);
+						assert.include(yield* read(root, "b.md"), "status: stable");
+					}),
+				),
 		),
 	);
 

@@ -129,7 +129,7 @@ export const planFor = (options: {
  *
  * @remarks
  * The picker never sets an exit code, so the refusals' codes are set here, once it has resolved (a read-only bundle's
- * is `0`). Each write carries the content digests of its own bundle's rows, so a concept that changed or was removed
+ * is `0`). Each write carries the file texts of its own bundle's rows, so a concept that changed or was removed
  * since the list was drawn is skipped, never attested (#605). A bundle whose write fails is rendered under its heading
  * and the others are still written. Fails `Cancelled` on Esc or a "no" and `NotInteractive` when no screen can mount,
  * writing nothing.
@@ -155,11 +155,11 @@ export const verifyPicked = (options: {
 		if (picked === undefined) return;
 		// What the picker showed of a bundle, by concept id. A several-bundle job is a copy of its entry, so it is matched
 		// by name, which is unique in a set.
-		const shownIn = (name: string): ReadonlyMap<string, string | null> =>
+		const shownIn = (name: string): ReadonlyMap<string, string> =>
 			new Map(
 				options.plan.bundles.flatMap((bundle) =>
 					bundle._tag === "Ready" && bundle.entry.name === name
-						? bundle.candidates.map((row) => [row.id, row.content] as const)
+						? bundle.candidates.map((row) => [row.id, row.source] as const)
 						: [],
 				),
 			);

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { appendFile } from "node:fs/promises";
+import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { CliEnv, CliExit, CliLinks } from "@effected/cli-kit";
@@ -42,8 +42,8 @@ const layer = Git.layer.pipe(Layer.provideMerge(TestPlatform));
 
 const NOW = DateTime.makeUnsafe("2026-10-10T00:00:00Z");
 
-/** The content digest of `decisions/c` as it is on disk now. */
-const contentNow = (root: string, status?: "stable") =>
+/** The text of `decisions/c` as it is on disk now, as an inspection gives it. */
+const sourceNow = (root: string, status?: "stable") =>
 	inspectDrift({
 		id: "decisions/c",
 		bundleRoot: root,
@@ -51,7 +51,7 @@ const contentNow = (root: string, status?: "stable") =>
 		now: NOW,
 		...(status === undefined ? {} : { status }),
 	}).pipe(
-		Effect.map(({ content }) => content),
+		Effect.map(({ source }) => source),
 		Effect.provide(layer),
 	);
 
@@ -96,19 +96,19 @@ describe("confirmReverify", () => {
 		),
 	);
 
-	it.live("y then enter proceeds with the digest of the text on screen, not of the file at the answer (#605)", () =>
+	it.live("y then enter proceeds with the text on screen, not of the file at the answer (#605)", () =>
 		withBundle(FILES, (root) =>
 			Effect.scoped(
 				Effect.gen(function* () {
 					yield* driftedRepo(root);
 					const { session, fiber } = yield* start(root, true);
 					const confirm = yield* session.next({ contains: "Re-verify decisions/c?" });
-					const content = yield* contentNow(root);
+					const source = yield* sourceNow(root);
 					yield* appendLine(root, "decisions/c.md", "Typed while the prompt was up.");
 					yield* confirm.type("y");
 					yield* confirm.press("enter");
-					assert.deepStrictEqual(yield* Fiber.join(fiber), { proceed: true, shown: content });
-					assert.notStrictEqual(yield* contentNow(root), content);
+					assert.deepStrictEqual(yield* Fiber.join(fiber), { proceed: true, shown: source });
+					assert.notStrictEqual(yield* sourceNow(root), source);
 				}),
 			),
 		),
@@ -245,7 +245,7 @@ describe("confirmReverify and a status outside the vocabulary (OKF 0.3 5.4)", ()
 						yield* confirm.press("enter");
 						assert.deepStrictEqual(yield* Fiber.join(fiber), {
 							proceed: true,
-							shown: yield* contentNow(root, "stable"),
+							shown: yield* sourceNow(root, "stable"),
 						});
 					}),
 				),
@@ -259,7 +259,7 @@ describe("confirmReverify and a status outside the vocabulary (OKF 0.3 5.4)", ()
 						const confirm = yield* session.next({ contains: "Re-verify decisions/c?" });
 						yield* confirm.type("y");
 						yield* confirm.press("enter");
-						assert.deepStrictEqual(yield* Fiber.join(fiber), { proceed: true, shown: yield* contentNow(root) });
+						assert.deepStrictEqual(yield* Fiber.join(fiber), { proceed: true, shown: yield* sourceNow(root) });
 					}),
 				),
 			);
@@ -311,6 +311,24 @@ describe("okfit verify <id> with the prompt up (#605)", () => {
 						assert.strictEqual((error as VerifyConceptNotFoundError).reason, "changed-since-shown");
 						const text = yield* read(root, "okf/decisions/c.md");
 						assert.include(text, "Typed while the prompt was up.");
+						assert.notInclude(text, "2026-10-10");
+					}),
+				),
+			);
+			// An edit to the status alone counts too, although the content digest leaves it out.
+			yield* withBundle(PROJECT, (root) =>
+				Effect.scoped(
+					Effect.gen(function* () {
+						const deprecate = Effect.promise(async () => {
+							const file = join(root, "okf/decisions/c.md");
+							const text = await readFile(file, "utf8");
+							await writeFile(file, text.replace("title: Gamma\n", "title: Gamma\nstatus: deprecated\n"));
+						});
+						const exit = yield* answerYes(root, deprecate);
+						assert.strictEqual(exit._tag, "Failure");
+						assert.include(String(exit), "changed or was removed since it was shown");
+						const text = yield* read(root, "okf/decisions/c.md");
+						assert.include(text, "status: deprecated");
 						assert.notInclude(text, "2026-10-10");
 					}),
 				),

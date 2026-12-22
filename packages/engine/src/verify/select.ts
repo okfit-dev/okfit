@@ -17,7 +17,7 @@ import { VerifySelectionError } from "../errors.js";
  * passed over and the file it points to is verified under its own id (#534). `"symlink-escape"` is the same for a link
  * that leaves the bundle (or cannot be resolved): it has no file inside the bundle to verify instead.
  * `"changed-since-shown"` and `"content-unhashable"` are given only for a concept the person was shown (`shown` of
- * `runVerifyIds`, #605): the first when its content differs from what was shown, or it is gone; the second when its
+ * `runVerifyIds`, #605): the first when its text differs from what was shown, or it is gone; the second when its
  * content cannot be hashed, so there is nothing to bind a verification to.
  *
  * @public
@@ -221,16 +221,9 @@ export interface PickerCandidate {
 	 * preview diff is measured from; `null` when nothing is bound.
 	 */
 	readonly boundAt: string | null;
-	/** The content digest of the concept as this row was made from it; `null` when its content cannot be hashed. */
-	readonly content: string | null;
+	/** The text of the concept file this row was made from, without a BOM: what `runVerifyIds` compares as `shown`. */
+	readonly source: string;
 }
-
-/**
- * A row before its digest is known: what the pure selectors return.
- *
- * @internal
- */
-export type PickerRow = Omit<PickerCandidate, "content">;
 
 const boundAtOf = (concept: LoadedConcept): string | null => {
 	const at = concept.frontmatter.integrity?.verified?.at;
@@ -252,9 +245,9 @@ export const selectPickerCandidates = (
 	config: OkfitConfig,
 	actor: string,
 	signals: ReadonlyMap<string, ConceptSignal>,
-): ReadonlyArray<PickerRow> => {
+): ReadonlyArray<PickerCandidate> => {
 	const types = requireVerifiedTypes(config);
-	const rows: Array<PickerRow> = [];
+	const rows: Array<PickerCandidate> = [];
 	for (const [id, concept] of bundle.concepts) {
 		const { type, title, description } = concept.frontmatter;
 		const status = Derive.status(concept.frontmatter);
@@ -273,6 +266,7 @@ export const selectPickerCandidates = (
 			stale: signals.get(id)?.stale ?? false,
 			path: concept.path,
 			boundAt: boundAtOf(concept),
+			source: concept.document.source,
 		});
 	}
 	return rows.toSorted((a, b) => (a.type < b.type ? -1 : a.type > b.type ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -292,8 +286,8 @@ export const selectStaleCandidates = (
 	items: ReadonlyArray<StaleConcept>,
 	actor: string,
 	signals: ReadonlyMap<string, ConceptSignal>,
-): ReadonlyArray<PickerRow> => {
-	const rows: Array<PickerRow> = [];
+): ReadonlyArray<PickerCandidate> => {
+	const rows: Array<PickerCandidate> = [];
 	for (const item of items) {
 		const concept = bundle.concepts.get(item.id);
 		if (concept === undefined) continue;
@@ -311,6 +305,7 @@ export const selectStaleCandidates = (
 			stale: signals.get(item.id)?.stale ?? false,
 			path: concept.path,
 			boundAt: boundAtOf(concept),
+			source: concept.document.source,
 		});
 	}
 	return rows.toSorted((a, b) => (a.type < b.type ? -1 : a.type > b.type ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

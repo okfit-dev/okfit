@@ -18,13 +18,12 @@ const REASON_TEXT = {
 } as const satisfies Record<DriftReason, string>;
 
 /**
- * What the re-verify prompt decided. `shown` is the content digest of the concept as it was shown, for `runVerify` to
- * compare with (#605); it is set only when something was printed about the concept, and `null` when that content cannot
- * be hashed.
+ * What the re-verify prompt decided. `shown` is the text of the concept file as it was shown, for `runVerify` to
+ * compare with (#605); it is set only when something was printed about the concept.
  *
  * @internal
  */
-export type Reverify = { readonly proceed: false } | { readonly proceed: true; readonly shown?: string | null };
+export type Reverify = { readonly proceed: false } | { readonly proceed: true; readonly shown?: string };
 
 /**
  * An interactive single-id `okfit verify <id>` on a drifted concept shows what
@@ -101,6 +100,6 @@ export const confirmReverify = (options: {
 			Effect.catchTag("NotInteractive", () => Effect.succeed(undefined)),
 		);
 		return answer === undefined || answer.confirmed
-			? ({ proceed: true, shown: inspection.content } satisfies Reverify)
+			? ({ proceed: true, shown: inspection.source } satisfies Reverify)
 			: ({ proceed: false } satisfies Reverify);
 	});

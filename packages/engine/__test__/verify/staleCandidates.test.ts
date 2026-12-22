@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
-import type { ActorPattern, ConceptId } from "@okfit/core";
+import type { ActorPattern } from "@okfit/core";
 import { Bundle, Derive, OkfitConfig } from "@okfit/core";
-import { Derivation, Trust } from "@okfit/profiles";
+import { Trust } from "@okfit/profiles";
 import { DateTime, Effect, Layer } from "effect";
 import { loadStaleCandidates } from "../../src/verify/run.js";
 import { selectStaleCandidates } from "../../src/verify/select.js";
@@ -60,28 +60,23 @@ describe("selectStaleCandidates (issue #228)", () => {
 		}),
 	);
 
-	it.effect("loadStaleCandidates gives each row its content digest, null for one that cannot be hashed (#605)", () =>
+	it.effect("loadStaleCandidates gives each row the text it was made from, one that cannot be hashed too (#605)", () =>
 		Effect.gen(function* () {
 			const root = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "okfit-stale-cand-")));
 			try {
 				yield* Effect.promise(() => writeFile(join(root, "a.md"), doc("Decision", stale)));
-				yield* Effect.promise(() =>
-					writeFile(join(root, "b.md"), `---\ntype: Decision\ntitle: "x\\uD800"\n${stale}---\n`),
-				);
+				const unhashable = `---\ntype: Decision\ntitle: "x\\uD800"\n${stale}---\n`;
+				yield* Effect.promise(() => writeFile(join(root, "b.md"), unhashable));
 				const config = OkfitConfig.merge(OkfitConfig.DEFAULTS, {
 					actors: { humans: ["human:ada" as ActorPattern] },
 					extensions: {},
 				});
 				const rows = yield* loadStaleCandidates({ bundleRoot: root, projectRoot: root, config, now: NOW });
-				const bundle = yield* Bundle.load({ root });
-				const a = bundle.concepts.get("a" as ConceptId);
-				if (a === undefined) return yield* Effect.die("fixture missing");
-				const content = yield* Derivation.contentDigest(a.frontmatter.raw, a.document.source);
 				assert.deepStrictEqual(
-					rows.candidates.map((row) => [row.id, row.content]),
+					rows.candidates.map((row) => [row.id, row.source]),
 					[
-						["a", content],
-						["b", null],
+						["a", doc("Decision", stale)],
+						["b", unhashable],
 					],
 				);
 			} finally {

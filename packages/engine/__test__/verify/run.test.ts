@@ -1063,21 +1063,17 @@ describe("runVerify and runVerifyBatch refuse a verification that would not be c
 		),
 	);
 
-	it.effect("loadPickerCandidates gives each row its content digest, null for one that cannot be hashed (#605)", () =>
+	it.effect("loadPickerCandidates gives each row the text it was made from, one that cannot be hashed too (#605)", () =>
 		withRoot(
 			{ "decisions/a.md": doc("A", ""), "decisions/b.md": '---\ntype: Decision\ntitle: "x\\uD800"\n---\n' },
 			(root) =>
 				Effect.gen(function* () {
 					const rows = yield* loadPickerCandidates({ bundleRoot: root, projectRoot: root, config });
-					const bundle = yield* Bundle.load({ root });
-					const a = bundle.concepts.get("decisions/a" as ConceptId);
-					if (a === undefined) return yield* Effect.die("fixture missing");
-					const content = yield* Derivation.contentDigest(a.frontmatter.raw, a.document.source);
 					assert.deepStrictEqual(
-						rows.candidates.map((row) => [row.id, row.content]),
+						rows.candidates.map((row) => [row.id, row.source]),
 						[
-							["decisions/a", content],
-							["decisions/b", null],
+							["decisions/a", doc("A", "")],
+							["decisions/b", '---\ntype: Decision\ntitle: "x\\uD800"\n---\n'],
 						],
 					);
 				}).pipe(Effect.provide(platform)),
@@ -1221,7 +1217,7 @@ describe("runVerify covers what its prompt showed (#605)", () => {
 						await mkdir(join(root, "decisions"));
 						await writeFile(file, text);
 					});
-					const { content } = yield* inspectDrift({ id, bundleRoot: root, config, now: AT });
+					const { source } = yield* inspectDrift({ id, bundleRoot: root, config, now: AT });
 					yield* Effect.promise(() => change(file));
 					const look = Effect.promise(() => readFile(file, "utf8").catch(() => undefined));
 					const before = yield* look;
@@ -1234,10 +1230,10 @@ describe("runVerify covers what its prompt showed (#605)", () => {
 							config,
 							at: AT,
 							dryRun,
-							shown: content,
+							shown: source,
 						}),
 					);
-					return { content, result, before, after: yield* look };
+					return { source, result, before, after: yield* look };
 				}),
 			(root) => Effect.promise(() => rm(root, { recursive: true, force: true })),
 		).pipe(Effect.provide(platform));
@@ -1248,6 +1244,7 @@ describe("runVerify covers what its prompt showed (#605)", () => {
 			["deleted", (file: string) => rm(file)],
 			["left with no frontmatter", (file: string) => writeFile(file, "# D\n")],
 			["made unhashable", (file: string) => writeFile(file, UNHASHABLE)],
+			["deprecated", (file: string) => writeFile(file, PLAIN.replace("title: D\n", "title: D\nstatus: deprecated\n"))],
 		] as const) {
 			it.effect(`refuses a concept ${what} since it was shown (dryRun ${dryRun})`, () =>
 				Effect.gen(function* () {
@@ -1263,17 +1260,16 @@ describe("runVerify covers what its prompt showed (#605)", () => {
 
 	it.effect("verifies a concept that is as it was shown", () =>
 		Effect.gen(function* () {
-			const { content, result, after } = yield* inspectThenVerify(PLAIN, () => Promise.resolve());
+			const { source, result, after } = yield* inspectThenVerify(PLAIN, () => Promise.resolve());
 			assert.isTrue(Result.isSuccess(result));
-			if (Result.isSuccess(result)) assert.strictEqual(result.success.content, content);
+			assert.strictEqual(source, PLAIN);
 			assert.include(after, "by: human:ada");
 		}),
 	);
 
-	it.effect("an unhashable concept is shown as null and refused as unhashable; once it hashes, as changed", () =>
+	it.effect("an unhashable concept is refused as unhashable; once it hashes, as changed", () =>
 		Effect.gen(function* () {
 			const still = yield* inspectThenVerify(UNHASHABLE, () => Promise.resolve());
-			assert.isNull(still.content);
 			assert.strictEqual(
 				Result.isFailure(still.result) ? still.result.failure._tag : undefined,
 				"VerifyContentUnhashableError",
