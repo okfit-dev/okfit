@@ -296,6 +296,7 @@ const subjectOf = (topic) => topic === "" ? { kind: "none" } : isTopic(topic) ? 
 	position: topic
 } : void 0;
 const entryOf = (subject) => subject.kind === "topic" ? subject.topic : subject.kind === "position" ? `entry ${subject.position.slice(1)}` : "";
+const asksForDrop = (row) => isRecord(row) && row.status === "needs-resolution" && nextOf(row.next) === "drop";
 const resolutionStep = (next, subject, checkout) => {
 	if (next === "submit" && subject.kind === "topic") return `resolve it, then run okfit bundles submit ${checkout} --topic ${subject.topic} --title "<text>"`;
 	const advice = `a submit cannot fix it; ${settleCommand(checkout)} to see why, or dropping it is the user's call:`;
@@ -311,7 +312,7 @@ const FOREGROUND = {
 	finish: (topic, checkout, pr) => `okfit: an earlier update's checkout move for ${topic} in ${checkout} (#${pr}) is unfinished; ${settleCommand(checkout)}`
 };
 const isForegroundAction = (value) => typeof value === "string" && Object.hasOwn(FOREGROUND, value);
-const verdictOf = (checkout, row) => {
+const verdictOf = (checkout, row, manyDrops) => {
 	if (!isRecord(row) || typeof row.status !== "string" || typeof row.topic !== "string") return void 0;
 	const subject = subjectOf(row.topic);
 	if (subject === void 0) return void 0;
@@ -330,7 +331,7 @@ const verdictOf = (checkout, row) => {
 			key,
 			verdict: {
 				state: `needs-resolution:${next}:${row.pr}`,
-				line: `okfit: the pull request (#${row.pr}) for ${entryOf(subject)} in ${checkout} needs your resolution; ${resolutionStep(next, subject, checkout)}`
+				line: `okfit: the pull request (#${row.pr}) for ${entryOf(subject)} in ${checkout} needs your resolution; ${resolutionStep(manyDrops && next === "drop" ? "settle" : next, subject, checkout)}`
 			}
 		};
 	}
@@ -367,7 +368,7 @@ const verdictOf = (checkout, row) => {
 				key,
 				verdict: {
 					state: state(`needs-resolution:${next}`),
-					line: `okfit: the pull request for ${topic} in ${checkout} (#${pr}) needs your resolution; ${resolutionStep(next, subject, checkout)}`
+					line: `okfit: the pull request for ${topic} in ${checkout} (#${pr}) needs your resolution; ${resolutionStep(manyDrops && next === "drop" ? "settle" : next, subject, checkout)}`
 				}
 			};
 		}
@@ -393,9 +394,11 @@ const linesFor = (previous, reports, allowed) => {
 		if (!isRecord(report) || report.status !== "settled" || !Array.isArray(report.outcomes)) continue;
 		const checkout = report.checkout;
 		if (typeof checkout !== "string" || !CHECKOUT_NAME.test(checkout) || !allowed.has(checkout)) continue;
-		for (const row of report.outcomes.slice(0, MAX_OUTCOMES)) {
+		const outcomes = report.outcomes;
+		const manyDrops = outcomes.filter(asksForDrop).length > 1;
+		for (const row of outcomes.slice(0, MAX_OUTCOMES)) {
 			if (next.size >= MAX_ENTRIES) break;
-			const found = verdictOf(checkout, row);
+			const found = verdictOf(checkout, row, manyDrops);
 			if (found === void 0) continue;
 			next.set(found.key, found.verdict.state);
 			const line = found.verdict.line;

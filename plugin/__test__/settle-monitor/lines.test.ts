@@ -118,6 +118,22 @@ describe("linesFor: what each outcome says", () => {
 		]);
 	});
 
+	it("names no drop command while a checkout holds two entries to drop: one alone may fail, and settle prints the one that works", () => {
+		const drop = (over: Record<string, unknown>) => outcome({ status: "needs-resolution", next: "drop", ...over });
+		expect(run([row([drop({}), drop({ topic: "#3", pr: 12 })])]).lines).toEqual([
+			`okfit: the pull request for fix-a in kb (#7) needs your resolution; ${SETTLE}`,
+			`okfit: the pull request (#12) for entry 3 in kb needs your resolution; ${SETTLE}`,
+		]);
+		// a row that prints nothing itself still counts: its entry stays in the record
+		expect(run([row([drop({}), drop({ topic: "Not A Topic; rm" })])]).lines).toEqual([
+			`okfit: the pull request for fix-a in kb (#7) needs your resolution; ${SETTLE}`,
+		]);
+		// each checkout is counted on its own
+		const { lines } = run([row([drop({})]), row([drop({})], { checkout: "docs" })]);
+		expect(lines[0]).toMatch(/okfit bundles settle kb --drop fix-a$/);
+		expect(lines[1]).toMatch(/okfit bundles settle docs --drop fix-a$/);
+	});
+
 	it("keeps a position entry and a topic entry apart, and never reads a position as a topic elsewhere", () => {
 		const { next } = run([
 			row([
