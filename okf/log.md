@@ -8,6 +8,11 @@
 * Updated Several bundles, mounted bundles and visibility
 * Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
 * Updated MCP
+* Updated A reference to another bundle or to code is name:path, declared per bundle, with four outcomes
+* Updated Exit codes are a fixed six-value total order
+* Updated Some commands still need one bundle, and sync --publication reads sources from its own bundle only
+* Updated The language server serves every present bundle, one bundle per document, chosen by path
+* Updated okfit mv does not follow a relative path into another bundle from frontmatter
 
 ## 2026-12-21
 

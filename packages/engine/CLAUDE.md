@@ -24,7 +24,7 @@ src/
                              `at-malformed`: an `--at` that is not a timestamp, and `status-needs-one-concept`:
                              `--stable`/`--draft` with targets that resolve to more than one concept),
                              DocumentPathError, QueryUnknownVocabularyError, QueryConceptNotFoundError,
-                             QuerySelectionError, TargetResolutionError, MoveError, NewError
+                             QuerySelectionError, TargetResolutionError, MoveError, MoveWriteError (exit 3), NewError
   config/
     anchor.ts             -- resolveProjectRoot, resolveBundleRoot (pure)
     issues.ts             -- describeConfigCause (internal): a ConfigValidationError reads `<key>: <reason>` (D8),
@@ -363,10 +363,18 @@ src/
                                 then `AtomicFile.makeParents` and `AtomicFile.create` confined to the bundle root; guardWrite
                                 on the `entry`
   move/
+    across.ts                -- LeftReason, LeftReference, OtherBundleEdits, planAcross: the edits in the other present, writable
+                                bundles of the set (named references, sibling body links), what is left there and why, and the
+                                bundles not mounted; only a file that changed while it was read refuses
+    edits.ts                 -- MoveEdit (`before` is the text it was computed from), LoadedText, editText, stillAsLoaded, occupied
     references.ts           -- Reference, ReferenceSource, referencesOf, rewriteReference: find every reference in a
                                 concept or other parsed file (body links, images, definitions; path-valued
-                                frontmatter; x-okfit-renders[].path) and rewrite one keeping its spelling (pure)
-    run.ts                   -- MovePlan, planMove, runMove: `okfit mv`'s plan/apply, all or nothing; also scans
+                                frontmatter; x-okfit-renders[].path) and rewrite one keeping its spelling (pure); locatedValues, which
+                                referencesOf is built on
+    spelling.ts              -- respellNamed, respellSibling, fitsAt: a reference from another bundle in its author's spelling (pure)
+    run.ts                   -- MovePlan, planMove, runMove: `okfit mv`'s plan/apply over `set`: every file read is compared with
+                                the disk before the first write, then the other bundles, the own bundle and the rename are
+                                written; no rollback, a failure part way is MoveWriteError; also scans
                                 and rewrites links in `.md` files that are not concepts (no frontmatter or no
                                 `type`), refusing only a file it cannot read (unclosed or unparseable frontmatter); keeps a
                                 file's BOM and, when a concept's recorded body digest matched before the move,

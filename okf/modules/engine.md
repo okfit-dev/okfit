@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T00:18:45Z
+  at: 2026-12-22T03:32:32Z
 x-okfit-integrity:
   generated:
-    body: 53759cd69094d285
+    body: 50483d27da01169f
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -465,6 +465,22 @@ only, so a parent of the source swapped for a link after the confined write of t
 `planMove`
 refuses a move whose file is named by an alias (`MoveError` `aliased`, listing each), since the alias would be left
 dangling.
+
+`move/across.ts` (`planAcross`) plans the other bundles of `set`, which `planMove` and `runMove` require. It loads
+each present one on its own (`loadEach`), finds the named references with `resolveReference` and the sibling
+links with `siblingTarget`, and returns `others` (the edits per writable bundle), `left` (each reference it
+does not change, with a `LeftReason`) and `notMounted`. A reference it cannot change never refuses the move; a
+file that changed while it was read does. `move/spelling.ts` is pure: `respellNamed` and
+`respellSibling` write the new path in the author's spelling, and `fitsAt` says whether it can stand there
+without changing how the file parses. `move/edits.ts` holds what both plans share: `editText` (the new text, with
+the digest re-recorded under the file's own config), `stillAsLoaded` and `occupied`.
+
+Every `MoveEdit` carries `before`, the text it was computed from. Before the first write `runMove` compares every
+file either plan read with the disk (`stillAsLoaded`), so an edit or a link that arrived since refuses with
+`changed-during-read` and nothing is written, and it looks again for a file at the destination
+(`occupied`). Each file is compared with its `before` once more just before its own write. The order is
+the other bundles, the own bundle, the moved file, the rename; a failure on the way is `MoveWriteError`, which names
+the files already written and whether to run the move again or finish the rename by hand.
 
 ## Bundle sets
 

@@ -46,7 +46,7 @@ skips it), on every present bundle by default and on one with `--bundle <name>`.
 it always printed (pinned by `__test__/e2e/single-bundle-output.snapshot.json`); the JSON envelopes only gain keys
 (`bundles`, `config_sources`, `checkouts` on `context` only when the config declares some, `bundle`, `cross_edges`, `by_bundle`). Writes go through the engine's access guard: a run
 over every bundle skips a read-only one with a note on stderr, a run that names one (or a file in it) is refused, exit
-`64`, as are an unknown `--bundle` and a bundle set that cannot exist. `mv` acts on the one bundle its target lies in; `new` makes its concept in the one bundle `--bundle` names, else the project's own, else the only present one (`creatingBundle`); `sync --publication <id>` finds the bundle that holds the id as a
+`64`, as are an unknown `--bundle` and a bundle set that cannot exist. `mv` acts on the one bundle its target lies in and rewrites the references to it in the other writable ones; `new` makes its concept in the one bundle `--bundle` names, else the project's own, else the only present one (`creatingBundle`); `sync --publication <id>` finds the bundle that holds the id as a
 Publication (`publicationHolder`: one holder is used, several are a usage error naming them and asking for `--bundle`,
 a read-only holder is refused unless `--dry-run`). An id several bundles hold needs `--bundle` wherever it is a target. `validate --fix`
 fixes every bundle in its scope, each through `applyMigrationFixes`; it takes the several-bundle form (`by_bundle`) by how
@@ -178,7 +178,7 @@ src/
                                     load only when it mounts; the only .tsx module (tsconfig sets jsx react-jsx)
     sync.ts                     -- syncCommand: flags/argument, the full handler
     sync-confirm.ts             -- syncWithConfirm: the interactive plan-and-confirm; carries the clock warning on the screen
-    mv.ts                        -- mvCommand: moves a concept and rewrites every reference (engine's runMove)
+    mv.ts                        -- mvCommand: moves a concept and rewrites every reference, in other writable bundles too (engine's runMove)
     new.ts                       -- newCommand: makes one concept through its type's scaffold (engine's runNew); the bundle comes from creatingBundle
     trust.ts                     -- trustCommand, untrustCommand: `okfit trust` (`okf/decisions/profile-code-grants.md`; plan over a resolution under no grants, confirm, record in the per-user
                                     profile-code grants file; `--yes --dry-run --track --foreign-owner --list`) and `okfit untrust` (`--prune`, `--all`); imports no profile code.
@@ -225,7 +225,7 @@ src/
                                       bundle set, then selectSet: --bundle selection, which `validate` calls on the set the
                                       engine's folder recipe resolved), actingBundles (the bundles a command with no target
                                       acts on), holdingBundle (the one bundle a target lies in; --bundle must agree with a path
-                                      argument), publicationHolder (the bundle that holds a Publication id), documentBundle (the
+                                      argument; `tolerant`, for mv, passes over a bundle that cannot be read), publicationHolder (the bundle that holds a Publication id), documentBundle (the
                                       bundle a --document path belongs to), scopeSet / targetScopes (positional targets over
                                       several bundles), targetsAgree (--bundle X vs a target in another bundle),
                                       destinationStays (mv), creatingBundle (new), jsonBundles, printSkipped / printSources. Commands never re-derive any of it

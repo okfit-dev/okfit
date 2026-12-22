@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T00:00:39Z
+  at: 2026-12-22T03:32:32Z
 x-okfit-integrity:
   generated:
-    body: 432930212bcf2689
+    body: 8aac3ead663ffaf3
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -70,7 +70,8 @@ config, resolve the set, select with `--bundle` through `selectSet`, which `vali
 calls on the set the engine's folder recipe resolved: `validate` builds one engine, resolves the folder once,
 and hands a `--document` to it as an open buffer rather than building a second engine under the overlay; the re-run after `--fix` validates again on that engine; `validate` and `lint` load the selected bundles and those their references point into) and holds the four ways a command finds
 its bundles: `actingBundles` (a command with no target: the bundle `--bundle` names, else
-every present one), `holdingBundle` (the one bundle a target lies in),
+every present one), `holdingBundle` (the one bundle a target lies in; an id lookup fails when a present bundle cannot be read, and with
+its `tolerant` option, which `mv` passes, that bundle is passed over when a readable one holds the target),
 `publicationHolder` (the bundle that holds a Publication id) and `documentBundle` (the bundle
 a `--document` path belongs to). `selectSet` also prints, for every command, the stderr note that the project root lies inside a
 declared checkout (`printEnclosingNote`, on the engine's `enclosingCheckout`); a command that resolves

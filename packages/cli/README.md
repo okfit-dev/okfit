@@ -515,8 +515,13 @@ re-records it, so `sync` keeps that concept's `generated.at`; a concept whose di
 already stale, was never recorded, or is still on okfit's old key names is re-linked
 but not re-recorded; once the move is committed, the next `okfit sync` re-stamps its `generated.at`, or reports the concept when it cannot edit
 its frontmatter (both key spellings present, an old key that `sync` cannot rename in place, or an integrity block in a layout okfit does not edit). Refusals (destination exists, outside the
-bundle, a reserved file, an unlocatable link) are exit `64` with nothing
+bundle, a reserved file, an unlocatable link, a file that changed since it was read) are exit `64` with nothing
 written.
+
+In a project with several bundles, `mv` also rewrites the named references and relative body links to the
+concept that the other writable bundles hold, and lists each one it left with the reason (a read-only bundle, for
+example). Those never stop the move. Bundles that are not mounted get one note on stderr. If a write fails part way, the exit
+code is `3` and the error names the files already written and how to finish.
 
 ### `okfit new`
 
@@ -588,7 +593,8 @@ down to the JSON bytes.
   resolves the publication's render sources inside that bundle only. Several holders are
   exit `64` asking for `--bundle`.
 - An id several bundles hold (`verify <ids>`, `query get`, `query neighbors`) is exit `64`
-  asking for `--bundle`; `mv` acts on the bundle its target lies in.
+  asking for `--bundle`; `mv` acts on the bundle its target lies in, and rewrites the
+  references to it in the other writable bundles.
 
 The exit code is the highest across bundles. Stdout holds results; in text output a skipped
 or refused bundle is one line on stderr (`--format json` carries a refused bundle as an

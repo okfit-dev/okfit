@@ -20,11 +20,11 @@ sources:
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-11-29T07:00:19Z
+  at: 2026-12-22T03:32:32Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 843fcc976996b95b
+    body: 81e83dcfd1cad4f7
 ---
 
 # A reference to another bundle or to code is name:path, declared per bundle, with four outcomes
@@ -117,7 +117,7 @@ repositories.
 Reading a reference touches the disk only under a reference root that resolved
 to a declared checkout or to the consumer's repository (see [A bundle's project
 root is its own, and a reference root widens what okfit may read](per-bundle-project-root.md)).
-`reference-not-mounted` means "not checked", and never "passed". `okfit mv` does
-not rewrite a reference held by another bundle (see [okfit mv does not follow
-references across bundles](../limitations/mv-cross-bundle-references.md)). A
+`reference-not-mounted` means "not checked", and never "passed". `okfit mv`
+rewrites a named reference that another writable bundle holds to the moved concept, and
+lists the ones it leaves (see [okfit CLI](../interfaces/cli-commands.md#okfit-mv)). A
 sibling link is a graph edge only; no lint judges it.

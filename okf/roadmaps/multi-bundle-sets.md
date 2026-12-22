@@ -17,10 +17,10 @@ sources:
     title: The bundle set model slice 1 built.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T00:05:38Z
+  at: 2026-12-22T03:32:32Z
 x-okfit-integrity:
   generated:
-    body: 8939e54a42897bb9
+    body: 3a20ef636ce08619
   verified:
     by: human:spencer
     at: 2026-12-08T19:45:53Z
@@ -187,7 +187,8 @@ written form and the present or absent checks.
 
 ## Known gaps
 
-- `okfit mv` does not rewrite a reference held by another bundle ([limitation](../limitations/mv-cross-bundle-references.md)).
+- `okfit mv` neither rewrites nor lists a path field that names the moved concept by a relative
+  path into a sibling bundle ([limitation](../limitations/mv-cross-bundle-references.md)).
 - The VS Code extension serves one bundle ([limitation](../limitations/single-bundle-front-ends.md)).
 - An id several bundles hold, `mv`, and a publication whose render sources are in another
   bundle still need one bundle ([limitation](../limitations/one-bundle-commands.md)).

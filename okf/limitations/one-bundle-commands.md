@@ -13,11 +13,11 @@ sources:
     title: sync --publication resolves the bundle that holds the id.
 generated:
   by: okfit/claude-code
-  at: 2026-12-05T22:03:13Z
+  at: 2026-12-22T03:32:32Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: fa633e70085126bd
+    body: 869898952f5e250d
 ---
 
 # Some commands still need one bundle, and sync --publication reads sources from its own bundle only
@@ -28,7 +28,8 @@ A project has more than one present bundle and the user gives a command an id, a
 or a Publication that more than one bundle could hold: `okfit verify <ids>`,
 `okfit query get`, `okfit query neighbors`, `okfit sync --publication <id>`, or
 `okfit validate --document <path>` for a path that fits several bundles or none. `okfit
-mv` acts on the one bundle its target lies in and refuses a destination in another.
+mv` moves a concept inside the one bundle its target lies in, refuses a destination in
+another, and rewrites references in the other writable bundles.
 Separately, `sync --publication` renders a publication whose `x-okfit-renders` sources
 live in a different bundle than the Publication.
 

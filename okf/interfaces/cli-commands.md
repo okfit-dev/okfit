@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T00:43:32Z
+  at: 2026-12-22T03:32:32Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 5cb70b3061d8e19f
+    body: ce481751f770baa3
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -170,11 +170,13 @@ Per command, over several bundles:
   a read-only bundle is skipped with a stderr note (`note: skipped bundle "<name>":
   read-only (checkout "<checkout>")`) and does not fail the run. An `invalid` bundle is never written: its findings are printed on stderr and `sync` exits with the code they give (`1` for the default `error`). `--publication <id>` acts on the one bundle that holds the id as a Publication.
 - **`verify <target>`** and **`mv <from>`** write to the bundle that holds the
-  target. Batch `verify` (`--all`, `--type`) and the picker act on every bundle
+  target, and `mv` also rewrites the references to the moved concept that the other
+  writable bundles hold (see [okfit mv](#okfit-mv)). Batch `verify` (`--all`, `--type`) and the picker act on every bundle
   they may write (see [okfit verify](#okfit-verify)). A `mv` destination that lies
   in another bundle is a usage error. See [Some commands still need one
-  bundle](../limitations/one-bundle-commands.md) and [okfit mv does not rewrite
-  references held by other bundles](../limitations/mv-cross-bundle-references.md).
+  bundle](../limitations/one-bundle-commands.md) and [okfit mv does not follow a
+  relative path into another bundle from
+  frontmatter](../limitations/mv-cross-bundle-references.md).
 - **The rule for a command with no target.** It acts on every present bundle it may
   act on, and `--bundle <name>` narrows it to one; a command with a target acts on the
   bundle that holds the target. A bundle that is not mounted or invalid is never
@@ -852,17 +854,42 @@ bare, file-relative, `./`, dropped `.md`, fragments, quoting). The moved file's 
 outbound relative links are recomputed, including angle-bracketed body links whose
 path holds a space.
 
-A file that changed while the bundle was being read (`read-changed`) is missing from the load, so its
-links to the moved file would be left behind: `mv` refuses (`MoveError` `changed-during-read`, exit
-`64`, naming the files) and writes nothing; run it again.
+In a project with several bundles `mv` also rewrites the references to the moved concept that the
+other present, writable bundles hold: named references (`kit:decisions/old.md`) in a body or a path field, and
+relative body links between sibling bundles, in concepts and in Markdown files that are not concepts. Each keeps its
+spelling, and an edited concept's body digest is re-recorded under its own bundle's config. A reference
+it cannot change never refuses the move. It is left as it was and listed with one of five reasons:
+`read-only` (its bundle is), `unreadable` (the bundle, a file, or a path the reference names cannot be read, so it may
+still refer to the old path), `outside-root` (no path under the reference's root names the new
+place), `symlinked` (a link stands at the file, or on the reference's way to the concept) and
+`unrewritable` (its text cannot be located, or the new path cannot be written where it stands). Bundles that are not
+mounted get one note on stderr that names them. What is neither rewritten nor listed: [okfit mv does not
+follow a relative path into another bundle from
+frontmatter](../limitations/mv-cross-bundle-references.md).
+
+A file that changed since it was read, in any bundle `mv` read (a read-only one included), refuses the move
+(`MoveError` `changed-during-read`, exit `64`, naming the files, another bundle's as `<path> (bundle
+<name>)`) and nothing is written; run it again. Every file read is compared with the disk before the first
+write, and each edited file once more just before its own. An edit saved between that last comparison and the
+replacement is lost: the file system has no compare-and-replace. `mv` looks again for a file at the
+destination before the first write (`destination-exists`, exit `64`) and just before the rename, and does not
+replace one it finds.
+
+The other bundles are written first, then the concept's own bundle, then the file is renamed. Nothing is
+rolled back. A failure once that comparison has passed is `MoveWriteError`, exit `3`, one line that names the
+file that failed, the files already written and one of two ways to finish: run `okfit mv` again, or, once the moved
+file's own links were recomputed for its new place, rename the file by hand, since a second run would recompute them
+from the old place and break them. A file that changed after the first write, or a file that appeared at the
+destination by the time of the rename, fails the same way.
 
 `mv` never writes through a link (#534). Every read and write of a file inside the bundle is confined to
 the bundle root. A move whose source is a link that stays inside the bundle (an alias), or that would have to
 rewrite one, is refused at plan time, a dry run included (`MoveError` `symlinked`, exit `64`, naming the
 files, nothing written). The one exception is an alias whose planned text is its target's own planned text
 (an alias beside its target): it is left a link and not written, and it reads through to the target's
-rewrite. A link swapped in after the plan, at a referrer, at the moved file or at the destination
-directory, is refused when the write reaches it (`MoveError` `write-refused`, exit `64`): the first line
+rewrite. A link swapped in after the plan at a referrer or at the moved file is `changed-during-read`
+when the comparison before the first write meets it, and `write-refused` (`MoveError`, exit `64`) when a
+write reaches it later; one at the destination directory is always `write-refused`. For `write-refused` the first line
 of its detail is the refused file, the rest are the files already rewritten, one per line, and nothing is
 moved, since the rename is last. The files already rewritten stay rewritten; their links name the
 destination. The destination's directories are made one level at a time, each confined to the bundle root, before
@@ -901,7 +928,9 @@ names it, fix it first), and a link that
 would need rewriting for this move and whose URL cannot be located (an unrelated
 link the locator cannot read does not block it). `--format json` prints a
 `MoveEnvelope` (schema 1): `from`, `to`, `path`, `dry_run`, `edits` (`path`,
-`count`), `drifts`. A Markdown file that is not a concept (no frontmatter, or
+`count`), `drifts`, and two keys about other bundles, each left out when it would be empty: `rewritten`
+(`bundle`, `path`, `count` and `drifts`, a boolean) and `left` (`bundle`, `reason`, and `path` and
+`reference` when they are known). A Markdown file that is not a concept (no frontmatter, or
 frontmatter with no `type`, such as a `README.md`) does not block a move: its body
 links, and any path fields of a typeless frontmatter block, are rewritten like a
 concept's, and it is listed in `edits` only when it changes. `mv` rewrites

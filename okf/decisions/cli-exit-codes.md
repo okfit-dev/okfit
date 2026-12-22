@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: human:spencer
-  at: 2026-12-21T02:57:02Z
+  at: 2026-12-22T03:32:32Z
 status: stable
 verified:
   - by: human:spencer
@@ -17,7 +17,7 @@ verified:
     at: 2026-11-30T20:00:57Z
 x-okfit-integrity:
   generated:
-    body: 59a8488ba09358d8
+    body: 422183a37138ca50
   verified:
     by: human:spencer
     at: 2026-11-30T20:00:57Z
@@ -47,7 +47,7 @@ that describes a bundle set that cannot exist (two bundles with one name or one
 real directory) each carry exit `64` on their own error. A file that exists and that
 okfit refuses to read or write because a symbolic link stands at it (`verify`, `verify --revoke` and `sync --publication`,
 reason `symlinked` or `symlink-escape`) is exit `3` in all three, one condition and one code; `okfit mv` refuses its links
-as a bad move request, `64`, like its other refusals. `okfit trust` and `okfit untrust` run no lint or conformance tier either: a refusal about what was asked (the project does not allow profile code, no terminal to ask in and no `--yes`, an agent audience, two other owners, a bound of the grants file) is `64`, a grants file that cannot be trusted is `3` and is never rewritten, a lock another run holds or a failed write is `1`, and declining the question is `130`. An unreadable local
+as a bad move request, `64`, like its other refusals, and a write of it that fails part way is `3`. `okfit trust` and `okfit untrust` run no lint or conformance tier either: a refusal about what was asked (the project does not allow profile code, no terminal to ask in and no `--yes`, an agent audience, two other owners, a bound of the grants file) is `64`, a grants file that cannot be trusted is `3` and is never rewritten, a lock another run holds or a failed write is `1`, and declining the question is `130`. An unreadable local
 config file and a file that is not valid UTF-8 where a command must read it as
 text are infrastructure failures, `3`. A bundle that is not mounted never moves
 the code. `okfit bundles`, `bundles mount` and `bundles update` run no lint or conformance tier: they use `1` for a git failure
