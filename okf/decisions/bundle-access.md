@@ -16,13 +16,15 @@ sources:
     title: writablePresent and printSkipped.
   - resource: https://github.com/okfit-dev/okfit/issues/444
     title: The design questions this Decision answers.
+  - resource: https://github.com/okfit-dev/okfit/issues/721
+    title: The access ceiling a bundle sets in its own config, decided and not built.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T00:27:20Z
+  at: 2026-12-22T11:51:58Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 442f706b8c5b5312
+    body: ff86ffc3b98d150c
 ---
 
 # Access is read or read-write, and okfit's own writers refuse a read-only bundle
@@ -98,12 +100,28 @@ Access is `read` or `read-write`.
   The `PostToolUse` hook still notes an edit that landed in a read-only bundle
   ([the hook's scope](posttooluse-hook-scope.md)).
 
+## Decided, not built yet
+
+**A bundle's own config may make it read-only wherever it is mounted, and the
+narrowest access wins.** The maintainer ruled this on 2026-12-21 (`issue 721`).
+The bundle's own ceiling joins the checkout's access and the entry's access in
+the rule above, so a repository that mounts the bundle cannot raise it. The
+ticket proposes the key `[bundle] access = "read"`, where `read` is the only
+value and absence means no ceiling.
+
+None of this exists today: `[bundle]` has no `access` key, and a bundle's own
+config is not consulted for its access.
+
 ## Alternatives rejected
 
 Refusing the whole run when any bundle is read-only would make `sync` unusable in
 a repository that mounts a shared bundle. Silently skipping a named bundle would
 let a user believe a write happened. Letting a consumer widen a checkout's access
 would let one repository grant itself rights the knowledge repository withheld.
+
+Having no ceiling, and leaving the matter to the knowledge repository's own
+permissions and branch rules, would mean a bundle's owner could not make it
+read-only for consumers by config alone.
 
 ## Consequences
 

@@ -23,6 +23,7 @@
 * Updated okfit bundles submit carries a checkout's edits to its knowledge repository by the flow it declares, one pull request in flight per checkout
 * Updated Agent plugin hooks contract
 * Updated Git inside a mounted checkout runs untrusted and acts only on a config it can vouch for
+* Updated integrity frontmatter family
 
 ## 2026-12-21
 

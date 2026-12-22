@@ -10,15 +10,18 @@ tags:
 status: draft
 generated:
   by: okfit/claude-code
-  at: 2026-11-24T20:33:07Z
+  at: 2026-12-22T11:51:58Z
 sources:
   - id: integrity-ts
     resource: ../../packages/core/src/Integrity.ts
   - id: canonical-ts
     resource: ../../packages/profiles/src/Canonical.ts
+  - id: issue-722
+    resource: https://github.com/okfit-dev/okfit/issues/722
+    title: The reserved key for the digests of cited files.
 x-okfit-integrity:
   generated:
-    body: 08c2613759f6b4c7
+    body: d1ae4c4549d0fd6b
 ---
 
 # integrity frontmatter family
@@ -45,6 +48,16 @@ x-okfit-integrity:
   digest. `okfit verify` writes it in the same edit as the entry. Only a
   human run of `okfit verify` writes it.
 - Both keys are optional, and `x-okfit-integrity` is omitted when empty.
+
+## Reserved key, not built
+
+`x-okfit-integrity.verified.resources` is reserved. It is to sit beside
+`content` and map each cited value, as written in the concept, to a digest of
+the cited file's bytes, so that okfit can tell that cited code changed since a
+human verified the concept. No okfit command writes it or reads it today, and
+no lint reports such a change. Do not use the key for anything else. Why it
+holds digests and not a commit id is in [the named-references
+Decision](../decisions/named-references.md#decided-not-built-yet).
 
 ## Digest format
 
