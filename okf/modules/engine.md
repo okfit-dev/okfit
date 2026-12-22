@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T20:10:48Z
+  at: 2026-12-22T21:25:23Z
 x-okfit-integrity:
   generated:
-    body: 0ff644dc459c8893
+    body: c4a00cae1678a2dc
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -937,7 +937,9 @@ front end never looks inside the error for a path:
   config error, or what a platform error's call was made on. A
   `BundleSetConfigError` (the set the config describes cannot exist) names none and
   points at the project config file the folder found. In the `bundle-set` phase a
-  platform error's path can be a directory.
+  platform error's path can be a directory, or a file of a bundle outside the folder.
+- `projectConfig` is the config file discovery had answered with when the folder failed,
+  if any. A front end that shows failures on files puts a `bundle-set` one there.
 - `range` is the parser's position over the text the resolution read, for a TOML
   syntax error only.
 
@@ -945,11 +947,13 @@ The phase is the step, not the owner of the file: a project file that decodes
 alone and fails once the local override is merged fails in `local-config` with the
 project file as its path. A declared checkout, or a bundle in one, that cannot be
 read is no folder failure: it is `invalid`, with its own finding, and the folder
-resolves. What does fail in `bundle-set` can still quote a checkout's files, so its text is
-untrusted, while the text of the other two phases is the project's own.
+resolves. A bundle in no declared checkout is the consumer's own, so a config of it
+that cannot be read fails the folder in `bundle-set`. What does fail in `bundle-set`
+can still quote a checkout's files, so its text is untrusted, while the text of the
+other two phases is the project's own.
 `describeFolderError(error, phase)` leads a read that failed with its phase; the
 errors whose message already names the file or the declaration read as they are.
-The site holds no text of a config file. The phase, the path and the range are
+The site holds no text of a config file. The phase, the paths and the range are
 part of what makes a failure the same one, so a syntax error that moves inside the
 file is a new failure.
 

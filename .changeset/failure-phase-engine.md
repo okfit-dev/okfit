@@ -12,4 +12,5 @@
 
 * `FailureSite.phase` (`FailurePhase`) says which step of resolving the folder failed: `project-config`, `local-config` or `bundle-set`
 * `site.path` is set for a file that could not be read and for a platform error, not only for a config that is missing or malformed
+* `site.projectConfig` is the config file the folder had found when it failed, if any: the file to show a `bundle-set` failure on
 * `describeFolderError(error, phase)` gives a folder's error as text, and leads a failed read with its phase

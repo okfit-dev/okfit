@@ -7,10 +7,10 @@ resource: ../../packages/mcp
 x-okfit-kind: package
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T20:10:48Z
+  at: 2026-12-22T21:25:23Z
 x-okfit-integrity:
   generated:
-    body: 3dc5831a7f958b98
+    body: 45a9505b938891c5
 ---
 
 # MCP
@@ -59,7 +59,8 @@ folder that does not resolve is refused by the phase its engine state names: a f
 its local override keeps the project-file text, with the config hint and `describe_vocabulary` as the suggested tool, and
 a failure to build the bundle set, which can quote a checkout's files, is one plain line with the config hint and no
 suggested tool. A read that failed is led by its phase (`reading the local config file failed: ...`). The other tools
-resolve the config themselves and give the same refusals without the phase.
+resolve the config themselves and refuse with the same hint and suggested tool; their text has no phase and can word a
+failed read another way.
 
 `validate_bundle` takes an optional `refresh: true`, passed to the engine event as a refresh request: every opaque
 check, and every check that requires git or disk, runs again with fresh answers. The

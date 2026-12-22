@@ -106,9 +106,9 @@ export const resolveSet = (
 
 /**
  * Resolves the project's folder on `engine` (config discovered from `projectRoot`, no `--config`, the local file merged)
- * in one event that validates nothing, and answers what it resolved to; a failure is the `ToolRefusal` {@link resolveSet}
- * gives for the same cause, except that a read that failed is led by the phase the engine's site for the folder names. A
- * call resolves its folder once: the engine it is given is the call's own, built in its scope.
+ * in one event that validates nothing, and answers what it resolved to; a failure is a `ToolRefusal` with the hint and the
+ * suggested tool {@link resolveSet} gives for the same cause. The text of a read that failed is led by the phase the
+ * engine's site for the folder names, and can word the failed read itself another way. A call resolves its folder once: the engine it is given is the call's own, built in its scope.
  *
  * @internal
  */
