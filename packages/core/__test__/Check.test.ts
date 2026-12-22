@@ -4,6 +4,7 @@ import { Digest } from "effect/crypto";
 import type { AnyCheck, CheckReads, Check as CheckType, MemoizedInput, OpaqueInput } from "../src/Check.js";
 import { Check } from "../src/Check.js";
 import { isLintCode } from "../src/Diagnostic.js";
+import type { MarkdownFile } from "../src/Facts.js";
 import { Facts } from "../src/Facts.js";
 import { DiskFacts, GitFacts } from "../src/OutsideFacts.js";
 
@@ -302,6 +303,34 @@ describe("Check.make", () => {
 					reads: { document: Facts.Document },
 				}),
 			/document/,
+		);
+	});
+
+	it("Facts.Markdown is one document's text and parse: a document-scope check reads it, a wider one may not", () => {
+		const made = Check.make({
+			...base,
+			codes: ["broken-links"],
+			kind: "memoized",
+			reads: { markdown: Facts.Markdown },
+			run: ({ values }) => {
+				// Type-level: the value is a file's text and parse, or nothing.
+				const held: MarkdownFile | undefined = values.markdown;
+				assert.isUndefined(held?.document);
+				return Effect.succeed([]);
+			},
+		});
+		assert.strictEqual(made.reads.markdown, Facts.Markdown);
+		assert.strictEqual(Facts.Markdown.name, "Markdown");
+		assert.throws(
+			() =>
+				Check.make({
+					...base,
+					scope: "bundle",
+					codes: ["broken-links"],
+					kind: "memoized",
+					reads: { markdown: Facts.Markdown },
+				}),
+			/Markdown|markdown/,
 		);
 	});
 

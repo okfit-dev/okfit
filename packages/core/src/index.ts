@@ -63,6 +63,7 @@ export type {
 	BundleLayout,
 	ConfigFileFacts,
 	FactKey,
+	MarkdownFile,
 	ResolvedShapes,
 	Scaffolds,
 	TagRules,

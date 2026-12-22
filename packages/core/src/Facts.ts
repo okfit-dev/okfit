@@ -1,4 +1,4 @@
-import type { MarkdownOutline, OutlineShape } from "@effected/markdown";
+import type { MarkdownDocument, MarkdownOutline, OutlineShape } from "@effected/markdown";
 import type { DateTime, Option, Result } from "effect";
 import type { LoadedBundle, ParsedFile } from "./Bundle.js";
 import type { CheckScope } from "./Check.js";
@@ -111,6 +111,23 @@ export interface BundleLayout {
 	readonly readChangedIndexes: ReadonlySet<string>;
 }
 
+/**
+ * One Markdown file as {@link Facts.Markdown} holds it, whatever the file is to the bundle: its text and the parse of
+ * that text.
+ *
+ * @public
+ */
+export interface MarkdownFile {
+	/** The file as the load read it, frontmatter included. */
+	readonly text: string;
+	/**
+	 * The parse of `text` as `Bundle.parseDocument` gives it, so every offset is an offset into `text`. `undefined` only
+	 * when the kit cannot parse the file (nesting past its limit). A file whose frontmatter fence never closes has a parse
+	 * in which the fence is ordinary text.
+	 */
+	readonly document: MarkdownDocument | undefined;
+}
+
 const key = <A>(name: string, scope: CheckScope): FactKey<A> => ({ _tag: "FactKey", name, scope });
 
 /**
@@ -133,6 +150,12 @@ export const Facts = {
 	 * offsets leaves it equal, so a check that reads it does not rerun. `undefined` when the file is no concept.
 	 */
 	OutlineShape: key<OutlineShape | undefined>("OutlineShape", "document"),
+	/**
+	 * The text and the parse of any Markdown file the walk loads: a concept, an index, a log or none of these. `undefined`
+	 * when the read was refused. Two values are equal when the text is, so a check that reads it reruns for a file only
+	 * when that file's text changes. It is core's own and not in {@link ProfileFacts}.
+	 */
+	Markdown: key<MarkdownFile | undefined>("Markdown", "document"),
 	/** What every document's links resolve against: the bundle's files, concept ids and heading slugs. */
 	LinkTargets: key<LinkTargets>("LinkTargets", "bundle"),
 	/**

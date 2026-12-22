@@ -701,7 +701,7 @@ describe("Profile, the contract object", () => {
 			assert.strictEqual<unknown>(key, Facts[name as keyof typeof Facts], name);
 		}
 		// Control: core has facts of its own that a profile is not given.
-		assert.includeMembers(Object.keys(Facts), ["Outline", "OutlineShape", "Shapes"]);
+		assert.includeMembers(Object.keys(Facts), ["Markdown", "Outline", "OutlineShape", "Shapes"]);
 	});
 
 	it("leaves core's own facts out of the type of the api", () => {
@@ -710,6 +710,8 @@ describe("Profile, the contract object", () => {
 		assert.isUndefined(api.Facts.Outline);
 		// @ts-expect-error nor are the resolved shapes
 		assert.isUndefined(api.Facts.Shapes);
+		// @ts-expect-error nor is the text and parse of a file that is no concept
+		assert.isUndefined(api.Facts.Markdown);
 	});
 
 	it("is frozen: assigning a member throws in strict mode", () => {
