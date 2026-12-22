@@ -1,0 +1,39 @@
+# Pull request checks, planned and reported by the Savvy Web bot. The bot builds a plan from the repository's recipe
+# and dispatches this workflow on the default branch with plan-id; savvy-web/silk fetches that plan, runs it and reports
+# each operation back to the bot, which posts the checks. Savvy Web, the bot's summary check, is the required one.
+#
+# Only inputs.plan-id is interpolated; operations read anything a contributor wrote (the pull request title) from the
+# plan's SILK_* variables, never from an expression.
+name: silk
+# The bot matches a dispatched run to its dispatch by this title, so a dispatched run is named by its plan id.
+run-name: ${{ inputs.plan-id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      plan-id:
+        description: Plan id assigned by the Savvy Web App
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Every dispatched run has the ref of the default branch, so runs are grouped by plan id: one pull request's dispatch
+# never cancels another's.
+concurrency:
+  group: silk-${{ inputs.plan-id }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Silk plan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: savvy-web/silk@dev
+        with:
+          plan-id: ${{ inputs.plan-id }}
+          api-url: https://staging-api.savvyweb.systems/v1/silk
