@@ -316,9 +316,11 @@ const localState = (
 					: save === ""
 						? ""
 						: "put the followed branch back to its origin, ";
-			return refuse(
-				`${found}; ${save}${stand}${settleBack(yield* readBlockers, ", which puts back what the checkout lost")}`,
-			);
+			const blockers = yield* readBlockers;
+			// Once every lost entry is dropped there is nothing left for that settle to put back.
+			const returns = lost.some((entry) => !blockers.has(live.indexOf(entry)));
+			const what = returns ? ", which puts back what the checkout lost" : "";
+			return refuse(`${found}; ${save}${stand}${settleBack(blockers, what)}`);
 		}
 		if (on) {
 			if (known === undefined) return { on, refusal: Option.none<string>() };

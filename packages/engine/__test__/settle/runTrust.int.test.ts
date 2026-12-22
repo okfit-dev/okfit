@@ -461,6 +461,31 @@ layer(submitPlatform)("a recorded local commit is trusted only when held or okfi
 		});
 	}
 
+	it.effect(
+		"okf/local deleted, no lost commit okfit's own: the way out promises to put nothing back, and works",
+		() => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				const foreign = yield* ownUnder(world);
+				addPull(github, 3, "fix-x", foreign, { review: "REVIEW_REQUIRED" });
+				yield* writeRecord(world, [entryOf("fix-x", foreign, ["alpha/own.md"], 3)]);
+				yield* GitFixture.git(world.checkout, ["branch", "mine"]);
+				yield* deleteLocal(world);
+				yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+				assert.strictEqual(
+					yield* refusedSubmit(world),
+					`HEAD no longer holds the local commit of okf/fix-x (${foreign.slice(0, 12)}), still in flight; drop what no settle puts back with okfit bundles settle kb --drop fix-x, run okfit bundles settle kb, then submit again`,
+				);
+				const dropped = settledOf(yield* settleIn(world, github, "foreground", { names: ["kb"], drop: ["fix-x"] }));
+				assert.strictEqual(dropped.outcomes[0]?._tag, "Dropped", JSON.stringify(dropped.outcomes));
+				yield* settleIn(world, github, "foreground");
+				const outcome = (yield* submitCheckouts(yield* world.set, optionsFor("fix-b")))[0];
+				assert.strictEqual(outcome?._tag, "Submitted", JSON.stringify(outcome));
+			}).pipe(Effect.provide(github.layer));
+		},
+	);
+
 	it.effect("a drop beside an entry whose commit is not okfit's own: it says to drop that one too, and works", () => {
 		const github = fakeGitHub();
 		return Effect.gen(function* () {
