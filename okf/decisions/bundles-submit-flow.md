@@ -37,11 +37,11 @@ sources:
     title: The consumer trailer only for a public consumer, and submit carrying only files under bundle roots.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T06:44:33Z
+  at: 2026-12-22T11:38:28Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 7a546eb9235dc251
+    body: 2dd4d79fe7b9b1b1
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:27Z
@@ -87,8 +87,9 @@ These are the settled calls.
   branch, with one exception: when `settle` marked that pull request's entry
   `needs-resolution`, a submit under the same topic updates it (`Updated`), through
   settle's lease push and with the repair caps reset, and a submit under any
-  other topic is `Held` behind the marked entry. The same topic with no new edits
-  is `AlreadyOpen`. See [bundles settle](bundles-settle-flow.md).
+  other topic is `Held` behind the marked entry. The update applies `--title` to the
+  commit and to the pull request; the body stays. The same topic with no new edits
+  is `AlreadyOpen`, and names the drop as the user's call when the entry is marked. See [bundles settle](bundles-settle-flow.md).
 - **Trigger.** The agent runs submit as the last step of its finalize sweep. A Stop
   hook only reminds; it never submits, because Stop fires every turn, not every
   task, and would submit half-done work.
@@ -196,7 +197,8 @@ These are the settled calls.
   and the repair, re-request and rejection counts; beside the entries it lists the
   conflicted paths and the retired local commits. A version 1 file still reads. It
   is read without the network. A submit to a pull-request checkout with something in flight runs a foreground
-  `settle` for it first, inside the command and never prunes an entry itself: an entry whose pull request merged or
+  `settle` for it first, inside the command and over the submit's own GitHub session
+  (one token, one client), and never prunes an entry itself: an entry whose pull request merged or
   closed and that settle could not move refuses the submit `unsettled`. Submit and
   settle hold one lock per checkout for a whole run (`busy`). The record is
   written before the checkout moves, so a failed move never leaves an open pull

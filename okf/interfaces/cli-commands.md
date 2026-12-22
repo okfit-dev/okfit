@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T08:17:44Z
+  at: 2026-12-22T11:38:28Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: '6914777754111676'
+    body: e18ceb1bd26703c5
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -1277,7 +1277,9 @@ is kept through it.
 - **Requests.** `--topic` (a kebab-case slug of at most 60 characters: lower-case letters and digits joined by single
   hyphens) and `--title` (the commit subject and pull request title) are required unless `--check`; a missing one,
   or a `--topic` that is not a slug (checked whenever it is given), is a usage error, exit `64`, before any checkout
-  is read. `--body` is the pull request body.
+  is read. `--body` is the pull request body. A submit that updates a marked pull request (`updated`, below) applies
+  `--title` to the new commit and to the pull request, and ignores `--body`: the body stays as it is. A submit with
+  nothing to push sends no title.
 - **`--check`** runs the local checks only (no network, no token, nothing written, the in-flight record read but not
   refreshed) and says what a submit would do: `<name>: would submit <n> file(s)`.
   In check mode a would-submit outcome has no `pr` and no `branch`, so a caller tells check mode from a real submit
@@ -1325,7 +1327,10 @@ is kept through it.
   `overwritten_generated` (the generated `index.md` and `log.md` files whose local content a move replaced with the
   regenerated ones; the human line adds `; local generated files replaced by the regenerated ones: <paths>`); on a
   `nothing-to-submit` whose edits the followed branch already holds, `already_on` (`branch`, `paths`) and
-  `remediation` (discard them; the human line says the same in parentheses). A failure that is not an outcome (an unknown name, the usage
+  `remediation` (discard them; the human line says the same in parentheses). An `already-open` or `nothing-to-submit` whose own entry
+  settle marked `needs-resolution` has a `remediation` too, which the human line adds in parentheses: edit the files and
+  submit the topic again, look first at the patches saved under `okfit-settle/`, or, as the user's call, give the change
+  up with `okfit bundles settle <checkout> --drop <topic>`. A failure that is not an outcome (an unknown name, the usage
   errors, a config that cannot be read) prints the error envelope instead.
 - **Exit codes.** `0` when every checkout is `submitted`, `already-open`, `held` or `nothing-to-submit`; `1` for a
   `conflict`, `invalid` or `failed` checkout; `64` for a refused one, which wins over `1`; `3` for a config that
@@ -1372,7 +1377,7 @@ token`, never a flag. `submit` runs the same step first.
   it can be dropped only with them; dropping the others first may be enough for its move to finish. A failed finishing move names its real failed step, and its unfinished entry's `next` is `drop`. Pin drift names `okfit bundles update <checkout>`. Patches this run saved
   are listed with how to take one back (`git apply` from the checkout, then delete the file). `backups left behind` lists
   files that may hold edits that are not in the checkout, with no command, since some of those edits may be back already;
-  okfit never deletes them. A foreground run lists a backup whose move stopped also when nothing is in flight. An edit okfit
+  okfit never deletes them. A backup made while a topic's conflict was resolved is listed with `for <topic>` after its path. A foreground run lists a backup whose move stopped also when nothing is in flight. An edit okfit
   could not confirm in the working tree is `saved, check it`. With nothing in flight and nothing to list it prints `nothing
   in flight`. Diagnostic
   text (a failed step's message, a refusal's message) goes to stderr only. Everything printed from the in-flight record
@@ -1392,7 +1397,9 @@ token`, never a flag. `submit` runs the same step first.
   which wins over `1`; `3` for a config that cannot be read.
 
 `okfit bundles submit` also reports what settle added: `updated` (a marked pull request updated: `pr`, `branch`, `paths`,
-`checkout_moved`; when the checkout was left as it is the next `okfit bundles settle <checkout>` finishes it), a `held`
+`checkout_moved`; when the checkout was left as it is the next `okfit bundles settle <checkout>` finishes it; `title_kept`:
+`true`, with a `remediation`, only when GitHub did not confirm the pull request's new title, which the pushed commit has
+and which changes no exit code), a `held`
 that names `resolve_topic` when the change waits behind a `needs-resolution` entry, and the refusal codes `busy`,
 `unsettled`, `unresolved-conflict`, `foreign-commit`, `in-merge-queue` and `pull-request-not-open` (all `64`).
 `submit --check` is refused `unsettled` while an update's move is unfinished; a plain `submit` finishes that move in its own
@@ -1400,7 +1407,9 @@ settle step first, and is refused only when that step could not. Both are refuse
 commit whose entry is gone. When the settle step a submit runs first did
 something to the checkout, the outcome carries `settled` in JSON (`landed` and `withdrawn`, each `topic` and `pr`, a
 withdrawn one's `patch`; `saved`, `unapplied`, `leftover`, `conflicted`, each checked and placed as settle's own), and the
-human output prints settle's lines for them under the submit line; nothing is added when it did nothing. `settled.outside`,
+human output prints settle's lines for them under the submit line; nothing is added when it did nothing.
+`settled.overwritten_generated`, present only when it names something, lists the generated files whose local content the
+settle step's move replaced. `settled.outside`,
 present only when it names something, lists the conflict paths the submit stopped waiting for because a link in a directory
 above leads them out of the checkout, and the human output says so on a line of its own. Such a path is dropped only when
 git does not track it and no `needs-resolution` entry names it; otherwise the submit is refused `unresolved-conflict` and
