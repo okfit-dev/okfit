@@ -41,11 +41,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T12:38:38Z
+  at: 2026-12-22T13:09:05Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 7fd5e2636dfb8b09
+    body: 880e3f4c9a7e5924
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:26Z
@@ -323,8 +323,9 @@ is the kit's `AtomicFile.withLock`: the lock file carries a token, and the CLI g
 engine the real process id and a liveness probe, so a dead owner's lock is taken over at
 once; a lock file that does not parse is judged stale by its modification time, and a
 lock dated more than 60 seconds ahead is stale. Before it builds, each checkout move
-removes what a killed run left: worktrees at okfit's temporary paths, but a detached one
-that is not clean or holds a person's commit, and the side branch `okfit-settle/checkout`. A replay's worktree on
+removes what a killed run left: a worktree at one of okfit's temporary paths, when it is
+on the side branch `okfit-settle/checkout`, or detached, clean and without a person's
+commit, and then that side branch. One on any other branch stays. A replay's worktree on
 its own `okfit-submit/` branch stays here, as it is the only proof that a branch with no
 commit of its own is okfit's; the next submit or settle removes the two together (see
 Known limits). A commit on the side branch that is neither recorded nor reads as one
@@ -373,9 +374,15 @@ commit gone, on `okf/local` or together with that branch, names the same settle.
 update's refusal differs in one step, since such a commit may be the resolution itself,
 committed by hand: once saved on a branch, the commits are taken back as working edits
 with a mixed `git reset` to a commit that holds every recorded one and no other (the
-fork point from the followed branch when none is recorded). Going back with
+fork point from the followed branch when none is recorded). A recorded commit that an
+amend replaced counts, so the reset goes back to it and the amended files are edits on
+top. That commit must leave the followed branch where `HEAD` does, or the branch's newer
+changes would read as edits. On a branch of the user's own the same commits are named.
+There the reset is offered when `okf/local` holds nothing, or stands on that commit,
+which the user then returns to; otherwise the way is back to `okf/local` first. A clean
+checkout and one with edits get the same answer. Going back with
 `reset --keep`, as a new submit advises, would take the resolution out of the files and
-the update would push without it. When no such commit exists, the way is the branch, the
+the update would push without it. When no such commit exists on `okf/local`, the way is the branch, the
 deletion of `okf/local` and the settle above, then bringing the saved changes back. An
 update with nothing to push names the same commits and the same way instead of only
 asking for an edit. When the followed branch already holds the change's local commit, the
@@ -459,13 +466,16 @@ flow.
   file between the push and the checkout's base. It is refused as one okfit did not
   record, with a way on.
 - What a killed run left is told apart by shape. A worktree at one of okfit's temporary
-  paths is removed with whatever it holds, except one on an `okfit-submit/` branch (next
-  point) and a detached one that holds a person's work: a changed or untracked file (okfit
-  writes none of its own there), or a commit beyond the followed branch that is neither
-  recorded nor okfit's own by its topic trailer. One where either cannot be read stays
-  too. Such a detached worktree blocks nothing and no message names it, though it stands
-  in a temporary directory the operating system may clear. An amend that also resets the author's time, of a commit
-  on `okfit-settle/checkout` or `okfit-submit/<topic>`, reads as okfit's own.
+  paths goes with its uncommitted files when it is on okfit's own branch
+  `okfit-settle/checkout`, where a killed build leaves files of its own that a person's
+  cannot be told from. One on an `okfit-submit/` branch is the next point. One on any other
+  branch stays, since a person switched it there. A detached one stays when it holds a
+  person's work: a changed or untracked file (okfit writes none of its own there), or a
+  commit beyond the followed branch that is neither recorded nor okfit's own by its topic
+  trailer. It stays too when either cannot be read. A worktree that stays blocks nothing
+  and no message names it, though it stands in a temporary directory the operating system
+  may clear. An amend that also resets the author's time, of a commit on
+  `okfit-settle/checkout` or `okfit-submit/<topic>`, reads as okfit's own.
 - A submit, and a settle that may write (`--remote-only` included), remove the
   `okfit-submit/<topic>` branch and temporary worktree a killed run left before they push
   or move anything, when they can tell those are okfit's. A person's commit there keeps
