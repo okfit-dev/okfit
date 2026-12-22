@@ -204,6 +204,23 @@ describe("the Insert section quick fix", () => {
 		}).pipe(Effect.scoped),
 	);
 
+	it.live("still offers the section when its heading at another depth came or went since the diagnostic", () =>
+		Effect.gen(function* () {
+			const deeper = NO_STEPS.replace("## End state", "### Steps\n\n1. Go.\n\n## End state");
+			const typed = yield* opened(NO_STEPS);
+			yield* typed.h.change(FILE, deeper, 2);
+			assert.deepStrictEqual(resultsOf(deeper, typed.uri, yield* actionsFor(typed.h, typed.diagnostics)), {
+				[STEPS]: deeper.replace("## End state", "## Steps\n\n## End state"),
+			});
+			const removed = yield* opened(deeper);
+			assert.include(removed.diagnostics[0]?.message, "(found at depth 3)");
+			yield* removed.h.change(FILE, NO_STEPS, 2);
+			assert.deepStrictEqual(resultsOf(NO_STEPS, removed.uri, yield* actionsFor(removed.h, removed.diagnostics)), {
+				[STEPS]: NO_STEPS.replace("## End state", "## Steps\n\n## End state"),
+			});
+		}).pipe(Effect.scoped),
+	);
+
 	it.live("offers nothing when the section has no place: the document ends in an unclosed HTML comment", () =>
 		Effect.gen(function* () {
 			const open = "# Play\n\n## Trigger\n\nA tag.\n\n## End state\n\n<!-- unfinished\n";

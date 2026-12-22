@@ -18,7 +18,7 @@
  *   draft or deprecated concept, or an unresolvable actor, gets none. When it
  *   is offered, the identical `Mark verified by` action is skipped.
  *   For each `shape-section-missing` diagnostic (same shape check) whose
- *   message is still one the current text earns: `Insert section "<Name>"`,
+ *   message, its depth clause aside, is still one the current text earns: `Insert section "<Name>"`,
  *   which inserts the empty section where the type's shape orders it. A
  *   section with no place gets none. Not preferred: the author still has to
  *   write it. In a read-only bundle it is disabled, as the migration ones are.
@@ -93,6 +93,12 @@ const diagnosticsWith = (diagnostics: ContextDiagnostics, code: string): Context
 			diagnostic.code === code &&
 			(diagnostic.data === undefined || (diagnostic.data as { readonly source?: unknown }).source === "core.lint"),
 	);
+
+/**
+ * A `shape-section-missing` message without the depth it says the heading was found at. A heading typed or removed at
+ * another depth since the diagnostic changes that clause, and the section is still missing.
+ */
+const withoutDepth = (message: string): string => message.replace(/ \(found at depth \d+\)$/, "");
 
 /** Whether `kind` is one of `only`'s kinds or nested under one (LSP code action kinds are dot-hierarchical). */
 const named = (only: ReadonlyArray<string>, kind: string): boolean =>
@@ -247,8 +253,8 @@ export const registerCodeActions = (
 
 		/**
 		 * One `quickfix` per section a `shape-section-missing` diagnostic of the request is about. A diagnostic names its
-		 * section only in its message, so it is matched by the message the current text earns, as the publisher sent it:
-		 * a finding the buffer no longer has matches nothing and gets no action.
+		 * section only in its message, so it is matched by the message the current text earns, as the publisher sent it, the
+		 * depth clause aside: a finding the buffer no longer has matches nothing and gets no action.
 		 */
 		const insertSectionActions = (
 			params: CodeActionParams,
@@ -265,7 +271,10 @@ export const registerCodeActions = (
 				if (reported.length === 0 || (readOnly && !disabledSupport)) return [];
 				const shown = handle.own ? (text: string) => text : untrustedLine;
 				return (yield* sectionInsertions(target)).flatMap(({ heading, message, edits }): ReadonlyArray<CodeAction> => {
-					const diagnostics = reported.filter((diagnostic) => diagnostic.message === shown(message));
+					const earned = withoutDepth(shown(message));
+					const diagnostics = reported.filter(
+						({ message: sent }) => typeof sent === "string" && withoutDepth(sent) === earned,
+					);
 					if (diagnostics.length === 0) return [];
 					return [
 						{

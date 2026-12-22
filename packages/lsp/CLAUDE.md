@@ -596,11 +596,23 @@ below) also shares:
   what `commands.ts` surfaces as an `LspError`'s message; a code action
   never surfaces one -- a failed edit just omits that action.
 
-The action set, in order:
+The action set, in order, after any migration quick fix:
 
-- **Quick fixes.** On a `status-missing` diagnostic in
-  `params.context.diagnostics` (`code === "status-missing"` and, when it
-  carries `data`, `data.source === "core.lint"`): `Set status: draft`
+- **Insert section quick fix.** For each `shape-section-missing` diagnostic
+  in `params.context.diagnostics` (`code` matches and, when it carries `data`,
+  `data.source === "core.lint"`): `Insert section "<Name>"`, kind `quickfix`,
+  one empty section where the type's shape orders it. A diagnostic names its section only
+  in its message, so it is matched against the messages the current text earns
+  (`Shape.message`, through `untrustedLine` for a bundle that is not the
+  project's own, as it was published). The `(found at depth N)` clause is left
+  out of the match, since a heading typed or removed at another depth changes it
+  while the section stays missing; a finding the buffer no longer has gets no
+  action. Not `isPreferred`: the section it adds is empty, so
+  `shape-section-content` follows until the author writes it. In a read-only
+  bundle it is disabled with `readOnlyReason`, like the migration quick fixes
+  (`__test__/features/insertSection.test.ts`).
+- **Quick fixes.** On a `status-missing` diagnostic (same shape check):
+  `Set status: draft`
   (`isPreferred`) and `Set status: stable`, kind `quickfix`, each carrying
   that diagnostic. Offered wherever the request range sits (the client only
   sends an overlapping diagnostic), unless `context.only` excludes
@@ -609,16 +621,6 @@ The action set, in order:
   check): a preferred `Re-verify as <actor>` quickfix, the same edit as Mark
   verified. When it is offered the identical `Mark verified by <actor>` action
   is skipped; with the lint off (no diagnostic) only `Mark verified` appears.
-- **Insert section quick fix.** For each `shape-section-missing` diagnostic
-  (same shape check): `Insert section "<Name>"`, kind `quickfix`, one empty
-  section where the type's shape orders it. A diagnostic names its section only
-  in its message, so it is matched against the messages the current text earns
-  (`Shape.message`, through `untrustedLine` for a bundle that is not the
-  project's own, as it was published): a finding the buffer no longer has gets
-  no action. Not `isPreferred`: the section it adds is empty, so
-  `shape-section-content` follows until the author writes it. In a read-only
-  bundle it is disabled with `readOnlyReason`, like the migration quick fixes
-  (`__test__/features/insertSection.test.ts`).
 - **Status actions** (kind `okfit.status`): `Set status: <status>` for each
   status the raw frontmatter `status` is not already -- all three when there
   is no explicit status, so an implicit `stable` can be made explicit -- in
