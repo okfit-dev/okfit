@@ -13,11 +13,11 @@ sources:
     title: The test that pins the quieter hook.
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T00:41:55Z
+  at: 2026-12-22T01:39:43Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: a6537b1ed676eb3e
+    body: a92079698dfb183e
   verified:
     by: human:spencer
     at: 2026-11-27T22:16:13Z
@@ -135,7 +135,7 @@ a typeless file that is not one of the four listed names; a bundle that sets
 config has no key, which is `profile = "none"` with no `non_concepts` of its
 own; the software-project profile, the default, always supplies the four
 globs.
-`non_concept_unlisted` is a public config key, one of the forty-four lint keys.
+`non_concept_unlisted` is a public config key in `[lint]`.
 
 `sync` never stamps or rewrites a concept file that is a link out of the
 bundle, because `Bundle.load` drops it, and an engine test pins that. The

@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T01:32:24Z
+  at: 2026-12-22T01:39:43Z
 tags:
   - architecture
 verified:
@@ -45,7 +45,7 @@ verified:
     at: 2026-12-03T23:14:35Z
 x-okfit-integrity:
   generated:
-    body: b974c3be0f441c2a
+    body: 02538dc07fd1da31
   verified:
     by: human:spencer
     at: 2026-12-03T23:14:35Z
@@ -184,7 +184,7 @@ The keys of one section:
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `heading` | none | The heading text: matched by slug, so case and punctuation do not matter, quoted in messages and inserted by a fix. Needed once the layers are merged; a section that never gets one is set aside. |
+| `heading` | none | The heading text: matched by slug, so case and punctuation do not matter, and quoted in messages. Needed once the layers are merged; a section that never gets one is set aside. |
 | `aliases` | `[]` | Other heading texts that count as this section. |
 | `required` | `true` | Whether the section must be present. |
 | `allow_empty` | `false` | Whether a present section may hold nothing. |

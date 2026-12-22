@@ -8,6 +8,8 @@
 * Updated Engine
 * Updated The profile contract
 * Updated okfit config file schema
+* Updated Markdown that is not a concept is skipped, not an error
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
 
 ## 2026-12-21
 
