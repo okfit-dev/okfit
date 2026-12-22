@@ -109,10 +109,12 @@ export type SettleRefusalCode = SubmitRefusal["code"] | "drop-needs-foreground" 
  * gitlink the consumer's index records (false when it records none); `onFollowed`, whether the checkout is on its
  * followed branch; `conflicted`, the paths the record lists as holding conflict markers settle wrote; and, from the
  * checkout moves, `saved` (patch files this run kept under the git directory, relative to it), `unapplied` (paths
- * whose edit okfit could not confirm is fully in the working tree: saved, check it), `leftover` (backups earlier runs
- * left, never removed) and `overwrittenGenerated` (generated files whose working edits the move replaced). `Busy`:
- * another run holds the checkout's lock, nothing changed. `Refused`: the checkout was refused, with submit's preflight
- * code or `drop-needs-foreground`.
+ * whose edit okfit could not confirm is fully in the working tree: saved, check it), `leftover` (backups that may hold
+ * edits the working tree does not have: every one an earlier run left when this run moved the checkout, and in a
+ * foreground run each one whose move stopped and whose edits the working tree does not show; never removed) and
+ * `overwrittenGenerated` (generated files whose working edits the move replaced). `Busy`: another run holds the
+ * checkout's lock, nothing changed. `Refused`: the checkout was refused, with submit's preflight code or
+ * `drop-needs-foreground`.
  *
  * Safe to print where a model reads it: every field but `Refused.message` and each outcome's `Failed.message` (see
  * {@link SettleOutcome}): `checkout` (the consumer's own name for it), `behind`, `pinDrift`, `onFollowed`, `code` and

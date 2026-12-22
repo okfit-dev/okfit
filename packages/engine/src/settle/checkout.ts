@@ -5,7 +5,7 @@ import type { CheckoutExpectation, WorktreeEntry } from "@effected/git";
 import { Git, GitRef } from "@effected/git";
 import { scanConflictMarkers } from "@effected/git/conflict-marker";
 import type { Effect as EffectType, Path, PlatformError } from "effect";
-import { Data, Effect, RegExp as EffectRegExp, FileSystem, Option } from "effect";
+import { Data, Effect, RegExp as EffectRegExp, FileSystem, Option, Schema } from "effect";
 import { isAbsence } from "../config/boundary.js";
 import { MountGitError } from "../mounts/plumbing.js";
 import { OBJECT_ID, bundleRootsOf, failWith, inCheckout, isGenerated, printable, withTreeAt } from "../submit/edits.js";
@@ -144,6 +144,13 @@ export interface CheckoutResult {
  */
 export class CheckoutNotBuilt extends Data.TaggedError("CheckoutNotBuilt")<{ readonly message: string }> {}
 
+/**
+ * What a read of the backups needs.
+ *
+ * @internal
+ */
+export type BackupJob = Pick<SettleJob, "checkout" | "dir" | "gitDir">;
+
 /** The directory under the git directory where settle saves patches. */
 const SETTLE_DIR = "okfit-settle";
 
@@ -260,7 +267,7 @@ const OTHER: Held = { _tag: "Other" };
  * `Absent` for nothing there, or `Other` (a directory, a read that failed). A file whose kind or mode changed between
  * its `lstat` and its read (a link swapped in, say) is `Other`: the bytes may be another file's.
  */
-const holding = (job: SettleJob, rel: string) =>
+const holding = (job: BackupJob, rel: string) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const file = join(job.dir, rel);
@@ -340,7 +347,7 @@ const notBuilt =
 
 const stop = (message: string) => Effect.fail(new CheckoutNotBuilt({ message }));
 
-const settleDirOf = (job: SettleJob): string => join(job.gitDir, SETTLE_DIR);
+const settleDirOf = (job: BackupJob): string => join(job.gitDir, SETTLE_DIR);
 
 /** `file` under the git directory's `okfit-settle/`, as `CheckoutResult.saved` names it. */
 const savedName = (job: SettleJob, file: string): string => `${SETTLE_DIR}/${file.slice(settleDirOf(job).length + 1)}`;
@@ -439,8 +446,10 @@ const refuseUnsafe = (job: SettleJob, plan: CheckoutPlan) =>
  * elsewhere. As strict as submit's own check before it moves a checkout. The refusal names the commits, and a way out
  * that leaves none of them where the next run would refuse again, and loses neither a `waiting` entry's commit nor an
  * orphan's change: back to a recorded commit that holds them all, else save the orphans too and wait for the entries.
+ *
+ * @internal
  */
-const refuseStrays = (
+export const refuseStrays = (
 	job: SettleJob,
 	{ recorded, restore, waiting = [], orphans = [] }: Pick<CheckoutPlan, "recorded" | "restore" | "waiting" | "orphans">,
 ) =>
@@ -564,7 +573,7 @@ const BACKUP_NAME = new RegExp(
  * is none; a link or a file where it should be is none too, and the save that would need it refuses later. Any other
  * failure to read it is `CheckoutNotBuilt`.
  */
-const listLeftovers = (job: SettleJob) =>
+const listLeftovers = (job: BackupJob) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const dir = settleDirOf(job);
@@ -607,7 +616,7 @@ const readStateIn = (job: SettleJob) =>
  * What the kit's conditional checkout holds `rel` to: the blob id `git add` would record for what was read there and
  * its mode, or nothing for an absence. `undefined` for a directory or an unreadable path, which is not named.
  */
-const expectationFor = (job: SettleJob, rel: string, held: Held) =>
+const expectationFor = (job: BackupJob, rel: string, held: Held) =>
 	Effect.gen(function* () {
 		if (held._tag === "Absent") return { path: rel, oid: Option.none<string>() } satisfies CheckoutExpectation;
 		if (held._tag === "Other") return undefined;
@@ -964,13 +973,85 @@ const conflictCandidates = (
 const recordNotWritten = () =>
 	new CheckoutNotBuilt({ message: "the in-flight record could not be written before the switch, so nothing moved" });
 
+/** How the first line of a backup opens until its patches were applied again; the carried paths follow, as JSON. */
+const STOPPED = "okfit: the move that saved these edits stopped before they were applied again: ";
+
+/** One carried path as that line names it: `oid` null for an absence, no `oid` when its content could not be read. */
+const CarriedPath = Schema.Struct({
+	path: Schema.String,
+	oid: Schema.optionalKey(Schema.NullOr(Schema.String)),
+	mode: Schema.optionalKey(Schema.String),
+});
+type CarriedPath = typeof CarriedPath.Type;
+const CarriedPaths = Schema.fromJsonString(Schema.Array(CarriedPath));
+
+const carriedPath = (path: string, held: CheckoutExpectation | undefined): CarriedPath =>
+	held === undefined
+		? { path }
+		: { path, oid: Option.getOrNull(held.oid), ...(held.mode === undefined ? {} : { mode: held.mode }) };
+
+/**
+ * The line that says a backup's move has not finished, with every unsubmitted edit it carries. `git apply` skips text
+ * before the first `diff --git`, so the file still applies as it is.
+ */
+const stoppedLine = (snapshot: Snapshot): Uint8Array => {
+	const expected = new Map(snapshot.expected.map((entry) => [entry.path, entry]));
+	const paths = snapshot.items.map(({ rel }) => carriedPath(rel, expected.get(rel)));
+	return new TextEncoder().encode(`${STOPPED}${JSON.stringify(paths)}\n`);
+};
+
+/** The first line of a file, decoded without the rest of it. */
+const firstLine = (bytes: Uint8Array): string => {
+	const end = bytes.indexOf(0x0a);
+	return new TextDecoder().decode(end === -1 ? bytes : bytes.subarray(0, end));
+};
+
+/**
+ * Backups whose move stopped before it applied them again, and whose edits the working tree does not show: names
+ * relative to the git directory, as `CheckoutResult.leftover`. Reads only. A file it cannot read or understand is named:
+ * a needless notice does no harm, silence would.
+ *
+ * @remarks
+ * Each path's content is compared, not the patch: `git apply --check --reverse` finds a hunk anywhere in the file, so it
+ * takes a lost deletion of one of several equal blocks for an applied one. Nothing is remembered between runs, so a
+ * path changed since then keeps its backup named until the file is deleted.
+ *
+ * @internal
+ */
+export const stoppedBackups = (
+	job: BackupJob,
+): EffectType.Effect<ReadonlyArray<string>, CheckoutNotBuilt, Git | FileSystem.FileSystem> =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const inTree = (was: CarriedPath) =>
+			Effect.gen(function* () {
+				const is = carriedPath(was.path, yield* expectationFor(job, was.path, yield* holding(job, was.path)));
+				return is.oid !== undefined && is.oid === was.oid && is.mode === was.mode;
+			});
+		return yield* Effect.filter(yield* listLeftovers(job), (name) =>
+			Effect.gen(function* () {
+				const line = firstLine(yield* fs.readFile(join(job.gitDir, name)));
+				if (!line.startsWith(STOPPED)) return false;
+				const paths = yield* Schema.decodeUnknownEffect(CarriedPaths)(line.slice(STOPPED.length));
+				return !(yield* Effect.forEach(paths, inTree)).every(Boolean);
+			}).pipe(Effect.orElseSucceed(() => true)),
+		);
+	}).pipe(inCheckout);
+
 /**
  * Step 7, a copy of every part's patch (the marked one and every carried path's, re-applied or not) written before
  * the switch as `okfit-settle/unsubmitted-<tip>[-n].patch`, so a run that stops after it loses nothing. A name
- * anything holds, a link included (never followed), is passed over.
+ * anything holds, a link included (never followed), is passed over. While it carries unsubmitted edits its first line is
+ * {@link stoppedLine}, which only {@link settleBackup} takes away: a marked entry's patch alone needs none, since the
+ * record still names that commit.
  */
-const writeBackup = (job: SettleJob, tip: string, parts: ReadonlyArray<Uint8Array>) =>
-	saveFresh(job, join(settleDirOf(job), backupStem(tip)), concat(parts), "the unsubmitted edits");
+const writeBackup = (job: SettleJob, tip: string, snapshot: Snapshot, parts: ReadonlyArray<Uint8Array>) =>
+	saveFresh(
+		job,
+		join(settleDirOf(job), backupStem(tip)),
+		concat(snapshot.items.length === 0 ? parts : [stoppedLine(snapshot), ...parts]),
+		"the unsubmitted edits",
+	);
 
 /**
  * Step 8, the last read and the switch in one `inCheckout` scope: {@link assertUnchanged}, then a conditional checkout (the kit's `checkoutExpecting`) by
@@ -982,7 +1063,8 @@ const switchTo = (job: SettleJob, snapshot: Snapshot, backup: string | undefined
 		const git = yield* Git;
 		yield* Effect.gen(function* () {
 			yield* assertUnchanged(job, snapshot, backup);
-			// The backup stays on a failed switch: a checkout git left half moved still has every edit in it.
+			// The backup stays on a failed switch, its first line too: when the kit's last step fails, the files are already
+			// the new tree's, and only the backup has the edits.
 			// The kit compares each named path's blob id inside the one process that rewrites the files, so a write after
 			// the read above is refused (nothing moved) instead of overwritten.
 			yield* git
@@ -1089,7 +1171,8 @@ const reapplyAll = (job: SettleJob, parts: ReadonlyArray<Part>) =>
 
 /**
  * The backup once the patches are applied: removed when every patch left it under {@link reapplyAll}'s rule, else
- * rewritten to hold exactly the ones that stay. Answers the file kept, if any. A failure leaves more in it, never less.
+ * rewritten to hold exactly the ones that stay, without the line that says its move stopped. Answers the file kept, if
+ * any. A failure leaves more in it, never less.
  */
 const settleBackup = (job: SettleJob, backup: string | undefined, kept: ReadonlyArray<Uint8Array>) =>
 	Effect.gen(function* () {
@@ -1229,6 +1312,7 @@ export const rebuildCheckout = (
 				: yield* writeBackup(
 						job,
 						built.tip,
+						snapshot,
 						parts.map((part) => part.patch),
 					);
 		yield* switchTo(job, snapshot, backup, built.tip, onFollowed);
