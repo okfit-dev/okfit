@@ -41,11 +41,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T13:47:22Z
+  at: 2026-12-22T14:24:20Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 422454b8421258c4
+    body: b4c5b903c828fc30
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:26Z
@@ -374,25 +374,26 @@ gone, on `okf/local` or together with that branch, names the same settle. An upd
 refusal differs in one step, since such a commit may be the resolution itself, committed
 by hand: once saved on a branch, the commits are taken back as working edits with a
 mixed `git reset` to a commit that holds every recorded one and no other (the fork point
-from the followed branch when none is recorded). A recorded commit that `HEAD` lost
-counts only when one of the user's commits carries both trailers of its entry, as an
-amend that keeps the message does: the reset goes back to it and the amended files are
-edits on top. Without such a commit no reset is offered. Work begun on the followed
-branch never held the recorded change, so a reset would turn its undoing into a working
-edit and the update would take it out of the pull request. That commit must leave the
-followed branch where `HEAD` does, or the branch's newer changes would read as edits. On
-a branch of the user's own the same commits are named. There the reset is offered when
-`okf/local` holds nothing, or stands on that commit, which the user then returns to;
-otherwise the way is back to `okf/local` first. When only `okf/local` holds such commits
-and the checkout is elsewhere, the refusal names them and sends the user back to it. An
-update never offers to delete that branch without saving them first. A clean checkout
-and one with edits get the same answer. Going back with `reset --keep`, as a new submit
-advises, would take the resolution out of the files and the update would push without
-it. When no such commit exists on `okf/local`, the way is the branch, the deletion of
-`okf/local` and the settle above, then bringing the saved changes back. An update with
-nothing to push names the same commits and the same way instead of only asking for an
-edit. When the followed branch already holds the change's local commit, the refusal
-names the drop instead.
+from the followed branch when none is recorded). When `HEAD` has lost the recorded
+commit of any entry, and the followed branch does not hold it, no reset is offered: the
+files may lack that commit's change, so a reset would turn its undoing into a working
+edit and the update would take it out of the pull request. No commit of the user's is
+taken as a replacement for the recorded one. An amend carries both trailers, but so does
+an older commit okfit made for the same entry, which a branch of the user's can still
+hold after an update. An amended commit therefore gets the longer way too. The commit
+the reset goes to must leave the followed branch where `HEAD` does, or the branch's
+newer changes would read as edits. On a branch of the user's own the same commits are
+named. There the reset is offered when `okf/local` holds nothing, or stands on that
+commit, which the user then returns to; otherwise the way is back to `okf/local` first.
+When only `okf/local` holds such commits and the checkout is elsewhere, the refusal
+names them and sends the user back to it. An update never offers to delete that branch
+without saving them first. A clean checkout and one with edits get the same answer.
+Going back with `reset --keep`, as a new submit advises, would take the resolution out
+of the files and the update would push without it. When no reset is offered on
+`okf/local`, the way is the branch, the deletion of `okf/local` and the settle above,
+then bringing the saved changes back. An update with nothing to push names the same
+commits and the same way instead of only asking for an edit. When the followed branch
+already holds the change's local commit, the refusal names the drop instead.
 
 `--drop <topic>` (or `--drop '#<n>'`, the entry's 1-based position, which exists only
 for an entry whose topic is not a valid topic) forgets an entry of exactly one
@@ -440,7 +441,10 @@ flow.
   commit. When a stopped move left part of them only in its backup, or the user
   discarded them, the update replaces the full pull request with a partial one. A
   foreground settle names the backup, but nothing holds the update back, and discarded
-  edits are not noticed at all. The same happens to an entry whose commit was never
+  edits are not noticed at all. Nor is a resolution committed on a branch that is
+  neither `HEAD` nor `okf/local`: when `HEAD` is then a branch at an older local commit
+  of the same change, the reset that the refusal offers leads to such an update, without
+  what later updates had pushed. The same happens to an entry whose commit was never
   recorded and cannot be adopted, once the user has followed the printed way out (save
   the commit on a branch, delete `okf/local`, settle again): no settle puts that commit
   back, so the change is only on the pull request and the user's own branch. If a
@@ -459,12 +463,14 @@ flow.
   are still working changes, to be kept until the pull request is merged, and the settle
   that lands it clears them.
 - The baseline is a count. When a document's own example is removed and settle's markers
-  stay, the count can match and the markers pass. When both versions add an example of
-  their own, a resolution that keeps both is refused until one is reworded. One that
-  keeps an example the change removed can be refused the same way. The refusal names both
-  ways out. A run killed between the switch and the write that narrows the list keeps the
-  baseline listed before the switch, the most any version holds, without the two lines
-  taken off for settle's own.
+  stay, the count can match and the markers pass. So can a half-resolved file: when
+  settle wrote several conflicts and a counted example was removed, resolving one of
+  them can bring the count down to the baseline with another still open. When both
+  versions add an example of their own, a resolution that keeps both is refused until
+  one is reworded. One that keeps an example the change removed can be refused the same
+  way. The refusal names both ways out. A run killed between the switch and the write
+  that narrows the list keeps the baseline listed before the switch, the most any
+  version holds, without the two lines taken off for settle's own.
 - A stopped backup is named although its edits are back when one of its files changed
   since, until the file is deleted. One left by an okfit from before the first line was
   written is listed only by a run that moves the checkout.
