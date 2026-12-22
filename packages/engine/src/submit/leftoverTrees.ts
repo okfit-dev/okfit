@@ -60,14 +60,14 @@ const isReplayTree = (tree: WorktreeEntry): boolean =>
 	(tree.branch === undefined || tree.branch.startsWith(HEADS + REPLAY_PREFIX));
 
 /**
- * What `tip` holds beyond `origin/<followed>`: `nothing`, `okfit` for exactly one commit with okfit's trailer for `topic` that does not
- * read as amended ({@link isUnamended}), or `other`, which is also the answer when it cannot be read.
+ * What `tip` holds beyond `origin/<followed>`: `nothing`, `okfit` for exactly one commit with okfit's trailer for
+ * `topic` that does not read as amended ({@link isUnamended}), or `other`, which is also the answer when it cannot be
+ * read. `merged` is `nothing` where `tip` itself is such a commit: the followed branch holds okfit's commit by now.
  */
 const holds = (dir: string, followed: string, tip: string, topic: string) =>
 	Effect.gen(function* () {
 		const git = yield* Git;
 		const beyond = yield* git.revList(dir, `refs/remotes/origin/${followed}..${tip}`, { limit: 2 });
-		if (beyond.length === 0) return "nothing" as const;
 		if (beyond.length > 1) return "other" as const;
 		const object = yield* git.readObject(dir, tip);
 		// The pushed commit has no `Okfit-Branch` trailer, only the local one does, so the topic's is what both carry.
@@ -75,6 +75,7 @@ const holds = (dir: string, followed: string, tip: string, topic: string) =>
 			object,
 			({ type, text }) => type === "commit" && carries(text, [`Okfit-Topic: ${topic}`]) && isUnamended(text),
 		);
+		if (beyond.length === 0) return made ? ("merged" as const) : ("nothing" as const);
 		return made ? ("okfit" as const) : ("other" as const);
 	}).pipe(
 		inCheckout,
@@ -106,7 +107,8 @@ const holdsNoEdit = (path: string) =>
  * `HEAD` holds nothing beyond `origin/<followed>`.
  *
  * okfit leaves the worktree clean once it has committed, so a changed or untracked file beside okfit's own commit is a
- * person's: the branch and its worktree stay then, and also when the worktree's status cannot be read. Before that
+ * person's: the branch and its worktree stay then, and also when the worktree's status cannot be read. That holds too
+ * once the followed branch has okfit's commit (a merge commit or a fast-forward), so the tip itself is read. Before that
  * commit the replay's own files, copies of what the checkout or the record still holds, are not committed either, and a
  * person's edits among them cannot be told apart: they are lost with the worktree. So is a file git ignores.
  *
@@ -138,8 +140,9 @@ export const clearReplayLeftovers = (
 			if (!isTopic(topic)) continue;
 			const held = yield* holds(dir, followed, sha, topic);
 			const standing = replays.filter((tree) => tree.branch === ref);
-			if (held === "other" || (held === "nothing" && standing.length === 0)) continue;
-			if (held === "okfit" && !(yield* Effect.forEach(standing, ({ path }) => holdsNoEdit(path))).every(Boolean))
+			if (held === "other" || (held !== "okfit" && standing.length === 0)) continue;
+			// Only a replay killed before its commit leaves files of its own there.
+			if (held !== "nothing" && !(yield* Effect.forEach(standing, ({ path }) => holdsNoEdit(path))).every(Boolean))
 				continue;
 			// The branch stays while a worktree stands on it: one that could not be removed, or a person's.
 			yield* clearLeftoverTrees(dir, (tree) => tree.branch === ref && isReplayTree(tree), ref.slice(HEADS.length));

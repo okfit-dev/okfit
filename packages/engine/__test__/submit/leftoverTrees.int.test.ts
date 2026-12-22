@@ -15,7 +15,15 @@ import { submitCheckouts } from "../../src/submit/index.js";
 import { clearReplayLeftovers } from "../../src/submit/leftoverTrees.js";
 import { commitIn, plantLeftover } from "../utils/settleFollowups.js";
 import type { SettleWorld } from "../utils/settleWorld.js";
-import { leftovers, okfitMessage, onlyOutcome, pullOf, recordedEntry, settleIn } from "../utils/settleWorld.js";
+import {
+	fetchMain,
+	leftovers,
+	okfitMessage,
+	onlyOutcome,
+	pullOf,
+	recordedEntry,
+	settleIn,
+} from "../utils/settleWorld.js";
 import { NOTE, fakeGitHub, makeWorld, optionsFor, submitPlatform, upstreamAdds } from "../utils/submitWorld.js";
 
 const only = (outcomes: ReadonlyArray<SubmitOutcome>): SubmitOutcome => {
@@ -38,6 +46,16 @@ const cleared = (world: SettleWorld) =>
 /** The replay branch's commit, `""` when the branch is gone. */
 const tipOf = (world: SettleWorld) =>
 	GitFixture.git(world.checkout, ["for-each-ref", "--format=%(objectname)", "refs/heads/okfit-submit/fix-a"]);
+
+/** okfit's leftover commit as a merge commit or a fast-forward leaves it: the followed branch holds it. Its worktree. */
+const plantMerged = (world: SettleWorld) =>
+	Effect.gen(function* () {
+		const tree = yield* plantLeftover(world, "fix-a");
+		yield* commitIn(tree, okfitMessage("fix-a"));
+		yield* GitFixture.git(tree, ["push", "-q", world.remote.path, "HEAD:refs/heads/main"]);
+		yield* fetchMain(world);
+		return tree;
+	});
 
 type Plant = (world: SettleWorld) => Effect.Effect<void, unknown, ChildProcessSpawner.ChildProcessSpawner>;
 
@@ -72,6 +90,7 @@ const KILLED: ReadonlyArray<readonly [string, Plant]> = [
 				yield* GitFixture.git(world.checkout, ["worktree", "remove", "--force", tree]);
 			}),
 	],
+	["after its commit, which the followed branch holds by now", (world) => Effect.asVoid(plantMerged(world))],
 ];
 
 // Not okfit's: each stays, and the submit answers as before.
@@ -134,6 +153,14 @@ const FOREIGN: typeof KILLED = [
 				yield* commitIn(tree, okfitMessage("fix-a"));
 				writeFileSync(join(tree, "beta/left.md"), NOTE("\n\nMine."));
 			}),
+	],
+	[
+		"an untracked file beside okfit's commit, which the followed branch holds by now",
+		(world) => Effect.map(plantMerged(world), (tree) => writeFileSync(join(tree, "beta/mine.md"), NOTE("\n\nMine."))),
+	],
+	[
+		"an uncommitted edit over okfit's commit, which the followed branch holds by now",
+		(world) => Effect.map(plantMerged(world), (tree) => writeFileSync(join(tree, "beta/left.md"), NOTE("\n\nMine."))),
 	],
 	[
 		"okfit's commit in a worktree whose status cannot be read",
