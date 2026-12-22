@@ -8,8 +8,9 @@ import { ensureHookBundles } from "./build-bundle.js";
 // checked between segments), and a hook that outlasts its 10 s timeout lets the host run the call unchecked. So each
 // shape of a long word has to be read in linear time. That is asserted by growth, never by a fixed wall-clock bound: the
 // same shape at four times the size must take no more than a small multiple of the time (linear work takes four times as
-// long, quadratic work sixteen), so a slow or loaded machine moves both sizes together and cannot fail the test, while
-// the old backtracking regexp and the old per-word slice both do.
+// long, quadratic work sixteen), so a slow machine moves both sizes together. Load that comes and goes can still hit one
+// size alone, so a ratio over the bound is measured again before it fails: noise goes away, while the growth of the old
+// backtracking regexp and the old per-word slice does not.
 
 /** The smaller of the two sizes of a shape; the larger is four times it (~160 KB, the size that once held the hook past its timeout). */
 const SMALL = 40_000;
@@ -21,6 +22,8 @@ const GROWTH_BOUND = 10;
 const FLOOR_MS = 5;
 /** Each size is run this many times and the fastest taken, so a pause in one run does not decide the test. */
 const RUNS = 3;
+/** How many times both sizes are measured before a ratio over the bound fails; a ratio under it is never measured again. */
+const ATTEMPTS = 3;
 
 type Shape = readonly [name: string, command: (size: number) => string];
 
@@ -73,17 +76,71 @@ const fastest = (command: string) => {
 	return { elapsed: best, finding };
 };
 
+/**
+ * The growth between two sizes, each given as a function that measures it once, in milliseconds. A ratio that is not under
+ * `GROWTH_BOUND` is measured again, up to {@link ATTEMPTS} times in all, and the lowest time of each size is kept: load
+ * only ever adds time, so the lowest is the nearest to the work itself.
+ */
+const measureGrowth = (measureSmall: () => number, measureLarge: () => number) => {
+	let small = Number.POSITIVE_INFINITY;
+	let large = Number.POSITIVE_INFINITY;
+	let ratio = Number.POSITIVE_INFINITY;
+	for (let attempt = 0; attempt < ATTEMPTS && ratio >= GROWTH_BOUND; attempt++) {
+		small = Math.min(small, measureSmall());
+		large = Math.min(large, measureLarge());
+		ratio = large / Math.max(small, FLOOR_MS);
+	}
+	return { small, large, ratio };
+};
+
 /** Fails when `command` grows faster than linearly from `SMALL` to `LARGE`; answers the finding at the larger size. */
 const assertLinear = (name: string, command: (size: number) => string) => {
-	const small = fastest(command(SMALL));
-	const large = fastest(command(LARGE));
-	const ratio = large.elapsed / Math.max(small.elapsed, FLOOR_MS);
-	expect(
-		ratio,
-		`${name}: ${SMALL} -> ${LARGE} took ${small.elapsed.toFixed(1)} ms -> ${large.elapsed.toFixed(1)} ms`,
-	).toBeLessThan(GROWTH_BOUND);
-	return large.finding;
+	const smallCommand = command(SMALL);
+	const largeCommand = command(LARGE);
+	let finding: ReturnType<typeof trustFinding>;
+	const { small, large, ratio } = measureGrowth(
+		() => fastest(smallCommand).elapsed,
+		() => {
+			const read = fastest(largeCommand);
+			finding = read.finding;
+			return read.elapsed;
+		},
+	);
+	expect(ratio, `${name}: ${SMALL} -> ${LARGE} took ${small.toFixed(1)} ms -> ${large.toFixed(1)} ms`).toBeLessThan(
+		GROWTH_BOUND,
+	);
+	return finding;
 };
+
+describe("the growth check", () => {
+	/** Answers `times` in order, then its last one for good, and counts the calls. */
+	const scripted = (...times: ReadonlyArray<number>) => {
+		let calls = 0;
+		const measure = () => times[Math.min(calls++, times.length - 1)] ?? Number.NaN;
+		return { measure, calls: () => calls };
+	};
+
+	it("measures each size once when the first ratio is under the bound", () => {
+		const small = scripted(10);
+		const large = scripted(40);
+		expect(measureGrowth(small.measure, large.measure).ratio).toBe(4);
+		expect([small.calls(), large.calls()]).toEqual([1, 1]);
+	});
+
+	it("measures again after a slow first measurement, and stops once the ratio is under the bound", () => {
+		const small = scripted(10);
+		const large = scripted(104.8, 40);
+		expect(measureGrowth(small.measure, large.measure)).toEqual({ small: 10, large: 40, ratio: 4 });
+		expect([small.calls(), large.calls()]).toEqual([2, 2]);
+	});
+
+	it("still answers a ratio over the bound for quadratic growth, however often it measures", () => {
+		const small = scripted(10, 12, 11);
+		const large = scripted(200, 160, 170);
+		expect(measureGrowth(small.measure, large.measure)).toEqual({ small: 10, large: 160, ratio: 16 });
+		expect([small.calls(), large.calls()]).toEqual([ATTEMPTS, ATTEMPTS]);
+	});
+});
 
 describe("trustFinding on hostile input", () => {
 	describe("in process", () => {
