@@ -68,6 +68,41 @@ layer(switchFlakyPlatform)("submitCheckouts: the settle step", (it) => {
 		}).pipe(Effect.provide(github.layer));
 	});
 
+	it.effect("a generated file the settle step's move replaced is named in what the submit reports", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* submittedEntry(world, github);
+			yield* upstreamAdds(world, { "alpha/idea.md": NOTE("\n\nMore.") });
+			mergePull(github);
+			yield* world.write("alpha/index.md", "# Edited by hand\n");
+			yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+			const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-b")));
+			assert.strictEqual(outcome._tag, "Submitted", JSON.stringify(outcome));
+			assert.strictEqual(outcome.settled?.landed.length, 1, "control: the settle step landed the merged one");
+			assert.deepStrictEqual(outcome.settled?.overwrittenGenerated, ["alpha/index.md"]);
+			assert.notInclude(readIn(world, "alpha/index.md") ?? "", "Edited by hand");
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("a submit and its settle step share one GitHub session", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* submittedEntry(world, github);
+			yield* upstreamAdds(world, { "alpha/idea.md": NOTE("\n\nMore.") });
+			mergePull(github);
+			yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+			const before = github.counter.connects;
+			const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-b")));
+			assert.strictEqual(outcome._tag, "Submitted", JSON.stringify(outcome));
+			if (outcome._tag === "Submitted") {
+				assert.strictEqual(outcome.settled?.landed.length, 1, "control: the settle step ran");
+			}
+			assert.strictEqual(github.counter.connects - before, 1);
+		}).pipe(Effect.provide(github.layer));
+	});
+
 	it.effect("a merged entry settle could not land stays in the record and refuses: unsettled, nothing pushed", () => {
 		const github = fakeGitHub();
 		return Effect.gen(function* () {
@@ -275,6 +310,7 @@ layer(switchFlakyPlatform)("submitCheckouts: the settle step", (it) => {
 				unapplied: [],
 				leftover: [],
 				conflicted: [],
+				overwrittenGenerated: [],
 				outside: ["escape/x.md"],
 			});
 			assert.deepStrictEqual((yield* readRecord(world)).conflicted, []);

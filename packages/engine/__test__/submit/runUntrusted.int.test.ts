@@ -9,10 +9,12 @@
 // each test's control first shows plain git in an identical clone DOES write it.
 import { join } from "node:path";
 import { assert, layer } from "@effect/vitest";
+import { Git } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import type { SubmitOutcome } from "../../src/submit/index.js";
 import { submitCheckouts } from "../../src/submit/index.js";
+import { readIn, settleIn, submittedEntry } from "../utils/settleWorld.js";
 import {
 	NOTE,
 	armHooks,
@@ -24,6 +26,7 @@ import {
 	optionsFor,
 	repoState,
 	submitPlatform,
+	upstreamAdds,
 } from "../utils/submitWorld.js";
 
 const only = (outcomes: ReadonlyArray<SubmitOutcome>): SubmitOutcome => {
@@ -173,4 +176,102 @@ layer(submitPlatform)("submitCheckouts, armed", (it) => {
 			assert.deepStrictEqual(markersIn(markers), []);
 		}).pipe(Effect.provide(github.layer));
 	});
+
+	for (const [tag, upstream] of [
+		["Updated", {}],
+		["Conflict", { "alpha/idea.md": NOTE("\n\nOther.") }],
+	] as const) {
+		it.effect(`an update that ends ${tag}, with every hook armed, runs no hook`, () => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				const control = join(world.dir, "control");
+				const controlMarkers = join(world.dir, "control-markers");
+				yield* GitFixture.git(world.dir, ["clone", "-q", world.remote.url, control]);
+				armHooks(control, controlMarkers);
+				yield* GitFixture.git(control, ["commit", "-q", "--allow-empty", "-m", "control"]);
+				yield* GitFixture.git(control, ["checkout", "-q", "-b", "control-branch"]);
+				for (const hook of ["pre-commit", "post-commit", "post-checkout"]) {
+					assert.include(markersIn(controlMarkers), hook, `control: git must run ${hook}, or the test proves nothing`);
+				}
+
+				yield* submittedEntry(world, github);
+				github.failedChecks.set(1, ["ci / test"]);
+				yield* settleIn(world, github, "foreground");
+				yield* world.write("beta/idea.md", NOTE("\n\nThe fix."));
+				if (tag === "Conflict") yield* upstreamAdds(world, upstream);
+				const markers = join(world.dir, "markers");
+				armHooks(world.checkout, markers);
+				const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
+				assert.strictEqual(outcome._tag, tag, JSON.stringify(outcome));
+				if (outcome._tag === "Updated")
+					assert.isTrue(outcome.checkoutMoved, "the move, where hooks would run, was made");
+				assert.deepStrictEqual(markersIn(markers), [], "a checkout hook ran during the update");
+			}).pipe(Effect.provide(github.layer));
+		});
+	}
+
+	for (const [call, armed] of [
+		[
+			"fetchedBase",
+			(method: string, arg: string) => method === "revParse" && arg === "refs/remotes/origin/main^{commit}",
+		],
+		// Only once fetchedBase has read: the submit's own check of the checkout reads HEAD before that, in a guarded scope.
+		[
+			"beyondBase (HEAD)",
+			(method: string, arg: string, measured: boolean) => measured && method === "revParse" && arg === "HEAD",
+		],
+		["beyondBase (its commits)", (method: string) => method === "revList"],
+	] as const) {
+		it.effect(
+			`an fsmonitor set just before the update's ${call}: that read itself refuses, nothing runs or is pushed`,
+			() => {
+				const github = fakeGitHub();
+				return Effect.gen(function* () {
+					const world = yield* makeWorld();
+					const entry = yield* submittedEntry(world, github);
+					github.failedChecks.set(1, ["ci / test"]);
+					yield* settleIn(world, github, "foreground");
+					yield* world.write("beta/idea.md", NOTE("\n\nThe fix."));
+					const fsmonitor = markerScript(join(world.dir, "fsm.sh"), join(world.dir, "fsmonitor.marker"));
+					const plant = GitFixture.git(world.checkout, ["config", "core.fsmonitor", fsmonitor]).pipe(Effect.orDie);
+					const services = yield* Effect.context<Effect.Services<typeof plant>>();
+					// The settle step reads the pull request's merge state once and the submit once more, right before the update.
+					const from = github.pulls.calls.length;
+					const inUpdate = () => github.pulls.calls.slice(from).filter((name) => name === "mergeState").length === 2;
+					const answers: Array<string> = [];
+					let measured = false;
+					const guarded = <A, E, R>(method: string, arg: string, read: Effect.Effect<A, E, R>) =>
+						Effect.suspend(() => {
+							const hit = answers.length === 0 && inUpdate() && armed(method, arg, measured);
+							if (inUpdate() && arg === "refs/remotes/origin/main^{commit}") measured = true;
+							return !hit
+								? read
+								: plant.pipe(
+										Effect.provide(services),
+										Effect.andThen(read),
+										Effect.tapCause(() => Effect.sync(() => answers.push("refused"))),
+										Effect.tap(() => Effect.sync(() => answers.push("answered"))),
+									);
+						});
+					const outcome = only(
+						yield* submitCheckouts(yield* world.set, optionsFor("fix-a")).pipe(
+							Effect.updateService(Git, (real) => ({
+								...real,
+								revParse: (cwd, ref, ...rest) => guarded("revParse", ref, real.revParse(cwd, ref, ...rest)),
+								revList: (cwd, range, ...rest) => guarded("revList", "", real.revList(cwd, range, ...rest)),
+							})),
+						),
+					);
+					assert.deepStrictEqual(answers, ["refused"], "the armed read refused the config by itself");
+					assert.strictEqual(outcome._tag, "Refused", JSON.stringify(outcome));
+					if (outcome._tag === "Refused") assert.strictEqual(outcome.code, "untrusted-config");
+					assert.notInclude(JSON.stringify(outcome), fsmonitor, "a value is never printed");
+					assert.notInclude(markersIn(world.dir), "fsmonitor.marker");
+					assert.strictEqual(yield* world.remote.head("okf/fix-a"), Option.getOrThrow(entry.pushedCommit));
+					assert.include(readIn(world, "beta/idea.md") ?? "", "The fix.");
+				}).pipe(Effect.provide(github.layer));
+			},
+		);
+	}
 });

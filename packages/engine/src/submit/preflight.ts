@@ -125,3 +125,10 @@ export const githubSession = (
 					),
 	};
 };
+
+/**
+ * What {@link githubSession} opens: a run's one token and one GitHub client.
+ *
+ * @internal
+ */
+export type GitHubSession = ReturnType<typeof githubSession>;

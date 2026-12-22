@@ -35,6 +35,7 @@
 * Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
 * Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context
 * Updated okfit-mcp — MCP tool and resource contract
+* Updated integrity frontmatter family
 
 ## 2026-12-21
 

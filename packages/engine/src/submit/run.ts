@@ -16,6 +16,7 @@ import { REASONS } from "../settle/outcome.js";
 import { cleanTip, comesBack, inFlightCommits, latestLocal, retiredLeft, shownCommits } from "../settle/trust.js";
 import type { CheckoutEdits } from "./edits.js";
 import { ReplayConflict, collectEdits, printable, inCheckout as untrusted, untrustedConfigMessage } from "./edits.js";
+import { followedOffline } from "./followed.js";
 import type { PullRequestStanding } from "./github.js";
 import { SubmitGitHub, classify, isPublicRepository } from "./github.js";
 import type { ConflictedPath, InFlightEntry, InFlightFile, RetiredCommit } from "./inflight.js";
@@ -47,7 +48,7 @@ import { githubRepoRef, readRules } from "./rules.js";
 import type { SubmitSettled } from "./settleStep.js";
 import { NOTHING_SETTLED, settleFirst, settledBy, unsettledMessage } from "./settleStep.js";
 import { resolveSigning } from "./signing.js";
-import { updateMarked } from "./update.js";
+import { unrecordedIn, updateMarked } from "./update.js";
 import type { TreeVerdict } from "./verifyTree.js";
 
 /**
@@ -60,7 +61,7 @@ export interface SubmitOptions {
 	readonly names: ReadonlyArray<string>;
 	/** A kebab slug: fills `{topic}` in the branch pattern. Optional (empty) with `check`. */
 	readonly topic: string;
-	/** The commit subject and the pull request title. */
+	/** The commit subject and the pull request title, also when the submit updates a pull request. */
 	readonly title: string;
 	readonly body: Option.Option<string>;
 	/** Run only the local checks and say what a submit would do: no network, no write. */
@@ -115,7 +116,21 @@ export type SubmitOutcomeOf =
 			 */
 			readonly overwrittenGenerated: ReadonlyArray<string>;
 	  }
-	| { readonly _tag: "AlreadyOpen"; readonly checkout: string; readonly pr: number }
+	| {
+			readonly _tag: "AlreadyOpen";
+			readonly checkout: string;
+			readonly pr: number;
+			/**
+			 * Present when settle marked the submit's own entry needs-resolution and there is nothing to push for it: its
+			 * topic, which the user may give up with a settle's `--drop`.
+			 */
+			readonly dropTopic?: string;
+			/**
+			 * Present beside `dropTopic` when `HEAD`, on any branch, or `okf/local` holds commits okfit did not record, which
+			 * may be the resolution itself: okfit's own sentence naming them and what to do so that an update carries them.
+			 */
+			readonly unrecorded?: string;
+	  }
 	| {
 			readonly _tag: "Held";
 			readonly checkout: string;
@@ -136,6 +151,17 @@ export type SubmitOutcomeOf =
 			readonly paths: ReadonlyArray<string>;
 			/** Whether the checkout now holds the updated change as one local commit; `false` when it was left as it is. */
 			readonly checkoutMoved: boolean;
+			/**
+			 * Present when the checkout was left as it is and no settle finishes its move, since the change was never a local
+			 * commit there: the submitted edits stay working changes until the pull request is merged. Absent, with
+			 * `checkoutMoved` false, when the next foreground settle finishes the move.
+			 */
+			readonly editsStay?: true;
+			/**
+			 * Present when GitHub refused the pull request's new title or did not answer in time (it may still have taken
+			 * it). The pushed commit has the title.
+			 */
+			readonly titleKept?: true;
 	  }
 	| {
 			readonly _tag: "NothingToSubmit";
@@ -147,6 +173,11 @@ export type SubmitOutcomeOf =
 			 * them): the branch, and the paths whose edits are still working changes there, to discard.
 			 */
 			readonly alreadyOn: Option.Option<{ readonly branch: string; readonly paths: ReadonlyArray<string> }>;
+			/**
+			 * Present when settle marked the submit's own entry needs-resolution and its update changes nothing: its topic,
+			 * which the user may give up with a settle's `--drop`.
+			 */
+			readonly dropTopic?: string;
 	  }
 	| {
 			readonly _tag: "Refused";
@@ -221,6 +252,10 @@ const holdFor = (
 const resolveTopicOf = (hold: InFlightEntry, topic: string): { readonly resolveTopic?: string } =>
 	hold.state === "needs-resolution" && hold.topic !== topic && isTopic(hold.topic) ? { resolveTopic: hold.topic } : {};
 
+/** `dropTopic` for a submit with nothing to push whose own entry settle marked: what the user may give up. */
+const dropTopicOf = (entry: InFlightEntry): { readonly dropTopic?: string } =>
+	entry.state === "needs-resolution" && isTopic(entry.topic) ? { dropTopic: entry.topic } : {};
+
 const BUSY_MESSAGE = "another okfit run holds this checkout; run okfit bundles submit again once it is done";
 
 /**
@@ -241,8 +276,9 @@ export const ORPHAN_UNFETCHED =
  * moved into the checkout (its edits are still working changes there), so it does not count; a commit okfit retired
  * (`retired`) counts as recorded for the move off `okf/local`. With `known` (every commit the record names) a commit
  * `HEAD` holds on `okf/local` beyond `origin/<followed>` that is not in it refuses too: a new submit would build on it.
- * An update leaves `known` out, since it measures `HEAD` itself. `shown` is the checkout as the hint prints it,
- * relative to the project.
+ * An update leaves `known` out, since it has looked for those itself (`unrecordedIn`): only when that could not be read
+ * does it get here with one, and the refusal then never says to drop it or to delete `okf/local` with it.
+ * `shown` is the checkout as the hint prints it, relative to the project.
  *
  * A foreground settle puts back every recorded commit the checkout lost, so a refusal may send the user through one. It
  * puts back none while an entry is invalid or names a lost commit that is not okfit's own: the refusal then says to drop
@@ -270,23 +306,28 @@ const localState = (
 		const recorded = live.filter((entry) => entry.localCommit !== "");
 		const settle = `okfit bundles settle ${printable(job.checkout.name)}`;
 		/** The settle that puts lost commits back, after the drop of what would keep it from that. `blockers` by index. */
-		const settleBack = (blockers: ReadonlySet<number>, what: string) => {
+		const settleBack = (blockers: ReadonlySet<number>, what: string, then = "submit again") => {
 			const drops = [...blockers].map((index) => {
 				const topic = shownTopic(live[index] as InFlightEntry, index);
 				return ` --drop ${topic.startsWith("#") ? `'${topic}'` : topic}`;
 			});
 			const first = drops.length === 0 ? "" : `drop what no settle puts back with ${settle}${drops.join("")}, `;
-			return `${first}run ${settle}${what}, then submit again`;
+			return `${first}run ${settle}${what}, then ${then}`;
 		};
-		/** The entries that keep a settle from putting anything back once the checkout holds no recorded commit. */
-		const readBlockers = Effect.gen(function* () {
-			const blockers = new Set<number>();
-			for (const [index, entry] of live.entries()) {
-				const invalid = Option.isSome(invalidReason(job, entry));
-				if (invalid || (entry.localCommit !== "" && !(yield* comesBack(dir, entry)))) blockers.add(index);
-			}
-			return blockers;
-		});
+		/**
+		 * The entries that keep a settle from putting anything back. `held` are those whose commit the checkout still has
+		 * when that settle runs, which settle trusts whoever made it: none once the way out deletes `okf/local`.
+		 */
+		const readBlockers = (held: ReadonlySet<InFlightEntry> = new Set()) =>
+			Effect.gen(function* () {
+				const blockers = new Set<number>();
+				for (const [index, entry] of live.entries()) {
+					const invalid = Option.isSome(invalidReason(job, entry));
+					const loose = entry.localCommit !== "" && !held.has(entry);
+					if (invalid || (loose && !(yield* comesBack(dir, entry)))) blockers.add(index);
+				}
+				return blockers;
+			});
 		const head = yield* git.revParse(dir, "HEAD");
 		const lost: Array<InFlightEntry> = [];
 		for (const entry of recorded) {
@@ -297,31 +338,43 @@ const localState = (
 		}
 		if (lost.length > 0) {
 			const found = `HEAD no longer holds the local commit of ${lost.map((entry) => `${entry.branch} (${entry.localCommit.slice(0, 12)})`).join(", ")}, still in flight`;
-			if (on) return refuse(`${found}; restore ${LOCAL_BRANCH} to hold it`);
-			if (yield* git.refExists(dir, `refs/heads/${LOCAL_BRANCH}`)) return refuse(`${found}; ${back}`);
-			// The branch is gone, so there is nothing to return to: a settle makes it again, but only from the followed
-			// branch, holding no commit okfit did not record.
-			const branch = Option.getOrUndefined(current);
+			if (!on && (yield* git.refExists(dir, `refs/heads/${LOCAL_BRANCH}`))) return refuse(`${found}; ${back}`);
 			const recordedIds = new Set([
 				...recorded.map((entry) => entry.localCommit),
 				...retired.map((item) => item.commit),
 			]);
-			const own = ((yield* beyondOrigin) ?? []).filter((commit) => !recordedIds.has(commit));
-			const save =
-				own.length > 0 && (branch === undefined || branch === followed)
-					? `save the commits HEAD holds beyond origin/${followed} on a branch of your own, `
-					: "";
+			const beyond = yield* beyondOrigin;
+			// Unknown is not "none": a settle moves nothing over a commit of the user's, so it could not be promised to work.
+			if (beyond === undefined) return refuse(`${found}; ${unread}`);
+			const own = beyond.filter((commit) => !recordedIds.has(commit));
+			// An update never sends the user on without a commit that may be the pull request's own change.
+			const bring =
+				known === undefined && own.length > 0
+					? "bring what the saved commits change back into the files and submit again"
+					: undefined;
+			const saveOwn = `save the commits HEAD holds beyond origin/${followed} on a branch of your own, `;
+			// Only on okf/local with nothing to save does the settle run over the checkout as it is.
+			const stays = on && own.length === 0;
+			const blockers = yield* readBlockers(new Set(stays ? recorded.filter((entry) => !lost.includes(entry)) : []));
+			// Once every lost entry is dropped there is nothing left for that settle to put back.
+			const returns = lost.some((entry) => !blockers.has(live.indexOf(entry)));
+			const settleAgain = settleBack(blockers, returns ? ", which puts back what the checkout lost" : "", bring);
+			if (on) {
+				// A settle moves nothing over a commit okfit did not record, so those are saved and okf/local goes first.
+				const clear = own.length > 0 ? `${saveOwn}switch to the followed branch, delete ${LOCAL_BRANCH}, ` : "";
+				return refuse(`${found}; ${clear}${settleAgain}`);
+			}
+			// The branch is gone, so there is nothing to return to: a settle makes it again, but only from the followed
+			// branch, holding no commit okfit did not record.
+			const branch = Option.getOrUndefined(current);
+			const save = own.length > 0 && (branch === undefined || branch === followed) ? saveOwn : "";
 			const stand =
 				branch !== followed
 					? "switch to the followed branch, "
 					: save === ""
 						? ""
 						: "put the followed branch back to its origin, ";
-			const blockers = yield* readBlockers;
-			// Once every lost entry is dropped there is nothing left for that settle to put back.
-			const returns = lost.some((entry) => !blockers.has(live.indexOf(entry)));
-			const what = returns ? ", which puts back what the checkout lost" : "";
-			return refuse(`${found}; ${save}${stand}${settleBack(blockers, what)}`);
+			return refuse(`${found}; ${save}${stand}${settleAgain}`);
 		}
 		if (on) {
 			if (known === undefined) return { on, refusal: Option.none<string>() };
@@ -344,7 +397,7 @@ const localState = (
 					);
 				}
 				// With nothing in flight there, there is nothing to put back.
-				const blockers = inFlight.length === 0 ? new Set<number>() : yield* readBlockers;
+				const blockers = inFlight.length === 0 ? new Set<number>() : yield* readBlockers();
 				const returning = inFlight
 					.filter(([index]) => !blockers.has(index))
 					.map(([index, entry]) => ({ shown: shownTopic(entry, index), commit: entry.localCommit }));
@@ -367,8 +420,13 @@ const localState = (
 		if (unpublished.length > 0) {
 			const named = unpublished.slice(0, 5).map((sha) => sha.slice(0, 12));
 			const listed = `${named.join(", ")}${unpublished.length > named.length ? ", ..." : ""}`;
+			// For an update they may be the pull request's own change, which a push elsewhere or a drop would take out of it.
+			const way =
+				known === undefined
+					? `keep them on a branch of your own, put the checkout back to origin/${followed}, bring what they change back into the files and submit again`
+					: "push them or drop them, then submit again";
 			return refuse(
-				`HEAD holds ${unpublished.length} commit(s) not on origin/${followed} (${listed}), which moving the checkout to ${LOCAL_BRANCH} would orphan; push them or drop them, then submit again`,
+				`HEAD holds ${unpublished.length} commit(s) not on origin/${followed} (${listed}), which moving the checkout to ${LOCAL_BRANCH} would orphan; ${way}`,
 			);
 		}
 		if (yield* git.refExists(dir, `refs/heads/${LOCAL_BRANCH}`)) {
@@ -376,8 +434,11 @@ const localState = (
 				.revList(dir, `refs/remotes/origin/${followed}..refs/heads/${LOCAL_BRANCH}`)
 				.pipe(Effect.orElseSucceed(() => ["unknown"]));
 			if (beyond.length > 0) {
+				// An update never offers the deletion: they may be the pull request's own change, on no other branch.
 				return refuse(
-					`${LOCAL_BRANCH} holds commits beyond origin/${followed} and the checkout is not on it; ${back}, or delete ${LOCAL_BRANCH}`,
+					known === undefined
+						? `${LOCAL_BRANCH} holds commits beyond origin/${followed}, which may be the pull request's own change, and the checkout is not on it; ${back}, then submit again`
+						: `${LOCAL_BRANCH} holds commits beyond origin/${followed} and the checkout is not on it; ${back}, or delete ${LOCAL_BRANCH}`,
 				);
 			}
 		}
@@ -509,6 +570,8 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 			const name = checkout.name;
 			const dir = checkout.real ?? checkout.path;
 			const scrub = scrubber(dir, tokenValue);
+			/** The checkout as a command prints it, relative to the project. */
+			const shown = path.relative(set.projectRoot, checkout.path).split(path.sep).join("/") || ".";
 			// What a replay that changes nothing reports as left in place: the collected not-carried paths.
 			let notCarried: ReadonlyArray<string> = [];
 			// What the settle step did, added to whatever outcome follows it.
@@ -534,17 +597,43 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 				const sameTopicIn = (file: InFlightFile) =>
 					file.entries.find((entry) => options.topic !== "" && entry.topic === options.topic);
 				const sameTopic = sameTopicIn(inflight);
+				/** {@link unrecordedIn} for this checkout; none when its followed branch is not known without the network. */
+				const unrecordedFor = (file: InFlightFile) =>
+					followedOffline(checkout, dir).pipe(
+						untrusted,
+						Effect.orElseSucceed(() => Option.none<string>()),
+						Effect.flatMap(
+							Option.match({
+								onNone: () => Effect.succeed(Option.none<string>()),
+								onSome: (followed) => unrecordedIn({ checkout, dir, followed, set }, file, shown, options.topic),
+							}),
+						),
+					);
 				// No edits to carry (read once, and again after a settle step moved the checkout): already open under this
 				// topic, or nothing to submit.
-				const nothingFor = (now: CheckoutEdits, file: InFlightFile) => {
-					const same = sameTopicIn(file);
-					return Option.some<SubmitOutcome>(
-						same === undefined
-							? { _tag: "NothingToSubmit", checkout: name, notCarried: now.notCarried, alreadyOn: Option.none() }
-							: { _tag: "AlreadyOpen", checkout: name, pr: prNumber(same) },
-					);
-				};
-				if (edits.paths.length === 0) return nothingFor(edits, inflight);
+				const nothingFor = (now: CheckoutEdits, file: InFlightFile) =>
+					Effect.gen(function* () {
+						const same = sameTopicIn(file);
+						if (same === undefined) {
+							return Option.some<SubmitOutcome>({
+								_tag: "NothingToSubmit",
+								checkout: name,
+								notCarried: now.notCarried,
+								alreadyOn: Option.none(),
+							});
+						}
+						const drop = dropTopicOf(same);
+						// A clean checkout may hold the resolution as a commit made by hand, which the user must not think is lost.
+						const unrecorded = drop.dropTopic === undefined ? Option.none<string>() : yield* unrecordedFor(file);
+						return Option.some<SubmitOutcome>({
+							_tag: "AlreadyOpen",
+							checkout: name,
+							pr: prNumber(same),
+							...drop,
+							...Option.match(unrecorded, { onNone: () => ({}), onSome: (message) => ({ unrecorded: message }) }),
+						});
+					});
+				if (edits.paths.length === 0) return yield* nothingFor(edits, inflight);
 				if (Option.isSome(deferred)) return yield* refused(name, deferred.value.code, deferred.value.message);
 				const policy = Result.getOrThrow(decided) as SubmitPolicy;
 				if (!options.check && !isTopic(options.topic)) {
@@ -582,7 +671,8 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 						[
 							...(read.length > 0
 								? [
-										`${read.join(", ")} still ${read.length === 1 ? "holds" : "hold"} the conflict markers settle wrote (lines starting <<<<<<< or >>>>>>>); resolve the conflict, then submit again`,
+										// Only a count is known, so an example the resolution kept can be what is over it.
+										`${read.join(", ")} ${read.length === 1 ? "holds" : "hold"} more conflict marker lines (starting <<<<<<< or >>>>>>>) than okfit counted as ${read.length === 1 ? "the" : "each"} file's own; resolve the conflict settle wrote there, or, if it is resolved and those lines are an example, reword the example, then submit again`,
 									]
 								: []),
 							...(away.length > 0
@@ -679,13 +769,13 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 					let current = edits;
 					let reports: ReadonlyArray<SettleReport> = [];
 					if (policy.flow === "pull-request" && file.entries.length + file.retired.length + file.built.length > 0) {
-						reports = yield* settleFirst(set, checkout, options.token);
+						reports = yield* settleFirst(set, checkout, session);
 						settled = settledBy(reports, file.conflicted);
 						if (Option.isSome(settled)) reported.push({ gitDir, saved: settled.value.saved });
 						file = yield* record.read(gitDir);
 						current = yield* collectEdits(checkout, set);
 						notCarried = current.notCarried;
-						if (current.paths.length === 0) return nothingFor(current, file);
+						if (current.paths.length === 0) return yield* nothingFor(current, file);
 					}
 					// An earlier update's checkout move the settle step could not finish, or a commit only a drop takes out: nothing
 					// goes out, for any topic.
@@ -751,7 +841,6 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 					const stuck = open.filter(({ standing }) => standing === "merged" || standing === "closed");
 					if (stuck.length > 0) return yield* refused(name, "unsettled", unsettledMessage(name, stuck, reports));
 					const live = file.entries;
-					const shown = path.relative(set.projectRoot, checkout.path).split(path.sep).join("/") || ".";
 
 					const settleJob: SettleJob = {
 						checkout,
@@ -769,10 +858,23 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 					// The entry of this topic settle marked needs-resolution: its pull request is updated, never a second one opened.
 					const marked = live.findIndex((entry) => entry.state === "needs-resolution" && entry.topic === options.topic);
 					if (marked >= 0) {
+						// First, since they may be the change itself: a clean checkout gets the same answer (`nothingFor`).
+						const strays = yield* unrecordedIn(settleJob, file, shown, options.topic);
+						if (Option.isSome(strays)) return yield* refused(name, "checkout-moved", strays.value);
 						const onLocal = yield* localState(settleJob, live, shown, file.retired);
 						if (Option.isSome(onLocal.refusal)) return yield* refused(name, "checkout-moved", onLocal.refusal.value);
 						return Option.some(
-							yield* withGitHub(updateMarked({ job: settleJob, file, index: marked, edits: current, scrub })),
+							yield* withGitHub(
+								updateMarked({
+									job: settleJob,
+									file,
+									index: marked,
+									edits: current,
+									title: options.title,
+									shown,
+									scrub,
+								}),
+							),
 						);
 					}
 

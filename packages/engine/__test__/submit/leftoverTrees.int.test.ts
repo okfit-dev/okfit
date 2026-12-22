@@ -57,6 +57,23 @@ const plantMerged = (world: SettleWorld) =>
 		return tree;
 	});
 
+/**
+ * What a replay killed before its commit leaves when the followed branch's tip is okfit's own commit for the topic, as a
+ * squash merge that keeps the message makes it: the replay's files, not committed yet. Its worktree.
+ */
+const plantAfterSquash = (world: SettleWorld) =>
+	Effect.gen(function* () {
+		const squash = join(world.dir, "squash");
+		yield* GitFixture.git(world.checkout, ["worktree", "add", "-q", "--detach", squash, "origin/main"]);
+		yield* commitIn(squash, "Fix a (#1)\n\nOkfit-Topic: fix-a", "beta/squashed.md");
+		yield* GitFixture.git(squash, ["push", "-q", world.remote.path, "HEAD:refs/heads/main"]);
+		yield* GitFixture.git(world.checkout, ["worktree", "remove", "--force", squash]);
+		yield* fetchMain(world);
+		const tree = yield* plantLeftover(world, "fix-a");
+		writeFileSync(join(tree, "beta/left.md"), NOTE("\n\nLeft."));
+		return tree;
+	});
+
 type Plant = (world: SettleWorld) => Effect.Effect<void, unknown, ChildProcessSpawner.ChildProcessSpawner>;
 
 // Each kills a run at another point; every one of them must let the next submit through.
@@ -91,6 +108,10 @@ const KILLED: ReadonlyArray<readonly [string, Plant]> = [
 			}),
 	],
 	["after its commit, which the followed branch holds by now", (world) => Effect.asVoid(plantMerged(world))],
+	[
+		"before its commit, when the followed branch's tip is okfit's commit for the topic",
+		(world) => Effect.asVoid(plantAfterSquash(world)),
+	],
 ];
 
 // Not okfit's: each stays, and the submit answers as before.
@@ -163,6 +184,23 @@ const FOREIGN: typeof KILLED = [
 		(world) => Effect.map(plantMerged(world), (tree) => writeFileSync(join(tree, "beta/left.md"), NOTE("\n\nMine."))),
 	],
 	[
+		"an uncommitted file on okfit's commit for the topic, in a branch whose reflog is gone",
+		(world) =>
+			Effect.gen(function* () {
+				yield* plantAfterSquash(world);
+				yield* GitFixture.git(world.checkout, ["reflog", "expire", "--expire=all", "refs/heads/okfit-submit/fix-a"]);
+			}),
+	],
+	[
+		"an uncommitted file over okfit's merged commit, in a branch whose reflog lost its first entry",
+		(world) =>
+			Effect.gen(function* () {
+				const tree = yield* plantMerged(world);
+				yield* GitFixture.git(world.checkout, ["reflog", "delete", "refs/heads/okfit-submit/fix-a@{1}"]);
+				writeFileSync(join(tree, "beta/mine.md"), NOTE("\n\nMine."));
+			}),
+	],
+	[
 		"okfit's commit in a worktree whose status cannot be read",
 		(world) =>
 			Effect.gen(function* () {
@@ -203,6 +241,30 @@ layer(submitPlatform)("clearReplayLeftovers", (it) => {
 		});
 	}
 
+	it.effect(
+		"a branch a kept worktree stands on: branch-exists says to remove that first, and the way out works",
+		() => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				const tree = yield* plantLeftover(world, "fix-a");
+				yield* commitIn(tree, okfitMessage("fix-a"));
+				writeFileSync(join(tree, "beta/mine.md"), NOTE("\n\nMine."));
+				const outcome = yield* submitFixA(world);
+				assert.strictEqual(outcome._tag, "Failed", JSON.stringify(outcome));
+				if (outcome._tag === "Failed") {
+					assert.strictEqual(
+						outcome.message,
+						'the checkout already has a local branch "okfit-submit/fix-a" with a worktree on it (git worktree list names it); save what you need from both, remove the worktree and delete the branch, or pick another topic',
+					);
+				}
+				yield* GitFixture.git(world.checkout, ["worktree", "remove", "--force", tree]);
+				yield* GitFixture.git(world.checkout, ["branch", "-q", "-D", "okfit-submit/fix-a"]);
+				assert.strictEqual((yield* submitFixA(world))._tag, "Submitted");
+			}).pipe(Effect.provide(github.layer));
+		},
+	);
+
 	it.effect("a person's commit on a leftover worktree's detached HEAD: the worktree stays", () =>
 		Effect.gen(function* () {
 			const world = yield* makeWorld();
@@ -212,6 +274,31 @@ layer(submitPlatform)("clearReplayLeftovers", (it) => {
 			assert.strictEqual((yield* leftovers(world)).extraWorktrees, 1);
 		}),
 	);
+
+	// okfit writes no file of its own into a detached worktree. No branch blocks the topic, so the submit goes through.
+	for (const [what, spoil] of [
+		["an untracked file", (tree: string) => Effect.sync(() => writeFileSync(join(tree, "beta/mine.md"), "mine\n"))],
+		["a changed file", (tree: string) => Effect.sync(() => writeFileSync(join(tree, "alpha/idea.md"), "mine\n"))],
+		[
+			"a status that cannot be read",
+			(tree: string) =>
+				Effect.map(GitFixture.git(tree, ["rev-parse", "--path-format=absolute", "--git-path", "index"]), (index) =>
+					writeFileSync(index.trim(), "not an index"),
+				),
+		],
+	] as const) {
+		it.effect(`${what} in a detached leftover worktree: the worktree stays, and the submit goes through`, () => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				yield* spoil(yield* plantLeftover(world, "fix-a", { detached: true }));
+				const outcome = yield* submitFixA(world);
+				assert.strictEqual(outcome._tag, "Submitted", JSON.stringify(outcome));
+				const { extraWorktrees, refs } = yield* leftovers(world);
+				assert.deepStrictEqual({ extraWorktrees, refs }, { extraWorktrees: 1, refs: "" });
+			}).pipe(Effect.provide(github.layer));
+		});
+	}
 
 	it.effect(
 		"a followed branch the checkout does not have: what a branch holds cannot be read, so all of it stays",

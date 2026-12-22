@@ -648,9 +648,14 @@ const submitFlags = {
 	),
 	title: Flag.String("title").pipe(
 		Flag.optional,
-		Flag.withDescription("the commit subject and the pull request title (required unless --check)"),
+		Flag.withDescription(
+			"the commit subject and the pull request title, also when the submit updates a pull request (required unless --check)",
+		),
 	),
-	body: Flag.String("body").pipe(Flag.optional, Flag.withDescription("the pull request body")),
+	body: Flag.String("body").pipe(
+		Flag.optional,
+		Flag.withDescription("the pull request body (not changed when the submit updates a pull request)"),
+	),
 	check: Flag.Boolean("check").pipe(
 		Flag.withDefault(false),
 		Flag.withDescription("run only the local checks and say what a submit would do: no network, nothing written"),

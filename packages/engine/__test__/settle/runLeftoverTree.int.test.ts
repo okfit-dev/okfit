@@ -7,6 +7,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { assert, layer } from "@effect/vitest";
+import { Git, GitCommandError } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import { Effect, Option } from "effect";
 import { rebuildCheckout } from "../../src/settle/checkout.js";
@@ -178,6 +179,95 @@ layer(submitPlatform)("settleCheckouts: a killed run's side tree", (it) => {
 			assert.deepStrictEqual(yield* settleLeftovers(world), { extraWorktrees: 0, refs: "" });
 		}).pipe(Effect.provide(github.layer));
 	});
+
+	it.effect("a file in a detached tree at okfit's own temporary paths: the tree stays, and the Land runs", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* landing(github);
+			const trees = ["okfit-submit-abc123", "okfit-settle-abc123"].map((name) => join(world.dir, name, "tree"));
+			for (const tree of trees) {
+				yield* gitIn(world, ["worktree", "add", "-q", "--detach", tree, "HEAD"]);
+				writeFileSync(join(tree, "mine.md"), "mine\n");
+			}
+			assert.strictEqual(onlyOutcome(yield* settleIn(world, github, "foreground"))._tag, "Landed");
+			for (const tree of trees) assert.strictEqual(readFileSync(join(tree, "mine.md"), "utf8"), "mine\n");
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect(
+		"a leftover tree a person switched to a branch of their own: it stays with its files, the Land runs",
+		() => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* landing(github);
+				const trees = ["okfit-submit-abc123", "okfit-settle-abc123"].map((name) => join(world.dir, name, "tree"));
+				for (const [at, tree] of trees.entries()) {
+					yield* gitIn(world, ["worktree", "add", "-q", "--detach", tree, "HEAD"]);
+					yield* GitFixture.git(tree, ["switch", "-q", "-c", `mine-${at}`]);
+					writeFileSync(join(tree, "mine.md"), "mine\n");
+				}
+				assert.strictEqual(onlyOutcome(yield* settleIn(world, github, "foreground"))._tag, "Landed");
+				for (const tree of trees) assert.strictEqual(readFileSync(join(tree, "mine.md"), "utf8"), "mine\n");
+			}).pipe(Effect.provide(github.layer));
+		},
+	);
+
+	it.effect(
+		"a person's commit in a detached tree at okfit's own temporary paths: the tree stays, the Land runs",
+		() => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* landing(github);
+				const trees = ["okfit-submit-abc123", "okfit-settle-abc123"].map((name) => join(world.dir, name, "tree"));
+				const mine: Array<string> = [];
+				for (const [at, tree] of trees.entries()) {
+					yield* gitIn(world, ["worktree", "add", "-q", "--detach", tree, "HEAD"]);
+					yield* GitFixture.git(tree, [...IDENTITY, "commit", "-q", "--allow-empty", "-m", `mine ${at}`]);
+					mine.push((yield* GitFixture.git(tree, ["rev-parse", "HEAD"])).trim());
+				}
+				assert.strictEqual(onlyOutcome(yield* settleIn(world, github, "foreground"))._tag, "Landed");
+				for (const [at, tree] of trees.entries()) {
+					assert.strictEqual((yield* GitFixture.git(tree, ["rev-parse", "HEAD"])).trim(), mine[at]);
+				}
+			}).pipe(Effect.provide(github.layer));
+		},
+	);
+
+	it.effect("a detached tree whose commits cannot be read stays", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* landing(github);
+			const tree = join(world.dir, "okfit-settle-abc123", "tree");
+			yield* gitIn(world, ["worktree", "add", "-q", "--detach", tree, "HEAD"]);
+			yield* GitFixture.git(tree, [...IDENTITY, "commit", "-q", "--allow-empty", "-m", "mine"]);
+			const mine = (yield* GitFixture.git(tree, ["rev-parse", "HEAD"])).trim();
+			yield* settleIn(world, github, "foreground").pipe(
+				Effect.updateService(Git, (real) => ({
+					...real,
+					revList: (cwd, range, ...rest) =>
+						range.endsWith(mine)
+							? Effect.fail(GitCommandError.make({ kind: "failed", args: ["rev-list"], cwd, exitCode: 1, stderr: "x" }))
+							: real.revList(cwd, range, ...rest),
+				})),
+			);
+			assert.strictEqual((yield* settleLeftovers(world)).extraWorktrees, 1);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect(
+		"a detached tree on a commit okfit pushed, which no record names: removed, as a killed read leaves it",
+		() => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* landing(github);
+				const args = [...IDENTITY, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "Edit\n\nOkfit-Topic: fix-b"];
+				const tree = join(world.dir, "okfit-settle-abc123", "tree");
+				yield* gitIn(world, ["worktree", "add", "-q", "--detach", tree, yield* gitIn(world, args)]);
+				assert.strictEqual(onlyOutcome(yield* settleIn(world, github, "foreground"))._tag, "Landed");
+				assert.deepStrictEqual(yield* settleLeftovers(world), { extraWorktrees: 0, refs: "" });
+			}).pipe(Effect.provide(github.layer));
+		},
+	);
 
 	it.effect(
 		"a killed replay's tree on its own branch is not taken here: the tree is the proof its branch is okfit's",

@@ -1,5 +1,5 @@
 import type { SettleNext, SettleOutcome, SettleReport, SubmitSettled } from "@okfit/engine";
-import { REASONS, SettleDropRefusalCode, SubmitRefusalCode, isTopic, settleNext } from "@okfit/engine";
+import { REASONS, SettleDropRefusalCode, SubmitRefusalCode, backupTopic, isTopic, settleNext } from "@okfit/engine";
 import { Option, Schema } from "effect";
 import { oneLine } from "./text.js";
 
@@ -400,7 +400,13 @@ const humanSettled = (report: Extract<SettleReport, { _tag: "Settled" }>, view: 
 	const at = placed(view, checkout);
 	const { path: pathIn, patch } = at;
 	const paths = (list: ReadonlyArray<string>) => list.map(pathIn).join(", ");
-	const patches = (list: ReadonlyArray<string>) => list.map(patch).join(", ");
+	const patches = (list: ReadonlyArray<string>) =>
+		list
+			.map(
+				(item) =>
+					`${patch(item)}${Option.match(backupTopic(item), { onNone: () => "", onSome: (topic) => ` for ${topic}` })}`,
+			)
+			.join(", ");
 	const together = [...new Set(report.outcomes.filter(isDroppedTogether).map((outcome) => topicOf(outcome.topic)))];
 	// The rows that share a drop come first: while one of them stays, another entry's command may be refused.
 	const ordered = [...report.outcomes].sort((a, b) => Number(isDroppedTogether(b)) - Number(isDroppedTogether(a)));
@@ -465,8 +471,10 @@ export const humanSettle = (reports: ReadonlyArray<SettleReport>, view: SettleVi
 /**
  * What `okfit bundles submit --format json` adds as `settled` when the settle step a submit runs first did something to
  * the checkout: the pull requests it `landed` and `withdrew` (`topic`, `pr`, and a withdrawn change's `patch`), and the
- * `saved`, `unapplied`, `leftover` and `conflicted` lists, each value checked and placed as a settle row's. `outside`,
- * only when there is one, lists the conflict paths the submit no longer waits for, since they lead out of the checkout.
+ * `saved`, `unapplied`, `leftover` and `conflicted` lists, each value checked and placed as a settle row's.
+ * `overwritten_generated`, only when there is one, lists the generated files whose working edits the step's move
+ * replaced. `outside`, only when there is one, lists the conflict paths the submit no longer waits for, since they lead
+ * out of the checkout.
  *
  * @public
  */
@@ -477,6 +485,7 @@ export const SettledStep = Schema.Struct({
 	unapplied: Schema.Array(Schema.String),
 	leftover: Schema.Array(Schema.String),
 	conflicted: Schema.Array(Schema.String),
+	overwritten_generated: Schema.optionalKey(Schema.Array(Schema.String)),
 	outside: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 /** @public */
@@ -500,6 +509,7 @@ export const settledStepRow = (checkout: string, step: SubmitSettled, view: Sett
 		unapplied: step.unapplied.map(path),
 		leftover: step.leftover.map(patch),
 		conflicted: step.conflicted.map(path),
+		...(step.overwrittenGenerated.length === 0 ? {} : { overwritten_generated: step.overwrittenGenerated.map(path) }),
 		...(step.outside === undefined ? {} : { outside: step.outside.map(path) }),
 	};
 };
@@ -516,8 +526,9 @@ const outsideLines = (checkout: string, outside: ReadonlyArray<string>, view: Se
 
 /**
  * The lines a submit prints under its own for what its settle step did, in the settle report's wording: a landed and a
- * withdrawn pull request each, then the conflicted, unapplied ("saved, check it"), saved and leftover lists,
- * and last the conflict paths the submit no longer waits for because they lead out of the checkout.
+ * withdrawn pull request each, then the conflicted, unapplied ("saved, check it"), saved, leftover and
+ * replaced generated files lists, and last the conflict paths the submit no longer waits for because they lead out of
+ * the checkout.
  *
  * @public
  */
@@ -541,7 +552,7 @@ export const settledStepLines = (
 			saved: step.saved,
 			unapplied: step.unapplied,
 			leftover: step.leftover,
-			overwrittenGenerated: [],
+			overwrittenGenerated: step.overwrittenGenerated,
 		},
 		view,
 	).stdout,

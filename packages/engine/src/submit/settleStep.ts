@@ -1,27 +1,31 @@
-import type { Redacted } from "effect";
 import { Effect, Option } from "effect";
 import type { BundleSet, CheckoutEntry } from "../config/set.js";
 import type { SettleOutcome, SettleReport } from "../settle/outcome.js";
-import { settleCheckouts, signInBackground } from "../settle/run.js";
+import { settleWithSession, signInBackground } from "../settle/run.js";
 import { printable } from "./edits.js";
 import type { PullRequestStanding } from "./github.js";
 import type { ConflictedPath, InFlightEntry } from "./inflight.js";
 import { isTopic } from "./policy.js";
+import type { GitHubSession } from "./preflight.js";
 
 /**
  * The foreground settle a pull-request submit runs for its own checkout before its in-flight check, inside the lock the
- * submit already holds (`lockHeld`). Never a drop. Its reports are read only to explain an entry it could not move.
+ * submit already holds (`lockHeld`) and over the submit's own GitHub `session`. Never a drop. Its reports are read only
+ * to explain an entry it could not move.
  *
  * @internal
  */
-export const settleFirst = (set: BundleSet, checkout: CheckoutEntry, token: Option.Option<Redacted.Redacted<string>>) =>
-	settleCheckouts(set, {
-		names: [checkout.name],
-		mode: "foreground",
-		signInBackground: signInBackground(set),
-		lockHeld: true,
-		token,
-	}).pipe(
+export const settleFirst = (set: BundleSet, checkout: CheckoutEntry, session: GitHubSession) =>
+	settleWithSession(
+		set,
+		{
+			names: [checkout.name],
+			mode: "foreground",
+			signInBackground: signInBackground(set),
+			lockHeld: true,
+		},
+		session,
+	).pipe(
 		// The name is the set's own, so it is always declared.
 		Effect.catchTag("UnknownCheckoutError", () => Effect.succeed<ReadonlyArray<SettleReport>>([])),
 	);
@@ -30,8 +34,9 @@ export const settleFirst = (set: BundleSet, checkout: CheckoutEntry, token: Opti
  * What a submit's settle step did to the checkout, from the settle report: the pull requests it landed and withdrew
  * (with the withdrawn change's patch, relative to the git directory), the patch files it kept (`saved`), the paths whose
  * edit it could not confirm is in the working tree (`unapplied`: saved, check it), the backups earlier runs left
- * (`leftover`) and the paths it wrote conflict markers into (`conflicted`). The values are the settle report's own, as
- * safe to print as it says ({@link SettleReport}). `outside`, present only when it names something, is the submit's own:
+ * (`leftover`), the paths it wrote conflict markers into (`conflicted`) and the generated files whose working edits its
+ * move replaced (`overwrittenGenerated`). The values are the settle report's own, as safe to print as it says
+ * ({@link SettleReport}). `outside`, present only when it names something, is the submit's own:
  * the conflict paths it no longer waits for because a directory above them leads out of the checkout, as `printable` text.
  *
  * @public
@@ -43,6 +48,7 @@ export interface SubmitSettled {
 	readonly unapplied: ReadonlyArray<string>;
 	readonly leftover: ReadonlyArray<string>;
 	readonly conflicted: ReadonlyArray<string>;
+	readonly overwrittenGenerated: ReadonlyArray<string>;
 	readonly outside?: ReadonlyArray<string>;
 }
 
@@ -58,6 +64,7 @@ export const NOTHING_SETTLED: SubmitSettled = {
 	unapplied: [],
 	leftover: [],
 	conflicted: [],
+	overwrittenGenerated: [],
 };
 
 /**
@@ -84,6 +91,7 @@ export const settledBy = (
 		unapplied: report.unapplied,
 		leftover: report.leftover,
 		conflicted: report.conflicted.filter((path) => !listed.has(path)),
+		overwrittenGenerated: report.overwrittenGenerated,
 	};
 	const empty = Object.values(settled).every((list: ReadonlyArray<unknown>) => list.length === 0);
 	return empty ? Option.none() : Option.some(settled);

@@ -59,7 +59,7 @@ export const REFUSAL = {
 } as const;
 
 /** A refusal as a `MountGitError`: a fixed message, never record or GitHub text. */
-export const refusal = (job: SettleJob, operation: string, message: string) =>
+export const refusal = (job: Pick<SettleJob, "checkout">, operation: string, message: string) =>
 	new MountGitError({ checkout: job.checkout.path, operation, message });
 
 /** What {@link validateEntry} vouches for. */

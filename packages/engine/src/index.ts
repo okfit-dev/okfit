@@ -287,6 +287,7 @@ export {
 	REASONS,
 	REASON_NEXT,
 	SettleDropRefusalCode,
+	backupTopic,
 	settleCheckouts,
 	settleNext,
 	signInBackground,

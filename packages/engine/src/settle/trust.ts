@@ -222,8 +222,10 @@ export const isUnamended = (text: string): boolean => {
 	return author !== undefined && author === committer;
 };
 
+const TOPIC_TRAILER = "Okfit-Topic: ";
+
 /** The trailers every local commit okfit makes for `entry` carries. */
-const trailersOf = (entry: InFlightEntry) => [`Okfit-Topic: ${entry.topic}`, `Okfit-Branch: ${entry.branch}`];
+const trailersOf = (entry: InFlightEntry) => [`${TOPIC_TRAILER}${entry.topic}`, `Okfit-Branch: ${entry.branch}`];
 
 /**
  * Whether a commit's raw text carries all of `trailers` ({@link hasTrailers} on its message).
@@ -237,6 +239,15 @@ export const carries = (text: string, trailers: ReadonlyArray<string>): boolean 
 
 /** Whether a commit's raw text carries both trailers of `entry`: what every local commit okfit makes for it does. */
 const madeFor = (text: string, entry: InFlightEntry): boolean => carries(text, trailersOf(entry));
+
+/**
+ * Whether a commit's raw text reads as one okfit made for one of `entries`, local or pushed: it carries the topic's
+ * trailer and was not amended ({@link isUnamended}, with its gaps).
+ *
+ * @internal
+ */
+export const madeEarlier = (text: string, entries: ReadonlyArray<InFlightEntry>): boolean =>
+	isUnamended(text) && entries.some(({ topic }) => carries(text, [`${TOPIC_TRAILER}${topic}`]));
 
 /** {@link okfitMade}'s read, for a caller that opens the `inCheckout` scope and maps the failure. */
 const madeIn = (dir: string, entry: InFlightEntry, commit: string, made = madeFor) =>
@@ -257,10 +268,12 @@ const madeIn = (dir: string, entry: InFlightEntry, commit: string, made = madeFo
  */
 export const comesBack = (dir: string, entry: InFlightEntry) => madeIn(dir, entry, entry.localCommit);
 
-const TOPIC_TRAILER = "Okfit-Topic: ";
-
-/** The topic the trailer block of a commit's raw text names, or `""`. */
-const topicIn = (text: string): string => {
+/**
+ * The topic the trailer block of a commit's raw text names, or `""`.
+ *
+ * @internal
+ */
+export const topicIn = (text: string): string => {
 	const line = text
 		.replace(/\s+$/, "")
 		.split(/\r?\n/)
