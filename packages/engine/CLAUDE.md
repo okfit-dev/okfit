@@ -238,6 +238,7 @@ src/
                                 drift; `EngineOptions.disabledChecks` (check ids) marks a check `disabled-by-front-end`, so it is not run and reports nothing),
                                 engineFacts.ts (EngineFacts.ProjectRoot, the bundle's project root; EngineFacts.References, the set step's
                                 reference context per bundle, a source family compared structurally by `sameReferenceContext`;
+                                EngineFacts.DeclaredReferences, the names under the bundle's own `[references]`, sorted (a projection in configFacts.ts);
                                 EngineFacts.CitedReferences, document scope: the declared roots of the names one document's `resource`
                                 values cite (`citedNamesOf`), a family the runner keys by root and names, compared by `sameCitedReferences`;
                                 `untracked` reads it and judges a reference only under a root with `ReferenceRoot.own`: the consumer's repository names it
