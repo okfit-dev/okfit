@@ -456,7 +456,8 @@ src/
     leftoverTrees.ts           -- clearLeftoverTrees (removes the registered worktrees `owned` picks, then a branch, that a killed run
                                   left; the caller holds the lock and has checked the branch holds no commit but okfit's own),
                                   isTempTree, clearReplayLeftovers (the `okfit-submit/<topic>` branches and worktrees a killed replay
-                                  left, only those it can tell are okfit's; submit and settle call it under the lock before they push
+                                  left, only those it can tell are okfit's, and never one with a file not committed beside okfit's own
+                                  commit; submit and settle call it under the lock before they push
                                   or move anything) (all `@internal`)
   settle/
     trust.ts                   -- which commits of the in-flight record the checkout holds and which okfit made (all `@internal`): readHeld,

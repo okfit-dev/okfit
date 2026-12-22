@@ -41,11 +41,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T06:57:24Z
+  at: 2026-12-22T07:42:18Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: fff643cb707227b4
+    body: a9654dd0776fb998
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:26Z
@@ -425,12 +425,15 @@ flow.
 - A submit, and a settle that may write (`--remote-only` included), remove the
   `okfit-submit/<topic>` branch and temporary worktree a killed run left before they push
   or move anything, when they can tell those are okfit's. A person's commit there keeps
-  the branch and its worktree; edits not committed in a worktree that goes are lost with
-  it. A run that stops earlier leaves both for the next one: a submit with nothing to
+  the branch and its worktree. So does a changed or untracked file beside okfit's own
+  commit, since okfit leaves that worktree clean, and a status that cannot be read: no
+  edit is lost where okfit can tell. It cannot tell in a worktree with no commit yet, where
+  the replay's own files are not committed either, nor for a file git ignores: those go
+  with the worktree. A run that stops earlier leaves both for the next one: a submit with nothing to
   submit, refused by its first checks or with `--check`, and a settle with nothing in
   flight, with `--check`, or in the background behind an unfinished move or a commit left
-  behind. A branch they cannot tell stays and blocks that topic with `branch-exists`: one
-  with a person's commit, or one with no commit whose worktree is already gone.
+  behind. A branch that stays blocks its topic with `branch-exists`: one with a person's
+  commit or edits, or one with no commit whose worktree is already gone.
 - The lock is in the git directory, which each linked worktree of a repository has for
   itself, while branches and the list of worktrees are shared. When two linked worktrees
   of one knowledge repository are both checkouts, a run in one can take the live replay of

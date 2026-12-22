@@ -1,6 +1,6 @@
 import type { WorktreeEntry } from "@effected/git";
 import { Git, GitRef } from "@effected/git";
-import { Effect, Option } from "effect";
+import { Effect, FileSystem, Option } from "effect";
 import { carries, isUnamended } from "../settle/trust.js";
 import { inCheckout } from "./edits.js";
 import { isTopic } from "./policy.js";
@@ -82,6 +82,19 @@ const holds = (dir: string, followed: string, tip: string, topic: string) =>
 	);
 
 /**
+ * Whether nothing in the worktree at `path` would be lost with it: git lists no change and no untracked file, or the
+ * directory is gone. `false` too when that cannot be read. An ignored file is not listed, so it is not seen.
+ */
+const holdsNoEdit = (path: string) =>
+	Effect.gen(function* () {
+		if (!(yield* (yield* FileSystem.FileSystem).exists(path))) return true;
+		return (yield* (yield* Git).status(path, { untrackedFiles: "normal" })).length === 0;
+	}).pipe(
+		inCheckout,
+		Effect.orElseSucceed(() => false),
+	);
+
+/**
  * Removes what a replay that was killed left in the checkout: its registered worktree, then its `okfit-submit/<topic>`
  * branch. Call it only under the checkout's lock, where no other run on that checkout can own them. The lock is per git
  * directory: a run in another linked worktree of the same repository holds its own, and its live replay is not told apart.
@@ -90,8 +103,12 @@ const holds = (dir: string, followed: string, tip: string, topic: string) =>
  * A name alone does not make a branch okfit's. It goes when it holds exactly one commit beyond `origin/<followed>`, one
  * okfit made for the topic, or when it holds none and is checked out in okfit's own temporary worktree. A branch with
  * any other commit stays, and so does the worktree on it: someone committed there. A detached worktree goes when its
- * `HEAD` holds nothing beyond `origin/<followed>`. Files not committed in a worktree that goes are lost with it: the
- * replay's own are copies of what the checkout or the record still holds, but a person's edits there are not looked for.
+ * `HEAD` holds nothing beyond `origin/<followed>`.
+ *
+ * okfit leaves the worktree clean once it has committed, so a changed or untracked file beside okfit's own commit is a
+ * person's: the branch and its worktree stay then, and also when the worktree's status cannot be read. Before that
+ * commit the replay's own files, copies of what the checkout or the record still holds, are not committed either, and a
+ * person's edits among them cannot be told apart: they are lost with the worktree. So is a file git ignores.
  *
  * Best effort: what cannot be read or removed is left for the run to refuse (`branch-exists`). So is a branch that holds
  * no commit and has lost its worktree, since nothing shows whose it is. A `followed` that is not a branch name removes
@@ -99,7 +116,10 @@ const holds = (dir: string, followed: string, tip: string, topic: string) =>
  *
  * @internal
  */
-export const clearReplayLeftovers = (dir: string, followed: string): Effect.Effect<void, never, Git> =>
+export const clearReplayLeftovers = (
+	dir: string,
+	followed: string,
+): Effect.Effect<void, never, Git | FileSystem.FileSystem> =>
 	Effect.gen(function* () {
 		if (!GitRef.isBranchName(followed)) return;
 		const git = yield* Git;
@@ -117,7 +137,10 @@ export const clearReplayLeftovers = (dir: string, followed: string): Effect.Effe
 			const topic = ref.slice((HEADS + REPLAY_PREFIX).length);
 			if (!isTopic(topic)) continue;
 			const held = yield* holds(dir, followed, sha, topic);
-			if (held === "other" || (held === "nothing" && !replays.some((tree) => tree.branch === ref))) continue;
+			const standing = replays.filter((tree) => tree.branch === ref);
+			if (held === "other" || (held === "nothing" && standing.length === 0)) continue;
+			if (held === "okfit" && !(yield* Effect.forEach(standing, ({ path }) => holdsNoEdit(path))).every(Boolean))
+				continue;
 			// The branch stays while a worktree stands on it: one that could not be removed, or a person's.
 			yield* clearLeftoverTrees(dir, (tree) => tree.branch === ref && isReplayTree(tree), ref.slice(HEADS.length));
 		}

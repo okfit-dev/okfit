@@ -55,6 +55,15 @@ const KILLED: ReadonlyArray<readonly [string, Plant]> = [
 			Effect.map(plantLeftover(world, "fix-a"), (tree) => rmSync(dirname(tree), { recursive: true, force: true })),
 	],
 	[
+		"after its commit, with its temporary directory gone since",
+		(world) =>
+			Effect.gen(function* () {
+				const tree = yield* plantLeftover(world, "fix-a");
+				yield* commitIn(tree, okfitMessage("fix-a"));
+				rmSync(dirname(tree), { recursive: true, force: true });
+			}),
+	],
+	[
 		"between removing the worktree and the branch",
 		(world) =>
 			Effect.gen(function* () {
@@ -105,6 +114,35 @@ const FOREIGN: typeof KILLED = [
 				// An amend keeps the author time; the explicit one stands for a commit made earlier than this second.
 				const date = "2026-01-01T00:00:00Z";
 				yield* GitFixture.git(tree, ["commit", "-q", "--amend", "--no-edit", "--date", date]);
+			}),
+	],
+	// okfit leaves the worktree of its own commit clean, so whatever is not committed there is a person's.
+	[
+		"an untracked file beside okfit's commit",
+		(world) =>
+			Effect.gen(function* () {
+				const tree = yield* plantLeftover(world, "fix-a");
+				yield* commitIn(tree, okfitMessage("fix-a"));
+				writeFileSync(join(tree, "beta/mine.md"), NOTE("\n\nMine."));
+			}),
+	],
+	[
+		"an uncommitted edit over okfit's commit",
+		(world) =>
+			Effect.gen(function* () {
+				const tree = yield* plantLeftover(world, "fix-a");
+				yield* commitIn(tree, okfitMessage("fix-a"));
+				writeFileSync(join(tree, "beta/left.md"), NOTE("\n\nMine."));
+			}),
+	],
+	[
+		"okfit's commit in a worktree whose status cannot be read",
+		(world) =>
+			Effect.gen(function* () {
+				const tree = yield* plantLeftover(world, "fix-a");
+				yield* commitIn(tree, okfitMessage("fix-a"));
+				const index = yield* GitFixture.git(tree, ["rev-parse", "--path-format=absolute", "--git-path", "index"]);
+				writeFileSync(index.trim(), "not an index");
 			}),
 	],
 ];
