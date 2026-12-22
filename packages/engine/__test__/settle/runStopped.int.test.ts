@@ -4,14 +4,15 @@
 
 // A move that stopped after its switch leaves unsubmitted edits only in its backup: every foreground settle names that
 // file until the edits are back. And a recorded commit the checkout no longer holds is put back.
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { assert, layer } from "@effect/vitest";
-import { Git } from "@effected/git";
+import { Git, GitCommandError } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import { Effect, Option } from "effect";
 import { submitCheckouts } from "../../src/submit/index.js";
-import { assertKilled, killAfterSwitch } from "../utils/settleCrash.js";
+import type { InFlightFile } from "../../src/submit/inflight.js";
+import { STOPS, assertKilled, killAfterSwitch, killAfterWrite } from "../utils/settleCrash.js";
 import type { SettleGitHub, SettleWorld } from "../utils/settleWorld.js";
 import {
 	addPull,
@@ -353,4 +354,186 @@ layer(submitPlatform)("settleCheckouts: a recorded commit the checkout no longer
 			}).pipe(Effect.provide(github.layer));
 		},
 	);
+});
+
+/** Another clone deletes beta/idea.md on the followed branch: a patch of an edit to it can then never apply. */
+const upstreamDeletesBeta = (world: SettleWorld) =>
+	Effect.gen(function* () {
+		const other = join(world.dir, "deleter");
+		yield* GitFixture.git(world.dir, ["clone", "-q", world.remote.path, other]);
+		yield* GitFixture.git(other, ["rm", "-q", "beta/idea.md"]);
+		yield* GitFixture.git(other, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "delete"]);
+		yield* GitFixture.git(other, ["push", "-q", "origin", "HEAD:main"]);
+		rmSync(other, { recursive: true, force: true });
+	});
+
+/** fix-a's pull request updated, its finishing move still to be made, and an unsubmitted edit to beta/idea.md. */
+const unfinished = (world: SettleWorld, github: SettleGitHub) =>
+	Effect.gen(function* () {
+		const fixed = { "alpha/idea.md": NOTE("\n\nMine, fixed.") };
+		const a = yield* workingEntry(world, "fix-a", fixed, 1);
+		const before = yield* localEntry(world, "fix-a", MINE, 1);
+		yield* world.write("alpha/idea.md", fixed["alpha/idea.md"]);
+		yield* world.write("beta/idea.md", NOTE("\n\nUnsubmitted."));
+		addPull(github, 1, "fix-a", Option.getOrThrow(a.pushedCommit), REVIEW);
+		yield* writeRecord(world, [a], [], [{ topic: "fix-a", commit: before.localCommit }]);
+		yield* upstreamDeletesBeta(world);
+	});
+
+/** Fails the checkout's first index reset, as git itself can. */
+const failIndexReset =
+	(checkout: string) =>
+	<A, E, R>(run: Effect.Effect<A, E, R>) => {
+		let failed = false;
+		return run.pipe(
+			Effect.updateService(Git, (real) => ({
+				...real,
+				reset: (cwd, options) => {
+					if (failed || cwd !== checkout || options?.mode !== "mixed") return real.reset(cwd, options);
+					failed = true;
+					return Effect.fail(
+						GitCommandError.make({ kind: "failed", args: ["reset"], cwd, exitCode: 1, stderr: "fault\n" }),
+					);
+				},
+			})),
+		);
+	};
+
+layer(submitPlatform)("settleCheckouts: an edit only its backup holds, the move not reported", (it) => {
+	it.effect("a finishing move killed after its last record write: the next settles name the backup", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* unfinished(world, github);
+			yield* assertKilled(settleIn(world, github, "foreground").pipe(killAfterWrite(STOPS.retired)));
+			assert.isUndefined(readIn(world, "beta/idea.md"), "control: the edit is not in the tree");
+			assert.deepStrictEqual((yield* readRecord(world)).retired, [], "control: the move was recorded");
+
+			const report = settledOf(yield* settleIn(world, github, "foreground"));
+			assert.deepStrictEqual(report.outcomes, [{ _tag: "Waiting", topic: "fix-a", pr: 1, on: "approval" }]);
+			assert.lengthOf(report.leftover, 1);
+			assert.include(textOf(world, report.leftover[0]), "Unsubmitted.");
+			assert.notInclude(textOf(world, report.leftover[0]), "Mine, fixed.", "only the patch that did not apply is kept");
+			assert.deepStrictEqual(yield* leftoverIn(world, github), report.leftover, "and the one after");
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("the same move reported: its backup is saved, says nothing of a stop, and is not named again", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* unfinished(world, github);
+			const report = settledOf(yield* settleIn(world, github, "foreground"));
+			assert.deepStrictEqual([report.saved.length, report.leftover], [1, []]);
+			assert.deepStrictEqual(report.unapplied, ["beta/idea.md"]);
+			assert.match(textOf(world, report.saved[0]), /^diff --git /);
+			assert.deepStrictEqual(yield* leftoverIn(world, github), []);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("a put-back whose index reset fails: that run and the next ones name the backup", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const a = yield* localEntry(world, "fix-a", MINE, 1);
+			addPull(github, 1, "fix-a", a.localCommit, REVIEW);
+			yield* writeRecord(world, [a]);
+			yield* git(world, "switch", "-q", "main");
+			yield* git(world, "branch", "-q", "-D", "okf/local");
+			yield* world.write("beta/idea.md", NOTE("\n\nUnsubmitted."));
+			yield* upstreamDeletesBeta(world);
+			const failed = settledOf(yield* settleIn(world, github, "foreground").pipe(failIndexReset(world.checkout)));
+			const [outcome] = failed.outcomes;
+			assert.strictEqual(outcome?._tag === "Failed" ? outcome.operation : "", "index-reset", JSON.stringify(failed));
+			assert.isUndefined(readIn(world, "beta/idea.md"), "control: the edit is not in the tree");
+			assert.lengthOf(failed.leftover, 1);
+			assert.include(textOf(world, failed.leftover[0]), "Unsubmitted.");
+			const next = settledOf(yield* settleIn(world, github, "foreground"));
+			assert.deepStrictEqual(next.outcomes, [{ _tag: "Waiting", topic: "fix-a", pr: 1, on: "approval" }]);
+			assert.deepStrictEqual(next.leftover, failed.leftover);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	/** fix-a merged, an unsubmitted edit its Land cannot apply again, and another one to submit. */
+	const landing = (world: SettleWorld, github: SettleGitHub) =>
+		Effect.gen(function* () {
+			yield* merged(world, github);
+			yield* upstreamDeletesBeta(world);
+			yield* world.write("beta/idea.md", NOTE("\n\nUnsubmitted."));
+			yield* world.write("alpha/c.md", NOTE("\n\nC."));
+		});
+
+	it.effect("a submit killed after its settle step moved the checkout: the next settle names the step's backup", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* landing(world, github);
+			const opened = (now: InFlightFile) => now.entries[0]?.topic === "fix-c";
+			yield* assertKilled(submitTopic(world, "fix-c").pipe(killAfterWrite(opened)));
+			const names = yield* leftoverIn(world, github);
+			assert.lengthOf(names, 1);
+			assert.include(textOf(world, names[0]), "Unsubmitted.");
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("a submit that reports its settle step's backup: not named again", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* landing(world, github);
+			const outcome = yield* submitTopic(world, "fix-c");
+			assert.strictEqual(outcome?._tag, "Submitted", JSON.stringify(outcome));
+			assert.lengthOf(outcome?.settled?.saved ?? [], 1);
+			assert.match(textOf(world, outcome?.settled?.saved[0]), /^diff --git /);
+			addPull(github, 1, "fix-c", (yield* readRecord(world)).entries[0]?.localCommit ?? "", REVIEW);
+			assert.deepStrictEqual(yield* leftoverIn(world, github), []);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	/** fix-a marked for a failed check, its fix in beta/idea.md. */
+	const updating = (world: SettleWorld, github: SettleGitHub) =>
+		Effect.gen(function* () {
+			const a = yield* localEntry(world, "fix-a", MINE, 1);
+			yield* git(world, "push", "-q", world.remote.path, `${a.localCommit}:refs/heads/okf/fix-a`);
+			addPull(github, 1, "fix-a", a.localCommit);
+			yield* writeRecord(world, [a]);
+			github.failedChecks.set(1, ["ci / test"]);
+			yield* settleIn(world, github, "foreground");
+			yield* world.write("beta/idea.md", NOTE("\n\nThe fix."));
+		});
+	/** The last write of a Resolve's record: the entry's change is working edits now. */
+	const carriedBack = (now: InFlightFile, before: InFlightFile) =>
+		now.entries[0]?.localCommit === "" && before.entries[0]?.localCommit !== "";
+
+	it.effect("an update's own move, killed after its last record write or not: the next settle names its backup", () =>
+		Effect.gen(function* () {
+			for (const killed of [true, false]) {
+				const github = fakeGitHub();
+				yield* Effect.gen(function* () {
+					const world = yield* makeWorld();
+					yield* updating(world, github);
+					yield* upstreamDeletesBeta(world);
+					const run = submitTopic(world, "fix-a");
+					if (killed) yield* assertKilled(run.pipe(killAfterWrite(carriedBack)));
+					else assert.strictEqual((yield* run)?._tag, "Conflict");
+					assert.isUndefined(readIn(world, "beta/idea.md"), "control: the fix is not in the tree");
+					// Submit has no field for the backup of its own move, so only the line in the file can tell.
+					const names = yield* leftoverIn(world, github);
+					assert.lengthOf(names, 1, `killed: ${killed}`);
+					assert.include(textOf(world, names[0]), "The fix.");
+				}).pipe(Effect.provide(github.layer));
+			}
+		}),
+	);
+
+	it.effect("an update whose edits all came back leaves nothing to name", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* updating(world, github);
+			assert.strictEqual((yield* submitTopic(world, "fix-a"))?._tag, "Updated");
+			github.failedChecks.clear();
+			assert.deepStrictEqual(yield* leftoverIn(world, github), []);
+		}).pipe(Effect.provide(github.layer));
+	});
 });

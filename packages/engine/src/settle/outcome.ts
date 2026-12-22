@@ -111,7 +111,8 @@ export type SettleRefusalCode = SubmitRefusal["code"] | "drop-needs-foreground" 
  * checkout moves, `saved` (patch files this run kept under the git directory, relative to it), `unapplied` (paths
  * whose edit okfit could not confirm is fully in the working tree: saved, check it), `leftover` (backups that may hold
  * edits the working tree does not have: every one an earlier run left when this run moved the checkout, and in a
- * foreground run each one whose move stopped and whose edits the working tree does not show; never removed) and
+ * foreground run each one whose edits the working tree does not show and whose move stopped before a report named it,
+ * or was an update's, which names none; never removed) and
  * `overwrittenGenerated` (generated files whose working edits the move replaced). `Busy`: another run holds the
  * checkout's lock, nothing changed. `Refused`: the checkout was refused, with submit's preflight code or
  * `drop-needs-foreground`.

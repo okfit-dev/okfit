@@ -42,6 +42,12 @@ export interface SettleRun {
 	readonly signing: Effect.Effect<Signing, SubmitRefusal, Git>;
 	/** The entries whose recorded local commit is neither held nor okfit's own (`untrustedIndexes`): never acted on. */
 	readonly untrusted: ReadonlySet<number>;
+	/**
+	 * The caller reports every patch file the moves kept (`MovesDone.saved`) and then takes the "move stopped" line off
+	 * them (`finishReported`). Absent for an update, whose outcome names no file: a move whose edits all came back takes
+	 * the line off itself, and any other keeps it, so the next foreground settle names the file.
+	 */
+	readonly reportsSaved?: true;
 }
 
 /**

@@ -20,8 +20,8 @@ import type { Signing } from "../submit/signing.js";
 import { resolveSigning } from "../submit/signing.js";
 import type { SettleJob } from "./change.js";
 import { fetchTip } from "./change.js";
-import type { BackupJob } from "./checkout.js";
-import { refuseStrays, stoppedBackups } from "./checkout.js";
+import type { BackupJob, ReportedBackups } from "./checkout.js";
+import { finishReported, refuseStrays, stoppedBackups } from "./checkout.js";
 import type { SettleRun, Step } from "./entry.js";
 import { invalidIndexes, recordedCommits, refusalReason, settleEntry, shownPr, shownTopic } from "./entry.js";
 import { makeLedger } from "./ledger.js";
@@ -157,6 +157,9 @@ export const settleCheckouts = Effect.fn("Settle.settleCheckouts")(function* (se
 	const session = githubSession(options.token ?? Option.none(), access, scope);
 	const tokenValue = session.tokenValue;
 
+	/** The backups this run's reports name. Submit's own settle step (`lockHeld`) leaves them to the submit. */
+	const reported: Array<ReportedBackups> = [];
+
 	/** A checkout's typed failure as its report. */
 	const asOutcome = (checkout: CheckoutEntry) => (error: SettleFailure) =>
 		Effect.succeed(
@@ -239,10 +242,19 @@ export const settleCheckouts = Effect.fn("Settle.settleCheckouts")(function* (se
 						? withStopped({ checkout, dir, gitDir }, report)
 						: Effect.succeed(report),
 				),
+				Effect.tap((report) =>
+					Effect.sync(() => {
+						const settled = Option.getOrUndefined(report);
+						if (settled?._tag === "Settled" && options.lockHeld !== true)
+							reported.push({ gitDir, saved: settled.saved });
+					}),
+				),
 			);
 		}).pipe(Effect.catch(asOutcome(checkout)));
 
 	const reports = yield* Effect.forEach(selected, settleOne);
+	// Only now is every kept backup sure to be named, so only now do they stop saying that their move stopped.
+	yield* finishReported(reported);
 	return reports.flatMap((report) => Option.toArray(report));
 }, Effect.scoped);
 
@@ -561,6 +573,7 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 					: resolveSigning(policy, dir).pipe(Effect.tap((value) => Effect.sync(() => (signing = Option.some(value))))),
 			),
 			untrusted,
+			reportsSaved: true,
 		};
 		// A retired commit of a finished move leaves the record: one the checkout no longer holds, and one the followed
 		// branch holds, which no move could leave out of `HEAD`.

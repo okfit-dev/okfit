@@ -11,6 +11,7 @@ import { MountGitError } from "../mounts/plumbing.js";
 import { OBJECT_ID, bundleRootsOf, failWith, inCheckout, isGenerated, printable, withTreeAt } from "../submit/edits.js";
 import type { ConflictedPath, InFlightEntry, InFlightRecordError } from "../submit/inflight.js";
 import { clearLeftoverTrees, isTempTree } from "../submit/leftoverTrees.js";
+import { withCheckoutLock } from "../submit/lock.js";
 import { isTopic } from "../submit/policy.js";
 import { LOCAL_BRANCH, REPLAY_PREFIX, sameBytes, wouldLose } from "../submit/publish.js";
 import type { SettleJob } from "./change.js";
@@ -899,6 +900,8 @@ interface Part {
 	/** The paths the patch touches, read before and after its apply for the labels. */
 	readonly paths: ReadonlyArray<string>;
 	readonly apply: boolean;
+	/** The unsubmitted path it carries; `undefined` for the marked entry's patch, whose commit the record names. */
+	readonly carried: string | undefined;
 	/** The path and what it must hold for the patch to leave the backup; `undefined`: it never leaves. */
 	readonly expected: { readonly rel: string; readonly held: Held } | undefined;
 }
@@ -913,14 +916,22 @@ const partsOf = (
 	target: ReadonlySet<string>,
 	marked: { readonly patch: Uint8Array; readonly paths: ReadonlyArray<string> } | undefined,
 ): ReadonlyArray<Part> => [
-	...(marked === undefined ? [] : [{ patch: marked.patch, paths: marked.paths, apply: true, expected: undefined }]),
+	...(marked === undefined
+		? []
+		: [{ patch: marked.patch, paths: marked.paths, apply: true, carried: undefined, expected: undefined }]),
 	...snapshot.items.map(({ rel, held, patch }) => {
 		// Asked of the index, not of HEAD: the switch removes what the index holds that the new tree does not.
 		const leftInPlace = !snapshot.indexed.has(rel) && !target.has(rel);
 		const nothing = held._tag === "Absent" && !target.has(rel);
 		// Only a regular file or an absence can be confirmed; a link or anything else keeps its patch.
 		const confirmable = held._tag === "File" || held._tag === "Absent";
-		return { patch, paths: [rel], apply: !(leftInPlace || nothing), expected: confirmable ? { rel, held } : undefined };
+		return {
+			patch,
+			paths: [rel],
+			apply: !(leftInPlace || nothing),
+			carried: rel,
+			expected: confirmable ? { rel, held } : undefined,
+		};
 	}),
 ];
 
@@ -973,7 +984,7 @@ const conflictCandidates = (
 const recordNotWritten = () =>
 	new CheckoutNotBuilt({ message: "the in-flight record could not be written before the switch, so nothing moved" });
 
-/** How the first line of a backup opens until its patches were applied again; the carried paths follow, as JSON. */
+/** How the first line of a backup opens until {@link finishBackups} takes it off; the carried paths follow, as JSON. */
 const STOPPED = "okfit: the move that saved these edits stopped before they were applied again: ";
 
 /** One carried path as that line names it: `oid` null for an absence, no `oid` when its content could not be read. */
@@ -991,13 +1002,19 @@ const carriedPath = (path: string, held: CheckoutExpectation | undefined): Carri
 		: { path, oid: Option.getOrNull(held.oid), ...(held.mode === undefined ? {} : { mode: held.mode }) };
 
 /**
- * The line that says a backup's move has not finished, with every unsubmitted edit it carries. `git apply` skips text
- * before the first `diff --git`, so the file still applies as it is.
+ * A backup of `parts`: while they carry unsubmitted edits, first the line that says its move has not finished, with
+ * every such edit, then each patch. `git apply` skips text before the first `diff --git`, so the file still applies as
+ * it is. A marked entry's patch alone needs no line: the record still names that commit.
  */
-const stoppedLine = (snapshot: Snapshot): Uint8Array => {
+const backupOf = (snapshot: Snapshot, parts: ReadonlyArray<Part>): Uint8Array => {
 	const expected = new Map(snapshot.expected.map((entry) => [entry.path, entry]));
-	const paths = snapshot.items.map(({ rel }) => carriedPath(rel, expected.get(rel)));
-	return new TextEncoder().encode(`${STOPPED}${JSON.stringify(paths)}\n`);
+	const paths = parts.flatMap(({ carried }) =>
+		carried === undefined ? [] : [carriedPath(carried, expected.get(carried))],
+	);
+	const patches = parts.map((part) => part.patch);
+	return concat(
+		paths.length === 0 ? patches : [new TextEncoder().encode(`${STOPPED}${JSON.stringify(paths)}\n`), ...patches],
+	);
 };
 
 /** The first line of a file, decoded without the rest of it. */
@@ -1039,19 +1056,64 @@ export const stoppedBackups = (
 	}).pipe(inCheckout);
 
 /**
+ * Takes the first line that says a move stopped off each of `names` (as `CheckoutResult.saved`) that has one: its move
+ * is recorded and the file is reported, so {@link stoppedBackups} no longer names it. Until then the line stays, or a run
+ * killed in between would leave an edit only the backup holds named by no report. Best effort: a file it cannot rewrite
+ * keeps its line, a needless notice. The caller holds the checkout's lock.
+ *
+ * @internal
+ */
+export const finishBackups = (
+	gitDir: string,
+	names: ReadonlyArray<string>,
+): EffectType.Effect<void, never, FileSystem.FileSystem | Path.Path> =>
+	Effect.forEach(
+		names,
+		(name) =>
+			Effect.gen(function* () {
+				const fs = yield* FileSystem.FileSystem;
+				const file = join(gitDir, name);
+				const bytes = yield* fs.readFile(file);
+				const line = firstLine(bytes);
+				if (!line.startsWith(STOPPED)) return;
+				yield* AtomicFile.write(file, bytes.subarray(bytes.indexOf(0x0a) + 1), { confineTo: gitDir });
+			}).pipe(Effect.ignore),
+		{ discard: true },
+	);
+
+/**
+ * The patch files a checkout's report names, under its git directory.
+ *
+ * @internal
+ */
+export interface ReportedBackups {
+	readonly gitDir: string;
+	readonly saved: ReadonlyArray<string>;
+}
+
+/**
+ * {@link finishBackups} for a whole run, once every checkout's report is made: a run killed while it settles or submits
+ * a later checkout prints nothing. Takes each checkout's lock again; one another run holds keeps its lines.
+ *
+ * @internal
+ */
+export const finishReported = (
+	reported: ReadonlyArray<ReportedBackups>,
+): EffectType.Effect<void, never, FileSystem.FileSystem | Path.Path> =>
+	Effect.forEach(
+		reported.filter(({ saved }) => saved.length > 0),
+		({ gitDir, saved }) => withCheckoutLock(gitDir, finishBackups(gitDir, saved)).pipe(Effect.ignore),
+		{ discard: true },
+	);
+
+/**
  * Step 7, a copy of every part's patch (the marked one and every carried path's, re-applied or not) written before
  * the switch as `okfit-settle/unsubmitted-<tip>[-n].patch`, so a run that stops after it loses nothing. A name
- * anything holds, a link included (never followed), is passed over. While it carries unsubmitted edits its first line is
- * {@link stoppedLine}, which only {@link settleBackup} takes away: a marked entry's patch alone needs none, since the
- * record still names that commit.
+ * anything holds, a link included (never followed), is passed over. While it carries unsubmitted edits its first line
+ * says so ({@link backupOf}).
  */
-const writeBackup = (job: SettleJob, tip: string, snapshot: Snapshot, parts: ReadonlyArray<Uint8Array>) =>
-	saveFresh(
-		job,
-		join(settleDirOf(job), backupStem(tip)),
-		concat(snapshot.items.length === 0 ? parts : [stoppedLine(snapshot), ...parts]),
-		"the unsubmitted edits",
-	);
+const writeBackup = (job: SettleJob, tip: string, snapshot: Snapshot, parts: ReadonlyArray<Part>) =>
+	saveFresh(job, join(settleDirOf(job), backupStem(tip)), backupOf(snapshot, parts), "the unsubmitted edits");
 
 /**
  * Step 8, the last read and the switch in one `inCheckout` scope: {@link assertUnchanged}, then a conditional checkout (the kit's `checkoutExpecting`) by
@@ -1150,11 +1212,11 @@ const reapplyAll = (job: SettleJob, parts: ReadonlyArray<Part>) =>
 		// The rule, asked once every part has been applied: what the work tree holds now is what the agent keeps.
 		const conflicted = new Set<string>();
 		const unappliedPaths = new Set<string>();
-		const kept: Array<Uint8Array> = [];
+		const kept: Array<Part> = [];
 		for (const outcome of outcomes) {
 			const expected = outcome.part.expected;
 			if (expected !== undefined && holdsExactly(yield* holding(job, expected.rel), expected.held)) continue;
-			kept.push(outcome.part.patch);
+			kept.push(outcome.part);
 			for (const path of outcome.conflicted) conflicted.add(path);
 			for (const path of outcome.unapplied) unappliedPaths.add(path);
 		}
@@ -1171,10 +1233,11 @@ const reapplyAll = (job: SettleJob, parts: ReadonlyArray<Part>) =>
 
 /**
  * The backup once the patches are applied: removed when every patch left it under {@link reapplyAll}'s rule, else
- * rewritten to hold exactly the ones that stay, without the line that says its move stopped. Answers the file kept, if
- * any. A failure leaves more in it, never less.
+ * rewritten to hold exactly the ones that stay. The line that says its move stopped stays too, for their paths: the move
+ * is neither recorded nor reported yet ({@link finishBackups}). Answers the file kept, if any. A failure leaves more in
+ * it, never less.
  */
-const settleBackup = (job: SettleJob, backup: string | undefined, kept: ReadonlyArray<Uint8Array>) =>
+const settleBackup = (job: SettleJob, snapshot: Snapshot, backup: string | undefined, kept: ReadonlyArray<Part>) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		if (backup === undefined) return undefined;
@@ -1182,7 +1245,7 @@ const settleBackup = (job: SettleJob, backup: string | undefined, kept: Readonly
 			yield* fs.remove(backup).pipe(Effect.ignore);
 			return undefined;
 		}
-		yield* AtomicFile.write(backup, concat(kept), { confineTo: job.gitDir }).pipe(Effect.ignore);
+		yield* AtomicFile.write(backup, backupOf(snapshot, kept), { confineTo: job.gitDir }).pipe(Effect.ignore);
 		return backup;
 	});
 
@@ -1259,7 +1322,8 @@ const resetIndex = (job: SettleJob, tip: string) =>
  *    by the switch and is not applied again. One rule decides what leaves the backup: a carried path's patch does only
  *    when the path then holds exactly the snapshot's bytes and executable bit, or nothing where the snapshot had
  *    nothing. Every other patch stays saved, whatever git reported, and the marked entry's always does (Resolve is a
- *    conflict). The backup is rewritten to exactly the patches that stay, or removed when none does. Labels only: a
+ *    conflict). The backup is rewritten to exactly the patches that stay, or removed when none does; its first line, which says the move stopped, stays until
+ *    the caller has recorded and reported the move (`finishBackups`). Labels only: a
  *    path of a saved patch is `conflicted` when git reported it conflicted, the apply changed its bytes (read just
  *    before and after, as git checked them out) and it holds marker lines, and `unapplied` otherwise. The marked
  *    patch's paths come from its commit, never the record. Last, the index is reset to the new commit.
@@ -1268,7 +1332,7 @@ const resetIndex = (job: SettleJob, tip: string) =>
  * `HEAD` as they were: `CheckoutNotBuilt`
  * (or `MountGitError` for a refusal); the git directory may keep the withdraw patch and the backup. Step 9 never
  * fails the result for a patch; only a failure to reset the index fails it (`MountGitError`), after the switch, with
- * every edit in the work tree. An `okfit-settle/` the run leaves empty is removed. No network call is made.
+ * every edit in the work tree or in the backup, whose first line then stays. An `okfit-settle/` the run leaves empty is removed. No network call is made.
  *
  * @internal
  */
@@ -1306,18 +1370,10 @@ export const rebuildCheckout = (
 			const listed = yield* conflictCandidates(job, built.tip, parts, snapshot, markedPatch?.entry.localCommit);
 			if (listed.length > 0) yield* plan.listConflicts(listed).pipe(Effect.mapError(recordNotWritten));
 		}
-		const backup =
-			parts.length === 0
-				? undefined
-				: yield* writeBackup(
-						job,
-						built.tip,
-						snapshot,
-						parts.map((part) => part.patch),
-					);
+		const backup = parts.length === 0 ? undefined : yield* writeBackup(job, built.tip, snapshot, parts);
 		yield* switchTo(job, snapshot, backup, built.tip, onFollowed);
 		const applied = yield* reapplyAll(job, parts);
-		const kept = yield* settleBackup(job, backup, applied.kept);
+		const kept = yield* settleBackup(job, snapshot, backup, applied.kept);
 		yield* resetIndex(job, built.tip);
 		return {
 			localCommits: built.localCommits,

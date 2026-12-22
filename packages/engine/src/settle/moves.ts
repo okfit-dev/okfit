@@ -3,7 +3,14 @@ import { failureText } from "../failureText.js";
 import { OBJECT_ID, printable } from "../submit/edits.js";
 import type { InFlightEntry, RetiredCommit } from "../submit/inflight.js";
 import type { CheckoutPlan, CheckoutResult, DropPlan, SavedDrop } from "./checkout.js";
-import { CheckoutNotBuilt, dropPatchPathFor, patchPathFor, rebuildCheckout, saveDropped } from "./checkout.js";
+import {
+	CheckoutNotBuilt,
+	dropPatchPathFor,
+	finishBackups,
+	patchPathFor,
+	rebuildCheckout,
+	saveDropped,
+} from "./checkout.js";
 import type { SettleRun, Step } from "./entry.js";
 import { shownPr, shownTopic } from "./entry.js";
 import type { SettleOutcome } from "./outcome.js";
@@ -221,7 +228,7 @@ export interface CheckoutMoves {
  * (`notCarried`) is resolved in the same run. While an entry in `invalid` is in the record (one that fails
  * `validateEntry`, which `rebuildCheckout` refuses to keep, or whose recorded local commit is not trusted), no move but
  * a drop is made: each entry that wanted one is `Failed` `blocked`. A move that fails (`CheckoutNotBuilt`: nothing moved; a `MountGitError` after the switch: the
- * edits are in the work tree) leaves its entries in the record as they were and reports `Failed`; no further move is
+ * edits are in the work tree, or in a backup that still says its move stopped) leaves its entries in the record as they were and reports `Failed`; no further move is
  * made in this run. Nothing under the git directory's `okfit-settle/` is ever removed here.
  *
  * @internal
@@ -513,6 +520,7 @@ export const checkoutMoves = (
 				return;
 			}
 			const result = attempt.success;
+			if (run.reportsSaved !== true && result.unapplied.length === 0) yield* finishBackups(job.gitDir, result.saved);
 			for (const name of result.saved) saved.add(printable(name));
 			for (const path of result.unapplied) unapplied.add(printable(path));
 			for (const name of result.leftover) leftover.add(printable(name));

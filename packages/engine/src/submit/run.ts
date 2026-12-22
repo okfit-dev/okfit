@@ -8,6 +8,8 @@ import { failureText } from "../failureText.js";
 import { MountGitError } from "../mounts/plumbing.js";
 import { UnknownCheckoutError } from "../mounts/run.js";
 import type { SettleJob } from "../settle/change.js";
+import type { ReportedBackups } from "../settle/checkout.js";
+import { finishReported } from "../settle/checkout.js";
 import { recordedCommits } from "../settle/entry.js";
 import type { SettleReport } from "../settle/outcome.js";
 import { REASONS } from "../settle/outcome.js";
@@ -455,6 +457,9 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 	const session = githubSession(options.token, access, scope);
 	const tokenValue = session.tokenValue;
 
+	/** The backups the settle steps' reports name, each in its outcome's `settled`. */
+	const reported: Array<ReportedBackups> = [];
+
 	const submitOne = (checkout: CheckoutEntry) =>
 		Effect.gen(function* () {
 			const name = checkout.name;
@@ -631,6 +636,7 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 					if (policy.flow === "pull-request" && file.entries.length + file.retired.length + file.built.length > 0) {
 						reports = yield* settleFirst(set, checkout, options.token);
 						settled = settledBy(reports, file.conflicted);
+						if (Option.isSome(settled)) reported.push({ gitDir, saved: settled.value.saved });
 						file = yield* record.read(gitDir);
 						current = yield* collectEdits(checkout, set);
 						notCarried = current.notCarried;
@@ -792,5 +798,7 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 		});
 
 	const outcomes = yield* Effect.forEach(selected, submitOne);
+	// Not before: a submit killed after its settle step reports nothing, and the next settle then names the step's backup.
+	yield* finishReported(reported);
 	return outcomes.flatMap((outcome) => Option.toArray(outcome));
 }, Effect.scoped);
