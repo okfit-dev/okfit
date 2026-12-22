@@ -14,6 +14,7 @@ import { Shape, TYPE_RULE_KEYS, unknownFamilyKeys } from "@okfit/core";
 import { Option } from "effect";
 import { scaffoldsOf } from "../config/scaffolds.js";
 import type { BundleInputs } from "../engine/events.js";
+import { lintProfileOf } from "../profiles/load.js";
 
 /**
  * The narrow views of a bundle's config a check reads. Each is a fact over the bundle's inputs source that holds only
@@ -109,15 +110,7 @@ export const makeConfigFacts = (
 		path: configPath,
 	}));
 	const unknownLintKeys = projection<ReadonlyArray<UnknownLintKey>>("unknownLintKeys", [], ({ config, profile }) =>
-		unknownFamilyKeys(
-			config,
-			Option.getOrUndefined(
-				Option.map(profile, ({ manifest }) => ({
-					namespace: manifest.profile.name,
-					codes: Object.keys(manifest.codes ?? {}),
-				})),
-			),
-		),
+		unknownFamilyKeys(config, lintProfileOf(profile)),
 	);
 	const nonConcepts = projection<ReadonlyArray<string> | undefined>(
 		"nonConcepts",

@@ -1,6 +1,6 @@
-import type { AnyCheck, OkfitConfig, ProfileApi, ProfileManifest, ProfileRegister } from "@okfit/core";
+import type { AnyCheck, LintProfile, OkfitConfig, ProfileApi, ProfileManifest, ProfileRegister } from "@okfit/core";
 import { Check, Diagnostic, DiagnosticRange, Profile, ProfileFacts } from "@okfit/core";
-import { Effect, Path, Result, Schema } from "effect";
+import { Effect, Option, Path, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { plainLine } from "../render/plainLine.js";
 
@@ -82,6 +82,15 @@ export interface LoadedProfile {
 	readonly checks: ReadonlyArray<AnyCheck>;
 	readonly code: ProfileCodeState;
 }
+
+/** The loaded profile as core's unknown lint key functions take it, `undefined` when none is loaded. @internal */
+export const lintProfileOf = (profile: Option.Option<LoadedProfile>): LintProfile | undefined =>
+	Option.getOrUndefined(
+		Option.map(profile, ({ manifest }) => ({
+			namespace: manifest.profile.name,
+			codes: Object.keys(manifest.codes ?? {}),
+		})),
+	);
 
 /** The one key the contract check needs: a positive whole number, read apart from every other key of the manifest. */
 const ContractOnly = Schema.Struct({

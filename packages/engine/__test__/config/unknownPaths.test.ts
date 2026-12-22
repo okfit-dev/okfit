@@ -1,15 +1,16 @@
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import { GitHistory } from "@okfit/profiles";
 import { DateTime, Effect, Layer, Option } from "effect";
 import { readLocalOverlay } from "../../src/config/overlay.js";
-import { selectBundles } from "../../src/config/set.js";
+import { resolveProjectConfigFrom } from "../../src/config/resolve.js";
+import { resolveBundleSet, selectBundles } from "../../src/config/set.js";
 import { run } from "../../src/validate/run.js";
 import { runSet } from "../../src/validate/runSet.js";
 import { withDir } from "../utils/git.js";
-import { TestPlatform } from "../utils/platform.js";
+import { ResolvingPlatform, TestPlatform } from "../utils/platform.js";
 import { resolvedAt, resultOf, setAt, writeTree } from "../utils/set.js";
 
 const now = DateTime.makeUnsafe("2026-09-05T00:00:00Z");
@@ -28,6 +29,16 @@ describe("a misspelt [lint] key, whichever config file holds it", () => {
 				});
 				const overlay = yield* readLocalOverlay(join(dir, "okfit.toml"), join(dir, "okfit.local.toml"));
 				assert.deepStrictEqual(overlay.unknownPaths, { "lint.alpha_typo": true });
+			}).pipe(Effect.provide(TestPlatform)),
+		),
+	);
+
+	it.effect("a local file with no unknown top-level key still contributes an empty extensions table", () =>
+		withDir("okfit-unknown-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, { "okfit.toml": "mystery = 1\n", "okfit.local.toml": '[lint]\nstale = "info"\n' });
+				const overlay = yield* readLocalOverlay(join(dir, "okfit.toml"), join(dir, "okfit.local.toml"));
+				assert.deepStrictEqual(overlay, { extensions: {}, lint: { stale: "info" } });
 			}).pipe(Effect.provide(TestPlatform)),
 		),
 	);
@@ -270,6 +281,109 @@ brokn_links = "off"
 				assert.strictEqual(found.length, 1);
 				assert.include(found[0]?.message, '"lint.cooking"');
 			}),
+		),
+	);
+});
+
+describe("a config with no bundle of its own", () => {
+	const shared = { "shared/okfit.toml": '[bundle]\npath = "."\nprofile = "none"\n', "shared/index.md": "# Shared\n" };
+	const MOUNT = '[bundles.shared]\npath = "shared"\n';
+	/** The `config-unknown-key` issues of the set at a fresh project holding `tree`: file, severity and message. */
+	const issuesOf = (tree: Readonly<Record<string, string>>) =>
+		withDir("okfit-ownless-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, { ...shared, ...tree });
+				return (yield* setAt(dir)).issues
+					.filter((issue) => issue.code === "config-unknown-key")
+					.map((issue) => [relative(dir, issue.file), issue.severity, issue.message] as const);
+			}),
+		);
+
+	it.effect("names a misspelt switch, on the file that holds it", () =>
+		Effect.gen(function* () {
+			const found = yield* issuesOf({ "okfit.toml": `${MOUNT}[profiles]\ntrustd = true\n` });
+			assert.lengthOf(found, 1);
+			assert.deepStrictEqual(found[0]?.slice(0, 2), ["okfit.toml", "warning"]);
+			assert.include(found[0]?.[2], '"profiles.trustd"');
+		}),
+	);
+
+	it.effect("names a top-level key, a lint key and a local file's key, a key of both files once", () =>
+		Effect.gen(function* () {
+			const found = yield* issuesOf({
+				"okfit.toml": `mystery = 1\n${MOUNT}[lint.cooking]\nx = "off"\n`,
+				"okfit.local.toml": 'mystery = 2\n[lint]\nbrokn_links = "off"\n',
+			});
+			assert.deepStrictEqual(
+				found.map(([file]) => file),
+				["okfit.toml", "okfit.toml", "okfit.local.toml"],
+			);
+			assert.include(found[0]?.[2], '"mystery"');
+			assert.include(found[1]?.[2], '"lint.cooking"');
+			assert.include(found[2]?.[2], '"lint.brokn_links"');
+		}),
+	);
+
+	it.effect("judges a profile's table by the profile the config names", () =>
+		Effect.gen(function* () {
+			const found = yield* issuesOf({
+				"okfit.toml": `${MOUNT}[lint.software-project]\npublication_drift = "off"\nbogus_key = "off"\n`,
+			});
+			assert.lengthOf(found, 1);
+			assert.include(found[0]?.[2], '"lint.software-project.bogus_key"');
+		}),
+	);
+
+	it.effect("takes the severity the config sets", () =>
+		Effect.gen(function* () {
+			const at = (level: string) =>
+				issuesOf({ "okfit.toml": `mystery = 1\n${MOUNT}[lint]\nconfig_unknown_key = "${level}"\n` });
+			assert.deepStrictEqual(
+				(yield* at("error")).map(([, severity]) => severity),
+				["error"],
+			);
+			assert.deepStrictEqual(yield* at("off"), []);
+		}),
+	);
+
+	it.effect("leaves a config that has a bundle to its bundle's check, so nothing is said twice", () =>
+		Effect.gen(function* () {
+			const tree = { "okfit.toml": `mystery = 1\n[bundle]\npath = "okf"\n${MOUNT}`, "okf/index.md": "# Okf\n" };
+			assert.deepStrictEqual(yield* issuesOf(tree), []);
+		}),
+	);
+
+	it.effect("a winning user-level config is judged the same way, on its own path", () =>
+		withDir("okfit-ownless-", (dir) =>
+			Effect.gen(function* () {
+				const path = join(dir, "xdg", "okfit", "config.toml");
+				const resolved = yield* resolveProjectConfigFrom(
+					{ pathArg: Option.some(dir), explicitConfigPath: Option.none(), cwd: dir },
+					Option.some({
+						path,
+						resolver: "xdg",
+						value: { extensions: { mystery: 1 }, bundles: { shared: { path: "shared" } } },
+					}),
+					Option.none(),
+				).pipe(Effect.provide(ResolvingPlatform));
+				const { issues } = yield* resolveBundleSet(resolved);
+				assert.deepStrictEqual(
+					issues.map(({ code, file, message }) => [code, file, message]),
+					[["config-unknown-key", path, 'Unknown config key "mystery"']],
+				);
+			}).pipe(Effect.provide(platform)),
+		),
+	);
+
+	it.effect("runSet carries the finding in the set's issues, and in no bundle's report", () =>
+		withDir("okfit-ownless-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, { ...shared, "okfit.toml": `mystery = 1\n${MOUNT}` });
+				const set = yield* setAt(dir);
+				const ran = yield* runSet({ set, bundles: yield* selectBundles(set, Option.none()), now, tier: "edit" });
+				assert.deepStrictEqual(unknownKeyMessages(ran.issues), ['Unknown config key "mystery"']);
+				assert.deepStrictEqual(unknownKeyMessages(resultOf(ran.runs, "shared").report.lint), []);
+			}).pipe(Effect.provide(platform)),
 		),
 	);
 });
