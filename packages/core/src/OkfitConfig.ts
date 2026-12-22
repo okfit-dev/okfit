@@ -449,12 +449,15 @@ const globProblem = (glob: string): string | undefined => {
 
 /**
  * Why `entry` cannot stand in an override's `files`, or `undefined`: a hidden character (shown, and then not judged
- * further, so no other message echoes it), else what is wrong with the glob after a leading `!`.
+ * further, so no other message echoes it), else that it holds no glob, else what is wrong with the glob after a leading `!`.
  */
-const fileGlobProblem = (entry: string): string | undefined =>
-	unsafePathProblem(entry) === undefined
-		? globProblem(entry.startsWith("!") ? entry.slice(1) : entry)
-		: hiddenText("glob", entry);
+const fileGlobProblem = (entry: string): string | undefined => {
+	if (unsafePathProblem(entry) !== undefined) return hiddenText("glob", entry);
+	if (entry === "") return 'Expected a glob, got "": an empty entry matches no file, so leave it out';
+	if (entry === "!")
+		return 'Expected a glob after "!", got nothing: write the files to leave out, as in "!okf/keep.md"';
+	return globProblem(entry.startsWith("!") ? entry.slice(1) : entry);
+};
 
 // Annotations go on the bare string BEFORE the checks: a check built with `makeFilter` has no JSON Schema
 // form, and a string whose last check is one drops its own annotations when lowered.
@@ -521,7 +524,7 @@ const OverrideTable = Schema.Struct({
 			.annotate({
 				title: "Files",
 				description:
-					"Globs of the files this override applies to, relative to the project root of the config that holds it. An entry that starts with `!` leaves files out, whatever its place in the list. At least one entry must not start with `!`.",
+					"Globs of the files this override applies to, relative to the project root of the config that holds it. An entry that starts with `!` leaves files out, whatever its place in the list. At least one entry must not start with `!`. A path has no leading `./` and no trailing `/`: `okf/generated/**` selects what a directory holds. A wildcard never matches a segment that starts with a dot, so `**` selects nothing in a bundle at `.okf`: name the segment, as in `.okf/**`.",
 				examples: [["okf/generated/**", "!okf/generated/keep.md"]],
 			})
 			.check(Schema.isMinLength(1, { message: "`files` must hold at least one glob; leave the key out instead" }))
@@ -1386,6 +1389,8 @@ const scopedSeverityFor = (
 	// The default sort is by code unit: the order the overrides apply in, whatever the locale or the order in the file.
 	for (const id of Object.keys(tables).sort()) {
 		const { files, kinds, lint } = tables[id] ?? {};
+		// With neither it applies to no file, so no file has its severity.
+		if (files === undefined && kinds === undefined) continue;
 		const level = levelSetIn(lint, code);
 		if (level === undefined) continue;
 		overrides.push({
@@ -1464,17 +1469,21 @@ export const OkfitConfig: Schema.Codec<OkfitConfig, Record<string, unknown>> & {
 	readonly merge: (base: OkfitConfig, override: OkfitConfig) => OkfitConfig;
 	/**
 	 * What a code resolves to: a base severity, and each `[overrides.<id>]` whose `lint` sets the code, in id order (by
-	 * code unit). In one table a core code reads its key, a `<namespace>/<name>` code its key in `[lint.<namespace>]`, and a
-	 * code of a family core owns (`markdown/<alias>`) then reads that table's `default`. A base that sets nothing is the core
-	 * code's default, `"off"` for such a family, and `declared[<name>].default`, else error, for a profile's code: `declared`
-	 * is the profile manifest's `[codes]`. `unknown-type` is off everywhere while no type is declared.
+	 * code unit); one with neither `files` nor `kinds` applies to no file and is left out. In one table a core code reads
+	 * its key, a `<namespace>/<name>` code its key in `[lint.<namespace>]`, and a code of a family core owns
+	 * (`markdown/<alias>`) then reads that table's `default`. A base that sets nothing is the core code's default, `"off"`
+	 * for such a family, and `declared[<name>].default`, else error, for a profile's code: `declared` is the profile
+	 * manifest's `[codes]`. `unknown-type` is off everywhere while no type is declared.
 	 */
 	readonly scopedSeverityFor: (
 		config: OkfitConfig,
 		code: LintCode | MarkdownCode | ProfileCode,
 		declared?: ProfileCodeDefaults,
 	) => ScopedSeverity;
-	/** The severity a code reports at in the file `at`, or `"off"`: `scopedSeverityFor` read there. With no file, the base severity. */
+	/**
+	 * The severity a code reports at in the file `at`, or `"off"`: `scopedSeverityFor` read there. With no file, the base
+	 * severity.
+	 */
 	readonly severityFor: (
 		config: OkfitConfig,
 		code: LintCode | MarkdownCode | ProfileCode,

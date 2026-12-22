@@ -124,8 +124,19 @@ describe("overrides", () => {
 		);
 	});
 
-	it("with neither files nor kinds select nothing", () => {
+	it("with neither files nor kinds select nothing, so they are not listed", () => {
 		assert.isFalse(selectsFile({}, at("okf/a.md")));
+		const nowhere = withTables({ overrides: { a: { lint: { broken_links: "error" } } } });
+		assert.deepStrictEqual(scopedSeverityFor(nowhere, "broken-links"), { severity: "warning", overrides: [] });
+	});
+
+	it("read a dot segment only where the glob writes its dot, and a path with no ./ before it or / after it", () => {
+		const selects = (glob: string, path: string) => selectsFile({ files: [glob] }, at(path));
+		for (const glob of ["**", "*/a.md"]) assert.isFalse(selects(glob, ".okf/a.md"), glob);
+		assert.isTrue(selects(".okf/**", ".okf/a.md"));
+		assert.isFalse(selects("okf/**", "okf/.x/a.md"));
+		assert.isTrue(selects("okf/gen/**", "okf/gen/a.md"));
+		for (const glob of ["./okf/gen/**", "okf/gen/", "okf/gen/**/"]) assert.isFalse(selects(glob, "okf/gen/a.md"), glob);
 	});
 
 	it("select nothing with a glob that does not compile", () => {

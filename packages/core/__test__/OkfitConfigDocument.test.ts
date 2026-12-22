@@ -66,6 +66,13 @@ describe("okfitConfigDocumentFields", () => {
 		]);
 	});
 
+	it("says how the globs of an override are written", () => {
+		const said = JSON.stringify(properties().overrides);
+		assert.include(said, "a segment that starts with a dot");
+		assert.include(said, "`.okf/**`");
+		assert.include(said, "no leading `./` and no trailing `/`");
+	});
+
 	it("describes config_unknown_key and overrides as they behave", () => {
 		// Descriptions editors show, so they say what the check reports and which override wins.
 		const unknown = LintTable.fields.config_unknown_key.ast;

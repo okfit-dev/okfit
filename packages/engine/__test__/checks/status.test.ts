@@ -61,6 +61,17 @@ describe("describeChecks", () => {
 		});
 	});
 
+	it("does not call a check mixed for an override that applies to no file", () => {
+		const severityUnder = (kinds?: ReadonlyArray<"index">) => {
+			const overrides = { a: { ...(kinds === undefined ? {} : { kinds }), lint: { broken_links: "error" as const } } };
+			const entries = describeChecks({ config: { ...DEFAULTS, overrides }, profile: NO_PROFILE });
+			return entryOf(entries, "broken-links").severity;
+		};
+		assert.strictEqual(severityUnder(), "warning");
+		// Control: one that applies to some files does.
+		assert.strictEqual(severityUnder(["index"]), "mixed");
+	});
+
 	it("lists the shape checks with the literal entries `context` shows: `shape` implemented, `shape-words` planned", () => {
 		const entries = describeChecks({ config: DEFAULTS, profile: NO_PROFILE });
 		assert.deepStrictEqual(entryOf(entries, "shape"), {

@@ -74,6 +74,8 @@ describe("family tables and overrides", () => {
 				[{ overrides: { a: { files: [] } } }, "files"],
 				[{ overrides: { a: { files: ["!x/**"] } } }, "files"],
 				[{ overrides: { a: { files: ["x/[ab"] } } }, "x/[ab"],
+				[{ overrides: { a: { files: ["x/**", ""] } } }, 'got ""'],
+				[{ overrides: { a: { files: ["x/**", "!"] } } }, 'after "!"'],
 				[{ overrides: { a: { files: ["x\u202e"] } } }, "U+202E"],
 				[{ overrides: { a: { kinds: [] } } }, "kinds"],
 				[{ overrides: { a: { kinds: ["file"] } } }, "kinds"],
