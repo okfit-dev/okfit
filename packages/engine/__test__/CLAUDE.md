@@ -63,6 +63,8 @@ __test__/
                         # keeps its place and comes back, a deleted file is released);
                         # engine/outline.test.ts: the outline facts (`Facts.Outline`, `Facts.OutlineShape`): a prose or offset-only edit reruns no
                         # reader of the shape, a new list does;
+                        # engine/markdown.test.ts: `Facts.Markdown`: what it holds for every kind of file, a file nested too deeply and a refused
+                        # read, its equality by text (an `okf_version` edit reruns its reader for the root index only) and its release;
                         # engine/shapes.test.ts: `Facts.Shapes`: a shape edit moves it and no `TypeRules` reader, so its readers rerun for every
                         # document, and an unrelated or equal config edit reruns none;
                         # engine/parity.int.test.ts pins the engine's validate report to runSet's, with stored reports that raise every lint code (`SHAPES_TREE` has its own, `fixtures/json/engine-parity-shapes.json`) (and smoke-tests this repository's own bundle: no conformance error, at least one concept)

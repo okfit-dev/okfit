@@ -204,7 +204,9 @@ src/
                                 reads), `walkFindings[root]` (what `load-walk` reads: the walk's findings, then each refused read's) and `declaredVersion[root]` project it. `outline[root\0file]` (`Facts.Outline`: a concept's `MarkdownOutline`, a new value on every reparse,
                                 never cut off because it holds its document) and `outlineShape[root\0file]` (`Facts.OutlineShape`: its offset-free
                                 `shape` under `Equal.equals`, so a prose or offset-only edit leaves it and the checks that read it) are made on
-                                first read, from the parse, and released before it. A `full` step
+                                first read, from the parse, and released before it. `markdown[root\0file]` (`Facts.Markdown`: the text and the parse of
+                                any Markdown file, concept or not) is made on first read from the text, reuses a concept's own document, is
+                                equal while the text is, and is released before the parse and the text. A `full` step
                                 reads the whole bundle (`Bundle.read`); an `edit` step re-reads only the files touched since the
                                 root was last read (`Bundle.readFile`) and reads the whole bundle when it has nothing to go on.
                                 Reads go through the overlay file system

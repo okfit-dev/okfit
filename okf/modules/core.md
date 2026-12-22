@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T01:32:24Z
+  at: 2026-12-22T05:29:15Z
 x-okfit-integrity:
   generated:
-    body: 8ccfd89d80b2758f
+    body: 2585c5a178724f0e
 ---
 
 # Core
@@ -346,7 +346,10 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   handles, and so are the three behind document shapes: `Facts.Outline` (a concept's
   headings with their ranges and counts) and `Facts.OutlineShape` (the same without
   them), document scope, and `Facts.Shapes` (every type's resolved shape), bundle
-  scope; the engine resolves them to values. The config facts hold only their
+  scope; the engine resolves them to values. `Facts.Markdown` (document scope) is a
+  `MarkdownFile`, the text and the parse of any Markdown file the walk loads: a
+  concept, an index, a log or none of these. `Facts.Document` still holds a parse for
+  a concept only. The config facts hold only their
   part of the config (the type rules, the actor lists, the config file's own
   keys, the non-concept list), so another key's change does not rerun a check. A
   document-scope check may read a fact of any scope. A profile gets `ProfileFacts`,

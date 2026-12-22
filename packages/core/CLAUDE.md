@@ -45,9 +45,10 @@ src/
     engine's clock); the narrow config projections TypeRules (without a type's `scaffold`: REC-8), Tags, Scaffolds, Actors, ConfigFile, NonConcepts (with TypeRule, TypeRules, TagRules, Scaffolds, ConfigFileFacts);
     Layout (BundleLayout, what missing-index reads; `Derive.layout(bundle)` builds it) and DeclaredVersion (the root index's okf_version);
     Walk (bundle scope: the walk's findings and the refused reads, what `load-walk` reads); Outline (document scope: a concept's `MarkdownOutline` with ranges and counts, a new value on
-    every reparse) and OutlineShape (the same without ranges and counts, equal under `Equal.equals` through a prose edit); Shapes (bundle scope: `ResolvedShapes`, every type's resolved shape in
+    every reparse) and OutlineShape (the same without ranges and counts, equal under `Equal.equals` through a prose edit); Markdown (document scope: a `MarkdownFile`, the text and the parse of any
+    Markdown file the walk loads, concept or not, equal while the text is; `undefined` for a refused read); Shapes (bundle scope: `ResolvedShapes`, every type's resolved shape in
     one map, so a shape edit reruns a reader for every document; `TypeRules` carries no `shape`).
-    `ProfileFacts` is the frozen list of the fourteen keys a profile's `register(api)` gets as `api.Facts`, the profile contract's own: a new key of `Facts` stays out of it on purpose, and Outline, OutlineShape and Shapes are not in it)
+    `ProfileFacts` is the frozen list of the fourteen keys a profile's `register(api)` gets as `api.Facts`, the profile contract's own: a new key of `Facts` stays out of it on purpose, and Outline, OutlineShape, Markdown and Shapes are not in it)
   OutsideFacts.ts (GitFacts, DiskFacts: the outside-state services a check declares with `requires: ["git" | "disk"]`; a memoized
     check whose `run` needs one without declaring it does not compile; EngineFactServices = Digest | Path | GitFacts | DiskFacts)
   CoreChecks.ts (@internal; the per-document checks, one memoized document-scope check per lint code (id = code), and the bundle-scope ones: CoreChecks.brokenLinks,

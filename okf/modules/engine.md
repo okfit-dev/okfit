@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T01:32:24Z
+  at: 2026-12-22T05:29:15Z
 x-okfit-integrity:
   generated:
-    body: 1d1750fee7714064
+    body: 2a6cebe471460172
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -1035,6 +1035,15 @@ reruns its readers for that document and a range is never stale. `outlineShape[r
 that outline without ranges and counts, compared with `Equal.equals`: an edit of prose, or one that only moves offsets,
 reruns no reader, and a heading or a kind of block that comes or goes reruns them for that document. No built-in check
 reads it yet.
+
+`markdown[root\0file]` (`Facts.Markdown`) holds the text and the parse of any Markdown file the walk loads, not only a
+concept's. It is made on first read, so a bundle with no reader of it parses nothing more. A concept's document is the
+one its parse already holds; an index, a log or a file with no frontmatter is parsed here from its text. A file nested
+too deeply for the parser keeps its text and has no document, and a refused read has no value at all (`undefined`). Two
+values are equal when their text is, so an edit reruns the readers for the edited file only, and an `okf_version` edit
+in the root index, which reparses every concept, reruns no concept's reader. It is released before the parse and the
+text it reads. No built-in check reads it yet.
+
 A bundle that declares no reference holds an `undefined` reference context, whatever the set holds, so another
 bundle's edit does not move what its `references` check reads. A project root of `""` stays `""` (never the working
 directory), and the `resources`, `untracked` and `surfaces` checks report nothing for it. The surfaces check's

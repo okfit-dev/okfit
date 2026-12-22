@@ -9,7 +9,7 @@ sources:
   - resource: ../../packages/core/src/Check.ts
     title: The contract - Check.make and its refusals, CheckScope, CheckStatus, RefreshPolicy and RefreshAnswer.
   - resource: ../../packages/core/src/Facts.ts
-    title: The fact keys a check reads (Document, LinkTargets, Bundle, Now, TypeRules, Actors, ConfigFile, NonConcepts, Layout, DeclaredVersion, Walk, Outline, OutlineShape, Shapes) and their scopes.
+    title: The fact keys a check reads (Document, LinkTargets, Bundle, Now, TypeRules, Actors, ConfigFile, NonConcepts, Layout, DeclaredVersion, Walk, Outline, OutlineShape, Markdown, Shapes) and their scopes.
   - resource: ../../packages/core/src/OutsideFacts.ts
     title: GitFacts and DiskFacts, the services a check that declares requires is given.
   - resource: ../../packages/core/src/CoreChecks.ts
