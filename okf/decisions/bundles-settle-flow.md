@@ -41,11 +41,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T16:09:00Z
+  at: 2026-12-22T17:06:50Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 6c93ee46e9ea008c
+    body: b9563292ca1959a6
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:26Z
@@ -412,6 +412,15 @@ commits also says that the files must hold the pull request's whole change, sinc
 update replaces it with what they hold, and names the pushed commit to see it and to pick
 what is missing. A reset leaves the files as they are, and they may never have held that
 change: it can be in a stash or on another branch.
+
+The longer way starts only once every change to a tracked file is committed. Until then the
+refusal says to commit them, in a commit of their own (`git add -u`, `git commit`), and to
+submit again, which then prints the rest. The way back would otherwise undo some of them
+without a word: `git switch` takes a deletion, or a staged revert to what the followed
+branch has, as already done there, and the settle or a cherry-pick then writes the file
+again. Committed, such a change is on the saved branch, among the commits to pick and in the
+diff above. An untracked file does not ask for this, since git refuses to write over one. A
+reset needs no such commit, as it leaves the files as they are.
 
 An update with nothing to push names the same commits and the same way instead of only
 asking for an edit. When the followed branch already holds the change's local commit,
