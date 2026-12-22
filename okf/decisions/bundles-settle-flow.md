@@ -41,11 +41,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T17:06:50Z
+  at: 2026-12-22T17:59:11Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: b9563292ca1959a6
+    body: be020aaaa4be045a
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:26Z
@@ -422,6 +422,15 @@ again. Committed, such a change is on the saved branch, among the commits to pic
 diff above. An untracked file does not ask for this, since git refuses to write over one. A
 reset needs no such commit, as it leaves the files as they are.
 
+An update asks for the same commit when `HEAD` lost the recorded commit of the change it
+is for and holds none of the user's, as after `git reset HEAD~1`. The return to
+`okf/local`, or the settle, would put back what the user removed there and the update
+would push it. The new files of that commit can be untracked then, so every change
+counts and the command is `git add -A`; on the followed branch the commit goes on a new
+branch. When `git status` cannot be read, the refusal says that there may be uncommitted
+changes and asks for the commit too. The commits to pick are all named, not only the
+first five, since the one just made is the newest.
+
 An update with nothing to push names the same commits and the same way instead of only
 asking for an edit. When the followed branch already holds the change's local commit,
 the refusal names the drop instead.
@@ -486,6 +495,15 @@ flow.
   submitting.
 - Nothing checks that the user took a removed part of okfit's own commit out again on the
   longer way out. A user who skips that step gets an `Updated` that still pushes it.
+- When only `okf/local` holds commits okfit did not record, an update sends the user back to
+  it with `git switch okf/local` and does not ask for a commit first. A tracked file the user
+  deleted elsewhere without staging the deletion, and that `okf/local` changes, is then
+  written again without a word. Delete it again there before submitting.
+- A submit of a new topic does not ask for a commit first either, nor does an update when
+  `HEAD` lost only the recorded commit of another change in flight, which okfit itself can
+  cause when a move stops halfway. The way back (the switch or the settle) puts that whole
+  change into the files, also a part the user had removed and not committed. That change's
+  pull request held the part all along. The same holds for a settle run by hand.
 - A submit does not look for stopped backups. It lists earlier ones only when its
   settle step moved the checkout.
 - When an update finds that the base moved again, it pushes nothing and resolves the
