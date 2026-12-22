@@ -11,7 +11,8 @@ import { applyDocumentEdits, singleDocumentEdit } from "../utils/textEdits.js";
 
 /**
  * The `Insert section "<Name>"` quick fix for `shape-section-missing`, over a real server: the diagnostics are the ones
- * it published. The shape is declared here, on a type no profile knows, so nothing depends on what a profile ships.
+ * it published. The shape is declared here, on a type no profile knows, so nothing depends on what a profile ships; the
+ * last block is the exception, and is about the shapes `software-project` ships.
  */
 
 /** The TOML of a type and its shape; `type` is a TOML key. */
@@ -31,6 +32,9 @@ heading = "Steps"
 [types.${type}.shape.sections.end-state]
 heading = "End state"
 `;
+
+/** What a config adds inside its `[lint]` table to see the diagnostic: the fixture's default profile sets the key off. */
+const MISSING_ON = 'shape_section_missing = "warn"\n';
 
 const FILE = "okf/modules/play.md";
 const DISABLED = { textDocument: { codeAction: { disabledSupport: true } } } as const;
@@ -60,11 +64,14 @@ const actionsFor = (
 		(actions) => actions.filter((action) => action.title.startsWith("Insert section")),
 	);
 
-/** A server over a project whose config declares the shape, `text` open, with the missing-section diagnostics published. */
-const opened = (text: string, clientCapabilities = {}) =>
+/**
+ * A server over a project whose config declares the shape, `text` open, with the missing-section diagnostics published.
+ * The lint key is on; `config` is what the project's config gains after it.
+ */
+const opened = (text: string, clientCapabilities = {}, config = shapeOfType("Playbook")) =>
 	Effect.gen(function* () {
 		const h = yield* makeServeHarness({ clientCapabilities });
-		yield* Effect.promise(() => appendFile(join(h.root, ".okfit.toml"), shapeOfType("Playbook")));
+		yield* Effect.promise(() => appendFile(join(h.root, ".okfit.toml"), `${MISSING_ON}${config}`));
 		yield* Effect.promise(() => writeFile(join(h.root, FILE), text, "utf8"));
 		yield* h.initialize;
 		yield* h.open(FILE, text);
@@ -303,6 +310,36 @@ describe("the Insert section quick fix in a mounted bundle", () => {
 				(yield* actionsFor(h, diagnostics, { file })).map((action) => action.title),
 				[STEPS],
 			);
+		}).pipe(Effect.scoped),
+	);
+});
+
+describe("the Insert section quick fix for a shape software-project ships", () => {
+	it.live("needs only the lint key: the project declares no shape and no profile", () =>
+		Effect.gen(function* () {
+			// "End state" is an alias the profile's Runbook shape gives "Observable end state", so only Steps is missing.
+			const runbook = NO_STEPS.replace("type: Playbook", "type: Runbook");
+			const { h, uri, diagnostics } = yield* opened(runbook, {}, "");
+			assert.deepStrictEqual(
+				diagnostics.map((entry) => entry.message),
+				['Type "Runbook" requires a section "Steps"'],
+			);
+			assert.deepStrictEqual(resultsOf(runbook, uri, yield* actionsFor(h, diagnostics)), {
+				[STEPS]: runbook.replace("## End state", "## Steps\n\n## End state"),
+			});
+		}).pipe(Effect.scoped),
+	);
+
+	it.live("adds a section under the profile's own heading, not an alias", () =>
+		Effect.gen(function* () {
+			const decision = doc("# Play\n\n## Context\n\nA.\n\n## Decision\n\nB.\n\n## Consequences\n\nC.\n", "Decision");
+			const { h, uri, diagnostics } = yield* opened(decision, {}, "");
+			assert.deepStrictEqual(resultsOf(decision, uri, yield* actionsFor(h, diagnostics)), {
+				'Insert section "Alternatives rejected"': decision.replace(
+					"## Consequences",
+					"## Alternatives rejected\n\n## Consequences",
+				),
+			});
 		}).pipe(Effect.scoped),
 	);
 });
