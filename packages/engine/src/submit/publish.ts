@@ -128,6 +128,18 @@ const commitMessage = (job: Publish): string =>
 		[`Okfit-Topic: ${job.topic}`, ...Option.toArray(job.consumer).map((repo) => `Okfit-Consumer: ${repo}`)].join("\n"),
 	].join("\n\n");
 
+/**
+ * A commit message under a new title: its first paragraph replaced, the body and the trailer block kept. A blank title
+ * changes nothing. A message of one paragraph is kept whole under the title, since that paragraph may be the trailers.
+ *
+ * @internal
+ */
+export const retitled = (message: string, title: string): string => {
+	if (title.trim() === "") return message;
+	const at = message.indexOf("\n\n");
+	return at === -1 ? `${title}\n\n${message}` : `${title}${message.slice(at)}`;
+};
+
 const localMessage = (job: Publish, branch: string): string =>
 	`okfit: in flight on ${branch}: ${job.title}\n\nOkfit-Topic: ${job.topic}\nOkfit-Branch: ${branch}`;
 

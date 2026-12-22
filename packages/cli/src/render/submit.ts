@@ -27,7 +27,8 @@ const OutcomeName = Schema.Literals([
  * conflict, `waiting_on_approval` for a pull request that needs a review, `not_carried` for changed paths a submit or a
  * nothing-to-submit left in place because they sit outside every bundle the consumer may write, present only when
  * there are some, `overwritten_generated` for the generated files whose local content a move replaced, `checkout_kept_by` with `remediation` when such paths kept the checkout from moving, and on a
- * nothing-to-submit, `already_on` with `remediation` when the followed branch already holds the checkout's edits).
+ * nothing-to-submit, `already_on` with `remediation` when the followed branch already holds the checkout's edits, and on an update,
+ * `title_kept` with `remediation` when GitHub did not confirm the pull request's new title).
  * On any outcome, `settled` says what the settle step a submit runs first did to the checkout (it lands merged and
  * withdraws closed pull requests); absent when it did nothing.
  *
@@ -51,9 +52,11 @@ export const SubmitRow = Schema.Struct({
 	not_carried: Schema.optionalKey(Schema.Array(Schema.String)),
 	/** The generated `index.md` and `log.md` files whose local content the move replaced with the regenerated ones. */
 	overwritten_generated: Schema.optionalKey(Schema.Array(Schema.String)),
+	/** On an update: GitHub did not confirm the pull request's new title; the pushed commit has it. */
+	title_kept: Schema.optionalKey(Schema.Boolean),
 	/** The not-carried paths a move of the checkout could have changed, so it was left as it is. */
 	checkout_kept_by: Schema.optionalKey(Schema.Array(Schema.String)),
-	/** What to do about edits still in the checkout: a kept checkout's submitted ones, or ones already merged. */
+	/** What to do: about edits still in the checkout (submitted ones, or ones already merged), or a title GitHub did not confirm. */
 	remediation: Schema.optionalKey(Schema.String),
 	/** On a nothing-to-submit: the followed branch that already holds the checkout's edits, and their paths. */
 	already_on: Schema.optionalKey(Schema.Struct({ branch: Schema.String, paths: Schema.Array(Schema.String) })),
@@ -105,6 +108,10 @@ const keptRemediation = (outcome: Submitted): string => {
 	});
 	return `the submitted edits are still working changes in the checkout; ${after} ${kept}`;
 };
+
+/** What to do about an update whose new title GitHub did not confirm. */
+const titleRemediation = (pr: number): string =>
+	`the commit has the new title, but GitHub did not confirm it for #${pr}: check the pull request's title`;
 
 type Nothing = Extract<SubmitOutcome, { readonly _tag: "NothingToSubmit" }>;
 
@@ -161,6 +168,7 @@ const rowOf = (outcome: SubmitOutcome): SubmitRow => {
 				branch: outcome.branch,
 				paths: outcome.paths,
 				checkout_moved: outcome.checkoutMoved,
+				...(outcome.titleKept === true ? { title_kept: true, remediation: titleRemediation(outcome.pr) } : {}),
 			};
 		case "AlreadyOpen":
 			return { checkout, outcome: "already-open", pr: { number: outcome.pr } };
@@ -287,7 +295,8 @@ const humanLine = (outcome: SubmitOutcome): string => {
 			const left = outcome.checkoutMoved
 				? ""
 				: `; the pull request was updated but the checkout was left as it is: the next okfit bundles settle ${name} finishes it`;
-			return `${name}: updated #${outcome.pr} on ${oneLine(outcome.branch)} (${files})${left}`;
+			const title = outcome.titleKept === true ? `; ${titleRemediation(outcome.pr)}` : "";
+			return `${name}: updated #${outcome.pr} on ${oneLine(outcome.branch)} (${files})${left}${title}`;
 		}
 		case "AlreadyOpen":
 			return `${name}: already open as #${outcome.pr}`;

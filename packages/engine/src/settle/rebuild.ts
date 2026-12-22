@@ -16,7 +16,7 @@ import {
 } from "../submit/edits.js";
 import type { InFlightEntry } from "../submit/inflight.js";
 import type { SubmitInvalid, SubmitNothing, SubmitOutsideRoots, SubmitSigningTimeout } from "../submit/publish.js";
-import { REPLAY_PREFIX, commitTree } from "../submit/publish.js";
+import { REPLAY_PREFIX, commitTree, retitled } from "../submit/publish.js";
 import type { TreeVerdict } from "../submit/verifyTree.js";
 import type { SettleJob } from "./change.js";
 import { REFUSAL, assertAllowed, dropTracking, entryPatch, fetchTip, refusal, validateEntry } from "./change.js";
@@ -209,7 +209,7 @@ export type RebuildServices = Git | FileSystem.FileSystem | Path.Path | PullRequ
 /**
  * Rebuilds an in-flight entry's change on the moved base in a side worktree (`withBaseTree` at `origin/<followed>`:
  * nothing is read from the checkout's working tree), regenerates and validates it, makes one commit with the original
- * message, and pushes it over okfit's own branch under a lease.
+ * message (under a new subject when `title` is given; the body and the trailers stay), and pushes it over okfit's own branch under a lease.
  *
  * @remarks
  * The entry is vetted first ({@link validateEntry}); a hostile record is a `MountGitError` before anything is fetched.
@@ -236,6 +236,8 @@ export const rebuildEntry = (
 		 * working changes (no local commit), where `extra` already holds the whole change.
 		 */
 		readonly withEntry?: boolean;
+		/** The new commit's subject; unset, the pushed commit's message is reused whole (settle's own repairs). */
+		readonly title?: string;
 	},
 ): Effect.Effect<RebuildResult, RebuildError, RebuildServices> =>
 	Effect.gen(function* () {
@@ -307,7 +309,7 @@ export const rebuildEntry = (
 							edits: { bundles, paths: carried },
 						},
 						tree,
-						message,
+						options.title === undefined ? message : retitled(message, options.title),
 						options.signTimeoutMillis,
 					).pipe(
 						Effect.map((commit) => ({ commit })),

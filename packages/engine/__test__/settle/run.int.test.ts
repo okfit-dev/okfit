@@ -189,6 +189,12 @@ layer(submitPlatform)("settleCheckouts", (it) => {
 			assert.deepStrictEqual(onlyOutcome(reports), { _tag: "Repaired", topic: "fix-a", pr: 1 });
 			const head = yield* world.remote.head(entry.branch);
 			assert.isFalse(Option.contains(entry.pushedCommit, head), "a new commit");
+			assert.strictEqual(
+				(yield* GitFixture.git(world.remote.path, ["log", "-1", "--format=%s", entry.branch])).trim(),
+				"Edit for fix-a",
+				"a repair keeps the subject",
+			);
+			assert.notInclude(github.pulls.calls, "update", "a repair sends no title");
 			const after = (yield* readRecord(world)).entries[0];
 			assert.deepStrictEqual(after?.pushedCommit, Option.some(head));
 			assert.strictEqual(after?.repairs, 1);

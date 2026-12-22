@@ -81,7 +81,7 @@ export interface FakePull {
  * An in-memory `PullRequest` over a mutable table: `upsert` opens or updates by head, `get`, `mergeState` and
  * `listMergeStates` read it, `list` filters it by head and state, `setAutoMerge` records. `calls` lists every member
  * called; `failUpsert` makes the next upserts fail typed; `onUpsert` runs inside each upsert (an agent writing while
- * the submit waits on GitHub). Every other member dies, naming itself.
+ * the submit waits on GitHub). `update` sets the title. Every other member dies, naming itself.
  */
 export const fakePulls = () => {
 	const pulls = new Map<number, FakePull>();
@@ -104,6 +104,10 @@ export const fakePulls = () => {
 		gets: number;
 		/** `list` fails typed while set. */
 		failList: boolean;
+		/** `update` fails typed while set, with text GitHub controls. */
+		failUpdate: boolean;
+		/** Runs inside each `update`, before it answers. */
+		onUpdate: Effect.Effect<void> | undefined;
 	} = {
 		failUpsert: 0,
 		next: 1,
@@ -115,6 +119,8 @@ export const fakePulls = () => {
 		dieOnGet: 0,
 		gets: 0,
 		failList: false,
+		failUpdate: false,
+		onUpdate: undefined,
 	};
 	const record = (name: string) => Effect.sync(() => calls.push(name));
 	const missing = (number: number) => Effect.die(`no pull request #${number} in the fake`);
@@ -168,6 +174,21 @@ export const fakePulls = () => {
 						}
 						const pull = pulls.get(number);
 						return pull === undefined ? missing(number) : Effect.succeed(pull.info);
+					}),
+				),
+			),
+		update: (number, patch) =>
+			record("update").pipe(
+				Effect.andThen(Effect.suspend(() => control.onUpdate ?? Effect.void)),
+				Effect.andThen(
+					Effect.suspend(() => {
+						if (control.failUpdate) {
+							return Effect.fail(GitHubError.rejected("PullRequest.update", 502, "GITHUB-CONTROLLED TEXT"));
+						}
+						const pull = pulls.get(number);
+						if (pull === undefined) return missing(number);
+						if (patch.title !== undefined) pull.info = PullRequestInfo.make({ ...pull.info, title: patch.title });
+						return Effect.succeed(pull.info);
 					}),
 				),
 			),

@@ -60,7 +60,7 @@ export interface SubmitOptions {
 	readonly names: ReadonlyArray<string>;
 	/** A kebab slug: fills `{topic}` in the branch pattern. Optional (empty) with `check`. */
 	readonly topic: string;
-	/** The commit subject and the pull request title. */
+	/** The commit subject and the pull request title, also when the submit updates a pull request. */
 	readonly title: string;
 	readonly body: Option.Option<string>;
 	/** Run only the local checks and say what a submit would do: no network, no write. */
@@ -136,6 +136,11 @@ export type SubmitOutcomeOf =
 			readonly paths: ReadonlyArray<string>;
 			/** Whether the checkout now holds the updated change as one local commit; `false` when it was left as it is. */
 			readonly checkoutMoved: boolean;
+			/**
+			 * Present when GitHub refused the pull request's new title or did not answer in time (it may still have taken
+			 * it). The pushed commit has the title.
+			 */
+			readonly titleKept?: true;
 	  }
 	| {
 			readonly _tag: "NothingToSubmit";
@@ -774,7 +779,9 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 						const onLocal = yield* localState(settleJob, live, shown, file.retired);
 						if (Option.isSome(onLocal.refusal)) return yield* refused(name, "checkout-moved", onLocal.refusal.value);
 						return Option.some(
-							yield* withGitHub(updateMarked({ job: settleJob, file, index: marked, edits: current, scrub })),
+							yield* withGitHub(
+								updateMarked({ job: settleJob, file, index: marked, edits: current, title: options.title, scrub }),
+							),
 						);
 					}
 

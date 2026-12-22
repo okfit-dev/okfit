@@ -12,7 +12,8 @@ import { assert, layer } from "@effect/vitest";
 import { Git, GitCommandError } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import { PullRequestInfo } from "@effected/github";
-import { Effect, Option } from "effect";
+import { Deferred, Effect, Fiber, Option } from "effect";
+import { TestClock } from "effect/testing";
 import type { SettleOutcome } from "../../src/settle/index.js";
 import { REASONS, settleNext } from "../../src/settle/outcome.js";
 import type { InFlightEntry, SubmitOutcome } from "../../src/submit/index.js";
@@ -264,6 +265,71 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 		}).pipe(Effect.provide(github.layer));
 	});
 
+	it.effect("--title on an update: the new commit's subject and the pull request's title; the trailer stays", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* resolved(world, github);
+			yield* world.write("alpha/idea.md", NOTE("\n\nOther.\n\nMore."));
+			const options = optionsFor("fix-a", { title: "A better title" });
+			const outcome = updatedOf(only(yield* submitCheckouts(yield* world.set, options)));
+			assert.notProperty(outcome, "titleKept");
+			assert.strictEqual(yield* remoteGit(world, ["log", "-1", "--format=%s", "okf/fix-a"]), "A better title");
+			assert.match(yield* remoteGit(world, ["log", "-1", "--format=%B", "okf/fix-a"]), /\n\nOkfit-Topic: fix-a$/);
+			assert.strictEqual(pullOf(github).info.title, "A better title");
+
+			// The lease still knows the branch as okfit's: a second update goes out, with its own title.
+			yield* headAt(world, github, "okf/fix-a");
+			pullOf(github).standing = {};
+			github.failedChecks.set(1, ["ci / test"]);
+			yield* settleIn(world, github, "foreground");
+			yield* world.write("alpha/third.md", NOTE("\n\nFix two."));
+			updatedOf(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a", { title: "Third title" }))));
+			assert.strictEqual(yield* remoteGit(world, ["log", "-1", "--format=%s", "okf/fix-a"]), "Third title");
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("GitHub refuses the title: still Updated, recorded and moved, and the outcome says so", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* checkFailed(world, github);
+			yield* world.write("alpha/idea.md", NOTE("\n\nMore.\n\nFixed."));
+			github.pulls.control.failUpdate = true;
+			const outcome = updatedOf(
+				only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a", { title: "A better title" }))),
+			);
+			assert.isTrue(outcome.checkoutMoved);
+			assert.isTrue(outcome.titleKept);
+			assert.notInclude(JSON.stringify(outcome), "GITHUB-CONTROLLED");
+			const file = yield* readRecord(world);
+			assert.deepStrictEqual(file.entries[0]?.pushedCommit, Option.some(yield* world.remote.head("okf/fix-a")));
+			assert.strictEqual(file.entries[0]?.state, "open");
+			assert.deepStrictEqual(file.retired, []);
+			assert.strictEqual(pullOf(github).info.title, "Edit for fix-a");
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("the title is asked for only after the record is written and the checkout has moved", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* checkFailed(world, github);
+			yield* world.write("alpha/idea.md", NOTE("\n\nMore.\n\nFixed."));
+			const asked = yield* Deferred.make<void>();
+			github.pulls.control.onUpdate = Deferred.succeed(asked, undefined).pipe(Effect.andThen(Effect.never));
+			const fiber = yield* Effect.forkChild(submitCheckouts(yield* world.set, optionsFor("fix-a")));
+			yield* Deferred.await(asked);
+			// A run killed here has nothing left to finish.
+			const file = yield* readRecord(world);
+			assert.strictEqual(file.entries[0]?.state, "open");
+			assert.deepStrictEqual(file.retired, []);
+			assert.strictEqual(file.entries[0]?.localCommit, yield* git(world, ["rev-parse", "HEAD"]));
+			yield* TestClock.adjust("10 seconds");
+			assert.isTrue(updatedOf(only(yield* Fiber.join(fiber))).titleKept);
+		}).pipe(Effect.provide(github.layer));
+	});
+
 	it.effect("the baseline: a document showing a conflict example, resolved by the agent, is clear and updates", () => {
 		const github = fakeGitHub();
 		return Effect.gen(function* () {
@@ -355,6 +421,7 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 			const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
 			assert.deepStrictEqual(outcome, { _tag: "Conflict", checkout: "kb", paths: ["alpha/idea.md"] });
 			assert.strictEqual(yield* world.remote.head("okf/fix-a"), before, "nothing pushed");
+			assert.notInclude(github.pulls.calls, "update", "no title sent when nothing is pushed");
 			// The agent's resolution is carried onto the new base, clashing where the base moved: markers again, listed.
 			const text = readIn(world, "alpha/idea.md") ?? "";
 			assert.match(text, /^<{7}/m);

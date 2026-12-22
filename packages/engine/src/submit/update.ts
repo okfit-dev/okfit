@@ -1,4 +1,5 @@
 import { Git } from "@effected/git";
+import { PullRequest } from "@effected/github";
 import { Effect, Option, Result } from "effect";
 import type { SettleJob } from "../settle/change.js";
 import { refusal, validateEntry } from "../settle/change.js";
@@ -44,6 +45,8 @@ export interface UpdateInput {
 	readonly file: InFlightFile;
 	readonly index: number;
 	readonly edits: CheckoutEdits;
+	/** The new commit's subject and the pull request's new title; blank keeps both. */
+	readonly title: string;
 	/** Removes the checkout's paths, the token and credentials from a message. */
 	readonly scrub: (text: string) => string;
 }
@@ -112,6 +115,16 @@ const movesFor = (input: UpdateInput, file: InFlightFile, base: string) =>
 		return checkoutMoves(run, recordedCommits(file), invalidIndexes(job, file));
 	});
 
+/** The pull request's title, best effort: whether GitHub took it within ten seconds. The push already happened. */
+const retitlePull = (pr: number, title: string) =>
+	Effect.gen(function* () {
+		yield* (yield* PullRequest).update(pr, { title });
+		return true;
+	}).pipe(
+		Effect.timeout("10 seconds"),
+		Effect.orElseSucceed(() => false),
+	);
+
 /**
  * Updates the pull request of an entry settle marked needs-resolution with the agent's working edits: its resolution of
  * a conflict, or its fix for a failed check.
@@ -130,7 +143,9 @@ const movesFor = (input: UpdateInput, file: InFlightFile, base: string) =>
  * its local commit (when it had one) joins the record's `retired` list, all written before the checkout is rebuilt by
  * settle's own `rebuild` move (every entry kept, this one built from the pushed commit; one that no longer carries is
  * resolved in the same run, this one from its retired commit). A rebuild that fails leaves the retired commit
- * recorded: the move is then unfinished, and the next foreground settle finishes it before anything else. `Conflict` (the base moved again): nothing pushed, and the checkout is
+ * recorded: the move is then unfinished, and the next foreground settle finishes it before anything else. The commit's
+ * subject is `title`; the pull request's title is asked for last, and one GitHub did not confirm is `titleKept`, never a
+ * failure. No other answer sends a title. `Conflict` (the base moved again): nothing pushed, and the checkout is
  * resolved onto the new base the way settle's Resolve does; a Resolve that cannot be made is `Failed` (nothing pushed,
  * the entry still marked), and its message says whether the checkout may have moved: a switch that fails in its last
  * step, or an index reset after it, leaves the files changed, and the next settle names a backup of edits they lack. Every other answer pushes nothing and moves nothing: `Invalid`,
@@ -168,7 +183,7 @@ export const updateMarked = (input: UpdateInput) =>
 		const rebuilt = yield* rebuildEntry(
 			job,
 			Option.match(source.success, { onNone: () => entry, onSome: (commit) => ({ ...entry, localCommit: commit }) }),
-			{ extra: Option.some(extra), withEntry: Option.isSome(source.success) },
+			{ extra: Option.some(extra), withEntry: Option.isSome(source.success), title: input.title },
 		);
 		switch (rebuilt._tag) {
 			case "Pushed": {
@@ -208,6 +223,8 @@ export const updateMarked = (input: UpdateInput) =>
 					});
 					moved = moves.done().outcomes.get(index)?._tag !== "Failed";
 				}
+				// Last, so that a request GitHub never answers leaves nothing unfinished: the push, the record and the move are done.
+				const titled = input.title.trim() === "" || (yield* retitlePull(shownPr(entry), input.title));
 				return {
 					_tag: "Updated",
 					checkout: name,
@@ -215,6 +232,7 @@ export const updateMarked = (input: UpdateInput) =>
 					branch: entry.branch,
 					paths: edits.paths,
 					checkoutMoved: moved,
+					...(titled ? {} : { titleKept: true as const }),
 				} satisfies SubmitOutcome;
 			}
 			case "Conflict": {

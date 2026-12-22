@@ -430,6 +430,22 @@ describe("what a submit says since settle", () => {
 		});
 	});
 
+	it("an update whose title GitHub did not take says so", () => {
+		const kept = updated({ titleKept: true });
+		assert.deepStrictEqual(humanSubmit([kept]), [
+			"alpha: updated #12 on okf/fix-a (2 files); the commit has the new title, but GitHub did not confirm it for #12: check the pull request's title",
+		]);
+		const row = rowOf(kept);
+		assert.strictEqual(row?.title_kept, true);
+		assert.strictEqual(
+			row?.remediation,
+			"the commit has the new title, but GitHub did not confirm it for #12: check the pull request's title",
+		);
+		assert.strictEqual(submitExitCode([kept]), 0);
+		const both = humanSubmit([updated({ checkoutMoved: false, titleKept: true })])[0] ?? "";
+		assert.include(both, "the next okfit bundles settle alpha finishes it; the commit has the new title");
+	});
+
 	it("a hold behind an entry that needs resolving names its topic and the command to resolve it", () => {
 		const held: SubmitOutcome = { _tag: "Held", checkout: "alpha", behind: 12, resolveTopic: "fix-a" };
 		assert.deepStrictEqual(humanSubmit([held]), [
