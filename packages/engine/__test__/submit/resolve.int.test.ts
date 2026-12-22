@@ -278,6 +278,27 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 		}).pipe(Effect.provide(github.layer));
 	});
 
+	it.effect("the baseline: an example both sides added does not let settle's markers through", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* seedKnowledge(world, { "alpha/long.md": LONG({ 1: CONFLICT_EXAMPLE }) });
+			yield* world.write("alpha/long.md", LONG({ 1: CONFLICT_EXAMPLE, 6: CONFLICT_EXAMPLE, 11: "Mine eleven." }));
+			yield* submittedEntry(world, github, "fix-a", "\n\nMore.");
+			// The followed branch added the same example and removed the other one.
+			yield* upstreamAdds(world, { "alpha/long.md": LONG({ 6: CONFLICT_EXAMPLE, 11: "Theirs eleven." }) });
+			pullOf(github).standing = { status: "DIRTY" };
+			yield* settleIn(world, github, "foreground");
+			const before = yield* world.remote.head("okf/fix-a");
+			const refused = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
+			assert.strictEqual(refused._tag === "Refused" ? refused.code : refused._tag, "unresolved-conflict");
+			assert.strictEqual(yield* world.remote.head("okf/fix-a"), before, "nothing pushed");
+			yield* world.write("alpha/long.md", LONG({ 6: CONFLICT_EXAMPLE, 11: "Both eleven." }));
+			const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
+			assert.strictEqual(outcome._tag, "Updated", JSON.stringify(outcome));
+		}).pipe(Effect.provide(github.layer));
+	});
+
 	it.effect("the base moved again: Conflict, nothing pushed; the checkout resolved onto the new base again", () => {
 		const github = fakeGitHub();
 		return Effect.gen(function* () {

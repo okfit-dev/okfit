@@ -1213,7 +1213,8 @@ const switchTo = (job: SettleJob, snapshot: Snapshot, backup: string | undefined
  *
  * `own` is what {@link ownMarkers} answered before the switch: a conflicted path's baseline is the marker lines the file
  * held just before the first apply that conflicted there (the new tree's and those of any part that landed), plus the
- * ones that part adds, up to the path's `most`.
+ * ones that part adds, up to the path's `most`. It always stays two below what the file holds right after that apply:
+ * settle wrote at least one conflict there, so a file nobody has touched since is over its baseline.
  */
 const reapplyAll = (job: SettleJob, parts: ReadonlyArray<Part>, own: ReadonlyMap<string, OwnMarkers>) =>
 	Effect.gen(function* () {
@@ -1248,17 +1249,19 @@ const reapplyAll = (job: SettleJob, parts: ReadonlyArray<Part>, own: ReadonlyMap
 			);
 			const conflicted: Array<string> = [];
 			const unapplied: Array<string> = [];
+			const left = new Map<string, number>();
 			for (const rel of [...new Set([...part.paths, ...attempt.named])]) {
 				const was = before.get(rel);
 				const now = yield* holding(job, rel);
+				const lines = markersIn(now);
 				const marked =
 					attempt.conflicts.includes(rel) &&
 					was !== undefined &&
 					was._tag !== "Other" &&
 					!sameHeld(was, now) &&
-					now._tag === "File" &&
-					markerLines(new TextDecoder().decode(now.bytes)) > 0;
+					lines > 0;
 				(marked ? conflicted : unapplied).push(rel);
+				if (marked) left.set(rel, lines);
 			}
 			outcomes.push({ part, conflicted, unapplied });
 			// The first reading of a conflicted path is the one before settle wrote into it; the change being applied may add
@@ -1268,7 +1271,9 @@ const reapplyAll = (job: SettleJob, parts: ReadonlyArray<Part>, own: ReadonlyMap
 				const was = markersIn(before.get(rel));
 				const adds = own.get(rel);
 				const added = adds === undefined ? 0 : part.carried === undefined ? adds.marked : adds.carried;
-				baselineOf.set(rel, Math.max(was, Math.min(adds?.most ?? 0, was + added)));
+				const counted = Math.max(was, Math.min(adds?.most ?? 0, was + added));
+				// The sum counts an example twice when both sides added it, and one the change removed is still in `was`.
+				baselineOf.set(rel, Math.max(0, Math.min((left.get(rel) ?? 0) - 2, counted)));
 			}
 		}
 		// The rule, asked once every part has been applied: what the work tree holds now is what the agent keeps.

@@ -293,6 +293,35 @@ layer(submitPlatform)("rebuildCheckout", (it) => {
 		}),
 	);
 
+	it.effect("Resolve: an example both sides added counts once, though the followed version removed another", () =>
+		Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* seedKnowledge(world, { "alpha/long.md": LONG({ 1: CONFLICT_EXAMPLE }) });
+			const marked = yield* localEntry(world, "fix-a", {
+				"alpha/long.md": LONG({ 1: CONFLICT_EXAMPLE, 6: CONFLICT_EXAMPLE, 11: "Mine eleven." }),
+			});
+			yield* upstreamAdds(world, { "alpha/long.md": LONG({ 6: CONFLICT_EXAMPLE, 11: "Theirs eleven." }) });
+			const result = yield* rebuildCheckout(yield* jobFor(world), plan(world, { marked: Option.some(marked) }));
+			const text = readIn(world, "alpha/long.md") ?? "";
+			assert.strictEqual(text.match(/^(?:<{7}|>{7})(?: |$)/gm)?.length, 4, "one example's two and settle's two");
+			// A baseline of 4 would read settle's own markers as resolved, and a submit would push them.
+			assert.deepStrictEqual(result.baselines, [{ path: "alpha/long.md", baseline: 2 }]);
+		}),
+	);
+
+	it.effect("Resolve: a conflict example the entry itself removes does not count, though upstream still has it", () =>
+		Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* seedKnowledge(world, { "alpha/long.md": LONG({ 1: CONFLICT_EXAMPLE }) });
+			const marked = yield* localEntry(world, "fix-a", { "alpha/long.md": LONG({ 11: "Mine eleven." }) });
+			yield* upstreamAdds(world, { "alpha/long.md": LONG({ 1: CONFLICT_EXAMPLE, 11: "Theirs eleven." }) });
+			const result = yield* rebuildCheckout(yield* jobFor(world), plan(world, { marked: Option.some(marked) }));
+			const text = readIn(world, "alpha/long.md") ?? "";
+			assert.strictEqual(text.match(/^(?:<{7}|>{7})(?: |$)/gm)?.length, 2, "settle's two only");
+			assert.deepStrictEqual(result.baselines, [{ path: "alpha/long.md", baseline: 0 }]);
+		}),
+	);
+
 	it.effect("Resolve: a later unsubmitted edit to the marked entry's file is applied on top of it", () =>
 		Effect.gen(function* () {
 			const world = yield* makeWorld();
