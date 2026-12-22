@@ -392,8 +392,19 @@ const ownerByPath = (entries: ReadonlyArray<BundleEntry>, arg: string, cwd: stri
  * `--bundle` must agree with a path argument that lies in another bundle (a usage error). Arguments that lie in
  * different bundles are a usage error: a command acts on one bundle at a time. An id several bundles hold is
  * ambiguous and names the bundles. An id none holds fails with the target error of the first bundle.
+ *
+ * One bundle that cannot be read fails the id lookup. With `tolerant` it is passed over when a readable one holds the
+ * target; when none does, its load failure is still the answer, since it may be the holder.
  */
-export const holdingBundle = (project: ProjectSet, args: ReadonlyArray<string>, cwd: string) =>
+export const holdingBundle = (
+	project: ProjectSet,
+	args: ReadonlyArray<string>,
+	cwd: string,
+	options?: {
+		/** Pass over a bundle that cannot be read when a readable one holds the target. */
+		readonly tolerant?: boolean;
+	},
+) =>
 	Effect.gen(function* () {
 		const present = presentOf(project.set.bundles);
 		const owners = new Map<string, { readonly entry: BundleEntry; readonly arg: string }>();
@@ -420,19 +431,28 @@ export const holdingBundle = (project: ProjectSet, args: ReadonlyArray<string>, 
 		const first = candidates[0];
 		if (first === undefined) return yield* noneAvailable(project, cwd, "to resolve the target in");
 		if (candidates.length === 1) return first;
-		const loaded = yield* loadSet(project.set);
+		const loads = options?.tolerant === true ? yield* loadEach(project.set) : undefined;
+		const unread = loads?.map(({ bundle }) => bundle).find(Result.isFailure)?.failure;
+		const loaded =
+			loads === undefined
+				? new Map([...(yield* loadSet(project.set)).loaded].map(([root, { bundle }]) => [root, bundle]))
+				: new Map(
+						loads.flatMap(({ entry, bundle }) =>
+							Result.isSuccess(bundle) ? [[entry.root, bundle.success] as const] : [],
+						),
+					);
 		const holders: Array<BundleEntry> = [];
 		let failure: TargetResolutionError | PlatformError.PlatformError | undefined;
 		// Which bundles hold each argument, to tell "no bundle holds them all" from "no bundle holds one of them".
 		const heldBy = new Map<string, Array<string>>(args.map((arg) => [arg, []]));
 		for (const entry of candidates) {
-			const own = loaded.loaded.get(entry.root);
+			const own = loaded.get(entry.root);
 			if (own === undefined) continue;
-			const found = yield* Effect.result(Targets.resolve(args, own.bundle, cwd));
+			const found = yield* Effect.result(Targets.resolve(args, own, cwd));
 			if (found._tag === "Success") holders.push(entry);
 			else failure ??= found.failure;
 			for (const arg of args) {
-				if ((yield* Effect.result(Targets.resolve([arg], own.bundle, cwd)))._tag === "Success") {
+				if ((yield* Effect.result(Targets.resolve([arg], own, cwd)))._tag === "Success") {
 					heldBy.get(arg)?.push(entry.name);
 				}
 			}
@@ -449,6 +469,7 @@ export const holdingBundle = (project: ProjectSet, args: ReadonlyArray<string>, 
 				`${args.join(", ")} lie in different bundles (${[...heldBy].map(([arg, names]) => `${arg}: ${names.join(", ")}`).join("; ")}); run one bundle at a time`,
 			);
 		}
+		if (unread !== undefined) return yield* unread;
 		if (failure !== undefined) return yield* failure;
 		return yield* usage(`${args.join(", ")} is held by no bundle`);
 	});

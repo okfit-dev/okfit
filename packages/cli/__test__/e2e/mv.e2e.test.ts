@@ -56,6 +56,32 @@ describe("okfit mv (e2e)", () => {
 		}
 	});
 
+	it("with one bundle the envelope has today's keys, in order, and stderr is empty", async () => {
+		const { sandbox, cwd, env } = await seeded();
+		try {
+			const moved = await withServices(
+				runOkfit(["mv", "decisions/b", "decisions/beta", "--format", "json"], { cwd, env }),
+			);
+			assert.strictEqual(moved.exitCode, 0, moved.stderr);
+			assert.deepStrictEqual(Object.keys(JSON.parse(moved.stdout)), [
+				"schema",
+				"okfit_version",
+				"engine_version",
+				"distribution",
+				"from",
+				"to",
+				"path",
+				"dry_run",
+				"edits",
+				"drifts",
+				"exit_code",
+			]);
+			assert.strictEqual(moved.stderr, "");
+		} finally {
+			await removeSandbox(sandbox);
+		}
+	});
+
 	it("refuses a destination that climbs out of the bundle, from inside okf/ and from the project root", async () => {
 		const { sandbox, cwd, env } = await seeded();
 		try {

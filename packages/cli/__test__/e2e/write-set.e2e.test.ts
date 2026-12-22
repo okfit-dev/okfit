@@ -5,7 +5,7 @@
 // The write commands over a bundle set (multi-bundle slice 1, task 10): `verify`, `mv`, `stale` and
 // `validate --fix` act on the one bundle that holds their target, and refuse a read-only one before any file changes.
 
-import { readFile, writeFile } from "node:fs/promises";
+import { chmod, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
@@ -240,6 +240,106 @@ describe("target resolution across bundles", () => {
 			);
 			assert.isFalse(landed, "nothing was written into the other bundle");
 			assert.include(result.stderr, "bundle");
+		}),
+	);
+});
+
+describe("mv and the references other bundles hold", () => {
+	it.effect("mv rewrites the reference another bundle holds, and validate finds nothing missing", () =>
+		Effect.gen(function* () {
+			const { sandbox, run } = yield* scenario();
+			const result = yield* run(["mv", "x", "deep/moved", "--format", "json"]);
+			assert.strictEqual(result.exitCode, 0, result.stderr);
+			const json = JSON.parse(result.stdout);
+			assert.deepStrictEqual(json.rewritten, [{ bundle: "okf", path: "idea.md", count: 1, drifts: false }]);
+			assert.isFalse("left" in json);
+			assert.include(yield* read(sandbox.cwd, "okf/idea.md"), "resource: kit:deep/moved.md\n");
+			assert.notInclude((yield* run(["validate", "--bundle", "okf"])).stdout, "reference-missing");
+		}),
+	);
+
+	it.effect("a rewritten concept that a human verified is marked in JSON and named with its bundle in text", () =>
+		Effect.gen(function* () {
+			const { run } = yield* scenario();
+			const verified = yield* run(["verify", "idea"]);
+			assert.strictEqual(verified.exitCode, 0, verified.stderr);
+			const json = yield* run(["mv", "x", "moved", "--dry-run", "--format", "json"]);
+			assert.deepStrictEqual(JSON.parse(json.stdout).rewritten, [
+				{ bundle: "okf", path: "idea.md", count: 1, drifts: true },
+			]);
+			const text = yield* run(["mv", "x", "moved"]);
+			assert.strictEqual(text.exitCode, 0, text.stderr);
+			assert.include(text.stdout, "  rewrote idea.md in bundle okf (1 reference)\n");
+			assert.include(text.stdout, "okf: idea\n");
+		}),
+	);
+
+	it.effect("mv leaves a read-only bundle's reference and says so", () =>
+		Effect.gen(function* () {
+			const options = {
+				sharedAccess: "read",
+				extra: {
+					"bundles/shared/kit/okfit.toml": `${OWN_CONFIG}\n[references.app]\nrepo = "acme/app"\npath = "okf"\n`,
+					"bundles/shared/kit/x.md": note("", "See [i](app:idea.md).\n"),
+				},
+			} as const;
+			const { sandbox, run } = yield* scenario(options);
+			const before = yield* read(sandbox.cwd, "bundles/shared/kit/x.md");
+			const args = ["mv", "okf/idea.md", "okf/thought.md"];
+			const dry = yield* run([...args, "--dry-run"]);
+			assert.strictEqual(dry.exitCode, 0, dry.stderr);
+			assert.include(dry.stdout, "  would leave app:idea.md in x.md of bundle kit: the bundle is read-only\n");
+			const json = yield* run([...args, "--format", "json"]);
+			assert.strictEqual(json.exitCode, 0, json.stderr);
+			const envelope = JSON.parse(json.stdout);
+			assert.deepStrictEqual(envelope.left, [
+				{ bundle: "kit", path: "x.md", reference: "app:idea.md", reason: "read-only" },
+			]);
+			assert.isFalse("rewritten" in envelope);
+			assert.strictEqual(yield* read(sandbox.cwd, "bundles/shared/kit/x.md"), before);
+
+			const again = yield* scenario(options);
+			const text = yield* again.run(args);
+			assert.strictEqual(text.exitCode, 0, text.stderr);
+			assert.include(text.stdout, "  left app:idea.md in x.md of bundle kit: the bundle is read-only\n");
+		}),
+	);
+
+	it.effect("mv <id> works beside a bundle that cannot be read", () =>
+		Effect.gen(function* () {
+			const { sandbox, run } = yield* scenario();
+			const plan = join(sandbox.cwd, "private/plan.md");
+			yield* Effect.acquireRelease(
+				Effect.promise(() => chmod(plan, 0o000)),
+				() => Effect.promise(() => chmod(plan, 0o644)),
+			);
+			const result = yield* run(["mv", "x", "moved", "--format", "json"]);
+			assert.strictEqual(result.exitCode, 0, result.stderr);
+			assert.deepStrictEqual(JSON.parse(result.stdout).left, [{ bundle: "private", reason: "unreadable" }]);
+			assert.include(yield* read(sandbox.cwd, "okf/idea.md"), "resource: kit:moved.md\n");
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("a bundle that is not mounted gets one note", () =>
+		Effect.gen(function* () {
+			const { run } = yield* scenario({
+				extra: {
+					"okfit.local.toml":
+						'[bundles.private]\npath = "private"\n\n[bundles.gone]\npath = "gone"\n\n[bundles.team]\npath = "team"\n',
+				},
+			});
+			const expected =
+				"note: not mounted here, so any reference to the moved concept in them was not checked: gone, team\n";
+			for (const args of [
+				["mv", "x", "moved", "--dry-run"],
+				["mv", "x", "moved"],
+				["mv", "moved", "again", "--format", "json"],
+			]) {
+				const result = yield* run(args);
+				assert.strictEqual(result.exitCode, 0, result.stderr);
+				assert.strictEqual(result.stderr, expected, args.join(" "));
+				assert.notMatch(result.stdout, /gone|team/);
+			}
 		}),
 	);
 });

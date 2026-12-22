@@ -1,4 +1,4 @@
-import { mkdir, realpath, rename, symlink } from "node:fs/promises";
+import { chmod, mkdir, realpath, rename, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import type { BundleEntry } from "@okfit/engine";
@@ -550,6 +550,58 @@ describe("holdingBundle, a path argument", () => {
 				);
 				const holder = yield* holdingBundle(projectOf([a, b]), ["b/y.md"], root).pipe(Effect.provide(unresolvable));
 				assert.strictEqual(holder.name, "b");
+			}).pipe(Effect.provide(TestPlatform)),
+		),
+	);
+});
+
+describe("holdingBundle, an id beside a bundle that cannot be read", () => {
+	const files = [
+		["lost/w.md", module("W")],
+		["a/x.md", module("X")],
+		["a/both.md", module("Both")],
+		["b/z.md", module("Z")],
+		["b/both.md", module("Both")],
+	] as const;
+	/** The three bundles, the file of `lost` unreadable (removing the fixture needs only its directory). */
+	const project = (root: string) =>
+		Effect.promise(async () => {
+			await chmod(join(root, "lost/w.md"), 0o000);
+			return projectOf(["lost", "a", "b"].map((name) => entryOf(join(root, name), "read-write", { name })));
+		});
+
+	it.effect("fails with the load failure, as it always did", () =>
+		withBundle(files, (root) =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(holdingBundle(yield* project(root), ["z"], root));
+				assert.strictEqual(error._tag, "BundleReadError");
+			}).pipe(Effect.provide(TestPlatform)),
+		),
+	);
+
+	it.effect("tolerant: answers the one readable holder", () =>
+		withBundle(files, (root) =>
+			Effect.gen(function* () {
+				assert.strictEqual((yield* holdingBundle(yield* project(root), ["z"], root, { tolerant: true })).name, "b");
+			}).pipe(Effect.provide(TestPlatform)),
+		),
+	);
+
+	it.effect("tolerant: with no readable holder it is still the load failure, since that bundle may hold the id", () =>
+		withBundle(files, (root) =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(holdingBundle(yield* project(root), ["nope"], root, { tolerant: true }));
+				assert.strictEqual(error._tag, "BundleReadError");
+			}).pipe(Effect.provide(TestPlatform)),
+		),
+	);
+
+	it.effect("tolerant: two readable holders are still ambiguous", () =>
+		withBundle(files, (root) =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(holdingBundle(yield* project(root), ["both"], root, { tolerant: true }));
+				assert.instanceOf(error, ValidateUsageError);
+				assert.include(error.message, "both is held by bundles a, b; name one with --bundle");
 			}).pipe(Effect.provide(TestPlatform)),
 		),
 	);
