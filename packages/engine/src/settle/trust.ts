@@ -103,6 +103,19 @@ export const splitRetired = (file: InFlightFile, held: ReadonlySet<string>): Ret
 };
 
 /**
+ * The `built` ids that leave the record: those not in `held` ({@link readHeld}), and only while the checkout is on
+ * `okf/local` (`at.onLocal`) with no unfinished move (`at.unfinished`). At any other time an id not held may still be
+ * the only name of a commit okfit made, so none leaves.
+ *
+ * @internal
+ */
+export const goneBuilt = (
+	file: InFlightFile,
+	held: ReadonlySet<string>,
+	at: { readonly onLocal: boolean; readonly unfinished: boolean },
+): ReadonlyArray<string> => (at.onLocal && !at.unfinished ? file.built.filter((commit) => !held.has(commit)) : []);
+
+/**
  * Whether `lines` are all whole lines of the message's last paragraph, the trailer block (never the title or the body,
  * and never a substring of a line).
  *

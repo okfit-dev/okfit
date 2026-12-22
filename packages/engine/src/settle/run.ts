@@ -14,6 +14,7 @@ import { withCheckoutLock } from "../submit/lock.js";
 import type { SubmitPolicy } from "../submit/policy.js";
 import { SubmitRefusal, policyOf } from "../submit/policy.js";
 import { NOT_CANDIDATE, checkoutOrigin, followedOf, githubSession, scrubber } from "../submit/preflight.js";
+import { LOCAL_BRANCH } from "../submit/publish.js";
 import { githubRepoRef } from "../submit/rules.js";
 import type { Signing } from "../submit/signing.js";
 import { resolveSigning } from "../submit/signing.js";
@@ -26,7 +27,7 @@ import type { CheckoutMoves } from "./moves.js";
 import { checkoutMoves } from "./moves.js";
 import type { SettleOptions, SettleOutcome, SettleRefusalCode, SettleReport } from "./outcome.js";
 import { REASONS } from "./outcome.js";
-import { heldBy, readAdoption, readHeld, splitRetired, untrustedIndexes } from "./trust.js";
+import { goneBuilt, heldBy, readAdoption, readHeld, splitRetired, untrustedIndexes } from "./trust.js";
 
 /**
  * Whether a background (`remote-only`) settle may make a signed repair commit: `[settle] sign_in_background` of the
@@ -451,9 +452,13 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 			split.orphans.map((item) => item.commit),
 			job.base,
 		);
+		// So does a rebuilt commit's id the checkout no longer holds. The branch is read only when there are ids to judge,
+		// and a read that fails fails the run.
+		const onLocal =
+			file.built.length > 0 && Option.contains(yield* git.currentBranch(dir).pipe(inCheckout), LOCAL_BRANCH);
 		yield* run.ledger.prune({
 			retired: [...split.gone, ...split.orphans.filter((item) => inBase.has(item.commit))],
-			built: [],
+			built: goneBuilt(file, held, { onLocal, unfinished: split.unfinished.length > 0 }),
 		});
 		// The commits the record names include the ones a submit retired that HEAD may still hold.
 		const moves =

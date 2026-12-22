@@ -17,6 +17,7 @@ import {
 	localEntry,
 	mergePull,
 	onlyOutcome,
+	readRecord,
 	recordText,
 	settleIn,
 	settledOf,
@@ -122,6 +123,33 @@ layer(submitPlatform)("a recorded local commit is trusted only when held or okfi
 			);
 			assert.strictEqual(outcome._tag === "Failed" ? outcome.operation : outcome._tag, "record-trust");
 			assert.strictEqual(recordText(world), text);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("built: an id HEAD does not hold leaves the record; one it holds stays", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMore.") }, 1);
+			addPull(github, 1, "fix-a", a.localCommit, { review: "REVIEW_REQUIRED" });
+			yield* writeRecord(world, [a], [], [], ["e".repeat(40), a.localCommit]);
+			yield* settleIn(world, github, "check");
+			assert.lengthOf((yield* readRecord(world)).built, 2, "a check run writes nothing");
+			yield* settleIn(world, github, "foreground");
+			assert.deepStrictEqual((yield* readRecord(world)).built, [a.localCommit]);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("built is left alone while the checkout is off okf/local", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMore.") }, 1);
+			addPull(github, 1, "fix-a", a.localCommit, { review: "REVIEW_REQUIRED" });
+			yield* writeRecord(world, [a], [], [], ["e".repeat(40)]);
+			yield* GitFixture.git(world.checkout, ["checkout", "-q", "main"]);
+			yield* settleIn(world, github, "foreground");
+			assert.deepStrictEqual((yield* readRecord(world)).built, ["e".repeat(40)]);
 		}).pipe(Effect.provide(github.layer));
 	});
 });

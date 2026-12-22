@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import { hasTrailers, splitRetired } from "../../src/settle/trust.js";
+import { goneBuilt, hasTrailers, splitRetired } from "../../src/settle/trust.js";
 import type { InFlightEntry, InFlightFile } from "../../src/submit/inflight.js";
 import { entryOf } from "../utils/settleWorld.js";
 
@@ -38,6 +38,16 @@ describe("splitRetired", () => {
 				gone: [],
 			});
 		}
+	});
+});
+
+describe("goneBuilt", () => {
+	const file: InFlightFile = { entries: [], conflicted: [], retired: [], built: [L, P] };
+	it("names the ids not held, only on okf/local with no unfinished move", () => {
+		const held = new Set([L]);
+		assert.deepStrictEqual(goneBuilt(file, held, { onLocal: true, unfinished: false }), [P]);
+		assert.deepStrictEqual(goneBuilt(file, held, { onLocal: false, unfinished: false }), []);
+		assert.deepStrictEqual(goneBuilt(file, held, { onLocal: true, unfinished: true }), []);
 	});
 });
 
