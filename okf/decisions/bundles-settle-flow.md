@@ -41,11 +41,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T05:13:13Z
+  at: 2026-12-22T05:28:07Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: f4ec627d635d3d32
+    body: 129521307d5f12ea
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:26Z
@@ -300,9 +300,10 @@ CLI gives the engine the real process id and a liveness probe, so a dead owner's
 lock is taken over at once; a lock file that does not parse is judged stale by
 its modification time, and a lock dated more than 60 seconds ahead is stale. Before
 it builds, each checkout move removes what a killed run left: worktrees at okfit's
-temporary paths and the side branch `okfit-settle/checkout`. A commit on that branch
-that is neither recorded nor reads as one settle built refuses the move instead, with
-nothing removed.
+temporary paths and the side branch `okfit-settle/checkout`. A replay's worktree on its
+own `okfit-submit/` branch stays, as it is the only proof that the branch is okfit's. A
+commit on the side branch that is neither recorded nor reads as one settle built refuses
+the move instead, with nothing removed.
 
 The record is a file an agent can edit and a killed run can leave behind the checkout,
 so its commit ids are checked before anything acts on them. A commit is **held** when
@@ -331,12 +332,19 @@ entry whose local commit is not held while a `built` commit is its rebuilt copy.
 commit must lie beyond the followed branch, carry both trailers, and either be in
 `built` or change exactly what the entry's pushed commit changes: the same paths, each
 to the same mode and blob, generated files aside. The trailers are not enough here,
-since an amend keeps them, so a commit the user amended is not adopted. When several
-commits match, the run refuses and names them.
+since an amend keeps them: a commit whose content the user changed is not adopted. For an
+entry with no local commit, one with only its message amended and both trailers kept is,
+since its content is the same. When several commits match, the run refuses and names them.
 
 A commit neither recorded nor adopted refuses every checkout move, as a move would
-orphan it, and refuses a new submit on `okf/local`, which would build on it. The
-message names such commits and a way on that loses none of them.
+orphan it, and refuses a new submit on `okf/local`, which would build on it. Those two
+refusals name such commits and a way on that loses none of them. When no recorded commit
+is a clean place to go back to, that way is to save them on a branch, delete `okf/local`
+and run a foreground settle, which puts the local commits of the changes still in flight
+back. It puts none back while an entry is invalid or names a commit that is not okfit's
+own, so the message then says to drop that entry too. A submit that finds a recorded
+commit gone together with `okf/local` names the same settle. An update's refusal names no
+commit: it only asks for `okf/local` to be restored to the commits okfit recorded.
 
 `--drop <topic>` (or `--drop '#<n>'`, the entry's 1-based position, which exists only
 for an entry whose topic is not a valid topic) forgets an entry of exactly one
@@ -387,9 +395,13 @@ flow.
   edits are not noticed at all.
 - A submit does not look for stopped backups. It lists earlier ones only when its
   settle step moved the checkout.
-- When the Resolve after an update's push fails in the last step of its switch, submit
-  still says the checkout was left as it is though its files moved. The next foreground
-  settle names the backup.
+- When an update finds that the base moved again, it pushes nothing and resolves the
+  checkout onto the new base. If that Resolve fails in the last step of its switch, submit
+  says that the checkout was left as it is and to submit again, though its files moved and
+  part of the edits may be only in the backup. Run a foreground settle first, which names
+  the backup. A rebuild or Resolve that fails after an update's push also says the
+  checkout was left as it is; when the update retired a local commit, the next settle
+  finishes the move from it.
 - A stopped backup is named although its edits are back when one of its files changed
   since, until the file is deleted. One left by an okfit from before the first line was
   written is listed only by a run that moves the checkout.
