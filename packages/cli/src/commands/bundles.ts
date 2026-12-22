@@ -448,8 +448,10 @@ const failure = (error: { readonly message: string }, json: boolean, distributio
 /**
  * `okfit bundles add`: validate first (the config's own checks and the engine's per-checkout rules, on the set the
  * declaration would make, with nothing written), then write the table, then mount that one checkout.
+ *
+ * @internal
  */
-const handleAdd = (input: {
+export const handleAdd = (input: {
 	readonly repo: string;
 	readonly root: Option.Option<string>;
 	readonly config: Option.Option<string>;
