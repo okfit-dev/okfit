@@ -1063,6 +1063,27 @@ describe("runVerify and runVerifyBatch refuse a verification that would not be c
 		),
 	);
 
+	it.effect("loadPickerCandidates gives each row its content digest, null for one that cannot be hashed (#605)", () =>
+		withRoot(
+			{ "decisions/a.md": doc("A", ""), "decisions/b.md": '---\ntype: Decision\ntitle: "x\\uD800"\n---\n' },
+			(root) =>
+				Effect.gen(function* () {
+					const rows = yield* loadPickerCandidates({ bundleRoot: root, projectRoot: root, config });
+					const bundle = yield* Bundle.load({ root });
+					const a = bundle.concepts.get("decisions/a" as ConceptId);
+					if (a === undefined) return yield* Effect.die("fixture missing");
+					const content = yield* Derivation.contentDigest(a.frontmatter.raw, a.document.source);
+					assert.deepStrictEqual(
+						rows.candidates.map((row) => [row.id, row.content]),
+						[
+							["decisions/a", content],
+							["decisions/b", null],
+						],
+					);
+				}).pipe(Effect.provide(platform)),
+		),
+	);
+
 	it.effect("loadStaleCandidates leaves out a not-current row and names it in leftOut (#470)", () =>
 		withRoot(
 			{

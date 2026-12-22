@@ -104,6 +104,8 @@ export const VerifyBatchEnvelope = Schema.Struct({
 				"changed-during-read",
 				"symlinked",
 				"symlink-escape",
+				"changed-since-shown",
+				"content-unhashable",
 			]),
 		}),
 	),

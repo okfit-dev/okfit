@@ -126,7 +126,11 @@ const skippedReason = (entry: VerifySkip, input: VerifyBatchLines): string =>
 								? "is, or sits under, a symbolic link, so okfit never writes through it; verify the file it points to"
 								: entry.reason === "symlink-escape"
 									? SYMLINK_ESCAPE_SKIP
-									: entry.reason;
+									: entry.reason === "changed-since-shown"
+										? "changed or was removed since it was shown, so it was not verified; run okfit verify again"
+										: entry.reason === "content-unhashable"
+											? "its content cannot be hashed, so it was not verified"
+											: entry.reason;
 
 const skippedLine = (entry: VerifySkip, input: VerifyBatchLines): string =>
 	`skipped ${entry.id}: ${skippedReason(entry, input)}`;

@@ -3,7 +3,7 @@ import type { Actor, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/cor
 import { Bundle, ConceptId, Derive, INTEGRITY_KEY, Timestamp, generatedAtIsFuture } from "@okfit/core";
 import type { DriftReason } from "@okfit/profiles";
 import { Derivation, Trust } from "@okfit/profiles";
-import { DateTime, Effect, Option, Path, Schema } from "effect";
+import { DateTime, Effect, Option, Path, Result, Schema } from "effect";
 import { changedConceptIds, escapedConceptIds } from "../changedDuringLoad.js";
 import { guardWrite } from "../config/access.js";
 import type { BundleEntry } from "../config/set.js";
@@ -23,7 +23,7 @@ import { changeSince } from "./diff.js";
 import { locateIntegrity, removeIntegrityVerified, spliceIntegrityVerified } from "./integrity.js";
 import { documentNewline, locate, locateTopLevelScalar, locateVerifiedAt, stripBom } from "./locate.js";
 import { locateVerifiedEntries } from "./revoke.js";
-import type { PickerCandidate, VerifySkip } from "./select.js";
+import type { PickerCandidate, PickerRow, VerifySkip } from "./select.js";
 import {
 	notCurrentDetail,
 	resolveBatchTypes,
@@ -351,7 +351,7 @@ const writePrepared = Effect.fn("Verify.writePrepared")(function* <
 	},
 >(root: string, prepared: ReadonlyArray<A>) {
 	const written: Array<A> = [];
-	const refused: Array<VerifySkip> = [];
+	const refused: Array<{ readonly id: string; readonly reason: LinkRefusal }> = [];
 	for (const entry of prepared) {
 		const reason =
 			(yield* movedSince(root, entry.absolutePath, entry.before)) ??
@@ -799,6 +799,11 @@ export interface VerifyIdsOptions {
 	 * Default `false`: plain verify never touches `stale_after`.
 	 */
 	readonly refreshStaleAfter?: boolean;
+	/**
+	 * What the person was shown, by concept id: the `content` of the picker row. A concept whose content differs now, or
+	 * that is gone, is skipped as `changed-since-shown`. An id with no entry is not compared.
+	 */
+	readonly shown?: ReadonlyMap<string, string | null>;
 }
 
 /**
@@ -815,6 +820,10 @@ export interface VerifyIdsOptions {
  * the rest are verified; when every id is skipped nothing is written and the call succeeds.
  * Duplicate ids (after normalisation) are written
  * once. With `promote`, a draft's `status` becomes `stable` in the same write.
+ *
+ * An id with an entry in `shown` is one the person picked from a list (#605), so it never fails the call by being gone:
+ * a concept that changed, no longer loads or was removed since is skipped as `changed-since-shown`, before its status or
+ * its date is judged, and one whose content could not be hashed, and still cannot, as `content-unhashable`.
  *
  * @public
  */
@@ -835,37 +844,68 @@ export const runVerifyIds = Effect.fn("Verify.runVerifyIds")(function* (options:
 				)
 			: undefined;
 
-	const concepts = new Map<string, LoadedConcept>();
+	// Every id once, in the order given; `skips` is read back in this order, whichever step skipped an id.
+	const concepts = new Map<string, LoadedConcept | undefined>();
+	const skips = new Map<string, VerifySkip>();
+	const skip = (entry: VerifySkip) => skips.set(entry.id, entry);
+	// To a person who was shown the concept, a change under this run is a change since then.
+	const skipRefused = (id: string, refused: LinkRefusal) =>
+		skip({
+			id,
+			reason: refused === "changed-during-read" && options.shown?.has(id) === true ? "changed-since-shown" : refused,
+		});
 	for (const rawId of options.ids) {
-		const { id, concept } = yield* resolveConcept(bundle, rawId);
-		concepts.set(id, concept);
+		const resolved = yield* Effect.result(resolveConcept(bundle, rawId));
+		if (Result.isSuccess(resolved)) {
+			concepts.set(resolved.success.id, resolved.success.concept);
+			continue;
+		}
+		// The error carries the normalised id, the key of `shown`.
+		const { id, reason } = resolved.failure;
+		if (options.shown?.has(id) !== true) return yield* resolved.failure;
+		concepts.set(id, undefined);
+		skip({ id, reason: reason === "symlinked" || reason === "symlink-escape" ? reason : "changed-since-shown" });
 	}
 
 	const prepared: Array<{ readonly id: string; readonly conceptPath: string } & PreparedVerify> = [];
-	const skipped: Array<VerifySkip> = [];
 	for (const [id, concept] of concepts) {
+		if (concept === undefined) continue;
 		// #534: an alias is skipped, never written through; the id of the file it points to verifies it.
 		const linked = yield* linkOf(bundle, concept);
 		if (linked !== undefined) {
-			skipped.push({ id, reason: linked });
+			skipRefused(id, linked);
 			continue;
+		}
+		// #605: the person agreed to what they were shown, so this comes before any other rule judges the concept.
+		const was = options.shown?.get(id);
+		if (was !== undefined) {
+			const digest = yield* Trust.contentDigest(concept);
+			if ((Result.isSuccess(digest) ? digest.success : null) !== was) {
+				skip({ id, reason: "changed-since-shown" });
+				continue;
+			}
+			// Unhashable then and now: one bad row must not fail the whole list.
+			if (was === null) {
+				skip({ id, reason: "content-unhashable" });
+				continue;
+			}
 		}
 		// An unknown status is never verified here: skip it (#507), before the not-current check, so it is never
 		// written. `okfit verify <one id>` still refuses it, through `runVerify`.
 		if (Derive.status(concept.frontmatter) === "unknown") {
-			skipped.push(unknownStatusSkip(id, concept));
+			skip(unknownStatusSkip(id, concept));
 			continue;
 		}
 		// A concept whose `generated.at` is later than `at` cannot be verified now: skip it, verify the rest.
 		const notCurrent = notCurrentDetail(concept, options.at, options.now);
 		if (notCurrent !== undefined) {
-			skipped.push({ id, reason: "not-current", notCurrent });
+			skip({ id, reason: "not-current", notCurrent });
 			continue;
 		}
 		const status = options.promote === true && Derive.status(concept.frontmatter) === "draft" ? "stable" : undefined;
 		const plan = yield* prepareVerify(bundle, concept, actor, options.at, status, options.now, staleAfter);
 		if ("refused" in plan) {
-			skipped.push({ id, reason: plan.refused });
+			skipRefused(id, plan.refused);
 			continue;
 		}
 		prepared.push({ id, conceptPath: concept.path, ...plan });
@@ -874,6 +914,7 @@ export const runVerifyIds = Effect.fn("Verify.runVerifyIds")(function* (options:
 	const { written, refused } = options.dryRun
 		? { written: prepared, refused: [] }
 		: yield* writePrepared(bundle.root, prepared);
+	for (const { id, reason } of refused) skipRefused(id, reason);
 
 	return {
 		bundleRoot: bundle.root,
@@ -881,7 +922,7 @@ export const runVerifyIds = Effect.fn("Verify.runVerifyIds")(function* (options:
 		at,
 		dryRun: options.dryRun,
 		verified: written.map(({ id, conceptPath, fragment }) => ({ id, conceptPath, fragment })),
-		skipped: [...skipped, ...refused],
+		skipped: [...concepts.keys()].flatMap((id) => skips.get(id) ?? []),
 	} satisfies VerifyBatchResult;
 });
 
@@ -911,11 +952,11 @@ interface PickerRows {
 /** Drops the rows whose concept is not current at `at`, recording each (sorted by id) with its detail in `leftOut`. */
 const leaveOutNotCurrent = (
 	bundle: LoadedBundle,
-	rows: ReadonlyArray<PickerCandidate>,
+	rows: ReadonlyArray<PickerRow>,
 	at: DateTime.Utc,
 	now: DateTime.Utc,
-): { readonly candidates: ReadonlyArray<PickerCandidate>; readonly leftOut: ReadonlyArray<VerifySkip> } => {
-	const keep: Array<PickerCandidate> = [];
+): { readonly candidates: ReadonlyArray<PickerRow>; readonly leftOut: ReadonlyArray<VerifySkip> } => {
+	const keep: Array<PickerRow> = [];
 	const leftOut: Array<VerifySkip> = [];
 	const byId = new Map<string, LoadedConcept>(bundle.concepts);
 	for (const row of rows) {
@@ -927,12 +968,22 @@ const leaveOutNotCurrent = (
 	return { candidates: keep, leftOut: leftOut.toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) };
 };
 
-/** The rows with `path` joined onto the bundle root, so the picker's callers get absolute file paths. */
-const absolutePaths = (
-	rows: ReadonlyArray<PickerCandidate>,
-	path: Path.Path,
-	root: string,
-): ReadonlyArray<PickerCandidate> => rows.map((row) => ({ ...row, path: path.join(root, row.path) }));
+/**
+ * The offered rows as the picker's callers get them: `path` joined onto the bundle root, and `content` the digest of the
+ * concept the row was made from (#605). A concept that cannot be hashed gets `null`, so it never fails the list.
+ */
+const offeredRows = Effect.fn("Verify.offeredRows")(function* (bundle: LoadedBundle, rows: ReadonlyArray<PickerRow>) {
+	const path = yield* Path.Path;
+	const byId = new Map<string, LoadedConcept>(bundle.concepts);
+	const offered: Array<PickerCandidate> = [];
+	for (const row of rows) {
+		const concept = byId.get(row.id);
+		const digest = concept === undefined ? undefined : yield* Trust.contentDigest(concept);
+		const content = digest !== undefined && Result.isSuccess(digest) ? digest.success : null;
+		offered.push({ ...row, path: path.join(bundle.root, row.path), content });
+	}
+	return offered;
+});
 
 /**
  * The interactive verify picker's starting point: loads the bundle, resolves
@@ -948,7 +999,6 @@ export const loadPickerCandidates = Effect.fn("Verify.loadPickerCandidates")(fun
 	const by = yield* Derivation.verifier({ cwd: options.projectRoot, config: options.config });
 	const now = options.now ?? (yield* DateTime.now);
 	const signals = yield* Trust.signals(bundle, options.config, now);
-	const path = yield* Path.Path;
 	const kept = leaveOutNotCurrent(
 		bundle,
 		selectPickerCandidates(bundle, options.config, by, signals),
@@ -957,7 +1007,7 @@ export const loadPickerCandidates = Effect.fn("Verify.loadPickerCandidates")(fun
 	);
 	return {
 		by,
-		candidates: absolutePaths(kept.candidates, path, bundle.root),
+		candidates: yield* offeredRows(bundle, kept.candidates),
 		leftOut: kept.leftOut,
 	} satisfies PickerRows;
 });
@@ -975,7 +1025,6 @@ export const loadStaleCandidates = Effect.fn("Verify.loadStaleCandidates")(funct
 	const bundle = yield* Bundle.load({ root: options.bundleRoot });
 	const by = yield* Derivation.verifier({ cwd: options.projectRoot, config: options.config });
 	const signals = yield* Trust.signals(bundle, options.config, options.now);
-	const path = yield* Path.Path;
 	const kept = leaveOutNotCurrent(
 		bundle,
 		selectStaleCandidates(bundle, Derive.staleReport(bundle, options.now), by, signals),
@@ -984,7 +1033,7 @@ export const loadStaleCandidates = Effect.fn("Verify.loadStaleCandidates")(funct
 	);
 	return {
 		by,
-		candidates: absolutePaths(kept.candidates, path, bundle.root),
+		candidates: yield* offeredRows(bundle, kept.candidates),
 		leftOut: kept.leftOut,
 	} satisfies PickerRows;
 });

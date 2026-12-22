@@ -2,10 +2,14 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
+import { Git } from "@effected/git";
+import type { ActorPattern, ConceptId } from "@okfit/core";
 import { Bundle, Derive, OkfitConfig } from "@okfit/core";
-import { Trust } from "@okfit/profiles";
-import { DateTime, Effect } from "effect";
+import { Derivation, Trust } from "@okfit/profiles";
+import { DateTime, Effect, Layer } from "effect";
+import { loadStaleCandidates } from "../../src/verify/run.js";
 import { selectStaleCandidates } from "../../src/verify/select.js";
+import { identityConfigGet } from "../utils/gitIdentity.js";
 import { TestPlatform } from "../utils/platform.js";
 
 describe("selectStaleCandidates (issue #228)", () => {
@@ -54,5 +58,35 @@ describe("selectStaleCandidates (issue #228)", () => {
 				yield* Effect.promise(() => rm(root, { recursive: true, force: true }));
 			}
 		}),
+	);
+
+	it.effect("loadStaleCandidates gives each row its content digest, null for one that cannot be hashed (#605)", () =>
+		Effect.gen(function* () {
+			const root = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "okfit-stale-cand-")));
+			try {
+				yield* Effect.promise(() => writeFile(join(root, "a.md"), doc("Decision", stale)));
+				yield* Effect.promise(() =>
+					writeFile(join(root, "b.md"), `---\ntype: Decision\ntitle: "x\\uD800"\n${stale}---\n`),
+				);
+				const config = OkfitConfig.merge(OkfitConfig.DEFAULTS, {
+					actors: { humans: ["human:ada" as ActorPattern] },
+					extensions: {},
+				});
+				const rows = yield* loadStaleCandidates({ bundleRoot: root, projectRoot: root, config, now: NOW });
+				const bundle = yield* Bundle.load({ root });
+				const a = bundle.concepts.get("a" as ConceptId);
+				if (a === undefined) return yield* Effect.die("fixture missing");
+				const content = yield* Derivation.contentDigest(a.frontmatter.raw, a.document.source);
+				assert.deepStrictEqual(
+					rows.candidates.map((row) => [row.id, row.content]),
+					[
+						["a", content],
+						["b", null],
+					],
+				);
+			} finally {
+				yield* Effect.promise(() => rm(root, { recursive: true, force: true }));
+			}
+		}).pipe(Effect.provide(Layer.mergeAll(Git.layerTest({ configGet: identityConfigGet }), TestPlatform))),
 	);
 });

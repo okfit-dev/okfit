@@ -15,6 +15,9 @@ import { VerifySelectionError } from "../errors.js";
  * concept that is, or sits under, a link that stays inside the bundle: nothing is written through a link, so it is
  * passed over and the file it points to is verified under its own id (#534). `"symlink-escape"` is the same for a link
  * that leaves the bundle (or cannot be resolved): it has no file inside the bundle to verify instead.
+ * `"changed-since-shown"` and `"content-unhashable"` are given only for a concept the person was shown (`shown` of
+ * `runVerifyIds`, #605): the first when its content differs from what was shown, or it is gone; the second when its
+ * content cannot be hashed, so there is nothing to bind a verification to.
  *
  * @public
  */
@@ -26,7 +29,9 @@ export type VerifyBatchSkipReason =
 	| "not-current"
 	| "changed-during-read"
 	| "symlinked"
-	| "symlink-escape";
+	| "symlink-escape"
+	| "changed-since-shown"
+	| "content-unhashable";
 
 /**
  * Why a verification at `at` would not count for a concept (OKF 0.3 5.3), as encoded timestamps. `kind` compares
@@ -215,7 +220,16 @@ export interface PickerCandidate {
 	 * preview diff is measured from; `null` when nothing is bound.
 	 */
 	readonly boundAt: string | null;
+	/** The content digest of the concept as this row was made from it; `null` when its content cannot be hashed. */
+	readonly content: string | null;
 }
+
+/**
+ * A row before its digest is known: what the pure selectors return.
+ *
+ * @internal
+ */
+export type PickerRow = Omit<PickerCandidate, "content">;
 
 const boundAtOf = (concept: LoadedConcept): string | null => {
 	const at = concept.frontmatter.integrity?.verified?.at;
@@ -237,9 +251,9 @@ export const selectPickerCandidates = (
 	config: OkfitConfig,
 	actor: string,
 	signals: ReadonlyMap<string, ConceptSignal>,
-): ReadonlyArray<PickerCandidate> => {
+): ReadonlyArray<PickerRow> => {
 	const types = requireVerifiedTypes(config);
-	const rows: Array<PickerCandidate> = [];
+	const rows: Array<PickerRow> = [];
 	for (const [id, concept] of bundle.concepts) {
 		const { type, title, description } = concept.frontmatter;
 		const status = Derive.status(concept.frontmatter);
@@ -277,8 +291,8 @@ export const selectStaleCandidates = (
 	items: ReadonlyArray<StaleConcept>,
 	actor: string,
 	signals: ReadonlyMap<string, ConceptSignal>,
-): ReadonlyArray<PickerCandidate> => {
-	const rows: Array<PickerCandidate> = [];
+): ReadonlyArray<PickerRow> => {
+	const rows: Array<PickerRow> = [];
 	for (const item of items) {
 		const concept = bundle.concepts.get(item.id);
 		if (concept === undefined) continue;

@@ -198,6 +198,24 @@ describe("humanVerifyBatch", () => {
 		]);
 	});
 
+	it("renders the skips of a picked concept that changed, or whose content cannot be hashed (#605)", () => {
+		const lines = humanVerifyBatch({
+			by: "human:ada",
+			at: "2026-09-16T12:00:00Z",
+			dryRun: false,
+			verified: [],
+			skipped: [
+				{ id: "decisions/x", reason: "changed-since-shown" },
+				{ id: "decisions/y", reason: "content-unhashable" },
+			],
+		});
+		assert.deepStrictEqual(lines, [
+			"skipped decisions/x: changed or was removed since it was shown, so it was not verified; run okfit verify again",
+			"skipped decisions/y: its content cannot be hashed, so it was not verified",
+			"verified 0, skipped 2",
+		]);
+	});
+
 	it("each skip reason names a next step (#517)", () => {
 		const lines = humanVerifyBatch({
 			by: "human:ada",

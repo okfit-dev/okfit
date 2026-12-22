@@ -87,6 +87,7 @@ describe("pickConcepts", () => {
 				stale: false,
 				path: "/b/a.md",
 				boundAt: null,
+				content: null,
 			}),
 			"a  draft",
 		);
@@ -102,6 +103,7 @@ describe("pickConcepts", () => {
 				stale: false,
 				path: "/b/a.md",
 				boundAt: null,
+				content: null,
 			}),
 			"a  stable  2 other attestation(s)",
 		);
@@ -117,6 +119,7 @@ describe("pickConcepts", () => {
 				stale: false,
 				path: "/b/a.md",
 				boundAt: null,
+				content: null,
 			}),
 			"a  stable  drifted",
 		);
@@ -132,6 +135,7 @@ describe("pickConcepts", () => {
 				stale: true,
 				path: "/b/a.md",
 				boundAt: null,
+				content: null,
 			}),
 			"a  stable  drifted  stale",
 		);
@@ -147,6 +151,7 @@ describe("pickConcepts", () => {
 				stale: true,
 				path: "/b/a.md",
 				boundAt: null,
+				content: null,
 			}),
 			"a  stable  stale",
 		);
@@ -589,6 +594,7 @@ const candidate = (id: string, over: Partial<Ready["candidates"][number]> = {}):
 	stale: false,
 	path: `/b/${id}.md`,
 	boundAt: null,
+	content: null,
 	...over,
 });
 

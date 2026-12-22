@@ -341,6 +341,7 @@ describe("loadPreviews (verify picker diff preview)", () => {
 			stale: false,
 			path,
 			boundAt,
+			content: null,
 		}) satisfies PickerCandidate;
 
 	it.effect("diffs a drifted candidate inside a repository and skips every row that is not drifted", () =>
