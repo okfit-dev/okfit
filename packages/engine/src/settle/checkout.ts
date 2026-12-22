@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { AtomicFileWriteError } from "@effected/files";
 import { AtomicFile } from "@effected/files";
-import type { CheckoutExpectation } from "@effected/git";
+import type { CheckoutExpectation, WorktreeEntry } from "@effected/git";
 import { Git, GitRef } from "@effected/git";
 import { scanConflictMarkers } from "@effected/git/conflict-marker";
 import type { Effect as EffectType, Path, PlatformError } from "effect";
@@ -10,8 +10,9 @@ import { isAbsence } from "../config/boundary.js";
 import { MountGitError } from "../mounts/plumbing.js";
 import { OBJECT_ID, bundleRootsOf, failWith, inCheckout, isGenerated, printable, withTreeAt } from "../submit/edits.js";
 import type { ConflictedPath, InFlightEntry, InFlightRecordError } from "../submit/inflight.js";
+import { clearLeftoverTrees, isTempTree } from "../submit/leftoverTrees.js";
 import { isTopic } from "../submit/policy.js";
-import { LOCAL_BRANCH, sameBytes, wouldLose } from "../submit/publish.js";
+import { LOCAL_BRANCH, REPLAY_PREFIX, sameBytes, wouldLose } from "../submit/publish.js";
 import type { SettleJob } from "./change.js";
 import { REFUSAL, assertAllowed, commitPatch, detachedTree, entryPatch, refusal, validateEntry } from "./change.js";
 import { cleanTip, shownCommits, waitFor } from "./trust.js";
@@ -289,6 +290,15 @@ const saveFailed = (what: string) => (error: AtomicFileWriteError | PlatformErro
 			? `${what} could not be saved: the git directory's okfit-settle, or an entry in it, is a symbolic link or not a directory`
 			: `${what} could not be saved under the git directory's okfit-settle`,
 	});
+
+/**
+ * A worktree only a killed run can have left: one at a temporary path of okfit's, detached or not. A replay's tree on
+ * its own `okfit-submit/` branch is not taken: that tree is the only proof the branch is okfit's, so the two go together
+ * or not at all.
+ */
+const isLeftoverTree = (tree: WorktreeEntry): boolean =>
+	(isTempTree(tree.path, "okfit-submit-") || isTempTree(tree.path, "okfit-settle-")) &&
+	tree.branch?.startsWith(`refs/heads/${REPLAY_PREFIX}`) !== true;
 
 /** Removes `dir` when it is a real, empty directory: a run that saved nothing leaves no `okfit-settle/` behind. */
 const removeIfEmpty = (dir: string) =>
@@ -1080,6 +1090,9 @@ const resetIndex = (job: SettleJob, tip: string) =>
  *    object id and its patch path {@link dropPatchPathFor} of it.
  * 2. No commit is orphaned: `HEAD` is on `okf/local` or the followed branch, every commit it holds beyond the base is
  *    in `recorded`, and so is every one `okf/local` holds when `HEAD` is elsewhere (`CheckoutNotBuilt` otherwise).
+ *    Then what a killed run left registered is removed (`clearLeftoverTrees`): a worktree at one of okfit's temporary
+ *    paths, but a replay's on its own `okfit-submit/` branch, and the branch `okfit-settle/checkout` step 5 needs,
+ *    unless a worktree still stands on it (step 5 then refuses). The caller holds the checkout's lock.
  *    Backups an earlier run left under `okfit-settle/` are listed in `leftover`, never removed or applied again.
  * 3. The snapshot, read once: `HEAD`, every working change (rename detection off) but nested repositories and the
  *    generated files of a writable bundle, and the index's entries; then what each such path holds (bytes, kind,
@@ -1122,7 +1135,8 @@ const resetIndex = (job: SettleJob, tip: string) =>
  *    before and after, as git checked them out) and it holds marker lines, and `unapplied` otherwise. The marked
  *    patch's paths come from its commit, never the record. Last, the index is reset to the new commit.
  *
- * Every failure before step 8 leaves the checkout's files, index, refs and `HEAD` as they were: `CheckoutNotBuilt`
+ * Every failure before step 8 leaves the checkout's files, index, refs (but a killed run's side branch, step 2) and
+ * `HEAD` as they were: `CheckoutNotBuilt`
  * (or `MountGitError` for a refusal); the git directory may keep the withdraw patch and the backup. Step 9 never
  * fails the result for a patch; only a failure to reset the index fails it (`MountGitError`), after the switch, with
  * every edit in the work tree. An `okfit-settle/` the run leaves empty is removed. No network call is made.
@@ -1138,6 +1152,7 @@ export const rebuildCheckout = (
 		const writable = bundleRootsOf(job.checkout, job.set, { writable: true });
 		const { withdraw, marked } = yield* refuseUnsafe(job, plan);
 		yield* refuseStrays(job, plan);
+		yield* clearLeftoverTrees(job.dir, isLeftoverTree, SIDE_BRANCH);
 		const leftovers = yield* listLeftovers(job);
 		const snapshot = yield* readSnapshot(job, writable);
 		const markedPatch =
