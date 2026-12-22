@@ -450,11 +450,10 @@ describe("what a submit says since settle", () => {
 		assert.deepStrictEqual(rowOf(hostile), rowOf(OUTCOMES.held as SubmitOutcome));
 	});
 
-	it("each of the six refusals the settle step added has a human line and exits 64", () => {
+	it("five of the six refusals the settle step added carry a hint; each exits 64", () => {
 		const hint: Readonly<Record<string, string>> = {
 			busy: "run it again once the other okfit run is done",
 			unsettled: "run okfit bundles settle alpha",
-			"unresolved-conflict": "resolve the conflict markers in those files, then submit again",
 			"foreign-commit": "a person pushed to the pull request's branch",
 			"in-merge-queue": "the pull request is in the merge queue; submit again once it merges",
 			"pull-request-not-open": "run okfit bundles settle alpha to land or withdraw it",
@@ -466,6 +465,14 @@ describe("what a submit says since settle", () => {
 			assert.include(line, text, code);
 			assert.strictEqual(submitExitCode([refused]), 64, code);
 		}
+	});
+
+	it("unresolved-conflict says the remedy once: the engine's message already ends with it", () => {
+		const message =
+			"a.md still holds the conflict markers settle wrote (lines starting <<<<<<< or >>>>>>>); resolve the conflict, then submit again";
+		const refused: SubmitOutcome = { _tag: "Refused", checkout: "alpha", code: "unresolved-conflict", message };
+		assert.deepStrictEqual(humanSubmit([refused]), [`alpha: refused (unresolved-conflict): ${message}`]);
+		assert.strictEqual(submitExitCode([refused]), 64);
 	});
 
 	it("a refusal that existed before keeps its released line", () => {

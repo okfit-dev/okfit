@@ -251,11 +251,13 @@ const submitLine = (outcome: SubmitOutcome): string => {
 	].join("; ");
 };
 
-/** What to do about the refusals the settle step added: okfit's own text, by code. */
+/**
+ * What to do about the refusals the settle step added: okfit's own text, by code. `unresolved-conflict` has none: the
+ * engine's message already ends with the remedy.
+ */
 const REFUSAL_HINTS: Readonly<Partial<Record<string, (checkout: string) => string>>> = {
 	busy: () => "run it again once the other okfit run is done",
 	unsettled: (checkout) => `run okfit bundles settle ${checkout}`,
-	"unresolved-conflict": () => "resolve the conflict markers in those files, then submit again",
 	"foreign-commit": (checkout) =>
 		`a person pushed to the pull request's branch and okfit will not overwrite it: resolve it by hand, or okfit bundles settle ${checkout} --drop <topic>`,
 	"in-merge-queue": () => "the pull request is in the merge queue; submit again once it merges",

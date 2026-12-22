@@ -1,5 +1,5 @@
 import type { SettleNext, SettleOutcome, SettleReport, SubmitSettled } from "@okfit/engine";
-import { REASONS, SubmitRefusalCode, isTopic, settleNext } from "@okfit/engine";
+import { REASONS, SettleDropRefusalCode, SubmitRefusalCode, isTopic, settleNext } from "@okfit/engine";
 import { Option, Schema } from "effect";
 import { oneLine } from "./text.js";
 
@@ -79,6 +79,8 @@ const placed = (view: SettleView, checkout: string) => {
 	};
 };
 
+type Placed = ReturnType<typeof placed>;
+
 const KEBAB: Readonly<Record<SettleOutcome["_tag"], string>> = {
 	Landed: "landed",
 	Repaired: "repaired",
@@ -147,8 +149,8 @@ export const SettleEnvelope = Schema.Struct({
 /** @public */
 export type SettleEnvelope = typeof SettleEnvelope.Type;
 
-const outcomeRow = (outcome: SettleOutcome, view: SettleView, checkout: string): typeof OutcomeRow.Type => {
-	const { path: pathIn, patch } = placed(view, checkout);
+const outcomeRow = (outcome: SettleOutcome, at: Placed): typeof OutcomeRow.Type => {
+	const { path: pathIn, patch } = at;
 	const base = { status: KEBAB[outcome._tag], topic: topicOf(outcome.topic), next: nextOf(outcome) };
 	switch (outcome._tag) {
 		case "Landed":
@@ -181,9 +183,7 @@ const outcomeRow = (outcome: SettleOutcome, view: SettleView, checkout: string):
 	}
 };
 
-const isRefusalCode = Schema.is(
-	Schema.Union([SubmitRefusalCode, Schema.Literals(["drop-needs-foreground", "drop-needs-one-checkout"])]),
-);
+const isRefusalCode = Schema.is(Schema.Union([SubmitRefusalCode, SettleDropRefusalCode]));
 
 const rowOf = (report: SettleReport, view: SettleView): SettleRow => {
 	const checkout = oneLine(report.checkout);
@@ -193,13 +193,14 @@ const rowOf = (report: SettleReport, view: SettleView): SettleRow => {
 		case "Refused":
 			return { checkout, status: "refused", code: isRefusalCode(report.code) ? report.code : "unknown" };
 		case "Settled": {
-			const { path, patch } = placed(view, report.checkout);
+			const at = placed(view, report.checkout);
+			const { path, patch } = at;
 			const paths = (list: ReadonlyArray<string>) => list.map(path);
 			const patches = (list: ReadonlyArray<string>) => list.map(patch);
 			return {
 				checkout,
 				status: "settled",
-				outcomes: report.outcomes.map((outcome) => outcomeRow(outcome, view, report.checkout)),
+				outcomes: report.outcomes.map((outcome) => outcomeRow(outcome, at)),
 				behind: positive(report.behind),
 				pin_drift: report.pinDrift,
 				on_followed: report.onFollowed,
@@ -265,20 +266,27 @@ export interface HumanSettle {
 	readonly stderr: ReadonlyArray<string>;
 }
 
+/** A `--drop` flag for a name it can take: a topic, or a position quoted for the shell; none for anything else. */
+const dropFlag = (topic: string): ReadonlyArray<string> =>
+	isTopic(topic) ? [`--drop ${topic}`] : POSITION.test(topic) ? [`--drop '${topic}'`] : [];
+
 /**
- * The line naming what to do next, chosen by the outcome's `next` alone: the submit of its topic, the drop of its
- * topic (or of its position, `'#<n>'`, for an entry whose topic is not a topic), a foreground settle, or nothing.
+ * The line naming what to do next, chosen by the outcome's `next` alone: the submit of its topic, the drop of `drops`
+ * (each a topic, or a position, `'#<n>'`, for an entry whose topic is not a topic), a foreground settle, or nothing.
  */
-const nextLine = (next: SettleNext, topic: string, here: string): ReadonlyArray<string> => {
+const nextLine = (
+	next: SettleNext,
+	topic: string,
+	drops: ReadonlyArray<string>,
+	here: string,
+): ReadonlyArray<string> => {
 	switch (next) {
 		case "submit":
 			return isTopic(topic) ? [`  next: okfit bundles submit${here} --topic ${topic} --title "<text>"`] : [];
-		case "drop":
-			return isTopic(topic)
-				? [`  next: okfit bundles settle${here} --drop ${topic}`]
-				: POSITION.test(topic)
-					? [`  next: okfit bundles settle${here} --drop '${topic}'`]
-					: [];
+		case "drop": {
+			const flags = drops.flatMap(dropFlag);
+			return flags.length === 0 ? [] : [`  next: okfit bundles settle${here} ${flags.join(" ")}`];
+		}
 		case "settle":
 			return [`  next: okfit bundles settle${here}`];
 		case "none":
@@ -286,15 +294,31 @@ const nextLine = (next: SettleNext, topic: string, here: string): ReadonlyArray<
 	}
 };
 
-const humanOutcome = (outcome: SettleOutcome, name: string, view: SettleView, checkout: string) => {
-	const own = humanOwn(outcome, name, view, checkout);
-	const here = name === "" ? "" : ` ${oneLine(checkout)}`;
-	return { stdout: [...own.stdout, ...nextLine(nextOf(outcome), topicOf(outcome.topic), here)], stderr: own.stderr };
+const isOrphan = (outcome: SettleOutcome): boolean =>
+	outcome._tag === "NeedsResolution" && outcome.reason === REASONS.orphanCommit;
+
+/**
+ * An outcome's lines, its next step kept apart so {@link humanSettled} prints each once. `orphans` names every commit
+ * of an earlier update the checkout still holds: settle moves off them only when one run names them all, so each one's
+ * next step is the same command.
+ */
+const humanOutcome = (
+	outcome: SettleOutcome,
+	name: string,
+	here: string,
+	orphans: ReadonlyArray<string>,
+	at: Placed,
+) => {
+	const topic = topicOf(outcome.topic);
+	return {
+		...humanOwn(outcome, name, at),
+		next: nextLine(nextOf(outcome), topic, isOrphan(outcome) ? orphans : [topic], here),
+	};
 };
 
 /** An outcome's own lines, before its next step. */
-const humanOwn = (outcome: SettleOutcome, name: string, view: SettleView, checkout: string) => {
-	const { path: pathIn, patch } = placed(view, checkout);
+const humanOwn = (outcome: SettleOutcome, name: string, at: Placed): HumanSettle => {
+	const { path: pathIn, patch } = at;
 	const topic = topicOf(outcome.topic);
 	const pr = "pr" in outcome ? positive(outcome.pr) : 0;
 	const who = [topic, pr > 0 ? `(#${pr})` : ""].filter((part) => part !== "").join(" ");
@@ -365,14 +389,18 @@ const humanSettled = (report: Extract<SettleReport, { _tag: "Settled" }>, view: 
 	const checkout = report.checkout;
 	const name = checkout === "" ? "" : `${oneLine(checkout)}: `;
 	const here = checkout === "" ? "" : ` ${oneLine(checkout)}`;
-	const { path: pathIn, patch } = placed(view, checkout);
+	const at = placed(view, checkout);
+	const { path: pathIn, patch } = at;
 	const paths = (list: ReadonlyArray<string>) => list.map(pathIn).join(", ");
 	const patches = (list: ReadonlyArray<string>) => list.map(patch).join(", ");
-	const parts = report.outcomes.map((outcome) => humanOutcome(outcome, name, view, checkout));
+	const orphans = [...new Set(report.outcomes.filter(isOrphan).map((outcome) => topicOf(outcome.topic)))];
+	const parts = report.outcomes.map((outcome) => humanOutcome(outcome, name, here, orphans, at));
+	// A command several outcomes ask for is printed once, under the last of them.
+	const lastNext = (line: string, index: number) => !parts.slice(index + 1).some(({ next }) => next.includes(line));
 	const behind = positive(report.behind);
 	return {
 		stdout: [
-			...parts.flatMap((part) => part.stdout),
+			...parts.flatMap((part, index) => [...part.stdout, ...part.next.filter((line) => lastNext(line, index))]),
 			...(report.conflicted.length === 0 ? [] : [`${name}conflict markers in: ${paths(report.conflicted)}`]),
 			...(report.unapplied.length === 0
 				? []

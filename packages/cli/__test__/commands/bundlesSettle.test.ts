@@ -350,6 +350,64 @@ describe("humanSettle", () => {
 	});
 });
 
+describe("next: lines, once per checkout", () => {
+	const failed = (topic: string): SettleOutcome => ({ _tag: "Failed", topic, operation: "push", message: "boom" });
+	const settleLine = "  next: okfit bundles settle kb";
+	const nextLines = (lines: ReadonlyArray<string>) => lines.filter((line) => line.startsWith("  next:"));
+
+	it("one command asked for by several outcomes is printed under the last of them", () => {
+		assert.deepStrictEqual(out([settled([failed("fix-a"), failed("fix-b"), failed("")])]), [
+			"kb: failed fix-a (push)",
+			"kb: failed fix-b (push)",
+			"kb: failed (push)",
+			settleLine,
+		]);
+	});
+
+	it("different commands are all printed", () => {
+		const lines = out([settled([needsResolution({ reason: REASONS.unfinished }), failed("fix-b")])]);
+		assert.deepStrictEqual(nextLines(lines), ["  next: okfit bundles settle kb --drop fix-a", settleLine]);
+	});
+
+	it("commits of earlier updates left behind share one command that drops them all", () => {
+		const orphan = (topic: string) => needsResolution({ topic, reason: REASONS.orphanCommit, paths: [], pr: 0 });
+		const lines = out([
+			settled([orphan("fix-a"), orphan("#2"), needsResolution({ topic: "fix-c", reason: REASONS.unfinished })]),
+		]);
+		assert.deepStrictEqual(nextLines(lines), [
+			"  next: okfit bundles settle kb --drop fix-a --drop '#2'",
+			"  next: okfit bundles settle kb --drop fix-c",
+		]);
+	});
+
+	it("two commits left behind under one topic are named once in the shared command", () => {
+		const orphan = needsResolution({ reason: REASONS.orphanCommit, paths: [], pr: 0 });
+		assert.deepStrictEqual(nextLines(out([settled([orphan, orphan])])), [
+			"  next: okfit bundles settle kb --drop fix-a",
+		]);
+	});
+
+	it("each checkout has its own", () => {
+		const lines = out([settled([failed("fix-a")]), settled([failed("fix-a")], { checkout: "docs" })]);
+		assert.include(lines, settleLine);
+		assert.include(lines, "  next: okfit bundles settle docs");
+	});
+
+	it("JSON keeps next on every row", () => {
+		const rows = documentOf([settled([failed("fix-a"), failed("fix-b")])]).checkouts[0]?.outcomes ?? [];
+		assert.deepStrictEqual(
+			rows.map((row) => row.next),
+			["settle", "settle"],
+		);
+	});
+});
+
+it("both drop refusals keep their code", () => {
+	for (const code of ["drop-needs-foreground", "drop-needs-one-checkout"] as const) {
+		assert.deepStrictEqual(out([{ _tag: "Refused", checkout: "", code, message: "why" }]), [`refused (${code})`]);
+	}
+});
+
 describe("settleEnvelope", () => {
 	it("is { checkouts: [...] } with a kebab-case status per outcome and per checkout, in snake_case keys", () => {
 		const doc = documentOf([
