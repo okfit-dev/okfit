@@ -87,6 +87,34 @@ const withPublication = (bundle: "kit" | "patterns"): Record<string, string> => 
 	...publicationIn(bundle),
 });
 
+/** A Publication of the own bundle `okf` that renders `sources`, with a reference `gone` that is mounted nowhere. */
+const crossPublication = (
+	sources: ReadonlyArray<string>,
+	options?: { readonly sharedAccess?: "read" | "read-write" },
+): Record<string, string> => ({
+	...setProject(options),
+	"okfit.toml": (setProject(options)["okfit.toml"] ?? "").replace(
+		"[checkouts.shared]",
+		'[references.gone]\nrepo = "acme/gone"\n\n[checkouts.shared]',
+	),
+	"README.md": "# page\n",
+	"okf/publications/p.md": [
+		"---",
+		"type: Publication",
+		"title: P",
+		"description: The page.",
+		"resource: ../README.md",
+		"x-okfit-renders:",
+		...sources.map((source) => `  - path: ${source}`),
+		"---",
+		"",
+		"Notes.",
+		"",
+	].join("\n"),
+});
+
+const GONE_NOTE = 'note: source "gone:y.md" of publications/p is not mounted here, so its digest was left as it was';
+
 describe("okfit sync over a bundle set", () => {
 	it.effect("skips a read-only bundle with a note and writes the others", () =>
 		Effect.gen(function* () {
@@ -420,6 +448,54 @@ describe("okfit sync over a bundle set", () => {
 			assert.include(result.stderr, "bundle-config-invalid");
 			assert.include(result.stderr, "mm/okfit.toml");
 			assert.strictEqual(yield* read(sandbox, "mm/index.md"), "# Index\n");
+		}).pipe(Effect.provide(TestPlatform)),
+	);
+
+	for (const sharedAccess of ["read-write", "read"] as const) {
+		it.effect(`--publication stamps a source in a mounted ${sharedAccess} bundle and leaves an unmounted one`, () =>
+			Effect.gen(function* () {
+				const sandbox = yield* repoWith(crossPublication(["kit:x.md", "gone:y.md"], { sharedAccess }));
+				const result = yield* runOkfit(["sync", "--publication", "publications/p"], sandbox);
+				assert.strictEqual(result.exitCode, 0, result.stderr);
+				assert.match(
+					yield* read(sandbox, "okf/publications/p.md"),
+					/ {2}- path: kit:x\.md\n {4}body: "?[0-9a-f]{16}"?\n {2}- path: gone:y\.md\n---\n/,
+				);
+				assert.strictEqual(result.stderr, `${GONE_NOTE}\n`);
+				assert.include(result.stdout, "restamped publications/p");
+				assert.include(result.stdout, "  gone:y.md (not mounted, never stamped)");
+				// only the Publication is written, never the bundle its source is in
+				assert.strictEqual(yield* read(sandbox, "bundles/shared/kit/x.md"), note());
+			}).pipe(Effect.provide(TestPlatform)),
+		);
+	}
+
+	it.effect("--publication --format json is one document with both sources, and the note stays on stderr", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* repoWith(crossPublication(["kit:x.md", "gone:y.md"]));
+			const result = yield* runOkfit(["sync", "--publication", "publications/p", "--format", "json"], sandbox);
+			assert.strictEqual(result.exitCode, 0, result.stderr);
+			const { publication } = JSON.parse(result.stdout) as {
+				readonly publication: { readonly digests: ReadonlyArray<{ readonly path: string; readonly body?: string }> };
+			};
+			const body = publication.digests[0]?.body ?? "";
+			assert.match(body, /^[0-9a-f]{16}$/);
+			assert.deepStrictEqual(publication.digests, [
+				{ path: "kit:x.md", body },
+				{ path: "gone:y.md", state: "not-mounted" },
+			] as ReadonlyArray<{ readonly path: string; readonly body?: string }>);
+			assert.strictEqual(result.stderr, `${GONE_NOTE}\n`);
+		}).pipe(Effect.provide(TestPlatform)),
+	);
+
+	it.effect("--publication refuses a source that is missing in a mounted bundle and writes nothing", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* repoWith(crossPublication(["kit:nope.md"]));
+			const before = yield* read(sandbox, "okf/publications/p.md");
+			const result = yield* runOkfit(["sync", "--publication", "publications/p"], sandbox);
+			assert.strictEqual(result.exitCode, 64, result.stderr);
+			assert.include(result.stderr, "which does not exist there");
+			assert.strictEqual(yield* read(sandbox, "okf/publications/p.md"), before);
 		}).pipe(Effect.provide(TestPlatform)),
 	);
 });

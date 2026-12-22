@@ -107,3 +107,17 @@ export const humanPublication = (result: PublicationEnvelope, dryRun: boolean): 
 			: `restamped ${result.id}`
 		: `unchanged ${result.id}`,
 ];
+
+/**
+ * One line per source of a `sync --publication` run left alone because its bundle is not mounted here, for stderr. The
+ * path comes from the Publication's file, so it goes through `oneLine`.
+ *
+ * @public
+ */
+export const publicationNotes = (result: PublicationEnvelope): ReadonlyArray<string> =>
+	result.digests
+		.filter((d) => d.state === "not-mounted")
+		.map(
+			(d) =>
+				`note: source "${oneLine(d.path)}" of ${oneLine(result.id)} is not mounted here, so its digest was left as it was`,
+		);

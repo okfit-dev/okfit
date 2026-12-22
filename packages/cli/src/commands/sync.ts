@@ -34,7 +34,7 @@ import {
 import { Format, withFormat } from "../internal/format.js";
 import { rootFlag } from "../internal/root.js";
 import { dataRoot, line } from "../render/human.js";
-import { humanClockWarning, humanPublication, humanSync } from "../render/sync.js";
+import { humanClockWarning, humanPublication, humanSync, publicationNotes } from "../render/sync.js";
 import { CLI_VERSION } from "../version.js";
 import { syncWithConfirm } from "./sync-confirm.js";
 
@@ -180,7 +180,10 @@ export const syncCommand = Command.make(
 						id: input.publication.value,
 						entry,
 						dryRun: input.dryRun,
+						set,
 					});
+					// On stderr in every format, so `--format json` stays one document on stdout.
+					for (const note of publicationNotes(stamped)) yield* Console.error(note);
 					if (input.format === "json") {
 						const envelope = syncEnvelope({
 							okfitVersion: CLI_VERSION,
