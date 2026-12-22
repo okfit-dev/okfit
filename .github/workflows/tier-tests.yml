@@ -1,45 +1,17 @@
-name: Tier Tests
+name: Release Tests
 
-# Three jobs that run beside the Silk workflow's `ci:test` (OKFIT_TEST_TIER=fast: every unit and
-# integration test) rather than after it, so a pull request waits for the slowest of them and not
-# their sum. lib/scripts/test-tiers.ts holds the tier rules.
+# The release tier (OKFIT_TEST_TIER=release; lib/scripts/test-tiers.ts holds the tier rules): the packed-install e2e
+# tests of the cli, mcp and plugin packages, and the depth-aware tests at full depth. The Savvy Web bot does not run it
+# yet; its lanes (silk.yml) run the build, the shell tests, and the fast and e2e tiers.
 #
-# - Build: the whole workspace, `pnpm run ci:build`, which type-checks each package (its test
-#   files included) before it builds it. This job is what type-checks and builds every package on
-#   an ordinary pull request, in parallel with the tests, because the tiers no longer do: `fast`
-#   builds only the engine and `e2e` only the bin packages and their closure, so the plugin, the
-#   VS Code extension, the pnpm plugin and the agent plugin are otherwise built only on the
-#   release pull request. On every pull request.
-# - E2E Tests: every *.e2e.test.* file except the release-only ones (OKFIT_TEST_TIER=e2e). They
-#   spawn the built okfit, okfit-mcp and okfit-lsp bins against real git and a pty, and were most of
-#   the suite's time, so they split across three shards by file. Each child loads its @okfit/*
-#   siblings from their builds (lib/test/built-siblings.mjs, no source fallback), so each shard
-#   builds the three bin packages and the packages they depend on (core, engine, profiles; see
-#   E2E_BUILDS in lib/scripts/test-builds.ts). On every pull request.
-# - Release Tests: the packed-install e2e tests of the cli, mcp and plugin packages, and the
-#   depth-aware tests at full depth (OKFIT_TEST_TIER=release). The
-#   packed-install tests pack several packages and install them under npm, pnpm and bun, so this job
-#   builds the whole workspace. Only on the release PR (changeset-release/main) and on dispatch:
-#   what they check gates a release, not an ordinary merge, and on every pull request they would
-#   cost each one a full build. Ordinary pull requests run the depth-aware tests at sample depth in
-#   the Silk workflow.
+# The packed-install tests pack several packages and install them under npm, pnpm and bun, so the job builds the whole
+# workspace. It runs only on the release PR (changeset-release/main) and on dispatch: what it checks gates a release,
+# not an ordinary merge. The head-branch check lives on the job's `if:` because `pull_request` has no head-branch
+# filter, and the same-repository check keeps a fork branch of that name out. A job its `if:` skips still reports its
+# check, as skipped. A pull request that changes only okf/ does not start the workflow.
 #
-# The head-branch check lives on the release job's `if:` because `pull_request` has no head-branch
-# filter, and the same-repository check keeps a fork branch of that name out. A job its `if:` skips
-# still reports its check, as skipped, so a required check can name it. Nothing runs on a push to
-# main: the pull request already ran every job on that code.
-#
-# Cache trust comes from the job's GitHub token, not from a shared secret. The job signs in to the
-# hosted turbo cache at cache.savvyweb.systems, which reads the token's claims and gives a pull
-# request its own lane: it writes only where later runs on the same ref can see, so a pull
-# request's later runs read its earlier ones. A fork's pull_request run cannot mint the token, so
-# its sign-in fails and the action falls back to the embedded cache server on the GitHub Actions
-# cache.
-#
-# A pull request that changes only okf/ runs none of this: no job here reads the bundle except the
-# dogfood e2e test, and okf.yml's Bundle check validates the bundle on every such pull request.
-# None of these checks is required, so the skipped workflow blocks nothing. A pull request that
-# changes anything else beside okf/ still runs every job.
+# Cache trust comes from the job's GitHub token, not from a shared secret: the job signs in to the hosted turbo cache at
+# cache.savvyweb.systems, which reads the token's claims and gives a pull request its own lane.
 
 on:
   pull_request:
@@ -57,50 +29,6 @@ permissions:
   id-token: write # signs the job in to the hosted turbo cache
 
 jobs:
-  build:
-    name: Build
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Setup Runtime
-        uses: savvy-web/silk-runtime-action@v2
-        with:
-          turbo-api: https://cache.savvyweb.systems
-          bats: "false"
-          kcov: "false"
-
-      - name: Type-check and build every package
-        run: pnpm run ci:build
-
-  e2e:
-    name: E2E Tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Setup Runtime
-        uses: savvy-web/silk-runtime-action@v2
-        with:
-          turbo-api: https://cache.savvyweb.systems
-          bats: "false"
-          kcov: "false"
-
-      - name: Run the e2e tier, shard ${{ matrix.shard }} of 3
-        run: pnpm run ci:test:e2e --shard=${{ matrix.shard }}/3
-
   release:
     name: Release Tests
     if: >-
