@@ -577,7 +577,7 @@ down to the JSON bytes.
   `note: skipped bundle "<name>": type "<T>" is not declared`, and it is exit `64` only when none
   declares it. A lone read-only bundle is `64`; several read-only bundles are skipped with exit
   `0`. Ctrl-C between bundles leaves the earlier bundles written and the later ones untouched
-  (exit `130`), and the picker skips a concept whose content changed since it was shown. With `--format json`, one
+  (exit `130`), and the picker skips a concept whose file changed since it was shown. With `--format json`, one
   bundle prints the usual `VerifyBatchEnvelope`; several print an array with one envelope
   per bundle, each naming its `bundle`, and a bundle that refused or failed carries
   `refused` (`reason`, `message`) in place of `verified_by` and `verified_at`, with its own

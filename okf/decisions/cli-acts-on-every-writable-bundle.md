@@ -8,7 +8,7 @@ tags:
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T04:59:14Z
+  at: 2026-12-22T05:36:19Z
 sources:
   - resource: ../../packages/engine/src/verify/plan.ts
     title: planVerifySet, the per-bundle plan of a verify run.
@@ -20,7 +20,7 @@ sources:
     title: planFor, verifyPicked and verifyBatched.
 x-okfit-integrity:
   generated:
-    body: ca1202e724f84abf
+    body: 5f1b6366c1e957ec
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:57Z
@@ -134,7 +134,7 @@ and asks for `--bundle` when several are present and none is the project's own.
   message and `64`.
 - Ctrl-C between bundles leaves the earlier bundles written and the later ones untouched,
   and exits `130`.
-- The picker carries the content digest of what it showed into the write, and a concept
+- The picker carries the file text each row was made from into the write, and a concept
   that changed or was removed since is skipped as `changed-since-shown`.
 - A lone read-only bundle is a usage error (`64`), while several read-only bundles are
   skipped and the run exits `0`: read-only is a declared state, not a failure.

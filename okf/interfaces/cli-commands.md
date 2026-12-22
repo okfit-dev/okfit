@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T04:59:14Z
+  at: 2026-12-22T05:36:19Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 8744049bd49472c4
+    body: b97ee9f02c0626a8
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -545,10 +545,11 @@ and never stops the others. The writes are the one-bundle writers, run once per 
   `64` for a usage-tier failure). A lone read-only bundle is `64` (refused before the picker
   opens), while several read-only bundles are skipped and the run exits `0`: read-only is a
   declared state, not a failure. Ctrl-C between bundles leaves the earlier bundles written and
-  the later ones untouched, and exits `130`. Each row carries the content digest of what
-  the list was made from, and a concept whose content differs when it is written is skipped as
-  `changed-since-shown`. A row whose content cannot be hashed is still listed. The digest leaves out
-  `status`, `generated`, `stale_after` and `verified`, so a change to those alone is not a change.
+  the later ones untouched, and exits `130`. Each row carries the text of the
+  file it was made from, and a concept whose file differs when it is written is skipped as
+  `changed-since-shown`. Any change counts, one to `status`, `stale_after`, `generated` or `verified`
+  alone too: the write would otherwise promote a concept someone just moved back to draft, or
+  overwrite a new `stale_after`. A row whose content cannot be hashed is still listed.
 - *JSON* (`--format json`, batch only; the picker needs a terminal). One present bundle
   prints the bare `VerifyBatchEnvelope` it always did. Several print one array with an
   envelope per bundle in set order, once, at the end. Each names its `bundle`. A bundle

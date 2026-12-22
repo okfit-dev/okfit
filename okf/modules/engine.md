@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T04:59:14Z
+  at: 2026-12-22T05:36:19Z
 x-okfit-integrity:
   generated:
-    body: 5d65e168e390033a
+    body: 6759ecfa44e3855b
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -178,12 +178,13 @@ empty over several bundles and `by_bundle` is authoritative.
 `runVerifyBatch` (issue 214): it attests the ids it is given,
 skipping an unknown status or a not-current concept (each with its reason) and
 writing the rest all-or-nothing, with an optional promote-drafts step that sets `status:
-stable` in the same write. Its `shown` option maps a concept id to the content digest of the picker row
-(`PickerCandidate.content`, `null` when the content cannot be hashed): a concept whose digest differs now, or
-that is gone, is skipped as `changed-since-shown`, and one that still cannot be hashed as `content-unhashable`
-(#605). `runVerify` takes `shown` too, the digest the prompt showed (`DriftInspection.content`), and refuses with
-`VerifyConceptNotFoundError` reason `changed-since-shown`. The digest leaves out `status`, `generated`, `stale_after` and
-`verified`. With or without `shown`, every verify and revoke writer compares the file with the text it read, when it plans
+stable` in the same write. Its `shown` option maps a concept id to the file text the picker row was made from
+(`PickerCandidate.source`): a concept whose text differs now, or
+that is gone, is skipped as `changed-since-shown`, and one whose content cannot be hashed as `content-unhashable`
+(#605). `runVerify` takes `shown` too, the text the prompt showed (`DriftInspection.source`), and refuses with
+`VerifyConceptNotFoundError` reason `changed-since-shown`. It is the text and not the content digest, because the digest
+leaves out `status`, `generated`, `stale_after` and `verified`, and the writer rewrites `status`, `stale_after` and
+`verified`: a digest would let it undo an edit to them. With or without `shown`, every verify and revoke writer compares the file with the text it read, when it plans
 the edit and again just before the write, and an edit or a deletion in between is `changed-during-read` (a skip in a batch,
 an id list or a revoke of several; a refusal for one id). A change in the moment between that second look and the rename is
 still overwritten: `AtomicFile.write` has no compare-and-write. `verify/select.ts#selectPickerCandidates` and

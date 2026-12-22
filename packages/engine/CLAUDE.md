@@ -416,7 +416,7 @@ src/
                                   pickers instead skip such a concept (`not-current`, carrying `notCurrentDetail`) and verify the rest (#470;
                                   OKF 0.3 5.3, R33); `runVerifyIds` also skips an unknown status (`unknown-status`, with the raw `status`, checked before
                                   `not-current`) and verifies the rest instead of failing (#507). `runVerifyIds` and `runVerify` take `shown`, the
-                                  content digest of what a person was shown: a concept that differs, or is gone, is `changed-since-shown`
+                                  file text a person was shown (not the digest, which leaves out the `status` and `stale_after` it rewrites): a concept that differs, or is gone, is `changed-since-shown`
                                   (#605). Every writer compares the file with the text it read, at the plan and again just before the
                                   write (`movedSince`): an edit or deletion in between is `changed-during-read`
   sync/
