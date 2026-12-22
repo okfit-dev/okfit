@@ -781,7 +781,8 @@ reason of its last run.
 An `EngineEvent` holds the changes, a `now` the caller read once (the engine
 never reads a clock), the tier, and optionally which bundles to validate
 (`touched` by default, `none`, or a list of roots), reference contexts for
-pinned bundles, a migration `target` and `refresh` (a refresh request, see
+pinned bundles, the internal `pinnedSet` (the set to read the pinned bundles and
+their contexts from, which `runSet` passes instead of reference contexts), a migration `target` and `refresh` (a refresh request, see
 [Checks and documents](#checks-and-documents)). The document changes are
 `DocumentOpened`, `DocumentChanged` and `DocumentClosed`; a pin is `BundlePinned`
 or `BundleUnpinned`. The tier is `full` or `edit` and says how much a
@@ -979,8 +980,9 @@ its checkout was refused (the failure is the error that stopped it), and as the 
 interruption when the event leaves that way, wherever the interruption lands (the end reads the clock first, then
 claims the span, sets the count and ends it in one synchronous step, which an interruption cannot split).
 
-A pinned bundle runs from its pin's inputs and the reference context the event
-passes. A folder bundle runs from its folder entry's inputs, with the loaded
+A pinned bundle runs from its pin's inputs and either the reference context the event
+passes or, when the event names a `pinnedSet`, the bundle and context `loadPinned` read
+from that set. A folder bundle runs from its folder entry's inputs, with the loaded
 bundle and reference context the set step prepared. The set step (`setStep.ts`)
 runs once per folder per event, for a folder the event resolved or that holds a
 bundle the event validates. It publishes the folder's own findings (the set's
