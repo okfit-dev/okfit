@@ -56,6 +56,38 @@ describe("overrides", () => {
 		assert.strictEqual(severityFor(config, "broken-links", undefined, at("okf/gen/log.md", "log")), "info");
 	});
 
+	it("leave out what a `!` entry names, whatever its place in the list", () => {
+		for (const files of [
+			["!okf/gen/keep.md", "okf/gen/**"],
+			["okf/gen/**", "!okf/gen/keep.md"],
+		]) {
+			assert.isTrue(selectsFile({ files }, at("okf/gen/a.md")), files.join(" "));
+			assert.isFalse(selectsFile({ files }, at("okf/gen/keep.md")), files.join(" "));
+		}
+	});
+
+	it("apply in the code-unit order of their ids, where a natural or a Danish sort would not", () => {
+		const files = ["okf/**"];
+		const both = (first: string, second: string) =>
+			withTables({
+				overrides: {
+					[second]: { files, lint: { broken_links: "error" } },
+					[first]: { files, lint: { broken_links: "info" } },
+				},
+			});
+		// Natural order puts "a10" after "a2", and Danish puts "aa" after "b". In code units both come first.
+		assert.isAbove("a10".localeCompare("a2", "en", { numeric: true }), 0);
+		assert.isAbove("aa".localeCompare("b", "da"), 0);
+		for (const [first, second] of [
+			["a10", "a2"],
+			["aa", "b"],
+			["a-c", "a0"],
+		] as const) {
+			const config = both(first, second);
+			assert.strictEqual(severityFor(config, "broken-links", undefined, at("okf/a.md")), "error", first);
+		}
+	});
+
 	it("need both when they name files and kinds", () => {
 		assert.strictEqual(severityFor(config, "missing-index", undefined, at("okf/x/index.md", "index")), "off");
 		assert.strictEqual(severityFor(config, "missing-index", undefined, at("okf/x/a.md")), "warning");

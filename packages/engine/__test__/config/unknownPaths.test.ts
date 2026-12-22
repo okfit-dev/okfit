@@ -210,6 +210,33 @@ describe("a misspelt key of a shape table, whichever config file holds it", () =
 	);
 });
 
+describe("a stray key of [overrides] or [markdown] written in the local file", () => {
+	it.effect("is in the overlay the local file contributes, and is reported once with its real path", () =>
+		withDir("okfit-unknown-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"okfit.toml": '[bundle]\npath = "okf"\nprofile = "none"\n\n[overrides.gen]\nfiles = ["okf/**"]\n',
+					"okfit.local.toml":
+						'[markdown]\nruels = 1\n\n[overrides.gen]\nfile = ["x"]\n\n[overrides.gen.lint]\nbrokn_links = "off"\n',
+					"okf/index.md": "# Okf\n",
+				});
+				const paths = ["markdown.ruels", "overrides.gen.file", "overrides.gen.lint.brokn_links"];
+				const overlay = yield* readLocalOverlay(join(dir, "okfit.toml"), join(dir, "okfit.local.toml"));
+				assert.deepStrictEqual(Object.keys(overlay.unknownPaths ?? {}).sort(), paths);
+				const set = yield* setAt(dir);
+				const runs = yield* runSet({ set, bundles: yield* selectBundles(set, Option.none()), now, tier: "edit" });
+				const messages = runs.runs.flatMap((entry) =>
+					Option.isSome(entry.result) ? unknownKeyMessages(entry.result.value.report.lint) : [],
+				);
+				assert.deepStrictEqual(
+					[...messages].sort(),
+					paths.map((path) => `Unknown config key "${path}"`),
+				);
+			}).pipe(Effect.provide(platform)),
+		),
+	);
+});
+
 describe("a lint table that sets nothing under the bundle's profile", () => {
 	/** The `config-unknown-key` findings of the project at `dir`, as severity and message. */
 	const reportedAt = (dir: string) =>
