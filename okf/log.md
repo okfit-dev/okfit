@@ -10,6 +10,7 @@
 * Updated okfit config file schema
 * Updated Markdown that is not a concept is skipped, not an error
 * Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context
 
 ## 2026-12-21
 

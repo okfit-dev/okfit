@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T05:29:15Z
+  at: 2026-12-22T06:57:01Z
 x-okfit-integrity:
   generated:
-    body: 2585c5a178724f0e
+    body: b3dcf1f044be634c
 ---
 
 # Core
@@ -42,7 +42,7 @@ per-family schema files -- `Actor.ts` (with `ActorPattern` and the `Actor.matche
 sit alongside `Concept.ts`, `Bundle.ts`, `Graph.ts`, `Derive.ts`, and
 `Validate.ts` (the conformance tier, `Validate.conformance`, and `loadTimeLint`); `Check.ts`, `Facts.ts`, `OutsideFacts.ts` and `CoreChecks.ts` hold the check contract
 ([below](#the-check-contract-and-the-split-loader)); `Shape.ts` holds document shapes ([below](#document-shapes)). `OkfitConfig.ts` holds the spec 4.2 struct, `DEFAULTS`,
-`merge`, `severityFor`, `read`, the `OkfitConfigFile` tag, and the whole
+`merge`, `scopedSeverityFor`, `severityFor`, `read`, the `OkfitConfigFile` tag, and the whole
 config JSON Schema contract -- `okfitConfigDocumentFields`,
 `CONFIG_SCHEMA_VERSION`, `okfitConfigSchemaHost`, `SCHEMA_DIRECTIVE` --
 which `lib/configs/schemastore.config.ts` publishes to the repo-root
@@ -50,7 +50,10 @@ which `lib/configs/schemastore.config.ts` publishes to the repo-root
 version, not the producer version, is what a report is compared
 on](../decisions/comparable-version.md)).
 `LintTable.ts` holds the `[lint]` table and `DEFAULT_LINT`, split out of
-`OkfitConfig.ts`; `RepoIdentity.ts` normalises a repository to `host/owner/name`
+`OkfitConfig.ts`. `FileScope.ts` holds what an override selects (`FileKind`, `selectsFile`) and a scoped severity with its
+reading at a file (`severityAt`, `severitiesOf`); `FamilyConfig.ts` says which lint keys set nothing (`unknownLintKeys` for one
+table, `unknownFamilyKeys` for `[lint]` and every override's `lint`). It is a module of its own because `CoreCode.ts` reaches
+`LintTable.ts` through `ProfileCode.ts`, so `LintTable.ts` cannot ask which families core owns. `RepoIdentity.ts` normalises a repository to `host/owner/name`
 (idempotent, built on `GitRemote.parseIdentity` with `minSegments: 2` and `strict`); `Reference.ts` is the `name:path` parser
 with the name pattern and reserved schemes. The config struct also carries the
 bundle-set keys `repo`, `bundle.name`, `bundle_set`, `bundles`, `checkouts`,
@@ -103,7 +106,7 @@ diagnostic, exactly like a URL (`packages/core/README.md:26`).
 `OkfitConfig.merge` deep-merges tables, applied `DEFAULTS < profile < file`
 by the caller (`packages/core/README.md:15-24`). A type's `shape` is the one
 key with a merge rule of its own ([below](#document-shapes)). The `[lint]` table's
-sixty keys, including `generated_at_drift`, `generated_missing`,
+sixty-one keys, including `generated_at_drift`, `generated_missing`,
 `verified_before_change` (default `warn`) and the
 ten added for OKF v0.3 (`index_metadata_invalid`, `entry_ignored`,
 `value_malformed`, `value_unknown`, `frontmatter_missing`, `type_missing`,
@@ -278,8 +281,9 @@ decode `okfit-profile.toml` (strict: an unknown key is a problem), `Profile.Head
 names live in `ProfileCode.ts`, and `PROFILE_MAY_DEFAULT` in `LintTable.ts` says which `[lint]` keys a manifest may
 default. What the contract promises a profile author is [the profile contract](../interfaces/profile-contract.md); why
 it is shaped so is [the Decision](../decisions/profile-contract.md). `LintConfig` is `[lint]` plus the
-`[lint.<namespace>]` sub-tables, and `unknownLintKeys` is the source of the `config-unknown-key` finding for a
-sub-table the bundle's profile does not own. `Scaffold.ts` renders a type's scaffold purely (`Scaffold.of`,
+`[lint.<namespace>]` sub-tables, and `unknownFamilyKeys` is the source of the `config-unknown-key` finding for a
+sub-table or key that sets nothing under the bundle's profile. A manifest may carry `[overrides]` and `[markdown.rules]`, the same
+schemas as the config's. `Scaffold.ts` renders a type's scaffold purely (`Scaffold.of`,
 `Scaffold.render`, `Scaffold.slug`): `{ file, text, pending }` or a typed error, with time and actor as arguments, and
 refuses control, bidi and other invisible characters in a value, a body or a file path. `Facts.TypeRules`, `Tags`
 and `Scaffolds` are the narrow config projections a check reads.
@@ -346,7 +350,8 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   handles, and so are the three behind document shapes: `Facts.Outline` (a concept's
   headings with their ranges and counts) and `Facts.OutlineShape` (the same without
   them), document scope, and `Facts.Shapes` (every type's resolved shape), bundle
-  scope; the engine resolves them to values. `Facts.Markdown` (document scope) is a
+  scope. `Facts.UnknownLintKeys` (the lint keys that set nothing) and `Facts.OverrideSelectors` (what each override
+  selects) are bundle scope and core's own. The engine resolves them all to values. `Facts.Markdown` (document scope) is a
   `MarkdownFile`, the text and the parse of any Markdown file the walk loads: a
   concept, an index, a log or none of these. `Facts.Document` still holds a parse for
   a concept only. The config facts hold only their
@@ -366,7 +371,7 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   supersession lints, `computation-missing`, `non-concept-unlisted`,
   `generated-missing`, `generated-at-future`, `stale`, and `shape`, one check for the six
   live `shape-*` codes, beside the planned `shape-words`), the bundle-level ones
-  (`config-unknown-key`, `config-okf-version-stale`, `scaffold-invalid`, `actor-email` in two halves,
+  (`config-unknown-key`, `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid`, `actor-email` in two halves,
   `missing-index`) and the two load-time ones, `load-walk` and `load-document`. `profile-unloadable` and `profile-contract-unsupported` are lint codes about the config with no check of their own: the engine's set step reports them on the config file that names a profile by table.
   Each body is a `*Findings` function in `internal/checks/` that the check calls,
   and `LINT_CODE_ORDER` is the order the codes report in. Core exports no

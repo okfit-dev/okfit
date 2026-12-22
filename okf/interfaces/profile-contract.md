@@ -10,10 +10,10 @@ tags:
   - config
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T05:29:15Z
+  at: 2026-12-22T06:57:01Z
 x-okfit-integrity:
   generated:
-    body: 7860dabcebe8b202
+    body: 2c422f67ddf6683e
 ---
 
 # The profile contract
@@ -37,13 +37,16 @@ manifest whose body this okfit cannot decode. The file must be called exactly `o
 | `[concepts]`, `[types.<Name>]`, `[tags.<name>]` | The same definition tables `okfit.toml` has, merged `DEFAULTS < profile < file`; a type may carry a `scaffold` and a [`shape`](okfit-config-schema.md#typesnameshape) (the sections of its concepts' bodies), which core's own `shape` check reads, so it is checked with the profile's code withheld |
 | `[bundle] non_concepts` | The only `[bundle]` key a profile contributes; the bundle's `name`, `path` and `profile` belong to the project |
 | `[lint]` | A core code's default severity under this profile, restricted by `PROFILE_MAY_DEFAULT`: a key about a trust, provenance, confinement or config code is refused, naming the code |
+| `[overrides.<id>]` | [Severities for some of the files](okfit-config-schema.md#overridesid), relative to the project root of the config that uses the profile. Its `lint` is held to `PROFILE_MAY_DEFAULT` as `[lint]` is, and it must have `files`, `kinds` or both. It beats a general `[lint]` key of the project, which changes it by writing the same id |
+| `[markdown.rules.<id>]` | The settings of one markdown rule; no rule reads them yet |
 | `[codes.<name>]` | A code the profile owns: `description` and `default` severity, written without the namespace |
 | `[checks.<name>]` | A check the code module must provide: `codes`, `scope` (`document`, `bundle` or `set`), `kind` (`memoized` or `opaque`) and optional `requires` (`git`, `disk`) |
 | `[[docs_presets]]` | The docs-surface presets the profile offers |
 | `[layout]` | What `okfit init` scaffolds |
 
 A profile's `[lint.<namespace>]` sub-table in the project's config sets the severity of its own codes
-(`[lint.recipes] missing_photo = "off"`: the code's name with each hyphen written as an underscore, as core's own keys are); a key there the bundle's profile does not declare is `config-unknown-key`.
+(`[lint.recipes] missing_photo = "off"`: the code's name with each hyphen written as an underscore, as core's own keys are); a key there the bundle's profile does not declare is `config-unknown-key`, and in a manifest a problem.
+`default` is no key of a profile's own table: it sets nothing there and is reported the same way. It works in `[lint.markdown]`, a family core owns.
 A manifest cannot carry `[profiles]`, `[checkouts]` or trust of any kind: the schema is closed and refuses them.
 A path in `[layout]` or a preset is relative and stays inside the bundle (`Profile.bundlePathProblem`).
 
@@ -80,7 +83,7 @@ refuses the profile.
 `api.Facts` is `ProfileFacts`, a frozen object of fourteen facts and not every fact core has: `Document`,
 `LinkTargets`, `SupersededByTarget`, `Bundle`, `Now`, `TypeRules`, `Tags`, `Scaffolds`, `Actors`, `ConfigFile`,
 `NonConcepts`, `Layout`, `DeclaredVersion` and `Walk`. A fact core adds for its own checks (`Outline`, `OutlineShape`,
-`Markdown` and `Shapes` today) is not in it and is no part of the contract until it is added on purpose
+`Markdown`, `Shapes`, `OverrideSelectors` and `UnknownLintKeys` today) is not in it and is no part of the contract until it is added on purpose
 ([why](../decisions/profile-contract.md)).
 
 ## The contract version

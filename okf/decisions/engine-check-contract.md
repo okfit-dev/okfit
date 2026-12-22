@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T01:32:24Z
+  at: 2026-12-22T06:57:01Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: ab13e8968963074c
+    body: e39fcc73954d7575
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -94,7 +94,7 @@ the walk) and facts over them.
   `{ unavailable: "<reason>" }`), the facts it `reads` and a `kind`. `run` is an Effect, so its
   failure is typed and it has a span. A planned check never runs. A check may
   emit several codes; `[lint]` stays keyed by code and a check is skipped only
-  when every one of its codes is `off`. A diagnostic whose code the check did not
+  when every one of its codes is `off`, in `[lint]` and in every override. A diagnostic whose code the check did not
   declare is dropped and replaced by one failure naming the check.
 - **The kind is declared, and a memoized check's requirements are typed
   (Spencer).** A `memoized` check runs again only when the revision of a fact it
@@ -119,7 +119,7 @@ the walk) and facts over them.
   clock and a keystroke never moves it. An event that validates nothing (the
   language server's first, which only adds its folders at an epoch it has no time
   for) commits none. A memoized check's `run` input carries no `now`
-  (`MemoizedInput`: root, file, the read values and `off`, the check's own codes the root's config turns off); it reads `Facts.Now` and
+  (`MemoizedInput`: root, file, the read values and `off`, the check's own codes the config turns off at that file, or everywhere for a run over the bundle); it reads `Facts.Now` and
   reruns when the clock moves, which is how `stale` and `generated-at-future`
   report against `OKFIT_NOW` in a CLI run and are not rerun by a keystroke in a
   session. An opaque check's input (`OpaqueInput`) keeps `now`. `Trust.check`
@@ -179,6 +179,16 @@ the walk) and facts over them.
   random edits, `full` events, refresh requests, documents that come and go and changes of config. Rejected: an index
   from each fact to the results that read it, kept in the graph, which would have the graph know what a check is; and a
   per-check vector of the non-document reads, which needs the touched files from somewhere anyway.
+- **One severity resolution, and it is scoped.** `OkfitConfig.scopedSeverityFor` gives a code's base severity and the
+  overrides that set it; `severityFor` is that value read at a file. The runner's severity fact holds the scoped value
+  and each finding is resolved at its own file, one about no file at the base. A code that is `off` in `[lint]` and set in
+  one override is checked, and a document run whose codes are all off at its file does no work. When an override of one of a
+  check's codes selects by `kinds`, the check also depends on which files are concepts (`conceptPaths`): a file that stops
+  being one changes its kind though nothing the check read has moved. An override with `files` alone adds nothing, since a
+  path does not change.
+- **`override-unmatched` is a check, not a decode error.** Whether a glob matches needs the bundle's list of files, which
+  decode does not have. An override with neither `files` nor `kinds` is not refused at decode either: the local file may
+  add `lint` to an id whose `files` are in the project file, and each file decodes on its own.
 - **Results stay in memory (Spencer).** Each result is a member of the
   `result` source family, keyed by check id, root and file, and holds the
   diagnostics, the revisions the run read, when it ran and the reason. The
@@ -248,7 +258,7 @@ the walk) and facts over them.
   the language server publish in.
 - **Every lint is a check (Spencer).** Core's per-document, bundle-level and
   load-time lints (`load-walk`, `load-document`, `config-unknown-key`,
-  `config-okf-version-stale`, `scaffold-invalid`, `actor-email` in two halves, `missing-index`, the
+  `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid`, `actor-email` in two halves, `missing-index`, the
   rest per document, each reading only the narrow facts it needs: `TypeRules`,
   `Actors`, `ConfigFile`, `NonConcepts`, `Layout`, `DeclaredVersion`, `Walk`);
   profiles' provenance pair and `Trust.check` (`verified-drift`); and the
@@ -314,7 +324,7 @@ the walk) and facts over them.
   unavailable check shows that status: `describeChecks` lists the registry with
   each check's id, source, scope, codes, kind, severity, `requires` and status.
   The statuses are one list (`CheckStatusName`): `implemented`, `planned`,
-  `unavailable`, `disabled-by-config` when every code is `off`,
+  `unavailable`, `disabled-by-config` when every code is `off` in every file,
   `disabled-by-front-end`, and `profile-code-disallowed` and `checkout-untrusted`
   for a check whose profile code was withheld. An `unavailable` check cannot run
   and must say why: `Check.make` refuses a reason with no visible text, and the
@@ -340,6 +350,10 @@ the walk) and facts over them.
 
 ## Alternatives rejected
 
+- **A severity decided at decode.** A config does not know the bundle's files or which of them are concepts, so decode
+  could only expand globs against a list that goes stale with the next edit.
+- **A second resolver in the engine for paths.** Core's `severityFor` and the engine's could then disagree on the order of
+  the layers. The engine keeps core's scoped value and only makes the paths relative to the project root.
 - **A closed set of values for the report's `source`.** Every new code family
   would be a breaking change to the report: a consumer that decodes the envelope
   would refuse a whole report for one source it does not know.

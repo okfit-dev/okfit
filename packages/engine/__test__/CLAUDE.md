@@ -35,6 +35,8 @@ __test__/
                         # exit code, `[lint.markdown]`, a profile's code of the same local name, a failure on every document folded to one)
                         # checks/shape.test.ts: the `shape` check (each code at its range and message, severity, `shape = false`, profile code withheld,
                         # a mounted bundle's own shapes, a typo in a shape table, what a change reruns it for; fixtures/shapes.ts)
+                        # checks/overrides.test.ts: `[overrides.<id>]` through the runner (`files`, `kinds`, both, id order, a finding about no file, a mounted bundle's own),
+                        # what an edit of an override or of a file's kind reruns, and `override-unmatched`
   profiles/            # profiles/resolver.test.ts (also: a module that returns the wrong shape is `code-failed`, status/source/set mismatches,
                         # the unknown-profile warning's name cleaned), profiles/severities.test.ts (a manifest-`off` code neither runs nor reports until the config sets a level);
                         # config/profileProse.test.ts: which strings a profile wrote and the file did not override (utils/profiles.ts's `hostileProseBuiltin`);
@@ -67,7 +69,7 @@ __test__/
                         # read, its equality by text (an `okf_version` edit reruns its reader for the root index only) and its release;
                         # engine/shapes.test.ts: `Facts.Shapes`: a shape edit moves it and no `TypeRules` reader, so its readers rerun for every
                         # document, and an unrelated or equal config edit reruns none;
-                        # engine/parity.int.test.ts pins the engine's validate report to runSet's, with stored reports that raise every lint code (`SHAPES_TREE` has its own, `fixtures/json/engine-parity-shapes.json`) (and smoke-tests this repository's own bundle: no conformance error, at least one concept)
+                        # engine/parity.int.test.ts pins the engine's validate report to runSet's, with stored reports that raise every lint code (`SHAPES_TREE` has its own, `fixtures/json/engine-parity-shapes.json`, and so do the overrides, `engine-parity-overrides.json`) (and smoke-tests this repository's own bundle: no conformance error, at least one concept)
                         # (fixtures/engine/codes.ts: the trees, and UNCOVERED_CODES for the two a fixture cannot raise; the coverage test
                         # fails when a code is in no stored report; `OKFIT_WRITE_SNAPSHOT=1` rewrites them, only ever once per slice);
                         # engine/run.test.ts

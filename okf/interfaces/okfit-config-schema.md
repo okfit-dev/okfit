@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T01:39:43Z
+  at: 2026-12-22T06:57:01Z
 tags:
   - architecture
 verified:
@@ -45,7 +45,7 @@ verified:
     at: 2026-12-03T23:14:35Z
 x-okfit-integrity:
   generated:
-    body: 02538dc07fd1da31
+    body: 83aeb2c745d92fdf
   verified:
     by: human:spencer
     at: 2026-12-03T23:14:35Z
@@ -149,7 +149,7 @@ Which file each belongs in:
 | --- | --- |
 | The consumer's config (committed) | `repo`, `[bundle]`, `[bundles]`, `[checkouts]` (`trusted` included), `[bundle_set]` (a knowledge repository also keeps it in its root config), `[submit]`, `[settle]`, `[profiles]` |
 | The local file (ignored) | any key, `[submit]` and `[settle]` included; typically a checkout or bundle private to one machine |
-| A mounted bundle's own `okfit.toml` | `[bundle]` (`path = "."`, `profile`, `non_concepts`), `[lint]`, `[types]`, `[tags]`, `[actors]`, `[lifecycle]`, `[concepts]`, `[references]` |
+| A mounted bundle's own `okfit.toml` | `[bundle]` (`path = "."`, `profile`, `non_concepts`), `[lint]`, `[markdown]`, `[overrides]`, `[types]`, `[tags]`, `[actors]`, `[lifecycle]`, `[concepts]`, `[references]` |
 | A knowledge repository's root `okfit.toml` | `[bundle_set]`, `[contribute]` |
 
 `bundles`, `checkouts`, `repo`, `submit`, `settle` and `profiles` in a mounted bundle's own config, and
@@ -210,6 +210,59 @@ from whichever config file holds it; a misspelt table is named once, without wha
 is under it. A profile manifest may carry a `shape` too, and there an unknown key
 refuses the manifest.
 
+## `[overrides.<id>]`
+
+An override sets severities for some of the files. The id is a name of your choice: a lower-case letter, then
+lower-case letters, digits or hyphens, up to 64 characters in all.
+
+| Key | Meaning |
+| --- | --- |
+| `files` | Globs relative to the project root of the config that holds them (for a mounted bundle's own config, that bundle's root). An entry that starts with `!` leaves files out, whatever its place in the list, and at least one entry must not. |
+| `kinds` | Kinds of file: `concept`, `index` (an `index.md`), `log` (a `log.md`) and `bundle-file` (a file of the bundle that is none of the others). |
+| `lint` | The same table as `[lint]`, sub-tables included. |
+| `markdown` | The same table as [`[markdown]`](#markdownrulesid). |
+
+With both `files` and `kinds`, a file must match both. With neither, the override applies to no file and
+`override-unmatched` says so. That is not a decode error, because the local file may add `lint` to an id whose `files` are
+in the project file.
+
+```toml
+[lint]
+broken_links = "error"
+
+[lint.markdown]
+default = "warn"
+
+[overrides.generated]
+files = ["okf/generated/**", "!okf/generated/keep.md"]
+
+[overrides.generated.lint]
+broken_links = "info"
+
+[overrides.generated.lint.markdown]
+default = "off"
+```
+
+A code's severity at a file, from the lowest to the highest:
+
+1. the code's default;
+2. the profile's `[lint]`, the project file's, then the local file's;
+3. each `[overrides.<id>.lint]` that selects the file, in the order of the ids (plain code-unit order): the last one that
+   sets the code wins.
+
+So a profile's override beats a general `[lint]` key of the project. The project changes it by writing the same id, since
+tables with one id merge across the layers key by key; a list (`files`, `kinds`) replaces the whole list.
+
+A finding about no file (one about the config) takes the severity with no override, and so does a finding of the bundle set
+itself. `unknown-type` stays off while no type is declared, whatever an override says, and a conformance error has no
+severity to set.
+
+## `[markdown.rules.<id>]`
+
+The settings of one markdown rule, keyed by the rule's name as its code spells it (`[markdown.rules.line-length]`). The
+table is kept as written and okfit does not check it: no rule reads it yet. Whether a rule reports, and how, is set in
+`[lint.markdown]`.
+
 ## Defaults
 
 The `DEFAULTS` literal has no `okf_version`: the key is the version `okfit
@@ -242,7 +295,7 @@ A config that fails decode is reported as `malformed config <path>: <key>:
 
 ## Lint severities
 
-The sixty default lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, the three about a profile, the seven `shape_*` codes and the seven bundle-set codes, all in this section): `broken_links`, `missing_index`,
+The sixty-one default lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, `override_unmatched`, the three about a profile, the seven `shape_*` codes and the seven bundle-set codes, all in this section): `broken_links`, `missing_index`,
 `footnote_source_unknown`, `footnote_undefined`, `log_frontmatter`, `config_unknown_key`,
 `walk_unreadable` (a directory could not be read while walking), `read_changed` (a file was replaced while it was being read, so it is left out of that load: try again; output derived from the changed file is held back), `generated_at_drift`, `source_resource_missing`, `generated_missing`,
 `surface_unmatched`, `verified_before_change` and `verified_drift` default `warn`;
@@ -255,8 +308,15 @@ The ten codes added for OKF v0.3 default `warn`, except `resource_outside_projec
 `non_concept_unlisted` (default `warn`) is an okfit opinion, not OKF conformance (§3.2 allows such files): it reports a `.md` file that `frontmatter_missing` or `type_missing` skipped and that no glob of `[bundle] non_concepts` matches. It is silent while `non_concepts` is absent.
 `computation_missing` (default `warn`) reports an Attested Computation concept with no computation: no `computation` value (an empty or null `computation:` counts as absent) and no computation in the body under the bundle's declared reading (under 0.3 a fenced block in the `Computation` section at any heading level; under 0.2 a non-empty depth-one `Computation` section). `config_okf_version_stale` (default `warn`, bundle-level) fires when the config sets `okf_version` and the root index declares a different one, compared as versions when both parse and as strings otherwise; its message names the config file that sets `okf_version`, or says "the config" when no file is known, and when the root index's version does not parse it asks to correct `index.md` instead of offering that value (#499), and `--fix` never edits the config. `generated_at_future` (default `warn`) fires on a concept whose `generated.at` is more than five minutes later than now, because no verification can count against it (OKF 0.3 §5.3) and a single `okfit verify <id>` refuses it (a selection skips it); the message says `okfit sync` re-stamps it, or, when a verification dated between now and the stamp would then count, that sync will not and a human must correct `generated.at` or that verification.
 `scaffold_invalid` (default `warn`, bundle-level) reports a type whose scaffold cannot be built, so `okfit new` cannot make that type: a template or a derived piece (a required key, `title`, `description`) names an option the scaffold declares none for. It reads the same scaffolds `okfit context` lists, one finding per type, its message the failure `okfit new` would give (one plain line, hidden characters written as markers), no file and no range. A profile's manifest may not set its default (it is a code about the config, not about a bundle's content); the project's `[lint]` can.
+`override_unmatched` (default `warn`, bundle-level, never a profile's to default) reports each glob of an [override's](#overridesid) `files` that matches no file of the bundle, and an override with neither `files` nor `kinds`; the finding is about no file. Each glob is judged alone, a `!` entry is not judged, and an `index.md` that a directory owes counts as a file, since `missing_index` reports at its path. An override that only the profile wrote is not judged.
 `profile_code_skipped` (default `info`, never a profile's to default) is the finding on the config file that names a profile whose manifest loaded and whose code did not run, because `[profiles] allow_code` is not `true` in the project's config, the user has not granted the repository (or the profile changed since they did), the bundle's checkout is not `trusted` (or the bundle lies in a repository of its own that no trusted checkout holds), a file the code comes from is owned by another user, or the host is in restricted mode: it says why and how many declared checks do not run, and `okfit context` lists each of them as `profile-code-disallowed` or `checkout-untrusted`. See [who may run profile code](../decisions/profile-code-trust.md) and [the grant](../decisions/profile-code-grants.md).
 `profile_unloadable` and `profile_contract_unsupported` (both default `error`, never a profile's to default) are findings on the config file that names a profile by table: `[bundle.profile]` with exactly one of `path` (a directory holding `okfit-profile.toml`, or the manifest itself, relative to the project root, resolving inside the project) or `package` (an npm package among the project's own dependencies whose `package.json` names the manifest in `okfit.profile`). Only a project's config (the project file, its local overlay, or `--config`) can name a profile this way; the same table in a user-level config is `profile_unloadable`. `path` names a directory that holds `okfit-profile.toml`, or a file with exactly that name, and a manifest or `package.json` that does not parse is reported by position, never by content. A profile that is not found, resolves or links outside the repository, is over its size bound, does not decode, or whose code module fails to load or returns something unreadable is `profile_unloadable`; one written for a contract this okfit does not support is `profile_contract_unsupported`, naming both. Either way the bundle validates against the defaults. The string form (`profile = "software-project"`, `"none"`) is unchanged, and an unknown name still only warns on stderr. A key of `[bundle.profile]` other than `path` and `package` is `config-unknown-key` naming `bundle.profile.<key>`. The schema label stays `1.0`; the published schema changed under the contract rule (`bundle.profile` became a union of a name and a table), allowed with `--allow=contract`. See [A profile resolves from a path or a package](../decisions/profile-resolution.md).
+
+A code of the `markdown` family (`markdown/<alias>`) is set in `[lint.markdown]`, by its name with each hyphen written as
+an underscore. `default` in that table sets every code of the family that has no key of its own there; a code that nothing
+sets is `off`. Within one `[lint]` or one override the code's own key wins over `default`, and an override that sets only
+`default` beats a key in the base `[lint.markdown]`. `default` works for the families core owns and sets nothing in a
+profile's table. No check reports a `markdown/` code yet.
 
 The seven `shape_*` codes report a body that departs from the shape its type declares
 ([above](#typesnameshape)); a profile may default each, and a type with no shape draws none.
@@ -326,7 +386,19 @@ checkout's own file): the config decode names it in `OkfitConfig.unknownPaths`, 
 record keyed by dotted path that the merge unions across files and that is never
 written back to a file or published in the JSON Schema. A key that is no plain
 word is quoted in its path (`lint."a.b"`). A misspelt key of a
-[shape table](#typesnameshape) is reported the same way.
+[shape table](#typesnameshape), of `[markdown]` or of an override is reported the same way.
+
+`config-unknown-key` also reports, in `[lint]` and in each override's `lint`, what is well formed and sets nothing: a
+`[lint.<namespace>]` table that is neither `[lint.markdown]` nor the bundle's profile's (any such table, when no profile is
+loaded), a key of the profile's table that none of its codes spells (`default` among them), and a key of `[lint.markdown]`
+that no rule's name could be spelt as. Okfit has no list of the markdown rules yet, so a well-formed key there that names
+no rule is not reported.
+
+A config with no bundle of its own (one that only mounts bundles) is checked too: its unknown keys are findings of the
+bundle set, on the file that holds each, the project file or the local one.
+
+A top-level `markdown` or `overrides` of the wrong shape (`markdown = "x"`) is a table okfit reads that does not decode, so
+the config is malformed; it is not an unknown key.
 
 ## Published JSON Schema
 
@@ -370,7 +442,7 @@ profile: it is a `StructWithAdditional`, so core's keys are `properties` and
 every other key is a table, written as `additionalProperties` holding the
 namespace table's schema. An editor flags a misspelt core key
 (`brokn_links = "off"`, a string where a table is wanted) and accepts
-`[lint.recipes]`.
+`[lint.recipes]`. Both `lint` tables, the root's and an override's, are published in full.
 
 A profile manifest (`okfit-profile.toml`) holds the same `[lint]` table, with one
 limit the project's own config does not have: it may set a default only for the codes
