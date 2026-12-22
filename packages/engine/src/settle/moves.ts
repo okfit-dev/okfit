@@ -442,7 +442,8 @@ export const checkoutMoves = (
 			const restore = latestLocal(ledger.live().map(entryAt));
 			const orphans = orphansOf(move).map(({ commit }) => commit);
 			// Whether this run made again builds every kept entry anew, though the checkout lost its commit: a drop does not
-			// (nothing it names is held then), unless an update's move is still to be finished.
+			// (nothing it names is held then), unless an update's move is still to be finished. After a drop it takes one more
+			// settle, without --drop, to put them back.
 			const rebuilds =
 				(move.kind !== "drop" && (move.kind !== "rebuild" || move.replace.size > 0)) ||
 				ledger.file().retired.some(({ commit }) => !orphans.includes(commit));
@@ -467,8 +468,8 @@ export const checkoutMoves = (
 				waiting: rebuilds
 					? []
 					: keep.flatMap((index) => {
-							const commit = entryAt(index).localCommit;
-							return commit === "" ? [] : [{ shown: topicAt(index), commit }];
+							const entry = entryAt(index);
+							return entry.localCommit === "" ? [] : [{ shown: topicAt(index), entry }];
 						}),
 				orphans,
 				drops: [

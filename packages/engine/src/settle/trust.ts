@@ -67,21 +67,12 @@ export const cleanTip = (
 	});
 
 /**
- * What a refusal says of the entries whose local commits deleting the branch that `holder` names would lose, with
- * nothing to bring them back: when to go on. `also` is the word a drop adds, when it is of another entry already.
+ * The local commits of entries in flight as a refusal names them: "the local commit of <topic> (<id>), still in flight".
  *
  * @internal
  */
-export const waitFor = (
-	holder: string,
-	entries: ReadonlyArray<{ readonly shown: string; readonly commit: string }>,
-	also = "",
-): string => {
-	const one = entries.length === 1;
-	const named = entries.map(({ shown, commit }) => `${shown} (${commit.slice(0, 12)})`).join(", ");
-	const them = one ? "it" : "them";
-	return `; ${holder} also holds the local commit${one ? "" : "s"} of ${named}, still in flight, which would not come back: once ${one ? "it has" : "they have"} landed, or to drop ${them}${also} with --drop`;
-};
+export const inFlightCommits = (entries: ReadonlyArray<{ readonly shown: string; readonly commit: string }>): string =>
+	`the local commit${entries.length === 1 ? "" : "s"} of ${entries.map(({ shown, commit }) => `${shown} (${commit.slice(0, 12)})`).join(", ")}, still in flight`;
 
 /** {@link heldBy}'s read, for a caller that opens the `inCheckout` scope and maps the failure. */
 const heldIn = (dir: string, commits: ReadonlyArray<string>, tip: string) =>
@@ -237,6 +228,16 @@ const madeIn = (dir: string, entry: InFlightEntry, commit: string, made = madeFo
 			.pipe(Effect.catchTag("ObjectHashMismatchError", () => Effect.succeedNone));
 		return Option.exists(object, ({ type, text }) => type === "commit" && made(text, entry));
 	});
+
+/**
+ * Whether a settle could put the entry's local commit back once the checkout has lost it: only one okfit made for it
+ * ({@link okfitMade}), since any other is then not trusted. One that cannot be read counts as not okfit's. The caller
+ * opens the `inCheckout` scope.
+ *
+ * @internal
+ */
+export const comesBack = (dir: string, entry: InFlightEntry): Effect.Effect<boolean, never, Git> =>
+	madeIn(dir, entry, entry.localCommit).pipe(Effect.orElseSucceed(() => false));
 
 const TOPIC_TRAILER = "Okfit-Topic: ";
 

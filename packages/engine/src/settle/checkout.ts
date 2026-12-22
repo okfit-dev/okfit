@@ -16,7 +16,7 @@ import { isTopic } from "../submit/policy.js";
 import { LOCAL_BRANCH, REPLAY_PREFIX, sameBytes, wouldLose } from "../submit/publish.js";
 import type { SettleJob } from "./change.js";
 import { REFUSAL, assertAllowed, commitPatch, detachedTree, entryPatch, refusal, validateEntry } from "./change.js";
-import { cleanTip, shownCommits, waitFor } from "./trust.js";
+import { cleanTip, comesBack, inFlightCommits, shownCommits } from "./trust.js";
 
 /**
  * One dropped change: its commits (object ids) in the order to try, and where its patch goes, which must be
@@ -61,10 +61,10 @@ export interface CheckoutPlan {
 	 */
 	readonly restore?: string;
 	/**
-	 * The kept entries' local commits, when a rerun after they left the checkout would make no move that brings them
-	 * back (a drop does not): a refusal then never says to delete the branch holding one while its entry is in flight.
+	 * The kept entries that have a local commit, when a rerun after it left the checkout would make no move that brings
+	 * it back (a drop does not): a refusal that says to delete the branch holding one then also says how it comes back.
 	 */
-	readonly waiting?: ReadonlyArray<{ readonly shown: string; readonly commit: string }>;
+	readonly waiting?: ReadonlyArray<{ readonly shown: string; readonly entry: InFlightEntry }>;
 	/** The commits in `drops` whose entry is gone: once out of the checkout, no rerun saves their change. */
 	readonly orphans?: ReadonlyArray<string>;
 	/**
@@ -446,7 +446,9 @@ const refuseUnsafe = (job: SettleJob, plan: CheckoutPlan) =>
  * branch, every commit it holds beyond the base is a recorded one, and so is every one `okf/local` holds when `HEAD` is
  * elsewhere. As strict as submit's own check before it moves a checkout. The refusal names the commits, and a way out
  * that leaves none of them where the next run would refuse again, and loses neither a `waiting` entry's commit nor an
- * orphan's change: back to a recorded commit that holds them all, else save the orphans too and wait for the entries.
+ * orphan's change: back to a recorded commit that holds them all, else save the orphans too and let a settle without a
+ * drop put the entries' commits back. That settle puts back none while one of them is not okfit's own, so such an entry
+ * is to be dropped too.
  *
  * @internal
  */
@@ -474,7 +476,9 @@ export const refuseStrays = (
 		}) =>
 			Effect.gen(function* () {
 				const lost = new Set(at.commits.filter((commit) => !at.elsewhere.includes(commit)));
-				const staying = waiting.filter(({ commit }) => lost.has(commit));
+				const staying = waiting
+					.filter(({ entry }) => lost.has(entry.localCommit))
+					.map(({ shown, entry }) => ({ shown, entry, commit: entry.localCommit }));
 				const unsaved = orphans.filter((commit) => lost.has(commit));
 				const must = [...staying.map(({ commit }) => commit), ...unsaved];
 				const tips = at.goBack || must.length > 0 ? [...(restore === undefined ? [] : [restore]), ...must] : [];
@@ -487,8 +491,16 @@ export const refuseStrays = (
 					unsaved.length === 0
 						? ""
 						: `, and okfit's own ${unsaved.map((commit) => commit.slice(0, 12)).join(", ")}, whose change is saved nowhere else,`;
-				const wait = staying.length === 0 ? "" : waitFor(at.branch, staying, " too");
-				return `${found}${own} on a branch of your own${wait}, ${at.clear} and run settle again${unsaved.length === 0 ? "" : ", with no --drop for okfit's own"}`;
+				const returning: Array<(typeof staying)[number]> = [];
+				const foreign: Array<(typeof staying)[number]> = [];
+				for (const item of staying) ((yield* comesBack(job.dir, item.entry)) ? returning : foreign).push(item);
+				const dropToo =
+					foreign.length === 0
+						? ""
+						: `; ${at.branch} also holds ${inFlightCommits(foreign)}, which no settle would put back: name ${foreign.length === 1 ? "it" : "them"} with --drop too`;
+				const after =
+					returning.length === 0 ? "" : `; a settle without --drop then puts back ${inFlightCommits(returning)}`;
+				return `${found}${own} on a branch of your own${dropToo}, ${at.clear} and run settle again${unsaved.length === 0 ? "" : ", with no --drop for okfit's own"}${after}`;
 			});
 		const strays = yield* Effect.gen(function* () {
 			const branch = Option.getOrUndefined(yield* git.currentBranch(job.dir));
