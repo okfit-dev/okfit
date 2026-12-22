@@ -48,8 +48,8 @@ export class InitOverwriteError extends Schema.TaggedError<InitOverwriteError>()
  * load left it out: transient, run again), or `"symlinked"` (the concept is, or sits under, a symbolic link: no writer
  * goes through a link, so an alias is never verified or revoked, #534), or `"symlink-escape"` (the same, for a link that
  * leaves the bundle or cannot be resolved: the loader drops it, so it is not a concept, and the message does not send the
- * user to the file it points to), or `"changed-since-shown"` (the person was shown the concept, and its content differs
- * now or it is gone, so a verification would not cover what they agreed to, #605). `root` is the absolute bundle root, kept OFF `message`
+ * user to the file it points to), or `"changed-since-shown"` (the person was shown the concept, and its text differs
+ * now (its `status` or `stale_after` alone is enough) or it is gone, so a verification would not cover what they agreed to, #605). `root` is the absolute bundle root, kept OFF `message`
  * so K-51's relativisation rule has nothing to apply to and the human
  * line and the JSON envelope's `message` are identical.
  *

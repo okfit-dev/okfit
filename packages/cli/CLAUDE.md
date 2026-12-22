@@ -166,7 +166,7 @@ src/
                                     (no `height`)
     verify-set.ts               -- planFor (the plan a no-target run draws from: a lone bundle is planned as a dry run and its typed
                                     failure surfaces as it always did), verifyPicked (pick, then runVerifyIds per picked bundle through
-                                    perBundle with `shown`, the digests of that bundle's rows, refusal codes set here), verifyBatched (--all/--type: one runVerifyBatch per Ready bundle,
+                                    perBundle with `shown`, the file texts of that bundle's rows, refusal codes set here), verifyBatched (--all/--type: one runVerifyBatch per Ready bundle,
                                     a refusal skipped with refusalLine and its code, JSON array for several bundles)
     verify-preview.tsx          -- previewScreen: the kit's MultiSelect.screen with `footer` (refusals, then empty bundles) and,
                                     when a row is drifted, an `aside` drawing the highlighted row's diff (Preview: DocView over

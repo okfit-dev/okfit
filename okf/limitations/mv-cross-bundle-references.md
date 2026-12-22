@@ -14,11 +14,11 @@ sources:
     title: mv resolves the holding bundle and keeps the move inside it.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T04:21:38Z
+  at: 2026-12-22T07:42:47Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 69b123793e3c1fa0
+    body: 97dee55dd0fd8981
 ---
 
 # okfit mv does not follow a relative path into another bundle from frontmatter
@@ -33,8 +33,9 @@ Four smaller cases fall in the same gap:
 
 - a bundle's named reference to one of its own concepts;
 - a link in another bundle's `index.md` or `log.md`;
-- a body link that reaches the concept through a directory link inside the concept's own bundle
-  (`[x](../kb/shortcut/x.md)`, where `kb/shortcut` is a symbolic link to `kb/decisions`); the named form
+- a body link that reaches the concept through a directory link, such as one inside the concept's own bundle
+  (`[x](../kb/shortcut/x.md)`, where `kb/shortcut` is a symbolic link to `kb/decisions`) or one beside it
+  (`[x](../kblink/decisions/x.md)`, where `kblink` is a symbolic link to `kb`); the named form
   (`kb:shortcut/x.md`) is listed, with the reason `symlinked`;
 - a file added to a bundle after `mv` read it.
 
@@ -42,7 +43,7 @@ Four smaller cases fall in the same gap:
 
 `mv` neither rewrites the reference nor lists it among the ones it left, so it still
 names the old path. The other body links and named references of writable bundles are
-rewritten ([okfit CLI](../interfaces/cli-commands.md#okfit-mv)).
+rewritten, or listed with the reason they were left ([okfit CLI](../interfaces/cli-commands.md#okfit-mv)).
 
 ## Why it is acceptable, and what would fix it
 

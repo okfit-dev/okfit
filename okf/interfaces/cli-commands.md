@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T07:09:35Z
+  at: 2026-12-22T07:42:47Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 1b12e089b4fda6d1
+    body: 3e8698be513b0cea
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -881,8 +881,8 @@ place), `symlinked` (a link stands at the file, or on the reference's way to the
 `unrewritable` (its text cannot be located, or the new path cannot be written where it stands). Bundles that are not
 mounted get one note on stderr that names them. What is neither rewritten nor listed: [okfit mv does not
 follow a relative path into another bundle from
-frontmatter](../limitations/mv-cross-bundle-references.md), which also lists four smaller cases, such as a body link that goes
-through a directory link inside the concept's own bundle.
+frontmatter](../limitations/mv-cross-bundle-references.md), which also lists four smaller cases, such as a body link that
+reaches the concept through a directory link, wherever that link stands.
 
 A file that changed since it was read, in any bundle `mv` read (a read-only one included), refuses the move
 (`MoveError` `changed-during-read`, exit `64`, naming the files, another bundle's as `<path> (bundle
@@ -893,8 +893,9 @@ destination before the first write (`destination-exists`, exit `64`) and just be
 replace one it finds.
 
 The other bundles are written first, then the concept's own bundle, then the file is renamed. Nothing is
-rolled back. A failure once that comparison has passed is `MoveWriteError`, exit `3`, with one exception: a link found
-at a file `mv` is about to write is `write-refused`, exit `64`, even after other files were written (below).
+rolled back. A refusal before anything was written is exit `64`. A failure after the first write, or a write or the rename
+that itself fails, is `MoveWriteError`, exit `3`, with one exception: a link found at a file `mv` is about to write is
+`write-refused`, exit `64`, even after other files were written (below).
 `MoveWriteError` is one line that names the file that failed, the files already written and one of two ways to
 finish: run `okfit mv` again, or, once the moved file's own links were recomputed for its new place, rename the file by hand, since a second run would recompute them
 from the old place and break them. A file that changed after the first write, or a file at the destination or a link
@@ -1342,8 +1343,8 @@ token`, never a flag. `submit` runs the same step first.
 
 - **Modes.** The default is a foreground run, which does everything. `--remote-only` (the background monitor's mode)
   never changes the checkout's files, index, `HEAD` or branches, but for the `okfit-submit/<topic>` branch and temporary
-  worktree a killed run left, which it removes when it can tell they are okfit's; what needs the checkout is reported
-  `needs-foreground`.
+  worktree a killed run left, which it removes when it can tell they are okfit's and sees no edit of a person's beside
+  okfit's commit there; what needs the checkout is reported `needs-foreground`.
   `--check` reads only: no push, no merge request, nothing written. `--check` with `--remote-only` is a usage error
   (`64`). `--drop <topic>` (repeatable) forgets an in-flight entry of the one named checkout and leaves its pull request
   open; it is foreground only and needs exactly one checkout, else `64`. An entry whose topic is not a topic is named
@@ -1364,9 +1365,10 @@ token`, never a flag. `submit` runs the same step first.
   the files. An outcome whose `next` (below) asks for a step adds it as `next: <command>`: `submit` is `okfit bundles
   submit <checkout> --topic <topic> --title "<text>"`, `drop` is `okfit bundles settle <checkout> --drop <topic>` (`'#<n>'`
   for an entry whose topic is not a topic), `settle` is `okfit bundles settle <checkout>`. A command several outcomes
-  share is printed once per checkout, under the last of them, and commits left behind by earlier updates and
-  invalid entries share one `--drop` command that names them all, since settle moves the checkout off none of them while
-  another stays. A failed finishing move names its real failed step, and its unfinished entry's `next` is `drop`. Pin drift names `okfit bundles update <checkout>`. Patches this run saved
+  share is printed once per checkout, under the last of them. Commits left behind by earlier updates, invalid entries and
+  entries whose local commit is not trusted share one `--drop` command that names them all, since settle moves the
+  checkout off none of them while another stays; their rows come before the others, whose own commands may be refused
+  until then (the JSON keeps the record's order). A failed finishing move names its real failed step, and its unfinished entry's `next` is `drop`. Pin drift names `okfit bundles update <checkout>`. Patches this run saved
   are listed with how to take one back (`git apply` from the checkout, then delete the file). `backups left behind` lists
   files that may hold edits that are not in the checkout, with no command, since some of those edits may be back already;
   okfit never deletes them. A foreground run lists a backup whose move stopped also when nothing is in flight. An edit okfit
