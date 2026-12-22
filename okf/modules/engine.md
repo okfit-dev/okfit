@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T21:31:28Z
+  at: 2026-12-22T21:35:59Z
 x-okfit-integrity:
   generated:
-    body: 06e1fa5e69fb8538
+    body: e1e8f01406e20f28
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -739,7 +739,7 @@ is therefore collectable.
 
 `src/engine/` (`Engine.ts`, `events.ts`, `run.ts`, `bundleStep.ts`, `reportFacts.ts`, `setStep.ts`,
 `documents.ts`, `configFiles.ts`, `folders.ts`, `resolveFolder.ts`, `render.ts`,
-`failureSite.ts`, `same.ts`) is an in-memory service over the fact graph. It takes events, applies
+`failureSite.ts`, `documentShape.ts`, `same.ts`) is an in-memory service over the fact graph. It takes events, applies
 their changes to the graph, runs validation steps and the checks they owe, and
 answers queries from committed state. Every step runs outside the graph, and its
 result goes in as a source.
@@ -749,7 +749,8 @@ The package barrel exports the engine's public surface and nothing else from
 `EngineFolderServices` and `EngineServices` (the services `run` and `runSet` need); the event and state types (`EngineEvent`,
 `EngineChange`, `EngineOutcome`, `BundleOutcome`, `BundleInputs`, `FolderInput`,
 `FolderState`, `FailureSite`, `FailurePhase`, `FolderError`, `EngineBundle`, `SourceState`,
-`Rejection`, with `ConfigRole` and `ConfigLocation` which `Rejection` names); and the
+`Rejection`, with `ConfigRole` and `ConfigLocation` which `Rejection` names); `DocumentShape` and
+`MissingSection`, what `shapeOf` answers; and the
 run recipe `resolveFolderSet`, `openDocuments` and `runEntries` (`run.ts`), with
 `describeFolderError` (`failureSite.ts`), the text of a failed folder's error. The public `Engine`
 has no `snapshot` and its `dispatch` answers an `EngineOutcome` without
