@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T02:57:02Z
+  at: 2026-12-22T00:05:38Z
 x-okfit-integrity:
   generated:
-    body: 1a951c14fd82973e
+    body: 45d8627500dd5b3b
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -72,7 +72,9 @@ and hands a `--document` to it as an open buffer rather than building a second e
 its bundles: `actingBundles` (a command with no target: the bundle `--bundle` names, else
 every present one), `holdingBundle` (the one bundle a target lies in),
 `publicationHolder` (the bundle that holds a Publication id) and `documentBundle` (the bundle
-a `--document` path belongs to); `internal/per-bundle.ts` is the shared run-per-bundle loop
+a `--document` path belongs to). `selectSet` also prints, for a reading command that asks with
+`enclosingNote`, the stderr note that the project root lies inside a declared checkout (the engine's
+`enclosingCheckout`). `internal/per-bundle.ts` is the shared run-per-bundle loop
 (a heading per bundle, the highest exit code, a failed bundle reported while the others
 go on) and `commands/verify-set.ts` the plan-then-write flow of `verify` and
 `stale --verify`;

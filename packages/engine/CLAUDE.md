@@ -56,6 +56,8 @@ src/
                               working directory itself when none does, and whether that `.git` (or the directory) and each config file are owned by the current user; real paths; fails closed. `resolveProjectConfigFrom` sets
                               `ResolvedProjectConfig.configHeld` from it, and `codeFor` holds all profile code of such a config as `untrusted`. nestedRepositoryOf (`@internal`):
                               the repository a bundle lies in when it is not the working one, which `set.ts` holds as `untrusted`
+    enclosing.ts           -- enclosingCheckout, EnclosingCheckout: the declared checkout a project root lies inside, looked for in the
+                              config of each directory above it, nearest first; never fails (the CLI's reading commands print it)
     set.ts                 -- resolveBundleSet (`resolveBundleSetWith(resolved, readConfigFile)`; `@internal` `ConfigReader`/`ConfigRead`
                               answer for every config file of the set), selectBundles, describesOwnBundle (pure: does the config, local overlay
                               included, describe a `[bundle]` bundle of its own; the language server gates on it), ownNameFromDirectory (public: the own
@@ -354,7 +356,7 @@ src/
                                 the clock, checks the destination (a link at or above it, an existing entry, or a sibling whose name differs only in letter
                                 case or NFC form, refuses),
                                 then `AtomicFile.makeParents` and `AtomicFile.create` confined to the bundle root; guardWrite
-                                on the optional `entry`
+                                on the `entry`
   move/
     references.ts           -- Reference, ReferenceSource, referencesOf, rewriteReference: find every reference in a
                                 concept or other parsed file (body links, images, definitions; path-valued
@@ -364,7 +366,9 @@ src/
                                 `type`), refusing only a file it cannot read (unclosed or unparseable frontmatter); keeps a
                                 file's BOM and, when a concept's recorded body digest matched before the move,
                                 re-records it (so `sync` keeps `generated.at`); a stale, absent or old-key-name
-                                digest is not re-recorded (`sync` then re-stamps it, or reports a concept it cannot edit)
+                                digest is not re-recorded (`sync` then re-stamps it, or reports a concept it cannot edit);
+                                makes the destination's directories with `AtomicFile.makeParents`, one confined level at
+                                a time, and checks them again before the rename; guardWrite on the `entry`
     sources.ts               -- MarkdownSources, readMarkdownSources: the `.md` files that are not loaded concepts,
                                 parsed for scanning (`reserved: true` adds each index.md and log.md with `raw: {}`),
                                 plus the ones that cannot be read (`unreadable`) and the ones that link out after the load (`escaped`); shared by `okfit mv` and the migration report/fix

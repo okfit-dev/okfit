@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T19:41:21Z
+  at: 2026-12-22T00:05:38Z
 x-okfit-integrity:
   generated:
-    body: 7e844bce2c37a839
+    body: dfd3666729d2c678
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -457,10 +457,10 @@ digest (`rerecordBodyDigest`) only when it matched the body before the move, so 
 `generated.at`; a stale or absent digest and a concept on old key names are not re-recorded (once the move is
 committed, the next `sync` re-stamps them, or reports a concept it cannot edit: both key spellings, an old key it cannot rename in place, or an
 uneditable integrity layout; `mv` also lists a concept whose `x-okfit-integrity` block has such a layout in `drifts`
-when its digest matched before the move). `runMove` checks the destination's directory (the nearest one that exists)
-for a link before it makes any directory, so a link swapped in after the plan has nothing created through it; a link swapped in
-between that check and the directories being made can still have them made through it (the check after refuses, but the
-empty directories stay). The last `fs.rename` is okfit's own and acts on both paths: it is checked on the destination side
+when its digest matched before the move). `runMove` makes the destination's directories one level at a time (`AtomicFile.makeParents`), each
+confined to the bundle root, before it writes a file, and checks them again before the rename. A link swapped in after the
+plan has nothing created through it; a link swapped in between two levels can have one empty directory made through it, and
+no file. The last `fs.rename` is okfit's own and acts on both paths: it is checked on the destination side
 only, so a parent of the source swapped for a link after the confined write of the moved file is the same class of race.
 `planMove`
 refuses a move whose file is named by an alias (`MoveError` `aliased`, listing each), since the alias would be left
@@ -493,10 +493,11 @@ status (a registered check is `implemented`) or source (`profile`), (a profile t
 Read-only git inside a bundle's repository runs in `@effected/git`'s untrusted mode, through `inBundleRepository` in `@okfit/profiles`, because a bundle or a referenced file can sit in a declared checkout whose own `.git/config` is not trusted. The mode is strict by default (the kit's allow-list of repository config keys); it takes the kit's pin form only inside a scope a caller granted with `asConsumerRepository`, and `config/repositoryTrust.ts#repositoryTrustFor` grants it only for a bundle the resolver placed in no declared checkout, so a read with no entry fails closed. A declared checkout's bundle and submit's replay worktree are sealed strict (`asDeclaredCheckout`). The wrapped reads are `Derivation.generatedAt` (so provenance and `GitHistory.pathLog`), `changeSince` (the verify previews, which degrade to "could not read git history" or a no-baseline row when git cannot be read, and never fail the command), the `untracked` check's `GitFacts` reads, `committedView`, and the `repoRoot`, `stagedChanges`, `show` and `unstagedChanges` reads of `runSync --staged`. A kit refusal reaches the user as `RepositoryConfigRefusedError`, its keys redacted. Each wrapped read has an integration test that arms a marker-writing `core.fsmonitor` program or reads the spawns' effective config through `GitFixture.recordSpawns`, with a control. The mode is not a sandbox: a filter in the user's own config still runs, and a config change between the discovery read and the command is a race. Writes are outside it: the restage `git add` of `sync --staged` runs under the repository's own config, so its clean filters apply. See [Git in a mounted checkout runs untrusted](../decisions/untrusted-checkout-git.md) for the two allow-lists, the pin form and the reasoning. A checkout or submodule address that is a local path or `file://` URL is skipped `local-config` before anything is cloned, registered or staged: mounts are network-only.
 `config/choose.ts#chooseBundle` is the pure rule for the one bundle a call acts on (`name` exactly, else the own bundle when `preferOwn`, else the only present one) and returns a `BundleChoice` (`Chosen`, `Unknown`, `NotPresent`, `Ambiguous` or `None`) that the MCP server maps to refusals as data. `selectBundles` applies `--bundle` and fails `UnknownBundleError`; a duplicate name, a shared real directory or one bundle inside another fails `BundleSetConfigError` (both exit 64). `config/access.ts`
 holds `assertWritable`, `writableOf` and the `guardWrite` each writer (`sync`,
-`verify`, `migrate/fix.ts`, `move/run.ts`, `new/run.ts`) runs on its optional `entry`, failing
+`verify`, `migrate/fix.ts`, `move/run.ts`, `new/run.ts`) runs on its `entry`, failing
 `BundleReadOnlyError` (exit 64) before any write. `config/localTracked.ts` produces
 `config-local-tracked`, and `config/contextBundles.ts#runContextSet` lists the bundles
-for `context`.
+for `context`. `config/enclosing.ts#enclosingCheckout` finds the declared checkout a project root
+lies inside: it looks for a config in each directory above the root and never fails.
 
 `validate/runSet.ts#runSet` loads every present bundle once (`validate/references.ts#loadSet`,
 so a reference can land in any bundle even when `--bundle` selected one; `lint` and the submit tree check still use it, while the engine's set step loads the set only when a bundle to validate declares a reference), then calls

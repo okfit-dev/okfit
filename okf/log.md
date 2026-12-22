@@ -1,5 +1,13 @@
 # Log
 
+## 2026-12-22
+
+* Updated Access is read or read-write, and okfit's own writers refuse a read-only bundle
+* Updated CLI
+* Updated Engine
+* Updated Several bundles, mounted bundles and visibility
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+
 ## 2026-12-21
 
 * Updated A profile resolves from a path or a package, inside the repository that names it

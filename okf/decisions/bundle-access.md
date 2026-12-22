@@ -18,11 +18,11 @@ sources:
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:30:57Z
+  at: 2026-12-22T00:05:38Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: f38c2bc89e8f19ac
+    body: ff56405229fb4563
 ---
 
 # Access is read or read-write, and okfit's own writers refuse a read-only bundle
@@ -64,7 +64,8 @@ Access is `read` or `read-write`.
 - **The boundary and access are judged from the project root okfit is run
   against.** Running okfit with a root inside a checkout (`--root`, `--config`
   or the working directory) treats that directory as the project: its files are
-  then the consumer's, and the checkout that holds them is not consulted.
+  then the consumer's, and the checkout that holds them is not consulted. A
+  reading command says so in one note on stderr.
 - **The language server withholds edits into a read-only bundle.** The editor,
   not okfit, applies an edit, so the server offers no code action or quick fix in a
   bundle whose access is `read` (a client that supports disabled actions gets one
@@ -105,8 +106,9 @@ would let one repository grant itself rights the knowledge repository withheld.
 
 ## Consequences
 
-The engine's `entry` option on each writer is still optional, so a direct engine
-caller that omits it is unguarded; the CLI and the MCP server's
+The engine's `entry` option is required on every writer (for the migration fixes
+it is in `ApplyMigrationFixesOptions`), and a caller that omits it writes nothing;
+the CLI and the MCP server's
 `apply_migration_fixes` pass it, and the language server calls no writer (the
 editor applies its edits). A
 mounted bundle with a default checkout access is read-only until the consumer

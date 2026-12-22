@@ -17,10 +17,10 @@ sources:
     title: The bundle set model slice 1 built.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T19:42:38Z
+  at: 2026-12-22T00:05:38Z
 x-okfit-integrity:
   generated:
-    body: 2b15742e8a2e2f12
+    body: 8939e54a42897bb9
   verified:
     by: human:spencer
     at: 2026-12-08T19:45:53Z
@@ -194,5 +194,3 @@ written form and the present or absent checks.
 - `[contribute]` is acted on only by `okfit bundles submit` and `okfit bundles settle`,
   and a checkout's `kind` only by `mount`, `update` and `submit`; the knowledge repository's
   `[contribute]` does not narrow a bundle's access.
-- The engine's writers keep `entry` optional, so a direct engine caller that omits
-  it is not guarded; every CLI path passes it.
