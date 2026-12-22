@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T07:42:47Z
+  at: 2026-12-22T08:17:44Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 3e8698be513b0cea
+    body: '6914777754111676'
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -1368,7 +1368,8 @@ token`, never a flag. `submit` runs the same step first.
   share is printed once per checkout, under the last of them. Commits left behind by earlier updates, invalid entries and
   entries whose local commit is not trusted share one `--drop` command that names them all, since settle moves the
   checkout off none of them while another stays; their rows come before the others, whose own commands may be refused
-  until then (the JSON keeps the record's order). A failed finishing move names its real failed step, and its unfinished entry's `next` is `drop`. Pin drift names `okfit bundles update <checkout>`. Patches this run saved
+  until then (the JSON keeps the record's order). An unfinished entry's command names all of those and the entry, since
+  it can be dropped only with them; dropping the others first may be enough for its move to finish. A failed finishing move names its real failed step, and its unfinished entry's `next` is `drop`. Pin drift names `okfit bundles update <checkout>`. Patches this run saved
   are listed with how to take one back (`git apply` from the checkout, then delete the file). `backups left behind` lists
   files that may hold edits that are not in the checkout, with no command, since some of those edits may be back already;
   okfit never deletes them. A foreground run lists a backup whose move stopped also when nothing is in flight. An edit okfit

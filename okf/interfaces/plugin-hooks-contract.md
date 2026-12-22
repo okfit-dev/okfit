@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T07:42:33Z
+  at: 2026-12-22T08:17:44Z
 tags:
   - architecture
 verified:
@@ -39,7 +39,7 @@ verified:
     at: 2026-12-05T23:43:56Z
 x-okfit-integrity:
   generated:
-    body: ff022d884046898e
+    body: d9ea479362f517f8
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:56Z
@@ -195,7 +195,7 @@ a `next` that is not `submit`, `drop`, `settle` or `none` reads as `settle`), it
 `[a-z][a-z0-9-]{1,31}`, else the row is skipped; every shape test is anchored `\A...\z`, so a valid shape plus a trailing newline is invalid), a `topic` (okfit's slug shape, else
 left out) and a `pr` (digits only). No `reason`, `check`, path, `operation`, `code` or
 other string of the document reaches the context. A checkout gets at most one line, the
-first that applies, placed in its entry so the 2,000-byte checkouts cap holds it. A dropped entry is advice, never an order: dropping is the user's call, as the `okf-finalize` skill says. Every drop line, in the hook and the monitor, first says how to see why (`run okfit bundles settle <checkout> to see why, or`), since the hook and the monitor cannot tell an unfinished checkout move from any other reason for a drop. While a checkout has two or more outcomes to drop, neither names a drop command: one drop alone may be refused, and `okfit bundles settle <checkout>` prints the one that works. When the document or the checkouts block is cut, a checkout whose line says a pull request needs the user's resolution comes first (the settle rows are chosen before the cap of 200, and the entries before the byte cap, with the others keeping their order), so a late checkout never loses that line to an earlier one:
+first that applies, placed in its entry so the 2,000-byte checkouts cap holds it. A dropped entry is advice, never an order: dropping is the user's call, as the `okf-finalize` skill says. Every drop line, in the hook and the monitor, first says how to see why (`run okfit bundles settle <checkout> to see why, or`), since the hook and the monitor cannot tell an unfinished checkout move from any other reason for a drop. While a checkout has two or more outcomes to drop, neither names a drop command: one drop alone may be refused, and `okfit bundles settle <checkout>` prints the commands in the order to run them: when one is refused, the next names what has to go with it. When the document or the checkouts block is cut, a checkout whose line says a pull request needs the user's resolution comes first (the settle rows are chosen before the cap of 200, and the entries before the byte cap, with the others keeping their order), so a late checkout never loses that line to an earlier one:
 
 | Row holds | Line |
 | --- | --- |

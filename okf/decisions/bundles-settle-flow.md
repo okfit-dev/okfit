@@ -41,11 +41,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T07:42:18Z
+  at: 2026-12-22T08:17:44Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: a9654dd0776fb998
+    body: e86500b42ab92705
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:26Z
@@ -292,6 +292,12 @@ off it and removes the record item last. All orphans must be named in one run. A
 settle step for a record that names only such commits too, and is refused `unsettled`
 while one is left.
 
+An unfinished entry whose finish keeps failing cannot be dropped while the checkout
+holds an orphan or the record an invalid or untrusted entry, and one of those the
+checkout holds cannot be dropped without it. So the report first prints one drop that names all the others, which is
+enough when the finish then succeeds, and under the unfinished entry a drop that names
+them and that entry.
+
 ### The record, the lock and the printed text
 
 The in-flight record is version 2 (a version 1 file still reads): each entry adds
@@ -427,8 +433,9 @@ flow.
   or move anything, when they can tell those are okfit's. A person's commit there keeps
   the branch and its worktree. So does a changed or untracked file beside okfit's own
   commit, since okfit leaves that worktree clean, and a status that cannot be read: no
-  edit is lost where okfit can tell. It cannot tell in a worktree with no commit yet, where
-  the replay's own files are not committed either, nor for a file git ignores: those go
+  edit is lost where okfit can tell. That holds too once the followed branch has okfit's
+  commit, after a merge commit or a fast-forward. It cannot tell in a worktree with no
+  commit yet, where the replay's own files are not committed either, nor for a file git ignores: those go
   with the worktree. A run that stops earlier leaves both for the next one: a submit with nothing to
   submit, refused by its first checks or with `--check`, and a settle with nothing in
   flight, with `--check`, or in the background behind an unfinished move or a commit left
