@@ -160,6 +160,7 @@ export {
 	mountUrl,
 	updateCheckouts,
 } from "./mounts/run.js";
+export type { MoveEdit } from "./move/edits.js";
 export type { MovePlan, PlanError, PlanMoveOptions, RunMoveOptions } from "./move/run.js";
 export { planMove, runMove } from "./move/run.js";
 export type { NewFailure, NewPlan, PlanNewOptions, RunNewOptions } from "./new/run.js";

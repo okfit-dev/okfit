@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NodeCrypto } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
-import type { MemoryFileSystemFaults, MemoryFileSystemInterleave } from "@effected/memfs";
+import type { MemoryFileSystemInterleave } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import type { ActorPattern, LoadedBundle } from "@okfit/core";
 import { Bundle, Graph, OkfitConfig } from "@okfit/core";
@@ -18,6 +18,7 @@ import { V02_PROJECT, V03_PROJECT } from "../fixtures/bundles.js";
 import { BODY, DIGEST, bindBodies, bindFixtures } from "../utils/binding.js";
 import { projectPlatform } from "../utils/bundle.js";
 import { entryOf } from "../utils/entry.js";
+import { faultEveryCall } from "../utils/everyCall.js";
 import { HANG_TIMEOUT } from "../utils/linkFixture.js";
 import type { TestServices } from "../utils/platform.js";
 import { TestPlatform } from "../utils/platform.js";
@@ -1030,29 +1031,8 @@ describe("mv never writes through a link", () => {
 
 	// A swap right after the plan lands before the first call runMove makes after it, the check of the destination's
 	// directories. Every file system method is counted, so the tests do not depend on which call that is.
-	const everyCall = [
-		"access",
-		"exists",
-		"lstat",
-		"stat",
-		"realPath",
-		"readLink",
-		"readDirectory",
-		"readFile",
-		"makeDirectory",
-		"open",
-		"rename",
-		"writeFile",
-		"remove",
-		"symlink",
-		"copy",
-	] as const;
 	const onEveryCall = (change: MemoryFileSystemInterleave) =>
-		Effect.provide(
-			MemoryFileSystem.layerFaulty(
-				Object.fromEntries(everyCall.map((method) => [method, change])) as MemoryFileSystemFaults,
-			),
-		);
+		Effect.provide(MemoryFileSystem.layerFaulty(faultEveryCall(change)));
 	type MoveBase = ReturnType<typeof base>;
 	/**
 	 * Runs `options` with `swap` made once: just before the first file system call that follows the plan's last one, or
@@ -1086,7 +1066,7 @@ describe("mv never writes through a link", () => {
 	const cases = [
 		{
 			name: "a referrer",
-			method: "after the plan",
+			method: "rename",
 			to: "decisions/beta",
 			link: "okf/publications/p.md",
 			refused: "publications/p.md",
@@ -1094,7 +1074,7 @@ describe("mv never writes through a link", () => {
 		},
 		{
 			name: "the moved file",
-			method: "after the plan",
+			method: "rename",
 			to: "decisions/beta",
 			link: "okf/decisions/b.md",
 			refused: "decisions/b.md",
@@ -1154,6 +1134,35 @@ describe("mv never writes through a link", () => {
 						assert.isFalse(yield* exists(`${item.to}.md`));
 					}),
 				{ "notes/readme.md": "# Notes\n" },
+			),
+		);
+	}
+
+	for (const file of ["publications/p.md", "decisions/b.md"]) {
+		it.effect(`a link swapped in at ${file} before the first write refuses the move with nothing written`, () =>
+			withBundle((project, okf) =>
+				Effect.gen(function* () {
+					const before = yield* Effect.promise(() => snapshot(okf));
+					const { exit, change } = yield* runSwapped(
+						"after the plan",
+						base(okf, okf, "decisions/b", "decisions/beta"),
+						async () => {
+							await rename(join(okf, file), join(okf, `${file}.moved`));
+							await symlink(join(project, "outside.md"), join(okf, file));
+						},
+					);
+					assert.strictEqual(change.ran, 1, "the swap must have run");
+					const error = yield* moveError(exit);
+					assert.strictEqual(error.reason, "changed-during-read");
+					assert.strictEqual(error.detail, file);
+					assert.strictEqual(yield* Effect.promise(() => readFile(join(project, "outside.md"), "utf8")), "# outside\n");
+					const { [file]: swapped, ...rest } = before;
+					assert.deepStrictEqual(yield* Effect.promise(() => snapshot(okf)), {
+						...rest,
+						[file]: "->",
+						[`${file}.moved`]: swapped,
+					});
+				}),
 			),
 		);
 	}

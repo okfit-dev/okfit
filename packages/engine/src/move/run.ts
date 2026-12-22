@@ -19,13 +19,15 @@ import { keyRenamesFor, legacyIntegrity } from "../sync/legacyKeys.js";
 import { readConfined, writeConfined } from "../sync/write.js";
 import { Targets } from "../targets/resolve.js";
 import { stripBom } from "../verify/locate.js";
+import type { LoadedText, MoveEdit } from "./edits.js";
+import { occupied, stillAsLoaded } from "./edits.js";
 import { referencesOf, rewriteReference } from "./references.js";
 import { readMarkdownSources } from "./sources.js";
 
 /**
  * What `okfit mv` will do. `from` and `to` are bundle-relative `.md` paths, `fromPath` and `toPath`
- * their absolute forms. `edits` holds the post-move path, the edit count and the full new text of
- * every file that changes, the moved file always among them (`count` may be 0). `drifts` lists the
+ * their absolute forms. `edits` holds the post-move path, the edit count, the full new text and the text it was
+ * computed from ({@link MoveEdit}) of every file that changes, the moved file always among them (`count` may be 0). `drifts` lists the
  * ids (the moved file by its old id) whose human verification is `current` now and whose text changes, plus an
  * edited concept whose recorded body digest matched before the move but could not be re-recorded (its integrity block
  * has a layout that is never edited), even when no human verified it. Each `text` is the exact bytes written, a leading byte-order mark the file had
@@ -44,7 +46,7 @@ export interface MovePlan {
 	readonly to: string;
 	readonly fromPath: string;
 	readonly toPath: string;
-	readonly edits: ReadonlyArray<{ readonly path: string; readonly count: number; readonly text: string }>;
+	readonly edits: ReadonlyArray<MoveEdit>;
 	readonly drifts: ReadonlyArray<string>;
 }
 
@@ -152,17 +154,17 @@ const resolveDestination = Effect.fn("Move.destination")(function* (
 });
 
 /**
- * Plan moving one concept: resolve both ends, find every reference to it across the bundle (and the
- * moved file's own outbound references), and compute the new text of each file that changes. Pure of
- * writes; refuses with {@link MoveError} when the destination is unusable or any body link cannot be
- * located for rewriting.
- *
- * @public
+ * {@link planMove}, with the text of every file the plan was computed from (each concept and other Markdown file it
+ * scanned, edited or not), which {@link runMove} compares with the disk before it writes. Kept off the public
+ * {@link MovePlan}, which would otherwise carry the whole bundle.
  */
-export const planMove = Effect.fn("Move.plan")(function* (
+const planWithSources = Effect.fn("Move.plan")(function* (
 	options: PlanMoveOptions,
-): Effect.fn.Return<MovePlan, PlanError, FileSystem.FileSystem | Path.Path | Digest.Digest> {
-	const fs = yield* FileSystem.FileSystem;
+): Effect.fn.Return<
+	{ readonly plan: MovePlan; readonly sources: ReadonlyArray<LoadedText> },
+	PlanError,
+	FileSystem.FileSystem | Path.Path | Digest.Digest
+> {
 	const path = yield* Path.Path;
 	const bundle = yield* Bundle.load({ root: options.bundleRoot });
 	// A file that changed under the load is missing from the bundle, so its links to the moved file would be left
@@ -193,8 +195,7 @@ export const planMove = Effect.fn("Move.plan")(function* (
 	if (reservedName(destination)) return yield* new MoveError({ reason: "reserved", detail: destination });
 	if (destination === source.path) return yield* new MoveError({ reason: "same-path" });
 	const toAbsolute = path.join(bundle.root, destination);
-	const taken =
-		bundle.files.includes(destination) || (yield* fs.exists(toAbsolute).pipe(Effect.orElseSucceed(() => false)));
+	const taken = bundle.files.includes(destination) || (yield* occupied(toAbsolute));
 	if (taken) return yield* new MoveError({ reason: "destination-exists", detail: destination });
 
 	// Markdown the bundle holds but did not load as a concept: scanned like a concept body, unless the file cannot
@@ -262,7 +263,9 @@ export const planMove = Effect.fn("Move.plan")(function* (
 		return yield* new MoveError({ reason: "unrewritable", detail: MoveError.list(unlocatable) });
 
 	const signals = yield* Trust.signals(bundle, options.config, options.now);
-	const edits: Array<{ path: string; count: number; text: string }> = [];
+	const edits: Array<MoveEdit> = [];
+	// Files saved again since the load: their new text was computed from the old one, so writing it would undo that edit.
+	const resaved: Array<string> = [];
 	const drifts = new Set<string>();
 	const renames = keyRenamesFor(options.config);
 	// A file the move would write that is a link (an alias of another file in the bundle, or under one) is never read or
@@ -317,10 +320,16 @@ export const planMove = Effect.fn("Move.plan")(function* (
 			linked.push(concept.path);
 			continue;
 		}
+		if (stripBom(read.text).text !== concept.document.source) {
+			resaved.push(concept.path);
+			continue;
+		}
 		const { bom } = read;
-		edits.push({ path: fromNew, count: pending.length, text: (bom ? "\uFEFF" : "") + text });
+		edits.push({ path: fromNew, count: pending.length, text: (bom ? "\uFEFF" : "") + text, before: read.text });
 		if (isConcept && pending.length > 0 && signals.get(id)?.integrity === "current") drifts.add(id);
 	}
+	if (resaved.length > 0)
+		return yield* new MoveError({ reason: "changed-during-read", detail: MoveError.list(resaved.toSorted()) });
 	for (const alias of aliases) {
 		const target = edits.find((edit) => edit.path === (alias.target === source.path ? destination : alias.target));
 		if (target === undefined || stripBom(target.text).text !== alias.text) linked.push(alias.path);
@@ -329,19 +338,49 @@ export const planMove = Effect.fn("Move.plan")(function* (
 		return yield* new MoveError({ reason: "symlinked", detail: MoveError.list(linked.toSorted()) });
 	edits.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 	return {
-		from: source.path,
-		to: destination,
-		fromPath: path.join(bundle.root, source.path),
-		toPath: toAbsolute,
-		edits,
-		drifts: [...drifts].sort(),
+		plan: {
+			from: source.path,
+			to: destination,
+			fromPath: path.join(bundle.root, source.path),
+			toPath: toAbsolute,
+			edits,
+			drifts: [...drifts].sort(),
+		},
+		sources: found
+			.map(({ concept }) => ({
+				root: bundle.root,
+				file: concept.path,
+				text: concept.document.source,
+				label: concept.path,
+			}))
+			.toSorted((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0)),
 	};
 });
+
+/**
+ * Plan moving one concept: resolve both ends, find every reference to it across the bundle (and the
+ * moved file's own outbound references), and compute the new text of each file that changes. Pure of
+ * writes; refuses with {@link MoveError} when the destination is unusable, any body link cannot be
+ * located for rewriting, or a file it would rewrite was saved again since it was loaded (`changed-during-read`).
+ *
+ * @public
+ */
+export const planMove = (
+	options: PlanMoveOptions,
+): Effect.Effect<MovePlan, PlanError, FileSystem.FileSystem | Path.Path | Digest.Digest> =>
+	Effect.map(planWithSources(options), ({ plan }) => plan);
 
 /**
  * Plan the move, then (unless `dryRun`) write it: every referrer atomically, the moved file's new
  * text over its old path, then a rename to the destination (its directory created first). Nothing is
  * written until the whole plan succeeded; the writes themselves are not transactional (the rename is last).
+ *
+ * No edit made since the plan read a file is written over (#537): once the destination's directories stand, every file
+ * the plan was computed from, rewritten or not, is read again, and one that changed or is gone refuses the move
+ * ({@link MoveError} `changed-during-read`) with nothing written. Each file is compared once more just before its own
+ * write; a change met there refuses too, with the files before it already rewritten. The destination is checked again
+ * before the first write and before the rename, so a file or link that appeared there is not replaced
+ * (`destination-exists`). An edit saved between the last check and the write or rename call itself is not seen.
  *
  * No write goes through a link (#534): each is confined to the bundle root, and the destination's directories are made
  * one level at a time inside it, each checked as it is made, and checked again right before the rename. A link swapped
@@ -366,7 +405,7 @@ export const runMove = Effect.fn("Move.run")(function* (
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
 	yield* guardWrite(options.entry, options.dryRun);
-	const plan = yield* planMove(options);
+	const { plan, sources } = yield* planWithSources(options);
 	if (!options.dryRun) {
 		const written: Array<string> = [];
 		const refuse = (file: string) =>
@@ -381,21 +420,34 @@ export const runMove = Effect.fn("Move.run")(function* (
 		// two levels, the second level is the only one that can still be made through it. If a directory cannot be made,
 		// nothing has been written yet.
 		yield* makeDestination;
+		const changed = yield* stillAsLoaded(sources);
+		if (changed.length > 0)
+			return yield* new MoveError({ reason: "changed-during-read", detail: MoveError.list(changed) });
+		const destinationFree = Effect.gen(function* () {
+			if (yield* occupied(plan.toPath)) return yield* new MoveError({ reason: "destination-exists", detail: plan.to });
+		});
+		yield* destinationFree;
+		/** Writes `edit` over `file`, where it is before the rename, unless the file no longer holds what the edit was made from. */
+		const write = Effect.fnUntraced(function* (file: string, edit: MoveEdit) {
+			const target = path.join(options.bundleRoot, file);
+			// A file that is gone or cannot be read any more has changed as surely as one that was edited.
+			const read = yield* readConfined(options.bundleRoot, target).pipe(Effect.orElseSucceed(() => undefined));
+			if (read !== undefined && "refused" in read) return yield* refuse(file);
+			if (read?.text !== edit.before)
+				return yield* new MoveError({ reason: "changed-during-read", detail: MoveError.list([file]) });
+			const refused = yield* writeConfined(options.bundleRoot, target, edit.text);
+			if (refused !== undefined) return yield* refuse(file);
+			written.push(file);
+		});
 		for (const edit of plan.edits) {
-			if (edit.path === plan.to) continue;
-			const refused = yield* writeConfined(options.bundleRoot, path.join(options.bundleRoot, edit.path), edit.text);
-			if (refused !== undefined) return yield* refuse(edit.path);
-			written.push(edit.path);
+			if (edit.path !== plan.to) yield* write(edit.path, edit);
 		}
 		const moved = plan.edits.find((edit) => edit.path === plan.to);
-		if (moved !== undefined) {
-			const refused = yield* writeConfined(options.bundleRoot, plan.fromPath, moved.text);
-			if (refused !== undefined) return yield* refuse(plan.from);
-			written.push(plan.from);
-		}
+		if (moved !== undefined) yield* write(plan.from, moved);
 		// The rename lands the file in the destination directory: a link there, swapped in after the plan, would
 		// carry it out of the bundle (or into another directory of it).
 		yield* makeDestination;
+		yield* destinationFree;
 		yield* fs.rename(plan.fromPath, plan.toPath);
 	}
 	return { plan, bundleRoot: options.bundleRoot, dryRun: options.dryRun };
