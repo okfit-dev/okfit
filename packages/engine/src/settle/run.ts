@@ -319,13 +319,15 @@ const HELD_BACK = "settle did nothing for this entry while an earlier update's c
 /**
  * The outcomes of a foreground run whose finishing move failed. A `drop` of an unfinished entry (one whose topic has a
  * retired commit and whose change is its pushed commit) still runs: its change is saved from the pushed commit (the
- * whole change the pull request holds), else, when that cannot be read, from the retired commit, and the entry and its retired commit leave the
- * record; when the drop names every unfinished entry the other dropped entries go in the same move, since nothing is
- * then left to finish, and otherwise they wait for a finish that succeeds. Each unfinished entry not dropped is
- * `NeedsResolution` `unfinished` (whose `next` is `drop`); every other entry not dropped is `NeedsResolution` with its
- * reason when it is invalid or its commit is not trusted, else `Failed` `finish`. The failed move's own
- * outcomes (its real operation and diagnostic message) follow as checkout-level `Failed`, or one `finish` failure when the move could not be planned.
- * The entries in `forgotten` were dropped, or failed to be, before the finish: they keep that outcome and are not in `drops`.
+ * whole change the pull request holds), else, when that cannot be read, from the retired commit, and the entry and its
+ * retired commit leave the record. The other dropped entries go in the same move (kept, one could be resolved there, and
+ * its change would then be working edits no drop can save); without a dropped unfinished entry they wait for a finish that
+ * succeeds. Each unfinished entry not dropped is `NeedsResolution` `unfinished` (whose `next` is `drop`); every other
+ * entry not dropped is `NeedsResolution` with its reason when it is invalid or its commit is not trusted, else `Failed`
+ * `finish`. The failed move's own outcomes (its real operation and diagnostic message) follow as checkout-level `Failed`,
+ * or one `finish` failure when the move could not be planned.
+ * The entries in `forgotten` were dropped, or failed to be, before the finish: they keep that outcome and are not in
+ * `drops`. One the finishing move itself dropped before a later step failed keeps its outcome too.
  *
  * `orphans` are the held commits whose entry is gone; `tried` says whether the drop named every one, so a finishing move
  * was asked for. If not, no move is made here either, a drop included. If so, they go in this drop's move too, which
@@ -343,25 +345,16 @@ const unfinishedReport = (
 ) =>
 	Effect.gen(function* () {
 		const apart = new Set(orphans.map(({ commit }) => commit));
-		const retiredOf = new Map(
-			file.retired.filter((item) => !apart.has(item.commit)).map((item) => [item.topic, item.commit]),
-		);
+		const waiting = new Set(file.retired.filter((item) => !apart.has(item.commit)).map((item) => item.topic));
 		const unfinished = file.entries.flatMap((entry, index) =>
-			entry.localCommit === "" && retiredOf.has(entry.topic) ? [index] : [],
+			entry.localCommit === "" && waiting.has(entry.topic) ? [index] : [],
 		);
-		const causes = new Map([...moves.done().outcomes].filter(([index]) => !forgotten.has(index)));
-		const own = [...drops].filter((index) => unfinished.includes(index));
-		if (tried && (own.length > 0 || (unfinished.length === 0 && drops.size > 0))) {
-			const every = unfinished.every((index) => drops.has(index));
-			const sources = new Map(
-				own.map((index) => {
-					const entry = file.entries[index] as InFlightEntry;
-					const pushed = Option.getOrUndefined(Option.filter(entry.pushedCommit, (commit) => OBJECT_ID.test(commit)));
-					const retired = retiredOf.get(entry.topic) as string;
-					return [index, pushed === undefined ? [retired] : [pushed, retired]] as const;
-				}),
-			);
-			yield* moves.drop((every ? [...drops] : own).sort(byIndex), sources, orphans);
+		const causes = new Map(
+			[...moves.done().outcomes].filter(([index, outcome]) => !forgotten.has(index) && outcome._tag !== "Dropped"),
+		);
+		const own = unfinished.some((index) => drops.has(index));
+		if (tried && drops.size > 0 && (own || unfinished.length === 0)) {
+			yield* moves.drop([...drops].sort(byIndex), orphans);
 		}
 		const after = moves.done().outcomes;
 		const perEntry = file.entries.map((entry, index): SettleOutcome => {
@@ -583,26 +576,27 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 		};
 		const forgotten = new Set(moves === undefined || copyHeld ? [] : [...drops].filter(isLoose).sort(byIndex));
 		if (moves !== undefined) yield* moves.forget([...forgotten]);
-		const moving = new Set([...drops].filter((index) => !forgotten.has(index)));
+		const moving = [...drops].filter((index) => !forgotten.has(index)).sort(byIndex);
 
 		// First the move an earlier update could not finish (the gate above sent any other mode away): only once it is
 		// made does anything else run. Failing, nothing else moves, pushes or is written, but a drop of an unfinished
 		// entry itself (the way out of a finish that keeps failing). While the checkout holds an orphan, any move would take
-		// it out of `HEAD`: none is made unless the drop names every one, and then the first one saves them.
+		// it out of `HEAD`: none is made unless the drop names every one, and then the first one saves them. That move takes
+		// the dropped entries too, but for an unfinished one, which the drop after it takes.
 		let outcomes: ReadonlyArray<SettleOutcome>;
 		const named = orphans.every(({ shown }) => names.has(shown));
-		if (moves !== undefined && !(named && (yield* moves.finish(orphans)))) {
+		if (moves !== undefined && !(named && (yield* moves.finish(moving, orphans)))) {
 			outcomes = yield* unfinishedReport(
 				run,
 				{ ...file, retired: run.ledger.file().retired },
 				moves,
-				moving,
+				new Set(moving),
 				forgotten,
 				orphans,
 				named,
 			);
 		} else {
-			if (moves !== undefined) yield* moves.drop([...moving].sort(byIndex));
+			if (moves !== undefined) yield* moves.drop(moving);
 
 			// The remote half of every other entry, each on its own: a typed failure is that entry's outcome.
 			const steps = new Map<number, Step>();

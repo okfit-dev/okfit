@@ -188,8 +188,9 @@ const topicIn = (text: string): string => {
  * commits whose entry is gone.
  *
  * @remarks
- * An entry accounts for its own `localCommit`, and for a commit carrying both its trailers while it has a local commit
- * or is `open` (its rebuilt copy). None are answered while a move is unfinished. Fails as {@link heldBy} does.
+ * An entry accounts for its own `localCommit`, and for a commit carrying both its trailers (its rebuilt copy) while it
+ * has a local commit, is `open`, or has an unfinished move: a finish stopped after its switch leaves such a copy. Fails
+ * as {@link heldBy} does.
  *
  * @internal
  */
@@ -203,8 +204,11 @@ export const strandedBuilt = (
 		...file.retired.map((item) => item.commit),
 	]);
 	const loose = [...new Set(file.built)].filter((commit) => held.has(commit) && !named.has(commit));
-	if (loose.length === 0 || splitRetired(file, held).unfinished.length > 0) return Effect.succeed([]);
-	const owners = file.entries.filter((entry) => entry.localCommit !== "" || entry.state === "open");
+	if (loose.length === 0) return Effect.succeed([]);
+	const unfinished = new Set(splitRetired(file, held).unfinished.map((item) => item.topic));
+	const owners = file.entries.filter(
+		(entry) => entry.localCommit !== "" || entry.state === "open" || (awaitsMove(entry) && unfinished.has(entry.topic)),
+	);
 	return Effect.gen(function* () {
 		const git = yield* Git;
 		const stranded: Array<RetiredCommit> = [];

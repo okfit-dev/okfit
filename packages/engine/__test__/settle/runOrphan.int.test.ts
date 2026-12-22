@@ -7,11 +7,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { assert, layer } from "@effect/vitest";
+import { Git } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import { Effect, Option } from "effect";
 import type { SettleOutcome } from "../../src/settle/index.js";
 import { REASONS } from "../../src/settle/index.js";
 import { submitCheckouts } from "../../src/submit/index.js";
+import { InFlightRecord, InFlightRecordError } from "../../src/submit/inflight.js";
 import { ORPHAN_UNFETCHED } from "../../src/submit/run.js";
 import { STOPS, assertKilled, killAfterSwitch, killAfterWrite } from "../utils/settleCrash.js";
 import type { SettleGitHub, SettleWorld } from "../utils/settleWorld.js";
@@ -27,6 +29,7 @@ import {
 	settledOf,
 	switchFails,
 	switchFlakyPlatform,
+	workingEntry,
 	writeRecord,
 } from "../utils/settleWorld.js";
 import { NOTE, fakeGitHub, makeWorld, optionsFor, submitPlatform } from "../utils/submitWorld.js";
@@ -281,6 +284,235 @@ layer(submitPlatform)("settleCheckouts: a retired commit whose entry is gone", (
 				assert.deepStrictEqual([file.retired, file.built], [[], []]);
 			}
 			assert.strictEqual(yield* head(world), commit);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	/** A drop that left nothing behind: no marker in either file, no listed conflict, no unsubmitted edit. */
+	const assertClean = (world: SettleWorld) =>
+		Effect.gen(function* () {
+			for (const rel of ["alpha/idea.md", "beta/idea.md"]) assert.notInclude(readIn(world, rel) ?? "", "<<<<<<<");
+			assert.deepStrictEqual((yield* readRecord(world)).conflicted, []);
+			assert.strictEqual(yield* GitFixture.git(world.checkout, ["status", "--porcelain", "--", "alpha", "beta"]), "");
+		});
+	const A_AND_B = [
+		{ _tag: "Dropped", topic: "fix-b", patch: Option.some("okfit-settle/fix-b-2.patch") },
+		{ _tag: "Dropped", topic: "fix-a", patch: Option.some("okfit-settle/fix-a.patch") },
+	] satisfies ReadonlyArray<SettleOutcome>;
+
+	it.effect(
+		"an orphan and an entry that conflicts with the followed branch, both named: both patches, no markers",
+		() => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				const orphan = yield* orphaned(world);
+				const b = yield* localEntry(world, "fix-b", { "beta/idea.md": NOTE("\n\nMine.") }, 2);
+				yield* writeRecord(world, [b], [], [orphan]);
+				yield* world.remote.advance("main", { "beta/idea.md": NOTE("\n\nTheirs.") }, "theirs");
+				const report = settledOf(yield* dropping(world, github, "fix-a", "fix-b"));
+				assert.deepStrictEqual(report.outcomes, A_AND_B);
+				assert.include(patchText(world, "okfit-settle/fix-a.patch"), "More.");
+				assert.include(patchText(world, "okfit-settle/fix-b-2.patch"), "Mine.");
+				assert.strictEqual(readIn(world, "beta/idea.md"), NOTE("\n\nTheirs."));
+				yield* assertClean(world);
+			}).pipe(Effect.provide(github.layer));
+		},
+	);
+
+	it.effect("an orphan and an entry built on its lines, both named: both patches, no markers, a clean tree", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const orphan = yield* orphaned(world);
+			const b = yield* localEntry(world, "fix-b", { "alpha/idea.md": NOTE("\n\nMore than B.") }, 2);
+			yield* writeRecord(world, [b], [], [orphan]);
+			const report = settledOf(yield* dropping(world, github, "fix-a", "fix-b"));
+			assert.deepStrictEqual(report.outcomes, A_AND_B);
+			assert.include(patchText(world, "okfit-settle/fix-b-2.patch"), "More than B.");
+			assert.notInclude(readIn(world, "alpha/idea.md") ?? "", "More");
+			yield* assertClean(world);
+			assert.deepStrictEqual((yield* readRecord(world)).entries, []);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	/**
+	 * An orphan (fix-a), an entry whose update is unfinished (fix-b) and a valid one (fix-c) built on the orphan's
+	 * lines, in the order fix-b, fix-c, fix-a of a report.
+	 */
+	const threeWorld = Effect.fn(function* (github: SettleGitHub) {
+		const world = yield* makeWorld();
+		const orphan = yield* orphaned(world);
+		const b = yield* localEntry(world, "fix-b", { "beta/idea.md": NOTE("\n\nMine.") }, 2);
+		const c = yield* localEntry(world, "fix-c", { "alpha/idea.md": NOTE("\n\nMore than C.") }, 3);
+		addPull(github, 2, "fix-b", b.localCommit, { review: "REVIEW_REQUIRED" });
+		yield* writeRecord(world, [{ ...b, localCommit: "" }, c], [], [orphan, { topic: "fix-b", commit: b.localCommit }]);
+		return world;
+	});
+
+	it.effect(
+		"beside an unfinished update, an orphan and an entry built on it: one move finishes it and drops both",
+		() => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* threeWorld(github);
+				assert.deepStrictEqual(settledOf(yield* dropping(world, github, "fix-a", "fix-c")).outcomes, [
+					{ _tag: "Waiting", topic: "fix-b", pr: 2, on: "approval" },
+					{ _tag: "Dropped", topic: "fix-c", patch: Option.some("okfit-settle/fix-c-3.patch") },
+					{ _tag: "Dropped", topic: "fix-a", patch: Option.some("okfit-settle/fix-a.patch") },
+				]);
+				assert.include(patchText(world, "okfit-settle/fix-c-3.patch"), "More than C.");
+				assert.strictEqual(readIn(world, "beta/idea.md"), NOTE("\n\nMine."));
+				yield* assertClean(world);
+				yield* assertChangesHeld(world);
+			}).pipe(Effect.provide(github.layer));
+		},
+	);
+
+	it.effect("the finish drops the named ones and then fails: their rows still say Dropped", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* threeWorld(github);
+			// fix-b no longer carries, so it is resolved by a second switch, which fails.
+			yield* world.remote.advance("main", { "beta/idea.md": NOTE("\n\nTheirs.") }, "theirs");
+			let switches = 0;
+			const outcomes = settledOf(
+				yield* dropping(world, github, "fix-a", "fix-c").pipe(
+					Effect.updateService(Git, (real) => ({
+						...real,
+						checkoutExpecting: (cwd, ref, expected, options) =>
+							real.checkoutExpecting(cwd, ++switches > 1 ? "refs/heads/none" : ref, expected, options),
+					})),
+				),
+			).outcomes;
+			assert.isAbove(switches, 1);
+			assert.deepStrictEqual(outcomes[0], needs("fix-b", 2, REASONS.unfinished));
+			assert.deepStrictEqual(
+				outcomes.map((outcome) => outcome._tag),
+				["NeedsResolution", "Dropped", "Dropped", "Failed"],
+			);
+			const file = yield* readRecord(world);
+			assert.deepStrictEqual([file.entries.map(({ topic }) => topic), file.retired.length], [["fix-b"], 1]);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("a drop of an unfinished entry that conflicts with the followed branch saves it, with no markers", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const b = yield* localEntry(world, "fix-b", { "beta/idea.md": NOTE("\n\nMine.") }, 2);
+			yield* writeRecord(world, [{ ...b, localCommit: "" }], [], [{ topic: "fix-b", commit: b.localCommit }]);
+			yield* world.remote.advance("main", { "beta/idea.md": NOTE("\n\nTheirs.") }, "theirs");
+			assert.deepStrictEqual(settledOf(yield* dropping(world, github, "fix-b")).outcomes, [A_AND_B[0]]);
+			assert.include(patchText(world, "okfit-settle/fix-b-2.patch"), "Mine.");
+			yield* assertClean(world);
+			const file = yield* readRecord(world);
+			assert.deepStrictEqual([file.entries, file.retired], [[], []]);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("a drop of an unfinished entry takes the edits its update pushed out of the working changes too", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const pushed = yield* workingEntry(world, "fix-b", {
+				"beta/idea.md": NOTE("\n\nMine."),
+				"beta/other.md": NOTE("\n\nThe fix."),
+			});
+			// The checkout has the change before that push as a commit, and the fix as an unsubmitted edit.
+			const old = yield* localEntry(world, "fix-b", { "beta/idea.md": NOTE("\n\nMine.") }, 2);
+			yield* writeRecord(world, [pushed], [], [{ topic: "fix-b", commit: old.localCommit }]);
+			assert.strictEqual(onlyOutcome(yield* dropping(world, github, "fix-b"))._tag, "Dropped");
+			assert.include(patchText(world, "okfit-settle/fix-b-1.patch"), "The fix.");
+			assert.isUndefined(readIn(world, "beta/other.md"));
+			yield* assertClean(world);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("a record write that fails while an orphan and two entries leave: the retry takes what is left", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const orphan = yield* orphaned(world);
+			const b = yield* localEntry(world, "fix-b", { "beta/idea.md": NOTE("\n\nMine.") }, 2);
+			const c = yield* localEntry(world, "fix-c", { "alpha/new.md": NOTE("\n\nNew.") }, 3);
+			yield* writeRecord(world, [b, c], [], [orphan]);
+			let failures = 1;
+			const outcomes = settledOf(
+				yield* dropping(world, github, "fix-a", "fix-b", "fix-c").pipe(
+					Effect.updateService(InFlightRecord, (real) => ({
+						...real,
+						write: (gitDir, file) =>
+							file.entries.length === 0 && failures-- > 0
+								? Effect.fail(InFlightRecordError.make({ path: gitDir, message: "x" }))
+								: real.write(gitDir, file),
+					})),
+				),
+			).outcomes;
+			assert.deepStrictEqual(
+				outcomes.map((outcome) => outcome._tag),
+				["Dropped", "Dropped", "Dropped"],
+			);
+			const file = yield* readRecord(world);
+			assert.deepStrictEqual([file.entries, file.retired], [[], []]);
+			for (const [name, text] of [
+				["fix-a", "More."],
+				["fix-b-2", "Mine."],
+				["fix-c-3", "New."],
+			] as const) {
+				assert.include(patchText(world, `okfit-settle/${name}.patch`), text);
+			}
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("a stranded built commit beside an unfinished update: reported with nothing moved, then dropped", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const { commit } = yield* orphaned(world);
+			const b = yield* localEntry(world, "fix-b", { "beta/idea.md": NOTE("\n\nMine.") }, 2);
+			addPull(github, 2, "fix-b", b.localCommit, { review: "REVIEW_REQUIRED" });
+			yield* writeRecord(
+				world,
+				[{ ...b, localCommit: "", state: "needs-resolution" }],
+				[],
+				[{ topic: "fix-b", commit: b.localCommit }],
+				[commit],
+			);
+			const at = yield* head(world);
+			assert.deepStrictEqual(settledOf(yield* settleIn(world, github, "foreground")).outcomes, [
+				needs("fix-b", 2, REASONS.unfinished),
+				needs("fix-a", 0, REASONS.orphanCommit),
+			]);
+			assert.strictEqual(yield* head(world), at);
+			assert.deepStrictEqual(settledOf(yield* dropping(world, github, "fix-a")).outcomes.at(-1), A_AND_B[1]);
+			assert.include(patchText(world, "okfit-settle/fix-a.patch"), "More.");
+			assert.notInclude(readIn(world, "alpha/idea.md") ?? "", "More.");
+			assert.strictEqual(readIn(world, "beta/idea.md"), NOTE("\n\nMine."));
+			const file = yield* readRecord(world);
+			assert.deepStrictEqual([file.retired, file.built], [[], []]);
+			yield* assertChangesHeld(world);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("the copy a killed finish made of an unfinished entry is no orphan: the next run finishes", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const b = yield* localEntry(world, "fix-b", { "beta/idea.md": NOTE("\n\nMine.") }, 2);
+			addPull(github, 2, "fix-b", b.localCommit, { review: "REVIEW_REQUIRED" });
+			yield* writeRecord(
+				world,
+				[{ ...b, localCommit: "", state: "needs-resolution" }],
+				[],
+				[{ topic: "fix-b", commit: b.localCommit }],
+			);
+			yield* world.remote.advance("main", { "alpha/new.md": NOTE("\n\nTheirs.") }, "theirs");
+			yield* assertKilled(settleIn(world, github, "foreground").pipe(killAfterSwitch));
+			assert.deepStrictEqual((yield* readRecord(world)).built, [yield* head(world)]);
+			assert.strictEqual(settledOf(yield* settleIn(world, github, "foreground")).outcomes.length, 1);
+			const file = yield* readRecord(world);
+			assert.deepStrictEqual([file.retired, file.built], [[], []]);
+			yield* assertChangesHeld(world);
 		}).pipe(Effect.provide(github.layer));
 	});
 
