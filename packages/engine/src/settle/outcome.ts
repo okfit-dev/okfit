@@ -5,8 +5,8 @@ import { isTopic } from "../submit/policy.js";
 
 /**
  * How far a settle run may go. `foreground` does everything; `remote-only` (what the monitor runs) never changes the
- * checkout's files, index, `HEAD` or branches, but may fetch, push under the lease, request auto-merge and write the
- * in-flight record; `check` only reads: no push, no auto-merge request, no record write and no checkout change.
+ * checkout's files, index, `HEAD` or branches, but for the `okfit-submit/<topic>` branch and temporary worktree a killed
+ * run left, which it removes; it may fetch, push under the lease, request auto-merge and write the in-flight record; `check` only reads: no push, no auto-merge request, no record write and no checkout change.
  *
  * @public
  */

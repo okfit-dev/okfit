@@ -313,8 +313,8 @@ const saveFailed = (what: string) => (error: AtomicFileWriteError | PlatformErro
 
 /**
  * A worktree only a killed run can have left: one at a temporary path of okfit's, detached or not. A replay's tree on
- * its own `okfit-submit/` branch is not taken: that tree is the only proof the branch is okfit's, so the two go together
- * or not at all.
+ * its own `okfit-submit/` branch is not taken: when the branch holds no commit, that tree is the only proof the branch is
+ * okfit's, so the two go together or not at all (`clearReplayLeftovers`).
  */
 const isLeftoverTree = (tree: WorktreeEntry): boolean =>
 	(isTempTree(tree.path, "okfit-submit-") || isTempTree(tree.path, "okfit-settle-")) &&

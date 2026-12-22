@@ -60,8 +60,8 @@ const isReplayTree = (tree: WorktreeEntry): boolean =>
 	(tree.branch === undefined || tree.branch.startsWith(HEADS + REPLAY_PREFIX));
 
 /**
- * What `tip` holds beyond `origin/<followed>`: `nothing`, `okfit` for exactly one commit that okfit made for `topic` and
- * nobody amended, or `other`, which is also the answer when it cannot be read.
+ * What `tip` holds beyond `origin/<followed>`: `nothing`, `okfit` for exactly one commit with okfit's trailer for `topic` that does not
+ * read as amended ({@link isUnamended}), or `other`, which is also the answer when it cannot be read.
  */
 const holds = (dir: string, followed: string, tip: string, topic: string) =>
 	Effect.gen(function* () {
@@ -83,17 +83,19 @@ const holds = (dir: string, followed: string, tip: string, topic: string) =>
 
 /**
  * Removes what a replay that was killed left in the checkout: its registered worktree, then its `okfit-submit/<topic>`
- * branch. Call it only under the checkout's lock, where no other run can own them.
+ * branch. Call it only under the checkout's lock, where no other run on that checkout can own them. The lock is per git
+ * directory: a run in another linked worktree of the same repository holds its own, and its live replay is not told apart.
  *
  * @remarks
  * A name alone does not make a branch okfit's. It goes when it holds exactly one commit beyond `origin/<followed>`, one
  * okfit made for the topic, or when it holds none and is checked out in okfit's own temporary worktree. A branch with
  * any other commit stays, and so does the worktree on it: someone committed there. A detached worktree goes when its
- * `HEAD` holds nothing beyond `origin/<followed>`. Files not committed in a worktree that goes are lost with it: a
- * replay's are copies of what the checkout or the record still holds.
+ * `HEAD` holds nothing beyond `origin/<followed>`. Files not committed in a worktree that goes are lost with it: the
+ * replay's own are copies of what the checkout or the record still holds, but a person's edits there are not looked for.
  *
- * Best effort: what cannot be read or removed is left for the run to refuse (`branch-exists`), and a `followed` that is
- * not a branch name removes nothing.
+ * Best effort: what cannot be read or removed is left for the run to refuse (`branch-exists`). So is a branch that holds
+ * no commit and has lost its worktree, since nothing shows whose it is. A `followed` that is not a branch name removes
+ * nothing.
  *
  * @internal
  */

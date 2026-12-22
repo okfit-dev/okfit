@@ -13,9 +13,16 @@ import { NOTE } from "./submitWorld.js";
 
 /**
  * While `on`, a push runs and then reports failure, and the next `failedReads` fetches of an `okf/` branch fail typed.
- * `reads` counts the fetches of an `okf/` branch asked for after such a push. A file's tests share it: each resets it whole.
+ * `reads` counts the fetches of an `okf/` branch asked for after such a push, and `next` runs between the push and its
+ * failure: what someone else does to the remote. A file's tests share it: each resets it whole.
  */
-export const lostAck = { on: false, failedReads: 0, reads: 0, pushed: false };
+export const lostAck = {
+	on: false,
+	failedReads: 0,
+	reads: 0,
+	pushed: false,
+	next: Effect.void as Effect.Effect<unknown>,
+};
 
 const hungUp = (command: string, cwd: string) =>
 	new GitCommandError({
@@ -42,6 +49,7 @@ export const lostAckPlatform = Layer.mergeAll(
 										lostAck.pushed = true;
 									}),
 								),
+								Effect.andThen(Effect.suspend(() => lostAck.next)),
 								Effect.andThen(Effect.fail(hungUp("push", cwd))),
 							)
 						: git.push(cwd, options),
