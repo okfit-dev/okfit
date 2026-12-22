@@ -4,14 +4,14 @@ import { Git } from "@effected/git";
 import type {
 	AnyCheck,
 	CheckReads,
-	DiagnosticSeverity,
 	FactKey,
 	MemoizedInput,
 	OpaqueInput,
 	RefreshAnswer,
 	RefreshPolicy,
+	ResolvedSeverity,
 } from "@okfit/core";
-import { Diagnostic, DiskFacts, Facts, GitFacts, Profile } from "@okfit/core";
+import { Diagnostic, DiskFacts, Facts, GitFacts, Profile, severityAt } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path } from "effect";
 import { checkFailureMessage } from "../checkFailure.js";
@@ -24,13 +24,15 @@ import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
 import { scrubText, scrubbedFailureText } from "../failureText.js";
 import { plainLine } from "../render/plainLine.js";
 import type { RevalidateTier } from "../session/tier.js";
+import { relativeInside } from "../targets/inside.js";
 import type { ReferenceContext } from "../validate/references.js";
 import { makeConfigFacts } from "./configFacts.js";
 import { EngineFacts, citedNamesOf, sameCitedReferences, sameReferenceContext } from "./engineFacts.js";
 import type { GitUsage, Outside } from "./outside.js";
 import { makeOutside } from "./outside.js";
 import { profileChecksOf, rankOf, withoutDisabled } from "./registry.js";
-import { configuredSeverity, isConfigurableCode } from "./severity.js";
+import type { CodeScope } from "./severity.js";
+import { configuredScope, isConfigurableCode, kindOf, offEverywhere } from "./severity.js";
 
 /**
  * One run the engine owes: a check for a scope key. `file` is the bundle-relative path of the document of a
@@ -108,10 +110,10 @@ export interface Runner {
 		refresh?: boolean,
 	) => Effect.Effect<void, RepositoryConfigRefusedError>;
 	/**
-	 * The runs owed for a root: every implemented check with a code that is not `off`, for each scope key (each document
-	 * of `files` that holds a parse, for a document-scope check; the root, for a bundle-scope one), whose stored
-	 * revisions (the facts it reads, the severity of its codes and the revision of each outside state it requires) moved,
-	 * or that has no result. An opaque check, and a memoized one that requires `git`, is not owed on the `edit` tier,
+	 * The runs owed for a root: every implemented check with a code that is not `off` in every file, for each scope key
+	 * (each document of `files` that holds a parse, for a document-scope check; the root, for a bundle-scope one), whose
+	 * stored revisions (the facts it reads, the severity of its codes, which files are concepts when an override of one
+	 * selects by kind, and the revision of each outside state it requires) moved, or that has no result. An opaque check, and a memoized one that requires `git`, is not owed on the `edit` tier,
 	 * where it keeps its last result. On a `full` event it is owed when `event.refresh` asks for it, when its reads moved
 	 * or it has no result, and then by its refresh policy: `maxAge` is owed once the result is that old, a `check` policy
 	 * when it answers refresh (it is asked on every `full` event, with the facts it reads and the result's age at
@@ -126,7 +128,8 @@ export interface Runner {
 	) => ReadonlyArray<DueRun>;
 	/**
 	 * Runs each of `runs` and answers the changes that store their results, in order: the diagnostics re-severitied by
-	 * code (an `off` one dropped), the revisions the run read, and `now`. A run that fails, or that gives a diagnostic of
+	 * code and file (an `off` one dropped), the revisions the run read, and `now`. A document run at whose file every code
+	 * is `off` stores an empty result without running the check. A run that fails, or that gives a diagnostic of
 	 * a code the check did not declare (which is dropped), stores one diagnostic naming the check, under the first of its
 	 * codes that is not `off` and at that code's severity; the cause of a failure is logged and ends the `Check.run`
 	 * span, as a failure or a defect. The other runs go on. A run that is refused for the git config of the repository it
@@ -157,7 +160,7 @@ export interface Runner {
 	readonly diagnosticsOf: (root: string, tier: RevalidateTier) => ReadonlyArray<Diagnostic>;
 	/**
 	 * Drops the stored results of the root that no run could replace: a document that is not in `files` or holds no
-	 * parse, and a check whose codes are all `off`.
+	 * parse, and a check whose codes are all `off` in every file.
 	 */
 	readonly prune: (root: string, files: ReadonlyArray<string>) => void;
 	/** Drops everything stored or derived for the root. */
@@ -515,18 +518,35 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const keptOnEdit = (check: AnyCheck): boolean => check.kind === "opaque" || requiresOf(check, "git");
 
 	const results = facts.sourceFamily<StoredResult | undefined>("result", () => undefined, { equals: identical });
-	const severities = facts.family<DiagnosticSeverity | "off">("severity", (key) => {
+	/**
+	 * What a bundle-relative path of the root's takes in front to be relative to its project root: `""` when the two are
+	 * one, or apart.
+	 */
+	const prefixOf = (root: string, projectRoot: string): string => {
+		if (projectRoot === "") return "";
+		const inside = relativeInside(Context.get(env.context, Path.Path), projectRoot, root);
+		return inside === undefined || inside === "" ? "" : `${inside}/`;
+	};
+	const severities = facts.family<CodeScope>("severity", (key) => {
 		const root = rootOfKey(key);
 		const code = fileOfKey(key);
 		const inputs = env.inputsOf(root);
 		// A code is validated where the family is read: only a configurable code has a severity (`severity.ts`). A profile code's
 		// value is its own `[lint.<namespace>]` key, so a namespace's edit moves only its codes' facts, and the checks that
 		// read those. A profile code with no setting reads the default its manifest declares (`[codes]`), else it is an `error`.
+		// The value is what every file's severity is read from, equal when it is rebuilt from the same tables. `Path` is asked
+		// for only when an override gives a path something to match.
 		return (read) =>
 			Option.match(read(inputs), {
-				onNone: () => "off",
-				onSome: ({ config, profile }) =>
-					configuredSeverity(config, code, Option.getOrUndefined(profile)?.manifest.codes) ?? "error",
+				onNone: (): CodeScope => ({ severity: "off", overrides: [], prefix: "" }),
+				onSome: ({ config, profile, projectRoot }): CodeScope => {
+					const { severity, overrides } = configuredScope(
+						config,
+						code,
+						Option.getOrUndefined(profile)?.manifest.codes,
+					) ?? { severity: "error", overrides: [] };
+					return { severity, overrides, prefix: overrides.length === 0 ? "" : prefixOf(root, projectRoot) };
+				},
 			});
 	});
 
@@ -535,14 +555,40 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 
 	const configurableCodesOf = (check: AnyCheck): ReadonlyArray<string> => check.codes.filter(isConfigurableCode);
 
-	const severityOf = (root: string, code: string): DiagnosticSeverity | "off" | undefined =>
+	const scopeOf = (root: string, code: string): CodeScope | undefined =>
 		isConfigurableCode(code) ? valueIn(severities.get(severityKey(root, code))) : undefined;
 
+	const readsKinds = (scoped: CodeScope): boolean => scoped.overrides.some(({ kinds }) => kinds !== undefined);
+
 	/**
-	 * A check is off for a root when every code it may emit is configured `off`; a code with no lint entry is never off.
+	 * The severity of a code in one bundle-relative file, or its base one with no file (`undefined`, or the `""` of a
+	 * finding about none); `undefined` for a code with no lint entry. Which files are concepts is read only for an override
+	 * with `kinds`.
 	 */
-	const disabled = (root: string, check: AnyCheck): boolean =>
-		check.codes.every((code) => severityOf(root, code) === "off");
+	const severityIn = (root: string, code: string, file: string | undefined): ResolvedSeverity | undefined => {
+		const scoped = scopeOf(root, code);
+		if (scoped === undefined) return undefined;
+		if (file === undefined || file === "" || scoped.overrides.length === 0) return scoped.severity;
+		const isConcept = readsKinds(scoped) && valueIn(documents.conceptPaths(root)).has(file);
+		return severityAt(scoped, { path: `${scoped.prefix}${file}`, kind: kindOf(file, isConcept) });
+	};
+
+	const offInEveryFile = (root: string, code: string): boolean => {
+		const scoped = scopeOf(root, code);
+		return scoped !== undefined && offEverywhere(scoped);
+	};
+
+	/**
+	 * A check is off for a root when every code it may emit is `off` in every file; a code with no lint entry is never off.
+	 */
+	const disabled = (root: string, check: AnyCheck): boolean => check.codes.every((code) => offInEveryFile(root, code));
+
+	/** Whether a severity of the check's depends on which files are concepts: an override of one of its codes has `kinds`. */
+	const readsConceptPaths = (root: string, check: AnyCheck): boolean =>
+		check.codes.some((code) => {
+			const scoped = scopeOf(root, code);
+			return scoped !== undefined && readsKinds(scoped);
+		});
 
 	/** The fact (or source, for the clock) a key reads for one scope key (every key was checked to resolve when the runner was built). */
 	const factOf = (key: FactKey<unknown>, root: string, file: string | undefined): Fact<unknown> | Source<unknown> =>
@@ -571,6 +617,11 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			const fact = severities.get(severityKey(root, code));
 			valueIn(fact);
 			revisions.set(`severity:${code}`, facts.revision(fact));
+		}
+		if (readsConceptPaths(root, check)) {
+			const fact = documents.conceptPaths(root);
+			valueIn(fact);
+			revisions.set("conceptPaths", facts.revision(fact));
 		}
 		// The disk the check declared: the answers it read are as old as this revision. Git's revision is the run's to
 		// note, since a run that asks git nothing depends on none.
@@ -745,6 +796,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		// What a document cites is a member of a family named by the parse, so a new parse may name another node.
 		if (file !== undefined && readsCited(check)) ids.push(FactGraph.nodeId(documents.parsed(root, file)));
 		for (const code of configurableCodesOf(check)) ids.push(FactGraph.nodeId(severities.get(severityKey(root, code))));
+		if (readsConceptPaths(root, check)) ids.push(FactGraph.nodeId(documents.conceptPaths(root)));
 		if (requiresOf(check, "disk")) ids.push(FactGraph.nodeId(diskRevision));
 		return ids;
 	};
@@ -766,6 +818,14 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		}
 		pair.ids = [];
 	};
+	/** Lists the pair under the nodes its result is made from now; whether they are other nodes than it was listed under. */
+	const relist = (pair: Pair): boolean => {
+		const ids = idsOf(pair.check, pair.table.root, pair.file);
+		if (ids.length === pair.ids.length && ids.every((id, at) => id === pair.ids[at])) return false;
+		delist(pair);
+		enlist(pair, ids);
+		return true;
+	};
 
 	/** Drops one stored result: the member leaves the family and the report loses its entries. */
 	const dropResult = (table: RootTable, key: string): void => {
@@ -783,8 +843,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 
 	/**
 	 * Makes the table's pairs what the registry, the files and the severities say: one for each check that is not off and
-	 * each scope key. A pair that stays keeps its place in `dirty`; a new one is in it, and a pair that goes takes its
-	 * result with it, which is what pruning is.
+	 * each scope key. A pair that stays keeps its place in `dirty`, unless a severity that moved makes its result from other
+	 * nodes (an override with `kinds` came or went), which puts it in question; a new one is in it, and a pair that goes
+	 * takes its result with it, which is what pruning is.
 	 */
 	const reconcile = (table: RootTable, rc: RootChecks, files: ReadonlyArray<string>): void => {
 		const { root } = table;
@@ -822,7 +883,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 					pair = { table, check, at, file, key, ids: [] };
 					enlist(pair, idsOf(check, root, file));
 					if (!keptOnEdit(check)) table.dirty.add(pair);
-				}
+				} else if (relist(pair) && !keptOnEdit(check)) table.dirty.add(pair);
 				wanted.set(key, pair);
 			}
 		});
@@ -878,10 +939,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	/** Makes a pair's ids what its check reads now, for the one kind of read that can name another node without moving. */
 	const retarget = (pair: Pair): void => {
 		if (pair.file === undefined || !readsCited(pair.check)) return;
-		const ids = idsOf(pair.check, pair.table.root, pair.file);
-		if (ids.length === pair.ids.length && ids.every((id, at) => id === pair.ids[at])) return;
-		delist(pair);
-		enlist(pair, ids);
+		relist(pair);
 	};
 
 	/** Whether a run is owed for one scope key, and for what beyond its reads moving, or `undefined` to keep the result. */
@@ -933,10 +991,10 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		return owed;
 	};
 
-	/** The diagnostics a run gave, each at the severity its code is configured to, an `off` one dropped. */
+	/** The diagnostics a run gave, each at the severity its code has in the file it names, an `off` one dropped. */
 	const atConfiguredSeverity = (root: string, given: ReadonlyArray<Diagnostic>): ReadonlyArray<Diagnostic> =>
 		given.flatMap((entry) => {
-			const resolved = severityOf(root, entry.code);
+			const resolved = severityIn(root, entry.code, entry.file);
 			if (resolved === undefined) return [entry];
 			if (resolved === "off") return [];
 			return [resolved === entry.severity ? entry : Diagnostic.make({ ...entry, severity: resolved })];
@@ -952,15 +1010,16 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const plain = (check: AnyCheck, text: string): string => (builtinChecks.has(check) ? text : plainLine(text));
 
 	/**
-	 * An error finding about the check itself, under the first of its codes that is not `off`, at that code's configured
-	 * severity (`error` for a code that has no lint entry).
+	 * An error finding about the check itself, under the first of its codes that is not `off` in `file`, at that code's
+	 * severity there (`error` for a code that has no lint entry, or when every one is `off`).
 	 */
 	const aboutCheck = (check: AnyCheck, root: string, file: string | undefined, text: string): Diagnostic => {
 		// Every message about a check passes the root scrub here, whatever built it: a file a check named, a code it gave,
 		// a value it failed with. A text scrubbed already reads the same.
 		const message = plain(check, scrubText(text, { paths: [[root, "<bundle>"]] }));
-		const code = check.codes.find((candidate) => severityOf(root, candidate) !== "off") ?? (check.codes[0] as string);
-		const resolved = severityOf(root, code);
+		const code =
+			check.codes.find((candidate) => severityIn(root, candidate, file) !== "off") ?? (check.codes[0] as string);
+		const resolved = severityIn(root, code, file);
 		return Diagnostic.make({
 			file: file ?? "",
 			code: code as Diagnostic["code"],
@@ -1080,13 +1139,33 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		Effect.gen(function* () {
 			const { check, root, file, reason, failure } = owed;
 			const { values, revisions } = inputsOfRun(check, root, file);
+			// The codes no finding of this run may have: a document run's at its file, a bundle run's in every file.
+			const off = new Set(
+				check.codes.filter((code) =>
+					file === undefined ? offInEveryFile(root, code) : severityIn(root, code, file) === "off",
+				),
+			);
+			const key = resultKey(check.id, root, file);
+			// Nothing to say about this file: the empty result is as good as a run's until one of the revisions moves.
+			if (file !== undefined && check.codes.every((code) => off.has(code))) {
+				return FactGraph.set(track(root, key), {
+					check,
+					diagnostics: [],
+					revisions,
+					ranAt: now,
+					gitRevision: undefined,
+					reason,
+					policyFailed: false,
+					failed: false,
+					fileRevisions: new Map(),
+				});
+			}
 			const usage: GitUsage = { revision: undefined };
 			// A check's requirements are `any` in a registry; the engine's context serves what a check may require.
 			// The outside state is served per root, and only to a check that declared it; the revision of git's answers is noted
 			// in `usage` and stored beside the result.
 			// The bundle's trust is applied inside the captured services: provided context merges, and a trust the engine
 			// captured when it was built would otherwise override the one its repository is granted.
-			const off = new Set(check.codes.filter((code) => severityOf(root, code) === "off"));
 			// `run` is the check's own code: it may throw, or return something that is no Effect. Either is the check's failure.
 			const served = Effect.suspend(() => {
 				const made: unknown = check.run(inputOf(check, { root, file, values, off }, now));
@@ -1141,7 +1220,6 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 					...diagnostics,
 					aboutCheck(check, root, file, `check "${check.id}" refresh policy failed: ${failure}`),
 				];
-			const key = resultKey(check.id, root, file);
 			return FactGraph.set(track(root, key), {
 				check,
 				diagnostics,

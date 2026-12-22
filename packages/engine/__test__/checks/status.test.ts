@@ -159,6 +159,22 @@ describe("describeChecks", () => {
 		assert.strictEqual(severityUnder("off", "off")?.status, "disabled-by-config");
 	});
 
+	it("counts the severities an override gives a code: a check is off only when no file switches it on", () => {
+		const entryUnder = (base: "warn" | "off", override: "warn" | "off") => {
+			const config: OkfitConfig = {
+				...DEFAULTS,
+				lint: { ...DEFAULTS.lint, broken_links: base },
+				overrides: { gen: { files: ["okf/gen/**"], lint: { broken_links: override } } },
+			};
+			const { severity, status } = entryOf(describeChecks({ config, profile: NO_PROFILE }), "broken-links");
+			return { severity, status };
+		};
+		assert.deepStrictEqual(entryUnder("off", "warn"), { severity: "mixed", status: "implemented" });
+		assert.deepStrictEqual(entryUnder("warn", "off"), { severity: "mixed", status: "implemented" });
+		assert.deepStrictEqual(entryUnder("off", "off"), { severity: "off", status: "disabled-by-config" });
+		assert.deepStrictEqual(entryUnder("warn", "warn"), { severity: "warning", status: "implemented" });
+	});
+
 	it("shows a check a registry declares `planned` as planned, whatever the config says of its codes", () => {
 		const planned = probe({
 			id: "planned-one",

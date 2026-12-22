@@ -332,6 +332,28 @@ describe("makeDocuments over a fact graph of its own", () => {
 		facts.dispose();
 	});
 
+	it("the concept paths fact moves only when a file becomes a concept or stops being one", () => {
+		const { facts, documents } = setup();
+		const files = {
+			"a.md": text("A", "x"),
+			"index.md": rootIndex("0.3"),
+			"plain.md": "# Plain\n",
+			"sub/b.md": text("B", "x"),
+		};
+		facts.commit(documents.commitRead("/r", read(files)));
+		const paths = documents.conceptPaths("/r");
+		assert.deepStrictEqual([...facts.getOrThrow(paths)].sort(), ["a.md", "sub/b.md"]);
+		const first = facts.revision(paths);
+		const bundleBefore = facts.revision(documents.bundle("/r"));
+		facts.commit(documents.commitFiles("/r", [{ file: "a.md", text: text("A", "Other prose.") }]));
+		assert.isAbove(facts.revision(documents.bundle("/r")), bundleBefore);
+		assert.strictEqual(facts.revision(paths), first);
+		facts.commit(documents.commitFiles("/r", [{ file: "a.md", text: "# Plain\n" }]));
+		assert.deepStrictEqual([...facts.getOrThrow(paths)], ["sub/b.md"]);
+		assert.isAbove(facts.revision(paths), first);
+		facts.dispose();
+	});
+
 	it("rootFallback follows the root index's declared version, and an absent index reads as legacy", () => {
 		const { facts, documents } = setup();
 		facts.commit(documents.commitRead("/r", read({ "a.md": text("A", "x") })));
@@ -370,6 +392,7 @@ describe("makeDocuments over a fact graph of its own", () => {
 		facts.commit(documents.commitRead("/r", read({ "a.md": text("A", "x"), "b.md": text("B", "x") })));
 		facts.getOrThrow(documents.bundle("/r"));
 		facts.getOrThrow(documents.linkTargets("/r"));
+		facts.getOrThrow(documents.conceptPaths("/r"));
 		assert.deepStrictEqual([...(documents.files("/r") ?? [])], ["a.md", "b.md"]);
 		facts.commit(documents.commitRead("/r", read({ "a.md": text("A", "x") })));
 		documents.release("/r", new Set(["a.md"]));
@@ -394,6 +417,7 @@ describe("makeDocuments over a fact graph of its own", () => {
 		for (const file of Object.keys(files)) facts.getOrThrow(documents.parsed("/r", file));
 		facts.getOrThrow(documents.bundle("/r"));
 		facts.getOrThrow(documents.linkTargets("/r"));
+		facts.getOrThrow(documents.conceptPaths("/r"));
 		assert.doesNotThrow(() => documents.release("/r"));
 		await macrotask();
 		assert.deepStrictEqual(snapshotNodes(facts.snapshot()).map(FactGraph.label), []);

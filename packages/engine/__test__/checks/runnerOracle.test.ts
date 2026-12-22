@@ -168,18 +168,28 @@ const CONFIGS = [
 	{ broken_links: "off", superseded_by_unresolved: "off" },
 ] as const;
 
-/** What an engine is pinned with: the lint tables a `config` step cycles through, the profile, and the types when they are not `sessionConfig()`'s. */
+/**
+ * What an engine is pinned with: the lint tables a `config` step cycles through (and the `[overrides]` beside each, index
+ * for index), the profile, the types when they are not `sessionConfig()`'s, and the text an `edit` step writes when it is
+ * not `textOf`'s.
+ */
 interface Setup {
 	readonly configs: ReadonlyArray<OkfitConfig["lint"]>;
 	readonly profile: Option.Option<LoadedProfile>;
 	readonly types?: OkfitConfig["types"];
+	readonly overrides?: ReadonlyArray<OkfitConfig["overrides"]>;
+	readonly text?: typeof textOf;
 }
 
-/** The config `setup` pins with the lint table `lint`. */
-const configOf = (setup: Setup, lint: OkfitConfig["lint"] = {}): OkfitConfig => ({
-	...sessionConfig(lint),
-	...(setup.types === undefined ? {} : { types: setup.types }),
-});
+/** The config `setup` pins at the place `index` of its cycle; the empty lint table with no override when there is none. */
+const configOf = (setup: Setup, index?: number): OkfitConfig => {
+	const overrides = index === undefined ? undefined : setup.overrides?.[index];
+	return {
+		...sessionConfig(index === undefined ? {} : setup.configs[index]),
+		...(setup.types === undefined ? {} : { types: setup.types }),
+		...(overrides === undefined ? {} : { overrides }),
+	};
+};
 
 const PLAIN: Setup = { configs: CONFIGS, profile: Option.none() };
 
@@ -251,7 +261,9 @@ const apply = (engine: EngineShape, setup: Setup, step: Step, minutes: number) =
 			engine.dispatch({ ...eventOf(changes, { validate: [ROOT], tier }), now, refresh });
 		switch (step.kind) {
 			case "edit":
-				return seenOf(yield* dispatch([edited(at(step.file), textOf(step.file, step.variant, all))], "edit"));
+				return seenOf(
+					yield* dispatch([edited(at(step.file), (setup.text ?? textOf)(step.file, step.variant, all))], "edit"),
+				);
 			case "full":
 				return seenOf(yield* dispatch([], "full", step.refresh));
 			case "add":
@@ -260,7 +272,7 @@ const apply = (engine: EngineShape, setup: Setup, step: Step, minutes: number) =
 				return seenOf(yield* dispatch([closed(at(step.file))], "edit"));
 			case "config":
 				yield* committing(engine, [
-					pinned(inputsAt(ROOT, { config: configOf(setup, setup.configs[step.at]), profile: setup.profile })),
+					pinned(inputsAt(ROOT, { config: configOf(setup, step.at), profile: setup.profile })),
 				]);
 				return seenOf(yield* dispatch([], "edit"));
 			case "later":
@@ -349,6 +361,32 @@ describe("the runner against the scan it replaced", () => {
 				const { compared, found } = yield* compareOver(setup, "shape-section-missing");
 				// Control: the shape was missed, and reported, so equal lists are not equal for being empty.
 				assert.isAbove(compared, SEEDS[DEPTH] * 20);
+				assert.isAbove(found, SEEDS[DEPTH]);
+			}),
+		TIMEOUTS[DEPTH],
+	);
+
+	// An override gives a code a severity per file: by path, over a base that is off; by kind, where a document that stops
+	// being a concept (every fourth variant is no concept) moves the severity of findings nothing else touched.
+	it.effect(
+		`gives the scan's runs and report as overrides come and go and files stop being concepts (${SEEDS[DEPTH]} seeds)`,
+		() =>
+			Effect.gen(function* () {
+				const setup: Setup = {
+					profile: Option.none(),
+					configs: [{}, { broken_links: "off" }, {}, {}],
+					overrides: [
+						undefined,
+						{ a: { files: ["okf/d0.md", "okf/e*.md"], lint: { broken_links: "error" } } },
+						{ a: { kinds: ["concept"], lint: { broken_links: "off" } } },
+						{ a: { kinds: ["bundle-file"], lint: { frontmatter_missing: "off", broken_links: "info" } } },
+					],
+					text: (file, variant, others) => (variant % 4 === 0 ? "# Plain\n" : textOf(file, variant, others)),
+				};
+				const { compared, marked, found } = yield* compareOver(setup, "broken-links");
+				// Control: the check ran, and reported, so equal lists are not equal for being empty.
+				assert.isAbove(compared, SEEDS[DEPTH] * 20);
+				assert.isAbove(marked, SEEDS[DEPTH]);
 				assert.isAbove(found, SEEDS[DEPTH]);
 			}),
 		TIMEOUTS[DEPTH],

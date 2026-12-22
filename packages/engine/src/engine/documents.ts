@@ -112,6 +112,11 @@ export interface Documents {
 	readonly markdown: (root: string, file: string) => Fact<MarkdownFile | undefined>;
 	/** `Bundle.assemble` over the root's walk and every file's parse; what `Bundle.load` gives for the same reads. */
 	readonly bundle: (root: string) => Fact<LoadedBundle>;
+	/**
+	 * The bundle-relative paths of the files that are concepts. Two values are equal as sets, so an edit that makes no file
+	 * a concept, and stops none being one, leaves it.
+	 */
+	readonly conceptPaths: (root: string) => Fact<ReadonlySet<string>>;
 	/** What a document's links resolve against; two values are equal when no link could resolve differently. */
 	readonly linkTargets: (root: string) => Fact<LinkTargets>;
 	/**
@@ -247,6 +252,12 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		{ equals: identical },
 	);
 
+	const conceptPathsFamily = facts.family<ReadonlySet<string>>(
+		"conceptPaths",
+		(root) => (read) => new Set([...read(bundleFamily.get(root)).concepts.values()].map((concept) => concept.path)),
+		{ equals: sameSet },
+	);
+
 	const linkTargetsFamily = facts.family<LinkTargets>(
 		"linkTargets",
 		(root) => (read) => Graph.linkTargets(read(bundleFamily.get(root))),
@@ -306,6 +317,7 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		outlineShape: (root, file) => outlineShapeFamily.get(memberKey(root, file)),
 		markdown: (root, file) => markdownFamily.get(memberKey(root, file)),
 		bundle: (root) => bundleFamily.get(root),
+		conceptPaths: (root) => conceptPathsFamily.get(root),
 		linkTargets: (root) => linkTargetsFamily.get(root),
 		supersededBy: (root, file) => supersededByFamily.get(memberKey(root, file)),
 		rootFallback: (root) => rootFallbackFamily.get(root),
@@ -327,6 +339,7 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 				layoutFamily.remove(root);
 				walkFindingsFamily.remove(root);
 				linkTargetsFamily.remove(root);
+				conceptPathsFamily.remove(root);
 				bundleFamily.remove(root);
 				rootFallbackFamily.remove(root);
 				declaredVersionFamily.remove(root);

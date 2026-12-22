@@ -1,5 +1,5 @@
-import type { AnyCheck, CheckStatus, OkfitConfig, ProfileCodeDefaults } from "@okfit/core";
-import { Profile as CoreProfile, DiagnosticSeverity } from "@okfit/core";
+import type { AnyCheck, CheckStatus, OkfitConfig, ProfileCodeDefaults, ResolvedSeverity } from "@okfit/core";
+import { Profile as CoreProfile, DiagnosticSeverity, severitiesOf } from "@okfit/core";
 import { Option, Schema } from "effect";
 import type { ConfigSourceInfo } from "../config/local.js";
 import type { SourceState } from "../engine/configFiles.js";
@@ -8,7 +8,7 @@ import type { LoadedProfile } from "../profiles/load.js";
 import { untrustedLine } from "../render/plainLine.js";
 import { ReportSource } from "../render/source.js";
 import { BUILTIN_CHECKS, profileChecksOf, withoutDisabled } from "./registry.js";
-import { configuredSeverity } from "./severity.js";
+import { configuredScope } from "./severity.js";
 
 /**
  * When a check last ran for a bundle, as an engine that keeps results reports it: the age of its newest stored result
@@ -49,7 +49,7 @@ export type CheckStatusName = typeof CheckStatusName.Type;
  * under the config, and whether it runs.
  *
  * `severity` is the one severity every code resolves to, `off` when every code is off, and `mixed` when the codes
- * resolve differently. A code with no lint entry resolves to `error`, as a failed run reports it.
+ * resolve differently, or one of them does from file to file (an `[overrides.<id>]` sets it). A code with no lint entry resolves to `error`, as a failed run reports it.
  *
  * `status` is `planned` for a check the registry declares and does not run yet (whatever the config says of its codes),
  * `unavailable` for one that cannot run, with the `reason` as one plain line (`reason` is present for this status and for
@@ -101,23 +101,26 @@ export interface DescribeChecksInput {
 }
 
 /**
- * The severity one code resolves to under the config: a core lint code reads its `[lint]` key; a core-owned family's code
+ * Every severity one code resolves to under the config, its base one and each override's. The base: a core lint code reads its `[lint]` key; a core-owned family's code
  * its `[lint.<family>]` key, else that table's `default`, else `off`; a profile's code its `[lint.<namespace>]` key, else
  * the default the profile's manifest declares for it (`error` when it declares none); any other code is an `error`.
  */
-const severityOfCode = (
+const severitiesOfCode = (
 	config: OkfitConfig,
 	code: string,
 	declared: ProfileCodeDefaults | undefined,
-): DiagnosticSeverity | "off" => configuredSeverity(config, code, declared) ?? "error";
+): ReadonlyArray<ResolvedSeverity> => {
+	const scoped = configuredScope(config, code, declared);
+	return scoped === undefined ? ["error"] : severitiesOf(scoped);
+};
 
-/** The one severity every one of `codes` shares, or `mixed`. */
+/** The one severity every one of `codes` has in every file, or `mixed`. */
 const severityOfCodes = (
 	config: OkfitConfig,
 	codes: ReadonlyArray<string>,
 	declared: ProfileCodeDefaults | undefined,
 ): CheckStatusEntry["severity"] => {
-	const resolved = new Set(codes.map((code) => severityOfCode(config, code, declared)));
+	const resolved = new Set(codes.flatMap((code) => severitiesOfCode(config, code, declared)));
 	const [only] = resolved;
 	return resolved.size === 1 && only !== undefined ? only : "mixed";
 };
