@@ -1,10 +1,15 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { Git, GitCommandError } from "@effected/git";
+import { GitFixture } from "@effected/git/testing";
 import { GitHistory } from "@okfit/profiles";
 import { Effect, Layer } from "effect";
 import { InFlightRecord } from "../../src/submit/index.js";
 import { testEnv } from "./configEnv.js";
 import { GitFixtureRewrite } from "./network.js";
 import { TestPlatform } from "./platform.js";
+import type { SettleWorld } from "./settleWorld.js";
+import { NOTE } from "./submitWorld.js";
 
 /**
  * While `on`, a push runs and then reports failure, and the next `failedReads` fetches of an `okf/` branch fail typed.
@@ -54,3 +59,28 @@ export const lostAckPlatform = Layer.mergeAll(
 	GitFixtureRewrite,
 	InFlightRecord.layer,
 ).pipe(Layer.provideMerge(testEnv), Layer.provideMerge(TestPlatform));
+
+/**
+ * The tree and branch a run killed during a replay leaves: a registered worktree on `okfit-submit/<topic>`, or with
+ * `detached` one killed before it made the branch. Its path.
+ */
+export const plantLeftover = (
+	world: SettleWorld,
+	topic: string,
+	over: { readonly tree?: string; readonly detached?: boolean } = {},
+) =>
+	Effect.gen(function* () {
+		const tree = over.tree ?? join(world.dir, "okfit-submit-Ab12Cd", "tree");
+		mkdirSync(dirname(tree), { recursive: true });
+		yield* GitFixture.git(world.checkout, ["worktree", "add", "-q", "--detach", tree, "origin/main"]);
+		if (over.detached !== true) yield* GitFixture.git(tree, ["checkout", "-q", "-b", `okfit-submit/${topic}`]);
+		return tree;
+	});
+
+/** One commit on a leftover's branch with `message`; `file` names what it adds. */
+export const commitIn = (tree: string, message: string, file = "beta/left.md") =>
+	Effect.gen(function* () {
+		writeFileSync(join(tree, file), NOTE("\n\nLeft."));
+		yield* GitFixture.git(tree, ["add", "-A"]);
+		yield* GitFixture.git(tree, ["commit", "-q", "-m", message]);
+	});

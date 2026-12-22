@@ -20,6 +20,7 @@ import type { PullRequestStanding } from "./github.js";
 import { SubmitGitHub, classify, isPublicRepository } from "./github.js";
 import type { ConflictedPath, InFlightEntry, InFlightFile, RetiredCommit } from "./inflight.js";
 import { InFlightRecord } from "./inflight.js";
+import { clearReplayLeftovers } from "./leftoverTrees.js";
 import { withCheckoutLock } from "./lock.js";
 import { recordedConflicts } from "./markers.js";
 import type { SubmitPolicy } from "./policy.js";
@@ -639,6 +640,7 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 							message: "the remote names no default branch to follow",
 						});
 					}
+					yield* clearReplayLeftovers(dir, followed);
 					const repo = githubRepoRef(checkout.repo);
 					// Only a GitHub repository needs a token: its pull requests, and the live rules check.
 					const resolvedToken = Option.isSome(repo) ? yield* session.token : Result.fail(undefined);

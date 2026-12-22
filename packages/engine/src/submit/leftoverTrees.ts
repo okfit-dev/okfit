@@ -1,7 +1,10 @@
 import type { WorktreeEntry } from "@effected/git";
-import { Git } from "@effected/git";
-import { Effect } from "effect";
+import { Git, GitRef } from "@effected/git";
+import { Effect, Option } from "effect";
+import { carries, isUnamended } from "../settle/trust.js";
 import { inCheckout } from "./edits.js";
+import { isTopic } from "./policy.js";
+import { REPLAY_PREFIX } from "./publish.js";
 
 /**
  * Whether `path` has the shape of a temporary worktree okfit makes: `<prefix>*` / `tree`.
@@ -48,3 +51,72 @@ export const clearLeftoverTrees = (
 		if ((yield* git.worktreeList(dir)).some((tree) => tree.branch === ref)) return;
 		yield* git.branchDelete(dir, branch, { force: true });
 	}).pipe(inCheckout, Effect.ignore);
+
+const HEADS = "refs/heads/";
+
+/** A tree a replay makes: at `inTemporaryTree`'s path, and not on another branch, such as settle's own side branch. */
+const isReplayTree = (tree: WorktreeEntry): boolean =>
+	isTempTree(tree.path, "okfit-submit-") &&
+	(tree.branch === undefined || tree.branch.startsWith(HEADS + REPLAY_PREFIX));
+
+/**
+ * What `tip` holds beyond `origin/<followed>`: `nothing`, `okfit` for exactly one commit that okfit made for `topic` and
+ * nobody amended, or `other`, which is also the answer when it cannot be read.
+ */
+const holds = (dir: string, followed: string, tip: string, topic: string) =>
+	Effect.gen(function* () {
+		const git = yield* Git;
+		const beyond = yield* git.revList(dir, `refs/remotes/origin/${followed}..${tip}`, { limit: 2 });
+		if (beyond.length === 0) return "nothing" as const;
+		if (beyond.length > 1) return "other" as const;
+		const object = yield* git.readObject(dir, tip);
+		// The pushed commit has no `Okfit-Branch` trailer, only the local one does, so the topic's is what both carry.
+		const made = Option.exists(
+			object,
+			({ type, text }) => type === "commit" && carries(text, [`Okfit-Topic: ${topic}`]) && isUnamended(text),
+		);
+		return made ? ("okfit" as const) : ("other" as const);
+	}).pipe(
+		inCheckout,
+		Effect.orElseSucceed(() => "other" as const),
+	);
+
+/**
+ * Removes what a replay that was killed left in the checkout: its registered worktree, then its `okfit-submit/<topic>`
+ * branch. Call it only under the checkout's lock, where no other run can own them.
+ *
+ * @remarks
+ * A name alone does not make a branch okfit's. It goes when it holds exactly one commit beyond `origin/<followed>`, one
+ * okfit made for the topic, or when it holds none and is checked out in okfit's own temporary worktree. A branch with
+ * any other commit stays, and so does the worktree on it: someone committed there. A detached worktree goes when its
+ * `HEAD` holds nothing beyond `origin/<followed>`. Files not committed in a worktree that goes are lost with it: a
+ * replay's are copies of what the checkout or the record still holds.
+ *
+ * Best effort: what cannot be read or removed is left for the run to refuse (`branch-exists`), and a `followed` that is
+ * not a branch name removes nothing.
+ *
+ * @internal
+ */
+export const clearReplayLeftovers = (dir: string, followed: string): Effect.Effect<void, never, Git> =>
+	Effect.gen(function* () {
+		if (!GitRef.isBranchName(followed)) return;
+		const git = yield* Git;
+		const { trees, branches } = yield* Effect.all({
+			trees: git.worktreeList(dir),
+			branches: git.forEachRef(dir, { patterns: [HEADS + REPLAY_PREFIX] }),
+		}).pipe(inCheckout);
+		const replays = trees.filter(isReplayTree);
+		for (const { path, head, branch } of replays) {
+			if (branch !== undefined || head === undefined) continue;
+			if ((yield* holds(dir, followed, head, "")) !== "nothing") continue;
+			yield* clearLeftoverTrees(dir, (tree) => tree.path === path && isReplayTree(tree));
+		}
+		for (const { ref, sha } of branches) {
+			const topic = ref.slice((HEADS + REPLAY_PREFIX).length);
+			if (!isTopic(topic)) continue;
+			const held = yield* holds(dir, followed, sha, topic);
+			if (held === "other" || (held === "nothing" && !replays.some((tree) => tree.branch === ref))) continue;
+			// The branch stays while a worktree stands on it: one that could not be removed, or a person's.
+			yield* clearLeftoverTrees(dir, (tree) => tree.branch === ref && isReplayTree(tree), ref.slice(HEADS.length));
+		}
+	}).pipe(Effect.ignore);

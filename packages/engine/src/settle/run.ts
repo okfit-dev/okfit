@@ -10,6 +10,7 @@ import { OBJECT_ID, inCheckout, printable } from "../submit/edits.js";
 import { SubmitGitHub } from "../submit/github.js";
 import type { InFlightEntry, InFlightFile, InFlightRecordError, RetiredCommit } from "../submit/inflight.js";
 import { InFlightRecord } from "../submit/inflight.js";
+import { clearReplayLeftovers } from "../submit/leftoverTrees.js";
 import { withCheckoutLock } from "../submit/lock.js";
 import type { SubmitPolicy } from "../submit/policy.js";
 import { SubmitRefusal, isTopic, policyOf } from "../submit/policy.js";
@@ -517,6 +518,7 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 		if (followed === "" || !GitRef.isBranchName(followed)) {
 			return fail("follow-state", "the checkout follows no branch okfit can name");
 		}
+		if (options.mode !== "check") yield* clearReplayLeftovers(dir, followed);
 		const unsigned: Signing = { sign: false };
 		const draft: SettleJob = {
 			checkout,

@@ -207,11 +207,29 @@ export const hasTrailers = (message: string, lines: ReadonlyArray<string>): bool
 	return lines.every((line) => trailers.includes(line));
 };
 
+/**
+ * Whether a commit's raw text has one time for author and committer, which one `git commit` gives. An amend or a rebase
+ * keeps the message and the author's time but sets the committer's, so a message alone would pass an edited commit.
+ *
+ * @internal
+ */
+export const isUnamended = (text: string): boolean => {
+	const [header = ""] = text.split("\n\n", 1);
+	const [author, committer] = [/^author .*> (\d+ [+-]\d+)$/m, /^committer .*> (\d+ [+-]\d+)$/m].map(
+		(line) => line.exec(header)?.[1],
+	);
+	return author !== undefined && author === committer;
+};
+
 /** The trailers every local commit okfit makes for `entry` carries. */
 const trailersOf = (entry: InFlightEntry) => [`Okfit-Topic: ${entry.topic}`, `Okfit-Branch: ${entry.branch}`];
 
-/** Whether a commit's raw text carries all of `trailers`. */
-const carries = (text: string, trailers: ReadonlyArray<string>): boolean => {
+/**
+ * Whether a commit's raw text carries all of `trailers` ({@link hasTrailers} on its message).
+ *
+ * @internal
+ */
+export const carries = (text: string, trailers: ReadonlyArray<string>): boolean => {
 	const split = text.indexOf("\n\n");
 	return split !== -1 && hasTrailers(text.slice(split + 2), trailers);
 };

@@ -16,7 +16,7 @@ import { isTopic } from "../submit/policy.js";
 import { LOCAL_BRANCH, REPLAY_PREFIX, sameBytes, wouldLose } from "../submit/publish.js";
 import type { SettleJob } from "./change.js";
 import { REFUSAL, assertAllowed, commitPatch, detachedTree, entryPatch, refusal, validateEntry } from "./change.js";
-import { cleanTip, comesBack, inFlightCommits, shownCommits } from "./trust.js";
+import { cleanTip, comesBack, inFlightCommits, isUnamended, shownCommits } from "./trust.js";
 
 /**
  * One dropped change: its commits (object ids) in the order to try, and where its patch goes, which must be
@@ -191,17 +191,11 @@ const LOCAL_MESSAGE = /^okfit: in flight on (.+)\n\nOkfit-Topic: .+\nOkfit-Branc
 
 /**
  * Whether a commit's raw text reads as one {@link buildSide} made and nobody rewrote: {@link localMessage}'s exact
- * message, and one time for author and committer, which one `git commit` gives. An amend or a rebase keeps the message
- * and the author's time but sets the committer's, so the message alone would pass an edited commit.
+ * message, on a commit that was not amended ({@link isUnamended}).
  */
 const readsAsBuilt = (text: string): boolean => {
 	const split = text.indexOf("\n\n");
-	if (split === -1 || !LOCAL_MESSAGE.test(text.slice(split + 2))) return false;
-	const header = text.slice(0, split);
-	const [author, committer] = [/^author .*> (\d+ [+-]\d+)$/m, /^committer .*> (\d+ [+-]\d+)$/m].map(
-		(line) => line.exec(header)?.[1],
-	);
-	return author !== undefined && author === committer;
+	return split !== -1 && LOCAL_MESSAGE.test(text.slice(split + 2)) && isUnamended(text);
 };
 
 /** The working changes settle carries over the switch, read once. */
