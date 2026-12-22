@@ -12,9 +12,9 @@
  * - `e2e`: the bin packages the e2e files spawn and the `@okfit/*` packages they load from built output,
  *   {@link E2E_BUILDS}.
  *
- * Neither the `fast` nor the `e2e` tier type-checks or builds the rest of the workspace. The `Build` job of
- * `.github/workflows/tier-tests.yml` runs `ci:build` on every pull request, and that is what type-checks and builds
- * every package.
+ * Neither the `fast` nor the `e2e` tier type-checks or builds the rest of the workspace. On a pull request the Savvy
+ * Web bot's `Build` lane (`.github/workflows/silk.yml`) runs `ci:build`, and that is what type-checks and builds every
+ * package.
  *
  * The BATS suite (`pnpm test:bats`) reads no built output: its hooks run from the committed `plugin/builds/` trees, and
  * the real `okfit` it calls is the workspace shim for `packages/cli/src/bin.ts`, which runs from source. The Silk
