@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T00:05:38Z
+  at: 2026-12-22T00:18:45Z
 x-okfit-integrity:
   generated:
-    body: dfd3666729d2c678
+    body: 53759cd69094d285
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
