@@ -384,7 +384,7 @@ src/
                                 a time, and checks them again before the rename; guardWrite on the `entry`
     sources.ts               -- MarkdownSources, readMarkdownSources: the `.md` files that are not loaded concepts,
                                 parsed for scanning (`reserved: true` adds each index.md and log.md with `raw: {}`),
-                                plus the ones that cannot be read (`unreadable`) and the ones that link out after the load (`escaped`); shared by `okfit mv` and the migration report/fix
+                                plus the ones that cannot be read (`unreadable`, `changed` among them) and the ones that link out after the load (`escaped`); shared by `okfit mv` and the migration report/fix
   verify/
     locate.ts               -- Located, locate, stripBom, documentNewline, TopLevelScalarLocated,
                                 locateTopLevelScalar (pure)

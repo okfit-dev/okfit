@@ -187,7 +187,7 @@ const asking = (
 	return { hitOf, respell };
 };
 
-/** What one other bundle, loaded, has for the move. `changed` names the files saved again since the load. */
+/** What one other bundle, loaded, has for the move. `changed` names the files saved again, or gone, since the load. */
 const planBundle = Effect.fn("Move.otherBundle")(function* (
 	entry: BundleEntry,
 	bundle: LoadedBundle,
@@ -195,7 +195,7 @@ const planBundle = Effect.fn("Move.otherBundle")(function* (
 	movedReal: Asking<string>,
 ) {
 	const path = yield* Path.Path;
-	const read = yield* Effect.result(readMarkdownSources(bundle, { reserved: false }));
+	const read = yield* Effect.result(readMarkdownSources(bundle, { reserved: false, gone: "changed" }));
 	if (Result.isFailure(read)) {
 		const rows: ReadonlyArray<Row> = [{ reason: "unreadable", at: 0 }];
 		return { rows, edits: [], drifts: [], changed: [], sources: [] };
@@ -218,7 +218,7 @@ const planBundle = Effect.fn("Move.otherBundle")(function* (
 	const edits: Array<MoveEdit> = [];
 	const drifts = new Set<string>();
 	const edited: Array<string> = [];
-	const changed: Array<string> = [];
+	const changed: Array<string> = [...read.success.changed];
 	// An alias inside the bundle whose new text is its target's own is covered by the target's edit; it is known once
 	// every file is planned.
 	const aliases: Array<{ readonly target: string; readonly text: string; readonly rows: ReadonlyArray<Row> }> = [];
@@ -295,7 +295,13 @@ const planBundle = Effect.fn("Move.otherBundle")(function* (
 			label: labelOf(concept.path, entry),
 		}),
 	);
-	return { rows: rows as ReadonlyArray<Row>, edits, drifts: [...drifts].sort(), changed, sources };
+	return {
+		rows: rows as ReadonlyArray<Row>,
+		edits,
+		drifts: [...drifts].sort(),
+		changed: changed.toSorted(byText),
+		sources,
+	};
 });
 
 /** The rows of one bundle as reported: by file, then position, equal ones once. */

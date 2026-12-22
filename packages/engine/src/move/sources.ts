@@ -13,8 +13,16 @@ import type { ReferenceSource } from "./references.js";
 export interface MarkdownSources {
 	/** Every scannable non-concept file, each with `frontmatter.type` unset; reserved files carry `raw: {}`. */
 	readonly sources: ReadonlyArray<ReferenceSource>;
-	/** Bundle-relative paths of `.md` files that could not be read (unclosed or unparseable frontmatter), sorted. */
+	/**
+	 * Bundle-relative paths of `.md` files that could not be read (unclosed or unparseable frontmatter, or one of
+	 * `changed`), sorted.
+	 */
 	readonly unreadable: ReadonlyArray<string>;
+	/**
+	 * Those of `unreadable` that changed since the load, sorted: the path no longer named the opened file, or, when
+	 * `gone` is `"changed"`, no file was there.
+	 */
+	readonly changed: ReadonlyArray<string>;
 	/**
 	 * Bundle-relative paths of `.md` files that left the bundle through a link after the load (or dangle), sorted. Each
 	 * is read confined, so it is never read, and it is neither a source nor `unreadable`.
@@ -30,13 +38,14 @@ export interface MarkdownSources {
  * so index metadata is never read as a path field; a reserved file the loader could not read is `unreadable`. A
  * symbolic link that escapes the bundle is not in `bundle.files`, so it is neither. A file that became a link out of
  * the bundle after the load is read confined (`readConfinedString`), never followed, and listed in `escaped`; one that
- * changed under the read is `unreadable`.
+ * changed under the read is `unreadable`, and in `changed`. One that is gone since the load fails the whole read with its
+ * `PlatformError`, unless `gone` is `"changed"`, which lists it like any other changed file.
  *
  * @public
  */
 export const readMarkdownSources = Effect.fn("Move.sources")(function* (
 	bundle: LoadedBundle,
-	options: { readonly reserved: boolean },
+	options: { readonly reserved: boolean; readonly gone?: "fail" | "changed" },
 ): Effect.fn.Return<MarkdownSources, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> {
 	const path = yield* Path.Path;
 	const codesByFile = new Map<string, Set<string>>();
@@ -48,6 +57,7 @@ export const readMarkdownSources = Effect.fn("Move.sources")(function* (
 	const sources: Array<ReferenceSource> = [];
 	const unreadable: Array<string> = [];
 	const escaped: Array<string> = [];
+	const changed: Array<string> = [];
 	const dirOf = (file: string) => (file.includes("/") ? file.slice(0, file.lastIndexOf("/")) : "");
 	for (const file of bundle.files) {
 		if (!file.endsWith(".md")) continue;
@@ -70,10 +80,21 @@ export const readMarkdownSources = Effect.fn("Move.sources")(function* (
 		}
 		const confined = yield* readConfinedString(bundle.root, path.join(bundle.root, file)).pipe(
 			Effect.map((text) => ({ text })),
-			Effect.catchTag("ConfinementError", (error) => Effect.succeed({ error })),
+			Effect.catchTag("ConfinementError", (error) =>
+				Effect.succeed({ refused: error.reason === "changed" ? ("changed" as const) : ("escaped" as const) }),
+			),
+			Effect.catchTag("PlatformError", (error) =>
+				options.gone === "changed" && error.reason._tag === "NotFound"
+					? Effect.succeed({ refused: "changed" as const })
+					: Effect.fail(error),
+			),
 		);
-		if ("error" in confined) {
-			(confined.error.reason === "changed" ? unreadable : escaped).push(file);
+		if ("refused" in confined) {
+			if (confined.refused === "escaped") escaped.push(file);
+			else {
+				changed.push(file);
+				unreadable.push(file);
+			}
 			continue;
 		}
 		const text = confined.text;
@@ -105,5 +126,10 @@ export const readMarkdownSources = Effect.fn("Move.sources")(function* (
 		}
 		sources.push({ path: file, document: parsed.success, frontmatter: { raw } });
 	}
-	return { sources, unreadable: unreadable.toSorted(), escaped: escaped.toSorted() };
+	return {
+		sources,
+		unreadable: unreadable.toSorted(),
+		changed: changed.toSorted(),
+		escaped: escaped.toSorted(),
+	};
 });

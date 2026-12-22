@@ -211,7 +211,14 @@ const planWithSources = Effect.fn("Move.plan")(function* (
 
 	// Markdown the bundle holds but did not load as a concept: scanned like a concept body, unless the file cannot
 	// be read at all (unclosed or unparseable frontmatter), which refuses the move.
-	const { sources: nonConcepts, unreadable, escaped } = yield* readMarkdownSources(bundle, { reserved: false });
+	const {
+		sources: nonConcepts,
+		unreadable,
+		changed: changedSince,
+		escaped,
+	} = yield* readMarkdownSources(bundle, { reserved: false, gone: "changed" });
+	if (changedSince.length > 0)
+		return yield* new MoveError({ reason: "changed-during-read", detail: MoveError.list(changedSince) });
 	// A file that links out of the bundle is never read, so its links to the moved file cannot be rewritten either.
 	const unloaded = [...unreadable, ...escaped].toSorted();
 	if (unloaded.length > 0) return yield* new MoveError({ reason: "unloaded-files", detail: MoveError.list(unloaded) });

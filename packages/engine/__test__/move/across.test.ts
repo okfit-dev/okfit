@@ -398,6 +398,46 @@ describe("a file of another bundle that changes while the move is planned", () =
 		);
 	}
 
+	// A Markdown file that is no concept is read once more after the load, and nothing compares it with the load's text.
+	const saved = "# Read me, saved again\n";
+	for (const [what, at, change] of [
+		["removed before", "before", (file: string) => rm(file)],
+		[
+			"saved again during",
+			"after",
+			async (file: string) => {
+				await writeFile(`${file}.tmp`, saved);
+				await rename(`${file}.tmp`, file);
+			},
+		],
+	] as const) {
+		it.effect(`refuses the move when a file that is not a concept is ${what} its read, and writes nothing`, () =>
+			withDir("okfit-across-", (dir) =>
+				Effect.gen(function* () {
+					yield* writeTree(dir, { ...tree, [named]: NAMED, "aa/README.md": "# Read me\n" });
+					const options = yield* optionsAt(dir);
+					const file = join(dir, "aa/README.md");
+					let opens = 0;
+					const swap = MemoryFileSystem.interleave(() => Effect.promise(() => change(file)), {
+						path: file,
+						at,
+						when: () => ++opens === 2,
+					});
+					yield* refusal(
+						runMove({ ...options, dryRun: false }).pipe(
+							Effect.provide(Layer.provideMerge(MemoryFileSystem.layerFaulty({ open: swap }), TestPlatform)),
+						),
+						"README.md (bundle aa)",
+					);
+					assert.strictEqual(swap.ran, 1);
+					const after = yield* Effect.promise(() => treeOf(dir));
+					assert.strictEqual(after[named], NAMED);
+					assert.strictEqual(after["kb/decisions/x.md"], tree["kb/decisions/x.md"]);
+				}),
+			),
+		);
+	}
+
 	it.effect("refuses the run when a file the plan did not rewrite changes after the plan, and writes nothing", () =>
 		withDir("okfit-across-", (dir) =>
 			Effect.gen(function* () {
