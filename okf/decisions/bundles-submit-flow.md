@@ -37,11 +37,11 @@ sources:
     title: The consumer trailer only for a public consumer, and submit carrying only files under bundle roots.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T11:38:28Z
+  at: 2026-12-22T12:01:39Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 2dd4d79fe7b9b1b1
+    body: e7e7932aaf56b112
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:27Z
@@ -78,18 +78,18 @@ These are the settled calls.
   `origin/<followed branch>`, so edits made against an old pin still go out. A real
   conflict stops and hands back to the agent (`Conflict`, with the paths); the
   checkout is untouched.
-- **One pull request in flight per checkout.** A later change is `Held` behind it
-  (exit 0, edits left as they are), with one exception: a pull request waiting
-  only on a human approval does not hold the next change, so a review never
-  blocks routine concept edits. A change that touches a path the
-  approval-waiting pull request also touches is held, not stacked. The same topic
-  with new edits is held behind its own pull request and never pushed onto its
-  branch, with one exception: when `settle` marked that pull request's entry
-  `needs-resolution`, a submit under the same topic updates it (`Updated`), through
-  settle's lease push and with the repair caps reset, and a submit under any
-  other topic is `Held` behind the marked entry. The update applies `--title` to the
-  commit and to the pull request; the body stays. The same topic with no new edits
-  is `AlreadyOpen`, and names the drop as the user's call when the entry is marked. See [bundles settle](bundles-settle-flow.md).
+- **One pull request in flight per checkout.** A later change is `Held` behind it (exit
+  0, edits left as they are), with one exception: a pull request waiting only on a human
+  approval does not hold the next change, so a review never blocks routine concept
+  edits. A change that touches a path the approval-waiting pull request also touches is
+  held, not stacked. The same topic with new edits is held behind its own pull request
+  and never pushed onto its branch, with one exception: when `settle` marked that pull
+  request's entry `needs-resolution`, a submit under the same topic updates it
+  (`Updated`), through settle's lease push and with the repair caps reset, and a submit
+  under any other topic is `Held` behind the marked entry. The update applies `--title`
+  to the commit and to the pull request; the body stays. The same topic with no new
+  edits is `AlreadyOpen`, and names the drop as the user's call when the entry is
+  marked. See [bundles settle](bundles-settle-flow.md).
 - **Trigger.** The agent runs submit as the last step of its finalize sweep. A Stop
   hook only reminds; it never submits, because Stop fires every turn, not every
   task, and would submit half-done work.

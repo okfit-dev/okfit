@@ -13,5 +13,8 @@
 
 * A change that adds a conflict example to a document is no longer refused as `unresolved-conflict` once its real conflict is resolved
 * The `checkout-moved` refusal for a lost local commit names the settle that puts it back
+* The `checkout-moved` refusal of an update whose local commit the followed branch already holds names the drop, `okfit bundles settle <checkout> --drop <topic>`
+* The `unresolved-conflict` refusal says what to do when the conflict is resolved and the marker lines left are an example
 * A submit no longer says the checkout was left as it is when its move stopped after the switch: it names the settle that lists the backup
+* An update that was pushed is `Updated` with `checkoutMoved` false, no longer `Failed`, when the followed branch cannot be read right after
 * A submit and its settle step share one GitHub session

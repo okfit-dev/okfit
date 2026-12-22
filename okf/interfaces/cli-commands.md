@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T11:38:28Z
+  at: 2026-12-22T12:01:39Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: e18ceb1bd26703c5
+    body: 06013e36d5f6f938
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -1316,22 +1316,22 @@ is kept through it.
   Every value from git, GitHub or a file is cut to one line.
 - **`--format json`** prints one document: `schema` (`"okfit.bundles.submit/1"`) and `outcomes`, one object per
   checkout with `checkout`, `path` (the checkout's directory relative to the project root, POSIX, `.` for the root
-  itself), `outcome` (`submitted`, `already-open`, `held`, `nothing-to-submit`, `refused`,
-  `conflict`, `invalid`, `failed`) and, where the outcome has them, `pr` (`number`, and `url` for a pull request
-  opened; `held` and `already-open` carry the number only), `branch`, `code` (the refusal code, or the failed step),
-  `message`, `paths`, `waiting_on_approval`, `pushed` (the commit a push-flow submit pushed) and `checkout_moved`
-  (on a submit that ran, not a `--check`: whether the checkout now holds the change as a commit), and on `submitted`
-  and `nothing-to-submit`, `not_carried` (the changed paths left in place outside every bundle okfit may write,
-  present only when there are some), and on a submit those paths kept in place, `checkout_kept_by` (the paths) and
-  `remediation` (the submitted edits are still working changes; discard them once the change is merged),
-  `overwritten_generated` (the generated `index.md` and `log.md` files whose local content a move replaced with the
-  regenerated ones; the human line adds `; local generated files replaced by the regenerated ones: <paths>`); on a
-  `nothing-to-submit` whose edits the followed branch already holds, `already_on` (`branch`, `paths`) and
-  `remediation` (discard them; the human line says the same in parentheses). An `already-open` or `nothing-to-submit` whose own entry
-  settle marked `needs-resolution` has a `remediation` too, which the human line adds in parentheses: edit the files and
-  submit the topic again, look first at the patches saved under `okfit-settle/`, or, as the user's call, give the change
-  up with `okfit bundles settle <checkout> --drop <topic>`. A failure that is not an outcome (an unknown name, the usage
-  errors, a config that cannot be read) prints the error envelope instead.
+  itself), `outcome` (`submitted`, `already-open`, `held`, `nothing-to-submit`, `refused`, `conflict`, `invalid`,
+  `failed`) and, where the outcome has them, `pr` (`number`, and `url` for a pull request opened; `held` and
+  `already-open` carry the number only), `branch`, `code` (the refusal code, or the failed step), `message`, `paths`,
+  `waiting_on_approval`, `pushed` (the commit a push-flow submit pushed) and `checkout_moved` (on a submit that ran,
+  not a `--check`: whether the checkout now holds the change as a commit), and on `submitted` and `nothing-to-submit`,
+  `not_carried` (the changed paths left in place outside every bundle okfit may write, present only when there are
+  some), and on a submit those paths kept in place, `checkout_kept_by` (the paths) and `remediation` (the submitted
+  edits are still working changes; discard them once the change is merged), `overwritten_generated` (the generated
+  `index.md` and `log.md` files whose local content a move replaced with the regenerated ones; the human line adds `;
+  local generated files replaced by the regenerated ones: <paths>`); on a `nothing-to-submit` whose edits the followed
+  branch already holds, `already_on` (`branch`, `paths`) and `remediation` (discard them; the human line says the same
+  in parentheses). An `already-open` or `nothing-to-submit` whose own entry settle marked `needs-resolution` has a
+  `remediation` too, which the human line adds in parentheses: edit the files and submit the topic again, look first
+  at the patches saved under `okfit-settle/`, or, as the user's call, give the change up with `okfit bundles settle
+  <checkout> --drop <topic>`. A failure that is not an outcome (an unknown name, the usage errors, a config that
+  cannot be read) prints the error envelope instead.
 - **Exit codes.** `0` when every checkout is `submitted`, `already-open`, `held` or `nothing-to-submit`; `1` for a
   `conflict`, `invalid` or `failed` checkout; `64` for a refused one, which wins over `1`; `3` for a config that
   cannot be read.
@@ -1366,23 +1366,25 @@ token`, never a flag. `submit` runs the same step first.
   commit and none of its commits could be read, so nothing was saved; `from`, only when the patch was read from a commit
   nothing shows okfit made: that commit's id). A commit left in the checkout with no entry has a row of its own after the
   entries', with `pr` `0`. A checkout is `settled`, `busy` or `refused` (`code`).
-- **Output.** Human: one line per outcome, `kb: landed fix-a (#12): ...`. A `needs-resolution` entry adds the reason and
-  the files. An outcome whose `next` (below) asks for a step adds it as `next: <command>`: `submit` is `okfit bundles
-  submit <checkout> --topic <topic> --title "<text>"`, `drop` is `okfit bundles settle <checkout> --drop <topic>` (`'#<n>'`
-  for an entry whose topic is not a topic), `settle` is `okfit bundles settle <checkout>`. A command several outcomes
-  share is printed once per checkout, under the last of them. Commits left behind by earlier updates, invalid entries and
-  entries whose local commit is not trusted share one `--drop` command that names them all, since settle moves the
-  checkout off none of them while another stays; their rows come before the others, whose own commands may be refused
-  until then (the JSON keeps the record's order). An unfinished entry's command names all of those and the entry, since
-  it can be dropped only with them; dropping the others first may be enough for its move to finish. A failed finishing move names its real failed step, and its unfinished entry's `next` is `drop`. Pin drift names `okfit bundles update <checkout>`. Patches this run saved
-  are listed with how to take one back (`git apply` from the checkout, then delete the file). `backups left behind` lists
-  files that may hold edits that are not in the checkout, with no command, since some of those edits may be back already;
-  okfit never deletes them. A backup made while a topic's conflict was resolved is listed with `for <topic>` after its path. A foreground run lists a backup whose move stopped also when nothing is in flight. An edit okfit
-  could not confirm in the working tree is `saved, check it`. With nothing in flight and nothing to list it prints `nothing
-  in flight`. Diagnostic
-  text (a failed step's message, a refusal's message) goes to stderr only. Everything printed from the in-flight record
-  is okfit's own text or a validated value: a reason only when it is one of okfit's fixed reasons, a topic only when it is
-  a topic, paths relative to the checkout.
+- **Output.** Human: one line per outcome, `kb: landed fix-a (#12): ...`. A `needs-resolution` entry adds the reason
+  and the files. An outcome whose `next` (below) asks for a step adds it as `next: <command>`: `submit` is `okfit
+  bundles submit <checkout> --topic <topic> --title "<text>"`, `drop` is `okfit bundles settle <checkout> --drop
+  <topic>` (`'#<n>'` for an entry whose topic is not a topic), `settle` is `okfit bundles settle <checkout>`. A
+  command several outcomes share is printed once per checkout, under the last of them. Commits left behind by earlier
+  updates, invalid entries and entries whose local commit is not trusted share one `--drop` command that names them
+  all, since settle moves the checkout off none of them while another stays; their rows come before the others, whose
+  own commands may be refused until then (the JSON keeps the record's order). An unfinished entry's command names all
+  of those and the entry, since it can be dropped only with them; dropping the others first may be enough for its move
+  to finish. A failed finishing move names its real failed step, and its unfinished entry's `next` is `drop`. Pin
+  drift names `okfit bundles update <checkout>`. Patches this run saved are listed with how to take one back (`git
+  apply` from the checkout, then delete the file). `backups left behind` lists files that may hold edits that are not
+  in the checkout, with no command, since some of those edits may be back already; okfit never deletes them. A backup
+  made while a topic's conflict was resolved is listed with `for <topic>` after its path. A foreground run lists a
+  backup whose move stopped also when nothing is in flight. An edit okfit could not confirm in the working tree is
+  `saved, check it`. With nothing in flight and nothing to list it prints `nothing in flight`. Diagnostic text (a
+  failed step's message, a refusal's message) goes to stderr only. Everything printed from the in-flight record is
+  okfit's own text or a validated value: a reason only when it is one of okfit's fixed reasons, a topic only when it
+  is a topic, paths relative to the checkout.
 - **`--format json`** prints `{ "schema": "okfit.bundles.settle/1", "checkouts": [...] }`: per checkout `checkout`,
   `status`, and for a settled one `outcomes` (each `status` the kebab-case word, `topic`, `pr`, `next`, and its own keys),
   `behind`, `pin_drift`, `on_followed`, `conflicted`, `saved`, `unapplied`, `leftover`, `overwritten_generated`. No
@@ -1396,24 +1398,23 @@ token`, never a flag. `submit` runs the same step first.
   flight; `1` for `needs-resolution` or a failed step (a `--drop` that matched nothing included); `64` for a refusal,
   which wins over `1`; `3` for a config that cannot be read.
 
-`okfit bundles submit` also reports what settle added: `updated` (a marked pull request updated: `pr`, `branch`, `paths`,
-`checkout_moved`; when the checkout was left as it is the next `okfit bundles settle <checkout>` finishes it; `title_kept`:
-`true`, with a `remediation`, only when GitHub did not confirm the pull request's new title, which the pushed commit has
-and which changes no exit code), a `held`
-that names `resolve_topic` when the change waits behind a `needs-resolution` entry, and the refusal codes `busy`,
-`unsettled`, `unresolved-conflict`, `foreign-commit`, `in-merge-queue` and `pull-request-not-open` (all `64`).
-`submit --check` is refused `unsettled` while an update's move is unfinished; a plain `submit` finishes that move in its own
-settle step first, and is refused only when that step could not. Both are refused `unsettled` while the checkout holds a
-commit whose entry is gone. When the settle step a submit runs first did
-something to the checkout, the outcome carries `settled` in JSON (`landed` and `withdrawn`, each `topic` and `pr`, a
-withdrawn one's `patch`; `saved`, `unapplied`, `leftover`, `conflicted`, each checked and placed as settle's own), and the
-human output prints settle's lines for them under the submit line; nothing is added when it did nothing.
-`settled.overwritten_generated`, present only when it names something, lists the generated files whose local content the
-settle step's move replaced. `settled.outside`,
-present only when it names something, lists the conflict paths the submit stopped waiting for because a link in a directory
-above leads them out of the checkout, and the human output says so on a line of its own. Such a path is dropped only when
-git does not track it and no `needs-resolution` entry names it; otherwise the submit is refused `unresolved-conflict` and
-asks for the directory to be put back.
+`okfit bundles submit` also reports what settle added: `updated` (a marked pull request updated: `pr`, `branch`,
+`paths`, `checkout_moved`; when the checkout was left as it is the next `okfit bundles settle <checkout>` finishes it;
+`title_kept`: `true`, only when GitHub did not confirm the pull request's new title, which the pushed commit has and
+which changes no exit code; `remediation`: what to do about either, as the human line says), a `held` that names
+`resolve_topic` when the change waits behind a `needs-resolution` entry, and the refusal codes `busy`, `unsettled`,
+`unresolved-conflict`, `foreign-commit`, `in-merge-queue` and `pull-request-not-open` (all `64`). `submit --check` is
+refused `unsettled` while an update's move is unfinished; a plain `submit` finishes that move in its own settle step
+first, and is refused only when that step could not. Both are refused `unsettled` while the checkout holds a commit
+whose entry is gone. When the settle step a submit runs first did something to the checkout, the outcome carries
+`settled` in JSON (`landed` and `withdrawn`, each `topic` and `pr`, a withdrawn one's `patch`; `saved`, `unapplied`,
+`leftover`, `conflicted`, each checked and placed as settle's own), and the human output prints settle's lines for
+them under the submit line; nothing is added when it did nothing. `settled.overwritten_generated`, present only when
+it names something, lists the generated files whose local content the settle step's move replaced. `settled.outside`,
+present only when it names something, lists the conflict paths the submit stopped waiting for because a link in a
+directory above leads them out of the checkout, and the human output says so on a line of its own. Such a path is
+dropped only when git does not track it and no `needs-resolution` entry names it; otherwise the submit is refused
+`unresolved-conflict` and asks for the directory to be put back.
 
 ## Config discovery
 

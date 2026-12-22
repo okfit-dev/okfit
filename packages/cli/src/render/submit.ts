@@ -59,7 +59,10 @@ export const SubmitRow = Schema.Struct({
 	title_kept: Schema.optionalKey(Schema.Boolean),
 	/** The not-carried paths a move of the checkout could have changed, so it was left as it is. */
 	checkout_kept_by: Schema.optionalKey(Schema.Array(Schema.String)),
-	/** What to do: about edits still in the checkout (submitted ones, or ones already merged), an update whose checkout move is unfinished, a title GitHub did not confirm, or a marked entry with nothing to push. */
+	/**
+	 * What to do: about edits still in the checkout (submitted ones, or ones already merged), an update whose checkout
+	 * move is unfinished, a title GitHub did not confirm, or a marked entry with nothing to push.
+	 */
 	remediation: Schema.optionalKey(Schema.String),
 	/** On a nothing-to-submit: the followed branch that already holds the checkout's edits, and their paths. */
 	already_on: Schema.optionalKey(Schema.Struct({ branch: Schema.String, paths: Schema.Array(Schema.String) })),

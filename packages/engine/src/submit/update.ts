@@ -133,9 +133,10 @@ const retitlePull = (pr: number, title: string) =>
  * The entry is vetted first (`validateEntry`). Then the checkout is measured against the followed branch's fetched
  * tip: a commit okfit made for an entry and never recorded is recorded (`readAdoption`; several for one entry are
  * `Refused` `checkout-moved`), then every commit `HEAD` holds beyond it must be one okfit recorded, and the entry's own
- * recorded commit must be there, else `Refused` `checkout-moved` and nothing is pushed. A push always holds the pull request's change: when the
- * entry has a local commit, the push is that commit's change with the working edits (the fix) on top, as one commit;
- * when it has none, the working edits are the whole change (the conflict route). The record holds no retired commit
+ * recorded commit must be there, else `Refused` `checkout-moved` and nothing is pushed. A push always holds the pull
+ * request's change: when the entry has a local commit, the push is that commit's change with the working edits (the
+ * fix) on top, as one commit; when it has none, the working edits are the whole change (the conflict route). The record
+ * holds no retired commit
  * here: submit's settle step finishes an earlier update's move first, or refuses. The push goes only through settle's
  * `rebuildEntry`, so every lease guard runs.
  *
@@ -149,8 +150,9 @@ const retitlePull = (pr: number, title: string) =>
  * resolved onto the new base the way settle's Resolve does; a Resolve that cannot be made is `Failed` (nothing pushed,
  * the entry still marked), and its message says whether the checkout may have moved: a switch that fails in its last
  * step, or an index reset after it, leaves the files changed, and the next settle names a backup of edits they lack.
- * Every other answer pushes nothing and moves nothing: `Invalid`, `NothingToSubmit`, a `Refused` of its own for `Foreign`, `InQueue` and `NotOpen`, `Failed` for signing. A record entry
- * is never added: the one entry for the topic is rewritten in place.
+ * Every other answer pushes nothing and moves nothing: `Invalid`, `NothingToSubmit`, a `Refused` of its own for
+ * `Foreign`, `InQueue` and `NotOpen`, `Failed` for signing. A record entry is never added: the one entry for the topic
+ * is rewritten in place.
  *
  * @internal
  */

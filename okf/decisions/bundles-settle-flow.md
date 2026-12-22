@@ -41,11 +41,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T11:38:28Z
+  at: 2026-12-22T12:01:39Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 75209a2cabd4674e
+    body: b5b25dc2b6afab87
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:26Z
@@ -211,11 +211,12 @@ the clashing files, not as a local commit. The entry keeps `state:
 "needs-resolution"`, an empty `localCommit`, the fixed reason and the paths. The
 record's `conflicted` list holds each path with a `baseline`: the marker lines the
 file has of its own. That is what it held just before the change that conflicted was
-applied, plus what that change adds, but never more than any one version of the file
-holds, and always at least two below what the file holds right after (or 0), so settle's own
-markers are never counted. A path already listed keeps its lower baseline, so a second
-move over settle's markers does not raise it. A path is clear at or below its baseline,
-so a document that shows a conflict example is not stuck.
+applied, plus what that change adds, up to the count of the version of the file that
+holds the most, and always at least two below what the file holds right after (or 0),
+so a file nobody has touched since is always over its baseline. A path already listed
+keeps its lower baseline, so a second move over settle's markers does not raise it. A
+path is clear at or below its baseline, so a document that shows a conflict example is
+not stuck.
 
 `submit` refuses (`unresolved-conflict`, for any topic) while a listed path holds
 more marker lines than its baseline. Marker files are read with a bounded, confined
@@ -233,13 +234,14 @@ them. A submit under the topic of a
 lease, and the caps reset (`Updated`). The old local commit joins the record's
 `retired` list until the checkout has been rebuilt onto the new pushed commit.
 `--title` replaces the commit's subject and, once the record is written and the checkout
-moved, the pull request's title; the body and the trailers stay. A title GitHub does not
-confirm is reported and fails nothing. An update with nothing to push sends no title and
-leaves the mark. It names `--drop` as the user's call, after the patches under
-`okfit-settle/`, since one of them may hold the only copy of an edit, and a settle does not
-name a backup again once it has reported it. A submit under another topic is `Held`
-behind a marked entry, with the topic to resolve named. `submit` runs a foreground settle first and no longer prunes merged
-or closed entries silently: an entry settle could not settle refuses the submit
+move tried, the pull request's title; the body and the trailers stay. A title GitHub
+does not confirm is reported and fails nothing. An update with nothing to push sends no
+title and leaves the mark. It names `--drop` as the user's call, after the patches under
+`okfit-settle/`, since one of them may hold the only copy of an edit, and once a run has
+reported a backup whose move finished, a settle that moves nothing does not name it
+again. A submit under another topic is `Held` behind a marked entry, with the topic to
+resolve named. `submit` runs a foreground settle first and no longer prunes merged or
+closed entries silently: an entry settle could not settle refuses the submit
 `unsettled`.
 
 ### The checkout is built to the side and nothing is lost
@@ -251,12 +253,12 @@ when the move it was made for was refused before anything moved, so the edits ar
 where they were, and nothing there is ever overwritten (a taken name gets a `-<n>`
 suffix). The backup a Resolve makes has the topic of its entry in its name
 (`unsubmitted-<topic>-<commit>.patch`), and the report prints that topic; any other
-backup is `unsubmitted-<commit>.patch`. The report says what was `saved` (this run), what is `leftover` (backups that may hold
-edits the working tree lacks), `unapplied` (saved, to be checked) and `conflicted`.
-Edits to generated files
-(`index.md`, `log.md`) are not saved, since `sync` regenerates them; a replaced one
-is named `overwrittenGenerated`. A checkout move that fails leaves its entries in
-the record as they were and stops further moves in that run.
+backup is `unsubmitted-<commit>.patch`. The report says what was `saved` (this run),
+what is `leftover` (backups that may hold edits the working tree lacks), `unapplied`
+(saved, to be checked) and `conflicted`. Edits to generated files (`index.md`,
+`log.md`) are not saved, since `sync` regenerates them; a replaced one is named
+`overwrittenGenerated`. A checkout move that fails leaves its entries in the record as
+they were and stops further moves in that run.
 
 Every path about to be applied again is listed in `conflicted` before the switch, and
 the first record write after it narrows the list to the paths that hold markers. A run
@@ -314,19 +316,19 @@ them and that entry.
 
 The in-flight record is version 2 (a version 1 file still reads): each entry adds
 `pushedCommit`, `state`, `reason`, `conflictPaths`, `repairs`, `requeues` and
-`rejections`; the file adds `conflicted` and `retired`. Two entries with one valid
-topic fail the decode. Settle and submit each hold a lock in the git directory,
-`okfit-settle.lock`, for a whole run on one checkout; a second run is `busy`. The
-lock is the kit's `AtomicFile.withLock`: the lock file carries a token, and the
-CLI gives the engine the real process id and a liveness probe, so a dead owner's
-lock is taken over at once; a lock file that does not parse is judged stale by
-its modification time, and a lock dated more than 60 seconds ahead is stale. Before
-it builds, each checkout move removes what a killed run left: worktrees at okfit's
-temporary paths, but a detached one that is not clean, and the side branch
-`okfit-settle/checkout`. A replay's worktree on its own `okfit-submit/` branch stays
-here, as it is the only proof that a branch with no commit of its own is okfit's; the next submit or settle removes the two together (see Known limits). A
-commit on the side branch that is neither recorded nor reads as one settle built refuses
-the move instead, with nothing removed.
+`rejections`; the file adds `conflicted` and `retired`. Two entries with one valid topic
+fail the decode. Settle and submit each hold a lock in the git directory,
+`okfit-settle.lock`, for a whole run on one checkout; a second run is `busy`. The lock
+is the kit's `AtomicFile.withLock`: the lock file carries a token, and the CLI gives the
+engine the real process id and a liveness probe, so a dead owner's lock is taken over at
+once; a lock file that does not parse is judged stale by its modification time, and a
+lock dated more than 60 seconds ahead is stale. Before it builds, each checkout move
+removes what a killed run left: worktrees at okfit's temporary paths, but a detached one
+that is not clean, and the side branch `okfit-settle/checkout`. A replay's worktree on
+its own `okfit-submit/` branch stays here, as it is the only proof that a branch with no
+commit of its own is okfit's; the next submit or settle removes the two together (see
+Known limits). A commit on the side branch that is neither recorded nor reads as one
+settle built refuses the move instead, with nothing removed.
 
 The record is a file an agent can edit and a killed run can leave behind the checkout,
 so its commit ids are checked before anything acts on them. A commit is **held** when
@@ -366,9 +368,10 @@ is a clean place to go back to, that way is to save them on a branch, delete `ok
 and run a foreground settle, which puts the local commits of the changes still in flight
 back. It puts none back while an entry is invalid or names a commit that is not okfit's
 own, so the message then says to drop that entry too. A submit that finds a recorded
-commit gone, on `okf/local` or together with that branch, names the same settle. An update's refusal names no
-commit: it only asks for `okf/local` to be restored to the commits okfit recorded. When
-the followed branch already holds the change's local commit, it names the drop instead.
+commit gone, on `okf/local` or together with that branch, names the same settle. An
+update's refusal names no commit: it only asks for `okf/local` to be restored to the
+commits okfit recorded. When the followed branch already holds the change's local
+commit, it names the drop instead.
 
 `--drop <topic>` (or `--drop '#<n>'`, the entry's 1-based position, which exists only
 for an entry whose topic is not a valid topic) forgets an entry of exactly one
@@ -426,15 +429,18 @@ flow.
   settle step moved the checkout.
 - When an update finds that the base moved again, it pushes nothing and resolves the
   checkout onto the new base. When that Resolve fails, submit says that the checkout was
-  left as it is only when it reads the same as before. Otherwise part of the edits may be
-  only in the backup, so submit says that the files may have changed and sends the user to
-  a foreground settle, which names the backup. A rebuild or Resolve that fails after an
-  update's push says the checkout was left as it is; when the update retired a local commit, the next settle
-  finishes the move from it.
+  left as it is only when it reads the same as before. Otherwise part of the edits may
+  be only in the backup, so submit says that the files may have changed and sends the
+  user to a foreground settle, which names the backup. A rebuild or Resolve that fails
+  after an update's push says the checkout was left as it is; when the update retired a
+  local commit, the next settle finishes the move from it.
 - The baseline is a count. When a document's own example is removed and settle's markers
   stay, the count can match and the markers pass. When both versions add an example of
   their own, a resolution that keeps both is refused until one is reworded. One that
-  keeps an example the change removed can be refused the same way.
+  keeps an example the change removed can be refused the same way. The refusal names both
+  ways out. A run killed between the switch and the write that narrows the list keeps the
+  baseline listed before the switch, the most any version holds, without the two lines
+  taken off for settle's own.
 - A stopped backup is named although its edits are back when one of its files changed
   since, until the file is deleted. One left by an okfit from before the first line was
   written is listed only by a run that moves the checkout.
@@ -444,9 +450,12 @@ flow.
 - What a killed run left is told apart by shape. A worktree at one of okfit's temporary
   paths is removed with whatever it holds, except one on an `okfit-submit/` branch (next
   point) and a detached one with a changed or untracked file, or whose status cannot be
-  read: okfit writes no file of its own there, so that file is a person's. An amend
-  that also resets the author's time, of a commit on `okfit-settle/checkout` or
-  `okfit-submit/<topic>`, reads as okfit's own.
+  read: okfit writes no file of its own there, so that file is a person's. Such a
+  detached worktree blocks nothing and no message names it, though it stands in a
+  temporary directory the operating system may clear. A person's commit on a detached
+  `HEAD` there is not looked for by a checkout move: a clean worktree goes, and the
+  commit is then on no branch. An amend that also resets the author's time, of a commit
+  on `okfit-settle/checkout` or `okfit-submit/<topic>`, reads as okfit's own.
 - A submit, and a settle that may write (`--remote-only` included), remove the
   `okfit-submit/<topic>` branch and temporary worktree a killed run left before they push
   or move anything, when they can tell those are okfit's. A person's commit there keeps
@@ -458,12 +467,13 @@ flow.
   it; the branch's reflog shows that okfit never committed there, and both go. When the
   reflog cannot show it (switched off, expired, or the run was killed while it made its
   local commit), both stay unless the worktree is clean. It cannot tell in a worktree
-  with no commit yet, where the replay's own files are not committed either, nor for a file git ignores: those go
-  with the worktree. A run that stops earlier leaves both for the next one: a submit with nothing to
-  submit, refused by its first checks or with `--check`, and a settle with nothing in
-  flight, with `--check`, or in the background behind an unfinished move or a commit left
-  behind. A branch that stays blocks its topic with `branch-exists`: one with a person's
-  commit or edits, or one with no commit whose worktree is already gone.
+  with no commit yet, where the replay's own files are not committed either, nor for a
+  file git ignores: those go with the worktree. A run that stops earlier leaves both for
+  the next one: a submit with nothing to submit, refused by its first checks or with
+  `--check`, and a settle with nothing in flight, with `--check`, or in the background
+  behind an unfinished move or a commit left behind. A branch that stays blocks its topic
+  with `branch-exists`, which says so when a worktree has to be removed first: one with a
+  person's commit or edits, or one with no commit whose worktree is already gone.
 - The lock is in the git directory, which each linked worktree of a repository has for
   itself, while branches and the list of worktrees are shared. When two linked worktrees
   of one knowledge repository are both checkouts, a run in one can take the live replay of
