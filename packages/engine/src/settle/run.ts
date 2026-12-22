@@ -14,6 +14,7 @@ import { clearReplayLeftovers } from "../submit/leftoverTrees.js";
 import { withCheckoutLock } from "../submit/lock.js";
 import type { SubmitPolicy } from "../submit/policy.js";
 import { SubmitRefusal, isTopic, policyOf } from "../submit/policy.js";
+import type { GitHubSession } from "../submit/preflight.js";
 import { NOT_CANDIDATE, checkoutOrigin, followedOf, githubSession, scrubber } from "../submit/preflight.js";
 import { LOCAL_BRANCH } from "../submit/publish.js";
 import { githubRepoRef } from "../submit/rules.js";
@@ -90,35 +91,16 @@ const pinDriftOf = (set: BundleSet, checkout: CheckoutEntry, head: string) =>
 	}).pipe(Effect.orElseSucceed(() => false));
 
 /**
- * Settle the in-flight pull requests of writable mounted checkouts: read each one's state, and do what it calls for
- * as far as `options.mode` allows.
+ * {@link settleCheckouts} with a GitHub session the caller opened: the session keeps its services in the caller's
+ * scope, so they outlive this run. A submit's settle step passes the submit's own.
  *
- * @remarks
- * A run with `drop` set is refused before anything else unless it names exactly one checkout (a single `Refused`
- * report, `drop-needs-one-checkout`, checkout `""`), and unless it is a foreground run (`drop-needs-foreground`).
- *
- * Per checkout, never failing the run for one checkout: the policy (`policyOf`; with no names a checkout that is not a
- * candidate is skipped), the checkout's own gates (its git config against the allow-list, its origin as written, a
- * local origin, an operation in progress); then the in-flight record, read offline, and a checkout with nothing in
- * flight yields no report and makes no network call. Then a GitHub repository and a token (else `Refused` with
- * submit's code), the checkout's lock in every mode (`Busy` when another run holds it; not taken when `lockHeld`),
- * the record read again, the followed branch fetched into `refs/remotes/origin/<followed>` and read by that full ref
- * as the base. A local commit okfit made and a stopped run never recorded is recorded next; several for one entry are a
- * `Failed` `adopt` outcome, and nothing else is done. A foreground run then drops the `drop` entries first; a `drop`
- * name that matches no entry is a `Failed` outcome (`drop`, topic `""`) after the entries'. A commit the checkout holds
- * and the record names with no entry left for it has a row of its own after the entries', and no checkout move is made
- * until `drop` names every such commit. Each other entry is settled by its pull request's state
- * ({@link SettleOutcome}); its typed failure is its `Failed` outcome and the other entries still run. A foreground run
- * then makes the checkout moves (Land, Withdraw, Resolve), one switch each. The report carries one outcome per entry,
- * in record order. A recorded commit neither `HEAD` nor `okf/local` holds is put back by one more move when nothing else
- * moved the checkout. A foreground run, one with nothing in flight included, also names in `leftover` each backup whose
- * move stopped and whose edits the working tree does not show; nothing is refused or removed because of it.
- *
- * Fails only with `UnknownCheckoutError`, for a name the set does not declare, before anything runs.
- *
- * @public
+ * @internal
  */
-export const settleCheckouts = Effect.fn("Settle.settleCheckouts")(function* (set: BundleSet, options: SettleOptions) {
+export const settleWithSession = Effect.fnUntraced(function* (
+	set: BundleSet,
+	options: Omit<SettleOptions, "token">,
+	session: GitHubSession,
+) {
 	const dropping = (options.drop ?? []).length > 0;
 	// A drop forgets entries of one checkout, chosen by name: refused before anything else otherwise.
 	if (dropping && options.names.length !== 1) {
@@ -151,11 +133,6 @@ export const settleCheckouts = Effect.fn("Settle.settleCheckouts")(function* (se
 
 	const git = yield* Git;
 	const record = yield* InFlightRecord;
-	const access = yield* SubmitGitHub;
-	const scope = yield* Effect.scope;
-
-	// One token and one client per run, asked for by the first checkout that needs them.
-	const session = githubSession(options.token ?? Option.none(), access, scope);
 	const tokenValue = session.tokenValue;
 
 	/** The backups this run's reports name. Submit's own settle step (`lockHeld`) leaves them to the submit. */
@@ -257,6 +234,41 @@ export const settleCheckouts = Effect.fn("Settle.settleCheckouts")(function* (se
 	// Only now is every kept backup sure to be named, so only now do they stop saying that their move stopped.
 	yield* finishReported(reported);
 	return reports.flatMap((report) => Option.toArray(report));
+}, Effect.scoped);
+
+/**
+ * Settle the in-flight pull requests of writable mounted checkouts: read each one's state, and do what it calls for
+ * as far as `options.mode` allows.
+ *
+ * @remarks
+ * A run with `drop` set is refused before anything else unless it names exactly one checkout (a single `Refused`
+ * report, `drop-needs-one-checkout`, checkout `""`), and unless it is a foreground run (`drop-needs-foreground`).
+ *
+ * Per checkout, never failing the run for one checkout: the policy (`policyOf`; with no names a checkout that is not a
+ * candidate is skipped), the checkout's own gates (its git config against the allow-list, its origin as written, a
+ * local origin, an operation in progress); then the in-flight record, read offline, and a checkout with nothing in
+ * flight yields no report and makes no network call. Then a GitHub repository and a token (else `Refused` with
+ * submit's code), the checkout's lock in every mode (`Busy` when another run holds it; not taken when `lockHeld`),
+ * the record read again, the followed branch fetched into `refs/remotes/origin/<followed>` and read by that full ref
+ * as the base. A local commit okfit made and a stopped run never recorded is recorded next; several for one entry are a
+ * `Failed` `adopt` outcome, and nothing else is done. A foreground run then drops the `drop` entries first; a `drop`
+ * name that matches no entry is a `Failed` outcome (`drop`, topic `""`) after the entries'. A commit the checkout holds
+ * and the record names with no entry left for it has a row of its own after the entries', and no checkout move is made
+ * until `drop` names every such commit. Each other entry is settled by its pull request's state
+ * ({@link SettleOutcome}); its typed failure is its `Failed` outcome and the other entries still run. A foreground run
+ * then makes the checkout moves (Land, Withdraw, Resolve), one switch each. The report carries one outcome per entry,
+ * in record order. A recorded commit neither `HEAD` nor `okf/local` holds is put back by one more move when nothing else
+ * moved the checkout. A foreground run, one with nothing in flight included, also names in `leftover` each backup whose
+ * move stopped and whose edits the working tree does not show; nothing is refused or removed because of it.
+ *
+ * Fails only with `UnknownCheckoutError`, for a name the set does not declare, before anything runs.
+ *
+ * @public
+ */
+export const settleCheckouts = Effect.fn("Settle.settleCheckouts")(function* (set: BundleSet, options: SettleOptions) {
+	// One token and one client per run, asked for by the first checkout that needs them.
+	const session = githubSession(options.token ?? Option.none(), yield* SubmitGitHub, yield* Effect.scope);
+	return yield* settleWithSession(set, options, session);
 }, Effect.scoped);
 
 /** A `drop` name that matched no entry: reported, never echoed. */

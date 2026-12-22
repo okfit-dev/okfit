@@ -1,27 +1,31 @@
-import type { Redacted } from "effect";
 import { Effect, Option } from "effect";
 import type { BundleSet, CheckoutEntry } from "../config/set.js";
 import type { SettleOutcome, SettleReport } from "../settle/outcome.js";
-import { settleCheckouts, signInBackground } from "../settle/run.js";
+import { settleWithSession, signInBackground } from "../settle/run.js";
 import { printable } from "./edits.js";
 import type { PullRequestStanding } from "./github.js";
 import type { ConflictedPath, InFlightEntry } from "./inflight.js";
 import { isTopic } from "./policy.js";
+import type { GitHubSession } from "./preflight.js";
 
 /**
  * The foreground settle a pull-request submit runs for its own checkout before its in-flight check, inside the lock the
- * submit already holds (`lockHeld`). Never a drop. Its reports are read only to explain an entry it could not move.
+ * submit already holds (`lockHeld`) and over the submit's own GitHub `session`. Never a drop. Its reports are read only
+ * to explain an entry it could not move.
  *
  * @internal
  */
-export const settleFirst = (set: BundleSet, checkout: CheckoutEntry, token: Option.Option<Redacted.Redacted<string>>) =>
-	settleCheckouts(set, {
-		names: [checkout.name],
-		mode: "foreground",
-		signInBackground: signInBackground(set),
-		lockHeld: true,
-		token,
-	}).pipe(
+export const settleFirst = (set: BundleSet, checkout: CheckoutEntry, session: GitHubSession) =>
+	settleWithSession(
+		set,
+		{
+			names: [checkout.name],
+			mode: "foreground",
+			signInBackground: signInBackground(set),
+			lockHeld: true,
+		},
+		session,
+	).pipe(
 		// The name is the set's own, so it is always declared.
 		Effect.catchTag("UnknownCheckoutError", () => Effect.succeed<ReadonlyArray<SettleReport>>([])),
 	);

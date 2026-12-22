@@ -681,7 +681,7 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 					let current = edits;
 					let reports: ReadonlyArray<SettleReport> = [];
 					if (policy.flow === "pull-request" && file.entries.length + file.retired.length + file.built.length > 0) {
-						reports = yield* settleFirst(set, checkout, options.token);
+						reports = yield* settleFirst(set, checkout, session);
 						settled = settledBy(reports, file.conflicted);
 						if (Option.isSome(settled)) reported.push({ gitDir, saved: settled.value.saved });
 						file = yield* record.read(gitDir);
