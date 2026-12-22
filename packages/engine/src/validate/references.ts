@@ -8,6 +8,7 @@ import type {
 	OkfitConfig,
 } from "@okfit/core";
 import { Bundle, Diagnostic, DiagnosticRange, Graph, Reference } from "@okfit/core";
+import { PUBLICATION_TYPE, ProfileKeys, Publications } from "@okfit/profiles";
 import type { PlatformError, Result } from "effect";
 import { Effect, FileSystem, Option, Path } from "effect";
 import type { BundleEntry, BundleSet, ReferenceRoot } from "../config/set.js";
@@ -460,3 +461,29 @@ export const referenceFindings = <R>(
 		}
 		return diagnostics;
 	});
+
+/**
+ * The render sources of a Publication that have the shape of a named reference and are no concept of the bundle: the
+ * sources the profile's orphan finding leaves to the `references` check. `[]` for any other concept, and for a bundle
+ * whose config declares no Publication type.
+ *
+ * @internal
+ */
+export const undeclaredRenders = (
+	concept: LoadedConcept,
+	config: { readonly types?: OkfitConfig["types"] | undefined },
+	targets: LinkTargets,
+): ReadonlyArray<ReferenceValue> => {
+	if (concept.frontmatter.type !== PUBLICATION_TYPE || !Object.hasOwn(config.types ?? {}, PUBLICATION_TYPE)) return [];
+	return (Publications.rendersOf(concept) ?? [])
+		.filter(
+			(entry) =>
+				Publications.isNamedSource(entry.path) &&
+				!targets.concepts.has(Publications.resolveRef(concept.path, entry.path)),
+		)
+		.map((entry) => ({
+			file: concept.path,
+			value: entry.path,
+			range: DiagnosticRange.forFrontmatterPath(concept.document, [ProfileKeys.renders, entry.index, "path"]),
+		}));
+};

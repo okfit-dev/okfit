@@ -320,9 +320,9 @@ const refusalOf = (cause: Cause.Cause<unknown>): RepositoryConfigRefusedError | 
  * (`Facts.Document` to the document's parse, `Facts.LinkTargets` to the bundle's link targets, `Facts.Bundle` to the
  * assembled bundle, `Facts.Layout`, `Facts.DeclaredVersion` and `Facts.Walk` to its projections,
  * `EngineFacts.ProjectRoot` to the bundle's inputs and `EngineFacts.References` to the set step's context), to the
- * config projections over the bundle's inputs (`TypeRules`, `Tags`, `Scaffolds`, `Actors`, `ConfigFile`, `NonConcepts`)
- * and to the engine's clock (`Facts.Now`); a key it cannot resolve, a set-scope check that is implemented, or two checks
- * with one id is a defect here, not a check that silently never runs.
+ * config projections over the bundle's inputs (`TypeRules`, `Tags`, `Scaffolds`, `Actors`, `ConfigFile`, `NonConcepts`,
+ * `EngineFacts.DeclaredReferences`) and to the engine's clock (`Facts.Now`); a key it cannot resolve, a set-scope check
+ * that is implemented, or two checks with one id is a defect here, not a check that silently never runs.
  *
  * @internal
  */
@@ -393,6 +393,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		[Facts.Walk, (root) => documents.walkFindings(root)],
 		[EngineFacts.ProjectRoot, (root) => configFacts.projectRoot(root)],
 		[EngineFacts.References, (root) => references.get(root)],
+		[EngineFacts.DeclaredReferences, (root) => configFacts.declaredReferences(root)],
 		[
 			EngineFacts.CitedReferences,
 			(root, file) => {

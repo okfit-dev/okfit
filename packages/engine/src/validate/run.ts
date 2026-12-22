@@ -63,8 +63,9 @@ export interface RunOptions {
 	 */
 	readonly target?: string;
 	/**
-	 * What this bundle's named references (`<name>:<path>`) resolve against. Absent means no names are declared and
-	 * the run is exactly what it was before references existed.
+	 * What this bundle's named references (`<name>:<path>`) resolve against. Absent means nothing is resolved: a value of
+	 * that shape is left alone, except a Publication's render source under a name `config` does not declare, which is
+	 * `reference-undeclared`.
 	 */
 	readonly references?: ReferenceContext;
 	/**

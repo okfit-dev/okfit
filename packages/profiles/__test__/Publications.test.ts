@@ -139,6 +139,25 @@ describe("Publications.resolveRef (OKF v0.3 section 6)", () => {
 	});
 });
 
+describe("Publications.isNamedSource", () => {
+	it("takes <name>:<path> only", () => {
+		for (const raw of ["kit:x.md", " kit:decisions/x.md ", "kit:/x.md", "kit:"])
+			assert.isTrue(Publications.isNamedSource(raw), raw);
+		for (const raw of [
+			"../modules/a.md",
+			"../../kit/x.md",
+			"https://x.dev/a.md",
+			"kit://x.md",
+			"C:\\x.md",
+			"mailto:a@b.c",
+			"Kit:x.md",
+			"",
+		]) {
+			assert.isFalse(Publications.isNamedSource(raw), raw);
+		}
+	});
+});
+
 describe("publication findings over a bundle", () => {
 	const run = (bundle: LoadedBundle, config: OkfitConfig = OkfitConfig.DEFAULTS) => publicationsLint(bundle, config);
 
@@ -332,6 +351,65 @@ describe("publication findings over a bundle", () => {
 			assert.deepStrictEqual(yield* run(bundleOf(sourceA, pub)), []);
 		}),
 	);
+
+	describe("a named render source is the engine's references check to judge (#716)", () => {
+		/** A Publication that renders `entries`, on the surface `at`. */
+		const rendering = (
+			entries: ReadonlyArray<{ readonly path: string; readonly body?: string }>,
+			at = "../surfaces/readme.md",
+		) =>
+			publication(
+				{ "x-okfit-surface": at, "x-okfit-renders": entries },
+				`x-okfit-surface: ${at}\nx-okfit-renders:\n${entries
+					.map(({ path, body }) => `  - path: ${path}\n${body === undefined ? "" : `    body: ${body}\n`}`)
+					.join("")}`,
+			);
+
+		it.effect("is neither an orphan nor drift, stamped or not", () =>
+			Effect.gen(function* () {
+				for (const entry of [{ path: "kit:x.md" }, { path: "kit:x.md", body: "0".repeat(16) }]) {
+					assert.deepStrictEqual(yield* run(bundleOf(surface, rendering([entry]))), []);
+				}
+			}),
+		);
+
+		it.effect("leaves a relative path out of the bundle an orphan beside it", () =>
+			Effect.gen(function* () {
+				const pub = rendering([{ path: "kit:x.md" }, { path: "../../kit/x.md" }]);
+				const result = yield* run(bundleOf(surface, pub));
+				assert.deepStrictEqual(
+					result.map((d) => d.code),
+					["software-project/publication-orphan"],
+				);
+				assert.include(result[0]?.message, "x-okfit-renders[1].path");
+				assert.strictEqual(result[0]?.range?.offset, pub.document.source.indexOf("../../kit/x.md"));
+			}),
+		);
+
+		it.effect("is not named in the drift of the sources beside it", () =>
+			Effect.gen(function* () {
+				const pub = rendering([{ path: "kit:x.md" }, { path: "../interfaces/a.md", body: "0".repeat(16) }]);
+				const result = yield* run(bundleOf(sourceA, surface, pub));
+				assert.deepStrictEqual(
+					result.map((d) => d.code),
+					["software-project/publication-drift"],
+				);
+				assert.include(result[0]?.message, "interfaces/a (changed)");
+				assert.notInclude(result[0]?.message, "kit:x");
+			}),
+		);
+
+		it.effect("a named surface is still an orphan", () =>
+			Effect.gen(function* () {
+				const result = yield* run(bundleOf(surface, rendering([{ path: "kit:x.md" }], "kit:s.md")));
+				assert.deepStrictEqual(
+					result.map((d) => d.code),
+					["software-project/publication-orphan"],
+				);
+				assert.include(result[0]?.message, 'x-okfit-surface "kit:s.md"');
+			}),
+		);
+	});
 
 	describe("severity combinations", () => {
 		// One stale source (drift) plus an unresolvable surface (orphan).

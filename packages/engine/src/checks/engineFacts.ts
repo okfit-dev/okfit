@@ -21,6 +21,11 @@ export const EngineFacts = {
 	 */
 	References: key<ReferenceContext | undefined>("References"),
 	/**
+	 * The names the bundle's own config declares under `[references]`, sorted. A run given no context still knows them, so
+	 * it can tell a name nobody declared from one it just cannot resolve.
+	 */
+	DeclaredReferences: key<ReadonlyArray<string>>("DeclaredReferences"),
+	/**
 	 * The declared roots of the references one document may cite: for each name written before a `:` in the document's
 	 * `resource` values that the bundle declares, its root. A document that cites none reads an empty map. It holds
 	 * nothing about the loaded bundles, the local-only names or the references the document does not cite, so a check

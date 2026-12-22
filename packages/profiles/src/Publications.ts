@@ -1,4 +1,5 @@
 import type { LoadedConcept } from "@okfit/core";
+import { Reference } from "@okfit/core";
 import { ProfileKeys } from "./ProfileKeys.js";
 
 /**
@@ -58,6 +59,13 @@ const resolveRef = (from: string, raw: string): string => {
 	return segments.join("/");
 };
 
+// The shape the engine's `resolveReference` calls `undeclared`: the same trim, name rule and `//` exclusion.
+const isNamedSource = (raw: string): boolean => {
+	const text = raw.trim();
+	const colon = text.indexOf(":");
+	return colon >= 0 && Reference.isValidName(text.slice(0, colon)) && !text.startsWith("//", colon + 1);
+};
+
 const rendersOf = (concept: LoadedConcept): ReadonlyArray<RendersEntry> | undefined => {
 	const value = concept.frontmatter.raw[ProfileKeys.renders];
 	if (!Array.isArray(value)) return undefined;
@@ -89,6 +97,13 @@ export class Publications {
 	 * differs in having no legacy root fallback for a bare value, and in `/` alone and a climb above the root both yielding no concept.
 	 */
 	static readonly resolveRef: (from: string, raw: string) => string = resolveRef;
+
+	/**
+	 * Whether a `renders` value has the shape of a named reference, `<name>:<path>`: the text before the first `:` is a
+	 * valid reference name and the rest does not start with `//`. Whether the bundle declares the name is the engine's
+	 * `references` check to say.
+	 */
+	static readonly isNamedSource: (raw: string) => boolean = isNamedSource;
 
 	/** The `renders` entries of a Publication, or `undefined` when malformed. */
 	static readonly rendersOf: (concept: LoadedConcept) => ReadonlyArray<RendersEntry> | undefined = rendersOf;

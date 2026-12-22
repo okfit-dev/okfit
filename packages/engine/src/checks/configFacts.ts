@@ -27,6 +27,8 @@ export interface ConfigFacts {
 	readonly nonConcepts: (root: string) => Fact<ReadonlyArray<string> | undefined>;
 	/** `EngineFacts.ProjectRoot`: the absolute project root; `""` for a root with no inputs. */
 	readonly projectRoot: (root: string) => Fact<string>;
+	/** `EngineFacts.DeclaredReferences`: the names under `[references]`, sorted. */
+	readonly declaredReferences: (root: string) => Fact<ReadonlyArray<string>>;
 	/** Drops the root's members of every family. */
 	readonly release: (root: string) => void;
 }
@@ -83,8 +85,12 @@ export const makeConfigFacts = (
 	);
 
 	const projectRoot = projection<string>("projectRoot", "", (inputs) => inputs.projectRoot);
+	const declaredReferences = projection<ReadonlyArray<string>>("declaredReferences", [], ({ config }) =>
+		Object.keys(config.references ?? {}).sort(),
+	);
 
 	return {
+		declaredReferences: (root) => declaredReferences.get(root),
 		projectRoot: (root) => projectRoot.get(root),
 		typeRules: (root) => typeRules.get(root),
 		tags: (root) => tags.get(root),
@@ -93,7 +99,16 @@ export const makeConfigFacts = (
 		configFile: (root) => configFile.get(root),
 		nonConcepts: (root) => nonConcepts.get(root),
 		release: (root) => {
-			for (const family of [typeRules, tags, scaffolds, actors, configFile, nonConcepts, projectRoot])
+			for (const family of [
+				typeRules,
+				tags,
+				scaffolds,
+				actors,
+				configFile,
+				nonConcepts,
+				projectRoot,
+				declaredReferences,
+			])
 				family.remove(root);
 		},
 	};

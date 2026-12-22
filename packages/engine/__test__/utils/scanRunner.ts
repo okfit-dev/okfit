@@ -179,6 +179,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		[Facts.Walk, (root) => documents.walkFindings(root)],
 		[EngineFacts.ProjectRoot, (root) => configFacts.projectRoot(root)],
 		[EngineFacts.References, (root) => references.get(root)],
+		[EngineFacts.DeclaredReferences, (root) => configFacts.declaredReferences(root)],
 		[
 			EngineFacts.CitedReferences,
 			(root, file) => {

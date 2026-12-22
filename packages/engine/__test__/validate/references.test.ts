@@ -14,6 +14,7 @@ import { collect } from "../../src/render/sort.js";
 import type { ReferenceContext } from "../../src/validate/references.js";
 import { resolveReference } from "../../src/validate/references.js";
 
+import type { RunResult } from "../../src/validate/run.js";
 import { run } from "../../src/validate/run.js";
 import { runSet } from "../../src/validate/runSet.js";
 
@@ -667,6 +668,130 @@ describe("run and runSet with references", () => {
 			}).pipe(Effect.provide(platform)),
 		),
 	);
+
+	describe("a named render source (#716)", () => {
+		const PROJECT = '[bundle]\npath = "okf"\nprofile = "software-project"\n';
+		/** A software-project bundle whose one Publication renders `source`, under a config with `extra` appended. */
+		const publishing = (dir: string, source: string, extra = "", files: Readonly<Record<string, string>> = {}) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"okfit.toml": `${PROJECT}${extra}`,
+					"okf/index.md": "# Index\n",
+					"okf/surfaces/s.md": "---\ntype: Surface\ntitle: S\n---\n\n# S\n",
+					"okf/publications/p.md": `---\ntype: Publication\ntitle: P\nresource: page.md\nx-okfit-surface: ../surfaces/s.md\nx-okfit-renders:\n  - path: ${source}\n---\n\nNotes.\n`,
+					"okf/modules/m.md": "---\ntype: Module\ntitle: M\nresource: other:a.ts\n---\n\n# M\n",
+					"kitb/x.md": note(),
+					...files,
+				});
+				const resolved = yield* resolvedAt(dir);
+				return {
+					root: resolved.bundleRoot,
+					projectRoot: resolved.projectRoot,
+					config: resolved.config,
+					profile: resolved.profile,
+					configPath: resolved.configPath,
+					now,
+					...SKIP,
+				};
+			});
+		/** Both lists of a run: a profile's finding is in `profileDiagnostics` and not in the report's `lint`. */
+		const findingsOf = ({ report, profileDiagnostics }: RunResult) => [...report.lint, ...profileDiagnostics];
+		const about = (result: RunResult) =>
+			findingsOf(result)
+				.filter((d) => d.code.startsWith("reference-") || d.code.startsWith("software-project/publication-"))
+				.map((d) => [d.file, d.code, d.severity]);
+		const ofPublication = (result: RunResult) => about(result).filter(([file]) => file === "publications/p.md");
+		const UNDECLARED = [["publications/p.md", "reference-undeclared", "warning"]];
+
+		it.effect("is reported once, by the references check, never as an orphan", () =>
+			withDir("okfit-ref-", (dir) =>
+				Effect.gen(function* () {
+					const base = yield* publishing(dir, "kit:x.md");
+					const none = yield* run(base);
+					// `resource: other:a.ts` of the Module stays silent: only a render source is reported with no name declared
+					assert.deepStrictEqual(about(none), UNDECLARED);
+					const found = none.report.lint.find((d) => d.code === "reference-undeclared");
+					assert.include(found?.message ?? "", '"kit:x.md" names "kit", which is not declared under [references]');
+					assert.isDefined(found?.range);
+					// an empty context says the same as none
+					assert.deepStrictEqual(about(yield* run({ ...base, references: contextOf([]) })), UNDECLARED);
+
+					const at = (local: string | undefined) => ({
+						...base,
+						references: contextOf([rootOf("kit", local), rootOf("other", undefined)]),
+					});
+					assert.deepStrictEqual(ofPublication(yield* run(at(join(dir, "kitb")))), []);
+					assert.deepStrictEqual(ofPublication(yield* run(at(undefined))), [
+						["publications/p.md", "reference-not-mounted", "info"],
+					]);
+					assert.deepStrictEqual(ofPublication(yield* run(at(join(dir, "okf")))), [
+						["publications/p.md", "reference-missing", "warning"],
+					]);
+					const others = { ...base, references: contextOf([rootOf("other", undefined)]) };
+					assert.deepStrictEqual(ofPublication(yield* run(others)), UNDECLARED);
+				}).pipe(Effect.provide(platform)),
+			),
+		);
+
+		it.effect("is reported by a set run of a bundle that declares no references", () =>
+			withDir("okfit-ref-", (dir) =>
+				Effect.gen(function* () {
+					yield* publishing(dir, "kit:x.md");
+					const set = yield* setAt(dir);
+					const out = yield* runSet({ set, bundles: set.bundles, now, ...SKIP });
+					assert.deepStrictEqual(about(Option.getOrThrow(out.runs[0]?.result ?? Option.none())), UNDECLARED);
+				}).pipe(Effect.provide(platform)),
+			),
+		);
+
+		it.effect("a run with no context reports only a name its config does not declare", () =>
+			withDir("okfit-ref-", (dir) =>
+				Effect.gen(function* () {
+					const declaring = (name: string) => `[references.${name}]\nrepo = "o/n"\n`;
+					const declared = yield* publishing(dir, "kit:x.md", declaring("kit"));
+					assert.deepStrictEqual(about(yield* run(declared)), []);
+					const other = yield* publishing(dir, "kit:x.md", declaring("other"));
+					assert.deepStrictEqual(about(yield* run(other)), UNDECLARED);
+				}).pipe(Effect.provide(platform)),
+			),
+		);
+
+		it.effect("is not reported when reference_undeclared is off", () =>
+			withDir("okfit-ref-", (dir) =>
+				Effect.gen(function* () {
+					const base = yield* publishing(dir, "kit:x.md", '[lint]\nreference_undeclared = "off"\n');
+					assert.deepStrictEqual(about(yield* run(base)), []);
+				}).pipe(Effect.provide(platform)),
+			),
+		);
+
+		it.effect("is not reported when it is a concept of the bundle whose name has that shape", () =>
+			withDir("okfit-ref-", (dir) =>
+				Effect.gen(function* () {
+					const base = yield* publishing(dir, "kit:x.md", "", { "okf/publications/kit:x.md": note() });
+					const codes = codesOf(findingsOf(yield* run(base)));
+					assert.deepStrictEqual(
+						codes.filter((code) => code.startsWith("reference-")),
+						[],
+					);
+					// the control: the source resolved in the bundle, so it is judged for drift as any other
+					assert.include(codes, "software-project/publication-drift");
+				}).pipe(Effect.provide(platform)),
+			),
+		);
+
+		it.effect("is left alone in a bundle whose config declares no Publication type", () =>
+			withDir("okfit-ref-", (dir) =>
+				Effect.gen(function* () {
+					yield* publishing(dir, "kit:x.md");
+					yield* writeTree(dir, { "okfit.toml": '[bundle]\npath = "okf"\nprofile = "none"\n' });
+					const set = yield* setAt(dir);
+					const out = yield* runSet({ set, bundles: set.bundles, now, ...SKIP });
+					assert.deepStrictEqual(about(Option.getOrThrow(out.runs[0]?.result ?? Option.none())), []);
+				}).pipe(Effect.provide(platform)),
+			),
+		);
+	});
 
 	it.effect("a standalone run and a set run differ only in not-mounted notes", () =>
 		withDir("okfit-ref-", (dir) =>
