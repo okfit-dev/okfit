@@ -58,11 +58,12 @@ const ALSO_PER_DOCUMENT = ["load-document", "actor-email-document", "verified-dr
  */
 const ENGINE_PER_DOCUMENT = ["resources", "surfaces", "references"];
 
-/** The ones that run once for the bundle: the walk's findings, the config's two, `scaffold-invalid` and `actor-email`'s config half. `missing-index` is off in the session config. */
+/** The ones that run once for the bundle: the walk's findings, the config's three, `scaffold-invalid` and `actor-email`'s config half. `missing-index` is off in the session config. */
 const PER_BUNDLE = [
 	"load-walk",
 	"config-unknown-key",
 	"config-okf-version-stale",
+	"override-unmatched",
 	"scaffold-invalid",
 	"actor-email-config",
 ];

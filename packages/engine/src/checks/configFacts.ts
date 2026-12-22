@@ -2,6 +2,7 @@ import type { Fact, FactGraph, Source } from "@effected/facts";
 import type {
 	ConfigFileFacts,
 	OkfitConfig,
+	OverrideSelectors,
 	ResolvedShape,
 	ResolvedShapes,
 	Scaffolds,
@@ -11,7 +12,7 @@ import type {
 	UnknownLintKey,
 } from "@okfit/core";
 import { Shape, TYPE_RULE_KEYS, unknownFamilyKeys } from "@okfit/core";
-import { Option } from "effect";
+import { Equal, Option } from "effect";
 import { scaffoldsOf } from "../config/scaffolds.js";
 import type { BundleInputs } from "../engine/events.js";
 import { lintProfileOf } from "../profiles/load.js";
@@ -38,6 +39,8 @@ export interface ConfigFacts {
 	readonly configFile: (root: string) => Fact<ConfigFileFacts>;
 	/** `Facts.UnknownLintKeys`: the lint keys that set nothing under the bundle's profile. */
 	readonly unknownLintKeys: (root: string) => Fact<ReadonlyArray<UnknownLintKey>>;
+	/** `Facts.OverrideSelectors`: what each override selects, but for one that is the profile's own as it wrote it. */
+	readonly overrideSelectors: (root: string) => Fact<OverrideSelectors>;
 	/** `Facts.NonConcepts`: the globs of `[bundle] non_concepts`. */
 	readonly nonConcepts: (root: string) => Fact<ReadonlyArray<string> | undefined>;
 	/** `EngineFacts.ProjectRoot`: the absolute project root; `""` for a root with no inputs. */
@@ -71,14 +74,31 @@ const resolvedShapesOf = (types: OkfitConfig["types"]): ResolvedShapes =>
 
 const NO_CONFIG_FILE: ConfigFileFacts = { extensionKeys: [], unknownPaths: [], okfVersion: undefined, path: undefined };
 
+const NO_OVERRIDES: OverrideSelectors = { prefix: "", entries: [] };
+
+/** What each override of the merged config selects, sorted by id, without those that select exactly what the profile's do. */
+const selectorsOf = ({ config, profile }: BundleInputs): OverrideSelectors["entries"] => {
+	const supplied = Option.getOrUndefined(profile)?.config.overrides ?? {};
+	return Object.entries(config.overrides ?? {})
+		.sort(([a], [b]) => (a < b ? -1 : 1))
+		.flatMap(([id, { files, kinds }]) => {
+			// An own key: an id may be `constructor`.
+			const own = Object.hasOwn(supplied, id) ? supplied[id] : undefined;
+			if (own !== undefined && Equal.equals(own.files, files) && Equal.equals(own.kinds, kinds)) return [];
+			return [{ id, ...(files === undefined ? {} : { files }), ...(kinds === undefined ? {} : { kinds }) }];
+		});
+};
+
 /**
- * Builds the config projections over one fact graph. `inputsOf` names the source that holds a bundle's inputs.
+ * Builds the config projections over one fact graph. `inputsOf` names the source that holds a bundle's inputs, `prefixOf`
+ * what a path relative to a bundle's root takes in front to be relative to its project root.
  *
  * @internal
  */
 export const makeConfigFacts = (
 	facts: FactGraph,
 	inputsOf: (root: string) => Source<Option.Option<BundleInputs>>,
+	prefixOf: (projectRoot: string, root: string) => string,
 ): ConfigFacts => {
 	/** A family whose member for a root projects the root's inputs, or `none` when it has none. */
 	const projection = <A>(name: string, none: A, project: (inputs: BundleInputs) => A) =>
@@ -112,6 +132,10 @@ export const makeConfigFacts = (
 	const unknownLintKeys = projection<ReadonlyArray<UnknownLintKey>>("unknownLintKeys", [], ({ config, profile }) =>
 		unknownFamilyKeys(config, lintProfileOf(profile)),
 	);
+	const overrideSelectors = projection<OverrideSelectors>("overrideSelectors", NO_OVERRIDES, (inputs) => {
+		const entries = selectorsOf(inputs);
+		return entries.length === 0 ? NO_OVERRIDES : { prefix: prefixOf(inputs.projectRoot, inputs.root), entries };
+	});
 	const nonConcepts = projection<ReadonlyArray<string> | undefined>(
 		"nonConcepts",
 		undefined,
@@ -129,6 +153,7 @@ export const makeConfigFacts = (
 		actors: (root) => actors.get(root),
 		configFile: (root) => configFile.get(root),
 		unknownLintKeys: (root) => unknownLintKeys.get(root),
+		overrideSelectors: (root) => overrideSelectors.get(root),
 		nonConcepts: (root) => nonConcepts.get(root),
 		release: (root) => {
 			for (const family of [
@@ -139,6 +164,7 @@ export const makeConfigFacts = (
 				actors,
 				configFile,
 				unknownLintKeys,
+				overrideSelectors,
 				nonConcepts,
 				projectRoot,
 			])

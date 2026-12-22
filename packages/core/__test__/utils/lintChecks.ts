@@ -25,6 +25,7 @@ import { Validate, loadTimeLint } from "../../src/Validate.js";
 export const CORE_LINT_CHECKS: ReadonlyArray<AnyCheck> = [
 	CoreChecks.configUnknownKey,
 	CoreChecks.configOkfVersionStale,
+	CoreChecks.overrideUnmatched,
 	CoreChecks.scaffoldInvalid,
 	CoreChecks.unknownType,
 	CoreChecks.requiredKeyMissing,
@@ -107,6 +108,16 @@ export const lintOf = (
 					};
 				}
 				if (key === Facts.UnknownLintKeys) return unknownFamilyKeys(config, undefined);
+				if (key === Facts.OverrideSelectors) {
+					const entries = Object.entries(config.overrides ?? {})
+						.sort(([a], [b]) => (a < b ? -1 : 1))
+						.map(([id, { files, kinds }]) => ({
+							id,
+							...(files === undefined ? {} : { files }),
+							...(kinds === undefined ? {} : { kinds }),
+						}));
+					return { prefix: "", entries };
+				}
 				if (key === Facts.Layout) return Derive.layout(bundle);
 				if (key === Facts.Scaffolds) {
 					return Object.fromEntries(Object.keys(config.types ?? {}).map((name) => [name, Scaffold.of(name, config)]));

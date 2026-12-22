@@ -1,12 +1,23 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { AnyCheck, OkfitConfig } from "@okfit/core";
-import { Facts } from "@okfit/core";
-import { Effect } from "effect";
+import type { AnyCheck } from "@okfit/core";
+import { Facts, OkfitConfig } from "@okfit/core";
+import { Effect, Option } from "effect";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
+import type { LoadedProfile } from "../../src/profiles/load.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
-import { NO_GIT_CHECKS, committing, edited, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import {
+	NO_GIT_CHECKS,
+	closed,
+	committing,
+	edited,
+	enginePlatform,
+	eventOf,
+	inputsAt,
+	opened,
+	pinned,
+} from "../utils/engine.js";
 
 // An override's severity, per file, through the engine: which findings it changes, which runs it spares, and what makes a
 // stored result stale.
@@ -196,6 +207,111 @@ describe("an override, through the engine", () => {
 				});
 			assert.deepStrictEqual(yield* repin({ gen: { ...gen, files: [...gen.files] } }), []);
 			assert.deepStrictEqual(yield* repin({ gen: { ...gen, files: ["okf/a.md"] } }), ["broken-links"]);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+});
+
+describe("override-unmatched, through the engine", () => {
+	const CODE = "override-unmatched";
+	const GONE = { gone: { files: ["okf/gone/**"], lint: { broken_links: "off" } } } as const;
+
+	/** A profile whose manifest holds these overrides. */
+	const profileWith = (overrides: OkfitConfig["overrides"]): Option.Option<LoadedProfile> =>
+		Option.some({
+			name: "recipes",
+			origin: "path",
+			manifest: {
+				profile: { name: "recipes", contract: 1 },
+				...(overrides === undefined ? {} : { overrides }),
+			},
+			config: { extensions: {}, ...(overrides === undefined ? {} : { overrides }) },
+			checks: [],
+			code: "none",
+		});
+
+	/** The messages of the code for a root pinned with `profile` and its overrides merged under those of `file`. */
+	const messagesUnder = (profile: OkfitConfig["overrides"], file: OkfitConfig["overrides"]) =>
+		Effect.gen(function* () {
+			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+			const config = OkfitConfig.merge(configOf(profile), {
+				extensions: {},
+				...(file === undefined ? {} : { overrides: file }),
+			});
+			yield* committing(engine, [pinned(inputsAt(ROOT, { config, profile: profileWith(profile) }))]);
+			yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
+			return [...(yield* engine.bundleDiagnostics(ROOT)).values()]
+				.flat()
+				.filter((entry) => entry.code === CODE)
+				.map((entry) => entry.message);
+		}).pipe(Effect.provide(enginePlatform(SEED)));
+
+	it.effect("warns about a dead glob, about no file, until a file of it appears", () =>
+		Effect.gen(function* () {
+			const engine = yield* started(configOf(GONE));
+			assert.deepStrictEqual(yield* found(engine, CODE), [" warning"]);
+			const text = moduleConcept("X");
+			yield* engine.dispatch(eventOf([opened(`${ROOT}/gone/x.md`, text)], { validate: [ROOT], tier: "edit" }));
+			assert.deepStrictEqual(yield* found(engine, CODE), []);
+			yield* engine.dispatch(eventOf([closed(`${ROOT}/gone/x.md`)], { validate: [ROOT], tier: "edit" }));
+			assert.deepStrictEqual(yield* found(engine, CODE), [" warning"]);
+			// The walk finds an open document only in a directory the disk has, so a hidden file holds this one.
+		}).pipe(Effect.provide(enginePlatform({ ...SEED, [`${ROOT}/gone/.keep`]: "" }))),
+	);
+
+	it.effect("does not rerun for an edit of a document's text", () =>
+		Effect.gen(function* () {
+			const engine = yield* started(configOf(GONE));
+			const change = edited(`${ROOT}/a.md`, moduleConcept("X", "Other text."));
+			const outcome = yield* engine.dispatch(eventOf([change], { validate: [ROOT], tier: "edit" }));
+			const ran = outcome.checkRuns.map((run) => run.id);
+			assert.include(ran, "broken-links");
+			assert.notInclude(ran, CODE);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	it.effect("takes its severity from [lint]", () =>
+		Effect.gen(function* () {
+			const engine = yield* started(configOf(GONE, { override_unmatched: "off" }));
+			assert.deepStrictEqual(yield* found(engine, CODE), []);
+			const raised = yield* started(configOf(GONE, { override_unmatched: "error" }));
+			assert.deepStrictEqual(yield* found(raised, CODE), [" error"]);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	it.effect("is silent about an override only the profile wrote, and not once the project sets its files", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* messagesUnder(GONE, undefined), []);
+			assert.deepStrictEqual(yield* messagesUnder(GONE, { gone: { lint: { broken_links: "error" } } }), []);
+			const own = yield* messagesUnder(GONE, { gone: { files: ["okf/absent/**"] } });
+			assert.lengthOf(own, 1);
+			assert.include(own[0], '"okf/absent/**"');
+		}),
+	);
+
+	it.effect("reports a project's override that selects nothing, whatever its id and with a profile loaded", () =>
+		Effect.gen(function* () {
+			// From entries: in a literal, TypeScript reads the key as the object's own constructor.
+			const own = yield* messagesUnder(
+				GONE,
+				Object.fromEntries([["constructor", { lint: { broken_links: "off" as const } }]]),
+			);
+			assert.lengthOf(own, 1);
+			assert.include(own[0], "[overrides.constructor]");
+		}),
+	);
+
+	it.effect("judges a mounted bundle's own globs against that bundle", () =>
+		Effect.gen(function* () {
+			const engine = yield* started(
+				configOf({ gen: { files: ["gen/**", "okf/gen/**"], lint: { broken_links: "off" } } }),
+				{ projectRoot: ROOT },
+			);
+			const messages = [...(yield* engine.bundleDiagnostics(ROOT)).values()]
+				.flat()
+				.filter((entry) => entry.code === CODE)
+				.map((entry) => entry.message);
+			assert.lengthOf(messages, 1);
+			assert.include(messages[0], '"okf/gen/**"');
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 });

@@ -4,6 +4,7 @@ import type { LoadedBundle, ParsedFile } from "./Bundle.js";
 import type { CheckScope } from "./Check.js";
 import type { Diagnostic } from "./Diagnostic.js";
 import type { UnknownLintKey } from "./FamilyConfig.js";
+import type { FileSelector } from "./FileScope.js";
 import type { LinkResolution, LinkTargets } from "./Graph.js";
 import type { OkfitConfig } from "./OkfitConfig.js";
 import type { ScaffoldDefinition, ScaffoldOptionUnknown } from "./Scaffold.js";
@@ -99,7 +100,20 @@ export interface ConfigFileFacts {
 }
 
 /**
- * What `missing-index` reads of a bundle's layout.
+ * What `override-unmatched` reads of a config: which files each `[overrides.<id>]` selects, and how a path of the bundle
+ * is spelt for its globs.
+ *
+ * @public
+ */
+export interface OverrideSelectors {
+	/** What turns a bundle-relative path into one the globs are written against. */
+	readonly prefix: string;
+	/** Sorted by id. One a profile supplied, and no project file changed, is left out: the project cannot fix it. */
+	readonly entries: ReadonlyArray<FileSelector & { readonly id: string }>;
+}
+
+/**
+ * What `missing-index` and `override-unmatched` read of a bundle's layout.
  *
  * @public
  */
@@ -193,9 +207,14 @@ export const Facts = {
 	 * Two values are equal when they name the same keys in the same words, so an edit of a level leaves it.
 	 */
 	UnknownLintKeys: key<ReadonlyArray<UnknownLintKey>>("UnknownLintKeys", "bundle"),
+	/**
+	 * What each override of the config selects. Two values are equal when they select by the same globs and kinds, so an edit
+	 * of what an override sets leaves it.
+	 */
+	OverrideSelectors: key<OverrideSelectors>("OverrideSelectors", "bundle"),
 	/** The globs of `[bundle] non_concepts`, or `undefined` when the key is absent. */
 	NonConcepts: key<ReadonlyArray<string> | undefined>("NonConcepts", "bundle"),
-	/** The bundle's layout, enough for `missing-index`. */
+	/** The bundle's layout, enough for `missing-index` and `override-unmatched`. */
 	Layout: key<BundleLayout>("Layout", "bundle"),
 	/** The `okf_version` the bundle-root `index.md` declares, as written (`OkfVersion.declared`). */
 	DeclaredVersion: key<Option.Option<string>>("DeclaredVersion", "bundle"),

@@ -458,3 +458,76 @@ export const SHAPES_TREE: CodesProject = {
 		...Object.fromEntries(Object.entries(SHAPE_OTHER_DOCUMENTS).map(([file, text]) => [`aa/${file}`, text])),
 	},
 };
+
+/**
+ * The project file of {@link OVERRIDES_TREE}. By code unit the ids apply as `drafts`, `gone`, `indexes`, `strict`: `drafts`
+ * silences the broken links under `okf/drafts`, `strict` raises those under `okf/strict`, `indexes` raises a finding by the
+ * kind of file it is about, and `gone` selects nothing.
+ */
+const OVERRIDES_PROJECT = [
+	"[bundle]",
+	'path = "okf"',
+	'profile = "none"',
+	"",
+	"[bundles.aa]",
+	'path = "aa"',
+	"",
+	"[overrides.drafts]",
+	'files = ["okf/drafts/**"]',
+	"",
+	"[overrides.drafts.lint]",
+	'broken_links = "off"',
+	"",
+	"[overrides.gone]",
+	'files = ["okf/gone/**"]',
+	"",
+	"[overrides.gone.lint]",
+	'broken_links = "off"',
+	"",
+	"[overrides.indexes]",
+	'kinds = ["index"]',
+	"",
+	"[overrides.indexes.lint]",
+	'missing_index = "error"',
+	"",
+	"[overrides.strict]",
+	'files = ["okf/strict/**"]',
+	"",
+	"[overrides.strict.lint]",
+	'broken_links = "error"',
+	"",
+].join("\n");
+
+/** What `aa` declares: globs relative to its own root, one that matches there and one spelt from the consumer's root. */
+const OVERRIDES_AA = OWN(
+	[
+		"",
+		"[overrides.ideas]",
+		'files = ["ideas/**", "aa/ideas/**"]',
+		"",
+		"[overrides.ideas.lint]",
+		'broken_links = "info"',
+		"",
+	].join("\n"),
+);
+
+/**
+ * An own bundle whose overrides change a severity by path (off in `drafts`, `error` in `strict`, the default elsewhere) and
+ * by kind of file, with one override whose glob matches nothing (`override-unmatched`), and a mounted bundle `aa` whose own
+ * overrides are judged against its own root.
+ */
+export const OVERRIDES_TREE: CodesProject = {
+	committed: {
+		"okfit.toml": OVERRIDES_PROJECT,
+		"okf/index.md": ROOT_INDEX,
+		"okf/a.md": note("", "See [gone](missing.md)."),
+		"okf/drafts/index.md": "# Drafts\n",
+		"okf/drafts/b.md": note("", "See [gone](missing.md)."),
+		// missing-index: `strict` has no index.md.
+		"okf/strict/c.md": note("", "See [gone](missing.md)."),
+		"aa/okfit.toml": OVERRIDES_AA,
+		"aa/index.md": "# Index\n",
+		"aa/ideas/index.md": "# Ideas\n",
+		"aa/ideas/x.md": note("", "See [gone](missing.md)."),
+	},
+};

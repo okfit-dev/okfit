@@ -31,6 +31,7 @@ describe("the registry", () => {
 			CoreChecks.loadDocument,
 			CoreChecks.configUnknownKey,
 			CoreChecks.configOkfVersionStale,
+			CoreChecks.overrideUnmatched,
 			CoreChecks.scaffoldInvalid,
 			CoreChecks.unknownType,
 			CoreChecks.requiredKeyMissing,
@@ -98,6 +99,9 @@ describe("the registry", () => {
 		// Control: the order names real codes, and a code of no check is still placed.
 		assert.isTrue(LINT_CODE_ORDER.every((code) => LintCode.literals.includes(code)));
 		assert.strictEqual(rankOf("stale"), LINT_CODE_ORDER.indexOf("stale"));
+		// `override-unmatched` sits with the config's other two and moves no older code past another.
+		assert.strictEqual(rankOf("override-unmatched"), rankOf("config-okf-version-stale") + 1);
+		assert.strictEqual(rankOf("scaffold-invalid"), rankOf("override-unmatched") + 1);
 		// The shape codes follow every older one.
 		assert.strictEqual(rankOf("shape-section-missing"), rankOf("stale") + 1);
 		assert.strictEqual(rankOf("shape-section-words"), LINT_CODE_ORDER.length - 1);

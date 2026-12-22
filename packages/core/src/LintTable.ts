@@ -496,6 +496,14 @@ export const LintTable = Schema.Struct({
 			default: "warn",
 		}),
 	),
+	override_unmatched: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "override-unmatched",
+			description:
+				'A glob in the `files` of an [overrides.<id>] matches no file, or the override has neither `files` nor `kinds`, so it applies to nothing. A glob is judged against the files of the bundle, so one written for a file outside the bundle is reported too. An override that comes from the profile alone is not reported. Default "warn".',
+			default: "warn",
+		}),
+	),
 }).annotate({
 	title: "Lint severities",
 	description: "Per-code severity overrides. Any key omitted keeps its default.",
@@ -580,6 +588,7 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	config_unknown_key: false,
 	config_okf_version_stale: false,
 	scaffold_invalid: false,
+	override_unmatched: false,
 	config_misplaced_key: false,
 	config_local_tracked: false,
 	bundle_config_invalid: false,

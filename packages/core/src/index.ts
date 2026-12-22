@@ -64,6 +64,7 @@ export type {
 	ConfigFileFacts,
 	FactKey,
 	MarkdownFile,
+	OverrideSelectors,
 	ResolvedShapes,
 	Scaffolds,
 	TagRules,

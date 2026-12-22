@@ -111,7 +111,7 @@ const refusalOf = (cause: Cause.Cause<unknown>): RepositoryConfigRefusedError | 
  * Builds the runner over one fact graph. A check's `reads` keys resolve by identity to the documents' facts
  * (`Facts.Document` to the document's parse, `Facts.LinkTargets` to the bundle's link targets, `Facts.Bundle` to the
  * assembled bundle, `Facts.Layout`, `Facts.DeclaredVersion` and `Facts.Walk` to its projections, `EngineFacts.ProjectRoot` to the bundle's inputs and `EngineFacts.References` to the set step's context), to the config projections over the
- * bundle's inputs (`TypeRules`, `Shapes`, `Actors`, `ConfigFile`, `UnknownLintKeys`, `NonConcepts`) and to the engine's clock (`Facts.Now`); a
+ * bundle's inputs (`TypeRules`, `Shapes`, `Actors`, `ConfigFile`, `UnknownLintKeys`, `OverrideSelectors`, `NonConcepts`) and to the engine's clock (`Facts.Now`); a
  * key it cannot resolve, a set-scope check that is implemented, or two checks with one id is a defect here, not a check
  * that silently never runs.
  *
@@ -122,7 +122,10 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 
 	const clock = facts.source<DateTime.Utc>("now", EPOCH);
 	const diskRevision = facts.source<number>("diskRevision", 0);
-	const configFacts = makeConfigFacts(facts, env.inputsOf);
+	/** What a bundle-relative path takes in front to be relative to the project root, by the text of the two roots. */
+	const prefixOf = (projectRoot: string, root: string): string =>
+		projectRoot !== "" && root.startsWith(`${projectRoot}/`) ? `${root.slice(projectRoot.length + 1)}/` : "";
+	const configFacts = makeConfigFacts(facts, env.inputsOf, prefixOf);
 	const references = facts.sourceFamily<ReferenceContext | undefined>("references", () => undefined, {
 		equals: sameReferenceContext,
 	});
@@ -200,6 +203,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		[Facts.Actors, (root) => configFacts.actors(root)],
 		[Facts.ConfigFile, (root) => configFacts.configFile(root)],
 		[Facts.UnknownLintKeys, (root) => configFacts.unknownLintKeys(root)],
+		[Facts.OverrideSelectors, (root) => configFacts.overrideSelectors(root)],
 		[Facts.NonConcepts, (root) => configFacts.nonConcepts(root)],
 		[Facts.Layout, (root) => documents.layout(root)],
 		[Facts.DeclaredVersion, (root) => documents.declaredVersion(root)],
@@ -344,13 +348,11 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		return OkfitConfig.severityFor(config, code, declaredFor(held, code), at);
 	};
 	const subjectOf = (root: string, projectRoot: string, file: string): FileSubject => {
-		const absolute = `${root}/${file}`;
-		const inProject = projectRoot !== "" && absolute.startsWith(`${projectRoot}/`);
 		const id = Option.getOrUndefined(ConceptId.fromPath(file));
 		const isConcept = id !== undefined && valueIn(documents.bundle(root)).concepts.has(id);
 		const base = file.split("/").at(-1);
 		const kind = base === "index.md" ? "index" : base === "log.md" ? "log" : isConcept ? "concept" : "bundle-file";
-		return { path: inProject ? absolute.slice(projectRoot.length + 1) : file, kind };
+		return { path: `${prefixOf(projectRoot, root)}${file}`, kind };
 	};
 
 	/** Every severity a code has in some file; `undefined` for a code with no lint entry. */

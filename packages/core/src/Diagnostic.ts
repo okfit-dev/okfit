@@ -86,6 +86,7 @@ export const LintCode = Schema.Literals([
 	"shape-section-duplicate",
 	"shape-lead-missing",
 	"shape-section-words",
+	"override-unmatched",
 ]);
 /** @public */
 export type LintCode = typeof LintCode.Type;

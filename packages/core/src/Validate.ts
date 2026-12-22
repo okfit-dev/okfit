@@ -18,6 +18,7 @@ export interface ValidationReport {
 export const LINT_CODE_ORDER: ReadonlyArray<LintCode> = [
 	"config-unknown-key",
 	"config-okf-version-stale",
+	"override-unmatched",
 	"scaffold-invalid",
 	"unknown-type",
 	"required-key-missing",

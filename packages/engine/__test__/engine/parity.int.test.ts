@@ -16,8 +16,8 @@
 //
 // The stored reports are `fixtures/json/engine-parity-{single,set}.json` (one report each), `engine-parity-codes.json`
 // (the reports of the every-code projects of `fixtures/engine/codes.ts`, each by name, and beside each the findings in the
-// order the producers ran in, as `<name>-order`), and `engine-parity-interleaved.json` and `engine-parity-shapes.json` (a
-// report and its unsorted order each).
+// order the producers ran in, as `<name>-order`), and `engine-parity-interleaved.json`, `engine-parity-shapes.json` and
+// `engine-parity-overrides.json` (a report and its unsorted order each).
 // `OKFIT_WRITE_SNAPSHOT=1` rewrites all of them from the engine's current report; never do that to make a failing run pass.
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -29,6 +29,7 @@ import type { CodesProject } from "../fixtures/engine/codes.js";
 import {
 	BUNDLE_TREE,
 	INTERLEAVED_TREE,
+	OVERRIDES_TREE,
 	PUBLICATIONS_TREE,
 	REFERENCES_TREE,
 	SHAPES_TREE,
@@ -65,6 +66,7 @@ const STORED_DIR = join(import.meta.dirname, "..", "fixtures", "json");
 const STORED_CODES = join(STORED_DIR, "engine-parity-codes.json");
 const STORED_INTERLEAVED = join(STORED_DIR, "engine-parity-interleaved.json");
 const STORED_SHAPES = join(STORED_DIR, "engine-parity-shapes.json");
+const STORED_OVERRIDES = join(STORED_DIR, "engine-parity-overrides.json");
 
 /** The stored report at `path`, or `undefined` while the stored files are being written. */
 const storedAt = (path: string): unknown => (WRITE ? undefined : JSON.parse(readFileSync(path, "utf8")));
@@ -484,6 +486,46 @@ describe("the shape check over a project that declares shapes", () => {
 						inAa.map((entry) => entry.message),
 						['Type "Runbook" requires a section "Rollback"'],
 					);
+				}),
+			).pipe(Effect.provide(realGitPlatform)),
+		FIXTURE_TIMEOUT,
+	);
+});
+
+describe("severities by path over a project that declares overrides", () => {
+	it.effect(
+		"overrides: equal in value and in the order inside each file, and equal to the stored report (its own file)",
+		() =>
+			withDir("okfit-parity-overrides-", (dir) =>
+				Effect.gen(function* () {
+					yield* seedProject(dir, OVERRIDES_TREE);
+					const options = { now: NOW } as const;
+					const mine = yield* engineRun(dir, options);
+					const theirs = yield* referenceRun(dir, options);
+					const order = unsortedFindings(theirs);
+					assert.deepStrictEqual(withinFiles(unsortedFindings(mine)), withinFiles(order));
+					const report = withoutRoot(yield* bothFor(dir, options), dir);
+					const stored = withoutRootList(order, dir);
+					// Non-vacuity, and what may be stored: each severity is the one the tree's config asks for at that file.
+					const found = (code: string) =>
+						order
+							.filter((entry) => entry.code === code)
+							.map((entry) => `${entry.bundle} ${entry.file} ${entry.severity}`)
+							.sort();
+					assert.deepStrictEqual(found("broken-links"), [
+						"aa ideas/x.md info",
+						"okf a.md warning",
+						"okf strict/c.md error",
+					]);
+					assert.deepStrictEqual(found("missing-index"), ["okf strict/index.md error"]);
+					assert.deepStrictEqual(found("override-unmatched"), ["aa  warning", "okf  warning"]);
+					if (WRITE) writeFileSync(STORED_OVERRIDES, `${JSON.stringify({ report, order: stored }, null, "\t")}\n`);
+					else {
+						const kept: { readonly report: unknown; readonly order: ReadonlyArray<Readonly<Record<string, unknown>>> } =
+							JSON.parse(readFileSync(STORED_OVERRIDES, "utf8"));
+						assert.deepStrictEqual(report, kept.report);
+						assert.deepStrictEqual(withinFiles(stored), withinFiles(kept.order));
+					}
 				}),
 			).pipe(Effect.provide(realGitPlatform)),
 		FIXTURE_TIMEOUT,

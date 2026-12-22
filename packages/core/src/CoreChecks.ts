@@ -27,6 +27,7 @@ import { LOAD_DOCUMENT_CODES, LOAD_WALK_CODES, loadFindings } from "./internal/c
 import type { Located } from "./internal/checks/located.js";
 import { missingIndexFindings } from "./internal/checks/missingIndex.js";
 import { nonConceptUnlistedFindings } from "./internal/checks/nonConcept.js";
+import { overrideUnmatchedFindings } from "./internal/checks/overrides.js";
 import { scaffoldInvalidFindings } from "./internal/checks/scaffold.js";
 import { SHAPE_CODES, shapeFindings, shapeOfType } from "./internal/checks/shape.js";
 import { supersededByOrphanFindings, supersededByUnresolvedFindings } from "./internal/checks/supersession.js";
@@ -204,6 +205,15 @@ export const CoreChecks = {
 		"config-okf-version-stale",
 		{ configFile: Facts.ConfigFile, declared: Facts.DeclaredVersion },
 		({ configFile, declared }) => configOkfVersionStaleFindings(configFile.okfVersion, declared, configFile.path),
+	),
+	/**
+	 * `override-unmatched`: a glob of an override that matches no file of the bundle, or an override that selects nothing.
+	 * Reads `Facts.OverrideSelectors` and `Facts.Layout`; its findings name no file (the config's own).
+	 */
+	overrideUnmatched: bundleCheck(
+		"override-unmatched",
+		{ overrides: Facts.OverrideSelectors, layout: Facts.Layout },
+		({ overrides, layout }) => overrideUnmatchedFindings(overrides, layout),
 	),
 	/**
 	 * `scaffold-invalid`: a type whose scaffold cannot be built, so `okfit new` cannot make it. Reads `Facts.Scaffolds`, which

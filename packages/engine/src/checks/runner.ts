@@ -325,8 +325,9 @@ const refusalOf = (cause: Cause.Cause<unknown>): RepositoryConfigRefusedError | 
  * `Facts.Walk` to its projections,
  * `EngineFacts.ProjectRoot` to the bundle's inputs and `EngineFacts.References` to the set step's context), to the
  * config projections over the bundle's inputs (`TypeRules`, `Shapes`, `Tags`, `Scaffolds`, `Actors`,
- * `ConfigFile`, `UnknownLintKeys`, `NonConcepts`) and to the engine's clock (`Facts.Now`); a key it cannot resolve, a
- * set-scope check that is implemented, or two checks with one id is a defect here, not a check that silently never runs.
+ * `ConfigFile`, `UnknownLintKeys`, `OverrideSelectors`, `NonConcepts`) and to the engine's clock (`Facts.Now`); a key it
+ * cannot resolve, a set-scope check that is implemented, or two checks with one id is a defect here, not a check that
+ * silently never runs.
  *
  * @internal
  */
@@ -335,7 +336,16 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 
 	const clock = facts.source<DateTime.Utc>("now", EPOCH);
 	const diskRevision = facts.source<number>("diskRevision", 0);
-	const configFacts = makeConfigFacts(facts, env.inputsOf);
+	/**
+	 * What a bundle-relative path of the root's takes in front to be relative to its project root: `""` when the two are
+	 * one, or apart.
+	 */
+	const prefixOf = (projectRoot: string, root: string): string => {
+		if (projectRoot === "") return "";
+		const inside = relativeInside(Context.get(env.context, Path.Path), projectRoot, root);
+		return inside === undefined || inside === "" ? "" : `${inside}/`;
+	};
+	const configFacts = makeConfigFacts(facts, env.inputsOf, prefixOf);
 	const references = facts.sourceFamily<ReferenceContext | undefined>("references", () => undefined, {
 		equals: sameReferenceContext,
 	});
@@ -414,6 +424,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		[Facts.Actors, (root) => configFacts.actors(root)],
 		[Facts.ConfigFile, (root) => configFacts.configFile(root)],
 		[Facts.UnknownLintKeys, (root) => configFacts.unknownLintKeys(root)],
+		[Facts.OverrideSelectors, (root) => configFacts.overrideSelectors(root)],
 		[Facts.NonConcepts, (root) => configFacts.nonConcepts(root)],
 		[Facts.Layout, (root) => documents.layout(root)],
 		[Facts.DeclaredVersion, (root) => documents.declaredVersion(root)],
@@ -518,15 +529,6 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const keptOnEdit = (check: AnyCheck): boolean => check.kind === "opaque" || requiresOf(check, "git");
 
 	const results = facts.sourceFamily<StoredResult | undefined>("result", () => undefined, { equals: identical });
-	/**
-	 * What a bundle-relative path of the root's takes in front to be relative to its project root: `""` when the two are
-	 * one, or apart.
-	 */
-	const prefixOf = (root: string, projectRoot: string): string => {
-		if (projectRoot === "") return "";
-		const inside = relativeInside(Context.get(env.context, Path.Path), projectRoot, root);
-		return inside === undefined || inside === "" ? "" : `${inside}/`;
-	};
 	const severities = facts.family<CodeScope>("severity", (key) => {
 		const root = rootOfKey(key);
 		const code = fileOfKey(key);
@@ -545,7 +547,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 						code,
 						Option.getOrUndefined(profile)?.manifest.codes,
 					) ?? { severity: "error", overrides: [] };
-					return { severity, overrides, prefix: overrides.length === 0 ? "" : prefixOf(root, projectRoot) };
+					return { severity, overrides, prefix: overrides.length === 0 ? "" : prefixOf(projectRoot, root) };
 				},
 			});
 	});

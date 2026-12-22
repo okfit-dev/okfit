@@ -716,7 +716,14 @@ describe("Profile, the contract object", () => {
 			assert.strictEqual<unknown>(key, Facts[name as keyof typeof Facts], name);
 		}
 		// Control: core has facts of its own that a profile is not given.
-		assert.includeMembers(Object.keys(Facts), ["Markdown", "Outline", "OutlineShape", "Shapes", "UnknownLintKeys"]);
+		assert.includeMembers(Object.keys(Facts), [
+			"Markdown",
+			"Outline",
+			"OutlineShape",
+			"OverrideSelectors",
+			"Shapes",
+			"UnknownLintKeys",
+		]);
 	});
 
 	it("leaves core's own facts out of the type of the api", () => {
