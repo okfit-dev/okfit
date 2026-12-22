@@ -2,6 +2,7 @@ import type { BundleLoadError, Diagnostic, LinkGraph, LoadedBundle, OkfitConfig 
 import { OKF_SPEC_VERSION } from "@okfit/core";
 import type {
 	DiagnosticsByFile,
+	DocumentShape,
 	Engine,
 	EngineChange,
 	EngineFolderServices,
@@ -59,6 +60,11 @@ export interface RootSession {
 		readonly now: DateTime.Utc;
 		readonly tier: RevalidateTier;
 	}) => Effect.Effect<RootOutcome>;
+	/**
+	 * The shape of the document `text`, read as the bundle-relative `file`, and the edit that inserts each required
+	 * section it lacks, as the engine's `shapeOf` gives them. Every edit is an offset into `text`.
+	 */
+	readonly shapeOf: (file: string, text: string) => Effect.Effect<Option.Option<DocumentShape>>;
 	/**
 	 * Plans the safe migration fixes of the bundle over the open buffers, as the engine's `planMigration` does. `None`
 	 * for a root the engine holds no inputs for, or a bundle that does not read as older than OKF 0.3. Writes nothing.
@@ -311,6 +317,7 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 					profileProse: () => profileProse,
 					requestRefresh: () => Effect.sync(() => void refreshing.add(key)),
 					revalidate: ({ now, tier }) => revalidate(key, tier, now),
+					shapeOf: (file, text) => engine.shapeOf(key, file, text),
 					planMigration: (options) => engine.planMigration(key, options),
 				};
 			},

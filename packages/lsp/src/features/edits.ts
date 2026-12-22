@@ -50,7 +50,7 @@ import { Derivation, Trust } from "@okfit/profiles";
 import type { DateTime } from "effect";
 import { Effect, Option, Result, Schema } from "effect";
 import type { Digest } from "effect/crypto";
-import { hasBom, withoutBom } from "../convert/bom.js";
+import { hasBom, toBufferRange, withoutBom } from "../convert/bom.js";
 import { toLspRange } from "../convert/range.js";
 import type { Range, TextEdit, WorkspaceEdit } from "../protocol/types.js";
 import type { OpenDocuments } from "../session/documents.js";
@@ -120,6 +120,8 @@ export const conceptSnapshot = (
 export interface EditTarget {
 	/** The owning session: its `folder` is the actor-resolution cwd, and its identity keys a per-session cache. */
 	readonly handle: SessionHandle;
+	/** The concept's bundle-relative path. */
+	readonly file: string;
 	/** The open editor buffer's text, BOM included, else the file as the last revalidate loaded it. */
 	readonly text: string;
 	/** The open editor buffer's version, else `null` (the document is not open). */
@@ -217,6 +219,7 @@ export const editTarget = (
 		const legacyAt = Concept.isAbsent(generatedRaw) ? decodeAt(field(data, "timestamp")) : Option.none();
 		return Option.some({
 			handle: owner.value,
+			file: concept.value.path,
 			generated:
 				Option.isSome(generatedBlock) && generatedAt !== undefined
 					? { by: generatedBlock.value.by, at: generatedAt }
@@ -272,6 +275,46 @@ export const statusTextEdits = (
 		Effect.mapError((error): EditFailure => toEditFailure(error, "status")),
 		Effect.map((edits) => toTextEdits(target.text, edits)),
 	);
+
+/** A required section `target` lacks and the edit that inserts it. @internal */
+export interface SectionInsertion {
+	/** The heading the edit writes. */
+	readonly heading: string;
+	/** The `shape-section-missing` message for it. */
+	readonly message: string;
+	readonly edits: ReadonlyArray<TextEdit>;
+}
+
+/**
+ * The insertion of each required section `target.text` lacks, placed by the shape of its type. A section with no place
+ * in the document (it ends inside an unclosed HTML block) is left out.
+ *
+ * @internal
+ */
+export const sectionInsertions = (target: EditTarget): Effect.Effect<ReadonlyArray<SectionInsertion>> => {
+	// The engine reads a file without its BOM, so the edits are over that text and their ranges go back to the buffer's.
+	const source = withoutBom(target.text);
+	return Effect.map(target.handle.session.shapeOf(target.file, source), (found) =>
+		Option.match(found, {
+			onNone: () => [],
+			onSome: ({ missing }) =>
+				missing.flatMap(({ heading, message, edit }) =>
+					Result.isFailure(edit)
+						? []
+						: [
+								{
+									heading,
+									message,
+									edits: toTextEdits(source, [edit.success]).map((entry) => ({
+										...entry,
+										range: toBufferRange(entry.range, target.bom),
+									})),
+								},
+							],
+				),
+		}),
+	);
+};
 
 /**
  * The content digest of `buffer` as the editor holds it, without its BOM: the parsed frontmatter
