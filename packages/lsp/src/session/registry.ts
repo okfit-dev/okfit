@@ -64,8 +64,8 @@ export interface SessionHandle {
  * The outcome of resolving one workspace folder's bundle set: the set, or why it could not be resolved.
  *
  * @remarks
- * `Failed` names the path the failure points at when there is one (the config file, or what a read that failed was of), and
- * the range in it when the parser gave one.
+ * `Failed` names the config file the failure is shown on when there is one, and the range in it when the parser gave one.
+ * That is the file the failure is about, or the project's config file when the set it describes could not be built.
  *
  * @public
  */
@@ -300,14 +300,18 @@ const servable = (set: BundleSet, entry: BundleEntry): boolean =>
 const foldersOver = (folders: Iterable<string>, path: string): ReadonlyArray<string> =>
 	[...folders].filter((folder) => isUnder(folder, path)).sort((a, b) => b.length - a.length);
 
-/** What a folder's state is as a set resolution: its set, or the failure with the path and range its site gives. */
+/**
+ * What a folder's state is as a set resolution: its set, or the failure with the file and range its site gives. A failure to
+ * build the set goes on the project's config file: its own path can be a directory or a file of a bundle outside the folder,
+ * and its message names that path.
+ */
 const resolutionOf = (state: FolderState): SetResolution => {
 	if (state._tag === "Resolved") return { _tag: "Resolved", set: state.set };
 	const { error, site } = state;
 	return {
 		_tag: "Failed",
 		message: describeFolderError(error, site.phase),
-		configPath: site.path,
+		configPath: site.phase === "bundle-set" ? site.projectConfig : site.path,
 		range: site.range,
 	};
 };

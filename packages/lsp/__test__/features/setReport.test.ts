@@ -1,14 +1,19 @@
-import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
+import { MemoryFileSystem } from "@effected/memfs";
 import { Diagnostic, DiagnosticRange } from "@okfit/core";
 import type { RenderedDiagnostic } from "@okfit/engine";
-import { Effect, Option, Path } from "effect";
+import { Effect, Layer, Option, Path, PlatformError } from "effect";
 import { setReportFor } from "../../src/features/setReport.js";
 import type { SetResolution } from "../../src/session/registry.js";
+import { makeSessionRegistry } from "../../src/session/registry.js";
+import { copyFixtureProject } from "../utils/fixture.js";
 import type { Published } from "../utils/harness.js";
+import { testPlatform } from "../utils/platform.js";
 import { makeSetHarness } from "../utils/setHarness.js";
 import { entryAt, setOf } from "../utils/sets.js";
+import { acquireTempDir } from "../utils/tempDir.js";
 
 const issue = (file: string, message: string, code = "bundle-config-invalid" as const) =>
 	Diagnostic.make({ file, code, severity: "error", message });
@@ -73,6 +78,55 @@ describe("setReportFor", () => {
 			assert.strictEqual(only?.code, "config-invalid");
 			assert.strictEqual(only?.severity, "error");
 		}).pipe(Effect.provide(Path.layer)),
+	);
+
+	it.effect(
+		"puts an unreadable config of a bundle outside the folder on the project's config, and names the file",
+		() => {
+			let refused = "";
+			const refusing = Layer.provideMerge(
+				MemoryFileSystem.layerFaulty({
+					readFileString: (file: string) =>
+						file === refused
+							? Effect.fail(
+									PlatformError.systemError({
+										_tag: "PermissionDenied",
+										module: "FileSystem",
+										method: "readFileString",
+										pathOrDescriptor: file,
+									}),
+								)
+							: undefined,
+				}),
+				testPlatform(),
+			);
+			return Effect.gen(function* () {
+				const path = yield* Path.Path;
+				const { root } = yield* copyFixtureProject();
+				const outside = yield* acquireTempDir("okfit-lsp-outside-");
+				const config = join(root, ".okfit.toml");
+				refused = join(outside, "out", "okfit.toml");
+				yield* Effect.promise(async () => {
+					await mkdir(join(outside, "out"));
+					await writeFile(refused, '[bundle]\npath = "."\nprofile = "none"\n', "utf8");
+					await appendFile(config, `\n[bundles.out]\npath = "../${basename(outside)}/out"\n`, "utf8");
+				});
+				const registry = yield* makeSessionRegistry({
+					delay: "10 millis",
+					maxWait: "10 seconds",
+					onRevalidate: () => Effect.void,
+					onDispose: () => Effect.void,
+				});
+				yield* registry.setFolders([root]);
+				const { resolution } = yield* registry.refreshFolder(root);
+				assert.strictEqual(resolution._tag, "Failed");
+				const report = setReportFor(root, resolution, path);
+				assert.deepStrictEqual([...report.keys()], [config]);
+				const [only] = report.get(config) ?? [];
+				assert.strictEqual(only?.code, "config-invalid");
+				assert.include(only?.message ?? "", refused);
+			}).pipe(Effect.scoped, Effect.provide(refusing));
+		},
 	);
 
 	it.effect(

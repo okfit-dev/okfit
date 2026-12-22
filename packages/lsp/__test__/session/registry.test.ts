@@ -91,10 +91,13 @@ describe("SessionRegistry", () => {
 			}).pipe(Effect.scoped, Effect.provide(platform)),
 	);
 
-	for (const [name, method, at, message] of [
+	// A failure to build the set is placed on the project config, whatever its path is: that can be a directory, or a file of
+	// a bundle outside the folder. The message names the path.
+	for (const [name, method, at, placed, message] of [
 		[
 			"local file",
 			"exists",
+			".okfit.local.toml",
 			".okfit.local.toml",
 			"reading the local config file failed: PermissionDenied: FileSystem.exists (<root>/.okfit.local.toml)",
 		],
@@ -102,16 +105,18 @@ describe("SessionRegistry", () => {
 			"project file",
 			"readFileString",
 			".okfit.toml",
+			".okfit.toml",
 			'reading the project config failed: Failed to read config file at "<root>/.okfit.toml"',
 		],
 		[
 			"project directory",
 			"realPath",
 			"",
+			".okfit.toml",
 			"building the bundle set failed: PermissionDenied: FileSystem.realPath (<root>)",
 		],
 	] as const) {
-		it.effect(`a folder whose ${name} cannot be read fails on that path, and says which phase failed`, () => {
+		it.effect(`a folder whose ${name} cannot be read fails on ${placed}, and says which phase failed`, () => {
 			let refused = "";
 			const refusing = Layer.provideMerge(
 				MemoryFileSystem.layerFaulty({
@@ -137,7 +142,7 @@ describe("SessionRegistry", () => {
 				const file = join(root, "okf", "modules", "alpha.md");
 				const { resolution } = yield* registry.sessionFor(file, { resolve: true });
 				if (resolution?._tag !== "Failed") return assert.fail("expected a failed resolution");
-				assert.deepStrictEqual(resolution.configPath, Option.some(refused));
+				assert.deepStrictEqual(resolution.configPath, Option.some(join(root, placed)));
 				assert.isTrue(Option.isNone(resolution.range));
 				assert.strictEqual(resolution.message.replaceAll(root, "<root>"), message);
 			}).pipe(Effect.scoped, Effect.provide(refusing));
