@@ -31,6 +31,8 @@ import type { SetRunResult } from "../validate/runSet.js";
 import type { StepResult } from "./bundleStep.js";
 import { entryIssueCount, makeValidateSpan, reportedCount } from "./bundleStep.js";
 import type { ConfigDelta, SourceState } from "./configFiles.js";
+import type { DocumentShape } from "./documentShape.js";
+import { documentShapeOf } from "./documentShape.js";
 import { makeDocumentReads, makeDocuments } from "./documents.js";
 import type {
 	BundleInputs,
@@ -160,6 +162,14 @@ export interface Engine {
 			readonly now: DateTime.Utc;
 		},
 	) => Effect.Effect<Option.Option<MigrationFixPlan>, PlatformError.PlatformError | BundleLoadError>;
+	/**
+	 * The shape the type of a document declares and the edit that inserts each required section the document lacks.
+	 * `file` is bundle-relative. The document is `text`, which the caller holds: every edit is an offset into it, so a
+	 * front end that pairs `text` with its buffer's version sends an edit that is never older than what it was made from.
+	 * Reads the bundle's committed config and nothing else. `None` for a root with no inputs, a text that is no concept
+	 * and a type that declares no shape.
+	 */
+	readonly shapeOf: (root: string, file: string, text: string) => Effect.Effect<Option.Option<DocumentShape>>;
 	/** What a project folder resolves to now; `None` for a folder the engine does not know. */
 	readonly folder: (folder: string) => Effect.Effect<Option.Option<FolderState>>;
 	/**
@@ -887,6 +897,12 @@ const build = (
 						);
 					}).pipe(Effect.provideService(FileSystem.FileSystem, fileSystem), Effect.provideContext(context)),
 				),
+			shapeOf: (root, file, text) =>
+				Effect.sync(() => {
+					const held = bundles.get(path.resolve(root));
+					const inputs = held === undefined ? Option.none() : facts.current(held.inputs);
+					return Option.flatMap(inputs, ({ config }) => documentShapeOf(config.types, file, text));
+				}),
 			folder: (folder) => Effect.sync(() => folders?.folder(folder) ?? Option.none()),
 			bundles: () =>
 				Effect.sync((): ReadonlyArray<EngineBundle> => {
