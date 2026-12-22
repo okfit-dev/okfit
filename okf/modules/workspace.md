@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T08:59:42Z
+  at: 2026-12-22T19:51:27Z
 x-okfit-integrity:
   generated:
-    body: b8d3ea51172f2c4d
+    body: c6051c5bc573c067
   verified:
     by: human:spencer
     at: 2026-12-10T03:07:43Z
@@ -89,8 +89,8 @@ okfit's monorepo root holds the seven `packages/*` workspace packages (`core`,
   `pnpm test:release` set it for a local run, and the CI scripts `ci:test`,
   `ci:test:e2e` and `ci:test:release` run the tier's build
   (`lib/scripts/test-builds.ts`) and then the tier, under `CI`.
-  - `fast` (`ci:test`, the Savvy Web bot's three `Test` lanes and the Silk
-    workflow's Tests check, every pull request):
+  - `fast` (`ci:test`, the Savvy Web bot's three `Test` lanes, every pull
+    request):
     every file but the e2e files and the release-only files, at sample depth.
   - `e2e` (`ci:test:e2e`): every `*.e2e.test.{ts,tsx}` file but the
     release-only ones. It runs on every pull request as the bot's three `E2E`
