@@ -103,6 +103,24 @@ const refusal = (effect: Effect.Effect<unknown, unknown, TestServices>) =>
 	});
 
 describe("runMove", () => {
+	it.effect("rewrites the image and the link when a link holds an image with the same destination", () => {
+		const badge = (to: string) =>
+			`# Badge\n\n[![b](${to})](${to}) [b](${to})\n\n[![b](${to}) ![b](${to})](<${to}> "t")\n\n![b [c](${to})](${to})\n`;
+		return withBundle(
+			(_project, okf) =>
+				Effect.gen(function* () {
+					yield* runMove({ ...base(okf, okf, "decisions/b", "topics/beta"), dryRun: false });
+					const after = yield* Effect.promise(() => snapshot(okf));
+					const before = "![b [c](../decisions/b.md)](";
+					assert.strictEqual(
+						after["notes/badge.md"],
+						badge("../topics/beta.md").replace("![b [c](../topics/beta.md)](", before),
+					);
+				}),
+			{ "notes/badge.md": badge("../decisions/b.md") },
+		);
+	});
+
 	it.effect("renames in place, rewrites every referrer's spelling and leaves the moved bytes alone", () =>
 		withBundle((_project, okf) =>
 			Effect.gen(function* () {

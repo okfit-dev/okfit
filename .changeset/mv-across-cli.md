@@ -8,5 +8,5 @@
 
 ## Bug Fixes
 
-* `okfit mv` refuses to run over an edit made since it read the file, and never replaces a file that appeared at the destination.
+* `okfit mv` refuses to run over an edit made since it read the file. It looks at the destination again just before the rename, and refuses or stops when it finds a file there.
 * When a write fails part way, `okfit mv` names the files already written.

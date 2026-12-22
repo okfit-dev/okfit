@@ -328,12 +328,13 @@ export const referenceValuesOf = (
 	}
 	const source = concept.document.source;
 	for (const link of concept.document.links) {
-		const type = link.node.type;
-		if (link.url === undefined || (type !== "link" && type !== "image" && type !== "definition")) continue;
+		const { node } = link;
+		if (link.url === undefined || (node.type !== "link" && node.type !== "image" && node.type !== "definition"))
+			continue;
 		const kind = resolvesAs(concept.path, link.url);
 		if (kind !== "url" && kind !== "external") continue;
-		const { start, end } = link.node.position;
-		const at = locateDestination(source.slice(start.offset, end.offset), link.url, type);
+		const { start, end } = node.position;
+		const at = locateDestination(source, node, link.url);
 		const range =
 			at < 0
 				? DiagnosticRange.fromDocument(concept.document, start.offset, end.offset - start.offset)

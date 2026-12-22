@@ -176,19 +176,48 @@ export const fieldPaths = (
 const DESTINATION_AFTER = new Set([")", ">", " ", "\t", "\n"]);
 
 /**
- * The destination of a link, image or definition inside its node's source slice: the first
- * occurrence of `url` right after `](` / `](<` (inline) or after `]:` and whitespace (definition),
- * never the link text or a title. Shared with the reference lint.
+ * Where an image's description closes in its source: at the `]` that balances the `![`, past escapes and code spans.
+ * The node keeps the description as plain text only, so what it holds (a link with the same destination) has no position.
+ */
+const descriptionEnd = (slice: string): number => {
+	let depth = 0;
+	for (let at = 1; at < slice.length; at++) {
+		const char = slice[at];
+		if (char === "\\") at++;
+		else if (char === "[") depth++;
+		else if (char === "]" && --depth === 0) return at;
+		else if (char === "`") {
+			const run = /^`+/.exec(slice.slice(at))?.[0] ?? "`";
+			const close = slice.slice(at + run.length).search(new RegExp(`(?<!\`)${run}(?!\`)`));
+			at += close < 0 ? run.length - 1 : 2 * run.length + close - 1;
+		}
+	}
+	return 0;
+};
+
+/** A body node with a destination of its own. */
+type LinkNode = Extract<MarkdownDocument["links"][number]["node"], { readonly type: "link" | "image" | "definition" }>;
+
+/**
+ * The destination `url` of a link, image or definition in `source`, as an offset from the node's start: the first
+ * occurrence of `url` right after `](` / `](<` (inline) or after `]:` and whitespace (definition), never the link
+ * text, a title or the destination of something the link holds (`[![a](x.md)](x.md)`). `-1` when it is not there as
+ * written. Shared with the reference lint.
  *
  * @internal
  */
-export const locateDestination = (slice: string, url: string, type: "link" | "image" | "definition"): number => {
+export const locateDestination = (source: string, node: LinkNode, url: string): number => {
+	const { type } = node;
+	const { start, end } = node.position;
+	const slice = source.slice(start.offset, end.offset);
+	const inner = type === "link" ? node.children.at(-1)?.position.end.offset : undefined;
+	const from = type === "image" ? descriptionEnd(slice) : inner === undefined ? 0 : inner - start.offset;
 	const opener = type === "definition" ? /\]:[ \t]*\n?[ \t]*<?/y : /\]\([ \t]*\n?[ \t]*<?/y;
-	for (let at = slice.indexOf(url); at >= 0; at = slice.indexOf(url, at + 1)) {
+	for (let at = slice.indexOf(url, from); at >= 0; at = slice.indexOf(url, at + 1)) {
 		const after = at + url.length >= slice.length ? " " : (slice[at + url.length] as string);
 		if (!DESTINATION_AFTER.has(after)) continue;
 		// Does an opener end exactly at `at`? Try each opener start before it.
-		for (let start = at - 1; start >= 0 && at - start <= 16; start--) {
+		for (let start = at - 1; start >= from && at - start <= 16; start--) {
 			if (slice[start] !== "]") continue;
 			opener.lastIndex = start;
 			const match = opener.exec(slice);
@@ -228,12 +257,12 @@ export const locatedValues = (
 	const source = concept.document.source;
 	const values: Array<LocatedValue> = [];
 	for (const link of concept.document.links) {
-		const type = link.node.type;
-		if (link.url === undefined || (type !== "link" && type !== "image" && type !== "definition")) continue;
+		const { node } = link;
+		if (link.url === undefined || (node.type !== "link" && node.type !== "image" && node.type !== "definition"))
+			continue;
 		if (!wanted(link.url)) continue;
-		const { start, end } = link.node.position;
-		const slice = source.slice(start.offset, end.offset);
-		const at = locateDestination(slice, link.url, type);
+		const { start } = node.position;
+		const at = locateDestination(source, node, link.url);
 		if (at < 0) {
 			values.push({ raw: link.url, body: true, at: start.offset });
 			continue;
@@ -248,7 +277,7 @@ export const locatedValues = (
 				length: link.url.length,
 				raw: link.url,
 				quote: "",
-				...(at > 0 && slice[at - 1] === "<" ? { angle: true as const } : {}),
+				...(at > 0 && source[start.offset + at - 1] === "<" ? { angle: true as const } : {}),
 			},
 		});
 	}

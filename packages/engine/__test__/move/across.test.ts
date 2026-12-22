@@ -142,6 +142,70 @@ describe("the edits of the other bundles", () => {
 		),
 	);
 
+	/** Files whose text holds one destination several times: an image in a link, equal links side by side. */
+	const REPEATED = (to: string): string =>
+		[
+			`[![a](kb-ref:${to})](kb-ref:${to}) [b](kb-ref:${to})`,
+			`[![a](../kb/${to})](../kb/${to}) [b](../kb/${to})`,
+			`[![a](kb-ref:${to}) and ![b](../kb/${to})](<kb-ref:${to}> "kb-ref:${to}")`,
+			`> [![a](../kb/${to} "t")](../kb/${to}\n> "t")`,
+			"",
+		]
+			.join("\n\n")
+			.replace(/"kb-ref:[^"]*"/, '"kb-ref:decisions/x.md"');
+
+	it.effect("rewrites the image and the link when a link holds an image with the same destination", () =>
+		withDir("okfit-across-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, { ...tree, "aa/badge.md": concept(REPEATED("decisions/x.md")) });
+				const plan = yield* planAt(dir);
+				assert.deepStrictEqual(plan.left, []);
+				assert.deepStrictEqual(
+					plan.others.map(({ edits }) => edits.map(({ path, count, text }) => ({ path, count, text }))),
+					[[{ path: "badge.md", count: 11, text: concept(REPEATED("topics/y.md")) }]],
+				);
+			}),
+		),
+	);
+
+	it.effect("a leading byte-order mark is kept, in a concept and in other Markdown", () =>
+		withDir("okfit-across-", (dir) =>
+			Effect.gen(function* () {
+				const BOM = "\uFEFF";
+				const readme = "# Read me\n\n[x](../kb/decisions/x.md)\n";
+				yield* writeTree(dir, { ...tree, "aa/named.md": BOM + NAMED, "aa/README.md": BOM + readme });
+				const options = yield* optionsAt(dir);
+				yield* runMove({ ...options, dryRun: false }).pipe(Effect.provide(TestPlatform));
+				const after = yield* Effect.promise(() => treeOf(dir));
+				assert.strictEqual(after["aa/named.md"], BOM + NAMED.replace("decisions/x", "topics/y"));
+				assert.strictEqual(after["aa/README.md"], BOM + readme.replace("decisions/x", "topics/y"));
+			}),
+		),
+	);
+
+	it.effect("a linking bundle reached through a link has its links written from its real place", () =>
+		withDir("okfit-across-", (dir) =>
+			Effect.gen(function* () {
+				const { "aa/okfit.toml": config = "", "aa/index.md": index = "", ...rest } = tree;
+				yield* writeTree(dir, {
+					...rest,
+					"store/deep/aa/okfit.toml": config,
+					"store/deep/aa/index.md": index,
+					// Only from `store/deep/aa` does this climb to `kb`: from `aa`, the way the bundle is declared, it does not.
+					"store/deep/aa/sub/s.md": concept("See [x](../../../../kb/decisions/x.md).\n"),
+				});
+				yield* Effect.promise(() => symlink("store/deep/aa", join(dir, "aa")));
+				const options = yield* optionsAt(dir);
+				assert.strictEqual(entryNamed(options.set, "aa").root, join(dir, "aa"));
+				const { plan } = yield* runMove({ ...options, dryRun: false }).pipe(Effect.provide(TestPlatform));
+				assert.deepStrictEqual(plan.left, []);
+				const after = yield* Effect.promise(() => treeOf(dir));
+				assert.include(after["store/deep/aa/sub/s.md"], "[x](../../../../kb/topics/y.md)");
+				assert.deepStrictEqual(yield* linkingTo(dir, "topics/y"), ["sub/s.md"]);
+			}),
+		),
+	);
+
 	it.effect("the planner and the graph agree, before the move and after it", () =>
 		withDir("okfit-across-", (dir) =>
 			Effect.gen(function* () {
@@ -267,6 +331,15 @@ const cases: ReadonlyArray<Case> = [
 		edited: [["aa", ["named.md"]]],
 	},
 	{
+		name: "a reference whose own path cannot be read, beside one that can",
+		files: { "aa/named.md": concept("See [s](kb-ref:shut/x.md) and [x](kb-ref:decisions/x.md).\n") },
+		faults: (dir) => ({
+			realPath: (path) => (path === join(dir, "kb/shut/x.md") ? denied("realPath", path) : undefined),
+		}),
+		left: [{ bundle: "aa", reason: "unreadable", path: "named.md", reference: "kb-ref:shut/x.md" }],
+		edited: [["aa", ["named.md"]]],
+	},
+	{
 		name: "a new place outside the reference's root",
 		files: { "aa/okfit.toml": own(DEC), "aa/dec.md": concept("See [x](dec:x.md).\n") },
 		left: [{ bundle: "aa", reason: "outside-root", path: "dec.md", reference: "dec:x.md" }],
@@ -360,22 +433,27 @@ describe("a file of another bundle that changes while the move is planned", () =
 			assert.strictEqual((error as MoveError).detail, detail);
 		});
 
-	it.effect("refuses the move when it changes under the load", () =>
-		withDir("okfit-across-", (dir) =>
-			Effect.gen(function* () {
-				yield* writeTree(dir, { ...tree, [named]: NAMED });
-				const file = join(dir, named);
-				const resave = (fs: FileSystem.FileSystem) =>
-					Effect.gen(function* () {
-						yield* fs.remove(file);
-						yield* fs.writeFileString(file, NAMED);
-					});
-				const swap = MemoryFileSystem.interleave(resave, { path: file, at: "after" });
-				yield* refusal(planAt(dir, { faults: { open: swap } }));
-				assert.strictEqual(swap.ran, 1);
-			}),
-		),
-	);
+	for (const [access, config] of [
+		["writable", PROJECT],
+		["read-only", PROJECT.replace('path = "aa"\n', 'path = "aa"\naccess = "read"\n')],
+	] as const) {
+		it.effect(`refuses the move when it changes under the load of a ${access} bundle`, () =>
+			withDir("okfit-across-", (dir) =>
+				Effect.gen(function* () {
+					yield* writeTree(dir, { ...tree, "okfit.toml": config, [named]: NAMED });
+					const file = join(dir, named);
+					const resave = (fs: FileSystem.FileSystem) =>
+						Effect.gen(function* () {
+							yield* fs.remove(file);
+							yield* fs.writeFileString(file, NAMED);
+						});
+					const swap = MemoryFileSystem.interleave(resave, { path: file, at: "after" });
+					yield* refusal(planAt(dir, { faults: { open: swap } }));
+					assert.strictEqual(swap.ran, 1);
+				}),
+			),
+		);
+	}
 
 	for (const [what, change] of [
 		["edited", (file: string) => writeFile(file, `${NAMED}Typed by a person.\n`)],
@@ -665,6 +743,7 @@ describe("the writes of a move over several bundles", () => {
 			"aa/other.md",
 			"other.md (bundle aa)",
 		],
+		["a file of a read-only bundle that names the concept", AA_READ, "aa/named.md", "named.md (bundle aa)"],
 	] as const) {
 		it.effect(`${what} that changed after the plan refuses the whole move`, () =>
 			withDir("okfit-across-", (dir) =>

@@ -14,7 +14,7 @@ import { siblingTarget } from "../graph/runSet.js";
 import { readConfined } from "../sync/write.js";
 import type { LoadedSet } from "../validate/references.js";
 import { loadEach, referenceContextFor, resolveReference } from "../validate/references.js";
-import { stripSuffix, withinRoot } from "../validate/repository.js";
+import { realOrAbsent, stripSuffix, withinRoot } from "../validate/repository.js";
 import { stripBom } from "../verify/locate.js";
 import type { LoadedText, MoveEdit } from "./edits.js";
 import { editText } from "./edits.js";
@@ -134,6 +134,12 @@ const asking = (
 				if (resolution._tag === "file") {
 					const fs = yield* FileSystem.FileSystem;
 					if ((yield* fs.realPath(resolution.absolute)) === (yield* movedReal)) return { _tag: "linked" } as const;
+				}
+				// `missing` also stands for a path whose real place could not be read: that one may still be the moved file.
+				if (resolution._tag === "missing" && Option.isSome(resolution.root.local)) {
+					const path = yield* Path.Path;
+					const absolute = path.resolve(resolution.root.local.value, resolution.path);
+					if (withinRoot(resolution.root.local.value, absolute, path)) yield* realOrAbsent(absolute);
 				}
 			}
 			if (kind !== "external") return undefined;

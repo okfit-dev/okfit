@@ -462,6 +462,43 @@ describe("locatedValues", () => {
 		}),
 	);
 
+	it.effect("locates each of several equal destinations at its own text, nested or side by side", () =>
+		Effect.gen(function* () {
+			const root = "/repo/nested";
+			// `@` marks where each destination starts, in the order the document lists its links.
+			const rows: ReadonlyArray<readonly [string, ReadonlyArray<number>]> = [
+				["[![a](@x.md)](@x.md)", [1, 0]],
+				["[![a](@x.md)](<@x.md> '](x.md)')", [1, 0]],
+				["[![a](@x.md) ![b](@x.md)](@x.md)", [2, 0, 1]],
+				["[a](@x.md)[a](@x.md)", [0, 1]],
+				["[`](x.md)`](@x.md)", [0]],
+				["![a [b](x.md)](@x.md)", [0]],
+				["![a \\](x.md) b](@x.md '](x.md)')", [0]],
+				["![`](x.md) ]`](@x.md)", [0]],
+				// No link holds a link, so only the image is one here.
+				["[![a [b](x.md)](@x.md) c](x.md)", [0]],
+			];
+			for (const [marked, order] of rows) {
+				const places: Array<number> = [];
+				const body = marked.replace(/@/g, (_at, offset: number) => {
+					places.push(offset - places.length);
+					return "";
+				});
+				const text = doc("Decision", "N", "", `${body}\n`);
+				const bundle = yield* Bundle.load({ root }).pipe(
+					Effect.provide(Layer.mergeAll(MemoryFileSystem.layerWith({ [`${root}/n.md`]: text }), Path.layer)),
+				);
+				const { document } = conceptAt(bundle, "n.md");
+				const start = document.source.indexOf(body);
+				assert.deepStrictEqual(
+					locatedValues(conceptAt(bundle, "n.md"), config, () => true).map(({ reference }) => reference?.offset),
+					order.map((i) => start + (places[i] ?? -1)),
+					marked,
+				);
+			}
+		}),
+	);
+
 	it.effect("answers a value whose exact text is not in the file without a reference", () =>
 		Effect.gen(function* () {
 			const bundle = yield* load;
