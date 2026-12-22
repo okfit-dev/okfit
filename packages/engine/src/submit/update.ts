@@ -10,7 +10,7 @@ import { makeLedger } from "../settle/ledger.js";
 import { checkoutMoves } from "../settle/moves.js";
 import { rebuildEntry } from "../settle/rebuild.js";
 import type { Adoption } from "../settle/trust.js";
-import { cleanTip, comesBack, readAdoption, shownCommits } from "../settle/trust.js";
+import { cleanTip, comesBack, readAdoption, replacedIn, shownCommits } from "../settle/trust.js";
 import type { CheckoutEdits } from "./edits.js";
 import { OBJECT_ID, editsPatch, failWith, inCheckout, printable } from "./edits.js";
 import type { InFlightEntry, InFlightFile } from "./inflight.js";
@@ -88,9 +88,12 @@ const beyondBase = (job: ReadJob, base: string) =>
  * or when that cannot be read.
  *
  * @remarks
- * A recorded commit `HEAD` lost counts too (an amend replaces it): the files then differ from it by the user's own
- * change alone. It has to be okfit's own, as a settle that puts it back requires. The commit must also leave the
- * followed branch where `HEAD` does; from an older one, that branch's newer changes would read as the user's edits.
+ * A recorded commit `HEAD` lost counts only when one of `HEAD`'s own commits replaces it, as an amend does
+ * ({@link replacedIn}): the files then hold its change, as the user left it. Without one there is no commit to go back
+ * to: work begun on the followed branch never held that change, so a reset would make its undoing a working edit and an
+ * update would push that. The lost commit has to be okfit's own, as a settle that puts it back requires. The commit gone
+ * back to must also leave the followed branch where `HEAD` does; from an older one, that branch's newer changes would
+ * read as the user's edits.
  */
 const resetTip = (
 	job: ReadJob,
@@ -104,12 +107,15 @@ const resetTip = (
 		const fork = yield* git.mergeBaseOption(job.dir, base, head);
 		if (Option.isNone(fork)) return Option.none<string>();
 		const must = beyond.filter((commit) => known.has(commit));
+		const own = beyond.filter((commit) => !known.has(commit));
 		for (const entry of file.entries) {
 			const commit = entry.localCommit;
 			if (commit === "" || must.includes(commit)) continue;
 			if (!OBJECT_ID.test(commit) || !(yield* comesBack(job.dir, entry))) return Option.none<string>();
 			// One the followed branch already holds needs no putting back.
-			if (!Option.contains(yield* git.mergeBaseOption(job.dir, commit, base), commit)) must.push(commit);
+			if (Option.contains(yield* git.mergeBaseOption(job.dir, commit, base), commit)) continue;
+			if (!(yield* replacedIn(job.dir, entry, own))) return Option.none<string>();
+			must.push(commit);
 		}
 		const tip = yield* cleanTip(job.dir, base, [...must, fork.value], known, must);
 		if (Option.isNone(tip)) return tip;
@@ -121,15 +127,16 @@ const resetTip = (
 	);
 
 /**
- * Why an update is refused while `HEAD` holds commits the record does not name, and a way out that loses none of them:
- * they may be the resolution itself, committed by hand. None when every commit in `beyond` is recorded.
+ * Why an update is refused while `HEAD` or `okf/local` holds commits the record does not name, and a way out that loses
+ * none of them: they may be the resolution itself, committed by hand. None when both hold only recorded ones.
  *
  * @remarks
  * Saved on a branch first: a reset moves the branch `HEAD` is on. Then the mixed reset to {@link resetTip}, which keeps
  * every file as it is and makes their change working edits, which is what an update pushes. On another branch than
  * `okf/local` that reset is offered only when the update can go on from there: `okf/local` holds nothing, or stands on
  * that same commit, so that returning to it changes no file. Otherwise the user returns to `okf/local`, or, without one
- * to return to, a settle puts the recorded commits back; what theirs change is then brought back by hand.
+ * to return to, a settle puts the recorded commits back; what theirs change is then brought back by hand. When only
+ * `okf/local` holds such commits, the user is sent back to it alone, where the next submit gives the rest.
  */
 const straysIn = (
 	job: ReadJob,
@@ -141,25 +148,32 @@ const straysIn = (
 	Effect.gen(function* () {
 		const known = recordedCommits(file);
 		const strays = held.beyond.filter((commit) => !known.has(commit));
-		if (strays.length === 0) return Option.none<string>();
 		const git = yield* Git;
-		const { branch, local, spare } = yield* Effect.gen(function* () {
+		const { branch, local, localBeyond } = yield* Effect.gen(function* () {
 			const branch = Option.getOrUndefined(yield* git.currentBranch(job.dir));
 			const ref = `refs/heads/${LOCAL_BRANCH}`;
 			if (branch === LOCAL_BRANCH || !(yield* git.refExists(job.dir, ref))) {
-				return { branch, local: undefined, spare: true };
+				return { branch, local: undefined, localBeyond: [] };
 			}
-			const beyond = yield* git.revList(job.dir, `${base}..${ref}`, { limit: 1 });
-			return { branch, local: yield* git.revParse(job.dir, ref), spare: beyond.length === 0 };
+			const localBeyond = yield* git.revList(job.dir, `${base}..${ref}`);
+			return { branch, local: yield* git.revParse(job.dir, ref), localBeyond };
 		}).pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "local-commits")));
+		const goBack = `return to ${LOCAL_BRANCH} with git -C ${shown} switch ${LOCAL_BRANCH}`;
+		if (strays.length === 0) {
+			const away = localBeyond.filter((commit) => !known.has(commit));
+			if (away.length === 0) return Option.none<string>();
+			return Option.some(
+				`${LOCAL_BRANCH} holds commits okfit did not record (${shownCommits(away)}) and the checkout is not on it, so okfit will not update the pull request: they may be the change it was opened for; ${goBack}, then submit again, which says how to keep them`,
+			);
+		}
 		const on = branch === LOCAL_BRANCH;
 		const tip = yield* resetTip(job, file, base, held);
 		const found = `HEAD holds commits okfit did not record (${shownCommits(strays)}), so okfit will not update the pull request: the change it was opened for could be lost; keep them on a branch of your own first (git -C ${shown} branch <name>), `;
-		const goBack = `return to ${LOCAL_BRANCH} with git -C ${shown} switch ${LOCAL_BRANCH}`;
 		if (Option.isSome(tip)) {
 			const reset = `take them back as working edits with git -C ${shown} reset ${tip.value.slice(0, 12)}, which leaves the files as they are,`;
 			// A tip that is no recorded commit is the fork point: nothing in flight is a commit, so okf/local is not needed.
-			if (on || (spare && !known.has(tip.value))) return Option.some(`${found}${reset} then submit again`);
+			if (on || (localBeyond.length === 0 && !known.has(tip.value)))
+				return Option.some(`${found}${reset} then submit again`);
 			if (local === tip.value) {
 				return Option.some(`${found}${reset} ${goBack}, which keeps them, then submit again`);
 			}
@@ -198,10 +212,10 @@ const withAdopted = (file: InFlightFile, adopted: Adoption["adopted"]): Readonly
 
 /**
  * Where the entry's change is in the checkout, which decides what the push carries: its recorded local commit, or none
- * (its edits are all working changes). Every commit `HEAD` holds beyond the base must be one okfit recorded, and the
- * entry's recorded local commit must still be there; otherwise a refusal message, and nothing is pushed: a record that
- * says the change is in the working tree while `HEAD` holds a commit okfit does not know would push the pull request
- * without its change. A retired commit never gets here: submit's settle step finishes the move it stands for first, or
+ * (its edits are all working changes). Every commit `HEAD` or `okf/local` holds beyond the base must be one
+ * okfit recorded, and the entry's recorded local commit must still be there; otherwise a refusal message, and nothing is
+ * pushed: a record that says the change is in the working tree while `HEAD` holds a commit okfit does not know would push
+ * the pull request without its change. A retired commit never gets here: submit's settle step finishes the move it stands for first, or
  * refuses.
  */
 const sourceOf = (job: SettleJob, file: InFlightFile, entry: InFlightEntry, base: string, shown: string) =>

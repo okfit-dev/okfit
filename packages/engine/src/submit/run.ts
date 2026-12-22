@@ -126,8 +126,8 @@ export type SubmitOutcomeOf =
 			 */
 			readonly dropTopic?: string;
 			/**
-			 * Present beside `dropTopic` when `HEAD` holds commits okfit did not record, on any branch, which may be the
-			 * resolution itself: okfit's own sentence naming them and how to take them back as working edits.
+			 * Present beside `dropTopic` when `HEAD`, on any branch, or `okf/local` holds commits okfit did not record, which
+			 * may be the resolution itself: okfit's own sentence naming them and what to do so that an update carries them.
 			 */
 			readonly unrecorded?: string;
 	  }
@@ -277,8 +277,8 @@ export const ORPHAN_UNFETCHED =
  * (`retired`) counts as recorded for the move off `okf/local`. With `known` (every commit the record names) a commit
  * `HEAD` holds on `okf/local` beyond `origin/<followed>` that is not in it refuses too: a new submit would build on it.
  * An update leaves `known` out, since it has looked for those itself (`unrecordedIn`): only when that could not be read
- * does it get here with one, and the refusal then never says to drop it. `shown` is the checkout as the hint prints it,
- * relative to the project.
+ * does it get here with one, and the refusal then never says to drop it or to delete `okf/local` with it.
+ * `shown` is the checkout as the hint prints it, relative to the project.
  *
  * A foreground settle puts back every recorded commit the checkout lost, so a refusal may send the user through one. It
  * puts back none while an entry is invalid or names a lost commit that is not okfit's own: the refusal then says to drop
@@ -434,8 +434,11 @@ const localState = (
 				.revList(dir, `refs/remotes/origin/${followed}..refs/heads/${LOCAL_BRANCH}`)
 				.pipe(Effect.orElseSucceed(() => ["unknown"]));
 			if (beyond.length > 0) {
+				// An update never offers the deletion: they may be the pull request's own change, on no other branch.
 				return refuse(
-					`${LOCAL_BRANCH} holds commits beyond origin/${followed} and the checkout is not on it; ${back}, or delete ${LOCAL_BRANCH}`,
+					known === undefined
+						? `${LOCAL_BRANCH} holds commits beyond origin/${followed}, which may be the pull request's own change, and the checkout is not on it; ${back}, then submit again`
+						: `${LOCAL_BRANCH} holds commits beyond origin/${followed} and the checkout is not on it; ${back}, or delete ${LOCAL_BRANCH}`,
 				);
 			}
 		}

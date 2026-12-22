@@ -465,7 +465,8 @@ src/
                                   hasTrailers, untrustedIndexes, awaitsMove, splitRetired, strandedBuilt, goneBuilt, retiredLeft,
                                   readAdoption (a local commit okfit made and a stopped run never recorded), and the words and way back a
                                   refusal over unrecorded or lost commits prints (shownCommits, latestLocal, cleanTip, inFlightCommits,
-                                  comesBack: whether a settle could put an entry's lost local commit back)
+                                  comesBack: whether a settle could put an entry's lost local commit back, replacedIn: whether an
+                                  amend replaced it)
   init/
     scaffold.ts                   -- CONFIG_RELATIVE_PATH, ScaffoldOptions, ScaffoldFile,
                                       configValue, targetPaths, files (pure/Effect-typed, no process);

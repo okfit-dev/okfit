@@ -181,6 +181,10 @@ const STOPPED_MOVE =
 const strayRefusal = (stray: string, tip: string, back = ""): string =>
 	`HEAD holds commits okfit did not record (${stray.slice(0, 12)}), so okfit will not update the pull request: the change it was opened for could be lost; keep them on a branch of your own first (git -C kb branch <name>), take them back as working edits with git -C kb reset ${tip.slice(0, 12)}, which leaves the files as they are,${back} then submit again`;
 
+/** An update refused off okf/local, which holds the one commit `stray`. */
+const awayRefusal = (stray: string): string =>
+	`okf/local holds commits okfit did not record (${stray.slice(0, 12)}) and the checkout is not on it, so okfit will not update the pull request: they may be the change it was opened for; return to okf/local with git -C kb switch okf/local, then submit again, which says how to keep them`;
+
 const AND_RETURN = " return to okf/local with git -C kb switch okf/local, which keeps them,";
 
 /** The commits that make an update refused, as the answer to a submit names them, whether or not there are edits. */
@@ -658,6 +662,129 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 			}).pipe(Effect.provide(github.layer));
 		});
 	}
+
+	for (const dirty of [false, true]) {
+		const how = dirty ? "with another edit" : "clean";
+		for (const [from, start] of [
+			["the followed branch", ["switch", "-q", "main"]],
+			["a new branch at its origin", ["switch", "-q", "-c", "mine", "origin/main"]],
+			["okf/local after a hard reset", ["reset", "-q", "--hard", "origin/main"]],
+		] as const) {
+			it.effect(
+				`a fix committed from ${from}, the checkout ${how}: the way out keeps the pull request's change`,
+				() => {
+					const github = fakeGitHub();
+					return Effect.gen(function* () {
+						const world = yield* makeWorld();
+						const { localCommit } = yield* checkFailed(world, github);
+						yield* git(world, start);
+						yield* world.write("beta/idea.md", NOTE("\n\nMy fix."));
+						const mine = yield* commitAll(world, "my fix");
+						if (dirty) yield* world.write("alpha/third.md", NOTE("\n\nThird."));
+						const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
+						assert.strictEqual(outcome._tag, dirty ? "Refused" : "AlreadyOpen");
+						const answer = strayAnswer(outcome) ?? "";
+						assert.include(answer, `(${mine.slice(0, 12)})`);
+						// The files never held the recorded change, so a reset to its commit would read as undoing it.
+						assert.notInclude(answer, localCommit.slice(0, 12));
+						yield* git(world, ["branch", "saved"]);
+						if (start[0] === "reset") {
+							assert.include(answer, "switch to the followed branch, delete okf/local and run okfit bundles settle kb");
+							yield* git(world, ["switch", "-q", "main"]);
+							yield* git(world, ["branch", "-q", "-D", "okf/local"]);
+							yield* settleIn(world, github, "foreground");
+						} else {
+							assert.include(
+								answer,
+								"return to okf/local with git -C kb switch okf/local, then bring what your commits",
+							);
+							yield* git(world, ["switch", "-q", "okf/local"]);
+						}
+						yield* git(world, ["restore", "--source=saved", "beta/idea.md"]);
+						updatedOf(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
+						assert.include(yield* remoteGit(world, ["show", "okf/fix-a:alpha/idea.md"]), "More.");
+						assert.include(yield* remoteGit(world, ["show", "okf/fix-a:beta/idea.md"]), "My fix.");
+						if (dirty) assert.include(yield* remoteGit(world, ["show", "okf/fix-a:alpha/third.md"]), "Third.");
+					}).pipe(Effect.provide(github.layer));
+				},
+			);
+		}
+
+		it.effect(
+			`the resolution committed on okf/local, then on main, ${how}: back to okf/local, whose answer works`,
+			() => {
+				const github = fakeGitHub();
+				return Effect.gen(function* () {
+					const world = yield* makeWorld();
+					yield* resolved(world, github);
+					const tip = yield* git(world, ["rev-parse", "HEAD"]);
+					yield* world.write("alpha/idea.md", NOTE("\n\nOther.\n\nMore."));
+					const mine = yield* commitAll(world, "my resolution");
+					yield* git(world, ["switch", "-q", "main"]);
+					if (dirty) yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+					const away = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
+					assert.strictEqual(away._tag, dirty ? "Refused" : "AlreadyOpen");
+					assert.strictEqual(strayAnswer(away), awayRefusal(mine));
+					yield* git(world, ["switch", "-q", "okf/local"]);
+					const back = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
+					assert.strictEqual(strayAnswer(back), strayRefusal(mine, tip));
+					yield* git(world, ["branch", "saved"]);
+					yield* git(world, ["reset", "-q", tip.slice(0, 12)]);
+					updatedOf(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
+					const pushed = yield* remoteGit(world, ["show", "okf/fix-a:alpha/idea.md"]);
+					assert.include(pushed, "Other.");
+					assert.include(pushed, "More.");
+					if (dirty) assert.include(yield* remoteGit(world, ["show", "okf/fix-a:beta/idea.md"]), "Beta.");
+				}).pipe(Effect.provide(github.layer));
+			},
+		);
+	}
+
+	it.effect("one of two recorded commits amended, the other lost: no reset, which would undo the lost one", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const { localCommit } = yield* checkFailed(world, github);
+			const marked = (yield* readRecord(world)).entries;
+			const other = yield* localEntry(world, "fix-b", { "beta/idea.md": NOTE("\n\nBeta.") }, 2);
+			addPull(github, 2, "fix-b", other.localCommit);
+			pullOf(github, 2).standing = { review: "REVIEW_REQUIRED" };
+			yield* writeRecord(world, [...marked, other]);
+			yield* git(world, ["reset", "-q", "--hard", localCommit]);
+			yield* world.write("alpha/idea.md", NOTE("\n\nMore.\n\nFixed."));
+			yield* amendAll(world);
+			const answer = strayAnswer(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")))) ?? "";
+			assert.notInclude(answer, " reset ");
+			assert.include(answer, "delete okf/local and run okfit bundles settle kb");
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("what okf/local holds cannot be read: an update is sent back to it, never told to delete it", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* resolved(world, github);
+			yield* world.write("alpha/idea.md", NOTE("\n\nOther.\n\nMore."));
+			yield* commitAll(world, "my resolution");
+			yield* git(world, ["switch", "-q", "main"]);
+			yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+			const outcome = only(
+				yield* submitCheckouts(yield* world.set, optionsFor("fix-a")).pipe(
+					Effect.updateService(Git, (real) => ({
+						...real,
+						revList: (cwd, range, ...rest) =>
+							range.endsWith("..refs/heads/okf/local")
+								? Effect.fail(gitFailure(cwd, "rev-list"))
+								: real.revList(cwd, range, ...rest),
+					})),
+				),
+			);
+			assert.strictEqual(
+				strayAnswer(outcome),
+				"okf/local holds commits beyond origin/main, which may be the pull request's own change, and the checkout is not on it; return to it with git -C kb switch okf/local, then submit again",
+			);
+		}).pipe(Effect.provide(github.layer));
+	});
 
 	it.effect("the amended commit rebased onto a newer followed branch: no reset, which would undo that branch", () => {
 		const github = fakeGitHub();
