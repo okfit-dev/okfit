@@ -216,11 +216,15 @@ const amendAll = (world: SettleWorld) =>
 
 const short = (commits: ReadonlyArray<string>): string => commits.map((commit) => commit.slice(0, 12)).join(", ");
 
+/** What the longer way out says of a part the user took out of the commit `recorded`, which `HEAD` at `head` lost. */
+const takenOut = (recorded: string, head: string): string =>
+	` if you took something out of okfit's own commit of a change in flight, as an amend can, take that out again by hand, since bringing your commits back does not (git -C kb diff ${recorded.slice(0, 12)} ${head.slice(0, 12)} shows it; what your commits never had, such as a later fix, shows there as taken out too and must stay),`;
+
 /**
  * An update refused with no commit to go back to: `mine` the user's commits, the oldest first, `older` those okfit made
- * before, and `way` what follows saving them on a branch.
+ * before, `way` what follows saving them on a branch, and `rest` what is said last.
  */
-const longWay = (way: string, mine: ReadonlyArray<string>, older: ReadonlyArray<string> = [], whole = ""): string =>
+const longWay = (way: string, mine: ReadonlyArray<string>, older: ReadonlyArray<string>, rest: string): string =>
 	`HEAD holds commits okfit did not record (${short([...[...mine].reverse(), ...older])}), so okfit will not update the pull request: the change it was opened for could be lost; keep them on a branch of your own first (git -C kb branch <name>), ${way}, then${
 		mine.length === 0
 			? ""
@@ -229,7 +233,7 @@ const longWay = (way: string, mine: ReadonlyArray<string>, older: ReadonlyArray<
 		older.length === 0
 			? ""
 			: ` leave out what is an earlier version okfit made of a change in flight (${short(older)}), unless you amended it,`
-	}${whole} submit again`;
+	}${rest} submit again`;
 
 const TO_LOCAL = "return to okf/local with git -C kb switch okf/local";
 const TO_SETTLE =
@@ -269,6 +273,14 @@ const bringBack = (world: SettleWorld, answer: string | undefined, clash?: reado
 			yield* git(world, ["add", clash?.[0] ?? ""]);
 		}
 		assert.strictEqual(clashes, clash === undefined ? 0 : 1);
+	});
+
+/** Follows the printed diff of `answer`: it shows the file `path` as deleted, and that file is deleted again. */
+const takeOut = (world: SettleWorld, answer: string | undefined, path: string) =>
+	Effect.gen(function* () {
+		const [, from = "", to = ""] = /\(git -C kb diff ([0-9a-f]{12}) ([0-9a-f]{12}) shows it/.exec(answer ?? "") ?? [];
+		assert.include(yield* git(world, ["diff", from, to]), `diff --git a/${path} b/${path}\ndeleted file`);
+		yield* git(world, ["rm", "-q", "-f", path]);
 	});
 
 /** The pull request's branch holds every one of `texts`, by path. */
@@ -643,13 +655,13 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 			const github = fakeGitHub();
 			return Effect.gen(function* () {
 				const world = yield* makeWorld();
-				yield* checkFailed(world, github);
+				const { localCommit } = yield* checkFailed(world, github);
 				yield* world.write("alpha/idea.md", NOTE("\n\nMore.\n\nFixed."));
 				const amended = yield* amendAll(world);
 				if (dirty) yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
 				const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
 				assert.strictEqual(outcome._tag, dirty ? "Refused" : "AlreadyOpen");
-				assert.strictEqual(strayAnswer(outcome), longWay(TO_SETTLE, [amended]));
+				assert.strictEqual(strayAnswer(outcome), longWay(TO_SETTLE, [amended], [], takenOut(localCommit, amended)));
 				yield* git(world, ["branch", "saved"]);
 				yield* throughSettle(world, github);
 				yield* bringBack(world, strayAnswer(outcome), ["alpha/idea.md", NOTE("\n\nMore.\n\nFixed.")]);
@@ -663,6 +675,44 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 			}).pipe(Effect.provide(github.layer));
 		});
 
+		for (const [replaced, branch, soft] of [
+			["amended on okf/local", "okf/local", false],
+			["replaced on okf/local by a commit after a soft reset", "okf/local", true],
+			["replaced on a branch of the user's by a commit after a soft reset", "mine", true],
+		] as const) {
+			it.effect(`the recorded commit ${replaced}, a file of it taken out, ${how}: the way out takes it out`, () => {
+				const github = fakeGitHub();
+				return Effect.gen(function* () {
+					const world = yield* makeWorld();
+					yield* world.write("alpha/other.md", NOTE("\n\nBad."));
+					const { localCommit } = yield* checkFailed(world, github);
+					assert.include(yield* remoteGit(world, ["show", "okf/fix-a:alpha/other.md"]), "Bad.", "control");
+					if (branch === "mine") yield* git(world, ["switch", "-q", "-c", branch]);
+					if (soft) yield* git(world, ["reset", "-q", "--soft", "HEAD~1"]);
+					yield* git(world, ["rm", "-q", "-f", "alpha/other.md"]);
+					yield* world.write("beta/idea.md", NOTE("\n\nFixed."));
+					const mine = yield* soft ? commitAll(world, "my fix") : amendAll(world);
+					if (dirty) yield* world.write("alpha/third.md", NOTE("\n\nThird."));
+					const answer = strayAnswer(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
+					const way = branch === "mine" ? TO_LOCAL : TO_SETTLE;
+					assert.strictEqual(answer, longWay(way, [mine], [], takenOut(localCommit, mine)));
+					yield* git(world, ["branch", "saved"]);
+					yield* branch === "mine" ? git(world, ["switch", "-q", "okf/local"]) : throughSettle(world, github);
+					yield* bringBack(world, answer);
+					assert.include(readIn(world, "alpha/other.md") ?? "", "Bad.", "control: the pick does not take it out");
+					yield* takeOut(world, answer, "alpha/other.md");
+					updatedOf(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
+					assert.notInclude(yield* remoteGit(world, ["ls-tree", "-r", "--name-only", "okf/fix-a"]), "alpha/other.md");
+					yield* pushedHolds(world, [
+						["alpha/idea.md", "More."],
+						["beta/idea.md", "Fixed."],
+						...(dirty ? [["alpha/third.md", "Third."] as const] : []),
+					]);
+					yield* onABranch(world, [mine]);
+				}).pipe(Effect.provide(github.layer));
+			});
+		}
+
 		it.effect(
 			`a branch at okfit's older commit after an update, the checkout ${how}: the way out keeps the earlier fix`,
 			() => {
@@ -673,7 +723,7 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 					yield* git(world, ["branch", "mine"]);
 					yield* world.write("alpha/idea.md", NOTE("\n\nMore.\n\nFix one."));
 					updatedOf(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
-					yield* failsAgain(world, github, older);
+					const recorded = yield* failsAgain(world, github, older);
 
 					yield* git(world, ["switch", "-q", "mine"]);
 					yield* world.write("beta/idea.md", NOTE("\n\nFix two."));
@@ -681,7 +731,7 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 					if (dirty) yield* world.write("alpha/third.md", NOTE("\n\nThird."));
 					const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
 					assert.strictEqual(outcome._tag, dirty ? "Refused" : "AlreadyOpen");
-					assert.strictEqual(strayAnswer(outcome), longWay(TO_LOCAL, [mine], [older]));
+					assert.strictEqual(strayAnswer(outcome), longWay(TO_LOCAL, [mine], [older], takenOut(recorded, mine)));
 					yield* git(world, ["branch", "saved"]);
 					yield* git(world, ["switch", "-q", "okf/local"]);
 					yield* bringBack(world, strayAnswer(outcome));
@@ -707,14 +757,14 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 					yield* git(world, ["branch", "mine"]);
 					yield* world.write("alpha/idea.md", NOTE("\n\nMore.\n\nFix one."));
 					updatedOf(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
-					yield* failsAgain(world, github, older);
+					const recorded = yield* failsAgain(world, github, older);
 
 					yield* git(world, ["switch", "-q", "mine"]);
 					yield* world.write("alpha/idea.md", NOTE("\n\nMore.\n\nFix two."));
 					const mine = yield* commitAll(world, "fix two");
 					if (dirty) yield* world.write("alpha/third.md", NOTE("\n\nThird."));
 					const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
-					assert.strictEqual(strayAnswer(outcome), longWay(TO_LOCAL, [mine], [older]));
+					assert.strictEqual(strayAnswer(outcome), longWay(TO_LOCAL, [mine], [older], takenOut(recorded, mine)));
 					yield* git(world, ["branch", "saved"]);
 					yield* git(world, ["switch", "-q", "okf/local"]);
 					const both = NOTE("\n\nMore.\n\nFix one.\n\nFix two.");
@@ -739,11 +789,11 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 				yield* git(world, ["branch", "mine"]);
 				yield* world.write("alpha/idea.md", NOTE("\n\nMore.\n\nFix one."));
 				updatedOf(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
-				yield* failsAgain(world, github, older);
+				const recorded = yield* failsAgain(world, github, older);
 				yield* git(world, ["switch", "-q", "mine"]);
 				if (dirty) yield* world.write("alpha/third.md", NOTE("\n\nThird."));
 				const alone = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
-				assert.strictEqual(strayAnswer(alone), longWay(TO_LOCAL, [], [older]));
+				assert.strictEqual(strayAnswer(alone), longWay(TO_LOCAL, [], [older], takenOut(recorded, older)));
 
 				yield* upstreamAdds(world, { "alpha/new.md": NOTE("\n\nUpstream.") });
 				yield* fetchMain(world);
@@ -826,7 +876,7 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 					yield* git(world, ["reset", "-q", older.slice(0, 12)]);
 					yield* git(world, ["switch", "-q", "okf/local"]);
 					updatedOf(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
-					yield* failsAgain(world, github, older);
+					const recorded = yield* failsAgain(world, github, older);
 
 					yield* git(world, ["switch", "-q", "mine"]);
 					yield* world.write("alpha/third.md", NOTE("\n\nFix two."));
@@ -837,7 +887,7 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 					if (dirty) yield* world.write("alpha/fourth.md", NOTE("\n\nFourth."));
 					const two = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
 					assert.strictEqual(two._tag, dirty ? "Refused" : "AlreadyOpen");
-					assert.strictEqual(strayAnswer(two), longWay(TO_LOCAL, [second, third], [older]));
+					assert.strictEqual(strayAnswer(two), longWay(TO_LOCAL, [second, third], [older], takenOut(recorded, third)));
 					yield* git(world, ["branch", "saved-two"]);
 					yield* git(world, ["switch", "-q", "okf/local"]);
 					yield* bringBack(world, strayAnswer(two), ["beta/idea.md", NOTE("\n\nFix one.\n\nFix three.")]);
@@ -996,15 +1046,15 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 		const github = fakeGitHub();
 		return Effect.gen(function* () {
 			const world = yield* makeWorld();
-			yield* checkFailed(world, github);
+			const { localCommit } = yield* checkFailed(world, github);
 			yield* world.write("alpha/idea.md", NOTE("\n\nMore.\n\nFixed."));
 			const amended = yield* amendAll(world);
 			yield* git(world, ["switch", "-q", "-c", "mine"]);
 			const away = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
-			assert.strictEqual(strayAnswer(away), longWay(TO_LOCAL, [amended]));
+			assert.strictEqual(strayAnswer(away), longWay(TO_LOCAL, [amended], [], takenOut(localCommit, amended)));
 			yield* git(world, ["switch", "-q", "okf/local"]);
 			const back = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
-			assert.strictEqual(strayAnswer(back), longWay(TO_SETTLE, [amended]));
+			assert.strictEqual(strayAnswer(back), longWay(TO_SETTLE, [amended], [], takenOut(localCommit, amended)));
 			yield* throughSettle(world, github);
 			yield* bringBack(world, strayAnswer(back), ["alpha/idea.md", NOTE("\n\nMore.\n\nFixed.")]);
 			updatedOf(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
@@ -1066,7 +1116,7 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 						const answer = strayAnswer(outcome) ?? "";
 						assert.include(answer, `(${mine.slice(0, 12)})`);
 						// The files never held the recorded change, so a reset to its commit would read as undoing it.
-						assert.notInclude(answer, localCommit.slice(0, 12));
+						assert.notInclude(answer, ` reset ${localCommit.slice(0, 12)}`);
 						yield* git(world, ["branch", "saved"]);
 						if (start[0] === "reset") {
 							assert.include(answer, "switch to the followed branch, delete okf/local and run okfit bundles settle kb");

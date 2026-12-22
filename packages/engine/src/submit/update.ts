@@ -83,13 +83,34 @@ const beyondBase = (job: ReadJob, base: string) =>
 	});
 
 /**
+ * The recorded commits of the entries that `HEAD` lost: not among the commits `beyond` the base it holds, nor held by
+ * the followed branch, which needs no putting back. One that cannot be read counts as lost.
+ */
+const lostCommits = (job: ReadJob, file: InFlightFile, base: string, beyond: ReadonlyArray<string>) =>
+	Effect.gen(function* () {
+		const git = yield* Git;
+		const lost: Array<string> = [];
+		for (const { localCommit: commit } of file.entries) {
+			if (commit === "" || beyond.includes(commit)) continue;
+			const followed =
+				OBJECT_ID.test(commit) &&
+				(yield* git.mergeBaseOption(job.dir, commit, base).pipe(
+					inCheckout,
+					Effect.map(Option.contains(commit)),
+					Effect.orElseSucceed(() => false),
+				));
+			if (!followed) lost.push(commit);
+		}
+		return lost;
+	});
+
+/**
  * The commit `HEAD` can be put back to with a mixed reset so that what the user committed is working edits again: it
  * holds every recorded commit of a change in flight and none okfit did not record. None when there is no such commit,
  * or when that cannot be read.
  *
  * @remarks
- * None too when `HEAD` lost the recorded commit of any entry, unless the followed branch holds it. The files may then
- * lack its change, so a reset to it would make the undoing of that change a working edit, which an update pushes. No
+ * None too when `HEAD` lost the recorded commit of any entry ({@link lostCommits}). The files may then lack its change, so a reset to it would make the undoing of that change a working edit, which an update pushes. No
  * commit of the user's is taken as proof that they hold it: an amend carries okfit's trailers, but so does an older
  * commit okfit made for the same entry. The commit gone back to must also leave the followed branch where `HEAD` does;
  * from an older one, that branch's newer changes would read as the user's edits.
@@ -99,19 +120,15 @@ const resetTip = (
 	file: InFlightFile,
 	base: string,
 	{ head, beyond }: { readonly head: string; readonly beyond: ReadonlyArray<string> },
+	lost: ReadonlyArray<string>,
 ) =>
 	Effect.gen(function* () {
+		if (lost.length > 0) return Option.none<string>();
 		const git = yield* Git;
 		const known = recordedCommits(file);
 		const fork = yield* git.mergeBaseOption(job.dir, base, head);
 		if (Option.isNone(fork)) return Option.none<string>();
 		const must = beyond.filter((commit) => known.has(commit));
-		for (const { localCommit: commit } of file.entries) {
-			if (commit === "" || must.includes(commit)) continue;
-			if (!OBJECT_ID.test(commit)) return Option.none<string>();
-			// One the followed branch already holds needs no putting back.
-			if (!Option.contains(yield* git.mergeBaseOption(job.dir, commit, base), commit)) return Option.none<string>();
-		}
 		const tip = yield* cleanTip(job.dir, base, [...must, fork.value], known, must);
 		if (Option.isNone(tip)) return tip;
 		const leaves = yield* git.mergeBaseOption(job.dir, base, tip.value);
@@ -126,8 +143,9 @@ const resetTip = (
  * the recorded commits again.
  *
  * @remarks
- * A cherry-pick, not a copy of the files: it brings only what a commit changed and shows a clash, where whole files from
- * an older commit would undo what a later update pushed without a word. A commit okfit made before for an entry in flight
+ * A cherry-pick, not a copy of the files: it brings only what a commit changed and shows two changes to the same lines
+ * as a conflict, where whole files from an older commit would undo what a later update pushed without a word. It does
+ * not take out what the user removed from a recorded commit, and shows no conflict there: {@link takenOut}. A commit okfit made before for an entry in flight
  * ({@link madeEarlier}) is named apart, to be left out: its change is in the recorded commit already. That it was
  * not amended is a guess, so the text says so. A merge has no change of its own to pick. One that cannot be read is
  * taken as the user's.
@@ -159,6 +177,34 @@ const bringBack = (job: ReadJob, file: InFlightFile, shown: string, strays: Read
 				? ""
 				: ` leave out what is an earlier version okfit made of a change in flight (${shownCommits(earlier)}), unless you amended it,`,
 		].join("");
+	});
+
+/**
+ * How the longer way out has the user take out again what they removed from a recorded commit `HEAD` lost: the checkout
+ * holds that commit again, and bringing back an amended one, or one made after a soft reset, brings what it changes
+ * against its parent, where the removed part is not to be seen. Empty when none is lost.
+ *
+ * @remarks
+ * Said whenever one is lost, since a commit does not show whether it replaces a recorded one: after a soft reset it has
+ * no trailers. The diff therefore may show more than the user removed, a later fix their branch never had for one, and
+ * the text says to keep that. One commit that holds all the lost ones is compared when there is one.
+ */
+const takenOut = (
+	job: ReadJob,
+	file: InFlightFile,
+	base: string,
+	shown: string,
+	head: string,
+	lost: ReadonlyArray<string>,
+) =>
+	Effect.gen(function* () {
+		const ids = lost.filter((commit) => OBJECT_ID.test(commit));
+		if (ids.length === 0) return "";
+		const top = yield* cleanTip(job.dir, base, ids, recordedCommits(file), ids).pipe(inCheckout);
+		const diffs = Option.match(top, { onNone: () => ids, onSome: (commit) => [commit] }).map(
+			(commit) => `git -C ${shown} diff ${commit.slice(0, 12)} ${head.slice(0, 12)}`,
+		);
+		return ` if you took something out of okfit's own commit of a change in flight, as an amend can, take that out again by hand, since bringing your commits back does not (${diffs.join(" and ")} shows it; what your commits never had, such as a later fix, shows there as taken out too and must stay),`;
 	});
 
 /**
@@ -195,7 +241,8 @@ const wholeChange = (job: ReadJob, file: InFlightFile, shown: string, topic: str
  * than `okf/local` that reset is offered only when the update can go on from there: `okf/local` holds nothing, or
  * stands on that same commit, so that returning to it changes no file. Otherwise the user returns to `okf/local`, or,
  * without one to return to, a settle puts the recorded commits back; what theirs change is then brought back
- * ({@link bringBack}). An amended recorded commit gets that longer way too. Either way out also says what an update of
+ * ({@link bringBack}), and what they took out of a recorded commit taken out again ({@link takenOut}). An amended
+ * recorded commit gets that longer way too. Either way out also says what an update of
  * an entry with no local commit replaces ({@link wholeChange}): a reset leaves the files as they are, and they may never
  * have held its change. When only `okf/local` holds such commits, the user is sent back
  * to it alone, where the next submit gives the rest.
@@ -231,7 +278,8 @@ const straysIn = (
 		}
 		const on = branch === LOCAL_BRANCH;
 		const whole = yield* wholeChange(job, file, shown, topic);
-		const tip = yield* resetTip(job, file, base, held);
+		const lost = yield* lostCommits(job, file, base, held.beyond);
+		const tip = yield* resetTip(job, file, base, held, lost);
 		const found = `HEAD holds commits okfit did not record (${shownCommits(strays)}), so okfit will not update the pull request: the change it was opened for could be lost; keep them on a branch of your own first (git -C ${shown} branch <name>), `;
 		if (Option.isSome(tip)) {
 			const reset = `take them back as working edits with git -C ${shown} reset ${tip.value.slice(0, 12)}, which leaves the files as they are,`;
@@ -242,7 +290,8 @@ const straysIn = (
 				return Option.some(`${found}${reset} ${goBack}, which keeps them,${whole} then submit again`);
 			}
 		}
-		const bring = `then${yield* bringBack(job, file, shown, strays)}${whole} submit again`;
+		const back = `${yield* bringBack(job, file, shown, strays)}${yield* takenOut(job, file, base, shown, held.head, lost)}`;
+		const bring = `then${back}${whole} submit again`;
 		if (local !== undefined) return Option.some(`${found}${goBack}, ${bring}`);
 		const settle = `run okfit bundles settle ${printable(job.checkout.name)}, which puts back the changes still in flight or says what to drop first`;
 		const stand =
