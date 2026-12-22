@@ -41,11 +41,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T05:28:07Z
+  at: 2026-12-22T06:00:55Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 129521307d5f12ea
+    body: baedb867f281eace
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:26Z
@@ -392,7 +392,12 @@ flow.
   commit. When a stopped move left part of them only in its backup, or the user
   discarded them, the update replaces the full pull request with a partial one. A
   foreground settle names the backup, but nothing holds the update back, and discarded
-  edits are not noticed at all.
+  edits are not noticed at all. The same happens to an entry whose commit was never
+  recorded and cannot be adopted, once the user has followed the printed way out (save
+  the commit on a branch, delete `okf/local`, settle again): no settle puts that commit
+  back, so the change is only on the pull request and the user's own branch. If a
+  required check fails later, an update with only the fix takes the rest of the change
+  out of the pull request. Bring the change back from that branch before submitting.
 - A submit does not look for stopped backups. It lists earlier ones only when its
   settle step moved the checkout.
 - When an update finds that the base moved again, it pushes nothing and resolves the

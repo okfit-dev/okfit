@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T07:09:27Z
+  at: 2026-12-22T07:09:30Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: cdaa62728393ff8e
+    body: 7a3a3cf407b3b4a1
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -1388,8 +1388,9 @@ token`, never a flag. `submit` runs the same step first.
 `checkout_moved`; when the checkout was left as it is the next `okfit bundles settle <checkout>` finishes it), a `held`
 that names `resolve_topic` when the change waits behind a `needs-resolution` entry, and the refusal codes `busy`,
 `unsettled`, `unresolved-conflict`, `foreign-commit`, `in-merge-queue` and `pull-request-not-open` (all `64`).
-`submit` and `submit --check` are refused `unsettled` while an update's move is unfinished or the checkout holds a commit
-whose entry is gone. When the settle step a submit runs first did
+`submit --check` is refused `unsettled` while an update's move is unfinished; a plain `submit` finishes that move in its own
+settle step first, and is refused only when that step could not. Both are refused `unsettled` while the checkout holds a
+commit whose entry is gone. When the settle step a submit runs first did
 something to the checkout, the outcome carries `settled` in JSON (`landed` and `withdrawn`, each `topic` and `pr`, a
 withdrawn one's `patch`; `saved`, `unapplied`, `leftover`, `conflicted`, each checked and placed as settle's own), and the
 human output prints settle's lines for them under the submit line; nothing is added when it did nothing. `settled.outside`,
