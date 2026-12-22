@@ -83,7 +83,7 @@ const failureLines = (message: string): ReadonlyArray<string> => {
 };
 
 /** Where a defect's report sends the reader. */
-const ISSUE_URL = "https://github.com/spencerbeggs/okfit/issues";
+const ISSUE_URL = "https://github.com/okfit-dev/okfit/issues";
 
 /** `path` relative to `cwd` when it is under it, else the absolute path unchanged (K-51). */
 const relativeToCwd = (path: string, cwd: string): string => {

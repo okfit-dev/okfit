@@ -10,7 +10,7 @@ sources:
   - id: packed-install-test
     resource: ../../packages/plugin/__test__/e2e/packed-install.e2e.test.ts
   - id: issue-191
-    resource: https://github.com/spencerbeggs/okfit/issues/191
+    resource: https://github.com/okfit-dev/okfit/issues/191
 generated:
   by: okfit/claude-code
   at: 2026-11-13T16:43:01Z

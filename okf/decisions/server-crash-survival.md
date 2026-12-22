@@ -12,7 +12,7 @@ sources:
   - id: mcp-main
     resource: ../../packages/mcp/src/main.ts
   - id: issue-191
-    resource: https://github.com/spencerbeggs/okfit/issues/191
+    resource: https://github.com/okfit-dev/okfit/issues/191
 generated:
   by: okfit/claude-code
   at: 2026-11-28T04:43:17Z

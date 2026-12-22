@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "pnpm config dependency serving the okfit catalog.",
 	"keywords": ["pnpm", "pnpm-plugin", "config-dependency", "catalog", "okf", "okfit"],
-	"homepage": "https://github.com/spencerbeggs/okfit/tree/main/packages/pnpm-plugin#readme",
+	"homepage": "https://github.com/okfit-dev/okfit/tree/main/packages/pnpm-plugin#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/okfit/issues"
+		"url": "https://github.com/okfit-dev/okfit/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/okfit.git",
+		"url": "git+https://github.com/okfit-dev/okfit.git",
 		"directory": "packages/pnpm-plugin"
 	},
 	"license": "MIT",

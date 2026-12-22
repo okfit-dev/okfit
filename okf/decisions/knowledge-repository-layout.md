@@ -10,7 +10,7 @@ sources:
     title: "discover and resolveBundleSet: bundle_set.discover globs name the okfit.toml of each bundle; a checkout's root config is read for them."
   - resource: ../../packages/core/src/OkfitConfig.ts
     title: The bundle_set, checkouts and contribute tables.
-  - resource: https://github.com/spencerbeggs/okfit/issues/444
+  - resource: https://github.com/okfit-dev/okfit/issues/444
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code

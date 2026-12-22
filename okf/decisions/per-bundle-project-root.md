@@ -14,7 +14,7 @@ sources:
     title: confinedReal and realOrAbsent.
   - resource: ../../packages/core/src/OkfitConfig.ts
     title: "A reference root's path is rejected at decode unless it is a relative directory inside its repository."
-  - resource: https://github.com/spencerbeggs/okfit/issues/444
+  - resource: https://github.com/okfit-dev/okfit/issues/444
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code

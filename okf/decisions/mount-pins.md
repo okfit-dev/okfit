@@ -12,7 +12,7 @@ sources:
     title: The bundles, bundles mount, bundles update and bundles add commands.
   - resource: ../../packages/engine/src/submit/publish.ts
     title: The local okf/local commit and the push, the one place okfit commits in a checkout.
-  - resource: https://github.com/spencerbeggs/okfit/issues/447
+  - resource: https://github.com/okfit-dev/okfit/issues/447
     title: The mounts slice of the multi-bundle epic.
 generated:
   by: okfit/claude-code

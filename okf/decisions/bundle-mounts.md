@@ -9,7 +9,7 @@ sources:
     title: resolveBundleSet reads each checkout and bundle as a directory; nothing in it fetches or creates one.
   - resource: ../../packages/core/src/OkfitConfig.ts
     title: "The checkouts table: kind accepts submodule, clone or path; submodule and clone are the ones okfit manages."
-  - resource: https://github.com/spencerbeggs/okfit/issues/444
+  - resource: https://github.com/okfit-dev/okfit/issues/444
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code

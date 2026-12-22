@@ -121,7 +121,7 @@ const readConfinedUpTo = Effect.fnUntraced(function* (
  *
  * A link at the file itself, swapped in at any moment during the read, is refused. A race through a directory above
  * the file can win where the platform cannot name an open file's true path, because the open and the resolution are
- * separate steps on the path (spencerbeggs/okfit#524); there is no retry, which would only widen that window. On
+ * separate steps on the path (okfit-dev/okfit#524); there is no retry, which would only widen that window. On
  * Linux the open file's true path (`readlink` of `/proc/self/fd/<fd>`) must itself lie under the root, so there the
  * race cannot win; elsewhere that is the documented gap.
  *

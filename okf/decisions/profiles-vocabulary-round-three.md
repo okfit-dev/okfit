@@ -7,7 +7,7 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-09-14T01:21:03Z
+  at: 2026-12-21T19:41:21Z
 status: stable
 verified:
   - by: human:spencer
@@ -16,7 +16,7 @@ verified:
     at: 2026-10-11T14:21:44Z
 x-okfit-integrity:
   generated:
-    body: afe947a83c77cd02
+    body: 566edcca48946b9f
   verified:
     by: human:spencer
     at: 2026-10-11T14:21:44Z
@@ -32,8 +32,8 @@ profile to fourteen types and eleven tags. Four more migrations then ran
 on the same day -- savvy-web/silk-release-action (55 concepts),
 silk-update-action, silk-runtime-action, and
 spencerbeggs/claude-code-marketplace-manager -- and filed
-[#99](https://github.com/spencerbeggs/okfit/issues/99) through
-[#112](https://github.com/spencerbeggs/okfit/issues/112) with the same
+[#99](https://github.com/okfit-dev/okfit/issues/99) through
+[#112](https://github.com/okfit-dev/okfit/issues/112) with the same
 shape of finding as before: a property the type system or a pinned test
 holds by construction had no home except Convention, whose imperative
 voice reads badly for a rule nobody follows; a dated postmortem had to be
@@ -57,7 +57,7 @@ batch.
   package or action.
 - **Two new tags**: `github` and `docs`.
 - **Framework tags stay repo-local.** An `effect` tag
-  ([#100](https://github.com/spencerbeggs/okfit/issues/100)) names one
+  ([#100](https://github.com/okfit-dev/okfit/issues/100)) names one
   framework, which is a fact about a repository and not about the
   software-project shape; the `okf-config` skill now says how to declare
   one and when a migration should.

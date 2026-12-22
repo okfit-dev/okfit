@@ -34,13 +34,13 @@ sources:
     title: Refresh policies, the refresh request, the clock behind a result, and the Check.run span.
   - resource: ../../packages/engine/__test__/checks/runner.test.ts
     title: Which checks rerun for which event.
-  - resource: https://github.com/spencerbeggs/okfit/issues/595
+  - resource: https://github.com/okfit-dev/okfit/issues/595
     title: The ticket for the check contract and the first facts, under epic 591.
-  - resource: https://github.com/spencerbeggs/okfit/issues/437
+  - resource: https://github.com/okfit-dev/okfit/issues/437
     title: The port of the remaining lints to checks.
-  - resource: https://github.com/spencerbeggs/okfit/issues/596
+  - resource: https://github.com/okfit-dev/okfit/issues/596
     title: Check status, shown by okfit context and describe_vocabulary.
-  - resource: https://github.com/spencerbeggs/okfit/issues/591
+  - resource: https://github.com/okfit-dev/okfit/issues/591
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code

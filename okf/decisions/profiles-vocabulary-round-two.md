@@ -7,7 +7,7 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-10-11T20:51:30Z
+  at: 2026-12-21T19:41:21Z
 status: stable
 verified:
   - by: human:spencer
@@ -18,7 +18,7 @@ verified:
     at: 2026-10-11T22:01:13Z
 x-okfit-integrity:
   generated:
-    body: fb526dae2d3d6e1a
+    body: 30f75ab3c906e1cc
   verified:
     by: human:spencer
     at: 2026-10-11T22:01:13Z
@@ -33,8 +33,8 @@ x-okfit-integrity:
 took the profile from six types to eleven on the evidence of three
 migrations. Two more (spencerbeggs/effected at 268 concepts and
 spencerbeggs/tsdoctor at 28 design docs) then filed
-[#76](https://github.com/spencerbeggs/okfit/issues/76) through
-[#81](https://github.com/spencerbeggs/okfit/issues/81) with the same
+[#76](https://github.com/okfit-dev/okfit/issues/76) through
+[#81](https://github.com/okfit-dev/okfit/issues/81) with the same
 shape of finding: a downstream repository that closes the scope of a
 library had no type and was written as a repo-local `Consumer`; a phased
 roadmap with gates squeezed into a `Decision` with `status: draft` even

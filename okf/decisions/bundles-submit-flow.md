@@ -25,7 +25,7 @@ sources:
     title: The live branch-rules check and its cache.
   - resource: ../../packages/engine/src/submit/verifyTree.ts
     title: Regeneration and validation of the replayed tree.
-  - resource: https://github.com/spencerbeggs/okfit/issues/451
+  - resource: https://github.com/okfit-dev/okfit/issues/451
     title: The write-and-push task of slice 3 of the multi-bundle epic.
   - resource: conversation with the repository owner
     author: human:spencer

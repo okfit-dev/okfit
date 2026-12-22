@@ -12,7 +12,7 @@ sources:
   - id: orientation-hook
     resource: ../../plugin/hooks/session-start/orientation.sh
   - id: issue-221
-    resource: https://github.com/spencerbeggs/okfit/issues/221
+    resource: https://github.com/okfit-dev/okfit/issues/221
 generated:
   by: okfit/claude-code
   at: 2026-11-21T01:53:33Z

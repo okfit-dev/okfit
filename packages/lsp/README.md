@@ -1,6 +1,6 @@
 # @okfit/lsp
 
-Language Server Protocol server for [okfit](https://github.com/spencerbeggs/okfit). Publishes background diagnostics for an Open Knowledge Format bundle into any LSP client, Claude Code included.
+Language Server Protocol server for [okfit](https://github.com/okfit-dev/okfit). Publishes background diagnostics for an Open Knowledge Format bundle into any LSP client, Claude Code included.
 
 > **Part of the okfit kit.** Most users want **[@okfit/plugin](https://www.npmjs.com/package/@okfit/plugin)**, which pulls this package in automatically and launches this server through the Claude Code plugin's `lspServers.okfit` entry.
 

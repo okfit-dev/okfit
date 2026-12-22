@@ -20,6 +20,34 @@
 * Updated Core
 * Updated Profiles
 * Added The profile contract
+* Updated A PreToolUse guard denies agent writes into a read-only checkout, from a bundled Node script that caches the CLI's answer
+* Updated A bundle is a path, and a mount is how it gets there
+* Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context
+* Updated A bundle's project root is its own, and a reference root widens what okfit may read
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated A cited file that other checkouts cannot see is a lint, split by whether it is ignored
+* Updated A knowledge repository is flat, one directory per bundle, and one or several repositories are both supported
+* Updated A reference to another bundle or to code is name:path, declared per bundle, with four outcomes
+* Updated AI Plugins
+* Updated Access is read or read-write, and okfit's own writers refuse a read-only bundle
+* Updated Agents submit per task and generated files are regenerated, not merged
+* Updated Each bundle picks its own profile, and one Project at the bundle root is a per-bundle rule
+* Updated Heading anchors match github-slugger, through the kit's slugger
+* Updated Several bundles, mounted bundles and visibility
+* Updated Tests run in tiers chosen by file name and two named lists, and e2e children run built siblings
+* Updated The MCP server writes through one tool, and only the two safe migration fixes
+* Updated The PostToolUse hook keeps only conformance blocking and the generated.by check, once the language server delivers lint and profile findings
+* Updated The carrier keeps its front ends' bin names, proven under allowSharedBins
+* Updated The fact graph is the kit's @effected/facts, a contract over effect/reactivity
+* Updated The language and MCP servers survive a stray crash once serving, and exit on one before
+* Updated The plugin declares a minimum CLI version and the context envelope reports the CLI's
+* Updated The software-project vocabulary grows a fourth time from open migration findings
+* Updated The software-project vocabulary grows a second time from the effected and tsdoctor migrations
+* Updated The software-project vocabulary grows a third time from the silk action migrations
+* Updated The software-project vocabulary grows from what migrations could not express
+* Updated mount holds a submodule's pin, update moves and stages it, and okfit never commits in the consumer repository
+* Updated okfit bundles submit carries a checkout's edits to its knowledge repository by the flow it declares, one pull request in flight per checkout
+* Updated okfit manages only the checkouts that declare a kind, and shares nothing with silk's .repos/
 
 ## 2026-12-20
 

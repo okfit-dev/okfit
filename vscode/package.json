@@ -6,13 +6,13 @@
 	"description": "Diagnostics, navigation and a concept explorer for Open Knowledge Format (OKF) bundles, powered by the okfit language server.",
 	"categories": ["Linters", "Programming Languages"],
 	"keywords": ["okf", "open-knowledge-format", "okfit", "knowledge", "documentation", "lsp"],
-	"homepage": "https://github.com/spencerbeggs/okfit/tree/main/vscode#readme",
+	"homepage": "https://github.com/okfit-dev/okfit/tree/main/vscode#readme",
 	"bugs": {
-		"url": "https://github.com/spencerbeggs/okfit/issues"
+		"url": "https://github.com/okfit-dev/okfit/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/spencerbeggs/okfit.git",
+		"url": "git+https://github.com/okfit-dev/okfit.git",
 		"directory": "vscode"
 	},
 	"license": "MIT",
@@ -69,7 +69,7 @@
 			},
 			{
 				"view": "okfit.concepts",
-				"contents": "No OKF bundle found in this workspace.\nAn OKF bundle is an `okf/` directory described by an okfit config file (`.okfit.toml`, `okfit.toml` or `.config/okfit.toml`).\n[Learn about okfit](https://github.com/spencerbeggs/okfit#readme)",
+				"contents": "No OKF bundle found in this workspace.\nAn OKF bundle is an `okf/` directory described by an okfit config file (`.okfit.toml`, `okfit.toml` or `.config/okfit.toml`).\n[Learn about okfit](https://github.com/okfit-dev/okfit#readme)",
 				"when": "!okfit.hasBundle && !okfit.serverTooOld"
 			}
 		],

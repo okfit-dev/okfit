@@ -8,7 +8,7 @@ tags:
 status: draft
 sources:
   - id: okfit-361
-    resource: https://github.com/spencerbeggs/okfit/issues/361
+    resource: https://github.com/okfit-dev/okfit/issues/361
   - id: owner-ruling
     resource: conversation with the repository owner
     author: human:spencer
@@ -17,10 +17,10 @@ sources:
     resource: ../../packages/core/src/internal/checks/brokenLinks.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T18:32:25Z
+  at: 2026-12-21T19:41:21Z
 x-okfit-integrity:
   generated:
-    body: 45c93a558a3dd866
+    body: 8bc3c1c9e007d011
 ---
 
 # Heading anchors match github-slugger, through the kit's slugger
@@ -61,6 +61,6 @@ hint naming the new slug. Measured on 2026-11-05 across this bundle and 18 other
 in local checkouts, 17 of 231 inline fragment links change this way, 16 in
 effected and 1 in vitest-agent; this bundle has none.
 
-[^okfit-361]: <https://github.com/spencerbeggs/okfit/issues/361>
+[^okfit-361]: <https://github.com/okfit-dev/okfit/issues/361>
 [^owner-ruling]: conversation with the repository owner
 [^lint-rules]: `packages/core/src/internal/checks/brokenLinks.ts`

@@ -30,7 +30,7 @@ import { loadOwnContext } from "../internal/servedSet.js";
  * its path resolved and the open file's `dev` and `ino` compared with the resolved path's, so a file, or a directory
  * above it, that links out of the bundle (or dangles) is refused with a `links out of the bundle` message. A link at
  * the file itself is refused even when swapped in during the read; a race through a directory above the file cannot win on
- * Linux (the open file's true path must lie under the root) and can still win elsewhere (spencerbeggs/okfit#524). A file replaced under the read is answered with a "changed while it was read" message, never
+ * Linux (the open file's true path must lie under the root) and can still win elsewhere (okfit-dev/okfit#524). A file replaced under the read is answered with a "changed while it was read" message, never
  * labelled a link. A link that stays inside the bundle, and a hard link to a file under the root, are served.
  *
  * If the own bundle fails to load at boot (bad config, missing bundle root), one line is logged and nothing is

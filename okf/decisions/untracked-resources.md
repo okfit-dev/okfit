@@ -9,7 +9,7 @@ generated:
   at: 2026-12-12T18:32:25Z
 status: draft
 sources:
-  - resource: https://github.com/spencerbeggs/okfit/issues/279
+  - resource: https://github.com/okfit-dev/okfit/issues/279
     title: "validate: error on references to untracked or gitignored files"
 x-okfit-integrity:
   generated:

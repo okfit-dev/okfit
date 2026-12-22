@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T03:58:47Z
+  at: 2026-12-21T19:41:21Z
 tags:
   - architecture
 verified:
@@ -39,7 +39,7 @@ verified:
     at: 2026-12-05T23:43:56Z
 x-okfit-integrity:
   generated:
-    body: 3a2ed829834fc4a7
+    body: 360b3fe73b130f72
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:56Z
@@ -118,7 +118,7 @@ checkouts, declared bundles, types, index, tags):
    "is not a directory", or "cannot be read (check its permissions)". A link to a
    readable directory is present. The types still print (they come from config).
    Every variant ends with one `Run okfit as:` line naming the command an agent's
-   own shell runs okfit with ([#536](https://github.com/spencerbeggs/okfit/issues/536)):
+   own shell runs okfit with ([#536](https://github.com/okfit-dev/okfit/issues/536)):
    when the project has `node_modules/.bin/okfit`, the exec form of its package
    manager (`pnpm exec okfit`, `npx --no-install okfit`, `yarn run okfit`,
    `bunx --no-install okfit`; the yarn form has not yet been run against yarn), read as the repository's husky `post-merge` hook reads
@@ -315,15 +315,15 @@ written file itself: when the config sets `actors.agent`, a concept file
 (frontmatter with a top-level `type:`; never `index.md` or `log.md`, and never a typeless file such as a listed
 `README.md`; CRLF line endings and a leading BOM read like LF) whose frontmatter has no `generated.by`
 blocks on `Write` and warns on `Edit`, with the exact `by:` value to add
-in the message ([#74](https://github.com/spencerbeggs/okfit/issues/74):
+in the message ([#74](https://github.com/okfit-dev/okfit/issues/74):
 the okf-authoring rule alone reached 109 of 268 concepts under one
 brief, and this hook is the one place that knows the write came from the
 agent). A `Bash` call gets that check, plus the non-concept guard for an authoring
 write (one scoped validate, only when a target is typeless), and no
-conformance check ([#223](https://github.com/spencerbeggs/okfit/issues/223)): the hook
+conformance check ([#223](https://github.com/okfit-dev/okfit/issues/223)): the hook
 reads `tool_input.command` with the access guard's shell parser
 (`hooks/post-tool-use/write-targets.mjs`, bundled from `src/validate/` and the guard's
-`targets.ts`, [#548](https://github.com/spencerbeggs/okfit/issues/548)) before it spawns
+`targets.ts`, [#548](https://github.com/okfit-dev/okfit/issues/548)) before it spawns
 `okfit context`, so a command with no `.md` write target costs nothing. A `cd` is
 followed, a heredoc body or quoted text is not a command, relative targets resolve
 against the call's `cwd`, and `$CLAUDE_PROJECT_DIR` is the one variable expanded; with

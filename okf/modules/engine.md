@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T04:11:00Z
+  at: 2026-12-21T19:41:21Z
 x-okfit-integrity:
   generated:
-    body: 3fdeb3978a2cf0b6
+    body: 7e844bce2c37a839
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -378,7 +378,7 @@ open the file and compare its `dev` and `ino` with `lstat` of the real path; on
 Linux they also require the open file's true path (`readlink` of
 `/proc/self/fd/<fd>`) to lie under the root, which closes the race through a
 directory above the file, while elsewhere it can still win, because the open and
-the resolution are separate steps on the path (see spencerbeggs/okfit#524). The
+the resolution are separate steps on the path (see okfit-dev/okfit#524). The
 reads that edit a file (`verify`, `verify --revoke`, `sync`, `sync
 --publication` and `mv`) go through `readConfined` (`sync/write.ts`), the kit's
 `AtomicFile.readText` with `confineTo`, which refuses a link and checks again

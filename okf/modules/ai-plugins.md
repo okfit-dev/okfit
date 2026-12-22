@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:11:20Z
+  at: 2026-12-21T19:41:21Z
 x-okfit-integrity:
   generated:
-    body: 00f3bab5b232bd65
+    body: 57bac15e269b4f57
 ---
 
 # AI Plugins
@@ -98,7 +98,7 @@ own, with a header saying a call names a bundle), one line per type, tag names, 
 checkouts, and the command an agent's shell runs okfit with (`pnpm exec okfit`,
 `npx --no-install okfit`, `yarn run okfit` (not yet run against yarn) or `bunx --no-install okfit` when the
 project installs okfit, read from the package manager it declares, else `okfit`),
-which the skills defer to ([#536](https://github.com/spencerbeggs/okfit/issues/536));
+which the skills defer to ([#536](https://github.com/okfit-dev/okfit/issues/536));
 the deep detail is the MCP tools' job (`plugin/README.md:77-87`,
 [the hooks contract](../interfaces/plugin-hooks-contract.md)). `PostToolUse`
 fires on `Write|Edit|Bash`: validation needs the edited file on disk, and

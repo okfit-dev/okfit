@@ -15,17 +15,17 @@ sources:
     title: The workspace-wide scan that no src/ or __test__/ imports effect/reactivity.
   - resource: https://github.com/spencerbeggs/effected/issues/1586
     title: The kit ticket that made the graph a package.
-  - resource: https://github.com/spencerbeggs/okfit/issues/594
+  - resource: https://github.com/okfit-dev/okfit/issues/594
     title: The parent ticket, under epic 591, that built the graph inside the engine.
-  - resource: https://github.com/spencerbeggs/okfit/issues/611
+  - resource: https://github.com/okfit-dev/okfit/issues/611
     title: The port of the fact graph into the effected kit.
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T00:42:41Z
+  at: 2026-12-21T19:41:21Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: d685eb0be3b73f84
+    body: 11c4aa0899bed5d3
   verified:
     by: human:spencer
     at: 2026-12-11T05:46:10Z
@@ -56,7 +56,7 @@ unstable surface spread through the engine.
 The graph was first written inside `@okfit/engine` (`src/facts/`), so that the
 first engine slice did not wait on a cross-repository loop. It knew nothing of
 markdown or OKF, and it moved to the kit as `@effected/facts`
-(spencerbeggs/effected#1586, spencerbeggs/okfit#611). The engine now imports it
+(spencerbeggs/effected#1586, okfit-dev/okfit#611). The engine now imports it
 from there and carries no fact-graph code of its own.
 
 ## Decision

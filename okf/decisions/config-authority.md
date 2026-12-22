@@ -10,7 +10,7 @@ sources:
     title: readGoverning reads and merges a bundle's own config and strips the misplaced keys.
   - resource: ../../packages/core/src/LintTable.ts
     title: The config-misplaced-key and bundle-config-invalid codes.
-  - resource: https://github.com/spencerbeggs/okfit/issues/444
+  - resource: https://github.com/okfit-dev/okfit/issues/444
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code

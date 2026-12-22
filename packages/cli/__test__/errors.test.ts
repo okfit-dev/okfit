@@ -214,7 +214,7 @@ describe("renderFailure", () => {
 		const lines = renderDefect(new Error("boom"));
 		assert.isTrue(lines[0]?.startsWith("error: "));
 		assert.isTrue(lines[0]?.includes("boom"));
-		assert.strictEqual(lines.at(-1), "Please report at https://github.com/spencerbeggs/okfit/issues");
+		assert.strictEqual(lines.at(-1), "Please report at https://github.com/okfit-dev/okfit/issues");
 	});
 
 	it("indents the later lines of a defect's message, so a quoted line cannot pass for okfit's own output", () => {
@@ -648,7 +648,7 @@ describe("renderFailure: no refusal starts a line from a break inside a value (#
 				JSON.stringify(lines),
 			);
 			assert.strictEqual(lines.filter((line) => line.startsWith("error:")).length, 1, JSON.stringify(lines));
-			assert.strictEqual(lines.at(-1), "Please report at https://github.com/spencerbeggs/okfit/issues");
+			assert.strictEqual(lines.at(-1), "Please report at https://github.com/okfit-dev/okfit/issues");
 		});
 	}
 });

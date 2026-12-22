@@ -16,7 +16,7 @@ sources:
     title: Repository identities are compared after normalising.
   - resource: ../../packages/core/src/LintTable.ts
     title: The four reference lint codes and their default severities.
-  - resource: https://github.com/spencerbeggs/okfit/issues/444
+  - resource: https://github.com/okfit-dev/okfit/issues/444
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
