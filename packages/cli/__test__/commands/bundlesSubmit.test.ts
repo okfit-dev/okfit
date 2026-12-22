@@ -535,6 +535,23 @@ describe("the settle step's notes on a submit", () => {
 		assert.deepStrictEqual((rowOf(outcome).settled as { unapplied: unknown }).unapplied, ["alpha/gone.md"]);
 	});
 
+	it("names a conflict path that leads out of the checkout; without one there is no key", () => {
+		const outcome = { ...submitted(), settled: step({ outside: ["escape/x.md"] }) };
+		assert.deepStrictEqual(humanSubmit([outcome]).slice(1), [
+			"alpha: no longer waiting for a conflict in: escape/x.md (it leads out of the checkout)",
+		]);
+		assert.deepStrictEqual((rowOf(outcome).settled as { outside?: unknown }).outside, ["escape/x.md"]);
+		const two = { ...submitted(), settled: step({ conflicted: ["a.md"], outside: ["escape/x.md", "/etc/passwd"] }) };
+		assert.deepStrictEqual(humanSubmit([two]).slice(1), [
+			"alpha: conflict markers in: a.md",
+			"alpha: no longer waiting for a conflict in: escape/x.md, <outside the checkout> (they lead out of the checkout)",
+		]);
+		assert.notProperty(
+			rowOf({ ...submitted(), settled: step({ saved: ["okfit-settle/a.patch"] }) }).settled,
+			"outside",
+		);
+	});
+
 	it("record and GitHub values go through settle's own checks: no hostile topic or path reaches a line", () => {
 		const outcome = {
 			...submitted(),

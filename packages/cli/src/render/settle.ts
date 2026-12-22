@@ -17,6 +17,7 @@ const KNOWN_REASONS: ReadonlySet<string> = new Set(Object.values(REASONS));
 /** An entry's position in the record, `#<n>` from 1: what an outcome names an entry whose topic is not a topic, and what `--drop` takes for it. */
 export const POSITION = /^#[1-9][0-9]{0,8}$/;
 const OPERATION = /^[A-Za-z0-9_.-]{1,40}$/;
+const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 /** The checkout-level failure (the fetch, say) has no entry: its topic is empty. */
 const NO_TOPIC = "";
 
@@ -48,6 +49,9 @@ const positive = (n: number): number => (Number.isSafeInteger(n) && n > 0 ? n : 
 const reasonOf = (reason: string): string => (KNOWN_REASONS.has(reason) ? reason : UNKNOWN_REASON);
 
 const operationOf = (operation: string): string => (OPERATION.test(operation) ? operation : "unknown");
+
+/** A commit id as an object id, else `unknown`. */
+const commitOf = (id: string): string => (OBJECT_ID.test(id) ? id : "unknown");
 
 const checkOf = (name: string): string => oneLine(name).slice(0, 80);
 
@@ -98,6 +102,10 @@ const OutcomeRow = Schema.Struct({
 	patch: Schema.optionalKey(Schema.String),
 	action: Schema.optionalKey(Schema.String),
 	operation: Schema.optionalKey(Schema.String),
+	/** On a dropped row only: `true` when none of the entry's commits could be read, so nothing was saved. */
+	unsaved: Schema.optionalKey(Schema.Boolean),
+	/** On a dropped row only: the commit the patch was read from, when okfit did not make it. */
+	from: Schema.optionalKey(Schema.String),
 	/** What the agent does next, one of four fixed words: `submit`, `drop`, `settle` or `none`. */
 	next: NextWord,
 });
@@ -167,6 +175,8 @@ const outcomeRow = (outcome: SettleOutcome, view: SettleView, checkout: string):
 			return {
 				...base,
 				...Option.match(outcome.patch, { onNone: () => ({}), onSome: (path) => ({ patch: patch(path) }) }),
+				...(outcome.unsaved === undefined ? {} : { unsaved: outcome.unsaved }),
+				...(outcome.from === undefined ? {} : { from: commitOf(outcome.from) }),
 			};
 	}
 };
@@ -246,6 +256,8 @@ const FOREGROUND: Readonly<Record<"land" | "resolve" | "withdraw" | "sign" | "fi
 };
 
 const APPLY = "git apply <path> from the checkout to take it back, then delete the file";
+/** A backup is no plain way back: some of its edits may be in the working tree again, so no command is offered for it. */
+const MAY_HOLD = "may hold edits that are not in the checkout; okfit keeps these files until you delete them";
 
 /** What the human renderer prints: `stdout` is okfit's own text, `stderr` the diagnostic detail lines. */
 export interface HumanSettle {
@@ -333,8 +345,14 @@ const humanOwn = (outcome: SettleOutcome, name: string, view: SettleView, checko
 					head(
 						"dropped",
 						Option.match(outcome.patch, {
-							onNone: () => "the pull request was left open",
-							onSome: (path) => `the pull request was left open; its change is saved as ${patch(path)}`,
+							onNone: () =>
+								`the pull request was left open${outcome.unsaved === true ? "; its commit could not be read, so nothing was saved" : ""}`,
+							onSome: (path) =>
+								`the pull request was left open; its change is saved as ${patch(path)}${
+									outcome.from === undefined
+										? ""
+										: `, read from commit ${commitOf(outcome.from).slice(0, 12)}, which okfit did not make: check that it is yours`
+								}`,
 						}),
 					),
 				],
@@ -362,7 +380,9 @@ const humanSettled = (report: Extract<SettleReport, { _tag: "Settled" }>, view: 
 						`${name}saved, check it: ${paths(report.unapplied)} (okfit could not confirm the edit is fully in the working tree; the saved patch holds it)`,
 					]),
 			...(report.saved.length === 0 ? [] : [`${name}saved by this run: ${patches(report.saved)} (${APPLY})`]),
-			...(report.leftover.length === 0 ? [] : [`${name}left by earlier runs: ${patches(report.leftover)} (${APPLY})`]),
+			...(report.leftover.length === 0
+				? []
+				: [`${name}backups left behind: ${patches(report.leftover)} (${MAY_HOLD})`]),
 			...(report.overwrittenGenerated.length === 0
 				? []
 				: [`${name}generated files whose working edits were replaced: ${paths(report.overwrittenGenerated)}`]),
@@ -407,7 +427,8 @@ export const humanSettle = (reports: ReadonlyArray<SettleReport>, view: SettleVi
 /**
  * What `okfit bundles submit --format json` adds as `settled` when the settle step a submit runs first did something to
  * the checkout: the pull requests it `landed` and `withdrew` (`topic`, `pr`, and a withdrawn change's `patch`), and the
- * `saved`, `unapplied`, `leftover` and `conflicted` lists, each value checked and placed as a settle row's.
+ * `saved`, `unapplied`, `leftover` and `conflicted` lists, each value checked and placed as a settle row's. `outside`,
+ * only when there is one, lists the conflict paths the submit no longer waits for, since they lead out of the checkout.
  *
  * @public
  */
@@ -418,6 +439,7 @@ export const SettledStep = Schema.Struct({
 	unapplied: Schema.Array(Schema.String),
 	leftover: Schema.Array(Schema.String),
 	conflicted: Schema.Array(Schema.String),
+	outside: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 /** @public */
 export type SettledStep = typeof SettledStep.Type;
@@ -440,17 +462,33 @@ export const settledStepRow = (checkout: string, step: SubmitSettled, view: Sett
 		unapplied: step.unapplied.map(path),
 		leftover: step.leftover.map(patch),
 		conflicted: step.conflicted.map(path),
+		...(step.outside === undefined ? {} : { outside: step.outside.map(path) }),
 	};
+};
+
+/** The line for the conflict paths a submit no longer waits for, none when there is none. */
+const outsideLines = (checkout: string, outside: ReadonlyArray<string>, view: SettleView): ReadonlyArray<string> => {
+	if (outside.length === 0) return [];
+	const { path } = placed(view, checkout);
+	const lead = outside.length === 1 ? "it leads" : "they lead";
+	return [
+		`${oneLine(checkout)}: no longer waiting for a conflict in: ${outside.map(path).join(", ")} (${lead} out of the checkout)`,
+	];
 };
 
 /**
  * The lines a submit prints under its own for what its settle step did, in the settle report's wording: a landed and a
- * withdrawn pull request each, then the conflicted, unapplied ("saved, check it"), saved and leftover lists.
+ * withdrawn pull request each, then the conflicted, unapplied ("saved, check it"), saved and leftover lists,
+ * and last the conflict paths the submit no longer waits for because they lead out of the checkout.
  *
  * @public
  */
-export const settledStepLines = (checkout: string, step: SubmitSettled, view: SettleView = {}): ReadonlyArray<string> =>
-	humanSettled(
+export const settledStepLines = (
+	checkout: string,
+	step: SubmitSettled,
+	view: SettleView = {},
+): ReadonlyArray<string> => [
+	...humanSettled(
 		{
 			_tag: "Settled",
 			checkout,
@@ -468,4 +506,6 @@ export const settledStepLines = (checkout: string, step: SubmitSettled, view: Se
 			overwrittenGenerated: [],
 		},
 		view,
-	).stdout;
+	).stdout,
+	...outsideLines(checkout, step.outside ?? [], view),
+];

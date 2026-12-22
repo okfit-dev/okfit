@@ -231,6 +231,35 @@ describe("humanSettle", () => {
 		]);
 	});
 
+	it("dropped with nothing saved says so, in text and JSON; a plain drop has no such key", () => {
+		const lost = settled([{ _tag: "Dropped", topic: "fix-a", patch: Option.none(), unsaved: true }]);
+		assert.deepStrictEqual(out([lost]), [
+			"kb: dropped fix-a: the pull request was left open; its commit could not be read, so nothing was saved",
+		]);
+		assert.isTrue(documentOf([lost]).checkouts[0]?.outcomes?.[0]?.unsaved);
+		const plain = settled([{ _tag: "Dropped", topic: "fix-a", patch: Option.none() }]);
+		assert.notProperty(documentOf([plain]).checkouts[0]?.outcomes?.[0], "unsaved");
+		assert.notProperty(documentOf([plain]).checkouts[0]?.outcomes?.[0], "from");
+		assert.strictEqual(settleExitCode([lost]), 0);
+	});
+
+	it("dropped with a patch from a commit okfit did not make names that commit", () => {
+		const from = "a".repeat(40);
+		const report = settled([{ _tag: "Dropped", topic: "fix-a", patch: Option.some("okfit-settle/fix-a.patch"), from }]);
+		assert.deepStrictEqual(out([report]), [
+			"kb: dropped fix-a: the pull request was left open; its change is saved as .git/okfit-settle/fix-a.patch, read from commit aaaaaaaaaaaa, which okfit did not make: check that it is yours",
+		]);
+		assert.strictEqual(documentOf([report]).checkouts[0]?.outcomes?.[0]?.from, from);
+	});
+
+	it("the two record reasons print, with a drop as the next step", () => {
+		for (const reason of [REASONS.untrustedCommit, REASONS.orphanCommit]) {
+			const report = settled([needsResolution({ reason, paths: [], pr: 0 })]);
+			assert.include(out([report]).join("\n"), reason);
+			assert.strictEqual(documentOf([report]).checkouts[0]?.outcomes?.[0]?.next, "drop");
+		}
+	});
+
 	it("busy says another okfit run holds the checkout", () => {
 		assert.deepStrictEqual(out([{ _tag: "Busy", checkout: "kb" }]), [
 			"kb: busy: another okfit run holds this checkout",
@@ -255,7 +284,7 @@ describe("humanSettle", () => {
 		});
 	});
 
-	it("lists saved patches and leftover ones separately, each with what to do", () => {
+	it("lists saved patches and leftover ones separately, the leftover ones with no command", () => {
 		const lines = out([
 			settled([], {
 				saved: ["okfit-settle/a.patch"],
@@ -264,8 +293,19 @@ describe("humanSettle", () => {
 		]);
 		assert.deepStrictEqual(lines, [
 			"kb: saved by this run: .git/okfit-settle/a.patch (git apply <path> from the checkout to take it back, then delete the file)",
-			"kb: left by earlier runs: .git/okfit-settle/old.patch (git apply <path> from the checkout to take it back, then delete the file)",
+			"kb: backups left behind: .git/okfit-settle/old.patch (may hold edits that are not in the checkout; okfit keeps these files until you delete them)",
 		]);
+	});
+
+	it("nothing in flight but a backup left behind: that one line, exit 0", () => {
+		const report = settled([], { leftover: ["okfit-settle/old.patch"] });
+		assert.deepStrictEqual(humanSettle([report]), {
+			stdout: [
+				"kb: backups left behind: .git/okfit-settle/old.patch (may hold edits that are not in the checkout; okfit keeps these files until you delete them)",
+			],
+			stderr: [],
+		});
+		assert.strictEqual(settleExitCode([report]), 0);
 	});
 
 	it("unapplied is saved, check it, never lost", () => {
@@ -405,6 +445,12 @@ describe("a hostile in-flight record never reaches a renderer's output", () => {
 				{ _tag: "Withdrawn", topic: "ok-topic", pr: 3, patch: "/Users/victim/patch\n.patch" },
 				{ _tag: "Failed", topic: "ok-topic", operation: `push\nforged ${ESC}[0m`, message: "diagnostic-secret" },
 				{ _tag: "Landed", topic: "ok-topic", pr: Number.NaN },
+				{
+					_tag: "Dropped",
+					topic: "ok-topic",
+					patch: Option.some("okfit-settle/ok.patch"),
+					from: `${ESC}[2J\nforged line`,
+				},
 			],
 			{
 				conflicted: [`${ESC}[31mred\nforged`],
