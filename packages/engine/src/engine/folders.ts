@@ -157,9 +157,10 @@ export const isFolderChange = (change: EngineChange): boolean =>
 	change._tag === "ConfigRemoved";
 
 /**
- * Whether two sites are the same: the same phase, the same path and project config (or both without one) and the same range
- * (or both without one). A TOML syntax error's message ends `<Code> at <line>:<column>`, so a moved error usually differs there already; the
- * range is compared as well because it holds the offset and length, which a line and column do not.
+ * Whether two sites are the same: the same phase, the same path and project config (or both without one) and the
+ * same range (or both without one). A TOML syntax error's message ends `<Code> at <line>:<column>`, so a moved error
+ * usually differs there already; the range is compared as well because it holds the offset and length, which a line
+ * and column do not.
  */
 const sameSite = (a: FailureSite, b: FailureSite): boolean => {
 	if (a.phase !== b.phase || Option.getOrUndefined(a.path) !== Option.getOrUndefined(b.path)) return false;
