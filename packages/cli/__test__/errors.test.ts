@@ -11,6 +11,7 @@ import {
 	DocumentPathError,
 	InitOverwriteError,
 	MoveError,
+	MoveWriteError,
 	NewError,
 	NotAPublicationError,
 	ProjectGitError,
@@ -566,6 +567,15 @@ describe("renderFailure: no refusal starts a line from a break inside a value (#
 		"MoveError (aliased)": (v) => new MoveError({ reason: "aliased", detail: MoveError.list([v("a"), v("b")]) }),
 		"MoveError (write-refused)": (v) =>
 			new MoveError({ reason: "write-refused", detail: MoveError.list([v("a"), v("b")]) }),
+		MoveWriteError: (v) =>
+			new MoveWriteError({
+				file: v("a"),
+				reason: v("b"),
+				written: [v("c")],
+				from: "x.md",
+				to: "y.md",
+				finish: "run-again",
+			}),
 		"NewError (unknown-type)": (v) => new NewError({ reason: "unknown-type", type: v("a"), known: [v("b"), v("c")] }),
 		"NewError (destination-exists)": (v) => new NewError({ reason: "destination-exists", type: v("a"), file: v("b") }),
 		"NewError (symlinked)": (v) => new NewError({ reason: "symlinked", type: v("a"), file: v("b") }),

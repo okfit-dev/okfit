@@ -14,7 +14,7 @@ import type { BundleEntry } from "../config/set.js";
 import { classifyLink } from "../confinement.js";
 import { rerecordBodyDigest } from "../edits/bodyDigest.js";
 import type { BundleReadOnlyError, TargetResolutionError } from "../errors.js";
-import { MoveError } from "../errors.js";
+import { MoveError, MoveWriteError } from "../errors.js";
 import { keyRenamesFor, legacyIntegrity } from "../sync/legacyKeys.js";
 import { readConfined, writeConfined } from "../sync/write.js";
 import { Targets } from "../targets/resolve.js";
@@ -69,7 +69,7 @@ export interface RunMoveOptions extends PlanMoveOptions {
 	readonly entry: BundleEntry;
 }
 
-/** Every failure {@link planMove} and {@link runMove} can raise. @public */
+/** Every failure {@link planMove} can raise; {@link runMove} adds the ones of its writes. @public */
 export type PlanError = MoveError | TargetResolutionError | BundleLoadError | PlatformError.PlatformError;
 
 const withMd = (value: string): string => (value.endsWith(".md") ? value : `${value}.md`);
@@ -378,9 +378,13 @@ export const planMove = (
  * No edit made since the plan read a file is written over (#537): once the destination's directories stand, every file
  * the plan was computed from, rewritten or not, is read again, and one that changed or is gone refuses the move
  * ({@link MoveError} `changed-during-read`) with nothing written. Each file is compared once more just before its own
- * write; a change met there refuses too, with the files before it already rewritten. The destination is checked again
- * before the first write and before the rename, so a file or link that appeared there is not replaced
- * (`destination-exists`). An edit saved between the last check and the write or rename call itself is not seen.
+ * write; a change met there stops the move too. The destination is checked again before the first write
+ * (`destination-exists`) and before the rename, so a file or link that appeared there is not replaced. An edit saved
+ * between the last check and the write or rename call itself is not seen.
+ *
+ * A failure once the writes have begun that is not a link is a {@link MoveWriteError}: it names the file, every file
+ * already written, and how to finish the move, by running it again or, once the moved file's own links were rewritten
+ * for its new place, by the rename alone. An interrupt during the writes waits until the move is made.
  *
  * No write goes through a link (#534): each is confined to the bundle root, and the destination's directories are made
  * one level at a time inside it, each checked as it is made, and checked again right before the rename. A link swapped
@@ -399,7 +403,7 @@ export const runMove = Effect.fn("Move.run")(function* (
 	options: RunMoveOptions,
 ): Effect.fn.Return<
 	{ readonly plan: MovePlan; readonly bundleRoot: string; readonly dryRun: boolean },
-	PlanError | BundleReadOnlyError,
+	PlanError | MoveWriteError | BundleReadOnlyError,
 	FileSystem.FileSystem | Path.Path | Digest.Digest
 > {
 	const fs = yield* FileSystem.FileSystem;
@@ -423,32 +427,51 @@ export const runMove = Effect.fn("Move.run")(function* (
 		const changed = yield* stillAsLoaded(sources);
 		if (changed.length > 0)
 			return yield* new MoveError({ reason: "changed-during-read", detail: MoveError.list(changed) });
-		const destinationFree = Effect.gen(function* () {
-			if (yield* occupied(plan.toPath)) return yield* new MoveError({ reason: "destination-exists", detail: plan.to });
-		});
-		yield* destinationFree;
+		if (yield* occupied(plan.toPath)) return yield* new MoveError({ reason: "destination-exists", detail: plan.to });
+		const moved = plan.edits.find((edit) => edit.path === plan.to);
+		// Once the moved file's own links were computed for its new place, a second run would compute them again from the
+		// old one and break them: only the rename is left to do. Until then a second run is safe.
+		let finish: MoveWriteError["finish"] = "run-again";
+		const failed = (file: string, reason: string) =>
+			new MoveWriteError({ file, reason, written: [...written], from: plan.from, to: plan.to, finish });
+		const failedAt = (file: string) => (error: PlatformError.PlatformError) => failed(file, error.message);
 		/** Writes `edit` over `file`, where it is before the rename, unless the file no longer holds what the edit was made from. */
 		const write = Effect.fnUntraced(function* (file: string, edit: MoveEdit) {
 			const target = path.join(options.bundleRoot, file);
-			// A file that is gone or cannot be read any more has changed as surely as one that was edited.
-			const read = yield* readConfined(options.bundleRoot, target).pipe(Effect.orElseSucceed(() => undefined));
+			// A file that is gone has changed as surely as one that was edited.
+			const read = yield* readConfined(options.bundleRoot, target).pipe(
+				Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)),
+				Effect.mapError(failedAt(file)),
+			);
 			if (read !== undefined && "refused" in read) return yield* refuse(file);
-			if (read?.text !== edit.before)
-				return yield* new MoveError({ reason: "changed-during-read", detail: MoveError.list([file]) });
-			const refused = yield* writeConfined(options.bundleRoot, target, edit.text);
+			if (read?.text !== edit.before) {
+				// Before the first write nothing was done, and the refusal says so.
+				if (written.length === 0)
+					return yield* new MoveError({ reason: "changed-during-read", detail: MoveError.list([file]) });
+				return yield* failed(file, "it changed since okfit mv read it");
+			}
+			const refused = yield* writeConfined(options.bundleRoot, target, edit.text).pipe(Effect.mapError(failedAt(file)));
 			if (refused !== undefined) return yield* refuse(file);
 			written.push(file);
 		});
-		for (const edit of plan.edits) {
-			if (edit.path !== plan.to) yield* write(edit.path, edit);
-		}
-		const moved = plan.edits.find((edit) => edit.path === plan.to);
-		if (moved !== undefined) yield* write(plan.from, moved);
-		// The rename lands the file in the destination directory: a link there, swapped in after the plan, would
-		// carry it out of the bundle (or into another directory of it).
-		yield* makeDestination;
-		yield* destinationFree;
-		yield* fs.rename(plan.fromPath, plan.toPath);
+		// An interrupt waits for the writes and the rename: it never leaves the move half made.
+		yield* Effect.uninterruptible(
+			Effect.gen(function* () {
+				for (const edit of plan.edits) {
+					if (edit.path !== plan.to) yield* write(edit.path, edit);
+				}
+				if (moved !== undefined) {
+					yield* write(plan.from, moved);
+					if (moved.text !== moved.before) finish = "rename";
+				}
+				// The rename lands the file in the destination directory: a link there, swapped in after the plan, would
+				// carry it out of the bundle (or into another directory of it).
+				yield* makeDestination.pipe(Effect.catchTag("PlatformError", (error) => failedAt(plan.to)(error)));
+				if (yield* occupied(plan.toPath))
+					return yield* failed(plan.to, "a file appeared there after the move was planned");
+				yield* fs.rename(plan.fromPath, plan.toPath).pipe(Effect.mapError(failedAt(plan.to)));
+			}),
+		);
 	}
 	return { plan, bundleRoot: options.bundleRoot, dryRun: options.dryRun };
 });

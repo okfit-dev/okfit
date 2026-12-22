@@ -557,6 +557,39 @@ export class MoveError extends Schema.TaggedError<MoveError>()("MoveError", {
 	}
 }
 
+/**
+ * `okfit mv` failed after it began to write, for a reason that is not a link (that is {@link MoveError}
+ * `write-refused`): a file could not be read back or written, the last rename failed, a file changed after the first
+ * write, or one appeared at the destination. Nothing is rolled back. Exit 3, as for {@link MigrationWriteError}.
+ *
+ * @public
+ */
+export class MoveWriteError extends Schema.TaggedError<MoveWriteError>()("MoveWriteError", {
+	/** The file that failed; another bundle's is `<path> (bundle <name>)`, here and in `written`. */
+	file: Schema.String,
+	reason: Schema.String,
+	/** In the order they were written; the moved file by its old path. */
+	written: Schema.Array(Schema.String),
+	from: Schema.String,
+	to: Schema.String,
+	/**
+	 * `rename` once the moved file's links were rewritten for its new place while it is still at the old one: a second
+	 * run would compute them again from the old place and break them.
+	 */
+	finish: Schema.Literals(["run-again", "rename"]),
+}) {
+	override readonly [Runtime.errorExitCode] = 3;
+	override get message(): string {
+		const done =
+			this.written.length === 0 ? "no file was written before it" : `already written: ${this.written.join(", ")}`;
+		const finish =
+			this.finish === "run-again"
+				? "run okfit mv again to finish the move"
+				: `once nothing is at ${this.to}, rename ${this.from} to ${this.to} by hand to finish the move`;
+		return `could not write ${this.file}: ${this.reason}; ${done}; ${finish}`;
+	}
+}
+
 /** `text` quoted in a message as one plain line, every hidden character written as a marker (`<U+202E>`). */
 const quoted = (text: string): string => JSON.stringify(UntrustedText.line(text, { invisible: "reveal", limit: 200 }));
 

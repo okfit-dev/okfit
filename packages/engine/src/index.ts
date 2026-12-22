@@ -75,6 +75,7 @@ export {
 	InitOverwriteError,
 	MigrationWriteError,
 	MoveError,
+	MoveWriteError,
 	NewError,
 	QueryConceptNotFoundError,
 	QuerySelectionError,

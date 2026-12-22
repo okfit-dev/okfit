@@ -1,14 +1,19 @@
+import { mkdir, rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { NodeCrypto } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import { OkfitConfig } from "@okfit/core";
-import { DateTime, Effect, FileSystem, Layer, Result } from "effect";
-import { MoveError } from "../../src/errors.js";
+import { DateTime, Deferred, Effect, Fiber, FileSystem, Layer, PlatformError, Result, Runtime } from "effect";
+import { MoveError, MoveWriteError } from "../../src/errors.js";
 import { runMove } from "../../src/move/run.js";
 import { ROOT, mountProject, seedPlatform } from "../utils/bundle.js";
 import { entryOf } from "../utils/entry.js";
 import { faultEveryCall } from "../utils/everyCall.js";
+import { withDir } from "../utils/git.js";
+import { TestPlatform } from "../utils/platform.js";
+import { treeOf } from "../utils/tree.js";
 
 const AT = DateTime.makeUnsafe("2026-09-16T12:00:00Z");
 const PROJECT = {
@@ -85,6 +90,28 @@ const refusedWith = (result: Result.Result<unknown, unknown>, reason: MoveError[
 	assert.strictEqual((result.failure as MoveError).reason, reason);
 	assert.strictEqual((result.failure as MoveError).detail, detail);
 };
+
+const failedWith = (
+	result: Result.Result<unknown, unknown>,
+	expected: Pick<MoveWriteError, "file" | "written" | "finish"> & { readonly reason?: string },
+): MoveWriteError => {
+	assert.isTrue(Result.isFailure(result), "the move must fail");
+	const error = Result.isFailure(result) ? result.failure : undefined;
+	assert.instanceOf(error, MoveWriteError);
+	const failure = error as MoveWriteError;
+	const { file, written, finish, reason } = failure;
+	assert.deepStrictEqual(
+		{ file, written, finish },
+		{ file: expected.file, written: expected.written, finish: expected.finish },
+	);
+	if (expected.reason !== undefined) assert.strictEqual(reason, expected.reason);
+	assert.deepStrictEqual([failure.from, failure.to], ["b.md", "topics/b2.md"]);
+	assert.strictEqual(failure[Runtime.errorExitCode], 3);
+	return failure;
+};
+
+/** The reason given for a file that changed after the first write. */
+const CHANGED = "it changed since okfit mv read it";
 
 describe("an edit made while okfit mv works is never lost", () => {
 	for (const name of ["a.md", "b.md"]) {
@@ -168,6 +195,12 @@ describe("an edit made while okfit mv works is never lost", () => {
 			return outcome;
 		});
 
+	// `a.md` is the first file written; `b.md` is reached with `a.md` already written, so the failure names it.
+	const refusedAtItsWrite = (result: Result.Result<unknown, unknown>, file: "a.md" | "b.md") =>
+		file === "a.md"
+			? refusedWith(result, "changed-during-read", file)
+			: failedWith(result, { file, reason: CHANGED, written: ["a.md"], finish: "run-again" });
+
 	for (const [file, key] of [
 		["a.md", "a"],
 		["b.md", "b"],
@@ -184,7 +217,7 @@ describe("an edit made while okfit mv works is never lost", () => {
 		it.effect(`${file}, edited once the writes have begun, is not written over`, () =>
 			Effect.gen(function* () {
 				const { result, files } = yield* changedAtLastOpen(file, false, typing(`${ROOT}/${file}`));
-				refusedWith(result, "changed-during-read", file);
+				refusedAtItsWrite(result, file);
 				assert.strictEqual(files[key], SEEDED[key] + MARK);
 				assert.isUndefined(files.moved);
 			}),
@@ -193,7 +226,7 @@ describe("an edit made while okfit mv works is never lost", () => {
 		it.effect(`${file}, deleted once the writes have begun, is not written again`, () =>
 			Effect.gen(function* () {
 				const { result, files } = yield* changedAtLastOpen(file, false, (fs) => fs.remove(`${ROOT}/${file}`));
-				refusedWith(result, "changed-during-read", file);
+				refusedAtItsWrite(result, file);
 				assert.isUndefined(files[key]);
 				assert.isUndefined(files.moved);
 			}),
@@ -209,7 +242,12 @@ describe("an edit made while okfit mv works is never lost", () => {
 			yield* Effect.gen(function* () {
 				const result = yield* Effect.result(runMove({ ...options, dryRun: false }));
 				assert.strictEqual(appear.ran, 1);
-				refusedWith(result, "destination-exists", "topics/b2.md");
+				failedWith(result, {
+					file: "topics/b2.md",
+					reason: "a file appeared there after the move was planned",
+					written: ["a.md", "b.md"],
+					finish: "rename",
+				});
 				assert.strictEqual((yield* texts).moved, "# Mine\n");
 			}).pipe(Effect.provide(platform({ rename: appear })));
 		}),
@@ -248,5 +286,205 @@ describe("an edit made while okfit mv works is never lost", () => {
 			assert.isUndefined(files.b);
 			assert.include(files.a ?? "", "(topics/b2.md)");
 		}),
+	);
+});
+
+describe("a move that fails part way names what was written", () => {
+	const note = (body: string) => `---\ntype: Note\n---\n\n${body}\n`;
+	const SEEDS = {
+		"index.md": "# Index\n",
+		"a.md": note("See [b](b.md)."),
+		"b.md": note("See [c](c.md)."),
+		"c.md": note("See [b](b.md)."),
+	};
+	const seeded = (dir: string, files: Record<string, string> = SEEDS) =>
+		Effect.promise(async () => {
+			for (const [name, text] of Object.entries(files)) {
+				await mkdir(join(dir, name, ".."), { recursive: true });
+				await writeFile(join(dir, name), text);
+			}
+		});
+	const move = (dir: string, to = "topics/b2") =>
+		runMove({ ...options, to, cwd: dir, bundleRoot: dir, entry: entryOf(dir, "read-write"), dryRun: false });
+	const tree = (dir: string) => Effect.promise(() => treeOf(dir));
+	/** The tree the same move leaves when nothing disturbs it. */
+	const undisturbed = withDir("okfit-mv-", (dir) =>
+		Effect.gen(function* () {
+			yield* seeded(dir);
+			yield* move(dir);
+			return yield* tree(dir);
+		}),
+	);
+
+	const denied = (method: string, at: string) =>
+		PlatformError.systemError({ _tag: "PermissionDenied", module: "FileSystem", method, pathOrDescriptor: at });
+	/** Fails the `nth` rename: each atomic write makes one, and the last is the move itself. */
+	const failRename = (nth: number) => {
+		let renames = 0;
+		return MemoryFileSystem.layerFaulty({
+			rename: (_from, to) => (++renames === nth ? Effect.fail(denied("rename", String(to))) : undefined),
+		});
+	};
+
+	for (const row of [
+		{ nth: 1, file: "a.md", written: [], finish: "run-again" },
+		{ nth: 2, file: "c.md", written: ["a.md"], finish: "run-again" },
+		{ nth: 3, file: "b.md", written: ["a.md", "c.md"], finish: "run-again" },
+		{ nth: 4, file: "topics/b2.md", written: ["a.md", "c.md", "b.md"], finish: "rename" },
+	] as const) {
+		it.effect(`rename ${row.nth} fails: ${row.file} is named, and the advice (${row.finish}) finishes the move`, () =>
+			withDir("okfit-mv-", (dir) =>
+				Effect.gen(function* () {
+					yield* seeded(dir);
+					const result = yield* Effect.result(move(dir).pipe(Effect.provide(failRename(row.nth))));
+					const { message } = failedWith(result, row);
+					assert.notInclude(message, "\n");
+					assert.include(message, `could not write ${row.file}: `);
+					assert.include(
+						message,
+						row.written.length === 0
+							? "; no file was written before it; "
+							: `; already written: ${row.written.join(", ")}; `,
+					);
+					assert.isTrue(
+						message.endsWith(
+							row.finish === "run-again"
+								? "; run okfit mv again to finish the move"
+								: "; once nothing is at topics/b2.md, rename b.md to topics/b2.md by hand to finish the move",
+						),
+						message,
+					);
+					const after = yield* tree(dir);
+					assert.isDefined(after["b.md"]);
+					assert.isUndefined(after["topics/b2.md"]);
+					// No temporary file is left either.
+					assert.deepStrictEqual(Object.keys(after).sort(), [...Object.keys(SEEDS), "topics/"].sort());
+					if (row.finish === "run-again") yield* move(dir);
+					else yield* Effect.promise(() => rename(join(dir, "b.md"), join(dir, "topics/b2.md")));
+					assert.deepStrictEqual(yield* tree(dir), yield* undisturbed);
+				}),
+			).pipe(Effect.provide(TestPlatform)),
+		);
+	}
+
+	it.effect("the last rename fails with the moved file's text unchanged: running again is the advice, and safe", () =>
+		withDir("okfit-mv-", (dir) =>
+			Effect.gen(function* () {
+				yield* seeded(dir, { ...SEEDS, "b.md": note("No links.") });
+				const result = yield* Effect.result(move(dir).pipe(Effect.provide(failRename(4))));
+				failedWith(result, { file: "topics/b2.md", written: ["a.md", "c.md", "b.md"], finish: "run-again" });
+				yield* move(dir);
+				const after = yield* tree(dir);
+				assert.strictEqual(after["topics/b2.md"], note("No links."));
+				assert.isUndefined(after["b.md"]);
+				assert.strictEqual(after["a.md"], note("See [b](topics/b2.md)."));
+			}),
+		).pipe(Effect.provide(TestPlatform)),
+	);
+
+	it.effect("the destination's directory, gone and not makeable again after the writes, is named with them", () =>
+		withDir("okfit-mv-", (dir) =>
+			Effect.gen(function* () {
+				yield* seeded(dir);
+				const gone = MemoryFileSystem.interleave((fs) => fs.remove(join(dir, "topics"), { recursive: true }), {
+					nth: 3,
+				});
+				let made = 0;
+				const faulty = MemoryFileSystem.layerFaulty({
+					rename: gone,
+					makeDirectory: (at) => (++made === 2 ? Effect.fail(denied("makeDirectory", at)) : undefined),
+				});
+				const result = yield* Effect.result(move(dir).pipe(Effect.provide(faulty)));
+				assert.strictEqual(gone.ran, 1);
+				failedWith(result, { file: "topics/b2.md", written: ["a.md", "c.md", "b.md"], finish: "rename" });
+			}),
+		).pipe(Effect.provide(TestPlatform)),
+	);
+
+	it.effect("a file that cannot be read back is named with the reason, before the first write too", () =>
+		withDir("okfit-mv-", (dir) =>
+			Effect.gen(function* () {
+				yield* seeded(dir);
+				const a = join(dir, "a.md");
+				let opens = 0;
+				const counting = MemoryFileSystem.layerFaulty({
+					open: (path) => {
+						if (path === a) opens++;
+						return undefined;
+					},
+				});
+				yield* move(dir).pipe(Effect.provide(counting));
+				yield* Effect.promise(() => rename(join(dir, "topics/b2.md"), join(dir, "b.md")));
+				yield* seeded(dir);
+				let seen = 0;
+				const failing = MemoryFileSystem.layerFaulty({
+					open: (path) => (path === a && ++seen === opens ? Effect.fail(denied("open", a)) : undefined),
+				});
+				const before = yield* tree(dir);
+				const result = yield* Effect.result(move(dir).pipe(Effect.provide(failing)));
+				const { reason } = failedWith(result, { file: "a.md", written: [], finish: "run-again" });
+				assert.include(reason, "PermissionDenied");
+				assert.deepStrictEqual(yield* tree(dir), before);
+			}),
+		).pipe(Effect.provide(TestPlatform)),
+	);
+
+	it.effect("a file changed after the first write stops there", () =>
+		withDir("okfit-mv-", (dir) =>
+			Effect.gen(function* () {
+				yield* seeded(dir);
+				const edit = MemoryFileSystem.interleave(typing(join(dir, "c.md")), { nth: 1 });
+				const result = yield* Effect.result(
+					move(dir).pipe(Effect.provide(MemoryFileSystem.layerFaulty({ rename: edit }))),
+				);
+				assert.strictEqual(edit.ran, 1);
+				failedWith(result, { file: "c.md", reason: CHANGED, written: ["a.md"], finish: "run-again" });
+				const after = yield* tree(dir);
+				assert.strictEqual(after["c.md"], SEEDS["c.md"] + MARK);
+				assert.strictEqual(after["b.md"], SEEDS["b.md"]);
+				assert.isUndefined(after["topics/b2.md"]);
+			}),
+		).pipe(Effect.provide(TestPlatform)),
+	);
+
+	it.effect("a file that appears at the destination during the writes is not replaced", () =>
+		withDir("okfit-mv-", (dir) =>
+			Effect.gen(function* () {
+				yield* seeded(dir);
+				const appear = MemoryFileSystem.interleave((fs) => fs.writeFileString(join(dir, "topics/b2.md"), "# Mine\n"), {
+					nth: 3,
+				});
+				const result = yield* Effect.result(
+					move(dir).pipe(Effect.provide(MemoryFileSystem.layerFaulty({ rename: appear }))),
+				);
+				assert.strictEqual(appear.ran, 1);
+				const { message } = failedWith(result, {
+					file: "topics/b2.md",
+					reason: "a file appeared there after the move was planned",
+					written: ["a.md", "c.md", "b.md"],
+					finish: "rename",
+				});
+				assert.include(message, "once nothing is at topics/b2.md, rename");
+				assert.strictEqual((yield* tree(dir))["topics/b2.md"], "# Mine\n");
+			}),
+		).pipe(Effect.provide(TestPlatform)),
+	);
+
+	it.effect("an interrupt during the writes does not stop them half way", () =>
+		withDir("okfit-mv-", (dir) =>
+			Effect.gen(function* () {
+				yield* seeded(dir);
+				const gate = MemoryFileSystem.gate({ times: 1 });
+				const running = yield* Effect.forkChild(
+					move(dir).pipe(Effect.provide(MemoryFileSystem.layerFaulty({ rename: gate }))),
+				);
+				yield* Deferred.await(gate.arrived);
+				// Started at once, so the interrupt has reached the move while its first rename is still held.
+				const interrupting = yield* Effect.forkChild(Fiber.interrupt(running), { startImmediately: true });
+				yield* Deferred.succeed(gate.release, undefined);
+				yield* Fiber.join(interrupting);
+				assert.deepStrictEqual(yield* tree(dir), yield* undisturbed);
+			}),
+		).pipe(Effect.provide(TestPlatform)),
 	);
 });
