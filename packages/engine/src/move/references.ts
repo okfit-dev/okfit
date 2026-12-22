@@ -177,10 +177,10 @@ const DESTINATION_AFTER = new Set([")", ">", " ", "\t", "\n"]);
 
 /**
  * What may follow an image's own destination up to the node's end: the closing `>`, one title and the `)`. A `>` also
- * stands at the start of a line inside a block quote. Sticky: set `lastIndex`.
+ * stands at the start of a line inside a block quote. `\x22` and `\x27` are the two quotes. Sticky: set `lastIndex`.
  */
 const AFTER_IMAGE_DESTINATION =
-	/[\s>]*(?:(?<=[\s>])(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^()\\])*\))[\s>]*)?\)$/y;
+	/[\s>]*(?:(?<=[\s>])(?:\x22(?:\\[\s\S]|[^\x22\\])*\x22|\x27(?:\\[\s\S]|[^\x27\\])*\x27|\((?:\\[\s\S]|[^()\\])*\))[\s>]*)?\)$/y;
 
 /** A body node with a destination of its own. */
 type LinkNode = Extract<MarkdownDocument["links"][number]["node"], { readonly type: "link" | "image" | "definition" }>;
