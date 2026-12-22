@@ -440,6 +440,12 @@ export const checkoutMoves = (
 				return;
 			}
 			const restore = latestLocal(ledger.live().map(entryAt));
+			const orphans = orphansOf(move).map(({ commit }) => commit);
+			// Whether this run made again builds every kept entry anew, though the checkout lost its commit: a drop does not
+			// (nothing it names is held then), unless an update's move is still to be finished.
+			const rebuilds =
+				(move.kind !== "drop" && (move.kind !== "rebuild" || move.replace.size > 0)) ||
+				ledger.file().retired.some(({ commit }) => !orphans.includes(commit));
 			/** The commits this move recorded before its switch. */
 			let pending: ReadonlyArray<string> = [];
 			const plan: CheckoutPlan = {
@@ -458,6 +464,13 @@ export const checkoutMoves = (
 						: Option.none(),
 				recorded: [...known],
 				...(restore === undefined ? {} : { restore }),
+				waiting: rebuilds
+					? []
+					: keep.flatMap((index) => {
+							const commit = entryAt(index).localCommit;
+							return commit === "" ? [] : [{ shown: topicAt(index), commit }];
+						}),
+				orphans,
 				drops: [
 					...[...sources].flatMap(([index, { commits }]) => {
 						const [first] = commits;

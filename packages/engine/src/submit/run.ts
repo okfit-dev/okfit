@@ -11,7 +11,7 @@ import type { SettleJob } from "../settle/change.js";
 import { recordedCommits } from "../settle/entry.js";
 import type { SettleReport } from "../settle/outcome.js";
 import { REASONS } from "../settle/outcome.js";
-import { latestLocal, retiredLeft, shownCommits } from "../settle/trust.js";
+import { cleanTip, latestLocal, retiredLeft, shownCommits, waitFor } from "../settle/trust.js";
 import type { CheckoutEdits } from "./edits.js";
 import { ReplayConflict, collectEdits, printable, inCheckout as untrusted, untrustedConfigMessage } from "./edits.js";
 import type { PullRequestStanding } from "./github.js";
@@ -280,24 +280,28 @@ const localState = (
 			const strays = beyond.filter((commit) => !known.has(commit));
 			if (strays.length > 0) {
 				const found = `HEAD holds commits okfit did not record (${shownCommits(strays)}), and a submit would build on them; save them on a branch of your own`;
-				// Deleting okf/local would lose the commits of the changes still in flight, which the next submit refuses. So
-				// going back to the recorded one is offered when it holds all of them and none okfit did not record.
-				const restore = latestLocal(recorded);
-				if (restore !== undefined) {
-					const left = yield* git
-						.revList(dir, `refs/remotes/origin/${followed}..${restore}`)
-						.pipe(Effect.orElseSucceed(() => undefined));
-					const keepsAll = recorded.every(
-						({ localCommit }) => !beyond.includes(localCommit) || left?.includes(localCommit),
+				// Deleting okf/local would lose the commits of the changes still in flight, which the next submit refuses and no
+				// settle brings back. So going back to a recorded one is offered when it holds all of them and none okfit did
+				// not record; else the submit waits for them.
+				const inFlight = recorded.filter(({ localCommit }) => beyond.includes(localCommit));
+				const must = inFlight.map(({ localCommit }) => localCommit);
+				const latest = latestLocal(recorded);
+				const tips = latest === undefined ? [] : [latest, ...must];
+				const tip = yield* cleanTip(dir, `refs/remotes/origin/${followed}`, tips, known, must);
+				if (Option.isSome(tip)) {
+					return refuse(
+						`${found}, go back to the commit okfit recorded with git -C ${shown} reset --keep ${tip.value.slice(0, 12)}, then submit again`,
 					);
-					if (left?.every((commit) => known.has(commit)) && keepsAll) {
-						return refuse(
-							`${found}, go back to the commit okfit recorded with git -C ${shown} reset --keep ${restore.slice(0, 12)}, then submit again`,
-						);
-					}
 				}
+				const wait =
+					inFlight.length === 0
+						? ""
+						: waitFor(
+								LOCAL_BRANCH,
+								inFlight.map(({ topic, localCommit }) => ({ shown: printable(topic), commit: localCommit })),
+							);
 				return refuse(
-					`${found}, switch to the followed branch, delete ${LOCAL_BRANCH}, run okfit bundles settle, then submit again`,
+					`${found}${wait}, switch to the followed branch, delete ${LOCAL_BRANCH}, run okfit bundles settle, then submit again`,
 				);
 			}
 			return { on, refusal: Option.none<string>() };

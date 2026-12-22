@@ -39,6 +39,50 @@ export const latestLocal = (entries: ReadonlyArray<InFlightEntry>): string | und
 		.sort((a, b) => a.submittedAt.localeCompare(b.submittedAt))
 		.at(-1)?.localCommit;
 
+/**
+ * The first of `candidates` a branch may go back to: its commits beyond `base` are all in `known`, and hold every one
+ * of `must`. None when no candidate does; one whose range cannot be read does not. The caller opens the `inCheckout`
+ * scope.
+ *
+ * @internal
+ */
+export const cleanTip = (
+	dir: string,
+	base: string,
+	candidates: ReadonlyArray<string>,
+	known: ReadonlySet<string>,
+	must: ReadonlyArray<string>,
+): Effect.Effect<Option.Option<string>, never, Git> =>
+	Effect.gen(function* () {
+		const git = yield* Git;
+		for (const tip of new Set(candidates)) {
+			const range = yield* git.revList(dir, `${base}..${tip}`).pipe(Effect.option);
+			const clean = Option.exists(
+				range,
+				(commits) => commits.every((commit) => known.has(commit)) && must.every((commit) => commits.includes(commit)),
+			);
+			if (clean) return Option.some(tip);
+		}
+		return Option.none();
+	});
+
+/**
+ * What a refusal says of the entries whose local commits deleting the branch that `holder` names would lose, with
+ * nothing to bring them back: when to go on. `also` is the word a drop adds, when it is of another entry already.
+ *
+ * @internal
+ */
+export const waitFor = (
+	holder: string,
+	entries: ReadonlyArray<{ readonly shown: string; readonly commit: string }>,
+	also = "",
+): string => {
+	const one = entries.length === 1;
+	const named = entries.map(({ shown, commit }) => `${shown} (${commit.slice(0, 12)})`).join(", ");
+	const them = one ? "it" : "them";
+	return `; ${holder} also holds the local commit${one ? "" : "s"} of ${named}, still in flight, which would not come back: once ${one ? "it has" : "they have"} landed, or to drop ${them}${also} with --drop`;
+};
+
 /** {@link heldBy}'s read, for a caller that opens the `inCheckout` scope and maps the failure. */
 const heldIn = (dir: string, commits: ReadonlyArray<string>, tip: string) =>
 	Effect.gen(function* () {

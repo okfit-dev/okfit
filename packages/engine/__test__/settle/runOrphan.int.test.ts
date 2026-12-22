@@ -150,6 +150,78 @@ layer(submitPlatform)("settleCheckouts: a retired commit whose entry is gone", (
 		},
 	);
 
+	/** The user's own commit on `HEAD`: its id. */
+	const stray = (world: SettleWorld) =>
+		GitFixture.git(world.checkout, [
+			"-c",
+			"user.name=t",
+			"-c",
+			"user.email=t@t",
+			"commit",
+			"-q",
+			"--allow-empty",
+			"-m",
+			"mine",
+		]).pipe(Effect.andThen(head(world)));
+
+	for (const [label, live] of [
+		["alone", false],
+		["over a waiting entry", true],
+	] as const) {
+		it.effect(
+			`a user commit on top of an orphan, ${label}: the way back keeps the orphan, and its patch is saved`,
+			() => {
+				const github = fakeGitHub();
+				return Effect.gen(function* () {
+					const world = yield* makeWorld();
+					const b = live ? [yield* localEntry(world, "fix-b", { "beta/idea.md": NOTE("\n\nMine.") }, 2)] : [];
+					for (const entry of b) addPull(github, 2, "fix-b", entry.localCommit, { review: "REVIEW_REQUIRED" });
+					const orphan = yield* orphaned(world);
+					yield* writeRecord(world, b, [], [orphan]);
+					yield* stray(world);
+					const refused = settledOf(yield* dropping(world, github, "fix-a")).outcomes.at(-1);
+					if (refused?._tag !== "Failed") return assert.fail(JSON.stringify(refused));
+					assert.include(
+						refused.message,
+						`save them on a branch of your own first, then put okf/local back to ${orphan.commit.slice(0, 12)} and run settle again`,
+					);
+					yield* GitFixture.git(world.checkout, ["branch", "mine"]);
+					yield* GitFixture.git(world.checkout, ["reset", "-q", "--keep", orphan.commit]);
+					assert.deepStrictEqual(settledOf(yield* dropping(world, github, "fix-a")).outcomes.at(-1), {
+						_tag: "Dropped",
+						topic: "fix-a",
+						patch: Option.some("okfit-settle/fix-a.patch"),
+					});
+					assert.include(patchText(world, "okfit-settle/fix-a.patch"), "More.");
+					yield* assertChangesHeld(world);
+				}).pipe(Effect.provide(github.layer));
+			},
+		);
+	}
+
+	it.effect("a user commit under an orphan: the orphan is named among the commits to save first", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* GitFixture.git(world.checkout, ["checkout", "-q", "-B", "okf/local"]);
+			const mine = yield* stray(world);
+			const orphan = yield* orphaned(world);
+			yield* writeRecord(world, [], [], [orphan]);
+			const refused = onlyOutcome(yield* dropping(world, github, "fix-a"));
+			if (refused._tag !== "Failed") return assert.fail(JSON.stringify(refused));
+			assert.include(
+				refused.message,
+				`(${mine.slice(0, 12)}), which moving the checkout would orphan; settle will not move it; save them, and okfit's own ${orphan.commit.slice(0, 12)}, whose change is saved nowhere else, on a branch of your own, switch to the followed branch, delete okf/local and run settle again, with no --drop for okfit's own`,
+			);
+			yield* GitFixture.git(world.checkout, ["branch", "mine", orphan.commit.slice(0, 12)]);
+			yield* GitFixture.git(world.checkout, ["switch", "-q", "main"]);
+			yield* GitFixture.git(world.checkout, ["branch", "-q", "-D", "okf/local"]);
+			assert.deepStrictEqual(yield* settleIn(world, github, "foreground"), []);
+			assert.deepStrictEqual((yield* readRecord(world)).retired, []);
+			assert.include(yield* GitFixture.git(world.checkout, ["show", "mine:alpha/idea.md"]), "More.");
+		}).pipe(Effect.provide(github.layer));
+	});
+
 	it.effect("an orphan sharing its topic with a live entry has a name of its own: only it is dropped", () => {
 		const github = fakeGitHub();
 		return Effect.gen(function* () {

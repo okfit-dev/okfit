@@ -14,6 +14,7 @@ import { submitCheckouts } from "../../src/submit/index.js";
 import type { SettleWorld } from "../utils/settleWorld.js";
 import {
 	addPull,
+	assertChangesHeld,
 	entryOf,
 	localEntry,
 	mergePull,
@@ -40,6 +41,24 @@ const looseCommit = (world: SettleWorld, message: string) =>
 		"-m",
 		message,
 	]).pipe(Effect.map((out) => out.trim()));
+
+/** The user's own commit on `HEAD`, adding `rel`: its id. */
+const ownCommit = (world: SettleWorld, rel: string) =>
+	Effect.gen(function* () {
+		yield* world.write(rel, NOTE("\n\nMy own."));
+		yield* GitFixture.git(world.checkout, ["add", rel]);
+		yield* GitFixture.git(world.checkout, [
+			"-c",
+			"user.name=t",
+			"-c",
+			"user.email=t@t",
+			"commit",
+			"-q",
+			"-m",
+			"my own",
+		]);
+		return (yield* GitFixture.git(world.checkout, ["rev-parse", "HEAD"])).trim();
+	});
 
 const needs = (topic: string, pr: number, reason: string): SettleOutcome => ({
 	_tag: "NeedsResolution",
@@ -326,6 +345,143 @@ layer(submitPlatform)("a recorded local commit is trusted only when held or okfi
 			}
 			const outcome = (yield* submitCheckouts(yield* world.set, optionsFor("fix-b")))[0];
 			assert.strictEqual(outcome?._tag, "Submitted", JSON.stringify(outcome));
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	/** `HEAD`: a commit of the user's on the followed branch, then okfit's in-flight ones on top of it. */
+	const ownUnder = (world: SettleWorld) =>
+		Effect.gen(function* () {
+			yield* GitFixture.git(world.checkout, ["checkout", "-q", "-B", "okf/local"]);
+			return yield* ownCommit(world, "alpha/own.md");
+		});
+	const deleteLocal = (world: SettleWorld) =>
+		GitFixture.git(world.checkout, ["switch", "-q", "main"]).pipe(
+			Effect.andThen(GitFixture.git(world.checkout, ["branch", "-q", "-D", "okf/local"])),
+		);
+
+	for (const ending of ["lands", "is dropped"] as const) {
+		it.effect(`submit over a user commit under a waiting entry: the way out works once the entry ${ending}`, () => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				const own = yield* ownUnder(world);
+				const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMore.") }, 1);
+				addPull(github, 1, "fix-a", a.localCommit, { review: "REVIEW_REQUIRED" });
+				yield* writeRecord(world, [a]);
+				yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+				const refused = (yield* submitCheckouts(yield* world.set, optionsFor("fix-b")))[0];
+				if (refused?._tag !== "Refused") return assert.fail(JSON.stringify(refused));
+				assert.strictEqual(
+					refused.message,
+					`HEAD holds commits okfit did not record (${own.slice(0, 12)}), and a submit would build on them; save them on a branch of your own; okf/local also holds the local commit of fix-a (${a.localCommit.slice(0, 12)}), still in flight, which would not come back: once it has landed, or to drop it with --drop, switch to the followed branch, delete okf/local, run okfit bundles settle, then submit again`,
+				);
+				yield* GitFixture.git(world.checkout, ["branch", "mine"]);
+				if (ending === "lands") {
+					mergePull(github, 1);
+					yield* upstreamAdds(world, { "alpha/idea.md": NOTE("\n\nMore.") });
+				}
+				yield* deleteLocal(world);
+				const settled = yield* settleIn(
+					world,
+					github,
+					"foreground",
+					ending === "lands" ? {} : { names: ["kb"], drop: ["fix-a"] },
+				);
+				assert.strictEqual(onlyOutcome(settled)._tag, ending === "lands" ? "Landed" : "Dropped");
+				const outcome = (yield* submitCheckouts(yield* world.set, optionsFor("fix-b")))[0];
+				assert.strictEqual(outcome?._tag, "Submitted", JSON.stringify(outcome));
+			}).pipe(Effect.provide(github.layer));
+		});
+	}
+
+	it.effect("a drop over a user commit under a waiting entry: the way out names that entry, and works", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const own = yield* ownUnder(world);
+			const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMore.") }, 1);
+			const b = yield* localEntry(world, "fix-b", { "beta/idea.md": NOTE("\n\nMine.") }, 2);
+			addPull(github, 1, "fix-a", a.localCommit, { review: "REVIEW_REQUIRED" });
+			addPull(github, 2, "fix-b", b.localCommit, { review: "REVIEW_REQUIRED" });
+			yield* writeRecord(world, [a, b]);
+			const dropB = settleIn(world, github, "foreground", { names: ["kb"], drop: ["fix-b"] });
+			const refused = settledOf(yield* dropB).outcomes[1];
+			if (refused?._tag !== "Failed") return assert.fail(JSON.stringify(refused));
+			assert.include(
+				refused.message,
+				`(${own.slice(0, 12)}), which moving the checkout would orphan; settle will not move it; save them on a branch of your own; okf/local also holds the local commit of fix-a (${a.localCommit.slice(0, 12)}), still in flight, which would not come back: once it has landed, or to drop it too with --drop, switch to the followed branch, delete okf/local and run settle again`,
+			);
+			yield* GitFixture.git(world.checkout, ["branch", "mine"]);
+			mergePull(github, 1);
+			yield* upstreamAdds(world, { "alpha/idea.md": NOTE("\n\nMore.") });
+			yield* deleteLocal(world);
+			assert.deepStrictEqual(
+				settledOf(yield* dropB).outcomes.map(({ _tag }) => _tag),
+				["Landed", "Dropped"],
+			);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("a drop with a user commit between okfit's: it goes back to the entry that stays, which is kept", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMore.") }, 1);
+			yield* ownCommit(world, "alpha/own.md");
+			const b = yield* localEntry(world, "fix-b", { "beta/idea.md": NOTE("\n\nMine.") }, 2);
+			addPull(github, 1, "fix-a", a.localCommit, { review: "REVIEW_REQUIRED" });
+			addPull(github, 2, "fix-b", b.localCommit, { review: "REVIEW_REQUIRED" });
+			yield* writeRecord(world, [a, b]);
+			// The same when the checkout stands on the followed branch: deleting okf/local would lose fix-a too.
+			for (const branch of ["main", "okf/local"]) {
+				yield* GitFixture.git(world.checkout, ["switch", "-q", branch]);
+				const refused = settledOf(yield* settleIn(world, github, "foreground", { names: ["kb"], drop: ["fix-b"] }))
+					.outcomes[1];
+				if (refused?._tag !== "Failed") return assert.fail(JSON.stringify(refused));
+				assert.include(refused.message, `first, then put okf/local back to ${a.localCommit.slice(0, 12)} and run`);
+			}
+			yield* GitFixture.git(world.checkout, ["branch", "mine"]);
+			yield* GitFixture.git(world.checkout, ["reset", "-q", "--keep", a.localCommit]);
+			const outcomes = settledOf(
+				yield* settleIn(world, github, "foreground", { names: ["kb"], drop: ["fix-b"] }),
+			).outcomes;
+			assert.deepStrictEqual(
+				outcomes.map(({ _tag }) => _tag),
+				["Waiting", "Dropped"],
+			);
+			yield* assertChangesHeld(world);
+			yield* world.write("alpha/new.md", NOTE("\n\nNew."));
+			const outcome = (yield* submitCheckouts(yield* world.set, optionsFor("fix-c")))[0];
+			assert.strictEqual(outcome?._tag, "Submitted", JSON.stringify(outcome));
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("a Land over a user commit under a waiting entry: deleting okf/local brings that entry back", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* ownUnder(world);
+			const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMore.") }, 1);
+			const b = yield* localEntry(world, "fix-b", { "beta/idea.md": NOTE("\n\nMine.") }, 2);
+			addPull(github, 1, "fix-a", a.localCommit, { review: "REVIEW_REQUIRED" });
+			addPull(github, 2, "fix-b", b.localCommit);
+			mergePull(github, 2);
+			yield* writeRecord(world, [a, b]);
+			yield* upstreamAdds(world, { "beta/idea.md": NOTE("\n\nMine.") });
+			const refused = settledOf(yield* settleIn(world, github, "foreground")).outcomes[1];
+			if (refused?._tag !== "Failed") return assert.fail(JSON.stringify(refused));
+			assert.include(
+				refused.message,
+				"save them on a branch of your own, switch to the followed branch, delete okf/local and run settle again",
+			);
+			yield* GitFixture.git(world.checkout, ["branch", "mine"]);
+			yield* deleteLocal(world);
+			assert.deepStrictEqual(
+				settledOf(yield* settleIn(world, github, "foreground")).outcomes.map(({ _tag }) => _tag),
+				["Waiting", "Landed"],
+			);
+			assert.strictEqual((yield* world.branch).trim(), "okf/local");
+			yield* assertChangesHeld(world);
 		}).pipe(Effect.provide(github.layer));
 	});
 });

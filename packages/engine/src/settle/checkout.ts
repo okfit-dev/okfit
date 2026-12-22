@@ -14,7 +14,7 @@ import { isTopic } from "../submit/policy.js";
 import { LOCAL_BRANCH, sameBytes, wouldLose } from "../submit/publish.js";
 import type { SettleJob } from "./change.js";
 import { REFUSAL, assertAllowed, commitPatch, detachedTree, entryPatch, refusal, validateEntry } from "./change.js";
-import { shownCommits } from "./trust.js";
+import { cleanTip, shownCommits, waitFor } from "./trust.js";
 
 /**
  * One dropped change: its commits (object ids) in the order to try, and where its patch goes, which must be
@@ -58,6 +58,13 @@ export interface CheckoutPlan {
 	 * back to. It is offered only when that leaves no such commit there.
 	 */
 	readonly restore?: string;
+	/**
+	 * The kept entries' local commits, when a rerun after they left the checkout would make no move that brings them
+	 * back (a drop does not): a refusal then never says to delete the branch holding one while its entry is in flight.
+	 */
+	readonly waiting?: ReadonlyArray<{ readonly shown: string; readonly commit: string }>;
+	/** The commits in `drops` whose entry is gone: once out of the checkout, no rerun saves their change. */
+	readonly orphans?: ReadonlyArray<string>;
 	/**
 	 * Entries being forgotten (`settle --drop`): each saved as {@link saveDropped} saves it (`entry.localCommit` must be
 	 * an object id) and left out of the new state. Unlike `withdraw`, a dropped entry's own names are not vetted: it may
@@ -402,48 +409,86 @@ const refuseUnsafe = (job: SettleJob, plan: CheckoutPlan) =>
  * Step 2, the commits the switch would leave behind must all be okfit's: `HEAD` is on `okf/local` or the followed
  * branch, every commit it holds beyond the base is a recorded one, and so is every one `okf/local` holds when `HEAD` is
  * elsewhere. As strict as submit's own check before it moves a checkout. The refusal names the commits, and a way out
- * that leaves none of them where the next run would refuse again.
+ * that leaves none of them where the next run would refuse again, and loses neither a `waiting` entry's commit nor an
+ * orphan's change: back to a recorded commit that holds them all, else save the orphans too and wait for the entries.
  */
-const refuseStrays = (job: SettleJob, { recorded, restore }: Pick<CheckoutPlan, "recorded" | "restore">) =>
+const refuseStrays = (
+	job: SettleJob,
+	{ recorded, restore, waiting = [], orphans = [] }: Pick<CheckoutPlan, "recorded" | "restore" | "waiting" | "orphans">,
+) =>
 	Effect.gen(function* () {
 		const git = yield* Git;
 		const known = new Set(recorded);
-		/** The commits of `<base>..<tip>` okfit did not record. */
-		const unknownIn = (tip: string) =>
-			git
-				.revList(job.dir, `${job.base}..${tip}`)
-				.pipe(Effect.map((commits) => commits.filter((commit) => !known.has(commit))));
-		const refused = (holder: string, commits: ReadonlyArray<string>, wayOut: string) =>
-			`${holder} holds commits okfit did not record (${shownCommits(commits)}), which moving the checkout would orphan; settle will not move it; save them on a branch of your own${wayOut} and run settle again`;
+		/** The commits `tip` holds beyond the base. */
+		const beyondBase = (tip: string) => git.revList(job.dir, `${job.base}..${tip}`);
+		const unknown = (commits: ReadonlyArray<string>) => commits.filter((commit) => !known.has(commit));
+		/**
+		 * The refusal for `commits`, what `branch` holds beyond the base (`holder` is how it opens). `clear` takes them all
+		 * out of it; what `elsewhere` holds too stays in the checkout. `goBack` offers `restore` whatever `clear` would lose.
+		 */
+		const refused = (at: {
+			readonly holder: string;
+			readonly branch: string;
+			readonly commits: ReadonlyArray<string>;
+			readonly elsewhere: ReadonlyArray<string>;
+			readonly clear: string;
+			readonly goBack: boolean;
+		}) =>
+			Effect.gen(function* () {
+				const lost = new Set(at.commits.filter((commit) => !at.elsewhere.includes(commit)));
+				const staying = waiting.filter(({ commit }) => lost.has(commit));
+				const unsaved = orphans.filter((commit) => lost.has(commit));
+				const must = [...staying.map(({ commit }) => commit), ...unsaved];
+				const tips = at.goBack || must.length > 0 ? [...(restore === undefined ? [] : [restore]), ...must] : [];
+				const back = yield* cleanTip(job.dir, job.base, tips, known, must);
+				const found = `${at.holder} holds commits okfit did not record (${shownCommits(unknown(at.commits))}), which moving the checkout would orphan; settle will not move it; save them`;
+				if (Option.isSome(back)) {
+					return `${found} on a branch of your own first, then put ${at.branch} back to ${back.value.slice(0, 12)} and run settle again`;
+				}
+				const own =
+					unsaved.length === 0
+						? ""
+						: `, and okfit's own ${unsaved.map((commit) => commit.slice(0, 12)).join(", ")}, whose change is saved nowhere else,`;
+				const wait = staying.length === 0 ? "" : waitFor(at.branch, staying, " too");
+				return `${found}${own} on a branch of your own${wait}, ${at.clear} and run settle again${unsaved.length === 0 ? "" : ", with no --drop for okfit's own"}`;
+			});
 		const strays = yield* Effect.gen(function* () {
 			const branch = Option.getOrUndefined(yield* git.currentBranch(job.dir));
 			if (branch !== LOCAL_BRANCH && branch !== job.followed)
 				return "HEAD is on neither okf/local nor the followed branch, which moving the checkout would orphan; settle will not move it";
-			const beyond = yield* unknownIn("HEAD");
-			if (beyond.length > 0) {
-				if (branch !== LOCAL_BRANCH) {
-					return refused("HEAD", beyond, ", put the followed branch back to its origin");
-				}
-				// A commit under the recorded one, or a range that cannot be read: going back to it would not be a way out.
-				const clean =
-					restore !== undefined &&
-					(yield* unknownIn(restore).pipe(
-						Effect.map((commits) => commits.length === 0),
-						Effect.orElseSucceed(() => false),
-					));
-				return refused(
-					"HEAD",
-					beyond,
-					clean
-						? ` first, then put okf/local back to ${restore.slice(0, 12)}`
-						: ", switch to the followed branch, delete okf/local",
-				);
+			const inHead = yield* beyondBase("HEAD");
+			if (branch === LOCAL_BRANCH) {
+				if (unknown(inHead).length === 0) return undefined;
+				return yield* refused({
+					holder: "HEAD",
+					branch: LOCAL_BRANCH,
+					commits: inHead,
+					elsewhere: [],
+					clear: "switch to the followed branch, delete okf/local",
+					goBack: true,
+				});
 			}
-			if (branch !== LOCAL_BRANCH && (yield* git.refExists(job.dir, `refs/heads/${LOCAL_BRANCH}`))) {
-				const held = yield* unknownIn(`refs/heads/${LOCAL_BRANCH}`);
-				if (held.length > 0) return refused(LOCAL_BRANCH, held, ", delete okf/local");
+			const local = `refs/heads/${LOCAL_BRANCH}`;
+			const inLocal = (yield* git.refExists(job.dir, local)) ? yield* beyondBase(local) : [];
+			if (unknown(inHead).length > 0) {
+				return yield* refused({
+					holder: "HEAD",
+					branch: "the followed branch",
+					commits: inHead,
+					elsewhere: inLocal,
+					clear: "put the followed branch back to its origin",
+					goBack: false,
+				});
 			}
-			return undefined;
+			if (unknown(inLocal).length === 0) return undefined;
+			return yield* refused({
+				holder: LOCAL_BRANCH,
+				branch: LOCAL_BRANCH,
+				commits: inLocal,
+				elsewhere: inHead,
+				clear: "delete okf/local",
+				goBack: false,
+			});
 		}).pipe(inCheckout, Effect.mapError(notBuilt(job, "local-commits")));
 		if (strays !== undefined) return yield* stop(strays);
 	});
