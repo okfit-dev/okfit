@@ -98,6 +98,24 @@ describe("enclosingCheckout", () => {
 		),
 	);
 
+	it.effect("finds none, and does not fail, when the config above places its checkout at its own directory", () =>
+		withTree({ ...TREE, "okfit.toml": CHECKOUT.replace("bundles/shared", ".") }, (dir) =>
+			Effect.gen(function* () {
+				assert.strictEqual(yield* found(dir, "bundles/shared/kit"), "none");
+			}),
+		),
+	);
+
+	it.effect("finds none, and does not fail, when the local file beside a valid config does not parse", () =>
+		withTree({ ...TREE, "okfit.local.toml": "[broken" }, (dir) =>
+			Effect.gen(function* () {
+				assert.strictEqual(yield* found(dir, "bundles/shared/kit"), "none");
+				// Control: the local file is what hides the checkout.
+				assert.strictEqual(yield* found(dir, "bundles/shared/kit", true), "shared okfit.toml");
+			}),
+		),
+	);
+
 	it.effect("follows a link to the project root to where it really is", () =>
 		withTree(TREE, (dir) =>
 			Effect.gen(function* () {

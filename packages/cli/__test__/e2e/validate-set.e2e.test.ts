@@ -126,9 +126,8 @@ describe("okfit validate over a bundle set", () => {
 		}),
 	);
 
-	// The engine's set step loads the other bundles only when a bundle it validates declares a reference, so a named
-	// bundle with none is validated alone, whatever another present bundle is. `runSet` loaded every present bundle and
-	// failed this run (exit 3) with the one it could not read.
+	// A run loads the bundles it validates and the present ones their declared references point into, and no others, so a
+	// named bundle with no references is validated alone, whatever another present bundle is.
 	it.effect.skipIf(process.getuid?.() === 0)(
 		"--bundle <name> validates a bundle with no references though another present bundle cannot be read",
 		() =>
@@ -147,7 +146,7 @@ describe("okfit validate over a bundle set", () => {
 					);
 					assert.deepStrictEqual(envelope.diagnostics, []);
 
-					// Control: `okf` declares a reference to `kit`, so it needs the set loaded and fails with the bundle it cannot read.
+					// Control: `okf` declares a reference to `kit`, so it needs `kit` loaded and fails when it cannot be read.
 					const referencing = yield* runOkfit(["validate", "--bundle", "okf"], sandbox);
 					assert.strictEqual(referencing.exitCode, 3, referencing.stderr);
 					assert.include(referencing.stderr, "kit");
@@ -155,7 +154,7 @@ describe("okfit validate over a bundle set", () => {
 					const all = yield* runOkfit(["validate"], sandbox);
 					assert.strictEqual(all.exitCode, 3, all.stderr);
 				}).pipe(Effect.ensuring(Effect.promise(() => chmod(unreadable, 0o644))));
-				// Control: the read permission is what fails them. Restored, the run that needs the set succeeds.
+				// Control: the read permission is what fails them. Restored, the run that needs `kit` succeeds.
 				const restored = yield* runOkfit(["validate", "--bundle", "okf"], sandbox);
 				assert.strictEqual(restored.exitCode, 0, restored.stderr);
 			}).pipe(Effect.provide(TestPlatform)),
