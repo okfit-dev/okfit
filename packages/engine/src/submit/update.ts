@@ -9,11 +9,13 @@ import { invalidIndexes, recordedCommits, shownPr } from "../settle/entry.js";
 import { makeLedger } from "../settle/ledger.js";
 import { checkoutMoves } from "../settle/moves.js";
 import { rebuildEntry } from "../settle/rebuild.js";
-import { readAdoption } from "../settle/trust.js";
+import type { Adoption } from "../settle/trust.js";
+import { cleanTip, readAdoption, shownCommits } from "../settle/trust.js";
 import type { CheckoutEdits } from "./edits.js";
 import { OBJECT_ID, editsPatch, failWith, inCheckout, printable } from "./edits.js";
 import type { InFlightEntry, InFlightFile } from "./inflight.js";
 import { InFlightRecord } from "./inflight.js";
+import { LOCAL_BRANCH } from "./publish.js";
 import type { SubmitOutcome } from "./run.js";
 
 /** The fixed messages of the update route's refusals: okfit's own text, from the vetted checkout name and topic. */
@@ -25,8 +27,8 @@ const NOT_OPEN =
 	"the pull request was merged or closed, or its branch deleted, since settle read it; nothing was pushed, so submit again for settle to land or withdraw it";
 const SIGNING = "the commit could not be signed; nothing was pushed";
 
-const STRAYS =
-	"HEAD holds commits okfit did not record, so okfit will not update the pull request: the change it was opened for could be lost; restore okf/local to the commits okfit recorded, then submit again";
+const NO_BASE =
+	"okfit could not read the followed branch's commit in the checkout, so it cannot tell what the checkout holds; nothing was pushed; submit again";
 /**
  * The recorded local commit is not beyond the followed branch. Submit's own check of the checkout runs just before and
  * has refused one `HEAD` lacks, so the only case left is that the followed branch already holds it.
@@ -47,12 +49,17 @@ export interface UpdateInput {
 	readonly edits: CheckoutEdits;
 	/** The new commit's subject and the pull request's new title; blank keeps both. */
 	readonly title: string;
+	/** The checkout's directory as a command prints it, relative to the project. */
+	readonly shown: string;
 	/** Removes the checkout's paths, the token and credentials from a message. */
 	readonly scrub: (text: string) => string;
 }
 
+/** The part of a settle job that reading what `HEAD` holds needs. */
+type ReadJob = Pick<SettleJob, "checkout" | "dir" | "followed" | "set">;
+
 /** The followed branch's commit as the last fetch left it: the base the checkout is measured and rebuilt on. */
-const fetchedBase = (job: SettleJob) =>
+const fetchedBase = (job: ReadJob) =>
 	Effect.gen(function* () {
 		const git = yield* Git;
 		const base = yield* git
@@ -61,18 +68,79 @@ const fetchedBase = (job: SettleJob) =>
 		return OBJECT_ID.test(base) ? Option.some(base) : Option.none<string>();
 	});
 
-/** Every commit `HEAD` holds beyond `base`, by object id. */
-const beyondBase = (job: SettleJob, base: string) =>
+/** Every commit `HEAD` holds beyond `base`, by object id, and `HEAD` itself. */
+const beyondBase = (job: ReadJob, base: string) =>
 	Effect.gen(function* () {
 		const git = yield* Git;
 		const head = yield* git
 			.revParse(job.dir, "HEAD")
 			.pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "local-commits")));
 		if (!OBJECT_ID.test(head)) return yield* refusal(job, "local-commits", "the checkout's HEAD is not a commit");
-		return yield* git
+		const beyond = yield* git
 			.revList(job.dir, `${base}..${head}`)
 			.pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "local-commits")));
+		return { head, beyond };
 	});
+
+/**
+ * Why an update is refused while `HEAD` holds commits the record does not name, and a way out that loses none of them:
+ * they may be the resolution itself, committed by hand. None when every commit in `beyond` is recorded.
+ *
+ * @remarks
+ * Saved on a branch first. Then a mixed reset, which keeps every file as it is, to a commit that holds all the recorded
+ * ones and no other: their change is then working edits, which is what an update pushes. Without such a commit (one of
+ * theirs lies under a recorded one) a reset would take a recorded commit out of the checkout, so `okf/local` goes and a
+ * settle puts the recorded ones back.
+ */
+const straysIn = (
+	job: ReadJob,
+	file: InFlightFile,
+	base: string,
+	shown: string,
+	{ head, beyond }: { readonly head: string; readonly beyond: ReadonlyArray<string> },
+) =>
+	Effect.gen(function* () {
+		const known = recordedCommits(file);
+		const strays = beyond.filter((commit) => !known.has(commit));
+		if (strays.length === 0) return Option.none<string>();
+		const must = beyond.filter((commit) => known.has(commit));
+		const tip = yield* Effect.gen(function* () {
+			const fork = yield* (yield* Git).mergeBaseOption(job.dir, base, head).pipe(Effect.orElseSucceed(Option.none));
+			return yield* cleanTip(job.dir, base, [...must, ...Option.toArray(fork)], known, must);
+		}).pipe(inCheckout);
+		const found = `HEAD holds commits okfit did not record (${shownCommits(strays)}), so okfit will not update the pull request: the change it was opened for could be lost; keep them on a branch of your own first (git -C ${shown} branch <name>), `;
+		const way = Option.match(tip, {
+			onSome: (commit) =>
+				`take them back as working edits with git -C ${shown} reset ${commit.slice(0, 12)}, which leaves the files as they are, then submit again`,
+			onNone: () =>
+				`switch to the followed branch, delete ${LOCAL_BRANCH} and run okfit bundles settle ${printable(job.checkout.name)}, which puts back the changes still in flight or says what to drop first, then bring what your commits change back into the files and submit again`,
+		});
+		return Option.some(found + way);
+	});
+
+/**
+ * {@link straysIn} for a submit with nothing to push: read only and best effort, none when the checkout is not on
+ * `okf/local` or when a read fails. A commit okfit made and never recorded is not counted.
+ *
+ * @internal
+ */
+export const unrecordedIn = (job: ReadJob, file: InFlightFile, shown: string) =>
+	Effect.gen(function* () {
+		const branch = yield* (yield* Git).currentBranch(job.dir).pipe(inCheckout);
+		if (!Option.contains(branch, LOCAL_BRANCH)) return Option.none<string>();
+		const base = yield* fetchedBase(job);
+		if (Option.isNone(base)) return Option.none<string>();
+		const { adopted, ambiguous } = yield* readAdoption({ ...job, base: base.value }, file);
+		if (ambiguous.length > 0) return Option.none<string>();
+		const now = { ...file, entries: withAdopted(file, adopted) };
+		return yield* straysIn(job, now, base.value, shown, yield* beyondBase(job, base.value));
+	}).pipe(Effect.orElseSucceed(() => Option.none<string>()));
+
+/** The record's entries, the adopted ones with the commit okfit made for each. */
+const withAdopted = (file: InFlightFile, adopted: Adoption["adopted"]): ReadonlyArray<InFlightEntry> => {
+	const recorded = new Map(adopted);
+	return file.entries.map((each, at) => recorded.get(at) ?? each);
+};
 
 /**
  * Where the entry's change is in the checkout, which decides what the push carries: its recorded local commit, or none
@@ -82,16 +150,28 @@ const beyondBase = (job: SettleJob, base: string) =>
  * without its change. A retired commit never gets here: submit's settle step finishes the move it stands for first, or
  * refuses.
  */
-const sourceOf = (job: SettleJob, file: InFlightFile, entry: InFlightEntry, base: string) =>
+const sourceOf = (job: SettleJob, file: InFlightFile, entry: InFlightEntry, base: string, shown: string) =>
 	Effect.gen(function* () {
-		const beyond = new Set(yield* beyondBase(job, base));
-		const known = recordedCommits(file);
-		if ([...beyond].some((commit) => !known.has(commit))) return Result.fail(STRAYS);
-		if (entry.localCommit !== "" && !beyond.has(entry.localCommit)) {
+		const held = yield* beyondBase(job, base);
+		const strays = yield* straysIn(job, file, base, shown, held);
+		if (Option.isSome(strays)) return Result.fail(strays.value);
+		if (entry.localCommit !== "" && !held.beyond.includes(entry.localCommit)) {
 			return Result.fail(alreadyFollowed(job.checkout.name, entry.topic));
 		}
 		return Result.succeed(entry.localCommit === "" ? Option.none<string>() : Option.some(entry.localCommit));
 	});
+
+/**
+ * Whether the next foreground settle finishes a move that failed after the push of an entry with no local commit: only
+ * when the switch was made, since the commit okfit built is then in the checkout and adopted. Read from the record as
+ * the move left it; `false` when that cannot be read.
+ */
+const settleFinishes = (job: SettleJob, base: string, topic: string) =>
+	Effect.gen(function* () {
+		const file = yield* (yield* InFlightRecord).read(job.gitDir);
+		const { adopted } = yield* readAdoption({ ...job, base }, file);
+		return adopted.some(([, entry]) => entry.topic === topic);
+	}).pipe(Effect.orElseSucceed(() => false));
 
 /**
  * Settle's checkout moves over `file`, on `base`: the same rebuild, record writes, retired-commit removal and Resolve of
@@ -144,7 +224,9 @@ const retitlePull = (pr: number, title: string) =>
  * its local commit (when it had one) joins the record's `retired` list, all written before the checkout is rebuilt by
  * settle's own `rebuild` move (every entry kept, this one built from the pushed commit; one that no longer carries is
  * resolved in the same run, this one from its retired commit). A rebuild that fails leaves the retired commit
- * recorded: the move is then unfinished, and the next foreground settle finishes it before anything else. The commit's
+ * recorded: the move is then unfinished, and the next foreground settle finishes it before anything else. An entry
+ * that had no local commit retires none, so a rebuild that fails before its switch leaves nothing to finish:
+ * `editsStay`. The commit's
  * subject is `title`; the pull request's title is asked for last, and one GitHub did not confirm is `titleKept`, never a
  * failure. No other answer sends a title. `Conflict` (the base moved again): nothing pushed, and the checkout is
  * resolved onto the new base the way settle's Resolve does; a Resolve that cannot be made is `Failed` (nothing pushed,
@@ -166,18 +248,14 @@ export const updateMarked = (input: UpdateInput) =>
 		) => ({ _tag: "Refused", checkout: name, code, message }) satisfies SubmitOutcome;
 		yield* validateEntry(job, input.file.entries[index] as InFlightEntry);
 		const measured = yield* fetchedBase(job);
-		if (Option.isNone(measured)) return refused("checkout-moved", STRAYS);
+		if (Option.isNone(measured)) return refused("checkout-moved", NO_BASE);
 		// The settle step has normally recorded a stopped run's commit already; it matters when that step failed.
 		const { adopted, ambiguous } = yield* readAdoption({ ...job, base: measured.value }, input.file);
 		if (ambiguous[0] !== undefined) return refused("checkout-moved", ambiguous[0].message);
-		const recorded = new Map(adopted);
-		const file: InFlightFile = {
-			...input.file,
-			entries: input.file.entries.map((each, at) => recorded.get(at) ?? each),
-		};
+		const file: InFlightFile = { ...input.file, entries: withAdopted(input.file, adopted) };
 		if (adopted.length > 0) yield* (yield* InFlightRecord).write(job.gitDir, file);
 		const entry = file.entries[index] as InFlightEntry;
-		const source = yield* sourceOf(job, file, entry, measured.value);
+		const source = yield* sourceOf(job, file, entry, measured.value, input.shown);
 		if (Result.isFailure(source)) return refused("checkout-moved", source.failure);
 		const extra = yield* editsPatch(job.checkout, edits);
 		// The push holds the pull request's change: from the entry's local commit, with the working edits (the fix) on top,
@@ -226,6 +304,11 @@ export const updateMarked = (input: UpdateInput) =>
 					});
 					moved = moves.done().outcomes.get(index)?._tag !== "Failed";
 				}
+				// A retired commit is what a settle finishes from; the conflict route left none.
+				const finishes =
+					moved ||
+					Option.isSome(source.success) ||
+					(Option.isSome(base) && (yield* settleFinishes(job, base.value, entry.topic)));
 				// Last, so that a request GitHub never answers leaves nothing unfinished: the push, the record and the move are done.
 				const titled = input.title.trim() === "" || (yield* retitlePull(shownPr(entry), input.title));
 				return {
@@ -235,6 +318,7 @@ export const updateMarked = (input: UpdateInput) =>
 					branch: entry.branch,
 					paths: edits.paths,
 					checkoutMoved: moved,
+					...(finishes ? {} : { editsStay: true as const }),
 					...(titled ? {} : { titleKept: true as const }),
 				} satisfies SubmitOutcome;
 			}

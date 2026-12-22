@@ -423,6 +423,14 @@ describe("what a submit says since settle", () => {
 		);
 	});
 
+	it("an update whose edits stay working changes names no settle that would move them now", () => {
+		const stay = updated({ checkoutMoved: false, editsStay: true });
+		const text =
+			"the pull request was updated but the checkout was left as it is: the submitted edits are still working changes there, so keep them until #12 is merged; the okfit bundles settle alpha after that clears them";
+		assert.deepStrictEqual(humanSubmit([stay]), [`alpha: updated #12 on okf/fix-a (2 files); ${text}`]);
+		assert.strictEqual(rowOf(stay)?.remediation, text);
+	});
+
 	it("an update's row carries the pull request, the branch, the paths and whether the checkout moved", () => {
 		assert.deepStrictEqual(rowOf(updated()), {
 			checkout: "alpha",
@@ -472,6 +480,23 @@ describe("what a submit says since settle", () => {
 		const merged = "the checkout still holds edits main already has, as working changes; discard them (a/idea.md)";
 		assert.deepStrictEqual(humanSubmit([nothing]), [`alpha: nothing to submit (${merged}; ${WAY_ON})`]);
 		assert.strictEqual(rowOf(nothing)?.remediation, `${merged}; ${WAY_ON}`);
+	});
+
+	it("a marked entry whose resolution was committed by hand: the commits, never just 'edit the files'", () => {
+		const open: SubmitOutcome = {
+			_tag: "AlreadyOpen",
+			checkout: "alpha",
+			pr: 12,
+			dropTopic: "fix-a",
+			unrecorded: "HEAD holds commits okfit did not record (abc); keep them, then submit again",
+		};
+		const text = WAY_ON.replace(
+			"edit the files and submit the topic again",
+			"HEAD holds commits okfit did not record (abc); keep them, then submit again",
+		);
+		assert.notStrictEqual(text, WAY_ON);
+		assert.deepStrictEqual(humanSubmit([open]), [`alpha: already open as #12 (${text})`]);
+		assert.strictEqual(rowOf(open)?.remediation, text);
 	});
 
 	it("a drop topic that is not a topic is never printed", () => {

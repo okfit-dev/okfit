@@ -1,7 +1,7 @@
 import type { WorktreeEntry } from "@effected/git";
 import { Git, GitRef } from "@effected/git";
 import { Effect, FileSystem, Option } from "effect";
-import { carries, isUnamended } from "../settle/trust.js";
+import { carries, isUnamended, topicIn } from "../settle/trust.js";
 import { inCheckout } from "./edits.js";
 import { isTopic } from "./policy.js";
 import { REPLAY_PREFIX } from "./publish.js";
@@ -40,7 +40,9 @@ const holdsNoEdit = (path: string) =>
  * every caller of them runs under the lock, and `submit --check`, which takes no lock, returns before making one.
  *
  * okfit writes no file of its own into a detached worktree, so a changed or untracked file there is a person's: the
- * worktree stays, and also when its status cannot be read. One on a branch goes with its files: `owned` answers for them.
+ * worktree stays, and also when its status cannot be read. A commit on its `HEAD` is on no branch, so the worktree stays
+ * too unless `spare` answers `true` for that commit: nothing it holds is lost with the worktree. One on a branch goes
+ * with its files: `owned` answers for them.
  *
  * `branch` is deleted whatever it holds: the caller first makes sure that loses no commit but okfit's own.
  *
@@ -52,13 +54,16 @@ const holdsNoEdit = (path: string) =>
 export const clearLeftoverTrees = (
 	dir: string,
 	owned: (tree: WorktreeEntry) => boolean,
+	spare: (head: string) => Effect.Effect<boolean, never, Git>,
 	branch?: string,
 ): Effect.Effect<void, never, Git | FileSystem.FileSystem> =>
 	Effect.gen(function* () {
 		const git = yield* Git;
 		for (const tree of yield* git.worktreeList(dir)) {
 			if (tree.path === dir || !owned(tree)) continue;
-			if (tree.branch === undefined && !(yield* holdsNoEdit(tree.path))) continue;
+			if (tree.branch === undefined) {
+				if (tree.head === undefined || !(yield* spare(tree.head)) || !(yield* holdsNoEdit(tree.path))) continue;
+			}
 			yield* git.worktreeRemove(dir, tree.path, { force: true }).pipe(Effect.ignore);
 		}
 		if (branch === undefined) return;
@@ -68,6 +73,31 @@ export const clearLeftoverTrees = (
 		if ((yield* git.worktreeList(dir)).some((tree) => tree.branch === ref)) return;
 		yield* git.branchDelete(dir, branch, { force: true });
 	}).pipe(inCheckout, Effect.ignore);
+
+/**
+ * Whether every commit `head` holds beyond `base` is in `recorded` or reads as okfit's own: it carries an okfit topic
+ * trailer and was not amended ({@link isUnamended}). `false` too when that cannot be read.
+ *
+ * @internal
+ */
+export const holdsOnlyOkfits = (
+	dir: string,
+	base: string,
+	recorded: ReadonlySet<string>,
+	head: string,
+): Effect.Effect<boolean, never, Git> =>
+	Effect.gen(function* () {
+		const git = yield* Git;
+		for (const commit of yield* git.revList(dir, `${base}..${head}`)) {
+			if (recorded.has(commit)) continue;
+			const object = yield* git.readObject(dir, commit);
+			if (!Option.exists(object, ({ text }) => topicIn(text) !== "" && isUnamended(text))) return false;
+		}
+		return true;
+	}).pipe(
+		inCheckout,
+		Effect.orElseSucceed(() => false),
+	);
 
 const HEADS = "refs/heads/";
 
@@ -151,10 +181,13 @@ export const clearReplayLeftovers = (
 			branches: git.forEachRef(dir, { patterns: [HEADS + REPLAY_PREFIX] }),
 		}).pipe(inCheckout);
 		const replays = trees.filter(isReplayTree);
-		for (const { path, head, branch } of replays) {
-			if (branch !== undefined || head === undefined) continue;
-			if ((yield* holds(dir, followed, head, "")) !== "nothing") continue;
-			yield* clearLeftoverTrees(dir, (tree) => tree.path === path && isReplayTree(tree));
+		for (const { path, branch } of replays) {
+			if (branch !== undefined) continue;
+			yield* clearLeftoverTrees(
+				dir,
+				(tree) => tree.path === path && isReplayTree(tree),
+				(now) => Effect.map(holds(dir, followed, now, ""), (held) => held === "nothing"),
+			);
 		}
 		for (const { ref, sha } of branches) {
 			const topic = ref.slice((HEADS + REPLAY_PREFIX).length);
@@ -168,6 +201,11 @@ export const clearReplayLeftovers = (
 			if (held !== "nothing" && !(yield* Effect.forEach(standing, ({ path }) => holdsNoEdit(path))).every(Boolean))
 				continue;
 			// The branch stays while a worktree stands on it: one that could not be removed, or a person's.
-			yield* clearLeftoverTrees(dir, (tree) => tree.branch === ref && isReplayTree(tree), ref.slice(HEADS.length));
+			yield* clearLeftoverTrees(
+				dir,
+				(tree) => tree.branch === ref && isReplayTree(tree),
+				() => Effect.succeed(false),
+				ref.slice(HEADS.length),
+			);
 		}
 	}).pipe(Effect.ignore);

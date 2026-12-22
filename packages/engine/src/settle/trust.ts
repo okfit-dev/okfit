@@ -259,8 +259,12 @@ export const comesBack = (dir: string, entry: InFlightEntry) => madeIn(dir, entr
 
 const TOPIC_TRAILER = "Okfit-Topic: ";
 
-/** The topic the trailer block of a commit's raw text names, or `""`. */
-const topicIn = (text: string): string => {
+/**
+ * The topic the trailer block of a commit's raw text names, or `""`.
+ *
+ * @internal
+ */
+export const topicIn = (text: string): string => {
 	const line = text
 		.replace(/\s+$/, "")
 		.split(/\r?\n/)

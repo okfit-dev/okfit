@@ -22,9 +22,11 @@ import type { SettleGitHub, SettleWorld } from "../utils/settleWorld.js";
 import {
 	CONFLICT_EXAMPLE,
 	LONG,
+	addPull,
 	assertChangesHeld,
 	closePull,
 	fetchMain,
+	localEntry,
 	mergePull,
 	pullOf,
 	pushOnBranch,
@@ -174,6 +176,24 @@ const withSwitchFault =
 
 const STOPPED_MOVE =
 	"the change still conflicts with the followed branch, and okfit stopped while it moved the checkout onto it, so the files there may have changed; nothing was pushed; run okfit bundles settle kb, which names any backup holding edits the checkout lacks, and bring back what is missing before you submit again";
+
+/** An update refused over the one commit `stray`, `tip` being where the checkout can go back to. */
+const strayRefusal = (stray: string, tip: string): string =>
+	`HEAD holds commits okfit did not record (${stray.slice(0, 12)}), so okfit will not update the pull request: the change it was opened for could be lost; keep them on a branch of your own first (git -C kb branch <name>), take them back as working edits with git -C kb reset ${tip.slice(0, 12)}, which leaves the files as they are, then submit again`;
+
+const commitAll = (world: SettleWorld, message: string) =>
+	Effect.gen(function* () {
+		yield* git(world, ["add", "-A"]);
+		yield* git(world, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", message]);
+		return yield* git(world, ["rev-parse", "HEAD"]);
+	});
+
+/** Merges pull request #1 on the remote as GitHub's squash does: the branch's tree as one commit on `main`. */
+const squashMerged = (world: SettleWorld, github: SettleGitHub, files: Readonly<Record<string, string>>) =>
+	Effect.gen(function* () {
+		yield* upstreamAdds(world, files);
+		mergePull(github);
+	});
 
 const FAULTS: ReadonlyArray<readonly [label: string, fault: Fault]> = [
 	["the switch fails in its last step", withSwitchFault(1, "after")],
@@ -371,6 +391,171 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 			}).pipe(Effect.provide(github.layer));
 		},
 	);
+
+	it.effect(
+		"the conflict route, the checkout not moved: the edits stay, no settle moves them, a merge clears them",
+		() => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				yield* resolved(world, github);
+				const resolution = NOTE("\n\nOther.\n\nMore.");
+				yield* world.write("alpha/idea.md", resolution);
+				const head = yield* git(world, ["rev-parse", "HEAD"]);
+				const outcome = updatedOf(
+					only(yield* withSwitchFailing(submitCheckouts(yield* world.set, optionsFor("fix-a")))),
+				);
+				assert.isFalse(outcome.checkoutMoved);
+				assert.isTrue(outcome.editsStay);
+				assert.deepStrictEqual((yield* readRecord(world)).retired, [], "control: nothing for a settle to finish from");
+
+				yield* headAt(world, github, "okf/fix-a");
+				pullOf(github).standing = {};
+				yield* settleIn(world, github, "foreground");
+				assert.strictEqual(yield* git(world, ["rev-parse", "HEAD"]), head, "a settle does not finish this move");
+				assert.strictEqual(readIn(world, "alpha/idea.md"), resolution);
+
+				yield* squashMerged(world, github, { "alpha/idea.md": resolution });
+				const report = (yield* settleIn(world, github, "foreground"))[0];
+				assert.strictEqual(report?._tag === "Settled" ? report.outcomes[0]?._tag : undefined, "Landed");
+				assert.strictEqual(yield* git(world, ["status", "--porcelain"]), "", "the settle after the merge clears them");
+				assert.strictEqual(readIn(world, "alpha/idea.md"), resolution);
+			}).pipe(Effect.provide(github.layer));
+		},
+	);
+
+	it.effect("the conflict route, the followed branch unreadable after the push: the edits stay", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* resolved(world, github);
+			yield* world.write("alpha/idea.md", NOTE("\n\nOther.\n\nMore."));
+			let pushed = false;
+			github.pulls.control.onAutoMerge = Effect.sync(() => {
+				pushed = true;
+			});
+			const outcome = updatedOf(
+				only(
+					yield* submitCheckouts(yield* world.set, optionsFor("fix-a")).pipe(
+						Effect.updateService(Git, (real) => ({
+							...real,
+							revParse: (cwd, ref, ...rest) =>
+								pushed && ref === "refs/remotes/origin/main^{commit}"
+									? Effect.fail(gitFailure(cwd, "rev-parse"))
+									: real.revParse(cwd, ref, ...rest),
+						})),
+					),
+				),
+			);
+			assert.isTrue(pushed, "control: the fault was armed");
+			assert.isFalse(outcome.checkoutMoved);
+			assert.isTrue(outcome.editsStay);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("the conflict route stopped after its switch: the next settle does finish it", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* resolved(world, github);
+			yield* world.write("alpha/idea.md", NOTE("\n\nOther.\n\nMore."));
+			const fault = withSwitchFault(1, "after");
+			const outcome = updatedOf(only(yield* fault(submitCheckouts(yield* world.set, optionsFor("fix-a")))));
+			assert.isFalse(outcome.checkoutMoved);
+			assert.notProperty(outcome, "editsStay");
+			yield* headAt(world, github, "okf/fix-a");
+			pullOf(github).standing = {};
+			yield* settleIn(world, github, "foreground");
+			const file = yield* readRecord(world);
+			assert.strictEqual(file.entries[0]?.localCommit, yield* git(world, ["rev-parse", "HEAD"]));
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("the resolution committed by hand: each answer names the commit, and the printed way out keeps it", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* resolved(world, github);
+			const before = yield* world.remote.head("okf/fix-a");
+			const tip = yield* git(world, ["rev-parse", "HEAD"]);
+			yield* world.write("alpha/idea.md", NOTE("\n\nOther.\n\nMore."));
+			yield* world.write("alpha/new.md", NOTE("\n\nNew."));
+			const mine = yield* commitAll(world, "my resolution");
+
+			const message = strayRefusal(mine, tip);
+			assert.deepStrictEqual(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))), {
+				_tag: "AlreadyOpen",
+				checkout: "kb",
+				pr: 1,
+				dropTopic: "fix-a",
+				unrecorded: message,
+			});
+			yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+			assert.deepStrictEqual(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))), {
+				_tag: "Refused",
+				checkout: "kb",
+				code: "checkout-moved",
+				message,
+			});
+			assert.strictEqual(yield* world.remote.head("okf/fix-a"), before, "nothing pushed");
+
+			yield* git(world, ["branch", "mine"]);
+			yield* git(world, ["reset", "-q", tip.slice(0, 12)]);
+			assert.isTrue(updatedOf(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")))).checkoutMoved);
+			assert.include(yield* remoteGit(world, ["show", "okf/fix-a:alpha/idea.md"]), "More.");
+			assert.include(yield* remoteGit(world, ["show", "okf/fix-a:alpha/new.md"]), "New.");
+			assert.include(yield* remoteGit(world, ["show", "okf/fix-a:beta/idea.md"]), "Beta.");
+			assert.strictEqual(yield* git(world, ["rev-parse", "mine"]), mine);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("a fix committed on top of the recorded commit: the way out goes back to that commit", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const { localCommit } = yield* checkFailed(world, github);
+			yield* world.write("alpha/idea.md", NOTE("\n\nMore.\n\nFixed."));
+			const mine = yield* commitAll(world, "my fix");
+			const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
+			assert.strictEqual(outcome._tag === "AlreadyOpen" && outcome.unrecorded, strayRefusal(mine, localCommit));
+			yield* git(world, ["reset", "-q", localCommit.slice(0, 12)]);
+			updatedOf(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
+			const pushed = yield* remoteGit(world, ["show", "okf/fix-a:alpha/idea.md"]);
+			assert.include(pushed, "More.");
+			assert.include(pushed, "Fixed.");
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("a person's commit under a recorded one: no commit to go back to, and the printed way out works", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* resolved(world, github);
+			const resolution = NOTE("\n\nOther.\n\nMore.");
+			yield* world.write("alpha/idea.md", resolution);
+			const mine = yield* commitAll(world, "my resolution");
+			const marked = (yield* readRecord(world)).entries;
+			const other = yield* localEntry(world, "fix-b", { "beta/idea.md": NOTE("\n\nBeta.") }, 2);
+			addPull(github, 2, "fix-b", other.localCommit);
+			pullOf(github, 2).standing = { review: "REVIEW_REQUIRED" };
+			yield* writeRecord(world, [...marked, other]);
+			yield* world.write("alpha/third.md", NOTE("\n\nThird."));
+			const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
+			assert.deepStrictEqual(outcome._tag === "Refused" && [outcome.code, outcome.message], [
+				"checkout-moved",
+				`HEAD holds commits okfit did not record (${mine.slice(0, 12)}), so okfit will not update the pull request: the change it was opened for could be lost; keep them on a branch of your own first (git -C kb branch <name>), switch to the followed branch, delete okf/local and run okfit bundles settle kb, which puts back the changes still in flight or says what to drop first, then bring what your commits change back into the files and submit again`,
+			]);
+			yield* git(world, ["branch", "mine"]);
+			yield* git(world, ["switch", "-q", "main"]);
+			yield* git(world, ["branch", "-q", "-D", "okf/local"]);
+			yield* settleIn(world, github, "foreground");
+			const back = (yield* readRecord(world)).entries.find(({ topic }) => topic === "fix-b");
+			assert.strictEqual(back?.localCommit, yield* git(world, ["rev-parse", "HEAD"]));
+			yield* world.write("alpha/idea.md", resolution);
+			updatedOf(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
+			assert.include(yield* remoteGit(world, ["show", "okf/fix-a:alpha/idea.md"]), "More.");
+		}).pipe(Effect.provide(github.layer));
+	});
 
 	it.effect("the title is asked for only after the record is written and the checkout has moved", () => {
 		const github = fakeGitHub();
@@ -659,8 +844,10 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 				_tag: "Refused",
 				checkout: "kb",
 				code: "checkout-moved",
-				message:
-					"HEAD holds commits okfit did not record, so okfit will not update the pull request: the change it was opened for could be lost; restore okf/local to the commits okfit recorded, then submit again",
+				message: strayRefusal(
+					yield* git(world, ["rev-parse", "HEAD"]),
+					yield* git(world, ["merge-base", "HEAD", "refs/remotes/origin/main"]),
+				),
 			});
 			assert.strictEqual(yield* world.remote.head("okf/fix-a"), before, "nothing pushed");
 		}).pipe(Effect.provide(github.layer));

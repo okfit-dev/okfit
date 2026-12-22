@@ -121,14 +121,20 @@ const titleRemediation = (pr: number): string =>
 
 type Updated = Extract<SubmitOutcome, { readonly _tag: "Updated" }>;
 
-/** Everything to do after an update: the settle that finishes the checkout's move first, then the title. */
+/** What to do about a checkout an update left as it is: the settle that finishes the move, or, when none does, the wait. */
+const leftRemediation = (outcome: Updated): string => {
+	const settle = `okfit bundles settle ${oneLine(outcome.checkout)}`;
+	const next =
+		outcome.editsStay === true
+			? `the submitted edits are still working changes there, so keep them until #${outcome.pr} is merged; the ${settle} after that clears them`
+			: `the next ${settle} finishes it`;
+	return `the pull request was updated but the checkout was left as it is: ${next}`;
+};
+
+/** Everything to do after an update: about the checkout first, then the title. */
 const updatedRemediation = (outcome: Updated): string | undefined => {
 	const parts = [
-		...(outcome.checkoutMoved
-			? []
-			: [
-					`the pull request was updated but the checkout was left as it is: the next okfit bundles settle ${oneLine(outcome.checkout)} finishes it`,
-				]),
+		...(outcome.checkoutMoved ? [] : [leftRemediation(outcome)]),
 		...(outcome.titleKept === true ? [titleRemediation(outcome.pr)] : []),
 	];
 	return parts.length === 0 ? undefined : parts.join("; ");
@@ -150,7 +156,10 @@ const dropRemediation = (outcome: Nothing | Extract<SubmitOutcome, { readonly _t
 	const topic = outcome.dropTopic;
 	if (topic === undefined || !isTopic(topic)) return undefined;
 	const settle = `okfit bundles settle ${oneLine(outcome.checkout)}`;
-	return `nothing was pushed, and the pull request of ${topic} still needs its change resolved: edit the files and submit the topic again (${settle} says why it waits); a patch an earlier run saved under okfit-settle/ in the checkout's git directory may hold edits the files lack, so look there first; giving it up is the user's call: ${settle} --drop ${topic}, which leaves the pull request open`;
+	// Commits made by hand may be the resolution, so the engine's sentence about them replaces the plain "edit the files".
+	const unrecorded = outcome._tag === "AlreadyOpen" ? outcome.unrecorded : undefined;
+	const how = unrecorded === undefined ? "edit the files and submit the topic again" : oneLine(unrecorded);
+	return `nothing was pushed, and the pull request of ${topic} still needs its change resolved: ${how} (${settle} says why it waits); a patch an earlier run saved under okfit-settle/ in the checkout's git directory may hold edits the files lack, so look there first; giving it up is the user's call: ${settle} --drop ${topic}, which leaves the pull request open`;
 };
 
 /** Everything to do about a nothing-to-submit: the edits the followed branch already holds, then the marked entry. */

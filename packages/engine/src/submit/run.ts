@@ -16,6 +16,7 @@ import { REASONS } from "../settle/outcome.js";
 import { cleanTip, comesBack, inFlightCommits, latestLocal, retiredLeft, shownCommits } from "../settle/trust.js";
 import type { CheckoutEdits } from "./edits.js";
 import { ReplayConflict, collectEdits, printable, inCheckout as untrusted, untrustedConfigMessage } from "./edits.js";
+import { followedOffline } from "./followed.js";
 import type { PullRequestStanding } from "./github.js";
 import { SubmitGitHub, classify, isPublicRepository } from "./github.js";
 import type { ConflictedPath, InFlightEntry, InFlightFile, RetiredCommit } from "./inflight.js";
@@ -47,7 +48,7 @@ import { githubRepoRef, readRules } from "./rules.js";
 import type { SubmitSettled } from "./settleStep.js";
 import { NOTHING_SETTLED, settleFirst, settledBy, unsettledMessage } from "./settleStep.js";
 import { resolveSigning } from "./signing.js";
-import { updateMarked } from "./update.js";
+import { unrecordedIn, updateMarked } from "./update.js";
 import type { TreeVerdict } from "./verifyTree.js";
 
 /**
@@ -124,6 +125,11 @@ export type SubmitOutcomeOf =
 			 * topic, which the user may give up with a settle's `--drop`.
 			 */
 			readonly dropTopic?: string;
+			/**
+			 * Present beside `dropTopic` when `HEAD` holds commits okfit did not record on `okf/local`, which may be the
+			 * resolution itself: okfit's own sentence naming them and how to take them back as working edits.
+			 */
+			readonly unrecorded?: string;
 	  }
 	| {
 			readonly _tag: "Held";
@@ -145,6 +151,12 @@ export type SubmitOutcomeOf =
 			readonly paths: ReadonlyArray<string>;
 			/** Whether the checkout now holds the updated change as one local commit; `false` when it was left as it is. */
 			readonly checkoutMoved: boolean;
+			/**
+			 * Present when the checkout was left as it is and no settle finishes its move, since the change was never a local
+			 * commit there: the submitted edits stay working changes until the pull request is merged. Absent, with
+			 * `checkoutMoved` false, when the next foreground settle finishes the move.
+			 */
+			readonly editsStay?: true;
 			/**
 			 * Present when GitHub refused the pull request's new title or did not answer in time (it may still have taken
 			 * it). The pushed commit has the title.
@@ -544,6 +556,8 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 			const name = checkout.name;
 			const dir = checkout.real ?? checkout.path;
 			const scrub = scrubber(dir, tokenValue);
+			/** The checkout as a command prints it, relative to the project. */
+			const shown = path.relative(set.projectRoot, checkout.path).split(path.sep).join("/") || ".";
 			// What a replay that changes nothing reports as left in place: the collected not-carried paths.
 			let notCarried: ReadonlyArray<string> = [];
 			// What the settle step did, added to whatever outcome follows it.
@@ -569,17 +583,43 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 				const sameTopicIn = (file: InFlightFile) =>
 					file.entries.find((entry) => options.topic !== "" && entry.topic === options.topic);
 				const sameTopic = sameTopicIn(inflight);
+				/** {@link unrecordedIn} for this checkout; none when its followed branch is not known without the network. */
+				const unrecordedFor = (file: InFlightFile) =>
+					followedOffline(checkout, dir).pipe(
+						untrusted,
+						Effect.orElseSucceed(() => Option.none<string>()),
+						Effect.flatMap(
+							Option.match({
+								onNone: () => Effect.succeed(Option.none<string>()),
+								onSome: (followed) => unrecordedIn({ checkout, dir, followed, set }, file, shown),
+							}),
+						),
+					);
 				// No edits to carry (read once, and again after a settle step moved the checkout): already open under this
 				// topic, or nothing to submit.
-				const nothingFor = (now: CheckoutEdits, file: InFlightFile) => {
-					const same = sameTopicIn(file);
-					return Option.some<SubmitOutcome>(
-						same === undefined
-							? { _tag: "NothingToSubmit", checkout: name, notCarried: now.notCarried, alreadyOn: Option.none() }
-							: { _tag: "AlreadyOpen", checkout: name, pr: prNumber(same), ...dropTopicOf(same) },
-					);
-				};
-				if (edits.paths.length === 0) return nothingFor(edits, inflight);
+				const nothingFor = (now: CheckoutEdits, file: InFlightFile) =>
+					Effect.gen(function* () {
+						const same = sameTopicIn(file);
+						if (same === undefined) {
+							return Option.some<SubmitOutcome>({
+								_tag: "NothingToSubmit",
+								checkout: name,
+								notCarried: now.notCarried,
+								alreadyOn: Option.none(),
+							});
+						}
+						const drop = dropTopicOf(same);
+						// A clean checkout may hold the resolution as a commit made by hand, which the user must not think is lost.
+						const unrecorded = drop.dropTopic === undefined ? Option.none<string>() : yield* unrecordedFor(file);
+						return Option.some<SubmitOutcome>({
+							_tag: "AlreadyOpen",
+							checkout: name,
+							pr: prNumber(same),
+							...drop,
+							...Option.match(unrecorded, { onNone: () => ({}), onSome: (message) => ({ unrecorded: message }) }),
+						});
+					});
+				if (edits.paths.length === 0) return yield* nothingFor(edits, inflight);
 				if (Option.isSome(deferred)) return yield* refused(name, deferred.value.code, deferred.value.message);
 				const policy = Result.getOrThrow(decided) as SubmitPolicy;
 				if (!options.check && !isTopic(options.topic)) {
@@ -721,7 +761,7 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 						file = yield* record.read(gitDir);
 						current = yield* collectEdits(checkout, set);
 						notCarried = current.notCarried;
-						if (current.paths.length === 0) return nothingFor(current, file);
+						if (current.paths.length === 0) return yield* nothingFor(current, file);
 					}
 					// An earlier update's checkout move the settle step could not finish, or a commit only a drop takes out: nothing
 					// goes out, for any topic.
@@ -787,7 +827,6 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 					const stuck = open.filter(({ standing }) => standing === "merged" || standing === "closed");
 					if (stuck.length > 0) return yield* refused(name, "unsettled", unsettledMessage(name, stuck, reports));
 					const live = file.entries;
-					const shown = path.relative(set.projectRoot, checkout.path).split(path.sep).join("/") || ".";
 
 					const settleJob: SettleJob = {
 						checkout,
@@ -809,7 +848,15 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 						if (Option.isSome(onLocal.refusal)) return yield* refused(name, "checkout-moved", onLocal.refusal.value);
 						return Option.some(
 							yield* withGitHub(
-								updateMarked({ job: settleJob, file, index: marked, edits: current, title: options.title, scrub }),
+								updateMarked({
+									job: settleJob,
+									file,
+									index: marked,
+									edits: current,
+									title: options.title,
+									shown,
+									scrub,
+								}),
 							),
 						);
 					}

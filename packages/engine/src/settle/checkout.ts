@@ -10,7 +10,7 @@ import { isAbsence } from "../config/boundary.js";
 import { MountGitError } from "../mounts/plumbing.js";
 import { OBJECT_ID, bundleRootsOf, failWith, inCheckout, isGenerated, printable, withTreeAt } from "../submit/edits.js";
 import type { ConflictedPath, InFlightEntry, InFlightRecordError } from "../submit/inflight.js";
-import { clearLeftoverTrees, isTempTree } from "../submit/leftoverTrees.js";
+import { clearLeftoverTrees, holdsOnlyOkfits, isTempTree } from "../submit/leftoverTrees.js";
 import { withCheckoutLock } from "../submit/lock.js";
 import { isTopic } from "../submit/policy.js";
 import { LOCAL_BRANCH, REPLAY_PREFIX, sameBytes, wouldLose } from "../submit/publish.js";
@@ -1439,7 +1439,12 @@ export const rebuildCheckout = (
 		const { withdraw, marked } = yield* refuseUnsafe(job, plan);
 		yield* refuseStrays(job, plan);
 		yield* refuseSideCommits(job, plan.recorded);
-		yield* clearLeftoverTrees(job.dir, isLeftoverTree, SIDE_BRANCH);
+		yield* clearLeftoverTrees(
+			job.dir,
+			isLeftoverTree,
+			(head) => holdsOnlyOkfits(job.dir, job.base, new Set(plan.recorded), head),
+			SIDE_BRANCH,
+		);
 		const leftovers = yield* listLeftovers(job);
 		const snapshot = yield* readSnapshot(job, writable);
 		const markedPatch =
