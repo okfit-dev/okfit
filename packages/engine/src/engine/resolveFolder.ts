@@ -203,8 +203,12 @@ export const resolveFolder = (
 		 * set the config describes cannot exist) names none, so it points at the project file the folder found, if any.
 		 */
 		const siteOf = (error: FolderError): FailureSite => {
-			const named = error._tag === "BundleSetConfigError" ? projectVerdict?.path : namedPath(error);
-			return { phase, path: Option.map(Option.fromNullishOr(named), absolute), range: rangeOf(error) };
+			const projectConfig = Option.fromNullishOr(projectVerdict?.path);
+			const named =
+				error._tag === "BundleSetConfigError"
+					? projectConfig
+					: Option.map(Option.fromNullishOr(namedPath(error)), absolute);
+			return { phase, path: named, projectConfig, range: rangeOf(error) };
 		};
 		/**
 		 * The parser's own position in the text this resolution read of a malformed file (the text of the rejection it just

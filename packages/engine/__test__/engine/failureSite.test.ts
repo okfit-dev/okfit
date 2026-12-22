@@ -1,3 +1,4 @@
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigCodecError, ConfigFileReadError, ConfigValidationError } from "@effected/config-file";
@@ -7,8 +8,18 @@ import { BundleSetConfigError } from "../../src/config/set.js";
 import type { FailurePhase, FolderError } from "../../src/engine/events.js";
 import { describeFolderError, namedPath } from "../../src/engine/failureSite.js";
 import { ConfigMalformedError, ConfigPathNotFoundError } from "../../src/errors.js";
-import { BROKEN, COLLIDING, COLLIDING_TREE, PROJECT_TREE } from "../fixtures/folders.js";
-import { added, build, failedOf, folderAt, foldersPlatform, resolvedOf, send } from "../utils/folders.js";
+import { BROKEN, COLLIDING, COLLIDING_TREE, PROJECT_TREE, TWO_BUNDLES_TREE } from "../fixtures/folders.js";
+import {
+	added,
+	build,
+	changed,
+	failedOf,
+	folderAt,
+	foldersPlatform,
+	removed,
+	resolvedOf,
+	send,
+} from "../utils/folders.js";
 import { withDir } from "../utils/git.js";
 import { writeTree } from "../utils/set.js";
 
@@ -31,6 +42,8 @@ interface Case {
 	readonly tree: Readonly<Record<string, string>>;
 	/** The file the failure names, relative to the project (`""` is the project directory). */
 	readonly file: string;
+	/** `true` when the folder failed before it had a project config file; otherwise its `okfit.toml` is the site's. */
+	readonly noProject?: true;
 	readonly explicit?: string;
 	/** The call that is refused, and the end of the path it is refused for. */
 	readonly deny?: { readonly method: "exists" | "readFileString" | "realPath"; readonly at: string };
@@ -49,6 +62,7 @@ const CASES: ReadonlyArray<Case> = [
 		tag: "ConfigPathNotFoundError",
 		tree: {},
 		file: "gone.toml",
+		noProject: true,
 		explicit: "gone.toml",
 	},
 	{
@@ -64,6 +78,7 @@ const CASES: ReadonlyArray<Case> = [
 		tag: "ConfigFileReadError",
 		tree: PROJECT_TREE,
 		file: "okfit.toml",
+		noProject: true,
 		deny: { method: "readFileString", at: "/okfit.toml" },
 	},
 	{
@@ -72,6 +87,7 @@ const CASES: ReadonlyArray<Case> = [
 		tag: "PlatformError",
 		tree: { "custom.toml": "" },
 		file: "custom.toml",
+		noProject: true,
 		explicit: "custom.toml",
 		deny: { method: "exists", at: "custom.toml" },
 	},
@@ -120,6 +136,14 @@ const CASES: ReadonlyArray<Case> = [
 		file: "",
 		deny: { method: "realPath", at: "" },
 	},
+	{
+		name: "the config of a bundle in no checkout that cannot be read",
+		phase: "bundle-set",
+		tag: "PlatformError",
+		tree: TWO_BUNDLES_TREE,
+		file: "alpha/okfit.toml",
+		deny: { method: "readFileString", at: "/alpha/okfit.toml" },
+	},
 ];
 
 describe("where a failed folder's error points", () => {
@@ -139,24 +163,30 @@ describe("where a failed folder's error points", () => {
 					assert.strictEqual(error._tag, one.tag);
 					assert.strictEqual(site.phase, one.phase);
 					assert.deepStrictEqual(site.path, Option.some(join(dir, one.file)));
+					assert.deepStrictEqual(
+						site.projectConfig,
+						one.noProject === true ? Option.none() : Option.some(join(dir, "okfit.toml")),
+					);
 				}),
 			).pipe(Effect.provide(one.deny === undefined ? foldersPlatform : denying(one.deny.method, () => armed))),
 		);
 	}
 
-	it.effect("a mounted bundle whose own config cannot be read is that bundle's finding, and the folder resolves", () =>
-		withDir("okfit-site-", (dir) =>
-			Effect.gen(function* () {
-				yield* writeTree(dir, PROJECT_TREE);
-				const engine = yield* build();
-				yield* send(engine, [added(folderAt(dir))]);
-				const { set } = resolvedOf(yield* engine.folder(dir));
-				assert.deepStrictEqual(set.bundles.map(({ name, state }) => [name, state]).sort(), [
-					["kit", "invalid"],
-					["patterns", "present"],
-				]);
-			}),
-		).pipe(Effect.provide(denying("readFileString", () => "/kit/okfit.toml"))),
+	it.effect(
+		"a bundle in a declared checkout whose own config cannot be read is that bundle's finding, and the folder resolves",
+		() =>
+			withDir("okfit-site-", (dir) =>
+				Effect.gen(function* () {
+					yield* writeTree(dir, PROJECT_TREE);
+					const engine = yield* build();
+					yield* send(engine, [added(folderAt(dir))]);
+					const { set } = resolvedOf(yield* engine.folder(dir));
+					assert.deepStrictEqual(set.bundles.map(({ name, state }) => [name, state]).sort(), [
+						["kit", "invalid"],
+						["patterns", "present"],
+					]);
+				}),
+			).pipe(Effect.provide(denying("readFileString", () => "/kit/okfit.toml"))),
 	);
 
 	it.effect("the same error in another phase is another failure", () =>
@@ -179,6 +209,27 @@ describe("where a failed folder's error points", () => {
 			}),
 		).pipe(Effect.provide(foldersPlatform)),
 	);
+
+	it.effect("the same error under a config file that moved is another failure", () => {
+		let armed = "\0";
+		return withDir("okfit-site-", (dir) =>
+			Effect.gen(function* () {
+				const [before, after] = [join(dir, "okfit.toml"), join(dir, ".config/okfit.toml")];
+				yield* writeTree(dir, { "okfit.toml": PROJECT_TREE["okfit.toml"] ?? "" });
+				const engine = yield* build();
+				armed = dir;
+				yield* send(engine, [added(folderAt(dir))]);
+				const first = failedOf(yield* engine.folder(dir));
+				assert.deepStrictEqual(first.site.projectConfig, Option.some(before));
+				yield* writeTree(dir, { ".config/okfit.toml": PROJECT_TREE["okfit.toml"] ?? "" });
+				yield* Effect.promise(() => rm(before));
+				yield* send(engine, [removed(before), changed(after)]);
+				const second = failedOf(yield* engine.folder(dir));
+				assert.strictEqual(second.error.message, first.error.message);
+				assert.deepStrictEqual(second.site.projectConfig, Option.some(after));
+			}),
+		).pipe(Effect.provide(denying("realPath", () => armed)));
+	});
 
 	it.effect("a secret in a config that does not parse is in neither the site nor the text", () =>
 		withDir("okfit-site-", (dir) =>

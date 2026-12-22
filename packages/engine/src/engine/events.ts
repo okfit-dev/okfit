@@ -100,6 +100,12 @@ export interface FailureSite {
 	 */
 	readonly path: Option.Option<string>;
 	/**
+	 * The config file discovery had answered with when the folder failed: absolute, and `None` when there is none or the
+	 * failure is that it could not be read. It is where a front end that shows a failure on a file puts a `bundle-set` one,
+	 * whose `path` can be a directory or a file of a bundle outside the folder.
+	 */
+	readonly projectConfig: Option.Option<string>;
+	/**
 	 * The parser's own position in a file that does not parse: `DiagnosticRange.fromOffset` over the text the resolution
 	 * read, so a failure that moves inside the same file is another site. `None` for every other failure.
 	 */
