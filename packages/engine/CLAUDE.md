@@ -57,7 +57,7 @@ src/
                               `ResolvedProjectConfig.configHeld` from it, and `codeFor` holds all profile code of such a config as `untrusted`. nestedRepositoryOf (`@internal`):
                               the repository a bundle lies in when it is not the working one, which `set.ts` holds as `untrusted`
     enclosing.ts           -- enclosingCheckout, EnclosingCheckout: the declared checkout a project root lies inside, looked for in the
-                              config of each directory above it, nearest first; never fails (the CLI's reading commands print it)
+                              config of each directory above it, nearest first; never fails (the CLI prints it)
     set.ts                 -- resolveBundleSet (`resolveBundleSetWith(resolved, readConfigFile)`; `@internal` `ConfigReader`/`ConfigRead`
                               answer for every config file of the set), selectBundles, describesOwnBundle (pure: does the config, local overlay
                               included, describe a `[bundle]` bundle of its own; the language server gates on it), ownNameFromDirectory (public: the own

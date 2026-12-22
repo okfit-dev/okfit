@@ -4,7 +4,7 @@
 
 ## Features
 
-* `validate`, `lint`, `context`, `graph`, `query`, `stale` and `bundles`, run with the project root inside a checkout that another config declares, say so in one note on stderr. Output on stdout and exit codes are unchanged.
+* Every command that resolves the bundle set, whether it reads or writes, prints one note on stderr when the project root lies inside a checkout that another config declares: that config's `access` does not apply there. Output on stdout and exit codes are unchanged.
 
 ## Bug Fixes
 

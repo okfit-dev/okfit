@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T00:05:38Z
+  at: 2026-12-22T00:27:20Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 9f324e4ff68b2fa9
+    body: 69c1441b2fa5db8f
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -122,7 +122,7 @@ Per command, over several bundles:
   a `project` heading. A bundle that is not mounted is the line `bundle <name>
   (<path>): not mounted`. Positional targets narrow the findings to the bundle
   that holds them. The exit code is the worst across bundles, and a not-mounted
-  bundle never changes it. One rule holds every checkout: a symbolic link that physically lives inside a declared checkout may not lead outside that checkout, and a symbolic link that lives anywhere else belongs to the consumer and is followed. A bundle whose path (from any table, the own `[bundle]` included, through any alias) or `okfit.toml` goes through a link that leaves its checkout is `invalid`: it is not loaded, and it carries one `bundle-config-invalid` finding (default `error`, so exit `1`) that names the checkout and the link. A checkout whose own path goes through another checkout's link out contributes no bundles and puts one such finding under `project`. A path inside a checkout that cannot be read (a permission failure on a directory the checkout controls) makes that bundle, or that checkout, `invalid` the same way, never a failed command; the same failure in the consumer's own files is still exit `3`. A checkout whose directory is the project root or contains it (`path = "."`) is a config error, exit `64`, naming the checkout. The boundary and access are judged from the project root okfit is run against; running okfit with a root inside a checkout treats that directory as the project. `validate`, `lint`, `context`, `graph`, `query` (every subcommand), `stale` and `bundles` (the list) then print one note on stderr, in every output format: `note: <root> lies inside checkout "<name>", declared by <config>; okfit treats it as its own project`. The commands that write do not print it, and it changes no exit code. `validate --fix` and `--document` over several bundles are described under [okfit validate](#okfit-validate).
+  bundle never changes it. One rule holds every checkout: a symbolic link that physically lives inside a declared checkout may not lead outside that checkout, and a symbolic link that lives anywhere else belongs to the consumer and is followed. A bundle whose path (from any table, the own `[bundle]` included, through any alias) or `okfit.toml` goes through a link that leaves its checkout is `invalid`: it is not loaded, and it carries one `bundle-config-invalid` finding (default `error`, so exit `1`) that names the checkout and the link. A checkout whose own path goes through another checkout's link out contributes no bundles and puts one such finding under `project`. A path inside a checkout that cannot be read (a permission failure on a directory the checkout controls) makes that bundle, or that checkout, `invalid` the same way, never a failed command; the same failure in the consumer's own files is still exit `3`. A checkout whose directory is the project root or contains it (`path = "."`) is a config error, exit `64`, naming the checkout. The boundary and access are judged from the project root okfit is run against; running okfit with a root inside a checkout treats that directory as the project. Every command that resolves the bundle set, whether it reads or writes, then prints one note on stderr, once and in every output format: `note: <root> lies inside checkout "<name>", declared by <config>; okfit treats it as its own project`. A command that writes says so too because the `access` that config gives the checkout is not consulted from there. `init`, `trust --list`, `untrust --all` and `untrust --prune` resolve no set and do not print it. It changes no exit code. `validate --fix` and `--document` over several bundles are described under [okfit validate](#okfit-validate).
 - **`graph`** draws each bundle's graph and then the edges that cross bundles
   (named references and relative sibling links), as comments in Mermaid and DOT
   output; with several bundles each is introduced by a comment heading.

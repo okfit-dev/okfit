@@ -18,11 +18,11 @@ sources:
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T00:05:38Z
+  at: 2026-12-22T00:27:20Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: ff56405229fb4563
+    body: 442f706b8c5b5312
 ---
 
 # Access is read or read-write, and okfit's own writers refuse a read-only bundle
@@ -64,8 +64,9 @@ Access is `read` or `read-write`.
 - **The boundary and access are judged from the project root okfit is run
   against.** Running okfit with a root inside a checkout (`--root`, `--config`
   or the working directory) treats that directory as the project: its files are
-  then the consumer's, and the checkout that holds them is not consulted. A
-  reading command says so in one note on stderr.
+  then the consumer's, and the checkout that holds them is not consulted. Every
+  command that resolves the bundle set, a writer included, says so in one note on
+  stderr.
 - **The language server withholds edits into a read-only bundle.** The editor,
   not okfit, applies an edit, so the server offers no code action or quick fix in a
   bundle whose access is `read` (a client that supports disabled actions gets one
