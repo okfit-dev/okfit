@@ -499,10 +499,12 @@ export class MigrationWriteError extends Schema.TaggedError<MigrationWriteError>
  * written, dry run included) lists the files the move would have to write that are, or sit under, a link: `okfit mv`
  * never writes through one, so the moved file or a file with a link to it that is an alias of another file in the bundle
  * is refused rather than written through to the file it points to. `write-refused` is the same rule met at write time,
- * a link that appeared after the plan: `detail` is the refused file on its first line, then the files already
- * rewritten, one per line (nothing was moved: the rename is last). `aliased` lists (one per line) the files that are
- * links, inside the bundle, to the moved file: the move would leave each pointing at nothing, whether or not a link in
- * it needs rewriting, so it is refused, a dry run included.
+ * a link that appeared after the plan at a file about to be written, or at the destination's directory before the first
+ * write: `detail` is the refused file on its first line, then the files already rewritten, one per line (nothing was
+ * moved: the rename is last). The same link at the destination's directory after the writes is a
+ * {@link MoveWriteError}. `aliased` lists (one per line) the files that are links, inside the bundle, to the moved
+ * file: the move would leave each pointing at nothing, whether or not a link in it needs rewriting, so it is refused,
+ * a dry run included.
  *
  * @public
  */
@@ -558,9 +560,10 @@ export class MoveError extends Schema.TaggedError<MoveError>()("MoveError", {
 }
 
 /**
- * `okfit mv` failed after it began to write, for a reason that is not a link (that is {@link MoveError}
- * `write-refused`): a file could not be read back or written, the last rename failed, a file changed after the first
- * write, or one appeared at the destination. Nothing is rolled back. Exit 3, as for {@link MigrationWriteError}.
+ * `okfit mv` failed after it began to write, for a reason that is not a link at a file it was about to write (that is
+ * {@link MoveError} `write-refused`): a file could not be read back or written, the last rename failed, a file changed
+ * after the first write, or a file appeared at the destination or a link at its directory. Nothing is rolled back.
+ * Exit 3, as for {@link MigrationWriteError}.
  *
  * @public
  */

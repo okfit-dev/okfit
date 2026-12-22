@@ -407,18 +407,19 @@ export const planMove = (
  *
  * The writes are not transactional and nothing is rolled back. What stops them part way is one of two errors, and each
  * names every file already written, one of another bundle as `<path> (bundle <name>)`: {@link MoveError}
- * `write-refused` when a link appeared at a path, and {@link MoveWriteError} for anything else, which also says how to
- * finish the move, by running it again or, once the moved file's own links were rewritten for its new place, by the
- * rename alone. An interrupt during the writes waits until the move is made.
+ * `write-refused` when a link appeared at a file it was about to write, and {@link MoveWriteError} for anything else (a
+ * link at the destination's directory by the time of the rename included), which also says how to finish the move, by
+ * running it again or, once the moved file's own links were rewritten for its new place, by the rename alone. An
+ * interrupt during the writes waits until the move is made.
  *
  * No write goes through a link (#534): each is confined to the root of its own bundle, and the destination's directories
  * are made one level at a time inside the concept's, each checked as it is made, and checked again right before the
  * rename. A link swapped in between two levels can have the one next level made through it, an empty directory, and no
  * file. A link at one of the own bundle's paths is refused at plan time (an alias; another bundle's is listed in
- * `plan.left`), or, when it appeared after the plan, with `write-refused` naming the refused file first (the moved
- * file's old path is among the written ones once its new text is written); nothing is moved then, because the rename is
- * last. A link swapped in between the kit's last check and its rename call can still redirect that one call: the file
- * system names files by path. The final rename acts on both paths and is checked on the destination side only: a parent
+ * `plan.left`), or, when it appeared after the plan, with `write-refused` naming the refused file first; nothing is
+ * moved then, because the rename is last. A link at the destination's directory is `write-refused` before the first
+ * write, and a {@link MoveWriteError} at the check before the rename. A link swapped in between the kit's last check
+ * and its rename call can still redirect that one call: the file system names files by path. The final rename acts on both paths and is checked on the destination side only: a parent
  * of the source swapped for a link after the confined write of the moved file is the same class of race.
  * An alias of the moved file is refused at plan time ({@link MoveError} `aliased`).
  *
@@ -442,13 +443,11 @@ export const runMove = Effect.fn("Move.run")(function* (
 		// The destination's directories, made one level at a time inside the bundle root, each checked as it is made (the
 		// kit's `AtomicFile.makeParents`): a link at one of them, or above it, is refused, and nothing is made beneath it. A
 		// run with every directory in place makes none and only checks them.
-		const makeDestination = AtomicFile.makeParents(plan.toPath, { confineTo: options.bundleRoot }).pipe(
-			Effect.catchIf(AtomicFile.isConfinementRefusal, () => refuse(plan.to)),
-		);
+		const makeDestination = AtomicFile.makeParents(plan.toPath, { confineTo: options.bundleRoot });
 		// A link swapped in since the plan is refused before anything is made through it, and if it is swapped in between
 		// two levels, the second level is the only one that can still be made through it. If a directory cannot be made,
 		// nothing has been written yet.
-		yield* makeDestination;
+		yield* makeDestination.pipe(Effect.catchIf(AtomicFile.isConfinementRefusal, () => refuse(plan.to)));
 		const changed = yield* stillAsLoaded(sources);
 		if (changed.length > 0)
 			return yield* new MoveError({ reason: "changed-during-read", detail: MoveError.list(changed) });
@@ -501,8 +500,15 @@ export const runMove = Effect.fn("Move.run")(function* (
 					if (moved.text !== moved.before) finish = "rename";
 				}
 				// The rename lands the file in the destination directory: a link there, swapped in after the plan, would
-				// carry it out of the bundle (or into another directory of it).
-				yield* makeDestination.pipe(Effect.catchTag("PlatformError", (error) => failedAt(plan.to)(error)));
+				// carry it out of the bundle (or into another directory of it). The moved file may hold its new text by now, so
+				// this is a failure that says how to finish, never a refusal: a second run could break the file's own links.
+				yield* makeDestination.pipe(
+					Effect.mapError((error) =>
+						AtomicFile.isConfinementRefusal(error)
+							? failed(plan.to, "a link appeared at its directory after the move was planned; remove the link first")
+							: failedAt(plan.to)(error),
+					),
+				);
 				if (yield* occupied(plan.toPath))
 					return yield* failed(plan.to, "a file appeared there after the move was planned");
 				yield* fs.rename(plan.fromPath, plan.toPath).pipe(Effect.mapError(failedAt(plan.to)));

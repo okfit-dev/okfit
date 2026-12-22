@@ -1,4 +1,4 @@
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { NodeCrypto } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
@@ -407,6 +407,44 @@ describe("a move that fails part way names what was written", () => {
 				assert.strictEqual(gone.ran, 1);
 				failedWith(result, { file: "topics/b2.md", written: ["a.md", "c.md", "b.md"], finish: "rename" });
 			}),
+		).pipe(Effect.provide(TestPlatform)),
+	);
+
+	it.effect("a link that appears at the destination's directory during the writes: the advice finishes the move", () =>
+		withDir("okfit-mv-", (dir) =>
+			withDir("okfit-mv-outside-", (outside) =>
+				Effect.gen(function* () {
+					yield* seeded(dir);
+					const topics = join(dir, "topics");
+					// Before the third rename, the moved file's own atomic write: only the check before the final rename is left.
+					const swap = MemoryFileSystem.interleave(
+						() =>
+							Effect.promise(async () => {
+								await rm(topics, { recursive: true });
+								await symlink(outside, topics);
+							}),
+						{ nth: 3 },
+					);
+					const result = yield* Effect.result(
+						move(dir).pipe(Effect.provide(MemoryFileSystem.layerFaulty({ rename: swap }))),
+					);
+					assert.strictEqual(swap.ran, 1);
+					const { message } = failedWith(result, {
+						file: "topics/b2.md",
+						reason: "a link appeared at its directory after the move was planned; remove the link first",
+						written: ["a.md", "c.md", "b.md"],
+						finish: "rename",
+					});
+					assert.include(message, "rename b.md to topics/b2.md by hand to finish the move");
+					assert.deepStrictEqual(yield* Effect.promise(() => readdir(outside)), []);
+					yield* Effect.promise(async () => {
+						await rm(topics);
+						await mkdir(topics);
+						await rename(join(dir, "b.md"), join(topics, "b2.md"));
+					});
+					assert.deepStrictEqual(yield* tree(dir), yield* undisturbed);
+				}),
+			),
 		).pipe(Effect.provide(TestPlatform)),
 	);
 

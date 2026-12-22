@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T03:32:32Z
+  at: 2026-12-22T03:51:55Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: ce481751f770baa3
+    body: 933c9957d071246e
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -879,8 +879,8 @@ The other bundles are written first, then the concept's own bundle, then the fil
 rolled back. A failure once that comparison has passed is `MoveWriteError`, exit `3`, one line that names the
 file that failed, the files already written and one of two ways to finish: run `okfit mv` again, or, once the moved
 file's own links were recomputed for its new place, rename the file by hand, since a second run would recompute them
-from the old place and break them. A file that changed after the first write, or a file that appeared at the
-destination by the time of the rename, fails the same way.
+from the old place and break them. A file that changed after the first write, or a file at the destination or a link
+at its directory that appeared by the time of the rename, fails the same way.
 
 `mv` never writes through a link (#534). Every read and write of a file inside the bundle is confined to
 the bundle root. A move whose source is a link that stays inside the bundle (an alias), or that would have to
@@ -889,8 +889,9 @@ files, nothing written). The one exception is an alias whose planned text is its
 (an alias beside its target): it is left a link and not written, and it reads through to the target's
 rewrite. A link swapped in after the plan at a referrer or at the moved file is `changed-during-read`
 when the comparison before the first write meets it, and `write-refused` (`MoveError`, exit `64`) when a
-write reaches it later; one at the destination directory is always `write-refused`. For `write-refused` the first line
-of its detail is the refused file, the rest are the files already rewritten, one per line, and nothing is
+write reaches it later. One at the destination directory is `write-refused` before the first write and
+`MoveWriteError` (exit `3`) at the check before the rename: remove the link first, then finish the move as
+the message says. For `write-refused` the first line of its detail is the refused file, the rest are the files already rewritten, one per line, and nothing is
 moved, since the rename is last. The files already rewritten stay rewritten; their links name the
 destination. The destination's directories are made one level at a time, each confined to the bundle root, before
 any file is written, so a link swapped in after the plan has nothing created through it; a link swapped in between two

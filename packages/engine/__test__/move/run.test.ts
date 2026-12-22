@@ -9,7 +9,7 @@ import type { ActorPattern, LoadedBundle } from "@okfit/core";
 import { Bundle, Graph, OkfitConfig } from "@okfit/core";
 import { Trust } from "@okfit/profiles";
 import { DateTime, Effect, Exit, FileSystem, Layer, Runtime } from "effect";
-import { MoveError } from "../../src/errors.js";
+import { MoveError, MoveWriteError } from "../../src/errors.js";
 import { planMove, runMove } from "../../src/move/run.js";
 import { syncGenerated } from "../../src/sync/generated.js";
 import { keyRenamesFor } from "../../src/sync/legacyKeys.js";
@@ -1093,14 +1093,6 @@ describe("mv never writes through a link", () => {
 			refused: "notes/b2.md",
 			written: [],
 		},
-		{
-			name: "the destination directory during the writes",
-			method: "rename",
-			to: "notes/b2",
-			link: "okf/notes",
-			refused: "notes/b2.md",
-			written: [...referrers, "decisions/b.md"],
-		},
 	] as const;
 
 	for (const item of cases) {
@@ -1142,6 +1134,39 @@ describe("mv never writes through a link", () => {
 			),
 		);
 	}
+
+	// The files are written by then, so this is a failed write with a way to finish, not a refusal. The moved file's links
+	// read the same from `notes/`, so a second run is safe; `unchanged.test.ts` follows the advice where it is not.
+	it.effect(
+		"a link swapped in at the destination directory during the writes fails the move, and nothing is moved",
+		() =>
+			withBundle(
+				(project, okf) =>
+					Effect.gen(function* () {
+						const outsideDir = join(project, "elsewhere");
+						yield* Effect.promise(() => mkdir(outsideDir));
+						const { exit, change } = yield* runSwapped(
+							"rename",
+							base(okf, okf, "decisions/b", "notes/b2"),
+							async () => {
+								await rename(join(okf, "notes"), join(okf, "notes.moved"));
+								await symlink(outsideDir, join(okf, "notes"));
+							},
+						);
+						assert.strictEqual(change.ran, 1, "the swap must have run");
+						const error = yield* refusal(exit);
+						assert.instanceOf(error, MoveWriteError);
+						const { file, written, finish } = error as MoveWriteError;
+						assert.deepStrictEqual(
+							{ file, written, finish },
+							{ file: "notes/b2.md", written: [...referrers, "decisions/b.md"], finish: "run-again" },
+						);
+						assert.deepStrictEqual(yield* Effect.promise(() => readdir(outsideDir)), []);
+						assert.include(yield* Effect.promise(() => readFile(join(okf, "decisions/b.md"), "utf8")), "# B");
+					}),
+				{ "notes/readme.md": "# Notes\n" },
+			),
+	);
 
 	for (const file of ["publications/p.md", "decisions/b.md"]) {
 		it.effect(`a link swapped in at ${file} before the first write refuses the move with nothing written`, () =>

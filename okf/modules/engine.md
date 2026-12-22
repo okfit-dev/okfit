@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T03:32:32Z
+  at: 2026-12-22T03:51:55Z
 x-okfit-integrity:
   generated:
-    body: 50483d27da01169f
+    body: d251c193ed7ccbce
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -452,7 +452,7 @@ the loader uses) and scanned like a concept body, its links and its core path
 fields rewritten, and it appears in the plan's edits only when it changes. A
 file with an unclosed or unparseable frontmatter block still refuses with
 `MoveError` `unloaded-files`. `mv` writes a rewritten file back with the
-leading UTF-8 byte-order mark it had (read back with `readConfined`, the confined `AtomicFile.readText`, which keeps the mark and decodes strictly, so a file that is not valid UTF-8 is refused by name; a link at the file refuses the plan with `MoveError` `symlinked`, and every write is `writeConfined`, so a link that appears later fails with `write-refused` naming the files already rewritten), and re-records a concept's body
+leading UTF-8 byte-order mark it had (read back with `readConfined`, the confined `AtomicFile.readText`, which keeps the mark and decodes strictly, so a file that is not valid UTF-8 is refused by name; a link at the file refuses the plan with `MoveError` `symlinked`, and every write is `writeConfined`, so a link that appears later at such a file fails with `write-refused` naming the files already rewritten), and re-records a concept's body
 digest (`rerecordBodyDigest`) only when it matched the body before the move, so the next `sync` keeps
 `generated.at`; a stale or absent digest and a concept on old key names are not re-recorded (once the move is
 committed, the next `sync` re-stamps them, or reports a concept it cannot edit: both key spellings, an old key it cannot rename in place, or an
@@ -460,7 +460,7 @@ uneditable integrity layout; `mv` also lists a concept whose `x-okfit-integrity`
 when its digest matched before the move). `runMove` makes the destination's directories one level at a time (`AtomicFile.makeParents`), each
 confined to the bundle root, before it writes a file, and checks them again before the rename. A link swapped in after the
 plan has nothing created through it; a link swapped in between two levels can have one empty directory made through it, and
-no file. The last `fs.rename` is okfit's own and acts on both paths: it is checked on the destination side
+no file. One met by the check before the rename is a `MoveWriteError`, since the files are written by then. The last `fs.rename` is okfit's own and acts on both paths: it is checked on the destination side
 only, so a parent of the source swapped for a link after the confined write of the moved file is the same class of race.
 `planMove`
 refuses a move whose file is named by an alias (`MoveError` `aliased`, listing each), since the alias would be left
