@@ -101,8 +101,10 @@ export interface CheckoutResult {
 	 */
 	readonly conflicted: ReadonlyArray<string>;
 	/**
-	 * Each of `conflicted` with its baseline: the marker lines the file held as the switch checked it out, before the
-	 * first apply wrote into it. Sorted by path.
+	 * Each of `conflicted` with its baseline, the marker lines the file holds of its own: the larger of what it held just
+	 * before the first apply that conflicted there, and the followed version's count plus what the versions applied add to
+	 * it. Settle's own markers are never in it for a path not listed already; the ledger keeps the lower baseline of one
+	 * that is. Sorted by path.
 	 */
 	readonly baselines: ReadonlyArray<ConflictedPath>;
 	/** Topics of `keep` entries that did not apply on the base: not committed (the caller sends them to Resolve). */
@@ -986,6 +988,40 @@ const conflictCandidates = (
 		);
 	});
 
+/**
+ * For each of `listed` (as {@link conflictCandidates} answers), the marker lines of its own the path should hold once
+ * every part is applied: the new tree's, plus those the change adds (the marked commit over its parent, the working
+ * file over `HEAD`), never more than its listed baseline. A version's plain count would be too high where the new tree
+ * dropped an example the change only carried along: settle's own markers would then pass for that example.
+ */
+const ownMarkers = (
+	job: SettleJob,
+	tip: string,
+	listed: ReadonlyArray<ConflictedPath>,
+	snapshot: Snapshot,
+	markedCommit: string | undefined,
+) =>
+	Effect.gen(function* () {
+		// No version of the others holds a marker line, so there is nothing to read for them.
+		const showing = listed.filter(({ baseline }) => baseline > 0);
+		if (showing.length === 0) return new Map<string, number>();
+		const paths = showing.map(({ path }) => path);
+		const none = new Map<string, number>();
+		const inTree = yield* markersAt(job, tip, paths);
+		const inHead = yield* markersAt(job, snapshot.head, paths);
+		const inMarked = markedCommit === undefined ? none : yield* markersAt(job, markedCommit, paths);
+		const inParent = markedCommit === undefined ? none : yield* markersAt(job, `${markedCommit}^1`, paths);
+		const held = new Map(snapshot.items.map((item) => [item.rel, markersIn(item.held)]));
+		return new Map(
+			showing.map(({ path, baseline }) => {
+				const committed = (inMarked.get(path) ?? 0) - (inParent.get(path) ?? 0);
+				const working = held.has(path) ? (held.get(path) ?? 0) - (inHead.get(path) ?? 0) : 0;
+				const tree = inTree.get(path) ?? 0;
+				return [path, Math.min(baseline, tree + Math.max(0, committed + working))];
+			}),
+		);
+	});
+
 /** A record write before the switch that failed: the move stops there. */
 const recordNotWritten = () =>
 	new CheckoutNotBuilt({ message: "the in-flight record could not be written before the switch, so nothing moved" });
@@ -1164,8 +1200,11 @@ const switchTo = (job: SettleJob, snapshot: Snapshot, backup: string | undefined
  * (or nothing, where the snapshot had nothing). Everything else stays saved, whatever git reported, and the marked
  * entry's patch always does. git's report and the bytes are labels only: a path of a saved patch is `conflicted` when
  * git reported it conflicted, the apply changed its bytes and it holds a marker line, and `unapplied` otherwise.
+ *
+ * `own` is what {@link ownMarkers} answered before the switch: a conflicted path's baseline is the larger of that and
+ * the marker lines the file held just before the apply that conflicted there.
  */
-const reapplyAll = (job: SettleJob, parts: ReadonlyArray<Part>) =>
+const reapplyAll = (job: SettleJob, parts: ReadonlyArray<Part>, own: ReadonlyMap<string, number>) =>
 	Effect.gen(function* () {
 		const git = yield* Git;
 		const outcomes: Array<{
@@ -1211,8 +1250,10 @@ const reapplyAll = (job: SettleJob, parts: ReadonlyArray<Part>) =>
 				(marked ? conflicted : unapplied).push(rel);
 			}
 			outcomes.push({ part, conflicted, unapplied });
-			// The first reading of a conflicted path is the one before settle wrote into it.
-			for (const rel of conflicted) if (!baselineOf.has(rel)) baselineOf.set(rel, markersIn(before.get(rel)));
+			// The first reading of a conflicted path is the one before settle wrote into it; the change being applied may add
+			// marker lines of its own. The ledger keeps the lower baseline of a path that is listed already.
+			for (const rel of conflicted)
+				if (!baselineOf.has(rel)) baselineOf.set(rel, Math.max(markersIn(before.get(rel)), own.get(rel) ?? 0));
 		}
 		// The rule, asked once every part has been applied: what the work tree holds now is what the agent keeps.
 		const conflicted = new Set<string>();
@@ -1372,13 +1413,14 @@ export const rebuildCheckout = (
 			yield* plan.recordBuilt(built.localCommits.map(({ commit }) => commit)).pipe(Effect.mapError(recordNotWritten));
 		}
 		const parts = partsOf(snapshot, target, markedPatch);
-		if (plan.listConflicts !== undefined) {
-			const listed = yield* conflictCandidates(job, built.tip, parts, snapshot, markedPatch?.entry.localCommit);
-			if (listed.length > 0) yield* plan.listConflicts(listed).pipe(Effect.mapError(recordNotWritten));
+		const listed = yield* conflictCandidates(job, built.tip, parts, snapshot, markedPatch?.entry.localCommit);
+		const own = yield* ownMarkers(job, built.tip, listed, snapshot, markedPatch?.entry.localCommit);
+		if (plan.listConflicts !== undefined && listed.length > 0) {
+			yield* plan.listConflicts(listed).pipe(Effect.mapError(recordNotWritten));
 		}
 		const backup = parts.length === 0 ? undefined : yield* writeBackup(job, built.tip, snapshot, parts);
 		yield* switchTo(job, snapshot, backup, built.tip, onFollowed);
-		const applied = yield* reapplyAll(job, parts);
+		const applied = yield* reapplyAll(job, parts, own);
 		const kept = yield* settleBackup(job, snapshot, backup, applied.kept);
 		yield* resetIndex(job, built.tip);
 		return {

@@ -228,6 +228,38 @@ layer(submitPlatform)("rebuildCheckout", (it) => {
 		}),
 	);
 
+	it.effect("Resolve: a conflict example the entry itself adds counts in the baseline", () =>
+		Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* seedKnowledge(world, { "alpha/long.md": LONG() });
+			const marked = yield* localEntry(world, "fix-a", {
+				"alpha/long.md": LONG({ 1: CONFLICT_EXAMPLE, 11: "Mine eleven." }),
+			});
+			yield* upstreamAdds(world, { "alpha/long.md": LONG({ 11: "Theirs eleven." }) });
+			const result = yield* rebuildCheckout(yield* jobFor(world), plan(world, { marked: Option.some(marked) }));
+			assert.deepStrictEqual(result.conflicted, ["alpha/long.md"]);
+			assert.deepStrictEqual(result.baselines, [{ path: "alpha/long.md", baseline: 2 }]);
+			const text = readIn(world, "alpha/long.md") ?? "";
+			assert.strictEqual(text.match(/^(?:<{7}|>{7})(?: |$)/gm)?.length, 4, "the example's two and settle's two");
+		}),
+	);
+
+	it.effect("Resolve: a conflict example the followed version removed does not count, though the entry held it", () =>
+		Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* seedKnowledge(world, { "alpha/long.md": LONG({ 1: CONFLICT_EXAMPLE }) });
+			const marked = yield* localEntry(world, "fix-a", {
+				"alpha/long.md": LONG({ 1: CONFLICT_EXAMPLE, 11: "Mine eleven." }),
+			});
+			yield* upstreamAdds(world, { "alpha/long.md": LONG({ 11: "Theirs eleven." }) });
+			const result = yield* rebuildCheckout(yield* jobFor(world), plan(world, { marked: Option.some(marked) }));
+			const text = readIn(world, "alpha/long.md") ?? "";
+			assert.strictEqual(text.match(/^(?:<{7}|>{7})(?: |$)/gm)?.length, 2, "settle's two only");
+			// A baseline of 2 would read settle's own markers as resolved, and a submit would push them.
+			assert.deepStrictEqual(result.baselines, [{ path: "alpha/long.md", baseline: 0 }]);
+		}),
+	);
+
 	it.effect("Resolve: a later unsubmitted edit to the marked entry's file is applied on top of it", () =>
 		Effect.gen(function* () {
 			const world = yield* makeWorld();

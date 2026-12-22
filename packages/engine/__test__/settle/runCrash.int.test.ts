@@ -468,4 +468,35 @@ layer(submitPlatform)("settleCheckouts: killed inside a move", (it) => {
 			assert.strictEqual(recordText(world), before);
 		}).pipe(Effect.provide(github.layer));
 	});
+
+	it.effect("a second move over settle's own markers does not raise the baseline: submit still refuses them", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMine.") }, 1);
+			const b = yield* localEntry(world, "fix-b", { "beta/idea.md": NOTE("\n\nBeta.") }, 2);
+			addPull(github, 1, "fix-a", a.localCommit, { status: "DIRTY" });
+			addPull(github, 2, "fix-b", b.localCommit, { review: "REVIEW_REQUIRED" });
+			for (const entry of [a, b])
+				yield* GitFixture.git(world.checkout, [
+					"push",
+					"-q",
+					world.remote.path,
+					`${entry.localCommit}:refs/heads/${entry.branch}`,
+				]);
+			yield* writeRecord(world, [a, b]);
+			yield* upstreamAdds(world, { "alpha/idea.md": NOTE("\n\nTheirs.") });
+			yield* settleIn(world, github, "foreground");
+			const listed = [{ path: "alpha/idea.md", baseline: 0 }];
+			assert.deepStrictEqual((yield* readRecord(world)).conflicted, listed);
+			// fix-b lands while the markers stand, and the base clashes with the marked file again.
+			yield* upstreamAdds(world, { "alpha/idea.md": NOTE("\n\nTheirs again."), "beta/idea.md": NOTE("\n\nBeta.") });
+			mergePull(github, 2);
+			yield* settleIn(world, github, "foreground");
+			assert.lengthOf((yield* readRecord(world)).entries, 1, "control: fix-b landed");
+			assert.deepStrictEqual((yield* readRecord(world)).conflicted, listed);
+			const outcome = (yield* submitCheckouts(yield* world.set, optionsFor("fix-a")))[0];
+			assert.strictEqual(outcome?._tag === "Refused" ? outcome.code : outcome?._tag, "unresolved-conflict");
+		}).pipe(Effect.provide(github.layer));
+	});
 });
