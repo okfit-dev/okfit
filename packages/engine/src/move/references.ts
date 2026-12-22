@@ -180,17 +180,31 @@ const DESTINATION_AFTER = new Set([")", ">", " ", "\t", "\n"]);
  * The node keeps the description as plain text only, so what it holds (a link with the same destination) has no position.
  */
 const descriptionEnd = (slice: string): number => {
-	let depth = 0;
-	for (let at = 1; at < slice.length; at++) {
-		const char = slice[at];
-		if (char === "\\") at++;
-		else if (char === "[") depth++;
-		else if (char === "]" && --depth === 0) return at;
-		else if (char === "`") {
-			const run = /^`+/.exec(slice.slice(at))?.[0] ?? "`";
-			const close = slice.slice(at + run.length).search(new RegExp(`(?<!\`)${run}(?!\`)`));
-			at += close < 0 ? run.length - 1 : 2 * run.length + close - 1;
+	const runAt = (at: number): number => {
+		let end = at;
+		while (slice[end] === "`") end++;
+		return end - at;
+	};
+	/** Past the code span whose opening run is at `at`, or past the run alone when none closes it. */
+	const pastCode = (at: number): number => {
+		const opening = runAt(at);
+		for (let next = slice.indexOf("`", at + opening); next >= 0; ) {
+			const run = runAt(next);
+			if (run === opening) return next + run;
+			next = slice.indexOf("`", next + run);
 		}
+		return at + opening;
+	};
+	let depth = 0;
+	for (let at = 1; at < slice.length; ) {
+		const char = slice[at];
+		if (char === "`") {
+			at = pastCode(at);
+			continue;
+		}
+		if (char === "[") depth++;
+		else if (char === "]" && --depth === 0) return at;
+		at += char === "\\" ? 2 : 1;
 	}
 	return 0;
 };

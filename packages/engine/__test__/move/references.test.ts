@@ -475,6 +475,8 @@ describe("locatedValues", () => {
 				["![a [b](x.md)](@x.md)", [0]],
 				["![a \\](x.md) b](@x.md '](x.md)')", [0]],
 				["![`](x.md) ]`](@x.md)", [0]],
+				["![``](x.md) ` ]``](@x.md)", [0]],
+				["![a ` b](@x.md)", [0]],
 				// No link holds a link, so only the image is one here.
 				["[![a [b](x.md)](@x.md) c](x.md)", [0]],
 			];
