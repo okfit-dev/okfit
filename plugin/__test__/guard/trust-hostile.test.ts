@@ -8,9 +8,10 @@ import { ensureHookBundles } from "./build-bundle.js";
 // checked between segments), and a hook that outlasts its 10 s timeout lets the host run the call unchecked. So each
 // shape of a long word has to be read in linear time. That is asserted by growth, never by a fixed wall-clock bound: the
 // same shape at four times the size must take no more than a small multiple of the time (linear work takes four times as
-// long, quadratic work sixteen), so a slow machine moves both sizes together. Load that comes and goes can still hit one
-// size alone, so a ratio over the bound is measured again before it fails: noise goes away, while the growth of the old
-// backtracking regexp and the old per-word slice does not.
+// long, quadratic work sixteen), so a slow machine moves both sizes together. The time is the thread's own CPU time, so
+// waiting for a core on a busy machine is not counted. Load can still slow one size alone (a shared cache, a slower core),
+// so a ratio over the bound is measured again before it fails: noise goes away, while the growth of the old backtracking
+// regexp and the old per-word slice does not.
 
 /** The smaller of the two sizes of a shape; the larger is four times it (~160 KB, the size that once held the hook past its timeout). */
 const SMALL = 40_000;
@@ -64,14 +65,26 @@ const plainShapes: ReadonlyArray<Shape> = [
 	["many repeats of the package path", (n) => `node ${"node_modules/okfit/".repeat(n / 19)}x.js`],
 ];
 
+/**
+ * The CPU time this thread spends in `work`, in milliseconds. Not the wall clock: on a busy machine that also counts the
+ * time the thread waits for a core, which falls mostly on the longer reads of the larger size and looks like growth.
+ */
+const timed = (work: () => void) => {
+	const before = process.threadCpuUsage();
+	work();
+	const { user, system } = process.threadCpuUsage(before);
+	return (user + system) / 1000;
+};
+
 /** The fastest of {@link RUNS} runs of `trustFinding` over `command`, in milliseconds, and what it found. */
 const fastest = (command: string) => {
 	let best = Number.POSITIVE_INFINITY;
 	let finding: ReturnType<typeof trustFinding>;
 	for (let run = 0; run < RUNS; run++) {
-		const started = performance.now();
-		finding = trustFinding(command);
-		best = Math.min(best, performance.now() - started);
+		const elapsed = timed(() => {
+			finding = trustFinding(command);
+		});
+		best = Math.min(best, elapsed);
 	}
 	return { elapsed: best, finding };
 };
@@ -119,6 +132,19 @@ describe("the growth check", () => {
 		const measure = () => times[Math.min(calls++, times.length - 1)] ?? Number.NaN;
 		return { measure, calls: () => calls };
 	};
+
+	it("does not count time in which the thread was not running", () => {
+		const wait = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+		expect(timed(wait)).toBeLessThan(100);
+	});
+
+	it("counts the time the thread works", () => {
+		const work = () => {
+			const until = process.threadCpuUsage().user + 20_000;
+			while (process.threadCpuUsage().user < until);
+		};
+		expect(timed(work)).toBeGreaterThanOrEqual(20);
+	});
 
 	it("measures each size once when the first ratio is under the bound", () => {
 		const small = scripted(10);
