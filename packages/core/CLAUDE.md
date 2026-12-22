@@ -58,7 +58,7 @@ src/
     verifiedActorUnknown (`Actors`), generatedAtFuture, stale (`Now`), supersededByUnresolved (`SupersededByTarget`: how the document's own `superseded_by` resolves, `Graph.supersededBy`, so a heading or an unrelated file does not rerun it),
     computationMissing (`DeclaredVersion`: the bundle's OKF reading words the message), nonConceptUnlisted (a document that is not a concept:
     its own load findings and `NonConcepts`) and actorEmailDocument (id `actor-email-document`, the concept half of `actor-email`). After `stale`: shape (the six implemented `shape-*` codes over one concept: reads
-    `Facts.Document`, `Facts.Outline` and `Facts.Shapes` and takes its own type's shape; internal/checks/shape.ts holds the codes and the messages) and shapeWords (id `shape-words`, the code
+    `Facts.Document`, `Facts.Outline` and `Facts.Shapes` and takes its own type's shape; internal/checks/shape.ts holds the codes, internal/shapeMessages.ts the messages) and shapeWords (id `shape-words`, the code
     `shape-section-words`: planned, never runs). The bundle-scope checks:
     configUnknownKey (`ConfigFile`, `UnknownLintKeys`; `unknownConfigKeys` in internal/checks/config.ts gives the same messages for a whole config, for the engine's config with no bundle),
     overrideUnmatched (`OverrideSelectors`, `Layout`; internal/checks/overrides.ts), configOkfVersionStale (`ConfigFile`, `DeclaredVersion`), actorEmailConfig (id `actor-email-config`, the config half of
@@ -115,7 +115,7 @@ src/
                        A type name, a tag name, a field key and an allowed value are NOT guarded: `packages/mcp/__test__/hostileNames.test.ts` (#581) declares hostile ones in a mounted bundle on purpose, and every front end cleans a name it shows
   Shape.ts          -- document shapes: `Shape.Declaration` (the schema of `[types.<Name>.shape]`: a table of sections keyed by id plus `order`, `lead`, `extra_sections`, or `false`),
                        and the pure comparison: `Shape.resolve(type, declaration)` (defaults and slugs; never fails, notes what it sets aside), `Shape.compare(shape, outline)`
-                       (findings with codes and ranges from a `MarkdownOutline`), `Shape.insertion` and `Shape.fix` (the edit for a missing section, placed by `order`; a refusal keeps the kit's reason).
+                       (findings with codes and ranges from a `MarkdownOutline`), `Shape.message(shape, finding)` (the text the check reports for a finding), `Shape.insertion` and `Shape.fix` (the edit for a missing section, placed by `order`; a refusal keeps the kit's reason).
                        A `heading` or alias with a hidden character or a line break is refused at decode, by the text rule. `CoreChecks.shape` raises the codes
   internal/         -- engine: position, fence, yamlPathSpan (YAML path to file span, shared by frontmatter.ts and Diagnostic.ts), frontmatter, reserved, links, templates;
                        walk.ts is a thin adapter over @effected/walker's descend (record mode for

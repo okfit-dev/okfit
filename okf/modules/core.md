@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T06:57:01Z
+  at: 2026-12-22T19:58:47Z
 x-okfit-integrity:
   generated:
-    body: b3dcf1f044be634c
+    body: 48641b0ebd9d0656
 ---
 
 # Core
@@ -292,11 +292,12 @@ and `Scaffolds` are the narrow config projections a check reads.
 
 `Shape.ts` is the structure a type's concept bodies hold, declared as `[types.<Name>.shape]`
 ([the keys](../interfaces/okfit-config-schema.md#typesnameshape)): the schema (`Shape.Declaration`, a table or `false`)
-and four pure functions. `Shape.resolve` fills the defaults and computes the slugs each section matches by; it never
+and five pure functions. `Shape.resolve` fills the defaults and computes the slugs each section matches by; it never
 fails, and it notes what it set aside (a section with no heading, two sections with one slug, an `order` entry that names
 no section). `Shape.compare` gives the departures of a `MarkdownOutline` from a resolved shape, each with its lint code and
 range. `Shape.insertion` and `Shape.fix` give the edit that adds a missing section where `order` puts it, or the reason
-there is none; no finding carries a fix.
+there is none; no finding carries a fix. `Shape.message` is the text the check reports for a finding, so a front end that
+offers a fix can tell which finding a diagnostic is about.
 
 - **A declared heading holds no hidden character.** A `heading` or alias with a control character (a line break included), a
   bidi override, a zero-width space or another invisible character is refused at decode, since a message quotes it and a

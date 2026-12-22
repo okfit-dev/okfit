@@ -201,6 +201,8 @@ src/
     setStep.ts              -- makeSetSteps: the set step (once per folder per event; loads the bundles to validate and those
                                 their references point into), loadPinned (the same load for an event with a `pinnedSet`),
                                 reference contexts, refused checkouts, setRun
+    documentShape.ts        -- DocumentShape, MissingSection (public); documentShapeOf (internal): what `Engine.shapeOf` answers, the resolved
+                                shape of a text's type and, per missing required section, core's `Shape.fix` edit and `Shape.message` text
     documents.ts            -- makeDocuments, makeDocumentReads (internal): each bundle's walk and each Markdown file's text are
                                 sources (`walk[root]`, `text[root\0file]`), each parse is a fact (`parsed`, which also reads
                                 `rootFallback[root]`, the root index's declared version), the bundle a step validates is the

@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T17:29:16Z
+  at: 2026-12-22T19:58:47Z
 x-okfit-integrity:
   generated:
-    body: 4b7a61ea95a16caa
+    body: 7b560b889177ee07
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -1274,6 +1274,13 @@ old findings, or some bundles' new results beside the rest's old ones):
   plus one `documents` entry (path `""`) at the revision of the open
   documents.
 - `configRevision(root)`, `snapshot()`: the input revision and the live graph.
+- `shapeOf(root, file, text)`: the document shape the type of `text` declares
+  and, for each required section `text` lacks, its message and the edit that
+  inserts it, or why it has no place. The caller passes the text it holds, so
+  an edit is never made from an older one than the buffer version it is sent
+  with; the query reads only the root's committed config. `None` for a root
+  with no inputs, a text that is no concept and a type with no shape. The
+  placement is core's `Shape.fix`. The query goes when a check can carry a fix.
 - `planMigration(root, options)`: writes nothing, and answers `None` for a
   root with no inputs, no migration target (a pin's own, or the engine's for a
   folder bundle) or a reading that is not older than it. It is the only query

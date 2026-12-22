@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T02:28:52Z
+  at: 2026-12-22T19:58:47Z
 x-okfit-integrity:
   generated:
-    body: ee25a64dc2638111
+    body: f5f0f32aa734413d
 ---
 
 # LSP
@@ -145,6 +145,14 @@ handle. On a `verified-drift` diagnostic it offers a preferred `Re-verify as
 <actor>` quick fix. The already-verified check uses the profiles package's
 `Trust.evaluate` (given the concept's `generated`, so a binding older than the
 last change is not already verified), and the Re-verify quick fix needs the `verified-drift` diagnostic, so with that lint off only `Mark verified` is offered.
+On a `shape-section-missing` diagnostic it offers `Insert section "<Name>"`, which
+adds an empty section where the type's
+[shape](../interfaces/okfit-config-schema.md#typesnameshape) orders it. The edit
+is the engine's `shapeOf` over the current buffer, so a finding the buffer no
+longer has, or a section that has no place in it, gets no action. The section is
+empty on purpose: `shape-section-content` reports it until the author writes it.
+In a read-only bundle the action is disabled with the reason, as the migration
+quick fixes are.
 A client that sent `textDocument.codeAction.disabledSupport: true` in
 `initialize` gets, in place of the omitted action, a disabled one for exactly
 two failures: an unknown status, and a `generated.at` the entry would not

@@ -14,6 +14,7 @@ import { applyDocumentEdits, singleDocumentEdit } from "../utils/textEdits.js";
  * it published. The shape is declared here, on a type no profile knows, so nothing depends on what a profile ships.
  */
 
+/** The TOML of a type and its shape; `type` is a TOML key. */
 const shapeOfType = (type: string): string => `
 [types.${type}]
 description = "Steps for a task."
@@ -232,15 +233,15 @@ describe("the Insert section quick fix in a mounted bundle", () => {
 	const RUNBOOK = doc("# Play\n\n## Trigger\n\nA tag.\n\n## End state\n\nLive.\n", "Runbook");
 
 	/** The set served with `bundle`'s config declaring the shape and `<bundle>/play.md` open, its diagnostics published. */
-	const mounted = (bundle: string, clientCapabilities = {}) =>
+	const mounted = (bundle: string, clientCapabilities = {}, type = "Runbook", text = RUNBOOK) =>
 		Effect.gen(function* () {
 			const file = `${bundle}/play.md`;
 			const h = yield* makeSetHarnessWith({
 				clientCapabilities,
 				prepare: (root) =>
 					Effect.promise(async () => {
-						await appendFile(join(root, bundle, "okfit.toml"), shapeOfType("Runbook"));
-						await writeFile(join(root, file), RUNBOOK, "utf8");
+						await appendFile(join(root, bundle, "okfit.toml"), shapeOfType(type));
+						await writeFile(join(root, file), text, "utf8");
 					}),
 			});
 			yield* h.open(file);
@@ -268,6 +269,23 @@ describe("the Insert section quick fix in a mounted bundle", () => {
 			assert.deepStrictEqual(resultsOf(RUNBOOK, h.uriOf(file), yield* actionsFor(h, diagnostics, { file })), {
 				[STEPS]: RUNBOOK.replace("## End state", "## Steps\n\n## End state"),
 			});
+		}).pipe(Effect.scoped),
+	);
+
+	it.live("knows its diagnostic when the published message is a cleaned one: a type name with a bidi override", () =>
+		Effect.gen(function* () {
+			const name = "Run\\u202Ebook";
+			const { h, file, diagnostics } = yield* mounted(
+				"mounts/notes/api",
+				{},
+				`"${name}"`,
+				RUNBOOK.replace("type: Runbook", `type: "${name}"`),
+			);
+			assert.notInclude(diagnostics[0]?.message ?? "", "\u202E");
+			assert.deepStrictEqual(
+				(yield* actionsFor(h, diagnostics, { file })).map((action) => action.title),
+				[STEPS],
+			);
 		}).pipe(Effect.scoped),
 	);
 });

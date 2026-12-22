@@ -135,7 +135,7 @@ src/
                        local file that never was good, while every folder that
                        holds it is resolved. `RootSession` is what a
                        handle holds (buffers, the last bundle/graph/signals,
-                       `config()`, `planMigration`, `revalidate`)
+                       `config()`, `planMigration`, `shapeOf`, `revalidate`)
     registry.ts     -- makeSessionRegistry: bookkeeping over one window engine.
                        A folder's bundle set is `window.resolve(folder)`; the
                        registry builds and disposes no session, only a
@@ -271,7 +271,7 @@ src/
                        features that implement them and copied into the VS
                        Code extension
     edits.ts        -- EditFailure, EditTarget, editTarget, derivedStatusOf, statusTextEdits,
-                       verifiedTextEdits, resolveActor, versionedEdit,
+                       verifiedTextEdits, sectionInsertions (@internal), resolveActor, versionedEdit,
                        describeFailure: the edit machinery actions.ts and
                        commands.ts share -- one request's target (current
                        buffer text and version), TextEdits for a concept's
@@ -581,6 +581,12 @@ below) also shares:
   `actor` already holds the CURRENT binding (`Trust.evaluate`, which sees `EditTarget.generated`; a drifted, superseded or
   verified-before-change entry does not count, so such a concept can be re-verified) -- `okfit verify --all`'s
   skip rules, not the single-concept `okfit verify <id>`'s.
+- `sectionInsertions(target)` asks `RootSession.shapeOf` for the current text's
+  missing required sections and answers each one's heading, message and
+  `TextEdit`. The engine reads a text without its BOM, so the ranges go back
+  through `toBufferRange`. A section with no place (the document ends inside an
+  unclosed HTML block) is left out. The placement is core's `Shape.fix` over the
+  kit's `insertSection`; nothing here decides a position.
 - `resolveActor(handle)` wraps `Derivation.verifier({ cwd: handle.folder,
   config })` (`handle.folder`, never `bundleRoot`: V-7's cwd) and fails
   `ActorUnresolved` on its typed failure only (no human resolves, `okfit.actor`
@@ -603,6 +609,16 @@ The action set, in order:
   check): a preferred `Re-verify as <actor>` quickfix, the same edit as Mark
   verified. When it is offered the identical `Mark verified by <actor>` action
   is skipped; with the lint off (no diagnostic) only `Mark verified` appears.
+- **Insert section quick fix.** For each `shape-section-missing` diagnostic
+  (same shape check): `Insert section "<Name>"`, kind `quickfix`, one empty
+  section where the type's shape orders it. A diagnostic names its section only
+  in its message, so it is matched against the messages the current text earns
+  (`Shape.message`, through `untrustedLine` for a bundle that is not the
+  project's own, as it was published): a finding the buffer no longer has gets
+  no action. Not `isPreferred`: the section it adds is empty, so
+  `shape-section-content` follows until the author writes it. In a read-only
+  bundle it is disabled with `readOnlyReason`, like the migration quick fixes
+  (`__test__/features/insertSection.test.ts`).
 - **Status actions** (kind `okfit.status`): `Set status: <status>` for each
   status the raw frontmatter `status` is not already -- all three when there
   is no explicit status, so an implicit `stable` can be made explicit -- in
