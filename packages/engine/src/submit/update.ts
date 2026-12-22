@@ -110,10 +110,11 @@ const lostCommits = (job: ReadJob, file: InFlightFile, base: string, beyond: Rea
  * or when that cannot be read.
  *
  * @remarks
- * None too when `HEAD` lost the recorded commit of any entry ({@link lostCommits}). The files may then lack its change, so a reset to it would make the undoing of that change a working edit, which an update pushes. No
- * commit of the user's is taken as proof that they hold it: an amend carries okfit's trailers, but so does an older
- * commit okfit made for the same entry. The commit gone back to must also leave the followed branch where `HEAD` does;
- * from an older one, that branch's newer changes would read as the user's edits.
+ * None too when `HEAD` lost the recorded commit of any entry ({@link lostCommits}). The files may then lack its change,
+ * so a reset to it would make the undoing of that change a working edit, which an update pushes. No commit of the
+ * user's is taken as proof that they hold it: an amend carries okfit's trailers, but so does an older commit okfit made
+ * for the same entry. The commit gone back to must also leave the followed branch where `HEAD` does; from an older one,
+ * that branch's newer changes would read as the user's edits.
  */
 const resetTip = (
 	job: ReadJob,
@@ -145,10 +146,10 @@ const resetTip = (
  * @remarks
  * A cherry-pick, not a copy of the files: it brings only what a commit changed and shows two changes to the same lines
  * as a conflict, where whole files from an older commit would undo what a later update pushed without a word. It does
- * not take out what the user removed from a recorded commit, and shows no conflict there: {@link takenOut}. A commit okfit made before for an entry in flight
- * ({@link madeEarlier}) is named apart, to be left out: its change is in the recorded commit already. That it was
- * not amended is a guess, so the text says so. A merge has no change of its own to pick. One that cannot be read is
- * taken as the user's.
+ * not take out what the user removed from a recorded commit, and shows no conflict there: {@link takenOut}. A commit
+ * okfit made before for an entry in flight ({@link madeEarlier}) is named apart, to be left out: its change is in the
+ * recorded commit already. That it was not amended is a guess, so the text says so. A merge has no change of its own to
+ * pick. One that cannot be read is taken as the user's.
  */
 const bringBack = (job: ReadJob, file: InFlightFile, shown: string, strays: ReadonlyArray<string>) =>
 	Effect.gen(function* () {
@@ -236,16 +237,15 @@ const wholeChange = (job: ReadJob, file: InFlightFile, shown: string, topic: str
  * none of them: they may be the resolution itself, committed by hand. None when both hold only recorded ones.
  *
  * @remarks
- * Saved on a branch first: a reset moves the branch `HEAD` is on. Then the mixed reset to {@link resetTip}, which
- * keeps every file as it is and makes their change working edits, which is what an update pushes. On another branch
- * than `okf/local` that reset is offered only when the update can go on from there: `okf/local` holds nothing, or
- * stands on that same commit, so that returning to it changes no file. Otherwise the user returns to `okf/local`, or,
- * without one to return to, a settle puts the recorded commits back; what theirs change is then brought back
- * ({@link bringBack}), and what they took out of a recorded commit taken out again ({@link takenOut}). An amended
- * recorded commit gets that longer way too. Either way out also says what an update of
- * an entry with no local commit replaces ({@link wholeChange}): a reset leaves the files as they are, and they may never
- * have held its change. When only `okf/local` holds such commits, the user is sent back
- * to it alone, where the next submit gives the rest.
+ * Saved on a branch first: a reset moves the branch `HEAD` is on. Then the mixed reset to {@link resetTip}, which keeps
+ * every file as it is and makes their change working edits, which is what an update pushes. On another branch than
+ * `okf/local` that reset is offered only when the update can go on from there: `okf/local` holds nothing, or stands on
+ * that same commit, so that returning to it changes no file. Otherwise the user returns to `okf/local`, or, without one
+ * to return to, a settle puts the recorded commits back; what theirs change is then brought back ({@link bringBack}),
+ * and what they took out of a recorded commit taken out again ({@link takenOut}). An amended recorded commit gets that
+ * longer way too. Either way out also says what an update of an entry with no local commit replaces
+ * ({@link wholeChange}): a reset leaves the files as they are, and they may never have held its change. When only `okf/local`
+ * holds such commits, the user is sent back to it alone, where the next submit gives the rest.
  */
 const straysIn = (
 	job: ReadJob,
