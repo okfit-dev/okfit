@@ -156,11 +156,18 @@ const CONFIGS = [
 	{ broken_links: "off", superseded_by_unresolved: "off" },
 ] as const;
 
-/** What an engine is pinned with: the lint tables a `config` step cycles through, and the profile. */
+/** What an engine is pinned with: the lint tables a `config` step cycles through, the profile, and the types when they are not `sessionConfig()`'s. */
 interface Setup {
 	readonly configs: ReadonlyArray<OkfitConfig["lint"]>;
 	readonly profile: Option.Option<LoadedProfile>;
+	readonly types?: OkfitConfig["types"];
 }
+
+/** The config `setup` pins with the lint table `lint`. */
+const configOf = (setup: Setup, lint: OkfitConfig["lint"] = {}): OkfitConfig => ({
+	...sessionConfig(lint),
+	...(setup.types === undefined ? {} : { types: setup.types }),
+});
 
 const PLAIN: Setup = { configs: CONFIGS, profile: Option.none() };
 
@@ -206,7 +213,7 @@ const disk = Object.fromEntries(DISK.map((file) => [at(file), textOf(file, 0, DI
 const build = (extra: EngineExtra, setup: Setup) =>
 	Effect.gen(function* () {
 		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: checksOf(), ...extra });
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), profile: setup.profile }))]);
+		yield* committing(engine, [pinned(inputsAt(ROOT, { config: configOf(setup), profile: setup.profile }))]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return engine;
 	}).pipe(Effect.provide(enginePlatform(disk)));
@@ -241,7 +248,7 @@ const apply = (engine: EngineShape, setup: Setup, step: Step, minutes: number) =
 				return seenOf(yield* dispatch([closed(at(step.file))], "edit"));
 			case "config":
 				yield* committing(engine, [
-					pinned(inputsAt(ROOT, { config: sessionConfig(setup.configs[step.at]), profile: setup.profile })),
+					pinned(inputsAt(ROOT, { config: configOf(setup, setup.configs[step.at]), profile: setup.profile })),
 				]);
 				return seenOf(yield* dispatch([], "edit"));
 			case "later":
@@ -308,6 +315,28 @@ describe("the runner against the scan it replaced", () => {
 				// Control: the profile's check ran, and reported, so equal lists are not equal for being empty.
 				assert.isAbove(compared, SEEDS[DEPTH] * 20);
 				assert.isAbove(marked, SEEDS[DEPTH]);
+				assert.isAbove(found, SEEDS[DEPTH]);
+			}),
+		TIMEOUTS[DEPTH],
+	);
+
+	// The shape check reads the outline facts and the resolved shapes: its runs and findings must be the scan's as headings
+	// come and go and its code is switched off and on.
+	it.effect(
+		`gives the scan's runs and report over a type that declares a shape (${SEEDS[DEPTH]} seeds)`,
+		() =>
+			Effect.gen(function* () {
+				// `textOf` writes `## Heading N` for every N of an edit that ends in 3. With `Heading 3` alone the sampled seeds
+				// never write the section, so no finding would ever clear.
+				const aliases = [13, 23, 33, 43, 53, 63].map((variant) => `Heading ${variant}`);
+				const setup: Setup = {
+					profile: Option.none(),
+					configs: [{}, { shape_section_missing: "off" }, { shape_section_missing: "error" }],
+					types: { Module: { shape: { sections: { heading: { heading: "Heading 3", aliases } } } } },
+				};
+				const { compared, found } = yield* compareOver(setup, "shape-section-missing");
+				// Control: the shape was missed, and reported, so equal lists are not equal for being empty.
+				assert.isAbove(compared, SEEDS[DEPTH] * 20);
 				assert.isAbove(found, SEEDS[DEPTH]);
 			}),
 		TIMEOUTS[DEPTH],

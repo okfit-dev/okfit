@@ -1,16 +1,18 @@
 import { assert, describe, it } from "@effect/vitest";
 import { LINT_CODE_ORDER, OkfitConfig } from "@okfit/core";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
+import { loadProfile } from "../../src/profiles/load.js";
 import { UNTRUSTED_LINE_CAP, untrustedLine } from "../../src/render/plainLine.js";
 import type { RenderedDiagnostic } from "../../src/render/sort.js";
 import type { DiagnosticsByFile } from "../../src/session/diff.js";
 import { SHAPE_CONFIG_TYPES, SHAPE_DOCUMENTS, SHAPE_OTHER_DOCUMENTS, SHAPE_OTHER_TYPES } from "../fixtures/shapes.js";
 import { ROOT, sessionConfig } from "../utils/bundle.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, opened, pinned } from "../utils/engine.js";
+import { probe } from "../utils/profiles.js";
 
 // The `shape` check as the engine runs it: each code at its range with its message, a severity, `shape = false`, a
 // document with no title, a second bundle with shapes of its own, and which documents a change reruns the check for.
@@ -319,6 +321,41 @@ describe("severity and switching a shape off", () => {
 			assert.isTrue(Object.keys(found).some((file) => file.startsWith("glossary")));
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
+});
+
+describe("the shape check is core's", () => {
+	// The profile has a check of its own beside the shape its manifest declares. `ran` is the control: the same profile's
+	// check reports then, so its silence in the other two is the withheld code and not a check that never reports.
+	for (const code of ["ran", "disallowed", "untrusted"] as const) {
+		it.effect(`reports a shape a profile's manifest declares while the profile's code is: ${code}`, () =>
+			Effect.gen(function* () {
+				const { manifest, register } = probe();
+				const profile = yield* loadProfile({
+					origin: "builtin",
+					manifest: {
+						...manifest,
+						types: { Runbook: { shape: { sections: { rollback: { heading: "Rollback" } } } } },
+					},
+					register,
+					codeWithheld: code === "ran" ? undefined : code,
+				});
+				assert.strictEqual(profile.code, code);
+				const config = OkfitConfig.merge(sessionConfig(), profile.config);
+				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+				yield* committing(engine, [pinned(inputsAt(ROOT, { config, profile: Option.some(profile) }))]);
+				yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
+				const found = (yield* engine.bundleDiagnostics(ROOT)).get("runbook-ok.md") ?? [];
+				assert.deepStrictEqual(
+					found.filter((entry) => entry.code.startsWith("shape-")).map((entry) => entry.message),
+					['Type "Runbook" requires a section "Rollback"'],
+				);
+				assert.lengthOf(
+					found.filter((entry) => entry.code === "probe/late"),
+					code === "ran" ? 1 : 0,
+				);
+			}).pipe(Effect.provide(enginePlatform(SEED))),
+		);
+	}
 });
 
 describe("a mounted bundle uses its own shapes", () => {
