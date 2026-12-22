@@ -6,7 +6,7 @@ Profiles for [okfit](https://github.com/okfit-dev/okfit), and the derivation rul
 
 ## The `software-project` profile
 
-`@okfit/profiles/software-project` exports its `manifest` (a typed literal of `Profile.Manifest`) and, as its default export, the `register` of its code module; `@okfit/profiles/builtin` exports `BUILTIN_PROFILES`, the list a front end gives the engine's `ProfileResolver`. The manifest's definition tables are a hand-authored `OkfitConfig` fragment (P-25) that sets only `bundle.non_concepts` (the four names OKF 0.3 §3.2 lists), `concepts`, `types`, `tags`, `extensions: {}`, and one `lint` opinion (`status_missing = "warn"`, so a concept with neither `status` nor `verified` is reported instead of silently reading as stable); `okf_version`, `bundle.path` and `bundle.profile`, `lifecycle`, `actors`, and every other `lint` severity are inherited from `OkfitConfig.DEFAULTS` by whoever merges it (the CLI applies `DEFAULTS < profile < file` with `OkfitConfig.merge`). The engine's `ProfileResolver` resolves a profile by its exact name and answers `Option.none` for `"none"` and unknown names. The TOML below decodes to the exact same value and is checked against the literal by `__test__/SoftwareProject.test.ts`:
+`@okfit/profiles/software-project` exports its `manifest` (a typed literal of `Profile.Manifest`) and, as its default export, the `register` of its code module; `@okfit/profiles/builtin` exports `BUILTIN_PROFILES`, the list a front end gives the engine's `ProfileResolver`. The manifest's definition tables are a hand-authored `OkfitConfig` fragment (P-25) that sets only `bundle.non_concepts` (the four names OKF 0.3 §3.2 lists), `concepts`, `types`, `tags`, `extensions: {}`, and seven `lint` keys (`status_missing = "warn"`, so a concept with neither `status` nor `verified` is reported instead of silently reading as stable, and the six `shape_*` codes at `off`, see [Document shapes](#document-shapes)); `okf_version`, `bundle.path` and `bundle.profile`, `lifecycle`, `actors`, and every other `lint` severity are inherited from `OkfitConfig.DEFAULTS` by whoever merges it (the CLI applies `DEFAULTS < profile < file` with `OkfitConfig.merge`). The engine's `ProfileResolver` resolves a profile by its exact name and answers `Option.none` for `"none"` and unknown names. The TOML below decodes to the exact same value and is checked against the literal by `__test__/SoftwareProject.test.ts`:
 
 ```toml
 [bundle]
@@ -18,6 +18,12 @@ tags.required = []
 
 [lint]
 status_missing = "warn"
+shape_section_missing = "off"
+shape_section_order = "off"
+shape_section_content = "off"
+shape_section_unexpected = "off"
+shape_section_duplicate = "off"
+shape_lead_missing = "off"
 
 [types.Project]
 description = "The repository's root concept: its purpose, boundaries, and non-goals."
@@ -49,6 +55,18 @@ title = "{title}"
 description = "What this project is, its boundaries, and its non-goals."
 status = "draft"
 
+[types.Project.shape]
+order = ["purpose", "boundaries", "non-goals"]
+
+[types.Project.shape.sections.purpose]
+heading = "Purpose"
+
+[types.Project.shape.sections.boundaries]
+heading = "Boundaries"
+
+[types.Project.shape.sections.non-goals]
+heading = "Non-goals"
+
 [types.Module]
 description = "A unit of code with an owner and a boundary."
 guidance = "One per workspace package, plugin, website, action, worker, test harness, or config dependency. Link to the Decisions that shaped it and the Conventions it is bound by."
@@ -76,6 +94,16 @@ description = "The dependency layer this module sits in under the repository's o
 description = "Paths to the sibling Module concepts this module is exact-version-pinned alongside, one entry per sibling."
 kind = "path"
 
+[types.Module.shape]
+order = ["purpose", "layout"]
+
+[types.Module.shape.sections.purpose]
+heading = "Purpose"
+
+[types.Module.shape.sections.layout]
+heading = "Layout"
+required = false
+
 [types.Decision]
 description = "A choice made, the alternatives rejected, and why."
 guidance = "Edit a Decision when the choice still stands and its text has drifted or is incomplete, which voids its verification until a human verifies it again; deprecate it and write a successor only when the choice itself changes and its history matters: set superseded_by on the deprecated Decision to the successor, and supersedes on the successor to the Decision it replaces. Name the file for the topic in two to four words, not the conclusion, which goes in the title."
@@ -85,9 +113,40 @@ require_verified = true
 description = "The Decision this one replaces."
 kind = "path"
 
+[types.Decision.shape]
+order = ["context", "decision", "alternatives-rejected", "consequences"]
+
+[types.Decision.shape.sections.context]
+heading = "Context"
+
+[types.Decision.shape.sections.decision]
+heading = "Decision"
+
+[types.Decision.shape.sections.alternatives-rejected]
+heading = "Alternatives rejected"
+aliases = ["Rejected", "Alternatives considered"]
+
+[types.Decision.shape.sections.consequences]
+heading = "Consequences"
+
 [types.Convention]
 description = "A rule contributors and agents must follow."
 guidance = "State the rule as an instruction rather than a description of current behaviour. Give it a staleness window so it is re-examined on a cadence instead of rotting silently."
+
+[types.Convention.shape]
+order = ["rule", "why", "where-stated"]
+
+[types.Convention.shape.sections.rule]
+heading = "Rule"
+
+[types.Convention.shape.sections.why]
+heading = "Why"
+required = false
+
+[types.Convention.shape.sections.where-stated]
+heading = "Where stated"
+aliases = ["Where it's restated"]
+required = false
 
 [types.Interface]
 description = "A contract others depend on."
@@ -120,9 +179,27 @@ guidance = "Write the steps in the order they are performed, not as rules. Name 
 description = "A path relative to this concept file to the script, workflow, or config the procedure runs through, when one exists in this repository."
 kind = "path"
 
+[types.Runbook.shape]
+order = ["trigger", "steps", "observable-end-state"]
+
+[types.Runbook.shape.sections.trigger]
+heading = "Trigger"
+
+[types.Runbook.shape.sections.steps]
+heading = "Steps"
+contains = ["ordered_list"]
+role = "procedure"
+
+[types.Runbook.shape.sections.observable-end-state]
+heading = "Observable end state"
+aliases = ["End state"]
+
 [types.Glossary]
 description = "A term this repository uses in its own sense, one term per concept."
 guidance = "Define the term as this repository means it, not as the wider ecosystem means it, and say plainly where the two differ. A term earns a concept on a collision or a trap; one that merely names a Module belongs in that Module."
+
+[types.Glossary.shape]
+lead = "required"
 
 [types.Limitation]
 description = "A known edge of a contract: something that does not work, and why that is acceptable."
@@ -131,6 +208,19 @@ guidance = "State the condition that triggers it and the observable symptom, not
 [types.Limitation.fields.x-okfit-bounds]
 description = "The Interface or Module concept whose promise this limitation bounds."
 kind = "path"
+
+[types.Limitation.shape]
+order = ["condition", "symptom", "why-acceptable"]
+
+[types.Limitation.shape.sections.condition]
+heading = "Condition"
+
+[types.Limitation.shape.sections.symptom]
+heading = "Symptom"
+
+[types.Limitation.shape.sections.why-acceptable]
+heading = "Why it is acceptable, and what would fix it"
+aliases = ["Why it is acceptable", "Why it is acceptable now", "Why this is acceptable"]
 
 [types.DataModel]
 description = "An internal source-of-truth structure that other artifacts are derived from."
@@ -163,6 +253,9 @@ guidance = "List the phases and what remains in each, and give it a staleness wi
 
 [types.Roadmap.fields.x-okfit-gate]
 description = "The observable condition that closes this roadmap, for example a release shipped or a benchmark met."
+
+[types.Roadmap.shape.sections.gate]
+heading = "Gate"
 
 [types.Measurement]
 description = "A dated empirical result: what was measured, how, and what the numbers ruled in or out."
@@ -224,6 +317,22 @@ description = "Where a site surface is published, as an absolute URL."
 description = "The Surface this one routes readers to, such as a one-page README pointing at the site."
 kind = "path"
 
+[types.Surface.shape]
+order = ["who-reads-this", "required-structure", "other-surfaces", "prose-rules"]
+
+[types.Surface.shape.sections.who-reads-this]
+heading = "Who reads this"
+
+[types.Surface.shape.sections.required-structure]
+heading = "Required structure"
+
+[types.Surface.shape.sections.other-surfaces]
+heading = "Other surfaces"
+required = false
+
+[types.Surface.shape.sections.prose-rules]
+heading = "Prose rules"
+
 [types.Publication]
 description = "A published page that restates facts this bundle owns, and the concepts it was rendered from."
 guidance = "Create one only for a page whose content comes from bundle concepts; the bundle is the source of truth and the page is re-rendered when a source changes. Use the body for rendering notes: what is audience-specific, what is deliberately left out, and what a re-render must keep."
@@ -240,6 +349,9 @@ kind = "path"
 [types.Publication.fields.x-okfit-renders]
 description = "The source concepts as a list of entries that each hold a path and a body digest; okfit sync --publication stamps each digest."
 list = true
+
+[types.Publication.shape.sections.rendering-notes]
+heading = "Rendering notes"
 
 [types.Flow]
 description = "A named runtime sequence that crosses several modules: where it starts, which modules it passes through in order, and how it fails."
@@ -328,6 +440,18 @@ The profile's two checks run through the engine like core's: `software-project/p
 `publication_drift` and `publication_orphan` were once keys of core's `[lint]` table; they are not any more, and a config that still sets one there gets a `config-unknown-key` warning that names the new home.
 
 A render source written `name:path` is a reference into another bundle. The engine reports it as `reference-undeclared` or `reference-missing` (both `warn`) or `reference-not-mounted` (`info`), set in `[lint]`, and its drift is not reported yet. In a bundle that declares no references it is always `reference-undeclared`.
+
+## Document shapes
+
+Ten types declare a shape, the sections their concepts' bodies hold: `Project`, `Module`, `Decision`, `Convention`, `Runbook`, `Glossary`, `Limitation`, `Roadmap`, `Surface` and `Publication`. The TOML above lists each one. The profile sets the six lint codes behind them to `off`, so nothing is reported until your config turns one on:
+
+```toml
+[lint]
+shape_section_missing = "warn"
+shape_section_order = "info"
+```
+
+A shape you declare yourself needs the same under this profile. A project can change one key of a section and keep the rest (`[types.Decision.shape.sections.consequences]` with `required = false`), or drop a type's shape (`[types.Decision]` with `shape = false`). The six keys are `shape_section_missing`, `shape_section_order`, `shape_section_content`, `shape_section_unexpected`, `shape_section_duplicate` and `shape_lead_missing`.
 
 ## Layout
 
