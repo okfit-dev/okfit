@@ -294,25 +294,28 @@ const nextLine = (
 	}
 };
 
-const isOrphan = (outcome: SettleOutcome): boolean =>
-	outcome._tag === "NeedsResolution" && outcome.reason === REASONS.orphanCommit;
+/** The reasons whose rows one run has to drop together: settle moves the checkout off none of them while another stays. */
+const DROPPED_TOGETHER: ReadonlySet<string> = new Set([REASONS.orphanCommit, REASONS.badEntry, REASONS.noNamespace]);
+
+const isDroppedTogether = (outcome: SettleOutcome): boolean =>
+	outcome._tag === "NeedsResolution" && DROPPED_TOGETHER.has(outcome.reason);
 
 /**
- * An outcome's lines, its next step kept apart so {@link humanSettled} prints each once. `orphans` names every commit
- * of an earlier update the checkout still holds: settle moves off them only when one run names them all, so each one's
- * next step is the same command.
+ * An outcome's lines, its next step kept apart so {@link humanSettled} prints each once. `together` names every
+ * commit of an earlier update the checkout still holds and every invalid entry: settle moves the checkout off them only
+ * when one run names them all, so each one's next step is the same command.
  */
 const humanOutcome = (
 	outcome: SettleOutcome,
 	name: string,
 	here: string,
-	orphans: ReadonlyArray<string>,
+	together: ReadonlyArray<string>,
 	at: Placed,
 ) => {
 	const topic = topicOf(outcome.topic);
 	return {
 		...humanOwn(outcome, name, at),
-		next: nextLine(nextOf(outcome), topic, isOrphan(outcome) ? orphans : [topic], here),
+		next: nextLine(nextOf(outcome), topic, isDroppedTogether(outcome) ? together : [topic], here),
 	};
 };
 
@@ -393,8 +396,8 @@ const humanSettled = (report: Extract<SettleReport, { _tag: "Settled" }>, view: 
 	const { path: pathIn, patch } = at;
 	const paths = (list: ReadonlyArray<string>) => list.map(pathIn).join(", ");
 	const patches = (list: ReadonlyArray<string>) => list.map(patch).join(", ");
-	const orphans = [...new Set(report.outcomes.filter(isOrphan).map((outcome) => topicOf(outcome.topic)))];
-	const parts = report.outcomes.map((outcome) => humanOutcome(outcome, name, here, orphans, at));
+	const together = [...new Set(report.outcomes.filter(isDroppedTogether).map((outcome) => topicOf(outcome.topic)))];
+	const parts = report.outcomes.map((outcome) => humanOutcome(outcome, name, here, together, at));
 	// A command several outcomes ask for is printed once, under the last of them.
 	const lastNext = (line: string, index: number) => !parts.slice(index + 1).some(({ next }) => next.includes(line));
 	const behind = positive(report.behind);

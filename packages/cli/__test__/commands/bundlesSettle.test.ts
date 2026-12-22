@@ -387,6 +387,24 @@ describe("next: lines, once per checkout", () => {
 		]);
 	});
 
+	it("invalid entries share it too: one that stays keeps the checkout from moving off the others", () => {
+		const row = (topic: string, reason: string) => needsResolution({ topic, reason, paths: [] });
+		const lines = out([
+			settled([
+				row("fix-a", REASONS.badEntry),
+				row("#2", REASONS.badEntry),
+				row("fix-c", REASONS.untrustedCommit),
+				row("fix-d", REASONS.orphanCommit),
+			]),
+		]);
+		assert.deepStrictEqual(nextLines(lines), [
+			"  next: okfit bundles settle kb --drop fix-c",
+			"  next: okfit bundles settle kb --drop fix-a --drop '#2' --drop fix-d",
+		]);
+		const patternless = out([settled([row("fix-a", REASONS.noNamespace), row("fix-b", REASONS.noNamespace)])]);
+		assert.deepStrictEqual(nextLines(patternless), ["  next: okfit bundles settle kb --drop fix-a --drop fix-b"]);
+	});
+
 	it("each checkout has its own", () => {
 		const lines = out([settled([failed("fix-a")]), settled([failed("fix-a")], { checkout: "docs" })]);
 		assert.include(lines, settleLine);

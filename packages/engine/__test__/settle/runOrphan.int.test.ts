@@ -292,6 +292,49 @@ layer(submitPlatform)("settleCheckouts: a retired commit whose entry is gone", (
 		}).pipe(Effect.provide(github.layer));
 	});
 
+	it.effect("an orphan and an invalid entry the checkout holds: neither drop works alone", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const orphan = yield* orphaned(world);
+			const b = { ...(yield* localEntry(world, "fix-b", { "beta/idea.md": NOTE("\n\nMine.") }, 2)), branch: "main" };
+			yield* writeRecord(world, [b], [], [orphan]);
+			const [text, at] = [recordText(world), yield* head(world)];
+			for (const name of ["fix-a", "fix-b"]) {
+				const outcomes = settledOf(yield* dropping(world, github, name)).outcomes;
+				assert.notInclude(
+					outcomes.map((outcome) => outcome._tag),
+					"Dropped",
+				);
+				assert.deepStrictEqual([recordText(world), yield* head(world)], [text, at]);
+			}
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("two invalid entries the checkout holds: neither drop works alone, and naming both takes both", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const a = { ...(yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMore.") }, 1)), branch: "main" };
+			const b = { ...(yield* localEntry(world, "fix-b", { "beta/idea.md": NOTE("\n\nMine.") }, 2)), branch: "main" };
+			yield* writeRecord(world, [a, b]);
+			const at = yield* head(world);
+			for (const name of ["fix-a", "fix-b"]) {
+				const outcomes = settledOf(yield* dropping(world, github, name)).outcomes;
+				assert.notInclude(
+					outcomes.map((outcome) => outcome._tag),
+					"Dropped",
+				);
+				assert.deepStrictEqual([(yield* readRecord(world)).entries.length, yield* head(world)], [2, at]);
+			}
+			const patches = settledOf(yield* dropping(world, github, "fix-a", "fix-b")).outcomes.map((outcome) =>
+				outcome._tag === "Dropped" ? Option.getOrElse(outcome.patch, () => "") : assert.fail(JSON.stringify(outcome)),
+			);
+			assert.include(patchText(world, patches[0] ?? ""), "More.");
+			assert.include(patchText(world, patches[1] ?? ""), "Mine.");
+		}).pipe(Effect.provide(github.layer));
+	});
+
 	it.effect("two orphans, one named: no move is made, and naming both takes both", () => {
 		const github = fakeGitHub();
 		return Effect.gen(function* () {
