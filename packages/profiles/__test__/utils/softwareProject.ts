@@ -28,6 +28,8 @@ export const configOf = (source: ProfileManifest): OkfitConfig => ({
 	...(source.concepts === undefined ? {} : { concepts: source.concepts }),
 	...(source.bundle === undefined ? {} : { bundle: source.bundle }),
 	...(source.lint === undefined ? {} : { lint: source.lint }),
+	...(source.markdown === undefined ? {} : { markdown: source.markdown }),
+	...(source.overrides === undefined ? {} : { overrides: source.overrides }),
 	...(source.types === undefined ? {} : { types: source.types }),
 	...(source.tags === undefined ? {} : { tags: source.tags }),
 	extensions: {},

@@ -1,12 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { OkfitConfig } from "@okfit/core";
-import { Effect, Layer } from "effect";
+import { OkfitConfig } from "@okfit/core";
+import { Effect, Layer, Option } from "effect";
 import { describeChecks } from "../../src/checks/status.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import { ProfileResolver } from "../../src/profiles/resolver.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
-import { gated, probe } from "../utils/profiles.js";
+import { fixtureBuiltin, gated, probe, resolverOver } from "../utils/profiles.js";
 
 describe("a profile manifest's default severity", { timeout: 60_000 }, () => {
 	const tree = { [`${ROOT}/a.md`]: moduleConcept("A") };
@@ -64,6 +64,41 @@ describe("a code whose manifest default is off", { timeout: 60_000 }, () => {
 			assert.deepStrictEqual(yield* eventUnder({}), { ran: false, codes: [] });
 			// The control: the same check runs and reports once the config sets a level.
 			assert.deepStrictEqual(yield* eventUnder({ fz: { gate: "warn" } }), { ran: true, codes: ["warning"] });
+		}),
+	);
+});
+
+describe("a profile manifest's overrides and rule settings", () => {
+	const recipes = fixtureBuiltin("recipes", {
+		overrides: { gen: { files: ["okf/gen/**"], lint: { broken_links: "off" } } },
+		markdown: { rules: { "line-length": { max: 100 } } },
+	});
+
+	/** What a project that writes `file` resolves to: `DEFAULTS < profile < file`. */
+	const mergedWith = (file: OkfitConfig) =>
+		Effect.gen(function* () {
+			const profile = Option.getOrThrow(yield* ProfileResolver.use((resolver) => resolver.resolve("recipes")));
+			return OkfitConfig.merge(OkfitConfig.merge(OkfitConfig.DEFAULTS, profile.config), file);
+		}).pipe(Effect.provide(resolverOver([recipes])));
+
+	const brokenLinksAt = (config: OkfitConfig, path: string) =>
+		OkfitConfig.severityFor(config, "broken-links", undefined, { path, kind: "concept" });
+
+	it.effect("reach the merged config, and beat the project's [lint] for the files they select", () =>
+		Effect.gen(function* () {
+			const config = yield* mergedWith({ lint: { broken_links: "error" }, extensions: {} });
+			assert.strictEqual(brokenLinksAt(config, "okf/gen/a.md"), "off");
+			assert.strictEqual(brokenLinksAt(config, "okf/a.md"), "error");
+			assert.deepStrictEqual(config.markdown, { rules: { "line-length": { max: 100 } } });
+		}),
+	);
+
+	it.effect("give way to the project's override with the same id, which keeps the profile's files", () =>
+		Effect.gen(function* () {
+			const config = yield* mergedWith({ overrides: { gen: { lint: { broken_links: "error" } } }, extensions: {} });
+			assert.strictEqual(brokenLinksAt(config, "okf/gen/a.md"), "error");
+			assert.strictEqual(brokenLinksAt(config, "okf/a.md"), "warning");
+			assert.deepStrictEqual(config.overrides?.gen?.files, ["okf/gen/**"]);
 		}),
 	);
 });

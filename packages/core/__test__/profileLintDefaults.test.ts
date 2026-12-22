@@ -89,3 +89,44 @@ describe("which core codes a profile may default", () => {
 		}),
 	);
 });
+
+describe("a profile's overrides", () => {
+	const overriding = (override: Record<string, unknown>) => ({
+		profile: { name: "recipes", contract: 1 },
+		overrides: { all: { files: ["**"], ...override } },
+	});
+
+	it("are held to the same list as its [lint]: every denied key is refused, naming the code", () => {
+		for (const [key, allowed] of Object.entries(PROFILE_MAY_DEFAULT)) {
+			const problems = problemsOf(overriding({ lint: { [key]: "off" } }));
+			if (allowed) assert.deepStrictEqual(problems, [], key);
+			else {
+				assert.lengthOf(problems, 1, key);
+				assert.include(problems[0], `overrides.all.lint.${key}`);
+				assert.include(problems[0], `"${key.replaceAll("_", "-")}"`);
+				assert.include(problems[0], `[overrides.all.lint] ${key}`);
+			}
+		}
+	});
+
+	it("may set content codes", () => {
+		assert.deepStrictEqual(problemsOf(overriding({ lint: { broken_links: "off", status_missing: "warn" } })), []);
+	});
+
+	it("may select by kind alone", () => {
+		const input = {
+			profile: { name: "recipes", contract: 1 },
+			overrides: { logs: { kinds: ["log"], lint: { broken_links: "off" } } },
+		};
+		assert.deepStrictEqual(problemsOf(input), []);
+	});
+
+	it("must select something, since no other layer of the profile completes them", () => {
+		const problems = problemsOf({
+			profile: { name: "recipes", contract: 1 },
+			overrides: { all: { lint: { broken_links: "off" } } },
+		});
+		assert.lengthOf(problems, 1);
+		assert.include(problems[0], "overrides.all: ");
+	});
+});

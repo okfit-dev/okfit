@@ -191,10 +191,12 @@ describe("Profile.Manifest", () => {
 describe("Profile.Manifest, definitions it shares with OkfitConfig", () => {
 	const scaffoldToml = readFileSync(new URL("./fixtures/profile/recipes-scaffold.toml", import.meta.url), "utf8");
 
-	it("takes its type, tag and lint tables from OkfitConfig's own fields, so a new key in them needs no edit here", () => {
+	it("takes its type, tag, lint, markdown and override tables from OkfitConfig's own fields, so a new key in them needs no edit here", () => {
 		assert.strictEqual(Profile.Manifest.fields.types, okfitConfigFields.fields.types);
 		assert.strictEqual(Profile.Manifest.fields.tags, okfitConfigFields.fields.tags);
 		assert.strictEqual(Profile.Manifest.fields.lint, okfitConfigFields.fields.lint);
+		assert.strictEqual(Profile.Manifest.fields.markdown, okfitConfigFields.fields.markdown);
+		assert.strictEqual(Profile.Manifest.fields.overrides, okfitConfigFields.fields.overrides);
 	});
 
 	it.effect("accepts a [types.Recipe.scaffold] table and a [lint.recipes] sub-table", () =>
