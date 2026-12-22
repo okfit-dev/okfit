@@ -229,14 +229,22 @@ describe("@okfit/engine public surface", () => {
 		}
 	});
 
-	it("the built entry exports the folder run recipe both front ends call", () => {
+	it("the built entry exports the folder run recipe the front ends call, and the text of a folder that failed", () => {
 		const text = readFileSync(BUILT_ENTRY, "utf8");
 		const exported = (name: string) => new RegExp(`export declare const ${name}\\b`).test(text);
 		// Control: the search fails for a name the entry does not export.
 		assert.isFalse(exported("noSuchRecipeStep"));
-		for (const name of ["makeEngine", "resolveFolderSet", "runEntries", "openDocuments"]) {
+		for (const name of ["makeEngine", "resolveFolderSet", "runEntries", "openDocuments", "describeFolderError"]) {
 			assert.isTrue(exported(name), name);
 		}
+	});
+
+	it("the built entry gives every failed folder a site, with the phase that failed", () => {
+		const text = readFileSync(BUILT_ENTRY, "utf8");
+		assert.match(text, /\btype FailurePhase = "project-config" \| "local-config" \| "bundle-set";/);
+		assert.match(text, /^export type \{.*\bFailurePhase\b.*\bFailureSite\b/m);
+		assert.match(text, /readonly site: FailureSite;/);
+		assert.notMatch(text, /readonly site: Option\.Option<FailureSite>/);
 	});
 });
 

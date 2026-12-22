@@ -73,27 +73,48 @@ export type FolderError =
 	ConfigPathNotFoundError | ConfigMalformedError | ConfigReadError | BundleSetConfigError | PlatformError.PlatformError;
 
 /**
- * Where a failed folder's error points: the config file and, when the parser gives one, the range in it. The range is
- * `DiagnosticRange.fromOffset` over the text the resolution read, so a failure that moves inside the same file is another
- * site.
+ * The step of a folder's resolution that failed.
+ *
+ * - `project-config`: finding and reading the project's config file (`--config`'s, the discovered one, or the user-level or
+ *   system file that stands in for it).
+ * - `local-config`: reading the local override beside it, and decoding the two merged.
+ * - `bundle-set`: building the set the config describes: placing its checkouts and bundles and reading their files. The
+ *   error may be about, and quote, a file of a mounted checkout, so its text is not the project's own.
+ *
+ * @public
+ */
+export type FailurePhase = "project-config" | "local-config" | "bundle-set";
+
+/**
+ * Where a failed folder's error points: the phase that failed, the path the error is about when there is one, and the range
+ * in that file when the parser gives one.
  *
  * @public
  */
 export interface FailureSite {
-	readonly path: string;
+	readonly phase: FailurePhase;
+	/**
+	 * The absolute path the error names; for a `BundleSetConfigError`, which names none, the project config file the folder
+	 * found. `None` when the error is about no path. In the `bundle-set` phase a platform error can name a directory, or a
+	 * path inside a mounted checkout. In the `local-config` phase it is the project's file when the merged decode blames it.
+	 */
+	readonly path: Option.Option<string>;
+	/**
+	 * The parser's own position in a file that does not parse: `DiagnosticRange.fromOffset` over the text the resolution
+	 * read, so a failure that moves inside the same file is another site. `None` for every other failure.
+	 */
 	readonly range: Option.Option<DiagnosticRange>;
 }
 
 /**
  * What a folder resolves to now: its resolved config and bundle set, or the error that kept it from resolving and where
- * it points (`Some` for a `ConfigMalformedError` and a `ConfigPathNotFoundError`, and for a `BundleSetConfigError` when
- * the folder found a project config file, which it points at with no range; `None` for every other error).
+ * it points. Every failure has a site, so a front end never looks inside the error for a path.
  *
  * @public
  */
 export type FolderState =
 	| { readonly _tag: "Resolved"; readonly resolved: ResolvedProjectConfig; readonly set: BundleSet }
-	| { readonly _tag: "Failed"; readonly error: FolderError; readonly site: Option.Option<FailureSite> };
+	| { readonly _tag: "Failed"; readonly error: FolderError; readonly site: FailureSite };
 
 /**
  * One bundle root the engine knows: the folders that reach it, the narrowest of their access, the entry of the first

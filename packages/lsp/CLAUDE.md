@@ -358,8 +358,9 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   config, a tracked local config) publish on the file they name, else on the
   consumer's config; per folder, merged per URI across folders, resent only
   when changed, cleared with the folder. An unresolvable set is one
-  `config-invalid` error on the config file (on the range the failure points at
-  when it has one). A **rejected config** (a config file that changed to text
+  `config-invalid` error on the path the engine's failure names (`site`: the config
+  file, or what a read that failed was of), on its range when it has one, with the
+  phase in the message when a read failed (`describeFolderError`). A **rejected config** (a config file that changed to text
   that does not load, while an earlier text of it is still in force) is the
   engine's finding, published on its own file when it is under the folder, else on
   the consumer's config, with the engine's range, as one capped plain line. A
