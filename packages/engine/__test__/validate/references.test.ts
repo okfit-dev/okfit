@@ -765,6 +765,24 @@ describe("run and runSet with references", () => {
 			),
 		);
 
+		it.effect("takes the severity an override gives the Publication's file, in a set run", () =>
+			withDir("okfit-ref-", (dir) =>
+				Effect.gen(function* () {
+					const override = (files: string) =>
+						`[overrides.pages]\nfiles = ["${files}"]\nkinds = ["concept"]\n\n[overrides.pages.lint]\nreference_undeclared = "error"\n`;
+					const severities = Effect.gen(function* () {
+						const set = yield* setAt(dir);
+						const out = yield* runSet({ set, bundles: set.bundles, now, ...SKIP });
+						return about(Option.getOrThrow(out.runs[0]?.result ?? Option.none()));
+					});
+					yield* publishing(dir, "kit:x.md", override("okf/publications/**"));
+					assert.deepStrictEqual(yield* severities, [["publications/p.md", "reference-undeclared", "error"]]);
+					yield* publishing(dir, "kit:x.md", override("okf/surfaces/**"));
+					assert.deepStrictEqual(yield* severities, UNDECLARED);
+				}).pipe(Effect.provide(platform)),
+			),
+		);
+
 		it.effect("is not reported when it is a concept of the bundle whose name has that shape", () =>
 			withDir("okfit-ref-", (dir) =>
 				Effect.gen(function* () {
