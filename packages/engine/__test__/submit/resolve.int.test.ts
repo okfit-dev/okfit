@@ -177,14 +177,28 @@ const withSwitchFault =
 const STOPPED_MOVE =
 	"the change still conflicts with the followed branch, and okfit stopped while it moved the checkout onto it, so the files there may have changed; nothing was pushed; run okfit bundles settle kb, which names any backup holding edits the checkout lacks, and bring back what is missing before you submit again";
 
-/** An update refused over the one commit `stray`, `tip` being where the checkout can go back to. */
-const strayRefusal = (stray: string, tip: string): string =>
-	`HEAD holds commits okfit did not record (${stray.slice(0, 12)}), so okfit will not update the pull request: the change it was opened for could be lost; keep them on a branch of your own first (git -C kb branch <name>), take them back as working edits with git -C kb reset ${tip.slice(0, 12)}, which leaves the files as they are, then submit again`;
+/** An update refused over the one commit `stray`, `tip` being where the checkout can go back to, `back` what follows it. */
+const strayRefusal = (stray: string, tip: string, back = ""): string =>
+	`HEAD holds commits okfit did not record (${stray.slice(0, 12)}), so okfit will not update the pull request: the change it was opened for could be lost; keep them on a branch of your own first (git -C kb branch <name>), take them back as working edits with git -C kb reset ${tip.slice(0, 12)}, which leaves the files as they are,${back} then submit again`;
+
+const AND_RETURN = " return to okf/local with git -C kb switch okf/local, which keeps them,";
+
+/** The commits that make an update refused, as the answer to a submit names them, whether or not there are edits. */
+const strayAnswer = (outcome: SubmitOutcome): string | undefined =>
+	outcome._tag === "AlreadyOpen" ? outcome.unrecorded : outcome._tag === "Refused" ? outcome.message : undefined;
 
 const commitAll = (world: SettleWorld, message: string) =>
 	Effect.gen(function* () {
 		yield* git(world, ["add", "-A"]);
 		yield* git(world, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", message]);
+		return yield* git(world, ["rev-parse", "HEAD"]);
+	});
+
+/** Amends the checkout's last commit with every change. The new commit's id. */
+const amendAll = (world: SettleWorld) =>
+	Effect.gen(function* () {
+		yield* git(world, ["add", "-A"]);
+		yield* git(world, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--amend", "--no-edit"]);
 		return yield* git(world, ["rev-parse", "HEAD"]);
 	});
 
@@ -523,6 +537,150 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 			const pushed = yield* remoteGit(world, ["show", "okf/fix-a:alpha/idea.md"]);
 			assert.include(pushed, "More.");
 			assert.include(pushed, "Fixed.");
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	for (const dirty of [false, true]) {
+		const how = dirty ? "with another edit" : "clean";
+		it.effect(`the recorded commit amended with the fix, the checkout ${how}: the way out pushes the fix`, () => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				const { localCommit } = yield* checkFailed(world, github);
+				yield* world.write("alpha/idea.md", NOTE("\n\nMore.\n\nFixed."));
+				const amended = yield* amendAll(world);
+				if (dirty) yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+				const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
+				assert.strictEqual(outcome._tag, dirty ? "Refused" : "AlreadyOpen");
+				assert.strictEqual(strayAnswer(outcome), strayRefusal(amended, localCommit));
+				yield* git(world, ["branch", "saved"]);
+				yield* git(world, ["reset", "-q", localCommit.slice(0, 12)]);
+				updatedOf(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
+				const pushed = yield* remoteGit(world, ["show", "okf/fix-a:alpha/idea.md"]);
+				assert.include(pushed, "More.");
+				assert.include(pushed, "Fixed.");
+				if (dirty) assert.include(yield* remoteGit(world, ["show", "okf/fix-a:beta/idea.md"]), "Beta.");
+			}).pipe(Effect.provide(github.layer));
+		});
+
+		it.effect(`the resolution committed on a branch of the user's, the checkout ${how}: the way out keeps it`, () => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				yield* resolved(world, github);
+				const tip = yield* git(world, ["rev-parse", "HEAD"]);
+				yield* world.write("alpha/idea.md", NOTE("\n\nOther.\n\nMore."));
+				yield* git(world, ["switch", "-q", "-c", "mine"]);
+				const mine = yield* commitAll(world, "my resolution");
+				if (dirty) yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+				const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
+				assert.strictEqual(outcome._tag, dirty ? "Refused" : "AlreadyOpen");
+				assert.strictEqual(strayAnswer(outcome), strayRefusal(mine, tip));
+				yield* git(world, ["branch", "saved"]);
+				yield* git(world, ["reset", "-q", tip.slice(0, 12)]);
+				updatedOf(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
+				const pushed = yield* remoteGit(world, ["show", "okf/fix-a:alpha/idea.md"]);
+				assert.include(pushed, "Other.");
+				assert.include(pushed, "More.");
+				if (dirty) assert.include(yield* remoteGit(world, ["show", "okf/fix-a:beta/idea.md"]), "Beta.");
+				assert.strictEqual(yield* git(world, ["rev-parse", "saved"]), mine);
+			}).pipe(Effect.provide(github.layer));
+		});
+
+		it.effect(
+			`a fix committed on a branch of the user's, the checkout ${how}: the way out returns to okf/local`,
+			() => {
+				const github = fakeGitHub();
+				return Effect.gen(function* () {
+					const world = yield* makeWorld();
+					const { localCommit } = yield* checkFailed(world, github);
+					yield* git(world, ["switch", "-q", "-c", "mine"]);
+					yield* world.write("alpha/idea.md", NOTE("\n\nMore.\n\nFixed."));
+					const mine = yield* commitAll(world, "my fix");
+					if (dirty) yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+					const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
+					assert.strictEqual(strayAnswer(outcome), strayRefusal(mine, localCommit, AND_RETURN));
+					yield* git(world, ["branch", "saved"]);
+					yield* git(world, ["reset", "-q", localCommit.slice(0, 12)]);
+					yield* git(world, ["switch", "-q", "okf/local"]);
+					updatedOf(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
+					const pushed = yield* remoteGit(world, ["show", "okf/fix-a:alpha/idea.md"]);
+					assert.include(pushed, "More.");
+					assert.include(pushed, "Fixed.");
+					if (dirty) assert.include(yield* remoteGit(world, ["show", "okf/fix-a:beta/idea.md"]), "Beta.");
+				}).pipe(Effect.provide(github.layer));
+			},
+		);
+	}
+
+	it.effect("amended on okf/local, then on a branch of the user's: first back to okf/local, whose answer works", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const { localCommit } = yield* checkFailed(world, github);
+			yield* world.write("alpha/idea.md", NOTE("\n\nMore.\n\nFixed."));
+			const amended = yield* amendAll(world);
+			yield* git(world, ["switch", "-q", "-c", "mine"]);
+			const away = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
+			assert.strictEqual(
+				strayAnswer(away),
+				`HEAD holds commits okfit did not record (${amended.slice(0, 12)}), so okfit will not update the pull request: the change it was opened for could be lost; keep them on a branch of your own first (git -C kb branch <name>), return to okf/local with git -C kb switch okf/local, then bring what your commits change back into the files and submit again`,
+			);
+			yield* git(world, ["switch", "-q", "okf/local"]);
+			const back = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
+			assert.strictEqual(strayAnswer(back), strayRefusal(amended, localCommit));
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	for (const [on, stand] of [
+		["main", (base: string) => `put the followed branch back to its origin with git -C kb reset --keep ${base}`],
+		["mine", () => "switch to the followed branch"],
+	] as const) {
+		it.effect(`a fix committed on ${on} with okf/local gone: the way out has a settle put the change back`, () => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				yield* checkFailed(world, github);
+				yield* git(world, ["switch", "-q", "-C", on]);
+				yield* git(world, ["branch", "-q", "-D", "okf/local"]);
+				const fixed = NOTE("\n\nMore.\n\nFixed.");
+				yield* world.write("alpha/idea.md", fixed);
+				yield* commitAll(world, "my fix");
+				const base = (yield* git(world, ["rev-parse", "origin/main"])).slice(0, 12);
+				const answer = strayAnswer(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
+				assert.include(answer, `${stand(base)} and run okfit bundles settle kb, which puts back`);
+				yield* git(world, ["branch", "saved"]);
+				yield* git(world, on === "main" ? ["reset", "-q", "--keep", base] : ["switch", "-q", "main"]);
+				yield* settleIn(world, github, "foreground");
+				yield* world.write("alpha/idea.md", fixed);
+				updatedOf(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
+				assert.include(yield* remoteGit(world, ["show", "okf/fix-a:alpha/idea.md"]), "Fixed.");
+			}).pipe(Effect.provide(github.layer));
+		});
+	}
+
+	it.effect("the amended commit rebased onto a newer followed branch: no reset, which would undo that branch", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* checkFailed(world, github);
+			yield* upstreamAdds(world, { "beta/idea.md": NOTE("\n\nUpstream.") });
+			yield* fetchMain(world);
+			const fixed = NOTE("\n\nMore.\n\nFixed.");
+			yield* world.write("alpha/idea.md", fixed);
+			yield* amendAll(world);
+			yield* git(world, ["-c", "user.name=t", "-c", "user.email=t@t", "rebase", "-q", "origin/main"]);
+			const answer = strayAnswer(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")))) ?? "";
+			assert.notInclude(answer, " reset ");
+			assert.include(answer, "delete okf/local and run okfit bundles settle kb");
+			yield* git(world, ["branch", "saved"]);
+			yield* git(world, ["switch", "-q", "main"]);
+			yield* git(world, ["branch", "-q", "-D", "okf/local"]);
+			yield* settleIn(world, github, "foreground");
+			yield* world.write("alpha/idea.md", fixed);
+			updatedOf(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))));
+			assert.include(yield* remoteGit(world, ["show", "okf/fix-a:alpha/idea.md"]), "Fixed.");
+			assert.include(yield* remoteGit(world, ["show", "okf/fix-a:beta/idea.md"]), "Upstream.");
 		}).pipe(Effect.provide(github.layer));
 	});
 

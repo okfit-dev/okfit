@@ -42,7 +42,7 @@ const holdsNoEdit = (path: string) =>
  * okfit writes no file of its own into a detached worktree, so a changed or untracked file there is a person's: the
  * worktree stays, and also when its status cannot be read. A commit on its `HEAD` is on no branch, so the worktree stays
  * too unless `spare` answers `true` for that commit: nothing it holds is lost with the worktree. One on a branch goes
- * with its files: `owned` answers for them.
+ * with its files, so `owned` must pick only branches okfit makes: on any other the files are a person's.
  *
  * `branch` is deleted whatever it holds: the caller first makes sure that loses no commit but okfit's own.
  *

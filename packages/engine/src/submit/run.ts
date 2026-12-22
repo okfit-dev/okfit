@@ -126,7 +126,7 @@ export type SubmitOutcomeOf =
 			 */
 			readonly dropTopic?: string;
 			/**
-			 * Present beside `dropTopic` when `HEAD` holds commits okfit did not record on `okf/local`, which may be the
+			 * Present beside `dropTopic` when `HEAD` holds commits okfit did not record, on any branch, which may be the
 			 * resolution itself: okfit's own sentence naming them and how to take them back as working edits.
 			 */
 			readonly unrecorded?: string;
@@ -276,7 +276,8 @@ export const ORPHAN_UNFETCHED =
  * moved into the checkout (its edits are still working changes there), so it does not count; a commit okfit retired
  * (`retired`) counts as recorded for the move off `okf/local`. With `known` (every commit the record names) a commit
  * `HEAD` holds on `okf/local` beyond `origin/<followed>` that is not in it refuses too: a new submit would build on it.
- * An update leaves `known` out, since it measures `HEAD` itself. `shown` is the checkout as the hint prints it,
+ * An update leaves `known` out, since it has looked for those itself (`unrecordedIn`): only when that could not be read
+ * does it get here with one, and the refusal then never says to drop it. `shown` is the checkout as the hint prints it,
  * relative to the project.
  *
  * A foreground settle puts back every recorded commit the checkout lost, so a refusal may send the user through one. It
@@ -305,13 +306,13 @@ const localState = (
 		const recorded = live.filter((entry) => entry.localCommit !== "");
 		const settle = `okfit bundles settle ${printable(job.checkout.name)}`;
 		/** The settle that puts lost commits back, after the drop of what would keep it from that. `blockers` by index. */
-		const settleBack = (blockers: ReadonlySet<number>, what: string) => {
+		const settleBack = (blockers: ReadonlySet<number>, what: string, then = "submit again") => {
 			const drops = [...blockers].map((index) => {
 				const topic = shownTopic(live[index] as InFlightEntry, index);
 				return ` --drop ${topic.startsWith("#") ? `'${topic}'` : topic}`;
 			});
 			const first = drops.length === 0 ? "" : `drop what no settle puts back with ${settle}${drops.join("")}, `;
-			return `${first}run ${settle}${what}, then submit again`;
+			return `${first}run ${settle}${what}, then ${then}`;
 		};
 		/**
 		 * The entries that keep a settle from putting anything back. `held` are those whose commit the checkout still has
@@ -346,13 +347,18 @@ const localState = (
 			// Unknown is not "none": a settle moves nothing over a commit of the user's, so it could not be promised to work.
 			if (beyond === undefined) return refuse(`${found}; ${unread}`);
 			const own = beyond.filter((commit) => !recordedIds.has(commit));
+			// An update never sends the user on without a commit that may be the pull request's own change.
+			const bring =
+				known === undefined && own.length > 0
+					? "bring what the saved commits change back into the files and submit again"
+					: undefined;
 			const saveOwn = `save the commits HEAD holds beyond origin/${followed} on a branch of your own, `;
 			// Only on okf/local with nothing to save does the settle run over the checkout as it is.
 			const stays = on && own.length === 0;
 			const blockers = yield* readBlockers(new Set(stays ? recorded.filter((entry) => !lost.includes(entry)) : []));
 			// Once every lost entry is dropped there is nothing left for that settle to put back.
 			const returns = lost.some((entry) => !blockers.has(live.indexOf(entry)));
-			const settleAgain = settleBack(blockers, returns ? ", which puts back what the checkout lost" : "");
+			const settleAgain = settleBack(blockers, returns ? ", which puts back what the checkout lost" : "", bring);
 			if (on) {
 				// A settle moves nothing over a commit okfit did not record, so those are saved and okf/local goes first.
 				const clear = own.length > 0 ? `${saveOwn}switch to the followed branch, delete ${LOCAL_BRANCH}, ` : "";
@@ -414,8 +420,13 @@ const localState = (
 		if (unpublished.length > 0) {
 			const named = unpublished.slice(0, 5).map((sha) => sha.slice(0, 12));
 			const listed = `${named.join(", ")}${unpublished.length > named.length ? ", ..." : ""}`;
+			// For an update they may be the pull request's own change, which a push elsewhere or a drop would take out of it.
+			const way =
+				known === undefined
+					? `keep them on a branch of your own, put the checkout back to origin/${followed}, bring what they change back into the files and submit again`
+					: "push them or drop them, then submit again";
 			return refuse(
-				`HEAD holds ${unpublished.length} commit(s) not on origin/${followed} (${listed}), which moving the checkout to ${LOCAL_BRANCH} would orphan; push them or drop them, then submit again`,
+				`HEAD holds ${unpublished.length} commit(s) not on origin/${followed} (${listed}), which moving the checkout to ${LOCAL_BRANCH} would orphan; ${way}`,
 			);
 		}
 		if (yield* git.refExists(dir, `refs/heads/${LOCAL_BRANCH}`)) {
@@ -844,6 +855,9 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 					// The entry of this topic settle marked needs-resolution: its pull request is updated, never a second one opened.
 					const marked = live.findIndex((entry) => entry.state === "needs-resolution" && entry.topic === options.topic);
 					if (marked >= 0) {
+						// First, since they may be the change itself: a clean checkout gets the same answer (`nothingFor`).
+						const strays = yield* unrecordedIn(settleJob, file, shown);
+						if (Option.isSome(strays)) return yield* refused(name, "checkout-moved", strays.value);
 						const onLocal = yield* localState(settleJob, live, shown, file.retired);
 						if (Option.isSome(onLocal.refusal)) return yield* refused(name, "checkout-moved", onLocal.refusal.value);
 						return Option.some(

@@ -13,7 +13,7 @@ import type { ConflictedPath, InFlightEntry, InFlightRecordError } from "../subm
 import { clearLeftoverTrees, holdsOnlyOkfits, isTempTree } from "../submit/leftoverTrees.js";
 import { withCheckoutLock } from "../submit/lock.js";
 import { isTopic } from "../submit/policy.js";
-import { LOCAL_BRANCH, REPLAY_PREFIX, sameBytes, wouldLose } from "../submit/publish.js";
+import { LOCAL_BRANCH, sameBytes, wouldLose } from "../submit/publish.js";
 import type { SettleJob } from "./change.js";
 import { REFUSAL, assertAllowed, commitPatch, detachedTree, entryPatch, refusal, validateEntry } from "./change.js";
 import { cleanTip, comesBack, inFlightCommits, isUnamended, shownCommits } from "./trust.js";
@@ -315,13 +315,14 @@ const saveFailed = (what: string) => (error: AtomicFileWriteError | PlatformErro
 	});
 
 /**
- * A worktree only a killed run can have left: one at a temporary path of okfit's, detached or not. A replay's tree on
- * its own `okfit-submit/` branch is not taken: when the branch holds no commit, that tree is the only proof the branch is
- * okfit's, so the two go together or not at all (`clearReplayLeftovers`).
+ * A worktree only a killed run can have left: one at a temporary path of okfit's, detached or on settle's own side
+ * branch. On any other branch it is not taken: a replay's own `okfit-submit/` branch, when it holds no commit, has only
+ * that tree to prove it is okfit's, so the two go together or not at all (`clearReplayLeftovers`); and okfit puts a tree
+ * on no other branch, so a person switched it there and its files are theirs.
  */
 const isLeftoverTree = (tree: WorktreeEntry): boolean =>
 	(isTempTree(tree.path, "okfit-submit-") || isTempTree(tree.path, "okfit-settle-")) &&
-	tree.branch?.startsWith(`refs/heads/${REPLAY_PREFIX}`) !== true;
+	(tree.branch === undefined || tree.branch === `refs/heads/${SIDE_BRANCH}`);
 
 /** Removes `dir` when it is a real, empty directory: a run that saved nothing leaves no `okfit-settle/` behind. */
 const removeIfEmpty = (dir: string) =>
@@ -1375,7 +1376,7 @@ const resetIndex = (job: SettleJob, tip: string) =>
  *    Nor is a commit on the branch `okfit-settle/checkout`: each one beyond the base is in `recorded` or reads as one a
  *    killed build made, else `CheckoutNotBuilt`, with the branch kept.
  *    Then what a killed run left registered is removed (`clearLeftoverTrees`): a worktree at one of okfit's temporary
- *    paths, but a replay's on its own `okfit-submit/` branch or a detached one that is not clean, and the branch
+ *    paths that is detached and holds no person's work, or on `okfit-settle/checkout`, and the branch
  *    `okfit-settle/checkout` step 5 needs, unless a worktree still stands on it (step 5 then refuses). The caller holds
  *    the checkout's lock.
  *    Backups an earlier run left under `okfit-settle/` are listed in `leftover`, never removed or applied again.

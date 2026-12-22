@@ -10,7 +10,7 @@ import { makeLedger } from "../settle/ledger.js";
 import { checkoutMoves } from "../settle/moves.js";
 import { rebuildEntry } from "../settle/rebuild.js";
 import type { Adoption } from "../settle/trust.js";
-import { cleanTip, readAdoption, shownCommits } from "../settle/trust.js";
+import { cleanTip, comesBack, readAdoption, shownCommits } from "../settle/trust.js";
 import type { CheckoutEdits } from "./edits.js";
 import { OBJECT_ID, editsPatch, failWith, inCheckout, printable } from "./edits.js";
 import type { InFlightEntry, InFlightFile } from "./inflight.js";
@@ -83,51 +83,105 @@ const beyondBase = (job: ReadJob, base: string) =>
 	});
 
 /**
+ * The commit `HEAD` can be put back to with a mixed reset so that what the user committed is working edits again: it
+ * holds every recorded commit of a change in flight and none okfit did not record. None when there is no such commit,
+ * or when that cannot be read.
+ *
+ * @remarks
+ * A recorded commit `HEAD` lost counts too (an amend replaces it): the files then differ from it by the user's own
+ * change alone. It has to be okfit's own, as a settle that puts it back requires. The commit must also leave the
+ * followed branch where `HEAD` does; from an older one, that branch's newer changes would read as the user's edits.
+ */
+const resetTip = (
+	job: ReadJob,
+	file: InFlightFile,
+	base: string,
+	{ head, beyond }: { readonly head: string; readonly beyond: ReadonlyArray<string> },
+) =>
+	Effect.gen(function* () {
+		const git = yield* Git;
+		const known = recordedCommits(file);
+		const fork = yield* git.mergeBaseOption(job.dir, base, head);
+		if (Option.isNone(fork)) return Option.none<string>();
+		const must = beyond.filter((commit) => known.has(commit));
+		for (const entry of file.entries) {
+			const commit = entry.localCommit;
+			if (commit === "" || must.includes(commit)) continue;
+			if (!OBJECT_ID.test(commit) || !(yield* comesBack(job.dir, entry))) return Option.none<string>();
+			// One the followed branch already holds needs no putting back.
+			if (!Option.contains(yield* git.mergeBaseOption(job.dir, commit, base), commit)) must.push(commit);
+		}
+		const tip = yield* cleanTip(job.dir, base, [...must, fork.value], known, must);
+		if (Option.isNone(tip)) return tip;
+		const leaves = yield* git.mergeBaseOption(job.dir, base, tip.value);
+		return Option.contains(leaves, fork.value) ? tip : Option.none<string>();
+	}).pipe(
+		inCheckout,
+		Effect.orElseSucceed(() => Option.none<string>()),
+	);
+
+/**
  * Why an update is refused while `HEAD` holds commits the record does not name, and a way out that loses none of them:
  * they may be the resolution itself, committed by hand. None when every commit in `beyond` is recorded.
  *
  * @remarks
- * Saved on a branch first. Then a mixed reset, which keeps every file as it is, to a commit that holds all the recorded
- * ones and no other: their change is then working edits, which is what an update pushes. Without such a commit (one of
- * theirs lies under a recorded one) a reset would take a recorded commit out of the checkout, so `okf/local` goes and a
- * settle puts the recorded ones back.
+ * Saved on a branch first: a reset moves the branch `HEAD` is on. Then the mixed reset to {@link resetTip}, which keeps
+ * every file as it is and makes their change working edits, which is what an update pushes. On another branch than
+ * `okf/local` that reset is offered only when the update can go on from there: `okf/local` holds nothing, or stands on
+ * that same commit, so that returning to it changes no file. Otherwise the user returns to `okf/local`, or, without one
+ * to return to, a settle puts the recorded commits back; what theirs change is then brought back by hand.
  */
 const straysIn = (
 	job: ReadJob,
 	file: InFlightFile,
 	base: string,
 	shown: string,
-	{ head, beyond }: { readonly head: string; readonly beyond: ReadonlyArray<string> },
+	held: { readonly head: string; readonly beyond: ReadonlyArray<string> },
 ) =>
 	Effect.gen(function* () {
 		const known = recordedCommits(file);
-		const strays = beyond.filter((commit) => !known.has(commit));
+		const strays = held.beyond.filter((commit) => !known.has(commit));
 		if (strays.length === 0) return Option.none<string>();
-		const must = beyond.filter((commit) => known.has(commit));
-		const tip = yield* Effect.gen(function* () {
-			const fork = yield* (yield* Git).mergeBaseOption(job.dir, base, head).pipe(Effect.orElseSucceed(Option.none));
-			return yield* cleanTip(job.dir, base, [...must, ...Option.toArray(fork)], known, must);
-		}).pipe(inCheckout);
+		const git = yield* Git;
+		const { branch, local, spare } = yield* Effect.gen(function* () {
+			const branch = Option.getOrUndefined(yield* git.currentBranch(job.dir));
+			const ref = `refs/heads/${LOCAL_BRANCH}`;
+			if (branch === LOCAL_BRANCH || !(yield* git.refExists(job.dir, ref))) {
+				return { branch, local: undefined, spare: true };
+			}
+			const beyond = yield* git.revList(job.dir, `${base}..${ref}`, { limit: 1 });
+			return { branch, local: yield* git.revParse(job.dir, ref), spare: beyond.length === 0 };
+		}).pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "local-commits")));
+		const on = branch === LOCAL_BRANCH;
+		const tip = yield* resetTip(job, file, base, held);
 		const found = `HEAD holds commits okfit did not record (${shownCommits(strays)}), so okfit will not update the pull request: the change it was opened for could be lost; keep them on a branch of your own first (git -C ${shown} branch <name>), `;
-		const way = Option.match(tip, {
-			onSome: (commit) =>
-				`take them back as working edits with git -C ${shown} reset ${commit.slice(0, 12)}, which leaves the files as they are, then submit again`,
-			onNone: () =>
-				`switch to the followed branch, delete ${LOCAL_BRANCH} and run okfit bundles settle ${printable(job.checkout.name)}, which puts back the changes still in flight or says what to drop first, then bring what your commits change back into the files and submit again`,
-		});
-		return Option.some(found + way);
+		const goBack = `return to ${LOCAL_BRANCH} with git -C ${shown} switch ${LOCAL_BRANCH}`;
+		if (Option.isSome(tip)) {
+			const reset = `take them back as working edits with git -C ${shown} reset ${tip.value.slice(0, 12)}, which leaves the files as they are,`;
+			// A tip that is no recorded commit is the fork point: nothing in flight is a commit, so okf/local is not needed.
+			if (on || (spare && !known.has(tip.value))) return Option.some(`${found}${reset} then submit again`);
+			if (local === tip.value) {
+				return Option.some(`${found}${reset} ${goBack}, which keeps them, then submit again`);
+			}
+		}
+		const bring = "then bring what your commits change back into the files and submit again";
+		if (local !== undefined) return Option.some(`${found}${goBack}, ${bring}`);
+		const settle = `run okfit bundles settle ${printable(job.checkout.name)}, which puts back the changes still in flight or says what to drop first`;
+		const stand =
+			branch === job.followed
+				? `put the followed branch back to its origin with git -C ${shown} reset --keep ${base.slice(0, 12)}`
+				: `switch to the followed branch${on ? `, delete ${LOCAL_BRANCH}` : ""}`;
+		return Option.some(`${found}${stand} and ${settle}, ${bring}`);
 	});
 
 /**
- * {@link straysIn} for a submit with nothing to push: read only and best effort, none when the checkout is not on
- * `okf/local` or when a read fails. A commit okfit made and never recorded is not counted.
+ * {@link straysIn} on its own, before anything is measured or moved: read only and best effort, none when a read
+ * fails. A commit okfit made and never recorded is not counted.
  *
  * @internal
  */
 export const unrecordedIn = (job: ReadJob, file: InFlightFile, shown: string) =>
 	Effect.gen(function* () {
-		const branch = yield* (yield* Git).currentBranch(job.dir).pipe(inCheckout);
-		if (!Option.contains(branch, LOCAL_BRANCH)) return Option.none<string>();
 		const base = yield* fetchedBase(job);
 		if (Option.isNone(base)) return Option.none<string>();
 		const { adopted, ambiguous } = yield* readAdoption({ ...job, base: base.value }, file);

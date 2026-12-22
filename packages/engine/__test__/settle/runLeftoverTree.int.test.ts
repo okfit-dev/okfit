@@ -195,6 +195,24 @@ layer(submitPlatform)("settleCheckouts: a killed run's side tree", (it) => {
 	});
 
 	it.effect(
+		"a leftover tree a person switched to a branch of their own: it stays with its files, the Land runs",
+		() => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* landing(github);
+				const trees = ["okfit-submit-abc123", "okfit-settle-abc123"].map((name) => join(world.dir, name, "tree"));
+				for (const [at, tree] of trees.entries()) {
+					yield* gitIn(world, ["worktree", "add", "-q", "--detach", tree, "HEAD"]);
+					yield* GitFixture.git(tree, ["switch", "-q", "-c", `mine-${at}`]);
+					writeFileSync(join(tree, "mine.md"), "mine\n");
+				}
+				assert.strictEqual(onlyOutcome(yield* settleIn(world, github, "foreground"))._tag, "Landed");
+				for (const tree of trees) assert.strictEqual(readFileSync(join(tree, "mine.md"), "utf8"), "mine\n");
+			}).pipe(Effect.provide(github.layer));
+		},
+	);
+
+	it.effect(
 		"a person's commit in a detached tree at okfit's own temporary paths: the tree stays, the Land runs",
 		() => {
 			const github = fakeGitHub();
