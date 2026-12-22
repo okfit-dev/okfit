@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
-import { dropPatchPathFor, patchPathFor } from "../../src/settle/checkout.js";
+import { backupTopic, dropPatchPathFor, patchPathFor } from "../../src/settle/checkout.js";
 import type { InFlightEntry } from "../../src/submit/inflight.js";
 
 const entry = (over: Partial<InFlightEntry>): InFlightEntry => ({
@@ -38,5 +38,27 @@ describe("the saved patch names", () => {
 			dropPatchPathFor("/g", entry({ topic: "../x", localCommit: "not a commit" })),
 			"/g/okfit-settle/_dropped-unnamed.patch",
 		);
+	});
+});
+
+describe("backupTopic", () => {
+	const tip = "a".repeat(40);
+	it("reads the topic of a Resolve's backup, with or without its directory and number", () => {
+		for (const name of [`unsubmitted-fix-a-${tip}.patch`, `okfit-settle/unsubmitted-fix-a-${tip}-2.patch`]) {
+			assert.deepStrictEqual(backupTopic(name), Option.some("fix-a"), name);
+		}
+	});
+	it("is none for a backup without one, another patch and text that is no topic", () => {
+		for (const name of [
+			`okfit-settle/unsubmitted-${tip}.patch`,
+			`okfit-settle/unsubmitted-${tip}-2.patch`,
+			"okfit-settle/fix-a-12.patch",
+			`okfit-settle/unsubmitted-Fix_A-${tip}.patch`,
+			`okfit-settle/unsubmitted-${"z".repeat(61)}-${tip}.patch`,
+			`okfit-settle/unsubmitted-fix-a\n-${tip}.patch`,
+			`okfit-settle/unsubmitted-fix-a-${tip}.patch\n`,
+		]) {
+			assert.deepStrictEqual(backupTopic(name), Option.none(), name);
+		}
 	});
 });

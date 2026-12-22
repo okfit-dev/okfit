@@ -304,6 +304,20 @@ describe("humanSettle", () => {
 		]);
 	});
 
+	it("a backup whose name holds a topic is listed with it; one without is listed as before", () => {
+		const tip = "a".repeat(40);
+		const lines = out([
+			settled([], {
+				saved: [`okfit-settle/unsubmitted-fix-b-${tip}.patch`],
+				leftover: [`okfit-settle/unsubmitted-${tip}.patch`, `okfit-settle/unsubmitted-fix-a-${tip}.patch`],
+			}),
+		]);
+		assert.deepStrictEqual(lines, [
+			`kb: saved by this run: .git/okfit-settle/unsubmitted-fix-b-${tip}.patch for fix-b (git apply <path> from the checkout to take it back, then delete the file)`,
+			`kb: backups left behind: .git/okfit-settle/unsubmitted-${tip}.patch, .git/okfit-settle/unsubmitted-fix-a-${tip}.patch for fix-a (may hold edits that are not in the checkout; okfit keeps these files until you delete them)`,
+		]);
+	});
+
 	it("nothing in flight but a backup left behind: that one line, exit 0", () => {
 		const report = settled([], { leftover: ["okfit-settle/old.patch"] });
 		assert.deepStrictEqual(humanSettle([report]), {

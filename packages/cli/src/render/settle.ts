@@ -1,5 +1,5 @@
 import type { SettleNext, SettleOutcome, SettleReport, SubmitSettled } from "@okfit/engine";
-import { REASONS, SettleDropRefusalCode, SubmitRefusalCode, isTopic, settleNext } from "@okfit/engine";
+import { REASONS, SettleDropRefusalCode, SubmitRefusalCode, backupTopic, isTopic, settleNext } from "@okfit/engine";
 import { Option, Schema } from "effect";
 import { oneLine } from "./text.js";
 
@@ -400,7 +400,13 @@ const humanSettled = (report: Extract<SettleReport, { _tag: "Settled" }>, view: 
 	const at = placed(view, checkout);
 	const { path: pathIn, patch } = at;
 	const paths = (list: ReadonlyArray<string>) => list.map(pathIn).join(", ");
-	const patches = (list: ReadonlyArray<string>) => list.map(patch).join(", ");
+	const patches = (list: ReadonlyArray<string>) =>
+		list
+			.map(
+				(item) =>
+					`${patch(item)}${Option.match(backupTopic(item), { onNone: () => "", onSome: (topic) => ` for ${topic}` })}`,
+			)
+			.join(", ");
 	const together = [...new Set(report.outcomes.filter(isDroppedTogether).map((outcome) => topicOf(outcome.topic)))];
 	// The rows that share a drop come first: while one of them stays, another entry's command may be refused.
 	const ordered = [...report.outcomes].sort((a, b) => Number(isDroppedTogether(b)) - Number(isDroppedTogether(a)));

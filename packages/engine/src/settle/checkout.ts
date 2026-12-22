@@ -564,16 +564,31 @@ const refuseSideCommits = (job: SettleJob, recorded: ReadonlyArray<string>) =>
 		if (refused !== undefined) return yield* stop(refused);
 	});
 
-/** The name of the `n`th backup for `tip`: `unsubmitted-<tip>.patch`, then `unsubmitted-<tip>-2.patch` and on. */
+/** How a backup's name opens: `unsubmitted-[<topic>-]<tip>.patch`, then `unsubmitted-[<topic>-]<tip>-2.patch` and on. */
 const BACKUP_PREFIX = "unsubmitted-";
 
-/** The stem of the backup for `tip`: {@link freshName} makes its names. */
-const backupStem = (tip: string): string => `${BACKUP_PREFIX}${tip}`;
+/**
+ * The stem of the backup for `tip`, with the topic of the entry a Resolve carries back when it is one:
+ * {@link freshName} makes its names.
+ */
+const backupStem = (tip: string, topic: string | undefined): string =>
+	`${BACKUP_PREFIX}${topic !== undefined && isTopic(topic) ? `${topic}-` : ""}${tip}`;
 
-/** Exactly the names {@link freshName} makes from a {@link backupStem}, built from the same pieces. */
+/** The names {@link freshName} makes from a {@link backupStem}, built from the same pieces; group 1 is the topic's text. */
 const BACKUP_NAME = new RegExp(
-	`^${EffectRegExp.escape(BACKUP_PREFIX)}(?:${OBJECT_ID.source.replace(/^\^|\$$/g, "")})${FRESH_SUFFIX}$`,
+	`^${EffectRegExp.escape(BACKUP_PREFIX)}(?:([a-z0-9-]+)-)?(?:${OBJECT_ID.source.replace(/^\^|\$$/g, "")})${FRESH_SUFFIX}$`,
 );
+
+/**
+ * The topic in the name of a backup a Resolve left, with or without its `okfit-settle/` directory; none for a backup
+ * whose edits belong to no topic okfit knows, one from an older okfit, and any other name.
+ *
+ * @public
+ */
+export const backupTopic = (name: string): Option.Option<string> => {
+	const file = name.startsWith(`${SETTLE_DIR}/`) ? name.slice(SETTLE_DIR.length + 1) : name;
+	return Option.fromNullishOr(BACKUP_NAME.exec(file)?.[1]).pipe(Option.filter(isTopic));
+};
 
 /**
  * Backups an earlier run left (it stopped between its switch and its re-apply): every regular file under
@@ -1161,12 +1176,18 @@ export const finishReported = (
 
 /**
  * Step 7, a copy of every part's patch (the marked one and every carried path's, re-applied or not) written before
- * the switch as `okfit-settle/unsubmitted-<tip>[-n].patch`, so a run that stops after it loses nothing. A name
+ * the switch as `okfit-settle/unsubmitted-[<topic>-]<tip>[-n].patch`, so a run that stops after it loses nothing; the
+ * topic is the marked entry's, and any other move's backup has none. A name
  * anything holds, a link included (never followed), is passed over. While it carries unsubmitted edits its first line
  * says so ({@link backupOf}).
  */
-const writeBackup = (job: SettleJob, tip: string, snapshot: Snapshot, parts: ReadonlyArray<Part>) =>
-	saveFresh(job, join(settleDirOf(job), backupStem(tip)), backupOf(snapshot, parts), "the unsubmitted edits");
+const writeBackup = (
+	job: SettleJob,
+	tip: string,
+	topic: string | undefined,
+	snapshot: Snapshot,
+	parts: ReadonlyArray<Part>,
+) => saveFresh(job, join(settleDirOf(job), backupStem(tip, topic)), backupOf(snapshot, parts), "the unsubmitted edits");
 
 /**
  * Step 8, the last read and the switch in one `inCheckout` scope: {@link assertUnchanged}, then a conditional checkout (the kit's `checkoutExpecting`) by
@@ -1374,7 +1395,7 @@ const resetIndex = (job: SettleJob, tip: string) =>
  * 7. The new local commits recorded (`plan.recordBuilt`, when given), then every path step 9 applies again listed as
  *    conflicted (`plan.listConflicts`, when given; the caller narrows the list to `baselines` once the move is made),
  *    then a backup of the marked patch and of every
- *    carried path's patch, `okfit-settle/unsubmitted-<commit>.patch`
+ *    carried path's patch, `okfit-settle/unsubmitted-[<topic>-]<commit>.patch`, the topic the marked entry's
  *    (confined the same way, a taken name passed over): a run that stops after the switch loses nothing.
  * 8. In one `inCheckout` scope, the last read and the switch: the checkout must still hold the snapshot (`HEAD`, the
  *    list of changes, the index, each path's holding), else the move is refused and the backup removed; a read that fails keeps
@@ -1441,7 +1462,7 @@ export const rebuildCheckout = (
 		if (plan.listConflicts !== undefined && listed.length > 0) {
 			yield* plan.listConflicts(listed).pipe(Effect.mapError(recordNotWritten));
 		}
-		const backup = parts.length === 0 ? undefined : yield* writeBackup(job, built.tip, snapshot, parts);
+		const backup = parts.length === 0 ? undefined : yield* writeBackup(job, built.tip, marked?.topic, snapshot, parts);
 		yield* switchTo(job, snapshot, backup, built.tip, onFollowed);
 		const applied = yield* reapplyAll(job, parts, own);
 		const kept = yield* settleBackup(job, snapshot, backup, applied.kept);
