@@ -17,3 +17,4 @@ shape_section_missing = "warn"
 
 * The `off` also covers a shape your project declares under this profile, so set the keys you want for that too
 * `[types.<Name>.shape.sections.<id>]` changes one section of a shape, and `shape = false` under `[types.<Name>]` drops it
+* `okfit context` and the MCP server's `describe_vocabulary` list the `shape` check as `disabled-by-config` until you turn a `shape_*` key on
