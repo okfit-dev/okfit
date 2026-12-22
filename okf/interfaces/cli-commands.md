@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T12:01:39Z
+  at: 2026-12-22T12:38:38Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 06013e36d5f6f938
+    body: 90c0d1d3b34b9106
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -1399,7 +1399,8 @@ token`, never a flag. `submit` runs the same step first.
   which wins over `1`; `3` for a config that cannot be read.
 
 `okfit bundles submit` also reports what settle added: `updated` (a marked pull request updated: `pr`, `branch`,
-`paths`, `checkout_moved`; when the checkout was left as it is the next `okfit bundles settle <checkout>` finishes it;
+`paths`, `checkout_moved`; when the checkout was left as it is the next `okfit bundles settle <checkout>` finishes it,
+except after a conflict was resolved, where the submitted edits stay working changes until the pull request is merged;
 `title_kept`: `true`, only when GitHub did not confirm the pull request's new title, which the pushed commit has and
 which changes no exit code; `remediation`: what to do about either, as the human line says), a `held` that names
 `resolve_topic` when the change waits behind a `needs-resolution` entry, and the refusal codes `busy`, `unsettled`,

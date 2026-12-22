@@ -41,11 +41,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T12:01:39Z
+  at: 2026-12-22T12:38:38Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: b5b25dc2b6afab87
+    body: 7fd5e2636dfb8b09
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:26Z
@@ -324,7 +324,7 @@ engine the real process id and a liveness probe, so a dead owner's lock is taken
 once; a lock file that does not parse is judged stale by its modification time, and a
 lock dated more than 60 seconds ahead is stale. Before it builds, each checkout move
 removes what a killed run left: worktrees at okfit's temporary paths, but a detached one
-that is not clean, and the side branch `okfit-settle/checkout`. A replay's worktree on
+that is not clean or holds a person's commit, and the side branch `okfit-settle/checkout`. A replay's worktree on
 its own `okfit-submit/` branch stays here, as it is the only proof that a branch with no
 commit of its own is okfit's; the next submit or settle removes the two together (see
 Known limits). A commit on the side branch that is neither recorded nor reads as one
@@ -362,16 +362,24 @@ entry with no local commit, one with only its message amended and both trailers 
 since its content is the same. When several commits match, the run refuses and names them.
 
 A commit neither recorded nor adopted refuses every checkout move, as a move would
-orphan it, and refuses a new submit on `okf/local`, which would build on it. Those two
-refusals name such commits and a way on that loses none of them. When no recorded commit
+orphan it, and refuses a new submit on `okf/local`, which would build on it, and an
+update, which could push the pull request without its change. The refusals name such
+commits and a way on that loses none of them. When no recorded commit
 is a clean place to go back to, that way is to save them on a branch, delete `okf/local`
 and run a foreground settle, which puts the local commits of the changes still in flight
 back. It puts none back while an entry is invalid or names a commit that is not okfit's
 own, so the message then says to drop that entry too. A submit that finds a recorded
 commit gone, on `okf/local` or together with that branch, names the same settle. An
-update's refusal names no commit: it only asks for `okf/local` to be restored to the
-commits okfit recorded. When the followed branch already holds the change's local
-commit, it names the drop instead.
+update's refusal differs in one step, since such a commit may be the resolution itself,
+committed by hand: once saved on a branch, the commits are taken back as working edits
+with a mixed `git reset` to a commit that holds every recorded one and no other (the
+fork point from the followed branch when none is recorded). Going back with
+`reset --keep`, as a new submit advises, would take the resolution out of the files and
+the update would push without it. When no such commit exists, the way is the branch, the
+deletion of `okf/local` and the settle above, then bringing the saved changes back. An
+update with nothing to push names the same commits and the same way instead of only
+asking for an edit. When the followed branch already holds the change's local commit, the
+refusal names the drop instead.
 
 `--drop <topic>` (or `--drop '#<n>'`, the entry's 1-based position, which exists only
 for an entry whose topic is not a valid topic) forgets an entry of exactly one
@@ -432,8 +440,11 @@ flow.
   left as it is only when it reads the same as before. Otherwise part of the edits may
   be only in the backup, so submit says that the files may have changed and sends the
   user to a foreground settle, which names the backup. A rebuild or Resolve that fails
-  after an update's push says the checkout was left as it is; when the update retired a
-  local commit, the next settle finishes the move from it.
+  after an update's push says the checkout was left as it is. When the update retired a
+  local commit, the next settle finishes the move from it. When the entry had none (the
+  conflict route) and the switch was not made, no settle does: submit says that the edits
+  are still working changes, to be kept until the pull request is merged, and the settle
+  that lands it clears them.
 - The baseline is a count. When a document's own example is removed and settle's markers
   stay, the count can match and the markers pass. When both versions add an example of
   their own, a resolution that keeps both is refused until one is reworded. One that
@@ -449,12 +460,11 @@ flow.
   record, with a way on.
 - What a killed run left is told apart by shape. A worktree at one of okfit's temporary
   paths is removed with whatever it holds, except one on an `okfit-submit/` branch (next
-  point) and a detached one with a changed or untracked file, or whose status cannot be
-  read: okfit writes no file of its own there, so that file is a person's. Such a
-  detached worktree blocks nothing and no message names it, though it stands in a
-  temporary directory the operating system may clear. A person's commit on a detached
-  `HEAD` there is not looked for by a checkout move: a clean worktree goes, and the
-  commit is then on no branch. An amend that also resets the author's time, of a commit
+  point) and a detached one that holds a person's work: a changed or untracked file (okfit
+  writes none of its own there), or a commit beyond the followed branch that is neither
+  recorded nor okfit's own by its topic trailer. One where either cannot be read stays
+  too. Such a detached worktree blocks nothing and no message names it, though it stands
+  in a temporary directory the operating system may clear. An amend that also resets the author's time, of a commit
   on `okfit-settle/checkout` or `okfit-submit/<topic>`, reads as okfit's own.
 - A submit, and a settle that may write (`--remote-only` included), remove the
   `okfit-submit/<topic>` branch and temporary worktree a killed run left before they push
