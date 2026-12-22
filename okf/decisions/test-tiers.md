@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: Tests run in tiers chosen by file name and two named lists, and e2e children run built siblings
-description: One environment variable, OKFIT_TEST_TIER, selects the fast, e2e or release run; files leave a tier by each project's include and exclude, the e2e and release tiers run as parallel jobs beside the Silk workflow, each tier builds only what it reads, and e2e children load @okfit/* siblings from their builds through a resolve hook.
+description: One environment variable, OKFIT_TEST_TIER, selects the fast, e2e or release run; files leave a tier by each project's include and exclude, the Savvy Web bot's lanes run the fast and e2e tiers on a pull request while the release tier keeps its own workflow, each tier builds only what it reads, and e2e children load @okfit/* siblings from their builds through a resolve hook.
 status: stable
 tags:
   - testing
@@ -16,7 +16,10 @@ sources:
     title: What each tier builds
   - id: tier-workflow
     resource: ../../.github/workflows/tier-tests.yml
-    title: The build, e2e and release jobs
+    title: The release tier's job
+  - id: bot-lanes
+    resource: https://github.com/okfit-dev/okfit/pull/763
+    title: "ci: add the dispatch-only silk workflow for the Savvy Web bot"
   - id: built-siblings
     resource: ../../lib/test/built-siblings.mjs
     title: The resolve hook of the e2e children
@@ -31,7 +34,7 @@ sources:
     title: "ci: run CLI e2e tests in their own job against a built CLI instead of tsx spawns"
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T20:44:38Z
+  at: 2026-12-22T08:59:42Z
 verified:
   - by: human:spencer
     at: 2026-12-10T03:07:45Z
@@ -39,7 +42,7 @@ verified:
     at: 2026-12-14T01:58:28Z
 x-okfit-integrity:
   generated:
-    body: 3c225df23527d40a
+    body: 3b6b4dbf2b550c24
   verified:
     by: human:spencer
     at: 2026-12-14T01:58:28Z
@@ -83,18 +86,27 @@ included, throws, so a workflow expression that expands to nothing cannot
 run a whole suite in a job meant for one tier.[^test-tiers]
 `packages/plugin/__test__/testTiers.test.ts` pins the rules.
 
-**The e2e and release tiers run as their own jobs beside the Silk workflow.**
-The Silk workflow's Tests check runs `ci:test`, the `fast` tier, on every pull
-request. `.github/workflows/tier-tests.yml` runs `ci:test:e2e` as three shards
-on every pull request and `ci:test:release` as the `Release Tests` job, which
-runs only on the release pull request (`changeset-release/main`) and on
-dispatch and reports as skipped otherwise. The jobs run side by side, so a pull
-request waits for the slowest and not for their sum. A third job, `Build`, runs
-`ci:build` on every pull request: it type-checks every package, test files
-included, and builds it, which the tiers no longer do because `fast` builds only
-the engine and `e2e` only the bins and their closure. A pull request that
-changes only `okf/` runs none of the three: `okf.yml`'s Bundle check validates
-the bundle on it, and none of the three checks is required.[^tier-workflow]
+**The e2e tier runs apart from the fast tier, and the release tier apart from
+both.** The Savvy Web bot plans a pull request's checks from the recipe
+`npm-library@1` and dispatches `.github/workflows/silk.yml` on `main` once per
+lane. The lanes run side by side, so they cost the slowest and not their sum:
+`Quality` (Conventional Commits, PR Title, DCO, Markdown, Code Quality),
+`Build` (`ci:build`, then `test:bats` as Shell Tests), `Test` 1 to 3
+(`ci:test --shard=i/3`) and `E2E` 1 to 3 (`ci:test:e2e --shard=i/3`). The shard
+counts are recipe settings the bot holds, not this repository. The bot reports
+one summary check, `Savvy Web`, and also runs the recipe on each push to
+`main`; those runs fill the shared Turbo cache. The `Build` lane type-checks
+every package, test files included, and builds it, which the tiers do not do
+because `fast` builds only the engine and `e2e` only the bins and their
+closure.[^bot-lanes]
+
+`ci:test:release` is the `Release Tests` job of
+`.github/workflows/tier-tests.yml`. It runs only on the release pull request
+(`changeset-release/main`) and on dispatch, and reports as skipped on other pull
+requests; the bot does not run it yet.[^tier-workflow] The Silk workflow
+(`release.yml`) still does its own serial validation, `ci:test` included. A
+pull request that changes only `okf/` runs every lane, and `okf.yml`'s Bundle
+check validates the bundle on it.[^bot-lanes]
 
 **Each tier builds only what it reads.** `lib/scripts/test-builds.ts` names the
 packages: `fast` builds what its non-e2e tests read from `dist` (the engine, for
@@ -166,6 +178,7 @@ TypeScript driver.[^built-siblings]
 [^test-tiers]: `lib/scripts/test-tiers.ts`
 [^test-builds]: `lib/scripts/test-builds.ts`
 [^tier-workflow]: `.github/workflows/tier-tests.yml`
+[^bot-lanes]: <https://github.com/okfit-dev/okfit/pull/763>
 [^built-siblings]: `lib/test/built-siblings.mjs`
 [^issue-639]: `issue 639`
 [^issue-640]: `issue 640`

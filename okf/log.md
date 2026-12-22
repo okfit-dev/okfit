@@ -1,5 +1,10 @@
 # Log
 
+## 2026-12-22
+
+* Updated Tests run in tiers chosen by file name and two named lists, and e2e children run built siblings
+* Updated Workspace
+
 ## 2026-12-21
 
 * Updated A profile resolves from a path or a package, inside the repository that names it

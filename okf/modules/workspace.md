@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T22:35:43Z
+  at: 2026-12-22T08:59:42Z
 x-okfit-integrity:
   generated:
-    body: cc5f10ce530e3121
+    body: b8d3ea51172f2c4d
   verified:
     by: human:spencer
     at: 2026-12-10T03:07:43Z
@@ -89,26 +89,29 @@ okfit's monorepo root holds the seven `packages/*` workspace packages (`core`,
   `pnpm test:release` set it for a local run, and the CI scripts `ci:test`,
   `ci:test:e2e` and `ci:test:release` run the tier's build
   (`lib/scripts/test-builds.ts`) and then the tier, under `CI`.
-  - `fast` (`ci:test`, the Silk workflow's Tests check, every pull request):
+  - `fast` (`ci:test`, the Savvy Web bot's three `Test` lanes and the Silk
+    workflow's Tests check, every pull request):
     every file but the e2e files and the release-only files, at sample depth.
   - `e2e` (`ci:test:e2e`): every `*.e2e.test.{ts,tsx}` file but the
-    release-only ones. It runs in `.github/workflows/tier-tests.yml` as three
-    shards (`E2E Tests (1)` to `(3)`) on every pull request, beside the Silk
-    workflow.
+    release-only ones. It runs on every pull request as the bot's three `E2E`
+    lanes, one shard each.
   - `release` (`ci:test:release`): the three
     `packed-install.e2e.test.ts` files (`packages/{plugin,cli,mcp}/__test__/e2e/`)
-    and the depth-aware files at full depth. The `Release Tests` job in the
-    same workflow runs only on the release pull request
-    (`changeset-release/main`) and on dispatch, and reports as skipped
-    otherwise. The packed-install suites need the whole-workspace build: they
+    and the depth-aware files at full depth. The `Release Tests` job in
+    `.github/workflows/tier-tests.yml` runs only on the release pull request
+    (`changeset-release/main`) and on dispatch, and reports as skipped on other
+    pull requests; the bot does not run it yet. The packed-install suites need the whole-workspace build: they
     skip without it locally and fail under `CI`. In `CI` they require npm,
     pnpm and bun (`devEngines.runtime` names bun so `silk-runtime-action`
     installs it); locally they run whichever of npm, pnpm and bun are
     installed.
-  - `Build` is not a tier: the `Build` job in the same workflow runs `ci:build`
-    on every pull request, which type-checks and builds every package. The
-    tiers build only what their tests read, so this job is what covers the
-    rest.
+  - `Build` is not a tier: the bot's `Build` lane runs `ci:build` on every pull
+    request, which type-checks and builds every package, and then `test:bats`
+    as Shell Tests. The tiers build only what their tests read, so this lane is
+    what covers the rest.
+  - The bot's lanes are dispatches of `.github/workflows/silk.yml` on `main`,
+    planned from the recipe `npm-library@1` and reported as one summary check,
+    `Savvy Web`; see [Tests run in tiers](../decisions/test-tiers.md).
   - The rules are in `lib/scripts/test-tiers.ts` and are pinned by
     `packages/plugin/__test__/testTiers.test.ts`; the builds are in
     `lib/scripts/test-builds.ts`, pinned by `testBuilds.test.ts` beside it.
