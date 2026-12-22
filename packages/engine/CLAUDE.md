@@ -182,8 +182,10 @@ src/
                                 queue, one apply turn for both), queries from committed state. Both capture the building fiber's
                                 services without its `Tracer.ParentSpan` (`capturedServices`), so a step's spans sit under the
                                 `Engine.dispatch` that asked for it, whatever span the engine was built in
-    events.ts               -- EngineEvent, EngineChange, BundleInputs (`profile: Option<LoadedProfile>`), FolderInput, FolderState, FailureSite, FolderError,
+    events.ts               -- EngineEvent, EngineChange, BundleInputs (`profile: Option<LoadedProfile>`), FolderInput, FolderState, FailureSite, FailurePhase, FolderError,
                                 BundleOutcome, EngineBundle, EngineOutcome (public); EventOutcome (internal: adds `recomputed`)
+    failureSite.ts          -- namedPath (internal: the one place that knows where each member of `FolderError` keeps its path),
+                                describeFolderError (public: a folder's error as text, a failed read led by its phase)
     run.ts                  -- resolveFolderSet, openDocuments, runEntries: the folder run recipe the CLI and the MCP server
                                 share (add the folder, open the call's documents as buffers, validate the present entries, read
                                 the run); adds no span, `Engine.dispatch` covers it

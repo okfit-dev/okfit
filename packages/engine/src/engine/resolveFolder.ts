@@ -22,7 +22,8 @@ import type { ProfileSourceNote } from "../profiles/external.js";
 import type { ConfigAction, ConfigReads, Fate, Staged } from "./configFiles.js";
 import { decodeWhileSettled, locationOf, stagedActions } from "./configFiles.js";
 import type { EngineFolderServices } from "./Engine.js";
-import type { FailureSite, FolderError, FolderInput, FolderState } from "./events.js";
+import type { FailurePhase, FailureSite, FolderError, FolderInput, FolderState } from "./events.js";
+import { namedPath } from "./failureSite.js";
 
 /**
  * The files one folder's resolution read: the config files it answers for.
@@ -157,8 +158,8 @@ const bad = (error: ConfigMalformedError): Decoded => ({ ok: false, error });
  *
  * A read that fails with anything else (a `PlatformError`) drops every staged bundle file.
  *
- * A `Failed` state says where its error points (`site`): the file a `ConfigMalformedError` or `ConfigPathNotFoundError`
- * names and, for a TOML syntax error, the range of the parser's own position over the text this resolution read.
+ * A `Failed` state says where its error points (`site`): the phase that was under way, the path the error names and, for a
+ * TOML syntax error, the range of the parser's own position over the text this resolution read.
  * Resolutions only read the record (`ConfigReads`); a file the event found gone is hidden from it by the caller.
  *
  * @internal
@@ -195,29 +196,34 @@ export const resolveFolder = (
 				return yield* settled(file, run);
 			});
 
+		/** The step under way: what a failure raised now is a failure of. */
+		let phase: FailurePhase = "project-config";
 		/**
-		 * Where a failure points: the file of a `ConfigMalformedError` or a `ConfigPathNotFoundError`, and for a malformed
-		 * one the parser's own position in the text this resolution read of it (the text of the rejection it just judged,
-		 * else the one on record). No text, or a failure with no position (a schema failure), leaves the range out. A
-		 * `BundleSetConfigError` (the set the config describes cannot exist) points at the project file the folder found,
-		 * with no range: the error names no position, and none is invented. Without a project file it points nowhere.
+		 * Where a failure raised now points: the phase under way and the path the error names. A `BundleSetConfigError` (the
+		 * set the config describes cannot exist) names none, so it points at the project file the folder found, if any.
 		 */
-		const siteOf = (error: FolderError): Option.Option<FailureSite> => {
-			if (error._tag === "ConfigPathNotFoundError") {
-				return Option.some({ path: absolute(error.path), range: Option.none() });
-			}
-			if (error._tag === "BundleSetConfigError") {
-				return Option.map(Option.fromNullishOr(projectVerdict?.path), (file) => ({ path: file, range: Option.none() }));
-			}
+		const siteOf = (error: FolderError): FailureSite => {
+			const projectConfig = Option.fromNullishOr(projectVerdict?.path);
+			const named =
+				error._tag === "BundleSetConfigError"
+					? projectConfig
+					: Option.map(Option.fromNullishOr(namedPath(error)), absolute);
+			return { phase, path: named, projectConfig, range: rangeOf(error) };
+		};
+		/**
+		 * The parser's own position in the text this resolution read of a malformed file (the text of the rejection it just
+		 * judged, else the one on record). No text, or a failure with no position (a schema failure, any other error), leaves
+		 * the range out: none is invented.
+		 */
+		const rangeOf = (error: FolderError): FailureSite["range"] => {
 			if (error._tag !== "ConfigMalformedError") return Option.none();
 			const file = absolute(error.path);
 			const judged = actions.findLast((action) => action._tag === "reject" && action.path === file);
 			const text =
 				judged?._tag === "reject" ? Option.some(judged.text) : Option.map(configFiles.rejection(file), (r) => r.text);
-			const range = Option.flatMap(locationOf(error.cause), ({ offset, length }) =>
+			return Option.flatMap(locationOf(error.cause), ({ offset, length }) =>
 				Option.map(text, (read) => DiagnosticRange.fromOffset(read, offset, length)),
 			);
-			return Option.some({ path: file, range });
 		};
 
 		const rejectIfBad = (verdict: Verdict) => {
@@ -374,6 +380,8 @@ export const resolveFolder = (
 
 			// 2. The local override beside the project file in force.
 			const projectPath = projectFilePathOf(resolveInput, projectFile(false), path);
+			// With no project file in force there is no local step: a project file that failed is still the project's failure.
+			if (projectPath !== undefined) phase = "local-config";
 			if (projectPath !== undefined && resolveInput.noLocal === true) {
 				withheldLocal = yield* readWithheldLocalFile(projectPath);
 			} else if (projectPath !== undefined) {
@@ -502,6 +510,7 @@ export const resolveFolder = (
 			if (Option.isSome(missing)) return failed(missing.value);
 
 			// 3. The set the files in force describe.
+			phase = "bundle-set";
 			const project = projectFile(false);
 			const firstReads = new Set<string>();
 			const first = yield* Effect.result(attempt(project, localFile(false), firstReads, NOT_REJECTED));

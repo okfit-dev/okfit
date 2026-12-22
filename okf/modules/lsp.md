@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T19:58:47Z
+  at: 2026-12-22T21:31:28Z
 x-okfit-integrity:
   generated:
-    body: f5f0f32aa734413d
+    body: 2e95c479ee38efce
 ---
 
 # LSP
@@ -87,7 +87,12 @@ project or local file that never had a good value (a new local file that does no
 parse) shows the same diagnostic while its folder is resolved and keeps its set. A
 folder with no earlier good config is `Failed` instead: one `config-invalid` on
 its config file, at the file start when the failure is a set that cannot exist
-(a nested bundle, a name clash), and no bundle served. `okfit/bundleChanged`
+(a nested bundle, a name clash), and no bundle served. When a config
+file cannot be read, the diagnostic is on that file. A failure to build the set is
+on the project's config whatever it could not read (a directory, or the config of a
+bundle that may sit outside the folder), and with no project config it is only
+logged. The message of a failed read names the path and says which phase failed
+(reading the project config, reading the local file, building the set). `okfit/bundleChanged`
 reports `revalidated` for a config change, and `dropped` only when a root stops
 being served. A known limit: when two workspace folders share one config file
 and an edit is usable by one folder and not the other, the folder that can use

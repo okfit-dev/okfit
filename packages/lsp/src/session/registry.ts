@@ -1,5 +1,4 @@
 import type { Git } from "@effected/git";
-import { ErrorText } from "@effected/kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
 import type { DiagnosticRange, LoadedBundle } from "@okfit/core";
 import { Bundle } from "@okfit/core";
@@ -13,7 +12,7 @@ import type {
 	RenderedDiagnostic,
 	RevalidateTier,
 } from "@okfit/engine";
-import { bundleForPath, referenceContextFor, untrustedLine } from "@okfit/engine";
+import { bundleForPath, describeFolderError, referenceContextFor, untrustedLine } from "@okfit/engine";
 import type { GitHistory } from "@okfit/profiles";
 import type { Duration } from "effect";
 import { Context, Effect, Equal, Exit, FileSystem, Option, Path, Ref, Scope } from "effect";
@@ -65,7 +64,8 @@ export interface SessionHandle {
  * The outcome of resolving one workspace folder's bundle set: the set, or why it could not be resolved.
  *
  * @remarks
- * `Failed` names the config file the failure points at when there is one, and the range in it when the parser gave one.
+ * `Failed` names the config file the failure is shown on when there is one, and the range in it when the parser gave one.
+ * That is the file the failure is about, or the project's config file when the set it describes could not be built.
  *
  * @public
  */
@@ -300,20 +300,19 @@ const servable = (set: BundleSet, entry: BundleEntry): boolean =>
 const foldersOver = (folders: Iterable<string>, path: string): ReadonlyArray<string> =>
 	[...folders].filter((folder) => isUnder(folder, path)).sort((a, b) => b.length - a.length);
 
-/** What a folder's state is as a set resolution: its set, or the failure with the file and range it points at. */
+/**
+ * What a folder's state is as a set resolution: its set, or the failure with the file and range its site gives. A failure to
+ * build the set goes on the project's config file: its own path can be a directory or a file of a bundle outside the folder,
+ * and its message names that path.
+ */
 const resolutionOf = (state: FolderState): SetResolution => {
 	if (state._tag === "Resolved") return { _tag: "Resolved", set: state.set };
-	// A config that will not read or parse names its file: the set report puts its finding there.
-	const named = "path" in state.error ? state.error.path : undefined;
+	const { error, site } = state;
 	return {
 		_tag: "Failed",
-		message: ErrorText.describe(state.error),
-		configPath: Option.isSome(state.site)
-			? Option.some(state.site.value.path)
-			: typeof named === "string"
-				? Option.some(named)
-				: Option.none(),
-		range: Option.flatMap(state.site, (site) => site.range),
+		message: describeFolderError(error, site.phase),
+		configPath: site.phase === "bundle-set" ? site.projectConfig : site.path,
+		range: site.range,
 	};
 };
 

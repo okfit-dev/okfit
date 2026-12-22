@@ -68,11 +68,13 @@ export type {
 	EngineChange,
 	EngineEvent,
 	EngineOutcome,
+	FailurePhase,
 	FailureSite,
 	FolderError,
 	FolderInput,
 	FolderState,
 } from "./engine/events.js";
+export { describeFolderError } from "./engine/failureSite.js";
 export { openDocuments, resolveFolderSet, runEntries } from "./engine/run.js";
 export {
 	BundleReadOnlyError,

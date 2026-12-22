@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T19:58:47Z
+  at: 2026-12-22T21:31:28Z
 x-okfit-integrity:
   generated:
-    body: 7b560b889177ee07
+    body: 06e1fa5e69fb8538
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -739,7 +739,7 @@ is therefore collectable.
 
 `src/engine/` (`Engine.ts`, `events.ts`, `run.ts`, `bundleStep.ts`, `reportFacts.ts`, `setStep.ts`,
 `documents.ts`, `configFiles.ts`, `folders.ts`, `resolveFolder.ts`, `render.ts`,
-`same.ts`) is an in-memory service over the fact graph. It takes events, applies
+`failureSite.ts`, `same.ts`) is an in-memory service over the fact graph. It takes events, applies
 their changes to the graph, runs validation steps and the checks they owe, and
 answers queries from committed state. Every step runs outside the graph, and its
 result goes in as a source.
@@ -748,9 +748,10 @@ The package barrel exports the engine's public surface and nothing else from
 `src/engine/`: `makeEngine`, the `Engine` interface, `EngineOptions` and
 `EngineFolderServices` and `EngineServices` (the services `run` and `runSet` need); the event and state types (`EngineEvent`,
 `EngineChange`, `EngineOutcome`, `BundleOutcome`, `BundleInputs`, `FolderInput`,
-`FolderState`, `FailureSite`, `FolderError`, `EngineBundle`, `SourceState`,
+`FolderState`, `FailureSite`, `FailurePhase`, `FolderError`, `EngineBundle`, `SourceState`,
 `Rejection`, with `ConfigRole` and `ConfigLocation` which `Rejection` names); and the
-run recipe `resolveFolderSet`, `openDocuments` and `runEntries` (`run.ts`). The public `Engine`
+run recipe `resolveFolderSet`, `openDocuments` and `runEntries` (`run.ts`), with
+`describeFolderError` (`failureSite.ts`), the text of a failed folder's error. The public `Engine`
 has no `snapshot` and its `dispatch` answers an `EngineOutcome` without
 `recomputed`, so no type from the fact graph reaches a front end. The internal
 `EngineShape` extends `Engine` with `snapshot` and a `dispatch` that answers
@@ -771,7 +772,7 @@ resources stay off the engine until an engine outlives a call.
 `resolveFolderSet(engine, folder, { now, tier })` adds or re-resolves one folder
 in an event that validates nothing, on the given tier, and answers its
 `resolved` config, its `set` and the event's `outcome`; a `Failed` folder fails
-with the folder's own error. The tier matters: on the `full` tier that event
+with the folder's own error, and `engine.folder` holds the state with its `site`. The tier matters: on the `full` tier that event
 publishes the set's own findings (`config-local-tracked`).
 `openDocuments(engine, root, documents, { now })` checks the documents as
 `provideDocuments` does, then opens them in one event (a `DocumentOpened` change per
@@ -926,13 +927,35 @@ and changes nothing, and so does one that fails again with the same kind of
 error, the same message and the same site. Every query answers from the last
 commit, never from a resolution under way.
 
-A `Failed` folder says where its error points, as `site`: the config file of a
-`ConfigMalformedError` or a `ConfigPathNotFoundError` and, for a TOML syntax
-error, the range of the parser's position over the text the resolution read. A
-`BundleSetConfigError` (the set the config describes cannot exist) points at the
-project config file the folder found, with no range; without one it has no site.
-Every other error has no site. The range is part of what makes a failure the same
-one, so a syntax error that moves inside the file is a new failure.
+Every `Failed` folder says where its error points, as `site` (`FailureSite`), so a
+front end never looks inside the error for a path:
+
+- `phase` is the step that failed. `project-config` finds and reads the project's
+  config file; `local-config` reads the local override and decodes the two files
+  merged; `bundle-set` builds the set the config describes.
+- `path` is the absolute path the error names, when it names one: the file of a
+  config error, or what a platform error's call was made on. A
+  `BundleSetConfigError` (the set the config describes cannot exist) names none and
+  points at the project config file the folder found. In the `bundle-set` phase a
+  platform error's path can be a directory, or a file of a bundle outside the folder.
+- `projectConfig` is the config file discovery had answered with when the folder failed,
+  if any. A front end that shows failures on files puts a `bundle-set` one there.
+- `range` is the parser's position over the text the resolution read, for a TOML
+  syntax error only.
+
+The phase is the step, not the owner of the file: a project file that decodes
+alone and fails once the local override is merged fails in `local-config` with the
+project file as its path. A declared checkout, or a bundle in one, that cannot be
+read is no folder failure: it is `invalid`, with its own finding, and the folder
+resolves. A bundle in no declared checkout is the consumer's own, so a config of it
+that cannot be read fails the folder in `bundle-set`. What does fail in `bundle-set`
+can still quote a checkout's files, so its text is untrusted, while the text of the
+other two phases is the project's own.
+`describeFolderError(error, phase)` leads a read that failed with its phase; the
+errors whose message already names the file or the declaration read as they are.
+The site holds no text of a config file. The phase, the paths and the range are
+part of what makes a failure the same one, so a syntax error that moves inside the
+file is a new failure.
 
 The folders of one event stage their config files against the record as it stood
 before the event, and the commit judges their actions as a whole. A text one

@@ -37,6 +37,8 @@
 * Updated integrity frontmatter family
 * Added The software-project profile ships ten document shapes with their lints off
 * Updated LSP
+* Updated LSP
+* Updated The language server keeps serving from the last good config, and the CLI and the MCP server fail on a config that does not load
 
 ## 2026-12-21
 

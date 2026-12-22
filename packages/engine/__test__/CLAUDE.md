@@ -58,6 +58,8 @@ __test__/
                         # or renamed document and an unpinned bundle release their members, two bundles keep theirs apart, and over a concept
                         # bound to the real digest of its bytes (utils/signals.ts: `boundTo`) a stale digest, a changed `[actors].humans`, an
                         # unhashable value and `ownParse` are pinned);
+                        # (engine/failureSite.test.ts: a `Failed` folder's `site` for each phase and each error that reaches it, the path
+                        # of every member of `FolderError`, and the text a front end shows);
                         # (folderStaging.test.ts: a resolution stages its config reads and records them only once its outcome
                         # is known);
                         # engine/documents.test.ts pins the documents in the graph (a full event commits every file, an edit-tier

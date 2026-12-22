@@ -221,8 +221,8 @@ describe("the engine's folders", () => {
 					if (failed.error._tag !== "ConfigMalformedError")
 						return assert.fail(`expected ConfigMalformedError, got ${failed.error._tag}`);
 					assert.strictEqual(failed.error.path, local);
-					const site = Option.getOrThrow(failed.site);
-					assert.strictEqual(site.path, local);
+					const site = failed.site;
+					assert.deepStrictEqual(site.path, Option.some(local));
 					// The syntax error is on the file's first line, and the site says so.
 					assert.deepStrictEqual({ ...Option.getOrThrow(site.range) }, BROKEN_RANGE);
 
@@ -251,7 +251,7 @@ describe("the engine's folders", () => {
 					yield* send(engine, [added(folderAt(dir))]);
 					const before = failedOf(yield* engine.folder(dir));
 					assert.strictEqual(before.error._tag, "ConfigMalformedError");
-					assert.strictEqual(Option.getOrThrow(before.site).path, project);
+					assert.deepStrictEqual(before.site.path, Option.some(project));
 					assert.isUndefined(yield* sourceAt(engine, local));
 
 					// The folder never got as far as the local file, so no folder has it placed: its event reads nothing and changes nothing.
@@ -272,8 +272,8 @@ describe("the engine's folders", () => {
 					if (after.error._tag !== "ConfigMalformedError")
 						return assert.fail(`expected ConfigMalformedError, got ${after.error._tag}`);
 					assert.strictEqual(after.error.path, local);
-					const site = Option.getOrThrow(after.site);
-					assert.strictEqual(site.path, local);
+					const site = after.site;
+					assert.deepStrictEqual(site.path, Option.some(local));
 					assert.deepStrictEqual({ ...Option.getOrThrow(site.range) }, BROKEN_RANGE);
 					assert.isTrue(Option.isSome((yield* sourceAt(engine, local))?.rejection ?? Option.none()));
 
@@ -323,8 +323,8 @@ describe("the engine's folders", () => {
 				yield* send(engine, [added(folderAt(dir))]);
 				const failed = failedOf(yield* engine.folder(dir));
 				assert.strictEqual(failed.error._tag, "BundleSetConfigError");
-				const site = Option.getOrThrow(failed.site);
-				assert.strictEqual(site.path, project);
+				const site = failed.site;
+				assert.deepStrictEqual(site.path, Option.some(project));
 				assert.isTrue(Option.isNone(site.range));
 			}),
 		).pipe(Effect.provide(foldersPlatform)),
@@ -442,7 +442,7 @@ describe("the engine's folders", () => {
 					yield* writeTree(dir, { ...PROJECT_TREE, "okfit.local.toml": BROKEN });
 					const engine = yield* build();
 					yield* send(engine, [added(folderAt(dir))]);
-					assert.strictEqual(Option.getOrThrow(failedOf(yield* engine.folder(dir)).site).path, local);
+					assert.deepStrictEqual(failedOf(yield* engine.folder(dir)).site.path, Option.some(local));
 					assert.isTrue(Option.isSome((yield* sourceAt(engine, local))?.rejection ?? Option.none()));
 					assert.deepStrictEqual(yield* engine.diagnosticsFor(local), []);
 				}),
@@ -467,7 +467,7 @@ describe("the engine's folders", () => {
 					// A folder added now reads the same project file and local file with no set in force: it fails on the file.
 					const addedB = yield* send(engine, [added(folderAt(b, { pathArg: Option.some(b) }))]);
 					assert.strictEqual(addedB.folders.get(b)?._tag, "Failed");
-					assert.strictEqual(Option.getOrThrow(failedOf(yield* engine.folder(b)).site).path, local);
+					assert.deepStrictEqual(failedOf(yield* engine.folder(b)).site.path, Option.some(local));
 					resolvedOf(yield* engine.folder(dir));
 					// One holder is failed: its own `config-invalid` is the finding, so the rejection adds none.
 					assert.deepStrictEqual(yield* engine.diagnosticsFor(local), []);
@@ -486,8 +486,8 @@ describe("the engine's folders", () => {
 				yield* writeTree(dir, { "okfit.toml": SYNTAX_LINE_1 });
 				const engine = yield* build();
 				const first = yield* send(engine, [added(folderAt(dir))]);
-				const site1 = Option.getOrThrow(failedOf(yield* engine.folder(dir)).site);
-				assert.strictEqual(site1.path, file);
+				const site1 = failedOf(yield* engine.folder(dir)).site;
+				assert.deepStrictEqual(site1.path, Option.some(file));
 				assert.strictEqual(Option.getOrThrow(site1.range).line, 0);
 				assert.strictEqual(first.folders.get(dir)?._tag, "Failed");
 
@@ -495,8 +495,8 @@ describe("the engine's folders", () => {
 				yield* writeTree(dir, { "okfit.toml": SYNTAX_LINE_3 });
 				const second = yield* send(engine, [changed(file)]);
 				assert.strictEqual(second.folders.get(dir)?._tag, "Failed");
-				const site2 = Option.getOrThrow(failedOf(yield* engine.folder(dir)).site);
-				assert.strictEqual(site2.path, file);
+				const site2 = failedOf(yield* engine.folder(dir)).site;
+				assert.deepStrictEqual(site2.path, Option.some(file));
 				assert.strictEqual(Option.getOrThrow(site2.range).line, 2);
 				assert.notStrictEqual(Option.getOrThrow(site2.range).offset, Option.getOrThrow(site1.range).offset);
 

@@ -11,7 +11,6 @@ import type {
 	BundleEntry,
 	BundleSet,
 	Engine,
-	FolderError,
 	FolderInput,
 	LoadedSet,
 	ProfileResolver,
@@ -20,6 +19,7 @@ import type {
 } from "@okfit/engine";
 import {
 	chooseBundle,
+	describeFolderError,
 	loadSet,
 	provideConfig,
 	referenceContextFor,
@@ -67,22 +67,14 @@ export interface ToolContext {
 }
 
 /**
- * Which step of resolving a call's bundle set raised an error: reading the project's own config files (`project`), or
- * placing the set the config describes, which reads checkouts' files too (`set`). The engine's folder error does not
- * say which, so a folder resolution passes `unknown`.
+ * A failed config resolution as the one refusal every tool gives for it, by whose files the failed step read. The
+ * `project`'s own config files read in full, with the tool that shows the vocabulary the config declares; the errors of the
+ * `set` quote the project's config and may quote a checkout's root config, so they are one plain line with no tool.
  */
-type ResolvePhase = "project" | "set" | "unknown";
-
-/**
- * A failed config resolution as the one refusal every tool gives for it. The project's own config files read in full,
- * with the tool that shows the vocabulary the config declares; the set's errors quote the project's config and may quote
- * a checkout's root config, so they are one plain line with no tool. A `PlatformError` or a `BundleSetConfigError` of
- * an `unknown` phase might be a checkout's, so it reads as the set's; any other error is the project's.
- */
-const configRefusal = (cause: FolderError, phase: ResolvePhase): ToolRefusal =>
-	phase === "set" || (phase === "unknown" && (cause._tag === "BundleSetConfigError" || cause._tag === "PlatformError"))
-		? ToolRefusal.refuse(unattributedLine(ErrorText.describe(cause)), { hint: CONFIG_HINT })
-		: ToolRefusal.refuse(ErrorText.describe(cause), { hint: CONFIG_HINT, suggestedTool: "describe_vocabulary" });
+const configRefusal = (text: string, step: "project" | "set"): ToolRefusal =>
+	step === "set"
+		? ToolRefusal.refuse(unattributedLine(text), { hint: CONFIG_HINT })
+		: ToolRefusal.refuse(text, { hint: CONFIG_HINT, suggestedTool: "describe_vocabulary" });
 
 /**
  * Config resolution and the bundle set it describes, fresh, for one call, with every failure collapsed to a
@@ -105,17 +97,18 @@ export const resolveSet = (
 			cwd: projectRoot,
 		}).pipe(
 			provideConfig({ explicitConfigPath: Option.none(), discoveryCwd: projectRoot }),
-			Effect.mapError((cause) => configRefusal(cause, "project")),
+			Effect.mapError((cause) => configRefusal(ErrorText.describe(cause), "project")),
 		);
-		return yield* resolveBundleSet(resolved).pipe(Effect.mapError((cause) => configRefusal(cause, "set")));
+		return yield* resolveBundleSet(resolved).pipe(
+			Effect.mapError((cause) => configRefusal(ErrorText.describe(cause), "set")),
+		);
 	});
 
 /**
  * Resolves the project's folder on `engine` (config discovered from `projectRoot`, no `--config`, the local file merged)
- * in one event that validates nothing, and answers what it resolved to; a failure is the `ToolRefusal` {@link resolveSet}
- * gives for the same cause, except that the engine's folder error does not say which file raised a `PlatformError`, so
- * that one reads as the set's (one plain line, no tool). A call resolves its folder once: the engine it is given is the
- * call's own, built in its scope.
+ * in one event that validates nothing, and answers what it resolved to; a failure is a `ToolRefusal` with the hint and the
+ * suggested tool {@link resolveSet} gives for the same cause. The text of a read that failed is led by the phase the
+ * engine's site for the folder names, and can word the failed read itself another way. A call resolves its folder once: the engine it is given is the call's own, built in its scope.
  *
  * @internal
  */
@@ -129,7 +122,16 @@ export const resolveServedFolder = (
 		resolve: { pathArg: Option.none(), explicitConfigPath: Option.none(), cwd: projectRoot },
 		discoveryCwd: projectRoot,
 	};
-	return resolveFolderSet(engine, folder, options).pipe(Effect.mapError((cause) => configRefusal(cause, "unknown")));
+	return resolveFolderSet(engine, folder, options).pipe(
+		Effect.catch((cause) =>
+			Effect.gen(function* () {
+				const state = Option.getOrUndefined(yield* engine.folder(folder.folder));
+				// The engine holds the failure it just raised; should it not, the text is read as another repository's.
+				const phase = state?._tag === "Failed" ? state.site.phase : "bundle-set";
+				return yield* configRefusal(describeFolderError(cause, phase), phase === "bundle-set" ? "set" : "project");
+			}),
+		),
+	);
 };
 
 /**

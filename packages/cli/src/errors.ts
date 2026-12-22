@@ -34,6 +34,7 @@ import {
 	describeFailure,
 } from "@okfit/engine";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
+import { PlatformError } from "effect";
 import { InitAddBundleError, InitNestedError, InitUsageError } from "./internal/init-usage.js";
 import { InitBoundaryError } from "./internal/initBoundary.js";
 import { InitLinkError } from "./internal/initLinks.js";
@@ -50,18 +51,9 @@ const hasTag = (error: unknown, tag: string): boolean =>
  * `undefined`: any other `InvalidData` failure is not claimed.
  */
 const invalidDataPath = (error: unknown): string | undefined => {
-	if (!hasTag(error, "PlatformError")) return undefined;
-	const reason = (
-		error as {
-			readonly reason?: {
-				readonly _tag?: unknown;
-				readonly module?: unknown;
-				readonly method?: unknown;
-				readonly pathOrDescriptor?: unknown;
-			};
-		}
-	).reason;
-	return reason?._tag === "InvalidData" &&
+	if (!PlatformError.isPlatformError(error)) return undefined;
+	const { reason } = error;
+	return reason._tag === "InvalidData" &&
 		reason.module === "AtomicFile" &&
 		reason.method === "readText" &&
 		typeof reason.pathOrDescriptor === "string"
