@@ -50,7 +50,7 @@ export const ShapeSection = Schema.Struct({
 		Schema.String.annotate({
 			title: "Heading",
 			description:
-				"The heading text: matched (by slug, so case and punctuation do not matter), quoted in messages and inserted by the fix. Required once the layers are merged.",
+				"The heading text: matched (by slug, so case and punctuation do not matter) and quoted in messages. Required once the layers are merged.",
 			examples: ["Alternatives rejected"],
 		}).check(nameIsVisible("section heading", unsafeTextProblem)),
 	),

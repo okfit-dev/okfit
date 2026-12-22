@@ -445,7 +445,7 @@ export const LintTable = Schema.Struct({
 		LintLevel.annotate({
 			title: "shape-section-missing",
 			description:
-				'A concept\'s type declares a section in its shape ([types.<Name>.shape]) that is required, and the body has no heading for it. A fix can insert the heading. Default "warn".',
+				'A concept\'s type declares a section in its shape ([types.<Name>.shape]) that is required, and the body has no heading for it. Default "warn".',
 			default: "warn",
 		}),
 	),

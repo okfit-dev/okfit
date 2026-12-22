@@ -140,6 +140,14 @@ describe("okfitConfigDocumentFields", () => {
 		assert.isTrue(String(root.description).endsWith("\nhttps://github.com/spencerbeggs/okfit#configuration"));
 	});
 
+	it("promises no fix for a shape finding, which no front end offers yet (#715)", () => {
+		const { lint, types } = properties();
+		const text = JSON.stringify({ lint, types });
+		assert.include(text, "has no heading for it", "control: the shape severities are in the text");
+		assert.include(text, "The heading text", "control: the shape table is in the text");
+		assert.notMatch(text, /\bfix(es)?\b/i);
+	});
+
 	it("carries titles, descriptions, defaults and examples on the scalar fields", () => {
 		const okfVersion = properties().okf_version;
 		assert.strictEqual(okfVersion?.title, "OKF spec version");

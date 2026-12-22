@@ -1721,7 +1721,7 @@
 						"error"
 					],
 					"title": "shape-section-missing",
-					"description": "A concept's type declares a section in its shape ([types.<Name>.shape]) that is required, and the body has no heading for it. A fix can insert the heading. Default \"warn\".",
+					"description": "A concept's type declares a section in its shape ([types.<Name>.shape]) that is required, and the body has no heading for it. Default \"warn\".",
 					"default": "warn",
 					"x-taplo": {
 						"docs": {
@@ -2115,7 +2115,7 @@
 												"heading": {
 													"type": "string",
 													"title": "Heading",
-													"description": "The heading text: matched (by slug, so case and punctuation do not matter), quoted in messages and inserted by the fix. Required once the layers are merged.",
+													"description": "The heading text: matched (by slug, so case and punctuation do not matter) and quoted in messages. Required once the layers are merged.",
 													"examples": [
 														"Alternatives rejected"
 													]
