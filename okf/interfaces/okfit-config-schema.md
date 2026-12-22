@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T01:41:16Z
+  at: 2026-12-22T01:32:24Z
 tags:
   - architecture
 verified:
@@ -45,7 +45,7 @@ verified:
     at: 2026-12-03T23:14:35Z
 x-okfit-integrity:
   generated:
-    body: f4d856b044f79441
+    body: b974c3be0f441c2a
   verified:
     by: human:spencer
     at: 2026-12-03T23:14:35Z
@@ -166,6 +166,50 @@ read-write](../decisions/bundle-access.md)).
 
 A checkout's root config is read only as `okfit.toml` at the checkout's top level, and a mounted bundle's governing config only as `<bundle>/okfit.toml`; the other spellings (`.okfit.toml`, `.config/okfit.toml`) are not looked for there. A checkout is another repository's content, held by one rule: a symbolic link that physically lives inside a declared checkout may not lead outside that checkout, and a symbolic link that lives anywhere else belongs to the consumer and is followed. A bundle directory, an `okfit.toml` or a nested `[checkouts.<name>] path` that goes through such a link is not read, and the bundle (or the nested checkout) is `invalid` ([a bundle's project root is its own](../decisions/per-bundle-project-root.md)).
 
+## `[types.<Name>.shape]`
+
+A type may declare the shape of its concepts' bodies: the sections at heading
+depth 2, their order and what each must hold. Core declares no shape, and no
+built-in profile does either, so without one nothing is checked. The keys of the
+table, all optional:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `sections` | none | The declared sections, a table keyed by section id (`[types.<Name>.shape.sections.<id>]`). An id is lower-case words joined by hyphens. |
+| `order` | `[]` | Section ids: the relative order of the listed sections when they are present. An id that names no section is set aside. |
+| `lead` | `"optional"` | `"required"` when text must sit under the title before the first section. |
+| `extra_sections` | `"allow"` | `"forbid"` reports a section the shape does not declare. |
+
+The keys of one section:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `heading` | none | The heading text: matched by slug, so case and punctuation do not matter, quoted in messages and inserted by a fix. Needed once the layers are merged; a section that never gets one is set aside. |
+| `aliases` | `[]` | Other heading texts that count as this section. |
+| `required` | `true` | Whether the section must be present. |
+| `allow_empty` | `false` | Whether a present section may hold nothing. |
+| `contains` | `[]` | Kinds of block it must hold: `ordered_list`, `unordered_list`, `list` (either kind), `table`, `code_fence`. |
+| `min_links` | `0` | How many links it must hold. |
+| `min_words` | none | How many words it must hold, at least 1. Nothing checks it yet. |
+| `role` | none | `"procedure"` or `"explanation"`: data for later style rules. Nothing checks it. |
+
+A section's subsections count as its content. A `heading` or alias that holds a
+control character (a line break included), a bidi override, a zero-width space or another
+invisible character is refused at decode, and the message shows a marker in place of the
+character. The joiners and direction marks that Persian, Indic and emoji text need are allowed.
+
+Layers merge key by key, so a later layer may change one key of a section and
+keep the rest; a list (`order`, `aliases`, `contains`) replaces the whole list.
+`shape = false` turns the type's shape off at that layer. A table in a layer
+above a `false` starts from nothing: it stands alone and none of the sections
+below the `false` comes back, whatever order the files are merged in.
+
+A misspelt key of a shape table or of a section is ignored and reported as
+`config-unknown-key` with its dotted path (`types.Decision.shape.sections.context.requred`),
+from whichever config file holds it; a misspelt table is named once, without what
+is under it. A profile manifest may carry a `shape` too, and there an unknown key
+refuses the manifest.
+
 ## Defaults
 
 The `DEFAULTS` literal has no `okf_version`: the key is the version `okfit
@@ -198,7 +242,7 @@ A config that fails decode is reported as `malformed config <path>: <key>:
 
 ## Lint severities
 
-The forty-nine default lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, and the seven bundle-set codes in the last paragraph of this section): `broken_links`, `missing_index`,
+The sixty default lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, the three about a profile, the seven `shape_*` codes and the seven bundle-set codes, all in this section): `broken_links`, `missing_index`,
 `footnote_source_unknown`, `footnote_undefined`, `log_frontmatter`, `config_unknown_key`,
 `walk_unreadable` (a directory could not be read while walking), `read_changed` (a file was replaced while it was being read, so it is left out of that load: try again; output derived from the changed file is held back), `generated_at_drift`, `source_resource_missing`, `generated_missing`,
 `surface_unmatched`, `verified_before_change` and `verified_drift` default `warn`;
@@ -213,6 +257,17 @@ The ten codes added for OKF v0.3 default `warn`, except `resource_outside_projec
 `scaffold_invalid` (default `warn`, bundle-level) reports a type whose scaffold cannot be built, so `okfit new` cannot make that type: a template or a derived piece (a required key, `title`, `description`) names an option the scaffold declares none for. It reads the same scaffolds `okfit context` lists, one finding per type, its message the failure `okfit new` would give (one plain line, hidden characters written as markers), no file and no range. A profile's manifest may not set its default (it is a code about the config, not about a bundle's content); the project's `[lint]` can.
 `profile_code_skipped` (default `info`, never a profile's to default) is the finding on the config file that names a profile whose manifest loaded and whose code did not run, because `[profiles] allow_code` is not `true` in the project's config, the user has not granted the repository (or the profile changed since they did), the bundle's checkout is not `trusted` (or the bundle lies in a repository of its own that no trusted checkout holds), a file the code comes from is owned by another user, or the host is in restricted mode: it says why and how many declared checks do not run, and `okfit context` lists each of them as `profile-code-disallowed` or `checkout-untrusted`. See [who may run profile code](../decisions/profile-code-trust.md) and [the grant](../decisions/profile-code-grants.md).
 `profile_unloadable` and `profile_contract_unsupported` (both default `error`, never a profile's to default) are findings on the config file that names a profile by table: `[bundle.profile]` with exactly one of `path` (a directory holding `okfit-profile.toml`, or the manifest itself, relative to the project root, resolving inside the project) or `package` (an npm package among the project's own dependencies whose `package.json` names the manifest in `okfit.profile`). Only a project's config (the project file, its local overlay, or `--config`) can name a profile this way; the same table in a user-level config is `profile_unloadable`. `path` names a directory that holds `okfit-profile.toml`, or a file with exactly that name, and a manifest or `package.json` that does not parse is reported by position, never by content. A profile that is not found, resolves or links outside the repository, is over its size bound, does not decode, or whose code module fails to load or returns something unreadable is `profile_unloadable`; one written for a contract this okfit does not support is `profile_contract_unsupported`, naming both. Either way the bundle validates against the defaults. The string form (`profile = "software-project"`, `"none"`) is unchanged, and an unknown name still only warns on stderr. A key of `[bundle.profile]` other than `path` and `package` is `config-unknown-key` naming `bundle.profile.<key>`. The schema label stays `1.0`; the published schema changed under the contract rule (`bundle.profile` became a union of a name and a table), allowed with `--allow=contract`. See [A profile resolves from a path or a package](../decisions/profile-resolution.md).
+
+The seven `shape_*` codes report a body that departs from the shape its type declares
+([above](#typesnameshape)); a profile may default each, and a type with no shape draws none.
+`shape_section_missing` (default `warn`): a required section has no heading at depth 2; the message says at which other depth
+one was found, if any. `shape_section_order` (`info`): a section sits out of the order `order` gives.
+`shape_section_content` (`warn`): a section is empty, or lacks a kind of block or the number of links its shape asks.
+`shape_section_unexpected` (`info`): a section the shape does not declare, under `extra_sections = "forbid"`.
+`shape_section_duplicate` (`warn`): a second heading of a declared section. `shape_lead_missing` (`warn`): no text under the
+title where `lead = "required"`. `shape_section_words` (`warn`) is planned: the key is accepted and nothing raises the code yet.
+A missing section or lead is reported at the title's heading and the others at the heading they are about. Drafts are
+checked like any other concept.
 
 `status_missing` defaults `off`, because the spec reads an absent `status`
 as `stable` and core keeps no opinion about it -- the software-project
@@ -270,7 +325,8 @@ whichever config file holds it (the project file, the local overlay or a mounted
 checkout's own file): the config decode names it in `OkfitConfig.unknownPaths`, a
 record keyed by dotted path that the merge unions across files and that is never
 written back to a file or published in the JSON Schema. A key that is no plain
-word is quoted in its path (`lint."a.b"`).
+word is quoted in its path (`lint."a.b"`). A misspelt key of a
+[shape table](#typesnameshape) is reported the same way.
 
 ## Published JSON Schema
 
@@ -319,7 +375,7 @@ namespace table's schema. An editor flags a misspelt core key
 A profile manifest (`okfit-profile.toml`) holds the same `[lint]` table, with one
 limit the project's own config does not have: it may set a default only for the codes
 about a bundle's content (links, indexes, footnotes, supersession, required keys,
-types and values, status, surfaces) and for its own `[lint.<namespace>]` codes. A
+types and values, status, surfaces, document shapes) and for its own `[lint.<namespace>]` codes. A
 core code that guards trust, provenance, confinement or the config (`verified-drift`,
 `stale`, `symlink-escape`, `config-local-tracked` and the rest) is not the profile's to
 default, and a manifest that sets one is refused at decode with the code named. Core

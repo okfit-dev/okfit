@@ -9,7 +9,7 @@ sources:
   - resource: ../../packages/core/src/Check.ts
     title: The contract - Check.make and its refusals, CheckScope, CheckStatus, RefreshPolicy and RefreshAnswer.
   - resource: ../../packages/core/src/Facts.ts
-    title: The fact keys a check reads (Document, LinkTargets, Bundle, Now, TypeRules, Actors, ConfigFile, NonConcepts, Layout, DeclaredVersion, Walk) and their scopes.
+    title: The fact keys a check reads (Document, LinkTargets, Bundle, Now, TypeRules, Actors, ConfigFile, NonConcepts, Layout, DeclaredVersion, Walk, Outline, OutlineShape, Shapes) and their scopes.
   - resource: ../../packages/core/src/OutsideFacts.ts
     title: GitFacts and DiskFacts, the services a check that declares requires is given.
   - resource: ../../packages/core/src/CoreChecks.ts
@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T23:09:35Z
+  at: 2026-12-22T01:32:24Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 7db207ed568e321c
+    body: ab13e8968963074c
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -267,7 +267,9 @@ the walk) and facts over them.
   `register(api)`; the loader refuses a profile whose two disagree.) A root's checks are the built-in ones plus its profile's, so switching the
   profile away from software-project drops the publication findings and their
   stored results. Provenance and trust stay built in, as they ran under every
-  profile before.
+  profile before. `shape` is core's check too: it judges a body against the shape its
+  type declares, in the config or in a profile's manifest, and runs when the profile's
+  code is withheld.
 - **The coarse step is gone, and the flags became a tier and a set (Spencer).**
   `RunOptions` and `SetRunOptions` take `tier` (`full` by default; `edit` is
   `--skip-provenance`) in place of the skip flags, and `EngineOptions.disabledChecks`

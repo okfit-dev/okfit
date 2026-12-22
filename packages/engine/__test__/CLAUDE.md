@@ -33,14 +33,18 @@ __test__/
                         # (utils/profiles.ts's `hostileBuiltin`)
                         # checks/coreFamily.test.ts: a fixture check of the `markdown/<alias>` family through the whole report path (its source, count and
                         # exit code, `[lint.markdown]`, a profile's code of the same local name, a failure on every document folded to one)
+                        # checks/shape.test.ts: the `shape` check (each code at its range and message, severity, `shape = false`, profile code withheld,
+                        # a mounted bundle's own shapes, a typo in a shape table, what a change reruns it for; fixtures/shapes.ts)
   profiles/            # profiles/resolver.test.ts (also: a module that returns the wrong shape is `code-failed`, status/source/set mismatches,
                         # the unknown-profile warning's name cleaned), profiles/severities.test.ts (a manifest-`off` code neither runs nor reports until the config sets a level);
                         # config/profileProse.test.ts: which strings a profile wrote and the file did not override (utils/profiles.ts's `hostileProseBuiltin`);
                         # profiles/resolver.test.ts: ProfileResolver over test built-ins (utils/profiles.ts: `fixtureBuiltin`, `resolverOver`, `testProfiles`,
                         # `softwareProject`, which resolves the loaded profile once per test: two calls are two loaded profiles; `softwareProjectConfig` and
                         # `softwareProjectLayout`, what it contributes to a config and to `okfit init`), loadProfile's refusals,
-                        # a manifest's default severity through the runner and `describeChecks`, and the `software-project` built-in loading through the one loader
-  config/              # config/anchor.ts, config/layer.ts, config/resolve.ts
+                        # a manifest's default severity through the runner and `describeChecks`, and the `software-project` built-in loading through the one loader;
+                        # profiles/profileApi.test.ts: `register` gets the frozen `ProfileFacts`, and a module that reaches for another fact is refused
+  config/              # config/anchor.ts, config/layer.ts, config/resolve.ts; config/shapeLayers.test.ts: a type's `shape` across a profile,
+                        # the project file and the local file (`false`, then a table, starts from nothing)
   context/             # context/run.ts
   engine/              # engine/{configFiles,bundleLayer,bundleStep,folders,folderStaging,folderValidate,render,run}.test.ts
                         # (bundleStep.test.ts: a pinned bundle driven as a document session, through `dispatch`: buffers, disk changes,
@@ -57,7 +61,11 @@ __test__/
                         # engine/documents.test.ts pins the documents in the graph (a full event commits every file, an edit-tier
                         # event reparses only the edited one, the root index's okf_version flips computationBody, a refused read
                         # keeps its place and comes back, a deleted file is released);
-                        # engine/parity.int.test.ts pins the engine's validate report to runSet's, with stored reports that raise every lint code (and smoke-tests this repository's own bundle: no conformance error, at least one concept)
+                        # engine/outline.test.ts: the outline facts (`Facts.Outline`, `Facts.OutlineShape`): a prose or offset-only edit reruns no
+                        # reader of the shape, a new list does;
+                        # engine/shapes.test.ts: `Facts.Shapes`: a shape edit moves it and no `TypeRules` reader, so its readers rerun for every
+                        # document, and an unrelated or equal config edit reruns none;
+                        # engine/parity.int.test.ts pins the engine's validate report to runSet's, with stored reports that raise every lint code (`SHAPES_TREE` has its own, `fixtures/json/engine-parity-shapes.json`) (and smoke-tests this repository's own bundle: no conformance error, at least one concept)
                         # (fixtures/engine/codes.ts: the trees, and UNCOVERED_CODES for the two a fixture cannot raise; the coverage test
                         # fails when a code is in no stored report; `OKFIT_WRITE_SNAPSHOT=1` rewrites them, only ever once per slice);
                         # engine/run.test.ts

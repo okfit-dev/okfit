@@ -1,5 +1,14 @@
 # Log
 
+## 2026-12-22
+
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated A profile is a manifest plus an optional module that gets okfit's runtime as an argument
+* Updated Core
+* Updated Engine
+* Updated The profile contract
+* Updated okfit config file schema
+
 ## 2026-12-21
 
 * Updated A profile resolves from a path or a package, inside the repository that names it

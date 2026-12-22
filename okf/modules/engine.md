@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T23:05:33Z
+  at: 2026-12-22T01:32:24Z
 x-okfit-integrity:
   generated:
-    body: ac85bab4a5f92ead
+    body: 1d1750fee7714064
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -1029,12 +1029,22 @@ walk's findings, then each refused read's) and `declaredVersion[root]` (the root
 declared version). A fourth, `supersededBy[root\0file]` (`Facts.SupersededByTarget`, `Graph.supersededBy`), is one
 deprecated document's own `superseded_by` resolved against `linkTargets[root]`, so `superseded-by-unresolved` reruns
 when that resolution moves and not for a heading edit or an unrelated file; it is released before the parse it reads.
+Two more are made from a concept's parse, on first read, and released before it. `outline[root\0file]` (`Facts.Outline`)
+is its `MarkdownOutline`, with ranges and counts. It is equal only to itself, so every edit that reparses the document
+reruns its readers for that document and a range is never stale. `outlineShape[root\0file]` (`Facts.OutlineShape`) is
+that outline without ranges and counts, compared with `Equal.equals`: an edit of prose, or one that only moves offsets,
+reruns no reader, and a heading or a kind of block that comes or goes reruns them for that document. No built-in check
+reads it yet.
 A bundle that declares no reference holds an `undefined` reference context, whatever the set holds, so another
 bundle's edit does not move what its `references` check reads. A project root of `""` stays `""` (never the working
 directory), and the `resources`, `untracked` and `surfaces` checks report nothing for it. The surfaces check's
 compiled glob patterns are kept per engine (one cache for each `DiskFacts`), not at module level. `checks/configFacts.ts` gives a check only its part of the config
 (`Facts.TypeRules`, `Actors`, `ConfigFile`, `NonConcepts`), each under structural equality over
-the root's inputs. A `full`
+the root's inputs. `Facts.Shapes` (`shapes[root]`) is one of these projections: a map of every type's resolved
+[shape](core.md#document-shapes), one for the bundle, with no entry for a type that declares none or `false`. Two maps are
+equal when every shape in them is, so a config rebuilt from the same declarations, or an edit of any other key, reruns
+nothing; an edit of one type's shape reruns the `shape` check for every document of the bundle, and no reader of
+`TypeRules`, which holds no `shape`. A `full`
 step reads the whole bundle through the overlay (`Bundle.read`, whose span sits
 under `Engine.bundleStep`) and commits it; an `edit` step re-reads only the files
 touched since the root was last read (`Bundle.readFile`, no span), and reads the

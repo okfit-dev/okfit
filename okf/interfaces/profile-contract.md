@@ -10,10 +10,10 @@ tags:
   - config
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T23:05:33Z
+  at: 2026-12-22T01:32:24Z
 x-okfit-integrity:
   generated:
-    body: 30ab873882aed31d
+    body: 38502c5caed711f7
 ---
 
 # The profile contract
@@ -34,7 +34,7 @@ manifest whose body this okfit cannot decode. The file must be called exactly `o
 | Table | Holds |
 | --- | --- |
 | `[profile]` | `name` (required: the namespace of the profile's codes and check ids), `contract` (required: the contract major it was written for), `version` and `description` (informational, shown by `okfit context`), `checks` (the code module, a path relative to the manifest; absent means no code) |
-| `[concepts]`, `[types.<Name>]`, `[tags.<name>]` | The same definition tables `okfit.toml` has, merged `DEFAULTS < profile < file`; a type may carry a `scaffold` |
+| `[concepts]`, `[types.<Name>]`, `[tags.<name>]` | The same definition tables `okfit.toml` has, merged `DEFAULTS < profile < file`; a type may carry a `scaffold` and a [`shape`](okfit-config-schema.md#typesnameshape) (the sections of its concepts' bodies), which core's own `shape` check reads, so it is checked with the profile's code withheld |
 | `[bundle] non_concepts` | The only `[bundle]` key a profile contributes; the bundle's `name`, `path` and `profile` belong to the project |
 | `[lint]` | A core code's default severity under this profile, restricted by `PROFILE_MAY_DEFAULT`: a key about a trust, provenance, confinement or config code is refused, naming the code |
 | `[codes.<name>]` | A code the profile owns: `description` and `default` severity, written without the namespace |
@@ -74,16 +74,26 @@ The default export is `ProfileRegister`: `(api: ProfileApi) => ProfileModule`, w
 `Diagnostic`, `DiagnosticRange`, `Effect`, `Path` and `Digest`. A module imports only types from `@okfit/core` and
 builds every Effect with `api.Effect`, because a repository's dependencies and a globally installed okfit resolve
 different copies of `effect` and the runner cannot run an Effect from another copy. A profile defines no facts: it
-declares checks that read the facts `Facts` publishes, and a check that reads a key the engine does not supply
+declares checks that read the facts `api.Facts` publishes, and a check that reads a key the engine does not supply
 refuses the profile.
+
+`api.Facts` is `ProfileFacts`, a frozen object of fourteen facts and not every fact core has: `Document`,
+`LinkTargets`, `SupersededByTarget`, `Bundle`, `Now`, `TypeRules`, `Tags`, `Scaffolds`, `Actors`, `ConfigFile`,
+`NonConcepts`, `Layout`, `DeclaredVersion` and `Walk`. A fact core adds for its own checks (`Outline`, `OutlineShape`
+and `Shapes` today) is not in it and is no part of the contract until it is added on purpose
+([why](../decisions/profile-contract.md)).
 
 ## The contract version
 
 `Profile.CONTRACT` is `{ current: 1, supported: [1, 1] }`; `Profile.supports(n)` is the test. A manifest written for
 another major still decodes (its `[profile] contract` is any positive integer), so the loader can name it.
 
-**What a new version means.** Any addition a profile can come to depend on is a new contract version: a manifest key or
-table, a `ProfileApi` member, a new value of an existing key. An older okfit then refuses a newer profile as
+**Before okfit 1.0.0 the version does not move.** Contract 1 changes in place until then: a key, a table or a member may
+be added to it and the number stays 1. An okfit released before such an addition answers `manifest-invalid` or
+`code-failed` for a profile that uses it, so until 1.0.0 a profile and the okfit that reads it are upgraded together.
+
+**What a new version means.** From okfit 1.0.0 on, any addition a profile can come to depend on is a new contract version: a
+manifest key or table, a `ProfileApi` member, a new value of an existing key. An older okfit then refuses a newer profile as
 `profile-contract-unsupported`, with the message "written for contract N; this okfit supports M", and not as
 `manifest-invalid` (the strict decode meeting a key it does not know) or `code-failed` (the module reaching a member that
 is not there). The loader reads `[profile] contract` on its own and first, so the refusal holds whatever else in the

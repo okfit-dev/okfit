@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T23:05:33Z
+  at: 2026-12-22T01:32:24Z
 x-okfit-integrity:
   generated:
-    body: 62c219ab020e7e50
+    body: 8ccfd89d80b2758f
 ---
 
 # Core
@@ -41,7 +41,7 @@ per-family schema files -- `Actor.ts` (with `ActorPattern` and the `Actor.matche
 `Generated.ts`, `Verification.ts`, `Status.ts`, `AttestedComputation.ts` --
 sit alongside `Concept.ts`, `Bundle.ts`, `Graph.ts`, `Derive.ts`, and
 `Validate.ts` (the conformance tier, `Validate.conformance`, and `loadTimeLint`); `Check.ts`, `Facts.ts`, `OutsideFacts.ts` and `CoreChecks.ts` hold the check contract
-([below](#the-check-contract-and-the-split-loader)). `OkfitConfig.ts` holds the spec 4.2 struct, `DEFAULTS`,
+([below](#the-check-contract-and-the-split-loader)); `Shape.ts` holds document shapes ([below](#document-shapes)). `OkfitConfig.ts` holds the spec 4.2 struct, `DEFAULTS`,
 `merge`, `severityFor`, `read`, the `OkfitConfigFile` tag, and the whole
 config JSON Schema contract -- `okfitConfigDocumentFields`,
 `CONFIG_SCHEMA_VERSION`, `okfitConfigSchemaHost`, `SCHEMA_DIRECTIVE` --
@@ -101,8 +101,9 @@ target, resolved from its concept's directory, lands outside the bundle
 root as an external reference: no graph node and no `broken-links`
 diagnostic, exactly like a URL (`packages/core/README.md:26`).
 `OkfitConfig.merge` deep-merges tables, applied `DEFAULTS < profile < file`
-by the caller (`packages/core/README.md:15-24`). The `[lint]` table's
-forty-four keys, including `generated_at_drift`, `generated_missing`,
+by the caller (`packages/core/README.md:15-24`). A type's `shape` is the one
+key with a merge rule of its own ([below](#document-shapes)). The `[lint]` table's
+sixty keys, including `generated_at_drift`, `generated_missing`,
 `verified_before_change` (default `warn`) and the
 ten added for OKF v0.3 (`index_metadata_invalid`, `entry_ignored`,
 `value_malformed`, `value_unknown`, `frontmatter_missing`, `type_missing`,
@@ -283,6 +284,24 @@ sub-table the bundle's profile does not own. `Scaffold.ts` renders a type's scaf
 refuses control, bidi and other invisible characters in a value, a body or a file path. `Facts.TypeRules`, `Tags`
 and `Scaffolds` are the narrow config projections a check reads.
 
+## Document shapes
+
+`Shape.ts` is the structure a type's concept bodies hold, declared as `[types.<Name>.shape]`
+([the keys](../interfaces/okfit-config-schema.md#typesnameshape)): the schema (`Shape.Declaration`, a table or `false`)
+and four pure functions. `Shape.resolve` fills the defaults and computes the slugs each section matches by; it never
+fails, and it notes what it set aside (a section with no heading, two sections with one slug, an `order` entry that names
+no section). `Shape.compare` gives the departures of a `MarkdownOutline` from a resolved shape, each with its lint code and
+range. `Shape.insertion` and `Shape.fix` give the edit that adds a missing section where `order` puts it, or the reason
+there is none; no finding carries a fix.
+
+- **A declared heading holds no hidden character.** A `heading` or alias with a control character (a line break included), a
+  bidi override, a zero-width space or another invisible character is refused at decode, since a message quotes it and a
+  fix writes it. The refusal shows a marker and not the character. It is the rule for text and not the stricter one for
+  paths, so the joiners and direction marks that Persian, Indic and emoji text need are allowed.
+- **`false`, then a table, starts from nothing.** `internal/shapeMerge.ts` merges a type's `shape` and marks a table that
+  follows `false`, so a profile merged under it later does not bring its sections back.
+- **A misspelt shape key is a `config-unknown-key`**, named by the `shapeStrays` walker of `internal/unknownPaths.ts`.
+
 ## Codes and their sources
 
 `CoreCode.ts` holds the code families core owns: `CORE_CODE_NAMESPACES` gives each family's name and report source
@@ -324,10 +343,15 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   scope), `Facts.LinkTargets`, `Facts.Bundle`, `Facts.TypeRules`, `Facts.Actors`,
   `Facts.ConfigFile`, `Facts.NonConcepts`, `Facts.Layout`, `Facts.DeclaredVersion`
   and `Facts.Walk` (bundle scope) and `Facts.Now` (set scope, the clock) are typed
-  handles; the engine resolves them to values. The config facts hold only their
+  handles, and so are the three behind document shapes: `Facts.Outline` (a concept's
+  headings with their ranges and counts) and `Facts.OutlineShape` (the same without
+  them), document scope, and `Facts.Shapes` (every type's resolved shape), bundle
+  scope; the engine resolves them to values. The config facts hold only their
   part of the config (the type rules, the actor lists, the config file's own
   keys, the non-concept list), so another key's change does not rerun a check. A
-  document-scope check may read a fact of any scope.
+  document-scope check may read a fact of any scope. A profile gets `ProfileFacts`,
+  a frozen list of fourteen, and not `Facts`: a new fact is left out of it on purpose
+  ([The profile contract](../interfaces/profile-contract.md#the-code-module)).
 - **Outside state is a service.** `OutsideFacts.ts` declares `GitFacts` and
   `DiskFacts` (and their shapes, `EngineFactServices`, `OutsideState`) that the
   engine provides to a check that declares `requires`; core names them and holds
@@ -337,7 +361,8 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   lint core reports: `broken-links`, the per-document lints (the type rules, the
   verification and status lints, `actor-prefix-unknown`, the footnote lints, the
   supersession lints, `computation-missing`, `non-concept-unlisted`,
-  `generated-missing`, `generated-at-future`, `stale`), the bundle-level ones
+  `generated-missing`, `generated-at-future`, `stale`, and `shape`, one check for the six
+  live `shape-*` codes, beside the planned `shape-words`), the bundle-level ones
   (`config-unknown-key`, `config-okf-version-stale`, `scaffold-invalid`, `actor-email` in two halves,
   `missing-index`) and the two load-time ones, `load-walk` and `load-document`. `profile-unloadable` and `profile-contract-unsupported` are lint codes about the config with no check of their own: the engine's set step reports them on the config file that names a profile by table.
   Each body is a `*Findings` function in `internal/checks/` that the check calls,

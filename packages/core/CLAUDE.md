@@ -44,7 +44,10 @@ src/
   Facts.ts (FactKey and the Facts keys: handles a check reads, never values. Document / LinkTargets / Bundle; Now (set scope: the
     engine's clock); the narrow config projections TypeRules (without a type's `scaffold`: REC-8), Tags, Scaffolds, Actors, ConfigFile, NonConcepts (with TypeRule, TypeRules, TagRules, Scaffolds, ConfigFileFacts);
     Layout (BundleLayout, what missing-index reads; `Derive.layout(bundle)` builds it) and DeclaredVersion (the root index's okf_version);
-    Walk (bundle scope: the walk's findings and the refused reads, what `load-walk` reads))
+    Walk (bundle scope: the walk's findings and the refused reads, what `load-walk` reads); Outline (document scope: a concept's `MarkdownOutline` with ranges and counts, a new value on
+    every reparse) and OutlineShape (the same without ranges and counts, equal under `Equal.equals` through a prose edit); Shapes (bundle scope: `ResolvedShapes`, every type's resolved shape in
+    one map, so a shape edit reruns a reader for every document; `TypeRules` carries no `shape`).
+    `ProfileFacts` is the frozen list of the fourteen keys a profile's `register(api)` gets as `api.Facts`, the profile contract's own: a new key of `Facts` stays out of it on purpose, and Outline, OutlineShape and Shapes are not in it)
   OutsideFacts.ts (GitFacts, DiskFacts: the outside-state services a check declares with `requires: ["git" | "disk"]`; a memoized
     check whose `run` needs one without declaring it does not compile; EngineFactServices = Digest | Path | GitFacts | DiskFacts)
   CoreChecks.ts (@internal; the per-document checks, one memoized document-scope check per lint code (id = code), and the bundle-scope ones: CoreChecks.brokenLinks,
@@ -52,7 +55,9 @@ src/
     actorPrefixUnknown, footnoteSourceUnknown, footnoteUndefined, supersededByOrphan (no fact beside the document), generatedMissing,
     verifiedActorUnknown (`Actors`), generatedAtFuture, stale (`Now`), supersededByUnresolved (`SupersededByTarget`: how the document's own `superseded_by` resolves, `Graph.supersededBy`, so a heading or an unrelated file does not rerun it),
     computationMissing (`DeclaredVersion`: the bundle's OKF reading words the message), nonConceptUnlisted (a document that is not a concept:
-    its own load findings and `NonConcepts`) and actorEmailDocument (id `actor-email-document`, the concept half of `actor-email`). The bundle-scope checks:
+    its own load findings and `NonConcepts`) and actorEmailDocument (id `actor-email-document`, the concept half of `actor-email`). After `stale`: shape (the six implemented `shape-*` codes over one concept: reads
+    `Facts.Document`, `Facts.Outline` and `Facts.Shapes` and takes its own type's shape; internal/checks/shape.ts holds the codes and the messages) and shapeWords (id `shape-words`, the code
+    `shape-section-words`: planned, never runs). The bundle-scope checks:
     configUnknownKey (`ConfigFile`), configOkfVersionStale (`ConfigFile`, `DeclaredVersion`), actorEmailConfig (id `actor-email-config`, the config half of
     `actor-email`; `Actors`), missingIndex (`Layout`), loadWalk (id `load-walk`: `walk-unreadable`, `symlink-escape`, `read-changed`; `Walk`) and, document scope,
     loadDocument (id `load-document`: the lint-coded findings of one file's parse, `family-invalid` ... `entry-ignored`; `Document`). The conformance-coded
@@ -64,10 +69,12 @@ src/
   GeneratedAtFuture.ts (GENERATED_AT_TOLERANCE and its text GENERATED_AT_TOLERANCE_TEXT, generatedAtIsFuture, verificationBlockingRestamp)
   OkfitConfig.ts    -- spec 4.2 struct, DEFAULTS, merge, severityFor, read, OkfitConfigFile tag
                        (the wire keeps a stray scalar under `[lint]` out of the config and names it `lint.<key>` in `OkfitConfig.unknownPaths`, a decode-only record keyed by dotted path (so the merge unions layers) that the encoder never writes back and the published schema omits; the `config-unknown-key`
-                       check reports it after the top-level unknown keys. ONE walker, `unknownPathsOf(raw)` (internal/unknownPaths.ts, not in the barrel; the wire calls it once; `unknownPathSource(key)`, `@internal` in the barrel, is the inverse of a record key's quoting, so the engine's local overlay attributes each key to a file): a later family adds its walker to `WALKERS`, never a second channel; a key that is no plain word is quoted in its path, `lint."a.b"`)
+                       check reports it after the top-level unknown keys. ONE walker, `unknownPathsOf(raw)` (internal/unknownPaths.ts, not in the barrel; the wire calls it once; `unknownPathSource(key)`, `@internal` in the barrel, is the inverse of a record key's quoting, so the engine's local overlay attributes each key to a file): a later family adds its walker to `WALKERS`, never a second channel; `shapeStrays` names a misspelt key of a shape table or of one of its sections, `types.<Name>.shape.sections.<id>.<key>`, against the schema's own fields; a key that is no plain word is quoted in its path, `lint."a.b"`)
                        (`bundle.profile` is a name or a table, `{ path }` or `{ package }`: a profile outside the built-ins, resolved and loaded by the engine; core only decodes it, guards its strings (`nameIsVisible`) and names a stray key in `OkfitConfig.unknownPaths` through the `profileStrays` walker; `profile_unloadable`, `profile_contract_unsupported` and `profile_code_skipped` are the `[lint]` keys of the engine's findings about it, never a profile's to default; `[profiles] allow_code` and `[checkouts.<name>] trusted` are plain booleans core only decodes, the engine decides what they mean, and a stray key under `[profiles]` is named by the `profilesStrays` walker and its `config-unknown-key` message says the switch was not applied; a stray key under `[checkouts.<name>]` by `checkoutStrays`, against `CHECKOUT_KEYS`, which a test holds to the published schema's keys)
                        (a `[types.<Name>.scaffold]` table: ScaffoldDeclaration, ScaffoldOption; a plain optional field, read as `declaration.scaffold`. The key is not `constructor`
                        because a property of that name is `Object` on every plain object. `severityFor(config, code, declared?)` also resolves a `<namespace>/<name>` profile code: `[lint.<namespace>]`, else the manifest default, else error)
+                       (`merge` is a plain deep merge except for a type's `shape`, which internal/shapeMerge.ts merges: `false` switches the shape off and a table after `false` starts from nothing. It marks that table with a
+                       non-enumerable symbol, so the rule holds when the project and local files merge before the profile does; a copy, a decode or an encode drops the mark)
   LintTable.ts      -- LintLevel, LintTable (core's `[lint]` keys), LintConfig (those plus the `[lint.<namespace>]` sub-tables: a `StructWithAdditional` from `@effected/schemastore`, so the
                        published JSON Schema is `properties` + `additionalProperties: <a namespace table>` and flags a misspelt core key, and a stray scalar under `[lint]` fails a manifest
                        while the config wire still drops it), lintKeyFor, lintNamespaceTable, lintLevelIn (an own-key read of a namespace table), unknownLintKeys (the pure `config-unknown-key`
@@ -87,7 +94,7 @@ src/
                        `Profile.CONTRACT` and `Profile.supports`; every profile code is namespaced (`<namespace>/<name>`), with no bare alias: the five codes `software-project` once had bare are
                        `software-project/publication-drift` and the like, set in `[lint.software-project]`, and a config that still sets `[lint] publication_drift` or `publication_orphan` gets `config-unknown-key` naming the new home;
                        `Profile.qualify`, `resolveCodes`, `reportSource`, `isProfileCode`, `isNamespacedName`, `NAMESPACE_PATTERN`, `LOCAL_NAME_PATTERN`;
-                       `ProfileApi` (what `register(api)` receives: contract, Check, Facts, Diagnostic, DiagnosticRange, Effect, Path, Digest), `ProfileModule`, `ProfileRegister`.
+                       `ProfileApi` (what `register(api)` receives: contract, Check, Facts (`ProfileFacts`, not every fact), Diagnostic, DiagnosticRange, Effect, Path, Digest), `ProfileModule`, `ProfileRegister`.
                        Reserved names (REC-1, REC-2; one list in ProfileCode.ts, `Profile.isReservedNamespace`, compared case-insensitively): a namespace may not be `none`, a core `[lint]` key with no underscore
                        (derived from `LintTable`, today `stale`) or one of `core`, `okf`, `okfit`, `markdown`, `markdownlint`, `shape`, `style`, `security`, `profile`, `migrate`, and a reserved namespace is never a
                        `ProfileCode` (`markdown/x` is not one: `isNamespacedName` refuses it, so `DiagnosticCode` has no overlap with the `markdown/<alias>` family in CoreCode.ts); `default` is a reserved local name in
@@ -95,8 +102,12 @@ src/
                        lint codes, never conformance codes. ProfileCode.ts is the leaf `Diagnostic.ts` imports (`ProfileCode`); it imports `LintTable` for the reserved-key derivation.
   LintTable.ts also holds `PROFILE_MAY_DEFAULT` (`@public`): every `[lint]` key classified, `true` for a core code about a bundle's content a profile manifest may default,
                        `false` for a trust, provenance, confinement or config code; `Profile.Manifest` refuses a `[lint]` key set to a level that is `false`, naming the code; a new key must be classified or core does not compile and `profileLintDefaults` fails
-                       internal/hiddenNames.ts: `keysAreVisible`, `namesAreVisible`, `nameIsVisible`, `hiddenIssue`: the one guard for a hidden character in a name or key position of the config (`concepts.required`, `[lint]` namespaces and keys and `bundle.profile` by the path rule, required-tag names by the text rule), shown (`shown`) never echoed.
+                       internal/hiddenNames.ts: `keysAreVisible`, `namesAreVisible`, `nameIsVisible`, `hiddenIssue`: the one guard for a hidden character in a name or key position of the config (`concepts.required`, `[lint]` namespaces and keys and `bundle.profile` by the path rule, required-tag names and a shape's headings and aliases by the text rule), shown (`shown`) never echoed.
                        A type name, a tag name, a field key and an allowed value are NOT guarded: `packages/mcp/__test__/hostileNames.test.ts` (#581) declares hostile ones in a mounted bundle on purpose, and every front end cleans a name it shows
+  Shape.ts          -- document shapes: `Shape.Declaration` (the schema of `[types.<Name>.shape]`: a table of sections keyed by id plus `order`, `lead`, `extra_sections`, or `false`),
+                       and the pure comparison: `Shape.resolve(type, declaration)` (defaults and slugs; never fails, notes what it sets aside), `Shape.compare(shape, outline)`
+                       (findings with codes and ranges from a `MarkdownOutline`), `Shape.insertion` and `Shape.fix` (the edit for a missing section, placed by `order`; a refusal keeps the kit's reason).
+                       A `heading` or alias with a hidden character or a line break is refused at decode, by the text rule. `CoreChecks.shape` raises the codes
   internal/         -- engine: position, fence, yamlPathSpan (YAML path to file span, shared by frontmatter.ts and Diagnostic.ts), frontmatter, reserved, links, templates;
                        walk.ts is a thin adapter over @effected/walker's descend (record mode for
                        unreadable directories and the `links` it passes over), not a hand-rolled recursive walker.
