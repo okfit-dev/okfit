@@ -28,14 +28,22 @@ export type SyncModeEnvelope = typeof SyncModeEnvelope.Type;
 
 /**
  * One `okfit sync --publication` result: the Publication id, whether its
- * file changed, and the digest stamped for each rendered source.
+ * file changed, and the digest of each rendered source, in the order of its `renders`.
  *
  * @public
  */
 export const PublicationEnvelope = Schema.Struct({
 	id: Schema.String,
 	written: Schema.Boolean,
-	digests: Schema.Array(Schema.Struct({ path: Schema.String, body: Schema.String })),
+	digests: Schema.Array(
+		Schema.Struct({
+			path: Schema.String,
+			/** The digest stamped, or the one kept for a source that is not mounted; absent when that one was never stamped. */
+			body: Schema.optionalKey(Schema.String),
+			/** Set when the source's bundle is not mounted here: its entry was left as it is. */
+			state: Schema.optionalKey(Schema.Literal("not-mounted")),
+		}),
+	),
 });
 /** @public */
 export type PublicationEnvelope = typeof PublicationEnvelope.Type;

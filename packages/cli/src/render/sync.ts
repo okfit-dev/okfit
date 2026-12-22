@@ -1,6 +1,7 @@
 import { GENERATED_AT_TOLERANCE_TEXT, INTEGRITY_KEY } from "@okfit/core";
 import type { PublicationEnvelope, SkipReason, SyncResult } from "@okfit/engine";
 import { ProfileKeys } from "@okfit/profiles";
+import { oneLine } from "./text.js";
 
 /** Contract §9.2's fixed reason-sentence table, closed over `SkipReason`. */
 const REASON_SENTENCE: Record<SkipReason, string> = {
@@ -89,13 +90,17 @@ export const humanClockWarning = (result: SyncResult): string | undefined => {
 
 /**
  * Human output for `okfit sync --publication`: one line per rendered source's
- * digest, then whether the Publication file changed.
+ * digest (or that its bundle is not mounted here), then whether the Publication file changed.
  *
  * @public
  */
 export const humanPublication = (result: PublicationEnvelope, dryRun: boolean): ReadonlyArray<string> => [
 	`publication ${result.id}:`,
-	...result.digests.map((d) => `  ${d.path} ${d.body}`),
+	...result.digests.map((d) => {
+		const at = `  ${oneLine(d.path)}`;
+		if (d.state === undefined) return `${at} ${oneLine(d.body ?? "")}`;
+		return d.body === undefined ? `${at} (not mounted, never stamped)` : `${at} ${oneLine(d.body)} (not mounted, kept)`;
+	}),
 	result.written
 		? dryRun
 			? `would restamp ${result.id} (dry run, nothing written)`
