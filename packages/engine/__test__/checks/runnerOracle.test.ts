@@ -48,13 +48,16 @@ const TIMEOUTS = { sample: 120_000, full: 600_000 } as const;
 const STEPS = 28;
 const DEPTH = testDepth();
 
-const DISK = ["d0.md", "d1.md", "d2.md", "d3.md"];
+/** A file that is never a concept, whatever is written to it. */
+const PLAIN_FILE = "n0.md";
+const DISK = ["d0.md", "d1.md", "d2.md", "d3.md", PLAIN_FILE];
 const EXTRA = ["e0.md", "e1.md"];
 const all = [...DISK, ...EXTRA];
 const at = (file: string) => `${ROOT}/${file}`;
 
 /** The text of document `file` in variant `variant`: prose, a marker some check reacts to, a heading, a link. */
 const textOf = (file: string, variant: number, others: ReadonlyArray<string>): string => {
+	if (file === PLAIN_FILE) return `# Notes\n\n${"Plain. ".repeat(variant)}\n`;
 	const title = file.replace(".md", "").toUpperCase();
 	const target = others[variant % others.length] ?? file;
 	switch (variant % 10) {
@@ -280,12 +283,16 @@ const apply = (engine: EngineShape, setup: Setup, step: Step, minutes: number) =
 		}
 	});
 
-/** Walks `SEEDS` seeds of random steps through the runner and the scan, and says how many runs and findings it saw. */
+/**
+ * Walks `SEEDS` seeds of random steps through the runner and the scan, and says how many runs and findings it saw. `plain` is how
+ * often the reader of `Facts.Markdown` ran for the file that is no concept.
+ */
 const compareOver = (setup: Setup, mark: string) =>
 	Effect.gen(function* () {
 		let compared = 0;
 		let marked = 0;
 		let found = 0;
+		let plain = 0;
 		for (let seed = 1; seed <= SEEDS[DEPTH]; seed++) {
 			const real = yield* build({}, setup);
 			const scan = yield* build({ runner: makeScanRunner }, setup);
@@ -300,10 +307,11 @@ const compareOver = (setup: Setup, mark: string) =>
 				assert.deepStrictEqual(ours.report, theirs.report, `report, ${where}`);
 				compared += ours.runs.length;
 				marked += ours.runs.filter((run) => run.startsWith(`${mark}|`)).length;
+				plain += ours.runs.filter((run) => run.startsWith(`fz-markdown|${ROOT}|${PLAIN_FILE}|`)).length;
 				found += ours.report.filter((line) => line.includes(mark)).length;
 			}
 		}
-		return { compared, marked, found };
+		return { compared, marked, found, plain };
 	});
 
 describe("the runner against the scan it replaced", () => {
@@ -311,9 +319,11 @@ describe("the runner against the scan it replaced", () => {
 		`gives the scan's runs and report over random events (${SEEDS[DEPTH]} seeds)`,
 		() =>
 			Effect.gen(function* () {
-				const { compared } = yield* compareOver(PLAIN, "fz-text");
+				const { compared, plain } = yield* compareOver(PLAIN, "fz-text");
 				// Control: the walk ran checks, so equal lists are not equal for being empty.
 				assert.isAbove(compared, SEEDS[DEPTH] * 20);
+				// The reader of the Markdown fact ran for the file that is no concept, as it was edited.
+				assert.isAbove(plain, SEEDS[DEPTH]);
 			}),
 		TIMEOUTS[DEPTH],
 	);

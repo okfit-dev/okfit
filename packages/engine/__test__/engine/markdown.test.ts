@@ -135,6 +135,20 @@ describe("the markdown fact over a fact graph of its own", () => {
 		assert.deepStrictEqual(labels(), []);
 		facts.dispose();
 	});
+
+	it("release drops the root's members whatever order they were made in", async () => {
+		const index = { "index.md": KINDS["index.md"] };
+		const { facts, documents, held } = setup(index);
+		held("index.md");
+		// The concept comes after the index, and its parse reads the index's.
+		facts.commit(documents.commitRead("/r", read({ ...index, "a.md": KINDS["a.md"] })));
+		held("a.md");
+		held("index.md");
+		documents.release("/r");
+		await macrotask();
+		assert.deepStrictEqual(snapshotNodes(facts.snapshot()).map(FactGraph.label), []);
+		facts.dispose();
+	});
 });
 
 describe("a check that reads the markdown fact, as the engine runs it", () => {
