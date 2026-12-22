@@ -115,6 +115,61 @@ layer(submitPlatform)("settleCheckouts: dropping an entry whose commit is lost",
 		);
 	}
 
+	for (const on of ["okf/local", "main"] as const) {
+		it.effect(`the record names the user's own commit on okf/local, HEAD on ${on}: the drop saves that commit`, () => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				const pushed = yield* workingEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMore.") }, 1);
+				addPull(github, 1, "fix-a", Option.getOrThrow(pushed.pushedCommit));
+				yield* GitFixture.git(world.checkout, ["checkout", "-q", "-B", "okf/local"]);
+				yield* world.write("beta/idea.md", NOTE("\n\nMine."));
+				yield* GitFixture.git(world.checkout, ["add", "--", "beta/idea.md"]);
+				yield* GitFixture.git(world.checkout, [
+					"-c",
+					"user.name=t",
+					"-c",
+					"user.email=t@t",
+					"commit",
+					"-q",
+					"-m",
+					"my own work",
+				]);
+				const mine = yield* head(world);
+				if (on === "main") yield* GitFixture.git(world.checkout, ["checkout", "-q", "main"]);
+				yield* writeRecord(world, [{ ...pushed, localCommit: mine }]);
+				assert.deepStrictEqual(onlyOutcome(yield* dropping(world, github, "fix-a")), {
+					_tag: "Dropped",
+					topic: "fix-a",
+					patch: Option.some("okfit-settle/fix-a-1.patch"),
+					from: mine,
+				});
+				assert.include(patchText(world, "okfit-settle/fix-a-1.patch"), "Mine.");
+				assert.notStrictEqual(yield* head(world), mine);
+				assert.deepStrictEqual((yield* readRecord(world)).entries, []);
+			}).pipe(Effect.provide(github.layer));
+		});
+	}
+
+	it.effect(
+		"the record names a commit of the followed branch: no move orphans it, so the patch is the pushed one",
+		() => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				const pushed = yield* workingEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMore.") }, 1);
+				addPull(github, 1, "fix-a", Option.getOrThrow(pushed.pushedCommit));
+				yield* writeRecord(world, [{ ...pushed, localCommit: yield* head(world) }]);
+				assert.deepStrictEqual(onlyOutcome(yield* dropping(world, github, "fix-a")), {
+					_tag: "Dropped",
+					topic: "fix-a",
+					patch: Option.some("okfit-settle/fix-a-1.patch"),
+				});
+				assert.include(patchText(world, "okfit-settle/fix-a-1.patch"), "More.");
+			}).pipe(Effect.provide(github.layer));
+		},
+	);
+
 	it.effect("a stray commit in HEAD does not block the drop of an entry HEAD does not hold", () => {
 		const github = fakeGitHub();
 		return Effect.gen(function* () {

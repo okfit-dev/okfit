@@ -69,6 +69,21 @@ export const readHeld = (job: TrustJob, file: InFlightFile): Effect.Effect<Reado
 	]).pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "record-trust")));
 
 /**
+ * Whether `HEAD` or `okf/local` holds `commit` and the followed branch (`job.base`) does not: a checkout move that keeps
+ * no entry for it leaves it on no branch. Fails as {@link heldBy} does.
+ *
+ * @internal
+ */
+export const heldBeyondBase = (
+	job: TrustJob & Pick<SettleJob, "base">,
+	commit: string,
+): Effect.Effect<boolean, MountGitError, Git> =>
+	Effect.gen(function* () {
+		if (!(yield* heldAnywhere(job.dir, [commit])).has(commit)) return false;
+		return !(yield* heldIn(job.dir, [commit], job.base)).has(commit);
+	}).pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "record-trust")));
+
+/**
  * What the record's retired commits are, by {@link splitRetired}.
  *
  * @internal
@@ -128,21 +143,26 @@ export const hasTrailers = (message: string, lines: ReadonlyArray<string>): bool
 	return lines.every((line) => trailers.includes(line));
 };
 
-/** Whether a commit's raw text carries both trailers of `entry`: what every local commit okfit makes for it does. */
-const madeFor = (text: string, entry: InFlightEntry): boolean => {
+/** The trailers every local commit okfit makes for `entry` carries. */
+const trailersOf = (entry: InFlightEntry) => [`Okfit-Topic: ${entry.topic}`, `Okfit-Branch: ${entry.branch}`];
+
+/** Whether a commit's raw text carries all of `trailers`. */
+const carries = (text: string, trailers: ReadonlyArray<string>): boolean => {
 	const split = text.indexOf("\n\n");
-	const trailers = [`Okfit-Topic: ${entry.topic}`, `Okfit-Branch: ${entry.branch}`];
 	return split !== -1 && hasTrailers(text.slice(split + 2), trailers);
 };
 
+/** Whether a commit's raw text carries both trailers of `entry`: what every local commit okfit makes for it does. */
+const madeFor = (text: string, entry: InFlightEntry): boolean => carries(text, trailersOf(entry));
+
 /** {@link okfitMade}'s read, for a caller that opens the `inCheckout` scope and maps the failure. */
-const madeIn = (dir: string, entry: InFlightEntry, commit: string) =>
+const madeIn = (dir: string, entry: InFlightEntry, commit: string, made = madeFor) =>
 	Effect.gen(function* () {
 		const git = yield* Git;
 		const object = yield* git
 			.readObject(dir, commit)
 			.pipe(Effect.catchTag("ObjectHashMismatchError", () => Effect.succeedNone));
-		return Option.exists(object, ({ type, text }) => type === "commit" && madeFor(text, entry));
+		return Option.exists(object, ({ type, text }) => type === "commit" && made(text, entry));
 	});
 
 /**
@@ -160,6 +180,23 @@ export const okfitMade = (
 	commit: string,
 ): Effect.Effect<boolean, MountGitError, Git> =>
 	madeIn(job.dir, entry, commit).pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "record-trust")));
+
+/**
+ * Whether `commit` can be read and carries at least one of the entry's two trailers: shows whose commit it is when the
+ * recorded topic or branch is damaged, but is weaker than {@link okfitMade} and never stands in for it. Fails as that
+ * does.
+ *
+ * @internal
+ */
+export const namesEntry = (
+	job: TrustJob,
+	entry: InFlightEntry,
+	commit: string,
+): Effect.Effect<boolean, MountGitError, Git> =>
+	madeIn(job.dir, entry, commit, (text) => trailersOf(entry).some((line) => carries(text, [line]))).pipe(
+		inCheckout,
+		Effect.mapError(failWith(job.checkout, job.dir, "", "record-trust")),
+	);
 
 /**
  * The indexes of the entries whose `localCommit` is neither in `held` ({@link readHeld}) nor a commit okfit made for

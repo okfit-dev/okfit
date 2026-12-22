@@ -8,7 +8,7 @@ import type { SettleRun, Step } from "./entry.js";
 import { shownPr, shownTopic } from "./entry.js";
 import type { SettleOutcome } from "./outcome.js";
 import { REASONS } from "./outcome.js";
-import { okfitMade } from "./trust.js";
+import { heldBeyondBase, namesEntry, okfitMade } from "./trust.js";
 
 /**
  * How one entry is rebuilt by a `rebuild` move: `as` (the entry with its pushed commit as `localCommit`, the change its
@@ -66,7 +66,7 @@ const indexesOf = (move: Move): ReadonlyArray<number> =>
 
 /**
  * What a drop saves an entry from: its commits in the order to try (none for an entry whose edits are working changes),
- * and its local commit when nothing shows okfit made it.
+ * and its local commit when nothing shows okfit made it (it carries neither of the entry's trailers).
  */
 interface DropSources {
 	readonly commits: ReadonlyArray<string>;
@@ -189,8 +189,9 @@ export const checkoutMoves = (
 		outcomes.set(index, { _tag: "Failed", topic: topicAt(index), operation, message });
 	const entryAt = (index: number) => ledger.at(index) as InFlightEntry;
 	/**
-	 * What the entry at `index` is saved from when it is dropped: its local commit first when okfit made it, else its
-	 * pushed one first. Asked of a held commit too, since a record can name any commit of the followed branch.
+	 * What the entry at `index` is saved from when it is dropped: its local commit first when okfit made it, or when the
+	 * drop's move takes it out of the checkout (someone else's work, then only in the reflog); else its pushed one first,
+	 * since a record can name any commit, one of the followed branch included.
 	 */
 	const sourcesOf = (index: number) =>
 		Effect.gen(function* () {
@@ -198,10 +199,11 @@ export const checkoutMoves = (
 			const local = entry.localCommit;
 			if (local === "") return { commits: [], foreign: undefined } satisfies DropSources;
 			const own = yield* okfitMade(job, entry, local);
+			const localFirst = own || (yield* heldBeyondBase(job, local));
 			const pushed = Option.toArray(entry.pushedCommit);
 			return {
-				commits: [...new Set(own ? [local, ...pushed] : [...pushed, local])],
-				foreign: own ? undefined : local,
+				commits: [...new Set(localFirst ? [local, ...pushed] : [...pushed, local])],
+				foreign: own || (yield* namesEntry(job, entry, local)) ? undefined : local,
 			} satisfies DropSources;
 		});
 	/** Which step a failed move or drop failed in, as an outcome's `operation`. */
