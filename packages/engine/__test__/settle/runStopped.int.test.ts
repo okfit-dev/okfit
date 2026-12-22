@@ -526,6 +526,26 @@ layer(submitPlatform)("settleCheckouts: an edit only its backup holds, the move 
 		}),
 	);
 
+	it.effect("an update whose fix is in the file its own change conflicts in: the next settles name the backup", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* updating(world, github);
+			yield* git(world, "checkout", "-q", "--", "beta/idea.md");
+			yield* world.write("alpha/idea.md", NOTE("\n\nMine, with the fix."));
+			yield* upstreamAdds(world, { "alpha/idea.md": NOTE("\n\nTheirs.") });
+			const outcome = yield* submitTopic(world, "fix-a");
+			assert.strictEqual(outcome?._tag, "Conflict", JSON.stringify(outcome));
+			const text = readIn(world, "alpha/idea.md") ?? "";
+			assert.include(text, "<<<<<<<", "control: the entry's own change conflicts");
+			assert.notInclude(text, "with the fix", "control: the fix is not in the tree");
+			const names = yield* leftoverIn(world, github);
+			assert.lengthOf(names, 1);
+			assert.include(textOf(world, names[0]), "with the fix");
+			assert.deepStrictEqual(yield* leftoverIn(world, github), names, "and the one after");
+		}).pipe(Effect.provide(github.layer));
+	});
+
 	it.effect("an update whose edits all came back leaves nothing to name", () => {
 		const github = fakeGitHub();
 		return Effect.gen(function* () {

@@ -3,14 +3,7 @@ import { failureText } from "../failureText.js";
 import { OBJECT_ID, printable } from "../submit/edits.js";
 import type { InFlightEntry, RetiredCommit } from "../submit/inflight.js";
 import type { CheckoutPlan, CheckoutResult, DropPlan, SavedDrop } from "./checkout.js";
-import {
-	CheckoutNotBuilt,
-	dropPatchPathFor,
-	finishBackups,
-	patchPathFor,
-	rebuildCheckout,
-	saveDropped,
-} from "./checkout.js";
+import { CheckoutNotBuilt, dropPatchPathFor, patchPathFor, rebuildCheckout, saveDropped } from "./checkout.js";
 import type { SettleRun, Step } from "./entry.js";
 import { shownPr, shownTopic } from "./entry.js";
 import type { SettleOutcome } from "./outcome.js";
@@ -520,7 +513,6 @@ export const checkoutMoves = (
 				return;
 			}
 			const result = attempt.success;
-			if (run.reportsSaved !== true && result.unapplied.length === 0) yield* finishBackups(job.gitDir, result.saved);
 			for (const name of result.saved) saved.add(printable(name));
 			for (const path of result.unapplied) unapplied.add(printable(path));
 			for (const name of result.leftover) leftover.add(printable(name));

@@ -573,7 +573,6 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 					: resolveSigning(policy, dir).pipe(Effect.tap((value) => Effect.sync(() => (signing = Option.some(value))))),
 			),
 			untrusted,
-			reportsSaved: true,
 		};
 		// A retired commit of a finished move leaves the record: one the checkout no longer holds, and one the followed
 		// branch holds, which no move could leave out of `HEAD`.

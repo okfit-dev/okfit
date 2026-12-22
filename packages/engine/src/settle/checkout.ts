@@ -1059,11 +1059,10 @@ export const stoppedBackups = (
  * Takes the first line that says a move stopped off each of `names` (as `CheckoutResult.saved`) that has one: its move
  * is recorded and the file is reported, so {@link stoppedBackups} no longer names it. Until then the line stays, or a run
  * killed in between would leave an edit only the backup holds named by no report. Best effort: a file it cannot rewrite
- * keeps its line, a needless notice. The caller holds the checkout's lock.
- *
- * @internal
+ * keeps its line, a needless notice. The caller holds the checkout's lock. An update's outcome names no file, so nothing
+ * takes the line off its backups: the ones it kept stay named until the working tree shows their edits.
  */
-export const finishBackups = (
+const finishBackups = (
 	gitDir: string,
 	names: ReadonlyArray<string>,
 ): EffectType.Effect<void, never, FileSystem.FileSystem | Path.Path> =>
