@@ -1,14 +1,14 @@
 import { Effect, Option, Result } from "effect";
 import { failureText } from "../failureText.js";
 import { OBJECT_ID, printable } from "../submit/edits.js";
-import type { InFlightEntry } from "../submit/inflight.js";
-import type { CheckoutPlan, CheckoutResult, SavedDrop } from "./checkout.js";
+import type { InFlightEntry, RetiredCommit } from "../submit/inflight.js";
+import type { CheckoutPlan, CheckoutResult, DropPlan, SavedDrop } from "./checkout.js";
 import { CheckoutNotBuilt, dropPatchPathFor, patchPathFor, rebuildCheckout, saveDropped } from "./checkout.js";
 import type { SettleRun, Step } from "./entry.js";
 import { shownPr, shownTopic } from "./entry.js";
 import type { SettleOutcome } from "./outcome.js";
 import { REASONS } from "./outcome.js";
-import { heldBeyondBase, namesEntry, okfitMade } from "./trust.js";
+import { awaitsMove, heldBeyondBase, namesEntry, okfitMade } from "./trust.js";
 
 /**
  * How one entry is rebuilt by a `rebuild` move: `as` (the entry with its pushed commit as `localCommit`, the change its
@@ -21,9 +21,21 @@ interface Rebuilt {
 }
 
 /**
+ * A commit the checkout holds and the record names (a retired one, or a `built` one) whose entry is gone.
+ *
+ * @internal
+ */
+export interface Orphan extends RetiredCommit {
+	/** What a report shows and a drop names it by: its topic, or `#<n>`. */
+	readonly shown: string;
+}
+
+/**
  * One switch of the checkout: entries dropped, every merged entry landed at once, one withdrawn, one resolved (from
  * `from` when the change is a retired commit), or every entry kept and rebuilt with the ones in `replace` built from
- * their pushed commit: the move that finishes an update.
+ * their pushed commit: the move that finishes an update. A drop or a rebuild may carry `orphans`: each one's change is
+ * saved, and its item leaves the record last. While the checkout holds an orphan no other move may be made: a commit the
+ * record names passes the stray check, so such a move would leave it on no branch with its change unsaved.
  */
 type Move =
 	| {
@@ -31,8 +43,13 @@ type Move =
 			readonly indexes: ReadonlyArray<number>;
 			/** The commits to save, in the order to try, for an entry whose change is not its local commit (an unfinished update's). */
 			readonly sources: ReadonlyMap<number, ReadonlyArray<string>>;
+			readonly orphans: ReadonlyArray<Orphan>;
 	  }
-	| { readonly kind: "rebuild"; readonly replace: ReadonlyMap<number, Rebuilt> }
+	| {
+			readonly kind: "rebuild";
+			readonly replace: ReadonlyMap<number, Rebuilt>;
+			readonly orphans: ReadonlyArray<Orphan>;
+	  }
 	| { readonly kind: "land"; readonly indexes: ReadonlyArray<number> }
 	| { readonly kind: "withdraw"; readonly index: number }
 	| {
@@ -51,6 +68,8 @@ type Move =
  */
 export interface MovesDone {
 	readonly outcomes: ReadonlyMap<number, SettleOutcome>;
+	/** An outcome for each orphan a move carried or failed to, by its commit. */
+	readonly orphans: ReadonlyMap<string, SettleOutcome>;
 	readonly saved: ReadonlyArray<string>;
 	readonly unapplied: ReadonlyArray<string>;
 	readonly leftover: ReadonlyArray<string>;
@@ -63,6 +82,29 @@ const indexesOf = (move: Move): ReadonlyArray<number> =>
 		: move.kind === "rebuild"
 			? [...move.replace.keys()]
 			: [move.index];
+
+const orphansOf = (move: Move): ReadonlyArray<Orphan> =>
+	move.kind === "drop" || move.kind === "rebuild" ? move.orphans : [];
+
+/** How an orphan's change is saved: as a dropped entry of its topic, one with no pull request. */
+const orphanDrop = (gitDir: string, { topic, commit }: Orphan): DropPlan => {
+	const entry: InFlightEntry = {
+		topic,
+		branch: "",
+		pr: Option.none(),
+		localCommit: commit,
+		paths: [],
+		submittedAt: "",
+		pushedCommit: Option.none(),
+		state: "open",
+		reason: Option.none(),
+		conflictPaths: [],
+		repairs: 0,
+		requeues: 0,
+		rejections: 0,
+	};
+	return { entry, patchPath: dropPatchPathFor(gitDir, entry), sources: [commit] };
+};
 
 /**
  * What a drop saves an entry from: its commits in the order to try (none for an entry whose edits are working changes),
@@ -120,10 +162,12 @@ export interface CheckoutMoves {
 	 * Drops the entries at `indexes` in one move. `sources` names, for an entry whose change is not its local commit
 	 * (one whose update's move is unfinished), the commits its patch may be saved from, in the order to try. A drop runs
 	 * after a failed {@link CheckoutMoves.finish} too: that failure stops every other move of the run, not this one.
+	 * `orphans`, the ones still in the record, go in the same move; it always switches the checkout then.
 	 */
 	readonly drop: (
 		indexes: ReadonlyArray<number>,
 		sources?: ReadonlyMap<number, ReadonlyArray<string>>,
+		orphans?: ReadonlyArray<Orphan>,
 	) => Effect.Effect<void, never, Effect.Services<ReturnType<typeof rebuildCheckout>>>;
 	readonly run: (
 		steps: ReadonlyArray<Step>,
@@ -141,8 +185,12 @@ export interface CheckoutMoves {
 	 * Finishes the move an update could not make after its push: the same `rebuild`, each entry of a retired commit's
 	 * topic built from its pushed commit. `true` when the record holds no retired commit afterwards (nothing to finish
 	 * included); `false` when it could not be planned or made, and nothing else may move the checkout in this run.
+	 * `orphans` must be every one the checkout holds: the same move saves their changes and takes them out, and is made
+	 * for them alone when no update is left to finish.
 	 */
-	readonly finish: () => Effect.Effect<boolean, never, Effect.Services<ReturnType<typeof rebuildCheckout>>>;
+	readonly finish: (
+		orphans?: ReadonlyArray<Orphan>,
+	) => Effect.Effect<boolean, never, Effect.Services<ReturnType<typeof rebuildCheckout>>>;
 	readonly done: () => MovesDone;
 }
 
@@ -175,6 +223,7 @@ export const checkoutMoves = (
 	const known = new Set(recorded);
 	const blocked = new Set(invalid);
 	const outcomes = new Map<number, SettleOutcome>();
+	const orphaned = new Map<string, SettleOutcome>();
 	const saved = new Set<string>();
 	const unapplied = new Set<string>();
 	const leftover = new Set<string>();
@@ -187,6 +236,13 @@ export const checkoutMoves = (
 	};
 	const failed = (index: number, operation: string, message: string) =>
 		outcomes.set(index, { _tag: "Failed", topic: topicAt(index), operation, message });
+	/** A move that was not made, or not finished: the same failure for every entry and orphan it was for. */
+	const failMove = (move: Move, operation: string, message: string) => {
+		for (const index of indexesOf(move)) failed(index, operation, message);
+		for (const { commit, shown } of orphansOf(move)) {
+			orphaned.set(commit, { _tag: "Failed", topic: shown, operation, message });
+		}
+	};
 	const entryAt = (index: number) => ledger.at(index) as InFlightEntry;
 	/**
 	 * What the entry at `index` is saved from when it is dropped: its local commit first when okfit made it, or when the
@@ -225,10 +281,21 @@ export const checkoutMoves = (
 		Effect.gen(function* () {
 			// A drop's entries with a commit to save, in the plan's order: what `result.dropped` answers in turn.
 			const saving = indexesOf(move).filter((i) => (sources.get(i)?.commits.length ?? 0) > 0);
-			// A dropped entry's retired commit leaves with it: the drop's own switch left that commit out of `HEAD`.
-			const droppedTopics =
+			const retiredOf = (topics: ReadonlyArray<string>) =>
+				ledger
+					.file()
+					.retired.filter((item) => topics.includes(item.topic))
+					.map((item) => item.commit);
+			// A dropped unfinished entry's retired commit leaves with it: the drop's own switch left that commit out of
+			// `HEAD`. Any other entry's topic may be an orphan's too, which only its own drop takes.
+			const droppedRetired =
 				move.kind === "drop"
-					? move.indexes.flatMap((i) => Option.toArray(Option.fromNullishOr(ledger.at(i)?.topic)))
+					? retiredOf(
+							move.indexes.flatMap((i) => {
+								const entry = ledger.at(i);
+								return entry !== undefined && awaitsMove(entry) ? [entry.topic] : [];
+							}),
+						)
 					: [];
 			const commits = result.localCommits.flatMap(({ topic, commit }) => {
 				const index = keep.find((at) => ledger.at(at)?.topic === topic);
@@ -292,8 +359,14 @@ export const checkoutMoves = (
 						})
 					: move.kind === "resolve" && move.from !== undefined
 						? Option.toArray(Option.fromNullishOr(ledger.at(move.index)?.topic))
-						: droppedTopics;
-			yield* ledger.dropRetired(finished);
+						: [];
+			// An orphan's item leaves here too, its change saved and the switch made (a `built` one left above).
+			const orphans = orphansOf(move);
+			yield* ledger.dropRetired([...retiredOf(finished), ...droppedRetired, ...orphans.map(({ commit }) => commit)]);
+			for (const [at, { commit, shown }] of orphans.entries()) {
+				const patch = result.dropped[saving.length + at];
+				orphaned.set(commit, droppedOutcome(shown, { commits: [commit], foreign: undefined }, patch));
+			}
 		});
 
 	/** One move: the plan, the switch, the record; queues the `notCarried` entries for Resolve. */
@@ -301,13 +374,11 @@ export const checkoutMoves = (
 		Effect.gen(function* () {
 			const leaving = indexesOf(move);
 			if (stopped) {
-				for (const index of leaving) {
-					failed(
-						index,
-						"checkout",
-						"an earlier checkout move in this run failed, so settle moved nothing more; run settle again",
-					);
-				}
+				failMove(
+					move,
+					"checkout",
+					"an earlier checkout move in this run failed, so settle moved nothing more; run settle again",
+				);
 				return;
 			}
 			const keep = move.kind === "rebuild" ? ledger.live() : ledger.live().filter((index) => !leaving.includes(index));
@@ -319,25 +390,26 @@ export const checkoutMoves = (
 				);
 				if (Result.isFailure(read)) {
 					stopped = true;
-					for (const each of leaving) {
-						failed(each, operationOf(read.failure), printable(scrub(failureText(read.failure))));
-					}
+					failMove(move, operationOf(read.failure), printable(scrub(failureText(read.failure))));
 					return;
 				}
 				sources.set(index, read.success);
 			}
 			// A drop of entries whose edits are all working changes moves nothing: they only leave the record.
-			const switching = move.kind !== "drop" || [...sources.values()].some(({ commits }) => commits.length > 0);
+			const switching =
+				move.kind !== "drop" ||
+				move.orphans.length > 0 ||
+				[...sources.values()].some(({ commits }) => commits.length > 0);
 			// Rebuilding the checkout vets every entry it keeps, so an invalid one left in place blocks the switch.
 			if (switching && (move.kind === "drop" ? keep.some((index) => blocked.has(index)) : blocked.size > 0)) {
-				for (const index of leaving) failed(index, "blocked", REASONS.blocked);
+				failMove(move, "blocked", REASONS.blocked);
 				return;
 			}
 			if (!switching) {
 				const written = yield* Effect.result(record(move, keep, emptyResult, false, sources));
 				if (Result.isFailure(written)) {
 					stopped = true;
-					for (const index of leaving) failed(index, "record", printable(scrub(failureText(written.failure))));
+					failMove(move, "record", printable(scrub(failureText(written.failure))));
 				}
 				return;
 			}
@@ -358,13 +430,16 @@ export const checkoutMoves = (
 						? Option.some({ entry: entryAt(move.index), patchPath: patchPathFor(job.gitDir, entryAt(move.index)) })
 						: Option.none(),
 				recorded: [...known],
-				drops: [...sources].flatMap(([index, { commits }]) => {
-					const [first] = commits;
-					if (first === undefined) return [];
-					// The patch is named from the recorded commit, whichever it is read from.
-					const entry = { ...entryAt(index), localCommit: entryAt(index).localCommit || first };
-					return [{ entry, patchPath: dropPatchPathFor(job.gitDir, entry), sources: commits }];
-				}),
+				drops: [
+					...[...sources].flatMap(([index, { commits }]) => {
+						const [first] = commits;
+						if (first === undefined) return [];
+						// The patch is named from the recorded commit, whichever it is read from.
+						const entry = { ...entryAt(index), localCommit: entryAt(index).localCommit || first };
+						return [{ entry, patchPath: dropPatchPathFor(job.gitDir, entry), sources: commits }];
+					}),
+					...orphansOf(move).map((orphan) => orphanDrop(job.gitDir, orphan)),
+				],
 				// Recorded before the switch, so a stop after it leaves no commit okfit made unrecorded.
 				recordBuilt: (commits) =>
 					ledger.addBuilt(commits).pipe(
@@ -393,7 +468,7 @@ export const checkoutMoves = (
 					// After the switch the listing stays, and a later drop in this run builds on it.
 					yield* ledger.addConflicted(ledger.file().conflicted).pipe(Effect.ignore);
 				}
-				for (const index of leaving) failed(index, operationOf(error), printable(scrub(failureText(error))));
+				failMove(move, operationOf(error), printable(scrub(failureText(error))));
 				return;
 			}
 			const result = attempt.success;
@@ -454,19 +529,22 @@ export const checkoutMoves = (
 					),
 				{ discard: true },
 			),
-		drop: (indexes, sources = new Map()) =>
+		drop: (indexes, sources = new Map(), orphans = []) =>
 			Effect.suspend(() => {
-				if (indexes.length === 0) return Effect.void;
+				// One a finish of this run took out already is not saved a second time.
+				const left = orphans.filter(({ commit }) => orphaned.get(commit)?._tag !== "Dropped");
+				if (indexes.length + left.length === 0) return Effect.void;
 				// A failed finish stops every later move, but not a drop: dropping is the way out of a finish that keeps failing.
 				stopped = false;
-				return drain([{ kind: "drop", indexes, sources }]);
+				return drain([{ kind: "drop", indexes, sources, orphans: left }]);
 			}),
 		run: (steps) => drain(movesOf(steps)),
-		rebuild: (index, rebuilt) => drain([{ kind: "rebuild", replace: new Map([[index, rebuilt]]) }]),
-		finish: () =>
+		rebuild: (index, rebuilt) => drain([{ kind: "rebuild", replace: new Map([[index, rebuilt]]), orphans: [] }]),
+		finish: (orphans = []) =>
 			Effect.gen(function* () {
-				const retired = ledger.file().retired;
-				if (retired.length === 0) return true;
+				const leaving = new Set(orphans.map(({ commit }) => commit));
+				const retired = ledger.file().retired.filter((item) => !leaving.has(item.commit));
+				if (retired.length + orphans.length === 0) return true;
 				// Each retired commit's entry: the one of its topic whose change is its pushed commit (no local commit).
 				const replace = new Map<number, Rebuilt>();
 				for (const item of retired) {
@@ -475,13 +553,17 @@ export const checkoutMoves = (
 					if (index === undefined || pushed === undefined || !OBJECT_ID.test(pushed)) return false;
 					replace.set(index, { as: { ...entryAt(index), localCommit: pushed }, from: Option.some(item.commit) });
 				}
-				yield* drain([{ kind: "rebuild", replace }]);
-				return ledger.file().retired.length === 0;
+				yield* drain([{ kind: "rebuild", replace, orphans }]);
+				// An orphan may be a `built` commit, which no retired item stands for: its own outcome says it left.
+				return (
+					ledger.file().retired.length === 0 && orphans.every(({ commit }) => orphaned.get(commit)?._tag === "Dropped")
+				);
 			}),
 		done: () => {
 			const sorted = (values: ReadonlySet<string>) => [...values].sort();
 			return {
 				outcomes,
+				orphans: orphaned,
 				saved: sorted(saved),
 				unapplied: sorted(unapplied),
 				// A backup this run kept is news in `saved`, never also a leftover of a later move.

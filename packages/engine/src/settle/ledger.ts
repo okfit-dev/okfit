@@ -38,8 +38,8 @@ export interface Ledger {
 	 * {@link Ledger.addConflicted} narrows the list to what it was before, plus the real conflicts. Writes on a change.
 	 */
 	readonly listConflicts: (paths: ReadonlyArray<ConflictedPath>) => Effect.Effect<void, InFlightRecordError>;
-	/** Removes the retired commits of `topics` (their entries' change is in the checkout again); writes on a change. */
-	readonly dropRetired: (topics: ReadonlyArray<string>) => Effect.Effect<void, InFlightRecordError>;
+	/** Removes the retired items naming `commits` (a finished move no longer needs them); writes on a change. */
+	readonly dropRetired: (commits: ReadonlyArray<string>) => Effect.Effect<void, InFlightRecordError>;
 	/**
 	 * Removes the retired items (matched by topic and commit) and `built` ids the checkout no longer holds, as one
 	 * write, only on a change.
@@ -124,9 +124,9 @@ export const makeLedger = (gitDir: string, initial: InFlightFile, write: boolean
 					unlisted = conflicted;
 					return setConflicted(union(conflicted, paths));
 				}),
-			dropRetired: (topics) =>
+			dropRetired: (commits) =>
 				Effect.suspend(() => {
-					const kept = retired.filter((item) => !topics.includes(item.topic));
+					const kept = retired.filter((item) => !commits.includes(item.commit));
 					if (kept.length === retired.length) return Effect.void;
 					retired = kept;
 					return persist;

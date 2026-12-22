@@ -5,6 +5,7 @@ import { OBJECT_ID, bundleRootsOf, failWith, inCheckout, isGenerated } from "../
 import type { InFlightEntry, InFlightFile, RetiredCommit } from "../submit/inflight.js";
 import { LOCAL_BRANCH } from "../submit/publish.js";
 import type { SettleJob } from "./change.js";
+import { REASONS } from "./outcome.js";
 
 /**
  * The part of a settle job a trust read needs.
@@ -97,8 +98,13 @@ export interface RetiredSplit {
 	readonly gone: ReadonlyArray<RetiredCommit>;
 }
 
-/** Whether an entry's change is only its pushed commit: what a move still to be finished leaves. */
-const awaitsMove = (entry: InFlightEntry): boolean => entry.localCommit === "" && Option.isSome(entry.pushedCommit);
+/**
+ * Whether an entry's change is only its pushed commit: what a move still to be finished leaves.
+ *
+ * @internal
+ */
+export const awaitsMove = (entry: InFlightEntry): boolean =>
+	entry.localCommit === "" && Option.isSome(entry.pushedCommit);
 
 /**
  * Splits the record's retired commits, given the ids {@link readHeld} answered. An unfinished one is kept whether held
@@ -163,6 +169,74 @@ const madeIn = (dir: string, entry: InFlightEntry, commit: string, made = madeFo
 			.readObject(dir, commit)
 			.pipe(Effect.catchTag("ObjectHashMismatchError", () => Effect.succeedNone));
 		return Option.exists(object, ({ type, text }) => type === "commit" && made(text, entry));
+	});
+
+const TOPIC_TRAILER = "Okfit-Topic: ";
+
+/** The topic the trailer block of a commit's raw text names, or `""`. */
+const topicIn = (text: string): string => {
+	const line = text
+		.replace(/\s+$/, "")
+		.split(/\r?\n/)
+		.findLast((each) => each.startsWith(TOPIC_TRAILER));
+	return line !== undefined && carries(text, [line]) ? line.slice(TOPIC_TRAILER.length) : "";
+};
+
+/**
+ * The held `built` commits no entry accounts for, each with the topic its trailers name (`""` when they name none): a
+ * checkout move would leave such a commit out of `HEAD` with its change saved nowhere, so they are treated as retired
+ * commits whose entry is gone.
+ *
+ * @remarks
+ * An entry accounts for its own `localCommit`, and for a commit carrying both its trailers while it has a local commit
+ * or is `open` (its rebuilt copy). None are answered while a move is unfinished. Fails as {@link heldBy} does.
+ *
+ * @internal
+ */
+export const strandedBuilt = (
+	job: TrustJob,
+	file: InFlightFile,
+	held: ReadonlySet<string>,
+): Effect.Effect<ReadonlyArray<RetiredCommit>, MountGitError, Git> => {
+	const named = new Set([
+		...file.entries.map((entry) => entry.localCommit),
+		...file.retired.map((item) => item.commit),
+	]);
+	const loose = [...new Set(file.built)].filter((commit) => held.has(commit) && !named.has(commit));
+	if (loose.length === 0 || splitRetired(file, held).unfinished.length > 0) return Effect.succeed([]);
+	const owners = file.entries.filter((entry) => entry.localCommit !== "" || entry.state === "open");
+	return Effect.gen(function* () {
+		const git = yield* Git;
+		const stranded: Array<RetiredCommit> = [];
+		for (const commit of loose) {
+			const object = yield* git
+				.readObject(job.dir, commit)
+				.pipe(Effect.catchTag("ObjectHashMismatchError", () => Effect.succeedNone));
+			const text = Option.match(object, { onNone: () => "", onSome: (found) => found.text });
+			if (!owners.some((entry) => madeFor(text, entry))) stranded.push({ topic: topicIn(text), commit });
+		}
+		return stranded;
+	}).pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "record-trust")));
+};
+
+/**
+ * Why a retired commit still holds the checkout back: `REASONS.unfinished` (a move to finish), `REASONS.orphanCommit`
+ * (a held commit, retired or `built`, whose entry is gone), or none. No git call when the record names neither kind.
+ * Fails as {@link heldBy} does.
+ *
+ * @internal
+ */
+export const retiredLeft = (
+	job: TrustJob,
+	file: InFlightFile,
+): Effect.Effect<Option.Option<string>, MountGitError, Git> =>
+	Effect.gen(function* () {
+		if (file.retired.length === 0 && file.built.length === 0) return Option.none();
+		// Unfinished whether held or not, so no commit is read for it.
+		if (splitRetired(file, new Set()).unfinished.length > 0) return Option.some(REASONS.unfinished);
+		const held = yield* readHeld(job, file);
+		const left = [...splitRetired(file, held).orphans, ...(yield* strandedBuilt(job, file, held))];
+		return left.length > 0 ? Option.some(REASONS.orphanCommit) : Option.none();
 	});
 
 /**

@@ -8,11 +8,11 @@ import type { MountGitError } from "../mounts/plumbing.js";
 import { UnknownCheckoutError } from "../mounts/run.js";
 import { OBJECT_ID, inCheckout, printable } from "../submit/edits.js";
 import { SubmitGitHub } from "../submit/github.js";
-import type { InFlightEntry, InFlightFile, InFlightRecordError } from "../submit/inflight.js";
+import type { InFlightEntry, InFlightFile, InFlightRecordError, RetiredCommit } from "../submit/inflight.js";
 import { InFlightRecord } from "../submit/inflight.js";
 import { withCheckoutLock } from "../submit/lock.js";
 import type { SubmitPolicy } from "../submit/policy.js";
-import { SubmitRefusal, policyOf } from "../submit/policy.js";
+import { SubmitRefusal, isTopic, policyOf } from "../submit/policy.js";
 import { NOT_CANDIDATE, checkoutOrigin, followedOf, githubSession, scrubber } from "../submit/preflight.js";
 import { LOCAL_BRANCH } from "../submit/publish.js";
 import { githubRepoRef } from "../submit/rules.js";
@@ -23,11 +23,12 @@ import { fetchTip } from "./change.js";
 import type { SettleRun, Step } from "./entry.js";
 import { invalidIndexes, recordedCommits, refusalReason, settleEntry, shownPr, shownTopic } from "./entry.js";
 import { makeLedger } from "./ledger.js";
-import type { CheckoutMoves } from "./moves.js";
+import type { CheckoutMoves, Orphan } from "./moves.js";
 import { checkoutMoves } from "./moves.js";
 import type { SettleOptions, SettleOutcome, SettleRefusalCode, SettleReport } from "./outcome.js";
 import { REASONS } from "./outcome.js";
-import { goneBuilt, heldBy, readAdoption, readHeld, splitRetired, untrustedIndexes } from "./trust.js";
+import type { RetiredSplit, TrustJob } from "./trust.js";
+import { goneBuilt, heldBy, readAdoption, readHeld, splitRetired, strandedBuilt, untrustedIndexes } from "./trust.js";
 
 /**
  * Whether a background (`remote-only`) settle may make a signed repair commit: `[settle] sign_in_background` of the
@@ -101,7 +102,9 @@ const pinDriftOf = (set: BundleSet, checkout: CheckoutEntry, head: string) =>
  * the record read again, the followed branch fetched into `refs/remotes/origin/<followed>` and read by that full ref
  * as the base. A local commit okfit made and a stopped run never recorded is recorded next; several for one entry are a
  * `Failed` `adopt` outcome, and nothing else is done. A foreground run then drops the `drop` entries first; a `drop`
- * name that matches no entry is a `Failed` outcome (`drop`, topic `""`) after the entries'. Each other entry is settled by its pull request's state
+ * name that matches no entry is a `Failed` outcome (`drop`, topic `""`) after the entries'. A commit the checkout holds
+ * and the record names with no entry left for it has a row of its own after the entries', and no checkout move is made
+ * until `drop` names every such commit. Each other entry is settled by its pull request's state
  * ({@link SettleOutcome}); its typed failure is its `Failed` outcome and the other entries still run. A foreground run
  * then makes the checkout moves (Land, Withdraw, Resolve), one switch each. The report carries one outcome per entry,
  * in record order.
@@ -172,7 +175,9 @@ export const settleCheckouts = Effect.fn("Settle.settleCheckouts")(function* (se
 			const gitDir = yield* git.gitDir(dir).pipe(inCheckout);
 			const scrub = (text: string) => scrubber(dir, tokenValue)(text.split(gitDir).join("<git-dir>"));
 			const offline = yield* record.read(gitDir);
-			if (offline.entries.length === 0) return nothingInFlight(name, options);
+			if (offline.entries.length + offline.retired.length + offline.built.length === 0) {
+				return nothingInFlight(name, options);
+			}
 			if (Result.isFailure(decided)) return refused(decided.failure.code, decided.failure.message);
 			if (Result.isFailure(origin)) {
 				const error = origin.failure;
@@ -186,6 +191,22 @@ export const settleCheckouts = Effect.fn("Settle.settleCheckouts")(function* (se
 			if (Option.isNone(repo)) {
 				return refused("not-github", `${checkout.repo} is not on github.com, so settle has no pull request to read`);
 			}
+			/** `body` under the checkout's lock, which a submit may hold already; none when another run holds it. */
+			const underLock = <A, E, R>(body: Effect.Effect<A, E, R>) =>
+				options.lockHeld === true
+					? Effect.asSome(body)
+					: withCheckoutLock(gitDir, body).pipe(
+							Effect.asSome,
+							Effect.catchTag("CheckoutBusy", () => Effect.succeedNone),
+						);
+			const busy = Option.some<SettleReport>({ _tag: "Busy", checkout: name });
+			// With no entry, only a commit the checkout still holds is left to settle: a record naming none is cleared here,
+			// before a token is asked for.
+			if (offline.entries.length === 0) {
+				const cleared = yield* underLock(pruneSettled({ checkout, dir }, gitDir, options.mode !== "check"));
+				if (Option.isNone(cleared)) return busy;
+				if (cleared.value) return nothingInFlight(name, options);
+			}
 			const resolved = yield* session.token;
 			if (Result.isFailure(resolved)) return refused("no-token", resolved.failure.message);
 			const context = yield* session.services(resolved.success);
@@ -195,15 +216,7 @@ export const settleCheckouts = Effect.fn("Settle.settleCheckouts")(function* (se
 				Effect.provideService(GitHubClient, Context.get(context, GitHubClient)),
 				Repo.provide(repo.value),
 			);
-			const locked =
-				options.lockHeld === true
-					? body
-					: withCheckoutLock(gitDir, body).pipe(
-							Effect.catchTag("CheckoutBusy", () =>
-								Effect.succeed(Option.some<SettleReport>({ _tag: "Busy", checkout: name })),
-							),
-						);
-			return yield* locked;
+			return Option.getOrElse(yield* underLock(body), () => busy);
 		}).pipe(
 			Effect.catch((error) =>
 				Effect.succeed(
@@ -230,6 +243,69 @@ const nothingInFlight = (checkout: string, options: SettleOptions): Option.Optio
 	return names.length === 0 ? Option.none() : Option.some(settledWith(checkout, names.map(dropMiss)));
 };
 
+/**
+ * What the commits the record names are to the checkout: the held ids, the retired ones split, and every held one whose
+ * entry is gone (the retired first, then the `built`), each commit once.
+ */
+const readCommits = (job: TrustJob, file: InFlightFile) =>
+	Effect.gen(function* () {
+		const held = yield* readHeld(job, file);
+		const split: RetiredSplit = splitRetired(file, held);
+		const found = [...split.orphans, ...(yield* strandedBuilt(job, file, held))];
+		const orphans: ReadonlyArray<RetiredCommit> = [...new Map(found.map((item) => [item.commit, item])).values()];
+		return { held, split, orphans };
+	});
+
+/** The `built` ids the checkout no longer holds. The branch is read only when there are ids to judge. */
+const readGoneBuilt = (job: TrustJob, file: InFlightFile, held: ReadonlySet<string>, unfinished: boolean) =>
+	Effect.gen(function* () {
+		if (file.built.length === 0) return [];
+		const git = yield* Git;
+		const branch = yield* git.currentBranch(job.dir).pipe(inCheckout);
+		return goneBuilt(file, held, { onLocal: Option.contains(branch, LOCAL_BRANCH), unfinished });
+	});
+
+/**
+ * Whether the record, read again under the lock, names nothing to settle: no entry, and no commit the checkout holds.
+ * What it still named then leaves it (`write: false`: in memory only). No network call.
+ */
+const pruneSettled = (job: TrustJob, gitDir: string, write: boolean) =>
+	Effect.gen(function* () {
+		const file = yield* (yield* InFlightRecord).read(gitDir);
+		if (file.entries.length > 0) return false;
+		const { held, split, orphans } = yield* readCommits(job, file);
+		if (orphans.length > 0) return false;
+		const ledger = yield* makeLedger(gitDir, file, write);
+		yield* ledger.prune({ retired: split.gone, built: yield* readGoneBuilt(job, file, held, false) });
+		return true;
+	});
+
+/**
+ * Each orphan with what a report shows it by: its topic when that is a topic and no entry has it, else `#<n>`, counting
+ * on from the entries by its place among the orphans.
+ */
+const nameOrphans = (file: InFlightFile, orphans: ReadonlyArray<RetiredCommit>): ReadonlyArray<Orphan> => {
+	const live = new Set(file.entries.map((entry) => entry.topic));
+	return orphans.map((item, place) => ({
+		...item,
+		shown: isTopic(item.topic) && !live.has(item.topic) ? item.topic : `#${file.entries.length + place + 1}`,
+	}));
+};
+
+/** Each orphan's row, in order: what a move came to for it, else that only a drop takes it out. */
+const orphanRows = (orphans: ReadonlyArray<Orphan>, moves: CheckoutMoves | undefined): ReadonlyArray<SettleOutcome> =>
+	orphans.map(
+		({ commit, shown }): SettleOutcome =>
+			moves?.done().orphans.get(commit) ?? {
+				_tag: "NeedsResolution",
+				topic: shown,
+				pr: 0,
+				reason: REASONS.orphanCommit,
+				paths: [],
+				check: Option.none(),
+			},
+	);
+
 /** Record order. */
 const byIndex = (a: number, b: number): number => a - b;
 
@@ -250,6 +326,11 @@ const HELD_BACK = "settle did nothing for this entry while an earlier update's c
  * reason when it is invalid or its commit is not trusted, else `Failed` `finish`. The failed move's own
  * outcomes (its real operation and diagnostic message) follow as checkout-level `Failed`, or one `finish` failure when the move could not be planned.
  * The entries in `forgotten` were dropped, or failed to be, before the finish: they keep that outcome and are not in `drops`.
+ *
+ * `orphans` are the held commits whose entry is gone; `tried` says whether the drop named every one, so a finishing move
+ * was asked for. If not, no move is made here either, a drop included. If so, they go in this drop's move too, which
+ * also runs when nothing is unfinished and entries were named with them (one of those may be what blocked the finish).
+ * Their rows follow the entries'; with no unfinished entry those rows say why, and nothing is added after them.
  */
 const unfinishedReport = (
 	run: Pick<SettleRun, "job" | "untrusted">,
@@ -257,15 +338,20 @@ const unfinishedReport = (
 	moves: CheckoutMoves,
 	drops: ReadonlySet<number>,
 	forgotten: ReadonlySet<number>,
+	orphans: ReadonlyArray<Orphan>,
+	tried: boolean,
 ) =>
 	Effect.gen(function* () {
-		const retiredOf = new Map(file.retired.map((item) => [item.topic, item.commit]));
+		const apart = new Set(orphans.map(({ commit }) => commit));
+		const retiredOf = new Map(
+			file.retired.filter((item) => !apart.has(item.commit)).map((item) => [item.topic, item.commit]),
+		);
 		const unfinished = file.entries.flatMap((entry, index) =>
 			entry.localCommit === "" && retiredOf.has(entry.topic) ? [index] : [],
 		);
 		const causes = new Map([...moves.done().outcomes].filter(([index]) => !forgotten.has(index)));
 		const own = [...drops].filter((index) => unfinished.includes(index));
-		if (own.length > 0) {
+		if (tried && (own.length > 0 || (unfinished.length === 0 && drops.size > 0))) {
 			const every = unfinished.every((index) => drops.has(index));
 			const sources = new Map(
 				own.map((index) => {
@@ -275,7 +361,7 @@ const unfinishedReport = (
 					return [index, pushed === undefined ? [retired] : [pushed, retired]] as const;
 				}),
 			);
-			yield* moves.drop((every ? [...drops] : own).sort(byIndex), sources);
+			yield* moves.drop((every ? [...drops] : own).sort(byIndex), sources, orphans);
 		}
 		const after = moves.done().outcomes;
 		const perEntry = file.entries.map((entry, index): SettleOutcome => {
@@ -307,8 +393,10 @@ const unfinishedReport = (
 			seen.add(key);
 			return [{ ...cause, topic: "" }];
 		});
+		const rows = [...perEntry, ...orphanRows(orphans, moves)];
+		if (unfinished.length === 0 || !tried) return rows;
 		return [
-			...perEntry,
+			...rows,
 			...(why.length > 0 ? why : [{ _tag: "Failed", topic: "", operation: "finish", message: NOT_PLANNED } as const]),
 		];
 	});
@@ -361,28 +449,25 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 		const git = yield* Git;
 		const record = yield* InFlightRecord;
 		const read: InFlightFile = yield* record.read(gitDir);
-		if (read.entries.length === 0) return nothingInFlight(checkout.name, options);
+		if (read.entries.length === 0 && (yield* pruneSettled({ checkout, dir }, gitDir, options.mode !== "check"))) {
+			return nothingInFlight(checkout.name, options);
+		}
 		const fail = (operation: string, message: string) =>
 			Option.some(settledFailure(checkout.name, { _tag: "Failed", topic: "", operation, message }));
 		if (options.mode === "foreground" && read.conflicted.length > 0) yield* clearUnmerged(dir, read);
 		// Which recorded commits the checkout still holds: a git failure here fails the run, and nothing is pruned.
-		const recordedHeld = yield* readHeld({ checkout, dir }, read);
-		const split = splitRetired(read, recordedHeld);
-		// Such a retired commit means an update pushed and its checkout move did not finish: nothing else may happen to the
-		// checkout until a foreground run finishes it, so any other mode reports that and touches nothing (no fetch, no
-		// push, no record write).
-		if (split.unfinished.length + split.orphans.length > 0 && options.mode !== "foreground") {
+		const { held: recordedHeld, split, orphans: heldOrphans } = yield* readCommits({ checkout, dir }, read);
+		// An unfinished one means an update pushed and its checkout move did not finish, and an orphan would be lost by a
+		// move: nothing else may happen to the checkout until a foreground run finishes or drops it, so any other mode
+		// reports that and touches nothing (no fetch, no push, no record write).
+		if (split.unfinished.length + heldOrphans.length > 0 && options.mode !== "foreground") {
 			return Option.some(
 				settledWith(
 					checkout.name,
-					read.entries.map(
-						(entry, index): SettleOutcome => ({
-							_tag: "NeedsForeground",
-							topic: shownTopic(entry, index),
-							pr: shownPr(entry),
-							action: "finish",
-						}),
-					),
+					[
+						...read.entries.map((entry, index) => ({ topic: shownTopic(entry, index), pr: shownPr(entry) })),
+						...nameOrphans(read, heldOrphans).map(({ shown }) => ({ topic: shown, pr: 0 })),
+					].map((row): SettleOutcome => ({ _tag: "NeedsForeground", ...row, action: "finish" })),
 				),
 			);
 		}
@@ -452,17 +537,23 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 		// branch holds, which no move could leave out of `HEAD`.
 		const inBase = yield* heldBy(
 			job,
-			split.orphans.map((item) => item.commit),
+			heldOrphans.map((item) => item.commit),
 			job.base,
 		);
-		// So does a rebuilt commit's id the checkout no longer holds. The branch is read only when there are ids to judge,
-		// and a read that fails fails the run.
-		const onLocal =
-			file.built.length > 0 && Option.contains(yield* git.currentBranch(dir).pipe(inCheckout), LOCAL_BRANCH);
+		// So does a rebuilt commit's id the checkout no longer holds, or the followed branch does. A read that fails fails
+		// the run.
 		yield* run.ledger.prune({
 			retired: [...split.gone, ...split.orphans.filter((item) => inBase.has(item.commit))],
-			built: goneBuilt(file, held, { onLocal, unfinished: split.unfinished.length > 0 }),
+			built: [
+				...(yield* readGoneBuilt(job, file, held, split.unfinished.length > 0)),
+				...file.built.filter((commit) => inBase.has(commit)),
+			],
 		});
+		const orphans = nameOrphans(
+			file,
+			heldOrphans.filter((item) => !inBase.has(item.commit)),
+		);
+		if (file.entries.length + orphans.length === 0) return nothingInFlight(checkout.name, options);
 		// The commits the record names include the ones a submit retired that HEAD may still hold.
 		const moves =
 			options.mode === "foreground"
@@ -470,18 +561,22 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 				: undefined;
 
 		// Drops are matched first: a topic matched exactly, or `#<n>` (by position, from 1) for an entry whose topic is
-		// not a topic. A name that matches nothing is reported, never echoed.
+		// not a topic. An orphan is matched by what its row shows. A name that matches nothing is reported, never echoed.
 		const matchesOf = (name: string) =>
 			file.entries.flatMap((entry, index) => (shownTopic(entry, index) === name ? [index] : []));
-		const drops = new Set((options.drop ?? []).flatMap(matchesOf));
-		const missed = (options.drop ?? []).filter((name) => matchesOf(name).length === 0).length;
+		const names = new Set(options.drop ?? []);
+		const drops = new Set([...names].flatMap(matchesOf));
+		const missed = (options.drop ?? []).filter(
+			(name) => matchesOf(name).length === 0 && !orphans.some(({ shown }) => shown === name),
+		).length;
 		const misses = Array.from({ length: missed }, dropMiss);
 
 		// A dropped entry whose commit the checkout does not hold leaves the record with no checkout move, so neither a
 		// stray commit nor a finish that fails holds it back. Unless `HEAD` may hold a rebuilt copy of one: then only a move
-		// takes that copy out of the checkout.
+		// takes that copy out of the checkout. An orphan is no entry's copy.
 		const locals = new Set(file.entries.map((entry) => entry.localCommit));
-		const copyHeld = file.built.some((commit) => held.has(commit) && !locals.has(commit));
+		const strays = new Set(orphans.map(({ commit }) => commit));
+		const copyHeld = file.built.some((commit) => held.has(commit) && !locals.has(commit) && !strays.has(commit));
 		const isLoose = (index: number) => {
 			const local = file.entries[index]?.localCommit ?? "";
 			return local !== "" && !held.has(local);
@@ -492,15 +587,19 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 
 		// First the move an earlier update could not finish (the gate above sent any other mode away): only once it is
 		// made does anything else run. Failing, nothing else moves, pushes or is written, but a drop of an unfinished
-		// entry itself (the way out of a finish that keeps failing).
+		// entry itself (the way out of a finish that keeps failing). While the checkout holds an orphan, any move would take
+		// it out of `HEAD`: none is made unless the drop names every one, and then the first one saves them.
 		let outcomes: ReadonlyArray<SettleOutcome>;
-		if (moves !== undefined && !(yield* moves.finish())) {
+		const named = orphans.every(({ shown }) => names.has(shown));
+		if (moves !== undefined && !(named && (yield* moves.finish(orphans)))) {
 			outcomes = yield* unfinishedReport(
 				run,
 				{ ...file, retired: run.ledger.file().retired },
 				moves,
 				moving,
 				forgotten,
+				orphans,
+				named,
 			);
 		} else {
 			if (moves !== undefined) yield* moves.drop([...moving].sort(byIndex));
@@ -521,7 +620,7 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 			}
 			if (moves !== undefined) yield* moves.run([...steps.values()]);
 			const moved = moves?.done().outcomes;
-			outcomes = file.entries.map((entry, index): SettleOutcome => {
+			const settled = file.entries.map((entry, index): SettleOutcome => {
 				const made = moved?.get(index);
 				if (made !== undefined) return made;
 				const step = steps.get(index);
@@ -534,6 +633,7 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 					message: "settle did not move the checkout",
 				};
 			});
+			outcomes = [...settled, ...orphanRows(orphans, moves)];
 		}
 		const movedTo = moves?.done();
 

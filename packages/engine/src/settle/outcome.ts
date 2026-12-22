@@ -31,7 +31,8 @@ export interface SettleOptions {
 	/**
 	 * In-flight entries to forget, foreground only (any other mode is `Refused` `drop-needs-foreground`): a topic,
 	 * matched exactly, or `#<n>` (the entry's position in the record, from 1, as a report names an entry whose topic is
-	 * not a topic). Their pull requests and the remote are never touched.
+	 * not a topic). Their pull requests and the remote are never touched. The name of a `REASONS.orphanCommit` row takes
+	 * that commit out of the checkout, its change saved; every such commit must be named in one run.
 	 */
 	readonly drop?: ReadonlyArray<string>;
 }
@@ -102,7 +103,8 @@ export type SettleRefusalCode = SubmitRefusal["code"] | "drop-needs-foreground" 
  * What settle came to for one checkout.
  *
  * @remarks
- * `Settled` holds one outcome per in-flight entry, in record order, and per checkout: `behind`, the commits the
+ * `Settled` holds one outcome per in-flight entry, in record order, then one (`pr` `0`) per commit the checkout holds
+ * and the record names whose entry is gone, and per checkout: `behind`, the commits the
  * fetched followed branch has beyond the checkout's `HEAD`; `pinDrift`, whether the checkout's `HEAD` differs from the
  * gitlink the consumer's index records (false when it records none); `onFollowed`, whether the checkout is on its
  * followed branch; `conflicted`, the paths the record lists as holding conflict markers settle wrote; and, from the
@@ -174,6 +176,8 @@ export const REASONS = {
 		"the in-flight entry does not name okfit's own branch for its topic, so okfit will not act on it; drop it with okfit bundles settle <checkout> --drop <topic or '#n'>, naming every invalid entry of the checkout in the same run (repeat --drop)",
 	untrustedCommit:
 		"the in-flight entry names a local commit that is neither in this checkout nor one okfit made for it, so okfit will not push or rebuild it; dropping the entry is the user's call: okfit bundles settle <checkout> --drop <topic or '#n'>",
+	orphanCommit:
+		"this checkout holds a commit of an earlier update whose in-flight entry is gone, so okfit will not move the checkout; dropping it is the user's call: okfit bundles settle <checkout> --drop <topic or '#n'> saves its change as a patch and takes it out of the checkout (repeat --drop to name every such commit in one run)",
 } as const;
 
 /**
@@ -215,6 +219,7 @@ export const REASON_NEXT: { readonly [K in keyof typeof REASONS]: SettleNext } =
 	dropMiss: "none",
 	dropNeedsOne: "none",
 	untrustedCommit: "drop",
+	orphanCommit: "drop",
 };
 
 const NEXT_BY_REASON: ReadonlyMap<string, SettleNext> = new Map(

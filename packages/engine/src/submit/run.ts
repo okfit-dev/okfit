@@ -10,6 +10,7 @@ import { UnknownCheckoutError } from "../mounts/run.js";
 import type { SettleJob } from "../settle/change.js";
 import type { SettleReport } from "../settle/outcome.js";
 import { REASONS } from "../settle/outcome.js";
+import { retiredLeft } from "../settle/trust.js";
 import type { CheckoutEdits } from "./edits.js";
 import { ReplayConflict, collectEdits, printable, inCheckout as untrusted, untrustedConfigMessage } from "./edits.js";
 import type { PullRequestStanding } from "./github.js";
@@ -216,6 +217,15 @@ const resolveTopicOf = (hold: InFlightEntry, topic: string): { readonly resolveT
 	hold.state === "needs-resolution" && hold.topic !== topic && isTopic(hold.topic) ? { resolveTopic: hold.topic } : {};
 
 const BUSY_MESSAGE = "another okfit run holds this checkout; run okfit bundles submit again once it is done";
+
+/**
+ * What a check adds to `REASONS.orphanCommit`: the settle step of a real submit fetches first, and removes from the
+ * record a commit the followed branch already holds.
+ *
+ * @internal
+ */
+export const ORPHAN_UNFETCHED =
+	"this check did not fetch, so a submit goes through if the followed branch already holds that commit";
 
 /**
  * Whether the checkout sits on `okf/local`, or why a submit must not start (`refusal`). Every in-flight change recorded
@@ -479,8 +489,16 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 					);
 
 				if (options.check) {
-					// An earlier update's checkout move is unfinished: a real submit is refused for it, so the check says so.
-					if (inflight.retired.length > 0) return yield* refused(name, "unsettled", REASONS.unfinished);
+					// An earlier update's checkout move is unfinished, or left a commit no entry names: a real submit is refused
+					// for it, so the check says so.
+					const left = Option.getOrUndefined(yield* retiredLeft({ checkout, dir }, inflight));
+					if (left !== undefined) {
+						return yield* refused(
+							name,
+							"unsettled",
+							left === REASONS.orphanCommit ? `${left}; ${ORPHAN_UNFETCHED}` : left,
+						);
+					}
 					const markers = yield* unresolvedConflicts(dir, inflight.conflicted);
 					if (markers.unresolved.length > 0) return yield* refuseUnresolved(markers.unresolved);
 					const marked = entries.find((entry) => entry.state === "needs-resolution" && entry.topic !== options.topic);
@@ -548,12 +566,12 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 					}
 
 					// The settle step: a pull request merged or closed since the last submit is landed or withdrawn first, a
-					// conflict resolved into the checkout, a failed check marked. Only a pull-request checkout with something in
-					// flight has anything to settle. It may move the checkout, so the edits are read again after it.
+					// conflict resolved into the checkout, a failed check marked. Only a pull-request checkout whose
+					// record names something has anything to settle. It may move the checkout, so the edits are read again after it.
 					let file = yield* record.read(gitDir);
 					let current = edits;
 					let reports: ReadonlyArray<SettleReport> = [];
-					if (policy.flow === "pull-request" && file.entries.length > 0) {
+					if (policy.flow === "pull-request" && file.entries.length + file.retired.length + file.built.length > 0) {
 						reports = yield* settleFirst(set, checkout, options.token);
 						settled = settledBy(reports, file.conflicted);
 						file = yield* record.read(gitDir);
@@ -561,8 +579,10 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 						notCarried = current.notCarried;
 						if (current.paths.length === 0) return nothingFor(current, file);
 					}
-					// An earlier update's checkout move the settle step could not finish: nothing goes out, for any topic.
-					if (file.retired.length > 0) return yield* refused(name, "unsettled", REASONS.unfinished);
+					// An earlier update's checkout move the settle step could not finish, or a commit only a drop takes out: nothing
+					// goes out, for any topic.
+					const left = Option.getOrUndefined(yield* retiredLeft({ checkout, dir }, file));
+					if (left !== undefined) return yield* refused(name, "unsettled", left);
 
 					// Conflict markers settle wrote refuse every topic until resolved; a resolved path leaves the list.
 					const markers = yield* unresolvedConflicts(dir, file.conflicted);
