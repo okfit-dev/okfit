@@ -62,8 +62,9 @@ export interface MemoizedInput<T extends CheckReads> {
 	readonly file: string | undefined;
 	readonly values: ReadValues<T>;
 	/**
-	 * The codes of the check configured `off` for this root, so a check that weighs one code at a cost (a digest, a
-	 * lookup) can skip it. The runner reruns the check when a code's severity changes, so the set is as current as the
+	 * The codes of the check no finding of this run can have, so a check that weighs one code at a cost (a digest, a
+	 * lookup) can skip it: for a document-scope check those `off` at its file, for any other those `off` in every file.
+	 * A code that is `off` in `[lint]` and set by an override is therefore not in the set of a bundle run. The runner reruns the check when a code's severity changes, so the set is as current as the
 	 * result. Absent when the caller says nothing, which means none is off.
 	 */
 	readonly off?: ReadonlySet<string> | undefined;

@@ -764,7 +764,7 @@ export const okfitConfigFields = Schema.Struct({
 			.annotate({
 				title: "Overrides",
 				description:
-					"Severities and rule settings for some of the files, keyed by an id of your choice. An override beats the base tables for the files it selects; when several select a file they apply in the order of their ids, and the last one that sets a key wins. Tables with the same id in several config layers merge.",
+					"Severities and rule settings for some of the files, keyed by an id of your choice. An override beats the base tables for the files it selects; when several select a file they apply in the order of their ids, and the last one that sets a code wins. An override's `[lint.markdown] default` sets every code of the family that the same override does not name, even one that an earlier override or the base table names. Tables with the same id in several config layers merge.",
 			}),
 	),
 	types: Schema.optionalKey(

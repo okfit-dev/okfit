@@ -153,7 +153,8 @@ export const LintTable = Schema.Struct({
 	config_unknown_key: Schema.optionalKey(
 		LintLevel.annotate({
 			title: "config-unknown-key",
-			description: 'The config file declares a top-level key the schema does not recognize. Default "warn".',
+			description:
+				'The config file holds a key okfit ignores: one it does not know, at the top level or inside a table, or a [lint.<namespace>] table or key that sets nothing under the bundle\'s profile. Default "warn".',
 			default: "warn",
 		}),
 	),

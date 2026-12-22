@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { StoreDocument } from "@effected/schemastore";
-import { Result, Schema } from "effect";
+import { Result, Schema, SchemaAST } from "effect";
 import { CORE_CODE_NAMESPACES } from "../src/CoreCode.js";
 import { LintTable } from "../src/LintTable.js";
 import {
@@ -64,6 +64,18 @@ describe("okfitConfigDocumentFields", () => {
 			"tags",
 			"types",
 		]);
+	});
+
+	it("describes config_unknown_key and overrides as they behave", () => {
+		// Descriptions editors show, so they say what the check reports and which override wins.
+		const unknown = LintTable.fields.config_unknown_key.ast;
+		const said = SchemaAST.resolveDescription(unknown) ?? "";
+		assert.notInclude(said, "a top-level key the schema does not recognize");
+		assert.include(said, "at the top level or inside a table");
+		assert.include(said, "sets nothing");
+		const overrides = properties().overrides.description as string;
+		assert.include(overrides, "`[lint.markdown] default`");
+		assert.include(overrides, "even one that an earlier override or the base table names");
 	});
 
 	it("keeps title and description on the checked name and repo strings", () => {

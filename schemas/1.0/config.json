@@ -907,7 +907,7 @@
 						"error"
 					],
 					"title": "config-unknown-key",
-					"description": "The config file declares a top-level key the schema does not recognize. Default \"warn\".",
+					"description": "The config file holds a key okfit ignores: one it does not know, at the top level or inside a table, or a [lint.<namespace>] table or key that sets nothing under the bundle's profile. Default \"warn\".",
 					"default": "warn",
 					"x-taplo": {
 						"docs": {
@@ -2401,7 +2401,7 @@
 									"error"
 								],
 								"title": "config-unknown-key",
-								"description": "The config file declares a top-level key the schema does not recognize. Default \"warn\".",
+								"description": "The config file holds a key okfit ignores: one it does not know, at the top level or inside a table, or a [lint.<namespace>] table or key that sets nothing under the bundle's profile. Default \"warn\".",
 								"default": "warn",
 								"x-taplo": {
 									"docs": {
@@ -3503,7 +3503,7 @@
 				"pattern": "^[a-z][a-z0-9-]{0,63}$"
 			},
 			"title": "Overrides",
-			"description": "Severities and rule settings for some of the files, keyed by an id of your choice. An override beats the base tables for the files it selects; when several select a file they apply in the order of their ids, and the last one that sets a key wins. Tables with the same id in several config layers merge."
+			"description": "Severities and rule settings for some of the files, keyed by an id of your choice. An override beats the base tables for the files it selects; when several select a file they apply in the order of their ids, and the last one that sets a code wins. An override's `[lint.markdown] default` sets every code of the family that the same override does not name, even one that an earlier override or the base table names. Tables with the same id in several config layers merge."
 		},
 		"types": {
 			"type": "object",

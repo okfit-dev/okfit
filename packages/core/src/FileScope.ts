@@ -72,7 +72,10 @@ export interface ScopedSeverity {
 // Keyed by the array itself: a config is resolved once and then asked about every file of the bundle.
 const compiled = new WeakMap<ReadonlyArray<string>, GlobSet | undefined>();
 
-/** The set `files` compiles to, or `undefined` for one that does not compile (decode refuses it; a config built by hand may hold it). */
+/**
+ * The set `files` compiles to, or `undefined` for one that does not compile. Decode refuses an entry that does not compile
+ * alone, but the entries share one expansion budget here, so a very long list may still fail; so may a config built by hand.
+ */
 const globSetOf = (files: ReadonlyArray<string>): GlobSet | undefined => {
 	if (compiled.has(files)) return compiled.get(files);
 	const set = Result.getOrUndefined(GlobSet.compileResult(files));
