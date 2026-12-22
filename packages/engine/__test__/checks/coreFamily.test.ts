@@ -14,6 +14,8 @@ import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned, v
 // A check of a core-owned family, driven from a run to the JSON report. No such check is registered yet, so a fixture is.
 
 const CODE = "markdown/line-length";
+/** The family is off until a key sets it. */
+const ON = { markdown: { line_length: "error" } } as const;
 const SEED = { [`${ROOT}/a.md`]: moduleConcept("A"), [`${ROOT}/b.md`]: moduleConcept("B") };
 
 const lines = (failWith?: () => unknown) =>
@@ -56,7 +58,7 @@ const report = (
 describe("a core-owned family's check", () => {
 	it.effect("reports under the family's source, as lint, and exits 1", () =>
 		Effect.gen(function* () {
-			const { found, run } = yield* report(lines());
+			const { found, run } = yield* report(lines(), ON);
 			assert.deepStrictEqual(
 				found.map(({ source, file, code, severity }) => [source, file, code, severity]),
 				[["markdown", "a.md", CODE, "error"]],
@@ -95,9 +97,22 @@ describe("a core-owned family's check", () => {
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
+	it.effect("does not run while nothing sets it, and takes the family's default", () =>
+		Effect.gen(function* () {
+			const unset = lines();
+			assert.deepStrictEqual((yield* report(unset)).found, []);
+			assert.deepStrictEqual(unset.runs, []);
+			const { found } = yield* report(lines(), { markdown: { default: "warn" } });
+			assert.deepStrictEqual(
+				found.map((d) => [d.code, d.severity]),
+				[[CODE, "warning"]],
+			);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
 	it.effect("is not silenced by a profile's code of the same local name", () =>
 		Effect.gen(function* () {
-			const { found } = yield* report(lines(), {}, Option.some(SHADOWING));
+			const { found } = yield* report(lines(), ON, Option.some(SHADOWING));
 			assert.deepStrictEqual(
 				found.map((d) => [d.code, d.severity]),
 				[[CODE, "error"]],
@@ -107,7 +122,10 @@ describe("a core-owned family's check", () => {
 
 	it.effect("that fails on every document leaves one folded lint error", () =>
 		Effect.gen(function* () {
-			const { found } = yield* report(lines(() => "the parser is gone"));
+			const { found } = yield* report(
+				lines(() => "the parser is gone"),
+				ON,
+			);
 			assert.strictEqual(found.length, 2);
 			const folded = foldCheckFailures(found);
 			assert.deepStrictEqual(

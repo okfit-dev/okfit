@@ -71,7 +71,14 @@ export type {
 	TypeRules,
 } from "./Facts.js";
 export { Facts, ProfileFacts, TYPE_RULE_KEYS } from "./Facts.js";
-export { FileKind } from "./FileScope.js";
+export type {
+	FileSelector,
+	FileSubject,
+	ResolvedSeverity,
+	ScopedSeverity,
+	SeverityOverride,
+} from "./FileScope.js";
+export { FileKind, selectsFile, severitiesOf, severityAt } from "./FileScope.js";
 export { Generated } from "./Generated.js";
 export {
 	GENERATED_AT_TOLERANCE,

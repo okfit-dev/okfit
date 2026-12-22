@@ -101,9 +101,9 @@ export interface DescribeChecksInput {
 }
 
 /**
- * The severity one code resolves to under the config: a core lint code reads its `[lint]` key, a core-owned family's code
- * its `[lint.<family>]` key (else `error`), a profile's code its `[lint.<namespace>]` key, else the default the profile's
- * manifest declares for it (`error` when it declares none), and any other code is an `error`.
+ * The severity one code resolves to under the config: a core lint code reads its `[lint]` key; a core-owned family's code
+ * its `[lint.<family>]` key, else that table's `default`, else `off`; a profile's code its `[lint.<namespace>]` key, else
+ * the default the profile's manifest declares for it (`error` when it declares none); any other code is an `error`.
  */
 const severityOfCode = (
 	config: OkfitConfig,

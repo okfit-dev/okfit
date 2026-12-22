@@ -17,9 +17,12 @@ import {
 	SchemaTransformation,
 } from "effect";
 import { Actor, ActorPattern } from "./Actor.js";
-import type { DiagnosticSeverity, LintCode } from "./Diagnostic.js";
+import type { MarkdownCode } from "./CoreCode.js";
+import { coreNamespaceOf } from "./CoreCode.js";
+import type { LintCode } from "./Diagnostic.js";
 import { isLintCode } from "./Diagnostic.js";
-import { FileKind } from "./FileScope.js";
+import type { FileSubject, ResolvedSeverity, ScopedSeverity, SeverityOverride } from "./FileScope.js";
+import { FileKind, severityAt } from "./FileScope.js";
 import { INTEGRITY_KEY } from "./Integrity.js";
 import { controlCharacterProblem } from "./internal/controlCharacter.js";
 import { hiddenIssue, hiddenText, keysAreVisible, nameIsVisible, namesAreVisible } from "./internal/hiddenNames.js";
@@ -1330,7 +1333,7 @@ const DEFAULT_LINT: Required<typeof LintTable.Type> = {
 	shape_section_words: "warn",
 };
 
-const toSeverity = (level: LintLevel): DiagnosticSeverity | "off" => (level === "warn" ? "warning" : level);
+const toSeverity = (level: LintLevel): ResolvedSeverity => (level === "warn" ? "warning" : level);
 
 /**
  * The defaults a profile's manifest declares for its codes: its `[codes]` table, keyed by the code's local name (the
@@ -1340,27 +1343,64 @@ const toSeverity = (level: LintLevel): DiagnosticSeverity | "off" => (level === 
  */
 export type ProfileCodeDefaults = Readonly<Record<string, { readonly default: LintLevel }>>;
 
+type ConfigurableCode = LintCode | MarkdownCode | ProfileCode;
+
+/**
+ * What one `[lint]`-shaped table (the config's own, or an override's) sets for a code: a core code's key; else the key of
+ * the code in its namespace's sub-table; else, for a family core owns, that sub-table's `default`. In a profile's
+ * sub-table `default` sets nothing. A code with no `/` that is no core code has no key.
+ */
+const levelSetIn = (lint: LintConfig | undefined, code: ConfigurableCode): LintLevel | undefined => {
+	if (isLintCode(code)) return lint?.[LINT_KEY[code]];
+	const slash = code.indexOf("/");
+	if (slash === -1) return undefined;
+	const table = lintNamespaceTable(lint, code.slice(0, slash));
+	return (
+		lintLevelIn(table, lintKeyFor(code.slice(slash + 1))) ??
+		(coreNamespaceOf(code) === undefined ? undefined : lintLevelIn(table, "default"))
+	);
+};
+
+/** The level of a code no table sets. A code that belongs to nobody (the types forbid it) fails closed, as an error. */
+const defaultLevelOf = (code: ConfigurableCode, declared: ProfileCodeDefaults | undefined): LintLevel => {
+	if (isLintCode(code)) return DEFAULT_LINT[LINT_KEY[code]];
+	if (coreNamespaceOf(code) !== undefined) return "off";
+	const slash = code.indexOf("/");
+	if (slash === -1 || declared === undefined) return "error";
+	const local = code.slice(slash + 1);
+	return (Object.hasOwn(declared, local) ? declared[local]?.default : undefined) ?? "error";
+};
+
+const scopedSeverityFor = (
+	config: OkfitConfig,
+	code: ConfigurableCode,
+	declared?: ProfileCodeDefaults,
+): ScopedSeverity => {
+	// With no declared type every type would be unknown, so no override turns the code on either.
+	if (code === "unknown-type" && Object.keys(config.types ?? {}).length === 0)
+		return { severity: "off", overrides: [] };
+	const overrides: Array<SeverityOverride> = [];
+	const tables = config.overrides ?? {};
+	// The default sort is by code unit: the order the overrides apply in, whatever the locale or the order in the file.
+	for (const id of Object.keys(tables).sort()) {
+		const { files, kinds, lint } = tables[id] ?? {};
+		const level = levelSetIn(lint, code);
+		if (level === undefined) continue;
+		overrides.push({
+			...(files === undefined ? {} : { files }),
+			...(kinds === undefined ? {} : { kinds }),
+			severity: toSeverity(level),
+		});
+	}
+	return { severity: toSeverity(levelSetIn(config.lint, code) ?? defaultLevelOf(code, declared)), overrides };
+};
+
 const severityFor = (
 	config: OkfitConfig,
-	code: LintCode | ProfileCode,
+	code: ConfigurableCode,
 	declared?: ProfileCodeDefaults,
-): DiagnosticSeverity | "off" => {
-	if (isLintCode(code)) {
-		if (code === "unknown-type" && Object.keys(config.types ?? {}).length === 0) return "off";
-		const key = LINT_KEY[code];
-		return toSeverity(config.lint?.[key] ?? DEFAULT_LINT[key]);
-	}
-	// `<namespace>/<local>`: the namespace's sub-table, else the manifest's default, else error. A code with no `/` is no
-	// profile code at all (the `ProfileCode` type forbids it): it fails closed.
-	const slash = code.indexOf("/");
-	if (slash === -1) return "error";
-	const namespace = code.slice(0, slash);
-	const local = code.slice(slash + 1);
-	const level =
-		lintLevelIn(lintNamespaceTable(config.lint, namespace), lintKeyFor(local)) ??
-		(declared !== undefined && Object.hasOwn(declared, local) ? declared[local]?.default : undefined);
-	return toSeverity(level ?? "error");
-};
+	at?: FileSubject,
+): ResolvedSeverity => severityAt(scopedSeverityFor(config, code, declared), at);
 
 const lintCodeInfo = (code: LintCode): { readonly default: LintLevel; readonly description: string } => {
 	const key = LINT_KEY[code];
@@ -1421,14 +1461,24 @@ export const OkfitConfig: Schema.Codec<OkfitConfig, Record<string, unknown>> & {
 	readonly DEFAULTS: OkfitConfig;
 	readonly merge: (base: OkfitConfig, override: OkfitConfig) => OkfitConfig;
 	/**
-	 * The severity a code reports at, or `"off"`. A core code reads its `[lint]` key; a profile's code is always
-	 * `<namespace>/<name>` and reads `[lint.<namespace>]`, else `declared[<name>].default`, else error. `declared` is the profile manifest's `[codes]`.
+	 * What a code resolves to: a base severity, and each `[overrides.<id>]` whose `lint` sets the code, in id order (by
+	 * code unit). In one table a core code reads its key, a `<namespace>/<name>` code its key in `[lint.<namespace>]`, and a
+	 * code of a family core owns (`markdown/<alias>`) then reads that table's `default`. A base that sets nothing is the core
+	 * code's default, `"off"` for such a family, and `declared[<name>].default`, else error, for a profile's code: `declared`
+	 * is the profile manifest's `[codes]`. `unknown-type` is off everywhere while no type is declared.
 	 */
+	readonly scopedSeverityFor: (
+		config: OkfitConfig,
+		code: LintCode | MarkdownCode | ProfileCode,
+		declared?: ProfileCodeDefaults,
+	) => ScopedSeverity;
+	/** The severity a code reports at in the file `at`, or `"off"`: `scopedSeverityFor` read there. With no file, the base severity. */
 	readonly severityFor: (
 		config: OkfitConfig,
-		code: LintCode | ProfileCode,
+		code: LintCode | MarkdownCode | ProfileCode,
 		declared?: ProfileCodeDefaults,
-	) => DiagnosticSeverity | "off";
+		at?: FileSubject,
+	) => ResolvedSeverity;
 	/**
 	 * What the `[lint]` table says of a core code: the level it reports at when the config sets none (`unknown-type`, which is
 	 * off while no type is declared, reports it as `error` here) and the words that say what a finding with it means.
@@ -1439,6 +1489,7 @@ export const OkfitConfig: Schema.Codec<OkfitConfig, Record<string, unknown>> & {
 	fields: okfitConfigFields.fields,
 	DEFAULTS,
 	merge,
+	scopedSeverityFor,
 	severityFor,
 	lintCodeInfo,
 	read,

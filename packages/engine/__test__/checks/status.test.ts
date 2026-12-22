@@ -485,7 +485,7 @@ describe("describeChecks for a profile whose code did not load", () => {
 		const held = notLoaded("disallowed");
 		const shadowing: LoadedProfile = {
 			...held,
-			manifest: { ...held.manifest, codes: { "line-length": { description: "x", default: "off" } }, checks: {} },
+			manifest: { ...held.manifest, codes: { "line-length": { description: "x", default: "error" } }, checks: {} },
 		};
 		const family = probe({
 			id: "family",
@@ -495,6 +495,6 @@ describe("describeChecks for a profile whose code did not load", () => {
 			reads: {},
 		}).check;
 		const [entry] = describeChecksOver([family], { config: DEFAULTS, profile: Option.some(shadowing) });
-		assert.deepStrictEqual([entry?.source, entry?.severity, entry?.status], ["markdown", "error", "implemented"]);
+		assert.deepStrictEqual([entry?.source, entry?.severity, entry?.status], ["markdown", "off", "disabled-by-config"]);
 	});
 });
