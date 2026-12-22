@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T04:21:38Z
+  at: 2026-12-22T04:59:14Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: 0376191822449de4
+    body: 8744049bd49472c4
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -472,7 +472,7 @@ drifted concept of any other type, that does not hold the current binding by
 you (a drifted concept is re-offered); `--type <Type>` (repeatable) narrows or
 replaces that selection, and then only the named types are taken, drifted or not; `status: draft` and `deprecated` concepts and ones you
 already verified are reported as skipped, each line naming its next step (a draft: `okfit verify <id> --stable` to settle it or `--draft` to keep it; a deprecated one: set its status, or `okfit verify <id> --stable`; an already-verified one: nothing to do, and if it is past `stale_after`, `okfit stale --verify` rolls that date forward; an id list attests drafts and deprecated concepts, only a batch skips them; the suggested command works unless the concept is also not current, and then its refusal says what to do) (`VerifyBatchEnvelope.skipped[].reason`
-is `draft`, `deprecated`, `unknown-status`, `already-verified`, `not-current`, `changed-during-read` (a concept that changed while the bundle was being read: it was not considered, run the batch again) or `symlinked` (the concept is, or sits under, a link that stays inside the bundle, so nothing is written through it; verify the file it points to; a file that becomes a link between the plan and its write is skipped the same way, never an error that stops the run half way; a link swapped in between the kit's last check and its rename call can still redirect that one call) or `symlink-escape` (the same for a link that leaves the bundle or cannot be resolved, as sync tells the two apart; the loader drops such a file, so it is a skip only when the link appeared after the plan, and the line does not send you to the file the link points to); `already-verified` now means you hold the current binding, whose entry is current by §5.3, so a verification made before the concept's last change is not skipped). The dry run prints one fragment per concept in write
+is `draft`, `deprecated`, `unknown-status`, `already-verified`, `not-current`, `changed-during-read` (a concept that changed while the bundle was being read, or was edited or deleted between the load and its write: nothing is written to it, run the batch again), `changed-since-shown` (a concept picked in a picker that changed or was removed since the list showed it: nothing is written to it, the others are verified and the exit code is `0`; run the picker again), `content-unhashable` (a picked concept whose content cannot be hashed, so there is nothing to bind a verification to; the others are verified) or `symlinked` (the concept is, or sits under, a link that stays inside the bundle, so nothing is written through it; verify the file it points to; a file that becomes a link between the plan and its write is skipped the same way, never an error that stops the run half way; a link swapped in between the kit's last check and its rename call can still redirect that one call) or `symlink-escape` (the same for a link that leaves the bundle or cannot be resolved, as sync tells the two apart; the loader drops such a file, so it is a skip only when the link appeared after the plan, and the line does not send you to the file the link points to); `already-verified` now means you hold the current binding, whose entry is current by §5.3, so a verification made before the concept's last change is not skipped). The dry run prints one fragment per concept in write
 order so the set can be confirmed before anything is spliced; a single
 unsupported `verified` shape fails the whole batch with nothing written.
 `--stable` or `--draft` sets `status` in the same write as the attestation,
@@ -545,8 +545,10 @@ and never stops the others. The writes are the one-bundle writers, run once per 
   `64` for a usage-tier failure). A lone read-only bundle is `64` (refused before the picker
   opens), while several read-only bundles are skipped and the run exits `0`: read-only is a
   declared state, not a failure. Ctrl-C between bundles leaves the earlier bundles written and
-  the later ones untouched, and exits `130`. The picker attests a concept's content as it is when
-  written, not as it was previewed (a follow-up will carry the previewed digest).
+  the later ones untouched, and exits `130`. Each row carries the content digest of what
+  the list was made from, and a concept whose content differs when it is written is skipped as
+  `changed-since-shown`. A row whose content cannot be hashed is still listed. The digest leaves out
+  `status`, `generated`, `stale_after` and `verified`, so a change to those alone is not a change.
 - *JSON* (`--format json`, batch only; the picker needs a terminal). One present bundle
   prints the bare `VerifyBatchEnvelope` it always did. Several print one array with an
   envelope per bundle in set order, once, at the end. Each names its `bundle`. A bundle
@@ -559,7 +561,12 @@ On a drifted concept, for a human audience on an interactive terminal,
 commit at or before the bound `at` to the working tree and asks to confirm;
 an `unbound` concept has no baseline, so it says so instead. `--no-diff`
 skips the diff and the confirm. Non-interactive and JSON runs carry no diff;
-the single-concept envelope gains an optional `prior_integrity`.
+the single-concept envelope gains an optional `prior_integrity`. When it showed
+what changed and asked, and the concept changed or was removed before the write, it
+fails with exit `3` (`VerifyConceptNotFoundError` reason `changed-since-shown`), names the
+concept and says to run `okfit verify` again. A run that showed nothing (`--no-diff`, a
+pipe) compares only the load with the write, and an edit or a deletion in between is the
+exit `3` of `changed-during-read`.
 
 `okfit verify --revoke <target>...` removes every `verified` entry by the resolved
 current actor, so it can never remove someone else's attestation. When the
@@ -743,8 +750,14 @@ another type at that id does not count; with `--bundle` it is that bundle). Seve
 are exit `64` naming them and asking for `--bundle`; a holder that is read-only is refused
 with `64` unless the run is a `--dry-run`. A bundle that cannot be read is not a holder,
 and when exactly one other holds the id a `note: could not read bundle "<name>"` line goes
-to stderr. A publication's render sources are resolved only inside the holder bundle, so a
-source held by another bundle fails as not found. It restamps one Publication's `x-okfit-renders` digests from the
+to stderr. A render source is a path in the holder bundle, or `<name>:<path>` with a name the
+holder's `[references]` declares. A named source that is a concept of another mounted bundle is
+stamped from that bundle, whatever its access: only the Publication's own file is written. One whose
+bundle is not mounted here keeps its digest as it was and gets one
+`note: source "<source>" of <id> is not mounted here, so its digest was left as it was` line on
+stderr, in every format. An undeclared name, a path that is missing there and a file that is no concept of a
+bundle okfit loads here are each exit `64` with nothing written, and so is a relative path that leads
+out of the bundle. A bundle that cannot be read fails the run only when a source is in it. It restamps one Publication's `x-okfit-renders` digests from the
 current bodies of its source concepts, after its page has been
 re-rendered, and runs nothing else (`--dry-run` and `--format` still
 apply). Combining it with `--only`, `--staged` or `--since` is a usage
@@ -758,7 +771,9 @@ is not a block-style list of entries fails exit `3`, like any other
 unsupported frontmatter shape. Success exits `0`. Plain `okfit sync` never
 restamps Publications. In the JSON envelope the three modes are all
 `selected: false` and an extra `publication` member carries `id`,
-`written` and the stamped `digests`.
+`written` and `digests`, one `{ path, body }` per source in the order of `x-okfit-renders`. A source
+that is not mounted has `state: "not-mounted"` and the `body` it kept; `body` is absent when that
+source was never stamped.
 
 ## okfit lint
 

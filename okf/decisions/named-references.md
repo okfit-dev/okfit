@@ -20,11 +20,11 @@ sources:
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T03:32:32Z
+  at: 2026-12-22T04:59:14Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 81e83dcfd1cad4f7
+    body: c5887fc768f4737d
 ---
 
 # A reference to another bundle or to code is name:path, declared per bundle, with four outcomes
@@ -86,8 +86,8 @@ the project root. So a bundle mounted in its subject repository resolves
   directory in a repository that is present (a typo) is missing too, with a
   message that names the root's `path` and the repository.
 - **Undeclared** (`reference-undeclared`, `warn`). A value shaped
-  `<valid-name>:<path>` in a bundle that declares at least one reference, whose
-  name no `[references]` table declares. URLs, `mailto:` addresses and drive
+  `<valid-name>:<path>`, in a bundle that declares at least one reference, or as a
+  Publication's render source in any bundle, whose name no `[references]` table declares. URLs, `mailto:` addresses and drive
   letters are never undeclared references.
 
 A fifth lint, **`reference-local-only`** (`info`), flags a bundle declared in a

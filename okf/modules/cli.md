@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T03:32:32Z
+  at: 2026-12-22T04:59:14Z
 x-okfit-integrity:
   generated:
-    body: 8aac3ead663ffaf3
+    body: 169bef97cec0fc72
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -165,7 +165,7 @@ stdout, and not `--format json`.
 
 Four commands prompt, only when interactive: bare `okfit verify` opens a
 picker (`commands/verify-picker.ts`: a MultiSelect by type, then a Confirm
-with a promote-drafts toggle, then one `runVerifyIds` (all-or-nothing writes; an unknown status or a not-current concept is skipped with its reason) in
+with a promote-drafts toggle, then one `runVerifyIds` (all-or-nothing writes; an unknown status, a not-current concept or one that changed since the picker showed it is skipped with its reason) in
 [Engine](engine.md); when any row is drifted the list is
 `commands/verify-preview.tsx`: the same selection keys beside a two-pane
 preview of the highlighted row's diff since its verification was bound);

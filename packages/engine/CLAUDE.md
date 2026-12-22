@@ -320,7 +320,8 @@ src/
                                 missing, undeclared); the path is confined to the root (lexical, then confineReal); the set
                                 step builds each bundle's context, `RunOptions.references` carries one into `run`; loadSet
                                 (every present bundle or a failure, for runSetGraph and front ends) and loadEach (each present bundle or its
-                                own load error)
+                                own load error); undeclaredRenders (a Publication's named render sources, the one thing the check judges in a
+                                bundle that declares no references)
     resources.ts / untracked.ts / surfaces.ts -- resourceFindings, untrackedFindings, surfaceFindings: the bodies of the
                                 `resources`, `untracked` and `surfaces` checks (each takes the project root); the lints
                                 themselves are checks of the engine (`ENGINE_CHECKS`)
@@ -414,7 +415,10 @@ src/
                                   when `now` is unknown or `generated.at` is not later than `now`, so only the verification time is early) and writes nothing; a batch, an id list and both
                                   pickers instead skip such a concept (`not-current`, carrying `notCurrentDetail`) and verify the rest (#470;
                                   OKF 0.3 5.3, R33); `runVerifyIds` also skips an unknown status (`unknown-status`, with the raw `status`, checked before
-                                  `not-current`) and verifies the rest instead of failing (#507)
+                                  `not-current`) and verifies the rest instead of failing (#507). `runVerifyIds` and `runVerify` take `shown`, the
+                                  content digest of what a person was shown: a concept that differs, or is gone, is `changed-since-shown`
+                                  (#605). Every writer compares the file with the text it read, at the plan and again just before the
+                                  write (`movedSince`): an edit or deletion in between is `changed-during-read`
   sync/
     generated.ts              -- locateGenerated, GeneratedLocated, spliceGenerated; syncGenerated stamps
                                   min(commit instant, binding.at) when x-okfit-integrity.verified binds the latest human

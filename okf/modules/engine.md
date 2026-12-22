@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T03:51:55Z
+  at: 2026-12-22T04:59:14Z
 x-okfit-integrity:
   generated:
-    body: d251c193ed7ccbce
+    body: 5d65e168e390033a
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -178,7 +178,15 @@ empty over several bundles and `by_bundle` is authoritative.
 `runVerifyBatch` (issue 214): it attests the ids it is given,
 skipping an unknown status or a not-current concept (each with its reason) and
 writing the rest all-or-nothing, with an optional promote-drafts step that sets `status:
-stable` in the same write. `verify/select.ts#selectPickerCandidates` and
+stable` in the same write. Its `shown` option maps a concept id to the content digest of the picker row
+(`PickerCandidate.content`, `null` when the content cannot be hashed): a concept whose digest differs now, or
+that is gone, is skipped as `changed-since-shown`, and one that still cannot be hashed as `content-unhashable`
+(#605). `runVerify` takes `shown` too, the digest the prompt showed (`DriftInspection.content`), and refuses with
+`VerifyConceptNotFoundError` reason `changed-since-shown`. The digest leaves out `status`, `generated`, `stale_after` and
+`verified`. With or without `shown`, every verify and revoke writer compares the file with the text it read, when it plans
+the edit and again just before the write, and an edit or a deletion in between is `changed-during-read` (a skip in a batch,
+an id list or a revoke of several; a refusal for one id). A change in the moment between that second look and the rename is
+still overwritten: `AtomicFile.write` has no compare-and-write. `verify/select.ts#selectPickerCandidates` and
 `verify/run.ts#loadPickerCandidates` list what the interactive `okfit
 verify` picker offers: concepts of a `require_verified` type the caller has
 not attested, plus every drifted concept of any type (the `verified-drift`
@@ -259,7 +267,7 @@ from the target (`null` = the load saw no such file, so it must still be absent;
 a write with no baseline is read by `planSync` itself); `applySyncPlan` re-reads every target
 first and fails `SyncPlanStaleError` (exit `3`, nothing written) if one
 changed, so a file edited, or an `index.md` or `log.md` created, between the load and the apply is never overwritten (a `log.md` that appeared after the load is skipped `changed-during-read`, not `log-unparseable`).
-`runSync` composes the two and behaves as before. `stampPublication` (`sync --publication`) has no plan, so it takes the same baseline from the text the load read: it re-reads the Publication (confined) just before its write and fails `SyncPlanStaleError` when that differs, so an edit made since is never overwritten (#526).
+`runSync` composes the two and behaves as before. `stampPublication` (`sync --publication`) has no plan, so it takes the same baseline from the text the load read: it re-reads the Publication (confined) just before its write and fails `SyncPlanStaleError` when that differs, so an edit made since is never overwritten (#526). It takes the bundle set as `set`: a source written `<name>:<path>` is resolved with `resolveReference`, and the other bundles are loaded only when some source is written so. A concept of another bundle is stamped, a source that is not mounted keeps its entry and is answered with `state: "not-mounted"`, and the rest fail `PublicationNotFoundError` (`reference-undeclared`, `reference-missing` or `reference-not-a-concept`).
 
 `sync/run.ts#planSync` walks git lazily now: a concept whose recorded
 body digest (`x-okfit-integrity.generated.body`, or a legacy `generated.body_sha256`)
@@ -335,7 +343,7 @@ root always, and any other only while `Derive.indexDirectories` still yields it,
 only concept was the changed one drops out and its `index.md` is neither listed nor written.
 `changedDuringLoad.ts` computes those sets, and `mv` (`MoveError`
 `changed-during-read`), the migration fix (every selected finding refused) and the verify batch (a
-`changed-during-read` skip) use it too, rather than write something silently incomplete. `syncIndex` likewise never renders over a root
+`changed-during-read` skip, which verify also gives a file edited after the load) use it too, rather than write something silently incomplete. `syncIndex` likewise never renders over a root
 or subdirectory `index.md` whose frontmatter never closes or does not parse
 (`frontmatter-unclosed` or `frontmatter-unparseable` on that file): it
 returns it in `skipped` with the reason `index-unparseable`, in every run,
@@ -663,7 +671,9 @@ declared checkout is skipped without asking git. It reads `EngineFacts.CitedRefe
 document cites (a family keyed by root and cited names, so a moved reference moves it for the documents that
 cite it and no other); see [the check contract](../decisions/engine-check-contract.md). `references`
 (`validate/references.ts#referenceFindings`) requires `disk` and reads the set step's
-reference context for the bundle. The software-project profile adds `publications`
+reference context for the bundle. In a bundle that declares no references it judges only a Publication's
+`<name>:<path>` render sources (`undeclaredRenders`), which are `reference-undeclared`; it reads the declared names
+from `EngineFacts.DeclaredReferences`, so a run given no context does not report a name the config declares. The software-project profile adds `publications`
 through its loaded profile's `checks`. The `surfaces`
 walk is breadth-first and depth-bounded to what the glob can match
 (unbounded only under `**`); it skips `node_modules` and dot-directories

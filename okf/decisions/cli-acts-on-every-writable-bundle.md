@@ -8,7 +8,7 @@ tags:
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T15:17:45Z
+  at: 2026-12-22T04:59:14Z
 sources:
   - resource: ../../packages/engine/src/verify/plan.ts
     title: planVerifySet, the per-bundle plan of a verify run.
@@ -20,7 +20,7 @@ sources:
     title: planFor, verifyPicked and verifyBatched.
 x-okfit-integrity:
   generated:
-    body: 687426ffb4b7ded4
+    body: ca1202e724f84abf
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:57Z
@@ -123,8 +123,9 @@ and asks for `--bundle` when several are present and none is the project's own.
   `validate --fix` in CI runs scoped with `--bundle`, so the option has no caller; a
   per-project key would be a contract to keep with no user. If a caller appears, it is one
   optional key added then.
-- `sync --publication` resolves a publication's render sources only inside the bundle
-  that holds it, so a source in another bundle fails as not found.
+- `sync --publication` resolves a render source written `<name>:<path>` through the
+  `[references]` of the bundle that holds the Publication, so a source in another mounted
+  bundle is stamped, and one that is not mounted keeps its digest.
 - The picker reads the drift previews of every `Ready` bundle before its first frame.
 - `verify --type <T>` over several bundles skips a bundle whose config does not declare
   `T` with one `note: skipped bundle "<name>": type "<T>" is not declared` line on stderr
@@ -133,8 +134,8 @@ and asks for `--bundle` when several are present and none is the project's own.
   message and `64`.
 - Ctrl-C between bundles leaves the earlier bundles written and the later ones untouched,
   and exits `130`.
-- The picker attests a concept's content as it is when written, not as it was previewed;
-  a follow-up will carry the previewed digest into the write.
+- The picker carries the content digest of what it showed into the write, and a concept
+  that changed or was removed since is skipped as `changed-since-shown`.
 - A lone read-only bundle is a usage error (`64`), while several read-only bundles are
   skipped and the run exits `0`: read-only is a declared state, not a failure.
 

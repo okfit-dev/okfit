@@ -17,13 +17,13 @@ src/
                          `[tags]`, `[lint]`, `[codes]`, `[checks]`, `[[docs_presets]]`, `[layout]`); the README's TOML fence decodes to its definition tables
     register.ts         -- `register(api)`: the two checks, built from `api` (`api.Check`, `api.Facts`, `api.Diagnostic`, `api.Effect`), never core imported by value
     project.ts          -- the `software-project/project` check (bundle scope, memoized, reads `Facts.Bundle`): `project-missing`, `project-multiple`, `project-not-at-root`
-    publications.ts     -- the `software-project/publications` check (bundle scope, memoized, reads `Facts.Bundle`, needs Digest): `publication-drift`, `publication-orphan`;
+    publications.ts     -- the `software-project/publications` check (bundle scope, memoized, reads `Facts.Bundle`, needs Digest): `publication-drift`, `publication-orphan` (never for a named source, `Publications.isNamedSource`: the engine's `references` check reports it);
                          honours `off` per code, so a code set to `off` hashes no source
     presets/            -- the docs presets as manifest data (`DOCS_PRESETS`, one file per preset family)
   Trust.ts            -- Trust facade: signal/signals, evaluate, `verified-drift` as a check; `Trust.check` (@internal; memoized, document scope, reads
                          Facts.Document and Facts.Actors, needs Digest; built in under every profile, no clock read) is the `verified-drift` lint (it shares `integrityOf` and
                          `driftFinding` with the signal)
-  Publications.ts     -- Publications facade: `resolveRef` and `rendersOf` (what a Publication renders), SURFACE_TYPE and PUBLICATION_TYPE; the check itself is `software-project/publications`
+  Publications.ts     -- Publications facade: `resolveRef`, `isNamedSource` (a `<name>:<path>` source) and `rendersOf` (what a Publication renders), SURFACE_TYPE and PUBLICATION_TYPE; the check itself is `software-project/publications`
   GitHistory.ts       -- PathHistoryEntry, GitHistoryError, PathLogOptions, GitHistoryShape, GitHistory service (layer, makeTest, layerTest);
                          a thin adapter over `@effected/git`'s `Git.log` -- scopes the whole-repository log to one
                          path (`--follow`, `--diff-merges=first-parent`) and decodes it into `PathHistoryEntry`.

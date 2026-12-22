@@ -48,7 +48,7 @@ it always printed (pinned by `__test__/e2e/single-bundle-output.snapshot.json`);
 over every bundle skips a read-only one with a note on stderr, a run that names one (or a file in it) is refused, exit
 `64`, as are an unknown `--bundle` and a bundle set that cannot exist. `mv` acts on the one bundle its target lies in and rewrites the references to it in the other writable ones; `new` makes its concept in the one bundle `--bundle` names, else the project's own, else the only present one (`creatingBundle`); `sync --publication <id>` finds the bundle that holds the id as a
 Publication (`publicationHolder`: one holder is used, several are a usage error naming them and asking for `--bundle`,
-a read-only holder is refused unless `--dry-run`). An id several bundles hold needs `--bundle` wherever it is a target. `validate --fix`
+a read-only holder is refused unless `--dry-run`) and passes the set, so a `<name>:<path>` source is stamped from its own bundle. An id several bundles hold needs `--bundle` wherever it is a target. `validate --fix`
 fixes every bundle in its scope, each through `applyMigrationFixes`; it takes the several-bundle form (`by_bundle`) by how
 many present bundles the run acts on, so a present bundle that did not load (a checkout whose git config okfit will not run
 git under) is a `failed` entry there (exit_code 2) instead of the run becoming a one-bundle run. The scope is first computed from the positional
@@ -166,7 +166,7 @@ src/
                                     (no `height`)
     verify-set.ts               -- planFor (the plan a no-target run draws from: a lone bundle is planned as a dry run and its typed
                                     failure surfaces as it always did), verifyPicked (pick, then runVerifyIds per picked bundle through
-                                    perBundle, refusal codes set here), verifyBatched (--all/--type: one runVerifyBatch per Ready bundle,
+                                    perBundle with `shown`, the digests of that bundle's rows, refusal codes set here), verifyBatched (--all/--type: one runVerifyBatch per Ready bundle,
                                     a refusal skipped with refusalLine and its code, JSON array for several bundles)
     verify-preview.tsx          -- previewScreen: the kit's MultiSelect.screen with `footer` (refusals, then empty bundles) and,
                                     when a row is drifted, an `aside` drawing the highlighted row's diff (Preview: DocView over

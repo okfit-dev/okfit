@@ -361,7 +361,8 @@ with the exact fragment.
 
 Verifying a concept that has drifted since its last verification first
 prints the git diff since that verification, then asks to confirm; answering
-no writes nothing. `--no-diff` skips the diff. Without a terminal the confirm
+no writes nothing. If the concept changed or was removed while the question was
+on screen, nothing is written and the exit code is `3`; run it again. `--no-diff` skips the diff. Without a terminal the confirm
 cannot be asked, so the verification proceeds as it always did.
 
 `okfit verify --revoke <id>` removes the current actor's own `verified`
@@ -379,7 +380,8 @@ OKF 0.3 §5.3, and the binding covers the current content (okfit's own integrity
 rule); one made before the concept's last change is not, so the concept is
 selected again. A batch skips a
 concept and reports why: `draft`, `deprecated`, `unknown-status`, `already-verified` or
-`not-current` (its `generated.at` is later than the verification time). A batch never re-attests a
+`not-current` (its `generated.at` is later than the verification time), or that it changed, was removed or
+became a link while the batch ran. A batch never re-attests a
 `deprecated` concept; verifying one by id is still allowed.
 
 Bare `okfit verify` in a terminal opens a picker: every concept of a
@@ -388,7 +390,7 @@ any type, drafts included and deprecated and unknown-status excluded, grouped by
 section, Enter continues). A confirm step follows, with a "promote K drafts
 to stable" toggle that is on by default. With several bundles the confirm lists each bundle it
 will write; on a short terminal that list scrolls (`u`/`d`) and yes is unavailable until its last line has been shown. The picked concepts are attested in
-one all-or-nothing write; a concept whose `generated.at` is later than the verification time is left out, and one `left out <id>: ...` line per concept names it and the next step. When a candidate is drifted, the picker shows a
+one all-or-nothing write; a concept whose `generated.at` is later than the verification time is left out, and one `left out <id>: ...` line per concept names it and the next step. A picked concept whose content changed, or that was removed, since the list showed it is skipped, and the others are verified. When a candidate is drifted, the picker shows a
 two-pane screen that previews its diff since the last verification (or why
 there is no baseline to diff against). Esc, `q`, Ctrl-C or answering no exits `130` with
 nothing written. Without a terminal (a pipe, an agent or CI audience, or
@@ -575,7 +577,7 @@ down to the JSON bytes.
   `note: skipped bundle "<name>": type "<T>" is not declared`, and it is exit `64` only when none
   declares it. A lone read-only bundle is `64`; several read-only bundles are skipped with exit
   `0`. Ctrl-C between bundles leaves the earlier bundles written and the later ones untouched
-  (exit `130`), and the picker attests a concept as it is when written, not as previewed. With `--format json`, one
+  (exit `130`), and the picker skips a concept whose content changed since it was shown. With `--format json`, one
   bundle prints the usual `VerifyBatchEnvelope`; several print an array with one envelope
   per bundle, each naming its `bundle`, and a bundle that refused or failed carries
   `refused` (`reason`, `message`) in place of `verified_by` and `verified_at`, with its own
@@ -592,8 +594,9 @@ down to the JSON bytes.
   as `<bundle>: <id>` and Enter follows it when that bundle is browsed; otherwise it is drawn dim
   and nothing happens.
 - `sync --publication <id>` acts on the bundle that holds the id as a Publication, and
-  resolves the publication's render sources inside that bundle only. Several holders are
-  exit `64` asking for `--bundle`.
+  restamps a render source written `name:path` from the mounted bundle it names. A source that is
+  not mounted keeps its digest, with a note on stderr; an undeclared, missing or non-concept source
+  is exit `64`. Several holders are exit `64` asking for `--bundle`.
 - An id several bundles hold (`verify <ids>`, `query get`, `query neighbors`) is exit `64`
   asking for `--bundle`; `mv` acts on the bundle its target lies in, and rewrites the
   references to it in the other writable bundles.
@@ -748,7 +751,8 @@ envelope to stdout and exits `3`:
 `dry_run`, `exit_code`, and `prior_integrity` when the concept was drifted and the diff was shown), where `status` is `{ "from": ..., "to": ... }` when
 `--stable` or `--draft` was given and `null` otherwise. With `--all` or
 `--type` it prints `VerifyBatchEnvelope`, whose `skipped[].reason` is one of
-`draft`, `deprecated`, `unknown-status`, `already-verified` or `not-current`.
+`draft`, `deprecated`, `unknown-status`, `already-verified`, `not-current`,
+`changed-during-read`, `symlinked` or `symlink-escape`.
 With `--revoke` it prints a revoke envelope carrying `removed` (how many of the
 actor's entries were removed), `binding_cleared` (whether `x-okfit-integrity.verified`
 was cleared) and `revoked_by` (the actor).

@@ -13,6 +13,10 @@
 * Updated Some commands still need one bundle, and sync --publication reads sources from its own bundle only
 * Updated The language server serves every present bundle, one bundle per document, chosen by path
 * Updated okfit mv does not follow a relative path into another bundle from frontmatter
+* Updated A CLI command with no target acts on every bundle it may act on, and refuses before anything interactive
+* Updated Profiles
+* Updated Some commands still need one bundle
+* Updated okfit config file schema
 
 ## 2026-12-21
 
