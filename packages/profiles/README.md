@@ -451,7 +451,7 @@ shape_section_missing = "warn"
 shape_section_order = "info"
 ```
 
-A shape you declare yourself needs the same under this profile. A project can change one key of a section and keep the rest (`[types.Decision.shape.sections.consequences]` with `required = false`), or drop a type's shape (`[types.Decision]` with `shape = false`). The six keys are `shape_section_missing`, `shape_section_order`, `shape_section_content`, `shape_section_unexpected`, `shape_section_duplicate` and `shape_lead_missing`.
+A shape you declare yourself needs the same under this profile. A project can change one key of a section and keep the rest (`[types.Decision.shape.sections.consequences]` with `required = false`), or drop a type's shape (`[types.Decision]` with `shape = false`). The shapes are drawn from okfit's own bundle, so when you opt in expect to relax or drop the ones your concepts do not follow, most likely `Convention`, `Module` and `Limitation`. The six keys are `shape_section_missing`, `shape_section_order`, `shape_section_content`, `shape_section_unexpected`, `shape_section_duplicate` and `shape_lead_missing`.
 
 ## Layout
 
