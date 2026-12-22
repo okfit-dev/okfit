@@ -189,8 +189,9 @@ type LinkNode = Extract<MarkdownDocument["links"][number]["node"], { readonly ty
  * The destination `url` of a link, image or definition in `source`, as an offset from the node's start: the first
  * occurrence of `url` right after `](` / `](<` (inline) or after `]:` and whitespace (definition), never the link
  * text, a title or the destination of something the link holds (`[![a](x.md)](x.md)`). An image keeps its description
- * as plain text, so what that holds has no position: its own destination is the one only a title can follow. `-1` when
- * it is not there as written. Shared with the reference lint.
+ * as plain text, so what that holds has no position: its own destination is the last one only a title can follow (one
+ * that ends in a quote and stands in the description can look as if a title followed it; none in a title can). `-1`
+ * when it is not there as written. Shared with the reference lint.
  *
  * @internal
  */
@@ -205,6 +206,7 @@ export const locateDestination = (source: string, node: LinkNode, url: string): 
 		return AFTER_IMAGE_DESTINATION.test(slice);
 	};
 	const opener = type === "definition" ? /\]:[ \t]*\n?[ \t]*<?/y : /\]\([ \t]*\n?[ \t]*<?/y;
+	let found = -1;
 	for (let at = slice.indexOf(url, from); at >= 0; at = slice.indexOf(url, at + 1)) {
 		const after = at + url.length >= slice.length ? " " : (slice[at + url.length] as string);
 		if (!DESTINATION_AFTER.has(after) || (type === "image" && !closes(at + url.length))) continue;
@@ -213,10 +215,13 @@ export const locateDestination = (source: string, node: LinkNode, url: string): 
 			if (slice[start] !== "]") continue;
 			opener.lastIndex = start;
 			const match = opener.exec(slice);
-			if (match !== null && start + match[0].length === at) return at;
+			if (match === null || start + match[0].length !== at) continue;
+			if (type !== "image") return at;
+			found = at;
+			break;
 		}
 	}
-	return -1;
+	return found;
 };
 
 /**

@@ -483,6 +483,11 @@ describe("locatedValues", () => {
 				["![<https://e.org/]> [i](x.md)](<@x.md> '](x.md)')", [0]],
 				['![[i](x.md "]") b](@x.md (t))', [0]],
 				["![a [b](x.md)](@x.md\n  \"](x.md 'q')\")", [0]],
+				// A destination that ends in a quote, which in the description reads as the start of a title.
+				['![`](u.md" "`](@u.md")', [0]],
+				["![`](u.md#it' '`](@u.md#it')", [0]],
+				['![`](u.md" "`](@u.md" "t")', [0]],
+				['![`](u.md" "`](@u.md" \'](u.md" \')', [0]],
 				// No link holds a link, so only the image is one here.
 				["[![a [b](x.md)](@x.md) c](x.md)", [0]],
 			];
