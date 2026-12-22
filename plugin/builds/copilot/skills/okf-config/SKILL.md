@@ -96,7 +96,9 @@ validation on the file without any further setup.
   (`HumanActorNotAllowedError`, exit 3). A person sets their own id with
   `git config okfit.actor human:<id>`, which is read before anything else.
 - `[lint]` -- one `LintLevel` (`off | info | warn | error`) per lint code,
-  snake_case keys, forty-four in all. The defaults, in `DEFAULT_LINT` order:
+  snake_case keys, sixty-one in all. The defaults, in `DEFAULT_LINT` order,
+  without the seven about a set of bundles (`reference_*`, `config_misplaced_key`,
+  `config_local_tracked`, `bundle_config_invalid`):
 
   | Key | Default |
   | --- | --- |
@@ -146,6 +148,19 @@ validation on the file without any further setup.
   | `type_missing` | `warn` |
   | `symlink_escape` | `warn` |
   | `non_concept_unlisted` | `warn` |
+  | `shape_section_missing` | `warn` |
+  | `shape_section_order` | `info` |
+  | `shape_section_content` | `warn` |
+  | `shape_section_unexpected` | `info` |
+  | `shape_section_duplicate` | `warn` |
+  | `shape_lead_missing` | `warn` |
+  | `shape_section_words` | `warn` |
+  | `override_unmatched` | `warn` |
+
+  The `shape_*` keys compare a concept's body with the `shape` its type declares;
+  `shape_section_words` is not checked yet. `override_unmatched` reports a glob
+  in an override's `files` that matches no file of the bundle, and an override
+  with neither `files` nor `kinds`.
 
   `walk_unreadable` is a bundle directory the walk could not read (its
   files are left out); a file is never `walk_unreadable`. `read_changed` is
@@ -166,6 +181,16 @@ validation on the file without any further setup.
   `publication_drift` (default `warn`) and `publication_orphan` (default
   `error`). The last two used to be keys of `[lint]` itself; set there now,
   they draw `config_unknown_key`, which names the table they moved to.
+- `[overrides.<id>]` -- severities for some of the files: `files` (globs from the
+  project root; a `!` entry leaves files out), `kinds` (`concept`, `index`,
+  `log`, `bundle-file`) or both, and a `lint` table like `[lint]`. It beats
+  `[lint]` for the files it selects; overrides apply in the order of their ids
+  and the last one that sets a code wins. Write a path with no leading `./` and
+  no trailing `/`. A wildcard never matches a segment that starts with a dot, so
+  for a bundle at `.okf` write `.okf/**`.
+- `[markdown.rules.<id>]` -- the settings of one markdown rule, also allowed
+  inside an override. No rule reads them yet; `[lint.markdown]` (`default`, or
+  one key per rule) holds the severities.
 - `[types.<Name>]` -- `description?`, `guidance?`, `required?: string[]`,
   `require_verified?: boolean`, and a `fields.<key>` sub-map (each field is
   `{description, values?, kind?: "path"}`).
