@@ -19,6 +19,7 @@ import {
 	localEntry,
 	mergePull,
 	onlyOutcome,
+	readIn,
 	readRecord,
 	recordText,
 	settleIn,
@@ -385,6 +386,36 @@ layer(submitPlatform)("a recorded local commit is trusted only when held or okfi
 		GitFixture.git(world.checkout, ["switch", "-q", "main"]).pipe(
 			Effect.andThen(GitFixture.git(world.checkout, ["branch", "-q", "-D", "okf/local"])),
 		);
+
+	it.effect("a recorded commit reset away on okf/local: submit names the settle, and that settle puts it back", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const a = yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nMore.") }, 1);
+			addPull(github, 1, "fix-a", a.localCommit, { review: "REVIEW_REQUIRED" });
+			yield* writeRecord(world, [a]);
+			yield* GitFixture.git(world.checkout, ["reset", "-q", "--hard", "HEAD~1"]);
+			yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+			const found = `HEAD no longer holds the local commit of okf/fix-a (${a.localCommit.slice(0, 12)}), still in flight`;
+			const back = "run okfit bundles settle kb, which puts back what the checkout lost, then submit again";
+			assert.strictEqual(yield* refusedSubmit(world), `${found}; ${back}`);
+
+			// With a commit of the user's on top the settle would move nothing, so the way out says to save it first.
+			const own = yield* ownCommit(world, "alpha/own.md");
+			assert.strictEqual(
+				yield* refusedSubmit(world),
+				`${found}; save the commits HEAD holds beyond origin/main on a branch of your own, switch to the followed branch, delete okf/local, ${back}`,
+			);
+			yield* GitFixture.git(world.checkout, ["branch", "mine"]);
+			yield* deleteLocal(world);
+			assert.strictEqual(onlyOutcome(yield* settleIn(world, github, "foreground"))._tag, "Waiting");
+			yield* assertChangesHeld(world);
+			assert.strictEqual((yield* GitFixture.git(world.checkout, ["rev-parse", "mine"])).trim(), own);
+			assert.strictEqual(readIn(world, "beta/idea.md"), NOTE("\n\nBeta."), "the edit is still there");
+			const outcome = (yield* submitCheckouts(yield* world.set, optionsFor("fix-b")))[0];
+			assert.strictEqual(outcome?._tag, "Submitted", JSON.stringify(outcome));
+		}).pipe(Effect.provide(github.layer));
+	});
 
 	it.effect("submit over a user commit under a waiting entry: the way out needs no wait and no drop", () => {
 		const github = fakeGitHub();

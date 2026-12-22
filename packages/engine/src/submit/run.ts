@@ -297,31 +297,33 @@ const localState = (
 		}
 		if (lost.length > 0) {
 			const found = `HEAD no longer holds the local commit of ${lost.map((entry) => `${entry.branch} (${entry.localCommit.slice(0, 12)})`).join(", ")}, still in flight`;
-			if (on) return refuse(`${found}; restore ${LOCAL_BRANCH} to hold it`);
-			if (yield* git.refExists(dir, `refs/heads/${LOCAL_BRANCH}`)) return refuse(`${found}; ${back}`);
-			// The branch is gone, so there is nothing to return to: a settle makes it again, but only from the followed
-			// branch, holding no commit okfit did not record.
-			const branch = Option.getOrUndefined(current);
+			if (!on && (yield* git.refExists(dir, `refs/heads/${LOCAL_BRANCH}`))) return refuse(`${found}; ${back}`);
 			const recordedIds = new Set([
 				...recorded.map((entry) => entry.localCommit),
 				...retired.map((item) => item.commit),
 			]);
 			const own = ((yield* beyondOrigin) ?? []).filter((commit) => !recordedIds.has(commit));
-			const save =
-				own.length > 0 && (branch === undefined || branch === followed)
-					? `save the commits HEAD holds beyond origin/${followed} on a branch of your own, `
-					: "";
+			const saveOwn = `save the commits HEAD holds beyond origin/${followed} on a branch of your own, `;
+			const blockers = yield* readBlockers;
+			// Once every lost entry is dropped there is nothing left for that settle to put back.
+			const returns = lost.some((entry) => !blockers.has(live.indexOf(entry)));
+			const settleAgain = settleBack(blockers, returns ? ", which puts back what the checkout lost" : "");
+			if (on) {
+				// A settle moves nothing over a commit okfit did not record, so those are saved and okf/local goes first.
+				const clear = own.length > 0 ? `${saveOwn}switch to the followed branch, delete ${LOCAL_BRANCH}, ` : "";
+				return refuse(`${found}; ${clear}${settleAgain}`);
+			}
+			// The branch is gone, so there is nothing to return to: a settle makes it again, but only from the followed
+			// branch, holding no commit okfit did not record.
+			const branch = Option.getOrUndefined(current);
+			const save = own.length > 0 && (branch === undefined || branch === followed) ? saveOwn : "";
 			const stand =
 				branch !== followed
 					? "switch to the followed branch, "
 					: save === ""
 						? ""
 						: "put the followed branch back to its origin, ";
-			const blockers = yield* readBlockers;
-			// Once every lost entry is dropped there is nothing left for that settle to put back.
-			const returns = lost.some((entry) => !blockers.has(live.indexOf(entry)));
-			const what = returns ? ", which puts back what the checkout lost" : "";
-			return refuse(`${found}; ${save}${stand}${settleBack(blockers, what)}`);
+			return refuse(`${found}; ${save}${stand}${settleAgain}`);
 		}
 		if (on) {
 			if (known === undefined) return { on, refusal: Option.none<string>() };

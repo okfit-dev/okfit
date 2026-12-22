@@ -609,8 +609,10 @@ const listLeftovers = (job: BackupJob) =>
  * `HEAD`, the list of working changes and the index (every entry's path, mode, object id and stage): read for the
  * snapshot, and again just before the switch, which refuses when any of them changed. The caller opens the
  * `inCheckout` scope.
+ *
+ * @internal
  */
-const readStateIn = (job: SettleJob) =>
+export const readStateIn = (job: SettleJob) =>
 	Effect.gen(function* () {
 		const git = yield* Git;
 		const head = yield* git.revParse(job.dir, "HEAD");

@@ -2,6 +2,7 @@ import { Git } from "@effected/git";
 import { Effect, Option, Result } from "effect";
 import type { SettleJob } from "../settle/change.js";
 import { refusal, validateEntry } from "../settle/change.js";
+import { readStateIn, stoppedBackups } from "../settle/checkout.js";
 import type { SettleRun } from "../settle/entry.js";
 import { invalidIndexes, recordedCommits, shownPr } from "../settle/entry.js";
 import { makeLedger } from "../settle/ledger.js";
@@ -25,10 +26,17 @@ const SIGNING = "the commit could not be signed; nothing was pushed";
 
 const STRAYS =
 	"HEAD holds commits okfit did not record, so okfit will not update the pull request: the change it was opened for could be lost; restore okf/local to the commits okfit recorded, then submit again";
-const NOT_HELD =
-	"HEAD no longer holds the local commit okfit recorded for this change, so okfit will not update the pull request: the change it was opened for could be lost; restore okf/local to hold it, then submit again";
+/**
+ * The recorded local commit is not beyond the followed branch. Submit's own check of the checkout runs just before and
+ * has refused one `HEAD` lacks, so the only case left is that the followed branch already holds it.
+ */
+const alreadyFollowed = (checkout: string, topic: string): string =>
+	`the followed branch already holds the local commit okfit recorded for this change, so okfit has nothing to update the pull request with; dropping the entry is the user's call: okfit bundles settle ${printable(checkout)} --drop ${topic}, then submit your edits under a new topic`;
 const NOT_MOVED =
 	"the change still conflicts with the followed branch, and okfit could not move the checkout onto it to show where; nothing was pushed and the checkout was left as it is: submit again";
+/** A Resolve that failed once it may have changed the checkout: the edits it lacks are in a backup the settle names. */
+const stoppedMessage = (checkout: string): string =>
+	`the change still conflicts with the followed branch, and okfit stopped while it moved the checkout onto it, so the files there may have changed; nothing was pushed; run okfit bundles settle ${printable(checkout)}, which names any backup holding edits the checkout lacks, and bring back what is missing before you submit again`;
 
 /** What an update needs beyond the settle job: the record as read under the lock, the entry's index, the edits. */
 export interface UpdateInput {
@@ -76,7 +84,9 @@ const sourceOf = (job: SettleJob, file: InFlightFile, entry: InFlightEntry, base
 		const beyond = new Set(yield* beyondBase(job, base));
 		const known = recordedCommits(file);
 		if ([...beyond].some((commit) => !known.has(commit))) return Result.fail(STRAYS);
-		if (entry.localCommit !== "" && !beyond.has(entry.localCommit)) return Result.fail(NOT_HELD);
+		if (entry.localCommit !== "" && !beyond.has(entry.localCommit)) {
+			return Result.fail(alreadyFollowed(job.checkout.name, entry.topic));
+		}
 		return Result.succeed(entry.localCommit === "" ? Option.none<string>() : Option.some(entry.localCommit));
 	});
 
@@ -122,7 +132,8 @@ const movesFor = (input: UpdateInput, file: InFlightFile, base: string) =>
  * resolved in the same run, this one from its retired commit). A rebuild that fails leaves the retired commit
  * recorded: the move is then unfinished, and the next foreground settle finishes it before anything else. `Conflict` (the base moved again): nothing pushed, and the checkout is
  * resolved onto the new base the way settle's Resolve does; a Resolve that cannot be made is `Failed` (nothing pushed,
- * the checkout as it was, the entry still marked). Every other answer pushes nothing and moves nothing: `Invalid`,
+ * the entry still marked), and its message says whether the checkout may have moved: a switch that fails in its last
+ * step, or an index reset after it, leaves the files changed, and the next settle names a backup of edits they lack. Every other answer pushes nothing and moves nothing: `Invalid`,
  * `NothingToSubmit`, a `Refused` of its own for `Foreign`, `InQueue` and `NotOpen`, `Failed` for signing. A record entry
  * is never added: the one entry for the topic is rewritten in place.
  *
@@ -212,9 +223,19 @@ export const updateMarked = (input: UpdateInput) =>
 				const base = yield* fetchedBase(job);
 				// The entry carried back is the change as HEAD holds it: its own local commit, or its working edits.
 				const moves = Option.isSome(base) ? yield* movesFor(input, file, base.value) : undefined;
+				// What a switch changes, and the backups it leaves; a read that fails counts as a change. The backups alone do not
+				// tell: when the fix is a new file, the move leaves it in place and no backup is reported, yet HEAD has moved.
+				const place = Effect.gen(function* () {
+					const { head, changed, index: entries } = yield* readStateIn(job).pipe(inCheckout);
+					return JSON.stringify([head, changed, entries, yield* stoppedBackups(job)]);
+				}).pipe(Effect.option);
+				const was = yield* place;
 				if (moves !== undefined) yield* moves.run([{ _tag: "Resolve", index, paths }]);
 				if (moves?.done().outcomes.get(index)?._tag !== "NeedsResolution") {
-					return { _tag: "Failed", checkout: name, operation: "checkout", message: NOT_MOVED } satisfies SubmitOutcome;
+					const now = yield* place;
+					const still = Option.isSome(was) && Option.isSome(now) && was.value === now.value;
+					const message = still ? NOT_MOVED : stoppedMessage(name);
+					return { _tag: "Failed", checkout: name, operation: "checkout", message } satisfies SubmitOutcome;
 				}
 				return { _tag: "Conflict", checkout: name, paths } satisfies SubmitOutcome;
 			}
