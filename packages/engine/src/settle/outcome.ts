@@ -1,4 +1,5 @@
 import type { Option, Redacted } from "effect";
+import { Schema } from "effect";
 import type { SubmitRefusal } from "../submit/policy.js";
 import { isTopic } from "../submit/policy.js";
 
@@ -92,12 +93,22 @@ export type SettleOutcome =
 	  };
 
 /**
- * Why settle refused a checkout: submit's preflight codes, and `drop-needs-foreground` (a `drop` outside a foreground
- * run).
+ * Why settle refused a `drop`: `drop-needs-foreground` (a `drop` outside a foreground run) and `drop-needs-one-checkout`
+ * (a `drop` without exactly one named checkout).
  *
  * @public
  */
-export type SettleRefusalCode = SubmitRefusal["code"] | "drop-needs-foreground" | "drop-needs-one-checkout";
+export const SettleDropRefusalCode = Schema.Literals(["drop-needs-foreground", "drop-needs-one-checkout"]);
+/** @public */
+export type SettleDropRefusalCode = typeof SettleDropRefusalCode.Type;
+
+/**
+ * Why settle refused a checkout: submit's preflight codes, `drop-needs-foreground` (a `drop` outside a foreground run)
+ * and `drop-needs-one-checkout` (a `drop` without exactly one named checkout).
+ *
+ * @public
+ */
+export type SettleRefusalCode = SubmitRefusal["code"] | SettleDropRefusalCode;
 
 /**
  * What settle came to for one checkout.
@@ -114,8 +125,9 @@ export type SettleRefusalCode = SubmitRefusal["code"] | "drop-needs-foreground" 
  * foreground run each one whose edits the working tree does not show and whose move stopped before a report named it,
  * or was an update's, which names none; never removed) and
  * `overwrittenGenerated` (generated files whose working edits the move replaced). `Busy`: another run holds the
- * checkout's lock, nothing changed. `Refused`: the checkout was refused, with submit's preflight code or
- * `drop-needs-foreground`.
+ * checkout's lock, nothing changed. `Refused`: the checkout was refused, with submit's preflight code,
+ * `drop-needs-foreground` (a `drop` outside a foreground run) or `drop-needs-one-checkout` (a `drop` without exactly one
+ * named checkout).
  *
  * Safe to print where a model reads it: every field but `Refused.message` and each outcome's `Failed.message` (see
  * {@link SettleOutcome}): `checkout` (the consumer's own name for it), `behind`, `pinDrift`, `onFollowed`, `code` and

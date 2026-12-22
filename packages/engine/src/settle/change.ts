@@ -85,7 +85,7 @@ export const hasNamespace = (pattern: string): boolean => {
 
 /**
  * Whether an in-flight record's entry names okfit's own branch, and nothing else: a record is a file in the git
- * directory, so a hostile one could aim a fetch or a force push at any branch. Refuses (`MountGitError` `entry`, a
+ * directory, so a hostile one could aim a fetch or a force push at any branch. Refuses (`MountGitError` `invalid-entry`, a
  * fixed message, no record text) unless the branch pattern has a namespace, the topic is a topic, the branch is exactly what `branchFor` gives that topic
  * under the policy's pattern (the pattern with `{topic}` replaced, or that name with the `-N` suffix `branchFor` adds
  * from 2 on), it is a valid branch name, it is not the followed branch (compared without case), and a recorded pushed

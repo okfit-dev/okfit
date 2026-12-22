@@ -6,5 +6,5 @@ export type {
 	SettleRefusalCode,
 	SettleReport,
 } from "./outcome.js";
-export { REASONS, REASON_NEXT, settleNext } from "./outcome.js";
+export { REASONS, REASON_NEXT, SettleDropRefusalCode, settleNext } from "./outcome.js";
 export { settleCheckouts, signInBackground } from "./run.js";

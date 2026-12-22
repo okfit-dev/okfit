@@ -89,10 +89,10 @@ export const settledBy = (
 	return empty ? Option.none() : Option.some(settled);
 };
 
-/** Why settle left an entry: its own fixed reason, or the step and message of its failure. */
+/** Why settle left an entry: its own fixed reason, or the step that failed. */
 const reasonOf = (report: SettleReport | undefined, outcome: SettleOutcome | undefined): string => {
 	if (outcome?._tag === "NeedsResolution") return outcome.reason;
-	if (outcome?._tag === "Failed") return `${printable(outcome.operation)}: ${printable(outcome.message)}`;
+	if (outcome?._tag === "Failed") return printable(outcome.operation);
 	if (outcome?._tag === "NeedsForeground") return `it needs a foreground run to ${outcome.action}`;
 	if (report?._tag === "Refused") return `settle was refused (${report.code})`;
 	if (report?._tag === "Busy") return "another okfit run holds the checkout";

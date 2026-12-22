@@ -275,7 +275,14 @@ export type {
 	SettleRefusalCode,
 	SettleReport,
 } from "./settle/index.js";
-export { REASONS, REASON_NEXT, settleCheckouts, settleNext, signInBackground } from "./settle/index.js";
+export {
+	REASONS,
+	REASON_NEXT,
+	SettleDropRefusalCode,
+	settleCheckouts,
+	settleNext,
+	signInBackground,
+} from "./settle/index.js";
 export type { StaleRunOptions, StaleRunResult } from "./stale/run.js";
 export { runStale } from "./stale/run.js";
 export type {

@@ -97,7 +97,10 @@ const isOneCommitBeyond = (job: SettleJob, tree: string, commit: string, base: s
 		);
 	});
 
-/** Whether a commit message is one okfit's submit wrote for `topic`: its trailers name the topic ({@link hasTrailers}). */
+/**
+ * Whether a commit message carries okfit's trailer for `topic` ({@link hasTrailers}). Text anyone can write: it
+ * separates okfit's commits from a person's ordinary ones, and proves nothing about who made it.
+ */
 const hasTopicTrailer = (message: string, topic: string): boolean => hasTrailers(message, [`Okfit-Topic: ${topic}`]);
 
 /** How often the branch is read again when the read after a failed push fails too: 0.5, 1 and 2 seconds apart. */
@@ -115,7 +118,7 @@ type LeaseResult =
  * The push carries an explicit lease, `--force-with-lease=refs/heads/<branch>:<pushedCommit>` (the kit's `expect`), which
  * needs no tracking ref and so works against a bare URL. In order: fetch the branch into okfit's own tracking ref
  * (`trackingRef`) and require it to be `pushedCommit`
- * (else `Foreign`), require it to be one okfit-made commit on the base (one parent, one commit beyond, an
+ * (else `Foreign`), require it to be one commit carrying okfit's trailer on the base (one parent, one commit beyond, an
  * `Okfit-Topic` trailer for the entry's topic; else `Foreign`), re-read the pull request, which must be this repository's, headed at the entry's branch and based on
  * the followed one (else a refusal), open (else `NotOpen`), out of the merge queue (else `InQueue`) and headed at
  * `pushedCommit` (else `Foreign`), then push. A push the lease refuses (the branch moved after the fetch) is

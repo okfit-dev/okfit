@@ -2,7 +2,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
 import type { SettleOutcome } from "../../src/settle/index.js";
-import { REASONS, REASON_NEXT, settleNext } from "../../src/settle/index.js";
+import { REASONS, REASON_NEXT, SettleDropRefusalCode, settleNext } from "../../src/settle/index.js";
 
 const needs = (reason: string, topic = "fix-a"): SettleOutcome => ({
 	_tag: "NeedsResolution",
@@ -60,5 +60,11 @@ describe("settleNext", () => {
 		] satisfies ReadonlyArray<SettleOutcome>) {
 			assert.strictEqual(settleNext(outcome), "none", outcome._tag);
 		}
+	});
+});
+
+describe("SettleDropRefusalCode", () => {
+	it("the drop refusals are one exported union", () => {
+		assert.deepStrictEqual([...SettleDropRefusalCode.literals], ["drop-needs-foreground", "drop-needs-one-checkout"]);
 	});
 });
