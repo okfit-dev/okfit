@@ -5,6 +5,7 @@ import { Bundle, ConceptId } from "@okfit/core";
 import type {
 	BundleEntry,
 	BundleLoad,
+	BundleRun,
 	BundleSet,
 	JsonBundle,
 	RenderedDiagnostic,
@@ -707,20 +708,28 @@ export const loadedByName = (set: BundleSet) =>
  * it, or an id only it holds) is a usage error naming the target, that bundle and X, not a bare "not found".
  *
  * @remarks
- * The other bundles are loaded only for a target that is neither a path into a bundle nor held by X, and one that
- * cannot be read is passed over: only X itself must load.
+ * X is not read for a path inside it, nor when `runs` (what the command already ran) holds it loaded. The other bundles
+ * are loaded only for a target that is neither a path into a bundle nor held by X, and one that cannot be read is
+ * passed over: only X itself must load, also before a disagreement is reported.
  */
-export const targetsAgree = (project: ProjectSet, targets: ReadonlyArray<string>, cwd: string) =>
+export const targetsAgree = (
+	project: ProjectSet,
+	targets: ReadonlyArray<string>,
+	cwd: string,
+	runs: ReadonlyArray<BundleRun> = [],
+) =>
 	Effect.gen(function* () {
 		const named = namedOf(project);
 		if (named === undefined || named.state !== "present" || targets.length === 0) return;
 		const everyone = presentOf(project.set.bundles);
-		const own = yield* Bundle.load({ root: named.root });
+		const ran = runs.find(({ entry }) => entry.name === named.name);
+		let own = ran === undefined ? undefined : Option.getOrUndefined(ran.result)?.bundle;
 		let others: ReadonlyArray<BundleLoad> | undefined;
 		for (const target of targets) {
 			const owner = yield* ownerByPath(everyone, target, cwd);
-			if (owner !== undefined && owner.name !== named.name) return yield* disagreement(named, target, owner);
-			if (owner !== undefined) continue;
+			if (owner?.name === named.name) continue;
+			own ??= yield* Bundle.load({ root: named.root });
+			if (owner !== undefined) return yield* disagreement(named, target, owner);
 			if ((yield* Effect.result(Targets.resolve([target], own, cwd, { files: true })))._tag === "Success") continue;
 			others ??= yield* loadEach({
 				...project.set,
