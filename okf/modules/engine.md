@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T06:57:01Z
+  at: 2026-12-22T07:54:02Z
 x-okfit-integrity:
   generated:
-    body: 8e1d78045a4d9550
+    body: bbe5946b1683e79c
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -1040,11 +1040,12 @@ reads it yet.
 
 `markdown[root\0file]` (`Facts.Markdown`) holds the text and the parse of any Markdown file the walk loads, not only a
 concept's. It is made on first read, so a bundle with no reader of it parses nothing more. A concept's document is the
-one its parse already holds; an index, a log or a file with no frontmatter is parsed here from its text. A file nested
-too deeply for the parser keeps its text and has no document, and a refused read has no value at all (`undefined`). Two
-values are equal when their text is, so an edit reruns the readers for the edited file only, and an `okf_version` edit
-in the root index, which reparses every concept, reruns no concept's reader. It is released before the parse and the
-text it reads. No built-in check reads it yet.
+one its parse holds when the value is first made; an index, a log or a file with no frontmatter is parsed here from its
+text. A file nested too deeply for the parser keeps its text and has no document, and a refused read has no value at all
+(`undefined`). Two values are equal when their text is, so an edit reruns the readers for the edited file only, and an
+`okf_version` edit in the root index, which reparses every concept, reruns no concept's reader: the kept value may then
+hold the older document, equal to the one the parse holds now. It is released before the parse and the text it reads. No
+built-in check reads it yet.
 
 A bundle that declares no reference holds an `undefined` reference context, whatever the set holds, so another
 bundle's edit does not move what its `references` check reads. A project root of `""` stays `""` (never the working
@@ -1139,7 +1140,7 @@ runs it:
   a run narrowed to some documents is applied to a report that still holds each document's own. The front end that
   shows the report folds them (`foldCheckFailures`, after its scope: the first document in the list keeps the finding and
   its message gains `(and N more documents)`; `okfit validate`/`lint` and `validate_bundle` call it). The runner also tells a memoized check which of its codes are `off`
-  (`MemoizedInput.off`), so a check that weighs one code at a cost skips it (the `publications` check hashes no source
+  (`MemoizedInput.off`: at its file for a document run, in every file for a bundle run), so a check that weighs one code at a cost skips it (the `publications` check hashes no source
   when `software-project/publication-drift` is `off`). The cause is logged as a warning and
   ends the `Check.run` span as a failure or a defect, so a bug in a check shows in
   a trace. A typed git failure in the git check is such a diagnostic. A diagnostic

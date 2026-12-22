@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T06:57:01Z
+  at: 2026-12-22T07:54:02Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: ce8b65058679a3e6
+    body: 2272e185d39c8c76
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -139,7 +139,8 @@ Per command, over several bundles:
   its note, and over every bundle these report commands exit `0`.
 - **The findings of the set itself** (a checkout whose root config does not
   parse or cannot be read, a discovery pattern that does not compile, a nested
-  checkout whose path leaves its outer one) are printed by every command that
+  checkout whose path leaves its outer one, an unknown key of a config that has
+  no bundle of its own) are printed by every command that
   runs over the set under a `project (<root>)` heading (on stderr for `sync`, as
   a comment for `graph`), and its JSON envelope carries them as `diagnostics`
   with no `bundle` field. `sync` and `stale` exit by their severity, as

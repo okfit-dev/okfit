@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T06:57:01Z
+  at: 2026-12-22T07:54:02Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: e39fcc73954d7575
+    body: b82f44197b348e3e
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -119,7 +119,7 @@ the walk) and facts over them.
   clock and a keystroke never moves it. An event that validates nothing (the
   language server's first, which only adds its folders at an epoch it has no time
   for) commits none. A memoized check's `run` input carries no `now`
-  (`MemoizedInput`: root, file, the read values and `off`, the check's own codes the config turns off at that file, or everywhere for a run over the bundle); it reads `Facts.Now` and
+  (`MemoizedInput`: root, file, the read values and `off`, the check's own codes that are `off` at that file for a document run, or `off` in every file for a bundle run); it reads `Facts.Now` and
   reruns when the clock moves, which is how `stale` and `generated-at-future`
   report against `OKFIT_NOW` in a CLI run and are not rerun by a keystroke in a
   session. An opaque check's input (`OpaqueInput`) keeps `now`. `Trust.check`
@@ -182,10 +182,11 @@ the walk) and facts over them.
 - **One severity resolution, and it is scoped.** `OkfitConfig.scopedSeverityFor` gives a code's base severity and the
   overrides that set it; `severityFor` is that value read at a file. The runner's severity fact holds the scoped value
   and each finding is resolved at its own file, one about no file at the base. A code that is `off` in `[lint]` and set in
-  one override is checked, and a document run whose codes are all off at its file does no work. When an override of one of a
-  check's codes selects by `kinds`, the check also depends on which files are concepts (`conceptPaths`): a file that stops
-  being one changes its kind though nothing the check read has moved. An override with `files` alone adds nothing, since a
-  path does not change.
+  one override is checked. A document check does not run for a file where all its codes are off, so a finding that run
+  would give about another file is not given: a check that reports about other files has the `bundle` scope. When an
+  override of one of a check's codes selects by `kinds`, the check also depends on which files are concepts
+  (`conceptPaths`): a file that stops being one changes its kind though nothing the check read has moved. An override with
+  `files` alone adds nothing, since a path does not change.
 - **`override-unmatched` is a check, not a decode error.** Whether a glob matches needs the bundle's list of files, which
   decode does not have. An override with neither `files` nor `kinds` is not refused at decode either: the local file may
   add `lint` to an id whose `files` are in the project file, and each file decodes on its own.
@@ -207,7 +208,9 @@ the walk) and facts over them.
 - **A failed run is one diagnostic (Spencer).** A check whose run fails, by a
   typed failure or a defect, is stored as one diagnostic that names the check,
   under the first of its codes that is not `off` and at that code's configured
-  severity, and the other checks still report. The cause is not lost: it is
+  severity, and the other checks still report. A bundle check whose codes are off in
+  `[lint]` and on only through an override reports its failure as an `error`: the
+  failure is about no file, where the codes are off, and hiding a check that failed is worse. The cause is not lost: it is
   logged as a warning, and the `Check.run` span ends as a failure or a defect.
   The runner is total over a check: a `run` that throws or returns something that is
   no Effect, a success that is no list of well-formed diagnostics (an entry whose `code`

@@ -10,10 +10,10 @@ tags:
   - config
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T06:57:01Z
+  at: 2026-12-22T07:54:02Z
 x-okfit-integrity:
   generated:
-    body: 2c422f67ddf6683e
+    body: '8375838074e72821'
 ---
 
 # The profile contract
@@ -40,7 +40,7 @@ manifest whose body this okfit cannot decode. The file must be called exactly `o
 | `[overrides.<id>]` | [Severities for some of the files](okfit-config-schema.md#overridesid), relative to the project root of the config that uses the profile. Its `lint` is held to `PROFILE_MAY_DEFAULT` as `[lint]` is, and it must have `files`, `kinds` or both. It beats a general `[lint]` key of the project, which changes it by writing the same id |
 | `[markdown.rules.<id>]` | The settings of one markdown rule; no rule reads them yet |
 | `[codes.<name>]` | A code the profile owns: `description` and `default` severity, written without the namespace |
-| `[checks.<name>]` | A check the code module must provide: `codes`, `scope` (`document`, `bundle` or `set`), `kind` (`memoized` or `opaque`) and optional `requires` (`git`, `disk`) |
+| `[checks.<name>]` | A check the code module must provide: `codes`, `scope` (`document`, `bundle` or `set`), `kind` (`memoized` or `opaque`) and optional `requires` (`git`, `disk`). A `document` check does not run for a file where all its codes are `off`, so give a check that reports about other files the scope `bundle` |
 | `[[docs_presets]]` | The docs-surface presets the profile offers |
 | `[layout]` | What `okfit init` scaffolds |
 
