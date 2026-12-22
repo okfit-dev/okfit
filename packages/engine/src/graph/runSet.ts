@@ -123,7 +123,7 @@ const siblingConcept = (
  * Builds the link graph of a set: every selected bundle's own graph and the edges that cross bundles.
  *
  * @remarks
- * Like `runSet`, loads every present bundle of the set so a link can land in any of them; `loaded` and `graphs` hold
+ * Unlike `runSet`, loads every present bundle of the set, so a link can land in any of them; `loaded` and `graphs` hold
  * the selected present bundles, and `cross` every edge whose source is in one of them. An edge whose target bundle is
  * not selected is still reported, with that bundle's name. The edges: a `reference` for each value of the bundle's
  * concepts (frontmatter path fields and body links, the enumeration the `references` check uses) that resolves to a concept of
