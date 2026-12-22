@@ -243,9 +243,13 @@ const wholeChange = (job: ReadJob, file: InFlightFile, shown: string, topic: str
  * that same commit, so that returning to it changes no file. Otherwise the user returns to `okf/local`, or, without one
  * to return to, a settle puts the recorded commits back; what theirs change is then brought back ({@link bringBack}),
  * and what they took out of a recorded commit taken out again ({@link takenOut}). An amended recorded commit gets that
- * longer way too. Either way out also says what an update of an entry with no local commit replaces
- * ({@link wholeChange}): a reset leaves the files as they are, and they may never have held its change. When only `okf/local`
- * holds such commits, the user is sent back to it alone, where the next submit gives the rest.
+ * longer way too. That way starts from committed changes only: over uncommitted ones to tracked files the user is first
+ * told to commit them, and the next submit gives the rest. `git switch` takes a deletion, or a staged revert, of what a
+ * recorded commit holds as already done, and the settle or a cherry-pick then writes the file again without a word.
+ * Committed, it is among what is brought back and in the diff. An untracked file asks for no commit: git refuses to
+ * write over one. Either way out also says what an update of an entry with no local commit replaces
+ * ({@link wholeChange}): a reset leaves the files as they are, and they may never have held its change. When only
+ * `okf/local` holds such commits, the user is sent back to it alone, where the next submit gives the rest.
  */
 const straysIn = (
 	job: ReadJob,
@@ -280,7 +284,8 @@ const straysIn = (
 		const whole = yield* wholeChange(job, file, shown, topic);
 		const lost = yield* lostCommits(job, file, base, held.beyond);
 		const tip = yield* resetTip(job, file, base, held, lost);
-		const found = `HEAD holds commits okfit did not record (${shownCommits(strays)}), so okfit will not update the pull request: the change it was opened for could be lost; keep them on a branch of your own first (git -C ${shown} branch <name>), `;
+		const refused = `HEAD holds commits okfit did not record (${shownCommits(strays)}), so okfit will not update the pull request: the change it was opened for could be lost;`;
+		const found = `${refused} keep them on a branch of your own first (git -C ${shown} branch <name>), `;
 		if (Option.isSome(tip)) {
 			const reset = `take them back as working edits with git -C ${shown} reset ${tip.value.slice(0, 12)}, which leaves the files as they are,`;
 			// A tip that is no recorded commit is the fork point: nothing in flight is a commit, so okf/local is not needed.
@@ -289,6 +294,15 @@ const straysIn = (
 			if (local === tip.value) {
 				return Option.some(`${found}${reset} ${goBack}, which keeps them,${whole} then submit again`);
 			}
+		}
+		// Read without the submodules' own changes, which these commands would not commit.
+		const uncommitted = yield* git
+			.status(job.dir, { untrackedFiles: "no" })
+			.pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "local-commits")));
+		if (uncommitted.length > 0) {
+			return Option.some(
+				`${refused} the checkout also has changes that are not committed, and the way back can undo some of them without a word, such as a file you deleted; commit them in a commit of their own first (git -C ${shown} add -u, then git -C ${shown} commit), then submit again, which says how to keep your commits`,
+			);
 		}
 		const back = `${yield* bringBack(job, file, shown, strays)}${yield* takenOut(job, file, base, shown, held.head, lost)}`;
 		const bring = `then${back}${whole} submit again`;
