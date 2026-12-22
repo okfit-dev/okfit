@@ -31,7 +31,8 @@ export const settleFirst = (set: BundleSet, checkout: CheckoutEntry, token: Opti
  * (with the withdrawn change's patch, relative to the git directory), the patch files it kept (`saved`), the paths whose
  * edit it could not confirm is in the working tree (`unapplied`: saved, check it), the backups earlier runs left
  * (`leftover`) and the paths it wrote conflict markers into (`conflicted`). The values are the settle report's own, as
- * safe to print as it says ({@link SettleReport}).
+ * safe to print as it says ({@link SettleReport}). `outside`, present only when it names something, is the submit's own:
+ * the conflict paths it no longer waits for because a directory above them leads out of the checkout, as `printable` text.
  *
  * @public
  */
@@ -42,7 +43,22 @@ export interface SubmitSettled {
 	readonly unapplied: ReadonlyArray<string>;
 	readonly leftover: ReadonlyArray<string>;
 	readonly conflicted: ReadonlyArray<string>;
+	readonly outside?: ReadonlyArray<string>;
 }
+
+/**
+ * A settle step with nothing to report: what a submit adds its own `outside` note to when the step had none.
+ *
+ * @internal
+ */
+export const NOTHING_SETTLED: SubmitSettled = {
+	landed: [],
+	withdrawn: [],
+	saved: [],
+	unapplied: [],
+	leftover: [],
+	conflicted: [],
+};
 
 /**
  * What the settle step did, from its reports and the record's conflicted paths before it ran (a path listed then is

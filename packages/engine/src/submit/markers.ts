@@ -2,43 +2,67 @@ import { dirname, join } from "node:path";
 import { AtomicFile } from "@effected/files";
 import { Effect, FileSystem } from "effect";
 import { isAbsence } from "../config/boundary.js";
+import { classifyLink } from "../confinement.js";
 import { markerLines } from "../settle/checkout.js";
 import type { ConflictedPath } from "./inflight.js";
 
 /**
  * Whether a path the record lists is one settle could have written: a plain checkout-relative POSIX path (not empty,
- * not absolute, no empty or `..` segment, no NUL). A backslash or a line break is an ordinary byte of a file name
+ * not absolute, no empty, `.` or `..` segment, no NUL). A backslash or a line break is an ordinary byte of a file name
  * where git paths come from. The record is a file in the git directory, so anything else is never read.
  */
 const isPlainPath = (path: string): boolean =>
 	path !== "" &&
 	!path.startsWith("/") &&
 	!path.includes("\0") &&
-	path.split("/").every((segment) => segment !== "" && segment !== "..");
+	path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
 
 /** The most of a listed file read for its marker lines: a longer file is read up to here and stays unresolved. */
 export const MARKER_READ_CAP = 4 * 1024 * 1024;
 
 /**
- * Whether a listed path still holds the conflict settle wrote there: a regular file inside the checkout (the kit's
- * confined, bounded `AtomicFile.readBytes`: no link at the file or in a directory above it, never a FIFO or a device,
- * read up to {@link MARKER_READ_CAP}) with more marker lines than its `baseline`. Gone, or not a regular file any more,
- * is resolved: no file holds the markers. A file that cannot be read, that is a link or leads out of the checkout, or that is longer
- * than the cap (the rest unread) counts as unresolved, since nothing shows it is resolved.
+ * Whether a listed path whose confined read was refused is not a file of the checkout at all: a link in a directory
+ * above it takes it out of the checkout, or nowhere. A link at the path itself, in a real directory, is a file of the
+ * checkout wherever it points: git writes the markers of a conflicted link into its target text. A check that fails
+ * answers `false`: nothing shows the path is outside.
  */
-const stillConflicted = (dir: string, item: ConflictedPath) =>
+const leadsOut = (dir: string, item: ConflictedPath) =>
+	Effect.gen(function* () {
+		if ((yield* classifyLink(dir, item.path))._tag !== "Outside") return false;
+		const above = dirname(item.path);
+		return above !== "." && (yield* classifyLink(dir, above))._tag !== "Confined";
+	}).pipe(Effect.orElseSucceed(() => false));
+
+/**
+ * What a listed path holds now. `unresolved`: a regular file inside the checkout (the kit's confined, bounded
+ * `AtomicFile.readBytes`: no link at the file or in a directory above it, never a FIFO or a device, read up to
+ * {@link MARKER_READ_CAP}) with more marker lines than its `baseline`. `resolved`: no more than that, or gone, or not a
+ * regular file any more (no file holds the markers). `outside`: a directory above it leads out of the checkout, so no
+ * submit can carry it. A file that cannot be read, that is a link, that is behind one that stays inside, or that is
+ * longer than the cap (the rest unread) is `unresolved`, since nothing shows it is resolved.
+ */
+const standingOf = (dir: string, item: ConflictedPath) =>
 	AtomicFile.readBytes(join(dir, item.path), { maxBytes: MARKER_READ_CAP, confineTo: dir }).pipe(
-		Effect.map((found) => found.truncated || markerLines(new TextDecoder().decode(found.bytes)) > item.baseline),
+		Effect.map((found) =>
+			found.truncated || markerLines(new TextDecoder().decode(found.bytes)) > item.baseline
+				? ("unresolved" as const)
+				: ("resolved" as const),
+		),
 		Effect.catchTags({
-			AtomicFileNotRegularError: () => Effect.succeed(false),
-			// Absent (the file, or a directory above it) is resolved; a refusal or any other failure is not.
-			AtomicFileBytesError: (error) =>
-				Effect.succeed(!((error.operation === "stat" || error.operation === "confine") && isAbsence(error.cause))),
+			AtomicFileNotRegularError: () => Effect.succeed("resolved" as const),
+			AtomicFileBytesError: (error) => {
+				if (error.isConfinementRefusal) {
+					return Effect.map(leadsOut(dir, item), (out) => (out ? ("outside" as const) : ("unresolved" as const)));
+				}
+				// Absent (the file, or a directory above it) is resolved; any other failure is not.
+				const absent = (error.operation === "stat" || error.operation === "confine") && isAbsence(error.cause);
+				return Effect.succeed(absent ? ("resolved" as const) : ("unresolved" as const));
+			},
 		}),
 	);
 
 /**
- * Whether a listed path is one {@link stillConflicted} can never clear by itself, yet holds no more marker lines than
+ * Whether a listed path is one {@link standingOf} can never clear by itself, yet holds no more marker lines than
  * its `baseline`: a regular file past {@link MARKER_READ_CAP}, read whole here, or a link, whose own content is its
  * target text (where git writes the markers of a conflicted link). Never through a link: a directory above it that is
  * one, any failure, and every other kind of path answer `false`.
@@ -60,17 +84,23 @@ const clearedUnreadable = (dir: string, item: ConflictedPath) =>
 
 /**
  * The record's conflicted paths read against the checkout: `unresolved`, the listed paths that still hold more marker
- * lines than their baseline (in their order: the list as it should be written back), and `changed`, whether that list
- * is shorter than the one read. A path that is not a plain checkout-relative path is dropped unread.
+ * lines than their baseline (in their order: the list as it should be written back), `changed`, whether that list is
+ * shorter than the one read, and `outside`, the paths dropped because a directory above them leads out of the checkout.
+ * A path that is not a plain checkout-relative path is dropped unread and not named.
  *
  * @internal
  */
 export const readConflicted = (dir: string, listed: ReadonlyArray<ConflictedPath>) =>
 	Effect.gen(function* () {
-		const plain = listed.filter((item) => isPlainPath(item.path));
-		if (plain.length === 0) return { unresolved: plain, changed: listed.length > 0 };
-		const unresolved = yield* Effect.filter(plain, (item) => stillConflicted(dir, item));
-		return { unresolved, changed: unresolved.length !== listed.length };
+		const unresolved: Array<ConflictedPath> = [];
+		const outside: Array<string> = [];
+		for (const item of listed) {
+			if (!isPlainPath(item.path)) continue;
+			const standing = yield* standingOf(dir, item);
+			if (standing === "unresolved") unresolved.push(item);
+			if (standing === "outside") outside.push(item.path);
+		}
+		return { unresolved, changed: unresolved.length !== listed.length, outside };
 	});
 
 /**

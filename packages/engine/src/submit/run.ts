@@ -42,7 +42,7 @@ import {
 } from "./publish.js";
 import { githubRepoRef, readRules } from "./rules.js";
 import type { SubmitSettled } from "./settleStep.js";
-import { settleFirst, settledBy, unsettledMessage } from "./settleStep.js";
+import { NOTHING_SETTLED, settleFirst, settledBy, unsettledMessage } from "./settleStep.js";
 import { resolveSigning } from "./signing.js";
 import { updateMarked } from "./update.js";
 import type { TreeVerdict } from "./verifyTree.js";
@@ -74,7 +74,8 @@ export interface SubmitOptions {
  * then the commit). `checkoutMoved` says whether the checkout now holds the submitted change as a commit (`okf/local`
  * for a pull request; a fast-forward for a push). `Held.behind` is the pull request the change waits for. `settled`,
  * on any outcome, is what the settle step a submit runs first did to the checkout (it lands merged and withdraws closed
- * pull requests): absent when the step did not run or did nothing to report.
+ * pull requests), with the conflict paths the submit dropped as outside the checkout: absent when there is nothing to
+ * report.
  *
  * @public
  */
@@ -405,7 +406,8 @@ const outcomeOf = (
  * another run is `Refused` `busy`) for the rest of the run: the token, the live rules (a mismatch refuses); for a
  * pull-request checkout with anything in flight, a foreground settle of it (`settleCheckouts`, which lands merged and
  * withdraws closed entries) and its edits read again; the record's conflicted paths (one still holding more marker lines
- * than its baseline is `Refused` `unresolved-conflict`, a resolved one leaves the list); the in-flight record refreshed
+ * than its baseline is `Refused` `unresolved-conflict`, a resolved one leaves the list, and one that leads out
+ * of the checkout leaves it and is named in `settled.outside`); the in-flight record refreshed
  * against GitHub (an entry still merged or closed is `Refused` `unsettled`: only settle removes an entry), the
  * one-in-flight rule (`Held`; an entry settle marked needs-resolution holds every other topic), the replay,
  * regeneration and validation (`Invalid`), commit, push and pull request; the new entry records the commit pushed. With
@@ -624,6 +626,12 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 					if (markers.changed) {
 						file = { ...file, conflicted: markers.unresolved };
 						yield* record.write(gitDir, file);
+					}
+					if (markers.outside.length > 0) {
+						settled = Option.some({
+							...Option.getOrElse(settled, () => NOTHING_SETTLED),
+							outside: markers.outside.map(printable),
+						});
 					}
 					if (markers.unresolved.length > 0) return yield* refuseUnresolved(markers.unresolved);
 

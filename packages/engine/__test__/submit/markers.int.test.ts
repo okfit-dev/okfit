@@ -73,7 +73,7 @@ describe("readConflicted", () => {
 			),
 	);
 
-	it.effect("a path whose directory leads out of the checkout stays unresolved", () =>
+	it.effect("a path whose directory leads out of the checkout is dropped and named", () =>
 		withDir("okfit-markers-", (outer) =>
 			Effect.gen(function* () {
 				const dir = join(outer, "checkout");
@@ -85,7 +85,25 @@ describe("readConflicted", () => {
 					await symlink(out, join(dir, "escape"));
 				});
 				const found = yield* run(dir, [{ path: "escape/x.md", baseline: 0 }]);
-				assert.deepStrictEqual(found.unresolved, [{ path: "escape/x.md", baseline: 0 }]);
+				assert.deepStrictEqual(found, { unresolved: [], changed: true, outside: ["escape/x.md"] });
+			}),
+		),
+	);
+
+	it.effect("a path under a directory link that stays inside the checkout stays unresolved", () =>
+		withDir("okfit-markers-", (dir) =>
+			Effect.gen(function* () {
+				yield* Effect.promise(async () => {
+					await mkdir(join(dir, "real"));
+					await writeFile(join(dir, "real", "x.md"), CONFLICT);
+					await symlink(join(dir, "real"), join(dir, "inner"));
+				});
+				const found = yield* run(dir, [{ path: "inner/x.md", baseline: 0 }]);
+				assert.deepStrictEqual(found, {
+					unresolved: [{ path: "inner/x.md", baseline: 0 }],
+					changed: false,
+					outside: [],
+				});
 			}),
 		),
 	);
@@ -116,8 +134,12 @@ describe("readConflicted", () => {
 				const found = yield* run(dir, [
 					{ path: "../x.md", baseline: 0 },
 					{ path: "/etc/passwd", baseline: 0 },
+					{ path: ".", baseline: 0 },
+					{ path: "./a.md", baseline: 0 },
+					{ path: "a/./b.md", baseline: 0 },
 				]);
 				assert.deepStrictEqual(found.unresolved, []);
+				assert.deepStrictEqual(found.outside, []);
 				assert.isTrue(found.changed);
 			}),
 		),
@@ -160,12 +182,14 @@ describe("unresolvedConflicts", () => {
 					]).pipe(Effect.provide(NodeServices.layer));
 					assert.deepStrictEqual(
 						found.unresolved.map((item) => item.path),
-						["big-open.md", "link-open.md", "escape/big.md", "escape/link.md"],
+						["big-open.md", "link-open.md"],
+						"link-open.md dangles, but the markers are in its own text",
 					);
+					assert.deepStrictEqual(found.outside, ["escape/big.md", "escape/link.md"]);
 					const only = yield* unresolvedConflicts(dir, [{ path: "big-open.md", baseline: 2 }]).pipe(
 						Effect.provide(NodeServices.layer),
 					);
-					assert.deepStrictEqual(only, { unresolved: [], changed: true });
+					assert.deepStrictEqual(only, { unresolved: [], changed: true, outside: [] });
 				}),
 			),
 	);

@@ -6,7 +6,7 @@
 // the new change goes out, a merged or closed entry settle could not move refuses the submit (nothing is pruned
 // silently any more), conflict markers settle wrote refuse every topic until they are resolved, and a submit under
 // another topic waits behind an entry settle marked needs-resolution.
-import { writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { assert, layer } from "@effect/vitest";
 import { Effect, Option } from "effect";
@@ -247,6 +247,36 @@ layer(switchFlakyPlatform)("submitCheckouts: the settle step", (it) => {
 			writeFileSync(join(world.dir, "outside.md"), "<<<<<<< ours\n>>>>>>> theirs\n");
 			const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
 			assert.strictEqual(outcome._tag, "Submitted", JSON.stringify(outcome));
+			assert.deepStrictEqual((yield* readRecord(world)).conflicted, []);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("a listed conflict path that leads out of the checkout no longer refuses the submit, and is named", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			mkdirSync(join(world.dir, "out"));
+			writeFileSync(join(world.dir, "out", "x.md"), MARKED);
+			symlinkSync(join(world.dir, "out"), join(world.checkout, "escape"));
+			yield* writeRecord(world, [], ["escape/x.md"]);
+			yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+			// A check run writes nothing, and says nothing about the path.
+			const checked = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-b", { check: true })));
+			assert.strictEqual(checked._tag, "Submitted", JSON.stringify(checked));
+			assert.notProperty(checked, "settled");
+			assert.deepStrictEqual((yield* readRecord(world)).conflicted, [{ path: "escape/x.md", baseline: 0 }]);
+
+			const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-b")));
+			assert.strictEqual(outcome._tag, "Submitted", JSON.stringify(outcome));
+			assert.deepStrictEqual(outcome.settled, {
+				landed: [],
+				withdrawn: [],
+				saved: [],
+				unapplied: [],
+				leftover: [],
+				conflicted: [],
+				outside: ["escape/x.md"],
+			});
 			assert.deepStrictEqual((yield* readRecord(world)).conflicted, []);
 		}).pipe(Effect.provide(github.layer));
 	});
