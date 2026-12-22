@@ -19,9 +19,10 @@ import {
 import { Actor, ActorPattern } from "./Actor.js";
 import type { DiagnosticSeverity, LintCode } from "./Diagnostic.js";
 import { isLintCode } from "./Diagnostic.js";
+import { FileKind } from "./FileScope.js";
 import { INTEGRITY_KEY } from "./Integrity.js";
 import { controlCharacterProblem } from "./internal/controlCharacter.js";
-import { hiddenIssue, nameIsVisible, namesAreVisible } from "./internal/hiddenNames.js";
+import { hiddenIssue, hiddenText, keysAreVisible, nameIsVisible, namesAreVisible } from "./internal/hiddenNames.js";
 import { PLACEHOLDER_NAME_PATTERN, placeholdersIn } from "./internal/placeholders.js";
 import { SCAFFOLD_RESERVED_KEYS } from "./internal/scaffoldKeys.js";
 import { withMergedShapes } from "./internal/shapeMerge.js";
@@ -39,6 +40,7 @@ import {
 	lintNamespaceTable,
 } from "./LintTable.js";
 import type { ProfileCode } from "./ProfileCode.js";
+import { LOCAL_NAME_PATTERN } from "./ProfileCode.js";
 import { Reference } from "./Reference.js";
 import { RepoIdentity } from "./RepoIdentity.js";
 import { ShapeDeclaration } from "./Shape.js";
@@ -433,6 +435,24 @@ const unclosedGlobMessage = (glob: string): string | undefined => {
 		: undefined;
 };
 
+/** Why `glob` is no glob okfit can match with, or `undefined`. */
+const globProblem = (glob: string): string | undefined => {
+	const unclosed = unclosedGlobMessage(glob);
+	if (unclosed !== undefined) return `Expected a valid glob pattern, got ${JSON.stringify(glob)}: ${unclosed}`;
+	return Result.isSuccess(GlobPattern.compileResult(glob))
+		? undefined
+		: `Expected a valid glob pattern, got ${JSON.stringify(glob)}`;
+};
+
+/**
+ * Why `entry` cannot stand in an override's `files`, or `undefined`: a hidden character (shown, and then not judged
+ * further, so no other message echoes it), else what is wrong with the glob after a leading `!`.
+ */
+const fileGlobProblem = (entry: string): string | undefined =>
+	unsafePathProblem(entry) === undefined
+		? globProblem(entry.startsWith("!") ? entry.slice(1) : entry)
+		: hiddenText("glob", entry);
+
 // Annotations go on the bare string BEFORE the checks: a check built with `makeFilter` has no JSON Schema
 // form, and a string whose last check is one drops its own annotations when lowered.
 const nameSchema = (annotations: {
@@ -458,6 +478,74 @@ const ReferenceName = nameSchema({
 	title: "Name",
 	description: `A bundle, checkout or reference name: ${NAME_DESCRIPTION}`,
 	examples: ["company", "kit"],
+});
+
+/** The id of an override or the name of a markdown rule, as a key (`isPropertyNames`). */
+const localName = (title: string, description: string, example: string) =>
+	Schema.String.annotate({
+		title,
+		description: `${description}: a lower-case letter, then lower-case letters, digits or hyphens, up to 64 characters in all.`,
+		examples: [example],
+	}).check(Schema.isPattern(LOCAL_NAME_PATTERN));
+
+// `[markdown]`, at the root and in an override. No rule exists yet to judge a rule's settings, so they are an open record.
+const MarkdownTable = Schema.Struct({
+	rules: Schema.optionalKey(
+		Schema.Record(
+			Schema.String,
+			Schema.Record(Schema.String, Schema.Unknown)
+				.annotate({
+					title: "Rule settings",
+					description: "One rule's settings. They are kept as written: okfit does not check them yet.",
+				})
+				.check(keysAreVisible("rule setting", unsafePathProblem)),
+		)
+			.check(Schema.isPropertyNames(localName("Rule name", "A markdown rule's name", "line-length")))
+			.annotate({
+				title: "Markdown rule settings",
+				description:
+					"One table per rule, keyed by the rule's name as its code spells it: [markdown.rules.line-length]. Whether a rule reports, and how, is set in [lint.markdown].",
+			}),
+	),
+}).annotate({
+	title: "Markdown rules",
+	description: "How the markdown rules judge a file. Their severities are in [lint.markdown].",
+});
+
+const OverrideTable = Schema.Struct({
+	files: Schema.optionalKey(
+		Schema.Array(Schema.String.check(Schema.makeFilter((entry: string) => fileGlobProblem(entry) ?? true)))
+			.annotate({
+				title: "Files",
+				description:
+					"Globs of the files this override applies to, relative to the project root of the config that holds it. An entry that starts with `!` leaves files out, whatever its place in the list. At least one entry must not start with `!`.",
+				examples: [["okf/generated/**", "!okf/generated/keep.md"]],
+			})
+			.check(Schema.isMinLength(1, { message: "`files` must hold at least one glob; leave the key out instead" }))
+			.check(
+				Schema.makeFilter(
+					(files: ReadonlyArray<string>) =>
+						files.length === 0 ||
+						files.some((entry) => !entry.startsWith("!")) ||
+						'`files` must hold at least one glob that does not start with "!": a "!" entry only leaves files out',
+				),
+			),
+	),
+	kinds: Schema.optionalKey(
+		Schema.Array(FileKind)
+			.annotate({
+				title: "File kinds",
+				description: "The kinds of file this override applies to. When `files` is set too, a file must match both.",
+				examples: [["index", "log"]],
+			})
+			.check(Schema.isMinLength(1, { message: "`kinds` must hold at least one kind; leave the key out instead" })),
+	),
+	lint: Schema.optionalKey(LintConfig),
+	markdown: Schema.optionalKey(MarkdownTable),
+}).annotate({
+	title: "Override",
+	description:
+		"One `[overrides.<id>]` table: the files it applies to (`files`, `kinds` or both; with neither it applies to none) and what it sets for them.",
 });
 
 /**
@@ -596,18 +684,7 @@ export const okfitConfigFields = Schema.Struct({
 				}),
 			),
 			non_concepts: Schema.optionalKey(
-				Schema.Array(
-					Schema.String.check(
-						Schema.makeFilter((value: string) => {
-							const unclosed = unclosedGlobMessage(value);
-							if (unclosed !== undefined) {
-								return `Expected a valid glob pattern, got ${JSON.stringify(value)}: ${unclosed}`;
-							}
-							const compiled = GlobPattern.compileResult(value);
-							return Result.isSuccess(compiled) || `Expected a valid glob pattern, got ${JSON.stringify(value)}`;
-						}),
-					),
-				).annotate({
+				Schema.Array(Schema.String.check(Schema.makeFilter((value: string) => globProblem(value) ?? true))).annotate({
 					title: "Non-concept Markdown",
 					description:
 						"Globs, relative to the bundle root, of .md files that may have no frontmatter or no type (OKF 0.3 §3.2 lets a bundle hold README.md, AGENTS.md, CONTRIBUTING.md and SKILL.md). A `[` or `{` that never closes is rejected; to match the character itself write '\\[' in single quotes or \"\\\\[\" in double quotes. When set, any other typeless .md is the lint non-concept-unlisted, and the okfit plugin's hook stops an agent writing one. Absent: no restriction.",
@@ -677,6 +754,16 @@ export const okfitConfigFields = Schema.Struct({
 		}),
 	),
 	lint: Schema.optionalKey(LintConfig),
+	markdown: Schema.optionalKey(MarkdownTable),
+	overrides: Schema.optionalKey(
+		Schema.Record(Schema.String, OverrideTable)
+			.check(Schema.isPropertyNames(localName("Override id", "An override's id", "generated")))
+			.annotate({
+				title: "Overrides",
+				description:
+					"Severities and rule settings for some of the files, keyed by an id of your choice. An override beats the base tables for the files it selects; when several select a file they apply in the order of their ids, and the last one that sets a key wins. Tables with the same id in several config layers merge.",
+			}),
+	),
 	types: Schema.optionalKey(
 		Schema.Record(Schema.String, TypeDeclaration)
 			// A type name is not refused for a hidden character: #581 declares one on purpose, and every front end cleans a name it shows.
@@ -1000,6 +1087,8 @@ export const okfitConfigDocumentFields = Schema.StructWithRest(
 		lifecycle: okfitConfigFields.fields.lifecycle,
 		actors: okfitConfigFields.fields.actors,
 		lint: okfitConfigFields.fields.lint,
+		markdown: okfitConfigFields.fields.markdown,
+		overrides: okfitConfigFields.fields.overrides,
 		types: okfitConfigFields.fields.types,
 		tags: okfitConfigFields.fields.tags,
 	}),
@@ -1056,6 +1145,19 @@ const withoutLintStrays = (lint: unknown): unknown => {
 	return kept;
 };
 
+/** {@link withoutLintStrays} over the `lint` of each `[overrides.<id>]`, which holds the same table. */
+const withoutOverrideStrays = (overrides: unknown): unknown => {
+	if (!isTable(overrides)) return overrides;
+	const kept: Record<string, unknown> = Object.create(null);
+	for (const [id, override] of Object.entries(overrides as RawTable)) {
+		kept[id] =
+			isTable(override) && Object.hasOwn(override, "lint")
+				? { ...(override as RawTable), lint: withoutLintStrays((override as RawTable).lint) }
+				: override;
+	}
+	return kept;
+};
+
 // Record<string, unknown> <-> struct, partitioning unknown top-level keys into
 // `extensions` (package-json internal/wire.ts precedent; contract deviation 4).
 const OkfitConfigWire = RawTable.pipe(
@@ -1069,6 +1171,7 @@ const OkfitConfigWire = RawTable.pipe(
 				const extensions: Record<string, unknown> = Object.create(null);
 				for (const [key, value] of Object.entries(raw)) {
 					if (key === "lint") known[key] = withoutLintStrays(value);
+					else if (key === "overrides") known[key] = withoutOverrideStrays(value);
 					else if (KNOWN_KEYS.has(key)) known[key] = value;
 					else extensions[key] = value;
 				}

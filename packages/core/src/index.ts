@@ -71,6 +71,7 @@ export type {
 	TypeRules,
 } from "./Facts.js";
 export { Facts, ProfileFacts, TYPE_RULE_KEYS } from "./Facts.js";
+export { FileKind } from "./FileScope.js";
 export { Generated } from "./Generated.js";
 export {
 	GENERATED_AT_TOLERANCE,
@@ -100,6 +101,7 @@ export {
 export { unknownPathSource } from "./internal/unknownPaths.js";
 export type { LintKey, LintProfile, UnknownLintKey } from "./LintTable.js";
 export {
+	FamilyLintTable,
 	LintConfig,
 	LintNamespaceTable,
 	PROFILE_MAY_DEFAULT,

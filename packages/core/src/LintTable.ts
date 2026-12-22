@@ -609,6 +609,34 @@ export const LintNamespaceTable = Schema.Record(Schema.String, LintLevel)
 export type LintNamespaceTable = typeof LintNamespaceTable.Type;
 
 /**
+ * The `[lint.<family>]` sub-table of a code family core owns (`[lint.markdown]`): `default`, the level of every code of
+ * the family no key names, and one key per code, spelt as in {@link (LintNamespaceTable:variable)}. `default` is declared
+ * so an editor offers it.
+ *
+ * @public
+ */
+export const FamilyLintTable: Schema.Codec<LintNamespaceTable, LintNamespaceTable> = StructWithAdditional(
+	Schema.Struct({
+		default: Schema.optionalKey(
+			LintLevel.annotate({
+				title: "default",
+				description: "The severity of every code of this family that no key of this table names.",
+			}),
+		),
+	}),
+	LintLevel,
+)
+	.annotate({
+		title: "Markdown rule severities",
+		description:
+			'`[lint.markdown]`: the severities of the `markdown/<rule>` codes. `default` sets every rule this table does not name; any other key is one rule\'s name with hyphens written as underscores: `[lint.markdown] line_length = "off"` sets `markdown/line-length`. A rule that neither sets is off.',
+	})
+	.check(keysAreVisible("[lint] code key", unsafePathProblem)) as unknown as Schema.Codec<
+	LintNamespaceTable,
+	LintNamespaceTable
+>;
+
+/**
  * The decoded `[lint]` table: core's keys and one {@link (LintNamespaceTable:type)} per profile namespace. The index signature
  * admits a level as well as a table (and `undefined`, so `Partial` and a spread stay assignable under
  * `exactOptionalPropertyTypes`): a TypeScript index signature covers the declared keys too. Read a
@@ -623,10 +651,14 @@ export type LintConfig = typeof LintTable.Type & {
 /** The `[lint]` keys that are core's own: a name outside them is a profile namespace's, so it names a sub-table. */
 const CORE_KEYS: ReadonlySet<string> = new Set(Object.keys(LintTable.fields));
 
-// Core's keys are declared; every other key is a profile namespace, so it holds a table. `StructWithAdditional` gives each
-// key exactly one judge (a bare `String` rest would also judge the core keys), and the published JSON Schema is
-// `properties` plus `additionalProperties`. A misspelt core key (a scalar) fails as a non-table.
-const LintConfigSchema = StructWithAdditional(LintTable, LintNamespaceTable)
+// Core's keys are declared, and so is the table of each family core owns (`markdown`: in the published table, not in
+// `LintTable`, whose fields are the list of core's codes); every other key is a profile namespace, so it holds a table.
+// `StructWithAdditional` gives each key exactly one judge (a bare `String` rest would also judge the core keys), and the
+// published JSON Schema is `properties` plus `additionalProperties`. A misspelt core key (a scalar) fails as a non-table.
+const LintConfigSchema = StructWithAdditional(
+	Schema.Struct({ ...LintTable.fields, markdown: Schema.optionalKey(FamilyLintTable) }),
+	LintNamespaceTable,
+)
 	.annotate({
 		title: "Lint severities",
 		description:
