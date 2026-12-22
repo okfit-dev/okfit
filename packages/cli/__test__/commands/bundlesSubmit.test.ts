@@ -446,6 +446,32 @@ describe("what a submit says since settle", () => {
 		assert.include(both, "the next okfit bundles settle alpha finishes it; the commit has the new title");
 	});
 
+	const WAY_ON =
+		"nothing was pushed, and the pull request of fix-a still needs its change resolved: edit the files and submit the topic again (okfit bundles settle alpha says why it waits, and names a backup when edits are missing); giving it up is the user's call: okfit bundles settle alpha --drop fix-a, which leaves the pull request open";
+
+	it("a marked entry with nothing to push names the drop as the user's call, once", () => {
+		const open: SubmitOutcome = { _tag: "AlreadyOpen", checkout: "alpha", pr: 12, dropTopic: "fix-a" };
+		assert.deepStrictEqual(humanSubmit([open]), [`alpha: already open as #12 (${WAY_ON})`]);
+		assert.strictEqual(rowOf(open)?.remediation, WAY_ON);
+		assert.strictEqual(submitExitCode([open]), 0);
+		const nothing: SubmitOutcome = {
+			_tag: "NothingToSubmit",
+			checkout: "alpha",
+			notCarried: [],
+			alreadyOn: Option.some({ branch: "main", paths: ["a/idea.md"] }),
+			dropTopic: "fix-a",
+		};
+		const merged = "the checkout still holds edits main already has, as working changes; discard them (a/idea.md)";
+		assert.deepStrictEqual(humanSubmit([nothing]), [`alpha: nothing to submit (${merged}; ${WAY_ON})`]);
+		assert.strictEqual(rowOf(nothing)?.remediation, `${merged}; ${WAY_ON}`);
+	});
+
+	it("a drop topic that is not a topic is never printed", () => {
+		const open: SubmitOutcome = { _tag: "AlreadyOpen", checkout: "alpha", pr: 12, dropTopic: "x; rm -rf ." };
+		assert.deepStrictEqual(humanSubmit([open]), ["alpha: already open as #12"]);
+		assert.notProperty(rowOf(open), "remediation");
+	});
+
 	it("a hold behind an entry that needs resolving names its topic and the command to resolve it", () => {
 		const held: SubmitOutcome = { _tag: "Held", checkout: "alpha", behind: 12, resolveTopic: "fix-a" };
 		assert.deepStrictEqual(humanSubmit([held]), [

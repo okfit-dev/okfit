@@ -265,6 +265,8 @@ export const updateMarked = (input: UpdateInput) =>
 					checkout: name,
 					notCarried: edits.notCarried,
 					alreadyOn: Option.some({ branch: job.followed, paths: edits.paths }),
+					// The entry stays marked, and `validateEntry` checked its topic.
+					dropTopic: entry.topic,
 				} satisfies SubmitOutcome;
 			case "Foreign":
 				return refused("foreign-commit", foreignMessage(name, entry.topic));

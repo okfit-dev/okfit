@@ -29,6 +29,8 @@ const OutcomeName = Schema.Literals([
  * there are some, `overwritten_generated` for the generated files whose local content a move replaced, `checkout_kept_by` with `remediation` when such paths kept the checkout from moving, and on a
  * nothing-to-submit, `already_on` with `remediation` when the followed branch already holds the checkout's edits, and on an update,
  * `title_kept` with `remediation` when GitHub did not confirm the pull request's new title).
+ * An already-open or nothing-to-submit whose own entry settle marked needs-resolution has a `remediation` too: how to
+ * resolve it, or drop it.
  * On any outcome, `settled` says what the settle step a submit runs first did to the checkout (it lands merged and
  * withdraws closed pull requests); absent when it did nothing.
  *
@@ -56,7 +58,7 @@ export const SubmitRow = Schema.Struct({
 	title_kept: Schema.optionalKey(Schema.Boolean),
 	/** The not-carried paths a move of the checkout could have changed, so it was left as it is. */
 	checkout_kept_by: Schema.optionalKey(Schema.Array(Schema.String)),
-	/** What to do: about edits still in the checkout (submitted ones, or ones already merged), or a title GitHub did not confirm. */
+	/** What to do: about edits still in the checkout (submitted ones, or ones already merged), a title GitHub did not confirm, or a marked entry with nothing to push. */
 	remediation: Schema.optionalKey(Schema.String),
 	/** On a nothing-to-submit: the followed branch that already holds the checkout's edits, and their paths. */
 	already_on: Schema.optionalKey(Schema.Struct({ branch: Schema.String, paths: Schema.Array(Schema.String) })),
@@ -119,11 +121,36 @@ type Nothing = Extract<SubmitOutcome, { readonly _tag: "NothingToSubmit" }>;
 const mergedRemediation = (on: { readonly branch: string; readonly paths: ReadonlyArray<string> }): string =>
 	`the checkout still holds edits ${oneLine(on.branch)} already has, as working changes; discard them (${on.paths.map(oneLine).join(", ")})`;
 
-const alreadyOnOf = (outcome: Nothing) =>
-	Option.match(outcome.alreadyOn, {
+/**
+ * What to do when a submit pushed nothing for its own entry settle marked: nothing when `dropTopic` is absent or not a
+ * topic (it is read from the in-flight record). The settle that names backups comes before the drop, since a backup may
+ * hold the only copy of an edit.
+ */
+const dropRemediation = (outcome: Nothing | Extract<SubmitOutcome, { readonly _tag: "AlreadyOpen" }>) => {
+	const topic = outcome.dropTopic;
+	if (topic === undefined || !isTopic(topic)) return undefined;
+	const settle = `okfit bundles settle ${oneLine(outcome.checkout)}`;
+	return `nothing was pushed, and the pull request of ${topic} still needs its change resolved: edit the files and submit the topic again (${settle} says why it waits, and names a backup when edits are missing); giving it up is the user's call: ${settle} --drop ${topic}, which leaves the pull request open`;
+};
+
+/** Everything to do about a nothing-to-submit: the edits the followed branch already holds, then the marked entry. */
+const nothingRemediation = (outcome: Nothing): string | undefined => {
+	const parts = [
+		Option.getOrUndefined(Option.map(outcome.alreadyOn, mergedRemediation)),
+		dropRemediation(outcome),
+	].filter((part) => part !== undefined);
+	return parts.length === 0 ? undefined : parts.join("; ");
+};
+
+const remediationOf = (text: string | undefined) => (text === undefined ? {} : { remediation: text });
+
+const alreadyOnOf = (outcome: Nothing) => ({
+	...Option.match(outcome.alreadyOn, {
 		onNone: () => ({}),
-		onSome: (on) => ({ already_on: { branch: on.branch, paths: on.paths }, remediation: mergedRemediation(on) }),
-	});
+		onSome: (on) => ({ already_on: { branch: on.branch, paths: on.paths } }),
+	}),
+	...remediationOf(nothingRemediation(outcome)),
+});
 
 const keptOf = (outcome: Submitted) =>
 	outcome.keptBy.length === 0 ? {} : { checkout_kept_by: outcome.keptBy, remediation: keptRemediation(outcome) };
@@ -171,7 +198,12 @@ const rowOf = (outcome: SubmitOutcome): SubmitRow => {
 				...(outcome.titleKept === true ? { title_kept: true, remediation: titleRemediation(outcome.pr) } : {}),
 			};
 		case "AlreadyOpen":
-			return { checkout, outcome: "already-open", pr: { number: outcome.pr } };
+			return {
+				checkout,
+				outcome: "already-open",
+				pr: { number: outcome.pr },
+				...remediationOf(dropRemediation(outcome)),
+			};
 		case "Held":
 			return {
 				checkout,
@@ -298,19 +330,20 @@ const humanLine = (outcome: SubmitOutcome): string => {
 			const title = outcome.titleKept === true ? `; ${titleRemediation(outcome.pr)}` : "";
 			return `${name}: updated #${outcome.pr} on ${oneLine(outcome.branch)} (${files})${left}${title}`;
 		}
-		case "AlreadyOpen":
-			return `${name}: already open as #${outcome.pr}`;
+		case "AlreadyOpen": {
+			const drop = dropRemediation(outcome);
+			return `${name}: already open as #${outcome.pr}${drop === undefined ? "" : ` (${drop})`}`;
+		}
 		case "Held": {
 			const topic = resolveTopicOf(outcome);
 			return topic === undefined
 				? `${name}: held behind #${outcome.behind} (one change in flight at a time; submit again once it is merged)`
 				: `${name}: held behind #${outcome.behind} (its change needs resolving: edit its files, then okfit bundles submit ${name} --topic ${topic} --title "<text>")`;
 		}
-		case "NothingToSubmit":
-			return Option.match(outcome.alreadyOn, {
-				onNone: () => `${name}: nothing to submit`,
-				onSome: (on) => `${name}: nothing to submit (${mergedRemediation(on)})`,
-			});
+		case "NothingToSubmit": {
+			const todo = nothingRemediation(outcome);
+			return `${name}: nothing to submit${todo === undefined ? "" : ` (${todo})`}`;
+		}
 		case "Refused": {
 			const message = oneLine(outcome.message);
 			const hint = REFUSAL_HINTS[outcome.code]?.(name);

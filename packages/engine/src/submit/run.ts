@@ -115,7 +115,16 @@ export type SubmitOutcomeOf =
 			 */
 			readonly overwrittenGenerated: ReadonlyArray<string>;
 	  }
-	| { readonly _tag: "AlreadyOpen"; readonly checkout: string; readonly pr: number }
+	| {
+			readonly _tag: "AlreadyOpen";
+			readonly checkout: string;
+			readonly pr: number;
+			/**
+			 * Present when settle marked the submit's own entry needs-resolution and there is nothing to push for it: its
+			 * topic, which the user may give up with a settle's `--drop`.
+			 */
+			readonly dropTopic?: string;
+	  }
 	| {
 			readonly _tag: "Held";
 			readonly checkout: string;
@@ -152,6 +161,11 @@ export type SubmitOutcomeOf =
 			 * them): the branch, and the paths whose edits are still working changes there, to discard.
 			 */
 			readonly alreadyOn: Option.Option<{ readonly branch: string; readonly paths: ReadonlyArray<string> }>;
+			/**
+			 * Present when settle marked the submit's own entry needs-resolution and its update changes nothing: its topic,
+			 * which the user may give up with a settle's `--drop`.
+			 */
+			readonly dropTopic?: string;
 	  }
 	| {
 			readonly _tag: "Refused";
@@ -225,6 +239,10 @@ const holdFor = (
 /** A `Held` outcome's `resolveTopic`: the topic of a marked entry of another topic it waits behind, when it is a topic. */
 const resolveTopicOf = (hold: InFlightEntry, topic: string): { readonly resolveTopic?: string } =>
 	hold.state === "needs-resolution" && hold.topic !== topic && isTopic(hold.topic) ? { resolveTopic: hold.topic } : {};
+
+/** `dropTopic` for a submit with nothing to push whose own entry settle marked: what the user may give up. */
+const dropTopicOf = (entry: InFlightEntry): { readonly dropTopic?: string } =>
+	entry.state === "needs-resolution" && isTopic(entry.topic) ? { dropTopic: entry.topic } : {};
 
 const BUSY_MESSAGE = "another okfit run holds this checkout; run okfit bundles submit again once it is done";
 
@@ -548,7 +566,7 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 					return Option.some<SubmitOutcome>(
 						same === undefined
 							? { _tag: "NothingToSubmit", checkout: name, notCarried: now.notCarried, alreadyOn: Option.none() }
-							: { _tag: "AlreadyOpen", checkout: name, pr: prNumber(same) },
+							: { _tag: "AlreadyOpen", checkout: name, pr: prNumber(same), ...dropTopicOf(same) },
 					);
 				};
 				if (edits.paths.length === 0) return nothingFor(edits, inflight);

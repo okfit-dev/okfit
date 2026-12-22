@@ -1174,4 +1174,63 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 			yield* assertChangesHeld(world);
 		}).pipe(Effect.provide(github.layer));
 	});
+
+	it.effect("their version taken, a clean checkout: AlreadyOpen names the topic to drop, and the drop works", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* resolved(world, github);
+			const before = yield* world.remote.head("okf/fix-a");
+			yield* world.write("alpha/idea.md", NOTE("\n\nOther."));
+			assert.strictEqual(yield* git(world, ["status", "--porcelain"]), "", "control: nothing left to submit");
+			const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a", { title: "New" })));
+			assert.deepStrictEqual(outcome, { _tag: "AlreadyOpen", checkout: "kb", pr: 1, dropTopic: "fix-a" });
+			assert.strictEqual(yield* world.remote.head("okf/fix-a"), before);
+			assert.strictEqual(pullOf(github).info.title, "Edit for fix-a", "no title without a push");
+
+			yield* settleIn(world, github, "foreground", { names: ["kb"], drop: ["fix-a"] });
+			assert.deepStrictEqual((yield* readRecord(world)).entries, []);
+			assert.strictEqual(pullOf(github).info.state, "open");
+			yield* world.write("beta/idea.md", NOTE("\n\nBeta."));
+			assert.strictEqual(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-b")))._tag, "Submitted");
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("the followed branch took the resolution meanwhile: NothingToSubmit names the topic to drop", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* resolved(world, github);
+			const resolution = NOTE("\n\nOther.\n\nMore.");
+			yield* world.write("alpha/idea.md", resolution);
+			yield* upstreamAdds(world, { "alpha/idea.md": resolution });
+			const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
+			assert.deepStrictEqual(outcome, {
+				_tag: "NothingToSubmit",
+				checkout: "kb",
+				notCarried: [],
+				alreadyOn: Option.some({ branch: "main", paths: ["alpha/idea.md"] }),
+				dropTopic: "fix-a",
+			});
+			assert.strictEqual((yield* readRecord(world)).entries[0]?.state, "needs-resolution", "still marked");
+
+			yield* settleIn(world, github, "foreground", { names: ["kb"], drop: ["fix-a"] });
+			assert.deepStrictEqual((yield* readRecord(world)).entries, [], "the drop works");
+			assert.strictEqual(readIn(world, "alpha/idea.md"), resolution);
+			assert.strictEqual(pullOf(github).info.state, "open");
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("an open entry that is not marked: AlreadyOpen as before, no drop named", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* submittedEntry(world, github);
+			assert.deepStrictEqual(only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a"))), {
+				_tag: "AlreadyOpen",
+				checkout: "kb",
+				pr: 1,
+			});
+		}).pipe(Effect.provide(github.layer));
+	});
 });
