@@ -97,6 +97,15 @@ describe("runNew", () => {
 							"",
 							"# Use Effect",
 							"",
+							// The headings the profile's Decision shape requires, each left for the author to write.
+							"## Context",
+							"",
+							"## Decision",
+							"",
+							"## Alternatives rejected",
+							"",
+							"## Consequences",
+							"",
 						].join("\n"),
 					);
 					// never `verified`, and never an integrity block: only a human verifies, and sync records the digest

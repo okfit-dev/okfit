@@ -71,6 +71,15 @@ describe("okfit new (e2e)", () => {
 						"",
 						"# Use Effect",
 						"",
+						// The headings the profile's Decision shape requires, each left for the author to write.
+						"## Context",
+						"",
+						"## Decision",
+						"",
+						"## Alternatives rejected",
+						"",
+						"## Consequences",
+						"",
 					].join("\n"),
 				);
 				assert.notInclude(text, "verified");

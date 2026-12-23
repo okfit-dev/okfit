@@ -1,7 +1,7 @@
-import { MarkdownDocument } from "@effected/markdown";
+import { Heading, Markdown, MarkdownDocument, Root, Text } from "@effected/markdown";
 import { YamlFrontmatter } from "@effected/markdown/yaml";
 import type { DateTime } from "effect";
-import { Result, Schema } from "effect";
+import { Option, Result, Schema } from "effect";
 import type { Actor } from "./Actor.js";
 import { Concept } from "./Concept.js";
 import { PLACEHOLDER_NAME_PATTERN, parseTemplate, placeholdersIn, placeholdersOf } from "./internal/placeholders.js";
@@ -9,6 +9,8 @@ import { SCAFFOLD_RESERVED_KEYS } from "./internal/scaffoldKeys.js";
 import { named, shown, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
 import type { OkfitConfig, TypeDeclaration } from "./OkfitConfig.js";
 import { ScaffoldFrontmatterValue, ScaffoldOption } from "./OkfitConfig.js";
+import type { ShapeDeclaration } from "./Shape.js";
+import { Shape } from "./Shape.js";
 import { Timestamp } from "./Timestamp.js";
 
 /**
@@ -206,9 +208,35 @@ const declarationOf = (config: OkfitConfig, typeName: string): typeof TypeDeclar
 	config.types !== undefined && Object.hasOwn(config.types, typeName) ? config.types[typeName] : undefined;
 
 /**
+ * `heading` as a depth-2 heading line of a body template: its runs of spaces collapsed as `Shape.fix` writes them, its
+ * Markdown escaped by the kit, and each `{` doubled so it opens no placeholder.
+ */
+const headingTemplate = (heading: string): string =>
+	Result.getOrThrow(
+		Markdown.stringifyResult(
+			Root.make({
+				children: [Heading.make({ depth: 2, children: [Text.make({ value: heading.replace(/\s+/gu, " ").trim() })] })],
+			}),
+		),
+	).replaceAll("{", "{{");
+
+/**
+ * The body template a type gets with none declared: the title, then the heading of each section its shape requires, in the
+ * shape's order. Each section is left empty, so the `shape` check asks for its text until the author writes it. An
+ * optional section is left out: an empty one would be reported too, and nobody asked for it.
+ */
+const deriveBody = (typeName: string, shape: ShapeDeclaration | undefined): string => {
+	const sections = Option.match(Shape.resolve(typeName, shape), {
+		onNone: () => [],
+		onSome: (resolved) => resolved.sections.filter((section) => section.required),
+	});
+	return ["# {title}\n", ...sections.map((section) => headingTemplate(section.heading))].join("\n");
+};
+
+/**
  * The scaffold a type gets with none declared: options for `title`, `description` and every key `concepts.required`
  * and the type's `required` name (an extension field's own description, values and kind carry over), frontmatter
- * `type`, `status = "draft"` and the bundle's required tags, body `# {title}` and file `{slug}.md` under `directory`.
+ * `type`, `status = "draft"` and the bundle's required tags, the body {@link deriveBody} makes and file `{slug}.md` under `directory`.
  * A required key whose value is not a string (`tags`, `sources`, `verified`, `parameters`, or a field declared
  * `list = true`) or whose name is no valid placeholder takes no option: the author adds it by hand, and `render` lists
  * it as pending.
@@ -250,7 +278,7 @@ const derive = (typeName: string, config: OkfitConfig, directory: string | undef
 		type: typeName,
 		options,
 		frontmatter,
-		body: "# {title}\n",
+		body: deriveBody(typeName, declaration?.shape),
 		file: directory === undefined ? "{slug}.md" : `${directory}/{slug}.md`,
 		required,
 	};
@@ -459,7 +487,8 @@ const renderConcept = (
  * `[types.<Name>.scaffold]` table of the registry (options, frontmatter, body and file templates); `of` resolves it with
  * the derived scaffold every type gets, and `render` is the pure function that fills it in.
  *
- * - `of(typeName, config, { directory? })`: the scaffold of a type, the declared pieces over the derived ones, as a
+ * - `of(typeName, config, { directory? })`: the scaffold of a type, the declared pieces over the derived ones (the derived
+ *   body is the title and the heading of each section the type's shape requires, in the shape's order), as a
  *   `Result`: it fails with `ScaffoldOptionUnknown` when the merged pieces do not fit (a template uses an option the
  *   scaffold does not take, or `{slug}` with no `title` option: `option` is `slug`), so the fault is found when the
  *   definition is built.
