@@ -17,6 +17,8 @@
 # else `okfit validate` reports for the file is silent here, since the LSP
 # already surfaced it with a range, except non-concept-unlisted (okfit #476):
 # a typeless .md the config does not list blocks a Write and warns an Edit.
+# A core.lint secret-detected at `error` for that file blocks too, a Write and
+# an Edit alike (okfit #434): the value is in a file about to be committed.
 # The second job reads the written file
 # itself: a concept the agent wrote without generated.by blocks on Write
 # and warns on Edit (okfit #74, see below).
@@ -31,8 +33,8 @@
 # through, which is acceptable because `okfit sync` backfills `generated`
 # from actors.agent. The conformance pass does not run for Bash; a typeless
 # authoring write gets one scoped validate per bundle for the
-# non-concept-unlisted lint (okfit #476), and edit-like writes are never
-# validated. #74's split carries over: authoring writes (>, >|, tee,
+# non-concept-unlisted lint (okfit #476), whose secrets that same call reports
+# (okfit #434), and edit-like writes are never validated. #74's split carries over: authoring writes (>, >|, tee,
 # cp/install destination) block; edit-like writes (>>, tee -a, sed -i, mv)
 # only warn, so a human concept touched by sed -i is never force-attributed.
 #
@@ -149,6 +151,22 @@ unlisted_line() {
 		globs_text="says ($globs)"
 	fi
 	printf '%s: not a concept: it has no frontmatter type, and this bundle allows non-concept Markdown only where [bundle] non_concepts %s. Give it frontmatter with a type (okf-authoring), move it out of the bundle, or ask the human to add it to non_concepts.' "$1" "$globs_text"
+}
+
+# secret_text validate_json rel — what the agent is told of the secrets
+# `okfit validate` found in the file at `error` (okfit #434), or nothing. It
+# gives okfit's own message and the line, never the file's text; the message is
+# made one bounded line. A finding with no place (a scan that did not finish)
+# names no line.
+secret_text() {
+	local lines
+	lines=$(printf '%s' "$1" | jq -r --arg f "$2" '
+		.diagnostics[]
+		| select(.source == "core.lint" and .code == "secret-detected" and .severity == "error" and .file == $f)
+		| (if (.range.line | type) == "number" then "line \(.range.line + 1): " else "" end) as $at
+		| "  " + $at + (.message | tostring | gsub("[\\p{Cc}\\p{Cf}\\s\\x{2028}\\x{2029}]+"; " ") | .[:300])' 2>/dev/null) || return 0
+	[ -n "$lines" ] || return 0
+	printf '%s: holds what looks like a secret, or was not fully checked for one — fix before continuing:\n%s\n  Write where the secret is kept and its name instead (okf-security). Do not repeat the value anywhere. If it was there before your edit, or the finding is wrong, tell the user the file and line; do not allow it yourself.' "$2" "$lines"
 }
 
 # shell_write_targets command cwd project_dir — prints the command's .md write
@@ -374,6 +392,7 @@ if [ -n "$bash_command" ]; then
 	# a file blocks. A CLI without the lint, or any failure, yields no hit.
 	unlisted_rels=" "
 	unlisted_lines=""
+	secret_blocks=""
 	holders=$(printf '%s' "$typeless" | cut -f1 | awk 'NF && !seen[$0]++')
 	while IFS= read -r holder; do
 		[ -n "$holder" ] || continue
@@ -396,6 +415,11 @@ if [ -n "$bash_command" ]; then
 				unlisted_rels="$unlisted_rels$hit_file "
 				unlisted_lines="${unlisted_lines}$(unlisted_line "$hit_file" "$hit_message")"$'\n'
 			done < <(printf '%s' "$bash_validate_json" | jq -r '.diagnostics[] | select(.source == "core.lint" and .code == "non-concept-unlisted") | [.file, .message] | @tsv')
+			while IFS=$'\t' read -r t_holder t_file t_rel; do
+				[ "$t_holder" = "$holder" ] || continue
+				secret_block=$(secret_text "$bash_validate_json" "$t_rel")
+				[ -z "$secret_block" ] || secret_blocks="${secret_blocks}${secret_block}"$'\n'
+			done <<<"$typeless"
 		fi
 	done <<<"$holders"
 
@@ -405,7 +429,7 @@ if [ -n "$bash_command" ]; then
 
 	# Any authoring offender blocks, and the reason lists every offender. A
 	# file the lint flagged is not a concept, so it carries no generated.by line.
-	block_offenders="$unlisted_lines"
+	block_offenders="${secret_blocks}${unlisted_lines}"
 	warn_offenders=""
 	while IFS=$'\t' read -r kind rel; do
 		[ -n "$rel" ] || continue
@@ -527,6 +551,9 @@ if [ -n "$unlisted_message" ]; then
 	unlisted_text=$(unlisted_line "$bundle_relative" "$unlisted_message")
 fi
 
+# The secrets okfit found in the file (okfit #434).
+secrets_text=$(secret_text "$validate_json" "$bundle_relative")
+
 # The generated.by check (okfit #74). okf-authoring rule 3 asks the agent
 # to stamp `generated.by: <actors.agent>` on every concept it writes, and
 # under one twelve-agent brief 109 of 268 concepts carried it: the rule in
@@ -574,6 +601,26 @@ ${lines}"
 	if [ -n "$unlisted_text" ]; then
 		reason="${reason}
   ${unlisted_text}"
+	fi
+	if [ -n "$secrets_text" ]; then
+		reason="${reason}
+${secrets_text}"
+	fi
+	okfit_stop "${reason}${ro_suffix}"
+	exit 0
+fi
+
+# Branch 9c (okfit #434): a secret blocks a Write and an Edit, with whatever
+# else the file needs in the same message.
+if [ -n "$secrets_text" ]; then
+	reason="$secrets_text"
+	if [ "$missing_generated_by" -eq 1 ]; then
+		reason="${reason}
+${bundle_relative}: ${generated_line}"
+	fi
+	if [ -n "$unlisted_text" ]; then
+		reason="${reason}
+${unlisted_text}"
 	fi
 	okfit_stop "${reason}${ro_suffix}"
 	exit 0

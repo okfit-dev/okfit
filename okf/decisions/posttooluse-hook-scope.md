@@ -8,7 +8,7 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T19:41:21Z
+  at: 2026-12-23T18:59:56Z
 status: stable
 verified:
   - by: human:spencer
@@ -29,7 +29,7 @@ verified:
     at: 2026-12-23T03:55:33Z
 x-okfit-integrity:
   generated:
-    body: 500a7d68df33e00b
+    body: ddacd5e88955a3bc
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -113,10 +113,15 @@ alternative was building surface nothing else in the plan needed.
 A third job was added later: the hook reads the `non-concept-unlisted` lint
 and blocks a `Write` (or a Bash authoring write) of an unlisted non-concept
 `.md`, and warns on an `Edit` (see [Markdown that is not a concept is
-skipped, not an error](non-concept-markdown-is-skipped.md)). It is the one
-lint the hook reads: like the conformance check it has to stop the write,
+skipped, not an error](non-concept-markdown-is-skipped.md)). It was the first
+lint the hook read: like the conformance check it has to stop the write,
 and the language server only publishes diagnostics (see Alternatives
 rejected).
+
+A fourth job reads one more lint, `secret-detected` at `error`
+([#434](https://github.com/okfit-dev/okfit/issues/434)): it blocks a `Write` and an `Edit` alike, because the
+value is in a file about to be committed ([why secrets are Betterleaks's to
+judge](secrets-through-betterleaks.md)).
 
 The plugin also has a `PreToolUse` hook now, with a different job. Validation
 still runs after the write, because the CLI can only validate bytes that exist on

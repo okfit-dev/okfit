@@ -37,7 +37,7 @@ import { scrubText, scrubbedFailureText } from "../failureText.js";
 import { plainLine } from "../render/plainLine.js";
 import type { Secrets, SecretsStatus } from "../secrets/scanner.js";
 import type { RevalidateTier } from "../session/tier.js";
-import { relativeInside } from "../targets/inside.js";
+import { insidePrefix } from "../targets/inside.js";
 import type { ReferenceContext } from "../validate/references.js";
 import { makeConfigFacts } from "./configFacts.js";
 import { EngineFacts, citedNamesOf, sameCitedReferences, sameReferenceContext } from "./engineFacts.js";
@@ -373,11 +373,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	 */
 	const prefixOf = (projectRoot: string, root: string): string => insideOf(projectRoot, root) ?? "";
 	/** The same, but `undefined` for a root that is not inside the project. */
-	const insideOf = (projectRoot: string, root: string): string | undefined => {
-		if (projectRoot === "") return undefined;
-		const inside = relativeInside(Context.get(env.context, Path.Path), projectRoot, root);
-		return inside === undefined || inside === "" ? inside : `${inside}/`;
-	};
+	const insideOf = (projectRoot: string, root: string): string | undefined =>
+		projectRoot === "" ? undefined : insidePrefix(Context.get(env.context, Path.Path), projectRoot, root);
 	const configFacts = makeConfigFacts(facts, env.inputsOf, prefixOf);
 	const references = facts.sourceFamily<ReferenceContext | undefined>("references", () => undefined, {
 		equals: sameReferenceContext,

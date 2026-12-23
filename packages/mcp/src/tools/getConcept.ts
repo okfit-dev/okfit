@@ -1,9 +1,9 @@
 import { UntrustedText } from "@effected/kit";
 import { ToolOutcome } from "@effected/mcp-kit";
 
-import { Derive } from "@okfit/core";
+import { Bundle, Derive, LoadedBundle } from "@okfit/core";
 
-import { ConceptQuery, rawStatusOf, signalFor, toTrustDrift } from "@okfit/engine";
+import { ConceptQuery, SECRET_MASK, rawStatusOf, signalFor, toTrustDrift } from "@okfit/engine";
 
 import { DateTime, Effect } from "effect";
 
@@ -15,6 +15,8 @@ import { isBundleRefusal } from "../internal/bundleRefusal.js";
 
 import { conceptNotFound } from "../internal/conceptNotFound.js";
 
+import { maskText } from "../internal/secretMask.js";
+
 import { loadContext } from "../internal/servedSet.js";
 
 import { toolSignals } from "../internal/toolSignals.js";
@@ -25,7 +27,7 @@ import type { GetConceptParams } from "../schema/tools.js";
 import { GetConceptSuccess, GetConceptParams as Params } from "../schema/tools.js";
 
 const DESCRIPTION =
-	"Returns one concept by id: decoded frontmatter, raw markdown, bundle-relative path, every outgoing link (where written; target is a concept, file or missing), its trust signal (tier, integrity, stale, drift) and, when deprecated, the id of its current replacement or null. Accepts a tolerant id, with or without a leading slash or trailing .md.";
+	"Returns one concept by id (leading slash and trailing .md optional): frontmatter, raw markdown, path, every outgoing link (target is a concept, file or missing), its trust signal (tier, integrity, stale, drift) and, when deprecated, its current replacement's id or null. Secrets are masked: secrets.masked counts them, secrets.checked false means unchecked. Never write masked text back to the file.";
 
 /**
  * No `dependencies`: since Effect 4.1 a declared dependency becomes a
@@ -59,18 +61,58 @@ export const handleGetConcept = (projectRoot: string, params: GetConceptParams) 
 	Effect.gen(function* () {
 		const ctx = yield* loadContext(projectRoot, params.bundle);
 		if (isBundleRefusal(ctx)) return ctx;
-		const found = yield* ConceptQuery.get(ctx.bundle, params.id).pipe(
+		const asked = yield* ConceptQuery.get(ctx.bundle, params.id).pipe(
 			ToolOutcome.catchAsEnvelope({ QueryConceptNotFoundError: (e) => conceptNotFound(params.id, e) }),
 		);
-		if (ToolOutcome.isFailure(found)) return found;
-		const { concept, links, replacement } = found;
+		if (ToolOutcome.isFailure(asked)) return asked;
+		// Everything the answer quotes of the file is read again from the masked text, so no field can hold what `raw` hides.
+		const { text, secrets } = yield* maskText(ctx.entry, asked.concept.path, asked.concept.document.source, true);
+		const masked = secrets.masked === 0 ? asked.concept : Bundle.parseFile(asked.concept.path, text).concept;
+		const { concept, links, replacement } =
+			masked === undefined || masked === asked.concept
+				? asked
+				: yield* ConceptQuery.get(
+						LoadedBundle.make({ ...ctx.bundle, concepts: new Map([...ctx.bundle.concepts, [masked.id, masked]]) }),
+						masked.id,
+					).pipe(Effect.orDie);
 
 		const signals = yield* toolSignals(ctx.bundle, ctx.config, yield* DateTime.now, ctx.own);
 		const signal = signalFor(signals, concept.id);
-
-		return {
+		const drift = toTrustDrift(signal);
+		const shared = {
 			ok: true as const,
 			bundle: ctx.name,
+			tier: signal.tier,
+			integrity: signal.integrity,
+			stale: signal.stale,
+			staleness: signal.staleness,
+			// The signal is the file's own, since a mask would change its digest; the editor's name is text the file holds.
+			drift:
+				drift === null || secrets.masked === 0
+					? drift
+					: { ...drift, edited_by: drift.edited_by === null ? null : (masked?.frontmatter.generated?.by ?? null) },
+			secrets,
+		};
+		// The masked text no longer reads as a concept, so nothing the file says of itself can be told from the secret.
+		if (masked === undefined)
+			return {
+				...shared,
+				id: UntrustedText.verbatim(concept.id),
+				type: SECRET_MASK,
+				title: SECRET_MASK,
+				description: null,
+				status: "unknown" as const,
+				raw_status: null,
+				tags: [],
+				path: UntrustedText.verbatim(concept.path),
+				frontmatter: {},
+				raw: text,
+				links: [],
+				replacement: null,
+			};
+
+		return {
+			...shared,
 			id: UntrustedText.verbatim(concept.id),
 			type: UntrustedText.verbatim(concept.frontmatter.type),
 			title: Derive.title(concept),
@@ -80,13 +122,8 @@ export const handleGetConcept = (projectRoot: string, params: GetConceptParams) 
 			tags: cleanTags(concept.frontmatter.tags ?? []),
 			path: UntrustedText.verbatim(concept.path),
 			frontmatter: concept.frontmatter.raw,
-			raw: concept.document.source,
+			raw: text,
 			links: links.map((link) => ({ ...link, to: UntrustedText.verbatim(link.to) })),
-			tier: signal.tier,
-			integrity: signal.integrity,
-			stale: signal.stale,
-			staleness: signal.staleness,
-			drift: toTrustDrift(signal),
 			replacement: replacement === null ? null : UntrustedText.verbatim(replacement),
 		};
 	});

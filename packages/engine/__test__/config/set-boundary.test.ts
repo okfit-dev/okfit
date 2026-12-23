@@ -179,22 +179,25 @@ describe("the own [bundle] is held to the rule like any other root (case 5)", ()
 		),
 	);
 
-	it.effect("with no checkout, a single-bundle resolve touches nothing outside the project root", () =>
-		withDir("okfit-own-", (dir) =>
-			Effect.gen(function* () {
-				yield* writeTree(dir, { "p/okfit.toml": '[bundle]\npath = "okf"\n', "p/okf/index.md": "# x\n" });
-				const project = join(dir, "p");
-				const { set, calls, gitCalls } = yield* recordedSetAt(project);
-				assert.strictEqual(entryNamed(set, "okf").state, "present");
-				const walked = calls.filter((call) => /^(lstat|realPath|readLink) /.test(call));
-				assert.isAbove(walked.length, 0);
-				for (const call of walked) {
-					const subject = call.slice(call.indexOf(" ") + 1);
-					assert.isTrue(subject === project || subject.startsWith(`${project}/`), call);
-				}
-				assert.deepStrictEqual(gitCalls, []);
-			}),
-		),
+	it.effect(
+		"with no checkout, a single-bundle resolve looks up nothing beside the project and the directories above it",
+		() =>
+			withDir("okfit-own-", (dir) =>
+				Effect.gen(function* () {
+					yield* writeTree(dir, { "p/okfit.toml": '[bundle]\npath = "okf"\n', "p/okf/index.md": "# x\n" });
+					const project = join(dir, "p");
+					const { set, calls, gitCalls } = yield* recordedSetAt(project);
+					assert.strictEqual(entryNamed(set, "okf").state, "present");
+					const walked = calls.filter((call) => /^(lstat|realPath|readLink) /.test(call));
+					assert.isAbove(walked.length, 0);
+					for (const call of walked) {
+						const subject = call.slice(call.indexOf(" ") + 1);
+						const above = call.startsWith("lstat ") && (subject === "/" || project.startsWith(`${subject}/`));
+						assert.isTrue(above || subject === project || subject.startsWith(`${project}/`), call);
+					}
+					assert.deepStrictEqual(gitCalls, []);
+				}),
+			),
 	);
 });
 

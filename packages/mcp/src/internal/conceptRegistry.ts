@@ -11,6 +11,7 @@ import type { McpServer } from "effect/ai";
 import { McpSchema } from "effect/ai";
 import type { Digest } from "effect/crypto";
 import { readResourceText } from "./confinedText.js";
+import { maskText, secretsNoteOf } from "./secretMask.js";
 import { loadOwnContext } from "./servedSet.js";
 
 /**
@@ -87,7 +88,15 @@ export const conceptRegistryLayer = (
 					if (!own.value.bundle.concepts.has(id as ConceptId)) {
 						return yield* new McpSchema.InternalError({ message: unreadable });
 					}
-					return { contents: [{ uri, mimeType: "text/markdown", text }] };
+					const masked = yield* maskText(own.value.entry, `${id}.md`, text, true);
+					const note = secretsNoteOf(masked.secrets);
+					return {
+						contents: [
+							{ uri, mimeType: "text/markdown", text: masked.text },
+							// Beside the file's text and not in it, so neither is taken for the other.
+							...(note === undefined ? [] : [{ uri: `${uri}#okfit-secrets`, mimeType: "text/plain", text: note }]),
+						],
+					};
 				}).pipe(Effect.provide(services));
 
 			/**

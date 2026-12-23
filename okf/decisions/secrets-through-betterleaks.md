@@ -22,10 +22,10 @@ sources:
     title: The ticket for mounted bundles.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T18:06:58Z
+  at: 2026-12-23T19:00:07Z
 x-okfit-integrity:
   generated:
-    body: 747950415d02e67f
+    body: da55fb94963767b4
 ---
 
 # Betterleaks alone judges secrets, by the project's rules in every bundle
@@ -52,6 +52,9 @@ second model would only disagree with the first.
   project's scan, because the bundle's author wrote it. Nor can its author hide a file by its name: the built-in rules pass over
   some paths, and okfit scans those files again without the path. A second bundle in the project's own repository is the
   project's: its own `okfit.toml` sets the level and its markers are obeyed.
+- **A secret is stopped where it would last.** `okfit sync --staged` refuses a commit that would take one in, since a commit
+  stays in history, and [the MCP server masks one](../interfaces/okfit-mcp.md#masked-secrets) in the concept text it returns,
+  since a transcript is kept too. Both read by the check's own rules and level.
 - **Suppression is Betterleaks's.** Its allow marker and allow-lists work inside the scan that reads them. An
   [okfit-disable comment](suppressions.md) cannot cover `secret-detected`.
 - **A value is never repeated.** A finding is the rule's id and a place. okfit does not read the matched text, and does not
@@ -69,6 +72,8 @@ second model would only disagree with the first.
 - **A mounted bundle judged by its own config alone.** The bundle could then switch off the check that protects the project that mounts it.
 - **A dependency, required or optional.** Release 2.0.3 lists macOS packages that were never published, and npm's `npm ci` and Yarn
   fail on that even for an optional dependency, so everyone who installs okfit would be hit, whether they want the check or not.
+- **Masking everything okfit prints.** It would take a record of every flagged text and a pass over each message, hover and span,
+  for a leak nobody has seen: a finding never quotes the value. The question is open again if that happens.
 - **Failing the run when secrets were not checked.** Every contributor on a Mac would fail; CI is where it can be required.
 
 ## Consequences

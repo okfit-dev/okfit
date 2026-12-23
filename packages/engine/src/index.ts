@@ -293,8 +293,11 @@ export type {
 	SecretEngineShape,
 } from "./secrets/engine.js";
 export { SecretEngine, SecretEngineError } from "./secrets/engine.js";
+export { SECRET_MASK, maskSecrets } from "./secrets/mask.js";
 export type { SecretsPolicy } from "./secrets/policy.js";
 export type { ScannerLocation } from "./secrets/position.js";
+export type { BundleSecrets, SecretsBundle, SecretsReader } from "./secrets/reader.js";
+export { makeSecretsReader } from "./secrets/reader.js";
 export type { SecretsProblem, SecretsStatus } from "./secrets/scanner.js";
 export { conceptFor } from "./session/concept.js";
 export type { DiagnosticsByFile } from "./session/diff.js";
@@ -355,6 +358,8 @@ export type {
 	SyncSkip,
 } from "./sync/run.js";
 export { SkipReason, applySyncPlan, planSync, runSync } from "./sync/run.js";
+export type { StagedSecrets } from "./sync/stagedSecrets.js";
+export { stagedSecrets } from "./sync/stagedSecrets.js";
 export type { PendingWrite } from "./sync/write.js";
 export type { ResolvedTarget } from "./targets/resolve.js";
 export { Targets } from "./targets/resolve.js";

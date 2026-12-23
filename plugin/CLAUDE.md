@@ -27,7 +27,7 @@ plugin/
   min-cli.ts                           -- MIN_CLI_VERSION, injected as OKFIT_MIN_CLI_VERSION (bump only when a hook or skill needs a newer CLI)
   package.json                         -- its version is every built manifest's version
   CHANGELOG.md, README.md, CLAUDE.md   -- not shipped
-  skills/<name>/SKILL.md               -- eleven skills; a `targets.copilot` block only where `Bash(...)` rules must collapse to `Bash`
+  skills/<name>/SKILL.md               -- twelve skills; a `targets.copilot` block only where `Bash(...)` rules must collapse to `Bash`
   agents/okf-docs.md, okf-publisher.md -- tool names and `{{tool …}}`/`{{agent …}}` body tokens render per host
   hooks/
     lib/okfit/okfit-cli.sh             -- okfit_cli (the plugin's own helper)
@@ -52,7 +52,7 @@ plugin/
     lib/render-fixture.sh              -- __REPO_ROOT__ substitution
     fixtures/                          -- hook stdin envelopes, plus bundles/clean/ for the real-CLI smoke test
     manifest.bats, launchers.bats, session-start-orientation.bats, session-start-settle.bats,
-    session-start-submit.bats, session-start-held.bats, post-tool-use-validate.bats, pre-tool-use-guard.bats, stop-remind.bats,
+    session-start-submit.bats, session-start-held.bats, session-start-secrets.bats, post-tool-use-validate.bats, pre-tool-use-guard.bats, stop-remind.bats,
     settle-monitor.bats, agent-skill-registration.bats
 ```
 
@@ -96,9 +96,9 @@ and `PostToolUse` validate on `Write|Edit|Bash` — **not** `PreToolUse`:
 `PreToolUse` fires before the edited file exists on disk, and `okfit
 validate` has nothing to read at that point. The write has already landed by
 the time `PostToolUse` fires, so a block from that hook is a stop-and-fix
-signal, not a prevention. The hook keeps three jobs (LSP phase 4,
-decision 8, plus #476): it blocks on a `core.conformance` diagnostic for the edited
-file, and it reads the written file to block a `Write` (warn an `Edit`) of a
+signal, not a prevention. The hook keeps four jobs (LSP phase 4,
+decision 8, plus #476 and #434): it blocks on a `core.conformance` diagnostic for the edited
+file, and on a `secret-detected` one at `error` (`secret_text`: okfit's own message and the line, never the file's text), and it reads the written file to block a `Write` (warn an `Edit`) of a
 concept with no `generated.by` when the config sets `actors.agent`
 (a file with no frontmatter `type:` is not a concept and is judged by the lint alone). A third
 check, from the `core.lint` code `non-concept-unlisted`
@@ -107,7 +107,7 @@ a typeless `.md` the config does not list under `[bundle] non_concepts`: a
 `Write` blocks, an `Edit` warns, and the reason quotes the glob list from the
 lint's own message (the hook never parses config). No key or an older CLI
 means no lint, so no block. A `Bash` authoring write (`>`, `tee`, `cp`) of a
-typeless bundle file adds one scoped `okfit validate` call for it; edit-like
+typeless bundle file adds one scoped `okfit validate` call for it, whose secrets also block; a typed concept written by `Bash` gets no such call, and edit-like
 `Bash` writes are never validated. Copilot
 honours no `PostToolUse` block, so there `okfit_stop` sends the same reason
 as `additionalContext`. A `Bash` call gets the `generated.by` check and the typeless-file check
@@ -220,6 +220,9 @@ check name or path. The `Stop` reminder (`src/stop/record.ts`) reads each checko
 in-flight record itself and names an entry settle marked `needs-resolution` once its
 conflict markers are gone, or an unfinished checkout move; the contract is in
 `okf/interfaces/plugin-hooks-contract.md`.
+
+`orientation.sh` adds one line, with okfit's reason, when the envelope lists the `secrets` check as `unavailable`, and none
+when it runs or is off ([#434](https://github.com/okfit-dev/okfit/issues/434)).
 
 `orientation.sh` also compares the envelope's `cli_version` to
 `OKFIT_MIN_CLI_VERSION` (declared in `pluginfinity.config.ts` from

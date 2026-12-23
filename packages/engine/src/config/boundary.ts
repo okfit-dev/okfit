@@ -1,5 +1,6 @@
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Option, Path } from "effect";
+import { confineByRegion } from "@effected/walker";
+import type { FileSystem } from "effect";
+import { Effect, Path, PlatformError } from "effect";
 import { withinRoot } from "../validate/repository.js";
 
 /**
@@ -30,7 +31,7 @@ export interface BoundaryAnchor {
  *   it, outermost first.
  * - `absent`: a segment is missing (or a file is used as a directory, or a consumer link chain loops or dangles);
  *   `real` is the real path of the part that exists with the rest appended lexically, and `within` as above.
- * - `leaves`: containment in the declared checkout `checkout` cannot be shown, so nothing under `link` was touched.
+ * - `leaves`: containment in the declared checkout `checkout` cannot be shown, so nothing under `link` was read.
  *   `reason` `link`: `link` is a link stored inside the checkout that leads out of it or cannot be resolved;
  *   `unreadable`: `link` is a path inside the checkout the walk could not `lstat` (a permission failure, say).
  *
@@ -46,9 +47,6 @@ export type Boundary =
 			readonly reason: "link" | "unreadable";
 	  };
 
-/** The most links a consumer chain may expand before the path counts as absent (Linux's `MAXSYMLINKS`). */
-const MAX_LINKS = 40;
-
 /**
  * A failure that means "there is nothing there" rather than "the disk could not be read".
  *
@@ -62,30 +60,19 @@ export const isAbsence = (error: PlatformError.PlatformError): boolean =>
  * checkout may not lead outside that checkout; a link stored anywhere else belongs to the consumer and is followed.
  *
  * @remarks
- * The walk starts at the deepest anchor that lexically contains `target` (at its real path), else at the filesystem
- * root, and takes one segment at a time from a directory whose real path is known, so "where a link lives" is the real
- * path of the directory holding it, whatever spelling, table or alias led there.
+ * The walk is the kit's `confineByRegion`, with the checkouts as its regions: each link belongs to the innermost checkout
+ * whose directory holds it, by device and inode where the platform reports them, so no spelling of a path hides a checkout.
+ * Every link on the way answers for itself: an outer checkout's link that passes through a link leaving an inner checkout is
+ * refused for the inner one. The walk `lstat`s the target of a link it then refuses, and never reads, lists or opens it.
+ * What this adds is okfit's reading of a refusal:
  *
- * Each segment is `lstat`ed, and nothing is ever `stat`ed, listed or read:
+ * - a checkout's link that leaves it, or cannot be resolved, is `leaves` (`link`), and a path in it that cannot be read is
+ *   `leaves` (`unreadable`), so a checkout cannot fail a whole command by making its own content unreadable;
+ * - a consumer's link chain that loops is `absent`, and a consumer's path that cannot be read propagates.
  *
- * - missing (or under a file): the rest is appended lexically and the answer is `absent`; nothing further is touched;
- * - a directory or a file: the walk continues;
- * - a link held by one or more `checkouts` (their real directory contains the real directory holding the link): its
- *   `realPath` is the one consultation, and the result must lie inside the INNERMOST such checkout (so inside every
- *   enclosing one). Anything else, or a failure to resolve it (dangling, a loop, a permission failure), is `leaves`.
- *   A link to another declared checkout's directory therefore leaves too;
- * - a link held by no checkout is the consumer's: its text is read (`readLink`, the link itself) and walked segment by
- *   segment like the rest, so a consumer chain that passes through a checkout's link holds that link to its checkout
- *   (a `realPath` of the consumer link would resolve the checkout's link unseen). More than {@link MAX_LINKS} consumer
- *   expansions, or a link whose text cannot be read, is `absent`.
- *
- * A `..` in a link's text steps to the parent of the real directory the walk has reached, as the operating system
- * does; a `..` in `target` itself (a path written in config) was already folded lexically by whoever built `target`.
- * Two declared checkouts with one real directory both hold every link in it. A directory swapped for a link while a
- * command runs is the exposure a single bundle has always had: the answer describes the disk when it was walked.
- * A failure to `lstat` other than absence is `leaves` (`unreadable`) when the directory being read lies inside a
- * declared checkout, so a checkout cannot fail a whole command by making its own content unreadable; in the
- * consumer's territory it propagates.
+ * `anchors` name directories whose real path is known already: a target inside one is walked from its real path. A
+ * directory swapped for a link while a command runs is the exposure a single bundle has always had: the answer describes
+ * the disk when it was walked.
  *
  * @internal
  */
@@ -95,71 +82,28 @@ export const resolveBoundary = (input: {
 	readonly checkouts: ReadonlyArray<KnownCheckout>;
 }): Effect.Effect<Boundary, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
-		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
-		const { target, checkouts } = input;
-		/** The checkouts whose real directory contains `real`, outermost first. */
-		const holding = (real: string) =>
-			checkouts
-				.filter((checkout) => withinRoot(checkout.real, real, path))
-				.sort((a, b) => a.real.length - b.real.length);
-		const landed = (_tag: "resolved" | "absent", real: string): Boundary => ({
-			_tag,
-			real,
-			within: holding(real).map((checkout) => checkout.name),
-		});
 		const anchor = input.anchors
-			.filter((candidate) => withinRoot(candidate.path, target, path))
+			.filter((candidate) => withinRoot(candidate.path, input.target, path))
 			.reduce<BoundaryAnchor | undefined>(
 				(deepest, candidate) =>
 					deepest === undefined || candidate.path.length > deepest.path.length ? candidate : deepest,
 				undefined,
 			);
-		const fsRoot = path.parse(target).root;
-		let current = anchor?.real ?? fsRoot;
-		const pending = path
-			.relative(anchor?.path ?? fsRoot, target)
-			.split(path.sep)
-			.filter((segment) => segment !== "");
-		let expansions = 0;
-		while (pending.length > 0) {
-			const segment = pending.shift() as string;
-			if (segment === ".") continue;
-			if (segment === "..") {
-				current = path.dirname(current);
-				continue;
-			}
-			const next = path.join(current, segment);
-			const innermost = holding(current).at(-1);
-			const read = yield* Effect.result(fs.lstat(next));
-			if (read._tag === "Failure" && !isAbsence(read.failure)) {
-				if (innermost === undefined) return yield* Effect.fail(read.failure);
-				return { _tag: "leaves", checkout: innermost.name, link: next, reason: "unreadable" } as const;
-			}
-			if (read._tag === "Failure") return landed("absent", path.join(next, ...pending));
-			const info = read.success;
-			if (info.type === "SymbolicLink") {
-				if (innermost !== undefined) {
-					const real = yield* Effect.option(fs.realPath(next));
-					if (Option.isNone(real) || !withinRoot(innermost.real, real.value, path)) {
-						return { _tag: "leaves", checkout: innermost.name, link: next, reason: "link" } as const;
-					}
-					current = real.value;
-					continue;
+		const target =
+			anchor === undefined ? input.target : path.join(anchor.real, path.relative(anchor.path, input.target));
+		return yield* confineByRegion(target, { regions: input.checkouts }).pipe(
+			Effect.map(({ real, exists, within }): Boundary => ({ _tag: exists ? "resolved" : "absent", real, within })),
+			Effect.catchTag("RegionEscapeError", (error): Effect.Effect<Boundary, PlatformError.PlatformError> => {
+				if (error.region !== undefined) {
+					const reason = error.reason === "unreadable" ? "unreadable" : "link";
+					return Effect.succeed({ _tag: "leaves", checkout: error.region, link: error.link, reason });
 				}
-				const text = yield* Effect.option(fs.readLink(next));
-				expansions += 1;
-				if (Option.isNone(text) || expansions > MAX_LINKS) return landed("absent", path.join(next, ...pending));
-				if (path.isAbsolute(text.value)) current = path.parse(text.value).root;
-				pending.unshift(...text.value.split(/[\\/]+/).filter((part) => part !== ""));
-				continue;
-			}
-			if (info.type !== "Directory" && pending.length > 0) {
-				return landed("absent", path.join(next, ...pending));
-			}
-			current = next;
-		}
-		return landed("resolved", current);
+				return error.cause instanceof PlatformError.PlatformError
+					? Effect.fail(error.cause)
+					: Effect.succeed({ _tag: "absent", real: target, within: [] });
+			}),
+		);
 	});
 
 /**

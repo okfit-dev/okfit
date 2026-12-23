@@ -2,7 +2,7 @@
 type: Decision
 title: A comment in a document suppresses lint findings, never conformance ones, and one that suppresses nothing is reported
 description: "okfit-disable comments, with codes always named, take lint findings of any family out of a file's report. The runner applies them when it puts the report together, so no check knows of them. A comment that suppressed nothing or cannot suppress is a finding, and an override in the config is the way to silence a code for a path or a kind of file."
-status: draft
+status: stable
 tags:
   - architecture
   - config
@@ -23,6 +23,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: 314adbfb2f0b85aa
+  verified:
+    by: human:spencer
+    at: 2026-12-23T18:39:54Z
+    content: 1306bf699ccda3aa
+verified:
+  - by: human:spencer
+    at: 2026-12-23T18:39:54Z
 ---
 
 # A comment in a document suppresses lint findings, never conformance ones, and one that suppresses nothing is reported

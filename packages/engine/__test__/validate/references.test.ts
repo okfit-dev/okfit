@@ -22,7 +22,7 @@ import { git, withDir } from "../utils/git.js";
 import { lintReferences, lintResources, lintUntrackedResources } from "../utils/lints.js";
 import { TestPlatform } from "../utils/platform.js";
 import { contextOf, recordingPlatform, rootOf } from "../utils/references.js";
-import { gitAnswering, resolvedAt, setAt, writeTree } from "../utils/set.js";
+import { gitAnswering, resolvedAt, setAt, touching, writeTree } from "../utils/set.js";
 
 const platform = Layer.mergeAll(Git.layer, GitFixture.layer, GitHistory.layer).pipe(Layer.provideMerge(TestPlatform));
 const now = DateTime.makeUnsafe("2026-09-05T00:00:00Z");
@@ -1077,16 +1077,8 @@ describe("a hostile reference root cannot abort the set", () => {
 						"not-mounted",
 					);
 					assert.isAbove(calls.length, 0);
-					assert.deepStrictEqual(
-						calls.filter(
-							(call) =>
-								(call.includes(join(dir, "outside")) || call.includes(join(dir, "sb", "evil"))) &&
-								!call.startsWith("realPath ") &&
-								// the boundary walk lstats each prefix: the link itself, never its target
-								call !== `lstat ${join(dir, "sb", "evil")}`,
-						),
-						[],
-					);
+					// the walk looks the refused link and its target up, and never reads, lists or opens anything there
+					assert.deepStrictEqual(touching(calls, join(dir, "outside"), join(dir, "sb", "evil")), []);
 					assert.deepStrictEqual(recorder.callsTo("repoRoot"), []);
 				}),
 			),

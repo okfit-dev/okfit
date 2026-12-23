@@ -332,7 +332,8 @@ src/
                                 `RunResult.report.lint`: a step's lint is the runner's diagnostics and nothing else
   secrets/                  -- the `secrets` check's scanner (`okf/modules/engine.md#secrets`): engine.ts (SecretEngine, the seam a test fakes),
                                 betterleaks.ts (betterleaksLayer: the only file that names the SDK), config.ts, policy.ts (whose rules scan a mounted
-                                bundle), scanner.ts (makeSecrets), position.ts, describe.ts (every word a front end says when it was not checked)
+                                bundle), scanner.ts (makeSecrets), position.ts, findings.ts, mask.ts,
+                                reader.ts (makeSecretsReader: scans a text in hand, with no check run), describe.ts (every word a front end says when it was not checked)
   facts/
     keys.ts                 -- `memberKey`/`rootOfKey`/`fileOfKey`/`inRoot`, the one format of a `root\0file` member key (pure strings); the
                                 graph itself is `@effected/facts` (its `FactGraph.watch` and `FactGraph.nodeId` tell the runner what

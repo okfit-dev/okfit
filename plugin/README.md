@@ -48,6 +48,7 @@ pnpm exec bats plugin/__test__/launchers.bats
 | `okf-context` | CLAUDE.md as a thin router into the bundle, checked against `index.md` — a pointer-coverage checklist. |
 | `okf-upgrade` | Upgrade a bundle to OKF v0.3: run `okfit validate --target 0.3`, apply the safe fixes, work through what is left, and stop for the human where trust is involved. |
 | `okf-finalize` | Branch-end sweep: reconcile touched concepts, run `okfit validate`, regenerate derived files, check CLAUDE.md pointer coverage, and report. |
+| `okf-security` | Keeps secrets and private details out of a bundle: what to write instead, what to do on finding one, what no scanner finds, and where the Betterleaks config lives. |
 | `docs-detect-shape` | Detects the repo's shape, recommends a docs preset from `describe_vocabulary`, and writes draft Surface concepts after asking where each surface lives. |
 | `docs-templates` | Section order and skeletons for a package README, a monorepo router README and a `docs/` folder with its TOC. The Surface body overrides a template default. |
 | `docs-badges` | Builds or normalizes the standard shields.io badge block, preserving custom badges. |
@@ -55,7 +56,7 @@ pnpm exec bats plugin/__test__/launchers.bats
 | `docs-render` | Re-renders a Publication's page from its sources, humanizes it, runs `okfit sync --publication`, and checks the drift is gone. |
 
 Every skill is both user- and model-invocable (no `disable-model-invocation`)
-and the six `okf-*` skills are preloaded, in full, by the `okf-docs` agent below.
+and the seven `okf-*` skills are preloaded, in full, by the `okf-docs` agent below.
 
 ## Agent
 
@@ -107,7 +108,9 @@ runs `okfit validate --root <project> <file> --format json --skip-provenance`
 it), and turns any
 `core.conformance` diagnostic for that file into
 `{"decision": "block", "reason": "..."}`, which tells Claude to fix the file
-immediately before continuing. Every other diagnostic `okfit validate`
+immediately before continuing. A `secret-detected` finding for the file at
+`error` blocks the same way, on a `Write` and an `Edit`, with the line and the
+rule and never the value. Every other diagnostic `okfit validate`
 reports for the file — `core.lint`, `profile` — is silent here, since the
 LSP already surfaced it with a range; the hook never emits
 `additionalContext` for either. The second job reads the written file:
