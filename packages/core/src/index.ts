@@ -108,6 +108,7 @@ export {
 	IntegrityGenerated,
 	IntegrityVerified,
 	OKFIT_KEY_PREFIX,
+	ResourceDigests,
 } from "./Integrity.js";
 export { unknownConfigKeys } from "./internal/checks/config.js";
 export { unknownPathSource } from "./internal/unknownPaths.js";

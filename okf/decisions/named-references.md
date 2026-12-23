@@ -22,11 +22,11 @@ sources:
     title: How a change to cited code is to be recorded, decided and not built.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T11:51:58Z
+  at: 2026-12-23T23:16:54Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: f81bb6ff8e278100
+    body: 1e9f374a75900af7
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -116,9 +116,10 @@ bundle to code) uses the named form.
 **Drift of cited code is recorded as a content digest per cited file, not as a
 commit id.** The maintainer ruled this on 2026-12-21 (`issue 722`). The digests
 have a reserved key, `x-okfit-integrity.verified.resources`, described in
-[integrity frontmatter](../interfaces/integrity-frontmatter.md#reserved-key-not-built).
+[integrity frontmatter](../interfaces/integrity-frontmatter.md#digests-of-cited-files-read-not-written-yet).
 The accepted cost is that a moved or renamed cited file reads as missing, not as
-changed. Nothing records or checks these digests today.
+changed. Nothing records or checks these digests today; how they will show is in
+[changed code is its own signal](cited-code-changed-signal.md).
 
 ## Alternatives rejected
 

@@ -19,6 +19,7 @@ const VALUES = [
 	"Integrity",
 	"IntegrityGenerated",
 	"IntegrityVerified",
+	"ResourceDigests",
 	"Verification",
 	"Status",
 	"Suppressions",

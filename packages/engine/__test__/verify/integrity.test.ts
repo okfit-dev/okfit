@@ -213,6 +213,21 @@ describe("slot splices follow the parsed block", () => {
 		}),
 	);
 
+	it.effect("rewriting the generated slot leaves the digests of cited files as they were, a bad one included", () =>
+		Effect.gen(function* () {
+			const verified =
+				"  verified:\n    by: human:ada\n    at: 2026-01-01T00:00:00Z\n    content: abcdef0123456789\n    resources:\n      '../../src/a.ts': 1234567890123456\n      'api:src/b.ts': nope\n";
+			const source = `${HEAD}x-okfit-integrity:\n  generated:\n    body: 0000000000000001\n${verified}${TAIL}`;
+			const located = yield* locateIntegrity(source);
+			if (located._tag !== "replace") return assert.fail("expected replace");
+			assert.deepStrictEqual(located.current?.verified?.resources, { "../../src/a.ts": "1234567890123456" });
+			assert.strictEqual(
+				yield* slot(source, "generated"),
+				`${HEAD}x-okfit-integrity:\n  generated:\n    body: ${GENERATED.body}\n${verified}${TAIL}`,
+			);
+		}),
+	);
+
 	it.effect("a block with content the editor cannot map is unsupported, never silently rewritten", () =>
 		Effect.gen(function* () {
 			const source = `${HEAD}x-okfit-integrity:\n  ? [complex]\n  : 1\n  verified:\n    by: human:ada\n${TAIL}`;

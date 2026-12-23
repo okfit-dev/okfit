@@ -10,7 +10,7 @@ tags:
 status: draft
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T11:51:58Z
+  at: 2026-12-23T23:16:54Z
 sources:
   - id: integrity-ts
     resource: ../../packages/core/src/Integrity.ts
@@ -18,10 +18,10 @@ sources:
     resource: ../../packages/profiles/src/Canonical.ts
   - id: issue-722
     resource: https://github.com/okfit-dev/okfit/issues/722
-    title: The reserved key for the digests of cited files.
+    title: The key for the digests of cited files.
 x-okfit-integrity:
   generated:
-    body: d1ae4c4549d0fd6b
+    body: 935283d71deece02
 ---
 
 # integrity frontmatter family
@@ -49,15 +49,34 @@ x-okfit-integrity:
   human run of `okfit verify` writes it.
 - Both keys are optional, and `x-okfit-integrity` is omitted when empty.
 
-## Reserved key, not built
+## Digests of cited files: read, not written yet
 
-`x-okfit-integrity.verified.resources` is reserved. It is to sit beside
-`content` and map each cited value, as written in the concept, to a digest of
-the cited file's bytes, so that okfit can tell that cited code changed since a
-human verified the concept. No okfit command writes it or reads it today, and
-no lint reports such a change. Do not use the key for anything else. Why it
-holds digests and not a commit id is in [the named-references
-Decision](../decisions/named-references.md#decided-not-built-yet).
+```yaml
+x-okfit-integrity:
+  verified:
+    by: human:spencer
+    at: 2026-12-20T00:00:00Z
+    content: 6eb6fa75b964cf0a
+    resources:
+      '../../src/limit.ts': 3f1c09ab77d2e415
+      'api:src/auth.ts': '1234567890123456'
+```
+
+`x-okfit-integrity.verified.resources` maps each cited value, exactly as the
+concept writes it, to a digest of that file when the human verified the
+concept. The digest is the first 16 hex characters of SHA-256 over the file's
+bytes with CRLF folded to LF.
+
+- The key is optional. Without it, or without an entry for a value, nothing was
+  recorded for that file. That is true of every verification made so far.
+- An entry whose digest is unreadable is reported as `value-malformed` and
+  dropped alone. A value that is not a mapping is reported the same way and
+  reads as no entries. Neither voids the verification beside it.
+- `okfit sync` leaves the map as it is.
+- No okfit command writes the map today, `okfit verify` replaces the whole
+  `verified` slot and so drops one, and no lint compares it with the files. Do not
+  use the key for anything else. What will write and check it is in [the
+  Decision on changed code](../decisions/cited-code-changed-signal.md).
 
 ## Digest format
 
