@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T18:06:58Z
+  at: 2026-12-23T21:03:12Z
 tags:
   - architecture
 verified:
@@ -53,7 +53,7 @@ verified:
     at: 2026-12-23T18:30:05Z
 x-okfit-integrity:
   generated:
-    body: 2e6c1e8aec5bc963
+    body: f0e20a2e7aa0fdc7
   verified:
     by: human:spencer
     at: 2026-12-23T18:30:05Z
@@ -206,6 +206,11 @@ The keys of one section:
 | `min_links` | `0` | How many links it must hold. |
 | `min_words` | none | How many words it must hold, at least 1. Nothing checks it yet. |
 | `role` | none | `"procedure"` or `"explanation"`: data for later style rules. Nothing checks it. |
+
+A type with no scaffold body of its own takes one from its shape: `okfit new`
+writes the title, then the heading of each required section, in order, and leaves
+each empty. `okfit context` prints the shape as okfit reads it, and says which
+parts of the declaration have no effect.
 
 A section's subsections count as its content. A `heading` or alias that holds a
 control character (a line break included), a bidi override, a zero-width space or another

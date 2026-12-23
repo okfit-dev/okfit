@@ -92,8 +92,8 @@ const withoutKeys = (list: unknown, names: ReadonlyArray<string>): unknown =>
  * `context`'s additions since the snapshot, taken out. The check status: the JSON keys `checks` and `config_states` and the
  * text's count line and the lines of four checks, `secrets` (where the scanner has no build), `shape` (the profile sets its codes `off`), `shape-words` (planned) and
  * `markdown` (off until a config sets it); any other check's line still fails. What the profile says of itself (profile contract, task 6): `profile_source`, `codes`, a type's `origin`,
- * `scaffold` and `scaffold_error`, a tag's `origin`, and in the text the `profile source:` and `profile description:`
- * lines, the `codes:` block and each type's `scaffold:` line.
+ * `scaffold`, `scaffold_error` and `shape`, a tag's `origin`, and in the text the `profile source:` and
+ * `profile description:` lines, the `codes:` block and each type's `scaffold:` and `shape:` lines.
  */
 const withoutCheckStatus = (isJson: boolean, stdout: string): unknown => {
 	if (!isJson) {
@@ -105,7 +105,7 @@ const withoutCheckStatus = (isJson: boolean, stdout: string): unknown => {
 			.replace(/^checks: \d+ implemented\n/mu, "")
 			.replace(/^profile (?:source|description): .*\n/gmu, "")
 			.replace(/^codes:\n(?: {2}.*\n)+/mu, "")
-			.replace(/^ {4}scaffold: .*\n/gmu, "");
+			.replace(/^ {4}(?:scaffold|shape): .*\n/gmu, "");
 	}
 	const parsed = JSON.parse(stdout) as Record<string, unknown>;
 	return Object.fromEntries(
@@ -113,7 +113,7 @@ const withoutCheckStatus = (isJson: boolean, stdout: string): unknown => {
 			.filter(([key]) => !["checks", "config_states", "profile_source", "codes"].includes(key))
 			.map(([key, value]) =>
 				key === "types"
-					? [key, withoutKeys(value, ["origin", "scaffold", "scaffold_error"])]
+					? [key, withoutKeys(value, ["origin", "scaffold", "scaffold_error", "shape"])]
 					: key === "tags"
 						? [key, withoutKeys(value, ["origin"])]
 						: [key, value],

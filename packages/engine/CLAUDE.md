@@ -37,7 +37,7 @@ src/
     choose.ts              -- chooseBundle, BundleChoice (pure): the one bundle a call acts on (`name` exactly, else the own bundle
                               when `preferOwn`, else the only present one), or why none can be chosen (Unknown, NotPresent,
                               Ambiguous, None); the MCP server maps it to refusals as data
-    scaffolds.ts           -- scaffoldsOf: each type's `Scaffold.of` Result over a merged config (configFacts' `Scaffolds` and `describeProfile` share it)
+    scaffolds.ts           -- scaffoldsOf: each type's `Scaffold.of` Result over a merged config (configFacts' `Scaffolds` and `describeProfile` share it; `describeProfile` resolves each type's `shape` too)
     prose.ts               -- ProfileProse, isProfileProse (`@public`), profileProseOf, NO_PROFILE_PROSE: which strings of a resolved config a profile
                               wrote and the file did not override (type and tag descriptions, guidance, field and value descriptions, by path); `mergeWithProfile` returns it,
                               `ResolvedProjectConfig` and `BundleEntry` carry it as `profileProse`, and a front end cleans those strings as another author's text even in the

@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { OkfitConfig } from "@okfit/core";
+import type { OkfitConfig, ShapeDeclaration } from "@okfit/core";
 import { Actor } from "@okfit/core";
 import { CheckStatusName, contextEnvelope } from "@okfit/engine";
 import { Effect, Schema } from "effect";
@@ -195,6 +195,31 @@ describe("humanContext", () => {
 			assert.isTrue(lines.includes("agent: okfit/claude-code"));
 		}),
 	);
+
+	it("renders what a type's body holds under its scaffold, and nothing for a type with no shape", () => {
+		const shapeLinesOf = (shape: ShapeDeclaration) =>
+			humanContext(contextEnvelope({ ...baseInput, config: { extensions: {}, types: { Note: { shape } } } })).filter(
+				(line) => line.startsWith("    shape"),
+			);
+		assert.deepStrictEqual(shapeLinesOf(false), []);
+		assert.deepStrictEqual(shapeLinesOf({}), ["    shape: asks for nothing"]);
+		assert.deepStrictEqual(shapeLinesOf({ lead: "required" }), ["    shape: text under the title*"]);
+		assert.deepStrictEqual(
+			shapeLinesOf({
+				order: ["trigger", "steps", "gone"],
+				extra_sections: "forbid",
+				sections: {
+					notes: { heading: "Notes", required: false, min_links: 1 },
+					steps: { heading: "Steps", contains: ["ordered_list"], min_links: 2 },
+					trigger: { heading: "Trigger" },
+				},
+			}),
+			[
+				"    shape: Trigger*, Steps* (ordered_list, 2 links), Notes (1 link); no other sections",
+				'    shape note: order names "gone", which is no declared section',
+			],
+		);
+	});
 
 	it.effect("renders each type's constraints under its bullet, and nothing under a type with none (issue #33)", () =>
 		Effect.sync(() => {

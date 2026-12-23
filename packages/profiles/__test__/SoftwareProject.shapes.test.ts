@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { CoreChecks } from "@okfit/core";
+import { CoreChecks, Scaffold } from "@okfit/core";
+import { Result } from "effect";
 import { REAL_HEADINGS } from "./fixtures/realHeadings.js";
 import { bodyOf, departures, shapeOf, shapedTypes } from "./utils/shapes.js";
 import { softwareProject } from "./utils/softwareProject.js";
@@ -60,10 +61,36 @@ describe("the software-project document shapes", () => {
 });
 
 describe("what the profile itself writes is in shape", () => {
-	it("the Project scaffold", () => {
-		const body = softwareProject.config.types?.Project?.scaffold?.body;
-		assert.isDefined(body);
-		assert.deepStrictEqual(departures("Project", body ?? ""), []);
+	/** The body `okfit new` makes a concept of `type` with. */
+	const scaffoldBody = (type: string): string => {
+		const definition = Result.getOrThrow(Scaffold.of(type, softwareProject.config));
+		// The title is all a body here is filled in with, so the template is the text once it is.
+		return definition.body.replaceAll("{title}", "Title");
+	};
+
+	it("every scaffold body the profile writes out passes its own type's shape", () => {
+		const explicit = Object.entries(softwareProject.config.types ?? {}).flatMap(([type, declaration]) =>
+			declaration.scaffold?.body === undefined ? [] : [type],
+		);
+		// Control: a type that gains a body is held to its shape from then on, and Project is the one that has both today.
+		assert.deepStrictEqual(explicit, ["Project"]);
+		for (const type of explicit) assert.deepStrictEqual(departures(type, scaffoldBody(type)), [], type);
+	});
+
+	it("every derived scaffold body has what its type's shape requires, in order, and lacks only its text", () => {
+		for (const type of shapedTypes.filter((name) => name !== "Project")) {
+			assert.deepStrictEqual(
+				departures(type, scaffoldBody(type)),
+				(REQUIRED[type] ?? []).map((heading) =>
+					heading === "lead" ? "shape-lead-missing" : `shape-section-content ${heading}`,
+				),
+				type,
+			);
+		}
+		assert.strictEqual(
+			scaffoldBody("Decision"),
+			"# Title\n\n## Context\n\n## Decision\n\n## Alternatives rejected\n\n## Consequences\n",
+		);
 	});
 
 	it("every Surface of the docs presets", () => {

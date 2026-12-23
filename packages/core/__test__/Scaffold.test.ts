@@ -1,11 +1,14 @@
 import { assert, describe, it } from "@effect/vitest";
+import { MarkdownOutline } from "@effected/markdown";
 import { Toml } from "@effected/toml";
-import { DateTime, Effect, Result, Schema } from "effect";
+import { DateTime, Effect, Option, Result, Schema } from "effect";
 import { Actor } from "../src/Actor.js";
 import { Bundle } from "../src/Bundle.js";
 import type { OkfitConfig } from "../src/OkfitConfig.js";
 import { OkfitConfig as OkfitConfigCodec } from "../src/OkfitConfig.js";
 import { Scaffold } from "../src/Scaffold.js";
+import type { ShapeDeclaration } from "../src/Shape.js";
+import { Shape } from "../src/Shape.js";
 import { definitionOf } from "./utils/scaffold.js";
 
 const now = DateTime.makeUnsafe("2026-12-18T10:00:00Z");
@@ -139,6 +142,88 @@ describe("Scaffold.render, a derived scaffold", () => {
 		const out = rendered(render("Decision", { title: "A: b # c", description: "D" }, softwareProject, false));
 		const parsed = Bundle.parseFile(out.file, out.text);
 		assert.strictEqual(parsed.concept?.frontmatter.title, "A: b # c");
+	});
+});
+
+describe("the derived body of a type with a shape", () => {
+	const DECISION_SHAPE: ShapeDeclaration = {
+		order: ["context", "decision", "alternatives-rejected", "consequences"],
+		sections: {
+			// Declared out of order: the body follows `order`.
+			consequences: { heading: "Consequences" },
+			context: { heading: "Context" },
+			"alternatives-rejected": { heading: "Alternatives rejected", aliases: ["Rejected"] },
+			decision: { heading: "Decision" },
+		},
+	};
+	const configWith = (shape: ShapeDeclaration, scaffold?: { readonly body: string }): OkfitConfig => ({
+		types: { Decision: { shape, ...(scaffold === undefined ? {} : { scaffold }) } },
+		extensions: {},
+	});
+	/** The text of a made concept after its frontmatter. */
+	const bodyOf = (config: OkfitConfig, title = "T"): string => {
+		const { text } = rendered(render("Decision", { title, description: "D" }, config, false));
+		return text.slice(text.indexOf("\n---\n\n") + "\n---\n\n".length);
+	};
+	/** The heading outline of a made concept. */
+	const outlineOf = (config: OkfitConfig): MarkdownOutline => {
+		const { file, text } = rendered(render("Decision", { title: "T", description: "D" }, config, false));
+		const document = Bundle.parseFile(file, text).concept?.document;
+		if (document === undefined) throw new Error("expected a concept");
+		return MarkdownOutline.of(document);
+	};
+
+	it("is the title and the four headings of a Decision, in the shape's order", () => {
+		assert.strictEqual(
+			bodyOf(configWith(DECISION_SHAPE), "Use Effect v4"),
+			"# Use Effect v4\n\n## Context\n\n## Decision\n\n## Alternatives rejected\n\n## Consequences\n",
+		);
+	});
+
+	it("leaves out an optional section, which would be reported empty until it is written or deleted", () => {
+		const shape: ShapeDeclaration = {
+			order: ["rule", "why"],
+			sections: { rule: { heading: "Rule" }, why: { heading: "Why", required: false } },
+		};
+		assert.strictEqual(bodyOf(configWith(shape)), "# T\n\n## Rule\n");
+	});
+
+	it("is the title alone with no shape, `false`, or a shape that requires no section", () => {
+		assert.strictEqual(definitionOf("Decision", { types: { Decision: {} }, extensions: {} }).body, "# {title}\n");
+		for (const shape of [false, {}, { lead: "required" }] as const) {
+			assert.strictEqual(definitionOf("Decision", configWith(shape)).body, "# {title}\n");
+		}
+	});
+
+	it("gives way to a declared body", () => {
+		assert.strictEqual(bodyOf(configWith(DECISION_SHAPE, { body: "# {title}\n\nMine.\n" })), "# T\n\nMine.\n");
+	});
+
+	it("writes a heading as its text: no Markdown in it is markup, and no brace in it is a placeholder", () => {
+		for (const heading of [
+			"Use *of* `x` [a](b)",
+			"The {title} and {{two}}",
+			"{nope}",
+			"C#",
+			"Ends #",
+			"<b>Bold</b>",
+			"1. One",
+		]) {
+			const shape: ShapeDeclaration = { sections: { s: { heading } } };
+			const outline = outlineOf(configWith(shape));
+			assert.deepStrictEqual(
+				[outline.sections[0]?.text, outline.sections[0]?.children.map((section) => section.text)],
+				["T", [heading]],
+			);
+		}
+	});
+
+	it("departs from its own shape only by what is still to be written", () => {
+		const shape = Option.getOrThrow(Shape.resolve("Decision", DECISION_SHAPE));
+		assert.deepStrictEqual(
+			Shape.compare(shape, outlineOf(configWith(DECISION_SHAPE))).map((finding) => finding.code),
+			Array.from({ length: 4 }, () => "shape-section-content"),
+		);
 	});
 });
 

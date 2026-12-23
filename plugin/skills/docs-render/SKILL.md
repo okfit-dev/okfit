@@ -15,6 +15,8 @@ targets:
 
 Input: a Publication concept id (for example `publications/readme-cli`). If none is given, list `publications/` with `list_concepts` and ask.
 
+In a project with several bundles, a Publication id belongs to one bundle: pass it as `bundle` to the tools and `--bundle <name>` to `okfit sync`. Stop and report when that bundle is read-only (okfit refuses the restamp) or a source's bundle is not mounted.
+
 ## Procedure
 
 1. `get_concept` the Publication. Note `resource` (the page), `x-okfit-surface` and `x-okfit-renders` (each `{ path, body }`). The Publication body holds rendering notes: what is audience-specific, what is left out, what a re-render must keep.

@@ -226,6 +226,8 @@ export {
 	ContextProfileSource,
 	ContextScaffold,
 	ContextScaffoldOption,
+	ContextShape,
+	ContextShapeSection,
 	ContextTag,
 	ContextTrust,
 	ContextType,

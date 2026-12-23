@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { UntrustedText } from "@effected/kit";
-import type { LintCode as LintCodeName } from "@okfit/core";
+import type { LintCode as LintCodeName, ShapeDeclaration } from "@okfit/core";
 import { Actor, CONFIG_SCHEMA_VERSION, LintCode, OkfitConfig } from "@okfit/core";
 import { Effect, Option, Schema } from "effect";
 import { describeChecks } from "../../src/checks/status.js";
@@ -95,6 +95,7 @@ describe("contextEnvelope", () => {
 						origin: "project",
 						scaffold: { file: "{slug}.md", options: DERIVED_OPTIONS },
 						scaffold_error: null,
+						shape: null,
 					},
 					{
 						name: "Module",
@@ -135,6 +136,7 @@ describe("contextEnvelope", () => {
 							],
 						},
 						scaffold_error: null,
+						shape: null,
 					},
 				],
 				// "architecture" < "testing".
@@ -239,6 +241,112 @@ describe("contextEnvelope", () => {
 		}),
 	);
 
+	it("carries a Runbook's shape resolved, with `null` for a type that declares none, and changes no other field", () => {
+		const typesWith = (shape?: ShapeDeclaration): OkfitConfig => ({
+			extensions: {},
+			types: {
+				Runbook: { description: "A procedure.", ...(shape === undefined ? {} : { shape }) },
+				Note: { description: "A note." },
+			},
+		});
+		const shaped = contextEnvelope({
+			...baseInput,
+			config: typesWith({
+				order: ["trigger", "steps"],
+				sections: {
+					"end-state": { heading: "Observable end state", aliases: ["End state"], required: false },
+					steps: { heading: "Steps", contains: ["ordered_list"], min_links: 1, min_words: 20, role: "procedure" },
+					trigger: { heading: "Trigger", allow_empty: true },
+				},
+			}),
+		});
+		const runbook = shaped.types.find((type) => type.name === "Runbook");
+		assert.deepStrictEqual(runbook?.shape, {
+			lead: "optional",
+			extra_sections: "allow",
+			order: ["trigger", "steps"],
+			sections: [
+				{
+					id: "trigger",
+					heading: "Trigger",
+					aliases: [],
+					required: true,
+					allow_empty: true,
+					contains: [],
+					min_links: 0,
+					min_words: null,
+					role: null,
+				},
+				{
+					id: "steps",
+					heading: "Steps",
+					aliases: [],
+					required: true,
+					allow_empty: false,
+					contains: ["ordered_list"],
+					min_links: 1,
+					min_words: 20,
+					role: "procedure",
+				},
+				{
+					id: "end-state",
+					heading: "Observable end state",
+					aliases: ["End state"],
+					required: false,
+					allow_empty: false,
+					contains: [],
+					min_links: 0,
+					min_words: null,
+					role: null,
+				},
+			],
+			notes: [],
+		});
+		assert.isNull(shaped.types.find((type) => type.name === "Note")?.shape);
+		assert.deepStrictEqual(
+			Schema.decodeUnknownSync(ContextEnvelope)(Schema.encodeSync(ContextEnvelope)(shaped)),
+			shaped,
+		);
+		// Every other byte is what a config with no shape prints; the control is that the two differ at all.
+		const wire = (envelope: ContextEnvelope) => JSON.stringify(Schema.encodeSync(ContextEnvelope)(envelope));
+		const bare = wire(contextEnvelope({ ...baseInput, config: typesWith() }));
+		assert.notStrictEqual(wire(shaped), bare);
+		assert.strictEqual(wire({ ...shaped, types: shaped.types.map((type) => ({ ...type, shape: null })) }), bare);
+	});
+
+	it("says in `notes` what of a shape has no effect, and gives `null` for `shape = false`", () => {
+		const shapeOf = (shape: ShapeDeclaration) =>
+			contextEnvelope({ ...baseInput, config: { extensions: {}, types: { Note: { shape } } } }).types[0]?.shape;
+		assert.isNull(shapeOf(false));
+		const shape = shapeOf({
+			lead: "required",
+			extra_sections: "forbid",
+			order: ["why", "gone", "why"],
+			sections: {
+				why: { heading: "Why", aliases: ["Rule", "!!", "Reason"] },
+				rule: { heading: "Rule" },
+				same: { heading: "Rule!" },
+				bare: {},
+			},
+		});
+		assert.deepStrictEqual([shape?.lead, shape?.extra_sections, shape?.order], ["required", "forbid", ["why"]]);
+		assert.deepStrictEqual(
+			shape?.sections.map((section) => [section.id, section.aliases]),
+			[
+				["why", ["Rule", "!!", "Reason"]],
+				["rule", []],
+			],
+		);
+		assert.deepStrictEqual(shape?.notes, [
+			'order names "why" more than once',
+			'section "bare" is left out: it has no heading with a letter or digit in it',
+			'section "same": "rule" already names the section "rule", so it does not count here',
+			'section "why": "rule" already names the section "rule", so it does not count here',
+			'section "why": the alias "!!" is left out: it has no letter or digit in it',
+			'order names "gone", which is no declared section',
+		]);
+	});
+
 	it.effect("types and tags sort by name regardless of insertion order", () =>
 		Effect.sync(() => {
 			const config: OkfitConfig = {
@@ -272,6 +380,7 @@ describe("contextEnvelope", () => {
 					origin: "project",
 					scaffold: { file: "{slug}.md", options: DERIVED_OPTIONS },
 					scaffold_error: null,
+					shape: null,
 				},
 			]);
 			assert.isTrue(Object.hasOwn(built.types[0] ?? {}, "description"));

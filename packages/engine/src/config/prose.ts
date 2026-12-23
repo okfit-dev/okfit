@@ -1,7 +1,7 @@
 import type { OkfitConfig } from "@okfit/core";
 
 /**
- * Which strings of a resolved config a profile wrote: the descriptions and guidance a front end shows a reader. A
+ * Which strings of a resolved config a profile wrote: the descriptions, guidance and section headings a front end shows a reader. A
  * profile is third-party code and data, so what it says is another author's text, where the project's own is its
  * own. The config merges `DEFAULTS < profile < file`, so a string the file defines is the project's whatever the profile
  * said, and one it does not is the profile's. The record keeps that: one key per profile string that survived the
@@ -17,7 +17,8 @@ export type ProfileProse = ReadonlySet<string>;
 const profileProseKey = (path: ReadonlyArray<string>): string => JSON.stringify(path);
 
 /**
- * Whether the string at `path` of a resolved config (`types`, a type name, `description`) is a profile's.
+ * Whether the string at `path` of a resolved config (`types`, a type name, `description`) is a profile's. The aliases of a
+ * shape's section are asked for as one list, at the path that ends in `aliases`.
  *
  * @public
  */
@@ -31,7 +32,11 @@ export const NO_PROFILE_PROSE: ProfileProse = new Set();
 const entriesOf = <A>(record: Readonly<Record<string, A>> | undefined): ReadonlyArray<readonly [string, A]> =>
 	record === undefined ? [] : Object.entries(record);
 
-/** The path of every prose string of `config`: type and tag descriptions, guidance, field and scaffold option descriptions and their value descriptions. */
+/**
+ * The path of every prose string of `config`: type and tag descriptions, guidance, field and scaffold option descriptions
+ * and their value descriptions, and the heading of each section of a shape. A section's `aliases` have one path for the
+ * list, since a layer replaces a list whole.
+ */
 const prosePathsOf = (config: OkfitConfig): ReadonlyArray<ReadonlyArray<string>> => {
 	const paths: Array<ReadonlyArray<string>> = [];
 	for (const [type, declaration] of entriesOf(config.types)) {
@@ -42,6 +47,11 @@ const prosePathsOf = (config: OkfitConfig): ReadonlyArray<ReadonlyArray<string>>
 			for (const value of Object.keys(fieldDeclaration.values ?? {})) {
 				paths.push(["types", type, "fields", field, "values", value]);
 			}
+		}
+		const sections = declaration.shape === false ? undefined : declaration.shape?.sections;
+		for (const [id, section] of entriesOf(sections)) {
+			if (section.heading !== undefined) paths.push(["types", type, "shape", "sections", id, "heading"]);
+			if (section.aliases !== undefined) paths.push(["types", type, "shape", "sections", id, "aliases"]);
 		}
 		for (const [option, optionDeclaration] of entriesOf(declaration.scaffold?.options)) {
 			paths.push(["types", type, "scaffold", "options", option, "description"]);
@@ -56,14 +66,14 @@ const prosePathsOf = (config: OkfitConfig): ReadonlyArray<ReadonlyArray<string>>
 	return paths;
 };
 
-/** Whether `config` defines the string at `path`. */
+/** Whether `config` defines the string, or the list of strings, at `path`. */
 const defines = (config: OkfitConfig, path: ReadonlyArray<string>): boolean => {
 	let at: unknown = config;
 	for (const segment of path) {
 		if (typeof at !== "object" || at === null || !Object.hasOwn(at, segment)) return false;
 		at = (at as Record<string, unknown>)[segment];
 	}
-	return typeof at === "string";
+	return typeof at === "string" || Array.isArray(at);
 };
 
 /**

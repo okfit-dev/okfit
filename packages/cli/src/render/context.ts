@@ -1,4 +1,4 @@
-import type { ContextEnvelope, ContextScaffoldOption, ContextType } from "@okfit/engine";
+import type { ContextEnvelope, ContextScaffoldOption, ContextShapeSection, ContextType } from "@okfit/engine";
 import { oneLine } from "./text.js";
 
 /** `kind (a | b)` for an enum field, `resource (path)` for a path field, bare `layer` for free text. */
@@ -76,6 +76,34 @@ const scaffoldLines = (type: ContextType): ReadonlyArray<string> =>
 		: type.scaffold_error !== null
 			? [`    scaffold: does not fit: ${oneLine(type.scaffold_error)}`]
 			: [];
+
+/** `Steps* (ordered_list, 2 links)`: a section's heading, `*` when it is required, then what it must hold. */
+const renderSection = (section: ContextShapeSection): string => {
+	const holds = [
+		...section.contains,
+		...(section.min_links === 0 ? [] : [`${section.min_links} ${section.min_links === 1 ? "link" : "links"}`]),
+	];
+	return `${oneLine(section.heading)}${section.required ? "*" : ""}${holds.length === 0 ? "" : ` (${holds.join(", ")})`}`;
+};
+
+/**
+ * What a body of the type holds: its sections in the shape's order (`*` marks a required one), then the lead and the ban on
+ * other sections where the shape asks for them, and one line per part of the declaration that has no effect. Empty for a
+ * type with no shape.
+ */
+const shapeLines = (type: ContextType): ReadonlyArray<string> => {
+	const { shape } = type;
+	if (shape === null) return [];
+	const parts = [
+		...(shape.sections.length === 0 ? [] : [shape.sections.map(renderSection).join(", ")]),
+		...(shape.lead === "required" ? ["text under the title*"] : []),
+		...(shape.extra_sections === "forbid" ? ["no other sections"] : []),
+	];
+	return [
+		`    shape: ${parts.length === 0 ? "asks for nothing" : parts.join("; ")}`,
+		...shape.notes.map((note) => `    shape note: ${oneLine(note)}`),
+	];
+};
 
 /** The one-line drift legend; the session-start hook prints the same sentence. */
 const DRIFT_LEGEND =
@@ -248,6 +276,7 @@ const humanBundle = (envelope: ContextEnvelope, bundleRoot: string, notMounted?:
 		`  ${oneLine(t.name)}  ${oneLine(t.description ?? "")}${originNote(envelope, t.origin)}`,
 		...constraintLines(t),
 		...scaffoldLines(t),
+		...shapeLines(t),
 	]),
 	"",
 	"tags:",
