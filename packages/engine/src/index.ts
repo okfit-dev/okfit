@@ -299,8 +299,8 @@ export {
 } from "./repository/files.js";
 export type { FixRepositoryOptions, RepositoryFixes } from "./repository/fix.js";
 export { fixRepository } from "./repository/fix.js";
-export type { RepositoryLinter, UnjudgedText } from "./repository/lint.js";
-export { repositoryLinter } from "./repository/lint.js";
+export type { RepositoryLinter, TextLinter, UnjudgedText } from "./repository/lint.js";
+export { repositoryLinter, textLinter } from "./repository/lint.js";
 export type { RepositoryRun } from "./repository/run.js";
 export { lintRepository } from "./repository/run.js";
 export { betterleaksLayer } from "./secrets/betterleaks.js";

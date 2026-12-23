@@ -11,10 +11,13 @@ import {
 	markdownSettingsAt,
 	severityAt,
 } from "@okfit/core";
+import type { Path } from "effect";
 import { Cause, DateTime, Effect, Option, Result } from "effect";
 import { BUILTIN_CHECKS } from "../checks/registry.js";
-import { configuredScope } from "../checks/severity.js";
-import type { BundleSet } from "../config/set.js";
+import { configuredScope, kindOf } from "../checks/severity.js";
+import type { BundleEntry, BundleSet } from "../config/set.js";
+import type { LoadedProfile } from "../profiles/load.js";
+import { insidePrefix } from "../targets/inside.js";
 
 /** The checks that also judge a document of no bundle. */
 const CHECKS: ReadonlyArray<AnyCheck> = BUILTIN_CHECKS.filter(
@@ -66,10 +69,56 @@ export type RepositoryLinter = (
  *
  * @public
  */
-export const repositoryLinter = (set: Pick<BundleSet, "config" | "own">): RepositoryLinter => {
-	const { config } = set;
-	const profile = Option.flatMap(set.own, (own) => own.profile);
-	const manifest = Option.getOrUndefined(profile)?.manifest;
+export const repositoryLinter = (set: Pick<BundleSet, "config" | "own">): RepositoryLinter =>
+	makeTextLinter(repositoryRules(set)).lint;
+
+const repositoryRules = ({ config, own }: Pick<BundleSet, "config" | "own">): TextRules => ({
+	config,
+	profile: Option.flatMap(own, ({ profile }) => profile),
+	at: (file) => ({ path: file, kind: "file" }),
+});
+
+/** Which config judges a text, and what file of it the text is. */
+interface TextRules {
+	readonly config: OkfitConfig;
+	readonly profile: Option.Option<LoadedProfile>;
+	readonly at: (file: string, text: string) => FileSubject;
+}
+
+/** Judges a Markdown text that need be no file: what {@link textLinter} answers. @public */
+export interface TextLinter {
+	readonly lint: RepositoryLinter;
+	/** How many rules are on for the text: with none, no finding says nothing about it. */
+	readonly rulesOn: (file: string, text: string) => number;
+}
+
+/**
+ * {@link repositoryLinter} for a text in hand that is no open file: as a file outside the bundles, `file` relative to the
+ * project root, or with `entry` as a file of that bundle, `file` relative to the bundle's root, by the bundle's own config
+ * and with the kind a file of that name and front matter has. Only the `markdown/*` rules judge it either way.
+ *
+ * @public
+ */
+export const textLinter = (
+	set: Pick<BundleSet, "config" | "own">,
+	path: Path.Path,
+	entry?: Pick<BundleEntry, "config" | "profile" | "projectRoot" | "root">,
+): TextLinter => {
+	if (entry === undefined) return makeTextLinter(repositoryRules(set));
+	const prefix = insidePrefix(path, entry.projectRoot, entry.root) ?? "";
+	return makeTextLinter({
+		config: entry.config,
+		profile: entry.profile,
+		at: (file, text) => ({
+			path: `${prefix}${file}`,
+			kind: kindOf(file, Bundle.parseFile(file, text).concept !== undefined),
+		}),
+	});
+};
+
+const makeTextLinter = (rules: TextRules): TextLinter => {
+	const { config } = rules;
+	const manifest = Option.getOrUndefined(rules.profile)?.manifest;
 	const scopes = new Map<string, ScopedSeverity | undefined>();
 	const levelAt = (code: string, at: FileSubject) => {
 		if (!scopes.has(code)) scopes.set(code, configuredScope(config, code, manifest?.codes));
@@ -94,7 +143,7 @@ export const repositoryLinter = (set: Pick<BundleSet, "config" | "own">): Reposi
 			if (Result.isFailure(parsed))
 				return Result.fail({ reason: `it cannot be parsed (${parsed.failure.diagnostic.message})` });
 			const document = parsed.success;
-			const at: FileSubject = { path: file, kind: "file" };
+			const at = rules.at(file, text);
 			const facts = factsOf({ text, document }, markdownSettingsAt(settings, at));
 			const found: Array<Diagnostic> = [];
 			for (const check of CHECKS) {
@@ -106,7 +155,8 @@ export const repositoryLinter = (set: Pick<BundleSet, "config" | "own">): Reposi
 					ReadonlyArray<Diagnostic>,
 					unknown
 				>;
-				found.push(...(yield* run));
+				// One by one: a text can have more findings than one call takes arguments.
+				for (const one of yield* run) found.push(one);
 			}
 			const own = leveled(found, at);
 			const placed = (list: ReadonlyArray<Diagnostic>) =>
@@ -128,15 +178,21 @@ export const repositoryLinter = (set: Pick<BundleSet, "config" | "own">): Reposi
 			]);
 		});
 
-	return (file, text) =>
-		judge(file, text).pipe(
-			Effect.catchCause((cause) =>
-				Cause.hasInterruptsOnly(cause)
-					? Effect.interrupt
-					: Effect.as(
-							Effect.logWarning("a check failed on a Markdown file outside every bundle", cause),
-							Result.fail({ reason: "a check failed on it" }),
-						),
+	return {
+		lint: (file, text) =>
+			judge(file, text).pipe(
+				Effect.catchCause((cause) =>
+					Cause.hasInterruptsOnly(cause)
+						? Effect.interrupt
+						: Effect.as(
+								Effect.logWarning("a check failed on a Markdown text", cause),
+								Result.fail({ reason: "a check failed on it" }),
+							),
+				),
 			),
-		);
+		rulesOn: (file, text) => {
+			const at = rules.at(file, text);
+			return [...CODES].filter((code) => levelAt(code, at) !== "off").length;
+		},
+	};
 };

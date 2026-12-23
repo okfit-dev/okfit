@@ -86,6 +86,51 @@ export const maskText = (
 		);
 	}).pipe(Effect.scoped);
 
+/**
+ * `text` with an `x` for each character of every secret the bundle's rules find, line breaks kept, so each place in it is the
+ * same place in `text`; `undefined` when a secret names no place, and so none of the text can be quoted.
+ *
+ * @internal
+ */
+export const redactText = (
+	bundle: SecretsBundle,
+	file: string,
+	text: string,
+	isConcept: boolean,
+): Effect.Effect<
+	{ readonly text: string | undefined; readonly secrets: MaskedSecrets },
+	never,
+	FileSystem.FileSystem | Path.Path
+> =>
+	Effect.gen(function* () {
+		const reader = (yield* SecretScanners) ?? (yield* makeSecretsReader);
+		return yield* reader.use(bundle, ({ status, levelOf, scan }) =>
+			Effect.gen(function* () {
+				if (Option.isNone(status) || levelOf(file, isConcept) === "off")
+					return { text, secrets: { checked: false, masked: 0, reason: "secret-detected is off" } };
+				const { _tag, found } = yield* scan(file, text);
+				let redacted: string | undefined = text;
+				for (const { range } of found) {
+					if (range === undefined || redacted === undefined) {
+						redacted = undefined;
+						break;
+					}
+					const end = range.offset + range.length;
+					redacted = `${redacted.slice(0, range.offset)}${redacted.slice(range.offset, end).replace(/[^\r\n]/g, "x")}${redacted.slice(end)}`;
+				}
+				const state = status.value;
+				return {
+					text: redacted,
+					secrets: {
+						checked: state._tag !== "NotChecked" && _tag === "Scanned",
+						masked: found.length,
+						reason: state._tag === "Checked" ? (_tag === "Scanned" ? null : UNFINISHED) : secretsReason(state),
+					},
+				};
+			}),
+		);
+	}).pipe(Effect.scoped);
+
 /** What a resource read says beside the text, or nothing when it was checked and holds no secret. @internal */
 export const secretsNoteOf = ({ checked, masked, reason }: MaskedSecrets): string | undefined => {
 	const lines = [

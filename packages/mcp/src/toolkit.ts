@@ -13,13 +13,14 @@ import { applyMigrationFixesTool, handleApplyMigrationFixes } from "./tools/appl
 import { conceptNeighbors, handleConceptNeighbors } from "./tools/conceptNeighbors.js";
 import { describeVocabulary, handleDescribeVocabulary } from "./tools/describeVocabulary.js";
 import { getConcept, handleGetConcept } from "./tools/getConcept.js";
+import { handleLintText, lintText } from "./tools/lintText.js";
 import { handleListBundles, listBundles } from "./tools/listBundles.js";
 import { handleListConcepts, listConcepts } from "./tools/listConcepts.js";
 import { handleStaleReport, staleReport } from "./tools/staleReport.js";
 import { handleValidateBundle, validateBundle } from "./tools/validateBundle.js";
 
 /**
- * The eight tools: seven read-only (N-10) and `apply_migration_fixes`, which
+ * The nine tools: eight read-only (N-10) and `apply_migration_fixes`, which
  * writes the two safe OKF migration fixes. The order here is the tool set's
  * own order; `agents/okf-docs.md`'s `tools:` allowlist mirrors the read
  * tools.
@@ -34,6 +35,7 @@ export const OkfitToolkit = Toolkit.make(
 	conceptNeighbors,
 	staleReport,
 	validateBundle,
+	lintText,
 	applyMigrationFixesTool,
 );
 
@@ -91,6 +93,7 @@ export const ToolsLayer = (projectRoot: string, distribution?: Distribution) =>
 				concept_neighbors: (params) => provide(handleConceptNeighbors(projectRoot, params)),
 				stale_report: (params) => provide(handleStaleReport(projectRoot, params, distribution)),
 				validate_bundle: (params) => provide(handleValidateBundle(projectRoot, params, distribution)),
+				lint_text: (params) => provide(handleLintText(projectRoot, params)),
 				apply_migration_fixes: (params) => provide(handleApplyMigrationFixes(projectRoot, params, lock)),
 			};
 		}),

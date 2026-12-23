@@ -7,6 +7,7 @@ import {
 	ContextProfileSource,
 	ContextTag,
 	ContextType,
+	JsonDiagnostic,
 	JsonEnvelope,
 	JsonFixes,
 	StaleEnvelope,
@@ -97,6 +98,15 @@ const NowParam = Schema.optionalKey(
 			"ISO-8601 instant with an explicit offset (2026-09-06T00:00:00Z) or a date (2026-09-06, midnight UTC); default the current time",
 	}),
 );
+
+/** What was done about the secrets in a text a tool was asked about. @public */
+export const SecretsAnswer = Schema.Struct({
+	checked: Schema.Boolean,
+	masked: Schema.Int,
+	reason: Schema.NullOr(Schema.String),
+});
+/** @public */
+export type SecretsAnswer = typeof SecretsAnswer.Type;
 
 /** `list_concepts`' arguments (§5.3). @public */
 export const ListConceptsParams = Schema.Struct({
@@ -189,11 +199,7 @@ export const GetConceptFound = Schema.Struct({
 	 * What was done about secrets in this answer. `masked` is how many were replaced by `<secret masked by okfit>`, which is
 	 * not the file's own text. When `checked` is false, `reason` says why, and the text may hold a secret.
 	 */
-	secrets: Schema.Struct({
-		checked: Schema.Boolean,
-		masked: Schema.Int,
-		reason: Schema.NullOr(Schema.String),
-	}),
+	secrets: SecretsAnswer,
 });
 /** @public */
 export type GetConceptFound = typeof GetConceptFound.Type;
@@ -344,6 +350,59 @@ export const ValidateBundleSuccess = ToolOutcome.envelope(JsonEnvelope, BundleRe
 });
 /** @public */
 export type ValidateBundleSuccess = typeof ValidateBundleSuccess.Type;
+
+/** The longest `text` `lint_text` takes, in UTF-16 code units. @public */
+export const LINT_TEXT_LIMIT = 262_144;
+
+/** The most findings `lint_text` answers; `total` counts all. @public */
+export const LINT_TEXT_FINDINGS = 200;
+
+/** `lint_text`'s arguments: the text, and what file it is to be judged as. @public */
+export const LintTextParams = Schema.Struct({
+	text: Schema.String.annotate({ description: `The Markdown, at most ${LINT_TEXT_LIMIT} characters` }),
+	path: Schema.optionalKey(
+		Schema.String.annotate({
+			description:
+				"The file the text is meant for, relative to the project root, or to the bundle's root with bundle: it picks the rules and is never read. Default a file outside every bundle",
+		}),
+	),
+	bundle: Schema.optionalKey(
+		Schema.String.annotate({
+			description:
+				"A bundle name from list_bundles, to judge the text as a file of it; default the bundle path lies in, if any",
+		}),
+	),
+});
+/** @public */
+export type LintTextParams = typeof LintTextParams.Type;
+
+/** `lint_text`'s findings, the `ok: true` member. @public */
+export const LintTextFound = Schema.Struct({
+	...ToolOutcome.ok,
+	/** The bundle whose rules judged the text; `null` for a file outside every bundle. */
+	bundle: Schema.NullOr(Schema.String),
+	/** The path it was judged as, relative to the project root or to the bundle's root; `null` when none was given. */
+	path: Schema.NullOr(Schema.String),
+	/** How many rules are on there: with 0, no finding says nothing about the text. */
+	rules_on: Schema.Int,
+	/** All the findings, of which `diagnostics` holds the first `LINT_TEXT_FINDINGS`. */
+	total: Schema.Int,
+	/** The findings `okfit lint --fix` would fix. */
+	fixable: Schema.Int,
+	/** In the order of the text. */
+	diagnostics: Schema.Array(JsonDiagnostic),
+	/** `masked` is how many secrets the text holds; no message quotes one. When `checked` is false, a message may. */
+	secrets: SecretsAnswer,
+});
+/** @public */
+export type LintTextFound = typeof LintTextFound.Type;
+
+/** `lint_text`'s result: the findings, or the refusal when the bundle cannot be chosen. @public */
+export const LintTextSuccess = ToolOutcome.envelope(LintTextFound, BundleRefusalMembers, {
+	identifier: "BundleRefusal",
+});
+/** @public */
+export type LintTextSuccess = typeof LintTextSuccess.Type;
 
 /**
  * `apply_migration_fixes`' arguments. No `documents` and no `now`: the fixes are planned over disk only, and the
