@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T06:49:59Z
+  at: 2026-12-23T06:53:08Z
 x-okfit-integrity:
   generated:
-    body: a17a54c67ab87260
+    body: 380d4fe560fea73d
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -1020,7 +1020,8 @@ the first time fails as it did before the rule.
 
 The roots a folder reaches become bundles with inputs taken, whole, from the `present`
 entry of one folder, which `decidingView` (`config/deciding.ts`) picks: the first that
-holds the code of the bundle's profile (`held` says why), else the first whose own
+holds the code of the bundle's profile (`held` says why) or could not load the profile a
+`path` or `package` names, else the first whose own
 bundle the root is, else the first. A hold comes first so that no folder that allows the
 code undoes the refusal of another
 ([Decision](../decisions/profile-code-trust.md)). Folders are read by `FolderInput.order`, then in the order they

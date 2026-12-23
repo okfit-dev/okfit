@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T06:49:59Z
+  at: 2026-12-23T06:53:08Z
 x-okfit-integrity:
   generated:
-    body: 86f052e11f69a68a
+    body: 467df16e8e89a964
 ---
 
 # LSP
@@ -329,7 +329,8 @@ A bundle root that two workspace folders serve (a project that mounts a reposito
 beside that repository's checkout as a folder of its own) has one session. One
 folder decides what it is, by a fixed rule (`session/serving.ts` over the engine's
 `decidingView`): the first, in workspace folder order, that holds the code of the
-bundle's profile (the profile has code and that folder's view does not run it), else the
+bundle's profile (the profile has code and that folder's view does not run it) or could not
+load a profile named by `path` or `package`, else the
 first for which the bundle is its own `[bundle]`, else the first that serves it. So a
 project that says `allow_code = false`, does not trust the checkout or has no grant keeps
 that code from running when the checkout is open as a folder that allows it, and a grant

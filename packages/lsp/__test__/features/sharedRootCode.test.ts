@@ -36,6 +36,8 @@ interface Allows {
 	readonly trusted?: boolean;
 	readonly projectGranted?: boolean;
 	readonly checkoutGranted?: boolean;
+	/** The profile the bundle's own `okfit.toml` names, which is the project's view of it: `prof`, unless it is to be one that does not load. */
+	readonly mountedProfile?: string;
 }
 
 const start = (folders: ReadonlyArray<string>, allows: Allows) =>
@@ -69,7 +71,10 @@ const start = (folders: ReadonlyArray<string>, allows: Allows) =>
 					await writeFile(join(prof, "okfit-profile.toml"), MANIFEST);
 					await writeFile(join(prof, "checks.js"), moduleText(key).replaceAll('"Module"', '"Decision"'));
 					await writeFile(join(prof, "package.json"), '{ "type": "module" }\n');
-					await writeFile(join(root, INFRA, "okfit.toml"), '[bundle.profile]\npath = "prof"\n');
+					await writeFile(
+						join(root, INFRA, "okfit.toml"),
+						`[bundle.profile]\npath = "${allows.mountedProfile ?? "prof"}"\n`,
+					);
 					await writeFile(
 						join(root, KNOWLEDGE, "okfit.toml"),
 						'[profiles]\nallow_code = true\n\n[bundle]\npath = "infra"\n\n[bundle.profile]\npath = "infra/prof"\n',
@@ -143,6 +148,22 @@ describe("the profile code of a bundle that is one folder's own and another fold
 		},
 		{ name: "both allow it", allows: {}, held: [], loads: 1 },
 	];
+	for (const folders of ORDERS) {
+		it.live(
+			`does not run when the profile the project's view names does not load (folders ${JSON.stringify(folders)})`,
+			() =>
+				Effect.gen(function* () {
+					const { h } = yield* start(folders, { mountedProfile: "missing" });
+					const published = yield* settled(h);
+					assert.isFalse(ran(published.get(h.uriOf(CONCEPT))));
+					assert.include(
+						(published.get(h.uriOf(`${INFRA}/okfit.toml`)) ?? []).map((diagnostic) => diagnostic.code),
+						"profile-unloadable",
+					);
+				}).pipe(Effect.scoped),
+			60_000,
+		);
+	}
 	for (const folders of ORDERS) {
 		const order = JSON.stringify(folders);
 		for (const { name, allows, held, loads } of cases) {
