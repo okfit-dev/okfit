@@ -261,6 +261,19 @@ export const toTextEdits = (source: string, edits: ReadonlyArray<MarkdownEdit>):
 };
 
 /**
+ * `edits`, offsets into `source`, as `TextEdit`s over the buffer `source` came from: `bom` when that buffer starts with
+ * a byte order mark, which `source` does not have.
+ *
+ * @internal
+ */
+export const toBufferEdits = (
+	source: string,
+	edits: ReadonlyArray<MarkdownEdit>,
+	bom: boolean,
+): ReadonlyArray<TextEdit> =>
+	toTextEdits(source, edits).map((edit) => ({ ...edit, range: toBufferRange(edit.range, bom) }));
+
+/**
  * `TextEdit`s over `target.text` that set its top-level `status` to
  * `status`, or `EditFailure` when its `status` shape is one
  * `FrontmatterEdits.status` cannot splice.
@@ -275,46 +288,6 @@ export const statusTextEdits = (
 		Effect.mapError((error): EditFailure => toEditFailure(error, "status")),
 		Effect.map((edits) => toTextEdits(target.text, edits)),
 	);
-
-/** A required section `target` lacks and the edit that inserts it. @internal */
-export interface SectionInsertion {
-	/** The heading the edit writes. */
-	readonly heading: string;
-	/** The `shape-section-missing` message for it. */
-	readonly message: string;
-	readonly edits: ReadonlyArray<TextEdit>;
-}
-
-/**
- * The insertion of each required section `target.text` lacks, placed by the shape of its type. A section with no place
- * in the document (it ends inside an unclosed HTML block) is left out.
- *
- * @internal
- */
-export const sectionInsertions = (target: EditTarget): Effect.Effect<ReadonlyArray<SectionInsertion>> => {
-	// The engine reads a file without its BOM, so the edits are over that text and their ranges go back to the buffer's.
-	const source = withoutBom(target.text);
-	return Effect.map(target.handle.session.shapeOf(target.file, source), (found) =>
-		Option.match(found, {
-			onNone: () => [],
-			onSome: ({ missing }) =>
-				missing.flatMap(({ heading, message, edit }) =>
-					Result.isFailure(edit)
-						? []
-						: [
-								{
-									heading,
-									message,
-									edits: toTextEdits(source, [edit.success]).map((entry) => ({
-										...entry,
-										range: toBufferRange(entry.range, target.bom),
-									})),
-								},
-							],
-				),
-		}),
-	);
-};
 
 /**
  * The content digest of `buffer` as the editor holds it, without its BOM: the parsed frontmatter

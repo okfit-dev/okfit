@@ -23,7 +23,7 @@ describe("serve", () => {
 				changeNotifications: true,
 			});
 			assert.deepStrictEqual(result.capabilities.codeActionProvider, {
-				codeActionKinds: ["quickfix", "okfit.status", "okfit.verify"],
+				codeActionKinds: ["quickfix", "source.fixAll.okfit", "okfit.status", "okfit.verify"],
 			});
 			assert.deepStrictEqual(result.capabilities.executeCommandProvider, {
 				commands: [
