@@ -43,14 +43,15 @@ const whereText = (declaredIn, sources) => {
 	if (merged.length === 1 && merged[0] !== void 0) return `${label} (${merged[0].path})`;
 	return tiers.length > 1 ? `${label} (${merged.map((source) => source.path).join(", ")})` : label;
 };
-const readEnclosing = (value) => isRecord(value) && typeof value.name === "string" && typeof value.path === "string" && typeof value.config === "string" ? {
-	root: value.access === "read" ? {
-		path: value.path,
-		kind: "checkout",
-		name: value.name,
-		where: value.config,
-		enclosing: true
-	} : void 0,
+const readMounted = (value) => isRecord(value) && typeof value.name === "string" && typeof value.path === "string" && typeof value.config === "string" ? {
+	path: value.path,
+	kind: "checkout",
+	name: value.name,
+	where: value.config,
+	enclosing: true
+} : void 0;
+const readEnclosing = (value) => isRecord(value) ? {
+	roots: value.own_config === true ? [] : asArray(value.read_only).map(readMounted).filter(defined),
 	sources: asArray(value.sources).filter((source) => typeof source === "string")
 } : void 0;
 const isInside = (path, root) => path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
@@ -82,14 +83,16 @@ const readEnvelope = (value) => {
 			where: whereText(bundle.declaredIn, sources)
 		});
 	}
-	const enclosing = sources.some((source) => source.tier === "project" || source.tier === "local") ? void 0 : readEnclosing(value.enclosing_checkout);
-	if (enclosing?.root !== void 0) roots.push(enclosing.root);
+	const ownConfig = sources.some((source) => source.tier === "project" || source.tier === "local");
+	const enclosing = ownConfig ? void 0 : readEnclosing(value.enclosing_checkout);
+	roots.push(...enclosing?.roots ?? []);
 	return {
 		projectRoot,
 		writableCheckouts: asArray(value.checkouts).filter((entry) => isRecord(entry) && entry.access === "read-write" && entry.managed === true && entry.state === "present").length,
 		cliVersion: typeof value.cli_version === "string" ? value.cli_version : "",
 		roots,
-		configFiles: [...sources.map((source) => source.path), ...enclosing?.sources ?? []]
+		configFiles: [...sources.map((source) => source.path), ...enclosing?.sources ?? []],
+		...ownConfig ? {} : { expires: true }
 	};
 };
 // src/guard/cache.ts
@@ -126,7 +129,7 @@ const stampsFor = (projectDir, envelope) => {
 const isFresh = (stored, now) => {
 	if (!stored.stamps.some((stamp) => stamp.link === true)) return false;
 	if (!stored.stamps.every((stamp) => mtimeOf(stamp.path, stamp.link === true) === stamp.mtimeMs)) return false;
-	return !(stored.envelope === null || stored.envelope.configFiles.length === 0) || now >= stored.at && now - stored.at < TTL_MS;
+	return !(stored.envelope === null || stored.envelope.expires === true || stored.envelope.configFiles.length === 0) || now >= stored.at && now - stored.at < TTL_MS;
 };
 const fileFor = (cacheDir, projectDir) => join(cacheDir, `${createHash("sha256").update(projectDir).digest("hex").slice(0, 32)}.json`);
 const ownerOnly = (path, wantDirectory) => {
@@ -232,6 +235,7 @@ const runCli = (projectDir, env, args, timeoutMs) => {
 					cwd: projectDir,
 					env,
 					timeout: Math.max(1, timeoutMs),
+					killSignal: "SIGKILL",
 					maxBuffer: 16777216,
 					stdio: [
 						"ignore",

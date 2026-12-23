@@ -50,6 +50,8 @@ describe("readEnvelope", () => {
 		path: "/app/bundles/shared",
 		access: "read",
 		config: "/app/okfit.toml",
+		read_only: [{ name: "shared", path: "/app/bundles/shared", config: "/app/okfit.toml" }],
+		own_config: false,
 		sources: ["/app/okfit.toml", "/app/okfit.local.toml"],
 	};
 	const inside = { project_root: "/app/bundles/shared", cli_version: "1", enclosing_checkout: enclosing };
@@ -60,6 +62,8 @@ describe("readEnvelope", () => {
 			expect(env?.roots).toEqual([
 				{ path: enclosing.path, kind: "checkout", name: "shared", where: "/app/okfit.toml", enclosing: true },
 			]);
+			// A config that appears above is not stamped, so the snapshot expires with time too.
+			expect(env?.expires).toBe(true);
 			// Stamped by the cache, so a change of the declaring files is noticed.
 			expect(env?.configFiles).toEqual([...config_sources.map((entry) => entry.path), ...enclosing.sources]);
 		}
@@ -69,11 +73,25 @@ describe("readEnvelope", () => {
 		for (const tier of ["project", "local"]) {
 			const own = readEnvelope({ ...inside, config_sources: [source("/app/bundles/shared/okfit.toml", tier)] });
 			expect(own?.roots).toEqual([]);
+			expect(own?.expires).toBeUndefined();
 		}
-		expect(readEnvelope({ ...inside, enclosing_checkout: { ...enclosing, access: "read-write" } })?.roots).toEqual([]);
-		for (const bad of [null, "x", [], { ...enclosing, path: 1 }, { ...enclosing, name: undefined }]) {
+		expect(readEnvelope({ ...inside, enclosing_checkout: { ...enclosing, own_config: true } })?.roots).toEqual([]);
+		expect(readEnvelope({ ...inside, enclosing_checkout: { ...enclosing, read_only: [] } })?.roots).toEqual([]);
+		const [entry] = enclosing.read_only;
+		for (const bad of [null, "x", [], { read_only: "x" }, { read_only: [null, { ...entry, path: 1 }] }]) {
 			expect(readEnvelope({ ...inside, enclosing_checkout: bad })?.roots).toEqual([]);
 		}
+	});
+
+	it("takes every read-only checkout of the project around it, not only the one the session is in", () => {
+		const closed = { name: "closed", path: "/app/closed", config: "/app/okfit.local.toml" };
+		const env = readEnvelope({
+			...inside,
+			enclosing_checkout: { ...enclosing, access: "read-write", read_only: [closed] },
+		});
+		expect(env?.roots).toEqual([
+			{ path: closed.path, kind: "checkout", name: "closed", where: closed.config, enclosing: true },
+		]);
 	});
 
 	it("keeps an absolute checkout path as is", () => {

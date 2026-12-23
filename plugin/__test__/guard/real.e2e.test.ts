@@ -87,6 +87,8 @@ describe("the guard bundle with the real okfit CLI", () => {
 		expect(denied.out.decision).toBe("deny");
 		expect(denied.out.reason).toContain('inside checkout "closed", which the project around it mounts read-only');
 		expect(denied.out.reason).toContain(join(project, "okfit.toml"));
+		// A sibling checkout is as read-only from here as it is from the project.
+		expect(verdict(join(closed, "a.md"), open).out.decision).toBe("deny");
 		writeFileSync(join(closed, "okfit.toml"), '[bundle]\npath = "okf"\nprofile = "none"\n');
 		expect(verdict(join(closed, "a.md"), closed).out).toEqual({ decision: "allow" });
 	}, 60_000);

@@ -20,11 +20,11 @@ sources:
     title: Slice 3, piece 1 of the multi-bundle epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T02:04:38Z
+  at: 2026-12-23T02:31:00Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: d0afeb08c2ef454c
+    body: aa875d9b70d0a111
   verified:
     by: human:spencer
     at: 2026-12-03T23:14:45Z
@@ -67,10 +67,15 @@ contract is in [Agent plugin hooks contract](../interfaces/plugin-hooks-contract
   a root that does not exist protects nothing.
 - **It holds from inside the checkout too**, when that checkout has no okfit config of
   its own. Config discovery stops at a repository root, so a session started there no
-  longer finds the project that mounts it; `okfit context` names that project's
-  checkout in `enclosing_checkout`, and the script takes a read-only one as a root. A
+  longer finds the project that mounts it; `okfit context` answers with
+  `enclosing_checkout`, and the script takes every checkout that project mounts read-only
+  as a root, a sibling as well as the one the session is in. A
   repository with its own config is left alone: people open it to work on it, and
-  guarding every mounted copy of it would refuse that work.
+  guarding every mounted copy of it would refuse that work. `okfit init` refuses to
+  write such a config into a read-only checkout unless `--root` says it is deliberate.
+  Two cases stay open: a checkout that is a symbolic link (the session sees only its real
+  path, which no config above declares), and a read-only bundle the outer project
+  declares outside every checkout.
 - **A shell command that reads as a write is denied**, the same as an edit. Not
   "ask", not "warn". The operands of a `git` or `okfit` command are never read as writes, because
   `okfit bundles update` and a person's own `git pull` in a checkout are

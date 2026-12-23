@@ -22,7 +22,7 @@ const mtimeOf = (path, link = false) => {
 const isFresh = (stored, now) => {
 	if (!stored.stamps.some((stamp) => stamp.link === true)) return false;
 	if (!stored.stamps.every((stamp) => mtimeOf(stamp.path, stamp.link === true) === stamp.mtimeMs)) return false;
-	return !(stored.envelope === null || stored.envelope.configFiles.length === 0) || now >= stored.at && now - stored.at < TTL_MS;
+	return !(stored.envelope === null || stored.envelope.expires === true || stored.envelope.configFiles.length === 0) || now >= stored.at && now - stored.at < TTL_MS;
 };
 const fileFor = (cacheDir, projectDir) => join(cacheDir, `${createHash("sha256").update(projectDir).digest("hex").slice(0, 32)}.json`);
 const ownerOnly = (path, wantDirectory) => {
@@ -84,6 +84,7 @@ const runCli = (projectDir, env, args, timeoutMs) => {
 					cwd: projectDir,
 					env,
 					timeout: Math.max(1, timeoutMs),
+					killSignal: "SIGKILL",
 					maxBuffer: 16777216,
 					stdio: [
 						"ignore",

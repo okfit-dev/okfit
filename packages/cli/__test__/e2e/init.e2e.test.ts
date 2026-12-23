@@ -890,8 +890,15 @@ describe("okfit init inside an existing project", () => {
 				`${SINGLE}\n[checkouts.shared]\nrepo = "acme/shared"\npath = "bundles/shared"\naccess = "read"\n`,
 			);
 			await mkdir(`${cwd}/bundles/shared/.git`, { recursive: true });
+			// Read-only there: refused unless --root says it is deliberate.
+			for (const args of MODES) {
+				const refused = await withServices(runOkfit([...args], { cwd: `${cwd}/bundles/shared`, env: baseEnv(env) }));
+				assert.strictEqual(refused.exitCode, 64, refused.stderr);
+				assert.include(refused.stderr, `inside checkout "shared", which ${cwd}/okfit.toml mounts read-only`);
+				assert.deepStrictEqual(await readdir(`${cwd}/bundles/shared`), [".git"]);
+			}
 			const result = await withServices(
-				runOkfit(["init", "--knowledge-repo"], { cwd: `${cwd}/bundles/shared`, env: baseEnv(env) }),
+				runOkfit(["init", "--knowledge-repo", "--root", "."], { cwd: `${cwd}/bundles/shared`, env: baseEnv(env) }),
 			);
 			assert.strictEqual(result.exitCode, 0, result.stderr);
 			assert.include(result.stderr, 'lies inside checkout "shared", declared by');

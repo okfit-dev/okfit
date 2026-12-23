@@ -543,7 +543,7 @@ fi
 # `okfit init` is never suggested here. The name and the path are config text, so both are cleaned.
 mounted_read_only=""
 if [ -z "$config_path" ] || [ "$config_outside_project" -eq 1 ]; then
-	mounted_read_only=$(jq_ctx '.enclosing_checkout | select(type == "object" and .access == "read")
+	mounted_read_only=$(jq_ctx '.enclosing_checkout | select(type == "object" and .access == "read" and .own_config != true)
 		| "This directory is inside checkout \"" + (.name | cstr(60)) + "\", which the project around it mounts read-only (declared in " + (.config | str) + "): do not edit files here."')
 fi
 if [ -n "$mounted_read_only" ]; then

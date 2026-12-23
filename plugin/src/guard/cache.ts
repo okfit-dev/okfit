@@ -94,7 +94,8 @@ const isFresh = (stored: Stored, now: number): boolean => {
 	// A file from before the CLI stamp existed has none, so a CLI upgrade would go unnoticed: treat it as stale.
 	if (!stored.stamps.some((stamp) => stamp.link === true)) return false;
 	if (!stored.stamps.every((stamp) => mtimeOf(stamp.path, stamp.link === true) === stamp.mtimeMs)) return false;
-	const expires = stored.envelope === null || stored.envelope.configFiles.length === 0;
+	const expires =
+		stored.envelope === null || stored.envelope.expires === true || stored.envelope.configFiles.length === 0;
 	return !expires || (now >= stored.at && now - stored.at < TTL_MS);
 };
 
@@ -242,6 +243,8 @@ export const runCli = (
 				cwd: projectDir,
 				env,
 				timeout: Math.max(1, timeoutMs),
+				// A CLI blocked in a read (a named pipe where a config should be) does not act on SIGTERM.
+				killSignal: "SIGKILL",
 				maxBuffer: 16 * 1024 * 1024,
 				stdio: ["ignore", "pipe", "ignore"],
 				encoding: "utf8",

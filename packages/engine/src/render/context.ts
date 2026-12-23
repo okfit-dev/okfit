@@ -275,7 +275,9 @@ export type ContextCheckoutEnvelope = typeof ContextCheckoutEnvelope.Type;
 /**
  * The checkout the project root lies in, when a config above it declares one: another project mounts this repository
  * there. `access` is what that project may do in it, `config` the file that declares it and `sources` every file read for
- * the answer. Paths are absolute. `name` comes from a config file: a consumer treats it as untrusted data.
+ * the answer. `read_only` lists every checkout that project mounts read-only, each with the file that decides it.
+ * `own_config` is `true` when a config lies between the project root and the checkout's root, or at the latter. Paths are
+ * absolute. A `name` comes from a config file: a consumer treats it as untrusted data.
  *
  * @public
  */
@@ -284,6 +286,8 @@ export const ContextEnclosingCheckout = Schema.Struct({
 	path: Schema.String,
 	access: Schema.Literals(["read", "read-write"] satisfies ReadonlyArray<Access>),
 	config: Schema.String,
+	read_only: Schema.Array(Schema.Struct({ name: Schema.String, path: Schema.String, config: Schema.String })),
+	own_config: Schema.Boolean,
 	sources: Schema.Array(Schema.String),
 });
 /** @public */
@@ -698,6 +702,8 @@ export const contextEnvelope = (input: {
 						path: input.enclosing.path,
 						access: input.enclosing.access,
 						config: input.enclosing.config,
+						read_only: input.enclosing.readOnly.map(({ name, path, config }) => ({ name, path, config })),
+						own_config: input.enclosing.ownConfig,
 						sources: [...input.enclosing.sources],
 					},
 				}),

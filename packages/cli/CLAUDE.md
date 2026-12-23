@@ -247,7 +247,8 @@ src/
     validate-usage.ts             -- ValidateUsageError (exit 64): a refused --target or --fix/--only/--dry-run combination
     init-usage.ts                 -- InitUsageError (64): --knowledge-repo / --add-bundle with a flag it cannot be combined with;
                                       InitAddBundleError (64): --add-bundle outside a knowledge repository, or on a bad name;
-                                      InitNestedError (64): init below an existing project's config without --root
+                                      InitNestedError (64): init below an existing project's config without --root;
+                                      InitReadOnlyCheckoutError (64): init inside a checkout another project mounts read-only, without --root
     initWizard.ts                 -- initWizard (profile/bundle/config-location prompts via CliUi.prompt, run from
                                       the init handler before any write), checkBundleDir, InitBundleDirError (64)
     versionFormatter.ts            -- versionFormatter: the env.formatter override passed to CliRuntime.main,

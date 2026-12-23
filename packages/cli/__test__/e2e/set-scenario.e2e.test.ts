@@ -197,6 +197,8 @@ describe("the bundle set, end to end", () => {
 				path: join(cwd, "bundles", "shared"),
 				access: "read-write",
 				config: join(cwd, "okfit.toml"),
+				read_only: [],
+				own_config: true,
 				sources: [join(cwd, "okfit.toml"), join(cwd, "okfit.local.toml")],
 			});
 			const line = `inside checkout: shared  read-write  (declared in ${join(cwd, "okfit.toml")})`;

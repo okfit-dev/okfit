@@ -73,19 +73,45 @@ describe("enclosingCheckout", () => {
 					const at = (root: string, noLocal: boolean) =>
 						Effect.map(enclosingCheckout({ projectRoot: join(dir, root), noLocal }), Option.getOrThrow);
 					const project = join(dir, "okfit.toml");
-					const shared = { checkout: "shared", config: project, path: join(dir, "bundles/shared") };
+					const local = join(dir, "okfit.local.toml");
+					const shared = { checkout: "shared", config: project, path: join(dir, "bundles/shared"), ownConfig: true };
+					const inner = { name: "inner", path: join(dir, "bundles/shared/inner"), config: project };
 					assert.deepStrictEqual(yield* at("bundles/shared/kit", true), {
 						...shared,
 						access: "read-write",
+						readOnly: [inner],
 						sources: [project],
 					});
 					assert.deepStrictEqual(yield* at("bundles/shared/kit", false), {
 						...shared,
 						access: "read",
-						sources: [project, join(dir, "okfit.local.toml")],
+						// The local file is what makes `shared` read-only, so it is the one to change.
+						readOnly: [{ name: "shared", path: shared.path, config: local }, inner],
+						sources: [project, local],
 					});
 					// An omitted access is read.
 					assert.strictEqual((yield* at("bundles/shared/inner", true)).access, "read");
+				}),
+		),
+	);
+
+	it.effect("says whether the checkout has a config between its root and the project root", () =>
+		withTree(
+			{
+				"okfit.toml": CHECKOUT,
+				"bundles/okfit.toml": BUNDLE,
+				"bundles/shared/sub/deep/note.md": "",
+			},
+			(dir) =>
+				Effect.gen(function* () {
+					const own = Effect.map(
+						enclosingCheckout({ projectRoot: join(dir, "bundles/shared/sub/deep") }),
+						(at) => Option.getOrThrow(at).ownConfig,
+					);
+					// A config above the checkout is not the checkout's.
+					assert.isFalse(yield* own);
+					yield* writeTree(dir, { "bundles/shared/.config/okfit.toml": BUNDLE });
+					assert.isTrue(yield* own);
 				}),
 		),
 	);

@@ -95,7 +95,12 @@ describe("loadSnapshot", () => {
 				project_root: project,
 				cli_version: "1",
 				config_sources: [],
-				enclosing_checkout: { name: "up", path: project, access: "read", config: outer, sources: [outer] },
+				enclosing_checkout: {
+					name: "up",
+					path: project,
+					read_only: [{ name: "up", path: project, config: outer }],
+					sources: [outer],
+				},
 			};
 		};
 		loadSnapshot(project, { cacheDir, context });
@@ -105,6 +110,9 @@ describe("loadSnapshot", () => {
 		utimesSync(outer, future, future);
 		loadSnapshot(project, { cacheDir, context });
 		expect(calls).toBe(2);
+		// A nearer or stronger config that appears above is seen when the snapshot is a minute old.
+		loadSnapshot(project, { cacheDir, context, now: () => Date.now() + 61_000 });
+		expect(calls).toBe(3);
 	});
 
 	it("refreshes when a sibling file appears in the config's directory", () => {
