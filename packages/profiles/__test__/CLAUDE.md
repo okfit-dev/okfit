@@ -10,10 +10,12 @@ __test__/
   utils/
     git.ts                        # fixture repository builder; runCollected now delegates to @effected/commands' Run.collect (P-34, P-36)
     derivation.ts                 # identityGit, world, windowsPath doubles and the HistoryCommit decoders
+    shapes.ts                     # `shapeOf(type)`, `bodyOf(line)` (a body from a `REAL_HEADINGS` line) and `departures(type, body)`
     softwareProject.ts            # the `ProfileApi` built from core's values, the registered checks by id, `configOf(manifest)` and `runCheck(id, bundle, off?)`
   fixtures/
     history.ts                    # F4 (c1..c5, topic, c6) and conflict-merge (m1..m4) replay steps, encoded entries, blob texts
     pathLogOutput.ts              # shas/dates/paths for the GitHistory.makeTest/layerTest doubles (the parser fixtures it used to feed are gone)
+    realHeadings.ts               # the section headings of this repository's 124 concepts of the ten shaped types, a static copy
     software-project/             # clean bundle: zero conformance and lint diagnostics under the merged profile config
     bad/                          # module-no-kind, module-kind-unknown, decision-unverified, reference-no-sources,
                                   # interface-no-kind, two-projects, project-in-subdir, no-project,
@@ -21,6 +23,7 @@ __test__/
   index.test.ts                   # barrel inventory
   SoftwareProject.contract.test.ts # the manifest decodes through `Profile.decodeManifest`, code defaults, the registered checks match the declarations, the two subpaths
   SoftwareProject.test.ts         # round-trip, README TOML fence, type table, layout/types, guidance style guards
+  SoftwareProject.shapes.test.ts  # the ten shapes: what each requires, no notes, the profile's own scaffold and presets, the five departures of the real headings
   SoftwareProject.check.test.ts   # the project check and the conformance tier over the fixture bundles (the lints those bundles raise are asserted in @okfit/engine)
   GitHistory.test.ts              # make() over Git.makeTest overrides (flags, error mapping, empty-paths drop), makeTest/layerTest doubles, GitHistoryError.message
   Derivation.test.ts              # body, generatedAt, humanActorId, generatedBy, staleAfter over doubles

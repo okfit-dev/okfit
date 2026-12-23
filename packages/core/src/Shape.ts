@@ -10,6 +10,7 @@ import type {
 import { MarkdownDocument } from "@effected/markdown";
 import { Option, Result, Schema } from "effect";
 import { nameIsVisible, namesAreVisible } from "./internal/hiddenNames.js";
+import { messageOf } from "./internal/shapeMessages.js";
 import { unsafeTextProblem } from "./internal/unsafeText.js";
 
 /** `^[a-z0-9]+(-[a-z0-9]+)*$`: lower-case kebab. The `u` flag is load-bearing: `isPattern` exports a `pattern` only for a Unicode-mode RegExp. */
@@ -766,6 +767,8 @@ export const Shape: {
 	 * flagged (a swap of two sections flags the second).
 	 */
 	readonly compare: (shape: ResolvedShape, outline: MarkdownOutline) => ReadonlyArray<ShapeFinding>;
+	/** The text the `shape` check reports for a finding of `shape`: what a diagnostic of it says, word for word. */
+	readonly message: (shape: ResolvedShape, finding: ShapeFinding) => string;
 	/**
 	 * The insertion for a missing section, placed where `order` says: after the nearest earlier ordered section that is
 	 * present, else before the nearest later one, else at the end. None when the shape declares no such section or the
@@ -792,6 +795,7 @@ export const Shape: {
 	ContentKind: ShapeContentKind,
 	resolve,
 	compare,
+	message: (shape, finding) => messageOf(shape.type, finding),
 	insertion,
 	fix,
 };

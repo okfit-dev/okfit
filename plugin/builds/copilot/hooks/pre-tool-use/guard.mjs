@@ -5540,7 +5540,7 @@ const Class = (identifier) => (schema, annotations) => {
 		return `${identifier}(${format$1({ ...this })})`;
 	} }));
 };
-// ../node_modules/.pnpm/@effected+shell@0.5.0_effect@4.2.1/node_modules/@effected/shell/internal/raw.js
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/internal/raw.js
 const SHELL_OPERATORS = [
 	"&&",
 	"||",
@@ -5600,6 +5600,7 @@ const SHELL_DIAGNOSTIC_CODES = [
 	"QuotedCloserInExpansion",
 	"MissingRedirectionTarget",
 	"EmptyCommand",
+	"UnreadAlias",
 	"DiagnosticLimitReached"
 ];
 const SHELL_RESERVED_WORDS = [
@@ -5664,7 +5665,7 @@ const removeDoubleQuoteEscapes = (text) => {
 	}
 	return out + text.slice(run);
 };
-// ../node_modules/.pnpm/@effected+shell@0.5.0_effect@4.2.1/node_modules/@effected/shell/ShellWordPart.js
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/ShellWordPart.js
 var ShellBarePart = class extends Class("ShellBarePart")({
 	kind: tag("bare"),
 	start: Number$1,
@@ -5799,7 +5800,7 @@ const ShellWordPart = Union([
 	ShellTildePart,
 	ShellOpaquePart
 ]);
-// ../node_modules/.pnpm/@effected+shell@0.5.0_effect@4.2.1/node_modules/@effected/shell/ShellWord.js
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/ShellWord.js
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const REWRITTEN_UNQUOTED = /[ \t\n*?[]|[+@!]\(/;
 const plainValue = (part, vars) => {
@@ -5891,7 +5892,7 @@ var ShellWord = class extends Class("ShellWord")({
 		return substituted && !quoted && !assignment && value === "" ? none$1() : some(value);
 	}
 };
-// ../node_modules/.pnpm/@effected+shell@0.5.0_effect@4.2.1/node_modules/@effected/shell/ShellAssignment.js
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/ShellAssignment.js
 var ShellAssignment = class extends Class("ShellAssignment")({
 	name: String$1,
 	append: Boolean$1,
@@ -5908,7 +5909,7 @@ var ShellAssignment = class extends Class("ShellAssignment")({
 		return ShellWord.literalWith(assignment.value, vars, { context: "assignment" });
 	}
 };
-// ../node_modules/.pnpm/@effected+shell@0.5.0_effect@4.2.1/node_modules/@effected/shell/ShellAssignmentBuiltin.js
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/ShellAssignmentBuiltin.js
 const BUILTINS = /* @__PURE__ */ new Map([
 	["declare", true],
 	["typeset", true],
@@ -5968,7 +5969,99 @@ const readAssignmentBuiltin = (name, word, args, wrapped) => {
 		associativeFrom
 	}));
 };
-// ../node_modules/.pnpm/@effected+shell@0.5.0_effect@4.2.1/node_modules/@effected/shell/ShellHeredoc.js
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/internal/envSplit.js
+const BLANKS = /* @__PURE__ */ new Set([
+	" ",
+	"	",
+	"\n",
+	"\v",
+	"\f",
+	"\r"
+]);
+const ESCAPES = /* @__PURE__ */ new Map([
+	["f", "\f"],
+	["n", "\n"],
+	["r", "\r"],
+	["t", "	"],
+	["v", "\v"],
+	["\"", "\""],
+	["#", "#"],
+	["$", "$"],
+	["'", "'"],
+	["\\", "\\"]
+]);
+const VARIABLE$1 = /\$\{[A-Za-z_][A-Za-z0-9_]*\}/y;
+const splitEnvString = (text) => {
+	const args = [];
+	let quote = "";
+	let from = -1;
+	let value = "";
+	let known = true;
+	let unset = false;
+	const close = (end) => {
+		if (from !== -1) args.push({
+			raw: text.slice(from, end),
+			value: known ? value : void 0
+		});
+		from = -1;
+		value = "";
+		known = true;
+		unset = false;
+	};
+	let i = 0;
+	while (i < text.length) {
+		const at = i;
+		const c = text[i];
+		i += 1;
+		if (c === "\0") return void 0;
+		if (quote === "" && BLANKS.has(c)) {
+			close(at);
+			continue;
+		}
+		if (c === "#" && from === -1) return args;
+		if (c === "#" && unset) return void 0;
+		if (c === "\\" && quote !== "'") {
+			const next = text[i];
+			i += 1;
+			if (next === "_" && quote === "") {
+				close(at);
+				continue;
+			}
+			if (next === "c") {
+				if (quote !== "") return void 0;
+				close(at);
+				return args;
+			}
+			const escaped = next === "_" ? " " : ESCAPES.get(next ?? "");
+			if (escaped === void 0) return void 0;
+			if (from === -1) from = at;
+			unset = false;
+			value += escaped;
+			continue;
+		}
+		if (from === -1) {
+			from = at;
+			unset = c === "$";
+		}
+		if (c !== "$" || quote !== "") unset = false;
+		if (c === quote) quote = "";
+		else if (quote === "" && (c === "'" || c === "\"")) quote = c;
+		else if (c === "$" && quote !== "'") {
+			VARIABLE$1.lastIndex = at;
+			const match = VARIABLE$1.exec(text);
+			if (match === null) return void 0;
+			i = at + match[0].length;
+			known = false;
+		} else if (c === "\\" && (text[i] === "\\" || text[i] === "'")) {
+			value += text[i];
+			i += 1;
+		} else value += c;
+	}
+	if (quote !== "") return void 0;
+	close(text.length);
+	return args;
+};
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/ShellHeredoc.js
 const stripLeadingTabs$1 = (text) => text.split("\n").map((line) => line.replace(/^\t+/, "")).join("\n");
 var ShellHeredoc = class extends Class("ShellHeredoc")({
 	kind: tag("heredoc"),
@@ -5990,7 +6083,7 @@ var ShellHeredoc = class extends Class("ShellHeredoc")({
 		return this.stripTabs ? stripLeadingTabs$1(joined) : joined;
 	}
 };
-// ../node_modules/.pnpm/@effected+shell@0.5.0_effect@4.2.1/node_modules/@effected/shell/ShellRedirection.js
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/ShellRedirection.js
 const ShellRedirectionOperator = Literals(SHELL_REDIRECTION_OPERATORS);
 Literals(SHELL_REDIRECTION_MODES);
 const DESCRIPTOR = /^(?:[0-9]+-?|-)$/;
@@ -6024,7 +6117,7 @@ var ShellRedirection = class extends Class("ShellRedirection")({
 		return mode === "output" || mode === "append" || mode === "readWrite";
 	}
 };
-// ../node_modules/.pnpm/@effected+shell@0.5.0_effect@4.2.1/node_modules/@effected/shell/ShellSegment.js
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/ShellSegment.js
 const ShellOperator = Literals(SHELL_OPERATORS);
 const ShellSegmentRole = Literals(SHELL_SEGMENT_ROLES);
 var ShellSegment = class extends Class("ShellSegment")({
@@ -6047,7 +6140,7 @@ var ShellSegment = class extends Class("ShellSegment")({
 		return heredocs;
 	}
 };
-// ../node_modules/.pnpm/@effected+shell@0.5.0_effect@4.2.1/node_modules/@effected/shell/ShellCommand.js
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/ShellCommand.js
 const none = /* @__PURE__ */ new Set();
 const WRAPPERS = /* @__PURE__ */ new Map([
 	["sudo", {
@@ -6088,8 +6181,8 @@ const WRAPPERS = /* @__PURE__ */ new Map([
 			"version",
 			"validate"
 		]),
-		stopShort: "",
-		stopLong: none,
+		splitShort: "",
+		splitLong: none,
 		keepShort: "",
 		assignments: "sudo",
 		dashAlone: false
@@ -6114,8 +6207,8 @@ const WRAPPERS = /* @__PURE__ */ new Map([
 			"help",
 			"version"
 		]),
-		stopShort: "S",
-		stopLong: /* @__PURE__ */ new Set(["split-string"]),
+		splitShort: "S",
+		splitLong: /* @__PURE__ */ new Set(["split-string"]),
 		keepShort: "",
 		assignments: "env",
 		dashAlone: true
@@ -6125,8 +6218,8 @@ const WRAPPERS = /* @__PURE__ */ new Map([
 		flags: "p",
 		long: none,
 		longFlags: none,
-		stopShort: "",
-		stopLong: none,
+		splitShort: "",
+		splitLong: none,
 		keepShort: "vV",
 		assignments: "none",
 		dashAlone: false
@@ -6136,8 +6229,8 @@ const WRAPPERS = /* @__PURE__ */ new Map([
 		flags: "cl",
 		long: none,
 		longFlags: none,
-		stopShort: "",
-		stopLong: none,
+		splitShort: "",
+		splitLong: none,
 		keepShort: "",
 		assignments: "none",
 		dashAlone: false
@@ -6147,8 +6240,8 @@ const WRAPPERS = /* @__PURE__ */ new Map([
 		flags: "",
 		long: none,
 		longFlags: /* @__PURE__ */ new Set(["help", "version"]),
-		stopShort: "",
-		stopLong: none,
+		splitShort: "",
+		splitLong: none,
 		keepShort: "",
 		assignments: "none",
 		dashAlone: false
@@ -6165,19 +6258,19 @@ const WRAPPERS = /* @__PURE__ */ new Map([
 			"verbose",
 			"version"
 		]),
-		stopShort: "",
-		stopLong: none,
+		splitShort: "",
+		splitLong: none,
 		keepShort: "",
 		assignments: "shell",
 		dashAlone: false
 	}]
 ]);
 const longOption = (spec, name) => {
-	const kind = (option) => spec.stopLong.has(option) ? "stop" : spec.long.has(option) ? "argument" : "flag";
-	if (spec.stopLong.has(name) || spec.long.has(name) || spec.longFlags.has(name)) return kind(name);
+	const kind = (option) => spec.splitLong.has(option) ? "split" : spec.long.has(option) ? "argument" : "flag";
+	if (spec.splitLong.has(name) || spec.long.has(name) || spec.longFlags.has(name)) return kind(name);
 	let found;
 	for (const set of [
-		spec.stopLong,
+		spec.splitLong,
 		spec.long,
 		spec.longFlags
 	]) for (const option of set) {
@@ -6230,7 +6323,7 @@ const startsCompound = (word) => {
 	return value !== void 0 && COMPOUND_HEADS.has(value) || isArithmeticCommand(word);
 };
 const SHELL_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=/;
-const isShellAssignment = (word) => SHELL_ASSIGNMENT.test(removeContinuations(word.raw));
+const isShellAssignment = (word) => word.parts[0]?.kind === "bare" && SHELL_ASSIGNMENT.test(removeContinuations(word.raw));
 const literalPrefix = (word) => {
 	let prefix = "";
 	for (const part of word.parts) if (part.kind === "bare" || part.kind === "singleQuoted" || part.kind === "ansiC") prefix += part.value;
@@ -6246,46 +6339,107 @@ const SHELLS$2 = /* @__PURE__ */ new Set([
 	"zsh",
 	"ksh"
 ]);
-const LONG_OPTIONS_WITH_ARGUMENT = /* @__PURE__ */ new Set(["--rcfile", "--init-file"]);
-const shellScript = (args, vars) => {
+const LONG_OPTIONS_WITH_ARGUMENT = /* @__PURE__ */ new Set([
+	"--rcfile",
+	"--init-file",
+	"--emulate"
+]);
+const BASH_LONG_OPTIONS = /* @__PURE__ */ new Set([
+	"debug",
+	"debugger",
+	"dump-po-strings",
+	"dump-strings",
+	"help",
+	"init-file",
+	"login",
+	"noediting",
+	"noprofile",
+	"norc",
+	"posix",
+	"pretty-print",
+	"protected",
+	"rcfile",
+	"restricted",
+	"verbose",
+	"version",
+	"wordexp"
+]);
+const NO_STRING = { kind: "none" };
+const UNREAD = { kind: "unread" };
+const PLAIN_NAME = /^[\w./+:@%,=~-]+$/;
+const shellScript = (shell, args, vars) => {
+	const nextWord = shell === "bash" || shell === "dash";
 	let command = false;
+	let interactive = false;
 	let index = 0;
 	while (index < args.length) {
 		const value = getOrUndefined(ShellWord.literalWith(args[index], vars));
-		if (value === void 0) return none$1();
+		if (value === void 0) return UNREAD;
 		if (value === "--" || value === "-") {
 			index += 1;
 			break;
 		}
 		if (value.startsWith("--")) {
-			index += LONG_OPTIONS_WITH_ARGUMENT.has(value) ? 2 : 1;
+			const takesNext = LONG_OPTIONS_WITH_ARGUMENT.has(value);
+			if (takesNext && mayNotBeOneWord(args[index + 1])) return UNREAD;
+			index += takesNext ? 2 : 1;
 			continue;
 		}
-		if (value[0] !== "-" && value[0] !== "+" || value.length < 2) break;
+		if (value[0] !== "-" && value[0] !== "+") break;
+		if (value === "+" || value[0] === "+" && value.includes("c")) return UNREAD;
+		if (value[0] === "-" && BASH_LONG_OPTIONS.has(value.slice(1))) return UNREAD;
 		let taken = 0;
 		for (let k = 1; k < value.length; k += 1) {
-			if (value[k] === "c" && value[0] === "-") command = true;
-			if (value[k] === "o" || value[k] === "O") taken += 1;
+			if (value[k] === "-" || value[k] === "b" && shell === "zsh") return UNREAD;
+			if (value[k] === "T" && !nextWord) return UNREAD;
+			if (value[k] === "c") command = true;
+			if (value[k] === "i" && value[0] === "-") interactive = true;
+			if (value[k] !== "o" && value[k] !== "O") continue;
+			if (!nextWord && (k < value.length - 1 || value[k] === "O")) return UNREAD;
+			taken += 1;
 		}
 		for (let k = 1; k <= taken; k += 1) {
 			const argument = args[index + k];
-			if (argument === void 0 || isNone(ShellWord.literalWith(argument, vars))) return none$1();
+			const name = argument && getOrUndefined(ShellWord.literalWith(argument, vars));
+			if (name === void 0 || !nextWord && /^[-+]/.test(name)) return UNREAD;
 		}
 		index += 1 + taken;
 	}
-	const script = args[index];
-	return command && script !== void 0 ? ShellWord.literalWith(script, vars) : none$1();
+	const word = args[index];
+	if (!command) {
+		if (word === void 0 || shell !== "ksh" && shell !== "sh") return NO_STRING;
+		const name = getOrUndefined(ShellWord.literalWith(word, vars));
+		return name !== void 0 && PLAIN_NAME.test(name) ? NO_STRING : UNREAD;
+	}
+	const script = word === void 0 ? void 0 : getOrUndefined(ShellWord.literalWith(word, vars));
+	return script === void 0 ? UNREAD : {
+		kind: "read",
+		script,
+		sameShell: false,
+		interactive
+	};
 };
 const evalScript = (args, vars) => {
 	const words = [];
 	for (let index = 0; index < args.length; index += 1) {
 		const value = getOrUndefined(ShellWord.literalWith(args[index], vars));
-		if (value === void 0) return none$1();
+		if (value === void 0) return UNREAD;
 		if (index === 0 && value === "--") continue;
-		if (index === 0 && value.length > 1 && value[0] === "-") return none$1();
+		if (index === 0 && value.length > 1 && value[0] === "-") return UNREAD;
 		words.push(value);
 	}
-	return some(words.join(" "));
+	return {
+		kind: "read",
+		script: words.join(" "),
+		sameShell: true,
+		interactive: false
+	};
+};
+const readCommandString = (command, vars = NO_VARS) => {
+	if (isNone(command.name)) return NO_STRING;
+	const base = basename(command.name.value);
+	if (base === "eval") return evalScript(command.args, vars);
+	return SHELLS$2.has(base) ? shellScript(base, command.args, vars) : NO_STRING;
 };
 const skipPrefix = (words, from, evaluated, prefixes) => {
 	let index = from;
@@ -6352,6 +6506,21 @@ const endOfArgs = (word) => {
 	if (isSome(word.literal)) return word.literal.value === "--" ? "yes" : "no";
 	return "--".startsWith(literalPrefix(word)) ? "maybe" : "no";
 };
+const splitStep = (words, index, attached) => {
+	const word = words[attached === void 0 ? index + 1 : index];
+	const text = attached ?? (word === void 0 ? void 0 : getOrUndefined(word.literal));
+	if (word === void 0 || text === void 0) return {
+		kind: "unknown",
+		index
+	};
+	return {
+		kind: "split",
+		index,
+		word,
+		text,
+		next: index + (attached === void 0 ? 2 : 1)
+	};
+};
 const skipOptions = (words, from, spec) => {
 	let index = from;
 	let options = true;
@@ -6407,10 +6576,11 @@ const skipOptions = (words, from, spec) => {
 			if (value.startsWith("--")) {
 				const equals = value.indexOf("=");
 				const resolved = longOption(spec, equals === -1 ? value.slice(2) : value.slice(2, equals));
-				if (resolved === "stop" || resolved === "unknown") return {
+				if (resolved === "unknown") return {
 					kind: "unknown",
 					index
 				};
+				if (resolved === "split") return splitStep(words, index, equals === -1 ? void 0 : value.slice(equals + 1));
 				if (equals === -1 && resolved === "argument") {
 					if (mayNotBeOneWord(words[index + 1])) return {
 						kind: "unknown",
@@ -6423,10 +6593,7 @@ const skipOptions = (words, from, spec) => {
 			let consumed = 1;
 			for (let k = 1; k < value.length; k += 1) {
 				const short = value[k];
-				if (spec.stopShort.includes(short)) return {
-					kind: "unknown",
-					index
-				};
+				if (spec.splitShort.includes(short)) return splitStep(words, index, k === value.length - 1 ? void 0 : value.slice(k + 1));
 				if (spec.keepShort.includes(short)) return { kind: "keep" };
 				if (spec.short.includes(short)) {
 					if (k === value.length - 1) consumed = 2;
@@ -6458,6 +6625,26 @@ const skipOptions = (words, from, spec) => {
 		index
 	};
 };
+const MAX_SPLITS = 16;
+const splitWords = (step) => {
+	const { start, end } = step.word;
+	return splitEnvString(step.text)?.map(({ raw, value }) => ShellWord.make({
+		start,
+		end,
+		raw,
+		parts: [value === void 0 ? ShellOpaquePart.make({
+			start,
+			end,
+			raw,
+			substitutions: []
+		}) : ShellSingleQuotedPart.make({
+			start,
+			end,
+			raw,
+			value
+		})]
+	}));
+};
 var ShellCommand = class ShellCommand extends Class("ShellCommand")({
 	segment: ShellSegment,
 	name: Option(String$1),
@@ -6474,13 +6661,12 @@ var ShellCommand = class ShellCommand extends Class("ShellCommand")({
 		return readAssignmentBuiltin(this.name.value, word, this.args, this.wrappers.length > 0);
 	}
 	static commandString(command, vars = NO_VARS) {
-		if (isNone(command.name)) return none$1();
-		const base = basename(command.name.value);
-		if (base === "eval") return evalScript(command.args, vars);
-		return SHELLS$2.has(base) ? shellScript(command.args, vars) : none$1();
+		const string = readCommandString(command, vars);
+		return string.kind === "read" ? some(string.script) : none$1();
 	}
 	static fromSegment(segment) {
-		const words = segment.words;
+		let words = segment.words;
+		let splits = 0;
 		const wrappers = [];
 		const evaluated = [];
 		const resolved = (name, args) => ShellCommand.make({
@@ -6514,7 +6700,19 @@ var ShellCommand = class ShellCommand extends Class("ShellCommand")({
 			if (isNone(literal)) return resolved(none$1(), words.slice(index));
 			const spec = WRAPPERS.get(basename(literal.value));
 			if (spec === void 0) return resolved(literal, words.slice(index + 1));
-			const step = skipOptions(words, index + 1, spec);
+			let step = skipOptions(words, index + 1, spec);
+			while (step.kind === "split") {
+				splits += 1;
+				const split = splits > MAX_SPLITS ? void 0 : splitWords(step);
+				if (split === void 0) step = {
+					kind: "unknown",
+					index: step.index
+				};
+				else {
+					words = split.concat(words.slice(step.next));
+					step = skipOptions(words, 0, spec);
+				}
+			}
 			if (step.kind === "keep") return resolved(literal, words.slice(index + 1));
 			wrappers.push(literal.value);
 			if (step.kind === "unknown") return resolved(none$1(), words.slice(step.index));
@@ -6523,13 +6721,13 @@ var ShellCommand = class ShellCommand extends Class("ShellCommand")({
 		}
 	}
 };
-// ../node_modules/.pnpm/@effected+shell@0.5.0_effect@4.2.1/node_modules/@effected/shell/ShellComment.js
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/ShellComment.js
 var ShellComment = class extends Class("ShellComment")({
 	text: String$1,
 	start: Number$1,
 	end: Number$1
 }) {};
-// ../node_modules/.pnpm/@effected+shell@0.5.0_effect@4.2.1/node_modules/@effected/shell/ShellDiagnostic.js
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/ShellDiagnostic.js
 const ShellDiagnosticCode = Literals(SHELL_DIAGNOSTIC_CODES);
 const MESSAGES = {
 	UnterminatedSingleQuote: "single-quoted string is not closed",
@@ -6550,6 +6748,7 @@ const MESSAGES = {
 	InvalidAnsiCEscape: "escape names a code point above U+10FFFF",
 	MissingRedirectionTarget: "redirection has no target",
 	EmptyCommand: "control operator has no command before it",
+	UnreadAlias: "alias use could not be expanded, so its command is not known",
 	DiagnosticLimitReached: "too many diagnostics; the rest were dropped"
 };
 var ShellDiagnostic = class extends Class("ShellDiagnostic")({
@@ -6561,7 +6760,7 @@ var ShellDiagnostic = class extends Class("ShellDiagnostic")({
 		return MESSAGES[this.code];
 	}
 };
-// ../node_modules/.pnpm/@effected+shell@0.5.0_effect@4.2.1/node_modules/@effected/shell/ShellFunction.js
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/ShellFunction.js
 var ShellFunction = class extends Class("ShellFunction")({
 	name: String$1,
 	start: Number$1,
@@ -6569,14 +6768,14 @@ var ShellFunction = class extends Class("ShellFunction")({
 	parent: Option(Number$1),
 	closed: Boolean$1
 }) {};
-// ../node_modules/.pnpm/@effected+shell@0.5.0_effect@4.2.1/node_modules/@effected/shell/ShellGroup.js
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/ShellGroup.js
 var ShellGroup = class extends Class("ShellGroup")({
 	start: Number$1,
 	end: Number$1,
 	parent: Option(Number$1),
 	closed: Boolean$1
 }) {};
-// ../node_modules/.pnpm/@effected+shell@0.5.0_effect@4.2.1/node_modules/@effected/shell/internal/ansiC.js
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/internal/ansiC.js
 const SIMPLE_ESCAPES = {
 	a: "\x07",
 	b: "\b",
@@ -6690,7 +6889,7 @@ const decodeAnsiC = (source, from, to) => {
 		invalid
 	};
 };
-// ../node_modules/.pnpm/@effected+shell@0.5.0_effect@4.2.1/node_modules/@effected/shell/internal/heredoc.js
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/internal/heredoc.js
 const endsWord = (source, i) => {
 	switch (source[i]) {
 		case " ":
@@ -6861,7 +7060,7 @@ const consumeHeredocBodies = (source, p, limit, pending) => {
 		bodies
 	};
 };
-// ../node_modules/.pnpm/@effected+shell@0.5.0_effect@4.2.1/node_modules/@effected/shell/internal/nested.js
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/internal/nested.js
 const GROUP = 1;
 const DQUOTE = 3;
 const SQUOTE = 4;
@@ -7475,7 +7674,7 @@ const scanNested = (source, start, limit, root, inDoubleQuotes = false) => {
 		};
 	}
 };
-// ../node_modules/.pnpm/@effected+shell@0.5.0_effect@4.2.1/node_modules/@effected/shell/internal/lexer.js
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/internal/lexer.js
 const NORMAL = 0;
 const ASSIGNMENT_VALUE = 1;
 const TILDE_NONE = -1;
@@ -9010,7 +9209,7 @@ var Lexer = class {
 		return next;
 	}
 };
-// ../node_modules/.pnpm/@effected+shell@0.5.0_effect@4.2.1/node_modules/@effected/shell/materialize.js
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/materialize.js
 const commandSubstitution = (source, raw) => ShellCommandSubstitutionPart.make({
 	start: raw.start,
 	end: raw.end,
@@ -9168,7 +9367,306 @@ const materialize = (input) => {
 		diagnostics: raw.diagnostics.map((inner) => ShellDiagnostic.make(inner))
 	};
 };
-// ../node_modules/.pnpm/@effected+shell@0.5.0_effect@4.2.1/node_modules/@effected/shell/ShellScript.js
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/aliases.js
+const MAX_NESTING$2 = 32;
+const GROWTH = 16;
+const SYNTAX = /* @__PURE__ */ new Set([
+	...SHELL_RESERVED_WORDS,
+	"[[",
+	"case",
+	"for",
+	"function",
+	"select",
+	"time",
+	"-p",
+	"--"
+]);
+const BODY_OPERATORS = /* @__PURE__ */ new Set([
+	"&&",
+	"||",
+	";",
+	"|",
+	"|&",
+	"&"
+]);
+const aliasTable = (aliases) => {
+	let characters = 0;
+	let syntax = false;
+	for (const [name, body] of aliases) {
+		characters += body.length;
+		if (SYNTAX.has(name)) syntax = true;
+	}
+	return {
+		aliases,
+		characters,
+		syntax,
+		bodies: /* @__PURE__ */ new Map()
+	};
+};
+const siteOf = (segment) => {
+	if (segment.role === "casePattern") return void 0;
+	const { words } = segment;
+	let from = 0;
+	if (segment.role === "conditional") {
+		while (from < words.length && keyword(words[from]) !== "]]") from += 1;
+		if (from >= words.length - 1) return void 0;
+		from += 1;
+	}
+	const prefixes = prefixesOf(segment);
+	const evaluated = [];
+	let index = skipPrefix(words, from, evaluated, prefixes);
+	let timed = false;
+	let disputed = false;
+	while (keyword(words[index]) === "time") {
+		const word = words[index];
+		if (prefixedBetween(prefixes, words[index - 1]?.end ?? -1, word.start)) break;
+		if (timed) disputed = true;
+		timed = true;
+		index += 1;
+		if (keyword(words[index]) === "-p") index += 1;
+		if (keyword(words[index]) === "--") {
+			disputed = true;
+			index += 1;
+		}
+		index = skipPrefix(words, index, evaluated, prefixes);
+	}
+	const skipped = evaluated.length > 0 || words.slice(0, index).some((word) => keyword(word) === "coproc");
+	return {
+		segment,
+		index,
+		disputed,
+		skipped
+	};
+};
+const readText = (source, script) => ({
+	source,
+	sites: script.segments.map(siteOf),
+	heads: new Set(script.functions.map((definition) => definition.start))
+});
+const groups = (source, segments) => {
+	const spans = segments.flatMap((segment) => [
+		...segment.words,
+		...segment.assignments,
+		...segment.redirections
+	]).sort((a, b) => a.start - b.start);
+	let cursor = 0;
+	for (const { start, end } of [...spans, {
+		start: source.length,
+		end: source.length
+	}]) {
+		if (/[()]/.test(source.slice(cursor, start))) return true;
+		cursor = Math.max(cursor, end);
+	}
+	return false;
+};
+const readBody = (source) => {
+	let escapes = 0;
+	while (source[source.length - 1 - escapes] === "\\") escapes += 1;
+	if (escapes % 2 === 1 || /[\n\r\0]/.test(source)) return void 0;
+	const script = materialize(source);
+	const { segments } = script;
+	const last = segments[segments.length - 1];
+	if (last === void 0 || last.operator._tag === "Some") return void 0;
+	if (script.diagnostics.length > 0 || script.comments.length > 0) return void 0;
+	if (groups(source, segments)) return void 0;
+	const text = readText(source, script);
+	for (const site of text.sites) {
+		if (site === void 0 || site.skipped) return void 0;
+		const { words, operator, heredocs } = site.segment;
+		if (heredocs.length > 0 || operator._tag === "Some" && !BODY_OPERATORS.has(operator.value)) return void 0;
+		for (let k = 0; k <= site.index && k < words.length; k += 1) {
+			const name = keyword(words[k]);
+			if (name !== void 0 && SYNTAX.has(name) && ![
+				"!",
+				"time",
+				"-p",
+				"--"
+			].includes(name)) return void 0;
+		}
+		if (site !== text.sites[text.sites.length - 1] || site.index < words.length) continue;
+		if (words.length > 0 || site.segment.redirections.length > 0) return void 0;
+	}
+	return text;
+};
+const quoted = (word) => {
+	let answer = "no";
+	for (const part of word.parts) switch (part.kind) {
+		case "singleQuoted":
+		case "doubleQuoted":
+		case "ansiC": return "yes";
+		case "bare":
+			if (removeContinuations(part.raw) !== part.value) return "yes";
+			break;
+		case "variable":
+		case "commandSubstitution":
+		case "arithmetic":
+		case "processSubstitution": break;
+		default: if (/['"\\]/.test(part.raw)) answer = "maybe";
+	}
+	return answer;
+};
+const START = {
+	command: true,
+	prefixed: false,
+	blank: "no"
+};
+const doubt = (blank) => blank === "no" ? "no" : "maybe";
+const expandAliases = (source, script, table, limit) => {
+	const { aliases, bodies, syntax } = table;
+	const allowed = Math.min(limit, GROWTH * (source.length + table.characters));
+	const out = [];
+	const unread = [];
+	const active = /* @__PURE__ */ new Set();
+	let length = 0;
+	let added = 0;
+	const emit = (text) => {
+		out.push(text);
+		length += text.length;
+	};
+	const bodyOf = (name) => {
+		if (!bodies.has(name)) bodies.set(name, readBody(aliases.get(name)));
+		return bodies.get(name);
+	};
+	const run = (text, entry) => {
+		let cursor = 0;
+		let at = entry;
+		const refuse = (word) => {
+			emit(text.source.slice(cursor, word.start));
+			cursor = word.start;
+			unread.push({
+				offset: length,
+				length: word.end - word.start
+			});
+		};
+		text.sites.forEach((site, n) => {
+			if (n > 0) at = {
+				...START,
+				blank: doubt(at.blank)
+			};
+			if (site === void 0) {
+				at = {
+					command: false,
+					prefixed: false,
+					blank: "no"
+				};
+				return;
+			}
+			const { words, redirections, assignments } = site.segment;
+			if (syntax) {
+				const word = words.find((w) => {
+					const name = keyword(w);
+					return name !== void 0 && SYNTAX.has(name) && aliases.has(name);
+				});
+				if (word !== void 0) {
+					refuse(word);
+					at = {
+						command: false,
+						prefixed: false,
+						blank: "no"
+					};
+					return;
+				}
+			}
+			let i = at.command && !at.prefixed ? site.index : 0;
+			for (let k = 1; k < i; k += 1) {
+				const name = keyword(words[k]);
+				if (keyword(words[k - 1]) !== "coproc" || name === void 0 || !aliases.has(name)) continue;
+				refuse(words[k]);
+				at = {
+					command: false,
+					prefixed: false,
+					blank: "no"
+				};
+				return;
+			}
+			if (i > 0) at = {
+				...at,
+				blank: doubt(at.blank)
+			};
+			if (assignments.length > 0) at = {
+				...at,
+				prefixed: true,
+				blank: doubt(at.blank)
+			};
+			let disputed = site.disputed;
+			let redirection = 0;
+			for (; i < words.length; i += 1) {
+				const word = words[i];
+				while ((redirections[redirection]?.start ?? Number.POSITIVE_INFINITY) < word.start) {
+					redirection += 1;
+					disputed = true;
+					at = {
+						...at,
+						blank: "no"
+					};
+				}
+				if (!at.command && at.blank === "no") break;
+				const name = keyword(word);
+				if (name !== void 0 && aliases.has(name) && !active.has(name)) {
+					const body = bodyOf(name);
+					const known = at.command ? !disputed : at.blank === "yes";
+					const fits = active.size < MAX_NESTING$2 && body !== void 0 && added + body.source.length + 1 <= allowed;
+					if (!known || !fits || text.heads.has(word.start)) {
+						refuse(word);
+						at = {
+							command: false,
+							prefixed: false,
+							blank: "no"
+						};
+						break;
+					}
+					added += body.source.length + 1;
+					emit(text.source.slice(cursor, word.start));
+					cursor = word.end;
+					active.add(name);
+					at = run(body, at);
+					active.delete(name);
+					emit(" ");
+					continue;
+				}
+				const quotes = quoted(word);
+				if (at.command && isShellAssignment(word)) {
+					at = {
+						command: true,
+						prefixed: true,
+						blank: quotes === "no" ? "no" : doubt(at.blank)
+					};
+					continue;
+				}
+				at = {
+					command: false,
+					prefixed: false,
+					blank: quotes === "yes" ? at.blank : quotes === "no" ? "no" : doubt(at.blank)
+				};
+			}
+			if (i < words.length) at = {
+				command: false,
+				prefixed: false,
+				blank: "no"
+			};
+		});
+		emit(text.source.slice(cursor));
+		return {
+			...at,
+			blank: /[ \t]$/.test(text.source) ? "yes" : doubt(at.blank)
+		};
+	};
+	run(readText(source, script), START);
+	if (added === 0 && unread.length === 0) return void 0;
+	const expanded = out.join("");
+	const parsed = materialize(expanded);
+	return {
+		source: expanded,
+		script: {
+			...parsed,
+			diagnostics: [...parsed.diagnostics, ...unread.map((use) => ShellDiagnostic.make({
+				code: "UnreadAlias",
+				...use
+			}))]
+		}
+	};
+};
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/ShellScript.js
 var ShellScript = class ShellScript extends Class("ShellScript")({
 	source: String$1,
 	segments: ArraySchema(ShellSegment),
@@ -9177,8 +9675,24 @@ var ShellScript = class ShellScript extends Class("ShellScript")({
 	comments: ArraySchema(ShellComment),
 	diagnostics: ArraySchema(ShellDiagnostic)
 }) {
-	commands() {
-		return this.segments.map((segment) => ShellCommand.fromSegment(segment));
+	commands(options) {
+		if (options?.aliases !== void 0) return expanded(this, aliasTable(options.aliases), ShellScript.walkCharacterLimit).commands();
+		const unread = /* @__PURE__ */ new Set();
+		for (const { code, offset } of this.diagnostics) if (code === "UnreadAlias") unread.add(offset);
+		return this.segments.map((segment) => {
+			const command = ShellCommand.fromSegment(segment);
+			if (unread.size === 0) return command;
+			const at = segment.words.findIndex((word) => unread.has(word.start));
+			if (at === -1) return command;
+			const { wrappers, evaluated } = command;
+			return ShellCommand.make({
+				segment,
+				name: none$1(),
+				args: segment.words.slice(at),
+				wrappers,
+				evaluated
+			});
+		});
 	}
 	static defaultMaxDepth = 16;
 	static walkRecordLimit = 1e4;
@@ -9186,114 +9700,149 @@ var ShellScript = class ShellScript extends Class("ShellScript")({
 	allCommands(options) {
 		const requested = options?.maxDepth ?? ShellScript.defaultMaxDepth;
 		const maxDepth = typeof requested === "number" && requested >= 0 ? Math.floor(requested) || 0 : 0;
-		const budget = Math.min(maxDepth * this.source.length || 0, ShellScript.walkCharacterLimit);
+		const table = options?.aliases === void 0 ? void 0 : aliasTable(options.aliases);
+		const root = table === void 0 ? this : expanded(this, table, ShellScript.walkCharacterLimit);
+		const size = root.source.length + (table?.characters ?? 0);
+		const budget = Math.min(maxDepth * size || 0, ShellScript.walkCharacterLimit);
 		const scripts = [ShellNestedScript.make({
 			depth: 0,
-			script: this,
+			script: root,
 			substitution: none$1(),
 			parent: none$1(),
 			segment: none$1()
 		})];
 		const frames = [{
 			frame: 0,
-			base: 0
+			base: 0,
+			aliased: table !== void 0
 		}];
 		let nextFrame = 1;
 		const truncations = [];
+		const unread = [];
 		const queue = [];
 		const seen = /* @__PURE__ */ new Set();
 		let overflow;
+		let stopped = false;
 		const enqueue = (index) => {
 			const entry = scripts[index];
 			const { frame, base } = frames[index];
+			const depth = entry.depth + 1;
+			const push = (body) => {
+				if (queue.length >= ShellScript.walkRecordLimit - 1) {
+					overflow ??= body;
+					return false;
+				}
+				queue.push(body);
+				return true;
+			};
 			for (const { part, segment } of located(entry.script)) {
 				const key = `${frame}:${base + part.start}:${base + part.end}`;
 				if (seen.has(key)) continue;
-				if (queue.length >= ShellScript.walkRecordLimit - 1) {
-					overflow ??= {
-						part,
-						depth: entry.depth + 1,
-						parent: index,
-						segment
-					};
-					return;
-				}
-				seen.add(key);
-				queue.push({
+				if (!push({
+					kind: "substitution",
 					part,
-					depth: entry.depth + 1,
+					text: part.body,
+					depth,
 					parent: index,
 					segment
-				});
+				})) return;
+				seen.add(key);
+			}
+			if (options?.commandStrings !== true) return;
+			let segment = -1;
+			for (const command of entry.script.commands()) {
+				segment += 1;
+				const string = readCommandString(command);
+				if (string.kind === "unread") unread.push(command);
+				if (string.kind !== "read") continue;
+				if (!push({
+					kind: "string",
+					command,
+					string,
+					text: string.script,
+					depth,
+					parent: index,
+					segment
+				})) return;
+			}
+		};
+		const skip = (body, reason) => {
+			if (reason === "budget") stopped = true;
+			if (body.kind === "string") unread.push(body.command);
+			else {
+				const { part, depth, parent, segment } = body;
+				truncations.push(ShellTruncation.make({
+					reason,
+					depth,
+					substitution: part,
+					parent,
+					segment
+				}));
 			}
 		};
 		enqueue(0);
 		let lexed = 0;
+		const stringBudget = Math.min(budget, ShellScript.defaultMaxDepth * size);
+		let strings = 0;
 		for (let head = 0; head < queue.length; head += 1) {
-			const { part, depth, parent, segment } = queue[head];
-			const full = scripts.length + truncations.length >= ShellScript.walkRecordLimit;
+			const body = queue[head];
+			const { text, depth, parent, segment } = body;
+			const full = scripts.length + truncations.length + unread.length >= ShellScript.walkRecordLimit;
 			if (depth > maxDepth && !full) {
-				truncations.push(ShellTruncation.make({
-					reason: "depth",
-					depth,
-					substitution: part,
-					parent,
-					segment
-				}));
+				skip(body, "depth");
 				continue;
 			}
-			if (full || lexed + part.body.length > budget) {
-				truncations.push(ShellTruncation.make({
-					reason: "budget",
-					depth,
-					substitution: part,
-					parent,
-					segment
-				}));
+			if (body.kind === "string") strings += text.length;
+			if (full || lexed + text.length > budget || strings > stringBudget) {
+				skip(body, "budget");
 				break;
 			}
-			lexed += part.body.length;
 			const holder = scripts[parent];
 			const at = frames[parent];
-			const exact = holder.script.source.slice(part.bodyStart, part.bodyEnd) === part.body;
+			const aliased = body.kind === "substitution" || body.string.sameShell ? at.aliased : table !== void 0 && body.string.interactive;
+			let script = ShellScript.make({
+				source: text,
+				...materialize(text)
+			});
+			if (aliased && table !== void 0) script = expanded(script, table, budget - lexed - text.length);
+			lexed += script.source.length;
+			const exact = body.kind === "substitution" && script.source === text && holder.script.source.slice(body.part.bodyStart, body.part.bodyEnd) === text;
 			frames.push(exact ? {
 				frame: at.frame,
-				base: at.base + part.bodyStart
+				base: at.base + body.part.bodyStart,
+				aliased
 			} : {
 				frame: nextFrame++,
-				base: 0
+				base: 0,
+				aliased
 			});
 			scripts.push(ShellNestedScript.make({
 				depth,
-				script: ShellScript.make({
-					source: part.body,
-					...materialize(part.body)
-				}),
-				substitution: some(part),
+				script,
+				substitution: body.kind === "substitution" ? some(body.part) : none$1(),
 				parent: some(parent),
 				segment: some(segment)
 			}));
 			enqueue(scripts.length - 1);
 		}
-		if (overflow !== void 0 && !truncations.some((t) => t.reason === "budget")) {
-			const { part, depth, parent, segment } = overflow;
-			truncations.push(ShellTruncation.make({
-				reason: "budget",
-				depth,
-				substitution: part,
-				parent,
-				segment
-			}));
-		}
+		if (overflow !== void 0 && !stopped) skip(overflow, "budget");
 		return ShellCommandWalk.make({
 			maxDepth,
 			scripts,
-			truncations
+			truncations,
+			unread
 		});
 	}
 	substitutions() {
 		return located(this).map((entry) => entry.part);
 	}
+};
+const expanded = (script, table, limit) => {
+	const result = expandAliases(script.source, script, table, limit);
+	return result === void 0 ? script : ShellScript.make({
+		source: result.source,
+		...result.script
+	});
 };
 const located = (script) => {
 	const found = [];
@@ -9355,16 +9904,17 @@ var ShellTruncation = class extends Class("ShellTruncation")({
 var ShellCommandWalk = class extends Class("ShellCommandWalk")({
 	maxDepth: Number$1,
 	scripts: ArraySchema(ShellNestedScript),
-	truncations: ArraySchema(ShellTruncation)
+	truncations: ArraySchema(ShellTruncation),
+	unread: ArraySchema(ShellCommand)
 }) {
 	get truncated() {
-		return this.truncations.length > 0;
+		return this.truncations.length > 0 || this.unread.length > 0;
 	}
 	commands() {
 		return this.scripts.flatMap((entry) => entry.script.commands());
 	}
 };
-// ../node_modules/.pnpm/@effected+shell@0.5.0_effect@4.2.1/node_modules/@effected/shell/ShellSyntax.js
+// ../node_modules/.pnpm/@effected+shell@0.6.0_effect@4.2.1/node_modules/@effected/shell/ShellSyntax.js
 var ShellSyntax = class ShellSyntax {
 	constructor() {}
 	static parse(input) {
@@ -10082,6 +10632,7 @@ const SHELLS = /* @__PURE__ */ new Set([
 	"ksh",
 	"eval"
 ]);
+const NAMES_SHELL = /(?:^|[^\w-])(?:bash|sh|zsh|dash|ksh)(?![\w-])/;
 const STRING_RUNNERS = /* @__PURE__ */ new Set([
 	"fish",
 	"csh",
@@ -10374,24 +10925,28 @@ const segmentFinding = (segment, nested, source) => {
 		for (const heredoc of segment.heredocs) if (assignsRoots(heredoc.joined)) return "trusted-roots";
 		for (const redirection of segment.redirections) if (redirection.mode === "hereString" && redirection.target.kind === "word" && assignsRoots(redirection.target.joined)) return "trusted-roots";
 	}
-	if (reader || printer) return void 0;
-	const words = [name, ...command.args.map(literalOf)];
 	for (const text of envSplitStrings(segment.words.map(literalOf))) {
 		const found = nested(text);
 		if (found !== void 0) return found;
 	}
+	if (reader || printer) return void 0;
+	const words = [name, ...command.args.map(literalOf)];
 	if (base !== void 0 && SHELLS.has(base)) {
 		const text = getOrUndefined(ShellCommand.commandString(command));
-		if (text !== void 0) return nested(text);
+		if (text !== void 0) {
+			const found = nested(text);
+			if (found !== void 0 || !NAMES_SHELL.test(text)) return found;
+		}
 		for (const heredoc of segment.heredocs) {
 			const found = nested(heredoc.joined);
 			if (found !== void 0) return found;
 		}
 		for (const redirection of segment.redirections) {
 			if (redirection.mode !== "hereString" || redirection.target.kind !== "word") continue;
-			const found = nested(redirection.target.joined);
+			const found = nested(unquote(redirection.target.joined));
 			if (found !== void 0) return found;
 		}
+		if (text !== void 0) return void 0;
 		return looseFinding(source);
 	}
 	const lines = [];

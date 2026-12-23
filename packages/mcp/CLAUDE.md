@@ -97,9 +97,9 @@ src/
 `Engine.bundleStep` > `Validate.run`. The other tools and the resources (`loadOwnContext`) do not run on the engine yet:
 an engine built per call holds nothing between calls, so a read through it would validate the whole bundle (and load
 every bundle it references) to give what one `Bundle.load` reads; they move when an engine outlives a call, so the
-boot emits no engine span. A failed config resolution is one mapper, `configRefusal(cause, phase)`, for `resolveSet`
-(`project`, `set`) and `resolveServedFolder` (`unknown`: a `PlatformError` reads as one plain line with the config
-hint and no suggested tool). `__test__/tools/validateEngine.test.ts` pins the report to the CLI's for the same tree.
+boot emits no engine span. A failed config resolution is one mapper, `configRefusal(text, step)`: `project` keeps the text and
+suggests `describe_vocabulary`, `set` is one plain line with no tool. `resolveSet` knows its step by the call that failed;
+`resolveServedFolder` reads the engine's `site.phase` and leads the text with it (`describeFolderError`). `__test__/tools/validateEngine.test.ts` pins the report to the CLI's for the same tree.
 
 No tool declares `dependencies`: since Effect 4.1 a declared dependency
 becomes a per-request `McpRequest<"Requires", S>` requirement that a plain

@@ -230,6 +230,9 @@ src/
                                       several bundles), targetsAgree (--bundle X vs a target in another bundle),
                                       destinationStays (mv), creatingBundle (new), jsonBundles, printSkipped / printSources. Commands never re-derive any of it
     report-set.ts                 -- reportOf / reportEnvelope: the findings, exit code and JSON envelope validate and lint share (the findings are narrowed to the targets, then a check failure every document shares is folded to one by the engine's `foldCheckFailures`)
+    printJson.ts                  -- printJson: the one way a command prints its JSON document (the kit's `CliFormat.printJson` on one
+                                      line, `escape: "invisible"`): a bidi, zero-width or other invisible character in a path, title or
+                                      config value is written as `\uXXXX`, and parses back to the same value
     print-set.ts                  -- printSetText: validate/lint text over a set (a heading per bundle, the set's own
                                       findings under `project`, one line per not-mounted bundle); one bundle prints as before
     format.ts                     -- Format: the --format human|json GlobalFlag.Setting, attached with

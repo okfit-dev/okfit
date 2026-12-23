@@ -6,7 +6,7 @@ import { CoreChecks } from "../src/CoreChecks.js";
 import type { Diagnostic } from "../src/Diagnostic.js";
 import type { ShapeTable } from "../src/Shape.js";
 import { Shape } from "../src/Shape.js";
-import { RUNBOOK } from "./utils/shapeFixtures.js";
+import { RUNBOOK, outlineOf } from "./utils/shapeFixtures.js";
 
 // The `shape` check run directly over a parsed document: what it emits before the engine places a range-less finding.
 
@@ -48,6 +48,22 @@ describe("CoreChecks.shape", () => {
 					[["shape-section-missing", undefined]],
 				);
 			}),
+	);
+
+	it.effect("Shape.message is the text the check reports, finding by finding", () =>
+		Effect.gen(function* () {
+			const text = doc("Runbook", "# Title\n\n## Trigger\n\n### Steps\n\n1. x\n");
+			const shape = Option.getOrThrow(Shape.resolve("Runbook", RUNBOOK));
+			const messages = Shape.compare(shape, outlineOf(text)).map((finding) => Shape.message(shape, finding));
+			assert.deepStrictEqual(messages, [
+				'Type "Runbook" requires a section "Steps" (found at depth 3)',
+				'Type "Runbook" requires a section "Observable end state"',
+			]);
+			assert.deepStrictEqual(
+				(yield* run(text, RUNBOOK)).map((entry) => entry.message),
+				messages,
+			);
+		}),
 	);
 
 	it.effect("a type with no shape, a shape set to false and a file that is no concept yield nothing", () =>

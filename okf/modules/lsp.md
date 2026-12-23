@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T02:28:52Z
+  at: 2026-12-22T21:31:28Z
 x-okfit-integrity:
   generated:
-    body: ee25a64dc2638111
+    body: 2e95c479ee38efce
 ---
 
 # LSP
@@ -87,7 +87,12 @@ project or local file that never had a good value (a new local file that does no
 parse) shows the same diagnostic while its folder is resolved and keeps its set. A
 folder with no earlier good config is `Failed` instead: one `config-invalid` on
 its config file, at the file start when the failure is a set that cannot exist
-(a nested bundle, a name clash), and no bundle served. `okfit/bundleChanged`
+(a nested bundle, a name clash), and no bundle served. When a config
+file cannot be read, the diagnostic is on that file. A failure to build the set is
+on the project's config whatever it could not read (a directory, or the config of a
+bundle that may sit outside the folder), and with no project config it is only
+logged. The message of a failed read names the path and says which phase failed
+(reading the project config, reading the local file, building the set). `okfit/bundleChanged`
 reports `revalidated` for a config change, and `dropped` only when a root stops
 being served. A known limit: when two workspace folders share one config file
 and an edit is usable by one folder and not the other, the folder that can use
@@ -145,6 +150,14 @@ handle. On a `verified-drift` diagnostic it offers a preferred `Re-verify as
 <actor>` quick fix. The already-verified check uses the profiles package's
 `Trust.evaluate` (given the concept's `generated`, so a binding older than the
 last change is not already verified), and the Re-verify quick fix needs the `verified-drift` diagnostic, so with that lint off only `Mark verified` is offered.
+On a `shape-section-missing` diagnostic it offers `Insert section "<Name>"`, which
+adds an empty section where the type's
+[shape](../interfaces/okfit-config-schema.md#typesnameshape) orders it. The edit
+is the engine's `shapeOf` over the current buffer, so a finding the buffer no
+longer has, or a section that has no place in it, gets no action. The section is
+empty on purpose: `shape-section-content` reports it until the author writes it.
+In a read-only bundle the action is disabled with the reason, as the migration
+quick fixes are.
 A client that sent `textDocument.codeAction.disabledSupport: true` in
 `initialize` gets, in place of the omitted action, a disabled one for exactly
 two failures: an unknown status, and a `generated.at` the entry would not

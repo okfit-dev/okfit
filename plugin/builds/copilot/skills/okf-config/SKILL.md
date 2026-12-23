@@ -158,7 +158,8 @@ validation on the file without any further setup.
   | `override_unmatched` | `warn` |
 
   The `shape_*` keys compare a concept's body with the `shape` its type declares;
-  `shape_section_words` is not checked yet. `override_unmatched` reports a glob
+  `shape_section_words` is not checked yet. The software-project profile
+  sets the other six to `off`. `override_unmatched` reports a glob
   in an override's `files` that matches no file of the bundle, and an override
   with neither `files` nor `kinds`.
 
@@ -246,6 +247,28 @@ Types, one sentence each:
   depend on: a recorded response, a sample repository, a vendored sample."
 - `Surface` -- "A documentation surface: where one kind of published docs lives, who reads it, and how it is written."
 - `Publication` -- "A published page that restates facts this bundle owns, and the concepts it was rendered from."
+
+Ten of the types also declare a `shape`, the sections their bodies hold:
+`Project`, `Module`, `Decision`, `Convention`, `Runbook`, `Glossary` (text
+under the title, no sections), `Limitation`, `Roadmap`, `Surface` and
+`Publication`. The profile sets the six `shape_*` keys that are checked to
+`off`, so nothing is reported, for a shape the project declares either, until
+the config turns a key on:
+
+```toml
+[lint]
+shape_section_missing = "warn"
+
+# relax one section of the profile's shape
+[types.Decision.shape.sections.consequences]
+required = false
+
+# or drop a type's shape
+[types.Module]
+shape = false
+```
+
+`packages/profiles/README.md` lists every section of the ten shapes.
 
 Choosing between the near neighbours: a Limitation is "this cannot do X";
 a Gotcha is "this looks broken (or looks fine) and is the opposite". A

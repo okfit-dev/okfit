@@ -56,6 +56,9 @@ const MAX_NESTING = 8;
 /** The shells and `eval`, whose command string is parsed in turn. */
 const SHELLS: ReadonlySet<string> = new Set(["bash", "sh", "zsh", "dash", "ksh", "eval"]);
 
+/** A word naming a shell in a command string, whose standard input may then be a script. */
+const NAMES_SHELL = /(?:^|[^\w-])(?:bash|sh|zsh|dash|ksh)(?![\w-])/;
+
 /**
  * Commands that run a command line given as one argument, in another shell or on another machine (`fish -c '…'`,
  * `su -c '…'`, `ssh host '…'`, `expect -c '…'`, `busybox sh -c '…'`): every argument with a blank in it is read as a command
@@ -477,29 +480,37 @@ const segmentFinding = (
 			}
 		}
 	}
-	if (reader || printer) return undefined;
-
-	const words: ReadonlyArray<string | undefined> = [name, ...command.args.map(literalOf)];
-
-	// `env -S '…'` splits its string into a command line, which `@effected/shell` does not resolve (it names no command).
+	// `env -S '…'` splits its string into a command line. `@effected/shell` resolves the command of an `env` it runs itself, but not
+	// of one another command starts (`xargs env -S '…'`), nor of a string it cannot split exactly, so the string is read here,
+	// before a command named inside it can count as a reader or a printer.
 	for (const text of envSplitStrings(segment.words.map(literalOf))) {
 		const found = nested(text);
 		if (found !== undefined) return found;
 	}
+	if (reader || printer) return undefined;
+
+	const words: ReadonlyArray<string | undefined> = [name, ...command.args.map(literalOf)];
 
 	// A shell or `eval`: its command string, a heredoc or here-string it reads, or a script it is piped.
 	if (base !== undefined && SHELLS.has(base)) {
+		// Read here, not by the kit's walk (`allCommands({ commandStrings: true })`): the deadline is checked between levels, and a
+		// string this cannot read is read loosely by itself, after its own quote removal.
 		const text = Option.getOrUndefined(ShellCommand.commandString(command));
-		if (text !== undefined) return nested(text);
+		if (text !== undefined) {
+			const found = nested(text);
+			// A shell the string starts reads the standard input given to the outer command (`eval sh <<< '…'`), so that is read too.
+			if (found !== undefined || !NAMES_SHELL.test(text)) return found;
+		}
 		for (const heredoc of segment.heredocs) {
 			const found = nested(heredoc.joined);
 			if (found !== undefined) return found;
 		}
 		for (const redirection of segment.redirections) {
 			if (redirection.mode !== "hereString" || redirection.target.kind !== "word") continue;
-			const found = nested(redirection.target.joined);
+			const found = nested(unquote(redirection.target.joined));
 			if (found !== undefined) return found;
 		}
+		if (text !== undefined) return undefined;
 		// A script on standard input is not known; the whole command is read loosely.
 		return looseFinding(source);
 	}

@@ -1,4 +1,4 @@
-import { Cancelled, CliFormat, CliInteractive, Doc } from "@effected/cli-kit";
+import { Cancelled, CliInteractive, Doc } from "@effected/cli-kit";
 import type { AudienceKind } from "@effected/env";
 import { Audience } from "@effected/env";
 import { CurrentDistribution } from "@effected/kit";
@@ -27,7 +27,7 @@ import { Command, Flag } from "effect/cli";
 import { bundleFlag, configFlag, noLocalFlag } from "../internal/bundle-flag.js";
 import { resolveSet } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
-import { escapingInvisibles } from "../internal/json-escape.js";
+import { printJson } from "../internal/printJson.js";
 import { rootFlag } from "../internal/root.js";
 import { humanGrantsDoc, humanTrustDoc, humanUntrustDoc, trustPlanLines } from "../render/trust.js";
 import { CLI_VERSION } from "../version.js";
@@ -57,8 +57,6 @@ const grantsOf = (
 	});
 
 /** Prints `value` as the whole of stdout, with invisible characters in its strings written as JSON escapes (a root is a path a hostile repository can name). */
-const printJson = (value: unknown) => escapingInvisibles(CliFormat.printJson(value, { indent: 0 }));
-
 const printEnvelope = (envelope: TrustEnvelope) => printJson(Schema.encodeSync(TrustEnvelope)(envelope));
 
 /**

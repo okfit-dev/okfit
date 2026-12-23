@@ -26,10 +26,10 @@ export const UNPLACED = "";
  *
  * A resolved set contributes `setLevelFindings` and the issues of every entry (an `invalid` entry's refusal, a present
  * one's notes about its config, such as a profile that did not load); a failed one a single
- * `config-invalid` error, on the range the failure points at when it has one. A finding goes on the file it names when
- * that file (resolved against the set's project root) is under `folder`, otherwise on the consumer's config file (the
- * project source of the set, or the `configPath` a failure names). A rejection of `rejections` belongs to the folder
- * when its file is under `folder` or is a source or an entry's config file of the set; it goes on its own file when that
+ * `config-invalid` error on its `configPath`, on the range the failure points at when it has one. A finding goes on
+ * the file it names when that file (resolved against the set's project root) is under `folder`, otherwise on the
+ * consumer's config file (the project source of the set). A rejection of `rejections` belongs to the folder when its
+ * file is under `folder` or is a source or an entry's config file of the set; it goes on its own file when that
  * is under `folder`, keeping the range the engine gave it, and otherwise on the consumer's config, at the file start
  * unless the rejected file is that config (the range belongs to the rejected file's text). Every message is one plain line, capped.
  *

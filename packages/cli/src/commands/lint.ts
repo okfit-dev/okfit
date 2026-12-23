@@ -1,4 +1,4 @@
-import { CliExit, CliFormat } from "@effected/cli-kit";
+import { CliExit } from "@effected/cli-kit";
 import { Git } from "@effected/git";
 import { CurrentDistribution } from "@effected/kit";
 import { JsonEnvelope, Now, jsonError, provideConfig, runSet } from "@okfit/engine";
@@ -9,6 +9,7 @@ import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bu
 import { noBundlesLine, printSources, resolveSet, targetsAgree } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
 import { printSetText } from "../internal/print-set.js";
+import { printJson } from "../internal/printJson.js";
 import { reportEnvelope, reportOf } from "../internal/report-set.js";
 import { rootFlag } from "../internal/root.js";
 import { CLI_VERSION } from "../version.js";
@@ -90,7 +91,7 @@ export const lintCommand = Command.make(
 
 				if (input.format === "json") {
 					const envelope = reportEnvelope({ set, result, report, distribution });
-					yield* CliFormat.printJson(Schema.encodeSync(JsonEnvelope)(envelope), { indent: 0 });
+					yield* printJson(Schema.encodeSync(JsonEnvelope)(envelope));
 				} else {
 					yield* printSetText({
 						set,
@@ -110,9 +111,7 @@ export const lintCommand = Command.make(
 			// does in bin.ts. tapError re-fails unchanged so that rendering still runs.
 			if (input.format === "json") {
 				return yield* body.pipe(
-					Effect.tapError((error) =>
-						CliFormat.printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)), { indent: 0 }),
-					),
+					Effect.tapError((error) => printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)))),
 				);
 			}
 			return yield* body;

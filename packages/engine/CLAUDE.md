@@ -89,7 +89,7 @@ src/
                                 (a path relative to the project root; a package under `node_modules` from the project root up to, never past, the
                                 repository root, its `package.json` `okfit.profile` naming the manifest), reads manifest, `package.json` and entry module
                                 confined by real path (`confineReal`, `readConfinedPrefix`) under size bounds, takes a sha256 revision over the manifest
-                                and module text, and imports the module as `<file url>?okfit=<digest of the module text>` bounded by `PROFILE_IMPORT_TIMEOUT` and, per manifest, by `PROFILE_IMPORT_LIMIT` (64 distinct versions per process, a failed import included, and `PROFILE_IMPORT_MANIFEST_LIMIT` (256) manifests; past it, no import: last good or a `profile-unloadable` that asks for a restart), only when
+                                and module text, and imports the module with the kit's `ModuleImport.versioned` (the version is the digest of the module text) bounded by `PROFILE_IMPORT_TIMEOUT` and, per module real path, by `PROFILE_IMPORT_LIMIT` (64 distinct versions per process, a failed import included, and `PROFILE_IMPORT_MODULE_LIMIT` (256) modules; past it, no import: last good or a `profile-unloadable` that asks for a restart), only when
                                 `scope.code` is `run`. Total: every refusal is a `ProfileRefusal` (`profile-unloadable`, `profile-contract-unsupported`)
                                 with one cleaned line that names no absolute path, never a failure or defect. `ProfileResolver.resolveExternal` keeps one
                                 deep-frozen result per (manifest real path, code state), holding only the current revision (externalCache.ts); `mergeWithProfile` returns the refusals as
@@ -182,8 +182,10 @@ src/
                                 queue, one apply turn for both), queries from committed state. Both capture the building fiber's
                                 services without its `Tracer.ParentSpan` (`capturedServices`), so a step's spans sit under the
                                 `Engine.dispatch` that asked for it, whatever span the engine was built in
-    events.ts               -- EngineEvent, EngineChange, BundleInputs (`profile: Option<LoadedProfile>`), FolderInput, FolderState, FailureSite, FolderError,
+    events.ts               -- EngineEvent, EngineChange, BundleInputs (`profile: Option<LoadedProfile>`), FolderInput, FolderState, FailureSite, FailurePhase, FolderError,
                                 BundleOutcome, EngineBundle, EngineOutcome (public); EventOutcome (internal: adds `recomputed`)
+    failureSite.ts          -- namedPath (internal: the one place that knows where each member of `FolderError` keeps its path),
+                                describeFolderError (public: a folder's error as text, a failed read led by its phase)
     run.ts                  -- resolveFolderSet, openDocuments, runEntries: the folder run recipe the CLI and the MCP server
                                 share (add the folder, open the call's documents as buffers, validate the present entries, read
                                 the run); adds no span, `Engine.dispatch` covers it
@@ -201,6 +203,8 @@ src/
     setStep.ts              -- makeSetSteps: the set step (once per folder per event; loads the bundles to validate and those
                                 their references point into), loadPinned (the same load for an event with a `pinnedSet`),
                                 reference contexts, refused checkouts, setRun
+    documentShape.ts        -- DocumentShape, MissingSection (public); documentShapeOf (internal): what `Engine.shapeOf` answers, the resolved
+                                shape of a text's type and, per missing required section, core's `Shape.fix` edit and `Shape.message` text
     documents.ts            -- makeDocuments, makeDocumentReads (internal): each bundle's walk and each Markdown file's text are
                                 sources (`walk[root]`, `text[root\0file]`), each parse is a fact (`parsed`, which also reads
                                 `rootFallback[root]`, the root index's declared version), the bundle a step validates is the
@@ -539,7 +543,7 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   `@effected/yaml`), `@okfit/profiles`'s peers (`@effected/git`,
   `@effected/glob`, `@effected/jsonc`, `@effected/markdown`, `@effected/walker`,
   `@okfit/core`), and the engine's own wiring
-  (`@effected/app`, `@effected/files`, `@effected/xdg`, `@effected/store`,
+  (`@effected/app`, `@effected/commands`, `@effected/files`, `@effected/package-json`, `@effected/xdg`, `@effected/store`,
   `@effect/platform-node`). Several of these are never imported directly by
   a file under `src/` -- they satisfy a peer of a dependency this package
   DOES import directly. Do not "clean up" an apparently-unused entry:

@@ -1,4 +1,4 @@
-import { CliFormat, Doc } from "@effected/cli-kit";
+import { Doc } from "@effected/cli-kit";
 import { CurrentDistribution } from "@effected/kit";
 import { MoveEnvelope, Now, jsonError, moveEnvelope, provideConfig, runMove } from "@okfit/engine";
 import { ProfileKeys } from "@okfit/profiles";
@@ -7,6 +7,7 @@ import { Argument, Command, Flag } from "effect/cli";
 import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
 import { destinationStays, holdingBundle, printSources, resolveSet } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
+import { printJson } from "../internal/printJson.js";
 import { rootFlag } from "../internal/root.js";
 import { dataRoot } from "../render/human.js";
 import { humanMoveDoc } from "../render/move.js";
@@ -89,7 +90,7 @@ export const mvCommand = Command.make(
 						// exactOptionalPropertyTypes: omit the key rather than set it to undefined.
 						...(Option.isSome(distribution) ? { distribution: distribution.value } : {}),
 					});
-					yield* CliFormat.printJson(Schema.encodeSync(MoveEnvelope)(envelope), { indent: 0 });
+					yield* printJson(Schema.encodeSync(MoveEnvelope)(envelope));
 				} else {
 					const { edits, drifts, others, left } = plan;
 					yield* Doc.print(humanMoveDoc({ from, to, edits, drifts, others, left, dryRun: result.dryRun }));
@@ -104,9 +105,7 @@ export const mvCommand = Command.make(
 			// K-22: under --format json an infrastructure failure ALSO gets a stdout envelope.
 			if (input.format === "json") {
 				return yield* body.pipe(
-					Effect.tapError((error) =>
-						CliFormat.printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)), { indent: 0 }),
-					),
+					Effect.tapError((error) => printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)))),
 				);
 			}
 			return yield* body;

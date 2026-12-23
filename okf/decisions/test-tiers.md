@@ -34,7 +34,7 @@ sources:
     title: "ci: run CLI e2e tests in their own job against a built CLI instead of tsx spawns"
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T08:59:42Z
+  at: 2026-12-22T19:51:36Z
 verified:
   - by: human:spencer
     at: 2026-12-10T03:07:45Z
@@ -42,7 +42,7 @@ verified:
     at: 2026-12-14T01:58:28Z
 x-okfit-integrity:
   generated:
-    body: 3b6b4dbf2b550c24
+    body: 73d6f1ddd9b1b42e
   verified:
     by: human:spencer
     at: 2026-12-14T01:58:28Z
@@ -103,10 +103,11 @@ closure.[^bot-lanes]
 `ci:test:release` is the `Release Tests` job of
 `.github/workflows/tier-tests.yml`. It runs only on the release pull request
 (`changeset-release/main`) and on dispatch, and reports as skipped on other pull
-requests; the bot does not run it yet.[^tier-workflow] The Silk workflow
-(`release.yml`) still does its own serial validation, `ci:test` included. A
-pull request that changes only `okf/` runs every lane, and `okf.yml`'s Bundle
-check validates the bundle on it.[^bot-lanes]
+requests; the bot does not run it yet.[^tier-workflow] The old release
+workflow (`release.yml`), which ran its own serial validation as well, is gone:
+the bot replaces it, and until the bot opens the release pull request and
+publishes, this repository has no workflow that releases. A pull request that changes only
+`okf/` runs every lane, and `okf.yml`'s Bundle check validates the bundle on it.[^bot-lanes]
 
 **Each tier builds only what it reads.** `lib/scripts/test-builds.ts` names the
 packages: `fast` builds what its non-e2e tests read from `dist` (the engine, for

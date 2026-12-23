@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T04:59:14Z
+  at: 2026-12-22T20:04:20Z
 x-okfit-integrity:
   generated:
-    body: ec21335ae545f5a4
+    body: df5771d2ca369672
 ---
 
 # Profiles
@@ -31,6 +31,12 @@ The software-project config overlay sets `[bundle] non_concepts` to
 `**/README.md`, `**/AGENTS.md`, `**/CONTRIBUTING.md` and `**/SKILL.md`, beside
 its `status_missing = "warn"` lint, so the `non-concept-unlisted` lint and the
 plugin hook guard every other typeless `.md`.
+
+Ten of its types carry a document shape (`[types.<Name>.shape]`): Project, Module,
+Decision, Convention, Runbook, Glossary, Limitation, Roadmap, Surface and
+Publication. The profile sets the six codes core's `shape` check emits to `off`, so
+a project opts in by setting a `shape_*` key; see [the
+Decision](../decisions/profile-shapes.md).
 
 The `software-project` profile is written on core's public profile contract
 (see [the profile contract](../interfaces/profile-contract.md) and [Core](core.md)): `src/software-project/manifest.ts` is its manifest (types,

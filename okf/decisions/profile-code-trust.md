@@ -17,11 +17,11 @@ sources:
     title: The per-user grant that a project's own allow_code = true now also needs.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T02:32:26Z
+  at: 2026-12-23T01:07:39Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: a9aaefc22b9fd36d
+    body: ecd99b8bbe60ede2
 ---
 
 # Profile code runs only where the consumer's own config lets it, and false wins
@@ -201,10 +201,10 @@ Profile code is fully trusted code once it runs. These are known limits, not bug
   digest names what was read, the import reads again.
 - Node never frees an imported module. A module is imported under the digest of its own text, so editing
   the manifest alone imports nothing, and a process imports at most `PROFILE_IMPORT_LIMIT` (64) distinct
-  versions of one manifest's module. Past it nothing is imported: the last good profile stays in force
+  versions of one module. Past it nothing is imported: the last good profile stays in force
   when there is one, otherwise the profile is dropped, and `profile-unloadable` says to restart the process.
   The 65th distinct version is the first refused; a version whose import throws counts as one that worked; and the
-  process counts at most 256 manifests, past which a profile never imported before is refused the same way.
+  process counts at most 256 modules, past which one never imported before is refused the same way.
 - Freezing is shallow where it crosses the module boundary: `api`, a shared `Check` and a
   `Diagnostic` the module returns are not deep-frozen, and a module can mutate what it was handed.
 - The cache key has no scope: the first requester's display text for a loaded profile wins for the

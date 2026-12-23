@@ -1,4 +1,4 @@
-import { CliExit, CliFormat } from "@effected/cli-kit";
+import { CliExit } from "@effected/cli-kit";
 import { Git } from "@effected/git";
 import { CurrentDistribution } from "@effected/kit";
 import { OKF_SPEC_VERSION } from "@okfit/core";
@@ -38,6 +38,7 @@ import { Format, withFormat } from "../internal/format.js";
 import { summaryRefusals } from "../internal/migrationSummary.js";
 import { perBundle } from "../internal/per-bundle.js";
 import { printSetText } from "../internal/print-set.js";
+import { printJson } from "../internal/printJson.js";
 import { failureMessage, reportFailure } from "../internal/report-failure.js";
 import { reportEnvelope, reportOf } from "../internal/report-set.js";
 import { rootFlag } from "../internal/root.js";
@@ -401,7 +402,7 @@ export const validateCommand = Command.make(
 						...(target === undefined ? {} : { target }),
 						...(fixes === undefined ? {} : { fixes }),
 					});
-					yield* CliFormat.printJson(Schema.encodeSync(JsonEnvelope)(envelope), { indent: 0 });
+					yield* printJson(Schema.encodeSync(JsonEnvelope)(envelope));
 				} else {
 					// The summary counts what an un-narrowed --fix would refuse, planned over the final bundle and the same
 					// overlay the findings came from (#498). A report never fails because this plan did: it falls back to no refusals.
@@ -446,9 +447,7 @@ export const validateCommand = Command.make(
 			// does in bin.ts. tapError re-fails unchanged so that rendering still runs.
 			if (input.format === "json") {
 				return yield* body.pipe(
-					Effect.tapError((error) =>
-						CliFormat.printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)), { indent: 0 }),
-					),
+					Effect.tapError((error) => printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)))),
 				);
 			}
 			return yield* body;

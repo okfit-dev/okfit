@@ -135,7 +135,7 @@ src/
                        local file that never was good, while every folder that
                        holds it is resolved. `RootSession` is what a
                        handle holds (buffers, the last bundle/graph/signals,
-                       `config()`, `planMigration`, `revalidate`)
+                       `config()`, `planMigration`, `shapeOf`, `revalidate`)
     registry.ts     -- makeSessionRegistry: bookkeeping over one window engine.
                        A folder's bundle set is `window.resolve(folder)`; the
                        registry builds and disposes no session, only a
@@ -271,7 +271,7 @@ src/
                        features that implement them and copied into the VS
                        Code extension
     edits.ts        -- EditFailure, EditTarget, editTarget, derivedStatusOf, statusTextEdits,
-                       verifiedTextEdits, resolveActor, versionedEdit,
+                       verifiedTextEdits, sectionInsertions (@internal), resolveActor, versionedEdit,
                        describeFailure: the edit machinery actions.ts and
                        commands.ts share -- one request's target (current
                        buffer text and version), TextEdits for a concept's
@@ -358,8 +358,11 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   config, a tracked local config) publish on the file they name, else on the
   consumer's config; per folder, merged per URI across folders, resent only
   when changed, cleared with the folder. An unresolvable set is one
-  `config-invalid` error on the config file (on the range the failure points at
-  when it has one). A **rejected config** (a config file that changed to text
+  `config-invalid` error on the config file the engine's failure names (`site.path`),
+  on its range when it has one, or on the project's config (`site.projectConfig`) when
+  the set could not be built: that failure's own path can be a directory or outside
+  the folder, so only the message has it. The message leads a failed read with its
+  phase (`describeFolderError`). A **rejected config** (a config file that changed to text
   that does not load, while an earlier text of it is still in force) is the
   engine's finding, published on its own file when it is under the folder, else on
   the consumer's config, with the engine's range, as one capped plain line. A
@@ -581,6 +584,12 @@ below) also shares:
   `actor` already holds the CURRENT binding (`Trust.evaluate`, which sees `EditTarget.generated`; a drifted, superseded or
   verified-before-change entry does not count, so such a concept can be re-verified) -- `okfit verify --all`'s
   skip rules, not the single-concept `okfit verify <id>`'s.
+- `sectionInsertions(target)` asks `RootSession.shapeOf` for the current text's
+  missing required sections and answers each one's heading, message and
+  `TextEdit`. The engine reads a text without its BOM, so the ranges go back
+  through `toBufferRange`. A section with no place (the document ends inside an
+  unclosed HTML block) is left out. The placement is core's `Shape.fix` over the
+  kit's `insertSection`; nothing here decides a position.
 - `resolveActor(handle)` wraps `Derivation.verifier({ cwd: handle.folder,
   config })` (`handle.folder`, never `bundleRoot`: V-7's cwd) and fails
   `ActorUnresolved` on its typed failure only (no human resolves, `okfit.actor`
@@ -590,11 +599,23 @@ below) also shares:
   what `commands.ts` surfaces as an `LspError`'s message; a code action
   never surfaces one -- a failed edit just omits that action.
 
-The action set, in order:
+The action set, in order, after any migration quick fix:
 
-- **Quick fixes.** On a `status-missing` diagnostic in
-  `params.context.diagnostics` (`code === "status-missing"` and, when it
-  carries `data`, `data.source === "core.lint"`): `Set status: draft`
+- **Insert section quick fix.** For each `shape-section-missing` diagnostic
+  in `params.context.diagnostics` (`code` matches and, when it carries `data`,
+  `data.source === "core.lint"`): `Insert section "<Name>"`, kind `quickfix`,
+  one empty section where the type's shape orders it. A diagnostic names its section only
+  in its message, so it is matched against the messages the current text earns
+  (`Shape.message`, through `untrustedLine` for a bundle that is not the
+  project's own, as it was published). The `(found at depth N)` clause is left
+  out of the match, since a heading typed or removed at another depth changes it
+  while the section stays missing; a finding the buffer no longer has gets no
+  action. Not `isPreferred`: the section it adds is empty, so
+  `shape-section-content` follows until the author writes it. In a read-only
+  bundle it is disabled with `readOnlyReason`, like the migration quick fixes
+  (`__test__/features/insertSection.test.ts`).
+- **Quick fixes.** On a `status-missing` diagnostic (same shape check):
+  `Set status: draft`
   (`isPreferred`) and `Set status: stable`, kind `quickfix`, each carrying
   that diagnostic. Offered wherever the request range sits (the client only
   sends an overlapping diagnostic), unless `context.only` excludes

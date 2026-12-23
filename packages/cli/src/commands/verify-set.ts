@@ -1,4 +1,4 @@
-import { CliExit, CliFormat, Doc } from "@effected/cli-kit";
+import { CliExit, Doc } from "@effected/cli-kit";
 import type { Distribution } from "@effected/kit";
 import type {
 	BundleEntry,
@@ -26,6 +26,7 @@ import type { DateTime } from "effect";
 import { Console, Effect, Schema } from "effect";
 import { printSkipped } from "../internal/bundle-set.js";
 import { perBundle } from "../internal/per-bundle.js";
+import { printJson } from "../internal/printJson.js";
 import { failureMessage, reportFailure } from "../internal/report-failure.js";
 import { dataRoot } from "../render/human.js";
 import { oneLine } from "../render/text.js";
@@ -84,7 +85,7 @@ const encodedBatchEnvelope = (
 export const printBatchResult = (
 	result: Written,
 	options: { readonly json: boolean; readonly cwd: string; readonly distribution: Distribution | undefined },
-) => (options.json ? CliFormat.printJson(encodedBatchEnvelope(result, options), { indent: 0 }) : printWritten(result));
+) => (options.json ? printJson(encodedBatchEnvelope(result, options)) : printWritten(result));
 
 /** A bundle of a plan that refuses the user. */
 type RefusedPlan = Extract<VerifyBundlePlan, { readonly _tag: "Refused" }>;
@@ -325,7 +326,7 @@ export const verifyBatched = (options: {
 				);
 				yield* CliExit.set(exitCode);
 			}
-			yield* CliFormat.printJson(envelopes, { indent: 0 });
+			yield* printJson(envelopes);
 			return;
 		}
 

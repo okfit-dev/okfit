@@ -52,7 +52,15 @@ describe("softwareProject.config", () => {
 		Effect.sync(() => {
 			assert.strictEqual(softwareProject.name, "software-project");
 			assert.deepStrictEqual(Object.keys(config).sort(), ["bundle", "concepts", "extensions", "lint", "tags", "types"]);
-			assert.deepStrictEqual(config.lint, { status_missing: "warn" });
+			assert.deepStrictEqual(config.lint, {
+				status_missing: "warn",
+				shape_section_missing: "off",
+				shape_section_order: "off",
+				shape_section_content: "off",
+				shape_section_unexpected: "off",
+				shape_section_duplicate: "off",
+				shape_lead_missing: "off",
+			});
 			assert.isUndefined(config.actors);
 			assert.deepStrictEqual(config.extensions, {});
 			assert.deepStrictEqual(config.concepts, { required: ["title", "description"], tags: { required: [] } });
