@@ -217,6 +217,19 @@ export const buildTree = (
 	return only?.kind === "bundle" && only.readOnly === undefined && rest.length === 0 ? only.children : nodes;
 };
 
+/**
+ * What the view says above its tree: why the one bundle whose type groups are at the top was not checked for secrets, since
+ * its own node, and the tooltip that says it for every other bundle, is not shown.
+ */
+export const viewMessage = (
+	roots: ReadonlyArray<TreeNode>,
+	declared?: ReadonlyArray<DeclaredBundle>,
+): string | undefined => {
+	if (roots.some(({ kind }) => kind === "bundle" || kind === "absent")) return undefined;
+	const why = declared?.find(({ secrets }) => secrets !== undefined)?.secrets;
+	return why === undefined || roots.length === 0 ? undefined : plainLine(why);
+};
+
 /** The `viewItem` the menus in `package.json` match: a read-only concept has its own, so no edit is offered on it. */
 export const contextValueFor = (node: TreeNode): string => {
 	switch (node.kind) {

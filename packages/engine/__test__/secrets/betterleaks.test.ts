@@ -36,7 +36,7 @@ describe("the Betterleaks SDK", () => {
 				const scanner = yield* engine.make({ markers: true });
 				return yield* scanner.scan("plain text\n", "a.md");
 			}).pipe(Effect.scoped, Effect.result);
-			if (answer._tag === "Success") assert.deepStrictEqual(answer.success, []);
+			if (answer._tag === "Success") assert.deepStrictEqual(answer.success, { findings: [], skipped: false });
 			else {
 				assert.strictEqual(answer.failure.reason, "platform");
 				// CI's Linux has a build: a run there that cannot load it proves nothing about the real one.

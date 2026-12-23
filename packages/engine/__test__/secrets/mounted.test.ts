@@ -77,6 +77,40 @@ describe("secrets in a mounted bundle", { timeout: 60_000 }, () => {
 		}),
 	);
 
+	it.effect(
+		"are found in a file the built-in rules pass over by its path, unless the project's config names paths itself",
+		() =>
+			Effect.gen(function* () {
+				const bundle = { "a.md": `${NOTE}none\n`, "env/lib/b.md": `${NOTE}PLANT\n` };
+				const found = ["env/lib/b.md error built-in"];
+				const extend = "[extend]\nuseDefault = true\n";
+				for (const files of [{}, { "betterleaks.toml": extend }])
+					assert.deepStrictEqual((yield* secretsIn(tree({ bundle, files }))).found, found);
+				const own = { "betterleaks.toml": `prefilter = 'vendor/ss'\n${extend}` };
+				assert.deepStrictEqual((yield* secretsIn(tree({ bundle, files: own }))).found, []);
+			}),
+	);
+
+	it.effect("are found past a marker when the project's own bundle is another repository's", () =>
+		Effect.gen(function* () {
+			const seed = (trusted: boolean, holds: string) => ({
+				...tree({ trusted, bundle: { "a.md": `${NOTE}PLANT <!-- fake:allow -->\n` } }),
+				"okfit.toml": `[bundle]\npath = "vendor/ss/aa"\nname = "mine"\nprofile = "none"\n${holds}`,
+			});
+			const declared = (trusted: boolean) =>
+				`\n[checkouts.ss]\nrepo = "o/n"\npath = "vendor/ss"\nkind = "path"\n${trusted ? "trusted = true\n" : ""}`;
+			for (const [trusted, holds] of [
+				[false, declared(false)],
+				[true, declared(true)],
+				[false, ""],
+			] as const) {
+				const { found, made } = yield* secretsIn(seed(trusted, holds), "mine");
+				assert.deepStrictEqual(found, ["a.md error built-in"], holds);
+				assert.lengthOf(made, 1);
+			}
+		}),
+	);
+
 	it.effect("are found by a trusted bundle's own rules too, one finding for one place", () =>
 		Effect.gen(function* () {
 			const bundle = {

@@ -30,8 +30,8 @@ export const JsonDiagnostic = Schema.Struct({
 export type JsonDiagnostic = typeof JsonDiagnostic.Type;
 
 /**
- * Whether a bundle of the run was checked for secrets. When `checked` is `false` no secret in it was looked for, so the
- * report says nothing about them; `reason` says why, and `config_path` names the Betterleaks config that was refused,
+ * Whether a bundle of the run was checked for secrets. When `checked` is `false` a scan it needs could not run, so
+ * a report with no `secret-detected` finding is not a clean one; `reason` says why, and `config_path` names the Betterleaks config that was refused,
  * relative to the project root.
  *
  * @public

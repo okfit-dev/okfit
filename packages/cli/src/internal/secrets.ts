@@ -13,7 +13,17 @@ export const requireSecretsFlag = Flag.Boolean("require-secrets").pipe(
 	Flag.withDescription("exit 1 when a bundle was not checked for secrets (default: say so on stderr)"),
 );
 
-/** Why each bundle that ran was not checked, by reason. A check the config turns off is a reason only when `required`. */
+/** Why a bundle that did not run was not checked. */
+const NOT_RUN: Readonly<Record<JsonBundle["state"], string>> = {
+	present: "the bundle could not be loaded",
+	"not-mounted": "the bundle is not mounted",
+	invalid: "the bundle's config is invalid",
+};
+
+/**
+ * Why each bundle was not checked, by reason. A check the config turns off, and a bundle that did not run at all, are
+ * reasons only when `required`: a mount step that failed must not pass for a clean bundle.
+ */
 const reasonsOf = (
 	runs: ReadonlyArray<BundleRun>,
 	bundles: ReadonlyArray<JsonBundle>,
@@ -21,10 +31,11 @@ const reasonsOf = (
 ): ReadonlyMap<string, ReadonlyArray<string>> => {
 	const reasons = new Map<string, Array<string>>();
 	for (const [index, run] of runs.entries()) {
-		if (Option.isNone(run.result)) continue;
-		const secrets = bundles[index]?.secrets;
+		const bundle = bundles[index];
+		const secrets = bundle?.secrets;
 		if (secrets === undefined ? !required : secrets.checked) continue;
-		const why = secrets?.reason ?? "secret-detected is off";
+		const off = Option.isSome(run.result) || bundle === undefined;
+		const why = secrets?.reason ?? (off ? "secret-detected is off" : NOT_RUN[bundle.state]);
 		const text = secrets?.config_path == null ? why : `${why}: ${secrets.config_path}`;
 		reasons.set(text, [...(reasons.get(text) ?? []), run.entry.name]);
 	}
@@ -46,7 +57,7 @@ export const reportSecrets = <Code extends 0 | 1 | 2>(options: {
 }): Effect.Effect<Code | 1> =>
 	Effect.gen(function* () {
 		const reasons = reasonsOf(options.runs, options.bundles, options.required);
-		const ran = options.runs.filter((run) => Option.isSome(run.result)).length;
+		const ran = options.runs.filter((run) => options.required || Option.isSome(run.result)).length;
 		for (const [reason, names] of reasons) {
 			const where = names.length === ran ? "" : ` in ${names.join(", ")}`;
 			yield* Console.error(oneLine(`secrets: not checked${where} (${reason})`));

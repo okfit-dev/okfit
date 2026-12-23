@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T17:53:41Z
+  at: 2026-12-23T18:06:58Z
 tags:
   - architecture
 verified:
@@ -51,7 +51,7 @@ verified:
     at: 2026-12-23T07:54:14Z
 x-okfit-integrity:
   generated:
-    body: 16cd8b4d753af669
+    body: 2e6c1e8aec5bc963
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -450,10 +450,15 @@ value. A file the scan could not finish, larger than 8 MiB or with too many find
 
 - The rules are `.config/betterleaks.toml`, else `betterleaks.toml`, at the project root, else the scanner's built-in ones. A
   config that should keep the built-in rules says so with `[extend] useDefault = true`. `[extend] path` is relative to the
-  project root and stays inside it.
+  project root and can name any file the user can read, but not one that extends another: that config is refused.
+- The built-in rules pass over whole files by their path, such as `vendor/github.com/`. okfit scans those too, since a bundle's author
+  picks its file names, unless the config, or the file it extends, has a `prefilter`: then the scanner's path filters hold,
+  the built-in ones among them, and a file they pass over is not reported.
 - To accept a finding, use a `betterleaks:allow` or `gitleaks:allow` marker on its line or an allow-list in that config. An `okfit-disable` comment
   cannot cover it. `secret_detected` can also be set per file in `[overrides]`.
-- A mounted bundle is scanned by the project's rules whatever its own files say, at the project's level, and the project's `[lint]`
+- A bundle in the project's own repository (`[bundles.<name>]` with no checkout) uses the project's rules, its own `okfit.toml` sets
+  the level, and its allow markers are obeyed.
+- A bundle from another repository is scanned by the project's rules whatever its own files say, at the project's level, and the project's `[lint]`
   and `[overrides]` reach into it for this code. When its checkout is `trusted`, its own `.config/betterleaks.toml` or
   `betterleaks.toml` scans it as well, and it can raise the level.
 - Betterleaks 2 refuses a gitleaks config that uses tables it dropped, such as `[[allowlists]]`. okfit then reports the config as

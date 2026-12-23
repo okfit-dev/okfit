@@ -429,6 +429,7 @@ const build = (
 			facts,
 			engine: yield* SecretEngine,
 			fileSystem,
+			disk: underlying,
 			path,
 			inputsOf: (root) => facts.current(sourcesOf(root).inputs),
 			scope: yield* Effect.scope,

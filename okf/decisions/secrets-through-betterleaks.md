@@ -22,10 +22,10 @@ sources:
     title: The ticket for mounted bundles.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T17:53:41Z
+  at: 2026-12-23T18:06:58Z
 x-okfit-integrity:
   generated:
-    body: a5ce5045455a15f5
+    body: 747950415d02e67f
 ---
 
 # Betterleaks alone judges secrets, by the project's rules in every bundle
@@ -47,16 +47,19 @@ second model would only disagree with the first.
 - **The project's rules scan every bundle, a mounted one included.** This is the one exception to [a bundle's own config
   governs validation](config-authority.md). Who may put a secret in front of this project's agents is the project's question.
   The project's `[lint]` and `[overrides]` set the level there too.
-- **A mounted bundle can only add.** Its own Betterleaks config is read when its checkout is `trusted`, and its findings join
+- **A bundle from another repository can only add.** Its own Betterleaks config is read when its checkout is `trusted`, and its findings join
   the project's, one for one place. It can raise the level and not lower it. An allow marker in its files is not obeyed by the
-  project's scan, because the bundle's author wrote it.
+  project's scan, because the bundle's author wrote it. Nor can its author hide a file by its name: the built-in rules pass over
+  some paths, and okfit scans those files again without the path. A second bundle in the project's own repository is the
+  project's: its own `okfit.toml` sets the level and its markers are obeyed.
 - **Suppression is Betterleaks's.** Its allow marker and allow-lists work inside the scan that reads them. An
   [okfit-disable comment](suppressions.md) cannot cover `secret-detected`.
 - **A value is never repeated.** A finding is the rule's id and a place. okfit does not read the matched text, and does not
   show the SDK's error text, which can quote a config.
 - **Nothing is sent anywhere.** The SDK's `validate` and `analyze` options, which send a credential to its provider, are never set.
-- **Not checked is never clean.** The SDK is an optional dependency with no build for some platforms, macOS among them. Where it
-  does not load, or a config is refused or has no rules, `okfit lint`, `okfit validate`, `okfit context`, the editor and the MCP
+- **The user installs the SDK.** It is an optional peer dependency of the engine, so `@betterleaks/sdk` goes beside okfit in the
+  project that wants the check ([why, and what to watch for](../limitations/betterleaks-sdk-install.md)).
+- **Not checked is never clean.** The SDK has no build for some platforms, macOS among them. Where it is missing or does not load, or a config is refused or has no rules, `okfit lint`, `okfit validate`, `okfit context`, the editor and the MCP
   server say so with the reason. `--require-secrets` makes it an exit code, for CI.
 
 ## Alternatives rejected
@@ -64,12 +67,14 @@ second model would only disagree with the first.
 - **A posture and okfit's own detectors.** Two rule sets for one question, and okfit would have to keep up with every provider's token shape.
 - **The command-line tool.** It needs a binary on the machine, a process per run and a file on disk, so unsaved text could not be scanned.
 - **A mounted bundle judged by its own config alone.** The bundle could then switch off the check that protects the project that mounts it.
-- **A required dependency.** An install would fail, or carry 49 MB, on machines where the scanner cannot run.
+- **A dependency, required or optional.** Release 2.0.3 lists macOS packages that were never published, and npm's `npm ci` and Yarn
+  fail on that even for an optional dependency, so everyone who installs okfit would be hit, whether they want the check or not.
 - **Failing the run when secrets were not checked.** Every contributor on a Mac would fail; CI is where it can be required.
 
 ## Consequences
 
-A mounted bundle can fail in one project and pass in another, by design, for this code only. Its own repository should run okfit
+A mounted bundle can fail in one project and pass in another, by design, for this code only. `--require-secrets` asks that each bundle was
+scanned, not that every file counts: an override that sets `secret_detected = "off"` for some files is the project's own choice. Its own repository should run okfit
 with its own config, where the finding can be fixed.
 
 On a Mac the check says it did not run, so CI on Linux is what finds a secret ([measured cost](../measurements/betterleaks-sdk.md)).

@@ -122,6 +122,14 @@ indented `<file>: <fix kinds>` line per changed file (a kind that repeats reads 
 verification was current; then the diagnostics that remain, from a reload.
 The exit code is the exit code of what remains.
 
+#### Secrets
+
+With `@betterleaks/sdk` installed in your project, `okfit validate` and `okfit lint` also check the bundle for secrets with
+[Betterleaks](https://github.com/betterleaks/betterleaks), by your `.config/betterleaks.toml` or `betterleaks.toml` or its built-in
+rules, and report each as `secret-detected`. Without it, or on macOS, where Betterleaks has no build yet, they print
+`secrets: not checked (<reason>)` on stderr. Add `--require-secrets` in CI to make that exit `1`. To turn the check and the line off,
+set `secret_detected = "off"` in `[lint]`.
+
 ### `okfit init`
 
 Scaffolds a fresh OKF bundle: a thin `.config/okfit.toml`, the

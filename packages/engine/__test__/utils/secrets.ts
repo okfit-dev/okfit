@@ -1,5 +1,5 @@
 import { Effect, Layer } from "effect";
-import type { EngineFinding, SecretEngineOptions } from "../../src/secrets/engine.js";
+import type { EngineFinding, EngineScan, SecretEngineOptions } from "../../src/secrets/engine.js";
 import { SecretEngine, SecretEngineError } from "../../src/secrets/engine.js";
 
 /** One-based lines at line feeds and one-based UTF-8 byte columns, the end inclusive: as the SDK places a finding. */
@@ -16,7 +16,8 @@ const locationOf = (text: string, from: number, length: number) => {
 /**
  * A secret scanner that finds each `word` its config lists as `regex = '''word'''` (`PLANT` with the built-in rules, which a
  * config with `useDefault` keeps), under the rule's `id`. A line that holds `fake:allow` is passed over while markers are
- * obeyed, a config that holds `refused` is refused, and a text that holds `too-much` is over the limit.
+ * obeyed, a config that holds `refused` is refused, and a text that holds `too-much` is over the limit. The built-in rules
+ * pass over a path that holds `env/lib/`, as the SDK's do, and a config with `prefilter = 'word'` one that holds `word`.
  */
 export const fakeScanner = () => {
 	const made: Array<SecretEngineOptions> = [];
@@ -43,10 +44,16 @@ export const fakeScanner = () => {
 						}),
 				);
 				const rules = rulesOf(options.toml);
+				const passedOver = [
+					...(rules.some(([id]) => id === "built-in") ? ["env/lib/"] : []),
+					...[...(options.toml ?? "").matchAll(/^prefilter = '(.+)'$/gm)].map(([, word = ""]) => word),
+				];
 				return {
 					scan: (text, path) =>
-						Effect.suspend(() => {
-							scanned.push(path);
+						Effect.suspend((): Effect.Effect<EngineScan, SecretEngineError> => {
+							scanned.push(path ?? "(no path)");
+							if (passedOver.some((word) => path?.includes(word) === true))
+								return Effect.succeed({ findings: [], skipped: true });
 							if (text.includes("too-much")) return Effect.fail(new SecretEngineError({ reason: "limit" }));
 							const found: Array<EngineFinding> = [];
 							for (const [rule, word] of rules)
@@ -55,7 +62,7 @@ export const fakeScanner = () => {
 									if (options.markers && line.includes("fake:allow")) continue;
 									found.push({ rule, location: locationOf(text, index, word.length) });
 								}
-							return Effect.succeed(found);
+							return Effect.succeed({ findings: found, skipped: false });
 						}),
 				};
 			}),

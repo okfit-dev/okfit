@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T17:53:41Z
+  at: 2026-12-23T18:06:58Z
 tags:
   - architecture
 verified:
@@ -73,7 +73,7 @@ verified:
     at: 2026-12-23T03:55:33Z
 x-okfit-integrity:
   generated:
-    body: 70a5a4eb0365bcce
+    body: 45982d73ff72e8d1
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -819,9 +819,12 @@ when several bundles are in the run or a config is to blame. The reason is one o
 for this platform`, `the Betterleaks SDK is not installed`, `its config was rejected` or `its config has no rules`. The exit code
 does not change, so a report with no finding and that line is not a clean bill.
 
-`--require-secrets`, on both commands, exits at least `1` when any bundle of the run was not checked, `secret_detected = "off"`
-included. It is for CI. In `--format json` each `bundles` entry carries `secrets`: `checked`, and for one that was not, `reason` and
-`config_path`. `okfit context` lists the `secrets` check as `unavailable` with the same reason.
+The scanner is [installed by the project](../limitations/betterleaks-sdk-install.md), as `@betterleaks/sdk`.
+
+`--require-secrets`, on both commands, exits at least `1` when any bundle of the run was not checked, `secret_detected = "off"` and
+a bundle that is not mounted included. It is for CI. It does not look at single files: one that an override turns the check off for, or one too
+large to scan at a level below `error`, does not change the exit code. In `--format json` each `bundles` entry carries `secrets`: `checked`, and for one that was not, `reason` and
+`config_path`. `okfit context` lists the `secrets` check as `unavailable` with the same reason, for the bundle it describes.
 
 ## okfit graph
 

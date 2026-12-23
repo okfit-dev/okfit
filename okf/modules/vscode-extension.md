@@ -10,10 +10,10 @@ tags:
   - release
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T17:53:41Z
+  at: 2026-12-23T18:06:58Z
 x-okfit-integrity:
   generated:
-    body: 368a102e324cb9e8
+    body: 1cd087986a212b90
 ---
 
 # VS Code Extension
@@ -275,7 +275,7 @@ free it.
   for `okfit/bundles` too, and the tree has one node per declared bundle, in the
   order of the config (`buildTree`). The node has the bundle's name, not its
   directory's; a read-only bundle has a lock, `read-only` in its description and the
-  server's reason in its tooltip, and a bundle that was not checked for secrets has the reason there too. The bundled server
+  server's reason in its tooltip, and a bundle that was not checked for secrets has the reason there too, or above the tree when it is the only one and has no node. The bundled server
   [cannot carry the scanner](../limitations/secrets-on-macos.md), so `tsdown.config.ts` leaves it out. A bundle that is not loaded is a leaf with its state
   (`not mounted`, `invalid` or `not loaded`), never an error badge ([missing
   mounts](../decisions/missing-mounts.md)). One editable bundle alone still puts its

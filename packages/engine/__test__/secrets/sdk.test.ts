@@ -123,6 +123,23 @@ describe.skipIf(!loads && platform() !== "linux")("the real Betterleaks SDK", { 
 		}),
 	);
 
+	it.effect(
+		"scans a file its built-in rules pass over by path, wherever a bundle is mounted and whatever its files are named",
+		() =>
+			Effect.gen(function* () {
+				const text = `${NOTE}${TOKEN}\n`;
+				const names = ["vendor/github.com/a.md", "env/lib/a.md", "gitleaks.toml.md"];
+				const files = Object.fromEntries(names.map((name) => [`vendor/ss/aa/${name}`, text]));
+				const found = names.map((name) => `aa ${name} 6:0+40 github-pat`).toSorted();
+				assert.deepStrictEqual((yield* scan(files)).found.toSorted(), found);
+				const extended = yield* scan({ ...files, "betterleaks.toml": EXTEND });
+				assert.deepStrictEqual(extended.found.toSorted(), found);
+				// a project that names paths itself is obeyed
+				const own = "prefilter = '''matchesAny(attributes[\"path\"], [`^vendor/`])'''\n";
+				assert.deepStrictEqual((yield* scan({ ...files, "betterleaks.toml": own + EXTEND })).found, []);
+			}),
+	);
+
 	it.effect("says a config it refuses was rejected, and does not read as clean", () =>
 		Effect.gen(function* () {
 			const { found, secrets } = yield* scan({

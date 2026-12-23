@@ -45,10 +45,21 @@ export interface SecretEngineOptions {
 	readonly markers: boolean;
 }
 
+/**
+ * What one scan came to. `skipped` says the scanner passed the text over for its path and looked at none of it, which its
+ * findings alone cannot tell from a clean text.
+ *
+ * @public
+ */
+export interface EngineScan {
+	readonly findings: ReadonlyArray<EngineFinding>;
+	readonly skipped: boolean;
+}
+
 /** @public */
 export interface SecretEngineScanner {
-	/** Scans one text. `path` is what the config's path filters match. */
-	readonly scan: (text: string, path: string) => Effect.Effect<ReadonlyArray<EngineFinding>, SecretEngineError>;
+	/** Scans one text. `path` is what the config's path filters match; with none, no path filter applies. */
+	readonly scan: (text: string, path?: string) => Effect.Effect<EngineScan, SecretEngineError>;
 }
 
 /** @public */

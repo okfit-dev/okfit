@@ -14,10 +14,10 @@ sources:
 status: draft
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T17:53:41Z
+  at: 2026-12-23T18:06:58Z
 x-okfit-integrity:
   generated:
-    body: dfd3852f2349bdbf
+    body: 42ef2e31f29c3274
 ---
 
 # Secrets are not checked on macOS
@@ -35,4 +35,4 @@ paused publishing for macOS until its appeal is answered, so there is no macOS p
 install that finds one uses it.
 
 The VS Code extension's bundled server cannot carry the scanner on any platform, because it is a native file. It says the SDK is
-not installed. A workspace that has `@okfit/plugin` or `@okfit/lsp` installed runs its own server, which uses the scanner where there is a build.
+not installed, above the tree when the project has one bundle and in the bundle's tooltip otherwise. A workspace that has `@okfit/plugin` or `@okfit/lsp`, and the SDK, installed runs its own server, which uses the scanner where there is a build.

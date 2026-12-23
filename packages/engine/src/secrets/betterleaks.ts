@@ -32,7 +32,7 @@ export const reasonOf = (error: unknown): SecretEngineError["reason"] => {
 
 const failed = (error: unknown): SecretEngineError => new SecretEngineError({ reason: reasonOf(error) });
 
-/** The SDK, imported on first use: it is an optional dependency, and most runs of okfit need no scanner. */
+/** The SDK, imported on first use: it is an optional peer dependency, and most runs of okfit need no scanner. */
 const load = Effect.tryPromise({
 	try: () => import("@betterleaks/sdk"),
 	catch: () => new SecretEngineError({ reason: "missing" }),
@@ -57,8 +57,14 @@ const make: SecretEngineShape["make"] = ({ toml, path, markers }) =>
 		);
 		return {
 			scan: (text, file) =>
-				Effect.tryPromise({ try: () => scanner.scanText(text, { path: file }), catch: failed }).pipe(
-					Effect.map(({ findings }) => findings.map(({ rule_id, location }) => ({ rule: rule_id, location }))),
+				Effect.tryPromise({
+					try: () => scanner.scanText(text, file === undefined ? {} : { path: file }),
+					catch: failed,
+				}).pipe(
+					Effect.map(({ findings, summary }) => ({
+						findings: findings.map(({ rule_id, location }) => ({ rule: rule_id, location })),
+						skipped: text !== "" && summary.bytes_inspected === 0,
+					})),
 				),
 		};
 	});

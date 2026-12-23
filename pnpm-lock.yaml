@@ -701,6 +701,9 @@ importers:
         specifier: catalog:effected:exact
         version: 4.2.1
     devDependencies:
+      '@betterleaks/sdk':
+        specifier: 2.0.3
+        version: 2.0.3
       '@effect/vitest':
         specifier: catalog:effected
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2)
@@ -722,10 +725,6 @@ importers:
       vitest:
         specifier: catalog:vitest
         version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-istanbul@5.1.2)(@vitest/coverage-v8@5.1.2)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
-    optionalDependencies:
-      '@betterleaks/sdk':
-        specifier: 2.0.3
-        version: 2.0.3
 
   packages/lsp:
     dependencies:
@@ -5150,7 +5149,6 @@ snapshots:
     optionalDependencies:
       '@betterleaks/sdk-linux-arm64': 2.0.3
       '@betterleaks/sdk-linux-x64': 2.0.3
-    optional: true
 
   '@changesets/apply-release-plan@8.2.0':
     dependencies:

@@ -26,7 +26,7 @@ const said = (secrets: ReadonlyArray<Secrets>, required = false, code: 0 | 1 | 2
 					name: name(at),
 					path: name(at),
 					access: "read",
-					state: "present",
+					state: one === "not-run" ? "not-mounted" : "present",
 					declared_in: "project",
 					concepts: 0,
 					okf_version: null,
@@ -62,7 +62,11 @@ describe("reportSecrets", () => {
 			assert.strictEqual((yield* said([MISSING])).code, 0);
 			assert.strictEqual((yield* said([MISSING], true)).code, 1);
 			assert.strictEqual((yield* said([MISSING], true, 2)).code, 2);
-			assert.strictEqual((yield* said(["not-run"], true)).code, 0);
+			assert.deepStrictEqual(yield* said(["not-run"]), { lines: [], code: 0 });
+			assert.deepStrictEqual(yield* said([CHECKED, "not-run"], true), {
+				lines: ["secrets: not checked in b (the bundle is not mounted)"],
+				code: 1,
+			});
 		}),
 	);
 

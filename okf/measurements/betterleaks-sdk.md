@@ -13,11 +13,11 @@ sources:
 status: draft
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T17:53:41Z
+  at: 2026-12-23T18:06:58Z
 stale_after: 2027-06-23T00:00:00Z
 x-okfit-integrity:
   generated:
-    body: 297174114ced6af8
+    body: ae58f2c32bbb76b6
 ---
 
 # The Betterleaks SDK scans this bundle in about 20 ms after a start of about 260 ms, with no network
@@ -38,7 +38,7 @@ over the 149 files of `okf/` (1.4 MB) with the built-in rules. It found nothing 
 ## What it showed
 
 - **A scanner is worth keeping, and not worth making early.** The start costs more than the scan, so the engine makes one per
-  config, on the first file, and keeps it.
+  config, when it first validates a bundle that has the check on, and keeps it.
 - **Positions** are one-based lines and UTF-8 byte columns, end included. They hold for CRLF, a byte order mark, emoji and a
   private key over several lines.
 - **A document over a limit fails whole**, with no findings: 8 MiB, or too many findings.

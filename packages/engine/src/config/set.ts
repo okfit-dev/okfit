@@ -1680,9 +1680,22 @@ export const resolveBundleSetWith = (
 
 		const bundles: Array<BundleEntry> = [];
 		let ownEntry: BundleEntry | undefined;
+		// A bundle in no declared checkout is the project's own unless a repository of its own holds it, as for its code.
+		const standingIn = (draft: (typeof drafts)[number]) =>
+			Effect.gen(function* () {
+				const elsewhere =
+					draft.within.length > 0 ||
+					(Option.isSome(draft.real) &&
+						(yield* nestedRepositoryOf(draft.real.value, resolved.workingRepository)) !== undefined);
+				if (!elsewhere) return "own" as const;
+				const trusted =
+					draft.within.length > 0 && draft.within.every((name) => resolved.trustedCheckouts.includes(name));
+				return trusted ? ("trusted" as const) : ("untrusted" as const);
+			});
 		for (const draft of drafts) {
 			if (draft === own) {
 				const ownState = yield* placedState(fs, draft);
+				const standing = yield* standingIn(draft);
 				ownEntry = {
 					name: draft.name,
 					root: draft.root,
@@ -1705,6 +1718,7 @@ export const resolveBundleSetWith = (
 					state: ownState,
 					declaredIn: "project",
 					checkout: draft.checkout,
+					...(standing === "own" ? {} : { secretsPolicy: { projectRoot, config: resolved.config, standing } }),
 					purpose: draft.purpose,
 					references: yield* referencesOf(resolved.config, project, repo, presentCheckouts, known),
 					issues: [
@@ -1723,13 +1737,6 @@ export const resolveBundleSetWith = (
 			}
 			const governing = governings.get(draft);
 			if (governing === undefined) continue;
-			// A bundle in no declared checkout is the project's own unless a repository of its own holds it, as for its code.
-			const elsewhere =
-				draft.within.length > 0 ||
-				(Option.isSome(draft.real) &&
-					(yield* nestedRepositoryOf(draft.real.value, resolved.workingRepository)) !== undefined);
-			const trusted = draft.within.length > 0 && draft.within.every((name) => resolved.trustedCheckouts.includes(name));
-			const standing = !elsewhere ? "own" : trusted ? "trusted" : "untrusted";
 			bundles.push({
 				name: draft.name,
 				root: draft.root,
@@ -1748,7 +1755,7 @@ export const resolveBundleSetWith = (
 				state: governing.state,
 				declaredIn: draft.declaredIn,
 				checkout: draft.checkout,
-				secretsPolicy: { projectRoot, config: consumerConfig, standing },
+				secretsPolicy: { projectRoot, config: consumerConfig, standing: yield* standingIn(draft) },
 				purpose: draft.purpose,
 				references: yield* referencesOf(governing.config, project, repo, presentCheckouts, known),
 				issues: governing.issues,

@@ -20,6 +20,7 @@ const REASONS: Readonly<Record<SecretsProblem, string>> = {
 	unreadable: "its config could not be read",
 	malformed: "its config is not valid TOML",
 	"no-rules": "its config has no rules",
+	"nested-extend": "its config extends a file that extends another",
 };
 
 /** Why a bundle was not checked, or is checked by older rules: okfit's own words, never the scanner's. @public */
@@ -88,6 +89,7 @@ export const describeSecrets = (
 			facts: FactGraph.make(),
 			engine: yield* SecretEngine,
 			fileSystem: yield* FileSystem.FileSystem,
+			disk: yield* FileSystem.FileSystem,
 			path: yield* PathService.Path,
 			inputsOf: () => Option.some(input),
 			scope: yield* Effect.scope,

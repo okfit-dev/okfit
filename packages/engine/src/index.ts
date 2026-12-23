@@ -287,6 +287,7 @@ export type { DescribeSecretsInput } from "./secrets/describe.js";
 export { describeSecrets, secretsNote, secretsReason } from "./secrets/describe.js";
 export type {
 	EngineFinding,
+	EngineScan,
 	SecretEngineOptions,
 	SecretEngineScanner,
 	SecretEngineShape,
