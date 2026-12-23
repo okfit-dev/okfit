@@ -1,6 +1,9 @@
 import { useCommand } from "reactive-vscode";
 import * as vscode from "vscode";
 import type { LanguageClient } from "vscode-languageclient/node";
+import { mountCommandFrom } from "./mount-command.js";
+import { notify } from "./notify.js";
+import { plainLabel } from "./plain-label.js";
 import { finishEditCommand } from "./save-after-apply.js";
 import { runRefresh } from "./server-commands.js";
 import { conceptUriFrom, statusPicks } from "./status-picks.js";
@@ -43,11 +46,11 @@ const runEditCommand = async (
 		const result = await executeOnServer<ApplyWorkspaceEditResult>(client, command, args);
 		await finishEditCommand(result, args, fallbackMessage, {
 			open: (target) => vscode.workspace.openTextDocument(vscode.Uri.parse(target)),
-			showError: (message) => void vscode.window.showErrorMessage(message),
-			showWarning: (message) => void vscode.window.showWarningMessage(message),
+			showError: (message) => void notify.error(message),
+			showWarning: (message) => void notify.warning(message),
 		});
 	} catch (error) {
-		void vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
+		void notify.error(error);
 	}
 };
 
@@ -64,7 +67,7 @@ const statusOf = (provider: ConceptsProvider | undefined, uri: string): Status |
 };
 
 /**
- * Registers `okfit.validateBundle`, `okfit.refresh`, `okfit.openConcept`, `okfit.setStatus`,
+ * Registers `okfit.copyMountCommand` and `okfit.openConcept`, which stay in the editor, and `okfit.validateBundle`, `okfit.refresh`, `okfit.setStatus`,
  * `okfit.markVerified` and `okfit.verifyAndMarkStable`, which call the server's `okfit.lsp.*` commands
  * (`tree/wire.ts`'s `OKFIT_COMMANDS`) -- never the same ids. `getClient` and `getProvider` are read fresh on
  * every invocation rather than captured once -- both are rebuilt on every
@@ -75,6 +78,18 @@ export const registerCommands = (
 	getClient: () => LanguageClient | undefined,
 	log: (message: string) => void,
 ): void => {
+	/**
+	 * The concept URI an edit command acts on, or `undefined` when there is none or its bundle is read-only, which is said
+	 * in a dialog. The menus hide the commands there, but a keybinding or another extension reaches the handler anyway.
+	 */
+	const editableUri = (arg: unknown): string | undefined => {
+		const uri = conceptUriFrom(arg, activeDocumentUri());
+		const reason = uri === undefined ? undefined : getProvider()?.readOnlyReason(uri);
+		if (reason === undefined) return uri;
+		void notify.warning(reason);
+		return undefined;
+	};
+
 	/** The server revalidates on watched-file and document events already; this re-requests the concept list and re-publishes the tree. When the server advertises `okfit.lsp.revalidate` (LSP roadmap phase 5), it is asked to run a fresh `full` revalidate first; an older server that does not falls back to the refresh-only behaviour. */
 	useCommand("okfit.validateBundle", async () => {
 		const client = getClient();
@@ -89,7 +104,7 @@ export const registerCommands = (
 			try {
 				await executeOnServer(client, "okfit.lsp.revalidate", []);
 			} catch (error) {
-				void vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
+				void notify.error(error);
 			}
 		} else {
 			log("okfit language server does not advertise okfit.lsp.revalidate -- Validate Bundle only refreshes the tree.");
@@ -104,7 +119,7 @@ export const registerCommands = (
 			execute: client === undefined ? undefined : (command, args) => executeOnServer(client, command, args),
 			supports: (command) => client !== undefined && supportsCommand(client, command),
 			log,
-			showError: (message) => void vscode.window.showErrorMessage(message),
+			showError: (message) => void notify.error(message),
 			refreshTree: async () => getProvider()?.refresh(),
 		});
 	});
@@ -113,7 +128,12 @@ export const registerCommands = (
 		const current = getProvider()?.current;
 		if (current === undefined) return;
 		const items = current.bundles.flatMap((b) =>
-			b.concepts.map((c) => ({ label: c.title, description: c.type, detail: c.id, uri: c.uri })),
+			b.concepts.map((c) => ({
+				label: plainLabel(c.title),
+				description: plainLabel(c.type),
+				detail: plainLabel(c.id),
+				uri: c.uri,
+			})),
 		);
 		const picked = await vscode.window.showQuickPick(items, {
 			matchOnDescription: true,
@@ -121,6 +141,17 @@ export const registerCommands = (
 			placeHolder: "Open an OKF concept",
 		});
 		if (picked) await vscode.window.showTextDocument(vscode.Uri.parse(picked.uri));
+	});
+
+	/** Copies `okfit bundles mount <name>` for a bundle that is not mounted: mounting clones a repository, so a person runs it. */
+	useCommand("okfit.copyMountCommand", async (arg?: unknown) => {
+		const command = mountCommandFrom(arg);
+		if (command === undefined) {
+			log("Copy Mount Command needs a bundle of the OKF Concepts view whose checkout okfit can mount.");
+			return;
+		}
+		await vscode.env.clipboard.writeText(command);
+		void notify.info(`Copied: ${command}`);
 	});
 
 	/** Quick pick over the statuses the concept does not already have (`status-picks.ts`), then `workspace/executeCommand` `okfit.lsp.setStatus [uri, status]`. */
@@ -135,7 +166,7 @@ export const registerCommands = (
 			log("okfit language server is not running -- Set Status is unavailable.");
 			return;
 		}
-		const uri = conceptUriFrom(arg, activeDocumentUri());
+		const uri = editableUri(arg);
 		if (uri === undefined) return;
 		const picks = statusPicks(statusOf(getProvider(), uri));
 		const picked = await vscode.window.showQuickPick(
@@ -153,7 +184,7 @@ export const registerCommands = (
 			log("okfit language server is not running -- Mark Verified is unavailable.");
 			return;
 		}
-		const uri = conceptUriFrom(arg, activeDocumentUri());
+		const uri = editableUri(arg);
 		if (uri === undefined) return;
 		await runEditCommand(client, "okfit.lsp.markVerified", [uri], "okfit.markVerified failed.");
 	});
@@ -165,7 +196,7 @@ export const registerCommands = (
 			log("okfit language server is not running -- Mark Verified and Stable is unavailable.");
 			return;
 		}
-		const uri = conceptUriFrom(arg, activeDocumentUri());
+		const uri = editableUri(arg);
 		if (uri === undefined) return;
 		await runEditCommand(client, "okfit.lsp.verifyAndMarkStable", [uri], "okfit.verifyAndMarkStable failed.");
 	});

@@ -1,0 +1,51 @@
+/**
+ * Which workspace folder decides what a bundle root is, when several serve it: the rule the registry's handles and the
+ * `okfit/bundles` rows share, so that neither depends on the folder that happened to resolve first or last.
+ *
+ * @packageDocumentation
+ */
+
+import type { BundleEntry, BundleSet } from "@okfit/engine";
+import { Option } from "effect";
+
+/** What a workspace folder resolved a root to: its entry, and whether the bundle is that folder's own. */
+export interface Seen {
+	readonly folder: string;
+	readonly entry: BundleEntry;
+	readonly own: boolean;
+}
+
+/** What a root is for all the folders that serve it at once. */
+export interface Serving {
+	/** The folder whose entry is taken, whole: the first whose own bundle the root is, else the first. */
+	readonly decides: Seen;
+	/** The narrowest access any of them sees. */
+	readonly access: "read" | "read-write";
+	/** Whether it is the own bundle of every one of them: one that a folder mounts is another repository's text there. */
+	readonly own: boolean;
+	/** The entry that makes it read-only, with its own reason: the deciding folder's when it is, else the first that is. */
+	readonly readOnlyEntry: BundleEntry | undefined;
+}
+
+/** Whether `entry` is the project's own bundle in `set`. */
+export const isOwn = (set: BundleSet, entry: BundleEntry): boolean =>
+	Option.isSome(set.own) && set.own.value.root === entry.root;
+
+/** What `folder` sees of `entry`, an entry of its `set`. */
+export const seenIn = (folder: string, set: BundleSet, entry: BundleEntry): Seen => ({
+	folder,
+	entry,
+	own: isOwn(set, entry),
+});
+
+/** What the root is for `seen`, the folders that serve it, in workspace folder order; there is at least one. */
+export const servingOf = (seen: readonly [Seen, ...ReadonlyArray<Seen>]): Serving => {
+	const decides = seen.find(({ own }) => own) ?? seen[0];
+	const readOnly = [decides, ...seen].find(({ entry }) => entry.access === "read");
+	return {
+		decides,
+		access: readOnly === undefined ? "read-write" : "read",
+		own: seen.every(({ own }) => own),
+		readOnlyEntry: readOnly?.entry,
+	};
+};

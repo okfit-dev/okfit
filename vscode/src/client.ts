@@ -1,9 +1,10 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import * as vscode from "vscode";
 import type { LanguageClientOptions, ServerOptions } from "vscode-languageclient/node";
-import { LanguageClient, TransportKind } from "vscode-languageclient/node";
+import { ErrorCodes, LanguageClient, ResponseError, TransportKind } from "vscode-languageclient/node";
 import { CONFIG_GLOB, DOCUMENT_SELECTOR, LOCAL_CONFIG_GLOB } from "./config-glob.js";
 import { nextCandidate } from "./next-candidate.js";
+import { notify } from "./notify.js";
 import type { ServerLaunch } from "./resolve-server.js";
 import { resolveServer } from "./resolve-server.js";
 import type { ServerVersionDeps } from "./server-version.js";
@@ -57,15 +58,33 @@ const disposeAll = (disposables: ReadonlyArray<vscode.Disposable>): void => {
 	for (const disposable of disposables) disposable.dispose();
 };
 
+/** Whether a request failed because the client stopped or its connection closed, which the library says nothing about. */
+const isClientGone = (error: unknown): boolean =>
+	error instanceof ResponseError &&
+	(error.code === ErrorCodes.PendingResponseRejected || error.code === ErrorCodes.ConnectionInactive);
+
 const clientOptions = (
 	fileEvents: ReadonlyArray<vscode.FileSystemWatcher>,
 	trusted: boolean,
+	send: (command: string, args: ReadonlyArray<unknown>) => Promise<unknown>,
 ): LanguageClientOptions => ({
 	documentSelector: [...DOCUMENT_SELECTOR],
 	synchronize: { fileEvents: [...fileEvents] },
 	outputChannelName: "okfit language server",
 	// A workspace in restricted mode is told to the server, which then runs no profile code (workspace-trust.ts).
 	initializationOptions: initializationOptionsOf(trusted),
+	middleware: {
+		// A server command run by a quick fix. The library's own path (`next`) shows a refusal with the server's message as it
+		// is, and that can quote a bundle's text, so the request is made here and its failure goes through `notify`.
+		executeCommand: async (command, args) => {
+			try {
+				return await send(command, args);
+			} catch (error) {
+				if (!isClientGone(error)) void notify.error(error);
+				return undefined;
+			}
+		},
+	},
 });
 
 export interface ClientDeps {
@@ -173,11 +192,8 @@ export const startClient = async (deps: ClientDeps): Promise<StartedClient> => {
 	if (candidates.length === 0) {
 		// A host Node too old for the bundled server, with no `node` that is safe to use: nothing is started. Trusting the
 		// workspace restarts the client (extension.ts), which looks again.
-		void vscode.window
-			.showErrorMessage(
-				`okfit language server did not start: ${notes.at(-1) ?? "no server could be resolved."}`,
-				"Open Output",
-			)
+		void notify
+			.error(`okfit language server did not start: ${notes.at(-1) ?? "no server could be resolved."}`, "Open Output")
 			.then((selection) => {
 				if (selection === "Open Output") deps.show();
 			});
@@ -193,11 +209,13 @@ export const startClient = async (deps: ClientDeps): Promise<StartedClient> => {
 		const launch = candidates[index] as ServerLaunch;
 		const isLast = index === candidates.length - 1;
 		const watchers = createWatchers();
-		const client = new LanguageClient(
+		const client: LanguageClient = new LanguageClient(
 			"okfit.lsp",
 			"okfit language server",
 			serverOptions(launch),
-			clientOptions(watchers, trusted),
+			clientOptions(watchers, trusted, (command, args) =>
+				client.sendRequest("workspace/executeCommand", { command, arguments: args }),
+			),
 		);
 		try {
 			await client.start();
@@ -214,11 +232,8 @@ export const startClient = async (deps: ClientDeps): Promise<StartedClient> => {
 			// explicit `okfit.lsp.serverPath` change, including after the very
 			// first failed start -- its `onDidChangeConfiguration` listener is
 			// registered before that first attempt runs.
-			void vscode.window
-				.showErrorMessage(
-					`okfit language server failed to start (${launch.source}: ${targetOf(launch)}).`,
-					"Open Output",
-				)
+			void notify
+				.error(`okfit language server failed to start (${launch.source}: ${targetOf(launch)}).`, "Open Output")
 				.then((selection) => {
 					if (selection === "Open Output") deps.show();
 				});

@@ -207,6 +207,8 @@ export type {
 	SetNeighbors,
 } from "./query/ConceptQuery.js";
 export { ConceptQuery } from "./query/ConceptQuery.js";
+export type { BundleRow, BundleRowsOptions } from "./render/bundleRows.js";
+export { bundleRows } from "./render/bundleRows.js";
 export { BundlesEnvelope, bundlesEnvelope } from "./render/bundles.js";
 export type { ProfileDescription } from "./render/context.js";
 export {

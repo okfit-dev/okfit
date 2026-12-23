@@ -922,6 +922,47 @@ describe("the engine's folders", () => {
 		).pipe(Effect.provide(foldersPlatform)),
 	);
 
+	it.effect("a root's inputs come from the folder whose own bundle it is, else the first by order", () =>
+		withDir("okfit-folders-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"kb/okfit.toml": '[bundle]\npath = "docs"\nprofile = "none"\n\n[lint]\nmissing_index = "error"\n',
+					"kb/docs/okfit.toml": OWN,
+					"kb/docs/index.md": "# Kb\n",
+					"a/okfit.toml": '[bundles.in-a]\npath = "../kb/docs"\n',
+					"b/okfit.toml": '[bundles.in-b]\npath = "../kb/docs"\n',
+				});
+				const kb = join(dir, "kb");
+				const root = join(kb, "docs");
+				const [a, b] = [join(dir, "a"), join(dir, "b")];
+				const engine = yield* build();
+				const name = Effect.map(engine.bundles(), (listed) => {
+					assert.lengthOf(listed, 1);
+					return Option.getOrThrow(listed[0]?.entry ?? Option.none()).name;
+				});
+				// The order is the caller's, not that of the events.
+				yield* send(engine, [added({ ...folderAt(b), order: 1 })]);
+				assert.strictEqual(yield* name, "in-b");
+				yield* send(engine, [added({ ...folderAt(a), order: 0 })]);
+				assert.strictEqual(yield* name, "in-a");
+				const mounted = yield* engine.configRevision(root);
+
+				yield* send(engine, [added({ ...folderAt(kb), order: 2 })]);
+				assert.strictEqual(yield* name, "docs");
+				const own = yield* engine.configRevision(root);
+				assert.isAbove(own, mounted);
+
+				// A folder that is not the one it takes them from changes nothing.
+				yield* send(engine, [{ _tag: "FolderRemoved", folder: a }]);
+				assert.strictEqual(yield* name, "docs");
+				assert.strictEqual(yield* engine.configRevision(root), own);
+				yield* send(engine, [{ _tag: "FolderRemoved", folder: kb }]);
+				assert.strictEqual(yield* name, "in-b");
+				assert.isAbove(yield* engine.configRevision(root), own);
+			}),
+		).pipe(Effect.provide(foldersPlatform)),
+	);
+
 	it.effect("removing a folder clears what only it reached", () =>
 		withDir("okfit-folders-", (dir) =>
 			Effect.gen(function* () {

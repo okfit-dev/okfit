@@ -228,6 +228,7 @@ src/
                                 `stage` reads a file and records nothing; the ConfigActions its Fate yields are applied in the
                                 apply turn. Staged, Fate, ConfigAction, Rejection, SourceState, ConfigDelta
     folders.ts              -- makeFolders: which folders are known, what each resolves to, the roots they reach
+                                (a root's inputs: the first folder by `FolderInput.order` whose own bundle it is, else the first)
     resolveFolder.ts        -- resolveFolder: one folder's resolution from last good config values, as a plan of ConfigActions
                                 that records nothing until the resolution's outcome is known
     render.ts               -- renderDiagnostics, rejectionDiagnostics (a rejection's text is untrusted)
@@ -508,6 +509,9 @@ src/
     query.ts                         -- ConceptSummary, toConceptSummary, Query{List,Get,Neighbors}Envelope + builders
     set.ts                           -- collectSet, describeBundle (the `bundles` entry of one bundle), setEnvelope (the JSON envelope of a run
                                     over a set, shared by the CLI and the MCP server), setLevelFindings (the findings of the set itself)
+    bundleRows.ts                    -- bundleRows, BundleRow: one row per declared bundle (what `describeBundle` says, `own`, purpose, description,
+                                    `read_only_by`; `concepts` null when absent or unloadable), raw text; MCP's `list_bundles` and the LSP's
+                                    `okfit/bundles` answer from it, the second with the bundles it already holds (`load`)
     stale.ts                         -- staleSetReport (the stale envelope of a run over entries of a set, as `okfit stale --format json` prints it)
     plainLine.ts                     -- plainLine, untrustedLine (500), UNTRUSTED_LINE_CAP: thin wrappers over the kit's `UntrustedText.line` (invisible/bidi/TAG removed, controls, breaks and blank fillers to a space, whitespace collapsed; a joiner between pictographs kept); names and paths use `UntrustedText.verbatim` directly, and the CLI's oneLine calls `UntrustedText.line` in `whitespace: "preserve"` mode
     source.ts                        -- DiagnosticSource (the typed set: core's CodeSource and "migrate"), KNOWN_SOURCES, ReportSource (the open string of published JSON)

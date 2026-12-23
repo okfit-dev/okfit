@@ -109,6 +109,12 @@
 				"title": "Mark Verified and Stable",
 				"category": "OKF",
 				"icon": "$(verified-filled)"
+			},
+			{
+				"command": "okfit.copyMountCommand",
+				"title": "Copy Mount Command",
+				"category": "OKF",
+				"icon": "$(copy)"
 			}
 		],
 		"menus": {
@@ -136,6 +142,10 @@
 				{
 					"command": "okfit.verifyAndMarkStable",
 					"when": "okfit.isConcept && okfit.hasVerifyAndMarkStable"
+				},
+				{
+					"command": "okfit.copyMountCommand",
+					"when": "false"
 				}
 			],
 			"view/title": [
@@ -180,6 +190,16 @@
 					"command": "okfit.verifyAndMarkStable",
 					"when": "viewItem == okfit.concept && okfit.hasVerifyAndMarkStable",
 					"group": "okfit@1"
+				},
+				{
+					"command": "okfit.copyMountCommand",
+					"when": "viewItem == okfit.bundle.mountable",
+					"group": "inline"
+				},
+				{
+					"command": "okfit.copyMountCommand",
+					"when": "viewItem == okfit.bundle.mountable",
+					"group": "okfit@1"
 				}
 			]
 		}
@@ -190,6 +210,7 @@
 		"@effect/platform-node": "catalog:effected",
 		"@effect/vitest": "catalog:effected",
 		"@effected/commands": "catalog:effected",
+		"@effected/kit": "catalog:effected",
 		"@effected/memfs": "catalog:effected",
 		"@okfit/lsp": "workspace:*",
 		"@types/node": "catalog:effected",

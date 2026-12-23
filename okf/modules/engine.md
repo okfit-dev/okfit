@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T05:45:16Z
+  at: 2026-12-23T06:15:51Z
 x-okfit-integrity:
   generated:
-    body: 76f2b4cdbed935ac
+    body: ae71633e26a6a5bd
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -545,7 +545,7 @@ lexical check before any disk access and `confinedReal` after), `referenceValues
 one enumeration of values that may be references) and `referenceFindings`, the body of the `references` check.
 `graph/runSet.ts#runSetGraph` builds each bundle's graph and the cross-bundle edges
 (`reference` and `sibling`). `render/set.ts#collectSet` flattens a set run into
-findings that name their bundle, the `bundles` array and the concept total; `describeBundle` is one `bundles` entry, `setEnvelope` the JSON envelope of a set run and `setLevelFindings` the findings of the set itself, all shared by the CLI and the MCP server, and `render/stale.ts#staleSetReport` the stale envelope of a set run. `render/plainLine.ts` exports `plainLine` and `stripHidden`, the one sanitizer for untrusted text. The
+findings that name their bundle, the `bundles` array and the concept total; `describeBundle` is one `bundles` entry, `setEnvelope` the JSON envelope of a set run and `setLevelFindings` the findings of the set itself, all shared by the CLI and the MCP server. `render/bundleRows.ts#bundleRows` answers one row per declared bundle, present or not (the shared fields, whether it is the project's own, its purpose, description and concept count), as raw text each front end cleans: the MCP server's `list_bundles` and the language server's `okfit/bundles` both answer from it. `render/stale.ts#staleSetReport` is the stale envelope of a set run. `render/plainLine.ts` exports `plainLine` and `stripHidden`, the one sanitizer for untrusted text. The
 envelope builders in `render/` take the optional `bundles`, `config_sources`,
 `cross_edges` and `by_bundle` keys. `init/gitignore.ts#ensureLocalConfigIgnored` is
 `init`'s `.gitignore` step. `confinement.ts#classifyLink` words a refused link ([A
@@ -1018,8 +1018,10 @@ attempt while that checkout's new file is at fault in the retry, the folder is
 first read in the retry are neither recorded nor rejected. A folder seen for
 the first time fails as it did before the rule.
 
-The roots a folder reaches become bundles with inputs taken from the first
-`present` entry that holds them. A pin keeps its inputs over a folder's. A root
+The roots a folder reaches become bundles with inputs taken from the `present`
+entry of the first folder whose own bundle the root is, else from the first `present`
+entry that holds them. Folders are read by `FolderInput.order`, then in the order they
+were added. A pin keeps its inputs over a folder's. A root
 no folder reaches any more loses its inputs and its result, and the engine releases
 its sources and the facts derived from them. A removed folder's sources, and those of
 a config file that leaves the record, are released too; a pinned root's sources and

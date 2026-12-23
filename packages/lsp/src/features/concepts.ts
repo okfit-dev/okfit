@@ -58,6 +58,12 @@ export interface ConceptSummary {
 export interface BundleSummary {
 	readonly root: string;
 	readonly rootUri: string;
+	/** The bundle's name in the project's set, as one plain line. */
+	readonly name: string;
+	/** Whether it is the project's own bundle, not one mounted from another repository. */
+	readonly own: boolean;
+	/** `read` for a bundle the server refuses to edit: any workspace folder resolves it into a read checkout. */
+	readonly access: "read" | "read-write";
 	readonly profile: string | undefined;
 	readonly concepts: ReadonlyArray<ConceptSummary>;
 }
@@ -69,8 +75,13 @@ export interface ConceptsResult {
 
 /** Params of `okfit/bundleChanged`. @public */
 export interface BundleChangedParams {
+	/** The bundle root; for `set`, the workspace folder whose set changed. */
 	readonly rootUri: string;
-	readonly reason: "revalidated" | "dropped";
+	/**
+	 * `revalidated`: the bundle was validated again. `dropped`: it is served no more. `set`: the folder's set gained or lost
+	 * a bundle, or a mounted one became present, not mounted or invalid.
+	 */
+	readonly reason: "revalidated" | "dropped" | "set";
 }
 
 /** The request method name. @public */
@@ -122,6 +133,9 @@ const bundleSummary = (handle: SessionHandle, now: DateTime.Utc): Effect.Effect<
 		return Option.map(bundle, (loaded) => ({
 			root: handle.bundleRoot,
 			rootUri: LspUri.fromPath(handle.bundleRoot, URI_OPTIONS),
+			name: untrustedLine(handle.name),
+			own: handle.own,
+			access: handle.access,
 			profile: profileOf(handle),
 			concepts: summarise(loaded, now, signals, handle.own),
 		}));
@@ -193,8 +207,10 @@ export const registerConcepts = (
 					handles,
 					(handle) =>
 						Effect.gen(function* () {
-							const bundle = yield* handle.session.bundle();
-							if (Option.isSome(bundle)) return;
+							if (Option.isSome(yield* handle.session.bundle())) return;
+							// A folder that joined the root while the folders were warmed can have scheduled it: that run is the warm-up.
+							yield* handle.scheduler.settle;
+							if (Option.isSome(yield* handle.session.bundle())) return;
 							const alreadyWarmed = yield* Ref.modify(warmed, (set) => {
 								if (set.has(handle.bundleRoot)) return [true, set] as const;
 								return [false, new Set(set).add(handle.bundleRoot)] as const;
@@ -220,7 +236,8 @@ export const registerConcepts = (
  * Sends `okfit/bundleChanged` for `root`: the server calls this from the
  * registry's `onRevalidate` and `onDispose` callbacks, after `publish`/`clear`
  * respectively, so a client's re-fetch of `okfit/concepts` sees the
- * already-published diagnostics.
+ * already-published diagnostics, and from `onSetChanged`, with the workspace
+ * folder as `root`.
  *
  * @public
  */

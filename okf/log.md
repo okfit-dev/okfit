@@ -42,6 +42,12 @@
 * Updated Core
 * Updated Core
 * Updated The profile contract
+* Updated LSP
+* Updated MCP
+* Updated Several bundles, mounted bundles and visibility
+* Updated The MCP server serves the bundle set one bundle per call, chosen by a bundle input
+* Updated The language server serves every present bundle, one bundle per document, chosen by path
+* Updated Two narrow interrupt windows in the LSP session registry are documented, not closed
 
 ## 2026-12-22
 

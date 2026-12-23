@@ -61,6 +61,8 @@ export interface Harness {
 		predicate: (notification: RecordedNotification) => boolean,
 		timeout?: Duration.Input,
 	) => Effect.Effect<RecordedNotification, "no notification">;
+	/** Every notification of any method received and not yet taken by `nextNotification`, taken without waiting for more. */
+	readonly pollNotifications: Effect.Effect<ReadonlyArray<RecordedNotification>>;
 	/** Every server-to-client request the harness's client answered, recorded in arrival order. */
 	readonly serverRequests: Array<{ readonly method: string; readonly params: unknown }>;
 	/**
@@ -164,6 +166,7 @@ export const makeHarness: Effect.Effect<Harness, never, Scope.Scope> = Effect.ge
 		drainUntil,
 		pollPublished,
 		nextNotification,
+		pollNotifications: Queue.clear(notifications),
 		serverRequests,
 		onServerRequest,
 	};

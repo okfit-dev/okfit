@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T21:31:28Z
+  at: 2026-12-23T06:09:29Z
 x-okfit-integrity:
   generated:
-    body: 2e95c479ee38efce
+    body: 5c28b7e4afd8e0fc
 ---
 
 # LSP
@@ -113,9 +113,11 @@ folder. When the client declares `workspace.didChangeWatchedFiles.dynamicRegistr
 `relativePatternSupport`, the server registers one `workspace/didChangeWatchedFiles` registration
 (id `okfit-profile-files`, `features/profileWatchers.ts`) whose patterns are relative to each
 file's own directory and name the engine's resolved real paths, never text from a manifest; it
-is made after `initialized`, moved when the set of files moves, and capped at 256 profile files (the user's grants file is watched besides, outside the cap). A file whose
+is made after `initialized`, moved when the set of files moves, and capped at 256 profile files (`MAX_WATCHED_PROFILE_FILES`). The user's grants file is
+watched besides, outside the cap, and so are the directories of the set's mounts, at most 256 of them by a bound of their own
+(`MAX_WATCHED_MOUNTS`, below). A path whose
 name holds a glob character is not watched. A client that refuses it is asked once. The server reads
-and watches nothing outside the files the engine confined. A watched change reaches the engine as a
+and watches no profile file the engine did not confine. A watched change reaches the engine as a
 `ConfigChanged` for the file, which reloads the profile through the gate the first load went through
 (no module is imported when `allow_code` is now not true, the repository is not granted or the checkout is untrusted, and no restart
 is needed). The user's grants file (`profileGrantsPath`) is watched in the same registration, so `okfit trust` or `okfit untrust` in a terminal
@@ -263,7 +265,8 @@ own extensions and leaves vendor prefixes to implementations. The
 [VS Code Extension](vscode-extension.md)'s OKF Concepts tree view and
 Language Status item are the first consumer.
 `INITIALIZE_RESULT.capabilities.experimental` advertises `{ okfitConcepts:
-true }` so a client can feature-detect the pair before calling either.
+true, okfitBundles: true }`: the first for this pair, the second for
+`okfit/bundles` below, so a client can feature-detect before calling either.
 `okfit/concepts` warms up every current workspace folder that has never
 been resolved, and runs a first `full` revalidate for any bundle root that
 has never loaded -- **at most once per bundle root per session**: the root
@@ -275,14 +278,72 @@ wires `registerConcepts`'s `forgetWarmup` into the session registry's
 changed the root's entry) and `onConfigAccepted` (a config file of the root's
 folder was accepted) callbacks, so a fixed config or a re-added folder is
 retried on its next warm-up. It then answers from every live
-session's last-loaded bundle, each concept carrying its `tier`, `integrity`,
-`stale` and `staleness` alongside the derived `status` (`draft`, `stable`,
+session's last-loaded bundle. Each bundle carries its `root`, `rootUri` and
+`profile`, its `name` in the set (as one plain line), `own` (`true` only for the
+project's own bundle) and `access` (`read` when any workspace folder resolves
+it into a read checkout, else `read-write`), so a client labels a bundle
+without guessing from its directory. Each concept carries its `tier`,
+`integrity` and `stale` alongside the derived `status` (`draft`, `stable`,
 `deprecated` or `unknown`) and, for an unknown status only, `rawStatus`, the
 value as written; `okfit/bundleChanged` is sent from the
 registry's own revalidate and dispose callbacks, after diagnostics for the
 same change have already published, so a client that re-fetches
 `okfit/concepts` on this notification never races the diagnostics it would
 otherwise cross-reference.
+
+`okfit/bundles` (`src/features/bundles.ts#registerBundles`) answers every bundle
+the workspace folders' sets declare, present or not, where `okfit/concepts`
+answers loaded bundles only. A row has the `root`, `rootUri`, `name`, `path`,
+`own`, `access`, `state` (`present`, `not-mounted` or `invalid`), `purpose`,
+`description` and `concepts` the engine's `bundleRows` gives, the helper MCP's
+`list_bundles` answers from too. It adds `readOnlyReason`, why the server refuses
+an edit, for a `read` bundle, and `mount`, the checkout to pass to
+`okfit bundles mount`, for a not-mounted bundle whose checkout okfit manages and
+is missing. A bundle that is not mounted, invalid or cannot be loaded is a row
+with `concepts: null`, never an error. Every request resolves each folder's set
+afresh and warms nothing up. Rows are in declaration order, and a root two
+folders declare is one row with the narrowest access. Names and prose come from other repositories,
+so each is one plain line; a client shows them as text, never as markdown.
+
+`okfit/bundleChanged` has three reasons. `revalidated` and `dropped` name a bundle
+root. `set` names the workspace folder: its resolved set gained or lost a bundle,
+or a bundle mounted into it became present, not mounted or invalid. It is sent
+once per change, since the registry (`session/registry.ts`, `onSetChanged`)
+compares each resolution with the folder's last one and stores it in one step. A
+folder's first resolution is not a change, and the project's own bundle is served
+whatever its state, so its coming and going shows as `revalidated` and `dropped`. The server
+resolves a folder again when a watched path is at, under or above a declared
+checkout or bundle whose presence on disk no longer matches the last resolution
+(`registry.moved`). An editor reports a directory removed as a whole as one event
+that no `**/*.md` pattern matches, so the server also asks a client that supports
+dynamic registration to watch each of those directories, and every directory above
+one inside its project (`registry.mountPaths`), in the registration that holds the
+profile files. At most 256 are watched. What a project's own config names comes
+first, for every workspace folder; what the checkouts hold follows, one directory of
+each checkout in turn, because another repository can decide how many bundles a
+checkout has and must not crowd out the rest. A directory past the bound is still
+right in every answer, only later: when one goes as a whole, the next full
+revalidate, save, or `okfit/bundles` request resolves the folder and sends the `set`.
+
+A bundle root that two workspace folders serve (a project that mounts a repository,
+beside that repository's checkout as a folder of its own) has one session. One
+folder decides what it is, by a fixed rule (`session/serving.ts`): the first, in
+workspace folder order, for which the bundle is its own `[bundle]`, else the first that
+serves it. The handle takes that folder's entry whole (name, config, profile, code
+state, project root), never a part of another's, and never by who resolved first or
+last. Three answers are for all the folders: `access` is `read` when any of them sees
+`read`; `own` is true only when it is the own bundle of each, since where one mounts it
+its text is another repository's; and the reason it is read-only is that of the deciding
+folder when it is the one that sees `read`, else of the first that does, whole. The
+registry installs a new handle and revalidates when another folder decides with a
+different view, when the deciding folder's view changes, or when the access changes: a
+folder added, removed, starting or stopping to serve the root, or its config edited. A
+change in any other folder does nothing, so asking again changes nothing. The engine
+validates the root by the same rule, given each folder's place in the workspace
+(`FolderInput.order`). An `okfit/bundles` row follows it too, among the folders that hold
+the bundle when any does; its `own` is false when any folder mounts it, so a client that
+hides a project's own missing bundle still shows one that is a missing mount. Only
+folders the server has resolved count; `okfit/concepts` and `okfit/bundles` resolve every one.
 
 ## The transport seam
 

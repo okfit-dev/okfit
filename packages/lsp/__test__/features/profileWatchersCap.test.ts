@@ -1,6 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { MAX_WATCHED_PROFILE_FILES, makeProfileWatchers } from "../../src/features/profileWatchers.js";
+import {
+	MAX_WATCHED_MOUNTS,
+	MAX_WATCHED_PROFILE_FILES,
+	makeProfileWatchers,
+} from "../../src/features/profileWatchers.js";
 import type { LspTransportShape } from "../../src/protocol/LspTransport.js";
 import type { SessionRegistryShape } from "../../src/session/registry.js";
 
@@ -61,5 +65,29 @@ describe("the watched-file cap", () => {
 			const [only] = registered;
 			assert.isTrue((only ?? []).some((watcher) => watcher.globPattern.pattern === "profile-grants.json"));
 		}),
+	);
+
+	it.effect(
+		"cuts the mount directories at their own cap, from the end, and neither the grants nor the profile files",
+		() =>
+			Effect.gen(function* () {
+				const files = Array.from({ length: MAX_WATCHED_PROFILE_FILES }, (_, i) => `/a/p${i}/okfit-profile.toml`);
+				// The last names sort first: the cap must keep the order it is given, not an order of its own.
+				const mounts = Array.from({ length: MAX_WATCHED_MOUNTS + 50 }, (_, i) => `/m/${String(9999 - i)}`);
+				const { registered, transport, registry } = harness(files);
+				const watchers = yield* makeProfileWatchers(
+					transport,
+					registry,
+					() => true,
+					Effect.succeed([GRANTS]),
+					Effect.succeed(mounts),
+				);
+				yield* watchers.sync;
+				const paths = (registered[0] ?? []).map((watcher) => watcher.globPattern.pattern);
+				assert.lengthOf(paths, 1 + MAX_WATCHED_PROFILE_FILES + MAX_WATCHED_MOUNTS);
+				assert.include(paths, "profile-grants.json");
+				assert.include(paths, String(9999 - (MAX_WATCHED_MOUNTS - 1)));
+				assert.notInclude(paths, String(9999 - MAX_WATCHED_MOUNTS));
+			}),
 	);
 });

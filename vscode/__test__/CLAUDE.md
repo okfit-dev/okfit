@@ -8,9 +8,15 @@ The root `vitest.config.ts` lists this package as a Vitest project. Tests live h
 ```text
 __test__/
   assert-version.test.ts  # lib/assert-version.sh's tag-vs-package.json version check
+  bundle-tree.test.ts     # buildTree over declared bundles (read-only, not mounted, invalid), context values,
+                           # readOnlyReasonFor, and the status item naming the bundle as plain text
+  commands.test.ts        # the edit commands refuse a read-only bundle and Copy Mount Command, over a fake `vscode`
   debounce.test.ts        # createDebouncer's trailing-edge coalescing, with fake timers
   manifest.test.ts        # Marketplace-manifest field and packaging assertions
+  mount-command.test.ts   # mountCommandFrom withholds every name that is not one the config accepts
   next-candidate.test.ts  # nextCandidate's keep/try-next decision
+  notify.test.ts          # no file but src/notify.ts raises a notification
+  provider.test.ts        # ConceptsProvider over a fake `vscode` and client: icons, context values, the capability, a failed okfit/bundles
   resolve-server.test.ts  # resolveServer's candidate-list priority order, including the
                            # minServerVersion gate on workspace candidates, and outdatedNotice
   save-after-apply.test.ts # saveAfterApply's save-or-skip decision, with a fake document
@@ -22,6 +28,7 @@ __test__/
   status-model.test.ts    # statusFor's Language Status item text/detail/severity
   status-picks.test.ts    # statusPicks and conceptUriFrom
   tree-model.test.ts      # tree node shape helpers for the OKF Concepts view
+  wire.test.ts            # src/tree/wire.ts's copied interfaces against the server's source, member by member
   client.test.ts          # startClient over a fake `vscode` and `vscode-languageclient/node` (vi.mock): the bundled server only,
                            # told `workspaceTrusted: false`, while the workspace is untrusted; trust is re-read on every start
   node-on-path.test.ts    # findNodeOnPath: absolute entries only, nothing inside a workspace folder (own, real or directory path), Windows

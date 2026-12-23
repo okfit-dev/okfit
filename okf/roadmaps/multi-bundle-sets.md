@@ -1,7 +1,7 @@
 ---
 type: Roadmap
 title: Several bundles, mounted bundles and visibility
-description: "The epic that lets okfit work on more than one bundle and on a bundle in another repository: slice 1 (the bundle set, the local config and named references), slice 2 (mounts) and slice 3 (the access guard hook, okfit bundles submit and okfit bundles settle) are built and released; slice 4 (front ends) is four pieces, of which the MCP server is built and released (pull request 584, release 585), the language server is built and released (pull request 588, release 589), the CLI paths and picker are built and released (cli 0.22.0), and the VS Code extension follows issue 419; the okfit-action repository and code in another repository remain."
+description: "The epic that lets okfit work on more than one bundle and on a bundle in another repository: slice 1 (the bundle set, the local config and named references), slice 2 (mounts) and slice 3 (the access guard hook, okfit bundles submit and okfit bundles settle) are built and released; slice 4 (front ends) is four pieces, of which the MCP server is built and released (pull request 584, release 585), the language server is built and released (pull request 588, release 589), the CLI paths and picker are built and released (cli 0.22.0), and the VS Code extension shows every declared bundle (issue 730, not released); the okfit-action repository and code in another repository remain."
 status: draft
 x-okfit-gate: A code repository mounts two bundles from a private knowledge repository, an agent reads both and writes to the one it is allowed to, okfit validate reports on each bundle and on the references between them, and the same repository checked out without the mounts still works.
 stale_after: 2027-02-27T00:00:00Z
@@ -17,10 +17,10 @@ sources:
     title: The bundle set model slice 1 built.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T04:59:14Z
+  at: 2026-12-23T04:21:05Z
 x-okfit-integrity:
   generated:
-    body: 1bad097aba76e361
+    body: 540803d1b88445d2
   verified:
     by: human:spencer
     at: 2026-12-08T19:45:53Z
@@ -166,7 +166,13 @@ Slice 4 is four pieces, designed and built one at a time, in this order.
    enough; and loading the drift previews lazily instead of for every ready bundle at once.
    What a refused bundle does to the exit code is decided, not a follow-up: there is no
    config option (see the exit-code consequence in that Decision).
-4. **The VS Code extension** shows bundles, access and state, after issue 419.
+4. **The VS Code extension shows the set (built, not released: issues 725 to 728 and
+   730).** The explorer has a node per declared bundle, by name, with a lock when it is
+   read-only and its state when it is not loaded; a missing mount copies the
+   `okfit bundles mount` command that would put it in place. No edit is offered in a
+   read-only bundle. The language server answers `okfit/bundles` and says when a set
+   changes. See [VS Code Extension](../modules/vscode-extension.md) and
+   [LSP](../modules/lsp.md).
 
 Routers, authoring skills and publications learn about bundles along the way. The
 publications rule (a private bundle rendering into a public surface) moves to the
@@ -189,7 +195,6 @@ written form and the present or absent checks.
 
 - `okfit mv` neither rewrites nor lists a path field that names the moved concept by a relative
   path into a sibling bundle ([limitation](../limitations/mv-cross-bundle-references.md)).
-- The VS Code extension serves one bundle ([limitation](../limitations/single-bundle-front-ends.md)).
 - An id several bundles hold and `mv` still need one bundle
   ([limitation](../limitations/one-bundle-commands.md)).
 - Drift is not reported for a render source in another bundle (#720).

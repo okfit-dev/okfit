@@ -86,10 +86,24 @@ describe("extension manifest", () => {
 		const groups = new Set((contextMenu ?? []).map((e) => e.group));
 		expect(groups.has("inline")).toBe(true);
 		expect(groups.has("okfit@1")).toBe(true);
-		// okfit.verifyAndMarkStable carries its own key; its own describe block covers it.
-		for (const entry of (contextMenu ?? []).filter((e) => e.command !== "okfit.verifyAndMarkStable")) {
+		// okfit.verifyAndMarkStable carries its own key and okfit.copyMountCommand is no edit; each has its own test.
+		const others = ["okfit.verifyAndMarkStable", "okfit.copyMountCommand"];
+		for (const entry of (contextMenu ?? []).filter((e) => !others.includes(e.command))) {
 			expect(entry.when).toBe("viewItem == okfit.concept && okfit.hasActions");
 		}
+	});
+
+	it("offers Copy Mount Command on a mountable bundle only, never in the palette, which has no node to copy from", () => {
+		const { commands, menus } = manifest.contributes as {
+			commands: Array<{ command: string; category?: string }>;
+			menus: Record<string, Array<{ command: string; when?: string }>>;
+		};
+		const of = (menu: string) => (menus[menu] ?? []).filter((entry) => entry.command === "okfit.copyMountCommand");
+		expect(commands.find((entry) => entry.command === "okfit.copyMountCommand")?.category).toBe("OKF");
+		expect(of("commandPalette").map((entry) => entry.when)).toEqual(["false"]);
+		expect(new Set(of("view/item/context").map((entry) => entry.when))).toEqual(
+			new Set(["viewItem == okfit.bundle.mountable"]),
+		);
 	});
 
 	it("gives okfit.setStatus and okfit.markVerified the same view/item/context group membership", () => {

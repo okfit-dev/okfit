@@ -62,6 +62,11 @@ export interface FolderInput {
 	readonly resolve: ResolveProjectConfigInput;
 	/** `provideConfig`'s `discoveryCwd`. */
 	readonly discoveryCwd: string;
+	/**
+	 * Where the folder stands among the folders, lowest first: which of several that hold one root its inputs come from.
+	 * Folders with the same order, or none (0), stand in the order they were first added.
+	 */
+	readonly order?: number | undefined;
 }
 
 /**

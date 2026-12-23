@@ -15,6 +15,11 @@ const METHOD = "workspace/didChangeWatchedFiles";
 const REGISTRATION_ID = "okfit-profile-files";
 /** The most profile files one registration watches: a profile is two files, and a window holds a handful of profiles. The extra files (the grants file) come on top of it. */
 export const MAX_WATCHED_PROFILE_FILES = 256;
+/**
+ * The most mount directories one registration watches, besides the files. Another repository can decide how many bundles a
+ * checkout holds, so the number is bounded; a directory past it is noticed gone by the next full revalidate.
+ */
+export const MAX_WATCHED_MOUNTS = 256;
 /** How long a client has to answer a registration: the notification queue waits on it, so a client that never answers must not hold it. */
 const ANSWER_WITHIN = "10 seconds";
 /** What a glob pattern reads as more than a name: a file named so is not watched, since the pattern would match others. */
@@ -65,6 +70,8 @@ export const makeProfileWatchers = (
 	supported: () => boolean,
 	/** Files watched besides the profiles': the user's profile-code grants file, whose change re-judges every profile. */
 	extraFiles: Effect.Effect<ReadonlyArray<string>> = Effect.succeed([]),
+	/** Directories watched besides the files, most wanted first (`registry.mountPaths`): the first {@link MAX_WATCHED_MOUNTS} of them. */
+	mounts: Effect.Effect<ReadonlyArray<string>> = Effect.succeed([]),
 ): Effect.Effect<ProfileWatchers> =>
 	Effect.gen(function* () {
 		/** The files registered now, sorted and joined: what a later `sync` compares with. `undefined`: nothing registered. */
@@ -84,7 +91,8 @@ export const makeProfileWatchers = (
 						.filter((file) => !extra.includes(file))
 						.sort()
 						.slice(0, MAX_WATCHED_PROFILE_FILES);
-					const files = [...profiles, ...extra];
+					const directories = (yield* mounts).slice(0, MAX_WATCHED_MOUNTS).sort();
+					const files = [...profiles, ...extra, ...directories];
 					const watchers = files.flatMap((file) => {
 						const watcher = watcherFor(file);
 						return watcher === undefined ? [] : [watcher];

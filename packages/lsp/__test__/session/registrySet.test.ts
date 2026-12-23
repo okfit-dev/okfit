@@ -1,7 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { BundleSet } from "@okfit/engine";
+import type { BundleEntry, BundleSet } from "@okfit/engine";
 import { Effect, Logger, Option } from "effect";
-import type { SessionHandle, SetResolution } from "../../src/session/registry.js";
+import { readOnlyReason } from "../../src/features/refusals.js";
+import type { SessionHandle, SessionRegistryShape, SetResolution } from "../../src/session/registry.js";
 import { makeSessionRegistry } from "../../src/session/registry.js";
 import { testPlatform } from "../utils/platform.js";
 import { entryAt, presentEntry, setOf } from "../utils/sets.js";
@@ -123,6 +124,241 @@ describe("SessionRegistry over a bundle set", () => {
 		}).pipe(Effect.scoped, Effect.provide(platform)),
 	);
 
+	for (const order of [
+		["/p", "/p/mounts/k"],
+		["/p/mounts/k", "/p"],
+	] as const) {
+		it.effect(`a root is own only while every folder of it says so (${order.join(" then ")})`, () =>
+			Effect.gen(function* () {
+				const answers = new Map([
+					["/p", resolved(setOf([okf, infra], "okf"))],
+					["/p/mounts/k", resolved(setOf([presentEntry("infra", "/p/mounts/k/infra")], "infra"))],
+				]);
+				const { registry, disposed, entryChanged } = yield* makeRegistry(answers);
+				const seen = Effect.map(registry.sessions, (handles) => {
+					const handle = handles.find((candidate) => candidate.bundleRoot === "/p/mounts/k/infra");
+					return [handle?.own, handle?.access];
+				});
+				yield* registry.setFolders([order[0]]);
+				yield* registry.warm(order[0]);
+				const alone = { "/p": [false, "read"], "/p/mounts/k": [true, "read-write"] } as const;
+				assert.deepStrictEqual<unknown>(yield* seen, alone[order[0]]);
+
+				yield* registry.addFolders([order[1]]);
+				yield* registry.warm(order[1]);
+				// The checkout's view is taken over, or the access narrows: one change either way, however often they resolve.
+				assert.deepStrictEqual(entryChanged, ["infra"]);
+				for (const folder of [...order, ...order]) {
+					assert.deepStrictEqual((yield* registry.refreshFolder(folder)).changed, []);
+					assert.deepStrictEqual<unknown>(yield* seen, [false, "read"]);
+				}
+				assert.deepStrictEqual(entryChanged, ["infra"]);
+
+				yield* registry.removeFolders([order[0]]);
+				assert.deepStrictEqual<unknown>(yield* seen, alone[order[1]]);
+				assert.deepStrictEqual(entryChanged, ["infra", "infra"]);
+				assert.notInclude(disposed, "infra");
+			}).pipe(Effect.scoped, Effect.provide(platform)),
+		);
+	}
+
+	it.effect(
+		"lists the mount directories the project declares before any a checkout decides, one checkout at a time",
+		() =>
+			Effect.gen(function* () {
+				const inCheckout = (checkout: string, name: string) =>
+					entryAt(`/p/m/${checkout}/deep/${name}`, { name, checkout: Option.some(checkout) });
+				const checkout = (name: string, path: string) =>
+					({ name, path, state: "present", managed: false }) as unknown as BundleSet["checkouts"][number];
+				const set: BundleSet = {
+					...setOf(
+						[
+							okf,
+							inCheckout("many", "a1"),
+							inCheckout("many", "a2"),
+							inCheckout("many", "a3"),
+							inCheckout("one", "b1"),
+						],
+						"okf",
+					),
+					checkouts: [checkout("many", "/p/m/many"), checkout("one", "/p/m/one"), checkout("out", "/elsewhere/out")],
+				};
+				const second = { ...setOf([]), projectRoot: "/q", checkouts: [checkout("theirs", "/q/theirs")] };
+				const { registry } = yield* makeRegistry(
+					new Map([
+						["/p", resolved(set)],
+						["/q", resolved(second)],
+					]),
+				);
+				yield* registry.setFolders(["/p", "/q"]);
+				yield* registry.warm("/p");
+				yield* registry.warm("/q");
+				assert.deepStrictEqual(yield* registry.mountPaths, [
+					// The declared checkouts and what is above them inside the project; nothing above one outside it.
+					"/p/m",
+					"/p/m/many",
+					"/p/m/one",
+					"/elsewhere/out",
+					// Every folder's, before what any checkout holds.
+					"/q/theirs",
+					// Then what each checkout holds: the first directory of each, the second of each, ...
+					"/p/m/many/deep",
+					"/p/m/one/deep",
+					"/p/m/many/deep/a1",
+					"/p/m/one/deep/b1",
+					"/p/m/many/deep/a2",
+					"/p/m/many/deep/a3",
+				]);
+			}).pipe(Effect.scoped, Effect.provide(platform)),
+	);
+
+	const ROOT = "/p/mounts/k/infra";
+	/** What each kind of folder sees at `ROOT`: `name`, `projectRoot` and the reason all differ. */
+	const mountedBy = (folder: string, over: Partial<BundleEntry> = {}) =>
+		entryAt(ROOT, { name: `from ${folder}`, projectRoot: folder, checkout: Option.some(`in ${folder}`), ...over });
+	const ownOf = (folder: string, over: Partial<BundleEntry> = {}) =>
+		entryAt(ROOT, { name: `own of ${folder}`, projectRoot: folder, ...over });
+	const mounts = (entry: BundleEntry) => resolved(setOf([entry]));
+	const owns = (entry: BundleEntry) => resolved(setOf([entry], entry.name));
+	const nothing = resolved(setOf([]));
+	const only = (registry: SessionRegistryShape) =>
+		Effect.map(registry.sessions, (handles) => {
+			assert.lengthOf(handles, 1);
+			return handles[0] as SessionHandle;
+		});
+
+	for (const workspace of [
+		["/a", "/b", "/k"],
+		["/k", "/b", "/a"],
+		["/b", "/a", "/k"],
+	]) {
+		for (const warming of [workspace, workspace.toReversed()]) {
+			it.effect(
+				`the folder whose own bundle it is decides the entry, else the first of the workspace (${workspace.join(" ")}, resolved ${warming.join(" ")})`,
+				() =>
+					Effect.gen(function* () {
+						const answers = new Map([
+							["/a", mounts(mountedBy("/a"))],
+							["/b", mounts(mountedBy("/b"))],
+							["/k", owns(ownOf("/k"))],
+						]);
+						const { registry, disposed, entryChanged } = yield* makeRegistry(answers);
+						yield* registry.setFolders(workspace);
+						for (const folder of warming) yield* registry.warm(folder);
+						const first = yield* only(registry);
+						assert.deepStrictEqual([first.folder, first.entry.projectRoot, first.name], ["/k", "/k", "own of /k"]);
+
+						const settled = entryChanged.length;
+						for (const folder of [...workspace, ...warming]) {
+							assert.deepStrictEqual((yield* registry.refreshFolder(folder)).changed, []);
+						}
+						assert.strictEqual(entryChanged.length, settled);
+
+						// It stops serving the root: the first folder of the workspace that mounts it takes over, once.
+						answers.set("/k", nothing);
+						const { changed } = yield* registry.refreshFolder("/k");
+						const next = workspace.find((folder) => folder !== "/k") as string;
+						assert.deepStrictEqual(
+							changed.map((handle) => [handle.folder, handle.name, handle.entry.projectRoot]),
+							[[next, `from ${next}`, next]],
+						);
+						assert.strictEqual(yield* only(registry), changed[0]);
+						assert.strictEqual(entryChanged.length, settled + 1);
+
+						// And serves it again.
+						answers.set("/k", owns(ownOf("/k")));
+						yield* registry.warm("/k");
+						assert.strictEqual((yield* only(registry)).folder, "/k");
+						assert.strictEqual(entryChanged.length, settled + 2);
+
+						// The same when the folder is closed.
+						yield* registry.removeFolders(["/k"]);
+						assert.strictEqual((yield* only(registry)).name, `from ${next}`);
+						assert.strictEqual(entryChanged.length, settled + 3);
+						yield* registry.removeFolders([next]);
+						const last = workspace.find((folder) => folder !== "/k" && folder !== next) as string;
+						assert.strictEqual((yield* only(registry)).name, `from ${last}`);
+						assert.strictEqual(entryChanged.length, settled + 4);
+						assert.deepStrictEqual(disposed, []);
+						yield* registry.removeFolders([last]);
+						assert.lengthOf(disposed, 1);
+					}).pipe(Effect.scoped, Effect.provide(platform)),
+			);
+		}
+	}
+
+	it.effect("only a change of the deciding folder, or of the access, replaces the handle", () =>
+		Effect.gen(function* () {
+			const answers = new Map([
+				["/a", mounts(mountedBy("/a"))],
+				["/k", owns(ownOf("/k"))],
+			]);
+			const { registry, entryChanged } = yield* makeRegistry(answers);
+			yield* registry.setFolders(["/a", "/k"]);
+			yield* registry.warm("/k");
+			yield* registry.warm("/a");
+			assert.deepStrictEqual(entryChanged, [], "control: the deciding folder resolved first");
+			const handle = yield* only(registry);
+
+			answers.set("/a", mounts(mountedBy("/a", { profileName: "other", name: "renamed" })));
+			assert.deepStrictEqual((yield* registry.refreshFolder("/a")).changed, []);
+			assert.strictEqual(yield* only(registry), handle);
+
+			answers.set("/a", mounts(mountedBy("/a", { access: "read" })));
+			assert.lengthOf((yield* registry.refreshFolder("/a")).changed, 1);
+			const narrowed = yield* only(registry);
+			assert.deepStrictEqual([narrowed.access, narrowed.name], ["read", "own of /k"]);
+
+			answers.set("/k", owns(ownOf("/k", { profileName: "other" })));
+			const { changed } = yield* registry.refreshFolder("/k");
+			assert.deepStrictEqual(
+				changed.map((next) => [next.entry.profileName, next.access]),
+				[["other", "read"]],
+			);
+			assert.lengthOf(entryChanged, 2);
+		}).pipe(Effect.scoped, Effect.provide(platform)),
+	);
+
+	it.effect("a read-only refusal gives the reason of the folder that makes the bundle read-only", () =>
+		Effect.gen(function* () {
+			const answers = new Map([
+				["/a", mounts(mountedBy("/a"))],
+				["/b", mounts(mountedBy("/b", { access: "read" }))],
+				["/k", owns(ownOf("/k"))],
+			]);
+			const { registry } = yield* makeRegistry(answers);
+			yield* registry.setFolders(["/a", "/b", "/k"]);
+			for (const folder of ["/a", "/b", "/k"]) yield* registry.warm(folder);
+			const handle = yield* only(registry);
+			assert.strictEqual(handle.name, "own of /k");
+			const reason = readOnlyReason(handle);
+			assert.include(reason, "from /b");
+			assert.include(reason, 'checkout "in /b"');
+
+			// The deciding folder's own reason comes first when it has one.
+			answers.set("/k", owns(ownOf("/k", { access: "read", readOnlyBy: ["wide"] })));
+			yield* registry.refreshFolder("/k");
+			assert.include(readOnlyReason(yield* only(registry)), 'checkout "wide"');
+		}).pipe(Effect.scoped, Effect.provide(platform)),
+	);
+
+	it.effect("a bundle one folder stops calling its own installs a fresh handle once", () =>
+		Effect.gen(function* () {
+			const answers = new Map([["/p", resolved(setOf([okf], "okf"))]]);
+			const { registry, entryChanged } = yield* makeRegistry(answers);
+			yield* registry.setFolders(["/p"]);
+			yield* registry.warm("/p");
+			answers.set("/p", resolved(setOf([okf])));
+			const { changed } = yield* registry.refreshFolder("/p");
+			assert.deepStrictEqual(
+				changed.map((handle) => handle.own),
+				[false],
+			);
+			assert.deepStrictEqual((yield* registry.refreshFolder("/p")).changed, []);
+			assert.deepStrictEqual(entryChanged, ["okf"]);
+		}).pipe(Effect.scoped, Effect.provide(platform)),
+	);
+
 	it.effect("a second resolve that unmounts a bundle disposes its session", () =>
 		Effect.gen(function* () {
 			const answers = new Map([["/p", resolved(setOf([okf, infra], "okf"))]]);
@@ -222,16 +458,16 @@ describe("SessionRegistry over a bundle set", () => {
 					["/p/okf", set],
 				]);
 				const { registry } = yield* makeRegistry(answers);
-				yield* registry.setFolders(["/p", "/p/okf"]);
-				// The inner folder installs the handle; the outer one then joins the same root.
+				yield* registry.setFolders(["/p/okf", "/p"]);
+				// The inner folder comes first, so it decides; the outer one then joins the same root.
 				yield* registry.warm("/p/okf");
 				yield* registry.warm("/p");
 				const handle = Option.getOrThrow(yield* registry.sessionFor("/p/okf/a.md"));
 				assert.strictEqual(handle.folder, "/p/okf");
 				const before = yield* registry.referenceContext(handle);
-				assert.isTrue(Option.isSome(before), "control: the folder that installed the handle gives the context");
+				assert.isTrue(Option.isSome(before), "control: the folder that decides gives the context");
 
-				// The installing folder stops resolving; the outer one still serves the root.
+				// The deciding folder stops resolving; the outer one still serves the root.
 				answers.set("/p/okf", { _tag: "Failed", message: "gone", configPath: Option.none(), range: Option.none() });
 				yield* registry.warm("/p/okf");
 				assert.strictEqual((yield* registry.sessions).length, 1, "control: the root is still served");

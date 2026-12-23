@@ -11,7 +11,10 @@ export class ConceptDecorations implements vscode.FileDecorationProvider, vscode
 	update(roots: ReadonlyArray<TreeNode>): void {
 		const next = new Map<string, Extract<TreeNode, { kind: "concept" }>>();
 		const walk = (nodes: ReadonlyArray<TreeNode>) => {
-			for (const n of nodes) n.kind === "concept" ? next.set(vscode.Uri.parse(n.uri).toString(), n) : walk(n.children);
+			for (const n of nodes) {
+				if (n.kind === "concept") next.set(vscode.Uri.parse(n.uri).toString(), n);
+				else if (n.kind !== "absent") walk(n.children);
+			}
 		};
 		walk(roots);
 		this.byUri = next;
