@@ -261,7 +261,8 @@ src/
                                 config gives it, a base severity and overrides (core's `scopedSeverityFor`), where only a profile's code reads the profile's `[codes]` default; the runner and status.ts both use it;
                                 `CodeScope` adds the prefix that makes a bundle path the config's; offEverywhere; kindOf: a file's `FileKind`),
                                 fileFacts.ts (makeFileFacts: what the config says of one file of a root, by value: `levels[<root>\0<file>\0<codes>]`, the
-                                level of each of a check's codes there; severityAtFile, the one resolution at a file. The runner sweeps the ones no
+                                level of each of a check's codes there, and `markdownSettings[<root>\0<file>]`, `Facts.MarkdownSettings`, from
+                                configFacts.ts's `markdownScope[<root>]`; severityAtFile, the one resolution at a file. The runner sweeps the ones no
                                 result is made from; `Runner.stats().held.fileFacts` counts them),
                                 registry.ts (BUILTIN_CHECKS: the two load-time checks (`load-walk`, `load-document`), then core's checks in `LINT_CODE_ORDER` (`broken-links`, the
                                 per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid` (reads `Facts.Scaffolds`), both halves of `actor-email`,

@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T01:51:48Z
+  at: 2026-12-23T04:35:01Z
 tags:
   - architecture
 verified:
@@ -49,7 +49,7 @@ verified:
     at: 2026-12-23T03:55:33Z
 x-okfit-integrity:
   generated:
-    body: 306515b0778c2151
+    body: 1446a3d5eb14cf62
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -281,6 +281,10 @@ severity to set.
 The settings of one markdown rule, keyed by the rule's name as its code spells it (`[markdown.rules.line-length]`). The
 table is kept as written and okfit does not check it: no rule reads it yet. Whether a rule reports, and how, is set in
 `[lint.markdown]`.
+
+A rule's settings at a file are this table, then the `markdown.rules` table of each override that selects the file, in the
+order of the ids. Each merges over the one before it key by key, and a list replaces the whole list. So an override
+that sets one key of a rule leaves the rule's other settings as they were.
 
 ## Defaults
 

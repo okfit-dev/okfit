@@ -7,6 +7,7 @@ import type {
 	FactKey,
 	FileSubject,
 	LoadedBundle,
+	MarkdownSettings,
 	MemoizedInput,
 	OpaqueInput,
 	RefreshAnswer,
@@ -14,7 +15,7 @@ import type {
 	ResolvedSeverity,
 	ScopedSeverity,
 } from "@okfit/core";
-import { ConceptId, Diagnostic, DiskFacts, Facts, GitFacts, OkfitConfig, Profile } from "@okfit/core";
+import { ConceptId, Diagnostic, DiskFacts, Facts, GitFacts, OkfitConfig, Profile, selectsFile } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path, Result } from "effect";
 import { checkFailureMessage } from "../../src/checkFailure.js";
@@ -192,6 +193,13 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 				return documents.markdown(root, file);
 			},
 		],
+		[
+			Facts.MarkdownSettings,
+			(root, file) => {
+				if (file === undefined) throw new Error("Facts.MarkdownSettings is read for a document-scope run");
+				return markdownSettings.get(memberKey(root, file));
+			},
+		],
 		[Facts.LinkTargets, (root) => documents.linkTargets(root)],
 		[
 			Facts.SupersededByTarget,
@@ -341,6 +349,32 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		const inputs = env.inputsOf(root);
 		const bundle = documents.bundle(root);
 		return (read) => severityOver(root, code, file, Option.getOrUndefined(read(inputs)), read(bundle));
+	});
+
+	/**
+	 * One file's markdown settings, by its own means: every override of the config in turn, and each setting set over the
+	 * last. The fuzz writes flat settings, so nothing here merges a table within one.
+	 */
+	const markdownSettings = facts.family<MarkdownSettings>("markdownSettings", (key) => {
+		const root = rootOfKey(key);
+		const inputs = env.inputsOf(root);
+		const bundle = documents.bundle(root);
+		return (read) => {
+			const held = Option.getOrUndefined(read(inputs));
+			const loaded = read(bundle);
+			const settings = new Map<string, Readonly<Record<string, unknown>>>();
+			if (held === undefined) return settings;
+			const set = (markdown: OkfitConfig["markdown"]) => {
+				for (const [rule, own] of Object.entries(markdown?.rules ?? {}))
+					settings.set(rule, { ...settings.get(rule), ...own });
+			};
+			set(held.config.markdown);
+			const at = subjectOf(root, held.projectRoot, fileOfKey(key), loaded);
+			const overrides = held.config.overrides ?? {};
+			for (const id of Object.keys(overrides).sort())
+				if (selectsFile(overrides[id] ?? {}, at)) set(overrides[id]?.markdown);
+			return settings;
+		};
 	});
 
 	const valueIn = <A>(node: Fact<A> | Source<A>): A => {
@@ -834,6 +868,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		release: (root) => {
 			for (const key of results.keys()) if (partsOfKey(key).root === root) results.remove(key);
 			for (const key of fileLevels.keys()) if (rootOfKey(key) === root) fileLevels.remove(key);
+			for (const key of markdownSettings.keys()) if (rootOfKey(key) === root) markdownSettings.remove(key);
 			configFacts.release(root);
 			outsideHeld?.release(root);
 			references.remove(root);

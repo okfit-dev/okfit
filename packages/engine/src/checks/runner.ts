@@ -196,7 +196,7 @@ export interface RunnerStats {
 		readonly resultWatch: number;
 		/** The severity facts the runner holds, one per (root, configurable code) of the registries it has run. */
 		readonly severities: number;
-		/** The facts made for one file (its levels under a check's codes): one per file a result was made from. */
+		/** The facts made for one file (its levels under a check's codes, its markdown settings) that a result was made from. */
 		readonly fileFacts: number;
 	};
 }
@@ -330,7 +330,8 @@ const refusalOf = (cause: Cause.Cause<unknown>): RepositoryConfigRefusedError | 
 /**
  * Builds the runner over one fact graph. A check's `reads` keys resolve by identity to the documents' facts
  * (`Facts.Document` to the document's parse, `Facts.Outline` and `Facts.OutlineShape` to its heading outline and that
- * outline's shape, `Facts.Markdown` to the text and parse of any Markdown file, concept or not, `Facts.LinkTargets` to
+ * outline's shape, `Facts.Markdown` to the text and parse of any Markdown file, concept or not,
+ * `Facts.MarkdownSettings` to the settings of the markdown rules at the document, `Facts.LinkTargets` to
  * the bundle's link targets, `Facts.Bundle` to the assembled bundle, `Facts.Layout`, `Facts.DeclaredVersion` and
  * `Facts.Walk` to its projections,
  * `EngineFacts.ProjectRoot` to the bundle's inputs and `EngineFacts.References` to the set step's context), to the
@@ -415,6 +416,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			(root, file) => {
 				if (file === undefined) throw new Error("Facts.Markdown is read for a document-scope run");
 				return documents.markdown(root, file);
+			},
+		],
+		[
+			Facts.MarkdownSettings,
+			(root, file) => {
+				if (file === undefined) throw new Error("Facts.MarkdownSettings is read for a document-scope run");
+				return fileFacts.markdownSettings(root, file);
 			},
 		],
 		[Facts.LinkTargets, (root) => documents.linkTargets(root)],
@@ -573,6 +581,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 
 	const fileFacts = makeFileFacts(facts, {
 		scopeOf: (root, code) => severities.get(severityKey(root, code)),
+		markdownScope: configFacts.markdownScope,
 		conceptPaths: documents.conceptPaths,
 	});
 

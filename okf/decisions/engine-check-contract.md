@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T04:28:06Z
+  at: 2026-12-23T04:35:01Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: a5aa5a0317c4a090
+    body: ab4161c0b87bde0d
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -199,6 +199,10 @@ the walk) and facts over them.
   override selects by `kinds`. The fact is keyed by the codes and not by the check's id, so a profile that comes back with
   other codes under one id never reads the old levels. It is dropped when no pair is made from it any more (a document
   that went, a file no finding names now) and with its root.
+- **A rule's settings at a file are one fact, and its level is not in it (Spencer, issue 732).** `Facts.MarkdownSettings`
+  (document scope) is `[markdown.rules.<rule>]` with the matching overrides merged over it, in the order and by the
+  selection the severities use, compared by value. No fact carries the raw tables or the overrides, and none carries a
+  level: the runner owns those and tells a run which of its codes are `off`. It is not in `ProfileFacts`.
 - **`override-unmatched` is a check, not a decode error.** Whether a glob matches needs the bundle's list of files, which
   decode does not have. An override with neither `files` nor `kinds` is not refused at decode either: the local file may
   add `lint` to an id whose `files` are in the project file, and each file decodes on its own.

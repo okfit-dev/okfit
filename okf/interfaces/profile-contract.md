@@ -10,10 +10,10 @@ tags:
   - config
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T07:54:02Z
+  at: 2026-12-23T04:35:01Z
 x-okfit-integrity:
   generated:
-    body: '8375838074e72821'
+    body: c4eea18ef4ee8cdb
 ---
 
 # The profile contract
@@ -83,7 +83,7 @@ refuses the profile.
 `api.Facts` is `ProfileFacts`, a frozen object of fourteen facts and not every fact core has: `Document`,
 `LinkTargets`, `SupersededByTarget`, `Bundle`, `Now`, `TypeRules`, `Tags`, `Scaffolds`, `Actors`, `ConfigFile`,
 `NonConcepts`, `Layout`, `DeclaredVersion` and `Walk`. A fact core adds for its own checks (`Outline`, `OutlineShape`,
-`Markdown`, `Shapes`, `OverrideSelectors` and `UnknownLintKeys` today) is not in it and is no part of the contract until it is added on purpose
+`Markdown`, `MarkdownSettings`, `Shapes`, `OverrideSelectors` and `UnknownLintKeys` today) is not in it and is no part of the contract until it is added on purpose
 ([why](../decisions/profile-contract.md)).
 
 ## The contract version

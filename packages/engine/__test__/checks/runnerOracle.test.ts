@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { FactGraph } from "@effected/facts";
-import type { AnyCheck, MarkdownFile, OkfitConfig } from "@okfit/core";
+import type { AnyCheck, MarkdownFile, MarkdownSettings, OkfitConfig } from "@okfit/core";
 import { Diagnostic, Facts } from "@okfit/core";
 import { Context, DateTime, Duration, Effect, Option } from "effect";
 import { EngineFacts } from "../../src/checks/engineFacts.js";
@@ -125,6 +125,21 @@ const checksOf = (): ReadonlyArray<AnyCheck> => [
 			];
 		},
 	}).check,
+	probe({
+		id: "fz-settings",
+		code: "footnote-undefined",
+		scope: "document",
+		reads: { settings: Facts.MarkdownSettings },
+		give: ({ file, values }) => [
+			finding(
+				file ?? "",
+				"footnote-undefined",
+				JSON.stringify(
+					[...(values.settings as MarkdownSettings)].map(([rule, own]) => [rule, Object.entries(own).sort()]).sort(),
+				),
+			),
+		],
+	}).check,
 	// Its findings are about other files than the one it runs for: another document, one that is not there, and none.
 	probe({
 		id: "fz-elsewhere",
@@ -196,6 +211,7 @@ interface Setup {
 	readonly profile: Option.Option<LoadedProfile>;
 	readonly types?: OkfitConfig["types"];
 	readonly overrides?: ReadonlyArray<OkfitConfig["overrides"]>;
+	readonly markdown?: OkfitConfig["markdown"];
 	readonly text?: typeof textOf;
 }
 
@@ -206,6 +222,7 @@ const configOf = (setup: Setup, index?: number): OkfitConfig => {
 		...sessionConfig(index === undefined ? {} : setup.configs[index]),
 		...(setup.types === undefined ? {} : { types: setup.types }),
 		...(overrides === undefined ? {} : { overrides }),
+		...(setup.markdown === undefined ? {} : { markdown: setup.markdown }),
 	};
 };
 
@@ -456,6 +473,42 @@ describe("the runner against the scan it replaced", () => {
 				// Control: the check ran and reported, and edits of an override did rerun it for some documents and not others.
 				assert.isAbove(marked, SEEDS[DEPTH]);
 				assert.isAbove(found, SEEDS[DEPTH]);
+				assert.isAbove(partial, SEEDS[DEPTH] / 2);
+			}),
+		TIMEOUTS[DEPTH],
+	);
+
+	// The settings of the markdown rules, by path and by kind: the reader of `Facts.MarkdownSettings` must see what a walk of
+	// the config gives for each file, and rerun for the files where that changed.
+	it.effect(
+		`gives the scan's runs and report as the markdown settings of files are edited (${SEEDS[DEPTH]} seeds)`,
+		() =>
+			Effect.gen(function* () {
+				const rules = (length: number, names: ReadonlyArray<string>) => ({
+					rules: { line: { length }, names: { names } },
+				});
+				const some = ["okf/d0.md", "okf/e*.md"];
+				const setup: Setup = {
+					profile: Option.none(),
+					configs: [{}, {}, {}, {}, {}, { footnote_undefined: "error" }, {}],
+					markdown: { rules: { line: { length: 80, code: true } } },
+					overrides: [
+						undefined,
+						{ a: { files: some, markdown: rules(1, ["a", "b"]) } },
+						{ a: { files: some, markdown: rules(80, ["a"]) } },
+						{
+							a: { files: ["**"], markdown: rules(1, ["a"]) },
+							b: { files: ["okf/d[01].md"], markdown: rules(2, ["b"]) },
+						},
+						{ a: { kinds: ["concept"], markdown: rules(3, []) }, b: { files: some, lint: { stale: "off" } } },
+						{ a: { files: ["okf/d*.md"], kinds: ["bundle-file"], markdown: rules(4, ["c"]) } },
+						{ a: { files: ["okf/none/**"], markdown: rules(5, ["d"]) } },
+					],
+					text: (file, variant, others) => (variant % 4 === 0 ? "# Plain\n" : textOf(file, variant, others)),
+				};
+				const { marked, partial } = yield* compareOver(setup, "fz-settings");
+				// Control: the reader ran, and some edits reran it for some files and not others.
+				assert.isAbove(marked, SEEDS[DEPTH]);
 				assert.isAbove(partial, SEEDS[DEPTH] / 2);
 			}),
 		TIMEOUTS[DEPTH],

@@ -1,8 +1,9 @@
 import type { Fact, Read } from "@effected/facts";
 import { FactGraph } from "@effected/facts";
-import type { FileSelector, FileSubject, ResolvedSeverity } from "@okfit/core";
-import { severityAt } from "@okfit/core";
+import type { FileSelector, FileSubject, MarkdownSettings, ResolvedSeverity } from "@okfit/core";
+import { markdownSettingsAt, severityAt } from "@okfit/core";
 import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
+import type { MarkdownScope } from "./configFacts.js";
 import type { CodeScope } from "./severity.js";
 import { kindOf } from "./severity.js";
 
@@ -59,6 +60,8 @@ export const severityAtFile = (
 interface FileFactsEnv {
 	/** What the config gives one code of the root. */
 	readonly scopeOf: (root: string, code: string) => Fact<CodeScope>;
+	/** The settings of the markdown rules over the root. */
+	readonly markdownScope: (root: string) => Fact<MarkdownScope>;
 	/** Which files of the root are concepts. */
 	readonly conceptPaths: (root: string) => Fact<ReadonlySet<string>>;
 }
@@ -76,6 +79,8 @@ export interface FileFacts {
 	 * a check, so checks of the same codes share it and a check that comes back with other codes gets another.
 	 */
 	readonly levels: (root: string, codes: ReadonlyArray<string>, file: string) => Fact<ReadonlyArray<ResolvedSeverity>>;
+	/** `Facts.MarkdownSettings`: the settings of each markdown rule at `file`. */
+	readonly markdownSettings: (root: string, file: string) => Fact<MarkdownSettings>;
 	/** Drops each of the root's facts whose node id `isRead` answers false for, of `ids` or of all it holds. */
 	readonly sweep: (root: string, isRead: (id: string) => boolean, ids?: Iterable<string>) => void;
 	/** Drops every fact of the root. It comes before the root's documents, which a `kinds` override makes a fact read. */
@@ -98,6 +103,20 @@ export const makeFileFacts = (facts: FactGraph, env: FileFactsEnv): FileFacts =>
 		const [file = "", ...codes] = fileOfKey(key).split("\0");
 		const scopes = codes.map((code) => env.scopeOf(root, code));
 		return (read: Read) => scopes.map((scope) => severityAtFile(read, read(scope), () => env.conceptPaths(root), file));
+	});
+
+	const markdownSettings = facts.family<MarkdownSettings>("markdownSettings", (key) => {
+		const root = rootOfKey(key);
+		const scope = env.markdownScope(root);
+		return (read: Read) => {
+			const scoped = read(scope);
+			// Every file no override can reach holds the one map of the root.
+			if (scoped.overrides.length === 0) return scoped.rules;
+			return markdownSettingsAt(
+				scoped,
+				subjectOf(read, scoped, () => env.conceptPaths(root), fileOfKey(key)),
+			);
+		};
 	});
 
 	const hold = <A>(root: string, family: { readonly remove: (key: string) => boolean }, key: string, fact: Fact<A>) => {
@@ -123,6 +142,10 @@ export const makeFileFacts = (facts: FactGraph, env: FileFactsEnv): FileFacts =>
 		levels: (root, codes, file) => {
 			const key = memberKey(root, [file, ...codes].join("\0"));
 			return hold(root, levels, key, levels.get(key));
+		},
+		markdownSettings: (root, file) => {
+			const key = memberKey(root, file);
+			return hold(root, markdownSettings, key, markdownSettings.get(key));
 		},
 		sweep,
 		release: (root) => {

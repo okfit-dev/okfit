@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T04:28:06Z
+  at: 2026-12-23T04:35:01Z
 x-okfit-integrity:
   generated:
-    body: c830caaff7448cb6
+    body: 40202ae0eeb6e2fb
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -1169,7 +1169,8 @@ runs it:
 - `fileFacts.ts` holds what the config says of one file, overrides applied. `levels[root, file, codes]` is the level each of
   a check's codes has at a file (the base level for the empty file name of a finding about none), compared by value: what a
   document run depends on ([why](../decisions/engine-check-contract.md)). It reads the severity facts, and `conceptPaths`
-  only under a `kinds` override. The runner drops a fact that no stored result is made from any more, and a root's facts
+  only under a `kinds` override. `markdownSettings[root\0file]` (`Facts.MarkdownSettings`) is the settings of each markdown
+  rule there, read the same way from `markdownScope[root]`, a projection of the config; no built-in check reads it yet. The runner drops a fact that no stored result is made from any more, and a root's facts
   go before its documents. `severityAtFile` is the one place a severity is resolved at a file.
 - `outside.ts` serves `GitFacts` and `DiskFacts` to a check that declares `requires`. Git
   answers are kept per root, git revision and trust mode, with one question in flight
