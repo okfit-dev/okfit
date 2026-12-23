@@ -218,6 +218,7 @@ const serveUnder = (
 						serveScope,
 					),
 				),
+			onSetChanged: (folder) => notifyBundleChanged(traced, folder, "set"),
 			onFolderDropped: publisher.clearSet,
 			// A root whose entry changed, or whose config an event accepted, is warmed up afresh by the next `okfit/concepts`.
 			onEntryChanged: (handle) => forgetWarmup(handle.bundleRoot),
@@ -263,7 +264,7 @@ const serveUnder = (
 			registry,
 			// A client takes no request from the server before it has sent `initialized`.
 			() => capabilityBox.watchProfiles && capabilityBox.initialized,
-			Effect.succeed([grantsFile]),
+			Effect.map(registry.mountPaths, (mounts) => [grantsFile, ...mounts]),
 		);
 		watchersBox.sync = watchers.sync;
 		yield* traced.onInitialize((params) =>

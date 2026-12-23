@@ -80,8 +80,9 @@ export interface BundlesResult {
 
 /** Params of `okfit/bundleChanged`. */
 export interface BundleChangedParams {
+	/** The bundle root; for `set`, the workspace folder whose set changed. */
 	readonly rootUri: string;
-	readonly reason: "revalidated" | "dropped";
+	readonly reason: "revalidated" | "dropped" | "set";
 }
 
 /** The request method name. */

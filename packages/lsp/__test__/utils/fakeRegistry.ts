@@ -71,6 +71,8 @@ export const makeFakeRegistry = (
 		refreshFolder: unused("refreshFolder"),
 		refreshRoot: unused("refreshRoot"),
 		configChanged: unused("configChanged"),
+		mountPaths: Effect.succeed([]),
+		moved: () => Effect.succeed([]),
 		warm: unused("warm"),
 		referenceContext: unused("referenceContext"),
 		failed: Effect.succeed([]),

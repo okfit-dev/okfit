@@ -165,6 +165,17 @@ export interface SessionRegistryShape {
 	 * watch, so a profile edited in place is read again. Every path was confined by the engine before it was read.
 	 */
 	readonly profileFiles: Effect.Effect<ReadonlyArray<string>>;
+	/**
+	 * The directories whose coming or going changes a set: every declared checkout and every bundle that is not a project's
+	 * own, there or not, of each folder's last resolution. What a client is asked to watch, since an editor that sees a
+	 * directory removed as a whole reports no file in it.
+	 */
+	readonly mountPaths: Effect.Effect<ReadonlyArray<string>>;
+	/**
+	 * The folders whose last resolution one of the changes in `paths` made wrong: a bundle or checkout it holds as present
+	 * is gone from disk, or one it holds as not mounted is there, and a changed path is at, under or above it.
+	 */
+	readonly moved: (paths: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>>;
 	/** Resolves `folder`'s set and installs a session for every present bundle that has none; answers every live session of the set. */
 	readonly warm: (folder: string) => Effect.Effect<ReadonlyArray<SessionHandle>>;
 	/**
@@ -216,6 +227,12 @@ export interface SessionRegistryOptions {
 		resolution: SetResolution,
 		rejections: ReadonlyArray<RenderedDiagnostic>,
 	) => Effect.Effect<void>;
+	/**
+	 * Called once per change of a folder's set, after `onResolve`: a resolution holds a bundle the last one did not, or
+	 * lacks one it did, or a mounted bundle's state differs. A folder that stops resolving has lost its bundles. Never for a
+	 * folder's first resolution, nor for its removal.
+	 */
+	readonly onSetChanged?: (folder: string) => Effect.Effect<void>;
 	/** Called when a workspace folder is dropped (its set report is cleared from it). */
 	readonly onFolderDropped?: (folder: string) => Effect.Effect<void>;
 	/**
@@ -315,6 +332,33 @@ const resolutionOf = (state: FolderState): SetResolution => {
 		range: site.range,
 	};
 };
+
+/**
+ * The bundles a resolution holds, by name, root and state, whatever their order: what
+ * {@link SessionRegistryOptions.onSetChanged} compares. The project's own bundle counts without its state: it is served
+ * whatever that is, so a change of it is an entry change and revalidates.
+ */
+const outlineOf = (resolution: SetResolution): string =>
+	resolution._tag === "Failed"
+		? "[]"
+		: JSON.stringify(
+				resolution.set.bundles
+					.map((entry) => JSON.stringify([entry.name, entry.root, isOwn(resolution.set, entry) ? "own" : entry.state]))
+					.sort(),
+			);
+
+/** Every directory a resolution expects a mount at, with the state it holds it in. */
+const mountsOf = (
+	resolution: SetResolution,
+): ReadonlyArray<{ readonly path: string; readonly state: BundleEntry["state"] }> =>
+	resolution._tag === "Failed"
+		? []
+		: [
+				...resolution.set.checkouts.map(({ path, state }) => ({ path, state })),
+				...resolution.set.bundles
+					.filter((entry) => !isOwn(resolution.set, entry))
+					.map(({ root, state }) => ({ path: root, state })),
+			];
 
 /** Every config file a resolution names: the sources of its set and the config file of each bundle. */
 const configFilesOf = (resolution: SetResolution | undefined): ReadonlyArray<string> => {
@@ -456,8 +500,19 @@ export const makeSessionRegistry = (
 					yield* logOnce(folder, `okfit-lsp: bundle set for ${folder}: ${resolution.message}`);
 					yield* Ref.update(failedFolders, (set) => new Set(set).add(folder));
 				}
-				yield* Ref.update(resolutions, (map) => new Map(map).set(folder, resolution));
+				// One step, so of two resolutions that found the same change only the first reports it.
+				const setChanged = yield* Ref.modify(
+					resolutions,
+					(map): readonly [boolean, ReadonlyMap<string, SetResolution>] => {
+						const before = map.get(folder);
+						return [
+							before !== undefined && outlineOf(before) !== outlineOf(resolution),
+							new Map(map).set(folder, resolution),
+						];
+					},
+				);
 				if (options.onResolve !== undefined) yield* options.onResolve(folder, resolution, yield* window.rejections());
+				if (setChanged && options.onSetChanged !== undefined) yield* options.onSetChanged(folder);
 			});
 
 		/** Resolves `folder`'s set and records it; a failure is logged (once per distinct message). */
@@ -765,6 +820,31 @@ export const makeSessionRegistry = (
 				}
 			});
 
+		const mountPaths: SessionRegistryShape["mountPaths"] = Effect.map(Ref.get(resolutions), (map) => [
+			...new Set([...map.values()].flatMap(mountsOf).map(({ path }) => path)),
+		]);
+
+		const moved: SessionRegistryShape["moved"] = (paths) =>
+			Effect.gen(function* () {
+				const found: Array<string> = [];
+				for (const [folder, resolution] of yield* Ref.get(resolutions)) {
+					const own = resolution._tag === "Resolved" ? Option.toArray(resolution.set.own) : [];
+					for (const { path, state } of [
+						...own.map(({ root, state }) => ({ path: root, state })),
+						...mountsOf(resolution),
+					]) {
+						if (state === "invalid" || !paths.some((changed) => isUnder(path, changed) || isUnder(changed, path)))
+							continue;
+						// A path that cannot be asked about is taken as unchanged: the next full revalidate resolves the folder anyway.
+						const present = state === "present";
+						if ((yield* Effect.orElseSucceed(fs.exists(path), () => present)) === present) continue;
+						found.push(folder);
+						break;
+					}
+				}
+				return found;
+			});
+
 		const warm = (folder: string): Effect.Effect<ReadonlyArray<SessionHandle>> =>
 			Effect.gen(function* () {
 				const resolution = yield* resolveFolder(folder);
@@ -878,6 +958,8 @@ export const makeSessionRegistry = (
 			refreshFolder,
 			refreshRoot,
 			configChanged,
+			mountPaths,
+			moved,
 			warm,
 			referenceContext,
 			failed: Effect.map(Ref.get(failedFolders), (set) => [...set]),

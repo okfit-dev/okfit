@@ -9,7 +9,7 @@
 import { LspUri } from "@effected/lsp";
 import type { RenderedDiagnostic, RevalidateTier } from "@okfit/engine";
 import { describeFailure, untrustedLine } from "@okfit/engine";
-import { DateTime, Effect, Fiber, FileSystem, Option, Path } from "effect";
+import { DateTime, Effect, Fiber, Option, Path } from "effect";
 import { bomAt, toBufferRange } from "../convert/bom.js";
 import { sourceIndexOf, toLspDiagnostic } from "../convert/diagnostic.js";
 import { URI_OPTIONS } from "../convert/platform.js";
@@ -37,7 +37,7 @@ export interface DiagnosticsFeature {
 	 * fails to load keeps serving its last good value and is published as a diagnostic on the file, one that loads
 	 * installs fresh handles for the roots whose entry changed. Every live session is then scheduled for a full
 	 * revalidate. A folder whose set failed to resolve is resolved again when a path under it changes, as is one
-	 * whose bundle root vanished.
+	 * with a bundle or checkout that appeared or vanished.
 	 */
 	readonly onWatchedFiles: (paths: ReadonlyArray<string>) => Effect.Effect<void>;
 	/**
@@ -384,11 +384,8 @@ export const makeRevalidatePublisher = (
  *
  * @public
  */
-export const makeDiagnosticsFeature = (
-	registry: SessionRegistryShape,
-): Effect.Effect<DiagnosticsFeature, never, FileSystem.FileSystem> =>
+export const makeDiagnosticsFeature = (registry: SessionRegistryShape): Effect.Effect<DiagnosticsFeature> =>
 	Effect.gen(function* () {
-		const fs = yield* FileSystem.FileSystem;
 		const documents = yield* makeDocumentMemory();
 		/** Paths under a workspace folder that no served bundle contains, as of the last resolve; cleared by a watched change. */
 		const unserved = new Set<string>();
@@ -435,17 +432,13 @@ export const makeDiagnosticsFeature = (
 				// A config file that changed or vanished is one window event: a config that fails to load keeps its last good
 				// value and is published on the file, one that loads installs fresh handles for the roots it changed.
 				yield* registry.configChanged(paths);
-				// A set can also change without any config file being touched: a bundle root that is gone, or a folder whose
-				// set failed to resolve (fixing its config, or anything under it, retries it).
+				// A set can also change without any config file being touched: a bundle or checkout that came or went, or a
+				// folder whose set failed to resolve (fixing its config, or anything under it, retries it).
 				const failed = yield* registry.failed;
-				const vanished = new Set<string>();
-				for (const handle of yield* registry.sessions) {
-					if (!paths.some((changed) => isUnder(handle.bundleRoot, changed))) continue;
-					if (!(yield* Effect.orElseSucceed(fs.exists(handle.bundleRoot), () => true))) vanished.add(handle.folder);
-				}
+				const moved = yield* registry.moved(paths);
 				const folders = (yield* registry.folders).filter(
 					(folder) =>
-						(failed.includes(folder) || vanished.has(folder)) && paths.some((changed) => isUnder(folder, changed)),
+						moved.includes(folder) || (failed.includes(folder) && paths.some((changed) => isUnder(folder, changed))),
 				);
 				for (const folder of folders) yield* registry.refreshFolder(folder);
 				const live = yield* registry.sessions;

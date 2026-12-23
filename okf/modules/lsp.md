@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T04:09:40Z
+  at: 2026-12-23T04:14:22Z
 x-okfit-integrity:
   generated:
-    body: d4cb261d0a5e0373
+    body: '1499442293589721'
 ---
 
 # LSP
@@ -302,6 +302,20 @@ with `concepts: null`, never an error. Every request resolves each folder's set
 afresh and warms nothing up. Rows are in declaration order, and a root two
 folders declare is one row with the narrowest access. Names and prose come from other repositories,
 so each is one plain line; a client shows them as text, never as markdown.
+
+`okfit/bundleChanged` has three reasons. `revalidated` and `dropped` name a bundle
+root. `set` names the workspace folder: its resolved set gained or lost a bundle,
+or a bundle mounted into it became present, not mounted or invalid. It is sent
+once per change, since the registry (`session/registry.ts`, `onSetChanged`)
+compares each resolution with the folder's last one and stores it in one step. A
+folder's first resolution is not a change, and the project's own bundle is served
+whatever its state, so its coming and going shows as `revalidated` and `dropped`. The server
+resolves a folder again when a watched path is at, under or above a declared
+checkout or bundle whose presence on disk no longer matches the last resolution
+(`registry.moved`). An editor reports a directory removed as a whole as one event
+that no `**/*.md` pattern matches, so the server also asks a client that supports
+dynamic registration to watch each of those directories (`registry.mountPaths`),
+in the registration that holds the profile files.
 
 ## The transport seam
 

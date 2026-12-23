@@ -75,8 +75,13 @@ export interface ConceptsResult {
 
 /** Params of `okfit/bundleChanged`. @public */
 export interface BundleChangedParams {
+	/** The bundle root; for `set`, the workspace folder whose set changed. */
 	readonly rootUri: string;
-	readonly reason: "revalidated" | "dropped";
+	/**
+	 * `revalidated`: the bundle was validated again. `dropped`: it is served no more. `set`: the folder's set gained or lost
+	 * a bundle, or a mounted one became present, not mounted or invalid.
+	 */
+	readonly reason: "revalidated" | "dropped" | "set";
 }
 
 /** The request method name. @public */
@@ -229,7 +234,8 @@ export const registerConcepts = (
  * Sends `okfit/bundleChanged` for `root`: the server calls this from the
  * registry's `onRevalidate` and `onDispose` callbacks, after `publish`/`clear`
  * respectively, so a client's re-fetch of `okfit/concepts` sees the
- * already-published diagnostics.
+ * already-published diagnostics, and from `onSetChanged`, with the workspace
+ * folder as `root`.
  *
  * @public
  */

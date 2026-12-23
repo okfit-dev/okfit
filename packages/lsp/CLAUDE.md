@@ -548,7 +548,13 @@ implementations. `INITIALIZE_RESULT.capabilities.experimental` advertises
   republished) and `"dropped"` for a root that stopped being served (the last
   workspace folder resolving to it going away, the set dropping it, or its
   folder failing to resolve). A config change shows as `revalidated`, never
-  `dropped`.
+  `dropped`. `"set"` comes from the registry's `onSetChanged`, with the
+  **workspace folder** as `rootUri`: a resolution's bundles (name, root and, for a
+  mounted one, state) differ from the folder's last. Compared and stored in one
+  `Ref.modify`, so once per change; never for a first resolution. The watched-files
+  handler re-resolves the folders `registry.moved(paths)` names (a checkout or
+  bundle that came or went), and `registry.mountPaths` are the directories the
+  client is asked to watch, there or not (`__test__/features/setChanged.test.ts`).
 
 ## Code actions
 

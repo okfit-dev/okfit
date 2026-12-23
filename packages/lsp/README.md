@@ -79,9 +79,11 @@ prefixes to implementations.
   is computed against the request time, and a bundle that still failed to
   load (no config, or one that failed) contributes no bundle entry.
 - **`okfit/bundleChanged`** (notification, params `{ rootUri, reason:
-  "revalidated" | "dropped" }`) is sent after every revalidate of a bundle
-  root's diagnostics and after that root's session is dropped, so a client
-  knows when to re-fetch `okfit/concepts`. The server advertises support with
+  "revalidated" | "dropped" | "set" }`) is sent after every revalidate of a bundle
+  root's diagnostics, after that root's session is dropped, and once when a
+  workspace folder's set gains or loses a bundle or a mounted bundle appears or
+  goes (`"set"`, where `rootUri` is the folder), so a client knows when to
+  re-fetch `okfit/concepts` and `okfit/bundles`. The server advertises support with
   `experimental: { okfitConcepts: true }` in `initialize`'s result.
 - **`okfit/bundles`** (request, params `{}`) answers every bundle the workspace
   declares, present or not: its name, path, ownership, access, state, purpose,
