@@ -12,10 +12,11 @@
 
 /**
  * The seconds of each test file that takes 20 or more, rounded, as measured on CI on 2026-12-23. Repo-relative;
- * `packages/plugin/__test__/testShards.test.ts` fails when one no longer exists.
+ * `packages/plugin/__test__/testShards.test.ts` fails when one no longer exists. `bundles-add`, `bundles-boundary`,
+ * `bundles-failures` and `bundles-mount` are not measured there yet: they share the 366 seconds CI took for the one
+ * file they were split from, in proportion to their tests' local times.
  */
 export const FILE_SECONDS: Readonly<Record<string, number>> = {
-	"packages/cli/__test__/e2e/bundles.e2e.test.ts": 366,
 	"packages/cli/__test__/e2e/validate.e2e.test.ts": 279,
 	"packages/cli/__test__/e2e/sync.e2e.test.ts": 252,
 	"packages/engine/__test__/submit/resolveFailedMove.int.test.ts": 243,
@@ -34,11 +35,15 @@ export const FILE_SECONDS: Readonly<Record<string, number>> = {
 	"packages/cli/__test__/e2e/validate-set.e2e.test.ts": 122,
 	"packages/engine/__test__/submit/resolveUserCommits.int.test.ts": 116,
 	"packages/engine/__test__/settle/runRulings.int.test.ts": 115,
+	"packages/cli/__test__/e2e/bundles-add.e2e.test.ts": 105,
+	"packages/cli/__test__/e2e/bundles-mount.e2e.test.ts": 101,
 	"packages/engine/__test__/settle/checkout.int.test.ts": 92,
 	"packages/engine/__test__/settle/runStopped.int.test.ts": 87,
+	"packages/cli/__test__/e2e/bundles-failures.e2e.test.ts": 84,
 	"packages/cli/__test__/e2e/query.e2e.test.ts": 80,
 	"packages/engine/__test__/settle/run.int.test.ts": 80,
 	"packages/engine/__test__/settle/runOrphan.int.test.ts": 77,
+	"packages/cli/__test__/e2e/bundles-boundary.e2e.test.ts": 76,
 	"packages/cli/__test__/e2e/local-hostile-keys.e2e.test.ts": 75,
 	"packages/engine/__test__/settle/runTrust.int.test.ts": 70,
 	"packages/engine/__test__/submit/settleStep.int.test.ts": 69,
