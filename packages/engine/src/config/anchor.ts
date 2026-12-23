@@ -55,8 +55,8 @@ const anchorForExplicit = (configPath: string, path: Path.Path): string => {
  *    `dir` (should not happen, since `upwardWalk` always reports one), and
  *    no discovery at all.
  *
- * The CLI never probes for `.git` (K-12), even though
- * `ConfigResolver.gitRoot` exists.
+ * Nothing here probes for `.git`: the discovery walk stops at the repository
+ * root by itself (`layer.ts`), so `discovered` never lies above it.
  *
  * @public
  */

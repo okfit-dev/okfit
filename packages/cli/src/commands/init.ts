@@ -30,6 +30,7 @@ import { GitHistory } from "@okfit/profiles";
 import { Console, DateTime, Effect, FileSystem, Layer, Option, Path, Result } from "effect";
 import { Command, Flag } from "effect/cli";
 import { configFlag } from "../internal/bundle-flag.js";
+import { printEnclosingNote } from "../internal/bundle-set.js";
 import { InitAddBundleError, InitNestedError, InitUsageError } from "../internal/init-usage.js";
 import { placeInitTargets } from "../internal/initBoundary.js";
 import { refuseLinkedTargets } from "../internal/initLinks.js";
@@ -222,6 +223,9 @@ export const initProgram = (input: InitInput, cwd: string) =>
 						path,
 					});
 
+				// A checkout is a repository of its own, so discovery does not see the project that declares it: say so before writing.
+				if (shadowed === undefined) yield* printEnclosingNote(anchoredRoot(), { cwd, noLocal: false });
+
 				if (input.knowledgeRepo) {
 					const projectRoot = anchoredRoot();
 					const { file, paths } = knowledgeRepoTargets(projectRoot);
@@ -398,10 +402,10 @@ export const initProgram = (input: InitInput, cwd: string) =>
 /**
  * What a new project config shadows, when it is written below an existing PROJECT-tier config (never a user or system
  * one), as `{ config, root }` with real paths; `undefined` when it shadows nothing. Without `--root` and `--config`, a
- * run whose discovery finds a project config anchored above the directory being initialised is refused (exit 64),
- * unless a `.git` entry sits at that directory or between it and the existing project's root (exclusive): a directory
- * that is its own repository is a separate project. `--root` and `--config` name where they work, so they never
- * refuse; `--config` runs no upward discovery of its own, so what the config it implies shadows is looked up from
+ * run whose discovery finds a project config anchored above the directory being initialised is refused (exit 64).
+ * Discovery stops at the root of the repository that holds the directory, so a directory that is its own repository, or
+ * lies in one below the existing project, is a separate project: nothing is found, refused or shadowed.
+ * `--root` and `--config` name where they work, so they never refuse; `--config` runs no upward discovery of its own, so what the config it implies shadows is looked up from
  * that directory. `--add-bundle` writes a bundle's own config inside a knowledge repository by design and is exempt.
  * A config in the directory itself is not nesting: the overwrite refusal owns that case.
  */
@@ -438,7 +442,7 @@ const nestedProject = (options: {
 		if (projectRoot === undefined || path.resolve(projectRoot) === path.resolve(directory)) return undefined;
 		const config = yield* realPathOf(winner.path);
 		const root = yield* realPathOf(directory);
-		if (Option.isNone(input.root) && !(yield* gitEntryBetween(directory, projectRoot, path))) {
+		if (Option.isNone(input.root)) {
 			return yield* new InitNestedError({
 				config,
 				projectRoot: yield* realPathOf(projectRoot),
@@ -467,11 +471,16 @@ const realPathOf = (target: string) =>
 		return yield* fs.realPath(target).pipe(Effect.orElseSucceed(() => target));
 	});
 
-/** The project config an upward discovery from `dir`'s parent finds, if it is a project-tier one: what a config in `dir` shadows. */
+/**
+ * The project config an upward discovery from `dir`'s parent finds, if it is a project-tier one: what a config in `dir`
+ * shadows. None when `dir` is a repository root itself, where a discovery that starts at or below it stops.
+ */
 const projectConfigAbove = (dir: string, path: Path.Path) =>
 	Effect.gen(function* () {
 		const parent = path.dirname(dir);
 		if (parent === dir) return undefined;
+		const fs = yield* FileSystem.FileSystem;
+		if (yield* fs.exists(path.join(dir, ".git")).pipe(Effect.orElseSucceed(() => false))) return undefined;
 		const found = yield* provideConfig({ explicitConfigPath: Option.none(), discoveryCwd: parent })(
 			Effect.gen(function* () {
 				const sources = yield* (yield* OkfitConfigFile).discover;
@@ -479,21 +488,6 @@ const projectConfigAbove = (dir: string, path: Path.Path) =>
 			}),
 		).pipe(Effect.orElseSucceed(() => undefined));
 		return found?.resolver === "project" ? found.path : undefined;
-	});
-
-/** Whether a `.git` entry (a directory, or a file as a submodule or worktree has) exists at `from` or any directory above it up to `root`, exclusive. Existence only: nothing is read. */
-const gitEntryBetween = (from: string, root: string, path: Path.Path) =>
-	Effect.gen(function* () {
-		const fs = yield* FileSystem.FileSystem;
-		const stop = path.resolve(root);
-		let dir = path.resolve(from);
-		while (dir !== stop) {
-			if (Option.isSome(yield* Effect.option(fs.lstat(path.join(dir, ".git"))))) return true;
-			const up = path.dirname(dir);
-			if (up === dir) return false;
-			dir = up;
-		}
-		return false;
 	});
 
 /** A new config now shadows an existing one: say which (stderr, once, after the success lines). */

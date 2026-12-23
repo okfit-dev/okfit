@@ -19,7 +19,9 @@ With no `--config` flag, `okfit` walks upward from `--root` (default: the
 current directory), checking each directory for `<dir>/.okfit.toml`, then
 `<dir>/okfit.toml`, then `<dir>/.config/okfit.toml` before moving up one
 level -- so a child directory's `okfit.toml` always beats a parent's
-`.okfit.toml`. Past the project it falls back to
+`.okfit.toml`. The walk stops at the root of the git repository that holds
+the directory (the nearest `.git` directory or file), so a config above the
+repository is never found. Past the project it falls back to
 `$XDG_CONFIG_HOME/okfit/config.toml`, then the OS-native config directory,
 then `/etc/okfit/config.toml` on Linux and macOS. First match wins; nothing
 merges across levels.
@@ -29,10 +31,10 @@ once it is given.
 A malformed config fails with one error that lists every bad key at once, so
 fix them all in one pass; a TOML syntax error still reports the parse failure.
 
-The upward walk never stops at `$HOME`, so `~/.config/okfit.toml` and
-`~/okfit.toml` are project-tier files that shadow the XDG tier and anchor
-the project root at `$HOME` -- personal defaults belong at
-`$XDG_CONFIG_HOME/okfit/config.toml` instead.
+Outside a repository the walk goes on to the filesystem root, so there
+`~/.config/okfit.toml` and `~/okfit.toml` are project-tier files that shadow
+the XDG tier and anchor the project root at `$HOME`. Personal defaults belong
+at `$XDG_CONFIG_HOME/okfit/config.toml` instead.
 
 `okfit init` scaffolds `.config/okfit.toml` with a `#:schema` directive
 pointing at the published JSON Schema (`schemas/1.0/config.json`

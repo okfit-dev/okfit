@@ -180,7 +180,8 @@ the config they would write would shadow it for every command run there. Run
 `init` from that project's root, or pass `--root <dir>` to create a separate
 nested project deliberately; it then proceeds. A directory that is its own git
 repository (a `.git` directory or file at it, or between it and the project's
-root) is not refused either. Whenever the config `init` writes shadows a
+root) is not refused either: the search for a config stops at the repository
+root. Whenever the config `init` writes shadows a
 project config above it, a line on stderr after the success lines names that
 config. `--config` is as deliberate as `--root`, so it never refuses but still
 notes what it shadows; `--add-bundle` is unaffected.
@@ -614,26 +615,27 @@ With no `--config` flag, `okfit` walks upward from `--root` (default:
 the current directory). In each directory it checks `<dir>/.okfit.toml`,
 then `<dir>/okfit.toml`, then `<dir>/.config/okfit.toml` before moving
 up one level, so a child directory's `okfit.toml` always beats a
-parent's `.okfit.toml`. Past the project it falls back to
+parent's `.okfit.toml`. The walk stops at the root of the git repository
+that holds the directory, so a config above the repository is never
+found. Past the project it falls back to
 `$XDG_CONFIG_HOME/okfit/config.toml` (and `$XDG_CONFIG_DIRS`), then the
 OS-native config directory
 (`~/Library/Application Support/okfit/config.toml` on macOS,
 `%APPDATA%\okfit\config.toml` on Windows), then `/etc/okfit/config.toml`
-on Linux and macOS. First match wins; nothing merges across levels, and
-`okfit` never probes for a `.git` directory.
+on Linux and macOS. First match wins; nothing merges across levels. The
+repository root is the nearest directory with a `.git` directory or file;
+`okfit` looks for the entry and does not run git to find it.
 
 The project root anchors on the matched file's own directory -- except
 for `.config/okfit.toml`, which anchors on the parent of `.config`. An
 XDG, native, system-tier or absent config anchors on the current
 directory instead.
 
-Because the upward walk never stops at `$HOME`, it reaches `$HOME` itself
-before falling through to the XDG tier. `~/.config/okfit.toml` and
-`~/okfit.toml` are therefore **project-tier** files, not the personal
-defaults they look like: the walk finds them like any other project
-config, wins over the XDG tier, and anchors the project root at `$HOME`
--- so every project under `$HOME` with no config of its own resolves
-against a stray `~/.config/okfit.toml`. Personal defaults belong at
+Outside a git repository the walk goes on to the filesystem root, and so
+reaches `$HOME`. There `~/.config/okfit.toml` and `~/okfit.toml` are
+**project-tier** files, not the personal defaults they look like: they win
+over the XDG tier and anchor the project root at `$HOME`. From inside a
+repository they are not found. Personal defaults belong at
 `$XDG_CONFIG_HOME/okfit/config.toml` (note the extra `okfit` directory),
 not directly under `~/.config/`.
 
