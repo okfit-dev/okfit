@@ -15,10 +15,10 @@ sources:
     title: The six codes turned on for this repository's own bundle.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T21:03:12Z
+  at: 2026-12-23T21:16:19Z
 x-okfit-integrity:
   generated:
-    body: a3bff8e0d05dda12
+    body: e0b914e1049a4499
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -81,11 +81,9 @@ setting for it would say something about a finding nobody has seen.
 ## Consequences
 
 - This repository turns the six codes on at `warn` in `.config/okfit.toml`, so its own bundle is where a shape that no
-  longer fits shows first. A warning does not fail the bundle's check. When the codes went on, on 2026-12-23, every
-  finding was a missing section. Five Decisions draw one each: two have no Consequences and three no Alternatives
-  rejected. They are left as they are, since an edit voids their verification, and a test pins the five over a copy of
-  the bundle's headings. Three newer drafts draw the rest: two Limitations with no headings and a Roadmap whose section
-  is called "The gate".
+  longer fits shows first. A warning does not fail the bundle's check. The findings
+  left are all missing sections, on five Decisions: two have no Consequences and three no Alternatives rejected. They are
+  left as they are, since an edit voids their verification, and a test pins the five over a copy of the bundle's headings.
 - A new concept that `okfit new` makes under these codes draws one `shape-section-content` warning for each section
   still to be written.
 - A project that declares a shape of its own under this profile sees no finding until it also turns a code on: the
