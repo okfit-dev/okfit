@@ -135,8 +135,11 @@ export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: Trust
 	}
 	// Only an ownership hold that `--foreign-owner` can lift is the plan's to judge below. Any other hold (the config outside the
 	// repository, a `.git` that is a link, an owner that cannot be established) is not lifted by a grant: say so now, in the
-	// hold's own words, instead of recording a grant that could never count.
-	if (codeHold?.covers === "project" && codeHold.reason !== "ungranted" && codeHold.remedy !== FOREIGN_OWNER_REMEDY) {
+	// hold's own words, instead of recording a grant that could never count. A hold the grants alone make is not one of them: a
+	// repository with no grant is what the plan is for, and over a grants file that cannot be trusted each bundle is skipped below.
+	const byGrantsAlone =
+		codeHold?.reason === "ungranted" || (codeHold?.reason === "grants-unreadable" && codeHold.insteadOfOwner !== true);
+	if (codeHold?.covers === "project" && !byGrantsAlone && codeHold.remedy !== FOREIGN_OWNER_REMEDY) {
 		return yield* blocked(`profile code cannot be granted here: ${codeHold.because}`);
 	}
 

@@ -1,4 +1,5 @@
-import { join } from "node:path";
+import { mkdir, symlink } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { GitHistory } from "@okfit/profiles";
 import { DateTime, Effect, Layer, Option } from "effect";
@@ -23,11 +24,13 @@ const FALSE = "[profiles]\nallow_code = false\n";
 const USER = "xdg/okfit/config.toml";
 const SYSTEM = "etc/okfit/config.toml";
 
-const resolveAt = (dir: string, explicit: boolean, layer = machineEnv(dir)) => {
-	const explicitConfigPath = explicit ? Option.some(join(dir, "okfit.toml")) : Option.none<string>();
+/** `explicit` is whether `--config` names the project's config, or the path it names. */
+const resolveAt = (dir: string, explicit: boolean | string, layer = machineEnv(dir), cwd = dir) => {
+	const named = explicit === true ? join(dir, "okfit.toml") : explicit;
+	const explicitConfigPath = named === false ? Option.none<string>() : Option.some(named);
 	const systemConfigDir = join(dir, "etc");
-	return resolveProjectConfig({ pathArg: Option.none(), explicitConfigPath, cwd: dir, systemConfigDir }).pipe(
-		Effect.provide(buildConfigLayer({ explicitConfigPath, discoveryCwd: dir, systemConfigDir })),
+	return resolveProjectConfig({ pathArg: Option.none(), explicitConfigPath, cwd, systemConfigDir }).pipe(
+		Effect.provide(buildConfigLayer({ explicitConfigPath, discoveryCwd: cwd, systemConfigDir })),
 		Effect.provide(layer),
 	);
 };
@@ -147,6 +150,100 @@ describe("below a user-level config that governs", { timeout: 60_000 }, () => {
 				assert.deepStrictEqual(
 					(yield* misplacedIn(resolved)).map((issue) => issue.file),
 					[join(dir, USER), join(dir, SYSTEM)],
+				);
+			}),
+		),
+	);
+});
+
+/** Makes `<dir>/<from>` a symbolic link to `<dir>/<to>`. */
+const link = (dir: string, from: string, to: string) =>
+	Effect.promise(async () => {
+		await mkdir(dirname(join(dir, from)), { recursive: true });
+		await symlink(join(dir, to), join(dir, from));
+	});
+
+describe("one file reached twice", { timeout: 60_000 }, () => {
+	for (const [name, tier] of [
+		["user", USER],
+		["system", SYSTEM],
+	] as const) {
+		for (const linked of [false, true]) {
+			it.effect(
+				`--config naming the ${name} config${linked ? " through a link" : ""}: its true takes effect and is not reported`,
+				() =>
+					withDir("okfit-overridden-", (dir) =>
+						Effect.gen(function* () {
+							const key = uniqueKey();
+							const own = dirname(join(dir, tier));
+							yield* writeTree(own, { ...reloadTree(key), "config.toml": projectConfig("") + TRUE });
+							if (linked) yield* link(dir, "link", dirname(tier));
+							const named = linked ? join(dir, "link/config.toml") : join(dir, tier);
+							const resolved = yield* resolveAt(dir, named, undefined, own);
+							assert.isUndefined(resolved.codeHold);
+							assert.strictEqual(loadsOf(key), 1);
+							assert.deepStrictEqual(yield* misplacedIn(resolved), []);
+						}),
+					),
+			);
+		}
+	}
+
+	it.effect("--config naming the user's config still reports the true of the system's, and its false still holds", () =>
+		withDir("okfit-overridden-", (dir) =>
+			Effect.gen(function* () {
+				const own = dirname(join(dir, USER));
+				yield* writeTree(own, { ...reloadTree(uniqueKey()), "config.toml": projectConfig("") + TRUE });
+				yield* writeTree(dir, { [SYSTEM]: TRUE });
+				const reported = yield* resolveAt(dir, join(dir, USER), undefined, own);
+				assert.deepStrictEqual(
+					(yield* misplacedIn(reported)).map((issue) => issue.file),
+					[join(dir, SYSTEM)],
+				);
+				yield* writeTree(dir, { [SYSTEM]: FALSE });
+				const held = yield* resolveAt(dir, join(dir, USER), undefined, own);
+				assert.strictEqual(held.codeHold?.reason, "config-false");
+			}),
+		),
+	);
+
+	it.effect("a false that two tiers reach in one file is still a refusal", () =>
+		withDir("okfit-overridden-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, { ...reloadTree(uniqueKey()), [USER]: FALSE });
+				yield* link(dir, SYSTEM, USER);
+				const held = yield* resolveAt(dir, true);
+				assert.strictEqual(held.codeHold?.reason, "config-false");
+				assert.include(held.codeHold?.because ?? "", join(dir, USER));
+			}),
+		),
+	);
+
+	for (const explicit of [false, true]) {
+		it.effect(`two tiers that are one file give one finding (${explicit ? "--config" : "discovery"})`, () =>
+			withDir("okfit-overridden-", (dir) =>
+				Effect.gen(function* () {
+					yield* writeTree(dir, { ...reloadTree(uniqueKey()), "okfit.toml": projectConfig(""), [USER]: TRUE });
+					yield* link(dir, SYSTEM, USER);
+					assert.deepStrictEqual(
+						(yield* misplacedIn(yield* resolveAt(dir, explicit))).map((issue) => issue.file),
+						[join(dir, USER)],
+					);
+				}),
+			),
+		);
+	}
+
+	it.effect("the config that governs, reached again through a lower tier, gives one finding", () =>
+		withDir("okfit-overridden-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, { [USER]: TRUE, "okf/index.md": "# Index\n", ".git/HEAD": "x" });
+				yield* link(dir, SYSTEM, USER);
+				const resolved = yield* resolveAt(dir, false);
+				assert.strictEqual(resolved.codeHold?.reason, "not-project");
+				assert.deepStrictEqual(
+					(yield* misplacedIn(resolved)).map((issue) => issue.file),
+					[join(dir, USER)],
 				);
 			}),
 		),

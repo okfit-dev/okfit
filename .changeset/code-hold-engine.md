@@ -14,4 +14,4 @@
 
 ## Features
 
-* `CodeHold` is the type of that field. Its `covers` says whether the hold reaches every bundle the config governs (`project`) or only the profile the config names itself (`profile`).
+* `CodeHold` is the type of that field. Its `covers` says whether the hold reaches every bundle the config governs (`project`) or only the profile the config names itself (`profile`). `insteadOfOwner` marks a `grants-unreadable` hold where ownership holds the code as well.

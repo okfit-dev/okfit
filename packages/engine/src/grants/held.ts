@@ -55,6 +55,11 @@ export interface ProfileHeld {
  */
 export interface CodeHold extends ProfileHeld {
 	readonly covers: "project" | "profile";
+	/**
+	 * On a `grants-unreadable` hold alone: ownership holds the code as well (see `owner`), so repairing the grants file does not
+	 * lift the hold by itself.
+	 */
+	readonly insteadOfOwner?: true;
 }
 
 /** The reasons that switch profile code off, as against the ones that say it is not trusted. */
@@ -64,8 +69,8 @@ const SWITCHED_OFF: ReadonlySet<HeldReason> = new Set(["host", "config-false", "
 export const scopeCodeOf = (hold: ProfileHeld | undefined): ProfileScope["code"] =>
 	hold === undefined ? "run" : SWITCHED_OFF.has(hold.reason) ? "disallowed" : "untrusted";
 
-/** The hold as a bundle reports it, without what it covers. */
-export const heldOf = (hold: CodeHold): ProfileHeld => Struct.omit(hold, ["covers"]);
+/** The hold as a bundle reports it, without what only the project's own resolution knows of it. */
+export const heldOf = (hold: CodeHold): ProfileHeld => Struct.omit(hold, ["covers", "insteadOfOwner"]);
 
 /** The words that follow an ownership hold that a `--foreign-owner` grant could lift. */
 export const FOREIGN_OWNER_HINT = "; if you trust this repository, run `okfit trust --foreign-owner` in it";

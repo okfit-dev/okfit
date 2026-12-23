@@ -6,7 +6,7 @@ import { readGrants } from "../../src/grants/store.js";
 import { TrustError, applyTrust, planTrust } from "../../src/grants/trust.js";
 import { withDir } from "../utils/git.js";
 import { resolveFound, resolveUnder } from "../utils/grantRun.js";
-import { grantNoneValue, grantPinnedValue } from "../utils/grants.js";
+import { grantNoneValue, grantPinnedValue, grantsUnreadableValue } from "../utils/grants.js";
 import { entryNamed as named, ownedByAnother, testOwner } from "../utils/owner.js";
 import { PlainPlatform } from "../utils/platform.js";
 import { entryNamed as bundleNamed, writeTree } from "../utils/set.js";
@@ -35,9 +35,14 @@ const outsideTree = (ownProfile: boolean) => ({
 	"sib/prof/checks.js": MODULE,
 });
 
-const planOver = (dir: string, foreignOwner = false, foreign: (path: string) => boolean = () => false) =>
+const planOver = (
+	dir: string,
+	foreignOwner = false,
+	foreign: (path: string) => boolean = () => false,
+	grants = grantNoneValue,
+) =>
 	Effect.gen(function* () {
-		const { resolved, set } = yield* resolveUnder(dir, { grants: grantNoneValue, foreign });
+		const { resolved, set } = yield* resolveUnder(dir, { grants, foreign });
 		return yield* planTrust({ resolved, set, foreignOwner, mode: "pinned", existing: [] }).pipe(
 			ownedByAnother(foreign),
 			Effect.provide(PlainPlatform),
@@ -80,6 +85,38 @@ describe("planTrust", { timeout: 60_000 }, () => {
 				assert.instanceOf(failure, TrustError);
 				assert.strictEqual((failure as TrustError).reason, "blocked");
 				assert.include((failure as TrustError).message, "[profiles] allow_code is not set");
+			}),
+		),
+	);
+
+	it.effect("over a grants file that cannot be trusted nothing is planned, and each bundle is skipped with why", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, repo());
+				const plan = yield* planOver(dir, false, undefined, grantsUnreadableValue("/g/profiles.json", "is a link"));
+				assert.deepStrictEqual(plan.profiles, []);
+				assert.deepStrictEqual(plan.skipped, [
+					{ bundle: "okf", because: "the profile-code grants file /g/profiles.json is a link, so no grant counts" },
+				]);
+			}),
+		),
+	);
+
+	it.effect("over a grants file that cannot be trusted an ownership hold stays blocked, whatever flag is given", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, repo());
+				for (const foreignOwner of [false, true]) {
+					const failure = yield* Effect.flip(
+						planOver(dir, foreignOwner, named(".git"), grantsUnreadableValue("/g/profiles.json", "is a link")),
+					);
+					assert.instanceOf(failure, TrustError);
+					assert.strictEqual(failure.reason, "blocked");
+					assert.strictEqual(
+						failure.message,
+						"profile code cannot be granted here: the profile-code grants file /g/profiles.json is a link, so no grant counts",
+					);
+				}
 			}),
 		),
 	);

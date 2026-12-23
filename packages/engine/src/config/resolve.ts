@@ -322,12 +322,35 @@ export interface ProjectConfigFile {
 	 * its path. Only a `false` has effect from there, as a machine-wide refusal that holds profile code in every project.
 	 */
 	readonly refusedBy?: string;
-	/** The user-level and system configs below the winner that set `[profiles] allow_code = true`, which has no effect from there: their paths. */
+	/**
+	 * The user-level and system configs below the winner that set `[profiles] allow_code = true`, which has no effect from
+	 * there: their paths. A file that several tiers reach is listed once, and the winner itself (`--config` may name the user's
+	 * own config, whose `true` then takes effect) never.
+	 */
 	readonly allowCodeIgnoredIn?: ReadonlyArray<string>;
 }
 
 /** The machine's own tiers, built once: what {@link readProjectConfigFile} asks when `--config` leaves them out of its own chain. */
 const MACHINE_TIERS = machineConfigLayer();
+
+/**
+ * The paths of `below` that are neither `governing` nor a file listed before them, by real path: a tier may reach a file through a
+ * link, or be the same directory as another tier. A path that cannot be resolved stands for itself.
+ */
+const otherFiles = (governing: string, below: ReadonlyArray<string>) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const realOf = (file: string) => fs.realPath(file).pipe(Effect.orElseSucceed(() => file));
+		const seen = new Set([yield* realOf(governing)]);
+		const others: Array<string> = [];
+		for (const file of below) {
+			const real = yield* realOf(file);
+			if (seen.has(real)) continue;
+			seen.add(real);
+			others.push(file);
+		}
+		return others;
+	});
 
 /**
  * Discovers the config file and decodes the winner; `None` when discovery found no config file.
@@ -363,7 +386,10 @@ export const readProjectConfigFile = (
 		// the project says. Its `true` grants nothing, and is noted only to be reported.
 		const machine = below.filter((other) => tierOfResolver(other.resolver) !== "project");
 		const refusing = machine.find((other) => other.value.profiles?.allow_code === false);
-		const ignored = machine.filter((other) => other.value.profiles?.allow_code === true).map((other) => other.path);
+		const ignored = yield* otherFiles(
+			source.path,
+			machine.filter((other) => other.value.profiles?.allow_code === true).map((other) => other.path),
+		);
 		return Option.some({
 			path: source.path,
 			resolver: source.resolver,
@@ -596,17 +622,17 @@ export const resolveProjectConfigFrom = (
 									};
 		// A grants file that cannot be trusted comes before a hold for ownership: the foreign-owner grant that would lift the
 		// ownership hold is itself not to be believed.
-		const placed: ProfileHeld | undefined =
+		const placed: Omit<CodeHold, "covers"> | undefined =
 			discoveredSource === undefined || judgement.held === undefined
 				? undefined
 				: judgement.heldReason === "owner" && grant.state === "unreadable"
-					? unreadableHold(grant)
+					? { ...unreadableHold(grant), insteadOfOwner: true }
 					: heldFor(judgement.heldReason ?? "owner", withForeignOwnerHint(judgement.held, judgement.foreignOwner), {
 							foreignOwner: judgement.foreignOwner === true,
 						});
 		// The switch decides first, then where the config sits and who owns it, then the grants: the repository must be granted on
 		// this machine, or the front end's override must cover it.
-		const projectHold: ProfileHeld | undefined = !ownsProject
+		const projectHold: Omit<CodeHold, "covers"> | undefined = !ownsProject
 			? heldFor(
 					"not-project",
 					"the config that governs this run is not a project's config, which cannot allow profile code",

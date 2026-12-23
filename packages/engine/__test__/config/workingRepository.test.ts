@@ -66,7 +66,7 @@ describe("a config found above the working directory", () => {
 					yield* Effect.promise(() => mkdir(join(dir, "work"), { recursive: true }));
 					const held = yield* resolveFrom(join(dir, "work"), join(dir, "okfit.toml"));
 					assert.strictEqual(Option.getOrThrow(held.profile).code, "untrusted");
-					assert.isDefined(held.codeHold);
+					assert.strictEqual(held.codeHold?.reason, "outside-repository");
 					assert.strictEqual(loadsOf(key), 0);
 					// the manifest still loaded: its vocabulary applies
 					assert.strictEqual(Option.getOrThrow(held.profile).name, "prof");
