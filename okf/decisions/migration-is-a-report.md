@@ -17,10 +17,17 @@ sources:
 generated:
   by: okfit/claude-code
   at: 2026-11-28T19:42:29Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: b2ea6929ea72a7f0
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: 8c94d3e9be8ac182
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # Migration to a newer OKF version is a report on validate, with two safe fixes

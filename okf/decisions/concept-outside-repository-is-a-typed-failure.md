@@ -7,10 +7,17 @@ tags:
 generated:
   by: okfit/claude-code
   at: 2026-11-26T06:24:20Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: 609a7fccf119c0fb
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: be05870f29cd5fcd
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # A concept outside the repository is a typed failure

@@ -7,13 +7,20 @@ tags:
 generated:
   by: okfit/claude-code
   at: 2026-12-12T18:32:25Z
-status: draft
+status: stable
 sources:
   - resource: https://github.com/okfit-dev/okfit/issues/279
     title: "validate: error on references to untracked or gitignored files"
 x-okfit-integrity:
   generated:
     body: 331991ea7d3209d0
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: 9952ed81aab45758
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # A cited file that other checkouts cannot see is a lint, split by whether it is ignored

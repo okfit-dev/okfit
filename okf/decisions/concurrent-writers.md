@@ -19,10 +19,17 @@ sources:
 generated:
   by: okfit/claude-code
   at: 2026-12-19T01:30:57Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: c1007fa81525c162
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: 4033e67321a78d5f
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # Agents submit per task and generated files are regenerated, not merged

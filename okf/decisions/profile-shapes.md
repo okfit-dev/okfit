@@ -2,7 +2,7 @@
 type: Decision
 title: The software-project profile ships ten document shapes with their lints off
 description: Why ten of the software-project profile's twenty types carry a document shape, what makes a section required in one, and why the six shape lints stay off until a project turns them on.
-status: draft
+status: stable
 tags:
   - architecture
   - docs
@@ -17,6 +17,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: c0dfa0c6f572bcd6
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: 0cbd8655a90d700b
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # The software-project profile ships ten document shapes with their lints off

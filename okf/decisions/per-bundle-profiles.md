@@ -17,10 +17,17 @@ sources:
 generated:
   by: okfit/claude-code
   at: 2026-12-20T17:27:39Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: 25999e1081e0cc2c
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: 5de69f7fed58bd6c
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # Each bundle picks its own profile, and one Project at the bundle root is a per-bundle rule

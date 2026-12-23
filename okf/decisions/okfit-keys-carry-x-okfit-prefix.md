@@ -15,10 +15,17 @@ sources:
 generated:
   by: okfit/claude-code
   at: 2026-11-25T04:25:12Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: c69c32f33593a9a4
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: 10d045b1d65bab0c
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # okfit's own frontmatter keys carry the x-okfit- prefix

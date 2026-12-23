@@ -23,10 +23,17 @@ sources:
 generated:
   by: okfit/claude-code
   at: 2026-12-22T11:51:58Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: f81bb6ff8e278100
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: cb1bbb669294e9de
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # A reference to another bundle or to code is name:path, declared per bundle, with four outcomes

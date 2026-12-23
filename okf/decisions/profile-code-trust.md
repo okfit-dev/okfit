@@ -18,10 +18,17 @@ sources:
 generated:
   by: okfit/claude-code
   at: 2026-12-23T07:03:45Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: 20be992e60f1c844
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: c2646173ee403119
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # Profile code runs only where the consumer's own config lets it, and false wins

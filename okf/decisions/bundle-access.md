@@ -21,10 +21,17 @@ sources:
 generated:
   by: okfit/claude-code
   at: 2026-12-22T11:51:58Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: ff86ffc3b98d150c
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: 85c928b56c989455
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # Access is read or read-write, and okfit's own writers refuse a read-only bundle

@@ -4,7 +4,7 @@ title: Telemetry export at the three entry points
 description: How okfit, okfit-mcp and okfit-lsp export traces, metrics and logs over OTLP when the standard OTEL variables ask, what stays unchanged when they do not, the span naming and attribute rules, when spans are delivered, and the known limits.
 x-okfit-kind: runtime
 resource: ../../packages/engine/src/telemetry.ts
-status: draft
+status: stable
 generated:
   by: okfit/claude-code
   at: 2026-12-19T21:40:38Z
@@ -76,8 +76,8 @@ x-okfit-integrity:
     body: a314d7e7730503fa
   verified:
     by: human:spencer
-    at: 2026-12-09T21:25:34Z
-    content: e214618a8841f2e7
+    at: 2026-12-23T07:54:14Z
+    content: 9ce17017ec57a0a1
 verified:
   - by: human:spencer
     at: 2026-12-07T19:19:28Z
@@ -85,6 +85,8 @@ verified:
     at: 2026-12-08T19:45:48Z
   - by: human:spencer
     at: 2026-12-09T21:25:34Z
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # Telemetry export at the three entry points

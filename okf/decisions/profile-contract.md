@@ -21,10 +21,17 @@ sources:
 generated:
   by: okfit/claude-code
   at: 2026-12-22T01:32:24Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: d3a4879c4696b205
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: 3df136c954974201
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # A profile is a manifest plus an optional module that gets okfit's runtime as an argument

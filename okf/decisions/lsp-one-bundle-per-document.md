@@ -5,7 +5,7 @@ description: "okfit-lsp holds one handle per present bundle of the set and answe
 tags:
   - architecture
   - security
-status: draft
+status: stable
 generated:
   by: okfit/claude-code
   at: 2026-12-23T04:21:05Z
@@ -21,6 +21,13 @@ sources:
 x-okfit-integrity:
   generated:
     body: 459a2b98bb89ad60
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: 4d94178ba4e82a31
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # The language server serves every present bundle, one bundle per document, chosen by path

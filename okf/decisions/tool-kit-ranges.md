@@ -5,7 +5,7 @@ description: "@okfit/cli, @okfit/mcp, @okfit/lsp and @okfit/engine write every e
 tags:
   - deps
   - release
-status: draft
+status: stable
 sources:
   - id: tool-kit-pins-test
     resource: ../../packages/plugin/__test__/toolKitPins.test.ts
@@ -19,6 +19,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: 9a6edb3eeca4000e
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: fa44c9bdfc301d05
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # Tool packages pin the kit exactly; libraries keep carets and peers
