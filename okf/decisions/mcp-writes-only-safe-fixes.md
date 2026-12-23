@@ -23,8 +23,8 @@ x-okfit-integrity:
     body: 9178359fb6d5bec6
   verified:
     by: human:spencer
-    at: 2026-12-22T19:28:53Z
-    content: b9ac890445fba461
+    at: 2026-12-23T03:55:33Z
+    content: 4daba101d6d55ca9
 verified:
   - by: human:spencer
     at: 2026-11-28T19:32:11Z
@@ -32,6 +32,8 @@ verified:
     at: 2026-11-28T19:47:25Z
   - by: human:spencer
     at: 2026-12-22T19:28:53Z
+  - by: human:spencer
+    at: 2026-12-23T03:55:33Z
 ---
 
 # The MCP server writes through one tool, and only the two safe migration fixes

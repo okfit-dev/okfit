@@ -28,8 +28,8 @@ x-okfit-integrity:
     body: 11c4aa0899bed5d3
   verified:
     by: human:spencer
-    at: 2026-12-22T19:28:53Z
-    content: efe2f8904c00d321
+    at: 2026-12-23T03:55:33Z
+    content: f05e2ca399284835
 verified:
   - by: human:spencer
     at: 2026-12-06T22:28:00Z
@@ -41,6 +41,8 @@ verified:
     at: 2026-12-11T05:46:10Z
   - by: human:spencer
     at: 2026-12-22T19:28:53Z
+  - by: human:spencer
+    at: 2026-12-23T03:55:33Z
 ---
 
 # The fact graph is the kit's @effected/facts, a contract over effect/reactivity

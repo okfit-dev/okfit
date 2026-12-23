@@ -28,6 +28,16 @@
 * Updated okfit-mcp — MCP tool and resource contract
 * Added Integration worlds, from okfit's own repository to a city-guide organization
 * Added Work is planned as slices toward end-state worlds, and every feature is represented in the fact graph before its logic
+* Updated A bundle is a path, and a mount is how it gets there
+* Updated Git inside a mounted checkout runs untrusted and acts only on a config it can vouch for
+* Updated The PostToolUse hook keeps only conformance blocking and the generated.by check, once the language server delivers lint and profile findings
+* Updated The carrier keeps its front ends' bin names, proven under allowSharedBins
+* Updated The language and MCP servers survive a stray crash once serving, and exit on one before
+* Updated The software-project vocabulary grows a second time from the effected and tsdoctor migrations
+* Updated The software-project vocabulary grows a third time from the silk action migrations
+* Updated The software-project vocabulary grows from what migrations could not express
+* Updated mount holds a submodule's pin, update moves and stages it, and okfit never commits in the consumer repository
+* Updated okfit manages only the checkouts that declare a kind, and shares nothing with silk's .repos/
 
 ## 2026-12-22
 

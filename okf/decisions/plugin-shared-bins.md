@@ -21,13 +21,15 @@ verified:
     at: 2026-10-11T14:21:44Z
   - by: human:spencer
     at: 2026-11-13T16:47:31Z
+  - by: human:spencer
+    at: 2026-12-23T03:55:33Z
 x-okfit-integrity:
   generated:
     body: ec0f7489dc4d0d38
   verified:
     by: human:spencer
-    at: 2026-11-13T16:47:31Z
-    content: 4c5265c741725c45
+    at: 2026-12-23T03:55:33Z
+    content: 098330da41010c03
 ---
 
 # The carrier keeps its front ends' bin names, proven under allowSharedBins

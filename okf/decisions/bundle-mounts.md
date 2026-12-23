@@ -20,11 +20,13 @@ x-okfit-integrity:
     body: 7ca8493a025c324c
   verified:
     by: human:spencer
-    at: 2026-11-30T20:02:26Z
-    content: cc9734d09e1682bd
+    at: 2026-12-23T03:55:33Z
+    content: 8d9ab68ef4314f52
 verified:
   - by: human:spencer
     at: 2026-11-30T20:02:26Z
+  - by: human:spencer
+    at: 2026-12-23T03:55:33Z
 ---
 
 # A bundle is a path, and a mount is how it gets there
