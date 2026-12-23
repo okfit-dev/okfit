@@ -120,8 +120,6 @@ export const conceptSnapshot = (
 export interface EditTarget {
 	/** The owning session: its `folder` is the actor-resolution cwd, and its identity keys a per-session cache. */
 	readonly handle: SessionHandle;
-	/** The concept's bundle-relative path. */
-	readonly file: string;
 	/** The open editor buffer's text, BOM included, else the file as the last revalidate loaded it. */
 	readonly text: string;
 	/** The open editor buffer's version, else `null` (the document is not open). */

@@ -1620,6 +1620,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			({ diagnostic }) => diagnostic,
 		);
 	};
+
 	/** The suppression comments of each of the root's files that has any. */
 	const commentsOf = (root: string): ReadonlyMap<string, ReadonlyArray<Suppression>> => {
 		const comments = new Map<string, ReadonlyArray<Suppression>>();
