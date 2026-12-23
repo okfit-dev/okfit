@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T02:24:19Z
+  at: 2026-12-23T02:34:19Z
 tags:
   - architecture
 verified:
@@ -39,7 +39,7 @@ verified:
     at: 2026-12-05T23:43:56Z
 x-okfit-integrity:
   generated:
-    body: 352d9d432ff50bcc
+    body: 7d8d112a85308efe
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:56Z
@@ -507,7 +507,7 @@ and its siblings (`egrep`, `fgrep`, `zgrep`, `rg`, `ag`, `ack`, `ugrep`), `cat` 
 `-c`, `--config-env` or `git grep -O` (a config value or a pager can run a command, so those are read as command lines).
 `gh` with `api`, `browse`, `issue`, `label`, `pr`, `release`, `repo`, `run`, `search` or `workflow` as its first word passes too,
 because it sends or prints its words and a repository such as `okfit-dev/okfit` is not the CLI, unless its words hold a `--`
-(`gh repo clone` hands what follows to git). Any other `gh` subcommand, and a `gh` named by a path, is read as before, and a word that assigns the variable is still denied. The directory `git -C` (or `--git-dir`, `--work-tree`) names is not taken for the CLI either when the subcommand is a common one git itself defines (`commit`, `push`, `status` and the like, which no alias can replace) and no `-c` or `--config-env` sets a config value for that run.
+(`gh repo clone` hands what follows to git). Any other `gh` subcommand, and a `gh` named by a path, is read as before, and a word that assigns the variable is still denied. The directory `git -C` (or `--git-dir`, `--work-tree`) names is not taken for the CLI either when the subcommand is a common one git itself defines (`commit`, `push`, `status` and the like, which no alias can replace) no `-c` or `--config-env` sets a config value for that run, and no option names a program for git to start (`--receive-pack`, `--exec`, `--upload-pack`).
 `echo` and `printf` pass with `okfit trust` among their words and are denied when a word assigns `OKFIT_TRUSTED_ROOTS`, because
 `echo … >> ~/.zshrc` is how the assignment reaches a shell that reads it later and the check does not read the redirection to
 tell the two apart. The check reads no config, takes no snapshot and asks the

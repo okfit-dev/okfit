@@ -191,7 +191,7 @@ const gitSubcommandAt = (words: ReadonlyArray<string | undefined>): number => {
 };
 
 /**
- * Subcommands git defines and that start no program their arguments name. Git ignores an alias with the name of one, so what
+ * Subcommands git defines and that start no program their arguments name, but for `GIT_PROGRAM_OPTION`. Git ignores an alias with the name of one, so what
  * follows is an argument however the aliases are set (a config file, `GIT_CONFIG_*`, an earlier `git config`).
  */
 const GIT_BUILTINS: ReadonlySet<string> = new Set([
@@ -225,13 +225,24 @@ const GIT_BUILTINS: ReadonlySet<string> = new Set([
 const GIT_CONFIG_WORD = /^(?:-c|--config-env(?:=|$))/;
 
 /**
+ * An option of `push`, `fetch`, `pull` or `ls-remote` that names a program git starts: `--receive-pack`, `--exec`,
+ * `--upload-pack` and every abbreviation git takes for one. Some other options match too, which only keeps the strict reading.
+ */
+const GIT_PROGRAM_OPTION = /^--(?:rec|e|u)/;
+
+/**
  * The words of a `git` with the directories its global options name (`-C ~/work/okfit`, `--git-dir=/w/okfit`) blanked, so none
  * is taken for the CLI. Nothing is blanked when a config value is set before the subcommand, or when the subcommand is not one of
  * `GIT_BUILTINS`: it can be an alias, which can reach the CLI in ways this file does not follow, so every word counts then.
+ * The same holds for an option that names a program, which git runs with the repository's name added.
  */
 const withoutGitDirectories = (words: ReadonlyArray<string | undefined>): ReadonlyArray<string | undefined> => {
 	const end = gitSubcommandAt(words);
-	if (!GIT_BUILTINS.has(words[end] ?? "") || words.slice(1, end).some((word) => GIT_CONFIG_WORD.test(word ?? "")))
+	if (
+		!GIT_BUILTINS.has(words[end] ?? "") ||
+		words.slice(1, end).some((word) => GIT_CONFIG_WORD.test(word ?? "")) ||
+		words.slice(end + 1).some((word) => GIT_PROGRAM_OPTION.test(word ?? ""))
+	)
 		return words;
 	return words.map((word, i) =>
 		i > 0 && i < end && (GIT_VALUE_OPTIONS.has(words[i - 1] ?? "") || GIT_VALUE_OPTIONS.has(word?.split("=")[0] ?? ""))

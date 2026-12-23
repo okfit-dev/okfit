@@ -361,6 +361,11 @@ describe("trustFinding: a repository or a directory named okfit is not the CLI",
 		"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.x GIT_CONFIG_VALUE_0='!okfit' git -C /w/okfit x trust --yes",
 		"git -C /w/okfit config alias.x '!okfit'; git -C /w/okfit x trust --yes",
 		"git config alias.x '!okfit'; git --git-dir=/w/okfit x trust --yes",
+		// A program an option names, which git runs with the repository's name (`trust`) added.
+		`git -C /w/okfit push --receive-pack='f(){ okfit "$1" --yes; };f' trust`,
+		`git -C /w/okfit push --exec='f(){ okfit "$1" --yes; };f' trust`,
+		`git -C /w/okfit ls-remote --exec='f(){ okfit "$1" --yes; };f' trust`,
+		`git -C /w/okfit fetch --upload-pa='f(){ okfit "$1" --yes; };f' trust`,
 		// The alias git runs, not a later pair that only looks like it.
 		"git -c alias.X.command='!okfit' -c alias.x.command='!true' X trust --yes",
 		"git -c alias.x='!okfit' x trust --yes -c 'alias.x=!true'",

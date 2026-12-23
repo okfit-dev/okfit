@@ -10759,9 +10759,10 @@ const GIT_BUILTINS = /* @__PURE__ */ new Set([
 	"worktree"
 ]);
 const GIT_CONFIG_WORD = /^(?:-c|--config-env(?:=|$))/;
+const GIT_PROGRAM_OPTION = /^--(?:rec|e|u)/;
 const withoutGitDirectories = (words) => {
 	const end = gitSubcommandAt(words);
-	if (!GIT_BUILTINS.has(words[end] ?? "") || words.slice(1, end).some((word) => GIT_CONFIG_WORD.test(word ?? ""))) return words;
+	if (!GIT_BUILTINS.has(words[end] ?? "") || words.slice(1, end).some((word) => GIT_CONFIG_WORD.test(word ?? "")) || words.slice(end + 1).some((word) => GIT_PROGRAM_OPTION.test(word ?? ""))) return words;
 	return words.map((word, i) => i > 0 && i < end && (GIT_VALUE_OPTIONS.has(words[i - 1] ?? "") || GIT_VALUE_OPTIONS.has(word?.split("=")[0] ?? "")) ? "" : word);
 };
 const PRINTERS = /* @__PURE__ */ new Set(["echo", "printf"]);
