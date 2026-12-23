@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T19:00:18Z
+  at: 2026-12-22T20:04:20Z
 tags:
   - architecture
 verified:
@@ -45,7 +45,7 @@ verified:
     at: 2026-12-03T23:14:35Z
 x-okfit-integrity:
   generated:
-    body: cec3276712a67222
+    body: 2c7232599037ada9
   verified:
     by: human:spencer
     at: 2026-12-03T23:14:35Z
@@ -169,9 +169,12 @@ A checkout's root config is read only as `okfit.toml` at the checkout's top leve
 ## `[types.<Name>.shape]`
 
 A type may declare the shape of its concepts' bodies: the sections at heading
-depth 2, their order and what each must hold. Core declares no shape, and no
-built-in profile does either, so without one nothing is checked. The keys of the
-table, all optional:
+depth 2, their order and what each must hold. Core declares no shape. The
+software-project profile declares one for ten of its types and sets the six
+codes the check emits to `off`, so under it nothing is reported, for a shape of
+your own either, until the config sets a `shape_*` key in `[lint]` or in an
+override ([why](../decisions/profile-shapes.md)). The keys of the table, all
+optional:
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -340,8 +343,9 @@ checked like any other concept.
 
 `status_missing` defaults `off`, because the spec reads an absent `status`
 as `stable` and core keeps no opinion about it -- the software-project
-profile is the layer that raises it to `warn` (issue #110), the one lint
-severity that profile sets. `source_resource_missing` (issue #106) is the
+profile is the layer that raises it to `warn` (issue #110). That profile's
+only other core severities are the six `shape_*` keys it sets to `off`
+([above](#typesnameshape)). `source_resource_missing` (issue #106) is the
 one lint core cannot run itself: a `resource` or `sources[].resource` path
 that resolves to nothing in the bundle is a descriptor to core (D-24), so
 `@okfit/engine` resolves it on disk in D-23 order and reports the miss.

@@ -1,4 +1,4 @@
-import { CliExit, CliFormat, CliInteractive, Doc } from "@effected/cli-kit";
+import { CliExit, CliInteractive, Doc } from "@effected/cli-kit";
 import { Git } from "@effected/git";
 import { CurrentDistribution } from "@effected/kit";
 import type { BundleEntry, StaleRunResult } from "@okfit/engine";
@@ -25,6 +25,7 @@ import {
 	unavailableLines,
 } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
+import { printJson } from "../internal/printJson.js";
 import { rootFlag } from "../internal/root.js";
 import { displayRoot } from "../render/human.js";
 import { humanMalformed, humanStaleDoc, staleSummary } from "../render/stale.js";
@@ -119,9 +120,7 @@ export const staleCommand = Command.make(
 						// exactOptionalPropertyTypes: omit the key rather than set it to undefined.
 						...(Option.isSome(distribution) ? { distribution: distribution.value } : {}),
 					});
-					yield* CliFormat.printJson(Schema.encodeSync(StaleEnvelope)(envelope), {
-						indent: 0,
-					});
+					yield* printJson(Schema.encodeSync(StaleEnvelope)(envelope));
 					return;
 				}
 
@@ -182,9 +181,7 @@ export const staleCommand = Command.make(
 			// the same idiom validate.ts/context.ts/verify.ts/sync.ts already share.
 			if (input.format === "json") {
 				return yield* body.pipe(
-					Effect.tapError((error) =>
-						CliFormat.printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)), { indent: 0 }),
-					),
+					Effect.tapError((error) => printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)))),
 				);
 			}
 			return yield* body;

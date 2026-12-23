@@ -24,8 +24,9 @@ const PROJECT_BODY = [
  * The `software-project` profile's manifest: a typed literal of `Profile.Manifest`, loaded by the one loader like any
  * other profile (`@okfit/profiles/software-project`). Its definition tables set ONLY `bundle.non_concepts` (the four
  * names OKF 0.3 section 3.2 lists, each matched at any depth including the bundle root), `concepts`, `types`, `tags`
- * and one `lint` opinion (`status_missing = "warn"`: a software project wants every concept's status written down
- * rather than read from silence); `okf_version`, `bundle.path`, `bundle.profile`, `lifecycle`, `actors` and the rest of
+ * and two `lint` opinions: `status_missing = "warn"` (a software project wants every concept's status written down
+ * rather than read from silence) and the six codes of core's `shape` check at `off` (ten types carry a shape drawn from
+ * the bodies real concepts have, and a project opts in to the findings); `okf_version`, `bundle.path`, `bundle.profile`, `lifecycle`, `actors` and the rest of
  * `lint` are inherited from `OkfitConfig.DEFAULTS` by whoever merges. `actors.agent` is deliberately unset: which agent
  * writes is a fact about the repository, not about the software-project shape. Every string is plain text, a
  * one-sentence description and at most two-sentence guidance. No explicit `required = []` anywhere.
@@ -43,7 +44,15 @@ export const manifest: ProfileManifest = {
 	},
 	concepts: { required: ["title", "description"], tags: { required: [] } },
 	bundle: { non_concepts: ["**/README.md", "**/AGENTS.md", "**/CONTRIBUTING.md", "**/SKILL.md"] },
-	lint: { status_missing: "warn" },
+	lint: {
+		status_missing: "warn",
+		shape_section_missing: "off",
+		shape_section_order: "off",
+		shape_section_content: "off",
+		shape_section_unexpected: "off",
+		shape_section_duplicate: "off",
+		shape_lead_missing: "off",
+	},
 	types: {
 		Project: {
 			description: "The repository's root concept: its purpose, boundaries, and non-goals.",
@@ -58,6 +67,14 @@ export const manifest: ProfileManifest = {
 				},
 				body: PROJECT_BODY,
 				file: "project.md",
+			},
+			shape: {
+				order: ["purpose", "boundaries", "non-goals"],
+				sections: {
+					purpose: { heading: "Purpose" },
+					boundaries: { heading: "Boundaries" },
+					"non-goals": { heading: "Non-goals" },
+				},
 			},
 		},
 		Module: {
@@ -97,6 +114,13 @@ export const manifest: ProfileManifest = {
 					kind: "path",
 				},
 			},
+			shape: {
+				order: ["purpose", "layout"],
+				sections: {
+					purpose: { heading: "Purpose" },
+					layout: { heading: "Layout", required: false },
+				},
+			},
 		},
 		Decision: {
 			description: "A choice made, the alternatives rejected, and why.",
@@ -106,11 +130,31 @@ export const manifest: ProfileManifest = {
 			fields: {
 				[ProfileKeys.supersedes]: { description: "The Decision this one replaces.", kind: "path" },
 			},
+			shape: {
+				order: ["context", "decision", "alternatives-rejected", "consequences"],
+				sections: {
+					context: { heading: "Context" },
+					decision: { heading: "Decision" },
+					"alternatives-rejected": {
+						heading: "Alternatives rejected",
+						aliases: ["Rejected", "Alternatives considered"],
+					},
+					consequences: { heading: "Consequences" },
+				},
+			},
 		},
 		Convention: {
 			description: "A rule contributors and agents must follow.",
 			guidance:
 				"State the rule as an instruction rather than a description of current behaviour. Give it a staleness window so it is re-examined on a cadence instead of rotting silently.",
+			shape: {
+				order: ["rule", "why", "where-stated"],
+				sections: {
+					rule: { heading: "Rule" },
+					why: { heading: "Why", required: false },
+					"where-stated": { heading: "Where stated", aliases: ["Where it's restated"], required: false },
+				},
+			},
 		},
 		Interface: {
 			description: "A contract others depend on.",
@@ -154,11 +198,22 @@ export const manifest: ProfileManifest = {
 					kind: "path",
 				},
 			},
+			shape: {
+				order: ["trigger", "steps", "observable-end-state"],
+				sections: {
+					trigger: { heading: "Trigger" },
+					steps: { heading: "Steps", contains: ["ordered_list"], role: "procedure" },
+					"observable-end-state": { heading: "Observable end state", aliases: ["End state"] },
+				},
+			},
 		},
 		Glossary: {
 			description: "A term this repository uses in its own sense, one term per concept.",
 			guidance:
 				"Define the term as this repository means it, not as the wider ecosystem means it, and say plainly where the two differ. A term earns a concept on a collision or a trap; one that merely names a Module belongs in that Module.",
+			shape: {
+				lead: "required",
+			},
 		},
 		Limitation: {
 			description: "A known edge of a contract: something that does not work, and why that is acceptable.",
@@ -168,6 +223,17 @@ export const manifest: ProfileManifest = {
 				[ProfileKeys.bounds]: {
 					description: "The Interface or Module concept whose promise this limitation bounds.",
 					kind: "path",
+				},
+			},
+			shape: {
+				order: ["condition", "symptom", "why-acceptable"],
+				sections: {
+					condition: { heading: "Condition" },
+					symptom: { heading: "Symptom" },
+					"why-acceptable": {
+						heading: "Why it is acceptable, and what would fix it",
+						aliases: ["Why it is acceptable", "Why it is acceptable now", "Why this is acceptable"],
+					},
 				},
 			},
 		},
@@ -216,6 +282,11 @@ export const manifest: ProfileManifest = {
 				[ProfileKeys.gate]: {
 					description:
 						"The observable condition that closes this roadmap, for example a release shipped or a benchmark met.",
+				},
+			},
+			shape: {
+				sections: {
+					gate: { heading: "Gate" },
 				},
 			},
 		},
@@ -292,6 +363,15 @@ export const manifest: ProfileManifest = {
 					kind: "path",
 				},
 			},
+			shape: {
+				order: ["who-reads-this", "required-structure", "other-surfaces", "prose-rules"],
+				sections: {
+					"who-reads-this": { heading: "Who reads this" },
+					"required-structure": { heading: "Required structure" },
+					"other-surfaces": { heading: "Other surfaces", required: false },
+					"prose-rules": { heading: "Prose rules" },
+				},
+			},
 		},
 		Publication: {
 			description: "A published page that restates facts this bundle owns, and the concepts it was rendered from.",
@@ -305,6 +385,11 @@ export const manifest: ProfileManifest = {
 					description:
 						"The source concepts as a list of entries that each hold a path and a body digest; okfit sync --publication stamps each digest.",
 					list: true,
+				},
+			},
+			shape: {
+				sections: {
+					"rendering-notes": { heading: "Rendering notes" },
 				},
 			},
 		},

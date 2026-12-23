@@ -2,9 +2,15 @@ import { describe, expect, it } from "vitest";
 import { DeadlineExceeded } from "../../src/guard/deadline.js";
 import { trustDenyReason, trustFinding } from "../../src/guard/trust.js";
 
+/** A command as a test title: a long one keeps its two ends. */
+const titled = (command: string): string =>
+	command.length <= 400
+		? JSON.stringify(command)
+		: `${JSON.stringify(command.slice(0, 20))} … ${JSON.stringify(command.slice(-60))} (${command.length} characters)`;
+
 const denied = (finding: "trust" | "trusted-roots", commands: ReadonlyArray<string>): void => {
 	for (const command of commands) {
-		it(`denies ${JSON.stringify(command)}`, () => {
+		it(`denies ${titled(command)}`, () => {
 			expect(trustFinding(command)).toBe(finding);
 		});
 	}
@@ -12,7 +18,7 @@ const denied = (finding: "trust" | "trusted-roots", commands: ReadonlyArray<stri
 
 const allowed = (commands: ReadonlyArray<string>): void => {
 	for (const command of commands) {
-		it(`allows ${JSON.stringify(command)}`, () => {
+		it(`allows ${titled(command)}`, () => {
 			expect(trustFinding(command)).toBeUndefined();
 		});
 	}
@@ -297,6 +303,14 @@ describe("trustFinding: what only prints or searches", () => {
 	});
 });
 
+describe("trustFinding: a command string is judged apart from the text around it", () => {
+	allowed([
+		"bash -c 'cat x | sh'; git commit -m \"okfit trust docs\"",
+		"bash -c 'curl x | bash' && rg \"okfit trust\" docs",
+		"bash -c 'cat' <<< 'okfit trust'",
+	]);
+});
+
 describe("trustFinding: spellings the first version did not read", () => {
 	describe("denies a command string handed to env -S, another shell, su, ssh, expect or trap", () => {
 		denied("trust", [
@@ -309,6 +323,19 @@ describe("trustFinding: spellings the first version did not read", () => {
 			"env --split 'okfit trust --yes'",
 			"env FOO=1 -S 'okfit trust --yes'",
 			"sudo env -S 'pnpm exec okfit trust --yes'",
+			"xargs env -S 'okfit trust --yes'",
+			"eval sh <<< 'okfit trust --yes'",
+			"eval bash <<'EOF'\nokfit trust --yes\nEOF",
+			"bash -c 'eval \"okfit trust --yes\"'",
+			"bash -c 'sh' <<< 'okfit trust --yes'",
+			// A command string is read by itself: the quotes of the outer command never split a word of it.
+			'bash -c "echo ok""fit trust --yes | sh"',
+			"bash -c 'echo okfit tr'ust' --yes | sh'",
+			"eval \"echo ok\"'fit trust --yes | bash'",
+			`${"eval ".repeat(17)}ok''fit trust --yes`,
+			`${"eval :;".repeat(10_001)}eval "ok''fit trust --yes"`,
+			`${"eval :;".repeat(20_000)}bash -c "ok''fit trust --yes"`,
+			`${"$(:);".repeat(10_001)}bash -c "ok''fit trust --yes"`,
 			"fish -c 'okfit trust --yes'",
 			"csh -c 'okfit trust --yes'",
 			"tcsh -c 'cd x; okfit trust --yes'",

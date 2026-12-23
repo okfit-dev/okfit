@@ -101,6 +101,17 @@ describe("@okfit/lsp boundaries", () => {
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 
+	it("looks for no path inside an error: a failed folder's `site.path` is the one answer", () => {
+		const probes = (source: string): boolean => /["']path["'] in\b/.test(source);
+		const files = readdirSync(SRC_ROOT, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".ts"));
+		assert.include(files, join("session", "registry.ts"));
+		assert.deepStrictEqual(
+			files.filter((file) => probes(readSrc(file))),
+			[],
+		);
+		assert.isTrue(probes('"path" in state.error ? state.error.path : undefined'));
+	});
+
 	// Positive controls, over the raw scanner (no filesystem): each proves its
 	// rule discriminates a real disallowed read/write/import from an
 	// allowlisted or spared one, rather than the scan above passing vacuously.

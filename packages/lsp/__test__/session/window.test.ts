@@ -102,8 +102,9 @@ describe("WindowEngine", () => {
 			assert.strictEqual(answer.state._tag, "Failed");
 			if (answer.state._tag !== "Failed") return;
 			assert.strictEqual(answer.state.error._tag, "ConfigMalformedError");
-			const site = Option.getOrThrow(answer.state.site);
-			assert.strictEqual(site.path, file);
+			const { site } = answer.state;
+			assert.strictEqual(site.phase, "project-config");
+			assert.deepStrictEqual(site.path, Option.some(file));
 			assert.strictEqual(Option.getOrThrow(site.range).line, 2);
 			// The window reads the same state back, and it is Failed too.
 			assert.strictEqual(Option.getOrThrow(yield* window.folder(root)), answer.state);

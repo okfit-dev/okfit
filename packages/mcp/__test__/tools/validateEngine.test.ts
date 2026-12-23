@@ -108,46 +108,74 @@ describe("validate_bundle through the engine", () => {
 		}).pipe(Effect.scoped),
 	);
 
-	// An unreadable file raises a `PlatformError` while the project's config resolves. The engine's folder error does not say
-	// which file raised it, so `validate_bundle` gives one plain line and no tool to call; `describe_vocabulary`, which
-	// resolves the config itself, still reads it as the project's own and points at itself (no other test pins that text).
-	const unreadableLocalConfig = (root: string) =>
+	// A read that fails while the project's config resolves is the project's own failure: the text names the phase and the
+	// file, with the config hint and the tool. A failure while the set is built can be a checkout's, so it is one plain line
+	// with no tool. `describe_vocabulary` resolves the config itself, in one step, so its text has no phase.
+	const refusing = (
+		root: string,
+		method: "exists" | "readFileString" | "realPath",
+		refused: (path: string) => boolean,
+	) =>
 		makeHarness(root, {
 			wrapFileSystem: (fs) => ({
 				...fs,
-				exists: (path) =>
-					path.endsWith("okfit.local.toml")
+				[method]: (path: string) =>
+					refused(path)
 						? Effect.fail(
 								PlatformError.systemError({
 									_tag: "PermissionDenied",
 									module: "FileSystem",
-									method: "exists",
+									method,
 									pathOrDescriptor: path,
 								}),
 							)
-						: fs.exists(path),
+						: fs[method](path),
 			}),
 		});
+	const unreadableLocalConfig = (root: string) => refusing(root, "exists", (path) => path.endsWith("okfit.local.toml"));
 	const HINT =
 		"Check the project's .okfit.toml, okfit.toml, or .config/okfit.toml for a syntax or schema error; remove it to fall back to defaults.";
 
-	it.effect(
-		"validate_bundle refuses an unreadable project config as one line with the config hint and no suggested tool",
-		() =>
+	for (const [name, method, refused, text] of [
+		[
+			"local config file",
+			"exists",
+			"/okfit.local.toml",
+			`reading the local config file failed: PermissionDenied: FileSystem.exists (<root>/.config/okfit.local.toml). ${HINT} Try describe_vocabulary.`,
+		],
+		[
+			"project config",
+			"readFileString",
+			"/.config/okfit.toml",
+			`reading the project config failed: Failed to read config file at "<root>/.config/okfit.toml". ${HINT} Try describe_vocabulary.`,
+		],
+	] as const) {
+		it.effect(`validate_bundle refuses an unreadable ${name} with the phase, the file, the hint and the tool`, () =>
 			Effect.gen(function* () {
 				const root = yield* copyFixtureProject("project");
-				const harness = yield* unreadableLocalConfig(root);
+				const harness = yield* refusing(root, method, (path) => path.endsWith(refused));
 				yield* harness.initialize;
 				const result = yield* harness.callTool("validate_bundle", { now: NOW });
 				assert.isTrue(result.isError);
 				assert.isUndefined(result.structuredContent);
 				assert.strictEqual(result.content.length, 1);
-				assert.strictEqual(
-					(result.content[0]?.text ?? "").replaceAll(root, "<root>"),
-					`PermissionDenied: FileSystem.exists (<root>/.config/okfit.local.toml). ${HINT}`,
-				);
-				assert.notInclude(result.content[0]?.text ?? "", "describe_vocabulary");
+				assert.strictEqual((result.content[0]?.text ?? "").replaceAll(root, "<root>"), text);
 			}).pipe(Effect.scoped),
+		);
+	}
+
+	it.effect("validate_bundle refuses a set it cannot build as one plain line with no suggested tool", () =>
+		Effect.gen(function* () {
+			const root = yield* copyFixtureProject("project");
+			const harness = yield* refusing(root, "realPath", (path) => path === root);
+			yield* harness.initialize;
+			const result = yield* harness.callTool("validate_bundle", { now: NOW });
+			assert.isTrue(result.isError);
+			assert.strictEqual(
+				(result.content[0]?.text ?? "").replaceAll(root, "<root>"),
+				`building the bundle set failed: PermissionDenied: FileSystem.realPath (<root>). ${HINT}`,
+			);
+		}).pipe(Effect.scoped),
 	);
 
 	it.effect("describe_vocabulary still refuses the same unreadable config with the tool named", () =>

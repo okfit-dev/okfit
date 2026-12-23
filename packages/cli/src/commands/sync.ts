@@ -1,4 +1,4 @@
-import { CliExit, CliFormat, CliInteractive } from "@effected/cli-kit";
+import { CliExit, CliInteractive } from "@effected/cli-kit";
 import { Git } from "@effected/git";
 import { CurrentDistribution } from "@effected/kit";
 import { Timestamp } from "@okfit/core";
@@ -32,6 +32,7 @@ import {
 	writablePresent,
 } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
+import { printJson } from "../internal/printJson.js";
 import { rootFlag } from "../internal/root.js";
 import { dataRoot, line } from "../render/human.js";
 import { humanClockWarning, humanPublication, humanSync, publicationNotes } from "../render/sync.js";
@@ -193,7 +194,7 @@ export const syncCommand = Command.make(
 							// exactOptionalPropertyTypes: omit the key rather than set it to undefined.
 							...(Option.isSome(distribution) ? { distribution: distribution.value } : {}),
 						});
-						yield* CliFormat.printJson(Schema.encodeSync(SyncEnvelope)(envelope), { indent: 0 });
+						yield* printJson(Schema.encodeSync(SyncEnvelope)(envelope));
 					} else {
 						for (const line of humanPublication(stamped, input.dryRun)) {
 							yield* Console.log(line);
@@ -292,9 +293,7 @@ export const syncCommand = Command.make(
 						// The envelope carries the code the process exits with, never a literal 0.
 						exitCode: invalidCode,
 					});
-					yield* CliFormat.printJson(Schema.encodeSync(SyncEnvelope)({ ...envelope, ...setFindings.json }), {
-						indent: 0,
-					});
+					yield* printJson(Schema.encodeSync(SyncEnvelope)({ ...envelope, ...setFindings.json }));
 				}
 			}).pipe(
 				provideConfig({ explicitConfigPath: input.config, discoveryCwd }),
@@ -307,9 +306,7 @@ export const syncCommand = Command.make(
 			// same idiom validate.ts, context.ts, and verify.ts already share.
 			if (input.format === "json") {
 				return yield* body.pipe(
-					Effect.tapError((error) =>
-						CliFormat.printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)), { indent: 0 }),
-					),
+					Effect.tapError((error) => printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)))),
 				);
 			}
 			return yield* body;

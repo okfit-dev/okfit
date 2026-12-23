@@ -54,7 +54,7 @@ export interface ResolveInput {
 	 * is older than {@link BUNDLED_NODE_FLOOR} and the workspace is trusted, so an untrusted workspace never has `PATH`
 	 * read on its behalf.
 	 */
-	readonly findNode: () => NodeLookup;
+	readonly findNode: () => Promise<NodeLookup>;
 }
 
 export interface Resolution {
@@ -116,7 +116,7 @@ const atLeast = (version: string, floor: string): boolean => {
  * (`input.trusted` false) the folders are not consulted and the bundled launch
  * is the only candidate. Pure; the list is empty only on a host Node older than the floor with no safe `node` (see `Resolution`).
  */
-export const resolveServer = (input: ResolveInput): Resolution => {
+export const resolveServer = async (input: ResolveInput): Promise<Resolution> => {
 	const notes: Array<string> = [];
 	const candidates: Array<ServerLaunch> = [];
 	// An untrusted workspace is never searched: no existence check, no version read, no launch from its files.
@@ -163,7 +163,7 @@ export const resolveServer = (input: ResolveInput): Resolution => {
 				"The workspace is not trusted, so PATH is not searched; trust the workspace to start the bundled server.",
 			);
 		} else {
-			const { node, rejected } = input.findNode();
+			const { node, rejected } = await input.findNode();
 			if (node === undefined) {
 				notes.push(
 					`no node executable was found on PATH outside the workspace folders${rejected > 0 ? `; refused ${rejected} inside a workspace folder` : ""}.`,

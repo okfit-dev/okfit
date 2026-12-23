@@ -45,10 +45,11 @@ src/
                               client when the user trusts the workspace. package.json declares
                               `capabilities.untrustedWorkspaces` as `limited` with `okfit.lsp.serverPath` restricted, and
                               `resolveServer` returns only the bundled server while the workspace is not trusted
-  node-on-path.ts         -- findNodeOnPath: the `node` the bundled server runs on when the host Node is older than 24.11. Walks
-                              PATH itself (absolute entries only) and refuses a file inside a workspace folder by its own, its
+  node-on-path.ts         -- findNodeOnPath: the `node` the bundled server runs on when the host Node is older than 24.11. The
+                              kit's `ExecutableLookup` walks PATH (absolute entries only) and refuses a file inside a workspace folder by its own, its
                               directory's or its real path; resolveServer spawns the absolute result from `dist/` and never
-                              looks for it in an untrusted workspace (a bare `node` is resolved by the OS, and a workspace can
+                              looks for it in an untrusted workspace; client.ts imports it on demand, as the chunk `dist/node-on-path.js`, so
+                              the Effect runtime it brings loads only on such a host (a bare `node` is resolved by the OS, and a workspace can
                               shape that)
   grant-action.ts         -- GRANT_COMMANDS (the allow-list a diagnostic's remedy must equal: `okfit trust`, `okfit trust
                               --foreign-owner`), grantActionFor: the pure decision for the profile-code grant quick fix; the
@@ -165,7 +166,7 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
 - Everything the extension needs at runtime is bundled; nothing is read
   from `node_modules` at activation. `vsce package` is always run
   `--no-dependencies` (`lib/package-vsix.ts:13`) -- both `dist/extension.js`
-  and `dist/server.js` are self-contained `tsdown` bundles, so a
+  and `dist/server.js` are self-contained `tsdown` bundles (`dist/extension.js` with the chunks beside it), so a
   `node_modules` dependency packed alongside them would be dead weight at
   best and a version-skew bug at worst.
 - The `package` script (`lib/package-vsix.ts`) is the only place the

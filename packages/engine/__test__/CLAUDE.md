@@ -58,6 +58,8 @@ __test__/
                         # or renamed document and an unpinned bundle release their members, two bundles keep theirs apart, and over a concept
                         # bound to the real digest of its bytes (utils/signals.ts: `boundTo`) a stale digest, a changed `[actors].humans`, an
                         # unhashable value and `ownParse` are pinned);
+                        # (engine/failureSite.test.ts: a `Failed` folder's `site` for each phase and each error that reaches it, the path
+                        # of every member of `FolderError`, and the text a front end shows);
                         # (folderStaging.test.ts: a resolution stages its config reads and records them only once its outcome
                         # is known);
                         # engine/documents.test.ts pins the documents in the graph (a full event commits every file, an edit-tier
@@ -69,6 +71,7 @@ __test__/
                         # read, its equality by text (an `okf_version` edit reruns its reader for the root index only) and its release;
                         # engine/shapes.test.ts: `Facts.Shapes`: a shape edit moves it and no `TypeRules` reader, so its readers rerun for every
                         # document, and an unrelated or equal config edit reruns none;
+                        # engine/shapeOf.test.ts: `Engine.shapeOf`: the shape and insertions of a given text, the refusal it keeps, and when it is `None`
                         # engine/parity.int.test.ts pins the engine's validate report to runSet's, with stored reports that raise every lint code (`SHAPES_TREE` has its own, `fixtures/json/engine-parity-shapes.json`, and so do the overrides, `engine-parity-overrides.json`) (and smoke-tests this repository's own bundle: no conformance error, at least one concept)
                         # (fixtures/engine/codes.ts: the trees, and UNCOVERED_CODES for the two a fixture cannot raise; the coverage test
                         # fails when a code is in no stored report; `OKFIT_WRITE_SNAPSHOT=1` rewrites them, only ever once per slice);

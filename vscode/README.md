@@ -25,6 +25,11 @@ Format](https://github.com/open-knowledge-format/open-knowledge-format/blob/main
   outranks the stale badge, and an activity-bar count of stale plus drifted
   concepts. A `verified-drift` diagnostic offers a `Re-verify as <actor>`
   quick fix.
+- **Insert a missing section.** When a concept type declares a shape and a
+  required section is missing, the `Insert section "<Name>"` quick fix adds the
+  empty heading in its place. The default `software-project` profile ships
+  shapes with their lints off: set `shape_section_missing = "warn"` under
+  `[lint]` to see the diagnostic.
 - **Language Status item.** Shows the active document's bundle and
   profile, or the worst diagnostic severity among that bundle's own
   files, in the editor's status area.

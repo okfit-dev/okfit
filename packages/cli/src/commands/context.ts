@@ -1,4 +1,3 @@
-import { CliFormat } from "@effected/cli-kit";
 import { Git } from "@effected/git";
 import { CurrentDistribution } from "@effected/kit";
 import {
@@ -35,6 +34,7 @@ import {
 } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
 import { MountLayer } from "../internal/mount-layer.js";
+import { printJson } from "../internal/printJson.js";
 import { rootFlag } from "../internal/root.js";
 import { humanContext } from "../render/context.js";
 import { CLI_VERSION } from "../version.js";
@@ -234,9 +234,7 @@ export const contextCommand = Command.make(
 						: [];
 				if (input.format === "json") {
 					const diagnostics = setDiagnostics([...setFindings.findings, ...ownFindings]);
-					yield* CliFormat.printJson(Schema.encodeSync(ContextEnvelope)({ ...envelope, ...diagnostics }), {
-						indent: 0,
-					});
+					yield* printJson(Schema.encodeSync(ContextEnvelope)({ ...envelope, ...diagnostics }));
 				} else {
 					const unloadableLine =
 						primary !== undefined && primary.state === "invalid" && !ownless
@@ -266,9 +264,7 @@ export const contextCommand = Command.make(
 			// defines no error envelope of its own.
 			if (input.format === "json") {
 				return yield* body.pipe(
-					Effect.tapError((error) =>
-						CliFormat.printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)), { indent: 0 }),
-					),
+					Effect.tapError((error) => printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)))),
 				);
 			}
 			return yield* body;

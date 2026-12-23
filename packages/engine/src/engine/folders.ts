@@ -157,15 +157,16 @@ export const isFolderChange = (change: EngineChange): boolean =>
 	change._tag === "ConfigRemoved";
 
 /**
- * Whether two sites are the same: both `None`, or the same file and the same range (or both without one). A TOML syntax
- * error's message ends `<Code> at <line>:<column>`, so a moved error usually differs there already; the range is compared
- * as well because it holds the offset and length, which a line and column do not.
+ * Whether two sites are the same: the same phase, the same path and project config (or both without one) and the
+ * same range (or both without one). A TOML syntax error's message ends `<Code> at <line>:<column>`, so a moved error
+ * usually differs there already; the range is compared as well because it holds the offset and length, which a line
+ * and column do not.
  */
-const sameSite = (a: Option.Option<FailureSite>, b: Option.Option<FailureSite>): boolean => {
-	if (Option.isNone(a) || Option.isNone(b)) return Option.isNone(a) && Option.isNone(b);
-	if (a.value.path !== b.value.path) return false;
-	const { range: left } = a.value;
-	const { range: right } = b.value;
+const sameSite = (a: FailureSite, b: FailureSite): boolean => {
+	if (a.phase !== b.phase || Option.getOrUndefined(a.path) !== Option.getOrUndefined(b.path)) return false;
+	if (Option.getOrUndefined(a.projectConfig) !== Option.getOrUndefined(b.projectConfig)) return false;
+	const { range: left } = a;
+	const { range: right } = b;
 	if (Option.isNone(left) || Option.isNone(right)) return Option.isNone(left) && Option.isNone(right);
 	return left.value.offset === right.value.offset && left.value.length === right.value.length;
 };

@@ -1,4 +1,4 @@
-import { CliFormat, Doc } from "@effected/cli-kit";
+import { Doc } from "@effected/cli-kit";
 import { CurrentDistribution } from "@effected/kit";
 import { NewEnvelope, Now, jsonError, newEnvelope, provideConfig, runNew } from "@okfit/engine";
 import { Effect, Option, Schema } from "effect";
@@ -6,6 +6,7 @@ import { Argument, Command, Flag } from "effect/cli";
 import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
 import { creatingBundle, printSources, resolveSet } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
+import { printJson } from "../internal/printJson.js";
 import { rootFlag } from "../internal/root.js";
 import { dataRoot } from "../render/human.js";
 import { humanNewDoc } from "../render/new.js";
@@ -88,7 +89,7 @@ export const newCommand = Command.make(
 						...(plan.generatedBy === undefined ? {} : { generatedBy: plan.generatedBy }),
 						...(Option.isSome(distribution) ? { distribution: distribution.value } : {}),
 					});
-					yield* CliFormat.printJson(Schema.encodeSync(NewEnvelope)(envelope), { indent: 0 });
+					yield* printJson(Schema.encodeSync(NewEnvelope)(envelope));
 				} else {
 					yield* Doc.print(
 						humanNewDoc({
@@ -105,9 +106,7 @@ export const newCommand = Command.make(
 			// Under --format json an infrastructure failure also gets a stdout envelope.
 			if (input.format === "json") {
 				return yield* body.pipe(
-					Effect.tapError((error) =>
-						CliFormat.printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)), { indent: 0 }),
-					),
+					Effect.tapError((error) => printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)))),
 				);
 			}
 			return yield* body;

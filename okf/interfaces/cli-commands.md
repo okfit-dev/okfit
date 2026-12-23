@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T19:00:18Z
+  at: 2026-12-23T01:07:39Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: f8cfecc514e51a00
+    body: 7b0ec625ce2c753f
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -90,6 +90,11 @@ section of `packages/cli/README.md`). `verify` additionally takes any number of
 concept targets, required unless `--all` and/or `--type` is given instead. `query` takes
 its own subcommand (`list`, `get`, `neighbors`), then `<id>` where it needs
 one.
+
+Under `--format json` a command prints its document on one line. A bidi, zero-width or other invisible character in it (a
+path, a title, a config value) is written as its `\uXXXX` escape, so a terminal shows what is there; a JSON parser reads the
+same value (`packages/cli/src/internal/printJson.ts`). The document of a usage error is the exception: it is plain
+`JSON.stringify` output (`usageEnvelope` in `packages/cli/src/main.ts`).
 
 ## Bundle sets
 

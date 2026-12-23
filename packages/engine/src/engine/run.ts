@@ -18,7 +18,8 @@ import type { EngineOutcome, FolderError, FolderInput } from "./events.js";
  * The event runs on `tier`, and the tier matters: on the `full` tier the event that resolves the folder is the one that
  * publishes the set's own findings (`config-local-tracked`), which a later `runEntries` on the same tier reads back. The
  * roots of the set are not known until the folder resolves, so a front end selects its entries (`selectBundles`) over
- * the `set` this returns and hands them to {@link runEntries}. Fails with the folder's own error when it is `Failed`.
+ * the `set` this returns and hands them to {@link runEntries}. Fails with the folder's own error when it is `Failed`;
+ * `engine.folder` then holds the state, whose `site` says which phase failed and which path the error names.
  *
  * @public
  */

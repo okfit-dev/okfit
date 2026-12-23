@@ -58,6 +58,7 @@ export type { ContextResult, ContextRunOptions } from "./context/run.js";
 export { runContext } from "./context/run.js";
 export { FrontmatterEdits, UnsupportedFrontmatterError } from "./edits/FrontmatterEdits.js";
 export type { ConfigLocation, ConfigRole, Rejection, SourceState } from "./engine/configFiles.js";
+export type { DocumentShape, MissingSection } from "./engine/documentShape.js";
 export type { Engine, EngineFolderServices, EngineOptions, EngineServices } from "./engine/Engine.js";
 export { makeEngine } from "./engine/Engine.js";
 export type {
@@ -67,11 +68,13 @@ export type {
 	EngineChange,
 	EngineEvent,
 	EngineOutcome,
+	FailurePhase,
 	FailureSite,
 	FolderError,
 	FolderInput,
 	FolderState,
 } from "./engine/events.js";
+export { describeFolderError } from "./engine/failureSite.js";
 export { openDocuments, resolveFolderSet, runEntries } from "./engine/run.js";
 export {
 	BundleReadOnlyError,

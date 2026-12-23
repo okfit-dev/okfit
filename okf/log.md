@@ -1,5 +1,13 @@
 # Log
 
+## 2026-12-23
+
+* Updated A profile resolves from a path or a package, inside the repository that names it
+* Updated Engine
+* Updated Profile code runs only where the consumer's own config lets it, and false wins
+* Updated VS Code Extension
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+
 ## 2026-12-22
 
 * Updated Access is read or read-write, and okfit's own writers refuse a read-only bundle
@@ -35,6 +43,10 @@
 * Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
 * Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context
 * Updated integrity frontmatter family
+* Added The software-project profile ships ten document shapes with their lints off
+* Updated LSP
+* Updated LSP
+* Updated The language server keeps serving from the last good config, and the CLI and the MCP server fail on a config that does not load
 
 ## 2026-12-21
 
