@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T07:54:02Z
+  at: 2026-12-23T04:28:06Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: b82f44197b348e3e
+    body: a5aa5a0317c4a090
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -102,7 +102,7 @@ the walk) and facts over them.
   declare is dropped and replaced by one failure naming the check.
 - **The kind is declared, and a memoized check's requirements are typed
   (Spencer).** A `memoized` check runs again only when the revision of a fact it
-  read moved, or of the severity of one of its codes. A fact's revision moves
+  read moved, or what decides the severities of its codes (below). A fact's revision moves
   only when its value changes under its equality, so a reparse that gives an equal
   link graph does not rerun `broken-links`. Every revision comes from one counter
   for the whole graph, so a number is never repeated across the lifetimes of a
@@ -170,8 +170,8 @@ the walk) and facts over them.
   event runs the check again, and an `edit` event does not. A clock behind the result's `ranAt` makes the
   check due, and the policy is not asked.
 - **What an edit asks is what moved.** The runner holds a pair for each check that is not `off` and each scope key (a
-  document that holds a parse, or the root), and the nodes each pair's result was made from (the facts it reads, the
-  severity of its codes, the disk revision a check that requires it records). The graph's watch (`FactGraph.watch`) tells
+  document that holds a parse, or the root), and the nodes each pair's result was made from (the facts it reads, what
+  decides the severities of its codes, the disk revision a check that requires it records). The graph's watch (`FactGraph.watch`) tells
   the runner which nodes moved or were released since it last looked, and a move puts the pairs made from that node in
   question. An `edit` event asks about those pairs and no others, so its work follows what moved and not the size of the
   bundle; a `full` event asks about every pair, since refresh requests, policies, failed results and git revisions are
@@ -184,13 +184,21 @@ the walk) and facts over them.
   from each fact to the results that read it, kept in the graph, which would have the graph know what a check is; and a
   per-check vector of the non-document reads, which needs the touched files from somewhere anyway.
 - **One severity resolution, and it is scoped.** `OkfitConfig.scopedSeverityFor` gives a code's base severity and the
-  overrides that set it; `severityFor` is that value read at a file. The runner's severity fact holds the scoped value
-  and each finding is resolved at its own file, one about no file at the base. A code that is `off` in `[lint]` and set in
+  overrides that set it; `severityFor` is that value read at a file. The runner's severity fact, one per code of a root,
+  holds the scoped value, and each finding is resolved at its own file, one about no file at the base. A code that is `off` in `[lint]` and set in
   one override is checked. A document check does not run for a file where all its codes are off, so a finding that run
-  would give about another file is not given: a check that reports about other files has the `bundle` scope. When an
-  override of one of a check's codes selects by `kinds`, the check also depends on which files are concepts
-  (`conceptPaths`): a file that stops being one changes its kind though nothing the check read has moved. An override with
-  `files` alone adds nothing, since a path does not change.
+  would give about another file is not given: a check that reports about other files has the `bundle` scope.
+- **A document run depends on the levels at its document, not on the overrides (issue 732).** `levels[root, file, codes]`
+  is one fact: the level of each of the check's codes at that file, compared by value. A document run records that fact in
+  place of the severity fact of each code, so an edit of `[lint]` or `[overrides]` reruns a document check for the
+  documents whose levels it changes and no others, and a document compares one revision and not one per code. The fact
+  reads which files are concepts (`conceptPaths`) only when an override of one of the codes selects by `kinds`, so a
+  document that stops being a concept changes its own levels and reruns itself. A document run whose findings name another
+  file, or none, records the levels there as well, a finding that was `off` included, because they decided what it
+  reported. A bundle run may name any file, so it still depends on each code's whole scope, and on `conceptPaths` when an
+  override selects by `kinds`. The fact is keyed by the codes and not by the check's id, so a profile that comes back with
+  other codes under one id never reads the old levels. It is dropped when no pair is made from it any more (a document
+  that went, a file no finding names now) and with its root.
 - **`override-unmatched` is a check, not a decode error.** Whether a glob matches needs the bundle's list of files, which
   decode does not have. An override with neither `files` nor `kinds` is not refused at decode either: the local file may
   add `lint` to an id whose `files` are in the project file, and each file decodes on its own.

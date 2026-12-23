@@ -11,7 +11,7 @@ import type {
 	RefreshPolicy,
 	ResolvedSeverity,
 } from "@okfit/core";
-import { Diagnostic, DiskFacts, Facts, GitFacts, Profile, severityAt } from "@okfit/core";
+import { Diagnostic, DiskFacts, Facts, GitFacts, Profile } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path } from "effect";
 import { checkFailureMessage } from "../checkFailure.js";
@@ -28,11 +28,12 @@ import { relativeInside } from "../targets/inside.js";
 import type { ReferenceContext } from "../validate/references.js";
 import { makeConfigFacts } from "./configFacts.js";
 import { EngineFacts, citedNamesOf, sameCitedReferences, sameReferenceContext } from "./engineFacts.js";
+import { makeFileFacts, readsKinds, severityAtFile } from "./fileFacts.js";
 import type { GitUsage, Outside } from "./outside.js";
 import { makeOutside } from "./outside.js";
 import { profileChecksOf, rankOf, withoutDisabled } from "./registry.js";
 import type { CodeScope } from "./severity.js";
-import { configuredScope, isConfigurableCode, kindOf, offEverywhere } from "./severity.js";
+import { configuredScope, isConfigurableCode, offEverywhere } from "./severity.js";
 
 /**
  * One run the engine owes: a check for a scope key. `file` is the bundle-relative path of the document of a
@@ -112,9 +113,10 @@ export interface Runner {
 	/**
 	 * The runs owed for a root: every implemented check with a code that is not `off` in every file, for each scope key
 	 * (each document of `files` that holds a parse, for a document-scope check; the root, for a bundle-scope one), whose
-	 * stored revisions (the facts it reads, the severity of its codes, which files are concepts when an override of one
-	 * selects by kind, and the revision of each outside state it requires) moved, or that has no result. An opaque check,
-	 * and a memoized one that requires `git`, is not owed on the `edit` tier, where it keeps its last result. On a `full`
+	 * stored revisions moved, or that has no result: the facts it reads, the revision of each outside state it requires,
+	 * and for a document-scope check the levels of its codes at its document and at each other file its findings name,
+	 * for a bundle-scope one the severity of each code, and which files are concepts when an override of one selects by
+	 * kind. An opaque check, and a memoized one that requires `git`, is not owed on the `edit` tier, where it keeps its last result. On a `full`
 	 * event it is owed when `event.refresh` asks for it, when its reads moved or it has no result, and then by its refresh
 	 * policy: `maxAge` is owed once the result is that old, a `check` policy when it answers refresh (it is asked on every
 	 * `full` event, with the facts it reads and the result's age at `event.now`), and a check with no policy on every
@@ -194,6 +196,8 @@ export interface RunnerStats {
 		readonly resultWatch: number;
 		/** The severity facts the runner holds, one per (root, configurable code) of the registries it has run. */
 		readonly severities: number;
+		/** The facts made for one file (its levels under a check's codes): one per file a result was made from. */
+		readonly fileFacts: number;
 	};
 }
 
@@ -204,6 +208,11 @@ type UnderTrust = <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E,
  * What one run leaves: the diagnostics it gave, the revisions of everything it read, when it ran and why it was owed.
  */
 interface StoredResult {
+	/**
+	 * Document results only: the other files the run's findings are about (`""` for none), a finding that was `off` there
+	 * included. The levels at each of them are in `revisions`, since they decided what was reported.
+	 */
+	readonly elsewhere: ReadonlyArray<string>;
 	/**
 	 * The check object that made the result. A profile that was loaded again brings new check objects under the same ids,
 	 * and code that changed is not the code whose answer was kept, whatever its reads did.
@@ -562,7 +571,10 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const scopeOf = (root: string, code: string): CodeScope | undefined =>
 		isConfigurableCode(code) ? valueIn(severities.get(severityKey(root, code))) : undefined;
 
-	const readsKinds = (scoped: CodeScope): boolean => scoped.overrides.some(({ kinds }) => kinds !== undefined);
+	const fileFacts = makeFileFacts(facts, {
+		scopeOf: (root, code) => severities.get(severityKey(root, code)),
+		conceptPaths: documents.conceptPaths,
+	});
 
 	/**
 	 * The severity of a code in one bundle-relative file, or its base one with no file (`undefined`, or the `""` of a
@@ -571,10 +583,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	 */
 	const severityIn = (root: string, code: string, file: string | undefined): ResolvedSeverity | undefined => {
 		const scoped = scopeOf(root, code);
-		if (scoped === undefined) return undefined;
-		if (file === undefined || file === "" || scoped.overrides.length === 0) return scoped.severity;
-		const isConcept = readsKinds(scoped) && valueIn(documents.conceptPaths(root)).has(file);
-		return severityAt(scoped, { path: `${scoped.prefix}${file}`, kind: kindOf(file, isConcept) });
+		return scoped === undefined
+			? undefined
+			: severityAtFile(valueIn, scoped, () => documents.conceptPaths(root), file ?? "");
 	};
 
 	const offInEveryFile = (root: string, code: string): boolean => {
@@ -591,7 +602,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const readsConceptPaths = (root: string, check: AnyCheck): boolean =>
 		check.codes.some((code) => {
 			const scoped = scopeOf(root, code);
-			return scoped !== undefined && readsKinds(scoped);
+			return scoped !== undefined && readsKinds(scoped.overrides);
 		});
 
 	/** The fact (or source, for the clock) a key reads for one scope key (every key was checked to resolve when the runner was built). */
@@ -606,37 +617,66 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	};
 
 	/**
-	 * The revisions of the facts a check reads for one scope key, of the severity of its codes and of the outside state it
-	 * requires: what a result is made from, and what it is compared with. Each fact is computed first, so its revision is that
-	 * of the value it holds now.
+	 * The nodes that decide the severities of what a check gives for one scope key, each under a name. A document run's are
+	 * one fact for its document, and one for each file of `elsewhere`, so an edit of `[lint]` or `[overrides]` that leaves
+	 * the levels there alone does not move them. A bundle run may name any file, so it has each code's whole scope, and
+	 * which files are concepts when an override of one selects by kind.
 	 */
-	const revisionsOf = (check: AnyCheck, root: string, file: string | undefined): Map<string, number> => {
-		const revisions = new Map<string, number>();
-		for (const [name, key] of Object.entries(check.reads)) {
-			const node = factOf(key, root, file);
-			valueIn(node);
-			revisions.set(`read:${name}`, facts.revision(node));
-		}
-		for (const code of configurableCodesOf(check)) {
-			const fact = severities.get(severityKey(root, code));
-			valueIn(fact);
-			revisions.set(`severity:${code}`, facts.revision(fact));
-		}
-		if (readsConceptPaths(root, check)) {
-			const fact = documents.conceptPaths(root);
-			valueIn(fact);
-			revisions.set("conceptPaths", facts.revision(fact));
-		}
-		// The disk the check declared: the answers it read are as old as this revision. Git's revision is the run's to
-		// note, since a run that asks git nothing depends on none.
-		if (requiresOf(check, "disk")) revisions.set("service:disk", facts.revision(diskRevision));
-		return revisions;
+	const levelNodesOf = (
+		check: AnyCheck,
+		root: string,
+		file: string | undefined,
+		elsewhere: ReadonlyArray<string>,
+	): ReadonlyArray<readonly [name: string, node: Fact<unknown>]> => {
+		const codes = configurableCodesOf(check);
+		if (codes.length === 0) return [];
+		if (file !== undefined)
+			return [file, ...elsewhere].map((at) => [`levels:${at}`, fileFacts.levels(root, codes, at)] as const);
+		const scopes = codes.map((code) => [`severity:${code}`, severities.get(severityKey(root, code))] as const);
+		return readsConceptPaths(root, check) ? [...scopes, ["conceptPaths", documents.conceptPaths(root)]] : scopes;
 	};
 
-	/** The values a check reads and the revisions of those facts and of the severity of its codes. */
+	/**
+	 * The nodes a result for one scope key is made from, each under a name: the facts the check reads, what decides its
+	 * severities ({@link levelNodesOf}) and the outside state it requires. The one list of them: a pair is listed under
+	 * these nodes, so a move of any puts it in question, and a result is compared by their revisions.
+	 */
+	const nodesOf = (
+		check: AnyCheck,
+		root: string,
+		file: string | undefined,
+		elsewhere: ReadonlyArray<string>,
+	): ReadonlyArray<readonly [name: string, node: Fact<unknown> | Source<unknown>]> => [
+		...Object.entries(check.reads).map(([name, key]) => [`read:${name}`, factOf(key, root, file)] as const),
+		...levelNodesOf(check, root, file, elsewhere),
+		// The disk the check declared: the answers it read are as old as this revision. Git's revision is the run's to
+		// note, since a run that asks git nothing depends on none.
+		...(requiresOf(check, "disk") ? [["service:disk", diskRevision] as const] : []),
+	];
+
+	/** The revision of each node. Each fact is computed first, so its revision is that of the value it holds now. */
+	const revisionsIn = (
+		nodes: ReadonlyArray<readonly [name: string, node: Fact<unknown> | Source<unknown>]>,
+	): Map<string, number> =>
+		new Map(
+			nodes.map(([name, node]) => {
+				valueIn(node);
+				return [name, facts.revision(node)] as const;
+			}),
+		);
+
+	/** The revisions a result for one scope key is made from, and what it is compared with. */
+	const revisionsOf = (
+		check: AnyCheck,
+		root: string,
+		file: string | undefined,
+		elsewhere: ReadonlyArray<string>,
+	): Map<string, number> => revisionsIn(nodesOf(check, root, file, elsewhere));
+
+	/** The values a check reads and the revisions its result is made from, before it has named any other file. */
 	const inputsOfRun = (check: AnyCheck, root: string, file: string | undefined) => {
 		const values = valuesOf(check.reads, root, file);
-		return { values, revisions: revisionsOf(check, root, file) };
+		return { values, revisions: revisionsOf(check, root, file, []) };
 	};
 
 	/** What a policy's answer says: a bare boolean has no reason. */
@@ -690,6 +730,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		readonly file: string | undefined;
 		/** The key of its result in the `result` family. */
 		readonly key: string;
+		/** The `elsewhere` of the result it is listed for. */
+		elsewhere: ReadonlyArray<string>;
 		/** The ids of the nodes its result is made from, as they stand in `readers`. */
 		ids: ReadonlyArray<string>;
 	}
@@ -731,6 +773,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		severityMoved: boolean;
 		/** The ids this table put in `parseWatch` and `severityWatch`. */
 		watched: ReadonlyArray<string>;
+		/** The ids pairs were taken off since the last sweep: a fact for one file among them that has no reader left goes. */
+		loose: Set<string>;
 		/** The results this runner made for the root, by key: the root's members of the `result` family. */
 		stored: Map<string, Source<StoredResult | undefined>>;
 		/** The report: each stored result's entries, all of them in report order, and the diagnostics of that. */
@@ -759,6 +803,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			parsesMoved: new Set(),
 			severityMoved: false,
 			watched: [],
+			loose: new Set(),
 			stored: new Map(),
 			report: { checks: undefined, changed: new Set(), byResult: new Map(), sorted: undefined, output: undefined },
 		};
@@ -793,15 +838,11 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		}
 	};
 
-	/** The ids of the nodes a result for the pair's check and scope key is made from. */
-	const idsOf = (check: AnyCheck, root: string, file: string | undefined): ReadonlyArray<string> => {
-		const ids: Array<string> = [];
-		for (const key of Object.values(check.reads)) ids.push(FactGraph.nodeId(factOf(key, root, file)));
+	/** The ids of the nodes a result for the pair is made from. */
+	const idsOf = ({ check, table: { root }, file, elsewhere }: Pair): ReadonlyArray<string> => {
+		const ids = nodesOf(check, root, file, elsewhere).map(([, node]) => FactGraph.nodeId(node));
 		// What a document cites is a member of a family named by the parse, so a new parse may name another node.
 		if (file !== undefined && readsCited(check)) ids.push(FactGraph.nodeId(documents.parsed(root, file)));
-		for (const code of configurableCodesOf(check)) ids.push(FactGraph.nodeId(severities.get(severityKey(root, code))));
-		if (readsConceptPaths(root, check)) ids.push(FactGraph.nodeId(documents.conceptPaths(root)));
-		if (requiresOf(check, "disk")) ids.push(FactGraph.nodeId(diskRevision));
 		return ids;
 	};
 	const readsCited = (check: AnyCheck): boolean => Object.values(check.reads).includes(EngineFacts.CitedReferences);
@@ -818,17 +859,25 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		for (const id of pair.ids) {
 			const held = readers.get(id);
 			held?.delete(pair);
-			if (held?.size === 0) readers.delete(id);
+			if (held?.size === 0) {
+				readers.delete(id);
+				pair.table.loose.add(id);
+			}
 		}
 		pair.ids = [];
 	};
 	/** Lists the pair under the nodes its result is made from now; whether they are other nodes than it was listed under. */
 	const relist = (pair: Pair): boolean => {
-		const ids = idsOf(pair.check, pair.table.root, pair.file);
+		const ids = idsOf(pair);
 		if (ids.length === pair.ids.length && ids.every((id, at) => id === pair.ids[at])) return false;
 		delist(pair);
 		enlist(pair, ids);
 		return true;
+	};
+	/** Drops the root's facts for one file that no pair is made from: those of `ids`, or every one. */
+	const sweep = (table: RootTable, ids?: Iterable<string>): void => {
+		fileFacts.sweep(table.root, (id) => readers.has(id), ids);
+		table.loose.clear();
 	};
 
 	/** Drops one stored result: the member leaves the family and the report loses its entries. */
@@ -884,8 +933,10 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				const key = resultKey(check.id, root, file);
 				let pair = kept.get(key);
 				if (pair === undefined) {
-					pair = { table, check, at, file, key, ids: [] };
-					enlist(pair, idsOf(check, root, file));
+					// A registry that changed makes every pair again, over results that may still hold.
+					const elsewhere = Option.getOrUndefined(results.current(key))?.elsewhere ?? [];
+					pair = { table, check, at, file, key, elsewhere, ids: [] };
+					enlist(pair, idsOf(pair));
 					if (!keptOnEdit(check)) table.dirty.add(pair);
 				} else if (relist(pair) && !keptOnEdit(check)) table.dirty.add(pair);
 				wanted.set(key, pair);
@@ -897,6 +948,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			table.dirty.delete(pair);
 		}
 		for (const key of [...table.stored.keys()]) if (!wanted.has(key)) dropResult(table, key);
+		sweep(table);
 		// A registry that goes takes with it the severity facts of the codes only it held: nothing reads them any more.
 		if (table.checks !== undefined && table.checks !== rc) {
 			const kept = new Set(rc.all.flatMap(configurableCodesOf));
@@ -940,9 +992,15 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			? 0
 			: (table.places.get(a.file) ?? 0) - (table.places.get(b.file) ?? 0));
 
-	/** Makes a pair's ids what its check reads now, for the one kind of read that can name another node without moving. */
-	const retarget = (pair: Pair): void => {
-		if (pair.file === undefined || !readsCited(pair.check)) return;
+	/**
+	 * Makes a pair's ids what its stored result was made from, for what can name another node without one of them moving:
+	 * the references the document cites, and the other files the result's findings are about.
+	 */
+	const retarget = (pair: Pair, stored: StoredResult | undefined): void => {
+		if (pair.file === undefined) return;
+		const elsewhere = stored?.elsewhere ?? [];
+		if (!readsCited(pair.check) && elsewhere.length === 0 && pair.elsewhere.length === 0) return;
+		pair.elsewhere = elsewhere;
 		relist(pair);
 	};
 
@@ -959,11 +1017,11 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		// Asking whether a result exists must not make one: a member is created only where a run records its result.
 		const stored = Option.getOrUndefined(results.current(pair.key));
 		examined++;
-		retarget(pair);
+		retarget(pair, stored);
 		if (
 			stored === undefined ||
 			stored.check !== check ||
-			!sameRevisions(stored.revisions, revisionsOf(check, root, file))
+			!sameRevisions(stored.revisions, revisionsOf(check, root, file, stored.elsewhere))
 		)
 			return OWED;
 		// What the run asked of git was made at a revision: it is owed again when the repository's has moved (or was not read).
@@ -992,6 +1050,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			if (found === undefined) table.dirty.delete(pair);
 			else owed.push({ check: pair.check, root, file: pair.file, failure: undefined, ...found });
 		}
+		sweep(table, table.loose);
 		return owed;
 	};
 
@@ -1036,8 +1095,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 
 	/**
 	 * What a successful run gave: the diagnostics of the codes the check declared, each at its configured severity, and
-	 * one failure naming the check when it gave one of a code it did not declare. A profile's check that names a file
-	 * that is no place in the bundle (absolute, climbing out, with a backslash or a hidden character) gives that one
+	 * one failure naming the check when it gave one of a code it did not declare, with the other files a document run's
+	 * findings were about. A profile's check that names a file that is no place in the bundle (absolute, climbing out, with a backslash or a hidden character) gives that one
 	 * failure and nothing else: a front end opens the file a finding names.
 	 */
 	const admit = (
@@ -1045,42 +1104,39 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		root: string,
 		file: string | undefined,
 		given: ReadonlyArray<Diagnostic>,
-	): ReadonlyArray<Diagnostic> => {
+	): Pick<StoredResult, "diagnostics" | "elsewhere"> => {
 		const outside = builtinChecks.has(check)
 			? undefined
 			: given.find((entry) => entry.file !== "" && Profile.bundlePathProblem(entry.file) !== undefined);
 		if (outside !== undefined) {
-			return [
-				aboutCheck(
-					check,
-					root,
-					file,
-					`check "${check.id}" gave a diagnostic for a file that is no place in the bundle: ${JSON.stringify(outside.file)}`,
-				),
-			];
+			const text = `check "${check.id}" gave a diagnostic for a file that is no place in the bundle: ${JSON.stringify(outside.file)}`;
+			return { diagnostics: [aboutCheck(check, root, file, text)], elsewhere: [] };
 		}
 		const declared = new Set<string>(check.codes);
 		const stray = [...new Set(given.filter((entry) => !declared.has(entry.code)).map((entry) => entry.code))];
+		const own = given.filter((entry) => declared.has(entry.code));
 		const kept = atConfiguredSeverity(
 			root,
-			given
-				.filter((entry) => declared.has(entry.code))
-				.map((entry) => {
-					const message = plain(check, entry.message);
-					return message === entry.message ? entry : Diagnostic.make({ ...entry, message });
-				}),
+			own.map((entry) => {
+				const message = plain(check, entry.message);
+				return message === entry.message ? entry : Diagnostic.make({ ...entry, message });
+			}),
 		);
-		return stray.length === 0
-			? kept
-			: [
-					...kept,
-					aboutCheck(
-						check,
-						root,
-						file,
-						`check "${check.id}" gave a diagnostic with a code it did not declare: ${stray.join(", ")}`,
-					),
-				];
+		const named = new Set(file === undefined ? [] : own.map((entry) => entry.file));
+		named.delete(file ?? "");
+		const diagnostics =
+			stray.length === 0
+				? kept
+				: [
+						...kept,
+						aboutCheck(
+							check,
+							root,
+							file,
+							`check "${check.id}" gave a diagnostic with a code it did not declare: ${stray.join(", ")}`,
+						),
+					];
+		return { diagnostics, elsewhere: [...named] };
 	};
 
 	/** The revision of a file's parse, computed first so it is the revision of the text as it is now. */
@@ -1121,19 +1177,25 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	};
 
 	/**
-	 * Takes the pairs of `runs` whose stored result is current out of `dirty`: a result that holds is not in question. It
-	 * reads the result as the graph holds it, so a run whose changes were never committed leaves its pair where it was.
+	 * Lists the pairs of `runs` under what their stored results were made from, and takes those whose result is current out
+	 * of `dirty`: a result that holds is not in question. It reads the result as the graph holds it, so a run whose changes
+	 * were never committed leaves its pair where it was.
 	 */
 	const settle = (runs: ReadonlyArray<DueRun>): void => {
 		for (const { check, root, file } of runs) {
 			const key = resultKey(check.id, root, file);
 			const table = tables.get(root);
 			const pair = table?.pairs.get(key);
-			if (table === undefined || pair === undefined || !table.dirty.has(pair)) continue;
 			const stored = Option.getOrUndefined(results.current(key));
-			if (stored === undefined) continue;
-			retarget(pair);
-			if (sameRevisions(stored.revisions, revisionsOf(check, root, file))) table.dirty.delete(pair);
+			if (table === undefined || pair === undefined || stored === undefined) continue;
+			retarget(pair, stored);
+			if (table.dirty.has(pair) && sameRevisions(stored.revisions, revisionsOf(check, root, file, stored.elsewhere)))
+				table.dirty.delete(pair);
+		}
+		// After every pair is listed: a file one result no longer names may be one the next does.
+		for (const root of new Set(runs.map((run) => run.root))) {
+			const table = tables.get(root);
+			if (table !== undefined) sweep(table, table.loose);
 		}
 	};
 
@@ -1156,6 +1218,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			if (file !== undefined && check.codes.every((code) => off.has(code))) {
 				return FactGraph.set(track(root, key), {
 					check,
+					elsewhere: [],
 					diagnostics: [],
 					revisions,
 					ranAt: now,
@@ -1201,13 +1264,20 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			);
 			const exit = yield* Effect.exit(attempt);
 			let diagnostics: ReadonlyArray<Diagnostic>;
+			let elsewhere: ReadonlyArray<string> = [];
 			let failed = false;
 
 			const malformed = exit._tag === "Success" ? resultProblem(exit.value) : undefined;
 
 			if (exit._tag === "Success") {
-				if (malformed === undefined) diagnostics = admit(check, root, file, exit.value);
-				else {
+				if (malformed === undefined) {
+					({ diagnostics, elsewhere } = admit(check, root, file, exit.value));
+					// Noted in the same turn as the severities were read there. The levels at the document itself were noted
+					// before the run, which was told what is `off`.
+					if (file !== undefined && elsewhere.length > 0)
+						for (const [name, at] of revisionsIn(levelNodesOf(check, root, file, elsewhere)))
+							if (!revisions.has(name)) revisions.set(name, at);
+				} else {
 					diagnostics = [aboutCheck(check, root, file, checkFailureMessage(check.id, malformed))];
 					failed = true;
 				}
@@ -1228,6 +1298,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				];
 			return FactGraph.set(track(root, key), {
 				check,
+				elsewhere,
 				diagnostics,
 				revisions,
 				ranAt: now,
@@ -1324,6 +1395,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				severityWatch: severityWatch.size,
 				resultWatch: resultWatch.size,
 				severities: severities.keys().length,
+				fileFacts: fileFacts.size(),
 			},
 		}),
 		clock,
@@ -1384,6 +1456,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				for (const key of [...table.stored.keys()]) dropResult(table, key);
 				tables.delete(root);
 			}
+			// The facts for a file read the severity facts, and the root's concepts under a `kinds` override.
+			fileFacts.release(root);
 			configFacts.release(root);
 			outsideHeld?.release(root);
 			references.remove(root);

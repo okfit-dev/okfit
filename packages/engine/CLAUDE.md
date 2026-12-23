@@ -260,6 +260,9 @@ src/
                                 severity.ts (isConfigurableCode: a core lint code, a core-owned family's or a profile's; configuredScope: what the
                                 config gives it, a base severity and overrides (core's `scopedSeverityFor`), where only a profile's code reads the profile's `[codes]` default; the runner and status.ts both use it;
                                 `CodeScope` adds the prefix that makes a bundle path the config's; offEverywhere; kindOf: a file's `FileKind`),
+                                fileFacts.ts (makeFileFacts: what the config says of one file of a root, by value: `levels[<root>\0<file>\0<codes>]`, the
+                                level of each of a check's codes there; severityAtFile, the one resolution at a file. The runner sweeps the ones no
+                                result is made from; `Runner.stats().held.fileFacts` counts them),
                                 registry.ts (BUILTIN_CHECKS: the two load-time checks (`load-walk`, `load-document`), then core's checks in `LINT_CODE_ORDER` (`broken-links`, the
                                 per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid` (reads `Facts.Scaffolds`), both halves of `actor-email`,
                                 `missing-index`; last `stale`, `shape` and the planned `shape-words`) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below); a root's checks are these plus its loaded profile's `checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
@@ -277,10 +280,12 @@ src/
                                 `prune` and `release`; `clock`, the one `now` source behind `Facts.Now`, which the engine sets in
                                 `apply` on every `full` event and on the first event of either tier that validates something; a memoized check's `run`
                                 input carries no `now`):
-                                - owed: a check whose read facts' revisions, or whose codes' `severity[<root>\0<code>]`
-                                  facts, moved, or with no stored result; a check whose codes are all `off`, in `[lint]` and in every override, is not run.
+                                - owed: a check whose read facts' revisions moved, or the levels it reports at, or with no stored result: a
+                                  document run records one `levels` fact for its document (fileFacts.ts) and one for each other file its
+                                  findings name (`StoredResult.elsewhere`), so a `[lint]` or `[overrides]` edit reruns only the documents whose
+                                  levels it changes; a bundle run records each code's `severity[<root>\0<code>]`; a check whose codes are all `off`, in `[lint]` and in every override, is not run.
                                   The severity fact holds a `CodeScope` and each finding is resolved at its own file (one about no file at the base).
-                                  A document run whose codes are all off at its file stores an empty result. A check with a `kinds` override of one of
+                                  A document run whose codes are all off at its file stores an empty result. A bundle check with a `kinds` override of one of
                                   its codes also depends on `conceptPaths`
                                   An `edit` event asks only about the pairs (check x scope key) whose nodes the graph's
                                   `watch` told the runner moved; a `full` event asks about every pair (`Runner.stats`

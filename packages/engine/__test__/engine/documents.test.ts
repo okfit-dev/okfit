@@ -268,10 +268,11 @@ describe("documents in the engine's graph", () => {
 			const others = before.filter((label) => !/^(parsed|text)\[/.test(label));
 			assert.isAbove(others.length, 1);
 			// Every other member is the stored result of a document-scope check, the heading outline the `shape` check reads, the
-			// concept's trust signal and its input, or its `superseded_by` resolution.
+			// concept's trust signal and its input, its `superseded_by` resolution, or the levels of a check's codes at it.
 			assert.deepStrictEqual(
 				others.filter(
-					(label) => !resultLabels.includes(label) && !/^(outline|signal|signalInput|supersededBy)\[/.test(label),
+					(label) =>
+						!resultLabels.includes(label) && !/^(levels|outline|signal|signalInput|supersededBy)\[/.test(label),
 				),
 				[],
 			);

@@ -568,9 +568,10 @@ const build = (
 						steps.forget(root);
 						// The report facts read the bundle and the inputs, so they go before either.
 						report.release(root);
+						// The runner's levels for one file may read which files are concepts, so they go before the documents.
+						runner.release(root);
 						// Its documents go with its result: the next step reads the bundle afresh.
 						documentReads.forget(root);
-						runner.release(root);
 						if (!retired.has(root) || Option.isSome(facts.current(held.inputs))) {
 							byFile.remove(root);
 							rendered.remove(root);

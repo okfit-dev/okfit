@@ -35,6 +35,9 @@ __test__/
                         # exit code, `[lint.markdown]`, a profile's code of the same local name, a failure on every document folded to one)
                         # checks/shape.test.ts: the `shape` check (each code at its range and message, severity, `shape = false`, profile code withheld,
                         # a mounted bundle's own shapes, a typo in a shape table, what a change reruns it for; fixtures/shapes.ts)
+                        # checks/fileLevels.test.ts: which documents an edit of `[lint]` or `[overrides]` reruns, on both tiers (counted: only those whose
+                        # levels it changes, none when it changes none, a document that stops being a concept, a finding about another file), and the
+                        # release of the `levels` facts;
                         # checks/overrides.test.ts: `[overrides.<id>]` through the runner (`files`, `kinds`, both, id order, a finding about no file, a mounted bundle's own),
                         # what an edit of an override or of a file's kind reruns, and `override-unmatched`
   profiles/            # profiles/resolver.test.ts (also: a module that returns the wrong shape is `code-failed`, status/source/set mismatches,
