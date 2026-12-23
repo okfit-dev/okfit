@@ -137,21 +137,12 @@ export const { activate, deactivate } = defineExtension(async (context) => {
 		statusItem.selector = [{ pattern: new vscode.RelativePattern(vscode.Uri.file(status.detail), "**") }];
 	};
 
-	// `okfit.isConcept`: true when the active editor's document is one of the
-	// current `okfit/concepts` result's concepts (Task 6 decision 3) and its
-	// bundle can be edited, since the key gates only the edit commands --
-	// re-normalized through `vscode.Uri.parse(...).toString()` the same way
-	// `updateStatus`'s `normalizedResult` re-normalizes `rootUri`, since a
-	// concept's `uri` comes from the server's own `LspUri.fromPath` (its own
-	// percent-encoding) while `documentUri` is VS Code's own `Uri.toString()`.
+	// `okfit.isConcept`: true when the active editor's document is a concept
+	// that can be edited (`ConceptsProvider.isEditableConcept`), since the key
+	// gates only the edit commands.
 	const updateIsConcept = async (): Promise<void> => {
 		const documentUri = vscode.window.activeTextEditor?.document.uri.toString();
-		const result = provider?.current;
-		const isConcept =
-			documentUri !== undefined &&
-			(result?.bundles.some((b) => b.concepts.some((c) => vscode.Uri.parse(c.uri).toString() === documentUri)) ??
-				false) &&
-			provider?.readOnlyReason(documentUri) === undefined;
+		const isConcept = documentUri !== undefined && (provider?.isEditableConcept(documentUri) ?? false);
 		await vscode.commands.executeCommand("setContext", "okfit.isConcept", isConcept);
 	};
 	const refreshContexts = () => {
@@ -269,9 +260,7 @@ export const { activate, deactivate } = defineExtension(async (context) => {
 			return;
 		}
 		await vscode.commands.executeCommand("setContext", "okfit.serverTooOld", false);
-		// `okfit/bundles` is newer than `okfit/concepts`: without it the tree shows loaded bundles only, as before.
-		const supportsBundles = started.client.initializeResult?.capabilities.experimental?.okfitBundles === true;
-		provider = new ConceptsProvider(client, decorations, logger.error, supportsBundles);
+		provider = new ConceptsProvider(client, decorations, logger.error);
 		view = vscode.window.createTreeView<TreeNode>("okfit.concepts", {
 			treeDataProvider: provider,
 			showCollapseAll: true,

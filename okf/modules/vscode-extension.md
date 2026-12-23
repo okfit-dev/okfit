@@ -10,10 +10,10 @@ tags:
   - release
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T04:52:35Z
+  at: 2026-12-23T04:53:11Z
 x-okfit-integrity:
   generated:
-    body: d77bf24a4151c5e7
+    body: c180755041c40795
 ---
 
 # VS Code Extension
@@ -283,7 +283,8 @@ free it.
   bundles, labelled by directory. A bundle's name, purpose and description come from
   other repositories, and so can its directory's name and a concept's title or type: each
   is shown as one clean plain string, never as a `MarkdownString`. The raw root and URI only
-  identify.
+  identify. If `okfit/bundles` fails, the failure is logged and the tree shows the
+  bundles that are loaded, with the names and locks `okfit/concepts` gives.
 - **No live link in a message.** VS Code makes `[x](command:...)` in a notification a
   clickable command, and a server message can quote a bundle's config, so every message
   goes through `notify`. The language client shows the failure of a command a quick fix

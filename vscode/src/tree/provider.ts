@@ -47,8 +47,6 @@ export class ConceptsProvider implements vscode.TreeDataProvider<TreeNode>, vsco
 		private readonly client: LanguageClient,
 		private readonly decorations: ConceptDecorations,
 		private readonly log: (error: string | Error) => void,
-		/** Whether the server advertises `experimental.okfitBundles`. */
-		private readonly supportsBundles: boolean,
 	) {
 		this.refreshDebouncer = createDebouncer(REFRESH_DEBOUNCE_MS, () => void this.refresh());
 		this.subscriptions.push(client.onNotification(BUNDLE_CHANGED_NOTIFICATION, () => this.refreshDebouncer.trigger()));
@@ -64,6 +62,38 @@ export class ConceptsProvider implements vscode.TreeDataProvider<TreeNode>, vsco
 		return this.result;
 	}
 
+	/** Every declared bundle, from a server that advertises `experimental.okfitBundles`; `undefined` from one that does not. */
+	private async requestDeclared(): Promise<ReadonlyArray<DeclaredBundle> | undefined> {
+		if (this.client.initializeResult?.capabilities.experimental?.okfitBundles !== true) return undefined;
+		try {
+			return (await this.client.sendRequest<BundlesResult>(BUNDLES_REQUEST, {})).bundles;
+		} catch (error) {
+			// The concepts are here already, and their bundles say their own name and access: show those.
+			this.logFailure(error);
+			return [];
+		}
+	}
+
+	private logFailure(error: unknown): void {
+		// A request on a stopping or already-stopped client (a restart's
+		// `disposeTree()` + `stopQuietly()` raced the call) rejects; log it
+		// once instead of letting it surface as an unhandled rejection, but
+		// only while the provider is still meant to be live -- once
+		// `dispose()` has run, the rejection is expected noise from teardown,
+		// not something worth a log line.
+		if (!this.disposed) this.log(error instanceof Error ? error : String(error));
+	}
+
+	/** Whether the document at `uri` is a concept of the tree whose bundle can be edited. */
+	isEditableConcept(uri: string): boolean {
+		// The server spells a URI its own way (`LspUri.fromPath`), so both sides go through VS Code's.
+		const target = vscode.Uri.parse(uri).toString();
+		return (
+			this.result.bundles.some((b) => b.concepts.some((c) => vscode.Uri.parse(c.uri).toString() === target)) &&
+			this.readOnlyReason(uri) === undefined
+		);
+	}
+
 	/** Why the server refuses to edit the bundle that holds the document at `uri`; `undefined` when it can be edited. */
 	readOnlyReason(uri: string): string | undefined {
 		return readOnlyReasonFor(this.result, this.declared, uri, (value) => vscode.Uri.parse(value).toString());
@@ -72,22 +102,13 @@ export class ConceptsProvider implements vscode.TreeDataProvider<TreeNode>, vsco
 	async refresh(): Promise<void> {
 		const generation = ++this.generation;
 		let result: ConceptsResult;
-		let declared: ReadonlyArray<DeclaredBundle> | undefined;
 		try {
 			result = await this.client.sendRequest<ConceptsResult>(CONCEPTS_REQUEST, {});
-			if (this.supportsBundles) {
-				declared = (await this.client.sendRequest<BundlesResult>(BUNDLES_REQUEST, {})).bundles;
-			}
 		} catch (error) {
-			// A request on a stopping or already-stopped client (a restart's
-			// `disposeTree()` + `stopQuietly()` raced this call) rejects; log
-			// it once instead of letting it surface as an unhandled rejection,
-			// but only while the provider is still meant to be live -- once
-			// `dispose()` has run, the rejection is expected noise from
-			// teardown, not something worth a log line.
-			if (!this.disposed) this.log(error instanceof Error ? error : String(error));
+			this.logFailure(error);
 			return;
 		}
+		const declared = await this.requestDeclared();
 		// The request may have resolved after a later `refresh()` started (or
 		// after this provider was disposed mid-flight); either way, an
 		// out-of-order or torn-down result must never overwrite a newer one
