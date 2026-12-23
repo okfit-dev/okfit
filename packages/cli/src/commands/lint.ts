@@ -1,18 +1,30 @@
 import { CliExit } from "@effected/cli-kit";
 import { Git } from "@effected/git";
 import { CurrentDistribution } from "@effected/kit";
-import { JsonEnvelope, Now, jsonError, provideConfig, runSet } from "@okfit/engine";
+import type { JsonLintFixes, RevalidateTier } from "@okfit/engine";
+import {
+	JsonEnvelope,
+	Now,
+	jsonError,
+	makeEngine,
+	provideConfig,
+	resolveFolderSet,
+	runEntries,
+	runSet,
+} from "@okfit/engine";
 import { GitHistory } from "@okfit/profiles";
 import { Effect, Layer, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
-import { noBundlesLine, printSources, resolveSet, targetsAgree } from "../internal/bundle-set.js";
+import { noBundlesLine, printSources, resolveSet, selectSet, targetsAgree } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
+import { checkCodes, fixLint } from "../internal/lint-fixes.js";
 import { printSetText } from "../internal/print-set.js";
 import { printJson } from "../internal/printJson.js";
 import { reportEnvelope, reportOf } from "../internal/report-set.js";
 import { rootFlag } from "../internal/root.js";
 import { reportSecrets, requireSecretsFlag } from "../internal/secrets.js";
+import { usageError } from "../internal/validate-usage.js";
 import { CLI_VERSION } from "../version.js";
 
 /** Scope: report only these files' diagnostics; the bundle still loads whole so link lints stay right. */
@@ -31,8 +43,26 @@ const skipProvenanceFlag = Flag.Boolean("skip-provenance").pipe(
 	),
 );
 
+const fixFlag = Flag.Boolean("fix").pipe(
+	Flag.withDefault(false),
+	Flag.withDescription("apply the safe fixes of what is reported, then report what remains"),
+);
+
+const codeFlag = Flag.String("code").pipe(
+	Flag.atLeast(0),
+	Flag.withDescription(
+		"with --fix: apply only the fixes of this code, or of every code of a namespace such as markdown (repeatable)",
+	),
+);
+
+const dryRunFlag = Flag.Boolean("dry-run").pipe(
+	Flag.withDefault(false),
+	Flag.withDescription("with --fix: say what would change and write nothing"),
+);
+
 /**
- * `okfit lint [targets...] [--root <dir>] [--config <file>] [--format human|json] [--skip-provenance] [--require-secrets]`.
+ * `okfit lint [targets...] [--root <dir>] [--config <file>] [--format human|json] [--skip-provenance] [--require-secrets]
+ * [--fix [--code <code>]... [--dry-run]]`.
  *
  * Same handler skeleton as `commands/validate.ts` — stat `--config` (K-1)
  * via `provideConfig`, discover, resolve the profile and roots through
@@ -43,6 +73,9 @@ const skipProvenanceFlag = Flag.Boolean("skip-provenance").pipe(
  * `collect([], result.report.lint, result.profileDiagnostics)`, never
  * `result.report.conformance`. `conformance_errors` in the JSON envelope's
  * `summary` is therefore always `0`.
+ *
+ * With `--fix` the bundles run on an engine of the command's own, which the fixes are planned on (`fixLint`), and what is
+ * reported is what remains after them.
  *
  * @public
  */
@@ -57,6 +90,9 @@ export const lintCommand = Command.make(
 		verbose: verboseFlag,
 		skipProvenance: skipProvenanceFlag,
 		requireSecrets: requireSecretsFlag,
+		fix: fixFlag,
+		code: codeFlag,
+		dryRun: dryRunFlag,
 	},
 	withFormat((input) =>
 		Effect.gen(function* () {
@@ -65,7 +101,7 @@ export const lintCommand = Command.make(
 			const now = yield* Now;
 			const distribution = yield* CurrentDistribution;
 
-			const body = Effect.gen(function* () {
+			const linting = Effect.fnUntraced(function* (tier: RevalidateTier) {
 				const project = yield* resolveSet({
 					root: input.root,
 					config: input.config,
@@ -75,14 +111,47 @@ export const lintCommand = Command.make(
 				});
 				const { set, selected } = project;
 				if (input.verbose) yield* printSources(set);
-
-				const result = yield* runSet({
-					set,
-					bundles: selected,
-					now,
-					tier: input.skipProvenance ? ("edit" as const) : ("full" as const),
-				}).pipe(Effect.provide(Layer.mergeAll(Git.layer, GitHistory.layer)));
+				const result = yield* runSet({ set, bundles: selected, now, tier });
 				yield* targetsAgree(project, input.targets, cwd, result.runs);
+				return { project, result, lintFixes: undefined as JsonLintFixes | undefined };
+			});
+
+			const fixing = Effect.fnUntraced(function* (tier: RevalidateTier) {
+				const engine = yield* makeEngine({});
+				const folder = {
+					folder: cwd,
+					resolve: { pathArg: input.root, explicitConfigPath: input.config, cwd, noLocal: input.noLocal },
+					discoveryCwd,
+				};
+				const { resolved, set } = yield* resolveFolderSet(engine, folder, { now, tier });
+				const project = yield* selectSet(resolved, set, { bundle: input.bundle, cwd, noLocal: input.noLocal });
+				yield* checkCodes(input.code, project.selected);
+				if (input.verbose) yield* printSources(set);
+				const run = runEntries(engine, cwd, project.selected, { now, tier });
+				const result = yield* run;
+				yield* targetsAgree(project, input.targets, cwd, result.runs);
+				const { fixes, wrote } = yield* fixLint({
+					engine,
+					set,
+					result,
+					targets: input.targets,
+					codes: input.code,
+					dryRun: input.dryRun,
+					cwd,
+					now,
+					tier,
+					text: input.format !== "json",
+				});
+				return { project, result: wrote ? yield* run : result, lintFixes: fixes };
+			}, Effect.scoped);
+
+			const body = Effect.gen(function* () {
+				// Inside the wrapped body so a refusal under --format json also prints the K-22 error envelope.
+				if (input.code.length > 0 && !input.fix) return yield* usageError("--code requires --fix");
+				if (input.dryRun && !input.fix) return yield* usageError("--dry-run requires --fix");
+				const tier = input.skipProvenance ? ("edit" as const) : ("full" as const);
+				const { project, result, lintFixes } = yield* input.fix ? fixing(tier) : linting(tier);
+				const { set } = project;
 				const found = yield* reportOf({
 					result,
 					named: project.named,
@@ -99,7 +168,13 @@ export const lintCommand = Command.make(
 				const report = { ...found, code };
 
 				if (input.format === "json") {
-					const envelope = reportEnvelope({ set, result, report, distribution });
+					const envelope = reportEnvelope({
+						set,
+						result,
+						report,
+						distribution,
+						...(lintFixes === undefined ? {} : { lintFixes }),
+					});
 					yield* printJson(Schema.encodeSync(JsonEnvelope)(envelope));
 				} else {
 					yield* printSetText({
@@ -113,7 +188,10 @@ export const lintCommand = Command.make(
 				}
 
 				yield* CliExit.set(code);
-			}).pipe(provideConfig({ explicitConfigPath: input.config, discoveryCwd }));
+			}).pipe(
+				Effect.provide(Layer.mergeAll(Git.layer, GitHistory.layer)),
+				provideConfig({ explicitConfigPath: input.config, discoveryCwd }),
+			);
 
 			// K-22: under --format json, an infrastructure failure ALSO gets a stdout
 			// envelope, alongside the usual stderr rendering CliRuntime.reportFailures
@@ -129,6 +207,6 @@ export const lintCommand = Command.make(
 ).pipe(
 	Command.withGlobalFlags([Format]),
 	Command.withDescription(
-		"Load config and bundle, run lint checks (and the profile check), and render the diagnostics; never conformance.",
+		"Load config and bundle, run lint checks (and the profile check), and render the diagnostics; never conformance. --fix applies the safe fixes first.",
 	),
 );
