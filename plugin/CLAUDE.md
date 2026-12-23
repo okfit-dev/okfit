@@ -171,7 +171,7 @@ block. Known limits (the list is illustrative, not complete; `okf/limitations/gu
 fails open on an error of its own; a script in a file, an alias, a `package.json` script or Makefile target, a variable holding
 the command, `tmux send-keys`, `PROMPT_COMMAND`, `set -a`, `read`/`printf -v` into the variable, and a `Write`/`Edit` that puts the
 variable in an rc file or `.env` are not read. A search or a listing passes whatever text it names (`grep`, `rg`, `git grep`,
-`git log` and the other readers in the contract), and so does `okfit trust --help` or `-h`; `echo` and `printf` pass except with
+`git log`, `gh pr` and the other readers in the contract), and so does `okfit trust --help` or `-h`; `echo` and `printf` pass except with
 an assignment of the variable. `orientation.sh` adds one fixed line (the command only, matched against
 `okfit trust` and `okfit trust --foreign-owner`) when `okfit context` reports `profile_source.held.remedy`.
 

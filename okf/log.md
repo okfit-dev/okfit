@@ -7,6 +7,7 @@
 * Updated Profile code runs only where the consumer's own config lets it, and false wins
 * Updated VS Code Extension
 * Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated Agent plugin hooks contract
 
 ## 2026-12-22
 

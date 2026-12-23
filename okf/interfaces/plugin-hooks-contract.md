@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T08:17:44Z
+  at: 2026-12-23T01:51:40Z
 tags:
   - architecture
 verified:
@@ -39,7 +39,7 @@ verified:
     at: 2026-12-05T23:43:56Z
 x-okfit-integrity:
   generated:
-    body: d9ea479362f517f8
+    body: 1152b36219b72ff9
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:56Z
@@ -505,6 +505,9 @@ and its siblings (`egrep`, `fgrep`, `zgrep`, `rg`, `ag`, `ack`, `ugrep`), `cat` 
 `more`, `bat`), `ls`, `head`, `tail`, `wc`, `diff`, `which`, `whereis`, `type`, `man`, and `git` with a reading subcommand (`grep`,
 `log`, `show`, `diff`, `blame`, `shortlog`, `describe`, `status`, `ls-files`, `ls-tree`, `cat-file`, `rev-list`, `reflog`) and no
 `-c`, `--config-env` or `git grep -O` (a config value or a pager can run a command, so those are read as command lines).
+`gh` with `api`, `browse`, `issue`, `label`, `pr`, `release`, `repo`, `run`, `search` or `workflow` as its first word passes too,
+because it sends or prints its words and a repository such as `okfit-dev/okfit` is not the CLI, unless its words hold a `--`
+(`gh repo clone` hands what follows to git). Any other `gh` subcommand, and a `gh` named by a path, is read as before, and a word that assigns the variable is still denied. The directory `git -C` names is not taken for the CLI either.
 `echo` and `printf` pass with `okfit trust` among their words and are denied when a word assigns `OKFIT_TRUSTED_ROOTS`, because
 `echo … >> ~/.zshrc` is how the assignment reaches a shell that reads it later and the check does not read the redirection to
 tell the two apart. The check reads no config, takes no snapshot and asks the
