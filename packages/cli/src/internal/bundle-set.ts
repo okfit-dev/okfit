@@ -704,7 +704,7 @@ export const targetScopes = (
  * Narrows `diagnostics` to the named targets, each resolved in the bundles that ran.
  *
  * @remarks
- * With one bundle this is the single-bundle narrowing unchanged. With several, a finding survives when its bundle
+ * With one bundle this is the single-bundle narrowing over that bundle's findings. With several, a finding survives when its bundle
  * resolved a target to its file (see {@link targetScopes}).
  */
 export const scopeSet = (
@@ -716,7 +716,11 @@ export const scopeSet = (
 	Effect.gen(function* () {
 		const [only] = ran;
 		if (targets.length === 0 || only === undefined) return targets.length === 0 ? diagnostics : [];
-		if (ran.length === 1) return yield* scopeTo(diagnostics, targets, only.bundle, cwd);
+		if (ran.length === 1) {
+			// A finding of no bundle is about a file of the project, which can have the name of a file in the bundle.
+			const inBundle = diagnostics.filter((diagnostic) => diagnostic.bundle !== undefined);
+			return yield* scopeTo(inBundle, targets, only.bundle, cwd);
+		}
 		const scopes = yield* targetScopes(targets, ran, cwd);
 		return diagnostics.filter(
 			(diagnostic) => diagnostic.bundle !== undefined && scopes.get(diagnostic.bundle)?.has(diagnostic.file) === true,
