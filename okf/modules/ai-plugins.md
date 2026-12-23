@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T07:04:20Z
+  at: 2026-12-23T18:59:56Z
 x-okfit-integrity:
   generated:
-    body: 02af0ba377c70925
+    body: 835f4adc453cdfa9
 ---
 
 # AI Plugins
@@ -43,12 +43,12 @@ through the `spencerbeggs/bot` marketplace, not yet listed
 
 ## Layout
 
-Eleven skills (`okf-spec`, `okf-authoring`, `okf-config`, `okf-context`,
+Twelve skills (`okf-spec`, `okf-authoring`, `okf-config`, `okf-context`,
 `okf-finalize`, `okf-upgrade` (migrating a bundle to OKF v0.3 with `okfit
-validate --target 0.3`; it tells the agent that an empty `Computation` section is not a finding, that a human may keep a prose-only one by setting `okf_version` by hand, that the summary counts refused fixes apart and that `validate` prints a `hint:` for old key names), and the docs set `docs-detect-shape`, `docs-templates`,
+validate --target 0.3`; it tells the agent that an empty `Computation` section is not a finding, that a human may keep a prose-only one by setting `okf_version` by hand, that the summary counts refused fixes apart and that `validate` prints a `hint:` for old key names), `okf-security` (keeping secrets and private details out of a bundle), and the docs set `docs-detect-shape`, `docs-templates`,
 `docs-badges`, `docs-humanize`, `docs-render`) and two agents, split by write
 direction: `okf-docs` writes the bundle (and `CLAUDE.md` pointers) and
-preloads the six `okf-*` skills; `okf-publisher` writes the published pages
+preloads the seven `okf-*` skills; `okf-publisher` writes the published pages
 outside `okf/` (READMEs, `docs/`) from Surface and Publication concepts,
 preloads the five `docs-*` skills, and touches the bundle only through
 `okfit sync --publication` (`plugin/CLAUDE.md:20-42`; the skills table at
@@ -115,8 +115,8 @@ hook, the access guard, runs before the write and only checks where it is going:
 it denies a write under a read-only checkout or bundle. It caches the CLI's
 answer across calls, which the other two hooks do not.
 As of LSP phase 4 the hook keeps two jobs, plus a third added for non-concept
-Markdown: it blocks on a `core.conformance`
-diagnostic for the edited file, and it compares the path in physical form and reads the written file (CRLF and BOM frontmatter included) to block a
+Markdown and a fourth for secrets: it blocks on a `core.conformance`
+diagnostic for the edited file, and on a `secret-detected` one at `error`, and it compares the path in physical form and reads the written file (CRLF and BOM frontmatter included) to block a
 `Write` (warn an `Edit`) of a concept with no `generated.by` when the
 config sets `actors.agent`. The third reads the `non-concept-unlisted` lint: a `Write` or Bash authoring
 write of a `.md` that has no `type` and that `[bundle] non_concepts` does not

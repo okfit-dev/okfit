@@ -21,6 +21,7 @@ skills:
   - okf-config
   - okf-context
   - okf-finalize
+  - okf-security
   - okf-upgrade
 ---
 

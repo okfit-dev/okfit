@@ -81,8 +81,8 @@ _field_value() {
 	}
 }
 
-@test "all six okf skill names are registered under skills:" {
-	local expected="okf-spec okf-authoring okf-config okf-context okf-finalize okf-upgrade"
+@test "all seven okf skill names are registered under skills:" {
+	local expected="okf-spec okf-authoring okf-config okf-context okf-finalize okf-security okf-upgrade"
 	for skill in $expected; do
 		_skills_block "$AGENTS/okf-docs.md" | grep -qx -- "$skill" || {
 			echo "okf-docs.md does not list $skill under skills:" >&2
@@ -198,10 +198,10 @@ _field_value() {
 	done
 }
 
-@test "the skill roster is the six okf skills plus the five docs skills, with no npm-readme" {
+@test "the skill roster is the seven okf skills plus the five docs skills, with no npm-readme" {
 	local found expected
 	found="$(cd "$PLUGIN_ROOT/skills" && ls -1 | sort | tr '\n' ' ')"
-	expected="docs-badges docs-detect-shape docs-humanize docs-render docs-templates okf-authoring okf-config okf-context okf-finalize okf-spec okf-upgrade "
+	expected="docs-badges docs-detect-shape docs-humanize docs-render docs-templates okf-authoring okf-config okf-context okf-finalize okf-security okf-spec okf-upgrade "
 	[ "$found" = "$expected" ] || {
 		echo "skill roster is '$found', expected '$expected'" >&2
 		return 1

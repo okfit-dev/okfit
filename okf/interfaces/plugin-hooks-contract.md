@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T02:30:54Z
+  at: 2026-12-23T18:59:56Z
 tags:
   - architecture
 verified:
@@ -43,7 +43,7 @@ verified:
     at: 2026-12-23T03:55:33Z
 x-okfit-integrity:
   generated:
-    body: 14e154852ee1b2d0
+    body: 133acf31b219df95
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -225,6 +225,11 @@ where `<run as>` is the project's own okfit invocation (`pnpm exec okfit`, else 
 when the profile ran, has no code or is held for a reason with no grant remedy, and goes away with `OKFIT_SESSION_HOOK=off`.
 The PreToolUse guard denies the command if an agent tries it anyway ([the grant](../decisions/profile-code-grants.md)).
 
+**Secrets not checked.** When `context` lists the `secrets` check with the status `unavailable`, the hook adds one line to the
+tail: `okfit: secrets are not checked here (<reason>), so a file with no finding is not known to be clean; see okf-security.` The
+reason is okfit's own, cleaned to one line of at most 200 characters. Nothing is added when the check runs, is off, or is not in
+the envelope (an older CLI).
+
 **The work is bounded, and linear.** The host kills a hook after its 20-second timeout (the `okfit context` call and the settle call below both fit) and macOS
 ships `/bin/bash` 3.2, where a global `${var//x/y}` over a large string is quadratic.
 So the hook never holds unbounded text in a shell variable: jq sizes and selects the
@@ -353,6 +358,14 @@ through the MCP `validate_bundle` tool. The hook never blocks on
 `verified-drift`: an agent may edit a verified concept, the edit shows as
 drift, and re-verifying stays a human act (see [Verification drift is a
 signal to weigh, never a gate](../decisions/drift-is-a-signal.md)).
+
+**Secrets.** A `secret-detected` diagnostic at `error` for the edited file blocks a `Write` and an `Edit`
+([#434](https://github.com/okfit-dev/okfit/issues/434)). The message gives the file, the line and okfit's own message, which
+names the rule and never the value, and says to write where the secret is kept instead. It covers a secret that was there before
+the edit, and a scan that did not finish. At a lower level the hook is silent, and so it is where
+[nothing was scanned](cli-commands.md#secrets-that-were-not-checked), which the SessionStart line says once. A `Bash` write is
+covered only where the hook already validates: an authoring write of a typeless file. A typed concept written by `Bash`, and an edit-like
+`Bash` write, are not checked; `okfit validate` reports them.
 
 **Over a bundle set** (no bundle of its own, `bundle_root` null; or a project with a
 bundle of its own, for a file outside it), a `Write` or

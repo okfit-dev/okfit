@@ -256,6 +256,8 @@ required, and the values an option takes. Then run it, one `--set` per option:
     drops the concept's tier until that human verifies again
     (`verified-before-change`); do not try to repair it, and tell the human.
 
+Before you write a credential, a person's name or details, or customer information into a concept, read `okf-security`.
+
 ## generated.at and x-okfit-integrity
 
 Core treats `generated.at` as optional (`CORE/Generated.ts:29`); this

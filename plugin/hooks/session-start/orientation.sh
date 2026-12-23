@@ -621,6 +621,15 @@ if [ -n "$held_remedy" ]; then
 okfit: this project's profile code is held on this machine, and only the user can allow it. Do not run the grant yourself; give the user this command in a \`\`\`bash code block: ${run_as}${held_remedy#okfit}"
 fi
 
+# A bundle that is not checked for secrets (okfit #434): one line with okfit's reason, so an absent finding is never read
+# as a clean file. Nothing when the check runs, is off, or the CLI does not list it.
+secrets_reason=$(jq_ctx '[(.checks // [])[] | select(.id == "secrets" and .status == "unavailable")][0] | select(. != null) | (.reason | cstr(200)) | if . == "" then "no reason given" else . end')
+if [ -n "$secrets_reason" ]; then
+	tail_text="${tail_text}
+
+okfit: secrets are not checked here (${secrets_reason}), so a file with no finding is not known to be clean; see okf-security."
+fi
+
 # --- the head: what the capped sections share the rest of the budget with ----------
 if [ -n "$bundle_root" ]; then
 	head_text="okfit bundle: ${bundle_display} (profile: ${profile_display})
