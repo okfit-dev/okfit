@@ -12,6 +12,8 @@ __test__/
                            # readOnlyReasonFor, and the status item naming the bundle as plain text
   commands.test.ts        # the edit commands refuse a read-only bundle and Copy Mount Command, over a fake `vscode`
   debounce.test.ts        # createDebouncer's trailing-edge coalescing, with fake timers
+  extension.test.ts       # the activation over fakes of `vscode`, `reactive-vscode` and the started client: what only
+                           # `extension.ts` wires (okfit.isConcept follows the active editor)
   manifest.test.ts        # Marketplace-manifest field and packaging assertions
   mount-command.test.ts   # mountCommandFrom withholds every name that is not one the config accepts
   next-candidate.test.ts  # nextCandidate's keep/try-next decision
