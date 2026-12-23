@@ -65,19 +65,21 @@ export const describeBundle = (
  */
 export const collectSet = (result: SetRunResult, path: Path.Path): CollectedSet => {
 	const diagnostics: Array<RenderedDiagnostic> = [...collect([], result.issues, [])];
+	// One by one: a bundle can have more findings than one call takes arguments.
+	const add = (found: ReadonlyArray<RenderedDiagnostic>): void => {
+		for (const diagnostic of found) diagnostics.push(diagnostic);
+	};
 	const bundles: Array<JsonBundle> = [];
 	let concepts = 0;
 	for (const run of result.runs) {
 		const { entry } = run;
 		if (Option.isSome(run.result)) {
 			const ran = run.result.value;
-			diagnostics.push(
-				...collect(ran.report.conformance, ran.report.lint, ran.profileDiagnostics, ran.migration, entry.name),
-			);
+			add(collect(ran.report.conformance, ran.report.lint, ran.profileDiagnostics, ran.migration, entry.name));
 			concepts += ran.bundle.concepts.size;
 			bundles.push(describeBundle(path, result.projectRoot, entry, ran.bundle));
 		} else {
-			diagnostics.push(...collect([], diagnosticsOf(run), [], [], entry.name));
+			add(collect([], diagnosticsOf(run), [], [], entry.name));
 			bundles.push(describeBundle(path, result.projectRoot, entry, undefined));
 		}
 	}

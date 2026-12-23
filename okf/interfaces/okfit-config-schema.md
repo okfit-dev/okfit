@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T16:06:28Z
+  at: 2026-12-23T16:45:55Z
 tags:
   - architecture
 verified:
@@ -51,7 +51,7 @@ verified:
     at: 2026-12-23T07:54:14Z
 x-okfit-integrity:
   generated:
-    body: 2fea9ccd6a17fa3b
+    body: 3058310618286a0b
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -364,10 +364,13 @@ Such a character breaks a link, a search or a copied command, and GitHub warns a
 Markdown, not a security check. It reads the whole file, frontmatter, code and comments included, and gives a run of them one
 finding, which names them by number (`U+200B`) and never prints one.
 
-What real writing needs is not reported: a no-break space, a direction mark, a variation selector, an icon-font glyph, a
-joiner in Persian, Indic or emoji text, the flags of England, Scotland and Wales, and a byte order mark at the start of the
-file. Thai and Khmer text that marks its word breaks with a zero-width space is reported: switch the rule off for those
-files with an override. markdownlint's comments do not reach this rule, since markdownlint has no such rule; okfit's
+What real writing needs is not reported: a no-break space, one direction mark, variation selector or joiner that belongs to its
+text (two or more in a row are reported), the flags of England, Scotland and Wales, and a byte order mark at the start of the
+file. Private-use characters, which icon fonts draw, are never reported, however many there are.
+
+Some writing needs what the rule does report: zero-width spaces between Thai or Khmer words, direction isolates around
+right-to-left text, blank Braille cells, and some characters of Mongolian, old Hangul and hieroglyphs. Switch the rule off for
+those files with an override. markdownlint's comments do not reach this rule, since markdownlint has no such rule; okfit's
 `<!-- okfit-disable-file markdown/no-invisible-characters -->` does.
 
 ### markdownlint's defaults and an OKF bundle

@@ -9,26 +9,40 @@ export const INVISIBLE_CHARACTERS_CODE = MarkdownCode.make("markdown/no-invisibl
 
 /** The three flags spelt with tag characters (England, Scotland, Wales): a black flag, the region, a cancel tag. */
 const TAG_FLAG =
-	/\u{1F3F4}(?:\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|\u{E0077}\u{E006C}\u{E0073})\u{E007F})/gu;
+	/\u{1F3F4}\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|\u{E0077}\u{E006C}\u{E0073})\u{E007F}/gu;
 
 /** Tab, line feed and carriage return: layout in a Markdown file. */
 const LAYOUT: ReadonlySet<number> = new Set([0x09, 0x0a, 0x0d]);
 
+/** Whether a hidden character may be a stray. A private-use one is a glyph the reader sees (icon fonts). */
+const mayBeStray = ({ kind, codePoint, offset }: UntrustedTextHazard): boolean =>
+	kind !== "private-use" && !LAYOUT.has(codePoint) && !(codePoint === 0xfeff && offset === 0);
+
+/** A letter, mark or digit that is not ASCII, at the end and at the start of a text. */
+const LETTER_BEFORE = /(?![\0-\x7F])[\p{L}\p{M}\p{N}]$/u;
+const LETTER_AFTER = /^(?![\0-\x7F])[\p{L}\p{M}\p{N}]/u;
+
 /**
- * Whether a hidden character is a stray. The kit already leaves out a joiner that does its work. Direction marks,
- * variation selectors and private use (icon fonts) are part of real writing. A joiner is one too, except after ASCII
- * text, which has no use for it.
+ * Whether a run of adjacent hidden characters is a stray. Real writing needs a direction mark, a variation selector or a
+ * joiner, but one at a time, so two or more of them are strays. The kit already leaves out a joiner that does its work; one
+ * it reports is still real beside a letter that is not ASCII (a Persian suffix on a Latin word).
  */
-const isStray = (source: string, { kind, codePoint, offset }: UntrustedTextHazard): boolean => {
-	switch (kind) {
+const isStray = (source: string, run: ReadonlyArray<UntrustedTextHazard>): boolean => {
+	const [only, ...more] = run;
+	if (only === undefined || more.length > 0) return only !== undefined;
+	switch (only.kind) {
 		case "bidi-mark":
 		case "variation-selector":
-		case "private-use":
 			return false;
-		case "joiner":
-			return offset > 0 && source.charCodeAt(offset - 1) < 0x80;
+		case "joiner": {
+			const end = only.offset + only.length;
+			return !(
+				LETTER_BEFORE.test(source.slice(Math.max(0, only.offset - 2), only.offset)) ||
+				LETTER_AFTER.test(source.slice(end, end + 2))
+			);
+		}
 		default:
-			return !LAYOUT.has(codePoint) && !(codePoint === 0xfeff && offset === 0);
+			return true;
 	}
 };
 
@@ -53,7 +67,7 @@ export const invisibleCharacterFindings = (
 	document: MarkdownDocument,
 ): ReadonlyArray<{ readonly code: MarkdownCode; readonly message: string; readonly range: DiagnosticRange }> => {
 	const { source } = document;
-	const hazards = UntrustedText.hazards(source).filter((hazard) => isStray(source, hazard));
+	const hazards = UntrustedText.hazards(source).filter(mayBeStray);
 	if (hazards.length === 0) return [];
 	const flagged = new Set<number>();
 	for (const { 0: flag, index } of source.matchAll(TAG_FLAG))
@@ -66,13 +80,15 @@ export const invisibleCharacterFindings = (
 		else runs.push([hazard]);
 		end = hazard.offset + hazard.length;
 	}
-	return runs.map((run) => {
-		const offset = run[0]?.offset ?? 0;
-		const length = run.reduce((total, hazard) => total + hazard.length, 0);
-		return {
-			code: INVISIBLE_CHARACTERS_CODE,
-			message: messageOf(run),
-			range: DiagnosticRange.fromDocument(document, offset, length),
-		};
-	});
+	return runs
+		.filter((run) => isStray(source, run))
+		.map((run) => {
+			const offset = run[0]?.offset ?? 0;
+			const length = run.reduce((total, hazard) => total + hazard.length, 0);
+			return {
+				code: INVISIBLE_CHARACTERS_CODE,
+				message: messageOf(run),
+				range: DiagnosticRange.fromDocument(document, offset, length),
+			};
+		});
 };

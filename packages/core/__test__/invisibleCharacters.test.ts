@@ -134,6 +134,39 @@ describe("markdown/no-invisible-characters", () => {
 		}),
 	);
 
+	it.effect("a run is judged as a whole: joiners, marks and selectors hide nothing in one", () =>
+		Effect.gen(function* () {
+			const run = (...points: ReadonlyArray<number>) => at(...points);
+			const joiners = run(...Array.from({ length: 500 }, () => [0x200d, 0x200c]).flat());
+			for (const [before, hidden] of [
+				["caf\u00E9", joiners],
+				["a", joiners],
+				["a\u00A0", joiners],
+				["a", run(0x200b, 0x200d, 0x200b)],
+				["a", run(0x200b, 0x200d, 0x200d)],
+				["a", run(0x200e, 0x200f, 0x200e)],
+				["x", run(...Array.from({ length: 50 }, (_, index) => 0xe0100 + index))],
+			] as const) {
+				const findings = yield* found(`${before}${hidden}b\n`);
+				assert.deepStrictEqual(
+					findings.map(([covered]) => covered),
+					[hidden],
+				);
+				assert.match(findings[0]?.[3] ?? "", new RegExp(`^${[...hidden].length} invisible characters: `, "u"));
+			}
+		}),
+	);
+
+	it.effect("leaves a joiner beside a letter that is not ASCII, whatever is on its other side", () =>
+		Effect.gen(function* () {
+			const ha = at(0x200c, 0x0647, 0x0627);
+			for (const text of [`PDF${ha}\n`, `\`npm\`${ha}\n`, `[a](x.md)${ha}\n`, `**${at(0x0645, 0x06cc)}**${ha}\n`])
+				assert.deepStrictEqual(yield* found(text), [], JSON.stringify(text));
+			for (const text of [`ab${at(0x200d)}cd\n`, `${at(0x200d)}abc\n`, `a ${at(0x200c)}\n`])
+				assert.lengthOf(yield* found(text), 1, JSON.stringify(text));
+		}),
+	);
+
 	it.effect("is not switched off by markdownlint's comments, which know no such rule", () =>
 		Effect.gen(function* () {
 			assert.lengthOf(yield* found(`<!-- markdownlint-disable -->\n\na${at(0x200b)}b\n`), 1);
