@@ -10,10 +10,10 @@ tags:
   - config
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T21:20:36Z
+  at: 2026-12-23T22:14:04Z
 x-okfit-integrity:
   generated:
-    body: 52a32c5dfd750276
+    body: c32fc8a346c3fe2e
 ---
 
 # The profile contract
@@ -83,8 +83,9 @@ refuses the profile.
 A check's diagnostic may carry a `fix` ([why](../decisions/fixes-on-diagnostics.md)), built with `api.DiagnosticFix.make` or as plain data: a one-line `title`,
 `edits` (each `offset`, `length` and `content`, over the text of the diagnostic's own file without a byte order mark), and
 `safe`. `okfit lint --fix` applies it when `safe` is `true`, and the editor offers it either way. okfit removes hidden
-characters from the title and the text, ignores a `group`, and drops a fix whose edits overlap or leave the text, or that is
-not of this form; the finding is reported all the same.
+characters from the title and the text, ignores a `group`, and drops a fix whose edits overlap, leave the text or start or end
+inside a character or a CRLF, that throws when it is read, or that is not of this form; the finding is reported all the same.
+Several inserts at one offset are written in the order they are listed, before a replacement that starts there.
 
 `api.Facts` is `ProfileFacts`, a frozen object of fourteen facts and not every fact core has: `Document`,
 `LinkTargets`, `SupersededByTarget`, `Bundle`, `Now`, `TypeRules`, `Tags`, `Scaffolds`, `Actors`, `ConfigFile`,

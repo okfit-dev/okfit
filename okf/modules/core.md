@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T21:27:46Z
+  at: 2026-12-23T22:14:04Z
 x-okfit-integrity:
   generated:
-    body: 9a438d8d72858907
+    body: a253ec3e3c7f2323
 ---
 
 # Core
@@ -148,9 +148,11 @@ the surrounding quotes.
 
 `DiagnosticFix.ts` is the [fix a diagnostic may carry](../decisions/fixes-on-diagnostics.md): `title`, `edits` (the kit's
 `MarkdownEdit`, over the text the diagnostic's range is over), `safe` and an optional `group`. `DiagnosticFix.fits` says
-whether the edits lie in a text and do not overlap. `MarkdownFixes.compose` puts the fixes of the `markdown` group together by
-the kit's `MarkdownLint.applyFixes`. The markdown check gives the kit's edit to its findings as safe, and `CoreChecks.shape`
-gives a `shape-section-missing` the `Shape.fix` edit as a suggestion.
+whether the edits lie in a text, split no character or CRLF and do not overlap, `ordered` gives the order they are applied in,
+and `applyAll` applies them in one pass. `MarkdownFixes.compose` puts the fixes of the `markdown` group together by
+the kit's `MarkdownLint.applyFixes`. The markdown check gives the kit's edit to its findings, safe for the
+rules it lists and where the edit reaches no code, HTML or line break. An emphasis marker's fix has the edit of the marker at
+the other end too. `CoreChecks.shape` gives a `shape-section-missing` the `Shape.fix` edit as a suggestion.
 
 ## The integrity family
 

@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T21:28:30Z
+  at: 2026-12-23T22:14:04Z
 x-okfit-integrity:
   generated:
-    body: 19429d7298cbce6a
+    body: b947572a136abd82
   verified:
     by: human:spencer
     at: 2026-12-23T20:32:26Z
@@ -1378,7 +1378,8 @@ old findings, or some bundles' new results beside the rest's old ones):
 - `fixesIn(root, file, text)`: the diagnostics of one document that carry a fix, as they would be over the text the caller
   holds, so an edit is never made from an older one than the buffer version it is sent with. It runs the memoized document
   checks over `text` and moves no result. A diagnostic of any other check is there only while `text` is what the file held
-  when that check ran.
+  when that check ran. It is empty for a bundle that was never validated, for a file the last read of the bundle did not find,
+  and for a link.
 - `planMigration(root, options)`: writes nothing, and answers `None` for a
   root with no inputs, no migration target (a pin's own, or the engine's for a
   folder bundle) or a reading that is not older than it. It is the only query

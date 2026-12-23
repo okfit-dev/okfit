@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T21:28:30Z
+  at: 2026-12-23T22:14:04Z
 tags:
   - architecture
 verified:
@@ -77,7 +77,7 @@ verified:
     at: 2026-12-23T20:32:26Z
 x-okfit-integrity:
   generated:
-    body: 2a79c57c3c53ef2f
+    body: e137aac0d9d00639
   verified:
     by: human:spencer
     at: 2026-12-23T20:32:26Z
@@ -834,17 +834,18 @@ validate` would exit `2` against it.
 ### okfit lint --fix
 
 `okfit lint --fix [--dry-run] [--code <code>]...` applies the [fixes the findings carry](../decisions/fixes-on-diagnostics.md),
-then reports what remains and exits with the code of what remains. Only safe fixes are applied. Today those are the ones the
-`markdown/<alias>` rules know, and any a profile's check marks safe. A suppressed finding and a code that is `off` are left alone.
+then reports what remains and exits with the code of what remains. Only safe fixes are applied. Today those are the ones
+[most `markdown/<alias>` rules](../decisions/fixes-on-diagnostics.md) know, and any a profile's check marks safe. A suppressed finding and a code that is `off` are left alone.
 
-- `--dry-run` prints the plan and writes nothing; the report and the exit code are of the bundle as it is.
+- `--dry-run` prints the plan and writes nothing; the report and the exit code are of the bundle as it is. After any other run
+  that wrote or refused something the bundle is read again for the report.
 - `--code` keeps to one code, or to every code of a namespace (`markdown`, or a loaded profile's name), and may be repeated.
   One that no core code and no loaded profile of the run has is a usage error, exit `64`. So is `--code` or `--dry-run` without
   `--fix`.
 - Positional targets narrow the fixes as they narrow the report.
 - It prints `Fixed <n> files` (or `Would fix`) and one line per file with the codes, then a `refused:` line for each file it did not
-  write and why (a link, or a file that changed after the plan), a line when the fixes had not settled after ten rounds, and the
-  verified concepts whose integrity the edits ended. It never touches `generated`, `verified` or a recorded digest.
+  write and why (a link, a file that changed after the plan, cannot be read or is not UTF-8, or one whose fixes keep changing each
+  other after ten rounds), and the verified concepts whose integrity the edits ended. It never touches `generated`, `verified` or a recorded digest.
 - A file that mixes line endings and has a markdown fix applied comes out with the one it uses most, as `markdownlint --fix` leaves it.
 - Over several bundles it acts on
   [every writable one](../decisions/cli-acts-on-every-writable-bundle.md): a read-only bundle gets a note on stderr, and one whose
@@ -1631,7 +1632,7 @@ fields plus `frontmatter`, `links` and `drift`); `query neighbors` prints
 `okfit validate`'s — with `summary.conformance_errors` always `0` and no
 `core.conformance`-sourced entry ever in `diagnostics`. With `--fix`, and only then,
 it has `lint_fixes`: `dry_run`, and `bundles`, one entry per bundle the run covered, each with `bundle`, `applied`
-(`path`, `codes`), `refused` (`file`, `codes`, `reason`), `drifts`, `settled`, and `failed` (`message`, `exit_code`, `written`) or
+(`path`, `codes`), `refused` (`file`, `codes`, `reason`), `drifts`, `settled` (`false` when a file in `refused` is one whose fixes keep changing each other), and `failed` (`message`, `exit_code`, `written`) or
 `skipped: "read-only"` when it was not fixed. `okfit graph
 --format json` prints a distinct `GraphEnvelope` with `schema`,
 `okfit_version`, `engine_version`, `producer`, `distribution`,

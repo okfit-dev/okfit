@@ -9,6 +9,8 @@ tags:
 sources:
   - resource: ../../packages/core/src/DiagnosticFix.ts
     title: The fix a diagnostic carries.
+  - resource: ../../packages/core/src/internal/checks/markdown.ts
+    title: Which fixes of the markdown rules are safe.
   - resource: ../../packages/engine/src/fixes/plan.ts
     title: The rounds.
   - resource: ../../packages/engine/src/fixes/apply.ts
@@ -19,10 +21,10 @@ sources:
     title: The ticket.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T21:20:36Z
+  at: 2026-12-23T22:14:04Z
 x-okfit-integrity:
   generated:
-    body: 735a2828306320d7
+    body: 96dcd094ef4f7d8d
 ---
 
 # A fix travels on its diagnostic, and one planner and one writer apply it
@@ -42,20 +44,40 @@ the edits are of the diagnostic's own file only. A check makes the fix where it 
 [suppressed](suppressions.md) or `off` takes its fix with it.
 
 **`safe` decides who applies it.** A safe fix changes how a file is written, not what it says, so a command may apply it
-unseen. Any other is a suggestion that only a person picks: the insert of a missing section is one, since the section it
-writes is empty.
+unseen. It also leaves what a code block or code span holds as it is. Any other is a suggestion that only a person picks:
+the insert of a missing section is one, since the section it writes is empty.
+
+**Most markdown rules have a safe fix, and these have a suggestion.** The safe rules are a list in the check, so a rule the
+kit adds later is a suggestion until someone has looked at it.
+
+| Rules (`markdown/<alias>`) | Why it is a suggestion |
+| --- | --- |
+| `link-image-reference-definitions`, `no-trailing-punctuation` | It deletes text. |
+| `proper-names` | It rewrites words, in code too, and a name can be an ordinary word elsewhere. |
+| `no-reversed-links`, `no-missing-space-atx`, `no-missing-space-closed-atx`, `no-space-in-emphasis` | It makes a link, a heading or emphasis of text that may have meant itself: `f(x)[0]`, `#tag`, `C#`, `2 * 3 * 4`. |
+| `link-fragments`, `link-image-style` | It changes where a link points, or drops its title or text. |
+| `commands-show-output`, `no-space-in-code` | It changes what code holds. |
+| `ol-prefix` | It renumbers, and a sentence may name a step by its number. |
+| `ul-style`, `list-indent`, `ul-indent`, `list-marker-space` | A new marker can join two lists, and a moved item can lose what was under it or make code of it. |
+| `emphasis-style`, `strong-style` | A new marker can join one beside it: `_*a*_` becomes `**a**`, which is strong. |
+| `no-hard-tabs`, in code, in HTML and before the text of a line | The tab is part of the code, or decides what the line belongs to. |
+| Any rule whose edit starts or ends inside code, HTML or a hard line break | White space counts there: `no-trailing-spaces` would take a line break out. |
 
 **A fix from a profile's check is untrusted, as its message is.** The engine cleans its title and its text where it
 admits the finding. A fix that is ill formed (an offset outside the text, two edits that overlap, a wrong type) is
-dropped and the finding stays. The `markdown` group belongs to the kit's rules, so a profile's fix never joins it.
+dropped and the finding stays. So is one that starts or ends an edit inside a character or a CRLF, and one that throws
+when it is read. The `markdown` group belongs to the kit's rules, so a profile's fix never joins it.
 
 **One planner, in rounds.** `planFixes` is pure over texts and a function that checks them again. In each round the
-`markdown` group is put together by the kit's own rule for its fixes, and the others in order of position, each skipped
-when it touches one already taken. The texts are then checked again, so the loser is judged over what the winner left. It stops when a
-round changes nothing, or after ten rounds, and then says that it did not settle.
+`markdown` group is put together by the kit's own rule for its fixes, and the others in the order of the report, each taken
+whole or skipped when it meets one already taken. The texts are then checked again, so the loser is judged over what the
+winner left. Within one fix the inserts at one place come first, in their order, and a replacement there last, in the plan
+and in an editor's edits alike. It stops when a round changes nothing, or after ten rounds. A file that was still changing
+then is not written, since its text is only one step of a loop: it is refused, and the files that settled are written.
 
 **One writer.** Each file is written atomically, inside the bundle root, never through a link, and only while it still
-holds the text the plan was made from. A file that fails one of these is reported and the others are written. A write that fails names the
+holds the text the plan was made from. A file that fails one of these, that cannot be read by then or that is not UTF-8 is
+reported and the others are written. A write that fails names the
 files already written, and nothing is rolled back. The migration fixes use the same writer. A read-only bundle is refused
 before the plan, except for a dry run.
 
@@ -65,7 +87,9 @@ digest again.
 
 **The front ends only choose.** `okfit lint --fix` applies the safe fixes and reports what remains. The language server
 offers the fix of each finding, safe or not, and `source.fixAll.okfit` for all the safe ones. It asks for them over the
-buffer it holds (`Engine.fixesIn`), so an edit is never older than the buffer version it is sent with.
+buffer it holds (`Engine.fixesIn`), so an edit is never older than the buffer version it is sent with. The engine answers
+nothing for a file the bundle does not load or for a link, so the server needs no rule of its own. A new file that is open
+and not saved yet may have no fixes until the bundle is read again.
 
 **Reports do not carry fixes.** No JSON envelope, MCP result or published diagnostic holds one: an edit is only good for
 the text it was made from.
@@ -80,6 +104,10 @@ the text it was made from.
   write lint fixes in a run asked to migrate.
 - **Applying suggestions with a second flag.** Nothing asks for it yet, and an empty section written unseen trades one
   finding for another.
+
+- **Finding out whether a fix is safe by parsing the text before and after it.** Fixes that are safe one by one can change
+  the document together, and it would parse a file again for each rule. The property test of the check does this instead,
+  over all the safe fixes of a random document at once.
 
 ## Consequences
 
