@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T22:14:04Z
+  at: 2026-12-23T23:37:37Z
 x-okfit-integrity:
   generated:
-    body: a253ec3e3c7f2323
+    body: 9b32d24a00ac814b
 ---
 
 # Core
@@ -357,7 +357,8 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   `OpaqueInput` that adds `now`. `kind` is `memoized` or `opaque`; an opaque
   check may declare a `RefreshPolicy` (`maxAge`, or a pure `check` over its own facts, the result's
   age and `now`, answering a boolean or `Check.refresh(reason)` /
-  `Check.reuse(reason)`). `Check.make` throws on a check with no code, a code
+  `Check.reuse(reason)`). `documents` is `"all"` for a document check that is true of any Markdown file, one outside every bundle included; without it a check is
+  about bundles. `Check.make` throws on a check with no code, a code
   that is none of those three, the status `disabled-by-front-end`, an
   `unavailable` reason with no visible text, a memoized check that declares
   `refresh`, and a bundle- or set-scope check that reads a document-scope fact. The

@@ -28,6 +28,7 @@ tools:
   - mcp__plugin_okfit_mcp__concept_neighbors
   - mcp__plugin_okfit_mcp__stale_report
   - mcp__plugin_okfit_mcp__validate_bundle
+  - mcp__plugin_okfit_mcp__lint_text
 skills:
   - okf-spec
   - okf-authoring

@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T04:14:14Z
+  at: 2026-12-23T23:37:37Z
 x-okfit-integrity:
   generated:
-    body: a76265861fbfec3d
+    body: 31e45814098ff302
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -213,6 +213,12 @@ omitted for a bundle outside it. The interactive screens are covered end to
 end by a pty suite (`__test__/e2e/pty.e2e.test.ts`, helper
 `__test__/e2e/utils/pty.ts`) that drives the built bin through the system
 `script` and skips where `script` is absent.
+
+## Markdown outside the bundles
+
+`internal/repository.ts` gives `okfit lint` the files of [the repository scope](../decisions/repository-scope.md): it splits the targets
+between them and the bundles, asks the engine for the findings and prints them after the bundles'. `internal/lint-fixes.ts` writes
+their fixes.
 
 ## Config discovery and exit codes
 

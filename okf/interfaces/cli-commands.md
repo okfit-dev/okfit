@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T22:14:04Z
+  at: 2026-12-23T23:37:37Z
 tags:
   - architecture
 verified:
@@ -79,7 +79,7 @@ verified:
     at: 2026-12-23T22:36:54Z
 x-okfit-integrity:
   generated:
-    body: e137aac0d9d00639
+    body: 196421c5f60940f6
   verified:
     by: human:spencer
     at: 2026-12-23T22:36:54Z
@@ -832,6 +832,18 @@ in its JSON envelope is always `0`. Exit `1` on a lint or profile error,
 that fails only on conformance (frontmatter parsing, a missing required
 key at the OKF spec level) reports clean under `lint`, even though `okfit
 validate` would exit `2` against it.
+
+### Markdown outside the bundles
+
+When the project's config sets [`[markdown] files`](okfit-config-schema.md#markdown-files-and-exclude), `okfit lint` also judges those
+files, by the `markdown/*` rules ([the repository scope](../decisions/repository-scope.md)). `validate` does not.
+
+- Their findings follow the bundles', under `files outside the bundles (<project root>)`, with paths relative to the project root.
+  They count toward the exit code. stderr says how many files were linted.
+- A file over 1 MiB, or one that cannot be read or parsed, is named on stderr as not linted; the exit code does not change.
+- A target may be the path or a glob of such a file. When every target is one, no bundle is run. `--bundle` leaves the files out.
+- A list of files that git or the walk cannot give is an error, exit `3`.
+- `--fix` writes them too, confined to the project root, and never a file the config does not name.
 
 ### okfit lint --fix
 
@@ -1635,7 +1647,9 @@ fields plus `frontmatter`, `links` and `drift`); `query neighbors` prints
 `core.conformance`-sourced entry ever in `diagnostics`. With `--fix`, and only then,
 it has `lint_fixes`: `dry_run`, and `bundles`, one entry per bundle the run covered, each with `bundle`, `applied`
 (`path`, `codes`), `refused` (`file`, `codes`, `reason`), `drifts`, `settled` (`false` when a file in `refused` is one whose fixes keep changing each other), and `failed` (`message`, `exit_code`, `written`) or
-`skipped: "read-only"` when it was not fixed. `okfit graph
+`skipped: "read-only"` when it was not fixed. When the run covered [Markdown outside the bundles](#markdown-outside-the-bundles) it
+has `repository` (`files`, how many were linted, and `unread`, each with `file` and `reason`), their findings carry no `bundle`, and
+`lint_fixes.repository` holds `applied`, `refused` and `settled`. `okfit graph
 --format json` prints a distinct `GraphEnvelope` with `schema`,
 `okfit_version`, `engine_version`, `producer`, `distribution`,
 `okf_version`, `root`, `profile`, `summary` (`nodes`, `edges`), `nodes`,

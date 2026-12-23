@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T21:28:30Z
+  at: 2026-12-23T23:37:37Z
 tags:
   - architecture
 verified:
@@ -55,7 +55,7 @@ verified:
     at: 2026-12-23T22:36:54Z
 x-okfit-integrity:
   generated:
-    body: e2c856f45b4fcd89
+    body: 1b13986db2380ccd
   verified:
     by: human:spencer
     at: 2026-12-23T22:36:54Z
@@ -167,7 +167,7 @@ Which file each belongs in:
 
 `bundles`, `checkouts`, `repo`, `submit`, `settle` and `profiles` in a mounted bundle's own config, and
 `bundle_set` and `contribute` outside a knowledge repository's root config, are
-ignored with `config-misplaced-key` ([which config
+ignored, as are `[markdown] files` and `exclude` in any config but the project's own and its local file, with `config-misplaced-key` ([which config
 governs](../decisions/config-authority.md)). The default `bundle.path` of `okf`
 applies only when the config declares no `[bundles]`, no `[checkouts]` and no
 `[bundle_set]`, so a knowledge repository's root config has no bundle of its own.
@@ -247,7 +247,7 @@ lower-case letters, digits or hyphens, up to 64 characters in all.
 | Key | Meaning |
 | --- | --- |
 | `files` | Globs relative to the project root of the config that holds them (for a mounted bundle's own config, that bundle's root). An entry that starts with `!` leaves files out, whatever its place in the list, and at least one entry must not. An empty entry, or a `!` alone, is refused. |
-| `kinds` | Kinds of file: `concept`, `index` (an `index.md`), `log` (a `log.md`) and `bundle-file` (a file of the bundle that is none of the others). |
+| `kinds` | Kinds of file: `concept`, `index` (an `index.md`), `log` (a `log.md`), `bundle-file` (a file of the bundle that is none of the others) and `file` (a Markdown file outside every bundle, [`[markdown] files`](#markdown-files-and-exclude)). |
 | `lint` | The same table as `[lint]`, sub-tables included. |
 | `markdown` | The same table as [`[markdown]`](#markdownrulesid). |
 
@@ -294,6 +294,25 @@ itself. The one exception is a check of the whole bundle that itself fails. When
 override turns one on, the check runs, and its failure is reported as an `error`: hiding a check that failed would be worse.
 `unknown-type` stays off while no type is declared, whatever an override says, and a conformance error has no
 severity to set.
+
+## `[markdown] files` and `exclude`
+
+`files` is a list of globs, relative to the project root, of Markdown files outside every bundle that `okfit lint` also judges, by
+the `markdown/*` rules and nothing else ([the repository scope](../decisions/repository-scope.md)). Without it no such file is
+read. `exclude` is a list of globs that take files out again.
+
+```toml
+[markdown]
+files = ["*.md", "docs/**"]
+exclude = ["docs/generated/**"]
+```
+
+- Only `.md`, `.markdown` and `.mdx` files count, and none in a bundle, in a declared checkout, in `.git`, in `node_modules` or behind a
+  link. In a git repository, an ignored file does not count either.
+- A glob that is absolute, empty or leads out of the project is refused, as is an empty `files`. No entry takes a `!`.
+- The levels are those of `[lint.markdown]`, the settings those of `[markdown.rules.<id>]`, and an override reaches these files by
+  `files` or by `kinds = ["file"]`.
+- Only the project's own config and its local file may set them; a profile may not.
 
 ## `[markdown.rules.<id>]`
 
