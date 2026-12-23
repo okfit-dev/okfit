@@ -21,7 +21,7 @@ import type { MarkdownCode } from "./CoreCode.js";
 import { coreNamespaceOf } from "./CoreCode.js";
 import type { LintCode } from "./Diagnostic.js";
 import { isLintCode } from "./Diagnostic.js";
-import type { FileSubject, ResolvedSeverity, ScopedSeverity, SeverityOverride } from "./FileScope.js";
+import type { FileSelector, FileSubject, ResolvedSeverity, ScopedSeverity } from "./FileScope.js";
 import { FileKind, severityAt } from "./FileScope.js";
 import { INTEGRITY_KEY } from "./Integrity.js";
 import { controlCharacterProblem } from "./internal/controlCharacter.js";
@@ -42,6 +42,7 @@ import {
 	lintLevelIn,
 	lintNamespaceTable,
 } from "./LintTable.js";
+import type { MarkdownSettings, ScopedMarkdownSettings } from "./MarkdownSettings.js";
 import type { ProfileCode } from "./ProfileCode.js";
 import { LOCAL_NAME_PATTERN } from "./ProfileCode.js";
 import { Reference } from "./Reference.js";
@@ -1376,6 +1377,29 @@ const defaultLevelOf = (code: ConfigurableCode, declared: ProfileCodeDefaults | 
 	return (Object.hasOwn(declared, local) ? declared[local]?.default : undefined) ?? "error";
 };
 
+/**
+ * What each override that can apply to a file sets, by `read`: its selector with that, in the order they apply. One that
+ * sets nothing by `read` is left out.
+ */
+const overridesSetting = <A extends object>(
+	config: OkfitConfig,
+	read: (override: NonNullable<OkfitConfig["overrides"]>[string]) => A | undefined,
+): ReadonlyArray<FileSelector & A> => {
+	const tables = config.overrides ?? {};
+	// The default sort is by code unit: the order the overrides apply in, whatever the locale or the order in the file.
+	return Object.keys(tables)
+		.sort()
+		.flatMap((id) => {
+			const override = tables[id] ?? {};
+			const { files, kinds } = override;
+			// With neither it applies to no file, so no file has what it sets.
+			if (files === undefined && kinds === undefined) return [];
+			const set = read(override);
+			if (set === undefined) return [];
+			return [{ ...(files === undefined ? {} : { files }), ...(kinds === undefined ? {} : { kinds }), ...set }];
+		});
+};
+
 const scopedSeverityFor = (
 	config: OkfitConfig,
 	code: ConfigurableCode,
@@ -1384,21 +1408,10 @@ const scopedSeverityFor = (
 	// With no declared type every type would be unknown, so no override turns the code on either.
 	if (code === "unknown-type" && Object.keys(config.types ?? {}).length === 0)
 		return { severity: "off", overrides: [] };
-	const overrides: Array<SeverityOverride> = [];
-	const tables = config.overrides ?? {};
-	// The default sort is by code unit: the order the overrides apply in, whatever the locale or the order in the file.
-	for (const id of Object.keys(tables).sort()) {
-		const { files, kinds, lint } = tables[id] ?? {};
-		// With neither it applies to no file, so no file has its severity.
-		if (files === undefined && kinds === undefined) continue;
+	const overrides = overridesSetting(config, ({ lint }) => {
 		const level = levelSetIn(lint, code);
-		if (level === undefined) continue;
-		overrides.push({
-			...(files === undefined ? {} : { files }),
-			...(kinds === undefined ? {} : { kinds }),
-			severity: toSeverity(level),
-		});
-	}
+		return level === undefined ? undefined : { severity: toSeverity(level) };
+	});
 	return { severity: toSeverity(levelSetIn(config.lint, code) ?? defaultLevelOf(code, declared)), overrides };
 };
 
@@ -1408,6 +1421,18 @@ const severityFor = (
 	declared?: ProfileCodeDefaults,
 	at?: FileSubject,
 ): ResolvedSeverity => severityAt(scopedSeverityFor(config, code, declared), at);
+
+/** One `[markdown]` table's settings by rule, a rule with none left out. */
+const markdownRulesOf = (markdown: OkfitConfig["markdown"]): MarkdownSettings =>
+	new Map(Object.entries(markdown?.rules ?? {}).filter(([, settings]) => Object.keys(settings).length > 0));
+
+const scopedMarkdownSettings = (config: OkfitConfig): ScopedMarkdownSettings => ({
+	rules: markdownRulesOf(config.markdown),
+	overrides: overridesSetting(config, ({ markdown }) => {
+		const rules = markdownRulesOf(markdown);
+		return rules.size === 0 ? undefined : { rules };
+	}),
+});
 
 const lintCodeInfo = (code: LintCode): { readonly default: LintLevel; readonly description: string } => {
 	const key = LINT_KEY[code];
@@ -1491,6 +1516,11 @@ export const OkfitConfig: Schema.Codec<OkfitConfig, Record<string, unknown>> & {
 		at?: FileSubject,
 	) => ResolvedSeverity;
 	/**
+	 * The settings of the markdown rules: each `[markdown.rules.<rule>]`, and each `[overrides.<id>]` whose
+	 * `markdown.rules` sets some, in id order as `scopedSeverityFor` has them. `markdownSettingsAt` reads them at a file.
+	 */
+	readonly scopedMarkdownSettings: (config: OkfitConfig) => ScopedMarkdownSettings;
+	/**
 	 * What the `[lint]` table says of a core code: the level it reports at when the config sets none (`unknown-type`, which is
 	 * off while no type is declared, reports it as `error` here) and the words that say what a finding with it means.
 	 */
@@ -1502,6 +1532,7 @@ export const OkfitConfig: Schema.Codec<OkfitConfig, Record<string, unknown>> & {
 	merge,
 	scopedSeverityFor,
 	severityFor,
+	scopedMarkdownSettings,
 	lintCodeInfo,
 	read,
 });

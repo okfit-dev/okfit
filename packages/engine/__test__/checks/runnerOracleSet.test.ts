@@ -27,7 +27,7 @@ import { testDepth } from "../utils/testDepth.js";
 
 // `runnerOracle.test.ts` holds the runner to the scan over one root and a change of lint severities. This holds it to the
 // scan over two roots that an event validates in turn (both, one, or neither), where the config of a root is repinned
-// to any of several projections (types, actors, the bundle table, the version, lint severities), the project root and
+// to any of several projections (types, actors, the bundle table, the version, lint severities, overrides), the project root and
 // the profile change with it (a change of the registry), and the probe checks read every config projection, the walk,
 // the declared version, the superseded target, the clock and the whole bundle. A root whose inputs moved in an event that
 // did not validate it must still be owed its reruns on its next event, which a runner that marked dirty pairs only for the
@@ -59,6 +59,7 @@ const at = (root: string, file: string) => `${root}/${file}`;
 const textOf = (file: string, variant: number): string => {
 	const title = file.replace(".md", "").toUpperCase();
 	const target = all[variant % all.length] ?? file;
+	if (variant % 7 === 6) return "# Plain\n";
 	switch (variant % 6) {
 		case 0:
 			return moduleConcept(title, "Plain prose.");
@@ -110,6 +111,13 @@ const checksOf = (): ReadonlyArray<AnyCheck> => [
 		give: ({ file, values }) => [finding(file ?? "", "required-key-missing", `nonc ${json(values.nonConcepts)}`)],
 	}).check,
 	probe({
+		id: "p-else",
+		code: "broken-links",
+		scope: "document",
+		reads: {},
+		give: ({ file }) => [finding(file === "d0.md" ? "" : "d0.md", "broken-links", `from ${file}`)],
+	}).check,
+	probe({
 		id: "p-walk",
 		code: "computation-missing",
 		scope: "bundle",
@@ -155,6 +163,17 @@ const CONFIGS: ReadonlyArray<Partial<OkfitConfig>> = [
 	{ lint: { field_value_unknown: "off" } },
 	{ lint: { status_missing: "warn", broken_links: "off" } },
 	{ lint: { unknown_type: "off", required_key_missing: "off", footnote_undefined: "off" } },
+	{
+		overrides: {
+			o: { files: ["okf/d0.md", "okf2/d1.md"], lint: { required_key_missing: "info", status_missing: "info" } },
+		},
+	},
+	{
+		overrides: {
+			o: { files: ["**/d1.md"], kinds: ["concept"], lint: { required_key_missing: "off", broken_links: "off" } },
+		},
+	},
+	{ overrides: { o: { kinds: ["bundle-file"], lint: { required_key_missing: "warn", unknown_type: "off" } } } },
 ];
 const configOf = (index: number): OkfitConfig => {
 	const extra = CONFIGS[index] ?? {};

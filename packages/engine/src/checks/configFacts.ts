@@ -1,21 +1,30 @@
 import type { Fact, FactGraph, Source } from "@effected/facts";
 import type {
 	ConfigFileFacts,
-	OkfitConfig,
 	OverrideSelectors,
 	ResolvedShape,
 	ResolvedShapes,
 	Scaffolds,
+	ScopedMarkdownSettings,
 	TagRules,
 	TypeRule,
 	TypeRules,
 	UnknownLintKey,
 } from "@okfit/core";
-import { Shape, TYPE_RULE_KEYS, unknownFamilyKeys } from "@okfit/core";
+import { OkfitConfig, Shape, TYPE_RULE_KEYS, unknownFamilyKeys } from "@okfit/core";
 import { Equal, Option } from "effect";
 import { scaffoldsOf } from "../config/scaffolds.js";
 import type { BundleInputs } from "../engine/events.js";
 import { lintProfileOf } from "../profiles/load.js";
+
+/**
+ * The settings of the markdown rules over a bundle, and what turns a bundle-relative path into the config's.
+ *
+ * @internal
+ */
+export interface MarkdownScope extends ScopedMarkdownSettings {
+	readonly prefix: string;
+}
 
 /**
  * The narrow views of a bundle's config a check reads. Each is a fact over the bundle's inputs source that holds only
@@ -41,6 +50,8 @@ export interface ConfigFacts {
 	readonly unknownLintKeys: (root: string) => Fact<ReadonlyArray<UnknownLintKey>>;
 	/** `Facts.OverrideSelectors`: what each override selects, but for one whose `files` are the profile's. */
 	readonly overrideSelectors: (root: string) => Fact<OverrideSelectors>;
+	/** What `Facts.MarkdownSettings` is read from at each file (`fileFacts.ts`): the rules' settings and their overrides. */
+	readonly markdownScope: (root: string) => Fact<MarkdownScope>;
 	/** `Facts.NonConcepts`: the globs of `[bundle] non_concepts`. */
 	readonly nonConcepts: (root: string) => Fact<ReadonlyArray<string> | undefined>;
 	/** `EngineFacts.ProjectRoot`: the absolute project root; `""` for a root with no inputs. */
@@ -75,6 +86,8 @@ const resolvedShapesOf = (types: OkfitConfig["types"]): ResolvedShapes =>
 	);
 
 const NO_CONFIG_FILE: ConfigFileFacts = { extensionKeys: [], unknownPaths: [], okfVersion: undefined, path: undefined };
+
+const NO_MARKDOWN: MarkdownScope = { rules: new Map(), overrides: [], prefix: "" };
 
 const NO_OVERRIDES: OverrideSelectors = { prefix: "", entries: [] };
 
@@ -141,6 +154,10 @@ export const makeConfigFacts = (
 		const entries = selectorsOf(inputs);
 		return entries.length === 0 ? NO_OVERRIDES : { prefix: prefixOf(inputs.projectRoot, inputs.root), entries };
 	});
+	const markdownScope = projection<MarkdownScope>("markdownScope", NO_MARKDOWN, ({ config, projectRoot, root }) => {
+		const scoped = OkfitConfig.scopedMarkdownSettings(config);
+		return { ...scoped, prefix: scoped.overrides.length === 0 ? "" : prefixOf(projectRoot, root) };
+	});
 	const nonConcepts = projection<ReadonlyArray<string> | undefined>(
 		"nonConcepts",
 		undefined,
@@ -163,6 +180,7 @@ export const makeConfigFacts = (
 		configFile: (root) => configFile.get(root),
 		unknownLintKeys: (root) => unknownLintKeys.get(root),
 		overrideSelectors: (root) => overrideSelectors.get(root),
+		markdownScope: (root) => markdownScope.get(root),
 		nonConcepts: (root) => nonConcepts.get(root),
 		release: (root) => {
 			for (const family of [
@@ -174,6 +192,7 @@ export const makeConfigFacts = (
 				configFile,
 				unknownLintKeys,
 				overrideSelectors,
+				markdownScope,
 				nonConcepts,
 				projectRoot,
 				declaredReferences,

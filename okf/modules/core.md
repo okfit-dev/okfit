@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T05:05:39Z
+  at: 2026-12-23T05:45:16Z
 x-okfit-integrity:
   generated:
-    body: eb7bd807b81454f6
+    body: d26d625db1c3fa4e
 ---
 
 # Core
@@ -42,7 +42,7 @@ per-family schema files -- `Actor.ts` (with `ActorPattern` and the `Actor.matche
 sit alongside `Concept.ts`, `Bundle.ts`, `Graph.ts`, `Derive.ts`, and
 `Validate.ts` (the conformance tier, `Validate.conformance`, and `loadTimeLint`); `Check.ts`, `Facts.ts`, `OutsideFacts.ts` and `CoreChecks.ts` hold the check contract
 ([below](#the-check-contract-and-the-split-loader)); `Shape.ts` holds document shapes ([below](#document-shapes)). `OkfitConfig.ts` holds the spec 4.2 struct, `DEFAULTS`,
-`merge`, `scopedSeverityFor`, `severityFor`, `read`, the `OkfitConfigFile` tag, and the whole
+`merge`, `scopedSeverityFor`, `severityFor`, `scopedMarkdownSettings`, `read`, the `OkfitConfigFile` tag, and the whole
 config JSON Schema contract -- `okfitConfigDocumentFields`,
 `CONFIG_SCHEMA_VERSION`, `okfitConfigSchemaHost`, `SCHEMA_DIRECTIVE` --
 which `lib/configs/schemastore.config.ts` publishes to the repo-root
@@ -51,7 +51,8 @@ version, not the producer version, is what a report is compared
 on](../decisions/comparable-version.md)).
 `LintTable.ts` holds the `[lint]` table and `DEFAULT_LINT`, split out of
 `OkfitConfig.ts`. `FileScope.ts` holds what an override selects (`FileKind`, `selectsFile`) and a scoped severity with its
-reading at a file (`severityAt`, `severitiesOf`); `FamilyConfig.ts` says which lint keys set nothing (`unknownLintKeys` for one
+reading at a file (`severityAt`, `severitiesOf`); `MarkdownSettings.ts` does the same for the settings of the markdown rules
+(`markdownSettingsAt`), over the same selectors in the same order; `FamilyConfig.ts` says which lint keys set nothing (`unknownLintKeys` for one
 table, `unknownFamilyKeys` for `[lint]` and every override's `lint`). It is a module of its own because `CoreCode.ts` reaches
 `LintTable.ts` through `ProfileCode.ts`, so `LintTable.ts` cannot ask which families core owns. `RepoIdentity.ts` normalises a repository to `host/owner/name`
 (idempotent, built on `GitRemote.parseIdentity` with `minSegments: 2` and `strict`); `Reference.ts` is the `name:path` parser
@@ -355,7 +356,8 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   scope. `Facts.UnknownLintKeys` (the lint keys that set nothing) and `Facts.OverrideSelectors` (what each override
   selects) are bundle scope and core's own. The engine resolves them all to values. `Facts.Markdown` (document scope) is a
   `MarkdownFile`, the text and the parse of any Markdown file the walk loads: a
-  concept, an index, a log or none of these. `Facts.Document` still holds a parse for
+  concept, an index, a log or none of these. `Facts.MarkdownSettings` (document scope, core's own) is a map of each
+  markdown rule's settings at one file, overrides applied. `Facts.Document` still holds a parse for
   a concept only. The config facts hold only their
   part of the config (the type rules, the actor lists, the config file's own
   keys, the non-concept list), so another key's change does not rerun a check. A

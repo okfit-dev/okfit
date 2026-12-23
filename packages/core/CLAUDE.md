@@ -48,8 +48,8 @@ src/
     every reparse) and OutlineShape (the same without ranges and counts, equal under `Equal.equals` through a prose edit); Markdown (document scope: a `MarkdownFile`, the text and the parse of any
     Markdown file the walk loads, concept or not, equal while the text is; `undefined` for a refused read); Shapes (bundle scope: `ResolvedShapes`, every type's resolved shape in
     one map, so a shape edit reruns a reader for every document; `TypeRules` carries no `shape`); UnknownLintKeys (bundle scope: the lint keys that set nothing, with their messages) and
-    OverrideSelectors (bundle scope: each override's `files` and `kinds`, and the prefix from the bundle root to the project root).
-    `ProfileFacts` is the frozen list of the fourteen keys a profile's `register(api)` gets as `api.Facts`, the profile contract's own: a new key of `Facts` stays out of it on purpose, and Outline, OutlineShape, Markdown, Shapes, UnknownLintKeys and OverrideSelectors are not in it)
+    OverrideSelectors (bundle scope: each override's `files` and `kinds`, and the prefix from the bundle root to the project root); MarkdownSettings (document scope: each markdown rule's settings at the file, overrides applied, no level).
+    `ProfileFacts` is the frozen list of the fourteen keys a profile's `register(api)` gets as `api.Facts`, the profile contract's own: a new key of `Facts` stays out of it on purpose, and Outline, OutlineShape, Markdown, MarkdownSettings, Shapes, UnknownLintKeys and OverrideSelectors are not in it)
   OutsideFacts.ts (GitFacts, DiskFacts: the outside-state services a check declares with `requires: ["git" | "disk"]`; a memoized
     check whose `run` needs one without declaring it does not compile; EngineFactServices = Digest | Path | GitFacts | DiskFacts)
   CoreChecks.ts (@internal; the per-document checks, one memoized document-scope check per lint code (id = code), and the bundle-scope ones: CoreChecks.brokenLinks,
@@ -70,7 +70,7 @@ src/
     located.ts: `Located`, `atPath`); no lint runs outside a check)
   OkfVersion.ts (OkfVersion.parse/compare/declared/legacyFallbacks: the one declared-version gate)
   GeneratedAtFuture.ts (GENERATED_AT_TOLERANCE and its text GENERATED_AT_TOLERANCE_TEXT, generatedAtIsFuture, verificationBlockingRestamp)
-  OkfitConfig.ts    -- spec 4.2 struct, DEFAULTS, merge, scopedSeverityFor, severityFor, read, OkfitConfigFile tag
+  OkfitConfig.ts    -- spec 4.2 struct, DEFAULTS, merge, scopedSeverityFor, severityFor, scopedMarkdownSettings, read, OkfitConfigFile tag
                        (`[overrides.<id>]` is `files`, `kinds`, `lint`, `markdown.rules`; `[markdown.rules.<id>]` is an open record no rule reads yet. ONE severity resolution: `scopedSeverityFor(config, code, declared?)`
                        gives the base severity and the overrides that set the code, in id order by code unit; `severityFor(config, code, declared?, at?)` is that value read at a file, the base with none)
                        (the wire keeps a stray scalar under `[lint]` out of the config and names it `lint.<key>` in `OkfitConfig.unknownPaths`, a decode-only record keyed by dotted path (so the merge unions layers) that the encoder never writes back and the published schema omits; the `config-unknown-key`
@@ -84,6 +84,7 @@ src/
                        published JSON Schema is `properties` + `additionalProperties: <a namespace table>` and flags a misspelt core key, and a stray scalar under `[lint]` fails a manifest
                        while the config wire still drops it), lintKeyFor, lintNamespaceTable, lintLevelIn (an own-key read of a namespace table), FamilyLintTable (the schema of `[lint.markdown]`, a
                        family core owns: rule keys and `default`)
+  MarkdownSettings.ts -- MarkdownSettings (a map by rule name), ScopedMarkdownSettings, `markdownSettingsAt` (the matching overrides merged in id order with `ConfigMerge.deep`)
   FileScope.ts      -- FileKind (`concept`, `index`, `log`, `bundle-file`), FileSelector and `selectsFile` (its globs compiled once per array), ScopedSeverity, `severityAt` (the last override that selects the file
                        wins), `severitiesOf` (every severity a code can take). Paths are relative to the project root of the config; the caller makes them so
   FamilyConfig.ts   -- which lint keys set nothing: unknownLintKeys (one `[lint]`-shaped table) and unknownFamilyKeys (`[lint]`, then each override's `lint`); the caller passes the profile (LintProfile). A module of

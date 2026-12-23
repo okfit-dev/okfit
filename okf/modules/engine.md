@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T05:05:39Z
+  at: 2026-12-23T05:45:16Z
 x-okfit-integrity:
   generated:
-    body: 958e94b7470ca6f2
+    body: 76f2b4cdbed935ac
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -1121,8 +1121,8 @@ walk's findings, then each refused read's) and `declaredVersion[root]` (the root
 declared version). A fourth, `supersededBy[root\0file]` (`Facts.SupersededByTarget`, `Graph.supersededBy`), is one
 deprecated document's own `superseded_by` resolved against `linkTargets[root]`, so `superseded-by-unresolved` reruns
 when that resolution moves and not for a heading edit or an unrelated file; it is released before the parse it reads.
-A fifth, `conceptPaths[root]`, is which files are concepts, equal as a set. The runner reads it for an override that selects by
-`kinds`, so a bundle whose config has none never builds it.
+A fifth, `conceptPaths[root]`, is which files are concepts, equal as a set. The runner and the levels of one file (`fileFacts.ts`)
+read it for an override that selects by `kinds`, so a bundle whose config has none never builds it.
 Two more are made from a concept's parse, on first read, and released before it. `outline[root\0file]` (`Facts.Outline`)
 is its `MarkdownOutline`, with ranges and counts. It is equal only to itself, so every edit that reparses the document
 reruns its readers for that document and a range is never stale. `outlineShape[root\0file]` (`Facts.OutlineShape`) is
@@ -1187,6 +1187,13 @@ runs it:
   `scopedSeverityFor`), for the runner and the status list alike. `kindOf` names a file's kind and `offEverywhere` asks whether any file
   can have a finding of the code. Only a profile's code reads the profile's `[codes]` default, so a family's code of the same local
   name does not take it.
+- `fileFacts.ts` holds what the config says of one file, overrides applied. `levels[root, file, codes]` is the level each of
+  a check's codes has at a file (the base level for the empty file name of a finding about none), compared by value: what a
+  document run depends on ([why](../decisions/engine-check-contract.md)). It reads the severity facts, and `conceptPaths`
+  only under a `kinds` override. `markdownSettings[root\0file]` (`Facts.MarkdownSettings`) is the settings of each markdown
+  rule there, read the same way from `markdownScope[root]`, a projection of the config; no built-in check reads it yet. The runner drops
+  a fact that no stored result is made from, one a cut-short run or a refresh policy made included, at the end of `due` and
+  of `settle`; a root's facts go before its documents. `severityAtFile` is the one place a severity is resolved at a file.
 - `outside.ts` serves `GitFacts` and `DiskFacts` to a check that declares `requires`. Git
   answers are kept per root, git revision and trust mode, with one question in flight
   shared by every asker; the revision is the work tree's identity, `HEAD` and a stamp of the
@@ -1204,8 +1211,8 @@ runs it:
   parse moved, and the report is read again only for the results that changed (`Runner.stats` counts the stored results
   examined, for the tests that pin it). The old scan lives in the tests as the oracle. A check is owed
   a run for a scope key (each document, or the root) that has no result, whose
-  read facts' revisions moved (the clock `Facts.Now` among them), or whose codes' severities
-  moved, and a check that requires `git` or `disk` also records the revision of that
+  read facts' revisions moved (the clock `Facts.Now` among them), or whose levels moved (at the document, and at any other
+  file its findings name; for a bundle check, the severity of a code in any file), and a check that requires `git` or `disk` also records the revision of that
   service; a check whose
   every code is `off` in every file is not run and its results are dropped, and the results of
   a document that is gone or holds no parse are pruned. An opaque check, or a check that requires `git`, is never

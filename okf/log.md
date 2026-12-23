@@ -40,6 +40,8 @@
 * Updated okfit manages only the checkouts that declare a kind, and shares nothing with silk's .repos/
 * Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context
 * Updated Core
+* Updated Core
+* Updated The profile contract
 
 ## 2026-12-22
 
