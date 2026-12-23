@@ -30,6 +30,7 @@
 * Added Work is planned as slices toward end-state worlds, and every feature is represented in the fact graph before its logic
 * Updated Tests live in __test__/, never in src/
 * Updated Tests run in tiers chosen by file name and three named lists, and e2e children run built siblings
+* Updated Contributor guide -- making a pull request
 
 ## 2026-12-22
 
