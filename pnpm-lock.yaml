@@ -1119,6 +1119,9 @@ importers:
       '@effected/commands':
         specifier: catalog:effected
         version: 0.30.0(effect@4.2.1)
+      '@effected/kit':
+        specifier: catalog:effected
+        version: 0.25.0(effect@4.2.1)
       '@effected/memfs':
         specifier: catalog:effected
         version: 0.37.0(effect@4.2.1)

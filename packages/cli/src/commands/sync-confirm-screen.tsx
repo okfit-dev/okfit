@@ -1,3 +1,8 @@
+/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+// Run from source, tsx compiles this file with the tsconfig of the folder okfit is started in, which need not be this
+// package's, so the file says itself how its JSX compiles.
+
 import { Fmt } from "@effected/cli-kit";
 import type { ConfirmResult, Screen } from "@effected/cli-kit/ui";
 import { Confirm } from "@effected/cli-kit/ui";

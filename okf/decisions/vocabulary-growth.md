@@ -16,13 +16,15 @@ verified:
     at: 2026-10-11T14:21:44Z
   - by: human:spencer
     at: 2026-11-23T22:13:15Z
+  - by: human:spencer
+    at: 2026-12-23T03:55:33Z
 x-okfit-integrity:
   generated:
     body: 43efcd71294297c1
   verified:
     by: human:spencer
-    at: 2026-11-23T22:13:15Z
-    content: 9702c3181925ad7d
+    at: 2026-12-23T03:55:33Z
+    content: b8b50fadf107d68c
 ---
 
 # The software-project vocabulary grows from what migrations could not express

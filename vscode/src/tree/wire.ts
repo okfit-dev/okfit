@@ -1,7 +1,7 @@
 /**
- * The wire types and method names for `okfit/concepts` and
- * `okfit/bundleChanged`, copied verbatim from `packages/lsp/src/features/concepts.ts`
- * (Task 2) rather than importing `@okfit/lsp` into the extension bundle --
+ * The wire types and method names for `okfit/concepts`, `okfit/bundles` and
+ * `okfit/bundleChanged`, copied from `packages/lsp/src/features/concepts.ts` and
+ * `bundles.ts` rather than importing `@okfit/lsp` into the extension bundle --
  * the extension host entry point never imports the LSP package directly, only
  * `vscode-languageclient`.
  */
@@ -37,6 +37,12 @@ export interface ConceptSummary {
 export interface BundleSummary {
 	readonly root: string;
 	readonly rootUri: string;
+	/** The bundle's name in the project's set. Absent, like the next two, from a server that predates it. */
+	readonly name?: string | undefined;
+	/** Whether it is the project's own bundle, not one mounted from another repository. */
+	readonly own?: boolean | undefined;
+	/** `read` for a bundle the server refuses to edit. */
+	readonly access?: "read" | "read-write" | undefined;
 	readonly profile: string | undefined;
 	readonly concepts: ReadonlyArray<ConceptSummary>;
 }
@@ -46,14 +52,43 @@ export interface ConceptsResult {
 	readonly bundles: ReadonlyArray<BundleSummary>;
 }
 
+/** One declared bundle, present or not. Its texts are another repository's, as one plain line: never render them as markdown. */
+export interface DeclaredBundle {
+	readonly root: string;
+	readonly rootUri: string;
+	readonly name: string;
+	/** The root relative to its project, with forward slashes. */
+	readonly path: string;
+	/** Whether it is the project's own bundle, not one mounted from another repository. */
+	readonly own: boolean;
+	readonly access: "read" | "read-write";
+	readonly state: "present" | "not-mounted" | "invalid";
+	readonly purpose: string | null;
+	readonly description: string | null;
+	/** `null` when it is not present or cannot be loaded. */
+	readonly concepts: number | null;
+	/** Why the server refuses to edit it. */
+	readonly readOnlyReason?: string | undefined;
+	/** The checkout `okfit bundles mount` would put in place to make a not-mounted bundle present. */
+	readonly mount?: string | undefined;
+}
+
+/** Result of `okfit/bundles`. */
+export interface BundlesResult {
+	readonly bundles: ReadonlyArray<DeclaredBundle>;
+}
+
 /** Params of `okfit/bundleChanged`. */
 export interface BundleChangedParams {
+	/** The bundle root; for `set`, the workspace folder whose set changed. */
 	readonly rootUri: string;
-	readonly reason: "revalidated" | "dropped";
+	readonly reason: "revalidated" | "dropped" | "set";
 }
 
 /** The request method name. */
 export const CONCEPTS_REQUEST = "okfit/concepts";
+/** The request a server that advertises `experimental.okfitBundles` answers with every declared bundle. */
+export const BUNDLES_REQUEST = "okfit/bundles";
 /** The notification method name. */
 export const BUNDLE_CHANGED_NOTIFICATION = "okfit/bundleChanged";
 

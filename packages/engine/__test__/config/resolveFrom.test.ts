@@ -37,7 +37,7 @@ const withConfig = <A, E, R>(dir: string, program: Effect.Effect<A, E, R>) =>
 const byHand = (input: ResolveProjectConfigInput) =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
-		const file = yield* readProjectConfigFile;
+		const file = yield* readProjectConfigFile();
 		const projectFilePath = projectFilePathOf(input, file, path);
 		const local =
 			projectFilePath !== undefined && input.noLocal !== true
@@ -108,7 +108,7 @@ describe("resolveProjectConfig is a composition", () => {
 				yield* writeTree(dir, { "okfit.toml": PROJECT, "okfit.local.toml": LOCAL });
 				const input = inputAt(dir);
 				const path = yield* Path.Path.pipe(Effect.provide(Path.layer));
-				const file = yield* withConfig(dir, readProjectConfigFile);
+				const file = yield* withConfig(dir, readProjectConfigFile());
 				assert.strictEqual(projectFilePathOf(input, file, path), join(dir, "okfit.toml"));
 				const local = yield* withConfig(dir, readLocalConfigFile(join(dir, "okfit.toml")));
 				assert.isTrue(Option.isSome(local));
@@ -138,7 +138,7 @@ describe("resolveProjectConfig is a composition", () => {
 				yield* writeTree(dir, { "okfit.toml": PROJECT, "okfit.local.toml": LOCAL });
 				const path = yield* Path.Path.pipe(Effect.provide(Path.layer));
 				const skipped = inputAt(dir, { noLocal: true });
-				const file = yield* withConfig(dir, readProjectConfigFile);
+				const file = yield* withConfig(dir, readProjectConfigFile());
 				assert.isDefined(projectFilePathOf(skipped, file, path));
 				const without = yield* withConfig(dir, resolveProjectConfig(skipped));
 				assert.isTrue(Option.isNone(without.localConfig));

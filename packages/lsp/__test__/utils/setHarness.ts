@@ -38,6 +38,8 @@ export interface SetHarnessOptions {
 	readonly clientCapabilities?: ClientCapabilities;
 	/** The fixture to copy; defaults to `mounted-set`. */
 	readonly fixture?: SetFixture;
+	/** The workspace folders `initialize` sends, relative to the copied root, in order; defaults to the root alone (`""`). */
+	readonly folders?: ReadonlyArray<string>;
 	/** Runs on the copied fixture root before the server starts (arming a checkout, say). */
 	readonly prepare?: (root: string) => Effect.Effect<void>;
 	/** The logger `serve` runs under; defaults to none. A test capturing the server's log passes `captureLogs().layer`. */
@@ -64,7 +66,10 @@ export const makeSetHarnessWith = (options: SetHarnessOptions = {}): Effect.Effe
 			processId: null,
 			rootUri: folder,
 			capabilities: options.clientCapabilities ?? {},
-			workspaceFolders: [{ uri: folder, name: "set" }],
+			workspaceFolders: (options.folders ?? [""]).map((relative) => ({
+				uri: LspUri.fromPath(join(root, relative), URI_OPTIONS),
+				name: "set",
+			})),
 		});
 		yield* notify(harness.client, "initialized", {});
 		const uriOf = (relative: string): string => LspUri.fromPath(join(root, relative), URI_OPTIONS);

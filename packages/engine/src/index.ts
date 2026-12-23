@@ -30,6 +30,8 @@ export type {
 	ContextSubmit,
 } from "./config/contextBundles.js";
 export { applyCheckoutReports, runContextSet } from "./config/contextBundles.js";
+export type { BundleView } from "./config/deciding.js";
+export { decidingView } from "./config/deciding.js";
 export type { EnclosingCheckout, ReadOnlyCheckout } from "./config/enclosing.js";
 export { enclosingCheckout } from "./config/enclosing.js";
 export { provideConfig } from "./config/layer.js";
@@ -53,6 +55,7 @@ export {
 	resolveBundleSet,
 	selectBundles,
 } from "./config/set.js";
+export { mergeResolvedConfig } from "./config/severityLayers.js";
 export { classifyLink } from "./confinement.js";
 export type { ContextResult, ContextRunOptions } from "./context/run.js";
 export { runContext } from "./context/run.js";
@@ -101,7 +104,7 @@ export {
 	VerifyUnsupportedFrontmatterError,
 } from "./errors.js";
 export { describeFailure } from "./failureText.js";
-export type { ProfileGrantView, ProfileHeld, ProfileStanding } from "./grants/held.js";
+export type { CodeHold, ProfileGrantView, ProfileHeld, ProfileStanding } from "./grants/held.js";
 export { HeldReason, ProfileGrantState } from "./grants/held.js";
 export type { GrantLookup, GrantOverrideValue, ProfileGrantsValue } from "./grants/reference.js";
 export {
@@ -206,6 +209,8 @@ export type {
 	SetNeighbors,
 } from "./query/ConceptQuery.js";
 export { ConceptQuery } from "./query/ConceptQuery.js";
+export type { BundleRow, BundleRowsOptions } from "./render/bundleRows.js";
+export { bundleRows } from "./render/bundleRows.js";
 export { BundlesEnvelope, bundlesEnvelope } from "./render/bundles.js";
 export type { ProfileDescription } from "./render/context.js";
 export {

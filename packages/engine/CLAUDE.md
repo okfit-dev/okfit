@@ -44,17 +44,22 @@ src/
                               project's own bundle (MCP `describe_vocabulary`, the LSP hover; the CLI cleans every string)
     resolve.ts             -- resolveProjectConfig, DEFAULT_PROFILE_NAME (a profile name resolves through `ProfileResolver`, so
                               `ResolvedProjectConfig.profile` is `Option<LoadedProfile>` and every caller's R carries it)
-                              (and mergeWithProfile, `@internal`: DEFAULTS < profile < file, shared with set.ts; resolveProjectConfig
+                              (and mergeWithProfile, `@internal`: resolves the profile and merges through severityLayers.ts, shared with set.ts; resolveProjectConfig
                               is `readProjectConfigFile`, then `readLocalConfigFile` when `projectFilePathOf` names a file and
                               `noLocal` is not set (with `noLocal`, `readWithheldLocalFile`), then `resolveProjectConfigFrom`, which reads no config file but asks where the config sits; all `@internal`)
+    severityLayers.ts      -- mergeConfig (`@internal`, pure): the one merge of a config, DEFAULTS < profile < layers < file; mergeResolvedConfig
+                              (`@public`): the same under the layers in force, for `mergeWithProfile` and `okfit init`. Do not merge a profile
+                              under a file anywhere else. SeverityLayer / SeverityLayers (`@internal` Context.Reference, empty by default): a
+                              layer sets levels for the codes it lists, above the profile's `[lint]` and below the project's; only a test puts
+                              one in place, and a test pins that no front end names it
     owner.ts               -- ProcessOwner (`@public` Context.Reference: the uid a front end provides from `process.getuid?.()`; the engine reads no
                               `process`; the default is "not known", which holds all profile code), processOwnerOf (`@public`: the value a front end
                               provides, asking explicitly for the working directory's owner only when the platform has no uid), HostRestriction (`@public`: a host that holds all profile code, e.g. an editor in restricted mode, gives
                               a `reason()` read at each resolution), ownerOf / expectedOwner (`@internal`; the working directory's owner stands in only when `workingDirectory` was asked for)
     workingRepository.ts   -- judgeWorkingRepository (`@internal`): whether the project's config files lie inside the git repository that holds the
                               working directory (root = the nearest `.git` entry found by `Walker.ascendToMarker`, never by running git), or in the
-                              working directory itself when none does, and whether that `.git` (or the directory) and each config file are owned by the current user; real paths; fails closed. `resolveProjectConfigFrom` sets
-                              `ResolvedProjectConfig.configHeld` from it, and `codeFor` holds all profile code of such a config as `untrusted`. nestedRepositoryOf (`@internal`):
+                              working directory itself when none does, and whether that `.git` (or the directory) and each config file are owned by the current user; real paths; fails closed. `resolveProjectConfigFrom` takes
+                              it into `ResolvedProjectConfig.codeHold`, and `codeFor` holds all profile code of such a config as `untrusted`. nestedRepositoryOf (`@internal`):
                               the repository a bundle lies in when it is not the working one, which `set.ts` holds as `untrusted`
     enclosing.ts           -- enclosingCheckout, EnclosingCheckout: the declared checkout a project root lies inside, looked for in the
                               config of each directory above it, nearest first; never fails (the CLI prints it)
@@ -95,7 +100,8 @@ src/
                                 deep-frozen result per (manifest real path, code state), holding only the current revision (externalCache.ts); `mergeWithProfile` returns the refusals as
                                 `profileFindings`, which `set.ts` turns into findings on the config file. `ProfileSources`/`ProfileSourceNote` (`@public`: the real manifest and module paths and the digest a load was read from) ride on `ExternalOutcome`, `ResolvedProjectConfig.profileSources` and `BundleEntry.profileSources`; the resolver keeps a last good load per (manifest real path, code state), bounded, for a content refusal only, and confines its module again before it serves it (`retain`); `engine/folders.ts` lists the files as sources of role `profile` and `resolveFolder.ts` records them per folder, so a change to one resolves only the folders that hold it. `scope.code` is decided from the consumer's
                                 own config only (`okf/decisions/profile-code-trust.md`): `resolve.ts` takes `[profiles] allow_code` (absent means off, true from the files below turns it on, false wins across the
-                                project file and the local overlay; a user-level or system config can only withhold, through `refusedBy`; a `HostRestriction` holds it too) into `ResolvedProjectConfig.profileCode`/`projectTier`,
+                                project file and the local overlay; a user-level or system config can only withhold, through `refusedBy` (its `true` is reported from `allowCodeIgnoredIn`, never obeyed); a `HostRestriction` holds it too) into `ResolvedProjectConfig.codeHold` (the one hold that decided:
+                                switch, then place and owner, then grant, then the profile's own files; `covers: "profile"` for the last, which must never hold another bundle's profile),
                                 and `set.ts`'s `codeFor` adds the checkouts' `trusted` (`trustedCheckouts`, read from the two files only; every checkout containing the bundle must be trusted) and holds the code of a config that is held (outside the working repository, or a file owned by another user) and of a bundle in a nested repository no trusted checkout holds; `--no-local` reads the overlay for what it withholds only (`readWithheldLocalFile`); `disallowed`/`untrusted` load the manifest and never import the module
   grants/                   -- the per-user profile-code grants (`okf/decisions/profile-code-grants.md`):
                                 store.ts (the grants file `<data dir>/profile-grants.json`: `readGrants` (never fails; an untrusted file is `Unusable`),
@@ -222,6 +228,8 @@ src/
                                 `stage` reads a file and records nothing; the ConfigActions its Fate yields are applied in the
                                 apply turn. Staged, Fate, ConfigAction, Rejection, SourceState, ConfigDelta
     folders.ts              -- makeFolders: which folders are known, what each resolves to, the roots they reach
+                                (a root's inputs: `config/deciding.ts`'s `decidingView` over the folders by `FolderInput.order`; the
+                                language server decides by the same function, so the two never follow different folders)
     resolveFolder.ts        -- resolveFolder: one folder's resolution from last good config values, as a plan of ConfigActions
                                 that records nothing until the resolution's outcome is known
     render.ts               -- renderDiagnostics, rejectionDiagnostics (a rejection's text is untrusted)
@@ -260,6 +268,10 @@ src/
                                 severity.ts (isConfigurableCode: a core lint code, a core-owned family's or a profile's; configuredScope: what the
                                 config gives it, a base severity and overrides (core's `scopedSeverityFor`), where only a profile's code reads the profile's `[codes]` default; the runner and status.ts both use it;
                                 `CodeScope` adds the prefix that makes a bundle path the config's; offEverywhere; kindOf: a file's `FileKind`),
+                                fileFacts.ts (makeFileFacts: what the config says of one file of a root, by value: `levels[<root>\0<file>\0<codes>]`, the
+                                level of each of a check's codes there, and `markdownSettings[<root>\0<file>]`, `Facts.MarkdownSettings`, from
+                                configFacts.ts's `markdownScope[<root>]`; severityAtFile, the one resolution at a file. At the end of `due` and `settle` the
+                                runner sweeps the ones no result is made from, of those made or left by a pair since the last sweep; `Runner.stats().held.fileFacts` counts them),
                                 registry.ts (BUILTIN_CHECKS: the two load-time checks (`load-walk`, `load-document`), then core's checks in `LINT_CODE_ORDER` (`broken-links`, the
                                 per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid` (reads `Facts.Scaffolds`), both halves of `actor-email`,
                                 `missing-index`; last `stale`, `shape` and the planned `shape-words`) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below); a root's checks are these plus its loaded profile's `checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
@@ -277,10 +289,12 @@ src/
                                 `prune` and `release`; `clock`, the one `now` source behind `Facts.Now`, which the engine sets in
                                 `apply` on every `full` event and on the first event of either tier that validates something; a memoized check's `run`
                                 input carries no `now`):
-                                - owed: a check whose read facts' revisions, or whose codes' `severity[<root>\0<code>]`
-                                  facts, moved, or with no stored result; a check whose codes are all `off`, in `[lint]` and in every override, is not run.
+                                - owed: a check whose read facts' revisions moved, or the levels it reports at, or with no stored result: a
+                                  document run records one `levels` fact for its document (fileFacts.ts) and one for each other file its
+                                  findings name (`StoredResult.elsewhere`), so a `[lint]` or `[overrides]` edit reruns only the documents whose
+                                  levels it changes; a bundle run records each code's `severity[<root>\0<code>]`; a check whose codes are all `off`, in `[lint]` and in every override, is not run.
                                   The severity fact holds a `CodeScope` and each finding is resolved at its own file (one about no file at the base).
-                                  A document run whose codes are all off at its file stores an empty result. A check with a `kinds` override of one of
+                                  A document run whose codes are all off at its file stores an empty result. A bundle check with a `kinds` override of one of
                                   its codes also depends on `conceptPaths`
                                   An `edit` event asks only about the pairs (check x scope key) whose nodes the graph's
                                   `watch` told the runner moved; a `full` event asks about every pair (`Runner.stats`
@@ -496,6 +510,9 @@ src/
     query.ts                         -- ConceptSummary, toConceptSummary, Query{List,Get,Neighbors}Envelope + builders
     set.ts                           -- collectSet, describeBundle (the `bundles` entry of one bundle), setEnvelope (the JSON envelope of a run
                                     over a set, shared by the CLI and the MCP server), setLevelFindings (the findings of the set itself)
+    bundleRows.ts                    -- bundleRows, BundleRow: one row per declared bundle (what `describeBundle` says, `own`, purpose, description,
+                                    `read_only_by`; `concepts` null when absent or unloadable), raw text; MCP's `list_bundles` and the LSP's
+                                    `okfit/bundles` answer from it, the second with the bundles it already holds (`load`)
     stale.ts                         -- staleSetReport (the stale envelope of a run over entries of a set, as `okfit stale --format json` prints it)
     plainLine.ts                     -- plainLine, untrustedLine (500), UNTRUSTED_LINE_CAP: thin wrappers over the kit's `UntrustedText.line` (invisible/bidi/TAG removed, controls, breaks and blank fillers to a space, whitespace collapsed; a joiner between pictographs kept); names and paths use `UntrustedText.verbatim` directly, and the CLI's oneLine calls `UntrustedText.line` in `whitespace: "preserve"` mode
     source.ts                        -- DiagnosticSource (the typed set: core's CodeSource and "migrate"), KNOWN_SOURCES, ReportSource (the open string of published JSON)

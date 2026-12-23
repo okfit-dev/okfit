@@ -4,11 +4,14 @@ import type { LanguageClient } from "vscode-languageclient/node";
 import { startClient } from "./client.js";
 import { registerCommands } from "./commands.js";
 import { registerGrantAction } from "./grant-terminal.js";
+import { notify } from "./notify.js";
+import { plainLabel } from "./plain-label.js";
 import { outdatedNotice } from "./resolve-server.js";
 import { createSerialQueue } from "./serial-queue.js";
 import { BASE_COMMANDS, commandSupport } from "./server-commands.js";
 import { statusFor } from "./status.js";
 import { ConceptDecorations } from "./tree/decorations.js";
+import { updateIsConcept } from "./tree/is-concept.js";
 import type { TreeNode } from "./tree/model.js";
 import { ConceptsProvider } from "./tree/provider.js";
 import type { ConceptsResult } from "./tree/wire.js";
@@ -126,7 +129,7 @@ export const { activate, deactivate } = defineExtension(async (context) => {
 			return;
 		}
 		statusItem.text = status.text;
-		statusItem.detail = status.detail;
+		statusItem.detail = plainLabel(status.detail);
 		statusItem.severity = statusSeverity(status.severity);
 		// `status.detail` is a plain fsPath (`bundle.root`); building the
 		// selector from `vscode.Uri.file` + `RelativePattern` instead of
@@ -135,24 +138,9 @@ export const { activate, deactivate } = defineExtension(async (context) => {
 		statusItem.selector = [{ pattern: new vscode.RelativePattern(vscode.Uri.file(status.detail), "**") }];
 	};
 
-	// `okfit.isConcept`: true when the active editor's document is one of the
-	// current `okfit/concepts` result's concepts (Task 6 decision 3) --
-	// re-normalized through `vscode.Uri.parse(...).toString()` the same way
-	// `updateStatus`'s `normalizedResult` re-normalizes `rootUri`, since a
-	// concept's `uri` comes from the server's own `LspUri.fromPath` (its own
-	// percent-encoding) while `documentUri` is VS Code's own `Uri.toString()`.
-	const updateIsConcept = async (): Promise<void> => {
-		const documentUri = vscode.window.activeTextEditor?.document.uri.toString();
-		const result = provider?.current;
-		const isConcept =
-			documentUri !== undefined &&
-			(result?.bundles.some((b) => b.concepts.some((c) => vscode.Uri.parse(c.uri).toString() === documentUri)) ??
-				false);
-		await vscode.commands.executeCommand("setContext", "okfit.isConcept", isConcept);
-	};
 	const refreshContexts = () => {
 		updateStatus();
-		void updateIsConcept();
+		void updateIsConcept(provider);
 	};
 	useDisposable(vscode.window.onDidChangeActiveTextEditor(() => refreshContexts()));
 	useDisposable(vscode.languages.onDidChangeDiagnostics(() => updateStatus()));
@@ -209,8 +197,8 @@ export const { activate, deactivate } = defineExtension(async (context) => {
 		if (started.outdated.length > 0) {
 			if (!outdatedNoticeShown) {
 				outdatedNoticeShown = true;
-				void vscode.window
-					.showInformationMessage(outdatedNotice(started.outdated.length, MIN_SERVER_VERSION), "Show folders")
+				void notify
+					.info(outdatedNotice(started.outdated.length, MIN_SERVER_VERSION), "Show folders")
 					.then((selection) => {
 						if (selection !== "Show folders") return;
 						logger.info(`okfit: workspace folders running an outdated @okfit/lsp (needs ${MIN_SERVER_VERSION}):`);

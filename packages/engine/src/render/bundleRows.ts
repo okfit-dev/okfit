@@ -1,0 +1,82 @@
+import type { LoadedBundle } from "@okfit/core";
+import { Bundle } from "@okfit/core";
+import type { FileSystem } from "effect";
+import { Effect, Option, Path } from "effect";
+import { runContextSet } from "../config/contextBundles.js";
+import type { BundleEntry, BundleSet } from "../config/set.js";
+import type { JsonBundle } from "./json.js";
+import { describeBundle } from "./set.js";
+
+/**
+ * One bundle of a set as a front end lists it: what `okfit validate --format json` reports of it, whether it is the
+ * project's own, and what it says it is for.
+ *
+ * @remarks
+ * `name`, `path`, `purpose` and `description` are as another repository may have written them: a front end cleans them for
+ * where it shows them.
+ *
+ * @public
+ */
+export interface BundleRow extends Omit<JsonBundle, "concepts"> {
+	readonly own: boolean;
+	/** The `purpose` of the checkout the bundle sits in; `null` when it declares none. */
+	readonly purpose: string | null;
+	/** The `description` of the bundle's root `index.md`; `null` when it is not present or has none. */
+	readonly description: string | null;
+	/** `null` when the bundle is not present or could not be loaded. */
+	readonly concepts: number | null;
+	/** The declared checkouts whose `access = "read"` made the bundle read-only; absent when none did. */
+	readonly read_only_by?: ReadonlyArray<string>;
+}
+
+/**
+ * Options for {@link bundleRows}.
+ *
+ * @public
+ */
+export interface BundleRowsOptions {
+	/**
+	 * Answers a present bundle's content, `None` when it cannot be loaded. Defaults to reading it from disk; a front end that
+	 * already holds loaded bundles answers with those.
+	 */
+	readonly load?: (
+		entry: BundleEntry,
+	) => Effect.Effect<Option.Option<LoadedBundle>, never, FileSystem.FileSystem | Path.Path>;
+}
+
+const loadFromDisk = (
+	entry: BundleEntry,
+): Effect.Effect<Option.Option<LoadedBundle>, never, FileSystem.FileSystem | Path.Path> =>
+	Effect.option(Bundle.load({ root: entry.root }));
+
+/**
+ * One row per bundle of `set`, in declaration order: what MCP's `list_bundles` and the language server's `okfit/bundles`
+ * both answer from. Each present bundle is loaded on its own, so one that fails to load is a row with no concept count,
+ * not a failed call. A bundle that is not present is read no further.
+ *
+ * @public
+ */
+export const bundleRows = (
+	set: BundleSet,
+	options: BundleRowsOptions = {},
+): Effect.Effect<ReadonlyArray<BundleRow>, never, FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const path = yield* Path.Path;
+		const load = options.load ?? loadFromDisk;
+		const context = yield* runContextSet({ set });
+		return yield* Effect.forEach(set.bundles, (entry, index) =>
+			Effect.gen(function* () {
+				const loaded = entry.state === "present" ? Option.getOrUndefined(yield* load(entry)) : undefined;
+				const shared = describeBundle(path, set.projectRoot, entry, loaded);
+				const about = context.bundles[index];
+				return {
+					...shared,
+					own: Option.exists(set.own, (own) => own.root === entry.root),
+					purpose: about?.purpose ?? null,
+					description: about?.description ?? null,
+					concepts: loaded === undefined ? null : shared.concepts,
+					...(entry.readOnlyBy === undefined ? {} : { read_only_by: [...entry.readOnlyBy] }),
+				};
+			}),
+		);
+	});

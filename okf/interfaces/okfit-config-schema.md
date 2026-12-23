@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T01:51:48Z
+  at: 2026-12-23T05:45:16Z
 tags:
   - architecture
 verified:
@@ -45,13 +45,15 @@ verified:
     at: 2026-12-03T23:14:35Z
   - by: human:spencer
     at: 2026-12-22T19:28:53Z
+  - by: human:spencer
+    at: 2026-12-23T03:55:33Z
 x-okfit-integrity:
   generated:
-    body: 306515b0778c2151
+    body: 635285251de8084f
   verified:
     by: human:spencer
-    at: 2026-12-22T19:28:53Z
-    content: 76e37e6be1877904
+    at: 2026-12-23T03:55:33Z
+    content: 74453b6e50776cd5
 ---
 
 # okfit config file schema
@@ -134,7 +136,7 @@ resolves against that config's project root.
 | `[bundle_set] discover` | Globs, relative to the project root (for a config at `.config/okfit.toml`, the directory that holds `.config`, not `.config` itself), naming the `okfit.toml` of each bundle the repository holds. |
 | `[bundles.<name>]` | A bundle declared directly: `path`, optional `access`. Every bundle other than `[bundle]` carries its own `okfit.toml`. |
 | `[checkouts.<name>]` | A repository present here: `repo`, `path`, optional `kind` (`submodule`, `clone` or `path`; default `path`), `url` (where to fetch from), `bundles` (which of its bundles to take; default every one its root config discovers), `access` (default `read`), `trusted` (default `false`: whether the code of a profile a bundle in it names may run), `purpose`, `layout`, `start_here`. |
-| `[profiles]` | `allow_code` (boolean, default `false`): whether okfit may import the code module of a profile named by `[bundle.profile]` `path` or `package`; it does so only when the project file or the local overlay says `true` (a local overlay that git tracks grants nothing), and `false` in either wins over a `true` in the other. `false` in a user-level or system config also holds the code on this machine (the finding names the file); `true` there grants nothing, and any `[profiles]` key there is `config-misplaced-key`. A value there that is not a boolean fails the load. Another key under `[profiles]` is `config-unknown-key` naming `profiles.<key>`. A built-in profile is exempt. `true` is not enough: the user must also have granted the repository on this machine (`okfit trust`; CI sets the environment variable `OKFIT_TRUSTED_ROOTS`, which no config key can set). See [who may run profile code](../decisions/profile-code-trust.md) and [the grant](../decisions/profile-code-grants.md). |
+| `[profiles]` | `allow_code` (boolean, default `false`): whether okfit may import the code module of a profile named by `[bundle.profile]` `path` or `package`; it does so only when the project file or the local overlay says `true` (a local overlay that git tracks grants nothing), and `false` in either wins over a `true` in the other. `false` in a user-level or system config also holds the code on this machine (the finding names the file); `true` there grants nothing and is `config-misplaced-key` on that file, whether or not a project config overrides it; other `[profiles]` content there is reported when that file is the config that governs. A value there that is not a boolean fails the load. Another key under `[profiles]` is `config-unknown-key` naming `profiles.<key>`. A built-in profile is exempt. `true` is not enough: the user must also have granted the repository on this machine (`okfit trust`; CI sets the environment variable `OKFIT_TRUSTED_ROOTS`, which no config key can set). See [who may run profile code](../decisions/profile-code-trust.md) and [the grant](../decisions/profile-code-grants.md). |
 | `[references.<name>]` | What `<name>:` means in this bundle: `repo`, and an optional `path`, a relative directory inside that repository (no leading `/`, drive letter, backslash, `.` or `..` segment). |
 | `[contribute]` | How to contribute to a knowledge repository: `flow` (`pull-request` or `push`), `branch`, `merge` (`auto-squash`, `squash` or `none`), `signed`, `needs_approval`. `okfit bundles submit` reads it from a checkout's root config (`CheckoutEntry.contribute`). |
 | `[submit]` | How `okfit bundles submit` behaves for this project: `sign` (boolean), sign submitted commits even when the knowledge repository does not require it. |
@@ -279,6 +281,10 @@ severity to set.
 The settings of one markdown rule, keyed by the rule's name as its code spells it (`[markdown.rules.line-length]`). The
 table is kept as written and okfit does not check it: no rule reads it yet. Whether a rule reports, and how, is set in
 `[lint.markdown]`.
+
+A rule's settings at a file are this table, then the `markdown.rules` table of each override that selects the file, in the
+order of the ids. Each merges over the one before it key by key, and a list replaces the whole list. So an override
+that sets one key of a rule leaves the rule's other settings as they were.
 
 ## Defaults
 

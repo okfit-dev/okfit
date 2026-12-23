@@ -64,28 +64,32 @@ const validate = (
 
 describe("validate_bundle", () => {
 	// What `refresh` changes is the engine's event: the full-tier run the tool dispatches carries the request.
-	it.effect("validate_bundle with refresh: the engine event carries the request", () =>
-		Effect.gen(function* () {
-			const now = "2026-10-01T00:00:00Z";
-			const refreshesOf = (args: Record<string, unknown>) =>
-				Effect.gen(function* () {
-					const before = seen.length;
-					const result = yield* validate(args);
-					assert.notOk(result.isError);
-					return fullRefreshFlags(before);
-				});
-			// Control: a full event is dispatched on a plain call, and no request marks it.
-			assert.deepStrictEqual(yield* refreshesOf({ now }), [false]);
-			assert.deepStrictEqual(yield* refreshesOf({ now, refresh: false }), [false]);
-			assert.deepStrictEqual(yield* refreshesOf({ now, refresh: true }), [true]);
-			// The findings are the same with or without the request.
-			const result = yield* validate({ now, refresh: true });
-			const plain = yield* validate({ now });
-			assert.deepStrictEqual(
-				(result.structuredContent as Envelope).diagnostics,
-				(plain.structuredContent as Envelope).diagnostics,
-			);
-		}).pipe(Effect.scoped),
+	// Five full validations, git included: the default limit is too short on a busy machine.
+	it.effect(
+		"validate_bundle with refresh: the engine event carries the request",
+		() =>
+			Effect.gen(function* () {
+				const now = "2026-10-01T00:00:00Z";
+				const refreshesOf = (args: Record<string, unknown>) =>
+					Effect.gen(function* () {
+						const before = seen.length;
+						const result = yield* validate(args);
+						assert.notOk(result.isError);
+						return fullRefreshFlags(before);
+					});
+				// Control: a full event is dispatched on a plain call, and no request marks it.
+				assert.deepStrictEqual(yield* refreshesOf({ now }), [false]);
+				assert.deepStrictEqual(yield* refreshesOf({ now, refresh: false }), [false]);
+				assert.deepStrictEqual(yield* refreshesOf({ now, refresh: true }), [true]);
+				// The findings are the same with or without the request.
+				const result = yield* validate({ now, refresh: true });
+				const plain = yield* validate({ now });
+				assert.deepStrictEqual(
+					(result.structuredContent as Envelope).diagnostics,
+					(plain.structuredContent as Envelope).diagnostics,
+				);
+			}).pipe(Effect.scoped),
+		{ timeout: 60_000 },
 	);
 
 	it.effect("refresh must be a boolean", () =>

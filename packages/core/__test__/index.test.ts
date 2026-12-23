@@ -97,6 +97,7 @@ const VALUES = [
 	"selectsFile",
 	"severitiesOf",
 	"severityAt",
+	"markdownSettingsAt",
 	"LintConfig",
 	"LintLevel",
 	"LintNamespaceTable",

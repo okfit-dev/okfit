@@ -5,8 +5,8 @@ import { Effect, Option } from "effect";
 import { readGrants } from "../../src/grants/store.js";
 import { TrustError, applyTrust, planTrust } from "../../src/grants/trust.js";
 import { withDir } from "../utils/git.js";
-import { resolveUnder } from "../utils/grantRun.js";
-import { grantNoneValue, grantPinnedValue } from "../utils/grants.js";
+import { resolveFound, resolveUnder } from "../utils/grantRun.js";
+import { grantNoneValue, grantPinnedValue, grantsUnreadableValue } from "../utils/grants.js";
 import { entryNamed as named, ownedByAnother, testOwner } from "../utils/owner.js";
 import { PlainPlatform } from "../utils/platform.js";
 import { entryNamed as bundleNamed, writeTree } from "../utils/set.js";
@@ -35,9 +35,14 @@ const outsideTree = (ownProfile: boolean) => ({
 	"sib/prof/checks.js": MODULE,
 });
 
-const planOver = (dir: string, foreignOwner = false, foreign: (path: string) => boolean = () => false) =>
+const planOver = (
+	dir: string,
+	foreignOwner = false,
+	foreign: (path: string) => boolean = () => false,
+	grants = grantNoneValue,
+) =>
 	Effect.gen(function* () {
-		const { resolved, set } = yield* resolveUnder(dir, { grants: grantNoneValue, foreign });
+		const { resolved, set } = yield* resolveUnder(dir, { grants, foreign });
 		return yield* planTrust({ resolved, set, foreignOwner, mode: "pinned", existing: [] }).pipe(
 			ownedByAnother(foreign),
 			Effect.provide(PlainPlatform),
@@ -84,6 +89,61 @@ describe("planTrust", { timeout: 60_000 }, () => {
 		),
 	);
 
+	it.effect("over a grants file that cannot be trusted nothing is planned, and each bundle is skipped with why", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, repo());
+				const plan = yield* planOver(dir, false, undefined, grantsUnreadableValue("/g/profiles.json", "is a link"));
+				assert.deepStrictEqual(plan.profiles, []);
+				assert.deepStrictEqual(plan.skipped, [
+					{ bundle: "okf", because: "the profile-code grants file /g/profiles.json is a link, so no grant counts" },
+				]);
+			}),
+		),
+	);
+
+	it.effect("over a grants file that cannot be trusted an ownership hold stays blocked, whatever flag is given", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, repo());
+				for (const foreignOwner of [false, true]) {
+					const failure = yield* Effect.flip(
+						planOver(dir, foreignOwner, named(".git"), grantsUnreadableValue("/g/profiles.json", "is a link")),
+					);
+					assert.instanceOf(failure, TrustError);
+					assert.strictEqual(failure.reason, "blocked");
+					assert.strictEqual(
+						failure.message,
+						"profile code cannot be granted here: the profile-code grants file /g/profiles.json is a link, so no grant counts",
+					);
+				}
+			}),
+		),
+	);
+
+	it.effect("a user-level config is no project's: refused in the same words, whatever switch it sets", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, repo());
+				const { resolved, set } = yield* resolveFound(
+					dir,
+					{ path: join(dir, "user.toml"), resolver: "xdg", value: { extensions: {}, profiles: { allow_code: true } } },
+					{ grants: grantNoneValue },
+				);
+				assert.strictEqual(resolved.codeHold?.reason, "not-project");
+				const failure = yield* Effect.flip(
+					planTrust({ resolved, set, foreignOwner: false, mode: "pinned", existing: [] }).pipe(
+						Effect.provide(PlainPlatform),
+					),
+				);
+				assert.strictEqual(
+					failure.message,
+					"profile code is off here, so there is nothing to grant: [profiles] allow_code is not set in the project's config",
+				);
+			}),
+		),
+	);
+
 	it.effect(
 		"a .git that is a link is a hold trust cannot lift: refused with the hold's own words, nothing planned",
 		() =>
@@ -96,8 +156,8 @@ describe("planTrust", { timeout: 60_000 }, () => {
 						await symlink(join(dir, "gitdir"), join(dir, ".git"));
 					});
 					const { resolved } = yield* resolveUnder(dir, { grants: grantNoneValue });
-					assert.strictEqual(resolved.configHold?.reason, "repository-marker");
-					assert.isNull(resolved.configHold?.remedy);
+					assert.strictEqual(resolved.codeHold?.reason, "repository-marker");
+					assert.isNull(resolved.codeHold?.remedy);
 					const failure = yield* Effect.flip(planOver(dir));
 					assert.instanceOf(failure, TrustError);
 					assert.strictEqual((failure as TrustError).reason, "blocked");

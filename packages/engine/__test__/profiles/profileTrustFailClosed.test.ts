@@ -10,6 +10,7 @@ import { resolveProjectConfig } from "../../src/config/resolve.js";
 import { resolveBundleSet } from "../../src/config/set.js";
 import { runSync } from "../../src/sync/run.js";
 import { planVerifySet } from "../../src/verify/plan.js";
+import { profileCodeOf } from "../utils/codeHold.js";
 import { testEnv } from "../utils/configEnv.js";
 import { withDir } from "../utils/git.js";
 import { entryNamed, writeTree } from "../utils/set.js";
@@ -77,7 +78,7 @@ describe("a malformed allow_code never lets the code run", { timeout: 60_000 }, 
 			Effect.gen(function* () {
 				const key = uniqueKey();
 				yield* writeTree(dir, tree(key, "[profiles]\nallow_code = false\n"));
-				assert.strictEqual((yield* resolveAt(dir)).profileCode, "disallowed");
+				assert.strictEqual(profileCodeOf(yield* resolveAt(dir)), "disallowed");
 				assert.strictEqual(loadsOf(key), 0);
 			}),
 		),
@@ -115,7 +116,7 @@ describe("a typo of the switch", { timeout: 60_000 }, () => {
 					const key = uniqueKey();
 					yield* writeTree(dir, tree(key, "[profiles]\nallow_cod = true\n"));
 					const resolved = yield* resolveAt(dir);
-					assert.strictEqual(resolved.profileCode, "disallowed");
+					assert.strictEqual(profileCodeOf(resolved), "disallowed");
 					assert.deepStrictEqual(Object.keys(resolved.config.unknownPaths ?? {}), ["profiles.allow_cod"]);
 					assert.strictEqual(loadsOf(key), 0);
 				}),

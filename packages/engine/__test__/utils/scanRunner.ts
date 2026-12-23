@@ -6,6 +6,8 @@ import type {
 	CheckReads,
 	FactKey,
 	FileSubject,
+	LoadedBundle,
+	MarkdownSettings,
 	MemoizedInput,
 	OpaqueInput,
 	RefreshAnswer,
@@ -13,7 +15,7 @@ import type {
 	ResolvedSeverity,
 	ScopedSeverity,
 } from "@okfit/core";
-import { ConceptId, Diagnostic, DiskFacts, Facts, GitFacts, OkfitConfig, Profile } from "@okfit/core";
+import { ConceptId, Diagnostic, DiskFacts, Facts, GitFacts, OkfitConfig, Profile, selectsFile } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path, Result } from "effect";
 import { checkFailureMessage } from "../../src/checkFailure.js";
@@ -37,13 +39,17 @@ import type { ReferenceContext } from "../../src/validate/references.js";
  * every event, and every stored result is walked to assemble the diagnostics. Kept as the oracle the fuzz test in
  * `checks/runnerOracle.test.ts` compares the real runner with. It is the old source, changed only to name the types it
  * shares with the real runner, to answer the `stats` the real one added, and to resolve a severity per file. That it does
- * by its own means: it asks the config afresh at each use, and holds the severity facts only for their revisions.
+ * by its own means: it asks the config afresh at each use, and holds the severity facts only for their revisions: one per
+ * code for a bundle run, and one per code and file for a document run, since what it depends on is the levels at its
+ * document and at each other file its findings name.
  */
 /** Runs an effect under the git trust of one bundle's repository: `repositoryTrustFor`'s answer. */
 type UnderTrust = <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
 
 /** What one run leaves: the diagnostics it gave, the revisions of everything it read, when it ran and why it was owed. */
 interface StoredResult {
+	/** Document results only: the other files (`""` for none) the run gave a finding about, reported or `off`. */
+	readonly elsewhere: ReadonlyArray<string>;
 	readonly diagnostics: ReadonlyArray<Diagnostic>;
 	readonly revisions: ReadonlyMap<string, number>;
 	readonly ranAt: DateTime.Utc;
@@ -185,6 +191,13 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 			(root, file) => {
 				if (file === undefined) throw new Error("Facts.Markdown is read for a document-scope run");
 				return documents.markdown(root, file);
+			},
+		],
+		[
+			Facts.MarkdownSettings,
+			(root, file) => {
+				if (file === undefined) throw new Error("Facts.MarkdownSettings is read for a document-scope run");
+				return markdownSettings.get(memberKey(root, file));
 			},
 		],
 		[Facts.LinkTargets, (root) => documents.linkTargets(root)],
@@ -329,6 +342,41 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 			});
 	});
 
+	/** One code's level at one file, by {@link severityOver} over the whole bundle: read for its revision too. */
+	const fileLevels = facts.family<unknown>("fileLevel", (key) => {
+		const root = rootOfKey(key);
+		const [file = "", code = ""] = fileOfKey(key).split("\0");
+		const inputs = env.inputsOf(root);
+		const bundle = documents.bundle(root);
+		return (read) => severityOver(root, code, file, Option.getOrUndefined(read(inputs)), read(bundle));
+	});
+
+	/**
+	 * One file's markdown settings, by its own means: every override of the config in turn, and each setting set over the
+	 * last. The fuzz writes flat settings, so nothing here merges a table within one.
+	 */
+	const markdownSettings = facts.family<MarkdownSettings>("markdownSettings", (key) => {
+		const root = rootOfKey(key);
+		const inputs = env.inputsOf(root);
+		const bundle = documents.bundle(root);
+		return (read) => {
+			const held = Option.getOrUndefined(read(inputs));
+			const loaded = read(bundle);
+			const settings = new Map<string, Readonly<Record<string, unknown>>>();
+			if (held === undefined) return settings;
+			const set = (markdown: OkfitConfig["markdown"]) => {
+				for (const [rule, own] of Object.entries(markdown?.rules ?? {}))
+					settings.set(rule, { ...settings.get(rule), ...own });
+			};
+			set(held.config.markdown);
+			const at = subjectOf(root, held.projectRoot, fileOfKey(key), loaded);
+			const overrides = held.config.overrides ?? {};
+			for (const id of Object.keys(overrides).sort())
+				if (selectsFile(overrides[id] ?? {}, at)) set(overrides[id]?.markdown);
+			return settings;
+		};
+	});
+
 	const valueIn = <A>(node: Fact<A> | Source<A>): A => {
 		if (node.kind === "source") return facts.current(node);
 		const read = facts.get(node);
@@ -341,16 +389,25 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 
 	/** The severity of a code in one file, asked of the config as it is now; its base one with no file. */
 	const severityIn = (root: string, code: string, file: string | undefined): ResolvedSeverity | undefined => {
-		if (!isConfigurableCode(code)) return undefined;
 		const held = Option.getOrUndefined(facts.current(env.inputsOf(root)));
+		return severityOver(root, code, file, held, valueIn(documents.bundle(root)));
+	};
+	const severityOver = (
+		root: string,
+		code: string,
+		file: string | undefined,
+		held: BundleInputs | undefined,
+		bundle: LoadedBundle,
+	): ResolvedSeverity | undefined => {
+		if (!isConfigurableCode(code)) return undefined;
 		if (held === undefined) return "off";
 		const { config, projectRoot } = held;
-		const at = file === undefined || file === "" ? undefined : subjectOf(root, projectRoot, file);
+		const at = file === undefined || file === "" ? undefined : subjectOf(root, projectRoot, file, bundle);
 		return OkfitConfig.severityFor(config, code, declaredFor(held, code), at);
 	};
-	const subjectOf = (root: string, projectRoot: string, file: string): FileSubject => {
+	const subjectOf = (root: string, projectRoot: string, file: string, bundle: LoadedBundle): FileSubject => {
 		const id = Option.getOrUndefined(ConceptId.fromPath(file));
-		const isConcept = id !== undefined && valueIn(documents.bundle(root)).concepts.has(id);
+		const isConcept = id !== undefined && bundle.concepts.has(id);
 		const base = file.split("/").at(-1);
 		const kind = base === "index.md" ? "index" : base === "log.md" ? "log" : isConcept ? "concept" : "bundle-file";
 		return { path: `${prefixOf(projectRoot, root)}${file}`, kind };
@@ -403,18 +460,25 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 	};
 
 	/** The values a check reads and the revisions of those facts and of the severity of its codes. */
-	const inputsOfRun = (check: AnyCheck, root: string, file: string | undefined) => {
+	const inputsOfRun = (
+		check: AnyCheck,
+		root: string,
+		file: string | undefined,
+		elsewhere: ReadonlyArray<string> = [],
+	) => {
 		const values = valuesOf(check.reads, root, file);
 		const revisions = new Map<string, number>();
 		for (const [name, key] of Object.entries(check.reads)) {
 			revisions.set(`read:${name}`, facts.revision(factOf(key, root, file)));
 		}
-		for (const code of configurableCodesOf(check)) {
-			const fact = severities.get(severityKey(root, code));
-			valueIn(fact);
-			revisions.set(`severity:${code}`, facts.revision(fact));
-		}
-		if (readsConceptPaths(root, check)) {
+		if (file !== undefined) noteLevels(revisions, check, root, [file, ...elsewhere]);
+		else
+			for (const code of configurableCodesOf(check)) {
+				const fact = severities.get(severityKey(root, code));
+				valueIn(fact);
+				revisions.set(`severity:${code}`, facts.revision(fact));
+			}
+		if (file === undefined && readsConceptPaths(root, check)) {
 			const fact = documents.conceptPaths(root);
 			valueIn(fact);
 			revisions.set("conceptPaths", facts.revision(fact));
@@ -423,6 +487,16 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		// since a run that asks git nothing depends on none.
 		if (requiresOf(check, "disk")) revisions.set("service:disk", facts.revision(diskRevision));
 		return { values, revisions };
+	};
+
+	/** Notes the revision of the level of each code of the check at each of `files`. */
+	const noteLevels = (revisions: Map<string, number>, check: AnyCheck, root: string, files: ReadonlyArray<string>) => {
+		for (const file of files)
+			for (const code of configurableCodesOf(check)) {
+				const fact = fileLevels.get(memberKey(root, `${file}\0${code}`));
+				valueIn(fact);
+				revisions.set(`level:${file}:${code}`, facts.revision(fact));
+			}
 	};
 
 	/** What a policy's answer says: a bare boolean has no reason. */
@@ -476,7 +550,11 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 			return { refresh: true, reason: "refresh requested" };
 		// Asking whether a result exists must not make one: a member is created only where a run records its result.
 		const stored = Option.getOrUndefined(results.current(resultKey(check.id, root, file)));
-		if (stored === undefined || !sameRevisions(stored.revisions, inputsOfRun(check, root, file).revisions)) return OWED;
+		if (
+			stored === undefined ||
+			!sameRevisions(stored.revisions, inputsOfRun(check, root, file, stored.elsewhere).revisions)
+		)
+			return OWED;
 		// What the run asked of git was made at a revision: it is owed again when the repository's has moved (or was not read).
 		if (stored.gitRevision !== undefined && stored.gitRevision !== outsideHeld?.peek(root)) return OWED;
 		// A failed run is not one worth keeping past the event that made it: the next `full` event asks again, a keystroke does not.
@@ -599,6 +677,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 			// Every code is off at the document: nothing it could find would be reported, so it is not run.
 			if (file !== undefined && check.codes.every((code) => off.has(code))) {
 				return FactGraph.set(results.get(resultKey(check.id, root, file)), {
+					elsewhere: [],
 					diagnostics: [],
 					revisions,
 					ranAt: now,
@@ -642,8 +721,14 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 			const exit = yield* Effect.exit(attempt);
 			let diagnostics: ReadonlyArray<Diagnostic>;
 			let failed = false;
+			let elsewhere: ReadonlyArray<string> = [];
 
 			if (exit._tag === "Success") {
+				if (file !== undefined) {
+					const named = exit.value.filter((entry) => check.codes.includes(entry.code)).map((entry) => entry.file);
+					elsewhere = [...new Set(named)].filter((other) => other !== file);
+					noteLevels(revisions, check, root, elsewhere);
+				}
 				diagnostics = admit(check, root, file, exit.value);
 			} else if (Cause.hasInterruptsOnly(exit.cause)) {
 				return yield* Effect.interrupt;
@@ -661,6 +746,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 					aboutCheck(check, root, file, `check "${check.id}" refresh policy failed: ${failure}`),
 				];
 			return FactGraph.set(results.get(resultKey(check.id, root, file)), {
+				elsewhere,
 				diagnostics,
 				revisions,
 				ranAt: now,
@@ -702,7 +788,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 	return {
 		stats: () => ({
 			examined: 0,
-			held: { readers: 0, parseWatch: 0, severityWatch: 0, resultWatch: 0, severities: 0 },
+			held: { readers: 0, parseWatch: 0, severityWatch: 0, resultWatch: 0, severities: 0, fileFacts: 0 },
 		}),
 		clock,
 		diskRevision,
@@ -781,6 +867,8 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		},
 		release: (root) => {
 			for (const key of results.keys()) if (partsOfKey(key).root === root) results.remove(key);
+			for (const key of fileLevels.keys()) if (rootOfKey(key) === root) fileLevels.remove(key);
+			for (const key of markdownSettings.keys()) if (rootOfKey(key) === root) markdownSettings.remove(key);
 			configFacts.release(root);
 			outsideHeld?.release(root);
 			references.remove(root);

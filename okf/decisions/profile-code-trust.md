@@ -17,11 +17,11 @@ sources:
     title: The per-user grant that a project's own allow_code = true now also needs.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T01:07:39Z
+  at: 2026-12-23T07:03:45Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: ecd99b8bbe60ede2
+    body: 20be992e60f1c844
 ---
 
 # Profile code runs only where the consumer's own config lets it, and false wins
@@ -63,15 +63,16 @@ consumer's own config files.
 - **A user-level or system config can only withhold.** `allow_code = false` there holds profile
   code in every project on the machine, and the finding names the file that said so; any `false`
   at any tier wins. That holds under `--config <file>` too: the explicit file is the only project
-  config, but the user, native and system tiers are still read for the refusal alone (nothing else
+  config, but the user, native and system tiers are still read for this one switch (nothing else
   in them is used), so a hook that passes `--config` cannot lift a machine-wide refusal.
   `allow_code = true` there grants nothing and is reported as
-  `config-misplaced-key`, as is any other key under `[profiles]`, but only when that user-level
-  file is the config that governs (no project config was found). Beside a project config the user
-  file is read for its refusal alone: only its `false` is carried into the resolution, and the finding is built from the
-  governing file's values, so a `true` in a lower tier is ignored without a finding. Carrying every
-  lower tier's values to the set step to name a switch that did nothing is more than a two-line change,
-  and the project's own config says what runs. A value there that is not a
+  `config-misplaced-key` on the file that says it, whether that file governs (no project config was
+  found) or a config above it wins, so a user who set it there learns why nothing ran. The resolution
+  carries the paths of the overridden files alone (`ResolvedProjectConfig.allowCodeIgnoredIn`), and no
+  decision about code reads them. One file is reported once: a path that reaches the governing file, or a
+  file already listed, by another tier or a link is left out, so `--config` naming the user's own config
+  reports nothing on it (its `true` takes effect there). The finding takes its level from the governing config's `[lint]`.
+  Any other `[profiles]` content there is reported only in the config that governs. A value there that is not a
   boolean fails the load of the config (exit 3), never an allow. A config outside the project
   also cannot name a profile by path or package at all, and cannot trust a checkout (see
   [A profile resolves from a path or a package](profile-resolution.md)).
@@ -144,6 +145,19 @@ above on the next run, with no restart: `allow_code = false` written after a pro
 every later import of its module and, because the retained "last good" profile is kept per code
 state, a held state never runs the code a run state kept. Code that was already imported cannot be
 unloaded; it stays in the process (see [how a profile resolves](profile-resolution.md)).
+
+## A window with several folders
+
+When several workspace folders of an editor serve one bundle, the first that holds its profile's code, or could not load
+the profile, decides, before the folder whose own bundle it is, so no check from the code runs for the bundle while a folder
+the server has resolved holds that code ([how the server decides](../modules/lsp.md)). Three limits stay:
+
+- A folder counts once it is resolved, which opening a file does only for the folders above that file and a request for the
+  bundles does for all. One whose config never loaded holds nothing.
+- A folder holds only the code of the profile it sees. Where its own view of the bundle names a profile with no code,
+  `allow_code = false` there does not stop a profile that another folder's config names, allows and has a grant for.
+- A folder that allows the code still imports the module for its own resolution, so the module's top level and its
+  `register` run, although no check from it runs for the shared bundle.
 
 ## The default is off
 

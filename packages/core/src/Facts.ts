@@ -6,6 +6,7 @@ import type { Diagnostic } from "./Diagnostic.js";
 import type { UnknownLintKey } from "./FamilyConfig.js";
 import type { FileSelector } from "./FileScope.js";
 import type { LinkResolution, LinkTargets } from "./Graph.js";
+import type { MarkdownSettings } from "./MarkdownSettings.js";
 import type { OkfitConfig } from "./OkfitConfig.js";
 import type { ScaffoldDefinition, ScaffoldOptionUnknown } from "./Scaffold.js";
 import type { ResolvedShape } from "./Shape.js";
@@ -174,6 +175,13 @@ export const Facts = {
 	 * when that file's text changes. It is core's own and not in {@link ProfileFacts}.
 	 */
 	Markdown: key<MarkdownFile | undefined>("Markdown", "document"),
+	/**
+	 * The settings of the markdown rules for one file: `[markdown.rules.<rule>]`, with the tables of each override that
+	 * selects the file merged over it. Two values are equal when every setting is, so an edit of a rule's settings or of an
+	 * override reruns a reader only for the files it changes a setting of. Which rules report there, and how, is not in it: a
+	 * run is told which of its codes are `off`. It is core's own and not in {@link ProfileFacts}.
+	 */
+	MarkdownSettings: key<MarkdownSettings>("MarkdownSettings", "document"),
 	/** What every document's links resolve against: the bundle's files, concept ids and heading slugs. */
 	LinkTargets: key<LinkTargets>("LinkTargets", "bundle"),
 	/**

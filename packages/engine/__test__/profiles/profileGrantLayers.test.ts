@@ -20,7 +20,7 @@ import { writeTree } from "../utils/set.js";
 // what only one layer produces:
 //
 //   - the scope-level hold (`grantHoldOf`, applied in `resolveProjectConfigFrom` and read by `set.ts`'s `codeFor`) is the
-//     `grantHold` of the resolved config: the loader is never asked to run the code;
+//     `codeHold` of the resolved config: the loader is never asked to run the code;
 //   - the resolver-level check (`judgeCover` in `resolveExternal`, and `retain`) is asked with a scope that says `run` and a
 //     grant that does not cover it, the way a hand-built or stale scope would: nothing is imported. `retain` only matters for row 10:
 //     rows 6 and 9 are decided before it, from the grant alone, and profileGrantPinned.test.ts pins it (the retained last good
@@ -64,8 +64,8 @@ describe("the scope-level hold (grantHoldOf), alone", { timeout: 60_000 }, () =>
 				const key = uniqueKey();
 				yield* writeTree(dir, repo(key));
 				const { resolved } = yield* resolveUnder(dir, { grants: grantNoneValue });
-				assert.strictEqual(resolved.grantHold?.reason, "ungranted");
-				assert.strictEqual(resolved.grantHold?.remedy, "okfit trust");
+				assert.strictEqual(resolved.codeHold?.reason, "ungranted");
+				assert.strictEqual(resolved.codeHold?.remedy, "okfit trust");
 				assert.strictEqual(loadsOf(key), 0);
 			}),
 		),
@@ -80,8 +80,8 @@ describe("the scope-level hold (grantHoldOf), alone", { timeout: 60_000 }, () =>
 				const { resolved } = yield* resolveUnder(dir, {
 					grants: grantsUnreadableValue(file, "is owned by another user"),
 				});
-				assert.strictEqual(resolved.grantHold?.reason, "grants-unreadable");
-				assert.include(resolved.grantHold?.because ?? "", file);
+				assert.strictEqual(resolved.codeHold?.reason, "grants-unreadable");
+				assert.include(resolved.codeHold?.because ?? "", file);
 				assert.strictEqual(loadsOf(key), 0);
 			}),
 		),

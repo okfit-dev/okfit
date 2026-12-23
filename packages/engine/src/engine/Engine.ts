@@ -199,7 +199,7 @@ export interface Engine {
 	 * the last one did. A bundle's result is the last that succeeded: it is served after a later step `Failed` too (a
 	 * front end reads `outcome.bundles` for that), and a bundle that a pin owns is never `Refused`.
 	 *
-	 * A bundle reached by several folders has one result, from the first folder that holds it present, so a second
+	 * A bundle reached by several folders has one result, from the folder that decides (`decidingView`) of those that hold it present, so another
 	 * folder's run carries that result with its own entry's issues. A bundle a pin owns keeps the pin's inputs and step:
 	 * the folder's run for its entry carries the pin's result, whatever the folder's own config would have said.
 	 *
@@ -568,9 +568,10 @@ const build = (
 						steps.forget(root);
 						// The report facts read the bundle and the inputs, so they go before either.
 						report.release(root);
+						// The runner's levels for one file may read which files are concepts, so they go before the documents.
+						runner.release(root);
 						// Its documents go with its result: the next step reads the bundle afresh.
 						documentReads.forget(root);
-						runner.release(root);
 						if (!retired.has(root) || Option.isSome(facts.current(held.inputs))) {
 							byFile.remove(root);
 							rendered.remove(root);

@@ -28,6 +28,26 @@
 * Updated okfit-mcp — MCP tool and resource contract
 * Added Integration worlds, from okfit's own repository to a city-guide organization
 * Added Work is planned as slices toward end-state worlds, and every feature is represented in the fact graph before its logic
+* Updated A bundle is a path, and a mount is how it gets there
+* Updated Git inside a mounted checkout runs untrusted and acts only on a config it can vouch for
+* Updated The PostToolUse hook keeps only conformance blocking and the generated.by check, once the language server delivers lint and profile findings
+* Updated The carrier keeps its front ends' bin names, proven under allowSharedBins
+* Updated The language and MCP servers survive a stray crash once serving, and exit on one before
+* Updated The software-project vocabulary grows a second time from the effected and tsdoctor migrations
+* Updated The software-project vocabulary grows a third time from the silk action migrations
+* Updated The software-project vocabulary grows from what migrations could not express
+* Updated mount holds a submodule's pin, update moves and stages it, and okfit never commits in the consumer repository
+* Updated okfit manages only the checkouts that declare a kind, and shares nothing with silk's .repos/
+* Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context
+* Updated Core
+* Updated Core
+* Updated The profile contract
+* Updated LSP
+* Updated MCP
+* Updated Several bundles, mounted bundles and visibility
+* Updated The MCP server serves the bundle set one bundle per call, chosen by a bundle input
+* Updated The language server serves every present bundle, one bundle per document, chosen by path
+* Updated Two narrow interrupt windows in the LSP session registry are documented, not closed
 * Updated Tests live in __test__/, never in src/
 * Updated Tests run in tiers chosen by file name and three named lists, and e2e children run built siblings
 * Updated Contributor guide -- making a pull request

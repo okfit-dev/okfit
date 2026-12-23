@@ -66,14 +66,14 @@ describe("a config found above the working directory", () => {
 					yield* Effect.promise(() => mkdir(join(dir, "work"), { recursive: true }));
 					const held = yield* resolveFrom(join(dir, "work"), join(dir, "okfit.toml"));
 					assert.strictEqual(Option.getOrThrow(held.profile).code, "untrusted");
-					assert.isDefined(held.configHeld);
+					assert.strictEqual(held.codeHold?.reason, "outside-repository");
 					assert.strictEqual(loadsOf(key), 0);
 					// the manifest still loaded: its vocabulary applies
 					assert.strictEqual(Option.getOrThrow(held.profile).name, "prof");
 					// control: standing in the config's own directory, the module runs
 					const ran = yield* resolveFrom(dir, join(dir, "okfit.toml"));
 					assert.strictEqual(Option.getOrThrow(ran.profile).code, "ran");
-					assert.isUndefined(ran.configHeld);
+					assert.isUndefined(ran.codeHold);
 					assert.strictEqual(loadsOf(key), 1);
 				}),
 			),
@@ -116,10 +116,10 @@ describe("a config found above the working directory", () => {
 						Option.none(),
 						namedEntry(".git"),
 					);
-					assert.strictEqual(resolved.configHold?.reason, "outside-repository");
-					assert.notInclude(resolved.configHold?.because ?? "", "--foreign-owner");
+					assert.strictEqual(resolved.codeHold?.reason, "outside-repository");
+					assert.notInclude(resolved.codeHold?.because ?? "", "--foreign-owner");
 					assert.strictEqual(
-						resolved.configHold?.remedy,
+						resolved.codeHold?.remedy,
 						"run okfit from the repository that holds the config, or use a config inside it",
 					);
 					assert.strictEqual(loadsOf(key), 0);
@@ -245,8 +245,8 @@ describe("who owns what runs", () => {
 				const planted = yield* resolveFrom(cwd, join(dir, "okfit.toml"), Option.none(), namedEntry(".git"));
 				assert.strictEqual(Option.getOrThrow(planted.profile).code, "untrusted");
 				assert.strictEqual(loadsOf(key), 0);
-				assert.include(planted.configHeld ?? "", "repository marker");
-				assert.include(planted.configHeld ?? "", "owned by another user");
+				assert.include(planted.codeHold?.because ?? "", "repository marker");
+				assert.include(planted.codeHold?.because ?? "", "owned by another user");
 				// control: the user's own marker runs it
 				const own = yield* resolveFrom(cwd, join(dir, "okfit.toml"));
 				assert.strictEqual(Option.getOrThrow(own.profile).code, "ran");
@@ -266,8 +266,8 @@ describe("who owns what runs", () => {
 				const linked = yield* resolveFrom(cwd, join(dir, "okfit.toml"));
 				assert.strictEqual(Option.getOrThrow(linked.profile).code, "untrusted");
 				assert.strictEqual(loadsOf(key), 0);
-				assert.include(linked.configHeld ?? "", "repository marker");
-				assert.include(linked.configHeld ?? "", "link");
+				assert.include(linked.codeHold?.because ?? "", "repository marker");
+				assert.include(linked.codeHold?.because ?? "", "link");
 				// control: the same tree with a real directory, which the user owns, runs the code
 				yield* Effect.promise(async () => {
 					await rm(join(dir, ".git"));
@@ -289,7 +289,7 @@ describe("who owns what runs", () => {
 				const cwd = join(dir, "work");
 				const planted = yield* resolveFrom(cwd, join(dir, "okfit.toml"), Option.none(), namedEntry(".git"));
 				assert.strictEqual(Option.getOrThrow(planted.profile).code, "untrusted");
-				assert.include(planted.configHeld ?? "", "owned by another user");
+				assert.include(planted.codeHold?.because ?? "", "owned by another user");
 				assert.strictEqual(loadsOf(key), 0);
 				const own = yield* resolveFrom(cwd, join(dir, "okfit.toml"));
 				assert.strictEqual(Option.getOrThrow(own.profile).code, "ran");
@@ -306,7 +306,7 @@ describe("who owns what runs", () => {
 				const held = yield* resolveFrom(dir, join(dir, "okfit.toml"), Option.none(), namedEntry("okfit.toml"));
 				assert.strictEqual(Option.getOrThrow(held.profile).code, "untrusted");
 				assert.strictEqual(loadsOf(key), 0);
-				assert.include(held.configHeld ?? "", "okfit.toml is owned by another user");
+				assert.include(held.codeHold?.because ?? "", "okfit.toml is owned by another user");
 				const control = yield* resolveFrom(dir, join(dir, "okfit.toml"));
 				assert.strictEqual(Option.getOrThrow(control.profile).code, "ran");
 			}),
@@ -331,7 +331,7 @@ describe("who owns what runs", () => {
 				const held = yield* resolveWithLocal(namedEntry("okfit.local.toml"));
 				assert.strictEqual(Option.getOrThrow(held.profile).code, "untrusted");
 				assert.strictEqual(loadsOf(key), 0);
-				assert.include(held.configHeld ?? "", "okfit.local.toml is owned by another user");
+				assert.include(held.codeHold?.because ?? "", "okfit.local.toml is owned by another user");
 				// control: the same two files, both the user's, run the module
 				const control = yield* resolveWithLocal(() => false);
 				assert.strictEqual(Option.getOrThrow(control.profile).code, "ran");
@@ -352,7 +352,7 @@ describe("who owns what runs", () => {
 					assert.strictEqual(profile.name, "prof", file);
 					assert.strictEqual(loadsOf(key), 0, file);
 					assert.include(
-						held.profileHeld ?? "",
+						held.codeHold?.because ?? "",
 						`${file === "checks.js" ? "code module" : "manifest"} is owned by another user`,
 						file,
 					);
@@ -374,7 +374,7 @@ describe("who owns what runs", () => {
 				);
 				assert.strictEqual(Option.getOrThrow(held.profile).code, "untrusted");
 				assert.strictEqual(loadsOf(key), 0);
-				assert.include(held.configHeld ?? "", "working directory is owned by another user");
+				assert.include(held.codeHold?.because ?? "", "working directory is owned by another user");
 				const own = yield* resolveFrom(dir, join(dir, "okfit.toml"));
 				assert.strictEqual(Option.getOrThrow(own.profile).code, "ran");
 			}),
@@ -417,7 +417,7 @@ describe("who owns what runs", () => {
 					assert.deepStrictEqual(yield* ProcessOwner.pipe(Effect.provide(Layer.empty)), { uid: undefined });
 					const held = yield* resolveWith(dir, { uid: undefined });
 					assert.strictEqual(Option.getOrThrow(held.profile).code, "untrusted");
-					assert.include(held.configHeld ?? "", "process owner is not known");
+					assert.include(held.codeHold?.because ?? "", "process owner is not known");
 					assert.isUndefined(held.codeOwner);
 					assert.isUndefined(held.codeOwnerNote);
 					assert.strictEqual(loadsOf(key), 0);
@@ -443,8 +443,8 @@ describe("who owns what runs", () => {
 				// a file that owner does not hold is held, and the finding names the fallback that decided
 				const held = yield* resolveWith(dir, { uid: undefined, workingDirectory: true }, namedEntry("okfit.toml"));
 				assert.strictEqual(Option.getOrThrow(held.profile).code, "untrusted");
-				assert.include(held.configHeld ?? "", "owned by another user");
-				assert.include(held.configHeld ?? "", "owner of the working directory");
+				assert.include(held.codeHold?.because ?? "", "owned by another user");
+				assert.include(held.codeHold?.because ?? "", "owner of the working directory");
 				// the helper a front end calls builds exactly these two values
 				assert.deepStrictEqual(processOwnerOf(7), { uid: 7 });
 				assert.deepStrictEqual(processOwnerOf(undefined), { uid: undefined, workingDirectory: true });

@@ -34,7 +34,7 @@ sources:
     title: "ci: run CLI e2e tests in their own job against a built CLI instead of tsx spawns"
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T07:26:01Z
+  at: 2026-12-23T07:43:09Z
 verified:
   - by: human:spencer
     at: 2026-12-10T03:07:45Z
@@ -42,13 +42,15 @@ verified:
     at: 2026-12-14T01:58:28Z
   - by: human:spencer
     at: 2026-12-22T19:28:53Z
+  - by: human:spencer
+    at: 2026-12-23T03:55:33Z
 x-okfit-integrity:
   generated:
-    body: cf315fa523bc9aee
+    body: 3210ed53965e25c8
   verified:
     by: human:spencer
-    at: 2026-12-22T19:28:53Z
-    content: ac869a7743a0c098
+    at: 2026-12-23T03:55:33Z
+    content: e4735c65693210ff
 ---
 
 # Tests run in tiers chosen by file name and three named lists, and e2e children run built siblings
@@ -146,9 +148,10 @@ a test that finds a build another way is added to the lists by hand.[^test-build
 
 **Depth-aware tests read one variable.** The config sets `OKFIT_TEST_DEPTH` from
 the tier (`sample` under `fast`, `full` otherwise), and tests read it through
-`packages/engine/__test__/utils/testDepth.ts`. The depth-aware tests are the two
-runner oracle fuzzes, which compare the runner with a scan of every check on
-random events over one root and over two. Each walks its seeds counting up from
+`packages/engine/__test__/utils/testDepth.ts`. The depth-aware tests are the
+runner's three fuzzes over random events: two compare it with a scan of every
+check, over one root and over two, and one with an engine that has no history
+(`runnerFresh.test.ts`). Each walks its seeds counting up from
 1, so a sample is the first seeds of the full run and a seed in a failure message
 names the same case at either depth. The fact graph's own loop fuzz lives in the
 kit's `@effected/facts` package. A test that reads the depth must be named in

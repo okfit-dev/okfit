@@ -10,11 +10,11 @@ sources:
     resource: ../../packages/lsp/src/session/registry.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-08T07:51:11Z
+  at: 2026-12-23T06:09:29Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 946f20abcef92fba
+    body: 284259077839885f
 ---
 
 # Two narrow interrupt windows in the LSP session registry are documented, not closed
@@ -26,7 +26,7 @@ interrupt landing between a state transition and the effect that follows
 it produces an outcome the registry does not clean up after[^registry]:
 
 1. **A release's swap-then-dispose gap.** When a bundle root stops being
-   served (`dropFolders` removing its last folder, or `replaceRoot` when no
+   served (`dropFolders` removing its last folder, or `moveRoot` when no
    folder serves it any more), one `Ref.modify` removes the root entry from
    state, and only after that `Ref.modify` returns does `disposeEntry` close
    the entry's scope and call `onDispose`. An interrupt between the
@@ -54,7 +54,7 @@ handle in `state`, or a released root whose `onDispose` did not run.
 Phase 4's final review weighed the cost of closing either window against a
 symptom nothing produces and chose to record the edges here rather than add
 the mechanism. Both windows are present in the registry as it is now: window 1
-in `replaceRoot` and `dropFolders`, window 2 in `ensure`.
+in `moveRoot` and `dropFolders`, window 2 in `ensure`.
 
 ## The fix
 

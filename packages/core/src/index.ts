@@ -120,6 +120,8 @@ export {
 	lintNamespaceTable,
 } from "./LintTable.js";
 export { LogDocument, LogGroup, LogItem } from "./LogDocument.js";
+export type { MarkdownSettings, MarkdownSettingsOverride, ScopedMarkdownSettings } from "./MarkdownSettings.js";
+export { markdownSettingsAt } from "./MarkdownSettings.js";
 export type {
 	ContributeConfig,
 	OkfitConfigFields,

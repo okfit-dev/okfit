@@ -136,15 +136,25 @@ src/
                        holds it is resolved. `RootSession` is what a
                        handle holds (buffers, the last bundle/graph/signals,
                        `config()`, `planMigration`, `shapeOf`, `revalidate`)
+    serving.ts      -- servingOf: what a root is for every folder that serves it.
+                       One folder decides, and its entry is taken whole: the
+                       first in workspace order that holds the profile's code
+                       (`entry.held`), else the first whose own bundle it is,
+                       else the first (the engine's `decidingView`). `access` is the narrowest of all, `own` is all of
+                       them, `readOnlyEntry` is the entry a refusal's reason is
+                       from. Shared by the handles and the `okfit/bundles` rows.
+                       Only a change of what the deciding folder sees, or of the
+                       access, installs a handle that is announced
+                       (`__test__/features/sharedRoot.test.ts`)
     registry.ts     -- makeSessionRegistry: bookkeeping over one window engine.
                        A folder's bundle set is `window.resolve(folder)`; the
                        registry builds and disposes no session, only a
                        `SessionHandle` per served bundle root (its entry, the
                        window's `RootSession` for the root, a scheduler). State
                        is one Ref of { folders, roots: bundleRoot -> entry }; a
-                       root entry holds the handle, its scope and the entry
-                       each folder resolving to it saw (the refcount, and the
-                       narrowest access any of them resolved). sessionFor
+                       root entry holds the handle, its scope, the entry
+                       each folder resolving to it saw (the refcount) and what
+                       those come to (serving.ts, below). sessionFor
                        resolves the owning folder's set fresh (bundleForPath)
                        and gets or installs the handle; sessionAt answers the
                        live handle whose root (or real root) holds a path and
@@ -189,7 +199,7 @@ src/
                        `workspace/didChangeWatchedFiles` registration (id `okfit-profile-files`) of relative patterns over the real
                        manifest and module paths the engine loaded (`registry.profileFiles`, a source with a `digest`), never text from
                        a manifest; only when the client declares dynamic registration and relative patterns, after `initialized`;
-                       at most 256 profile files (the grants file is watched besides, never cut by the cap), none whose name holds a glob character; one request at a time, each answered within ten
+                       at most 256 profile files (the grants file is watched besides, never cut by the cap, and the mount directories under a cap of their own), none whose name holds a glob character; one request at a time, each answered within ten
                        seconds; a client that refuses it is not asked again. `registry.configChanged` also forwards these files'
                        events, so a profile reloads through the engine's gate. `setReport.ts` places each entry's own issues
                        (a profile that did not load), not only an invalid entry's
@@ -265,6 +275,9 @@ src/
                        okfit/concepts request and okfit/bundleChanged
                        notification, okfit's own protocol extensions for an
                        editor's concept explorer (see Custom methods below)
+    bundles.ts      -- registerBundles(transport, registry): the okfit/bundles
+                       request, a DeclaredBundle row per declared bundle,
+                       present or not (see Custom methods below)
     names.ts        -- OKFIT_COMMANDS, OKFIT_CODE_ACTION_KINDS: the command
                        ids and code action kinds server.ts advertises in
                        INITIALIZE_RESULT.capabilities, shared with the
@@ -488,7 +501,7 @@ phase 6); `notifyBundleChanged` (same file) sends `okfit/bundleChanged`. Both
 are okfit protocol extensions, named with the `okfit/` prefix since the LSP
 specification reserves `$/` for its own and leaves vendor prefixes to
 implementations. `INITIALIZE_RESULT.capabilities.experimental` advertises
-`{ okfitConcepts: true }` so a client can feature-detect.
+`{ okfitConcepts: true, okfitBundles: true }` so a client can feature-detect.
 
 - **`okfit/concepts`** (over the whole set: every present bundle is warmed up and
   answered) first warms up: every current workspace folder
@@ -517,7 +530,7 @@ implementations. `INITIALIZE_RESULT.capabilities.experimental` advertises
   last-loaded bundle: one `BundleSummary` per session whose `bundle()` is
   `Some` (a session whose bundle still never loaded -- no config, or one that
   failed -- contributes no entry), each carrying `root`, `rootUri`,
-  the resolved `profile` name (`session.config().bundle?.profile`, with the
+  the handle's `name` (through `untrustedLine`), `own` and `access`, the resolved `profile` name (`session.config().bundle?.profile`, with the
   documented `"none"` sentinel -- profile merging disabled -- mapped to
   `undefined`; `OkfitConfig.DEFAULTS.bundle.profile` is always
   `"software-project"`, so an unset `profile` key never itself yields
@@ -528,6 +541,14 @@ implementations. `INITIALIZE_RESULT.capabilities.experimental` advertises
   is `Derive.isStale` against `now` read once per request; `tier` and
   `integrity` come from the session's trust signals. Concepts are
   sorted by type, then title, then id; bundles by root.
+- **`okfit/bundles`** (`registerBundles`, `features/bundles.ts`) resolves every
+  folder's set (`registry.refreshFolder`, nothing warmed up) and answers the
+  engine's `bundleRows` over it, a not-mounted or invalid bundle included: a row,
+  never an error. Rows are in declaration order, one per root across folders with
+  the narrowest access. The count comes from the bundle a session holds, else from
+  disk. Texts are cleaned here (`untrustedLine`, the path `verbatim`), and
+  `readOnlyReason` and `mount` (a missing checkout okfit manages) are added. A
+  folder whose set does not resolve has no rows.
 - **`okfit/bundleChanged`** is sent from the registry's own `onRevalidate` and
   `onDispose` callbacks (`server.ts`), after `publisher.publish`/`.clear`
   respectively -- never from `features/diagnostics.ts` itself -- so a client
@@ -537,7 +558,15 @@ implementations. `INITIALIZE_RESULT.capabilities.experimental` advertises
   republished) and `"dropped"` for a root that stopped being served (the last
   workspace folder resolving to it going away, the set dropping it, or its
   folder failing to resolve). A config change shows as `revalidated`, never
-  `dropped`.
+  `dropped`. `"set"` comes from the registry's `onSetChanged`, with the
+  **workspace folder** as `rootUri`: a resolution's bundles (name, root and, for a
+  mounted one, state) differ from the folder's last. Compared and stored in one
+  `Ref.modify`, so once per change; never for a first resolution. The watched-files
+  handler re-resolves the folders `registry.moved(paths)` names (a checkout or
+  bundle that came or went), and `registry.mountPaths` are the directories the
+  client is asked to watch, there or not, with those above them inside the project
+  (`__test__/features/setChanged.test.ts`): at most `MAX_WATCHED_MOUNTS`, what a
+  project's config names first, then the checkouts' own in turns.
 
 ## Code actions
 

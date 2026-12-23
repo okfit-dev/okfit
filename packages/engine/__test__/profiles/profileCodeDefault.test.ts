@@ -11,6 +11,7 @@ import { HostRestriction } from "../../src/config/owner.js";
 import type { ProjectConfigFile } from "../../src/config/resolve.js";
 import { resolveProjectConfig, resolveProjectConfigFrom } from "../../src/config/resolve.js";
 import { resolveBundleSet } from "../../src/config/set.js";
+import { profileCodeOf } from "../utils/codeHold.js";
 import { withDir } from "../utils/git.js";
 import { grantAll } from "../utils/grants.js";
 import { testProcessOwner } from "../utils/owner.js";
@@ -87,7 +88,7 @@ describe("profile code is off by default", { timeout: 60_000 }, () => {
 				const key = uniqueKey();
 				yield* writeTree(dir, project(key, ""));
 				const { resolved, skipped } = yield* skippedOf(dir);
-				assert.strictEqual(resolved.profileCode, "disallowed");
+				assert.strictEqual(profileCodeOf(resolved), "disallowed");
 				assert.strictEqual(Option.getOrThrow(resolved.profile).code, "disallowed");
 				assert.strictEqual(Option.getOrThrow(resolved.profile).name, "prof");
 				assert.strictEqual(loadsOf(key), 0);
@@ -111,10 +112,10 @@ describe("profile code is off by default", { timeout: 60_000 }, () => {
 					const key = uniqueKey();
 					yield* writeTree(dir, project(key, "", { "okfit.local.toml": "[profiles]\nallow_code = true\n" }));
 					const held = yield* resolveAt(dir, true);
-					assert.strictEqual(held.profileCode, "disallowed");
+					assert.strictEqual(profileCodeOf(held), "disallowed");
 					assert.strictEqual(loadsOf(key), 0);
 					const on = yield* resolveAt(dir);
-					assert.strictEqual(on.profileCode, "run");
+					assert.strictEqual(profileCodeOf(on), "run");
 					assert.strictEqual(loadsOf(key), 1);
 				}),
 			),
@@ -158,7 +159,7 @@ describe("a user-level or system config can only withhold", { timeout: 60_000 },
 					const user = join(dir, "xdg", "okfit", "config.toml");
 					yield* writeTree(dir, { "xdg/okfit/config.toml": "[profiles]\nallow_code = false\n" });
 					const { resolved, skipped } = yield* skippedOf(dir);
-					assert.strictEqual(resolved.profileCode, "disallowed");
+					assert.strictEqual(profileCodeOf(resolved), "disallowed");
 					assert.strictEqual(Option.getOrThrow(resolved.profile).code, "disallowed");
 					assert.strictEqual(loadsOf(key), 0);
 					assert.strictEqual(skipped.length, 1);
@@ -180,8 +181,8 @@ describe("a user-level or system config can only withhold", { timeout: 60_000 },
 				yield* writeTree(dir, project(key, "[profiles]\nallow_code = true\n"));
 				yield* writeTree(dir, { "etc/okfit/config.toml": "[profiles]\nallow_code = false\n" });
 				const held = yield* resolveAt(dir);
-				assert.strictEqual(held.profileCode, "disallowed");
-				assert.include(held.profileCodeOff ?? "", join(dir, "etc", "okfit", "config.toml"));
+				assert.strictEqual(profileCodeOf(held), "disallowed");
+				assert.include(held.codeHold?.because ?? "", join(dir, "etc", "okfit", "config.toml"));
 				assert.strictEqual(loadsOf(key), 0);
 				// a true in the user tier is no grant: the project says nothing, so the code stays off
 				const other = uniqueKey();
@@ -191,7 +192,7 @@ describe("a user-level or system config can only withhold", { timeout: 60_000 },
 					"xdg/okfit/config.toml": "[profiles]\nallow_code = true\n",
 				});
 				const stays = yield* resolveAt(dir);
-				assert.strictEqual(stays.profileCode, "disallowed");
+				assert.strictEqual(profileCodeOf(stays), "disallowed");
 				assert.strictEqual(loadsOf(other), 0);
 			}),
 		),
@@ -244,7 +245,12 @@ describe("a user-level or system config can only withhold", { timeout: 60_000 },
 
 /** Resolves with `--config <file>`: the explicit path is the only project config, and the user and system tiers are not read for content. */
 const resolveExplicit = (dir: string, file: string) =>
-	resolveProjectConfig({ pathArg: Option.none(), explicitConfigPath: Option.some(file), cwd: dir }).pipe(
+	resolveProjectConfig({
+		pathArg: Option.none(),
+		explicitConfigPath: Option.some(file),
+		cwd: dir,
+		systemConfigDir: join(dir, "etc"),
+	}).pipe(
 		Effect.provide(
 			buildConfigLayer({
 				explicitConfigPath: Option.some(file),
@@ -265,14 +271,14 @@ describe("a user-level config's allow_code = false under --config", { timeout: 6
 				const user = join(dir, "xdg", "okfit", "config.toml");
 				yield* writeTree(dir, { "xdg/okfit/config.toml": "[profiles]\nallow_code = false\n" });
 				const held = yield* resolveExplicit(dir, explicit);
-				assert.strictEqual(held.profileCode, "disallowed");
+				assert.strictEqual(profileCodeOf(held), "disallowed");
 				assert.strictEqual(Option.getOrThrow(held.profile).code, "disallowed");
-				assert.include(held.profileCodeOff ?? "", user);
+				assert.include(held.codeHold?.because ?? "", user);
 				assert.strictEqual(loadsOf(key), 0);
 				// control: the same explicit file with no refusal runs the module
 				yield* writeTree(dir, { "xdg/okfit/config.toml": "# nothing\n" });
 				const on = yield* resolveExplicit(dir, explicit);
-				assert.strictEqual(on.profileCode, "run");
+				assert.strictEqual(profileCodeOf(on), "run");
 				assert.strictEqual(Option.getOrThrow(on.profile).code, "ran");
 				assert.strictEqual(loadsOf(key), 1);
 			}),
@@ -288,7 +294,7 @@ describe("a user-level config's allow_code = false under --config", { timeout: 6
 					"xdg/okfit/config.toml": '[bundle]\npath = "elsewhere"\n[profiles]\nallow_code = true\n',
 				});
 				const resolved = yield* resolveExplicit(dir, join(dir, "okfit.toml"));
-				assert.strictEqual(resolved.profileCode, "disallowed");
+				assert.strictEqual(profileCodeOf(resolved), "disallowed");
 				assert.strictEqual(loadsOf(key), 0);
 				assert.strictEqual(resolved.config.bundle?.path, "okf");
 				assert.deepStrictEqual(
@@ -343,7 +349,7 @@ describe("a host that holds profile code", { timeout: 60_000 }, () => {
 					const key = uniqueKey();
 					yield* writeTree(dir, project(key, "[profiles]\nallow_code = true\n"));
 					const held = yield* skippedOf(dir).pipe(Effect.provideService(HostRestriction, { reason: () => RESTRICTED }));
-					assert.strictEqual(held.resolved.profileCode, "disallowed");
+					assert.strictEqual(profileCodeOf(held.resolved), "disallowed");
 					assert.strictEqual(Option.getOrThrow(held.resolved.profile).code, "disallowed");
 					assert.strictEqual(loadsOf(key), 0);
 					assert.strictEqual(held.skipped.length, 1);
@@ -352,13 +358,13 @@ describe("a host that holds profile code", { timeout: 60_000 }, () => {
 					let restricted: string | undefined = RESTRICTED;
 					const host = { reason: () => restricted };
 					const still = yield* resolveAt(dir).pipe(Effect.provideService(HostRestriction, host));
-					assert.strictEqual(still.profileCode, "disallowed");
+					assert.strictEqual(profileCodeOf(still), "disallowed");
 					restricted = undefined;
 					const lifted = yield* resolveAt(dir).pipe(Effect.provideService(HostRestriction, host));
-					assert.strictEqual(lifted.profileCode, "run");
+					assert.strictEqual(profileCodeOf(lifted), "run");
 					assert.strictEqual(loadsOf(key), 1);
 					// control: with no host restriction provided at all, the same tree runs the code
-					assert.strictEqual((yield* resolveAt(dir)).profileCode, "run");
+					assert.strictEqual(profileCodeOf(yield* resolveAt(dir)), "run");
 				}),
 			),
 	);

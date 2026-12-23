@@ -21,11 +21,13 @@ x-okfit-integrity:
     body: 35ed6d7242df8f52
   verified:
     by: human:spencer
-    at: 2026-11-30T20:02:31Z
-    content: 7e03c4724bc8436f
+    at: 2026-12-23T03:55:33Z
+    content: 914d545f55542b82
 verified:
   - by: human:spencer
     at: 2026-11-30T20:02:31Z
+  - by: human:spencer
+    at: 2026-12-23T03:55:33Z
 ---
 
 # okfit manages only the checkouts that declare a kind, and shares nothing with silk's .repos/

@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T01:51:48Z
+  at: 2026-12-23T04:14:14Z
 status: stable
 verified:
   - by: human:spencer
@@ -19,13 +19,15 @@ verified:
     at: 2026-11-30T20:00:57Z
   - by: human:spencer
     at: 2026-12-22T19:28:53Z
+  - by: human:spencer
+    at: 2026-12-23T03:55:33Z
 x-okfit-integrity:
   generated:
-    body: 7f7cb6c380a627a7
+    body: 4e60892d2fd66a55
   verified:
     by: human:spencer
-    at: 2026-12-22T19:28:53Z
-    content: e65a2998026a0e4e
+    at: 2026-12-23T03:55:33Z
+    content: 5987b2393a22a5d3
 ---
 
 # Config discovery is assembled through AppConfig.layer, not a hand-rolled resolver chain
@@ -62,7 +64,8 @@ chain options vary:
 
 - `--config <file>` given: `resolvers: [ConfigResolver.explicitPath(path)]`,
   `xdg: false` -- exactly one resolver, no `systemEtc` tier either. The layer reads the one file;
-  the only thing asked of the machine's own tiers is whether one holds profile code back
+  the only thing asked of the machine's own tiers is what each says of `[profiles] allow_code`: a
+  `false` holds profile code back, a `true` is only reported
   (`machineConfigLayer`, read by `readProjectConfigFile`; [profile code is
   trusted narrowly](profile-code-trust.md)).
 - No `--config`: `resolvers: [ConfigResolver.upwardWalk({ filenames:
@@ -70,6 +73,12 @@ chain options vary:
   [".git"], name: "project" })]`, `systemEtc: true`; `xdg` and `native` stay on `AppConfig.layer`'s own
   defaults, which is what puts personal defaults at
   `$XDG_CONFIG_HOME/okfit/config.toml` and the native probe behind it.
+
+**The system tier is `/etc`, and only a test moves it.** `systemConfigDir` is an option of the engine's
+functions (`buildConfigLayer`, `provideConfig`, `resolveProjectConfig`) and of nothing a user can reach:
+no flag, environment variable or config key sets it, and
+`packages/engine/__test__/config/systemTierSeam.test.ts` fails when a front end's source names it. Whoever
+could move the tier could lift an administrator's `allow_code = false`.
 
 **The walk stops at the repository root**, inclusive: the nearest directory
 that holds a `.git` entry of any kind (a directory, or the file a worktree and

@@ -55,31 +55,36 @@ const attempts = (count: string): number => {
 
 layer(pushFlakyPlatform)("settleCheckouts: rejections", (it) => {
 	// R3-1 (a).
-	it.effect("ten rejected attempts in a row end in the rejection reason; no eleventh rebuild is made", () => {
-		const github = fakeGitHub();
-		return Effect.gen(function* () {
-			const world = yield* makeWorld();
-			yield* recordedEntry(world, github);
-			yield* upstreamAdds(world, { "alpha/index.md": "# changed upstream\n" });
-			pullOf(github).standing = { status: "DIRTY" };
-			const count = join(world.dir, "attempts");
-			rejectingHook(world.remote.path, count);
-			for (let run = 1; run <= 10; run++) {
-				const outcome = onlyOutcome(yield* settleIn(world, github, "remote-only"));
-				assert.strictEqual(outcome._tag, "Failed", `run ${run}: ${JSON.stringify(outcome)}`);
-				const entry = (yield* readRecord(world)).entries[0];
-				assert.strictEqual(entry?.rejections, run);
-				assert.strictEqual(entry?.repairs, 0);
-			}
-			assert.strictEqual(attempts(count), 10);
-			assert.deepStrictEqual(
-				onlyOutcome(yield* settleIn(world, github, "remote-only")),
-				needs("fix-a", 1, REASONS.rejectionCap),
-			);
-			assert.strictEqual(attempts(count), 10, "no eleventh attempt");
-			assert.strictEqual((yield* readRecord(world)).entries[0]?.state, "open", "the cap is never written as a mark");
-		}).pipe(Effect.provide(github.layer));
-	});
+	// Ten rebuilds over real git: about 15 seconds alone, several times that on a busy machine.
+	it.effect(
+		"ten rejected attempts in a row end in the rejection reason; no eleventh rebuild is made",
+		() => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				yield* recordedEntry(world, github);
+				yield* upstreamAdds(world, { "alpha/index.md": "# changed upstream\n" });
+				pullOf(github).standing = { status: "DIRTY" };
+				const count = join(world.dir, "attempts");
+				rejectingHook(world.remote.path, count);
+				for (let run = 1; run <= 10; run++) {
+					const outcome = onlyOutcome(yield* settleIn(world, github, "remote-only"));
+					assert.strictEqual(outcome._tag, "Failed", `run ${run}: ${JSON.stringify(outcome)}`);
+					const entry = (yield* readRecord(world)).entries[0];
+					assert.strictEqual(entry?.rejections, run);
+					assert.strictEqual(entry?.repairs, 0);
+				}
+				assert.strictEqual(attempts(count), 10);
+				assert.deepStrictEqual(
+					onlyOutcome(yield* settleIn(world, github, "remote-only")),
+					needs("fix-a", 1, REASONS.rejectionCap),
+				);
+				assert.strictEqual(attempts(count), 10, "no eleventh attempt");
+				assert.strictEqual((yield* readRecord(world)).entries[0]?.state, "open", "the cap is never written as a mark");
+			}).pipe(Effect.provide(github.layer));
+		},
+		180_000,
+	);
 
 	it.effect("a push after four rejections sets rejections back to 0", () => {
 		const github = fakeGitHub();

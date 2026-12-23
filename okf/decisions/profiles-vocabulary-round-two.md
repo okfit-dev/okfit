@@ -16,13 +16,15 @@ verified:
     at: 2026-10-11T14:21:44Z
   - by: human:spencer
     at: 2026-10-11T22:01:13Z
+  - by: human:spencer
+    at: 2026-12-23T03:55:33Z
 x-okfit-integrity:
   generated:
     body: 30f75ab3c906e1cc
   verified:
     by: human:spencer
-    at: 2026-10-11T22:01:13Z
-    content: 8b5682e9eaa2bbaa
+    at: 2026-12-23T03:55:33Z
+    content: 08866014bb5a1245
 ---
 
 # The software-project vocabulary grows a second time from the effected and tsdoctor migrations

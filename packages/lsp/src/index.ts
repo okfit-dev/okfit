@@ -10,6 +10,8 @@ export { toLspLocation, toLspRange } from "./convert/range.js";
 export { LspError } from "./errors.js";
 export type { CodeActionOptions } from "./features/actions.js";
 export { registerCodeActions } from "./features/actions.js";
+export type { BundlesResult, DeclaredBundle } from "./features/bundles.js";
+export { BUNDLES_REQUEST, registerBundles } from "./features/bundles.js";
 export type { RevalidateResult } from "./features/commands.js";
 export { registerCommands } from "./features/commands.js";
 export type {

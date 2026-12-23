@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,7 +10,17 @@ const host = vi.hoisted(() => ({
 	trusted: true,
 	folders: [] as Array<string>,
 	serverPath: "" as string,
-	built: [] as Array<{ server: unknown; options: { initializationOptions?: unknown } }>,
+	built: [] as Array<{
+		server: unknown;
+		options: {
+			initializationOptions?: unknown;
+			middleware?: {
+				executeCommand?: (command: string, args: Array<unknown>, next: () => unknown) => Promise<unknown>;
+			};
+		};
+	}>,
+	/** What the server answers a request with. */
+	answer: (() => undefined) as (method: string, params: unknown) => unknown,
 	errors: [] as Array<string>,
 }));
 
@@ -34,10 +45,15 @@ vi.mock("vscode", () => ({
 }));
 
 vi.mock("vscode-languageclient/node", () => ({
+	// The real codes and error class, which the middleware tells apart, from the library's own dependency: the library
+	// itself cannot load outside the extension host.
+	...createRequire(realpathSync(new URL("../node_modules/vscode-languageclient/package.json", import.meta.url)))(
+		"vscode-languageserver-protocol",
+	),
 	TransportKind: { stdio: 0 },
 	LanguageClient: class {
 		readonly initializeResult = { capabilities: { experimental: { okfitConcepts: true } } };
-		constructor(_id: string, _name: string, server: unknown, options: { initializationOptions?: unknown }) {
+		constructor(_id: string, _name: string, server: unknown, options: (typeof host.built)[number]["options"]) {
 			host.built.push({ server, options });
 		}
 		start() {
@@ -45,6 +61,9 @@ vi.mock("vscode-languageclient/node", () => ({
 		}
 		stop() {
 			return Promise.resolve();
+		}
+		async sendRequest(method: string, params: unknown) {
+			return host.answer(method, params);
 		}
 	},
 }));
@@ -183,4 +202,51 @@ describe("startClient with a host Node older than the bundled server's floor", (
 		await startClient(deps);
 		expect(host.built[0]?.server).toEqual({ command: settingBin, args: ["--stdio"], transport: 0 });
 	});
+});
+
+// A server command run from a quick fix goes through `vscode-languageclient`, whose own failure dialog shows the server's
+// message as it is, links included. The middleware answers for the command instead.
+describe("a server command the language client runs itself", () => {
+	const run = async () => {
+		host.built.length = 0;
+		host.errors.length = 0;
+		host.trusted = true;
+		await startClient(deps);
+		return host.built[0]?.options.middleware?.executeCommand?.(
+			"okfit.lsp.applyMigrationFix",
+			["file:///a.md", "x"],
+			() => {
+				throw new Error("the library's own path was taken");
+			},
+		);
+	};
+
+	it("answers what the server answered", async () => {
+		host.answer = (method, params) => ({ method, params });
+		expect(await run()).toEqual({
+			method: "workspace/executeCommand",
+			params: { command: "okfit.lsp.applyMigrationFix", arguments: ["file:///a.md", "x"] },
+		});
+		expect(host.errors).toEqual([]);
+	});
+
+	it("shows one error without the links of the server's message, and does not reject", async () => {
+		host.answer = () => {
+			throw new Error("types.[Fix it](command:workbench.action.terminal.new)");
+		};
+		expect(await run()).toBeUndefined();
+		expect(host.errors).toEqual(["types.[Fix it] (command:workbench.action.terminal.new)"]);
+	});
+
+	it.each(["PendingResponseRejected", "ConnectionInactive"] as const)(
+		"says nothing when the client went away while it ran (%s), as the library does",
+		async (code) => {
+			const { ErrorCodes, ResponseError } = await import("vscode-languageclient/node");
+			host.answer = () => {
+				throw new ResponseError(ErrorCodes[code], "Client is not running");
+			};
+			expect(await run()).toBeUndefined();
+			expect(host.errors).toEqual([]);
+		},
+	);
 });

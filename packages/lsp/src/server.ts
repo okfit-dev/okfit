@@ -11,6 +11,7 @@ import type { Duration } from "effect";
 import { Cause, Deferred, Effect, Exit, Option, Queue, Scope } from "effect";
 import { URI_OPTIONS } from "./convert/platform.js";
 import { registerCodeActions } from "./features/actions.js";
+import { registerBundles } from "./features/bundles.js";
 import { registerCommands } from "./features/commands.js";
 import { notifyBundleChanged, registerConcepts } from "./features/concepts.js";
 import { makeDiagnosticsFeature, makeRevalidatePublisher } from "./features/diagnostics.js";
@@ -105,7 +106,7 @@ const INITIALIZE_RESULT: InitializeResult = {
 		codeActionProvider: { codeActionKinds: [...OKFIT_CODE_ACTION_KINDS] },
 		executeCommandProvider: { commands: [...OKFIT_COMMANDS] },
 		inlayHintProvider: true,
-		experimental: { okfitConcepts: true },
+		experimental: { okfitConcepts: true, okfitBundles: true },
 	},
 	serverInfo: { name: "okfit-lsp", version: LSP_VERSION },
 };
@@ -217,6 +218,7 @@ const serveUnder = (
 						serveScope,
 					),
 				),
+			onSetChanged: (folder) => notifyBundleChanged(traced, folder, "set"),
 			onFolderDropped: publisher.clearSet,
 			// A root whose entry changed, or whose config an event accepted, is warmed up afresh by the next `okfit/concepts`.
 			onEntryChanged: (handle) => forgetWarmup(handle.bundleRoot),
@@ -263,6 +265,7 @@ const serveUnder = (
 			// A client takes no request from the server before it has sent `initialized`.
 			() => capabilityBox.watchProfiles && capabilityBox.initialized,
 			Effect.succeed([grantsFile]),
+			registry.mountPaths,
 		);
 		watchersBox.sync = watchers.sync;
 		yield* traced.onInitialize((params) =>
@@ -328,6 +331,7 @@ const serveUnder = (
 		yield* registerWorkspaceSymbols(traced, registry, feature.documents);
 		const conceptsFeature = yield* registerConcepts(traced, registry);
 		conceptsBox.forgetWarmup = conceptsFeature.forgetWarmup;
+		yield* registerBundles(traced, registry);
 		yield* registerCodeActions(traced, registry, feature.documents, {
 			disabledSupport: () => capabilityBox.disabledSupport,
 		});
