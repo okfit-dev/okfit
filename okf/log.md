@@ -48,6 +48,9 @@
 * Updated The MCP server serves the bundle set one bundle per call, chosen by a bundle input
 * Updated The language server serves every present bundle, one bundle per document, chosen by path
 * Updated Two narrow interrupt windows in the LSP session registry are documented, not closed
+* Updated Tests live in __test__/, never in src/
+* Updated Tests run in tiers chosen by file name and three named lists, and e2e children run built siblings
+* Updated Contributor guide -- making a pull request
 
 ## 2026-12-22
 

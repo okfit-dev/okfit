@@ -2,66 +2,16 @@
  * @module-tag e2e
  */
 
-import { execFileSync } from "node:child_process";
+// The cases that read the repository's own okf/ bundle are in server-lifecycleBundle.e2e.test.ts.
+
 import { resolve } from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
-import { McpProcess } from "@effected/mcp-kit/testing";
 import { Effect } from "effect";
-import { ChildProcess } from "effect/process";
-import { CLI_BIN, MCP_BIN, REPO_ROOT, SIBLINGS_IMPORT } from "./utils/bins.js";
+import { ENV, INITIALIZE, readResponse, spawnMcp } from "./utils/session.js";
 import { readUntilErrorCode } from "./utils/wire.js";
 
 const MISSING_BUNDLE_FIXTURE = resolve(import.meta.dirname, "..", "fixtures", "missing-bundle");
-
-/**
- * Spawns the built bin as a long-lived server over `@effected/mcp-kit/testing`'s
- * `McpProcess`, which provides `send`/`nextLine`/`closeStdin`/`exitCode`/
- * `stderrSoFar` plus `readUntilResponse` (used below to skip past
- * interleaved notifications).
- */
-const spawnMcp = (env: Readonly<Record<string, string>>) =>
-	McpProcess.spawn(ChildProcess.make(process.execPath, [...SIBLINGS_IMPORT, MCP_BIN], { env }));
-
-const ENV = {
-	PATH: process.env.PATH ?? "",
-	HOME: process.env.HOME ?? "",
-	NO_COLOR: "1",
-	OKFIT_PROJECT_DIR: REPO_ROOT,
-} as const;
-
-const INITIALIZE = {
-	jsonrpc: "2.0",
-	id: 1,
-	method: "initialize",
-	params: {
-		protocolVersion: "2025-11-25",
-		capabilities: {},
-		clientInfo: { name: "okfit-e2e", version: "0.0.0" },
-	},
-} as const;
-
-const STATELESS_META = {
-	"io.modelcontextprotocol/protocolVersion": "2026-07-28",
-	"io.modelcontextprotocol/clientCapabilities": {},
-	"io.modelcontextprotocol/clientInfo": { name: "okfit-e2e", version: "0.0.0" },
-} as const;
-
-/**
- * This server sends `notifications/tools/list_changed` and (once, sometimes
- * twice -- once per registered resource layer) `notifications/resources/list_changed`
- * after boot, and their arrival on stdout interleaves with the next
- * request/response pair rather than always preceding it -- reproduced
- * directly against the built bin, where a `validate_bundle` call (slow
- * enough to leave room for the notification) received three notification
- * lines before its own response. `@effected/mcp-kit/testing`'s `McpProcess.readUntilResponse`
- * is exactly this: it reads past interleaved notifications to the matching
- * id and returns `{ response, seen }`, `seen` carrying every line read along
- * the way (notifications included) for the one case below that wants to
- * inspect all of them.
- */
-const readResponse = (server: McpProcess, id: number) =>
-	Effect.map(server.readUntilResponse(id), ({ response }) => response);
 
 describe("server lifecycle", () => {
 	it.effect("completes the initialize handshake and lists eight tools over real stdio", () =>
@@ -148,95 +98,6 @@ describe("server lifecycle", () => {
 			assert.notOk(stderr.includes('"method"'));
 			assert.ok(stderr.includes("could not load the bundle"));
 			yield* server.closeStdin;
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-	);
-
-	it.effect("answers server/discover on 2026-07-28 with no handshake, then serves a tool call", () =>
-		Effect.gen(function* () {
-			const server = yield* spawnMcp(ENV);
-			yield* server.send({ jsonrpc: "2.0", id: 1, method: "server/discover", params: { _meta: STATELESS_META } });
-			const discovered = (yield* readResponse(server, 1)) as {
-				readonly result: { readonly supportedVersions: ReadonlyArray<string>; readonly instructions?: string };
-			};
-			assert.deepStrictEqual(discovered.result.supportedVersions, ["2026-07-28", "2025-11-25", "2025-06-18"]);
-			assert.ok((discovered.result.instructions ?? "").length > 0);
-			yield* server.send({
-				jsonrpc: "2.0",
-				id: 2,
-				method: "tools/call",
-				params: { name: "describe_vocabulary", arguments: {}, _meta: STATELESS_META },
-			});
-			const called = (yield* readResponse(server, 2)) as {
-				readonly result: {
-					readonly resultType?: string;
-					readonly structuredContent?: unknown;
-					readonly isError?: boolean;
-				};
-			};
-			assert.strictEqual(called.result.resultType, "complete");
-			assert.notOk(called.result.isError);
-			assert.ok(called.result.structuredContent);
-			const stderr = yield* server.stderrSoFar;
-			assert.strictEqual(stderr, "");
-			yield* server.closeStdin;
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-	);
-
-	// Cross-checks §5.7's envelope construction against the CLI's own
-	// (`okfit validate --format json`) run over the same repo root, so a
-	// drift between the two is caught. The warning count is NOT hard-coded
-	// (contract gate 9; Task E1 changes it from ten to eleven): the two runs
-	// are compared to each other rather than to a literal.
-	it.effect("validate_bundle over the wire matches okfit validate's own exit_code and diagnostic counts", () =>
-		Effect.gen(function* () {
-			const server = yield* spawnMcp(ENV);
-			yield* server.send(INITIALIZE);
-			yield* readResponse(server, 1);
-			yield* server.send({ jsonrpc: "2.0", method: "notifications/initialized" });
-			yield* server.send({
-				jsonrpc: "2.0",
-				id: 2,
-				method: "tools/call",
-				params: { name: "validate_bundle", arguments: {} },
-			});
-			const response = (yield* readResponse(server, 2)) as {
-				readonly result: {
-					readonly structuredContent: {
-						readonly exit_code: number;
-						readonly summary: {
-							readonly lint_warnings: number;
-							readonly concepts: number;
-							readonly conformance_errors: number;
-						};
-					};
-				};
-			};
-			const envelope = response.result.structuredContent;
-			yield* server.closeStdin;
-
-			const cliOutput = execFileSync(
-				process.execPath,
-				[...SIBLINGS_IMPORT, CLI_BIN, "validate", "--root", ".", "--format", "json"],
-				{
-					cwd: REPO_ROOT,
-					env: { PATH: ENV.PATH, HOME: ENV.HOME, NO_COLOR: "1" },
-					encoding: "utf8",
-				},
-			);
-			const cliEnvelope = JSON.parse(cliOutput) as {
-				readonly exit_code: number;
-				readonly summary: {
-					readonly lint_warnings: number;
-					readonly concepts: number;
-					readonly conformance_errors: number;
-				};
-			};
-
-			assert.strictEqual(envelope.exit_code, cliEnvelope.exit_code);
-			assert.strictEqual(envelope.summary.lint_warnings, cliEnvelope.summary.lint_warnings);
-			assert.strictEqual(envelope.summary.concepts, cliEnvelope.summary.concepts);
-			assert.strictEqual(envelope.exit_code, 0);
-			assert.strictEqual(envelope.summary.conformance_errors, 0);
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	);
 

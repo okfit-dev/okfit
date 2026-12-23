@@ -11,6 +11,8 @@
  * - `fast`: the packages {@link FAST_BUILD_READS} names, which are the non-e2e test files that read built output.
  * - `e2e`: the bin packages the e2e files spawn and the `@okfit/*` packages they load from built output,
  *   {@link E2E_BUILDS}.
+ * - `okf`: the `okfit` and `okfit-mcp` bins, which its e2e files spawn, and what they load, {@link OKF_BUILDS}.
+ *   `okf:check`, the other half of `ci:okf`, runs the bin from source.
  *
  * Neither the `fast` nor the `e2e` tier type-checks or builds the rest of the workspace. On a pull request the Savvy
  * Web bot's `Build` lane (`.github/workflows/silk.yml`) runs `ci:build`, and that is what type-checks and builds every
@@ -70,6 +72,15 @@ export const E2E_BUILDS: ReadonlyArray<string> = [
 	"@okfit/profiles",
 ];
 
+/** The `okfit` and `okfit-mcp` bin packages and their `@okfit/*` closure, which the okf tier builds. */
+export const OKF_BUILDS: ReadonlyArray<string> = [
+	"@okfit/cli",
+	"@okfit/mcp",
+	"@okfit/core",
+	"@okfit/engine",
+	"@okfit/profiles",
+];
+
 /** The package names whose build `tier` needs, or `undefined` for the whole workspace. */
 export const buildPackages = (tier: Tier | undefined): ReadonlyArray<string> | undefined => {
 	switch (tier) {
@@ -77,6 +88,8 @@ export const buildPackages = (tier: Tier | undefined): ReadonlyArray<string> | u
 			return [...new Set(FAST_BUILD_READS.values())].sort();
 		case "e2e":
 			return E2E_BUILDS;
+		case "okf":
+			return OKF_BUILDS;
 		case "release":
 		case undefined:
 			return undefined;

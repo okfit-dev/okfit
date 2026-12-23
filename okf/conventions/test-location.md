@@ -4,14 +4,14 @@ title: Tests live in __test__/, never in src/
 description: Every package's tests sit under __test__/; nothing under src/ is a test file.
 status: stable
 generated:
-  by: human:spencer
-  at: 2026-12-10T03:10:04Z
+  by: okfit/claude-code
+  at: 2026-12-23T06:34:47Z
 tags:
   - testing
 stale_after: "2026-12-05T00:00:00Z"
 x-okfit-integrity:
   generated:
-    body: 1ddd8d818bb77f24
+    body: 6c03ee4fac65a1d2
 ---
 
 # Tests live in __test__/, never in src/
@@ -36,6 +36,10 @@ run in tiers](../decisions/test-tiers.md)):
 - A file that only a release should run, or whose depth changes what it checks,
   is added to `RELEASE_ONLY_TESTS` or `DEPTH_AWARE_TESTS` in
   `lib/scripts/test-tiers.ts`.
+- A test that reads this repository's own `okf/` goes in a file of its own,
+  added to `OKF_TESTS` in `lib/scripts/test-tiers.ts`: it belongs to the `okf`
+  tier, and the other CI lanes are meant to run without the bundle. Nothing
+  scans for a reader that is not listed.
 
 ## Why
 

@@ -6,6 +6,7 @@ import type { TestProjectConfiguration } from "vitest/config";
 import { configDefaults, defineConfig } from "vitest/config";
 import {
 	DEPTH_AWARE_TESTS,
+	OKF_TESTS,
 	PROJECTS,
 	RELEASE_ONLY_TESTS,
 	ownedBy,
@@ -16,8 +17,8 @@ import {
 } from "./lib/scripts/test-tiers.js";
 
 /**
- * `OKFIT_TEST_TIER` splits the suite (`fast`, `e2e`, `release`; unset runs everything), and
- * `lib/scripts/test-tiers.ts` holds the rules and the two named lists. Files leave a tier through each project's own
+ * `OKFIT_TEST_TIER` splits the suite (`fast`, `e2e`, `release`, `okf`; unset runs everything), and
+ * `lib/scripts/test-tiers.ts` holds the rules and the three named lists. Files leave a tier through each project's own
  * `include` and `exclude`, never through a tag filter, and a project with nothing to run under a tier is dropped.
  * The config refuses to load when a listed file no longer exists, so a rename cannot drop a file from every tier.
  */
@@ -25,6 +26,7 @@ const root = fileURLToPath(new URL(".", import.meta.url));
 validateLists({
 	releaseOnly: RELEASE_ONLY_TESTS,
 	depthAware: DEPTH_AWARE_TESTS,
+	okf: OKF_TESTS,
 	exists: (file) => existsSync(join(root, file)),
 });
 const tier = parseTier(process.env.OKFIT_TEST_TIER);
@@ -37,6 +39,10 @@ const project = ({ name, dir, setupFiles }: (typeof PROJECTS)[number]): TestProj
 		files: testFilesOf(root, dir),
 		releaseOnly: ownedBy(RELEASE_ONLY_TESTS, dir),
 		depthAware: ownedBy(DEPTH_AWARE_TESTS, dir),
+		// TEMPORARY, until the Savvy Web bot's OKF lane runs `ci:okf` on every pull request: the okf files also stay in
+		// the `fast` and `e2e` tiers, so that a required check still runs them. Revert before the recipe ignores `okf/`,
+		// and write `ownedBy(OKF_TESTS, dir)` here again.
+		okf: tier === "okf" ? ownedBy(OKF_TESTS, dir) : [],
 	});
 	if (selection === null) return null;
 	return {
