@@ -7,6 +7,7 @@ import { UntrustedText } from "@effected/kit";
  * @packageDocumentation
  */
 
+import type { BundleEntry } from "@okfit/engine";
 import { BundleReadOnlyError, readOnlySource, untrustedLine } from "@okfit/engine";
 import { Option } from "effect";
 
@@ -29,13 +30,13 @@ export interface RefusalData {
 /** The JSON-RPC "request failed" code every refusal uses. */
 const REQUEST_FAILED = -32803;
 
-/** The text of the `BundleReadOnlyError` for `handle`'s bundle at the access the registry holds for it. */
+/** The text of the `BundleReadOnlyError` for `entry`, as one plain line. */
+export const readOnlyReasonOf = (entry: BundleEntry): string =>
+	untrustedLine(new BundleReadOnlyError({ bundle: entry.name, root: entry.root, ...readOnlySource(entry) }).message);
+
+/** {@link readOnlyReasonOf} for `handle`'s bundle at the access the registry holds for it. */
 export const readOnlyReason = (handle: SessionHandle): string =>
-	new BundleReadOnlyError({
-		bundle: handle.name,
-		root: handle.bundleRoot,
-		...readOnlySource({ ...handle.entry, access: handle.access }),
-	}).message;
+	readOnlyReasonOf({ ...handle.entry, access: handle.access });
 
 const refusal = (message: string, data: RefusalData): LspError => new LspError({ code: REQUEST_FAILED, message, data });
 

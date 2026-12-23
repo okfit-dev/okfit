@@ -11,6 +11,8 @@ const read = (...parts: ReadonlyArray<string>) => readFileSync(join(root, ...par
 const mirror = read("src", "tree", "wire.ts");
 const serverConcepts = read("..", "packages", "lsp", "src", "features", "concepts.ts");
 
+const serverBundles = read("..", "packages", "lsp", "src", "features", "bundles.ts");
+
 /** The members of `interface <name>` in `source`, as `name: type`, with comments, layout and optionality gone. */
 const membersOf = (source: string, name: string): ReadonlyArray<string> => {
 	const body = new RegExp(`export interface ${name} \\{\\n([\\s\\S]*?)\\n\\}`, "u").exec(source)?.[1];
@@ -29,10 +31,28 @@ const membersOf = (source: string, name: string): ReadonlyArray<string> => {
 };
 
 describe("the wire types copied from the language server", () => {
-	it.each(["BundleSummary", "ConceptsResult", "BundleChangedParams"])("%s is the server's", (name) => {
-		const members = membersOf(serverConcepts, name);
+	it.each([
+		["BundleSummary", serverConcepts],
+		["ConceptsResult", serverConcepts],
+		["BundleChangedParams", serverConcepts],
+		["DeclaredBundle", serverBundles],
+		["BundlesResult", serverBundles],
+	])("%s is the server's", (name, server) => {
+		const members = membersOf(server, name);
 		expect(members.length).toBeGreaterThan(0);
 		expect(membersOf(mirror, name)).toEqual(members);
+	});
+
+	it("the method names are the server's", () => {
+		for (const [constant, server] of [
+			["CONCEPTS_REQUEST", serverConcepts],
+			["BUNDLE_CHANGED_NOTIFICATION", serverConcepts],
+			["BUNDLES_REQUEST", serverBundles],
+		] as const) {
+			const line = new RegExp(`^export const ${constant} = "okfit/[A-Za-z]+";$`, "mu");
+			expect(line.exec(server)?.[0]).toBeDefined();
+			expect(line.exec(mirror)?.[0]).toBe(line.exec(server)?.[0]);
+		}
 	});
 
 	it("ConceptSummary has the server's members (the copy reads `status` and the vocabularies more loosely)", () => {

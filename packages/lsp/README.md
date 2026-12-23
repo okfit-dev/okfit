@@ -83,6 +83,12 @@ prefixes to implementations.
   root's diagnostics and after that root's session is dropped, so a client
   knows when to re-fetch `okfit/concepts`. The server advertises support with
   `experimental: { okfitConcepts: true }` in `initialize`'s result.
+- **`okfit/bundles`** (request, params `{}`) answers every bundle the workspace
+  declares, present or not: its name, path, ownership, access, state, purpose,
+  description and concept count, why it is read-only, and the checkout that
+  `okfit bundles mount` would put in place when it is missing. A bundle that is
+  not mounted or invalid is a row, never an error. The server advertises support
+  with `experimental: { okfitBundles: true }`.
 
 ## Commands
 

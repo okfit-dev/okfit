@@ -265,6 +265,9 @@ src/
                        okfit/concepts request and okfit/bundleChanged
                        notification, okfit's own protocol extensions for an
                        editor's concept explorer (see Custom methods below)
+    bundles.ts      -- registerBundles(transport, registry): the okfit/bundles
+                       request, a DeclaredBundle row per declared bundle,
+                       present or not (see Custom methods below)
     names.ts        -- OKFIT_COMMANDS, OKFIT_CODE_ACTION_KINDS: the command
                        ids and code action kinds server.ts advertises in
                        INITIALIZE_RESULT.capabilities, shared with the
@@ -488,7 +491,7 @@ phase 6); `notifyBundleChanged` (same file) sends `okfit/bundleChanged`. Both
 are okfit protocol extensions, named with the `okfit/` prefix since the LSP
 specification reserves `$/` for its own and leaves vendor prefixes to
 implementations. `INITIALIZE_RESULT.capabilities.experimental` advertises
-`{ okfitConcepts: true }` so a client can feature-detect.
+`{ okfitConcepts: true, okfitBundles: true }` so a client can feature-detect.
 
 - **`okfit/concepts`** (over the whole set: every present bundle is warmed up and
   answered) first warms up: every current workspace folder
@@ -528,6 +531,14 @@ implementations. `INITIALIZE_RESULT.capabilities.experimental` advertises
   is `Derive.isStale` against `now` read once per request; `tier` and
   `integrity` come from the session's trust signals. Concepts are
   sorted by type, then title, then id; bundles by root.
+- **`okfit/bundles`** (`registerBundles`, `features/bundles.ts`) resolves every
+  folder's set (`registry.refreshFolder`, nothing warmed up) and answers the
+  engine's `bundleRows` over it, a not-mounted or invalid bundle included: a row,
+  never an error. Rows are in declaration order, one per root across folders with
+  the narrowest access. The count comes from the bundle a session holds, else from
+  disk. Texts are cleaned here (`untrustedLine`, the path `verbatim`), and
+  `readOnlyReason` and `mount` (a missing checkout okfit manages) are added. A
+  folder whose set does not resolve has no rows.
 - **`okfit/bundleChanged`** is sent from the registry's own `onRevalidate` and
   `onDispose` callbacks (`server.ts`), after `publisher.publish`/`.clear`
   respectively -- never from `features/diagnostics.ts` itself -- so a client

@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T04:06:29Z
+  at: 2026-12-23T04:09:40Z
 x-okfit-integrity:
   generated:
-    body: 949276e9c8703643
+    body: d4cb261d0a5e0373
 ---
 
 # LSP
@@ -263,7 +263,8 @@ own extensions and leaves vendor prefixes to implementations. The
 [VS Code Extension](vscode-extension.md)'s OKF Concepts tree view and
 Language Status item are the first consumer.
 `INITIALIZE_RESULT.capabilities.experimental` advertises `{ okfitConcepts:
-true }` so a client can feature-detect the pair before calling either.
+true, okfitBundles: true }`: the first for this pair, the second for
+`okfit/bundles` below, so a client can feature-detect before calling either.
 `okfit/concepts` warms up every current workspace folder that has never
 been resolved, and runs a first `full` revalidate for any bundle root that
 has never loaded -- **at most once per bundle root per session**: the root
@@ -287,6 +288,20 @@ registry's own revalidate and dispose callbacks, after diagnostics for the
 same change have already published, so a client that re-fetches
 `okfit/concepts` on this notification never races the diagnostics it would
 otherwise cross-reference.
+
+`okfit/bundles` (`src/features/bundles.ts#registerBundles`) answers every bundle
+the workspace folders' sets declare, present or not, where `okfit/concepts`
+answers loaded bundles only. A row has the `root`, `rootUri`, `name`, `path`,
+`own`, `access`, `state` (`present`, `not-mounted` or `invalid`), `purpose`,
+`description` and `concepts` the engine's `bundleRows` gives, the helper MCP's
+`list_bundles` answers from too. It adds `readOnlyReason`, why the server refuses
+an edit, for a `read` bundle, and `mount`, the checkout to pass to
+`okfit bundles mount`, for a not-mounted bundle whose checkout okfit manages and
+is missing. A bundle that is not mounted, invalid or cannot be loaded is a row
+with `concepts: null`, never an error. Every request resolves each folder's set
+afresh and warms nothing up. Rows are in declaration order, and a root two
+folders declare is one row with the narrowest access. Names and prose come from other repositories,
+so each is one plain line; a client shows them as text, never as markdown.
 
 ## The transport seam
 
