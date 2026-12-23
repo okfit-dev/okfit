@@ -34,6 +34,7 @@ import { HostRestriction } from "./owner.js";
 import type { ProfileProse } from "./prose.js";
 import { NO_PROFILE_PROSE, profileProseOf } from "./prose.js";
 import type { BundleSetConfigError } from "./set.js";
+import { mergeResolvedConfig } from "./severityLayers.js";
 import type { WorkingRepositoryJudgement } from "./workingRepository.js";
 import { judgeWorkingRepository, judgedConfigFiles } from "./workingRepository.js";
 
@@ -171,7 +172,7 @@ export interface ResolveProjectConfigInput {
 }
 
 /**
- * `DEFAULTS < the file's profile < the file`: resolves the profile the file names through the {@link ProfileResolver} (`bundle.profile`, else the
+ * `DEFAULTS < the file's profile < the severity layers < the file` (`mergeConfig`): resolves the profile the file names through the {@link ProfileResolver} (`bundle.profile`, else the
  * default; `"none"` skips it), warns about an unknown name and continues with defaults (K-4), and merges. The one
  * step `resolveProjectConfig` and a mounted bundle's governing config share.
  *
@@ -232,16 +233,12 @@ export const mergeWithProfile = (
 				profileDigestMatches = outcome.digestMatches;
 			}
 		}
-		const base = Option.match(profile, {
-			onNone: () => OkfitConfig.DEFAULTS,
-			onSome: (p) => OkfitConfig.merge(OkfitConfig.DEFAULTS, p.config),
-		});
 		const profileProse = Option.match(profile, {
 			onNone: () => NO_PROFILE_PROSE,
 			onSome: (p) => profileProseOf(p.config, file),
 		});
 		return {
-			config: OkfitConfig.merge(base, file),
+			config: yield* mergeResolvedConfig(Option.getOrUndefined(profile)?.config, file),
 			profile,
 			profileName,
 			profileProse,

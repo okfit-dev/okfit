@@ -53,6 +53,7 @@ export {
 	resolveBundleSet,
 	selectBundles,
 } from "./config/set.js";
+export { mergeResolvedConfig } from "./config/severityLayers.js";
 export { classifyLink } from "./confinement.js";
 export type { ContextResult, ContextRunOptions } from "./context/run.js";
 export { runContext } from "./context/run.js";

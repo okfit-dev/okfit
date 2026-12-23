@@ -44,9 +44,14 @@ src/
                               project's own bundle (MCP `describe_vocabulary`, the LSP hover; the CLI cleans every string)
     resolve.ts             -- resolveProjectConfig, DEFAULT_PROFILE_NAME (a profile name resolves through `ProfileResolver`, so
                               `ResolvedProjectConfig.profile` is `Option<LoadedProfile>` and every caller's R carries it)
-                              (and mergeWithProfile, `@internal`: DEFAULTS < profile < file, shared with set.ts; resolveProjectConfig
+                              (and mergeWithProfile, `@internal`: resolves the profile and merges through severityLayers.ts, shared with set.ts; resolveProjectConfig
                               is `readProjectConfigFile`, then `readLocalConfigFile` when `projectFilePathOf` names a file and
                               `noLocal` is not set (with `noLocal`, `readWithheldLocalFile`), then `resolveProjectConfigFrom`, which reads no config file but asks where the config sits; all `@internal`)
+    severityLayers.ts      -- mergeConfig (`@internal`, pure): the one merge of a config, DEFAULTS < profile < layers < file; mergeResolvedConfig
+                              (`@public`): the same under the layers in force, for `mergeWithProfile` and `okfit init`. Do not merge a profile
+                              under a file anywhere else. SeverityLayer / SeverityLayers (`@internal` Context.Reference, empty by default): a
+                              layer sets levels for the codes it lists, above the profile's `[lint]` and below the project's; only a test puts
+                              one in place, and a test pins that no front end names it
     owner.ts               -- ProcessOwner (`@public` Context.Reference: the uid a front end provides from `process.getuid?.()`; the engine reads no
                               `process`; the default is "not known", which holds all profile code), processOwnerOf (`@public`: the value a front end
                               provides, asking explicitly for the working directory's owner only when the platform has no uid), HostRestriction (`@public`: a host that holds all profile code, e.g. an editor in restricted mode, gives

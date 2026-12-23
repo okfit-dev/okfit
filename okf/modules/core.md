@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T19:58:47Z
+  at: 2026-12-23T05:05:39Z
 x-okfit-integrity:
   generated:
-    body: 48641b0ebd9d0656
+    body: eb7bd807b81454f6
 ---
 
 # Core
@@ -104,7 +104,8 @@ target, resolved from its concept's directory, lands outside the bundle
 root as an external reference: no graph node and no `broken-links`
 diagnostic, exactly like a URL (`packages/core/README.md:26`).
 `OkfitConfig.merge` deep-merges tables, applied `DEFAULTS < profile < file`
-by the caller (`packages/core/README.md:15-24`). A type's `shape` is the one
+by the caller (`packages/core/README.md:15-24`); in the engine that caller is one function, which can also put
+[severity layers](engine.md#severity-layers) between the profile and the file. A type's `shape` is the one
 key with a merge rule of its own ([below](#document-shapes)). The `[lint]` table's
 sixty-one keys, including `generated_at_drift`, `generated_missing`,
 `verified_before_change` (default `warn`) and the

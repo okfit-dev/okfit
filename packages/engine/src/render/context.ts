@@ -9,6 +9,7 @@ import type { ProfileProse } from "../config/prose.js";
 import { NO_PROFILE_PROSE, isProfileProse } from "../config/prose.js";
 import { scaffoldsOf } from "../config/scaffolds.js";
 import type { BundleState } from "../config/set.js";
+import { mergeConfig } from "../config/severityLayers.js";
 import type { ProfileStanding } from "../grants/held.js";
 import { HeldReason, NO_STANDING, ProfileGrantState } from "../grants/held.js";
 import type { LoadedProfile } from "../profiles/load.js";
@@ -489,10 +490,8 @@ export const describeProfile = (input: {
 }): ProfileDescription => {
 	const { config, profile, profileProse } = input;
 	const standing = input.standing ?? NO_STANDING;
-	const base = Option.match(profile, {
-		onNone: () => OkfitConfig.DEFAULTS,
-		onSome: (loaded) => OkfitConfig.merge(OkfitConfig.DEFAULTS, loaded.config),
-	});
+	// What the types and tags were before the project's files: no layer declares one, so none takes part.
+	const base = mergeConfig({ profile: Option.getOrUndefined(profile)?.config });
 	const scaffolds = scaffoldsOf(config, profile);
 	const types = new Map(
 		Object.keys(config.types ?? {}).map((name) => {

@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T04:14:14Z
+  at: 2026-12-23T05:05:39Z
 x-okfit-integrity:
   generated:
-    body: 11477be514506b55
+    body: 958e94b7470ca6f2
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -512,6 +512,7 @@ roots, own findings), the `CheckoutEntry` list and the set's own findings.
 and the bundle's own files did not override (type and tag descriptions, guidance, field and value descriptions, by path), so
 a front end cleans them as another author's text even for the project's own bundle (`mcp`'s `describe_vocabulary`, the
 language server's hover); the project's own strings stay as written. `config/prose.ts` builds it in `mergeWithProfile`.
+
 `profiles/load.ts` (`loadProfile`, the one loader of every profile; [the profile contract](../interfaces/profile-contract.md), [why](../decisions/profile-contract.md)) refuses a profile whole (`ProfileRejected`) whose module returns anything but `{ checks: [...] }` of checks
 with string ids and codes (`code-failed`), whose checks differ from its manifest in codes (as a set), scope, kind, requires,
 status (a registered check is `implemented`) or source (`profile`), (a profile that does not match its manifest is refused whole). The five codes `software-project` once had bare are namespaced
@@ -550,6 +551,26 @@ envelope builders in `render/` take the optional `bundles`, `config_sources`,
 `init`'s `.gitignore` step. `confinement.ts#classifyLink` words a refused link ([A
 refused link is classified by the file's whole real
 path](../decisions/refused-link-classes.md)).
+
+### Severity layers
+
+`config/severityLayers.ts#mergeConfig` is the one merge of a config: `DEFAULTS < profile < layers < file`, where `file` is the
+project's file with its local overlay over it. `mergeWithProfile` (every bundle's config) and `okfit init` reach it through
+`mergeResolvedConfig`, and `describeProfile` calls it for the profile's own share, so `okfit context` and a run cannot disagree.
+
+A `SeverityLayer` gives default levels to the codes it lists when something in the config selects it, which is what a
+posture or a style will be. The built-in list is empty, so today the merge is `DEFAULTS < profile < file`. The rules:
+
+- A code's level, highest first: an override that selects the file, the project's `[lint]`, the layer, the profile's `[lint]`,
+  the code's default. The layer ends up in the merged `[lint]` table, so `OkfitConfig.severityFor` needs no knowledge of it.
+- The `default` of a family table in the project's `[lint]` (`[lint.markdown]`) speaks for every code of the family, so the
+  layer's levels for that family are left out.
+- `levels` is given the config merged without layers: the profile or the file may select a layer, and no layer sees another's
+  levels. A bundle mounted from elsewhere is judged by the layers its own config selects.
+- Two layers that list one code, or a layer that sets a code outside its list (a family's `default` included), is a defect that
+  names the layer.
+- A layer is okfit's own. `SeverityLayers` is an internal `Context.Reference` that only a test provides: no front end names
+  it, no config key or variable reaches it, and a profile cannot add one.
 
 ## Mounts
 

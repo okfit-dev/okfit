@@ -38,6 +38,8 @@
 * Updated The software-project vocabulary grows from what migrations could not express
 * Updated mount holds a submodule's pin, update moves and stages it, and okfit never commits in the consumer repository
 * Updated okfit manages only the checkouts that declare a kind, and shares nothing with silk's .repos/
+* Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context
+* Updated Core
 
 ## 2026-12-22
 

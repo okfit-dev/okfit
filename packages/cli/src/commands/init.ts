@@ -17,6 +17,7 @@ import {
 	foldCheckFailures,
 	forDiagnostics,
 	knowledgeRepoTargets,
+	mergeResolvedConfig,
 	ownNameFromDirectory,
 	projectFrom,
 	provideConfig,
@@ -118,14 +119,6 @@ export const checkFlags = (input: InitInput): Effect.Effect<void, InitUsageError
 };
 
 /**
- * Stands in for the profile's config when the resolver answers `None`.
- * `OkfitConfig.merge` only visits `Object.keys(override)`
- * (`CORE/OkfitConfig.ts:229-245`), so merging this in leaves every other key
- * at the base's value — it exists only to satisfy `merge`'s signature.
- */
-const NO_PROFILE_CONFIG: OkfitConfig = { extensions: {} };
-
-/**
  * `bundle` and `bundle.profile`/`bundle.path` are all `optionalKey` in the
  * schema (`CORE/OkfitConfig.ts`), so the type checker sees `string |
  * undefined` two levels deep even though `OkfitConfig.DEFAULTS` always sets
@@ -174,9 +167,9 @@ const countsOf = (diagnostics: ReadonlyArray<RenderedDiagnostic>, concepts: numb
  *     difference from `validate`'s step 4), then `--bundle`/`--config-location`
  *     likewise, all three through `initWizard`. the resolver resolves `profileName`.
  *     `None` and `profileName !== "none"` warns (K-4); `"none"` is silent.
- *  5. `merged = OkfitConfig.merge(OkfitConfig.merge(DEFAULTS, profileConfig),
- *     fileConfig)`, `profileConfig` falling back to `NO_PROFILE_CONFIG` when
- *     no profile resolved.
+ *  5. `merged = mergeResolvedConfig(profileConfig, fileConfig)`, the merge every
+ *     command's own resolution uses, `profileConfig` being `undefined` when no
+ *     profile resolved.
  *  6. `projectRoot`/`bundleRoot` via `@okfit/engine`'s `config/anchor.ts`; `now = yield* Now`;
  *     `layout` is the resolved profile's `[layout]`, else the default
  *     profile's, resolved the same way.
@@ -300,11 +293,7 @@ export const initProgram = (input: InitInput, cwd: string) =>
 					yield* Console.error(`warning: unknown profile "${profileName}"; continuing with defaults`);
 				}
 
-				const profileConfig = Option.match(loaded, {
-					onNone: () => NO_PROFILE_CONFIG,
-					onSome: (resolved) => resolved.config,
-				});
-				const mergedBase = OkfitConfig.merge(OkfitConfig.merge(OkfitConfig.DEFAULTS, profileConfig), fileConfig);
+				const mergedBase = yield* mergeResolvedConfig(Option.getOrUndefined(loaded)?.config, fileConfig);
 				// The chosen bundle directory wins over every layer: it flows into the
 				// bundle root, the written config's `bundle.path`, and the self-validate.
 				const bundlePath = Option.isSome(input.addBundle) ? "." : answers.bundle;
