@@ -11,10 +11,10 @@ sources:
     title: The bundles mount command and its exit codes.
 generated:
   by: okfit/claude-code
-  at: 2026-11-30T06:11:57Z
+  at: 2026-12-23T20:56:09Z
 x-okfit-integrity:
   generated:
-    body: 6e7c82391d0b06c0
+    body: 143c8307f0f3d160
 ---
 
 # Mount bundles in CI
@@ -51,6 +51,9 @@ pins](../decisions/mount-pins.md) for what `mount` does and does not move.
    line>`.
 4. Run `okfit validate`. It validates every present bundle and the references
    between them.
+
+For a job that runs a review agent, [Run a review agent in CI over mounted
+bundles](review-agents-in-ci.md) says which bundles to mount and what to tell it.
 
 ## A job without access
 

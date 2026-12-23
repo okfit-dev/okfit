@@ -84,6 +84,9 @@
 * Added A project that adds the Betterleaks SDK can fail to install with npm ci or Yarn
 * Added Document shape
 * Updated Profiles
+* Updated Mount bundles in CI
+* Added Routers point into bundles and import nothing from a mount
+* Added Run a review agent in CI over mounted bundles
 
 ## 2026-12-22
 

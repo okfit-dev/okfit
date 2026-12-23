@@ -17,10 +17,10 @@ sources:
     title: The bundle set model slice 1 built.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T17:53:41Z
+  at: 2026-12-23T20:56:09Z
 x-okfit-integrity:
   generated:
-    body: 4c549b1c6c0e73a2
+    body: a7d67006d131f85f
   verified:
     by: human:spencer
     at: 2026-12-23T18:30:05Z
@@ -178,7 +178,10 @@ Slice 4 is four pieces, designed and built one at a time, in this order.
    changes. See [VS Code Extension](../modules/vscode-extension.md) and
    [LSP](../modules/lsp.md).
 
-Routers, authoring skills and publications learn about bundles along the way. The
+The plugin's skills and agents choose the bundle for a new concept and name it, and
+drive submit and settle. How a router links into a bundle is a
+[convention](../conventions/router-links.md), and a review agent in CI has a
+[runbook](../runbooks/review-agents-in-ci.md) (issue 451; built, not released). The
 publications rule (a private bundle rendering into a public surface) stays with
 this epic, which must first say how a bundle is marked private. A mounted bundle is checked for secrets
 by the project's rules ([decision](../decisions/secrets-through-betterleaks.md)).

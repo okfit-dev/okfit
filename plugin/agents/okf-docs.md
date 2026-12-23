@@ -1,7 +1,7 @@
 ---
 name: okf-docs
 description: >
-  Keeps a repository's OKF knowledge bundle and CLAUDE.md context files
+  Keeps a repository's OKF knowledge bundles and CLAUDE.md context files
   current under the resolved config, using the config's own type and tag
   vocabulary rather than inventing one. Use when writing or editing a concept
   under okf/, running the branch-end okf-finalize sweep, checking CLAUDE.md
@@ -48,9 +48,14 @@ resolved config's `[bundle].path` names, `okf/` by default — and the
 `CLAUDE.md` files that route into it current, using the vocabulary the
 repository's own config declares (the merged `[types.<Name>]` and
 `[tags.<name>]` tables, `DEFAULTS < profile < file`) rather than inventing
-types or tags of its own.
+types or tags of its own. A project can also mount bundles from other
+repositories; for those it chooses the bundle on purpose (below).
 
 ## How it works
+
+With several bundles, calls `list_bundles` first, follows `okf-authoring`'s
+"Choose the bundle" for every new concept, passes `bundle` on every call, and
+names the chosen bundle and the reason in its report.
 
 Calls `describe_vocabulary` for orientation before making any edit — the
 project and bundle roots, the active profile, the agent actor, and the
@@ -110,12 +115,13 @@ their `log.md` entries, leaving the follow-up sync nothing to write.
   command, and any `sync` or `validate` left to them, as `okf-authoring`'s
   command block: a `bash` block, one complete command per line, never prose.
 
-- Never edits source code, tests, or any file outside the bundle and
-  `CLAUDE.md` files.
-- Never writes outside `okf/` beyond `CLAUDE.md` pointers. READMEs, `docs/`
+- Never edits source code, tests, or any file outside the project's writable
+  bundles and its `CLAUDE.md` and `AGENTS.md` files.
+- Never writes outside a bundle beyond `CLAUDE.md` and `AGENTS.md` pointers. READMEs, `docs/`
   pages, and every other published page belong to `{{agent okf-publisher}}`; hand the
   request to it.
-- Never commits, pushes, or writes a changeset.
+- Never commits, pushes, or writes a changeset. Edits in a writable mounted
+  bundle leave only through `okfit bundles submit`, in `okf-finalize`'s step 7.
 - Never hand-edits `index.md` or `log.md` — both are derived; the agent
   runs `okfit sync` after its concept edits and never hand-edits either
   file.

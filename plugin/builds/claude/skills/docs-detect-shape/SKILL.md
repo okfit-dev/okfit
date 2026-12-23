@@ -33,6 +33,8 @@ Before writing, ask the user where each surface's `resource` points, offering th
 
 When this skill runs inside `okfit:okf-publisher`, stop after step 3 and report the recommendation; that agent never writes under `okf/`.
 
+In a project with several bundles, write them to the project's own bundle: its surfaces are this repository's docs. Say so in the report, and ask when the project has no bundle of its own.
+
 Gotchas:
 
 - **Never overwrite an existing Surface.** List `okf/surfaces/` first (or `list_concepts`); skip any file that exists and say so.
