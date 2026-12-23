@@ -1,6 +1,8 @@
 import type { Change, Fact, Source, SourceFamily } from "@effected/facts";
 import { FactGraph } from "@effected/facts";
 import { Git } from "@effected/git";
+import { UntrustedText } from "@effected/kit";
+import { MarkdownEdit } from "@effected/markdown";
 import type {
 	AnyCheck,
 	CheckReads,
@@ -12,14 +14,17 @@ import type {
 	RefreshPolicy,
 	ResolvedSeverity,
 	Suppression,
+	SuppressionRules,
 } from "@okfit/core";
 import {
 	CoreChecks,
 	Diagnostic,
+	DiagnosticFix,
 	DiskFacts,
 	Facts,
 	GitFacts,
 	LintCode,
+	MarkdownFixes,
 	Profile,
 	SecretFacts,
 	Suppressions,
@@ -180,6 +185,13 @@ export interface Runner {
 	 */
 	readonly diagnosticsOf: (root: string, tier: RevalidateTier) => ReadonlyArray<Diagnostic>;
 	/**
+	 * The diagnostics of one file that carry a fix, as they would be if the file held `text`: each edit is an offset into
+	 * it. The checks an `edit` event runs over a document run over `text` and store nothing; what another check stored
+	 * counts only while `text` is the text it was made from. A suppressed diagnostic and one that is `off` are left out, and
+	 * a check that fails gives none.
+	 */
+	readonly fixesIn: (root: string, file: string, text: string) => Effect.Effect<ReadonlyArray<Diagnostic>>;
+	/**
 	 * Drops the stored results of the root that no run could replace: a document that is not in `files` or holds no
 	 * parse, and a check whose codes are all `off` in every file.
 	 */
@@ -334,6 +346,23 @@ const resultProblem = (value: unknown): string | undefined => {
 			return "it gave a diagnostic that is malformed";
 	}
 	return undefined;
+};
+
+/** A fix a check gave, or `undefined` for a value that is none: it is read as data, as the rest of a result is. */
+const fixOf = (given: unknown): DiagnosticFix | undefined => {
+	if (!isRecord(given)) return undefined;
+	const { title, edits, safe, group } = given;
+	if (typeof title !== "string" || typeof safe !== "boolean" || !Array.isArray(edits)) return undefined;
+	const read = edits.flatMap((edit: unknown) =>
+		isRecord(edit) &&
+		typeof edit.offset === "number" &&
+		typeof edit.length === "number" &&
+		typeof edit.content === "string"
+			? [MarkdownEdit.make({ offset: edit.offset, length: edit.length, content: edit.content })]
+			: [],
+	);
+	if (read.length < edits.length) return undefined;
+	return DiagnosticFix.make({ title, edits: read, safe, ...(typeof group === "string" ? { group } : {}) });
 };
 
 const describeCause = (cause: Cause.Cause<unknown>, root: string): string => describeThrown(Cause.squash(cause), root);
@@ -1129,6 +1158,41 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	 */
 	const plain = (check: AnyCheck, text: string): string => (builtinChecks.has(check) ? text : plainLine(text));
 
+	/** The text of one Markdown file as the graph holds it; `undefined` for any other file, and one whose read was refused. */
+	const textOf = (root: string, file: string): string | undefined => {
+		if (!file.endsWith(".md") || documents.files(root)?.has(file) !== true) return undefined;
+		const entry = facts.current(documents.text(root, file));
+		return "text" in entry ? entry.text : undefined;
+	};
+
+	/**
+	 * A finding of `check` as a report carries it. A profile's check is third-party code, so its message and its fix's title
+	 * are plain lines ({@link plain}), the text its fix writes keeps its lines and loses what a reader cannot see, and a fix
+	 * that is malformed or does not fit the text of the file it names (`text`) is dropped and the finding kept. The markdown
+	 * group is composed under the markdown rules' own policy, so no other check's fix is in it.
+	 */
+	const reported = (check: AnyCheck, entry: Diagnostic, text: (file: string) => string | undefined): Diagnostic => {
+		if (builtinChecks.has(check)) return entry;
+		const message = plain(check, entry.message);
+		if (message === entry.message && entry.fix === undefined) return entry;
+		const { fix: given, ...rest } = entry;
+		const fix = fixOf(given);
+		const title = plain(check, fix?.title ?? "");
+		const held = text(entry.file);
+		if (fix === undefined || title === "" || held === undefined || !DiagnosticFix.fits(fix, held))
+			return Diagnostic.make({ ...rest, message });
+		return Diagnostic.make({
+			...rest,
+			message,
+			fix: DiagnosticFix.make({
+				title,
+				edits: fix.edits.map((edit) => MarkdownEdit.make({ ...edit, content: UntrustedText.block(edit.content) })),
+				safe: fix.safe,
+				...(fix.group === undefined || fix.group === MarkdownFixes.group ? {} : { group: fix.group }),
+			}),
+		});
+	};
+
 	/** The findings {@link aboutCheck} made, which no comment suppresses. */
 	const aboutChecks = new WeakSet<Diagnostic>();
 
@@ -1166,6 +1230,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		root: string,
 		file: string | undefined,
 		given: ReadonlyArray<Diagnostic>,
+		text: (file: string) => string | undefined = (name) => textOf(root, name),
 	): Pick<StoredResult, "diagnostics" | "elsewhere"> => {
 		const outside = builtinChecks.has(check)
 			? undefined
@@ -1179,10 +1244,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		const own = given.filter((entry) => declared.has(entry.code));
 		const kept = atConfiguredSeverity(
 			root,
-			own.map((entry) => {
-				const message = plain(check, entry.message);
-				return message === entry.message ? entry : Diagnostic.make({ ...entry, message });
-			}),
+			own.map((entry) => reported(check, entry, text)),
 		);
 		const named = new Set(file === undefined ? [] : own.map((entry) => entry.file));
 		named.delete(file ?? "");
@@ -1473,17 +1535,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	};
 
 	/**
-	 * The report with the comments of its files applied: `entries` without what a comment suppresses, and what the comments
-	 * themselves earn, in report order. `withheld` is what an `edit` event leaves out: it was read from other text, so its
-	 * places say nothing about which comment covers it, and no comment for its code is called unused in its file. A finding
-	 * about a check itself (it failed) is never suppressed.
+	 * What the comments of each of the root's files are judged by. `moved` says that a finding of a code was left out of a
+	 * file's report, so no comment for it is called unused.
 	 */
-	const applyComments = (
+	const suppressionRules = (
 		root: string,
-		entries: ReadonlyArray<Entry>,
-		withheld: ReadonlyArray<Entry>,
-		comments: ReadonlyMap<string, ReadonlyArray<Suppression>>,
-	): ReadonlyArray<Diagnostic> => {
+		moved: (file: string, code: string) => boolean,
+	): ((file: string) => SuppressionRules) => {
 		const table = tableOf(root);
 		const rc = checksOf(root);
 		const inputs = Option.getOrUndefined(facts.current(env.inputsOf(root)));
@@ -1497,7 +1555,6 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				: Object.keys(manifest.codes ?? {}).map((local) => Profile.qualify(manifest.profile.name, local))),
 		]);
 		const registered = new Set(rc.all.flatMap((check) => check.codes));
-		const judge = rc.active.find((check) => check.id === CoreChecks.suppressions.id);
 		// Asked of a check at most once, and only for a code some comment names in vain: it looks at every result of the check.
 		const unsettled = new Map<AnyCheck, boolean>();
 		const isJudged = (check: AnyCheck): boolean => {
@@ -1505,7 +1562,33 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			unsettled.set(check, held);
 			return !held;
 		};
+		return (file) => ({
+			codes,
+			isOff: (code) => severityIn(root, code, file) === "off",
+			isSettled: (code) => {
+				// Core's codes with no check are the config's own, which are never about a document; a profile's is a code
+				// whose check did not load.
+				if (Profile.isProfileCode(code) && !registered.has(code)) return false;
+				return !moved(file, code) && rc.all.every((check) => !check.codes.includes(code) || isJudged(check));
+			},
+			profileMissing: manifest === undefined && named !== undefined && named !== "none",
+		});
+	};
 
+	/**
+	 * The report with the comments of its files applied: `entries` without what a comment suppresses, and what the comments
+	 * themselves earn, in report order. `withheld` is what an `edit` event leaves out: it was read from other text, so its
+	 * places say nothing about which comment covers it, and no comment for its code is called unused in its file. A finding
+	 * about a check itself (it failed) is never suppressed.
+	 */
+	const applyComments = (
+		root: string,
+		entries: ReadonlyArray<Entry>,
+		withheld: ReadonlyArray<Entry>,
+		comments: ReadonlyMap<string, ReadonlyArray<Suppression>>,
+	): ReadonlyArray<Diagnostic> => {
+		const rc = checksOf(root);
+		const judge = rc.active.find((check) => check.id === CoreChecks.suppressions.id);
 		const inFile = new Map<string, Array<Diagnostic>>();
 		for (const { diagnostic } of entries) {
 			if (!comments.has(diagnostic.file) || aboutChecks.has(diagnostic)) continue;
@@ -1514,23 +1597,12 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			else held.push(diagnostic);
 		}
 		const moved = new Set(withheld.map(({ diagnostic }) => memberKey(diagnostic.file, diagnostic.code)));
+		const rulesAt = suppressionRules(root, (file, code) => moved.has(memberKey(file, code)));
 
 		const gone = new Set<Diagnostic>();
 		const added: Array<Placed> = [];
 		for (const [file, held] of comments) {
-			const { suppressed, issues } = Suppressions.apply(held, inFile.get(file) ?? [], {
-				codes,
-				isOff: (code) => severityIn(root, code, file) === "off",
-				isSettled: (code) => {
-					// Core's codes with no check are the config's own, which are never about a document; a profile's is a code
-					// whose check did not load.
-					if (Profile.isProfileCode(code) && !registered.has(code)) return false;
-					return (
-						!moved.has(memberKey(file, code)) && rc.all.every((check) => !check.codes.includes(code) || isJudged(check))
-					);
-				},
-				profileMissing: manifest === undefined && named !== undefined && named !== "none",
-			});
+			const { suppressed, issues } = Suppressions.apply(held, inFile.get(file) ?? [], rulesAt(file));
 			for (const diagnostic of suppressed) gone.add(diagnostic);
 			if (judge === undefined) continue;
 			const given = issues.map((issue) => Diagnostic.make({ file, severity: "warning", ...issue }));
@@ -1548,7 +1620,6 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			({ diagnostic }) => diagnostic,
 		);
 	};
-
 	/** The suppression comments of each of the root's files that has any. */
 	const commentsOf = (root: string): ReadonlyMap<string, ReadonlyArray<Suppression>> => {
 		const comments = new Map<string, ReadonlyArray<Suppression>>();
@@ -1558,6 +1629,69 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		}
 		return comments;
 	};
+
+	/** The keys an edit gives a new value, over the document as it would be: what `resolvers` answers from the graph. */
+	const valuesOver = (root: string, file: string, text: string): ReadonlyMap<FactKey<unknown>, unknown> => {
+		const over = documents.over(root, file, text);
+		return new Map<FactKey<unknown>, unknown>([
+			[Facts.Document, over.parsed],
+			[Facts.Outline, over.outline],
+			[Facts.OutlineShape, over.outline?.shape],
+			[Facts.Markdown, over.markdown],
+			[Facts.Suppressions, over.suppressions],
+			[Facts.SupersededByTarget, over.supersededBy],
+			[EngineFacts.FileText, { file, text }],
+		]);
+	};
+
+	const fixesIn: Runner["fixesIn"] = (root, file, text) =>
+		Effect.gen(function* () {
+			if (Option.isNone(facts.current(env.inputsOf(root)))) return [];
+			const table = tableOf(root);
+			const over = valuesOver(root, file, text);
+			const found: Array<Diagnostic> = [];
+			for (const check of activeFor(root)) {
+				if (disabled(root, check) || check.scope !== "document" || keptOnEdit(check) || askedOutside(check)) continue;
+				const off = new Set(check.codes.filter((code) => severityIn(root, code, file) === "off"));
+				if (off.size === check.codes.length) continue;
+				const values = Object.fromEntries(
+					Object.entries(check.reads).map(([name, key]) => [
+						name,
+						over.has(key) ? over.get(key) : valueIn(factOf(key, root, file)),
+					]),
+				);
+				const exit = yield* Effect.exit(
+					Effect.suspend(() => {
+						const made: unknown = check.run(inputOf(check, { root, file, values, off }, EPOCH));
+						return Effect.isEffect(made) ? made : Effect.fail("its run did not return an Effect");
+					}).pipe(Effect.provideContext(env.context)) as Effect.Effect<ReadonlyArray<Diagnostic>, unknown>,
+				);
+				if (exit._tag === "Failure") {
+					if (Cause.hasInterruptsOnly(exit.cause)) return yield* Effect.interrupt;
+					continue;
+				}
+				if (resultProblem(exit.value) !== undefined) continue;
+				found.push(...admit(check, root, file, exit.value, (name) => (name === file ? text : undefined)).diagnostics);
+			}
+			// The rest was stored by a run over the file as the graph holds it, so its offsets are of no other text.
+			if (textOf(root, file) === text) {
+				for (const [key, source] of table.stored) {
+					const stored = facts.current(source);
+					if (stored === undefined || (stored.check.scope === "document" && !keptOnEdit(stored.check))) continue;
+					if (!stored.diagnostics.some((entry) => entry.file === file && entry.fix !== undefined)) continue;
+					const at = stored.check.scope === "document" ? partsOfKey(key).file : undefined;
+					const holds = keptOnEdit(stored.check)
+						? !movedSince(root, stored, file)
+						: sameRevisions(stored.revisions, revisionsOf(stored.check, root, at, stored.elsewhere));
+					if (holds) found.push(...stored.diagnostics);
+				}
+			}
+			const own = found.filter((diagnostic) => diagnostic.file === file && diagnostic.fix !== undefined);
+			const comments = over.get(Facts.Suppressions) as ReadonlyArray<Suppression>;
+			if (own.length === 0 || comments.length === 0) return own;
+			const { suppressed } = Suppressions.apply(comments, own, suppressionRules(root, () => false)(file));
+			return own.filter((diagnostic) => !suppressed.has(diagnostic));
+		});
 
 	return {
 		stats: () => ({
@@ -1607,6 +1741,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			report.output ??= sorted.map((entry) => entry.diagnostic);
 			return report.output;
 		},
+		fixesIn,
 		prune: (root, files) => {
 			sync(root, files);
 		},

@@ -845,6 +845,8 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		due,
 		run: (runs, now, under = (self) => self) =>
 			Effect.forEach(runs, (owed) => execute(owed, now, under), { concurrency: CONCURRENCY }),
+		// No report holds a fix, so the reports the scan is compared over never ask for one.
+		fixesIn: () => Effect.succeed([]),
 		// The scan keeps no record of what is in question, so there is nothing to settle.
 		settle: () => undefined,
 		diagnosticsOf: (root, tier) => {

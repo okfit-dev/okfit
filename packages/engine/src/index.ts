@@ -84,6 +84,7 @@ export {
 	ConfigMalformedError,
 	ConfigPathNotFoundError,
 	DocumentPathError,
+	FixWriteError,
 	InitOverwriteError,
 	MigrationWriteError,
 	MoveError,
@@ -104,6 +105,10 @@ export {
 	VerifyUnsupportedFrontmatterError,
 } from "./errors.js";
 export { describeFailure } from "./failureText.js";
+export type { AppliedFixes, ApplyFixesOptions } from "./fixes/apply.js";
+export { applyFixes } from "./fixes/apply.js";
+export type { FixRounds, FixableFile, PlannedFix } from "./fixes/plan.js";
+export { planFixes } from "./fixes/plan.js";
 export type { CodeHold, ProfileGrantView, ProfileHeld, ProfileStanding } from "./grants/held.js";
 export { HeldReason, ProfileGrantState } from "./grants/held.js";
 export type { GrantLookup, GrantOverrideValue, ProfileGrantsValue } from "./grants/reference.js";
@@ -240,6 +245,7 @@ export {
 	JsonEnvelope,
 	JsonErrorEnvelope,
 	JsonFixes,
+	JsonLintFixes,
 	JsonSecrets,
 	jsonError,
 	setDiagnostics,

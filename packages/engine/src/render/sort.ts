@@ -35,7 +35,7 @@ const toRendered =
 		message: entry.message,
 		// exactOptionalPropertyTypes: omit the key rather than set it to undefined (CORE/internal/lintRules.ts:40).
 		...(entry.range === undefined ? {} : { range: entry.range }),
-		// A diagnostic's own fix is text edits, which no report prints: `Engine.fixable` answers it. Only a migration's kind is named.
+		// A diagnostic's own fix is text edits, which no report prints: `Engine.fixes` answers it. Only a migration's kind is named.
 		...(typeof entry.fix === "string" ? { fix: entry.fix } : {}),
 		...(bundle === undefined ? {} : { bundle }),
 	});

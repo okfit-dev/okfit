@@ -1,16 +1,15 @@
-import { AtomicFile } from "@effected/files";
 import { FrontmatterSource, MarkdownEdit } from "@effected/markdown";
 import type { LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
 import { OkfVersion } from "@okfit/core";
 import { Trust } from "@okfit/profiles";
-import type { DateTime, FileSystem, PlatformError } from "effect";
-import { Effect, Option, Path, Result } from "effect";
+import type { DateTime, FileSystem, Path, PlatformError } from "effect";
+import { Effect, Option } from "effect";
 import type { Digest } from "effect/crypto";
 import { changedFiles } from "../changedDuringLoad.js";
 import { guardWrite } from "../config/access.js";
 import type { BundleEntry } from "../config/set.js";
-import { classifyLink } from "../confinement.js";
 import { rerecordBodyDigest } from "../edits/bodyDigest.js";
+import { linkedReason, linksOut, makeConfinedWriter, readKeepingBom } from "../edits/confinedWrite.js";
 import type { BundleReadOnlyError } from "../errors.js";
 import { MigrationWriteError } from "../errors.js";
 import type { ReferenceSource } from "../move/references.js";
@@ -72,76 +71,6 @@ export interface MigrationFixPlan {
 	}>;
 	readonly drifts: ReadonlyArray<string>;
 }
-
-/** The reason a file's links-out refusal carries. */
-const linksOut = (file: string) => `${file} links out of the bundle, so it is not written`;
-
-/** The reason a file that changed under a confined read is not read: it is neither a link now nor the file it was. */
-const changedWhileRead = (file: string) => `${file} changed while it was read; try again`;
-
-/**
- * Read a bundle file under the write's own confinement (`AtomicFile.readText` with `confineTo`: a link at the file or
- * above it is refused, checked again after the read), keeping a leading BOM in `text`. A refusal is an answer, sorted
- * by asking {@link linkVerdict} what stands at the path now: a link that leaves the bundle (or dangles) is `escaped`,
- * so the file is neither read nor written; a link that stays inside is named as such and is not `escaped`; no link
- * any more means the file changed under the read (a link swapped in and out again, or the file vanished), reported as
- * such and not `escaped`. For the root index and the BOM probe on a file already loaded, these answers are defensive
- * guards: a check just before this read passed, so they are reachable only through a race.
- */
-const readKeepingBom = (root: string, file: string) =>
-	Effect.gen(function* () {
-		const path = yield* Path.Path;
-		return yield* AtomicFile.readText(path.join(root, file), { confineTo: root });
-	}).pipe(
-		Effect.catchTag("AtomicFileReadError", (error) =>
-			error.isConfinementRefusal
-				? linkVerdict(root, file).pipe(
-						Effect.map((verdict) =>
-							verdict === undefined
-								? ({ reason: changedWhileRead(file), escaped: false } as const)
-								: verdict.escapes
-									? ({ reason: linksOut(file), escaped: true } as const)
-									: ({ reason: aliasReason(file, verdict.inside), escaped: false } as const),
-						),
-						Effect.orElseSucceed(() => ({ reason: changedWhileRead(file), escaped: false }) as const),
-					)
-				: Effect.fail(error.cause),
-		),
-	);
-
-/**
- * What the kit's write rule says about `file` under `root`, asked as data before the write: `undefined` when the write
- * would be confined, `{ escapes: true }` for a link whose full real location leaves the root or cannot be resolved, and
- * otherwise `{ escapes: false, inside }` with the root-relative real location. `checkConfined` decides whether the write
- * is refused and {@link classifyLink} sorts the refusal by the file's whole real path, so a link to a directory that
- * holds a link out is a link out, not an alias.
- */
-const linkVerdict = (root: string, file: string) =>
-	classifyLink(root, file).pipe(
-		Effect.map((classified) =>
-			classified._tag === "Confined"
-				? undefined
-				: classified._tag === "Outside"
-					? ({ escapes: true } as const)
-					: ({ escapes: false, inside: classified.inside } as const),
-		),
-	);
-
-/** The reason a file that is, or sits under, a link to `inside` (root-relative, in the bundle) is not written. */
-const aliasReason = (file: string, inside: string) =>
-	`${file} is a link to ${inside}, so it is not written; fix the file it points to`;
-
-/**
- * The reason a file is not written because it is, or sits under, a link that stays inside the bundle. Nothing is ever
- * written through a link, even one that stays in the bundle: a link loads as its own concept and its links resolve from
- * the link's directory, so a rewrite through it would change what the target's links mean. A link that leaves the
- * bundle has its own refusal (`linksOut`), reported by the confined read, so it is `undefined` here.
- */
-const linkedReason = (root: string, file: string) =>
-	linkVerdict(root, file).pipe(
-		Effect.map((verdict) => (verdict === undefined || verdict.escapes ? undefined : aliasReason(file, verdict.inside))),
-		Effect.orElseSucceed(() => undefined),
-	);
 
 interface Refusal {
 	file: string;
@@ -443,60 +372,19 @@ export const writeMigrationPlan = Effect.fn("Migrate.writePlan")(function* (
 	dryRun: boolean,
 ): Effect.fn.Return<MigrationFixPlan, MigrationWriteError, FileSystem.FileSystem | Path.Path> {
 	if (dryRun) return plan;
-	const path = yield* Path.Path;
-	const written: Array<MigrationFixPlan["edits"][number]> = [];
 	const refused = [...plan.refused];
 	const unwritten = new Set<string>();
-	const failed = (file: string) => (cause: PlatformError.PlatformError) =>
-		new MigrationWriteError({ written: written.map((edit) => edit.path).sort(), file, reason: cause.message });
 	const codeOf = (edit: MigrationFixPlan["edits"][number]): MigrationCode =>
 		edit.fixes.includes("okf-version")
 			? Option.isNone(OkfVersion.declared(bundle))
 				? "okf-version-undeclared"
 				: "okf-version-older"
 			: "root-relative-path";
-	/** Why this edit must not be written now, or `undefined` when it may be. */
-	const withheld = (edit: MigrationFixPlan["edits"][number]) =>
-		Effect.gen(function* () {
-			// The load diagnostic answers first; the kit's write rule decides every other case, a link that appeared after
-			// the load included. A link that leaves the bundle, or dangles, is `linksOut`; one that stays is named.
-			if (bundle.diagnostics.some((entry) => entry.code === "symlink-escape" && entry.file === edit.path)) {
-				return linksOut(edit.path);
-			}
-			const verdict = yield* linkVerdict(bundle.root, edit.path);
-			if (verdict?.escapes === true) return linksOut(edit.path);
-			if (verdict !== undefined) return aliasReason(edit.path, verdict.inside);
-			const current = yield* readKeepingBom(bundle.root, edit.path);
-			if ("reason" in current) return current.reason;
-			// A file already holding the intended text (a link inside the bundle names it twice) is not a lost update.
-			const now = stripBom(current.text).text;
-			return now === edit.before || now === stripBom(edit.text).text
-				? undefined
-				: `${edit.path} changed after the plan was made, so it is not written; run it again`;
-		}).pipe(Effect.mapError(failed(edit.path)));
-	/**
-	 * Write one edit confined to the bundle root. A confinement refusal (a link at the file or above it, found by the
-	 * kit's own checks) is an answer: it comes back as the reason the edit was not written, never a failure. Any other
-	 * failure is a {@link MigrationWriteError}.
-	 */
-	const write = (edit: MigrationFixPlan["edits"][number]) =>
-		Effect.gen(function* () {
-			const outcome = yield* AtomicFile.write(path.join(bundle.root, edit.path), edit.text, {
-				confineTo: bundle.root,
-			}).pipe(Effect.result);
-			if (Result.isSuccess(outcome)) {
-				written.push(edit);
-				return undefined;
-			}
-			const { cause } = outcome.failure;
-			if (outcome.failure.isConfinementRefusal) {
-				// The same answers the check before the write gives; when the link is already gone again, say so.
-				return (
-					(yield* withheld(edit)) ?? `${edit.path} was a link while it was written, so it is not written; run it again`
-				);
-			}
-			return yield* Effect.fail(failed(edit.path)(cause));
-		});
+	const writer = makeConfinedWriter<MigrationFixPlan["edits"][number], MigrationWriteError>({
+		root: bundle.root,
+		escaped: (file) => bundle.diagnostics.some((entry) => entry.code === "symlink-escape" && entry.file === file),
+		failed: (failure) => new MigrationWriteError(failure),
+	});
 	const refuse = (edit: MigrationFixPlan["edits"][number], reason: string) => {
 		refused.push({ file: edit.path, code: codeOf(edit), reason });
 		unwritten.add(edit.path.slice(0, -3));
@@ -507,17 +395,10 @@ export const writeMigrationPlan = Effect.fn("Migrate.writePlan")(function* (
 	const pathEdits = plan.edits.filter((edit) => !edit.fixes.includes("okf-version"));
 	let refusedAtWrite = 0;
 	for (const edit of pathEdits) {
-		const reason = yield* withheld(edit);
-		if (reason !== undefined) {
-			refuse(edit, reason);
-			refusedAtWrite += 1;
-			continue;
-		}
-		const refusedWrite = yield* write(edit);
-		if (refusedWrite !== undefined) {
-			refuse(edit, refusedWrite);
-			refusedAtWrite += 1;
-		}
+		const reason = yield* writer.write(edit);
+		if (reason === undefined) continue;
+		refuse(edit, reason);
+		refusedAtWrite += 1;
 	}
 	for (const edit of versionEdits) {
 		if (refusedAtWrite > 0) {
@@ -528,15 +409,10 @@ export const writeMigrationPlan = Effect.fn("Migrate.writePlan")(function* (
 			});
 			continue;
 		}
-		const reason = yield* withheld(edit);
-		if (reason !== undefined) {
-			refuse(edit, reason);
-			continue;
-		}
-		const refusedWrite = yield* write(edit);
-		if (refusedWrite !== undefined) refuse(edit, refusedWrite);
+		const reason = yield* writer.write(edit);
+		if (reason !== undefined) refuse(edit, reason);
 	}
-	written.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+	const written = writer.written.toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 	return { edits: written, refused, drifts: plan.drifts.filter((id) => !unwritten.has(id)) };
 });
 

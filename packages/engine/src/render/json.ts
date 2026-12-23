@@ -163,6 +163,39 @@ export const JsonFixes = Schema.Struct({
 export type JsonFixes = typeof JsonFixes.Type;
 
 /**
+ * What `okfit lint --fix` did, or with `dry_run` would do: one entry per bundle the run covered for fixing, in set order.
+ *
+ * @remarks
+ * `applied` lists each file that was changed with the codes whose fixes changed it. `refused` lists the files a fix
+ * would change that were not written, each with its reason. `drifts` holds the ids of the concepts whose verification the
+ * edits ended. `settled` is `false` when the fixes were still changing each other after the last round. An entry carries
+ * `failed` when the bundle could not be fixed (`written` names the files already written, which nothing rolls back), or
+ * `skipped: "read-only"` when the run left it alone. The envelope's `exit_code` and `diagnostics` are of what remains.
+ *
+ * @public
+ */
+export const JsonLintFixes = Schema.Struct({
+	dry_run: Schema.Boolean,
+	bundles: Schema.Array(
+		Schema.Struct({
+			bundle: Schema.String,
+			applied: Schema.Array(Schema.Struct({ path: Schema.String, codes: Schema.Array(Schema.String) })),
+			refused: Schema.Array(
+				Schema.Struct({ file: Schema.String, codes: Schema.Array(Schema.String), reason: Schema.String }),
+			),
+			drifts: Schema.Array(Schema.String),
+			settled: Schema.Boolean,
+			failed: Schema.optionalKey(
+				Schema.Struct({ message: Schema.String, exit_code: Schema.Number, written: Schema.Array(Schema.String) }),
+			),
+			skipped: Schema.optionalKey(Schema.Literal("read-only")),
+		}),
+	),
+});
+/** @public */
+export type JsonLintFixes = typeof JsonLintFixes.Type;
+
+/**
  * K-21's success envelope, snake_case. `exit_code` is `0 | 1 | 2` only: an
  * infrastructure failure never produces this envelope, it produces the
  * `JsonErrorEnvelope` (K-22). `okfit_version` and `producer` identify the
@@ -193,6 +226,8 @@ export const JsonEnvelope = Schema.Struct({
 	exit_code: Schema.Literals([0, 1, 2]),
 	target: Schema.optionalKey(Schema.String),
 	fixes: Schema.optionalKey(JsonFixes),
+	/** Present only for `okfit lint --fix`. */
+	lint_fixes: Schema.optionalKey(JsonLintFixes),
 	summary: JsonSummary,
 	diagnostics: Schema.Array(JsonDiagnostic),
 });
@@ -278,6 +313,8 @@ export const json = (input: {
 	readonly target?: string;
 	/** What `--fix` did; omitted from the envelope when absent (no `--fix`). */
 	readonly fixes?: JsonFixes;
+	/** What `lint --fix` did; omitted from the envelope when absent. */
+	readonly lintFixes?: JsonLintFixes;
 }): JsonEnvelope => {
 	const t = tally(input.diagnostics);
 	return {
@@ -294,6 +331,7 @@ export const json = (input: {
 		exit_code: input.exitCode,
 		...(input.target === undefined ? {} : { target: input.target }),
 		...(input.fixes === undefined ? {} : { fixes: input.fixes }),
+		...(input.lintFixes === undefined ? {} : { lint_fixes: input.lintFixes }),
 		summary: {
 			conformance_errors: t.conformanceErrors,
 			lint_errors: t.lintErrors,

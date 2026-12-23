@@ -160,6 +160,25 @@ export interface Documents {
 	readonly release: (root: string, keep?: ReadonlySet<string>) => void;
 	/** The files the root's last walk found, or `undefined` before the root's first read. */
 	readonly files: (root: string) => ReadonlySet<string> | undefined;
+	/**
+	 * What the facts of one Markdown file would be if it held `text`, against the rest of the bundle as it is. Nothing is
+	 * committed.
+	 */
+	readonly over: (root: string, file: string, text: string) => DocumentValues;
+}
+
+/**
+ * The values of one Markdown file's facts over a text the graph does not hold, each as the fact of the same name on
+ * {@link Documents} gives it.
+ *
+ * @internal
+ */
+export interface DocumentValues {
+	readonly parsed: ParsedFile;
+	readonly outline: MarkdownOutline | undefined;
+	readonly markdown: MarkdownFile;
+	readonly suppressions: ReadonlyArray<Suppression>;
+	readonly supersededBy: LinkResolution | undefined;
 }
 
 /**
@@ -175,6 +194,20 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		equals: sameEntry,
 	});
 
+	/** One file's parse; `fallbacks` says whether the bundle uses the legacy ones, and is asked of a concept alone. */
+	const parseOf = (file: string, text: string, fallbacks: () => boolean): ParsedFile => {
+		const parsed = Bundle.parseFile(file, text);
+		// Only a concept carries the reading, and the root index (which decides it) is never one, so no loop.
+		if (parsed.concept === undefined || fallbacks()) return parsed;
+		return {
+			...parsed,
+			concept: LoadedConcept.make({
+				...parsed.concept,
+				computationBody: Bundle.inlineComputation(parsed.concept.document, "current"),
+			}),
+		};
+	};
+
 	const parsedFamily = facts.family<ParsedFile | undefined>(
 		"parsed",
 		(key) => (read) => {
@@ -182,16 +215,7 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 			const file = fileOfKey(key);
 			const entry = read(texts.get(key));
 			if (!("text" in entry)) return undefined;
-			const parsed = Bundle.parseFile(file, entry.text);
-			// Only a concept carries the reading, and the root index (which decides it) is never one, so no loop.
-			if (parsed.concept === undefined || read(rootFallbackFamily.get(root))) return parsed;
-			return {
-				...parsed,
-				concept: LoadedConcept.make({
-					...parsed.concept,
-					computationBody: Bundle.inlineComputation(parsed.concept.document, "current"),
-				}),
-			};
+			return parseOf(file, entry.text, () => read(rootFallbackFamily.get(root)));
 		},
 		{ equals: identical },
 	);
@@ -378,6 +402,22 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 			if (keep === undefined) walks.remove(root);
 		},
 		files: (root) => Option.getOrUndefined(Option.map(walks.current(root), (walked) => walked.fileSet)),
+		over: (root, file, text) => {
+			const parsed = parseOf(file, text, () => facts.getOrThrow(rootFallbackFamily.get(root)));
+			const { concept } = parsed;
+			const document = concept?.document ?? Result.getOrUndefined(Bundle.parseDocument(text));
+			return {
+				parsed,
+				outline: concept === undefined ? undefined : MarkdownOutline.of(concept.document),
+				markdown: { text, document },
+				suppressions:
+					document === undefined || !Suppressions.mayHold(text) ? NO_SUPPRESSIONS : Suppressions.of(document),
+				supersededBy:
+					concept === undefined
+						? undefined
+						: Graph.supersededBy(concept, () => facts.getOrThrow(linkTargetsFamily.get(root))),
+			};
+		},
 	};
 };
 
