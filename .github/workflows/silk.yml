@@ -2,11 +2,11 @@
 # and dispatches this workflow on the default branch with plan-id; savvy-web/silk fetches that plan, runs it and reports
 # each operation back to the bot, which posts the checks. Savvy Web, the bot's summary check, is the required one.
 #
-# Only inputs.plan-id is interpolated; operations read anything a contributor wrote (the pull request title) from the
-# plan's SILK_* variables, never from an expression.
+# Only the inputs, which the bot writes, are interpolated; operations read anything a contributor wrote (the pull request
+# title) from the plan's SILK_* variables, never from an expression.
 name: silk
-# The bot matches a dispatched run to its dispatch by this title, so a dispatched run is named by its plan id.
-run-name: ${{ inputs.plan-id }}
+# The bot finds its run by the plan id at the end of this name; the title before it says what the run does.
+run-name: ${{ inputs.title && format('{0} · {1}', inputs.title, inputs.plan-id) || inputs.plan-id }}
 
 on:
   workflow_dispatch:
@@ -15,6 +15,13 @@ on:
         description: Plan id assigned by the Savvy Web App
         required: true
         type: string
+      title:
+        description: What the run does, shown before the plan id in its name
+        type: string
+      runner:
+        description: Label of the runner to use
+        type: string
+        default: ubuntu-latest
 
 permissions:
   contents: read
@@ -28,7 +35,7 @@ concurrency:
 jobs:
   plan:
     name: Silk plan
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner }}
     permissions:
       contents: read
       id-token: write
