@@ -385,7 +385,8 @@ export const CoreChecks = {
 	 * The `markdown/<alias>` codes for one Markdown file, concept or not: markdownlint's rules, as
 	 * `@effected/markdown-lint` ports them, each under its settings at the file. A rule whose code is `off` there does not
 	 * run. markdownlint's inline comments hold (`<!-- markdownlint-disable-next-line -->`), but none switches on a rule that
-	 * is `off`; no markdownlint config file is read. A file the kit cannot parse yields nothing here: the load reports it.
+	 * is `off`; no markdownlint config file is read. The last code, `markdown/no-invisible-characters`, is okfit's own rule: it
+	 * reads the whole file and markdownlint's comments do not reach it. A file the kit cannot parse yields nothing here: the load reports it.
 	 */
 	markdown: Check.make({
 		id: "markdown",

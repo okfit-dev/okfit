@@ -1,4 +1,5 @@
 import { UntrustedText } from "@effected/kit";
+import type { MarkdownDocument } from "@effected/markdown";
 import type { LintDiagnostic, LintRule } from "@effected/markdown-lint";
 import { MarkdownLint, PositionMapping } from "@effected/markdown-lint";
 import { rules } from "@effected/markdown-lint/rules/all";
@@ -7,6 +8,7 @@ import { MarkdownCode, coreNamespaceOf } from "../../CoreCode.js";
 import { DiagnosticRange } from "../../Diagnostic.js";
 import type { MarkdownFile } from "../../Facts.js";
 import type { MarkdownSettings } from "../../MarkdownSettings.js";
+import { INVISIBLE_CHARACTERS_CODE, invisibleCharacterFindings } from "./invisibleCharacters.js";
 
 /** One rule of the kit under the code okfit reports it with. */
 interface Coded {
@@ -24,8 +26,11 @@ const CODED: ReadonlyArray<Coded> = rules.map((rule) => {
 
 const BY_RULE: ReadonlyMap<string, Coded> = new Map(CODED.map((coded) => [coded.rule.name, coded] as const));
 
-/** The codes of the markdown rules, one per rule of `@effected/markdown-lint`, in markdownlint's order. */
-export const MARKDOWN_CODES: ReadonlyArray<MarkdownCode> = CODED.map(({ code }) => code);
+/** The codes of the markdown rules: one per rule of `@effected/markdown-lint`, in markdownlint's order, then okfit's own. */
+export const MARKDOWN_CODES: ReadonlyArray<MarkdownCode> = [
+	...CODED.map(({ code }) => code),
+	INVISIBLE_CHARACTERS_CODE,
+];
 
 /**
  * A rule's settings as the kit reads them, always a table, so the rule is on. `enabled` and `severity` in one are
@@ -50,16 +55,36 @@ const messageOf = ({ rule, alias }: Coded, { detail, context }: LintDiagnostic):
 		{ limit: Number.POSITIVE_INFINITY, whitespace: "preserve" },
 	);
 
-/** The findings of the markdown rules over one file, in the kit's order: rule by rule, then as each rule gave them. */
+interface Finding {
+	readonly code: MarkdownCode;
+	readonly message: string;
+	readonly range: DiagnosticRange;
+}
+
+/** The findings of the markdown rules over one file: the kit's, then okfit's own. */
 export const markdownFindings = (
 	file: string,
 	markdown: MarkdownFile | undefined,
 	settings: MarkdownSettings,
 	off: ReadonlySet<string>,
-): ReadonlyArray<{ readonly code: MarkdownCode; readonly message: string; readonly range: DiagnosticRange }> => {
+): ReadonlyArray<Finding> => {
 	const document = markdown?.document;
+	if (document === undefined) return [];
+	return [
+		...kitFindings(file, document, settings, off),
+		...(off.has(INVISIBLE_CHARACTERS_CODE) ? [] : invisibleCharacterFindings(document)),
+	];
+};
+
+/** The findings of the kit's rules, in its order: rule by rule, then as each rule gave them. */
+const kitFindings = (
+	file: string,
+	document: MarkdownDocument,
+	settings: MarkdownSettings,
+	off: ReadonlySet<string>,
+): ReadonlyArray<Finding> => {
 	const on = CODED.filter(({ code }) => !off.has(code));
-	if (document === undefined || on.length === 0) return [];
+	if (on.length === 0) return [];
 	const found = MarkdownLint.lintDocument(
 		document,
 		// Only these rules are given, so no comment in the file can switch on one that is off.

@@ -36,8 +36,8 @@ const covered = (
 		: [text.slice(range.offset, range.offset + range.length), range.line, range.character];
 
 describe("the codes of the markdown check", () => {
-	it("are one per rule of the kit, in its order, each the rule's first lower-case name", () => {
-		assert.strictEqual(CODES.length, rules.length);
+	it("are one per rule of the kit, in its order, each the rule's first lower-case name, then okfit's own", () => {
+		assert.strictEqual(CODES.length, rules.length + 1);
 		assert.strictEqual(new Set(CODES).size, CODES.length);
 		for (const code of CODES) assert.isTrue(Schema.is(MarkdownCode)(code), code);
 		for (const code of ["markdown/line-length", "markdown/single-title", "markdown/first-line-heading"])

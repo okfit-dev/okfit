@@ -208,7 +208,9 @@ validation on the file without any further setup.
   inside an override. The rules are markdownlint's, with its setting names
   (`[markdown.rules.line-length] line_length = 100`), and all start `off`:
   `[lint.markdown]` (`default`, or one key per rule, `line_length = "warn"`)
-  holds the severities. okfit reads no markdownlint config file.
+  holds the severities. okfit reads no markdownlint config file. One rule is
+  okfit's own and starts at `warn`: `markdown/no-invisible-characters`. Fix
+  what it reports by deleting the character.
 - `[types.<Name>]` -- `description?`, `guidance?`, `required?: string[]`,
   `require_verified?: boolean`, and a `fields.<key>` sub-map (each field is
   `{description, values?, kind?: "path"}`).

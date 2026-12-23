@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T15:20:49Z
+  at: 2026-12-23T16:06:28Z
 tags:
   - architecture
 verified:
@@ -51,7 +51,7 @@ verified:
     at: 2026-12-23T07:54:14Z
 x-okfit-integrity:
   generated:
-    body: 9dcfac813652d406
+    body: 2fea9ccd6a17fa3b
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -344,16 +344,33 @@ The ten codes added for OKF v0.3 default `warn`, except `resource_outside_projec
 
 A code of the `markdown` family (`markdown/<alias>`) is set in `[lint.markdown]`, by its name with each hyphen written as
 an underscore. `default` in that table sets every code of the family that has no key of its own there; a code that nothing
-sets is `off`. Within one `[lint]` or one override the code's own key wins over `default`, and an override that sets only
+sets is `off`, except okfit's own `markdown/no-invisible-characters`, which is `warn`. Within one `[lint]` or one override the code's own key wins over `default`, and an override that sets only
 `default` beats a key in the base `[lint.markdown]`. `default` works for the families core owns and sets nothing in a
 profile's table.
 
-There is one code for each of markdownlint's 53 rules, named by the rule's first name in words: MD013 is
+There is one code for each of markdownlint's 53 rules, and [one rule of okfit's own](#markdownno-invisible-characters). A
+markdownlint code is named by the rule's first name in words: MD013 is
 `markdown/line-length` and its key is `line_length`; MD025 is `markdown/single-title`. The rules run over every Markdown
 file of the bundle (concepts, indexes, logs and the rest), and only those that are not `off` there. A finding's message is
 markdownlint's text, then the rule's other names in brackets, `MD013` among them. markdownlint's comments
 (`<!-- markdownlint-disable-next-line MD013 -->`) are honoured, but no comment turns on a rule that is `off`. okfit reads
 no markdownlint config file.
+
+### `markdown/no-invisible-characters`
+
+okfit's own rule (key `no_invisible_characters`, default `warn`) reports a character a reader cannot see: a zero-width space, a
+soft hyphen, a control character, a blank filler, a tag character, or one that changes the order the text is shown in.
+Such a character breaks a link, a search or a copied command, and GitHub warns about some of them. It is a rule about
+Markdown, not a security check. It reads the whole file, frontmatter, code and comments included, and gives a run of them one
+finding, which names them by number (`U+200B`) and never prints one.
+
+What real writing needs is not reported: a no-break space, a direction mark, a variation selector, an icon-font glyph, a
+joiner in Persian, Indic or emoji text, the flags of England, Scotland and Wales, and a byte order mark at the start of the
+file. Thai and Khmer text that marks its word breaks with a zero-width space is reported: switch the rule off for those
+files with an override. markdownlint's comments do not reach this rule, since markdownlint has no such rule; okfit's
+`<!-- okfit-disable-file markdown/no-invisible-characters -->` does.
+
+### markdownlint's defaults and an OKF bundle
 
 `default` turns on every rule as markdownlint has it, and `single-title` then reports a concept with both a `title` and a
 depth-one heading, and an index with several sections. Set `[markdown.rules.single-title] front_matter_title = ""` for the

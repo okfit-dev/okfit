@@ -70,17 +70,23 @@ describe("the markdown check, through the engine", () => {
 				describeChecks({ config: { ...sessionConfig(), ...tables }, profile: Option.none() }).find(
 					({ id }) => id === "markdown",
 				);
-			for (const tables of [{}, { lint: { markdown: { default: "off" } } }] satisfies ReadonlyArray<Tables>) {
-				const { first } = yield* started(tables);
-				assert.deepStrictEqual(first, { ran: [], found: [] });
-				assert.strictEqual(statusOf(tables)?.status, "disabled-by-config");
-			}
+			const off = { lint: { markdown: { default: "off" } } } satisfies Tables;
+			assert.deepStrictEqual((yield* started(off)).first, { ran: [], found: [] });
+			assert.strictEqual(statusOf(off)?.status, "disabled-by-config");
 			assert.strictEqual(statusOf({ lint: ON })?.status, "implemented");
-			const overridden = { overrides: { gen: { files: ["okf/gen/**"], lint: ON } } };
+			const overridden = { ...off, overrides: { gen: { files: ["okf/gen/**"], lint: ON } } };
 			assert.strictEqual(statusOf(overridden)?.status, "implemented");
 			assert.deepStrictEqual((yield* started(overridden)).first.found, urls(["gen/b.md"]));
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
+
+	it.effect("with nothing set, reports okfit's own rule alone, in every Markdown file", () => {
+		const hidden = `${SEED[`${ROOT}/plain.md`]}\nhttps://a.example with\u200B one.\n`;
+		return Effect.gen(function* () {
+			const { first } = yield* started({});
+			assert.deepStrictEqual(first.found, ["plain.md markdown/no-invisible-characters warning"]);
+		}).pipe(Effect.provide(enginePlatform({ ...SEED, [`${ROOT}/plain.md`]: hidden })));
+	});
 
 	for (const tier of TIERS) {
 		it.effect(`an edit of one document reruns it for that one only (${tier})`, () =>

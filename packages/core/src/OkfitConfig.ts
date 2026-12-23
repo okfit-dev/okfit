@@ -1371,10 +1371,13 @@ const levelSetIn = (lint: LintConfig | undefined, code: ConfigurableCode): LintL
 	);
 };
 
+/** The codes of the families core owns that report where no table sets them: okfit's own rules. The rest are `off`. */
+const FAMILY_DEFAULTS: ReadonlyMap<string, LintLevel> = new Map([["markdown/no-invisible-characters", "warn"]]);
+
 /** The level of a code no table sets. A code that belongs to nobody (the types forbid it) fails closed, as an error. */
 const defaultLevelOf = (code: ConfigurableCode, declared: ProfileCodeDefaults | undefined): LintLevel => {
 	if (isLintCode(code)) return DEFAULT_LINT[LINT_KEY[code]];
-	if (coreNamespaceOf(code) !== undefined) return "off";
+	if (coreNamespaceOf(code) !== undefined) return FAMILY_DEFAULTS.get(code) ?? "off";
 	const slash = code.indexOf("/");
 	if (slash === -1 || declared === undefined) return "error";
 	const local = code.slice(slash + 1);
@@ -1501,7 +1504,7 @@ export const OkfitConfig: Schema.Codec<OkfitConfig, Record<string, unknown>> & {
 	 * code unit); one with neither `files` nor `kinds` applies to no file and is left out. In one table a core code reads
 	 * its key, a `<namespace>/<name>` code its key in `[lint.<namespace>]`, and a code of a family core owns
 	 * (`markdown/<alias>`) then reads that table's `default`. A base that sets nothing is the core code's default, `"off"`
-	 * for such a family, and `declared[<name>].default`, else error, for a profile's code: `declared` is the profile
+	 * for such a family (`"warn"` for its `markdown/no-invisible-characters`), and `declared[<name>].default`, else error, for a profile's code: `declared` is the profile
 	 * manifest's `[codes]`. `unknown-type` is off everywhere while no type is declared.
 	 */
 	readonly scopedSeverityFor: (

@@ -658,7 +658,7 @@ export const FamilyLintTable: Schema.Codec<LintNamespaceTable, LintNamespaceTabl
 	.annotate({
 		title: "Markdown rule severities",
 		description:
-			'`[lint.markdown]`: the severities of the `markdown/<rule>` codes. `default` sets every rule this table does not name; any other key is one rule\'s name with hyphens written as underscores: `[lint.markdown] line_length = "off"` sets `markdown/line-length`. A rule that neither sets is off.',
+			'`[lint.markdown]`: the severities of the `markdown/<rule>` codes. `default` sets every rule this table does not name; any other key is one rule\'s name with hyphens written as underscores: `[lint.markdown] line_length = "off"` sets `markdown/line-length`. A rule that neither sets is off, except okfit\'s own `no_invisible_characters`, which is "warn".',
 	})
 	.check(keysAreVisible("[lint] code key", unsafePathProblem)) as unknown as Schema.Codec<
 	LintNamespaceTable,

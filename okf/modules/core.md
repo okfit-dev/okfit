@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T15:20:49Z
+  at: 2026-12-23T16:06:28Z
 x-okfit-integrity:
   generated:
-    body: 809075885933bc57
+    body: 61b72d4095cba8a1
 ---
 
 # Core
@@ -321,6 +321,8 @@ in `Diagnostic.ts`, else its family's source, else `profile`.
 rules of `@effected/markdown-lint`, gives each the code of its first name a code can spell, and passes the kit only the rules
 that are not `off` at the file, each with its settings. So a comment in a file cannot turn on a rule that is off, and a
 level written among the settings is dropped.
+`internal/checks/invisibleCharacters.ts` adds the family's last code, okfit's own rule `markdown/no-invisible-characters`, over
+the kit's `UntrustedText.hazards`. It is the one code of the family with a default that is not `off`.
 
 ## The check contract and the split loader
 
