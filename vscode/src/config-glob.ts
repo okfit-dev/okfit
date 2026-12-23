@@ -14,6 +14,12 @@ export const CONFIG_GLOB = "**/{.okfit.toml,okfit.toml,.config/okfit.toml}";
 export const LOCAL_CONFIG_GLOB = "**/{.okfit.local.toml,okfit.local.toml,.config/okfit.local.toml}";
 
 /**
+ * The Betterleaks config beside each config file. The language server scans by it, so a change to one checks every open
+ * bundle again. Not an activation event: it says nothing of a bundle.
+ */
+export const SECRETS_CONFIG_GLOB = "**/{betterleaks.toml,.config/betterleaks.toml}";
+
+/**
  * The documents the language client serves and the profile-code grant action is offered on: markdown files and the okfit
  * config files, on disk. Shared so the two cannot disagree about where a diagnostic can appear.
  */

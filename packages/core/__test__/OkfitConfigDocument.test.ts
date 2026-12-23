@@ -282,6 +282,7 @@ describe("okfitConfigDocumentFields", () => {
 				["override_unmatched", "override-unmatched"],
 				["suppression_unused", "suppression-unused"],
 				["suppression_invalid", "suppression-invalid"],
+				["secret_detected", "secret-detected"],
 				["markdown", "Markdown rule severities"],
 			],
 		);

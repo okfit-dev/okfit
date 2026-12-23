@@ -68,9 +68,12 @@ const CONFIG_READ_SPAN = "effected.files.AtomicFile.readFileStringOption";
  */
 const STARTUP_LINE = /^\[[\d:.]+\] INFO \(#\d+\): okfit-lsp \S+$/;
 
-/** Every stderr line but the startup line. */
+/** What the server logs of a bundle where the scanner has no build (macOS), telemetry or not. */
+const NOT_CHECKED = "Not checked for secrets (Betterleaks has no build for this platform)";
+
+/** Every stderr line but the startup line and {@link NOT_CHECKED}. */
 const otherStderrLines = (stderr: string): ReadonlyArray<string> =>
-	stderr.split("\n").filter((line) => line !== "" && !STARTUP_LINE.test(line));
+	stderr.split("\n").filter((line) => line !== "" && !STARTUP_LINE.test(line) && !line.includes(NOT_CHECKED));
 
 /** A loopback collector for the test's scope. */
 const collector = OtlpCollector.make;
@@ -503,7 +506,8 @@ describe("okfit-lsp telemetry", () => {
 	it.live("exporting logs keeps the stderr line and the wire, and the collector receives the line", () =>
 		Effect.gen(function* () {
 			const shape = (line: string) => line.replace(/^\[[\d:.]+\]/, "[time]").replace(/\(#\d+\)/, "(#id)");
-			const linesOf = (stderr: string) => stderr.split("\n").filter((line) => line !== "");
+			const linesOf = (stderr: string) =>
+				stderr.split("\n").filter((line) => line !== "" && !line.includes(NOT_CHECKED));
 
 			const plainSandbox = yield* makeSandbox();
 			const plain = yield* spawnLsp(plainSandbox.env);

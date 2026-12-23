@@ -78,6 +78,10 @@
 * Updated okfit's own frontmatter keys carry the x-okfit- prefix
 * Added A regular expression in a markdown rule's settings can hang okfit
 * Added A comment in a document suppresses lint findings, never conformance ones, and one that suppresses nothing is reported
+* Added Betterleaks alone judges secrets, by the project's rules in every bundle
+* Added Secrets are not checked on macOS
+* Added The Betterleaks SDK scans this bundle in about 20 ms after a start of about 260 ms, with no network
+* Added A project that adds the Betterleaks SDK can fail to install with npm ci or Yarn
 
 ## 2026-12-22
 

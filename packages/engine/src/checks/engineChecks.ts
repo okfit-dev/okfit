@@ -1,5 +1,5 @@
 import type { AnyCheck, DiskFactsShape, GitFactsShape } from "@okfit/core";
-import { Check, DiskFacts, Facts, GitFacts, OkfVersion } from "@okfit/core";
+import { Check, Diagnostic, DiskFacts, Facts, GitFacts, OkfVersion, SecretFacts } from "@okfit/core";
 import { Effect, Path } from "effect";
 import type { ReferenceContext, ReferenceDisk, ReferenceResolution } from "../validate/references.js";
 import {
@@ -49,6 +49,10 @@ const AT = "error" as const;
 
 /** The severities the `references` check reports at. */
 const REFERENCES_AT = { undeclared: AT, "not-mounted": AT, missing: AT, "local-only": AT } as const;
+
+/** What a file the scanner could not finish reports. */
+const UNFINISHED =
+	"This file was not fully checked for secrets: the scan did not finish (it may be too large, or hold too many findings)";
 
 /** The context of a bundle that declares no references. */
 const NO_REFERENCES: ReferenceContext = {
@@ -214,10 +218,42 @@ export const EngineChecks = {
 				);
 			}),
 	}),
+	/**
+	 * The secrets in one Markdown file, concept or not, as the project's scanner finds them: one finding for each place, with
+	 * the rule's id and never the value. It asks the scanner alone, which reads only the text, so it runs on a keystroke. A
+	 * scan that did not finish is a finding too: the file never reads as clean. A bundle with no scanner gives none here; the
+	 * bundle's `SecretsStatus` says so.
+	 */
+	secrets: Check.make({
+		id: "secrets",
+		codes: ["secret-detected"],
+		source: "core.lint",
+		scope: "document",
+		status: "implemented",
+		kind: "memoized",
+		requires: ["secrets"],
+		reads: { read: EngineFacts.FileText },
+		run: ({ file = "", values: { read } }) =>
+			Effect.gen(function* () {
+				if (!("text" in read)) return [];
+				const secrets = yield* SecretFacts;
+				const scan = yield* secrets.scan(file, read.text);
+				const at = (message: string, range?: Diagnostic["range"]) =>
+					Diagnostic.make({
+						file,
+						code: "secret-detected",
+						severity: AT,
+						message,
+						...(range === undefined ? {} : { range }),
+					});
+				const found = scan.found.map(({ rule, range }) => at(`Secret detected by rule ${rule}`, range));
+				return scan._tag === "Scanned" ? found : [...found, at(UNFINISHED)];
+			}),
+	}),
 } as const;
 
 /**
- * The checks of this file, in registration order: resources, untracked, then surfaces and references, which breaks a tie
+ * The checks of this file, in registration order: resources, untracked, then surfaces, references and secrets, which breaks a tie
  * between findings of one code and file.
  *
  * @internal
@@ -227,4 +263,5 @@ export const ENGINE_CHECKS: ReadonlyArray<AnyCheck> = [
 	EngineChecks.untracked,
 	EngineChecks.surfaces,
 	EngineChecks.references,
+	EngineChecks.secrets,
 ];

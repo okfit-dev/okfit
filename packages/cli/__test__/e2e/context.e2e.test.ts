@@ -16,7 +16,14 @@ import { dirname, join, resolve } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { CONFIG_SCHEMA_VERSION, OkfitConfig } from "@okfit/core";
-import { ProfileResolver, contextEnvelope, describeChecks, describeProfile } from "@okfit/engine";
+import {
+	ProfileResolver,
+	betterleaksLayer,
+	contextEnvelope,
+	describeChecks,
+	describeProfile,
+	describeSecrets,
+} from "@okfit/engine";
 import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";
 import { Effect, Option } from "effect";
 import { humanContext } from "../../src/render/context.js";
@@ -67,11 +74,14 @@ const EXPECTED_VOCABULARY = contextEnvelope({
 /** The checks the engine registers for the default profile, as `describeChecks` lists them: what the command's `checks` must equal. */
 const softwareProjectChecks = Effect.gen(function* () {
 	const software = yield* (yield* ProfileResolver).resolve("software-project");
-	return describeChecks({
-		config: OkfitConfig.merge(OkfitConfig.DEFAULTS, SOFTWARE_PROJECT.config),
-		profile: software,
-	});
-}).pipe(Effect.provide(ProfileResolver.layer({ builtins: BUILTIN_PROFILES })));
+	const config = OkfitConfig.merge(OkfitConfig.DEFAULTS, SOFTWARE_PROJECT.config);
+	// Whether the scanner loads depends on the platform, so the expectation asks it as the command does.
+	const secrets = Option.getOrUndefined(yield* describeSecrets({ projectRoot: "/nowhere", config }));
+	return describeChecks({ config, profile: software, secrets });
+}).pipe(
+	Effect.provide([betterleaksLayer, NodeServices.layer]),
+	Effect.provide(ProfileResolver.layer({ builtins: BUILTIN_PROFILES })),
+);
 const SOFTWARE_PROJECT_TYPES = EXPECTED_VOCABULARY.types;
 const SOFTWARE_PROJECT_TAGS = EXPECTED_VOCABULARY.tags;
 const SOFTWARE_PROJECT_SOURCE = EXPECTED_VOCABULARY.profile_source;
@@ -103,7 +113,7 @@ describe("okfit context: human format", () => {
 				"agent: (unset)",
 				// One line per check that does not run as implemented, then how many do.
 				...SOFTWARE_PROJECT_CHECKS.filter((check) => check.status !== "implemented").map(
-					(check) => `check ${check.id}: ${check.status}`,
+					(check) => `check ${check.id}: ${check.status}${check.reason === undefined ? "" : ` (${check.reason})`}`,
 				),
 				`checks: ${SOFTWARE_PROJECT_CHECKS.filter((check) => check.status === "implemented").length} implemented`,
 				"codes:",

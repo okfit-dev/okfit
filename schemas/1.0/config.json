@@ -1919,8 +1919,30 @@
 						"error"
 					],
 					"title": "suppression-invalid",
-					"description": "An okfit-disable or okfit-enable comment names no code, an unknown one, or one that no comment can suppress (a conformance error, or a finding about a comment). Default \"warn\".",
+					"description": "An okfit-disable or okfit-enable comment names no code, an unknown one, or one that no comment can suppress (a conformance error, a detected secret, or a finding about a comment). Default \"warn\".",
 					"default": "warn",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"secret_detected": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "secret-detected",
+					"description": "Betterleaks found a secret in a file, by the rules of the project's .config/betterleaks.toml or betterleaks.toml, else its built-in ones. The finding names the rule and the place, never the value. No okfit-disable comment can suppress it: use Betterleaks's own allow marker or config. Default \"error\".",
+					"default": "error",
 					"x-taplo": {
 						"docs": {
 							"enumValues": [
@@ -3457,8 +3479,30 @@
 									"error"
 								],
 								"title": "suppression-invalid",
-								"description": "An okfit-disable or okfit-enable comment names no code, an unknown one, or one that no comment can suppress (a conformance error, or a finding about a comment). Default \"warn\".",
+								"description": "An okfit-disable or okfit-enable comment names no code, an unknown one, or one that no comment can suppress (a conformance error, a detected secret, or a finding about a comment). Default \"warn\".",
 								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"secret_detected": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "secret-detected",
+								"description": "Betterleaks found a secret in a file, by the rules of the project's .config/betterleaks.toml or betterleaks.toml, else its built-in ones. The finding names the rule and the place, never the value. No okfit-disable comment can suppress it: use Betterleaks's own allow marker or config. Default \"error\".",
+								"default": "error",
 								"x-taplo": {
 									"docs": {
 										"enumValues": [

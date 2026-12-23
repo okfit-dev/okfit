@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T16:06:28Z
+  at: 2026-12-23T17:53:41Z
 x-okfit-integrity:
   generated:
-    body: 61b72d4095cba8a1
+    body: 41c0b01c8bb660b8
 ---
 
 # Core
@@ -375,7 +375,7 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   `DiskFacts` (and their shapes, `EngineFactServices`, `OutsideState`) that the
   engine provides to a check that declares `requires`; core names them and holds
   no state. `DiskFacts` includes `lstat` and `confinedReal` beside the reads and
-  glob matches a resource lint needs.
+  glob matches a resource lint needs. `SecretFacts` answers the secrets found in a text; core knows no scanner.
 - **Every lint is a check.** `CoreChecks` (`@internal`) holds a check for each
   lint core reports: `broken-links`, the per-document lints (the type rules, the
   verification and status lints, `actor-prefix-unknown`, the footnote lints, the

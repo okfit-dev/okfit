@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T16:45:55Z
+  at: 2026-12-23T18:06:58Z
 tags:
   - architecture
 verified:
@@ -51,7 +51,7 @@ verified:
     at: 2026-12-23T07:54:14Z
 x-okfit-integrity:
   generated:
-    body: 3058310618286a0b
+    body: 2e6c1e8aec5bc963
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -441,6 +441,31 @@ tagged or anchored null, `{}`, or no readable `by`) and a legacy `timestamp` alo
 draw a message that says to set `generated.by` by hand.
 The seven bundle-set codes ([named references](../decisions/named-references.md), [which config governs](../decisions/config-authority.md), [the local file](../decisions/local-config-file.md)) are `reference_not_mounted` (the repository a name stands for is not present here, so the target is not checked; default `info`), `reference_missing` (the root is present and the target is not, or the root's own `path` names no directory in a repository that is present; `warn`), `reference_undeclared` (a `name:path` whose name no `[references]` table declares, in a bundle that declares at least one reference, or as a Publication's render source in any bundle; `warn`), `reference_local_only` (a committed bundle references a bundle only the local file declares; `info`), `config_misplaced_key` (a key in the wrong file, ignored; `warn`), `config_local_tracked` (git tracks the local file; `warn`) and `bundle_config_invalid` (a mounted bundle's own `okfit.toml` or a checkout's root config does not decode, or a checkout's bundle or config is a link that leaves the checkout; `error`).
 `surface_unmatched` is the one docs-surface lint core names; it runs in `@okfit/engine`. The two publication lints are the `software-project` profile's own codes, `software-project/publication-drift` (default `warn`) and `software-project/publication-orphan` (default `error`), set with `publication_drift` and `publication_orphan` in `[lint.software-project]` (so are `project_missing`, `project_multiple` and `project_not_at_root`, default `error`); under any other profile those checks do not run. A render source written `<name>:<path>` is the reference lints' to report, never `publication-orphan`, and its drift is not reported (#720). So in a bundle that declares no references such a source is a `reference-undeclared` warning set by `reference_undeclared`, where it was a `publication-orphan` error, and `okfit validate` can exit `0` where it failed before; set `reference_undeclared = "error"` in `[lint]` to keep the failure. The old top-level `[lint] publication_drift` and `publication_orphan` keys are gone with no alias: a config that still sets one draws `config-unknown-key` with the hint `it is now publication_drift in [lint.software-project]`. The schema label stays `1.0`.
+
+### `secret-detected` and the Betterleaks config
+
+`secret_detected` (default `error`, never a profile's to default) reports a secret [Betterleaks](https://github.com/betterleaks/betterleaks) finds in
+any Markdown file of the bundle, frontmatter and code included. The finding names Betterleaks's rule and the place, never the
+value. A file the scan could not finish, larger than 8 MiB or with too many findings, gets one finding that says so. okfit has [no rules of its own](../decisions/secrets-through-betterleaks.md):
+
+- The rules are `.config/betterleaks.toml`, else `betterleaks.toml`, at the project root, else the scanner's built-in ones. A
+  config that should keep the built-in rules says so with `[extend] useDefault = true`. `[extend] path` is relative to the
+  project root and can name any file the user can read, but not one that extends another: that config is refused.
+- The built-in rules pass over whole files by their path, such as `vendor/github.com/`. okfit scans those too, since a bundle's author
+  picks its file names, unless the config, or the file it extends, has a `prefilter`: then the scanner's path filters hold,
+  the built-in ones among them, and a file they pass over is not reported.
+- To accept a finding, use a `betterleaks:allow` or `gitleaks:allow` marker on its line or an allow-list in that config. An `okfit-disable` comment
+  cannot cover it. `secret_detected` can also be set per file in `[overrides]`.
+- A bundle in the project's own repository (`[bundles.<name>]` with no checkout) uses the project's rules, its own `okfit.toml` sets
+  the level, and its allow markers are obeyed.
+- A bundle from another repository is scanned by the project's rules whatever its own files say, at the project's level, and the project's `[lint]`
+  and `[overrides]` reach into it for this code. When its checkout is `trusted`, its own `.config/betterleaks.toml` or
+  `betterleaks.toml` scans it as well, and it can raise the level.
+- Betterleaks 2 refuses a gitleaks config that uses tables it dropped, such as `[[allowlists]]`. okfit then reports the config as
+  rejected and the bundle as not checked, never as clean.
+
+Where the scanner cannot run ([macOS](../limitations/secrets-on-macos.md)) or its config is refused, `lint`, `validate` and `context`
+[say so](cli-commands.md#secrets-that-were-not-checked).
 
 ## Unknown keys go to extensions
 

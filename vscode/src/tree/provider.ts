@@ -5,7 +5,7 @@ import { createDebouncer } from "../debounce.js";
 import { plainLine } from "../plain-label.js";
 import type { ConceptDecorations } from "./decorations.js";
 import type { TreeNode } from "./model.js";
-import { attentionCount, buildTree, contextValueFor, iconFor, shouldApplyRefresh } from "./model.js";
+import { attentionCount, buildTree, contextValueFor, iconFor, shouldApplyRefresh, viewMessage } from "./model.js";
 import { readOnlyReasonFor } from "./read-only.js";
 import type { BundlesResult, ConceptsResult, DeclaredBundle } from "./wire.js";
 import { BUNDLES_REQUEST, BUNDLE_CHANGED_NOTIFICATION, CONCEPTS_REQUEST } from "./wire.js";
@@ -120,6 +120,7 @@ export class ConceptsProvider implements vscode.TreeDataProvider<TreeNode>, vsco
 		this.decorations.update(this.roots);
 		const { stale, drifted } = attentionCount(this.result);
 		if (this.view !== undefined) {
+			this.view.message = viewMessage(this.roots, this.declared) ?? "";
 			const total = stale + drifted;
 			this.view.badge =
 				total > 0

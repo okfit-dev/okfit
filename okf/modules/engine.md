@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T15:20:49Z
+  at: 2026-12-23T18:06:58Z
 x-okfit-integrity:
   generated:
-    body: 5939e1d23f5a979b
+    body: 47829c83c8af7aea
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -1277,6 +1277,26 @@ runs it:
   for that one event, so the MCP flag only marks the run. A newer language-server
   event does not interrupt a check that is already running.
 
+### Secrets
+
+The `secrets` check ([why](../decisions/secrets-through-betterleaks.md)) requires the outside state `secrets`, served by `SecretFacts`
+over the scanners in `src/secrets/`. It is a memoized document check over `EngineFacts.FileText`, a file's text, so it parses
+nothing and runs on an `edit` event too.
+
+- `betterleaks.ts` is the only file that names `@betterleaks/sdk`, an [optional peer dependency](../limitations/betterleaks-sdk-install.md), and imports it when the first
+  scanner is made. A front end provides it as `betterleaksLayer`, behind the `SecretEngine` service; without one the engine says
+  the SDK is not installed. A failure becomes a reason of a closed set and its text is dropped.
+- `config.ts` finds and reads a project's Betterleaks config, confined to the project, reads the file it extends from disk, where the SDK reads it,
+  and refuses a pair with no rules or a longer chain.
+- `policy.ts` says whose rules scan a bundle the resolver placed (`own`, `trusted` or `untrusted`), and at what level.
+- `scanner.ts` keeps the scanners. Two roots with the same rules share one, and it closes when the last lets go. The configs are read
+  again on each `full` event, and a root's revision moves when its rules do, so only then are its results made again. A config that stops working
+  leaves the last good scanner in force and the status `Outdated`. A file the built-in rules pass over by its path is scanned again
+  without it, unless the project's config has a `prefilter`.
+- `position.ts` turns the SDK's byte positions into a range of the text.
+- `describe.ts` is what a front end says: `secretsReason`, `secretsNote`, and `describeSecrets` for a command that runs no validation.
+  `Engine.secretsStatus(root)`, `BundleRun.secrets` and the `secrets` of a report's bundles carry the status.
+
 ### Check status
 
 `checks/status.ts` is what a front end shows about the checks (#596). `describeChecks({ config,
@@ -1286,7 +1306,7 @@ unavailable one). `source` is an open string (`ReportSource` in `render/source.t
 A code's severity resolves through `configuredScope`, given the loaded profile's manifest `[codes]` defaults; a check whose codes differ, or
 whose severity an override changes for some files, shows `mixed`. A check the profile's manifest declares whose code module did not load is listed after those, from the
 manifest (`unloadedChecksOf`), as `profile-code-disallowed` (the project's config switched profile code off) or
-`checkout-untrusted` (the user has not granted the repository, or the checkout holds no trust); the loader of built-ins yields neither. The status, one of `CheckStatusName`, is `planned` or `unavailable` as declared (the second with its
+`checkout-untrusted` (the user has not granted the repository, or the checkout holds no trust); the loader of built-ins yields neither. The status, one of `CheckStatusName`, is `planned` or `unavailable` as declared, and `unavailable` for the `secrets` check when it cannot run (with its
 `reason` as one plain line), else `disabled-by-front-end` when `disabledChecks` holds it, else `disabled-by-config` when every code is `off` in every file, else
 `implemented`. `config-local-tracked` is a set-step finding and no registered check, so it is never listed.
 `describeConfigStates(sources, recorded?)` gives each config source the command read as `committed`,

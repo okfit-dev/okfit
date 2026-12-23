@@ -13,8 +13,8 @@ import { ENGINE_CHECKS } from "./engineChecks.js";
  * gives its codes when it puts a report together), then provenance's two `generated-at-drift`
  * checks (the body digest per document, then git history per document, served by `GitFacts`), then profiles'
  * `verified-drift` (`Trust.check`, one per document, under every profile), then the engine's own lints: `resources`,
- * `untracked`, `surfaces` and `references`, and last core's `markdown` (markdownlint's rules, a family of its own, whose
- * findings a report ranks after every other). Every code a core rule reports, and every code of the engine's four lints,
+ * `untracked`, `surfaces`, `references` and `secrets`, and last core's `markdown` (markdownlint's rules, a family of its own, whose
+ * findings a report ranks after every other). Every code a core rule reports, and every code of the engine's five lints,
  * is a code of a check here, so no rule runs outside the registry. The conformance tier is not a check. A profile adds
  * its own checks for the roots it governs (`LoadedProfile.checks`, such as the `software-project` profile's two); they are not listed here.
  *
@@ -122,10 +122,17 @@ export const PRODUCER_ORDER: ReadonlyArray<string> = [...LINT_CODE_ORDER, "gener
 
 /**
  * The checks after those, in the order their lints report: trust, then the engine's four and the profile's publications
- * (resources, untracked, surfaces, references). They are placed by the id of
+ * (resources, untracked, surfaces, references), then `secrets`. They are placed by the id of
  * the check that reported, not by code, because `resource-outside-project` is reported by two of them, at two places.
  */
-const TRAILING_ORDER: ReadonlyArray<string> = ["verified-drift", "resources", "untracked", "surfaces", "references"];
+const TRAILING_ORDER: ReadonlyArray<string> = [
+	"verified-drift",
+	"resources",
+	"untracked",
+	"surfaces",
+	"references",
+	"secrets",
+];
 
 /** The lint-coded findings of a load: the codes of the two load-time checks. */
 const LOAD_CODES: ReadonlySet<string> = new Set([...CoreChecks.loadWalk.codes, ...CoreChecks.loadDocument.codes]);

@@ -240,6 +240,7 @@ export {
 	JsonEnvelope,
 	JsonErrorEnvelope,
 	JsonFixes,
+	JsonSecrets,
 	jsonError,
 	setDiagnostics,
 } from "./render/json.js";
@@ -280,6 +281,21 @@ export {
 	verifyBatchEnvelope,
 	verifyEnvelope,
 } from "./render/verify.js";
+export { betterleaksLayer } from "./secrets/betterleaks.js";
+export type { SecretsConfigProblem } from "./secrets/config.js";
+export type { DescribeSecretsInput } from "./secrets/describe.js";
+export { describeSecrets, secretsNote, secretsReason } from "./secrets/describe.js";
+export type {
+	EngineFinding,
+	EngineScan,
+	SecretEngineOptions,
+	SecretEngineScanner,
+	SecretEngineShape,
+} from "./secrets/engine.js";
+export { SecretEngine, SecretEngineError } from "./secrets/engine.js";
+export type { SecretsPolicy } from "./secrets/policy.js";
+export type { ScannerLocation } from "./secrets/position.js";
+export type { SecretsProblem, SecretsStatus } from "./secrets/scanner.js";
 export { conceptFor } from "./session/concept.js";
 export type { DiagnosticsByFile } from "./session/diff.js";
 export type { RevalidateError, RevalidateTier } from "./session/tier.js";

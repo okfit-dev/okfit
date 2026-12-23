@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { plainLabel } from "../src/plain-label.js";
 import { statusFor } from "../src/status.js";
 import type { TreeNode } from "../src/tree/model.js";
-import { buildTree, contextValueFor } from "../src/tree/model.js";
+import { buildTree, contextValueFor, viewMessage } from "../src/tree/model.js";
 import { readOnlyReasonFor } from "../src/tree/read-only.js";
 import type { BundleSummary, ConceptSummary, ConceptsResult, DeclaredBundle } from "../src/tree/wire.js";
 
@@ -170,6 +170,22 @@ describe("text of another repository in the tree", () => {
 		expect(plainLabel(`${root}/[x]${String.fromCodePoint(0x200b)}(command:evil)`)).toBe(
 			"/w/mounts/agnp.exe second/kit/[x] (command:evil)",
 		);
+	});
+});
+
+describe("why a bundle was not checked for secrets", () => {
+	const secrets = "Not checked for secrets (no build)";
+	const messageOf = (bundles: ReadonlyArray<BundleSummary>, declared: ReadonlyArray<DeclaredBundle>) =>
+		viewMessage(buildTree({ bundles }, declared), declared);
+
+	it("is in the bundle's tooltip, and above the tree when the only bundle has no node", () => {
+		const own = row({ root: "/w/okf", name: "docs", own: true, secrets });
+		const [docs] = buildTree(result, [own, ...rows.slice(1)]);
+		expect(docs?.kind === "bundle" && docs.tooltip).toBe(secrets);
+		expect(messageOf([OWN, INFRA], [own, ...rows.slice(1)])).toBeUndefined();
+		expect(messageOf([OWN], [own])).toBe(secrets);
+		expect(messageOf([OWN], [{ ...own, secrets: undefined }])).toBeUndefined();
+		expect(messageOf([], [])).toBeUndefined();
 	});
 });
 

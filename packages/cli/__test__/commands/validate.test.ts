@@ -34,6 +34,7 @@ describe("validateCommand", () => {
 				"no-local",
 				"verbose",
 				"skip-provenance",
+				"require-secrets",
 				"document",
 				"target",
 				"fix",

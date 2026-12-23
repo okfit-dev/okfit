@@ -56,6 +56,7 @@
 		"effect": "catalog:effected:exact"
 	},
 	"devDependencies": {
+		"@betterleaks/sdk": "2.0.3",
 		"@effect/vitest": "catalog:effected",
 		"@effected/memfs": "catalog:effected",
 		"@effected/plugin": "catalog:effected",
@@ -63,6 +64,14 @@
 		"@types/node": "catalog:effected",
 		"typescript": "catalog:effected",
 		"vitest": "catalog:vitest"
+	},
+	"peerDependencies": {
+		"@betterleaks/sdk": "^2.0.3"
+	},
+	"peerDependenciesMeta": {
+		"@betterleaks/sdk": {
+			"optional": true
+		}
 	},
 	"engines": {
 		"node": ">=24.11.0"

@@ -71,6 +71,8 @@ export interface DeclaredBundle {
 	readonly readOnlyReason?: string | undefined;
 	/** The checkout `okfit bundles mount` would put in place to make a not-mounted bundle present. */
 	readonly mount?: string | undefined;
+	/** Why it is not checked for secrets, or is checked by older rules. */
+	readonly secrets?: string | undefined;
 }
 
 /** Result of `okfit/bundles`. */

@@ -216,6 +216,12 @@ validation on the file without any further setup.
   holds the severities. okfit reads no markdownlint config file. One rule is
   okfit's own and starts at `warn`: `markdown/no-invisible-characters`. Delete
   a stray one it reports; in a script that needs the character, use an override.
+- Secrets: `secret_detected` (`error`) reports what Betterleaks finds. Its rules
+  are not in okfit's config: they are `.config/betterleaks.toml`, else
+  `betterleaks.toml`, at the project root, else built in. When it reports one,
+  tell the user and never repeat the value; do not add an allow marker or an
+  allow-list entry unless the user says the finding is false. An `okfit-disable`
+  comment cannot cover it. `secrets: not checked` means just that, not clean.
 - `[types.<Name>]` -- `description?`, `guidance?`, `required?: string[]`,
   `require_verified?: boolean`, and a `fields.<key>` sub-map (each field is
   `{description, values?, kind?: "path"}`).

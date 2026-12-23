@@ -17,10 +17,10 @@ sources:
     title: The bundle set model slice 1 built.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T04:21:05Z
+  at: 2026-12-23T17:53:41Z
 x-okfit-integrity:
   generated:
-    body: 540803d1b88445d2
+    body: 4c549b1c6c0e73a2
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -177,8 +177,9 @@ Slice 4 is four pieces, designed and built one at a time, in this order.
    [LSP](../modules/lsp.md).
 
 Routers, authoring skills and publications learn about bundles along the way. The
-publications rule (a private bundle rendering into a public surface) moves to the
-security posture epic, issue 428.
+publications rule (a private bundle rendering into a public surface) stays with
+this epic, which must first say how a bundle is marked private. A mounted bundle is checked for secrets
+by the project's rules ([decision](../decisions/secrets-through-betterleaks.md)).
 
 ## Slice 5: the okfit-action repository
 

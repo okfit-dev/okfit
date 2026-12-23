@@ -7,6 +7,7 @@ import type { BundleEntry, BundleSet } from "../config/set.js";
 import type { EngineServices } from "../engine/Engine.js";
 import { make } from "../engine/Engine.js";
 import { LOCAL_TRACKED } from "../engine/setStep.js";
+import type { SecretsStatus } from "../secrets/scanner.js";
 import type { RevalidateError, RevalidateTier } from "../session/tier.js";
 import { refusedCheckoutFinding } from "./refusedCheckout.js";
 import type { RunResult } from "./run.js";
@@ -39,6 +40,8 @@ export interface SetRunOptions {
 export interface BundleRun {
 	readonly entry: BundleEntry;
 	readonly result: Option.Option<RunResult>;
+	/** Whether the bundle was checked for secrets; absent for one with no result, `None` when its config turns the check off. */
+	readonly secrets?: Option.Option<SecretsStatus>;
 }
 
 /**
@@ -100,6 +103,7 @@ export const runSet = (options: SetRunOptions): Effect.Effect<SetRunResult, Reva
 						configPath: entry.configPath,
 						name: entry.name,
 						checkout: entry.checkout,
+						secretsPolicy: entry.secretsPolicy,
 						entryIssues: entry.issues.length,
 					},
 				})),
@@ -130,7 +134,11 @@ export const runSet = (options: SetRunOptions): Effect.Effect<SetRunResult, Reva
 				const ran = Option.getOrUndefined(yield* engine.result(entry.root));
 				// A pinned bundle is never refused, and a step that did not fail published its result.
 				if (ran === undefined) return yield* Effect.die(new Error("the engine gave no run for the bundle"));
-				runs.push({ entry, result: Option.some(withEntryIssues(ran, entry)) });
+				runs.push({
+					entry,
+					result: Option.some(withEntryIssues(ran, entry)),
+					secrets: yield* engine.secretsStatus(entry.root),
+				});
 			}
 			// The git tier: asking whether the local file is tracked is a finding of the full tier.
 			const tracked =

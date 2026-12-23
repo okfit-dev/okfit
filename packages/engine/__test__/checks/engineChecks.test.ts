@@ -81,7 +81,7 @@ const repository = (tracked: ReadonlyArray<string>, ignored: ReadonlyArray<strin
 };
 
 describe("the engine's own lints as checks", () => {
-	it("registers the four, each memoized and document-scope, with the outside state each asks", () => {
+	it("registers the five, each memoized and document-scope, with the outside state each asks", () => {
 		assert.deepStrictEqual(
 			ENGINE_CHECKS.map((check) => [check.id, check.kind, check.scope, check.codes, check.requires]),
 			[
@@ -95,6 +95,7 @@ describe("the engine's own lints as checks", () => {
 					["reference-undeclared", "reference-not-mounted", "reference-missing", "reference-local-only"],
 					["disk"],
 				],
+				["secrets", "memoized", "document", ["secret-detected"], ["secrets"]],
 			],
 		);
 		for (const check of ENGINE_CHECKS) assert.isTrue(BUILTIN_CHECKS.includes(check), check.id);

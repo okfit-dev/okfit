@@ -26,7 +26,7 @@ import {
 import { probe } from "../utils/checks.js";
 
 describe("the registry", () => {
-	it("registers the load-time checks, then core's checks in lint code order, then provenance's two checks, then `verified-drift`, then the engine's four, then `markdown`; every code of the first ones is a lint code the producer order places", () => {
+	it("registers the load-time checks, then core's checks in lint code order, then provenance's two checks, then `verified-drift`, then the engine's five, then `markdown`; every code of the first ones is a lint code the producer order places", () => {
 		assert.deepStrictEqual(BUILTIN_CHECKS, [
 			CoreChecks.loadWalk,
 			CoreChecks.loadDocument,
@@ -65,9 +65,10 @@ describe("the registry", () => {
 			EngineChecks.untracked,
 			EngineChecks.surfaces,
 			EngineChecks.references,
+			EngineChecks.secrets,
 			CoreChecks.markdown,
 		]);
-		// The engine's four, `verified-drift` and `markdown` are listed by no producer order: they follow it, each at the place of its own
+		// The engine's five, `verified-drift` and `markdown` are listed by no producer order: they follow it, each at the place of its own
 		// check, so a check's findings keep the order it gave them in and the checks follow in registration order.
 		const engineOwn = new Set<AnyCheck>([Trust.check, ...ENGINE_CHECKS, CoreChecks.markdown]);
 		for (const check of BUILTIN_CHECKS) {
@@ -178,7 +179,7 @@ describe("the registry", () => {
 	});
 
 	describe("the trailing checks", () => {
-		it("rank the lints that follow core's in the order the report gave them: trust, resources, untracked, surfaces, references", () => {
+		it("rank the lints that follow core's in the order the report gave them: trust, resources, untracked, surfaces, references, secrets", () => {
 			const ranked = [
 				rankOf("generated-at-drift", "generated-at-drift-git"),
 				rankOf("verified-drift", "verified-drift"),
@@ -186,6 +187,8 @@ describe("the registry", () => {
 				rankOf("resource-ignored", "untracked"),
 				rankOf("surface-unmatched", "surfaces"),
 				rankOf("reference-missing", "references"),
+				rankOf("secret-detected", "secrets"),
+				rankOf("markdown/no-bare-urls", "markdown"),
 			];
 			assert.deepStrictEqual(
 				ranked,

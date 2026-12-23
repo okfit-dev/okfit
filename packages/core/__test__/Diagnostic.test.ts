@@ -168,6 +168,7 @@ describe("Diagnostic", () => {
 				"override-unmatched",
 				"suppression-unused",
 				"suppression-invalid",
+				"secret-detected",
 			];
 			assert.deepStrictEqual([...codes].sort(), [...LintCode.literals].sort());
 			for (const code of codes) {

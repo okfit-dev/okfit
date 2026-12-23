@@ -22,6 +22,9 @@ import { planMigrationFixes } from "../migrate/fix.js";
 import { OverlayDocuments, makeOverlayFileSystem } from "../overlay/layer.js";
 import { ProfileResolver } from "../profiles/resolver.js";
 import type { RenderedDiagnostic } from "../render/sort.js";
+import { SecretEngine } from "../secrets/engine.js";
+import type { SecretsStatus } from "../secrets/scanner.js";
+import { makeSecrets } from "../secrets/scanner.js";
 import type { DiagnosticsByFile } from "../session/diff.js";
 import { diffDiagnostics, groupByFile } from "../session/diff.js";
 import { relativeInside } from "../targets/inside.js";
@@ -141,6 +144,11 @@ export interface Engine {
 	 * A number that moves forward each time the bundle's inputs change, `0` for a root never pinned; only ever compared.
 	 */
 	readonly configRevision: (root: string) => Effect.Effect<number>;
+	/**
+	 * Whether the bundle was checked for secrets, as of the last event that validated it. `None` before that, and when its
+	 * config turns the check off.
+	 */
+	readonly secretsStatus: (root: string) => Effect.Effect<Option.Option<SecretsStatus>>;
 	/**
 	 * Every check the engine registers for the bundle (the built-in ones and its profile's) with its resolved severity
 	 * and whether it runs, as `describeChecks` gives for the engine's own registry and `disabledChecks`, plus `last_run`
@@ -417,6 +425,15 @@ const build = (
 		};
 		/** Every root with inputs that encloses the file, in the order the roots were first seen. */
 		const ownersOf = (file: string): ReadonlyArray<string> => rootsWithInputs().filter((root) => owns(root, file));
+		const secrets = makeSecrets({
+			facts,
+			engine: yield* SecretEngine,
+			fileSystem,
+			disk: underlying,
+			path,
+			inputsOf: (root) => facts.current(sourcesOf(root).inputs),
+			scope: yield* Effect.scope,
+		});
 		const runner = runnerOf({
 			facts,
 			documents: documentFacts,
@@ -424,6 +441,7 @@ const build = (
 			context: overlayContext,
 			inputsOf: (root) => sourcesOf(root).inputs,
 			disabledChecks: options.disabledChecks,
+			secrets,
 		});
 		const report = makeReportFacts(facts, documentFacts, (root) => sourcesOf(root).inputs);
 		const steps = makeSetSteps({
@@ -439,6 +457,7 @@ const build = (
 			references: runner.references,
 			stateOf: (folder) => folders?.folder(folder) ?? Option.none(),
 			resultOf,
+			secretsOf: runner.secretsStatus,
 		});
 
 		/**
@@ -650,6 +669,7 @@ const build = (
 					.pipe(underTrust, Effect.result);
 				// A refused repository config fails the bundle, or refuses its declared checkout, as it did the step.
 				if (Result.isFailure(refreshed)) return steps.failed(prepared.get(root), refreshed.failure);
+				if (refreshed.success.length > 0) recomputed.push(...facts.commit(refreshed.success).recomputed);
 				const owed = runner.due(root, event.tier, files, { now: event.now, refresh: event.refresh === true });
 				const ran = yield* runner.run(owed, event.now, underTrust).pipe(Effect.result);
 				if (Result.isFailure(ran)) return steps.failed(prepared.get(root), ran.failure);
@@ -847,6 +867,7 @@ const build = (
 					const held = bundles.get(path.resolve(root));
 					return held === undefined ? 0 : facts.revision(held.inputs);
 				}),
+			secretsStatus: (root) => Effect.sync(() => Option.fromUndefinedOr(runner.secretsStatus(path.resolve(root)))),
 			checkStatus: (root) =>
 				Effect.sync((): ReadonlyArray<CheckStatusEntry> => {
 					const key = path.resolve(root);
@@ -856,6 +877,8 @@ const build = (
 						config: Option.match(inputs, { onNone: () => OkfitConfig.DEFAULTS, onSome: (found) => found.config }),
 						profile: Option.flatMap(inputs, (found) => found.profile),
 						disabledChecks: options.disabledChecks,
+						secretsPolicy: Option.getOrUndefined(inputs)?.secretsPolicy,
+						secrets: runner.secretsStatus(key),
 					});
 					const ran = runner.lastRuns(key);
 					const now = facts.current(runner.clock);

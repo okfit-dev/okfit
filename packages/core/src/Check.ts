@@ -160,7 +160,7 @@ export type AnyCheck = Check<CheckReads, any>;
 
 const isCode = Schema.is(DiagnosticCode);
 
-const OUTSIDE_STATES: ReadonlyArray<string> = ["git", "disk"];
+const OUTSIDE_STATES: ReadonlyArray<string> = ["git", "disk", "secrets"];
 
 /** Whether `text` still says something as the one plain line a front end prints: not only spaces and hidden characters. */
 const isVisible = (text: string): boolean => UntrustedText.line(text, { limit: Number.POSITIVE_INFINITY }) !== "";

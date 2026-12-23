@@ -61,5 +61,6 @@
  "shape-section-words": "warning",
  "override-unmatched": "warning",
 	"suppression-invalid": "warning",
-	"suppression-unused": "warning"
+	"suppression-unused": "warning",
+	"secret-detected": "error"
 }

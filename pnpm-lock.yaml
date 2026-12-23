@@ -701,6 +701,9 @@ importers:
         specifier: catalog:effected:exact
         version: 4.2.1
     devDependencies:
+      '@betterleaks/sdk':
+        specifier: 2.0.3
+        version: 2.0.3
       '@effect/vitest':
         specifier: catalog:effected
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2)
@@ -1264,6 +1267,19 @@ packages:
   '@bcoe/v8-coverage@1.0.2':
     resolution: {integrity: sha512-6zABk/ECA/QYSCQ1NGiVwwbQerUCZ+TQbp64Q3AgmfNvurHH0j8TtXa1qbShXA6qqkpAj4V5W8pP6mLe1mcMqA==}
     engines: {node: '>=18'}
+
+  '@betterleaks/sdk-linux-arm64@2.0.3':
+    resolution: {integrity: sha512-PwfUAEGQenBXMo2u1wGdew8905G3mVfQJf6y1usV0qYdq+kEGnsH+n1RGwd2susg8FOwa4wKrVfuDmucsVLeHA==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@betterleaks/sdk-linux-x64@2.0.3':
+    resolution: {integrity: sha512-Q9v5deIHQPzTWxfttT0saDp3bQNq+BWLkRQemejAn/yEZvvTLmK/71C+5JXE3ZspK+01Oh/2xfjk3zx8GUQlRw==}
+    cpu: [x64]
+    os: [linux]
+
+  '@betterleaks/sdk@2.0.3':
+    resolution: {integrity: sha512-g8GUUCV9yXKg1HfgYDS0RviR1cchkasSrin6lwvzSLswaDNqEH5o/t5Bl7TEYyUjTJ8QJ7Jo2DAtQXivurwA5w==}
 
   '@changesets/apply-release-plan@8.2.0':
     resolution: {integrity: sha512-ZtItaDXkswepcTn4U8smOs66iRvsIzqhTLAe3YmMA7rgmqr2DYsIFk83PZP8mbjGRtDQS8FQLskYwle17VLA7A==}
@@ -5122,6 +5138,17 @@ snapshots:
       '@babel/helper-validator-identifier': 7.29.20
 
   '@bcoe/v8-coverage@1.0.2': {}
+
+  '@betterleaks/sdk-linux-arm64@2.0.3':
+    optional: true
+
+  '@betterleaks/sdk-linux-x64@2.0.3':
+    optional: true
+
+  '@betterleaks/sdk@2.0.3':
+    optionalDependencies:
+      '@betterleaks/sdk-linux-arm64': 2.0.3
+      '@betterleaks/sdk-linux-x64': 2.0.3
 
   '@changesets/apply-release-plan@8.2.0':
     dependencies:

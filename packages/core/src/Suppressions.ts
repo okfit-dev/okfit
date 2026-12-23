@@ -76,8 +76,11 @@ const KINDS: ReadonlyMap<string, SuppressionKind> = new Map([
 
 const CONFORMANCE: ReadonlySet<string> = new Set(ConformanceCode.literals);
 
-/** The lint codes no comment covers: the findings about the comments themselves. Their level is set in the config. */
-const UNCOVERABLE: ReadonlySet<string> = new Set(["suppression-unused", "suppression-invalid"]);
+/**
+ * The lint codes no comment covers: the findings about the comments themselves, and a detected secret, which only
+ * Betterleaks's own marker or config allows. Their level is set in the config.
+ */
+const UNCOVERABLE: ReadonlySet<string> = new Set(["suppression-unused", "suppression-invalid", "secret-detected"]);
 
 const OPEN = "<!--";
 const CLOSE = "-->";
@@ -356,8 +359,8 @@ const apply = <A extends { readonly code: string; readonly range?: DiagnosticRan
 
 /**
  * okfit's suppression comments: `<!-- okfit-disable-next-line broken-links, markdown/* -- the reason -->` and its three
- * siblings, which keep a lint finding of any family out of a report. A conformance error, and a finding about a comment,
- * cannot be suppressed.
+ * siblings, which keep a lint finding of any family out of a report. A conformance error, a detected secret and a
+ * finding about a comment cannot be suppressed.
  *
  * @public
  */

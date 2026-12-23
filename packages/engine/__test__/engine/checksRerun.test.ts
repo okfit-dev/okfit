@@ -52,12 +52,16 @@ const PORTED = [
  */
 const ALSO_PER_DOCUMENT = ["load-document", "actor-email-document", "verified-drift", "shape", "markdown"];
 
+/** The engine's own lints that ask the disk, so a `full` event runs them again. */
+const ENGINE_ON_DISK = ["resources", "surfaces", "references"];
+
 /**
  * The engine's own lints that run for every document: `untracked` is left out (these engines switch it off, as the language
  * server does). `resources` and `surfaces` read the document and ask the disk, which a `full` event reads again; `references`
- * reads the set's context, which no pinned bundle here has, so it runs and finds nothing.
+ * reads the set's context, which no pinned bundle here has, so it runs and finds nothing. `secrets`
+ * reads the text, and no scanner is provided here.
  */
-const ENGINE_PER_DOCUMENT = ["resources", "surfaces", "references"];
+const ENGINE_PER_DOCUMENT = [...ENGINE_ON_DISK, "secrets"];
 
 /** The ones that run once for the bundle: the walk's findings, the config's three, `scaffold-invalid` and `actor-email`'s config half. `missing-index` is off in the session config. */
 const PER_BUNDLE = [
@@ -216,7 +220,7 @@ describe("the per-document core checks, as the engine runs them", () => {
 				const moved = yield* at(engine, "full", [], later);
 				assert.deepStrictEqual(
 					runs(moved),
-					expectedRuns(["stale", "generated-at-future", ...ENGINE_PER_DOCUMENT], ["a.md", "b.md"]),
+					expectedRuns(["stale", "generated-at-future", ...ENGINE_ON_DISK], ["a.md", "b.md"]),
 				);
 				const files = yield* engine.bundleDiagnostics(ROOT);
 				assert.deepStrictEqual(

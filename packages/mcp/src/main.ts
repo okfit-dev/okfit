@@ -53,6 +53,7 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 				GrantOverride,
 				OkfitPlatform,
 				ProcessOwner,
+				betterleaksLayer,
 				ignoredRootsNote,
 				parseTrustedRoots,
 				processOwnerOf,
@@ -84,6 +85,7 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 				Layer.provide(OkfitPlatform),
 				Layer.provideMerge(owner),
 				Layer.provideMerge(grants),
+				Layer.provideMerge(betterleaksLayer),
 			);
 			// Export spans over OTLP only when the standard `OTEL_*` variables ask for it. The exporter module
 			// is loaded by a dynamic import, so a server that asks for nothing never loads it (`boundaries.test.ts`

@@ -8,8 +8,8 @@ The `okfit` command line for [Open Knowledge Format (OKF)](https://github.com/op
 
 ```text
 okfit [--help] [--version]
-okfit validate [targets...] [--root <dir>] [--config <file>] [--format human|json] [--skip-provenance] [--document <bundle-path>] [--target 0.3 [--fix [--only okf-version|root-relative-path]... [--dry-run]]] [--help]
-okfit lint [targets...] [--root <dir>] [--config <file>] [--format human|json] [--skip-provenance] [--help]
+okfit validate [targets...] [--root <dir>] [--config <file>] [--format human|json] [--skip-provenance] [--require-secrets] [--document <bundle-path>] [--target 0.3 [--fix [--only okf-version|root-relative-path]... [--dry-run]]] [--help]
+okfit lint [targets...] [--root <dir>] [--config <file>] [--format human|json] [--skip-provenance] [--require-secrets] [--help]
 okfit init [--root <dir>] [--profile <name>] [--bundle <dir>] [--config-location <name>] [--knowledge-repo | --add-bundle <name>] [--config <file>] [--help]
 okfit context [--root <dir>] [--trust] [--index-text] [--config <file>] [--format human|json] [--help]
 okfit verify [<target>...] [--root <dir>] [--all] [--type <Type>]... [--stable|--draft] [--revoke] [--no-diff] [--config <file>] [--at <iso>] [--dry-run] [--format human|json] [--help]
@@ -121,6 +121,14 @@ indented `<file>: <fix kinds>` line per changed file (a kind that repeats reads 
 (re-verify with okfit verify): <ids>` when a fix changed content whose human
 verification was current; then the diagnostics that remain, from a reload.
 The exit code is the exit code of what remains.
+
+#### Secrets
+
+With `@betterleaks/sdk` installed in your project, `okfit validate` and `okfit lint` also check the bundle for secrets with
+[Betterleaks](https://github.com/betterleaks/betterleaks), by your `.config/betterleaks.toml` or `betterleaks.toml` or its built-in
+rules, and report each as `secret-detected`. Without it, or on macOS, where Betterleaks has no build yet, they print
+`secrets: not checked (<reason>)` on stderr. Add `--require-secrets` in CI to make that exit `1`. To turn the check and the line off,
+set `secret_detected = "off"` in `[lint]`.
 
 ### `okfit init`
 

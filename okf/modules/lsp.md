@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T15:20:49Z
+  at: 2026-12-23T17:53:41Z
 x-okfit-integrity:
   generated:
-    body: 902035b504370b3e
+    body: 624faee398352cd9
 ---
 
 # LSP
@@ -306,7 +306,8 @@ answers loaded bundles only. A row has the `root`, `rootUri`, `name`, `path`,
 `list_bundles` answers from too. It adds `readOnlyReason`, why the server refuses
 an edit, for a `read` bundle, and `mount`, the checkout to pass to
 `okfit bundles mount`, for a not-mounted bundle whose checkout okfit manages and
-is missing. A bundle that is not mounted, invalid or cannot be loaded is a row
+is missing. A row's `secrets` is a line saying why the bundle was not checked for secrets, absent when it was; the server also logs
+it as a warning, once per change. A bundle that is not mounted, invalid or cannot be loaded is a row
 with `concepts: null`, never an error. Every request resolves each folder's set
 afresh and warms nothing up. Rows are in declaration order, and a root two
 folders declare is one row with the narrowest access. Names and prose come from other repositories,

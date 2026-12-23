@@ -48,6 +48,44 @@ describe("okfit lint: clean bundle", () => {
 	);
 });
 
+describe("okfit lint: a bundle not checked for secrets", () => {
+	// A config with no rules is refused before the scanner is loaded, so this reads the same on every platform.
+	const refused = Effect.gen(function* () {
+		const sandbox = yield* Effect.promise(() => makeSandbox());
+		yield* Effect.promise(() => copyFixtureInto(CLEAN_FIXTURE, sandbox.cwd));
+		yield* Effect.promise(() => writeFileDeep(join(sandbox.cwd, "betterleaks.toml"), 'title = "no rules"\n'));
+		return sandbox;
+	});
+	const LINE = "secrets: not checked (its config has no rules: betterleaks.toml)\n";
+
+	it.effect("says so on stderr and keeps the exit code; --require-secrets exits 1", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* refused;
+			for (const command of ["lint", "validate"]) {
+				const told = yield* runOkfit([command], sandbox);
+				assert.deepStrictEqual([told.exitCode, told.stdout], [0, ""], command);
+				assert.isTrue(told.stderr.startsWith(LINE), told.stderr);
+				const required = yield* runOkfit([command, "--require-secrets"], sandbox);
+				assert.strictEqual(required.exitCode, 1, command);
+				assert.isTrue(required.stderr.startsWith(LINE), required.stderr);
+			}
+		}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
+	it.effect("the JSON report carries it, and the exit code of --require-secrets", () =>
+		Effect.gen(function* () {
+			const run = yield* runOkfit(["lint", "--format", "json", "--require-secrets"], yield* refused);
+			const report = JSON.parse(run.stdout);
+			assert.deepStrictEqual(report.bundles[0].secrets, {
+				checked: false,
+				reason: "its config has no rules",
+				config_path: "betterleaks.toml",
+			});
+			assert.deepStrictEqual([run.exitCode, report.exit_code], [1, 1]);
+		}).pipe(Effect.provide(NodeServices.layer)),
+	);
+});
+
 describe("okfit lint: a lint error", () => {
 	it.effect("exits 1 and the stdout line names the lint code", () =>
 		Effect.gen(function* () {

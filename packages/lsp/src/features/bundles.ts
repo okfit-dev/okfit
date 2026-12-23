@@ -10,7 +10,7 @@ import { UntrustedText } from "@effected/kit";
 import { LspUri } from "@effected/lsp";
 import { Bundle } from "@okfit/core";
 import type { BundleEntry, BundleRow, BundleSet } from "@okfit/engine";
-import { bundleRows, untrustedLine } from "@okfit/engine";
+import { bundleRows, secretsNote, untrustedLine } from "@okfit/engine";
 import type { FileSystem, Path } from "effect";
 import { Effect, Option } from "effect";
 import { URI_OPTIONS } from "../convert/platform.js";
@@ -41,6 +41,8 @@ export interface DeclaredBundle {
 	readonly readOnlyReason: string | undefined;
 	/** The checkout `okfit bundles mount` would put in place to make a not-mounted bundle present; `undefined` when none would. */
 	readonly mount: string | undefined;
+	/** Why the bundle is not checked for secrets, or is checked by older rules; `undefined` when it is, or is not loaded yet. */
+	readonly secrets: string | undefined;
 }
 
 /** Result of `okfit/bundles`. @public */
@@ -62,6 +64,7 @@ const mountOf = (set: BundleSet, entry: BundleEntry): string | undefined =>
 
 /** What one workspace folder answers for a root. */
 interface Listed {
+	readonly secrets: string | undefined;
 	readonly seen: Seen;
 	readonly set: BundleSet;
 	readonly row: BundleRow;
@@ -90,6 +93,7 @@ const declaredBundle = (listed: readonly [Listed, ...ReadonlyArray<Listed>]): De
 		concepts: row.concepts,
 		readOnlyReason: readOnlyEntry === undefined ? undefined : readOnlyReasonOf(readOnlyEntry),
 		mount: answering.map(({ set, seen }) => mountOf(set, seen.entry)).find((checkout) => checkout !== undefined),
+		secrets: answering.find(({ secrets }) => secrets !== undefined)?.secrets,
 	};
 };
 
@@ -125,7 +129,10 @@ export const registerBundles = (
 					});
 					for (const [index, row] of listed.entries()) {
 						const seen = seenIn(folder, set, set.bundles[index] as BundleEntry);
-						const listing = { seen, set, row };
+						const session = sessions.get(seen.entry.root);
+						const status = session === undefined ? Option.none() : yield* session.secrets();
+						const secrets = Option.getOrUndefined(Option.map(status, secretsNote));
+						const listing = { seen, set, row, secrets };
 						const declared = roots.get(seen.entry.root);
 						if (declared === undefined) roots.set(seen.entry.root, [listing]);
 						else declared.push(listing);

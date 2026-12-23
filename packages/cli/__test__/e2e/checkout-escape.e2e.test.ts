@@ -163,7 +163,7 @@ describe("a checkout's bundle directory that links out of the checkout", () => {
 				assert.include(text.stdout, "invalid");
 				for (const out of [json, text]) {
 					assert.notInclude(out.stdout, LEAK);
-					assert.notInclude(out.stdout, "leak");
+					assert.notMatch(out.stdout, /(?<!better)leak/i);
 					assert.notInclude(out.stderr, LEAK);
 				}
 			}
@@ -184,7 +184,7 @@ describe("a checkout's bundle directory that links out of the checkout", () => {
 				const result = yield* run(args);
 				assert.strictEqual(result.exitCode, 0, `${args.join(" ")}: ${result.stderr}`);
 				assert.notInclude(result.stdout, LEAK);
-				assert.notInclude(result.stdout, "leak");
+				assert.notMatch(result.stdout, /(?<!better)leak/i);
 				if (args.includes("json")) {
 					const envelope = JSON.parse(result.stdout) as {
 						readonly index_exists: boolean;

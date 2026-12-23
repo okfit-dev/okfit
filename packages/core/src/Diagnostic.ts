@@ -89,6 +89,7 @@ export const LintCode = Schema.Literals([
 	"override-unmatched",
 	"suppression-unused",
 	"suppression-invalid",
+	"secret-detected",
 ]);
 /** @public */
 export type LintCode = typeof LintCode.Type;

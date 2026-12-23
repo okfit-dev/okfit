@@ -1,4 +1,4 @@
-import type { CheckScope, FactKey, LoadedConcept } from "@okfit/core";
+import type { BundleReadEntry, CheckScope, FactKey, LoadedConcept } from "@okfit/core";
 import { Reference } from "@okfit/core";
 import type { ReferenceRoot } from "../config/set.js";
 import type { ReferenceContext } from "../validate/references.js";
@@ -32,6 +32,11 @@ export const EngineFacts = {
 	 * that reads it reruns for the documents that cite a reference that moved, and for no other.
 	 */
 	CitedReferences: key<ReadonlyMap<string, ReferenceRoot>>("CitedReferences", "document"),
+	/**
+	 * One Markdown file as it was read, concept or not: its text, or why the read was refused. For a check that needs no
+	 * parse, so a file nothing else parses stays unparsed.
+	 */
+	FileText: key<BundleReadEntry>("FileText", "document"),
 } as const;
 
 /**

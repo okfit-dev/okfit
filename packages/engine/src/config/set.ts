@@ -16,6 +16,7 @@ import type { LoadedProfile } from "../profiles/load.js";
 import { lintProfileOf } from "../profiles/load.js";
 import type { ProfileResolver } from "../profiles/resolver.js";
 import { untrustedLine } from "../render/plainLine.js";
+import type { SecretsPolicy } from "../secrets/policy.js";
 import { realOrAbsent, withinRoot } from "../validate/repository.js";
 import type { Boundary, BoundaryAnchor, KnownCheckout } from "./boundary.js";
 import { escapeText, resolveBoundary } from "./boundary.js";
@@ -113,6 +114,8 @@ export interface BundleEntry {
 	readonly declaredIn: "project" | "local";
 	/** The checkout the bundle sits in. */
 	readonly checkout: Option.Option<string>;
+	/** What the project that mounts the bundle says of the secrets in it; absent for the project's own `[bundle]` bundle. */
+	readonly secretsPolicy?: SecretsPolicy;
 	readonly purpose: Option.Option<string>;
 	readonly references: ReadonlyMap<string, ReferenceRoot>;
 	/** `config-misplaced-key` and `bundle-config-invalid`, at the severity of the bundle's own config. */
@@ -1677,9 +1680,22 @@ export const resolveBundleSetWith = (
 
 		const bundles: Array<BundleEntry> = [];
 		let ownEntry: BundleEntry | undefined;
+		// A bundle in no declared checkout is the project's own unless a repository of its own holds it, as for its code.
+		const standingIn = (draft: (typeof drafts)[number]) =>
+			Effect.gen(function* () {
+				const elsewhere =
+					draft.within.length > 0 ||
+					(Option.isSome(draft.real) &&
+						(yield* nestedRepositoryOf(draft.real.value, resolved.workingRepository)) !== undefined);
+				if (!elsewhere) return "own" as const;
+				const trusted =
+					draft.within.length > 0 && draft.within.every((name) => resolved.trustedCheckouts.includes(name));
+				return trusted ? ("trusted" as const) : ("untrusted" as const);
+			});
 		for (const draft of drafts) {
 			if (draft === own) {
 				const ownState = yield* placedState(fs, draft);
+				const standing = yield* standingIn(draft);
 				ownEntry = {
 					name: draft.name,
 					root: draft.root,
@@ -1702,6 +1718,7 @@ export const resolveBundleSetWith = (
 					state: ownState,
 					declaredIn: "project",
 					checkout: draft.checkout,
+					...(standing === "own" ? {} : { secretsPolicy: { projectRoot, config: resolved.config, standing } }),
 					purpose: draft.purpose,
 					references: yield* referencesOf(resolved.config, project, repo, presentCheckouts, known),
 					issues: [
@@ -1738,6 +1755,7 @@ export const resolveBundleSetWith = (
 				state: governing.state,
 				declaredIn: draft.declaredIn,
 				checkout: draft.checkout,
+				secretsPolicy: { projectRoot, config: consumerConfig, standing: yield* standingIn(draft) },
 				purpose: draft.purpose,
 				references: yield* referencesOf(governing.config, project, repo, presentCheckouts, known),
 				issues: governing.issues,

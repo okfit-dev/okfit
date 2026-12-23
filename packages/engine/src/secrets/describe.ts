@@ -1,0 +1,99 @@
+import { FactGraph } from "@effected/facts";
+import type { OkfitConfig } from "@okfit/core";
+import { OkfitConfig as Config } from "@okfit/core";
+import type { Path } from "effect";
+import { Effect, FileSystem, Option, Path as PathService } from "effect";
+import { mountedSecretScope, offEverywhere } from "../checks/severity.js";
+import { untrustedLine } from "../render/plainLine.js";
+import { SecretEngine } from "./engine.js";
+import type { SecretsPolicy } from "./policy.js";
+import type { SecretsProblem, SecretsStatus } from "./scanner.js";
+import { makeSecrets } from "./scanner.js";
+
+const REASONS: Readonly<Record<SecretsProblem, string>> = {
+	missing: "the Betterleaks SDK is not installed",
+	platform: "Betterleaks has no build for this platform",
+	load: "Betterleaks could not be loaded",
+	limit: "Betterleaks could not be started",
+	scan: "Betterleaks could not be started",
+	config: "its config was rejected",
+	unreadable: "its config could not be read",
+	malformed: "its config is not valid TOML",
+	"no-rules": "its config has no rules",
+	"nested-extend": "its config extends a file that extends another",
+};
+
+/** Why a bundle was not checked, or is checked by older rules: okfit's own words, never the scanner's. @public */
+export const secretsReason = (status: Exclude<SecretsStatus, { readonly _tag: "Checked" }>): string =>
+	REASONS[status.problem];
+
+/**
+ * A status as reports carry it: `checked`, the `reason` when something is wrong, and the config that was refused, relative
+ * to `projectRoot` with forward slashes.
+ *
+ * @internal
+ */
+export const secretsReport = (
+	path: Path.Path,
+	projectRoot: string,
+	status: SecretsStatus,
+): { readonly checked: boolean; readonly reason: string | null; readonly config_path: string | null } =>
+	status._tag === "Checked"
+		? { checked: true, reason: null, config_path: null }
+		: {
+				checked: status._tag === "Outdated",
+				reason: secretsReason(status),
+				config_path: Option.getOrNull(
+					Option.map(status.configPath, (file) => path.relative(projectRoot, file).split(path.sep).join("/")),
+				),
+			};
+
+/**
+ * What an editor says of a bundle that is not checked for secrets, or is checked by older rules, as one plain line;
+ * `undefined` when there is nothing to say.
+ *
+ * @public
+ */
+export const secretsNote = (status: SecretsStatus): string | undefined => {
+	if (status._tag === "Checked") return undefined;
+	const why = `${secretsReason(status)}${Option.match(status.configPath, { onNone: () => "", onSome: (file) => `: ${file}` })}`;
+	return untrustedLine(
+		status._tag === "NotChecked"
+			? `Not checked for secrets (${why})`
+			: `Checked for secrets by the last config that worked (${why})`,
+	);
+};
+
+/** What {@link describeSecrets} reads of a bundle: a `BundleEntry` is one. @public */
+export interface DescribeSecretsInput {
+	readonly projectRoot: string;
+	readonly config: OkfitConfig;
+	readonly secretsPolicy?: SecretsPolicy | undefined;
+}
+
+/**
+ * Whether a run over the bundle would check it for secrets, found by making its scanner and closing it: no bundle file is
+ * read. `None` when its config turns the check off, and then no scanner is made. For a front end that describes the checks
+ * without running them.
+ *
+ * @public
+ */
+export const describeSecrets = (
+	input: DescribeSecretsInput,
+): Effect.Effect<Option.Option<SecretsStatus>, never, FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const own = { ...Config.scopedSeverityFor(input.config, "secret-detected"), prefix: "" };
+		const scope = input.secretsPolicy === undefined ? own : mountedSecretScope(input.secretsPolicy, "", own);
+		if (offEverywhere(scope)) return Option.none();
+		const secrets = makeSecrets({
+			facts: FactGraph.make(),
+			engine: yield* SecretEngine,
+			fileSystem: yield* FileSystem.FileSystem,
+			disk: yield* FileSystem.FileSystem,
+			path: yield* PathService.Path,
+			inputsOf: () => Option.some(input),
+			scope: yield* Effect.scope,
+		});
+		yield* secrets.refresh("", "full");
+		return Option.fromUndefinedOr(secrets.status(""));
+	}).pipe(Effect.scoped);
