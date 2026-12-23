@@ -15,10 +15,17 @@ sources:
 generated:
   by: okfit/claude-code
   at: 2026-12-23T05:05:39Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: dcbc641144e94108
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: 250937563b1416ff
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # A bundle's own config governs validation and the consumer's governs presence, location, access and context

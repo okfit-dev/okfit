@@ -15,10 +15,17 @@ sources:
 generated:
   by: okfit/claude-code
   at: 2026-12-19T01:30:57Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: 7b2f0f6be96bc470
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: ab9b913543deea70
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # A knowledge repository is flat, one directory per bundle, and one or several repositories are both supported

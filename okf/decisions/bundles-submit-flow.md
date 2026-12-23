@@ -38,14 +38,14 @@ sources:
 generated:
   by: okfit/claude-code
   at: 2026-12-22T13:47:22Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: 43df2877241aaa63
   verified:
     by: human:spencer
-    at: 2026-12-05T23:44:27Z
-    content: 3dc5463f6dc0ca9f
+    at: 2026-12-23T07:54:14Z
+    content: def927490e9af48a
 verified:
   - by: human:spencer
     at: 2026-12-03T01:17:04Z
@@ -53,6 +53,8 @@ verified:
     at: 2026-12-03T07:39:15Z
   - by: human:spencer
     at: 2026-12-05T23:44:27Z
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # okfit bundles submit carries a checkout's edits to its knowledge repository by the flow it declares, one pull request in flight per checkout

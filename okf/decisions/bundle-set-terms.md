@@ -15,10 +15,17 @@ sources:
 generated:
   by: okfit/claude-code
   at: 2026-12-19T03:32:15Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: d97b782a0485dc8b
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: d8bc78a0f47bcbbf
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # The terms are bundle set, checkout, knowledge repository and reference root, and a name is two to 32 characters

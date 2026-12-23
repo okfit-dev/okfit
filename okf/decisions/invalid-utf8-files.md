@@ -15,10 +15,17 @@ sources:
 generated:
   by: okfit/claude-code
   at: 2026-11-29T06:10:17Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: 1df718ebe407e13c
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: 39a1e0dc2b159322
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # A file that is not valid UTF-8 is refused by name, never rewritten

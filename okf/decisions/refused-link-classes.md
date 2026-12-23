@@ -19,10 +19,17 @@ sources:
 generated:
   by: okfit/claude-code
   at: 2026-12-20T02:19:21Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: 1f17696d5775d19f
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: 4cef3dc2f6a19f57
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # A refused link is classified by the file's whole real path

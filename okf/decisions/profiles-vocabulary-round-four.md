@@ -8,10 +8,17 @@ tags:
 generated:
   by: okfit/claude-code
   at: 2026-12-21T19:41:21Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: 0cf8cb0f856cee07
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: bf186c5585a25e25
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # The software-project vocabulary grows a fourth time from open migration findings

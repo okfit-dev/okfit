@@ -2,7 +2,7 @@
 type: Decision
 title: The plugin declares a minimum CLI version and the context envelope reports the CLI's
 description: "plugin/ owns an explicit MIN_CLI_VERSION floor, injected into the hook library, and okfit context --format json carries cli_version, so the SessionStart hook can tell a project to update an older CLI; the floor moves only when a hook or skill needs a newer CLI feature."
-status: draft
+status: stable
 tags:
   - architecture
   - release
@@ -19,6 +19,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: a9f3aa66e2cc7d35
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: 227a3ac8725ba529
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # The plugin declares a minimum CLI version and the context envelope reports the CLI's

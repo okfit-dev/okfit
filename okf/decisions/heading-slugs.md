@@ -5,7 +5,7 @@ description: The broken-links fragment check resolves against @effected/markdown
 tags:
   - dx
   - compat
-status: draft
+status: stable
 sources:
   - id: okfit-361
     resource: https://github.com/okfit-dev/okfit/issues/361
@@ -21,6 +21,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: 8bc3c1c9e007d011
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: d5a7958b53255779
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # Heading anchors match github-slugger, through the kit's slugger

@@ -24,10 +24,17 @@ sources:
 generated:
   by: okfit/claude-code
   at: 2026-12-21T03:58:47Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: 06eef69148bdf3ba
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: 0fa01e1ba067930c
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # Profile code also needs a grant the user made on this machine, and an agent cannot make one

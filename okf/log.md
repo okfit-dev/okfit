@@ -52,6 +52,30 @@
 * Updated Tests run in tiers chosen by file name and three named lists, and e2e children run built siblings
 * Updated Contributor guide -- making a pull request
 * Updated AI Plugins
+* Updated A bundle's project root is its own, and a reference root widens what okfit may read
+* Updated A cited file that other checkouts cannot see is a lint, split by whether it is ignored
+* Updated A concept outside the repository is a typed failure
+* Updated A file that is not valid UTF-8 is refused by name, never rewritten
+* Updated A knowledge repository is flat, one directory per bundle, and one or several repositories are both supported
+* Updated A profile is a manifest plus an optional module that gets okfit's runtime as an argument
+* Updated A reference to another bundle or to code is name:path, declared per bundle, with four outcomes
+* Updated A refused link is classified by the file's whole real path
+* Updated Access is read or read-write, and okfit's own writers refuse a read-only bundle
+* Updated Agents submit per task and generated files are regenerated, not merged
+* Updated Each bundle picks its own profile, and one Project at the bundle root is a per-bundle rule
+* Updated Heading anchors match github-slugger, through the kit's slugger
+* Updated Migration to a newer OKF version is a report on validate, with two safe fixes
+* Updated Profile code also needs a grant the user made on this machine, and an agent cannot make one
+* Updated Telemetry export at the three entry points
+* Updated The language server keeps serving from the last good config, and the CLI and the MCP server fail on a config that does not load
+* Updated The local config file is a project-tier overlay, never part of discovery
+* Updated The plugin declares a minimum CLI version and the context envelope reports the CLI's
+* Updated The software-project profile ships ten document shapes with their lints off
+* Updated The software-project vocabulary grows a fourth time from open migration findings
+* Updated The terms are bundle set, checkout, knowledge repository and reference root, and a name is two to 32 characters
+* Updated Tool packages pin the kit exactly; libraries keep carets and peers
+* Updated okfit bundles submit carries a checkout's edits to its knowledge repository by the flow it declares, one pull request in flight per checkout
+* Updated okfit's own frontmatter keys carry the x-okfit- prefix
 
 ## 2026-12-22
 

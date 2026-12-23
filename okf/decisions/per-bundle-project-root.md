@@ -19,10 +19,17 @@ sources:
 generated:
   by: okfit/claude-code
   at: 2026-12-19T01:30:57Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: c1cf25f7652be950
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: e7133cc20bd2f85c
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # A bundle's project root is its own, and a reference root widens what okfit may read

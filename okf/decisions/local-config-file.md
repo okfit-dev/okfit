@@ -19,10 +19,17 @@ sources:
 generated:
   by: okfit/claude-code
   at: 2026-12-20T23:40:19Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: 75d2109c1a45946e
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: 56f9901727d0b304
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # The local config file is a project-tier overlay, never part of discovery

@@ -20,10 +20,17 @@ sources:
 generated:
   by: okfit/claude-code
   at: 2026-12-23T01:07:39Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: a928602b779f9480
+  verified:
+    by: human:spencer
+    at: 2026-12-23T07:54:14Z
+    content: e9570ce7623d7996
+verified:
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # A profile resolves from a path or a package, inside the repository that names it

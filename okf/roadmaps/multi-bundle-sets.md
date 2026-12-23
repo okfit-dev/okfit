@@ -2,7 +2,7 @@
 type: Roadmap
 title: Several bundles, mounted bundles and visibility
 description: "The epic that lets okfit work on more than one bundle and on a bundle in another repository: slice 1 (the bundle set, the local config and named references), slice 2 (mounts) and slice 3 (the access guard hook, okfit bundles submit and okfit bundles settle) are built and released; slice 4 (front ends) is four pieces, of which the MCP server is built and released (pull request 584, release 585), the language server is built and released (pull request 588, release 589), the CLI paths and picker are built and released (cli 0.22.0), and the VS Code extension shows every declared bundle (issue 730, not released); the okfit-action repository and code in another repository remain."
-status: draft
+status: stable
 x-okfit-gate: A code repository mounts two bundles from a private knowledge repository, an agent reads both and writes to the one it is allowed to, okfit validate reports on each bundle and on the references between them, and the same repository checked out without the mounts still works.
 stale_after: 2027-02-27T00:00:00Z
 tags:
@@ -23,13 +23,15 @@ x-okfit-integrity:
     body: 540803d1b88445d2
   verified:
     by: human:spencer
-    at: 2026-12-08T19:45:53Z
-    content: 49467d617aae909d
+    at: 2026-12-23T07:54:14Z
+    content: 829c9fffd5892e61
 verified:
   - by: human:spencer
     at: 2026-12-05T23:43:52Z
   - by: human:spencer
     at: 2026-12-08T19:45:53Z
+  - by: human:spencer
+    at: 2026-12-23T07:54:14Z
 ---
 
 # Several bundles, mounted bundles and visibility
