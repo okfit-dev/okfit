@@ -1,5 +1,6 @@
 import { UntrustedText } from "@effected/kit";
 import type { MarkdownDocument } from "@effected/markdown";
+import { MarkdownEdit } from "@effected/markdown";
 import type { LintDiagnostic, LintRule } from "@effected/markdown-lint";
 import { MarkdownLint, PositionMapping } from "@effected/markdown-lint";
 import { rules } from "@effected/markdown-lint/rules/all";
@@ -29,6 +30,107 @@ const BY_RULE: ReadonlyMap<string, Coded> = new Map(CODED.map((coded) => [coded.
 
 /** The `group` of every fix a markdown rule offers. */
 export const MARKDOWN_FIX_GROUP = "markdown";
+
+/**
+ * The rules whose fix changes how a document is written and not what it says, unless its edit reaches what
+ * {@link isSafeIn} keeps. Every other rule's fix is a suggestion, a rule the kit adds later included:
+ *
+ * - It deletes or rewrites text: MD011, MD018, MD020, MD026, MD037, MD044, MD051, MD053, MD054.
+ * - It changes code: MD014, MD038.
+ * - It moves, renumbers or remarks a list item, which can take what is under it out of the list, make code of it or join
+ *   two lists: MD004, MD005, MD007, MD029, MD030.
+ * - It swaps emphasis markers, which can join another beside them (`_*a*_` becomes `**a**`): MD049, MD050.
+ */
+const SAFE_RULES: ReadonlySet<string> = new Set([
+	"MD009",
+	"MD010",
+	"MD012",
+	"MD019",
+	"MD021",
+	"MD022",
+	"MD023",
+	"MD027",
+	"MD031",
+	"MD032",
+	"MD034",
+	"MD039",
+	"MD047",
+	"MD058",
+	"MD060",
+]);
+
+/** The nodes in which white space counts: code, HTML (which may be a `pre`) and a hard line break. */
+const isVerbatim = ({ type }: { readonly type: string }): boolean =>
+	type === "code" || type === "inlineCode" || type === "html" || type === "break";
+
+/** The first character of a line that is no part of its indentation, block quote marks or list markers. */
+const PAST_PREFIX = /[^\s>*+\-\d.)]/;
+
+/** Whether the fix `edit` of a rule is safe in `document`. */
+const isSafeIn = (document: MarkdownDocument, mapping: PositionMapping) => {
+	// No two of them overlap, so they are in order of their ends too.
+	const verbatim = document
+		.findAll(isVerbatim)
+		.map(({ position }) => [position.start.offset, position.end.offset] as const)
+		.sort((a, b) => a[0] - b[0]);
+	const isInside = (offset: number): boolean => {
+		let low = 0;
+		let high = verbatim.length;
+		while (low < high) {
+			const middle = (low + high) >>> 1;
+			if ((verbatim[middle]?.[1] ?? 0) > offset) high = middle;
+			else low = middle + 1;
+		}
+		return (verbatim[low]?.[0] ?? offset) < offset;
+	};
+	const prefixes = new Map<number, number>();
+	const isPastPrefix = (offset: number): boolean => {
+		const line = mapping.lineNumber(offset);
+		let prefix = prefixes.get(line);
+		if (prefix === undefined) {
+			const found = mapping.lineText(line).search(PAST_PREFIX);
+			prefix = mapping.lineStart(line) + (found < 0 ? Number.POSITIVE_INFINITY : found);
+			prefixes.set(line, prefix);
+		}
+		return offset > prefix;
+	};
+	return (rule: LintRule, { offset, length }: MarkdownEdit): boolean =>
+		SAFE_RULES.has(rule.name) &&
+		!isInside(offset) &&
+		!isInside(offset + length) &&
+		// A tab before the text of a line decides what the line belongs to.
+		(rule.name !== "MD010" || isPastPrefix(offset));
+};
+
+/** The node whose two markers each of these rules reports apart, with the edit of that one marker. */
+const PAIRED_RULES: ReadonlyMap<string, "emphasis" | "strong"> = new Map([
+	["MD049", "emphasis"],
+	["MD050", "strong"],
+]);
+
+/** The offsets of the two markers, each `length` long, of every node of `type`, by the offset of either. */
+const markersOf = (document: MarkdownDocument, type: "emphasis" | "strong", length: number) =>
+	new Map(
+		document.findAll(type).flatMap(({ position }) => {
+			const both = [position.start.offset, position.end.offset - length] as const;
+			return both.map((offset) => [offset, both] as const);
+		}),
+	);
+
+/**
+ * The edits of a fix, by rule: the kit's own and, for a marker of a pair, the same at the other end, since one alone ends
+ * the emphasis.
+ */
+const editsIn = (document: MarkdownDocument) => {
+	const markers = new Map<string, ReturnType<typeof markersOf>>();
+	return ({ name }: LintRule, edit: MarkdownEdit): ReadonlyArray<MarkdownEdit> => {
+		const type = PAIRED_RULES.get(name);
+		if (type === undefined) return [edit];
+		const held = markers.get(name) ?? markersOf(document, type, edit.length);
+		markers.set(name, held);
+		return (held.get(edit.offset) ?? [edit.offset]).map((offset) => MarkdownEdit.make({ ...edit, offset }));
+	};
+};
 
 const RULE_NAMES: ReadonlyMap<string, string> = new Map(CODED.map(({ rule, code }) => [code, rule.name] as const));
 
@@ -106,6 +208,8 @@ const kitFindings = (
 	);
 	if (found.length === 0) return [];
 	const mapping = PositionMapping.fromDocument(document);
+	const editsOf = editsIn(document);
+	const isSafe = isSafeIn(document, mapping);
 	// The kit counts the columns of the first line from after a byte order mark; an offset is into the text with it.
 	const mark = document.source.charCodeAt(0) === 0xfeff ? 1 : 0;
 	return found.flatMap((finding) => {
@@ -126,8 +230,8 @@ const kitFindings = (
 					onSome: (edit) => ({
 						fix: DiagnosticFix.make({
 							title: `Fix ${coded.code}`,
-							edits: [edit],
-							safe: true,
+							edits: editsOf(coded.rule, edit),
+							safe: isSafe(coded.rule, edit),
 							group: MARKDOWN_FIX_GROUP,
 						}),
 					}),
