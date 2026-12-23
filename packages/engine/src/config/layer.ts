@@ -88,8 +88,8 @@ export const buildConfigLayer = (options: {
 /**
  * The `OkfitConfigFile` layer over the machine's own tiers alone: the user's XDG file, the native one and the system `/etc`
  * one, with no project resolver. `discover` on it lists exactly the sources below a project file, which is what a run with
- * `--config` (whose own layer reads the one explicit path and nothing else) still needs to ask them: whether any says
- * `[profiles] allow_code = false`, a machine-wide refusal that a flag cannot lift. A malformed file there fails the read, as
+ * `--config` (whose own layer reads the one explicit path and nothing else) still needs to ask them: what each says of
+ * `[profiles] allow_code`, whose `false` is a machine-wide refusal that a flag cannot lift. A malformed file there fails the read, as
  * it does without `--config`.
  *
  * @internal

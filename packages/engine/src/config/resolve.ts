@@ -110,6 +110,11 @@ export interface ResolvedProjectConfig {
 	readonly grant: GrantLookup;
 	/** Whether the loaded profile's digest is the one the grant recorded; `null` when none was compared (no grant, or no code module). */
 	readonly profileDigestMatches?: boolean | null;
+	/**
+	 * The user-level and system configs below the one that governs that set `[profiles] allow_code = true`, nearest first. It grants
+	 * nothing there: the paths are kept only to say so (`config-misplaced-key`), and no decision about code reads them.
+	 */
+	readonly allowCodeIgnoredIn: ReadonlyArray<string>;
 	/** The user id profile code may come from (see `judgeWorkingRepository` in workingRepository.ts); `undefined` when none could be established. */
 	readonly codeOwner: number | undefined;
 	/**
@@ -157,6 +162,12 @@ export interface ResolveProjectConfigInput {
 	readonly cwd: string;
 	/** Skip the local overlay file. */
 	readonly noLocal?: boolean;
+	/**
+	 * The system config root to ask instead of `/etc` when `explicitConfigPath` is given, as `buildConfigLayer`'s option of
+	 * the same name is without one: a test passes both the same directory. For tests only. No front end sets it, and none may take
+	 * it from a flag, the environment or a config: whoever moves the system tier lifts its `allow_code = false`.
+	 */
+	readonly systemConfigDir?: string;
 }
 
 /**
@@ -311,6 +322,8 @@ export interface ProjectConfigFile {
 	 * its path. Only a `false` has effect from there, as a machine-wide refusal that holds profile code in every project.
 	 */
 	readonly refusedBy?: string;
+	/** The user-level and system configs below the winner that set `[profiles] allow_code = true`, which has no effect from there: their paths. */
+	readonly allowCodeIgnoredIn?: ReadonlyArray<string>;
 }
 
 /** The machine's own tiers, built once: what {@link readProjectConfigFile} asks when `--config` leaves them out of its own chain. */
@@ -320,39 +333,46 @@ const MACHINE_TIERS = machineConfigLayer();
  * Discovers the config file and decodes the winner; `None` when discovery found no config file.
  *
  * @remarks
- * Also finds the machine-wide refusal (`ProjectConfigFile.refusedBy`). Without `--config` it is in the sources discovery
- * returned below the winner. With `--config` the chain is the one explicit path alone, so the user, native and system
- * tiers are asked separately, for the refusal and nothing else: what they say is not merged, and a file there that does
- * not parse fails the read as it does without the flag.
+ * Also finds what the machine's own tiers say of profile code: the refusal (`ProjectConfigFile.refusedBy`) and the grants
+ * that count for nothing (`allowCodeIgnoredIn`). Without `--config` they are in the sources discovery returned below the
+ * winner. With `--config` the chain is the one explicit path alone, so the user, native and system tiers are asked
+ * separately, for that switch and nothing else: what they say is not merged, and a file there that does not parse fails the
+ * read as it does without the flag.
  *
  * @internal
  */
-export const readProjectConfigFile: Effect.Effect<
+export const readProjectConfigFile = (
+	options: Pick<ResolveProjectConfigInput, "systemConfigDir"> = {},
+): Effect.Effect<
 	Option.Option<ProjectConfigFile>,
 	ConfigReadError,
 	OkfitConfigFile | FileSystem.FileSystem | Path.Path | AppDirs | Xdg
-> = Effect.gen(function* () {
-	const okfitConfigFile = yield* OkfitConfigFile;
-	const sources = yield* okfitConfigFile.discover;
-	const source = sources[0];
-	if (source === undefined) return Option.none();
-	const below =
-		source.resolver === "explicit"
-			? yield* OkfitConfigFile.use((machine) => machine.discover).pipe(Effect.provide(MACHINE_TIERS))
-			: sources.slice(1);
-	// A user-level or system config can only withhold: its `allow_code = false` holds profile code on this machine, whatever
-	// the project says. Its `true` grants nothing, and is not looked at.
-	const refusing = below.find(
-		(other) => tierOfResolver(other.resolver) !== "project" && other.value.profiles?.allow_code === false,
-	);
-	return Option.some({
-		path: source.path,
-		resolver: source.resolver,
-		...(source.match?.dir !== undefined ? { dir: source.match.dir } : {}),
-		value: source.value,
-		...(refusing === undefined ? {} : { refusedBy: refusing.path }),
+> =>
+	Effect.gen(function* () {
+		const okfitConfigFile = yield* OkfitConfigFile;
+		const sources = yield* okfitConfigFile.discover;
+		const source = sources[0];
+		if (source === undefined) return Option.none();
+		const below =
+			source.resolver === "explicit"
+				? yield* OkfitConfigFile.use((machine) => machine.discover).pipe(
+						Effect.provide(options.systemConfigDir === undefined ? MACHINE_TIERS : machineConfigLayer(options)),
+					)
+				: sources.slice(1);
+		// A user-level or system config can only withhold: its `allow_code = false` holds profile code on this machine, whatever
+		// the project says. Its `true` grants nothing, and is noted only to be reported.
+		const machine = below.filter((other) => tierOfResolver(other.resolver) !== "project");
+		const refusing = machine.find((other) => other.value.profiles?.allow_code === false);
+		const ignored = machine.filter((other) => other.value.profiles?.allow_code === true).map((other) => other.path);
+		return Option.some({
+			path: source.path,
+			resolver: source.resolver,
+			...(source.match?.dir !== undefined ? { dir: source.match.dir } : {}),
+			value: source.value,
+			...(refusing === undefined ? {} : { refusedBy: refusing.path }),
+			...(ignored.length === 0 ? {} : { allowCodeIgnoredIn: ignored }),
+		});
 	});
-});
 
 /**
  * The local override beside `projectFilePath`, decoded merged with the project file: `None` when the file is not
@@ -646,6 +666,7 @@ export const resolveProjectConfigFrom = (
 			codeHold,
 			grant,
 			...(profileDigestMatches === undefined ? {} : { profileDigestMatches }),
+			allowCodeIgnoredIn: discoveredSource?.allowCodeIgnoredIn ?? [],
 			codeOwner: judgement.owner,
 			...(judgement.ownerNote === undefined ? {} : { codeOwnerNote: judgement.ownerNote }),
 			workingRepository: judgement.gitRoot,
@@ -719,7 +740,7 @@ export const resolveProjectConfig = (
 > =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
-		const file = yield* readProjectConfigFile;
+		const file = yield* readProjectConfigFile(input);
 		// The overlay applies only when the winning source is a project file (discovered by the "project" resolver, or
 		// named with --config), and sits beside that file. `--no-local` drops what it says and what it grants but reads it
 		// all the same, for what it withholds (`allow_code = false`, `trusted = false`): a flag that skips the overlay must

@@ -1267,19 +1267,19 @@ export const resolveBundleSetWith = (
 		const issues: Array<Diagnostic> = [];
 		const projectTier = resolved.codeHold?.reason !== "not-project";
 		// `[profiles]` in a user-level or system config can only withhold: `allow_code = false` there holds profile code on this
-		// machine, and anything else is ignored and named.
-		if (
-			!projectTier &&
-			resolved.fileConfig.profiles !== undefined &&
-			resolved.fileConfig.profiles.allow_code !== false &&
-			resolved.configPath !== undefined
-		) {
+		// machine, and anything else is ignored and named, in the config that governs and, for `allow_code = true`, in those
+		// below it.
+		const governs =
+			!projectTier && resolved.fileConfig.profiles !== undefined && resolved.fileConfig.profiles.allow_code !== false
+				? resolved.configPath
+				: undefined;
+		for (const file of [...(governs === undefined ? [] : [governs]), ...resolved.allowCodeIgnoredIn]) {
 			issues.push(
 				...severityIssue(
 					consumerConfig,
 					"config-misplaced-key",
-					resolved.configPath,
-					`"profiles" in ${resolved.configPath} is ignored; only allow_code = false is honoured from a user-level or system config (it holds profile code on this machine), and allow_code = true belongs in the project's config (okfit.toml or okfit.local.toml)`,
+					file,
+					`"profiles" in ${file} is ignored; only allow_code = false is honoured from a user-level or system config (it holds profile code on this machine), and allow_code = true belongs in the project's config (okfit.toml or okfit.local.toml)`,
 				),
 			);
 		}

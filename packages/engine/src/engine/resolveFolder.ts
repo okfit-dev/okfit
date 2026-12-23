@@ -179,8 +179,12 @@ export const resolveFolder = (
 		const resolveInput = input.resolve;
 		const absolute = (file: string) => path.resolve(resolveInput.cwd, file);
 		const actions: Array<ConfigAction> = [];
-		const discover = readProjectConfigFile.pipe(
-			provideConfig({ explicitConfigPath: resolveInput.explicitConfigPath, discoveryCwd: input.discoveryCwd }),
+		const discover = readProjectConfigFile(resolveInput).pipe(
+			provideConfig({
+				explicitConfigPath: resolveInput.explicitConfigPath,
+				discoveryCwd: input.discoveryCwd,
+				...(resolveInput.systemConfigDir === undefined ? {} : { systemConfigDir: resolveInput.systemConfigDir }),
+			}),
 		);
 
 		/** Whether the text of `file` is new or has a rejection on record; `text` is what a record of it would use. */

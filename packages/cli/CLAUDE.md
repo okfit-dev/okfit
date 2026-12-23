@@ -27,11 +27,12 @@ resolver chain:
 - **`--config <file>` given:** the path is statted first (`FileSystem.exists`,
   before any layer is built — K-1), then `AppConfig.layer` is built with
   `resolvers: [ConfigResolver.explicitPath(path)]` and `xdg: false`. No
-  upward walk, no XDG probe, no `systemEtc` tier. The one exception is a
-  refusal: `readProjectConfigFile` (`config/resolve.ts`) still reads the user,
-  native and system tiers through `machineConfigLayer` to find a
-  `[profiles] allow_code = false` there (`refusedBy`), and reads nothing else
-  from them. A file there that does not parse fails the run, as it does without
+  upward walk, no XDG probe, no `systemEtc` tier. The one exception is
+  `[profiles] allow_code`: `readProjectConfigFile` (`config/resolve.ts`) still reads the user,
+  native and system tiers through `machineConfigLayer` to find a `false` there
+  (`refusedBy`, which holds profile code) or a `true` (`allowCodeIgnoredIn`, which only
+  reports it), and reads nothing else from them. The system tier is always the real `/etc`:
+  never add a flag or variable that sets the engine's `systemConfigDir`. A file there that does not parse fails the run, as it does without
   the flag.
 - **No `--config`:** `AppConfig.layer` with
   `resolvers: [ConfigResolver.upwardWalk({ filenames: [".okfit.toml",

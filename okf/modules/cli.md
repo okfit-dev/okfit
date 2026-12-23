@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T01:51:48Z
+  at: 2026-12-23T04:14:14Z
 x-okfit-integrity:
   generated:
-    body: 910b4963d57ae7e5
+    body: a76265861fbfec3d
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -221,7 +221,7 @@ chain with a conditional resolver list (K-10/K-57), assembled in
 options: `--config <file>` given -- the path is statted first, then the
 layer carries only `resolvers: [ConfigResolver.explicitPath(path)]` and
 `xdg: false`, no upward walk, no XDG probe (the user, native and system tiers are still read for
-a `[profiles] allow_code = false`, which holds profile code whatever the flag says). No `--config` -- the layer
+`[profiles] allow_code`: a `false` holds profile code whatever the flag says, a `true` is reported as `config-misplaced-key`). No `--config` -- the layer
 carries `resolvers: [ConfigResolver.upwardWalk({ filenames: [".okfit.toml",
 "okfit.toml", ".config/okfit.toml"], stopAtMarker: [".git"], name: "project" })]` and
 `systemEtc: true`, landing personal defaults at

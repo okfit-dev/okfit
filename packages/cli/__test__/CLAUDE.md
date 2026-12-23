@@ -122,6 +122,11 @@ __test__/
   `e2e/pty-cleanup.e2e.test.ts` also pins the first two messages, the budget
   cut, and which timeout applies to the first step, a later step, the exit
   after the last step and the exit of a run with no steps.
+- **The system tier is moved by a preload, never by the bin.** The bin reads
+  `/etc/okfit/config.toml` and nothing a user can set moves it. A test that needs a
+  system config passes `nodeArgs: ["--import", <utils/systemTier.mjs>]` and names a
+  temp directory in `OKFIT_TEST_SYSTEM_TIER`, a variable only that preload reads
+  (`e2e/system-tier.e2e.test.ts`).
 - **E2E is hermetic.** Every e2e test that touches config discovery or XDG
   paths uses `e2e/utils/fixtures.ts`'s `makeSandbox()` for a fresh `HOME`,
   `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_HOME`, and

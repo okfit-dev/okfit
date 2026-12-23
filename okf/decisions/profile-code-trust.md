@@ -17,11 +17,11 @@ sources:
     title: The per-user grant that a project's own allow_code = true now also needs.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T01:07:39Z
+  at: 2026-12-23T04:14:14Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: ecd99b8bbe60ede2
+    body: aafeb0f7abe1a09a
 ---
 
 # Profile code runs only where the consumer's own config lets it, and false wins
@@ -63,15 +63,14 @@ consumer's own config files.
 - **A user-level or system config can only withhold.** `allow_code = false` there holds profile
   code in every project on the machine, and the finding names the file that said so; any `false`
   at any tier wins. That holds under `--config <file>` too: the explicit file is the only project
-  config, but the user, native and system tiers are still read for the refusal alone (nothing else
+  config, but the user, native and system tiers are still read for this one switch (nothing else
   in them is used), so a hook that passes `--config` cannot lift a machine-wide refusal.
   `allow_code = true` there grants nothing and is reported as
-  `config-misplaced-key`, as is any other key under `[profiles]`, but only when that user-level
-  file is the config that governs (no project config was found). Beside a project config the user
-  file is read for its refusal alone: only its `false` is carried into the resolution, and the finding is built from the
-  governing file's values, so a `true` in a lower tier is ignored without a finding. Carrying every
-  lower tier's values to the set step to name a switch that did nothing is more than a two-line change,
-  and the project's own config says what runs. A value there that is not a
+  `config-misplaced-key` on the file that says it, whether that file governs (no project config was
+  found) or a config above it wins, so a user who set it there learns why nothing ran. The resolution
+  carries the paths of the overridden files alone (`ResolvedProjectConfig.allowCodeIgnoredIn`), and no
+  decision about code reads them. The finding takes its level from the governing config's `[lint]`.
+  Any other `[profiles]` content there is reported only in the config that governs. A value there that is not a
   boolean fails the load of the config (exit 3), never an allow. A config outside the project
   also cannot name a profile by path or package at all, and cannot trust a checkout (see
   [A profile resolves from a path or a package](profile-resolution.md)).

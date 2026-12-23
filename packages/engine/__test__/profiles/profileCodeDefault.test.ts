@@ -245,7 +245,12 @@ describe("a user-level or system config can only withhold", { timeout: 60_000 },
 
 /** Resolves with `--config <file>`: the explicit path is the only project config, and the user and system tiers are not read for content. */
 const resolveExplicit = (dir: string, file: string) =>
-	resolveProjectConfig({ pathArg: Option.none(), explicitConfigPath: Option.some(file), cwd: dir }).pipe(
+	resolveProjectConfig({
+		pathArg: Option.none(),
+		explicitConfigPath: Option.some(file),
+		cwd: dir,
+		systemConfigDir: join(dir, "etc"),
+	}).pipe(
 		Effect.provide(
 			buildConfigLayer({
 				explicitConfigPath: Option.some(file),
