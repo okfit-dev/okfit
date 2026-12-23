@@ -1,7 +1,7 @@
 ---
 type: Decision
-title: Tests run in tiers chosen by file name and two named lists, and e2e children run built siblings
-description: One environment variable, OKFIT_TEST_TIER, selects the fast, e2e or release run; files leave a tier by each project's include and exclude, the Savvy Web bot's lanes run the fast and e2e tiers on a pull request while the release tier keeps its own workflow, each tier builds only what it reads, and e2e children load @okfit/* siblings from their builds through a resolve hook.
+title: Tests run in tiers chosen by file name and three named lists, and e2e children run built siblings
+description: One environment variable, OKFIT_TEST_TIER, selects the fast, e2e, release or okf run; files leave a tier by each project's include and exclude, the okf tier holds the files that read this repository's own okf/ bundle, the Savvy Web bot's lanes run the fast and e2e tiers on a pull request while the release tier keeps its own workflow, each tier builds only what it reads, and e2e children load @okfit/* siblings from their builds through a resolve hook.
 status: stable
 tags:
   - testing
@@ -10,7 +10,7 @@ tags:
 sources:
   - id: test-tiers
     resource: ../../lib/scripts/test-tiers.ts
-    title: The tier rules and the two named lists
+    title: The tier rules and the three named lists
   - id: test-builds
     resource: ../../lib/scripts/test-builds.ts
     title: What each tier builds
@@ -34,7 +34,7 @@ sources:
     title: "ci: run CLI e2e tests in their own job against a built CLI instead of tsx spawns"
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T19:51:36Z
+  at: 2026-12-23T06:34:47Z
 verified:
   - by: human:spencer
     at: 2026-12-10T03:07:45Z
@@ -44,14 +44,14 @@ verified:
     at: 2026-12-22T19:28:53Z
 x-okfit-integrity:
   generated:
-    body: 73d6f1ddd9b1b42e
+    body: 21bac53fea32efbd
   verified:
     by: human:spencer
     at: 2026-12-22T19:28:53Z
     content: ac869a7743a0c098
 ---
 
-# Tests run in tiers chosen by file name and two named lists, and e2e children run built siblings
+# Tests run in tiers chosen by file name and three named lists, and e2e children run built siblings
 
 ## Context
 
@@ -67,26 +67,42 @@ timed out on a CI runner that shared its cores with the suite.[^issue-640]
 
 ## Decision
 
-**Tiers by file name and two named lists.** `OKFIT_TEST_TIER` is `fast`, `e2e`
-or `release`, or unset for a local run. Which file runs in which tier follows
-from its name (`*.e2e.test.{ts,tsx}` is an e2e file) and from two lists in
-`lib/scripts/test-tiers.ts`: `RELEASE_ONLY_TESTS`, the three
-`packed-install.e2e.test.ts` files, and `DEPTH_AWARE_TESTS`, the files whose
-sample and full runs differ.[^test-tiers]
+**Tiers by file name and three named lists.** `OKFIT_TEST_TIER` is `fast`,
+`e2e`, `release` or `okf`, or unset for a local run. Which file runs in which
+tier follows from its name (`*.e2e.test.{ts,tsx}` is an e2e file) and from
+three lists in `lib/scripts/test-tiers.ts`: `RELEASE_ONLY_TESTS`, the three
+`packed-install.e2e.test.ts` files; `DEPTH_AWARE_TESTS`, the files whose sample
+and full runs differ; and `OKF_TESTS`, the files that read this repository's
+own `okf/` bundle.[^test-tiers]
 
 - unset: every file, at full depth, after a whole-workspace build.
-- `fast`: every file but the e2e and release-only files, at sample depth.
-- `e2e`: every e2e file but the release-only ones.
+- `fast`: every file but the e2e, release-only and okf files, at sample depth.
+- `e2e`: every e2e file but the release-only and okf ones.
 - `release`: the release-only files and the depth-aware files at full depth.
+- `okf`: the okf files, at full depth.
 
 **Files leave a tier by each project's `include` and `exclude`.** The Vitest
 config reads the rules from the script and gives each project its own selection;
 a project with nothing to run under a tier is dropped. The config refuses to
-load when a listed file no longer exists, when a file is in both lists, or when
-a depth-aware file is an e2e file, and an unknown tier value, the empty string
+load when a listed file no longer exists, when a file is both release-only and
+depth-aware, when an okf file is also in one of those two lists, or when a
+depth-aware file is an e2e file, and an unknown tier value, the empty string
 included, throws, so a workflow expression that expands to nothing cannot
 run a whole suite in a job meant for one tier.[^test-tiers]
 `packages/plugin/__test__/testTiers.test.ts` pins the rules.
+
+**The bundle's readers are a tier of their own.** A test that reads this
+repository's own `okf/` goes in a file of its own, named in `OKF_TESTS`, so
+that every check of the bundle can run as one CI lane and the other lanes can
+run without `okf/`. A reader left in another tier would then fail there, or
+pass without having looked. `pnpm ci:okf` is that lane's script: it runs
+`okf:check`, then builds and runs the `okf` tier whether or not the check
+passed, and fails when either fails. `pnpm test:okf` runs the tier alone.
+Nothing scans for a new reader, so the list is kept by hand: running the `fast`
+and `e2e` tiers with `okf/` removed and comparing the test counts is what finds
+one.[^test-tiers] The tier holds Vitest files only. One case in
+`plugin/__test__/session-start-orientation.bats` also reads the bundle; it runs
+under `test:bats` and skips when `okf/index.md` is missing.
 
 **The e2e tier runs apart from the fast tier, and the release tier apart from
 both.** The Savvy Web bot plans a pull request's checks from the recipe
@@ -108,13 +124,14 @@ closure.[^bot-lanes]
 requests; the bot does not run it yet.[^tier-workflow] The old release
 workflow (`release.yml`), which ran its own serial validation as well, is gone:
 the bot replaces it, and until the bot opens the release pull request and
-publishes, this repository has no workflow that releases. A pull request that changes only
-`okf/` runs every lane, and `okf.yml`'s Bundle check validates the bundle on it.[^bot-lanes]
+publishes, this repository has no workflow that releases.[^bot-lanes]
 
 **Each tier builds only what it reads.** `lib/scripts/test-builds.ts` names the
 packages: `fast` builds what its non-e2e tests read from `dist` (the engine, for
 `boundaries.test.ts`); `e2e` builds the packages whose bins the e2e files spawn
-and their `@okfit/*` dependency closure; unset and `release` build the whole
+and their `@okfit/*` dependency closure; `okf` builds the `okfit` and
+`okfit-mcp` bins and what they load (`OKF_BUILDS`), and a test fails when one of
+its files reads a build outside that list; unset and `release` build the whole
 workspace, because the packed-install tests pack several packages.
 `vitest.setup.ts` runs the tier's build. A guard test fails when a non-e2e test
 file builds a path to `dist/prod` from its own location (`import.meta`), itself
@@ -170,6 +187,8 @@ TypeScript driver.[^built-siblings]
 - A file that only a release should run, or whose depth changes what it checks, is
   added to `RELEASE_ONLY_TESTS` or `DEPTH_AWARE_TESTS` in
   `lib/scripts/test-tiers.ts`.
+- A test that reads this repository's own `okf/` goes in a file of its own,
+  added to `OKF_TESTS` in the same script.
 - A new package whose bin an e2e file spawns, or a new `@okfit/*` dependency of one,
   is added to `E2E_BUILDS` in `lib/scripts/test-builds.ts`; a test fails when the
   list misses a package in the bins' dependency closure.
@@ -177,6 +196,21 @@ TypeScript driver.[^built-siblings]
   `lib/scripts/test-tiers.ts`.
 - An e2e child needs the siblings built. After editing a sibling, rebuild it, or
   set `OKFIT_E2E_SIBLINGS=source` for the run.
+
+## Interim: the okf lane does not run yet
+
+The Savvy Web bot does not yet run an OKF lane for this repository, so the okf
+tier is built and nothing in CI runs `ci:okf`. Until it does:
+
+- `vitest.config.ts` hands the `okf` list to the selection only under the `okf`
+  tier, so `fast` and `e2e` run the okf files as well (marked `TEMPORARY`
+  there). This overrides what the tier list above says those two leave out, and
+  a required check still runs the readers.
+- `.github/workflows/okf.yml`'s Bundle check still runs `okf:check`.
+- A pull request that changes only `okf/` runs every lane of the bot.
+
+When the lane runs, the override in `vitest.config.ts`, `okf.yml`, the matching
+sentence in the root `CLAUDE.md` and this section go.
 
 [^test-tiers]: `lib/scripts/test-tiers.ts`
 [^test-builds]: `lib/scripts/test-builds.ts`
