@@ -1274,6 +1274,7 @@ const LINT_KEY: Record<LintCode, LintTableKey> = {
 	"override-unmatched": "override_unmatched",
 	"suppression-unused": "suppression_unused",
 	"suppression-invalid": "suppression_invalid",
+	"secret-detected": "secret_detected",
 };
 
 // D-34 defaults, keyed by the [lint] table spelling.
@@ -1341,6 +1342,7 @@ const DEFAULT_LINT: Required<typeof LintTable.Type> = {
 	override_unmatched: "warn",
 	suppression_unused: "warn",
 	suppression_invalid: "warn",
+	secret_detected: "error",
 };
 
 const toSeverity = (level: LintLevel): ResolvedSeverity => (level === "warn" ? "warning" : level);

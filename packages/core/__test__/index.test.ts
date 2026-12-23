@@ -64,6 +64,7 @@ const VALUES = [
 	"Facts",
 	"GitFacts",
 	"DiskFacts",
+	"SecretFacts",
 	"CoreChecks",
 	"Derive",
 	"DerivedStatus",

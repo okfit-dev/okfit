@@ -517,8 +517,16 @@ export const LintTable = Schema.Struct({
 		LintLevel.annotate({
 			title: "suppression-invalid",
 			description:
-				'An okfit-disable or okfit-enable comment names no code, an unknown one, or one that no comment can suppress (a conformance error, or a finding about a comment). Default "warn".',
+				'An okfit-disable or okfit-enable comment names no code, an unknown one, or one that no comment can suppress (a conformance error, a detected secret, or a finding about a comment). Default "warn".',
 			default: "warn",
+		}),
+	),
+	secret_detected: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "secret-detected",
+			description:
+				"Betterleaks found a secret in a file, by the rules of the project's .config/betterleaks.toml or betterleaks.toml, else its built-in ones. The finding names the rule and the place, never the value. No okfit-disable comment can suppress it: use Betterleaks's own allow marker or config. Default \"error\".",
+			default: "error",
 		}),
 	),
 }).annotate({
@@ -615,6 +623,7 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	profile_unloadable: false,
 	profile_contract_unsupported: false,
 	profile_code_skipped: false,
+	secret_detected: false,
 });
 
 /**

@@ -55,6 +55,7 @@ describe("which core codes a profile may default", () => {
 			"override_unmatched",
 			"suppression_unused",
 			"suppression_invalid",
+			"secret_detected",
 		] as const) {
 			assert.isFalse(PROFILE_MAY_DEFAULT[key], key);
 		}

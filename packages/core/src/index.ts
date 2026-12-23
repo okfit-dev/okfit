@@ -151,13 +151,16 @@ export type {
 	DiskFactsShape,
 	DiskMatchOptions,
 	EngineFactServices,
+	FoundSecret,
 	GitFactsMember,
 	GitFactsShape,
 	OutsideService,
 	OutsideState,
 	RepositoryLocation,
+	SecretFactsShape,
+	SecretScan,
 } from "./OutsideFacts.js";
-export { DiskFacts, GitFacts } from "./OutsideFacts.js";
+export { DiskFacts, GitFacts, SecretFacts } from "./OutsideFacts.js";
 export type {
 	ManifestProblem,
 	ProfileApi,

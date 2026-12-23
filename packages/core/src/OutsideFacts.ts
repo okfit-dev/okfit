@@ -4,14 +4,16 @@ import type { DescendError } from "@effected/walker";
 import type { Effect, FileSystem, Option, Path, PlatformError } from "effect";
 import { Context } from "effect";
 import type { Digest } from "effect/crypto";
+import type { DiagnosticRange } from "./Diagnostic.js";
 
 /**
- * The state outside the fact graph a memoized check may declare it reads: `git` (the repository the bundle sits in) and
- * `disk` (the files under the project). A check names the ones it uses in `requires`.
+ * The state outside the fact graph a memoized check may declare it reads: `git` (the repository the bundle sits in),
+ * `disk` (the files under the project) and `secrets` (the secret scanner of the project). A check names the ones it uses
+ * in `requires`. A profile's manifest may name `git` and `disk` only.
  *
  * @public
  */
-export type OutsideState = "git" | "disk";
+export type OutsideState = "git" | "disk" | "secrets";
 
 /**
  * The members of the kit's `Git` service a check can ask {@link GitFacts} for: what provenance's derivation
@@ -147,17 +149,59 @@ export interface DiskFactsShape {
 export class DiskFacts extends Context.Service<DiskFacts, DiskFactsShape>()("@okfit/core/DiskFacts") {}
 
 /**
- * The services a memoized check's `run` may require: `Digest`, `Path` (pure path operations, so a check imports no
- * `node:path`) and the two outside-state services (a check that uses one declares it in `requires`).
+ * One secret a scanner found: the id of the rule that found it and where it is. It never holds the value, or any text the
+ * scanner gave about it.
  *
  * @public
  */
-export type EngineFactServices = Digest.Digest | Path.Path | GitFacts | DiskFacts;
+export interface FoundSecret {
+	readonly rule: string;
+	readonly range: DiagnosticRange;
+}
 
 /**
- * The service a declared outside state stands for: `GitFacts` for `git`, `DiskFacts` for `disk`.
+ * What a scan of one text came to: every secret found, or `Incomplete` when the text is more than the scanner takes (its
+ * size, or how many it found), which is never the same as finding none.
+ *
+ * @public
+ */
+export type SecretScan =
+	{ readonly _tag: "Scanned"; readonly found: ReadonlyArray<FoundSecret> } | { readonly _tag: "Incomplete" };
+
+/**
+ * What {@link SecretFacts} answers for the bundle being checked.
+ *
+ * @public
+ */
+export interface SecretFactsShape {
+	/** Scans the text of one file of the bundle. `file` is its bundle-relative path. */
+	readonly scan: (file: string, text: string) => Effect.Effect<SecretScan>;
+}
+
+/**
+ * The project's secret scanner. It runs in process and reads only the text it is given, so a check that requires it runs on
+ * a keystroke (`edit`) event too. A memoized check that requires it declares `requires: ["secrets"]`, and runs again when
+ * the scanner's config changes.
+ *
+ * @public
+ */
+export class SecretFacts extends Context.Service<SecretFacts, SecretFactsShape>()("@okfit/core/SecretFacts") {}
+
+/**
+ * The services a memoized check's `run` may require: `Digest`, `Path` (pure path operations, so a check imports no
+ * `node:path`) and the outside-state services (a check that uses one declares it in `requires`).
+ *
+ * @public
+ */
+export type EngineFactServices = Digest.Digest | Path.Path | GitFacts | DiskFacts | SecretFacts;
+
+/**
+ * The service a declared outside state stands for: `GitFacts` for `git`, `DiskFacts` for `disk`, `SecretFacts` for
+ * `secrets`.
  *
  * @public
  */
 export type OutsideService<Q extends OutsideState> =
-	("git" extends Q ? GitFacts : never) | ("disk" extends Q ? DiskFacts : never);
+	| ("git" extends Q ? GitFacts : never)
+	| ("disk" extends Q ? DiskFacts : never)
+	| ("secrets" extends Q ? SecretFacts : never);

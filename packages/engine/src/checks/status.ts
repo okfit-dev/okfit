@@ -75,7 +75,7 @@ export const CheckStatusEntry = Schema.Struct({
 	severity: Schema.Union([DiagnosticSeverity, Schema.Literals(["off", "mixed"])]),
 	status: CheckStatusName,
 	reason: Schema.optionalKey(Schema.String.check(Schema.isNonEmpty())),
-	requires: Schema.Array(Schema.Literals(["git", "disk"])),
+	requires: Schema.Array(Schema.Literals(["git", "disk", "secrets"])),
 	last_run: Schema.optionalKey(CheckLastRun),
 }).check(
 	Schema.makeFilter(
