@@ -387,4 +387,48 @@ describe("the context envelope cleans what a profile says", () => {
 			assert.notMatch(String(failed?.scaffold_error), UNSAFE);
 		}),
 	);
+
+	it.effect(
+		"cleans the headings and aliases of a shape the profile declares, and leaves the project's as written",
+		() =>
+			Effect.gen(function* () {
+				// A decode refuses a control in a heading, so what is left to clean is its length. The merge is handed the raw text
+				// all the same: the envelope does not rely on the decode.
+				const loaded = yield* load({ ...recipesManifest, types: { Recipe: {} } });
+				const profile: LoadedProfile = {
+					...loaded,
+					config: {
+						extensions: {},
+						types: {
+							Recipe: {
+								shape: {
+									sections: {
+										steps: { heading: hostile("steps"), aliases: [hostile("method")] },
+										serving: { heading: hostile("serving"), aliases: [hostile("plating")] },
+									},
+								},
+							},
+						},
+					},
+				};
+				const file: OkfitConfig = {
+					extensions: {},
+					types: {
+						Recipe: { shape: { sections: { serving: { heading: hostile("ours"), aliases: [hostile("mine")] } } } },
+					},
+				};
+				const built = contextEnvelope({
+					...base,
+					config: merged(profile, file),
+					profileDescription: describe_(profile, file),
+				});
+				assert.deepStrictEqual(
+					built.types[0]?.shape?.sections.map((section) => [section.id, section.heading, section.aliases]),
+					[
+						["serving", hostile("ours"), [hostile("mine")]],
+						["steps", "steps [31m x y", ["method [31m x y"]],
+					],
+				);
+			}),
+	);
 });

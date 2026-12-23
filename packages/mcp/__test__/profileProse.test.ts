@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
+import type { ContextShape } from "@okfit/engine";
 import { ProfileResolver } from "@okfit/engine";
 import { Effect, Layer } from "effect";
 import { handleDescribeVocabulary } from "../src/tools/describeVocabulary.js";
@@ -41,6 +42,7 @@ interface Found {
 		readonly name: string;
 		readonly origin: string;
 		readonly scaffold_error: string | null;
+		readonly shape: ContextShape | null;
 		readonly scaffold: { readonly file: string; readonly options: ReadonlyArray<ScaffoldOptions> } | null;
 		readonly description: string | null;
 		readonly guidance: string | null;
@@ -208,6 +210,54 @@ describe("describe_vocabulary over a mounted bundle's scaffold", () => {
 			// control: the failure is there and its text survived as text
 			assert.include(String(failed?.scaffold_error), "Bad");
 			assert.notMatch(String(failed?.scaffold_error), UNSAFE);
+		}).pipe(Effect.scoped),
+	);
+});
+
+describe("describe_vocabulary's shapes", () => {
+	// A config that holds a control in a heading or an alias is refused, so a hostile one that gets here is a long one.
+	const LONG = "Long ".repeat(200).trim();
+	const SHAPE = `[types.Note]\ndescription = "A note."\n\n[types.Note.shape]\nlead = "required"\norder = ["why", "gone"]\n\n[types.Note.shape.sections.why]\nheading = "${LONG}"\naliases = ["${LONG} alias"]\nmin_links = 1\n`;
+
+	it.effect("hands the project's own shape as `okfit context` lists it, its words as written", () =>
+		Effect.gen(function* () {
+			const found = (yield* vocabulary(SHAPE)) as unknown as Found;
+			assert.deepStrictEqual(found.types.find((entry) => entry.name === "Note")?.shape, {
+				lead: "required",
+				extra_sections: "allow",
+				order: ["why"],
+				sections: [
+					{
+						id: "why",
+						heading: LONG,
+						aliases: [`${LONG} alias`],
+						required: true,
+						allow_empty: false,
+						contains: [],
+						min_links: 1,
+						min_words: null,
+						role: null,
+					},
+				],
+				notes: ['order names "gone", which is no declared section'],
+			});
+			assert.isNull(found.types.find((entry) => entry.name === "Menu")?.shape);
+		}),
+	);
+
+	it.effect("hands a mounted bundle's headings and aliases as one plain line of at most 500 characters", () =>
+		Effect.gen(function* () {
+			const root = yield* copyMountedSetProject();
+			writeFileSync(`${root}/mounts/notes/api/okfit.toml`, `[bundle]\nprofile = "none"\n\n${SHAPE}`);
+			const found = (yield* handleDescribeVocabulary(root, { bundle: "api" }).pipe(
+				Effect.provide(Hostile),
+				Effect.provide(Services),
+			)) as unknown as Found;
+			const section = found.types.find((entry) => entry.name === "Note")?.shape?.sections[0];
+			for (const text of [section?.heading, section?.aliases[0]]) {
+				assert.strictEqual(text?.length, 500);
+				assert.match(String(text), /^Long Long .*…$/u);
+			}
 		}).pipe(Effect.scoped),
 	);
 });
