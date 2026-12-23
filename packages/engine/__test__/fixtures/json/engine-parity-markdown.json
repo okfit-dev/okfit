@@ -1,0 +1,649 @@
+{
+	"schema": 1,
+	"engine_version": "0.0.0",
+	"okf_version": "0.3",
+	"root": "<root>/okf",
+	"profile": null,
+	"bundles": [
+		{
+			"name": "okf",
+			"path": "okf",
+			"access": "read-write",
+			"state": "present",
+			"declared_in": "project",
+			"concepts": 1,
+			"okf_version": "0.3",
+			"profile": null
+		}
+	],
+	"config_sources": [
+		{
+			"path": "<root>/okfit.toml",
+			"tier": "project"
+		}
+	],
+	"exit_code": 1,
+	"summary": {
+		"conformance_errors": 0,
+		"lint_errors": 1,
+		"lint_warnings": 44,
+		"lint_info": 0,
+		"profile_errors": 0,
+		"migration_findings": 0,
+		"concepts": 1
+	},
+	"diagnostics": [
+		{
+			"source": "core.lint",
+			"file": "blocks.md",
+			"code": "frontmatter-missing",
+			"severity": "warning",
+			"message": "no frontmatter, so this file is not a concept and is skipped",
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "blocks.md",
+			"code": "markdown/blanks-around-lists",
+			"severity": "warning",
+			"message": "Lists should be surrounded by blank lines [Context: \"* star\"] (MD032)",
+			"range": {
+				"offset": 10,
+				"length": 6,
+				"line": 2,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "blocks.md",
+			"code": "markdown/blanks-around-lists",
+			"severity": "warning",
+			"message": "Lists should be surrounded by blank lines [Context: \"- dash\"] (MD032)",
+			"range": {
+				"offset": 17,
+				"length": 6,
+				"line": 3,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "blocks.md",
+			"code": "markdown/ul-style",
+			"severity": "warning",
+			"message": "Unordered list style [Expected: asterisk; Actual: dash] (MD004)",
+			"range": {
+				"offset": 17,
+				"length": 1,
+				"line": 3,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "blocks.md",
+			"code": "markdown/ol-prefix",
+			"severity": "warning",
+			"message": "Ordered list item prefix [Expected: 2; Actual: 3; Style: 1/2/3] (MD029)",
+			"range": {
+				"offset": 32,
+				"length": 3,
+				"line": 6,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "blocks.md",
+			"code": "markdown/no-multiple-blanks",
+			"severity": "warning",
+			"message": "Multiple consecutive blank lines [Expected: 1; Actual: 2] (MD012)",
+			"range": {
+				"offset": 42,
+				"length": 0,
+				"line": 8,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "blocks.md",
+			"code": "markdown/no-hard-tabs",
+			"severity": "warning",
+			"message": "Hard tabs [Column: 23] (MD010)",
+			"range": {
+				"offset": 65,
+				"length": 1,
+				"line": 9,
+				"character": 22
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "blocks.md",
+			"code": "markdown/fenced-code-language",
+			"severity": "warning",
+			"message": "Fenced code blocks should have a language specified [Context: \"```\"] (MD040)",
+			"range": {
+				"offset": 68,
+				"length": 3,
+				"line": 11,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "blocks.md",
+			"code": "markdown/blanks-around-fences",
+			"severity": "warning",
+			"message": "Fenced code blocks should be surrounded by blank lines [Context: \"```\"] (MD031)",
+			"range": {
+				"offset": 84,
+				"length": 3,
+				"line": 13,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "blocks.md",
+			"code": "markdown/line-length",
+			"severity": "error",
+			"message": "Line length [Expected: 100; Actual: 110] (MD013)",
+			"range": {
+				"offset": 188,
+				"length": 10,
+				"line": 14,
+				"character": 100
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "blocks.md",
+			"code": "markdown/table-column-count",
+			"severity": "warning",
+			"message": "Table column count [Expected: 2; Actual: 1; Too few cells, row will be missing data] (MD056)",
+			"range": {
+				"offset": 392,
+				"length": 1,
+				"line": 21,
+				"character": 4
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "blocks.md",
+			"code": "markdown/hr-style",
+			"severity": "warning",
+			"message": "Horizontal rule style [Expected: ***; Actual: ---] (MD035)",
+			"range": {
+				"offset": 400,
+				"length": 3,
+				"line": 25,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "blocks.md",
+			"code": "markdown/no-emphasis-as-heading",
+			"severity": "warning",
+			"message": "Emphasis used instead of a heading [Context: \"Bold line as a heading\"] (MD036)",
+			"range": {
+				"offset": 405,
+				"length": 26,
+				"line": 27,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "blocks.md",
+			"code": "markdown/no-blanks-blockquote",
+			"severity": "warning",
+			"message": "Blank line inside blockquote (MD028)",
+			"range": {
+				"offset": 441,
+				"length": 0,
+				"line": 30,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "core.lint",
+			"file": "clean.md",
+			"code": "frontmatter-missing",
+			"severity": "warning",
+			"message": "no frontmatter, so this file is not a concept and is skipped",
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "headings.md",
+			"code": "markdown/single-title",
+			"severity": "warning",
+			"message": "Multiple top-level headings in the same document [Context: \"Idea\"] (MD025, single-h1)",
+			"range": {
+				"offset": 69,
+				"length": 6,
+				"line": 7,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "headings.md",
+			"code": "markdown/single-title",
+			"severity": "warning",
+			"message": "Multiple top-level headings in the same document [Context: \"Second title\"] (MD025, single-h1)",
+			"range": {
+				"offset": 77,
+				"length": 14,
+				"line": 9,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "headings.md",
+			"code": "markdown/heading-increment",
+			"severity": "warning",
+			"message": "Heading levels should only increment by one level at a time [Expected: h2; Actual: h3] (MD001)",
+			"range": {
+				"offset": 93,
+				"length": 19,
+				"line": 11,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "headings.md",
+			"code": "markdown/no-missing-space-atx",
+			"severity": "warning",
+			"message": "No space after hash on atx style heading [Context: \"##No space\"] (MD018)",
+			"range": {
+				"offset": 114,
+				"length": 3,
+				"line": 13,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "headings.md",
+			"code": "markdown/no-multiple-space-atx",
+			"severity": "warning",
+			"message": "Multiple spaces after hash on atx style heading [Context: \"##  Two spaces\"] (MD019)",
+			"range": {
+				"offset": 129,
+				"length": 1,
+				"line": 15,
+				"character": 3
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "headings.md",
+			"code": "markdown/heading-start-left",
+			"severity": "warning",
+			"message": "Headings must start at the beginning of the line [Context: \"  ## Indented\"] (MD023)",
+			"range": {
+				"offset": 142,
+				"length": 2,
+				"line": 17,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "headings.md",
+			"code": "markdown/no-trailing-punctuation",
+			"severity": "warning",
+			"message": "Trailing punctuation in heading [Punctuation: ':'] (MD026)",
+			"range": {
+				"offset": 168,
+				"length": 1,
+				"line": 19,
+				"character": 11
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "headings.md",
+			"code": "markdown/blanks-around-headings",
+			"severity": "warning",
+			"message": "Headings should be surrounded by blank lines [Expected: 1; Actual: 0; Below] [Context: \"## Same\"] (MD022)",
+			"range": {
+				"offset": 187,
+				"length": 7,
+				"line": 25,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "headings.md",
+			"code": "markdown/no-duplicate-heading",
+			"severity": "warning",
+			"message": "Multiple headings with the same content [Context: \"Same\"] (MD024)",
+			"range": {
+				"offset": 187,
+				"length": 7,
+				"line": 25,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "headings.md",
+			"code": "markdown/no-multiple-blanks",
+			"severity": "warning",
+			"message": "Multiple consecutive blank lines [Expected: 1; Actual: 2] (MD012)",
+			"range": {
+				"offset": 224,
+				"length": 0,
+				"line": 28,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "index.md",
+			"code": "markdown/blanks-around-headings",
+			"severity": "warning",
+			"message": "Headings should be surrounded by blank lines [Expected: 1; Actual: 0; Below] [Context: \"# Index\"] (MD022)",
+			"range": {
+				"offset": 28,
+				"length": 7,
+				"line": 4,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "index.md",
+			"code": "markdown/blanks-around-lists",
+			"severity": "warning",
+			"message": "Lists should be surrounded by blank lines [Context: \"* [Headings](headings.md) - Ru...\"] (MD032)",
+			"range": {
+				"offset": 36,
+				"length": 49,
+				"line": 5,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "core.lint",
+			"file": "inline.md",
+			"code": "frontmatter-missing",
+			"severity": "warning",
+			"message": "no frontmatter, so this file is not a concept and is skipped",
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "inline.md",
+			"code": "markdown/no-inline-html",
+			"severity": "warning",
+			"message": "Inline HTML [Element: b] (MD033)",
+			"range": {
+				"offset": 12,
+				"length": 3,
+				"line": 2,
+				"character": 2
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "inline.md",
+			"code": "markdown/no-bare-urls",
+			"severity": "warning",
+			"message": "Bare URL used [Context: \"https://example.com/bare\"] (MD034)",
+			"range": {
+				"offset": 44,
+				"length": 24,
+				"line": 2,
+				"character": 34
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "inline.md",
+			"code": "markdown/proper-names",
+			"severity": "warning",
+			"message": "Proper names should have the correct capitalization [Expected: JavaScript; Actual: javascript] (MD044)",
+			"range": {
+				"offset": 76,
+				"length": 10,
+				"line": 4,
+				"character": 5
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "inline.md",
+			"code": "markdown/no-space-in-emphasis",
+			"severity": "warning",
+			"message": "Spaces inside emphasis markers [Context: \"* s\"] (MD037)",
+			"range": {
+				"offset": 89,
+				"length": 1,
+				"line": 4,
+				"character": 18
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "inline.md",
+			"code": "markdown/no-space-in-emphasis",
+			"severity": "warning",
+			"message": "Spaces inside emphasis markers [Context: \"d *\"] (MD037)",
+			"range": {
+				"offset": 96,
+				"length": 1,
+				"line": 4,
+				"character": 25
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "inline.md",
+			"code": "markdown/descriptive-link-text",
+			"severity": "warning",
+			"message": "Link text should be descriptive [Context: \"[ link ]\"] (MD059)",
+			"range": {
+				"offset": 114,
+				"length": 6,
+				"line": 4,
+				"character": 43
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "inline.md",
+			"code": "markdown/no-space-in-links",
+			"severity": "warning",
+			"message": "Spaces inside link text [Context: \"[ link ]\"] (MD039)",
+			"range": {
+				"offset": 114,
+				"length": 1,
+				"line": 4,
+				"character": 43
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "inline.md",
+			"code": "markdown/no-space-in-links",
+			"severity": "warning",
+			"message": "Spaces inside link text [Context: \"[ link ]\"] (MD039)",
+			"range": {
+				"offset": 119,
+				"length": 1,
+				"line": 4,
+				"character": 48
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "inline.md",
+			"code": "markdown/no-alt-text",
+			"severity": "warning",
+			"message": "Images should have alternate text (alt text) (MD045)",
+			"range": {
+				"offset": 145,
+				"length": 14,
+				"line": 6,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "inline.md",
+			"code": "markdown/no-empty-links",
+			"severity": "warning",
+			"message": "No empty links [Context: \"[empty]()\"] (MD042)",
+			"range": {
+				"offset": 164,
+				"length": 9,
+				"line": 6,
+				"character": 19
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "inline.md",
+			"code": "markdown/no-reversed-links",
+			"severity": "warning",
+			"message": "Reversed link syntax [(reversed)[https://example.com]] (MD011)",
+			"range": {
+				"offset": 178,
+				"length": 31,
+				"line": 6,
+				"character": 33
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "inline.md",
+			"code": "markdown/link-fragments",
+			"severity": "warning",
+			"message": "Link fragments should be valid [Context: \"[fragment](#nowhere)\"] (MD051)",
+			"range": {
+				"offset": 214,
+				"length": 20,
+				"line": 8,
+				"character": 2
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "inline.md",
+			"code": "markdown/descriptive-link-text",
+			"severity": "warning",
+			"message": "Link text should be descriptive [Context: \"[click here]\"] (MD059)",
+			"range": {
+				"offset": 239,
+				"length": 10,
+				"line": 8,
+				"character": 27
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "inline.md",
+			"code": "markdown/strong-style",
+			"severity": "warning",
+			"message": "Strong style [Expected: underscore; Actual: asterisk] (MD050)",
+			"range": {
+				"offset": 292,
+				"length": 2,
+				"line": 8,
+				"character": 80
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "inline.md",
+			"code": "markdown/strong-style",
+			"severity": "warning",
+			"message": "Strong style [Expected: underscore; Actual: asterisk] (MD050)",
+			"range": {
+				"offset": 300,
+				"length": 2,
+				"line": 8,
+				"character": 88
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "inline.md",
+			"code": "markdown/single-trailing-newline",
+			"severity": "warning",
+			"message": "Files should end with a single newline character (MD047)",
+			"range": {
+				"offset": 474,
+				"length": 1,
+				"line": 18,
+				"character": 21
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "log.md",
+			"code": "markdown/no-bare-urls",
+			"severity": "warning",
+			"message": "Bare URL used [Context: \"https://example.com/log\"] (MD034)",
+			"range": {
+				"offset": 42,
+				"length": 23,
+				"line": 4,
+				"character": 20
+			},
+			"bundle": "okf"
+		}
+	]
+}

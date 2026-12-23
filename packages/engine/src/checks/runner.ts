@@ -1080,7 +1080,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	 * code: what it says (a message it returned, the text of its failure) is one plain line, so no front end meets an
 	 * escape sequence, a bidi control or a line break of a profile's, whichever bundle the check ran over. It is cleaned
 	 * and never cut: the default profile's own messages end in their remediation, and a bound belongs to the front end that
-	 * prints the line. A built-in check's text is the engine's own and stays as it was written.
+	 * prints the line. A built-in check's text stays as it was written: one that quotes a document cleans what it quotes.
 	 */
 	const plain = (check: AnyCheck, text: string): string => (builtinChecks.has(check) ? text : plainLine(text));
 

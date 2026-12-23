@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T03:04:07Z
+  at: 2026-12-23T09:04:03Z
 tags:
   - architecture
 verified:
@@ -73,7 +73,7 @@ verified:
     at: 2026-12-23T03:55:33Z
 x-okfit-integrity:
   generated:
-    body: c943b9f1c06631d6
+    body: 4be74bfe4ccbc88d
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -447,7 +447,7 @@ before it can print, so every config file is `committed`. A path or package prof
 path (cleaned of control characters and line breaks as the MCP server cleans every path it prints, because a profile's directory is another party's name; the paths of the other tiers are the project's own and are printed as read) and the reason as one plain line. `codes` lists core's lint codes (`owner: "core"`, `source: "core.lint"`, with their default
 and description) beside the profile's own (the human output prints only the profile's). A set with no bundle of its own,
 or an invalid bundle, answers `checks: []`. The human output prints one line `check <id>: <status>`
-(`check <id>: unavailable (<reason>)` for an unavailable one) for each check that does not run as implemented (one line by default, `check shape-words: planned`), a `config rejected (<tier>): <path>: <reason>` line per rejected
+(`check <id>: unavailable (<reason>)` for an unavailable one) for each check that does not run as implemented (`check shape-words: planned`, or `check markdown: disabled-by-config` while every markdown rule is `off`), a `config rejected (<tier>): <path>: <reason>` line per rejected
 source, and `checks: <n> implemented`. The SessionStart hook reads the JSON and picks its fields,
 so it is unaffected.
 
@@ -1512,7 +1512,7 @@ and edge. `sync` adds `by_bundle` (each bundle's own `generated`, `index` and
 bundle when the run holds one, else the project's own `[bundle]` bundle's when it
 is in the run, and the "not selected" value when it is not, so a reader of the
 single-bundle shape keeps reading the project's own bundle.
-A diagnostic's `source` is an open string: a consumer must accept a value it does not know. The known values are `core.conformance`, `core.lint`, `profile`, `migrate` and `markdown` (the source of a `markdown/<alias>` code, a family core owns; no check reports one yet).
+A diagnostic's `source` is an open string: a consumer must accept a value it does not know. The known values are `core.conformance`, `core.lint`, `profile`, `migrate` and `markdown` (the source of a `markdown/<alias>` code, a family core owns).
 
 `summary` counts a finding once, by where it came from: `conformance_errors` for a core conformance error, and for a core lint finding `lint_errors`, `lint_warnings` or `lint_info` by its severity. A finding of a code family core owns (`source` `markdown`) counts as a core lint finding does, so its error is in `lint_errors` and exits `1`. A profile's finding (its `source` is `profile`) counts in `profile_errors` when it is an error and in `lint_warnings` or `lint_info` when it is a warning or info, so `lint_warnings` and `lint_info` hold core and profile findings together and `lint_errors` holds core ones alone; the exit code is `1` when `lint_errors` or `profile_errors` is not `0`. `summary` gains `migration_findings` (the count of `migrate` diagnostics, whether or not `--target` was given: 0 without it), and the envelope gains `target` when `--target` is given and `fixes` (`applied`, `refused`, `drifts`, `dry_run`) after `--fix`.
 

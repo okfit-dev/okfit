@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T05:12:40Z
+  at: 2026-12-23T09:04:03Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 6f999775f22ba0b8
+    body: 4a29f7a0da2068e1
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -368,7 +368,13 @@ the walk) and facts over them.
   code is defined: a bare core code's own entry, else its core-owned family's
   (`CORE_CODE_NAMESPACES`, today `markdown/<alias>` with the source `markdown`),
   else `profile`. A core-owned family's finding is a lint finding: it is counted
-  and folded as one. No check reports a `markdown/` code yet.
+  and folded as one.
+- **The markdown family is one check, not one per rule (issue 738).** `CoreChecks.markdown` declares every
+  `markdown/<alias>` code and reads `Facts.Markdown` and `Facts.MarkdownSettings`. The rules share one reading of the
+  file, so 53 checks would each pay for it, and `off` already tells the run which rules to leave out. It asks no git
+  and no disk, so it runs on a keystroke: on the largest concept here (156 KB), with every rule on, a parse and the
+  check took 36 ms (median, 2026-12-23), 12 ms of it the parse. Its report over a fixture is held to the findings
+  `markdownlint-cli2` gave for the same files.
 
 ## Alternatives rejected
 

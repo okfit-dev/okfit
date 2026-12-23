@@ -248,6 +248,9 @@ catalogs:
     '@effected/markdown':
       specifier: ^0.44.0
       version: 0.44.0
+    '@effected/markdown-lint':
+      specifier: ^0.5.8
+      version: 0.5.8
     '@effected/mcp-kit':
       specifier: ^0.26.0
       version: 0.26.0
@@ -351,6 +354,9 @@ catalogs:
     '@effected/markdown':
       specifier: 0.44.0
       version: 0.44.0
+    '@effected/markdown-lint':
+      specifier: 0.5.8
+      version: 0.5.8
     '@effected/mcp-kit':
       specifier: 0.26.0
       version: 0.26.0
@@ -492,6 +498,9 @@ importers:
       '@effected/markdown':
         specifier: catalog:effected:exact
         version: 0.44.0(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.25.0(effect@4.2.1))(@effected/yaml@0.34.2(effect@4.2.1))(effect@4.2.1)
+      '@effected/markdown-lint':
+        specifier: catalog:effected:exact
+        version: 0.5.8(@effected/toml@0.25.0(effect@4.2.1))(effect@4.2.1)
       '@effected/schemastore':
         specifier: catalog:effected:exact
         version: 0.38.3(effect@4.2.1)
@@ -577,6 +586,9 @@ importers:
       '@effected/markdown':
         specifier: catalog:effected
         version: 0.44.0(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.25.0(effect@4.2.1))(@effected/yaml@0.34.2(effect@4.2.1))(effect@4.2.1)
+      '@effected/markdown-lint':
+        specifier: catalog:effected
+        version: 0.5.8(@effected/toml@0.25.0(effect@4.2.1))(effect@4.2.1)
       '@effected/memfs':
         specifier: catalog:effected
         version: 0.37.0(effect@4.2.1)
@@ -652,6 +664,9 @@ importers:
       '@effected/markdown':
         specifier: catalog:effected:exact
         version: 0.44.0(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.25.0(effect@4.2.1))(@effected/yaml@0.34.2(effect@4.2.1))(effect@4.2.1)
+      '@effected/markdown-lint':
+        specifier: catalog:effected:exact
+        version: 0.5.8(@effected/toml@0.25.0(effect@4.2.1))(effect@4.2.1)
       '@effected/package-json':
         specifier: catalog:effected:exact
         version: 0.36.0(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
@@ -737,6 +752,9 @@ importers:
       '@effected/markdown':
         specifier: catalog:effected:exact
         version: 0.44.0(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.25.0(effect@4.2.1))(@effected/yaml@0.34.2(effect@4.2.1))(effect@4.2.1)
+      '@effected/markdown-lint':
+        specifier: catalog:effected:exact
+        version: 0.5.8(@effected/toml@0.25.0(effect@4.2.1))(effect@4.2.1)
       '@effected/schemastore':
         specifier: catalog:effected:exact
         version: 0.38.3(effect@4.2.1)
@@ -822,6 +840,9 @@ importers:
       '@effected/markdown':
         specifier: catalog:effected:exact
         version: 0.44.0(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.25.0(effect@4.2.1))(@effected/yaml@0.34.2(effect@4.2.1))(effect@4.2.1)
+      '@effected/markdown-lint':
+        specifier: catalog:effected:exact
+        version: 0.5.8(@effected/toml@0.25.0(effect@4.2.1))(effect@4.2.1)
       '@effected/mcp-kit':
         specifier: catalog:effected:exact
         version: 0.26.0(@effected/kit@0.25.0(effect@4.2.1))(effect@4.2.1)
@@ -962,6 +983,9 @@ importers:
       '@effected/markdown':
         specifier: catalog:effected
         version: 0.44.0(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.25.0(effect@4.2.1))(@effected/yaml@0.34.2(effect@4.2.1))(effect@4.2.1)
+      '@effected/markdown-lint':
+        specifier: catalog:effected
+        version: 0.5.8(@effected/toml@0.25.0(effect@4.2.1))(effect@4.2.1)
       '@effected/schemastore':
         specifier: catalog:effected
         version: 0.38.3(effect@4.2.1)
@@ -1040,6 +1064,9 @@ importers:
       '@effected/markdown':
         specifier: catalog:effected
         version: 0.44.0(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.25.0(effect@4.2.1))(@effected/yaml@0.34.2(effect@4.2.1))(effect@4.2.1)
+      '@effected/markdown-lint':
+        specifier: catalog:effected
+        version: 0.5.8(@effected/toml@0.25.0(effect@4.2.1))(effect@4.2.1)
       '@effected/memfs':
         specifier: catalog:effected
         version: 0.37.0(effect@4.2.1)
@@ -1736,6 +1763,12 @@ packages:
 
   '@effected/markdown-lint@0.5.7':
     resolution: {integrity: sha512-apGqa1R9UkTYI04MZ3ONmQhQ78iEaxDlAy34hAaFNTLwKRQ/Fl1jMQbyYOc9WynAmuejyCfWMfngnxs1YxAojg==}
+    engines: {node: '>=24.11.0'}
+    peerDependencies:
+      effect: ~4.2.0
+
+  '@effected/markdown-lint@0.5.8':
+    resolution: {integrity: sha512-KDiQvK8otF1ChYfIbKQTrHr9jaXsUhE5wXllN0luCq6UP7jqK6SWzSGZafT+aTjNXDymlCJMle8CyhriWsPypw==}
     engines: {node: '>=24.11.0'}
     peerDependencies:
       effect: ~4.2.0
@@ -5620,6 +5653,15 @@ snapshots:
     dependencies:
       '@effected/jsonc': 0.27.0(effect@4.2.1)
       '@effected/markdown': 0.43.0(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.24.0(effect@4.2.1))(@effected/yaml@0.34.2(effect@4.2.1))(effect@4.2.1)
+      '@effected/yaml': 0.34.2(effect@4.2.1)
+      effect: 4.2.1
+    transitivePeerDependencies:
+      - '@effected/toml'
+
+  '@effected/markdown-lint@0.5.8(@effected/toml@0.25.0(effect@4.2.1))(effect@4.2.1)':
+    dependencies:
+      '@effected/jsonc': 0.27.0(effect@4.2.1)
+      '@effected/markdown': 0.44.0(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.25.0(effect@4.2.1))(@effected/yaml@0.34.2(effect@4.2.1))(effect@4.2.1)
       '@effected/yaml': 0.34.2(effect@4.2.1)
       effect: 4.2.1
     transitivePeerDependencies:

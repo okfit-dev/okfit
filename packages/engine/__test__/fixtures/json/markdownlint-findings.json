@@ -1,0 +1,280 @@
+[
+	{
+		"file": "blocks.md",
+		"line": 3,
+		"names": "MD032/blanks-around-lists",
+		"message": "Lists should be surrounded by blank lines [Context: \"* star\"]"
+	},
+	{
+		"file": "blocks.md",
+		"line": 4,
+		"column": 1,
+		"names": "MD004/ul-style",
+		"message": "Unordered list style [Expected: asterisk; Actual: dash]"
+	},
+	{
+		"file": "blocks.md",
+		"line": 4,
+		"names": "MD032/blanks-around-lists",
+		"message": "Lists should be surrounded by blank lines [Context: \"- dash\"]"
+	},
+	{
+		"file": "blocks.md",
+		"line": 7,
+		"column": 1,
+		"names": "MD029/ol-prefix",
+		"message": "Ordered list item prefix [Expected: 2; Actual: 3; Style: 1/2/3]"
+	},
+	{
+		"file": "blocks.md",
+		"line": 9,
+		"names": "MD012/no-multiple-blanks",
+		"message": "Multiple consecutive blank lines [Expected: 1; Actual: 2]"
+	},
+	{
+		"file": "blocks.md",
+		"line": 10,
+		"column": 23,
+		"names": "MD010/no-hard-tabs",
+		"message": "Hard tabs [Column: 23]"
+	},
+	{
+		"file": "blocks.md",
+		"line": 12,
+		"names": "MD040/fenced-code-language",
+		"message": "Fenced code blocks should have a language specified [Context: \"```\"]"
+	},
+	{
+		"file": "blocks.md",
+		"line": 14,
+		"names": "MD031/blanks-around-fences",
+		"message": "Fenced code blocks should be surrounded by blank lines [Context: \"```\"]"
+	},
+	{
+		"file": "blocks.md",
+		"line": 15,
+		"column": 101,
+		"names": "MD013/line-length",
+		"message": "Line length [Expected: 100; Actual: 110]"
+	},
+	{
+		"file": "blocks.md",
+		"line": 22,
+		"column": 5,
+		"names": "MD056/table-column-count",
+		"message": "Table column count [Expected: 2; Actual: 1; Too few cells, row will be missing data]"
+	},
+	{
+		"file": "blocks.md",
+		"line": 26,
+		"names": "MD035/hr-style",
+		"message": "Horizontal rule style [Expected: ***; Actual: ---]"
+	},
+	{
+		"file": "blocks.md",
+		"line": 28,
+		"names": "MD036/no-emphasis-as-heading",
+		"message": "Emphasis used instead of a heading [Context: \"Bold line as a heading\"]"
+	},
+	{
+		"file": "blocks.md",
+		"line": 31,
+		"names": "MD028/no-blanks-blockquote",
+		"message": "Blank line inside blockquote"
+	},
+	{
+		"file": "headings.md",
+		"line": 8,
+		"names": "MD025/single-title/single-h1",
+		"message": "Multiple top-level headings in the same document [Context: \"Idea\"]"
+	},
+	{
+		"file": "headings.md",
+		"line": 10,
+		"names": "MD025/single-title/single-h1",
+		"message": "Multiple top-level headings in the same document [Context: \"Second title\"]"
+	},
+	{
+		"file": "headings.md",
+		"line": 12,
+		"names": "MD001/heading-increment",
+		"message": "Heading levels should only increment by one level at a time [Expected: h2; Actual: h3]"
+	},
+	{
+		"file": "headings.md",
+		"line": 14,
+		"column": 1,
+		"names": "MD018/no-missing-space-atx",
+		"message": "No space after hash on atx style heading [Context: \"##No space\"]"
+	},
+	{
+		"file": "headings.md",
+		"line": 16,
+		"column": 4,
+		"names": "MD019/no-multiple-space-atx",
+		"message": "Multiple spaces after hash on atx style heading [Context: \"##  Two spaces\"]"
+	},
+	{
+		"file": "headings.md",
+		"line": 18,
+		"column": 1,
+		"names": "MD023/heading-start-left",
+		"message": "Headings must start at the beginning of the line [Context: \"  ## Indented\"]"
+	},
+	{
+		"file": "headings.md",
+		"line": 20,
+		"column": 12,
+		"names": "MD026/no-trailing-punctuation",
+		"message": "Trailing punctuation in heading [Punctuation: ':']"
+	},
+	{
+		"file": "headings.md",
+		"line": 26,
+		"names": "MD022/blanks-around-headings",
+		"message": "Headings should be surrounded by blank lines [Expected: 1; Actual: 0; Below] [Context: \"## Same\"]"
+	},
+	{
+		"file": "headings.md",
+		"line": 26,
+		"names": "MD024/no-duplicate-heading",
+		"message": "Multiple headings with the same content [Context: \"Same\"]"
+	},
+	{
+		"file": "headings.md",
+		"line": 29,
+		"names": "MD012/no-multiple-blanks",
+		"message": "Multiple consecutive blank lines [Expected: 1; Actual: 2]"
+	},
+	{
+		"file": "index.md",
+		"line": 5,
+		"names": "MD022/blanks-around-headings",
+		"message": "Headings should be surrounded by blank lines [Expected: 1; Actual: 0; Below] [Context: \"# Index\"]"
+	},
+	{
+		"file": "index.md",
+		"line": 6,
+		"names": "MD032/blanks-around-lists",
+		"message": "Lists should be surrounded by blank lines [Context: \"* [Headings](headings.md) - Ru...\"]"
+	},
+	{
+		"file": "inline.md",
+		"line": 3,
+		"column": 3,
+		"names": "MD033/no-inline-html",
+		"message": "Inline HTML [Element: b]"
+	},
+	{
+		"file": "inline.md",
+		"line": 3,
+		"column": 35,
+		"names": "MD034/no-bare-urls",
+		"message": "Bare URL used [Context: \"https://example.com/bare\"]"
+	},
+	{
+		"file": "inline.md",
+		"line": 5,
+		"column": 19,
+		"names": "MD037/no-space-in-emphasis",
+		"message": "Spaces inside emphasis markers [Context: \"* s\"]"
+	},
+	{
+		"file": "inline.md",
+		"line": 5,
+		"column": 26,
+		"names": "MD037/no-space-in-emphasis",
+		"message": "Spaces inside emphasis markers [Context: \"d *\"]"
+	},
+	{
+		"file": "inline.md",
+		"line": 5,
+		"column": 44,
+		"names": "MD039/no-space-in-links",
+		"message": "Spaces inside link text [Context: \"[ link ]\"]"
+	},
+	{
+		"file": "inline.md",
+		"line": 5,
+		"column": 49,
+		"names": "MD039/no-space-in-links",
+		"message": "Spaces inside link text [Context: \"[ link ]\"]"
+	},
+	{
+		"file": "inline.md",
+		"line": 5,
+		"column": 6,
+		"names": "MD044/proper-names",
+		"message": "Proper names should have the correct capitalization [Expected: JavaScript; Actual: javascript]"
+	},
+	{
+		"file": "inline.md",
+		"line": 5,
+		"column": 44,
+		"names": "MD059/descriptive-link-text",
+		"message": "Link text should be descriptive [Context: \"[ link ]\"]"
+	},
+	{
+		"file": "inline.md",
+		"line": 7,
+		"column": 34,
+		"names": "MD011/no-reversed-links",
+		"message": "Reversed link syntax [(reversed)[https://example.com]]"
+	},
+	{
+		"file": "inline.md",
+		"line": 7,
+		"column": 20,
+		"names": "MD042/no-empty-links",
+		"message": "No empty links [Context: \"[empty]()\"]"
+	},
+	{
+		"file": "inline.md",
+		"line": 7,
+		"column": 1,
+		"names": "MD045/no-alt-text",
+		"message": "Images should have alternate text (alt text)"
+	},
+	{
+		"file": "inline.md",
+		"line": 9,
+		"column": 81,
+		"names": "MD050/strong-style",
+		"message": "Strong style [Expected: underscore; Actual: asterisk]"
+	},
+	{
+		"file": "inline.md",
+		"line": 9,
+		"column": 89,
+		"names": "MD050/strong-style",
+		"message": "Strong style [Expected: underscore; Actual: asterisk]"
+	},
+	{
+		"file": "inline.md",
+		"line": 9,
+		"column": 3,
+		"names": "MD051/link-fragments",
+		"message": "Link fragments should be valid [Context: \"[fragment](#nowhere)\"]"
+	},
+	{
+		"file": "inline.md",
+		"line": 9,
+		"column": 28,
+		"names": "MD059/descriptive-link-text",
+		"message": "Link text should be descriptive [Context: \"[click here]\"]"
+	},
+	{
+		"file": "inline.md",
+		"line": 19,
+		"column": 22,
+		"names": "MD047/single-trailing-newline",
+		"message": "Files should end with a single newline character"
+	},
+	{
+		"file": "log.md",
+		"line": 5,
+		"column": 21,
+		"names": "MD034/no-bare-urls",
+		"message": "Bare URL used [Context: \"https://example.com/log\"]"
+	}
+]

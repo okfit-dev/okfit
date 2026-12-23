@@ -292,7 +292,7 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
 - **Dependency closure (K-35).** `package.json`'s `dependencies` block is the
   FULL runtime closure this package's own code, plus core's and profiles'
   peers, need: `@okfit/core`'s peers (`effect`, `@effected/config-file`,
-  `@effected/glob`, `@effected/jsonc`, `@effected/markdown`,
+  `@effected/glob`, `@effected/jsonc`, `@effected/markdown`, `@effected/markdown-lint`,
   `@effected/toml`, `@effected/walker`, `@effected/yaml`), `@okfit/profiles`'s
   peers (`@effected/git`, `@effected/glob`, `@effected/jsonc`, `@effected/markdown`,
   `@effected/walker`, `@okfit/core`), and the

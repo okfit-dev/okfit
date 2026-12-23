@@ -8,6 +8,7 @@ import {
 	LINT_CODE_ORDER,
 	LintCode,
 	OkfitConfig,
+	coreNamespaceOf,
 	isLintCode,
 	loadTimeLint,
 } from "@okfit/core";
@@ -25,7 +26,7 @@ import {
 import { probe } from "../utils/checks.js";
 
 describe("the registry", () => {
-	it("registers the load-time checks, then core's checks in lint code order, then provenance's two checks, then `verified-drift`, then the engine's four; every code of the first ones is a lint code the producer order places", () => {
+	it("registers the load-time checks, then core's checks in lint code order, then provenance's two checks, then `verified-drift`, then the engine's four, then `markdown`; every code of the first ones is a lint code the producer order places", () => {
 		assert.deepStrictEqual(BUILTIN_CHECKS, [
 			CoreChecks.loadWalk,
 			CoreChecks.loadDocument,
@@ -63,10 +64,11 @@ describe("the registry", () => {
 			EngineChecks.untracked,
 			EngineChecks.surfaces,
 			EngineChecks.references,
+			CoreChecks.markdown,
 		]);
-		// The engine's four and `verified-drift` are listed by no producer order: they follow it, each at the place of its own
+		// The engine's four, `verified-drift` and `markdown` are listed by no producer order: they follow it, each at the place of its own
 		// check, so a check's findings keep the order it gave them in and the checks follow in registration order.
-		const engineOwn = new Set<AnyCheck>([Trust.check, ...ENGINE_CHECKS]);
+		const engineOwn = new Set<AnyCheck>([Trust.check, ...ENGINE_CHECKS, CoreChecks.markdown]);
 		for (const check of BUILTIN_CHECKS) {
 			for (const code of check.codes) {
 				if (engineOwn.has(check)) assert.isAtLeast(rankOf(code, check.id), PRODUCER_ORDER.length, code);
@@ -224,9 +226,10 @@ describe("the registry", () => {
 			assert.deepStrictEqual(checksOf("stale"), ["stale"]);
 		});
 
-		it("every code a check declares is a lint code, and only these three are the code of two checks", () => {
+		it("every code a check declares is a lint code or a family's, and only these three are the code of two checks", () => {
 			for (const check of declared)
-				for (const code of check.codes) assert.isTrue(isLintCode(code), `${check.id} ${code}`);
+				for (const code of check.codes)
+					assert.isTrue(isLintCode(code) || coreNamespaceOf(code)?.source === check.source, `${check.id} ${code}`);
 			const shared = LintCode.literals
 				.map((code) => [code, checksOf(code)] as const)
 				.filter(([, ids]) => ids.length > 1)

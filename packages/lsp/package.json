@@ -42,6 +42,7 @@
 		"@effected/kit": "catalog:effected:exact",
 		"@effected/lsp": "catalog:effected:exact",
 		"@effected/markdown": "catalog:effected:exact",
+		"@effected/markdown-lint": "catalog:effected:exact",
 		"@effected/schemastore": "catalog:effected:exact",
 		"@effected/source": "catalog:effected:exact",
 		"@effected/toml": "catalog:effected:exact",
