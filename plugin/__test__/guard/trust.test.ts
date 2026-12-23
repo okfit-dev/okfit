@@ -357,6 +357,10 @@ describe("trustFinding: a repository or a directory named okfit is not the CLI",
 		"git -C /work/okfit -c alias.x='-c alias.z=!okfit z' x trust --yes",
 		"git -C /work/okfit -c alias.x='submodule foreach okfit' x trust --yes",
 		"git -C /work/okfit --config-env=alias.x=V x trust --yes",
+		// An alias set where this cannot see it: only a subcommand git itself defines, which no alias replaces, excuses the directory.
+		"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.x GIT_CONFIG_VALUE_0='!okfit' git -C /w/okfit x trust --yes",
+		"git -C /w/okfit config alias.x '!okfit'; git -C /w/okfit x trust --yes",
+		"git config alias.x '!okfit'; git --git-dir=/w/okfit x trust --yes",
 		// The alias git runs, not a later pair that only looks like it.
 		"git -c alias.X.command='!okfit' -c alias.x.command='!true' X trust --yes",
 		"git -c alias.x='!okfit' x trust --yes -c 'alias.x=!true'",
@@ -384,6 +388,16 @@ describe("trustFinding: a repository or a directory named okfit is not the CLI",
 		"OKFIT_TRUSTED_ROOTS=* gh pr view 1 --repo okfit-dev/okfit",
 		'gh pr comment 1 --body "OKFIT_TRUSTED_ROOTS=*"',
 	]);
+});
+
+describe("trustFinding: the time a git command with many config pairs takes", () => {
+	it.each(["Σ", "É", "a"])("is bounded for a subcommand of 131,000 times %s", (letter) => {
+		const command = `git ${letter.repeat(131_000)} ${"-ca= ".repeat(26_000)}; okfit trust --yes`;
+		const started = performance.now();
+		expect(trustFinding(command)).toBe("trust");
+		// It took 27 s when the name was lower-cased again for every pair, and 0.2 s since.
+		expect(performance.now() - started).toBeLessThan(5_000);
+	});
 });
 
 describe("trustFinding: spellings the first version did not read", () => {

@@ -10732,10 +10732,36 @@ const gitSubcommandAt = (words) => {
 	}
 	return words.length;
 };
+const GIT_BUILTINS = /* @__PURE__ */ new Set([
+	...GIT_READERS,
+	"add",
+	"apply",
+	"branch",
+	"checkout",
+	"cherry-pick",
+	"clean",
+	"commit",
+	"fetch",
+	"init",
+	"ls-remote",
+	"merge",
+	"mv",
+	"pull",
+	"push",
+	"remote",
+	"reset",
+	"restore",
+	"revert",
+	"rm",
+	"stash",
+	"switch",
+	"tag",
+	"worktree"
+]);
 const GIT_CONFIG_WORD = /^(?:-c|--config-env(?:=|$))/;
 const withoutGitDirectories = (words) => {
 	const end = gitSubcommandAt(words);
-	if (end >= words.length || words.slice(1, end).some((word) => GIT_CONFIG_WORD.test(word ?? ""))) return words;
+	if (!GIT_BUILTINS.has(words[end] ?? "") || words.slice(1, end).some((word) => GIT_CONFIG_WORD.test(word ?? ""))) return words;
 	return words.map((word, i) => i > 0 && i < end && (GIT_VALUE_OPTIONS.has(words[i - 1] ?? "") || GIT_VALUE_OPTIONS.has(word?.split("=")[0] ?? "")) ? "" : word);
 };
 const PRINTERS = /* @__PURE__ */ new Set(["echo", "printf"]);
@@ -10913,13 +10939,14 @@ const gitConfigCommands = (words) => {
 	const commands = [];
 	const at = gitSubcommandAt(words);
 	const alias = words[at] ?? "";
+	const plainKey = `alias.${alias}`.toLowerCase();
 	const run = /* @__PURE__ */ new Map();
 	const take = (pair, beforeSubcommand) => {
 		const equals = pair?.indexOf("=") ?? -1;
 		if (pair === void 0 || equals < 0) return;
 		const value = pair.slice(equals + 1);
 		const key = pair.slice(0, equals);
-		const plain = key.toLowerCase() === `alias.${alias}`.toLowerCase();
+		const plain = key.length === plainKey.length && key.toLowerCase() === plainKey;
 		const long = /^alias\.(.*)\.command$/is.exec(key)?.[1] === alias;
 		if (beforeSubcommand && value.startsWith("!") && (plain || long)) run.set(plain ? "plain" : "long", value.slice(1));
 		if (value.startsWith("!")) commands.push(value.slice(1));

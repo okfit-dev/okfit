@@ -190,17 +190,49 @@ const gitSubcommandAt = (words: ReadonlyArray<string | undefined>): number => {
 	return words.length;
 };
 
+/**
+ * Subcommands git defines and that start no program their arguments name. Git ignores an alias with the name of one, so what
+ * follows is an argument however the aliases are set (a config file, `GIT_CONFIG_*`, an earlier `git config`).
+ */
+const GIT_BUILTINS: ReadonlySet<string> = new Set([
+	...GIT_READERS,
+	"add",
+	"apply",
+	"branch",
+	"checkout",
+	"cherry-pick",
+	"clean",
+	"commit",
+	"fetch",
+	"init",
+	"ls-remote",
+	"merge",
+	"mv",
+	"pull",
+	"push",
+	"remote",
+	"reset",
+	"restore",
+	"revert",
+	"rm",
+	"stash",
+	"switch",
+	"tag",
+	"worktree",
+]);
+
 /** A `git` word that sets a config value for this run: `-c k=v`, `-ck=v`, `--config-env k=VAR`, `--config-env=k=VAR`. */
 const GIT_CONFIG_WORD = /^(?:-c|--config-env(?:=|$))/;
 
 /**
  * The words of a `git` with the directories its global options name (`-C ~/work/okfit`, `--git-dir=/w/okfit`) blanked, so none
- * is taken for the CLI. Nothing is blanked when a config value is set before the subcommand: that value can be an alias, which
- * can reach the CLI in ways this file does not follow (an alias of an alias, `submodule foreach`), so every word counts then.
+ * is taken for the CLI. Nothing is blanked when a config value is set before the subcommand, or when the subcommand is not one of
+ * `GIT_BUILTINS`: it can be an alias, which can reach the CLI in ways this file does not follow, so every word counts then.
  */
 const withoutGitDirectories = (words: ReadonlyArray<string | undefined>): ReadonlyArray<string | undefined> => {
 	const end = gitSubcommandAt(words);
-	if (end >= words.length || words.slice(1, end).some((word) => GIT_CONFIG_WORD.test(word ?? ""))) return words;
+	if (!GIT_BUILTINS.has(words[end] ?? "") || words.slice(1, end).some((word) => GIT_CONFIG_WORD.test(word ?? "")))
+		return words;
 	return words.map((word, i) =>
 		i > 0 && i < end && (GIT_VALUE_OPTIONS.has(words[i - 1] ?? "") || GIT_VALUE_OPTIONS.has(word?.split("=")[0] ?? ""))
 			? ""
@@ -469,6 +501,8 @@ const gitConfigCommands = (words: ReadonlyArray<string | undefined>): ReadonlyAr
 	const commands: Array<string> = [];
 	const at = gitSubcommandAt(words);
 	const alias = words[at] ?? "";
+	// Lower-cased once: the name can be as long as the command, and so can the list of pairs.
+	const plainKey = `alias.${alias}`.toLowerCase();
 	const run = new Map<string, string>();
 	const take = (pair: string | undefined, beforeSubcommand: boolean): void => {
 		const equals = pair?.indexOf("=") ?? -1;
@@ -476,7 +510,7 @@ const gitConfigCommands = (words: ReadonlyArray<string | undefined>): ReadonlyAr
 		const value = pair.slice(equals + 1);
 		// `alias.x` ignores case; the name in `alias.x.command` does not.
 		const key = pair.slice(0, equals);
-		const plain = key.toLowerCase() === `alias.${alias}`.toLowerCase();
+		const plain = key.length === plainKey.length && key.toLowerCase() === plainKey;
 		const long = /^alias\.(.*)\.command$/is.exec(key)?.[1] === alias;
 		if (beforeSubcommand && value.startsWith("!") && (plain || long)) run.set(plain ? "plain" : "long", value.slice(1));
 		if (value.startsWith("!")) commands.push(value.slice(1));
