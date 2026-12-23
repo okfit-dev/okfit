@@ -66,6 +66,27 @@ export const lintsRepositoryFiles = (set: Pick<BundleSet, "config">): boolean =>
 	set.config.markdown?.files !== undefined;
 
 /**
+ * Whether the path of a file could be one {@link repositoryFiles} lists, by the config alone: answers it relative to the
+ * project root when `[markdown] files` selects it and no bundle or checkout holds it, and `undefined` otherwise. Neither git
+ * nor the disk is asked, so an ignored file, a link and one that is not there are answered too.
+ *
+ * @public
+ */
+export const repositoryCandidate = (
+	set: Pick<BundleSet, "bundles" | "checkouts" | "config" | "projectRoot">,
+	path: Path.Path,
+): ((absolute: string) => string | undefined) => {
+	const selects = selectedBy(set.config);
+	if (selects === undefined) return () => undefined;
+	const held = heldBy(set, path);
+	return (absolute) => {
+		if (!withinRoot(set.projectRoot, absolute, path) || held(absolute)) return undefined;
+		const file = path.relative(set.projectRoot, absolute).split(path.sep).join("/");
+		return selects(file) ? file : undefined;
+	};
+};
+
+/**
  * Every file git lists under `root` that is a file: the tracked ones, less links and nested repositories, and the
  * untracked ones it does not ignore.
  */

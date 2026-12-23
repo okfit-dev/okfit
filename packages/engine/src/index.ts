@@ -291,7 +291,12 @@ export {
 	verifyEnvelope,
 } from "./render/verify.js";
 export type { RepositoryFiles, UnreadRepositoryFile } from "./repository/files.js";
-export { RepositoryFilesError, lintsRepositoryFiles, repositoryFiles } from "./repository/files.js";
+export {
+	RepositoryFilesError,
+	lintsRepositoryFiles,
+	repositoryCandidate,
+	repositoryFiles,
+} from "./repository/files.js";
 export type { FixRepositoryOptions, RepositoryFixes } from "./repository/fix.js";
 export { fixRepository } from "./repository/fix.js";
 export type { RepositoryLinter, UnjudgedText } from "./repository/lint.js";
