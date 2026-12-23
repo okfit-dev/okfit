@@ -34,6 +34,27 @@ export class InitAddBundleError extends Schema.TaggedError<InitAddBundleError>()
 }
 
 /**
+ * `okfit init` was run, without `--root` or `--config`, inside a checkout that another project mounts read-only and that
+ * has no config yet: the files would land in another repository, and a config there makes the checkout a project of its
+ * own, which that project's `access` no longer protects from agents. A refused request (exit 64); nothing was written.
+ *
+ * @public
+ */
+export class InitReadOnlyCheckoutError extends Schema.TaggedError<InitReadOnlyCheckoutError>()(
+	"InitReadOnlyCheckoutError",
+	{
+		checkout: Schema.String,
+		/** The config file that decides the checkout's access (absolute). */
+		config: Schema.String,
+	},
+) {
+	override readonly [Runtime.errorExitCode] = 64;
+	override get message(): string {
+		return `this directory is inside checkout "${this.checkout}", which ${this.config} mounts read-only. Run okfit init in a clone of that repository, set access = "read-write" for it there, or pass --root <dir> to initialise it here deliberately`;
+	}
+}
+
+/**
  * `okfit init` was run, without `--root`, in a directory below an existing project's config: the working directory is
  * already configured by `config`, which the new project's own config would shadow for every command run there. A
  * refused request (exit 64); nothing was written. `--root <dir>` (or `--config`) says the nesting is deliberate.

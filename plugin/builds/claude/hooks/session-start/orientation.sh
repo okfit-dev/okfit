@@ -467,6 +467,23 @@ if [ -n "$settle_names" ] && [ "$settle_names" != "[]" ]; then
 	trap - TERM INT HUP
 fi
 
+# --- whether this project has a config of its own, and whether another one mounts it read-only ---
+config_outside_project=0
+if [ -n "$config_path" ]; then
+	case "$config_path" in
+		"$project_root"/*) ;;
+		*) config_outside_project=1 ;;
+	esac
+fi
+# A repository another project mounts read-only, with no config of its own: the guard denies writes in it, so
+# `okfit init` is never suggested here. The name and the path are config text, so both are cleaned.
+mounted_read_only=""
+if [ -z "$config_path" ] || [ "$config_outside_project" -eq 1 ]; then
+	mounted_read_only=$(jq_ctx '.enclosing_checkout | select(type == "object" and .access == "read" and .own_config != true)
+		| (.read_only_by | if type == "object" then . else null end) as $by
+		| "This directory is inside checkout \"" + (($by // .).name | cstr(60)) + "\", which the project around it mounts read-only (declared in " + (($by // .).config | str) + "): do not edit files here."')
+fi
+
 # --- "how to work" instructions ---------------------------------------------------
 # The MCP tools take a bundle and default to the project's own. A project with no bundle of
 # its own (a bundle set, such as a knowledge repository's root) or whose own bundle is invalid
@@ -496,7 +513,13 @@ if [ -n "$bundle_root" ] && [ "$bundle_state" = ok ]; then
 - stale_report lists what needs re-verifying; only a human verifies."
 elif [ -n "$bundle_root" ]; then
 	case "$bundle_state" in
-		missing) bundle_why="does not exist, so the okfit MCP tools cannot read it; \`okfit init\` creates it; until then use the okfit CLI" ;;
+		missing)
+			if [ -n "$mounted_read_only" ]; then
+				bundle_why="does not exist, so the okfit MCP tools cannot read it; use the okfit CLI"
+			else
+				bundle_why="does not exist, so the okfit MCP tools cannot read it; \`okfit init\` creates it; until then use the okfit CLI"
+			fi
+			;;
 		notdir) bundle_why="is not a directory, so the okfit MCP tools cannot read it; use the okfit CLI" ;;
 		*) bundle_why="cannot be read (check its permissions), so the okfit MCP tools cannot read it; use the okfit CLI" ;;
 	esac
@@ -532,14 +555,11 @@ instructions="${instructions}
 # means the project itself has no config, so the nudge fires there too —
 # the project-relative test is deliberately not just "$config_path is set".
 tail_text=""
-config_outside_project=0
-if [ -n "$config_path" ]; then
-	case "$config_path" in
-		"$project_root"/*) ;;
-		*) config_outside_project=1 ;;
-	esac
-fi
-if [ -z "$config_path" ] || [ "$config_outside_project" -eq 1 ]; then
+if [ -n "$mounted_read_only" ]; then
+	tail_text="${tail_text}
+
+${mounted_read_only}"
+elif [ -z "$config_path" ] || [ "$config_outside_project" -eq 1 ]; then
 	tail_text="${tail_text}
 
 No okfit config found in this project.
@@ -898,6 +918,8 @@ ${index_note}"
 		budget_left=$((budget_left + index_reserve - $(byte_len "$index_section") + index_fitted_bytes))
 	elif [ "$index_unreadable" -eq 1 ]; then
 		index_section="index.md could not be read at ${index_display} (it is not a readable regular file); read the resource okf://index or fix it."
+	elif [ -n "$mounted_read_only" ]; then
+		index_section="No index.md at ${index_display}."
 	else
 		index_section="No index.md yet at ${index_display}. Run \`okfit init\` or write one."
 	fi

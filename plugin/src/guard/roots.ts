@@ -5,6 +5,8 @@ export interface ReadOnlyRoot {
 	readonly kind: "checkout" | "bundle";
 	readonly name: string;
 	readonly where: string;
+	/** Set when the project around the session's own, not the session's, mounts this checkout. */
+	readonly enclosing?: true;
 }
 
 export interface Envelope {
@@ -12,6 +14,8 @@ export interface Envelope {
 	readonly cliVersion: string;
 	readonly roots: ReadonlyArray<ReadOnlyRoot>;
 	readonly configFiles: ReadonlyArray<string>;
+	/** Set when a config the stamps do not cover could change the answer, so the snapshot expires with time as well. */
+	readonly expires?: true;
 	/** How many checkouts are managed, present and read-write; absent in a snapshot written before this was counted. */
 	readonly writableCheckouts?: number;
 }
@@ -79,6 +83,29 @@ const whereText = (declaredIn: string, sources: ReadonlyArray<Source>): string =
 	return tiers.length > 1 ? `${label} (${merged.map((source) => source.path).join(", ")})` : label;
 };
 
+interface Enclosing {
+	/** Every checkout the project around this one mounts read-only; none when this one is configured on its own. */
+	readonly roots: ReadonlyArray<ReadOnlyRoot>;
+	readonly sources: ReadonlyArray<string>;
+}
+
+const readMounted = (value: unknown): ReadOnlyRoot | undefined =>
+	isRecord(value) &&
+	typeof value.name === "string" &&
+	typeof value.path === "string" &&
+	typeof value.config === "string"
+		? { path: value.path, kind: "checkout", name: value.name, where: value.config, enclosing: true }
+		: undefined;
+
+/** The envelope's `enclosing_checkout`: what the project that mounts this project's repository mounts read-only. */
+const readEnclosing = (value: unknown): Enclosing | undefined =>
+	isRecord(value)
+		? {
+				roots: value.own_config === true ? [] : asArray(value.read_only).map(readMounted).filter(defined),
+				sources: asArray(value.sources).filter((source) => typeof source === "string"),
+			}
+		: undefined;
+
 /** Whether `path` is `root` or lies beneath it, by path segments. */
 export const isInside = (path: string, root: string): boolean =>
 	path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
@@ -104,6 +131,12 @@ export const readEnvelope = (value: unknown): Envelope | undefined => {
 		roots.push({ path, kind: "bundle", name: bundle.name, where: whereText(bundle.declaredIn, sources) });
 	}
 
+	// A checkout with no config of its own is only a part of the project that mounts it, so that project's `access` holds. One
+	// with a config is a project people open to work on, and is not held.
+	const ownConfig = sources.some((source) => source.tier === "project" || source.tier === "local");
+	const enclosing = ownConfig ? undefined : readEnclosing(value.enclosing_checkout);
+	roots.push(...(enclosing?.roots ?? []));
+
 	const writableCheckouts = asArray(value.checkouts).filter(
 		(entry) => isRecord(entry) && entry.access === "read-write" && entry.managed === true && entry.state === "present",
 	).length;
@@ -113,6 +146,8 @@ export const readEnvelope = (value: unknown): Envelope | undefined => {
 		writableCheckouts,
 		cliVersion: typeof value.cli_version === "string" ? value.cli_version : "",
 		roots,
-		configFiles: sources.map((source) => source.path),
+		configFiles: [...sources.map((source) => source.path), ...(enclosing?.sources ?? [])],
+		// Without a config of its own, one that appears in any directory above can change the answer.
+		...(ownConfig ? {} : { expires: true }),
 	};
 };

@@ -8,7 +8,7 @@ import type { Envelope } from "./roots.js";
 import { isRecord, readEnvelope } from "./roots.js";
 
 export interface Snapshot {
-	readonly version: 1;
+	readonly version: 2;
 	readonly envelope: Envelope;
 	/** Each config file, each directory that holds one, the project directory and its `.config`, and the project's own `okfit` link (by lstat), with mtime in ms, or null when absent. */
 	readonly stamps: ReadonlyArray<{ readonly path: string; readonly mtimeMs: number | null; readonly link?: true }>;
@@ -26,7 +26,7 @@ export interface SnapshotDeps {
 
 /** What is stored: a snapshot, or (envelope null) a remembered CLI failure. */
 interface Stored {
-	readonly version: 1;
+	readonly version: 2;
 	readonly envelope: Envelope | null;
 	readonly stamps: Snapshot["stamps"];
 	readonly at: number;
@@ -54,7 +54,7 @@ const isEnvelope = (value: unknown): value is Envelope =>
 
 const isStored = (value: unknown): value is Stored =>
 	isRecord(value) &&
-	value.version === 1 &&
+	value.version === 2 &&
 	typeof value.at === "number" &&
 	(value.envelope === null || isEnvelope(value.envelope)) &&
 	Array.isArray(value.stamps) &&
@@ -94,7 +94,8 @@ const isFresh = (stored: Stored, now: number): boolean => {
 	// A file from before the CLI stamp existed has none, so a CLI upgrade would go unnoticed: treat it as stale.
 	if (!stored.stamps.some((stamp) => stamp.link === true)) return false;
 	if (!stored.stamps.every((stamp) => mtimeOf(stamp.path, stamp.link === true) === stamp.mtimeMs)) return false;
-	const expires = stored.envelope === null || stored.envelope.configFiles.length === 0;
+	const expires =
+		stored.envelope === null || stored.envelope.expires === true || stored.envelope.configFiles.length === 0;
 	return !expires || (now >= stored.at && now - stored.at < TTL_MS);
 };
 
@@ -155,7 +156,7 @@ export const loadSnapshot = (projectDir: string, deps: SnapshotDeps): Snapshot |
 		if (cached !== undefined && isFresh(cached, now)) {
 			return cached.envelope === null
 				? undefined
-				: { version: 1, envelope: cached.envelope, stamps: cached.stamps, at: cached.at };
+				: { version: 2, envelope: cached.envelope, stamps: cached.stamps, at: cached.at };
 		}
 	}
 
@@ -168,13 +169,13 @@ export const loadSnapshot = (projectDir: string, deps: SnapshotDeps): Snapshot |
 		envelope = undefined;
 	}
 	const stored: Stored = {
-		version: 1,
+		version: 2,
 		envelope: envelope ?? null,
 		stamps: stampsFor(projectDir, envelope ?? null),
 		at: now,
 	};
 	if (usable) store(file, stored);
-	return envelope === undefined ? undefined : { version: 1, envelope, stamps: stored.stamps, at: now };
+	return envelope === undefined ? undefined : { version: 2, envelope, stamps: stored.stamps, at: now };
 };
 
 /** The stored snapshot for a project when it is present and still valid, else `undefined`. Never runs the CLI and never writes. */
@@ -186,7 +187,7 @@ export const cachedSnapshot = (
 	if (!ownerOnly(cacheDir, true)) return undefined;
 	const cached = readCached(fileFor(cacheDir, projectDir));
 	if (cached === undefined || cached.envelope === null || !isFresh(cached, now)) return undefined;
-	return { version: 1, envelope: cached.envelope, stamps: cached.stamps, at: cached.at };
+	return { version: 2, envelope: cached.envelope, stamps: cached.stamps, at: cached.at };
 };
 
 export const defaultCacheDir = (): string => {
@@ -242,6 +243,8 @@ export const runCli = (
 				cwd: projectDir,
 				env,
 				timeout: Math.max(1, timeoutMs),
+				// A CLI blocked in a read (a named pipe where a config should be) does not act on SIGTERM.
+				killSignal: "SIGKILL",
 				maxBuffer: 16 * 1024 * 1024,
 				stdio: ["ignore", "pipe", "ignore"],
 				encoding: "utf8",

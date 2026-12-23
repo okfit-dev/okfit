@@ -1,8 +1,23 @@
+import type { Access } from "@okfit/core";
 import { OkfitConfig } from "@okfit/core";
 import { Effect, FileSystem, Option, Path } from "effect";
 import { PROJECT_CONFIG_NAMES } from "../init/scaffold.js";
+import { withinRoot } from "../validate/repository.js";
 import { readLocalConfigFile } from "./resolve.js";
 import { placePaths, readConfigFile } from "./set.js";
+
+/**
+ * A checkout a project mounts read-only.
+ *
+ * @public
+ */
+export interface ReadOnlyCheckout {
+	readonly name: string;
+	/** Absolute path of its directory, as declared. */
+	readonly path: string;
+	/** Absolute path of the config file that decides its access: the one to change. */
+	readonly config: string;
+}
 
 /**
  * A declared checkout that holds a project root, and the config file that declares it.
@@ -14,6 +29,24 @@ export interface EnclosingCheckout {
 	readonly checkout: string;
 	/** Absolute path of the config file that declares it. */
 	readonly config: string;
+	/** Absolute path of the checkout's directory, as declared. */
+	readonly path: string;
+	/** What the project around it may do there: `read` when this checkout, or one around it, is mounted read-only. */
+	readonly access: Access;
+	/**
+	 * The checkout that makes `access` `read`: the outermost read-only one that holds the project root, which can be another
+	 * than `checkout`. Absent when `access` is `read-write`.
+	 */
+	readonly readOnlyBy?: ReadOnlyCheckout;
+	/** Every checkout that project mounts read-only, in declaration order, whether or not it holds the project root. */
+	readonly readOnly: ReadonlyArray<ReadOnlyCheckout>;
+	/**
+	 * Whether a directory above the project root and inside the checkout holds a project config: the checkout, or a part
+	 * of it, is then a configured project of its own. A config at the project root itself is the caller's to know.
+	 */
+	readonly ownConfig: boolean;
+	/** Every config file read for the answer: the project config, then its local file when there is one. */
+	readonly sources: ReadonlyArray<string>;
 }
 
 /** Every directory strictly above `start`, nearest first. */
@@ -25,15 +58,22 @@ const above = (start: string, path: Path.Path): ReadonlyArray<string> => {
 	return out;
 };
 
-/** The innermost checkout holding `realRoot` that the project config in `directory` declares, if there is one. */
-const declaredIn = (directory: string, realRoot: string, noLocal: boolean) =>
+/** The project config file in `directory`, the first of `PROJECT_CONFIG_NAMES` that exists. */
+const configIn = (directory: string) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
-		const file = yield* Effect.findFirst(
+		return yield* Effect.findFirst(
 			PROJECT_CONFIG_NAMES.map((name) => path.join(directory, name)),
 			(candidate) => fs.exists(candidate),
 		);
+	});
+
+/** The innermost checkout holding `realRoot` that the project config in `directory` declares, if there is one. */
+const declaredIn = (directory: string, realRoot: string, noLocal: boolean) =>
+	Effect.gen(function* () {
+		const path = yield* Path.Path;
+		const file = yield* configIn(directory);
 		if (Option.isNone(file)) return Option.none<EnclosingCheckout>();
 		const read = yield* readConfigFile(file.value);
 		if (!read.ok) return Option.none<EnclosingCheckout>();
@@ -49,9 +89,30 @@ const declaredIn = (directory: string, realRoot: string, noLocal: boolean) =>
 		if (placed === undefined || Option.isSome(placed.leaves) || checkout === undefined) {
 			return Option.none<EnclosingCheckout>();
 		}
-		const config =
-			Option.isSome(local) && !Object.hasOwn(project.checkouts ?? {}, checkout) ? local.value.path : file.value;
-		return Option.some<EnclosingCheckout>({ checkout, config });
+		const own = (config: OkfitConfig | undefined, name: string) =>
+			config?.checkouts !== undefined && Object.hasOwn(config.checkouts, name) ? config.checkouts[name] : undefined;
+		const overlay = Option.getOrUndefined(local);
+		const declares = (name: string) =>
+			overlay !== undefined && own(project, name) === undefined ? overlay.path : file.value;
+		const pathOf = (name: string) => path.resolve(directory, own(declared, name)?.path ?? ".");
+		const readOnly = Object.keys(declared.checkouts ?? {})
+			.filter((name) => (own(declared, name)?.access ?? "read") === "read")
+			.map((name) => ({
+				name,
+				path: pathOf(name),
+				config: overlay !== undefined && own(overlay.value, name)?.access !== undefined ? overlay.path : declares(name),
+			}));
+		const readOnlyBy = readOnly.find(({ name }) => name === placed.readOnlyBy[0]);
+		return Option.some<EnclosingCheckout>({
+			checkout,
+			config: declares(checkout),
+			path: pathOf(checkout),
+			access: placed.readOnlyBy.length > 0 ? "read" : "read-write",
+			...(readOnlyBy === undefined ? {} : { readOnlyBy }),
+			readOnly,
+			ownConfig: false,
+			sources: [file.value, ...(Option.isSome(local) ? [local.value.path] : [])],
+		});
 	});
 
 /**
@@ -81,9 +142,21 @@ export const enclosingCheckout = (input: {
 		const path = yield* Path.Path;
 		const root = path.resolve(input.projectRoot);
 		const realRoot = yield* Effect.orElseSucceed(fs.realPath(root), () => root);
+		const passed: Array<string> = [];
 		for (const directory of new Set([...above(root, path), ...above(realRoot, path)])) {
 			const found = Option.flatten(yield* Effect.option(declaredIn(directory, realRoot, input.noLocal === true)));
-			if (Option.isSome(found)) return found;
+			if (Option.isSome(found)) {
+				const real = yield* Effect.orElseSucceed(fs.realPath(found.value.path), () => found.value.path);
+				const inside = passed.filter((at) => withinRoot(found.value.path, at, path) || withinRoot(real, at, path));
+				const configured = yield* Effect.findFirst(inside, (at) =>
+					configIn(at).pipe(
+						Effect.map(Option.isSome),
+						Effect.orElseSucceed(() => false),
+					),
+				);
+				return Option.some({ ...found.value, ownConfig: Option.isSome(configured) });
+			}
+			passed.push(directory);
 		}
 		return Option.none();
 	});

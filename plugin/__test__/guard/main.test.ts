@@ -22,7 +22,7 @@ mkdirSync(rootPath);
 const where = "the project config (/p/okfit.toml)";
 
 const snapshotWith = (roots: ReadonlyArray<ReadOnlyRoot>): Snapshot => ({
-	version: 1,
+	version: 2,
 	envelope: { projectRoot: base, cliVersion: "1", roots, configFiles: [] },
 	stamps: [],
 });
@@ -426,6 +426,16 @@ describe("decide's limits before the snapshot", () => {
 });
 
 describe("denyReason", () => {
+	it("speaks of the project around it for a checkout the session itself runs in", () => {
+		const root: ReadOnlyRoot = { ...checkout, where: "/app/okfit.toml", enclosing: true };
+		expect(denyReason("/x/a.md", root)).toBe(
+			[
+				"okfit: refusing to write /x/a.md.",
+				'It is inside checkout "shared", which the project around it mounts read-only (access = "read" in /app/okfit.toml).',
+				'Make the change in a separate clone of that repository, or ask the user to set access = "read-write" for it there if it should be edited in place.',
+			].join("\n"),
+		);
+	});
 	it("is the three exact lines with no trailing newline", () => {
 		expect(denyReason("/x/a.md", checkout)).toBe(message("/x/a.md", "checkout"));
 	});

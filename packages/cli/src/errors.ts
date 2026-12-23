@@ -35,7 +35,12 @@ import {
 } from "@okfit/engine";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { PlatformError } from "effect";
-import { InitAddBundleError, InitNestedError, InitUsageError } from "./internal/init-usage.js";
+import {
+	InitAddBundleError,
+	InitNestedError,
+	InitReadOnlyCheckoutError,
+	InitUsageError,
+} from "./internal/init-usage.js";
 import { InitBoundaryError } from "./internal/initBoundary.js";
 import { InitLinkError } from "./internal/initLinks.js";
 import { InitBundleDirError } from "./internal/initWizard.js";
@@ -198,7 +203,12 @@ export const renderFailure = (error: unknown, details: FailureDetails): Readonly
 		];
 	}
 	if (error instanceof InitBundleDirError) return [`error: ${oneLine(error.message)}`];
-	if (error instanceof InitUsageError || error instanceof InitAddBundleError || error instanceof InitNestedError)
+	if (
+		error instanceof InitUsageError ||
+		error instanceof InitAddBundleError ||
+		error instanceof InitReadOnlyCheckoutError ||
+		error instanceof InitNestedError
+	)
 		return [`error: ${oneLine(error.message)}`];
 	if (error instanceof InitBoundaryError) return [`error: ${oneLine(error.message)}`];
 	// The one class whose `reason` may be a message of several lines on purpose; the commands build it one line with `usageError`.

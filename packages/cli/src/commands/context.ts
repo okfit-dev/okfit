@@ -13,6 +13,7 @@ import {
 	describeConfigStates,
 	describeProfile,
 	describesOwnBundle,
+	enclosingCheckout,
 	jsonError,
 	provideConfig,
 	runContext,
@@ -187,6 +188,9 @@ export const contextCommand = Command.make(
 				// missing token, no network or a timeout is `not-checked`, never an error).
 				const contributing = yield* contributionRules(set, checkouts).pipe(Effect.provide(ContributionLayer));
 
+				// The project that mounts this repository, when there is one: discovery stops below it, so nothing else says so.
+				const enclosing = yield* enclosingCheckout({ projectRoot, noLocal: input.noLocal });
+
 				const profileDescription = describeProfile({
 					config: ownless ? { extensions: {} } : merged,
 					profile: ownless || requestedNone ? Option.none() : profile,
@@ -212,6 +216,7 @@ export const contextCommand = Command.make(
 						: merged,
 					bundles: declared.bundles,
 					checkouts: contributing,
+					...(Option.isNone(enclosing) ? {} : { enclosing: enclosing.value }),
 					configSources: set.sources,
 					// A set with no bundle of its own, or an invalid bundle, has no engine to describe: the registry is listed
 					// only for a bundle that could be loaded. Every source this command read is committed (it fails on a rejected one).

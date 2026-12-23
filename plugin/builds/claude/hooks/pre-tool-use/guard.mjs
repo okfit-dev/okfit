@@ -43,6 +43,17 @@ const whereText = (declaredIn, sources) => {
 	if (merged.length === 1 && merged[0] !== void 0) return `${label} (${merged[0].path})`;
 	return tiers.length > 1 ? `${label} (${merged.map((source) => source.path).join(", ")})` : label;
 };
+const readMounted = (value) => isRecord(value) && typeof value.name === "string" && typeof value.path === "string" && typeof value.config === "string" ? {
+	path: value.path,
+	kind: "checkout",
+	name: value.name,
+	where: value.config,
+	enclosing: true
+} : void 0;
+const readEnclosing = (value) => isRecord(value) ? {
+	roots: value.own_config === true ? [] : asArray(value.read_only).map(readMounted).filter(defined),
+	sources: asArray(value.sources).filter((source) => typeof source === "string")
+} : void 0;
 const isInside = (path, root) => path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
 const readEnvelope = (value) => {
 	if (!isRecord(value) || typeof value.project_root !== "string") return void 0;
@@ -72,19 +83,23 @@ const readEnvelope = (value) => {
 			where: whereText(bundle.declaredIn, sources)
 		});
 	}
+	const ownConfig = sources.some((source) => source.tier === "project" || source.tier === "local");
+	const enclosing = ownConfig ? void 0 : readEnclosing(value.enclosing_checkout);
+	roots.push(...enclosing?.roots ?? []);
 	return {
 		projectRoot,
 		writableCheckouts: asArray(value.checkouts).filter((entry) => isRecord(entry) && entry.access === "read-write" && entry.managed === true && entry.state === "present").length,
 		cliVersion: typeof value.cli_version === "string" ? value.cli_version : "",
 		roots,
-		configFiles: sources.map((source) => source.path)
+		configFiles: [...sources.map((source) => source.path), ...enclosing?.sources ?? []],
+		...ownConfig ? {} : { expires: true }
 	};
 };
 // src/guard/cache.ts
 const TTL_MS = 6e4;
 const isStringArray = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
 const isEnvelope = (value) => isRecord(value) && typeof value.projectRoot === "string" && typeof value.cliVersion === "string" && isStringArray(value.configFiles) && Array.isArray(value.roots) && value.roots.every((root) => isRecord(root) && typeof root.path === "string" && (root.kind === "checkout" || root.kind === "bundle") && typeof root.name === "string" && typeof root.where === "string");
-const isStored = (value) => isRecord(value) && value.version === 1 && typeof value.at === "number" && (value.envelope === null || isEnvelope(value.envelope)) && Array.isArray(value.stamps) && value.stamps.every((stamp) => isRecord(stamp) && typeof stamp.path === "string" && (stamp.mtimeMs === null || typeof stamp.mtimeMs === "number"));
+const isStored = (value) => isRecord(value) && value.version === 2 && typeof value.at === "number" && (value.envelope === null || isEnvelope(value.envelope)) && Array.isArray(value.stamps) && value.stamps.every((stamp) => isRecord(stamp) && typeof stamp.path === "string" && (stamp.mtimeMs === null || typeof stamp.mtimeMs === "number"));
 const mtimeOf = (path, link = false) => {
 	try {
 		return (link ? lstatSync(path) : statSync(path)).mtimeMs;
@@ -114,7 +129,7 @@ const stampsFor = (projectDir, envelope) => {
 const isFresh = (stored, now) => {
 	if (!stored.stamps.some((stamp) => stamp.link === true)) return false;
 	if (!stored.stamps.every((stamp) => mtimeOf(stamp.path, stamp.link === true) === stamp.mtimeMs)) return false;
-	return !(stored.envelope === null || stored.envelope.configFiles.length === 0) || now >= stored.at && now - stored.at < TTL_MS;
+	return !(stored.envelope === null || stored.envelope.expires === true || stored.envelope.configFiles.length === 0) || now >= stored.at && now - stored.at < TTL_MS;
 };
 const fileFor = (cacheDir, projectDir) => join(cacheDir, `${createHash("sha256").update(projectDir).digest("hex").slice(0, 32)}.json`);
 const ownerOnly = (path, wantDirectory) => {
@@ -163,7 +178,7 @@ const loadSnapshot = (projectDir, deps) => {
 	if (usable) {
 		const cached = readCached(file);
 		if (cached !== void 0 && isFresh(cached, now)) return cached.envelope === null ? void 0 : {
-			version: 1,
+			version: 2,
 			envelope: cached.envelope,
 			stamps: cached.stamps,
 			at: cached.at
@@ -177,14 +192,14 @@ const loadSnapshot = (projectDir, deps) => {
 		envelope = void 0;
 	}
 	const stored = {
-		version: 1,
+		version: 2,
 		envelope: envelope ?? null,
 		stamps: stampsFor(projectDir, envelope ?? null),
 		at: now
 	};
 	if (usable) store(file, stored);
 	return envelope === void 0 ? void 0 : {
-		version: 1,
+		version: 2,
 		envelope,
 		stamps: stored.stamps,
 		at: now
@@ -220,6 +235,7 @@ const runCli = (projectDir, env, args, timeoutMs) => {
 					cwd: projectDir,
 					env,
 					timeout: Math.max(1, timeoutMs),
+					killSignal: "SIGKILL",
 					maxBuffer: 16777216,
 					stdio: [
 						"ignore",
@@ -11087,8 +11103,8 @@ const CLI_FAILED = "okfit: could not ask the okfit CLI what is read-only; allowi
 const ALLOW = { decision: "allow" };
 const denyReason = (path, root) => [
 	`okfit: refusing to write ${path}.`,
-	`It is inside ${root.kind} "${root.name}", which this project mounts read-only (access = "read" in ${root.where}).`,
-	"Make the change in that repository itself, or ask the user to set access = \"read-write\" for it if this project should write there."
+	`It is inside ${root.kind} "${root.name}", which ${root.enclosing === true ? "the project around it" : "this project"} mounts read-only (access = "read" in ${root.where}).`,
+	root.enclosing === true ? "Make the change in a separate clone of that repository, or ask the user to set access = \"read-write\" for it there if it should be edited in place." : "Make the change in that repository itself, or ask the user to set access = \"read-write\" for it if this project should write there."
 ].join("\n");
 const TOO_COMPLEX_REASON = [
 	"okfit: refusing to run this command unchecked.",

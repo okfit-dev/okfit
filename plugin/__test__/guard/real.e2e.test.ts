@@ -25,7 +25,17 @@ describe("the guard bundle with the real okfit CLI", () => {
 
 	const work = realpathSync(mkdtempSync(join(tmpdir(), "okfit-guard-real-")));
 	const project = join(work, "project");
-	for (const dir of ["okf", "vendor/open", "vendor/closed", "home", "cache", "state", "data", "config", "tmp"]) {
+	for (const dir of [
+		"okf",
+		"vendor/open/.git",
+		"vendor/closed/.git",
+		"home",
+		"cache",
+		"state",
+		"data",
+		"config",
+		"tmp",
+	]) {
 		mkdirSync(join(dir.startsWith("vendor") || dir === "okf" ? project : work, dir), { recursive: true });
 	}
 	writeFileSync(join(project, "okf", "index.md"), "# Index\n");
@@ -38,9 +48,9 @@ describe("the guard bundle with the real okfit CLI", () => {
 		].join("\n"),
 	);
 
-	const verdict = (file: string) => {
+	const verdict = (file: string, from: string = project) => {
 		const result = spawnSync("node", [bundle], {
-			input: JSON.stringify({ tool: "Write", file_path: file, cwd: project, project_dir: project }),
+			input: JSON.stringify({ tool: "Write", file_path: file, cwd: from, project_dir: from }),
 			encoding: "utf8",
 			env: {
 				PATH: process.env.PATH ?? "",
@@ -67,5 +77,19 @@ describe("the guard bundle with the real okfit CLI", () => {
 			`okfit: refusing to write ${join(project, "vendor", "closed", "a.md")}.`,
 		);
 		expect(denied.out.reason).toContain('inside checkout "closed"');
+	}, 60_000);
+
+	it("keeps protecting a read-only checkout from a session started inside it, until it has a config of its own", () => {
+		const closed = join(project, "vendor", "closed");
+		const open = join(project, "vendor", "open");
+		expect(verdict(join(open, "a.md"), open)).toEqual({ out: { decision: "allow" }, stderr: "" });
+		const denied = verdict(join(closed, "a.md"), closed);
+		expect(denied.out.decision).toBe("deny");
+		expect(denied.out.reason).toContain('inside checkout "closed", which the project around it mounts read-only');
+		expect(denied.out.reason).toContain(join(project, "okfit.toml"));
+		// A sibling checkout is as read-only from here as it is from the project.
+		expect(verdict(join(closed, "a.md"), open).out.decision).toBe("deny");
+		writeFileSync(join(closed, "okfit.toml"), '[bundle]\npath = "okf"\nprofile = "none"\n');
+		expect(verdict(join(closed, "a.md"), closed).out).toEqual({ decision: "allow" });
 	}, 60_000);
 });

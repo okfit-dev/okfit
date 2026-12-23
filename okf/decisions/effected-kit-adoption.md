@@ -39,13 +39,15 @@ verified:
     at: 2026-11-02T19:15:49Z
   - by: human:spencer
     at: 2026-11-24T06:53:02Z
+  - by: human:spencer
+    at: 2026-12-22T19:28:53Z
 x-okfit-integrity:
   generated:
     body: 1e812a8a49c065fb
   verified:
     by: human:spencer
-    at: 2026-11-24T06:53:02Z
-    content: 4d302672ebd1239b
+    at: 2026-12-22T19:28:53Z
+    content: f8abda726449ccde
 ---
 
 # okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents

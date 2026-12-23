@@ -199,6 +199,34 @@ _default_context() {
 	[[ "$(context_text)" == *"Run \`okfit init\` to scaffold an okf/ bundle and a config."* ]]
 }
 
+@test "a read-only checkout around the project is named, and okfit init is not suggested there" {
+	local access target
+	for access in read read-write; do
+		_stub_cli "{\"schema\":1,\"cli_version\":\"99.0.0\",\"project_root\":\"$PROJECT_DIR\",\"bundle_root\":\"$PROJECT_DIR/okf\",\"config_path\":null,\"profile\":\"software-project\",\"profile_requested\":null,\"index_path\":\"$PROJECT_DIR/okf/index.md\",\"index_exists\":false,\"actors\":{\"agent\":null},\"types\":[],\"tags\":[],\"trust\":null,\"enclosing_checkout\":{\"name\":\"shared\",\"path\":\"$PROJECT_DIR\",\"access\":\"$access\",\"config\":\"/app/okfit.toml\",\"sources\":[\"/app/okfit.toml\"]}}"
+		for target in $TARGETS; do
+			_run "$target"
+			if [ "$access" = read ]; then
+				[[ "$(context_text)" == *'inside checkout "shared", which the project around it mounts read-only (declared in /app/okfit.toml): do not edit files here.'* ]]
+				[[ "$(context_text)" != *"okfit init"* ]]
+			else
+				[[ "$(context_text)" != *"mounts read-only"* ]]
+				[[ "$(context_text)" == *"No okfit config found in this project."* ]]
+			fi
+		done
+	done
+}
+
+@test "the checkout that makes it read-only is the one named, and a missing bundle directory suggests no init" {
+	local target
+	_stub_cli "{\"schema\":1,\"cli_version\":\"99.0.0\",\"project_root\":\"$PROJECT_DIR\",\"bundle_root\":\"$PROJECT_DIR/none\",\"config_path\":null,\"profile\":\"software-project\",\"profile_requested\":null,\"index_path\":\"$PROJECT_DIR/none/index.md\",\"index_exists\":false,\"actors\":{\"agent\":null},\"types\":[],\"tags\":[],\"trust\":null,\"enclosing_checkout\":{\"name\":\"rw\",\"path\":\"$PROJECT_DIR\",\"access\":\"read\",\"config\":\"/app/okfit.toml\",\"read_only_by\":{\"name\":\"closed\",\"path\":\"/app/closed\",\"config\":\"/app/okfit.local.toml\"},\"sources\":[]}}"
+	for target in $TARGETS; do
+		_run "$target"
+		[[ "$(context_text)" == *'inside checkout "closed", which the project around it mounts read-only (declared in /app/okfit.local.toml)'* ]]
+		[[ "$(context_text)" == *"does not exist, so the okfit MCP tools cannot read it"* ]]
+		[[ "$(context_text)" != *"okfit init"* ]]
+	done
+}
+
 @test "omits C-6.7 and C-6.8 when config_path is non-null" {
 	_stub_context "$PROJECT_DIR/okf" "$PROJECT_DIR/okf/index.md" false "$PROJECT_DIR/okfit.toml" software-project "set"
 	_run claude

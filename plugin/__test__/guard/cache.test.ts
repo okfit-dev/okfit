@@ -85,6 +85,36 @@ describe("loadSnapshot", () => {
 		expect(state.calls).toBe(2);
 	});
 
+	it("refreshes when a config that declares the checkout around the project changes", () => {
+		const outer = join(tmp, "okfit.toml");
+		writeFileSync(outer, "x = 1\n");
+		let calls = 0;
+		const context = (): unknown => {
+			calls++;
+			return {
+				project_root: project,
+				cli_version: "1",
+				config_sources: [],
+				enclosing_checkout: {
+					name: "up",
+					path: project,
+					read_only: [{ name: "up", path: project, config: outer }],
+					sources: [outer],
+				},
+			};
+		};
+		loadSnapshot(project, { cacheDir, context });
+		expect(loadSnapshot(project, { cacheDir, context })?.envelope.roots[0]?.enclosing).toBe(true);
+		expect(calls).toBe(1);
+		const future = new Date(Date.now() + 60_000);
+		utimesSync(outer, future, future);
+		loadSnapshot(project, { cacheDir, context });
+		expect(calls).toBe(2);
+		// A nearer or stronger config that appears above is seen when the snapshot is a minute old.
+		loadSnapshot(project, { cacheDir, context, now: () => Date.now() + 61_000 });
+		expect(calls).toBe(3);
+	});
+
 	it("refreshes when a sibling file appears in the config's directory", () => {
 		const { state, context } = counting(project);
 		loadSnapshot(project, { cacheDir, context });
@@ -103,7 +133,7 @@ describe("loadSnapshot", () => {
 		expect(state.calls).toBe(2);
 	});
 
-	it.each(["not json", "{}", '{ "version": 2 }', '{ "version": 1, "envelope": 5, "stamps": [] }'])(
+	it.each(["not json", "{}", '{ "version": 2 }', '{ "version": 2, "envelope": 5, "stamps": [] }'])(
 		"ignores and rewrites a bad cache file (%s)",
 		(content) => {
 			const { state, context } = counting(project);
@@ -112,9 +142,18 @@ describe("loadSnapshot", () => {
 			const snapshot = loadSnapshot(project, { cacheDir, context });
 			expect(snapshot).toBeDefined();
 			expect(state.calls).toBe(1);
-			expect(JSON.parse(readFileSync(cacheFile(project), "utf8")).version).toBe(1);
+			expect(JSON.parse(readFileSync(cacheFile(project), "utf8")).version).toBe(2);
 		},
 	);
+
+	it("does not take a snapshot an earlier guard wrote: it lacks what decides when it expires", () => {
+		const { state, context } = counting(project);
+		loadSnapshot(project, { cacheDir, context });
+		const file = cacheFile(project);
+		writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), version: 1 }));
+		loadSnapshot(project, { cacheDir, context });
+		expect(state.calls).toBe(2);
+	});
 
 	it("returns undefined when context gives nothing, and caches the failure", () => {
 		const state = { calls: 0 };

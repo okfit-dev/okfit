@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T02:34:19Z
+  at: 2026-12-23T02:30:54Z
 tags:
   - architecture
 verified:
@@ -37,13 +37,15 @@ verified:
     at: 2026-12-04T20:26:33Z
   - by: human:spencer
     at: 2026-12-05T23:43:56Z
+  - by: human:spencer
+    at: 2026-12-22T19:28:53Z
 x-okfit-integrity:
   generated:
-    body: 7d8d112a85308efe
+    body: 14e154852ee1b2d0
   verified:
     by: human:spencer
-    at: 2026-12-05T23:43:56Z
-    content: bd068ff7b200dc1c
+    at: 2026-12-22T19:28:53Z
+    content: 02bc3c3b4bb52b55
 ---
 
 # Agent plugin hooks contract
@@ -175,7 +177,9 @@ room left prints an `[omitted; ...]` line instead. An older CLI
 whose `context --format json` lacks a key (`types`, `tags`, `index_exists`,
 `bundles`, `checkouts`, `trust`) prints less, never an error. With no config at
 all it still shows the default profile's types plus a note that `okfit init` would
-scaffold one (`plugin/README.md:77-87`, `plugin/CLAUDE.md:56-62`).
+scaffold one (`plugin/README.md:77-87`, `plugin/CLAUDE.md:56-62`). When such a project lies in
+a checkout another project mounts read-only (`enclosing_checkout`, with `own_config` false), a line that names the checkout
+and says not to edit files there takes that note's place, and `okfit init` is not suggested.
 
 **Settle (in-flight pull requests).** When `context` reports a managed, present,
 read-write checkout, the hook makes one more call, `okfit bundles settle --format json`:
@@ -419,7 +423,13 @@ outside a checkout says "bundle" for "checkout".
 `checkouts[]` entry whose `access` is `read` and every `bundles[]` entry whose
 `access` is `read` and that lies under none of those. A relative `path` resolves
 against the envelope's `project_root`. A read-only bundle is its own root unless
-it lies inside a read-only checkout. An envelope with neither key (an older CLI)
+it lies inside a read-only checkout. A session started inside a checkout sees that
+checkout's own project, so every entry of the envelope's `enclosing_checkout.read_only` is a
+root too, unless `own_config` is true or a config file of the `project` or `local` tier was read: a
+checkout with no okfit config of its own is only a part of the project that mounts it,
+while one with a config is a project people open to work on, and is not held. Its
+message says "which the project around it mounts read-only", names the declaring file,
+and points at a separate clone of that repository. An envelope with none of these keys (an older CLI)
 gives no roots, and the call is allowed silently. The guard's own call to the CLI
 has an 8-second timeout, cut to what is left of its 9-second cap, after which it
 counts as a failed answer (a call cut by the cap is denied as too complex and not
@@ -479,10 +489,11 @@ or other permission bits. While the directory keeps group or other bits it is
 skipped on every call, so each call starts the CLI, with no stderr line; the remedy
 is to remove or `chmod` the directory. Stamped: the project directory, the
 envelope's project root and `<project>/.config`, each config file and its
-directory, and `<project>/node_modules/.bin/okfit` by `lstat` modification time
+directory (the files that declare the enclosing checkout too), and `<project>/node_modules/.bin/okfit` by `lstat` modification time
 (null when absent). A CLI resolved from `PATH` or `OKFIT_CLI_CMD` that is upgraded
-is noticed only when a config file changes or the snapshot expires. The envelope also keeps the count of writable, managed, present checkouts, which only the Stop hook reads. A snapshot from a project with no config files, and
-a failed CLI answer, expire after 60 seconds. Staleness is by modification-time
+is noticed only when a config file changes or the snapshot expires. The envelope also keeps the count of writable, managed, present checkouts, which only the Stop hook reads. A snapshot from a project with no config
+file of the `project` or `local` tier (one that appears in any directory above can change
+the answer), and a failed CLI answer, expire after 60 seconds. Staleness is by modification-time
 equality, so two edits within one timestamp tick can be missed. This departs from
 the other hooks, which cache nothing across invocations.
 

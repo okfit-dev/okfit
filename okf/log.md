@@ -11,6 +11,23 @@
 * Updated CLI
 * Updated Config discovery is assembled through AppConfig.layer, not a hand-rolled resolver chain
 * Updated okfit config file schema
+* Updated A PreToolUse guard denies agent writes into a read-only checkout, from a bundled Node script that caches the CLI's answer
+* Updated A CLI command with no target acts on every bundle it may act on, and refuses before anything interactive
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated Exactly one Project concept, at the bundle root
+* Updated Exit codes are a fixed six-value total order
+* Updated Interactive prompts are gated by audience and terminal, and the audience refuses nothing but a profile-code grant
+* Updated Markdown that is not a concept is skipped, not an error
+* Updated Tests run in tiers chosen by file name and two named lists, and e2e children run built siblings
+* Updated The MCP server writes through one tool, and only the two safe migration fixes
+* Updated The fact graph is the kit's @effected/facts, a contract over effect/reactivity
+* Updated Workspace
+* Updated okfit bundles settle follows submitted pull requests until they land, repairing by lease-guarded rebuild or handing the conflict to the agent
+* Updated okfit sync's log mode appends into the newest logged day and dedupes on its own spellings
+* Updated okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents
+* Updated okfit-mcp — MCP tool and resource contract
+* Added Integration worlds, from okfit's own repository to a city-guide organization
+* Added Work is planned as slices toward end-state worlds, and every feature is represented in the fact graph before its logic
 
 ## 2026-12-22
 

@@ -9,14 +9,14 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T01:07:39Z
+  at: 2026-12-23T02:31:00Z
 x-okfit-integrity:
   generated:
-    body: 7f9a950f264a2980
+    body: 29c6750560fcf07b
   verified:
     by: human:spencer
-    at: 2026-12-13T19:27:27Z
-    content: 6edef8e6d21b81d1
+    at: 2026-12-22T19:28:53Z
+    content: 2217a3dd511ca1e9
 verified:
   - by: human:spencer
     at: 2026-12-05T23:43:50Z
@@ -34,6 +34,8 @@ verified:
     at: 2026-12-11T05:46:11Z
   - by: human:spencer
     at: 2026-12-13T19:27:27Z
+  - by: human:spencer
+    at: 2026-12-22T19:28:53Z
 ---
 
 # Engine
@@ -521,7 +523,7 @@ holds `assertWritable`, `writableOf` and the `guardWrite` each writer (`sync`,
 `verify`, `migrate/fix.ts`, `move/run.ts`, `new/run.ts`) runs on its `entry`, failing
 `BundleReadOnlyError` (exit 64) before any write. `config/localTracked.ts` produces
 `config-local-tracked`, and `config/contextBundles.ts#runContextSet` lists the bundles
-for `context`. `config/enclosing.ts#enclosingCheckout` finds the declared checkout a project root
+for `context`. `config/enclosing.ts#enclosingCheckout` (with its path, access, the files read and every checkout the same project mounts read-only) finds the declared checkout a project root
 lies inside: it looks for a config in each directory above the root and never fails.
 
 `validate/neededBundles.ts#neededBundles` decides what a run loads, for `runSet` and for

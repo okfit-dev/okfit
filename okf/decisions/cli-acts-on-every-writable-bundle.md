@@ -23,11 +23,13 @@ x-okfit-integrity:
     body: 5f1b6366c1e957ec
   verified:
     by: human:spencer
-    at: 2026-12-05T23:43:57Z
-    content: c7a60160e9381520
+    at: 2026-12-22T19:28:53Z
+    content: 4af3c52bfad6ca7a
 verified:
   - by: human:spencer
     at: 2026-12-05T23:43:57Z
+  - by: human:spencer
+    at: 2026-12-22T19:28:53Z
 ---
 
 # A CLI command with no target acts on every bundle it may act on, and refuses before anything interactive

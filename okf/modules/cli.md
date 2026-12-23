@@ -15,8 +15,8 @@ x-okfit-integrity:
     body: 910b4963d57ae7e5
   verified:
     by: human:spencer
-    at: 2026-12-13T19:27:27Z
-    content: 0e85254b4269607e
+    at: 2026-12-22T19:28:53Z
+    content: ff69e79ab8de42bf
 verified:
   - by: human:spencer
     at: 2026-12-05T23:43:49Z
@@ -28,6 +28,8 @@ verified:
     at: 2026-12-08T19:45:49Z
   - by: human:spencer
     at: 2026-12-13T19:27:27Z
+  - by: human:spencer
+    at: 2026-12-22T19:28:53Z
 ---
 
 # CLI

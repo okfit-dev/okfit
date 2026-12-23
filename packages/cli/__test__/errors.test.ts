@@ -36,7 +36,12 @@ import {
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Cause, Option, PlatformError, Result, Runtime, Schema, SchemaIssue } from "effect";
 import { renderFailure } from "../src/errors.js";
-import { InitAddBundleError, InitNestedError, InitUsageError } from "../src/internal/init-usage.js";
+import {
+	InitAddBundleError,
+	InitNestedError,
+	InitReadOnlyCheckoutError,
+	InitUsageError,
+} from "../src/internal/init-usage.js";
 import { InitBoundaryError } from "../src/internal/initBoundary.js";
 import { InitLinkError } from "../src/internal/initLinks.js";
 import { InitBundleDirError } from "../src/internal/initWizard.js";
@@ -548,6 +553,7 @@ describe("renderFailure: no refusal starts a line from a break inside a value (#
 		InitAddBundleError: (v) => new InitAddBundleError({ name: v("a"), reason: v("b") }),
 		InitNestedError: (v) =>
 			new InitNestedError({ config: v("a"), projectRoot: v("b"), directory: v("c"), knowledgeRepository: false }),
+		InitReadOnlyCheckoutError: (v) => new InitReadOnlyCheckoutError({ checkout: v("a"), config: v("b") }),
 		InitBoundaryError: (v) =>
 			new InitBoundaryError({ subject: v("a"), what: "path", checkout: v("b"), link: v("c"), reason: "link" }),
 		// The commands build it one line; the class prints a `reason` of several lines as lines on purpose.

@@ -11,6 +11,7 @@ import {
 	collect,
 	configValue,
 	describesOwnBundle,
+	enclosingCheckout,
 	ensureLocalConfigIgnored,
 	files,
 	foldCheckFailures,
@@ -31,7 +32,12 @@ import { Console, DateTime, Effect, FileSystem, Layer, Option, Path, Result } fr
 import { Command, Flag } from "effect/cli";
 import { configFlag } from "../internal/bundle-flag.js";
 import { printEnclosingNote } from "../internal/bundle-set.js";
-import { InitAddBundleError, InitNestedError, InitUsageError } from "../internal/init-usage.js";
+import {
+	InitAddBundleError,
+	InitNestedError,
+	InitReadOnlyCheckoutError,
+	InitUsageError,
+} from "../internal/init-usage.js";
 import { placeInitTargets } from "../internal/initBoundary.js";
 import { refuseLinkedTargets } from "../internal/initLinks.js";
 import type { InitConfigLocation } from "../internal/initWizard.js";
@@ -224,6 +230,20 @@ export const initProgram = (input: InitInput, cwd: string) =>
 					});
 
 				// A checkout is a repository of its own, so discovery does not see the project that declares it: say so before writing.
+				const enclosing = yield* enclosingCheckout({ projectRoot: anchoredRoot() });
+				if (
+					Option.isSome(enclosing) &&
+					enclosing.value.readOnlyBy !== undefined &&
+					!enclosing.value.ownConfig &&
+					winner?.resolver !== "project" &&
+					Option.isNone(input.root) &&
+					Option.isNone(input.config)
+				) {
+					return yield* new InitReadOnlyCheckoutError({
+						checkout: enclosing.value.readOnlyBy.name,
+						config: enclosing.value.readOnlyBy.config,
+					});
+				}
 				yield* printEnclosingNote(anchoredRoot(), { cwd, noLocal: false });
 
 				if (input.knowledgeRepo) {

@@ -4,6 +4,7 @@ import { CONFIG_SCHEMA_VERSION, DiagnosticSeverity, LintCode, LintLevel, OkfitCo
 import { Equal, Option, Result, Schema } from "effect";
 import { CheckStatusEntry, ConfigSourceState } from "../checks/status.js";
 import type { ContextBundle, ContextCheckout } from "../config/contextBundles.js";
+import type { EnclosingCheckout } from "../config/enclosing.js";
 import type { ProfileProse } from "../config/prose.js";
 import { NO_PROFILE_PROSE, isProfileProse } from "../config/prose.js";
 import { scaffoldsOf } from "../config/scaffolds.js";
@@ -271,6 +272,32 @@ export const ContextCheckoutEnvelope = Schema.Struct({
 /** @public */
 export type ContextCheckoutEnvelope = typeof ContextCheckoutEnvelope.Type;
 
+/** A checkout a project mounts read-only, and the config file that decides it. */
+const ContextReadOnlyCheckout = Schema.Struct({ name: Schema.String, path: Schema.String, config: Schema.String });
+
+/**
+ * The checkout the project root lies in, when a config above it declares one: another project mounts this repository
+ * there. `access` is what that project may do in it, `config` the file that declares it and `sources` every file read for
+ * the answer. `read_only_by` is the checkout that makes it `read` (this one, or one around it) with the file to change, and
+ * `read_only` lists every checkout that project mounts read-only. `own_config` is `true` when a config lies between the
+ * project root and the checkout's root, or at the latter. Paths are absolute. A `name` comes from a config file: a
+ * consumer treats it as untrusted data.
+ *
+ * @public
+ */
+export const ContextEnclosingCheckout = Schema.Struct({
+	name: Schema.String,
+	path: Schema.String,
+	access: Schema.Literals(["read", "read-write"] satisfies ReadonlyArray<Access>),
+	config: Schema.String,
+	read_only_by: Schema.optionalKey(ContextReadOnlyCheckout),
+	read_only: Schema.Array(ContextReadOnlyCheckout),
+	own_config: Schema.Boolean,
+	sources: Schema.Array(Schema.String),
+});
+/** @public */
+export type ContextEnclosingCheckout = typeof ContextEnclosingCheckout.Type;
+
 /**
  * M-15's envelope: schema 1, snake_case, orientation data only. Distinct
  * from `JsonEnvelope` (`render/json.ts`) — `context` never runs conformance
@@ -346,6 +373,8 @@ export const ContextEnvelope = Schema.Struct({
 	bundles: Schema.optionalKey(Schema.Array(ContextBundleEnvelope)),
 	/** Every declared checkout, in declaration order. Omitted (never an empty array) when the config declares none. */
 	checkouts: Schema.optionalKey(Schema.Array(ContextCheckoutEnvelope)),
+	/** The checkout another project declares around the project root. Omitted when there is none. */
+	enclosing_checkout: Schema.optionalKey(ContextEnclosingCheckout),
 	/** The config files that were loaded. Present only when the caller read a bundle set. */
 	config_sources: Schema.optionalKey(Schema.Array(JsonConfigSource)),
 	/**
@@ -567,6 +596,8 @@ export const contextEnvelope = (input: {
 	readonly bundles?: ReadonlyArray<ContextBundle>;
 	/** `runContextSet`'s checkouts; the key is omitted when there are none. */
 	readonly checkouts?: ReadonlyArray<ContextCheckout>;
+	/** `enclosingCheckout`'s answer; the key is omitted when absent. */
+	readonly enclosing?: EnclosingCheckout;
 	/** `BundleSet.sources`; omitted from the envelope when absent. */
 	readonly configSources?: ReadonlyArray<JsonConfigSource>;
 	/** `describeChecks` for the bundle described; `[]` for an envelope that describes no loadable bundle. */
@@ -667,6 +698,20 @@ export const contextEnvelope = (input: {
 							? {}
 							: { submit: { ...checkout.submit, mismatches: [...checkout.submit.mismatches] } }),
 					})),
+				}),
+		...(input.enclosing === undefined
+			? {}
+			: {
+					enclosing_checkout: {
+						name: input.enclosing.checkout,
+						path: input.enclosing.path,
+						access: input.enclosing.access,
+						config: input.enclosing.config,
+						...(input.enclosing.readOnlyBy === undefined ? {} : { read_only_by: { ...input.enclosing.readOnlyBy } }),
+						read_only: input.enclosing.readOnly.map(({ name, path, config }) => ({ name, path, config })),
+						own_config: input.enclosing.ownConfig,
+						sources: [...input.enclosing.sources],
+					},
 				}),
 		...(input.configSources === undefined ? {} : { config_sources: copyConfigSources(input.configSources) }),
 		checks: input.checks.map((check) => ({

@@ -55,8 +55,10 @@ const ALLOW: Verdict = { decision: "allow" };
 export const denyReason = (path: string, root: ReadOnlyRoot): string =>
 	[
 		`okfit: refusing to write ${path}.`,
-		`It is inside ${root.kind} "${root.name}", which this project mounts read-only (access = "read" in ${root.where}).`,
-		'Make the change in that repository itself, or ask the user to set access = "read-write" for it if this project should write there.',
+		`It is inside ${root.kind} "${root.name}", which ${root.enclosing === true ? "the project around it" : "this project"} mounts read-only (access = "read" in ${root.where}).`,
+		root.enclosing === true
+			? 'Make the change in a separate clone of that repository, or ask the user to set access = "read-write" for it there if it should be edited in place.'
+			: 'Make the change in that repository itself, or ask the user to set access = "read-write" for it if this project should write there.',
 	].join("\n");
 
 /** The refusal for a command the guard could neither parse nor scan within its budget. */
