@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import type { LoadedConcept, ParsedFile } from "./Bundle.js";
 import type { CheckReads, ReadValues } from "./Check.js";
 import { Check } from "./Check.js";
+import type { MarkdownCode } from "./CoreCode.js";
 import type { DiagnosticRange, LintCode } from "./Diagnostic.js";
 import { Diagnostic } from "./Diagnostic.js";
 import { Facts } from "./Facts.js";
@@ -25,6 +26,7 @@ import { configOkfVersionStaleFindings, configUnknownKeyFindings } from "./inter
 import { footnoteSourceUnknownFindings, footnoteUndefinedFindings } from "./internal/checks/footnotes.js";
 import { LOAD_DOCUMENT_CODES, LOAD_WALK_CODES, loadFindings } from "./internal/checks/load.js";
 import type { Located } from "./internal/checks/located.js";
+import { MARKDOWN_CODES, markdownFindings } from "./internal/checks/markdown.js";
 import { missingIndexFindings } from "./internal/checks/missingIndex.js";
 import { nonConceptUnlistedFindings } from "./internal/checks/nonConcept.js";
 import { overrideUnmatchedFindings } from "./internal/checks/overrides.js";
@@ -48,9 +50,16 @@ import { OkfVersion } from "./OkfVersion.js";
 const WALK_CODES: ReadonlySet<string> = new Set(LOAD_WALK_CODES);
 const DOCUMENT_CODES: ReadonlySet<string> = new Set(LOAD_DOCUMENT_CODES);
 
+/** The codes that are `off` when the caller names none. */
+const NONE_OFF: ReadonlySet<string> = new Set();
+
 /** A finding as a check gives it: an `error`, which the runner re-severities by code. */
-const found = (file: string, code: LintCode, message: string, range: DiagnosticRange | undefined): Diagnostic =>
-	Diagnostic.make({ file, code, severity: "error", message, ...(range === undefined ? {} : { range }) });
+const found = (
+	file: string,
+	code: LintCode | MarkdownCode,
+	message: string,
+	range: DiagnosticRange | undefined,
+): Diagnostic => Diagnostic.make({ file, code, severity: "error", message, ...(range === undefined ? {} : { range }) });
 
 /**
  * A memoized, document-scope check of one lint code over one concept: it reads the document's parse and the facts in
@@ -355,5 +364,26 @@ export const CoreChecks = {
 		kind: "memoized",
 		reads: { shapes: Facts.Shapes },
 		run: () => Effect.succeed([]),
+	}),
+	/**
+	 * The `markdown/<alias>` codes for one Markdown file, concept or not: markdownlint's rules, as
+	 * `@effected/markdown-lint` ports them, each under its settings at the file. A rule whose code is `off` there does not
+	 * run. markdownlint's inline comments hold (`<!-- markdownlint-disable-next-line -->`), but none switches on a rule that
+	 * is `off`; no markdownlint config file is read. A file the kit cannot parse yields nothing here: the load reports it.
+	 */
+	markdown: Check.make({
+		id: "markdown",
+		codes: MARKDOWN_CODES,
+		source: "markdown",
+		scope: "document",
+		status: "implemented",
+		kind: "memoized",
+		reads: { markdown: Facts.Markdown, settings: Facts.MarkdownSettings },
+		run: ({ file = "", values: { markdown, settings }, off }) =>
+			Effect.sync(() =>
+				markdownFindings(file, markdown, settings, off ?? NONE_OFF).map((entry) =>
+					found(file, entry.code, entry.message, entry.range),
+				),
+			),
 	}),
 };

@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T05:45:16Z
+  at: 2026-12-23T09:04:03Z
 tags:
   - architecture
 verified:
@@ -51,7 +51,7 @@ verified:
     at: 2026-12-23T07:54:14Z
 x-okfit-integrity:
   generated:
-    body: 635285251de8084f
+    body: f18b7a85b6176334
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -281,8 +281,13 @@ severity to set.
 ## `[markdown.rules.<id>]`
 
 The settings of one markdown rule, keyed by the rule's name as its code spells it (`[markdown.rules.line-length]`). The
-table is kept as written and okfit does not check it: no rule reads it yet. Whether a rule reports, and how, is set in
-`[lint.markdown]`.
+settings are markdownlint's own, by its names (`line_length`, `allowed_elements`). The table is kept as written and okfit
+does not check it, so a misspelt rule or setting does nothing and is not reported. Whether a rule reports, and how, is
+set in `[lint.markdown]`: `enabled` and `severity`, which markdownlint reads in this table, are ignored here.
+
+Some settings are, or become part of, a regular expression (`front_matter_title`, `ignored_pattern`, a heading of
+`required-headings` that starts with `%`, the `punctuation` of `no-emphasis-as-heading`), and
+[a bad one can hang the run](../limitations/markdown-rule-patterns.md).
 
 A rule's settings at a file are this table, then the `markdown.rules` table of each override that selects the file, in the
 order of the ids. Each merges over the one before it key by key, and a list replaces the whole list. So an override
@@ -341,7 +346,18 @@ A code of the `markdown` family (`markdown/<alias>`) is set in `[lint.markdown]`
 an underscore. `default` in that table sets every code of the family that has no key of its own there; a code that nothing
 sets is `off`. Within one `[lint]` or one override the code's own key wins over `default`, and an override that sets only
 `default` beats a key in the base `[lint.markdown]`. `default` works for the families core owns and sets nothing in a
-profile's table. No check reports a `markdown/` code yet.
+profile's table.
+
+There is one code for each of markdownlint's 53 rules, named by the rule's first name in words: MD013 is
+`markdown/line-length` and its key is `line_length`; MD025 is `markdown/single-title`. The rules run over every Markdown
+file of the bundle (concepts, indexes, logs and the rest), and only those that are not `off` there. A finding's message is
+markdownlint's text, then the rule's other names in brackets, `MD013` among them. markdownlint's comments
+(`<!-- markdownlint-disable-next-line MD013 -->`) are honoured, but no comment turns on a rule that is `off`. okfit reads
+no markdownlint config file.
+
+`default` turns on every rule as markdownlint has it, and `single-title` then reports a concept with both a `title` and a
+depth-one heading, and an index with several sections. Set `[markdown.rules.single-title] front_matter_title = ""` for the
+first, and an override with `kinds = ["index"]` and `lint.markdown.single_title = "off"` for the second.
 
 The seven `shape_*` codes report a body that departs from the shape its type declares
 ([above](#typesnameshape)); a profile may default each, and a type with no shape draws none.

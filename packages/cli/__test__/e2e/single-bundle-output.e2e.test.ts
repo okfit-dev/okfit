@@ -90,8 +90,8 @@ const withoutKeys = (list: unknown, names: ReadonlyArray<string>): unknown =>
 
 /**
  * `context`'s additions since the snapshot, taken out. The check status: the JSON keys `checks` and `config_states` and the
- * text's count line and the lines of the two shape checks, `shape` (the profile sets its codes `off`) and `shape-words`
- * (planned); any other check's line still fails. What the profile says of itself (profile contract, task 6): `profile_source`, `codes`, a type's `origin`,
+ * text's count line and the lines of three checks, `shape` (the profile sets its codes `off`), `shape-words` (planned) and
+ * `markdown` (off until a config sets it); any other check's line still fails. What the profile says of itself (profile contract, task 6): `profile_source`, `codes`, a type's `origin`,
  * `scaffold` and `scaffold_error`, a tag's `origin`, and in the text the `profile source:` and `profile description:`
  * lines, the `codes:` block and each type's `scaffold:` line.
  */
@@ -100,6 +100,7 @@ const withoutCheckStatus = (isJson: boolean, stdout: string): unknown => {
 		return stdout
 			.replace(/^check shape: disabled-by-config\n/mu, "")
 			.replace(/^check shape-words: planned\n/mu, "")
+			.replace(/^check markdown: disabled-by-config\n/mu, "")
 			.replace(/^checks: \d+ implemented\n/mu, "")
 			.replace(/^profile (?:source|description): .*\n/gmu, "")
 			.replace(/^codes:\n(?: {2}.*\n)+/mu, "")

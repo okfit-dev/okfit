@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T05:45:16Z
+  at: 2026-12-23T09:04:03Z
 x-okfit-integrity:
   generated:
-    body: d26d625db1c3fa4e
+    body: 9b0b81db735de41c
 ---
 
 # Core
@@ -315,7 +315,12 @@ offers a fix can tell which finding a diagnostic is about.
 in report order (today `markdown`), `MarkdownCode` is the schema of `markdown/<alias>`, a member of `DiagnosticCode`,
 and `coreNamespaceOf` finds a code's family. A family's name is also a reserved namespace, so no profile can take it.
 `Profile.reportSource` answers a `CodeSource` from where the code is defined, not from its shape: a bare code's entry
-in `Diagnostic.ts`, else its family's source, else `profile`. No check reports a `markdown/` code yet.
+in `Diagnostic.ts`, else its family's source, else `profile`.
+
+`CoreChecks.markdown` (id `markdown`, source `markdown`) reports the family's codes. `internal/checks/markdown.ts` takes the
+rules of `@effected/markdown-lint`, gives each the code of its first name a code can spell, and passes the kit only the rules
+that are not `off` at the file, each with its settings. So a comment in a file cannot turn on a rule that is off, and a
+level written among the settings is dropped.
 
 ## The check contract and the split loader
 

@@ -729,7 +729,7 @@ nothing else (no summary line, no warnings — those still go to stderr):
 
 A diagnostic's `source` says where the finding comes from. It is an open string:
 its values today are `core.conformance`, `core.lint`, `profile`, `migrate` and
-`markdown` (no check reports `markdown` yet), and a script that reads the report
+`markdown`, and a script that reads the report
 must accept a value it does not know.
 
 With `--target 0.3` the envelope also carries `target` and each `migrate`

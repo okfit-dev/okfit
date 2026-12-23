@@ -76,6 +76,7 @@
 * Updated Tool packages pin the kit exactly; libraries keep carets and peers
 * Updated okfit bundles submit carries a checkout's edits to its knowledge repository by the flow it declares, one pull request in flight per checkout
 * Updated okfit's own frontmatter keys carry the x-okfit- prefix
+* Added A regular expression in a markdown rule's settings can hang okfit
 
 ## 2026-12-22
 

@@ -20,7 +20,7 @@ import {
 } from "../utils/engine.js";
 
 // `Facts.MarkdownSettings` through the engine: what a check reads for each file, and which files an edit of the settings
-// reruns it for. No built-in check reads it yet, so a probe does.
+// reruns it for. A probe reads it alone; the check that does is in `markdown.test.ts`.
 
 type Tables = Pick<OkfitConfig, "markdown" | "overrides" | "lint">;
 

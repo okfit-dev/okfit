@@ -75,7 +75,7 @@ const profileKeyProblem = (profile: LintProfile, key: string): string | undefine
  *   table);
  * - a key of the profile's own table that none of its codes spells, `default` among them;
  * - a key of a core-owned family's table (`[lint.markdown]`) that is not `default` and that no code of the family could be
- *   spelt as. Okfit has no list of the family's rules yet, so a well-formed key that names no rule is not reported.
+ *   spelt as. A well-formed key that names no rule is not reported (issue 438).
  *
  * Core's keys are never reported.
  *

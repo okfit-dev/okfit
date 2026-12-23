@@ -5,7 +5,7 @@
 ## Breaking Changes
 
 * `source` in `JsonDiagnostic`, `CheckStatusEntry` and `ContextCode` is an open string, where it was a closed list, so its decoded type widens to `string`. A consumer must accept a value it does not know. `KNOWN_SOURCES` lists the values okfit writes today and what each one holds.
-* `DiagnosticSource` has a new member, `markdown`, so an exhaustive match over it needs a case. No check reports it yet.
+* `DiagnosticSource` has a new member, `markdown`, so an exhaustive match over it needs a case.
 
 ## Features
 

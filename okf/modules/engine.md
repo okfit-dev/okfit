@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T06:56:13Z
+  at: 2026-12-23T09:04:03Z
 x-okfit-integrity:
   generated:
-    body: 1e47a214a2af7f2e
+    body: 497ba7501054258e
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -1144,8 +1144,8 @@ one its parse holds when the value is first made; an index, a log or a file with
 text. A file nested too deeply for the parser keeps its text and has no document, and a refused read has no value at all
 (`undefined`). Two values are equal when their text is, so an edit reruns the readers for the edited file only, and an
 `okf_version` edit in the root index, which reparses every concept, reruns no concept's reader: the kept value may then
-hold the older document, equal to the one the parse holds now. It is released before the parse and the text it reads. No
-built-in check reads it yet.
+hold the older document, equal to the one the parse holds now. It is released before the parse and the text it reads.
+`CoreChecks.markdown` reads it.
 
 A bundle that declares no reference holds an `undefined` reference context, whatever the set holds, so another
 bundle's edit does not move what its `references` check reads. A project root of `""` stays `""` (never the working
@@ -1199,7 +1199,7 @@ runs it:
   a check's codes has at a file (the base level for the empty file name of a finding about none), compared by value: what a
   document run depends on ([why](../decisions/engine-check-contract.md)). It reads the severity facts, and `conceptPaths`
   only under a `kinds` override. `markdownSettings[root\0file]` (`Facts.MarkdownSettings`) is the settings of each markdown
-  rule there, read the same way from `markdownScope[root]`, a projection of the config; no built-in check reads it yet. The runner drops
+  rule there, read the same way from `markdownScope[root]`, a projection of the config; `CoreChecks.markdown` reads it. The runner drops
   a fact that no stored result is made from, one a cut-short run or a refresh policy made included, at the end of `due` and
   of `settle`; a root's facts go before its documents. `severityAtFile` is the one place a severity is resolved at a file.
 - `outside.ts` serves `GitFacts` and `DiskFacts` to a check that declares `requires`. Git

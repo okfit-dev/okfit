@@ -274,7 +274,7 @@ src/
                                 runner sweeps the ones no result is made from, of those made or left by a pair since the last sweep; `Runner.stats().held.fileFacts` counts them),
                                 registry.ts (BUILTIN_CHECKS: the two load-time checks (`load-walk`, `load-document`), then core's checks in `LINT_CODE_ORDER` (`broken-links`, the
                                 per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid` (reads `Facts.Scaffolds`), both halves of `actor-email`,
-                                `missing-index`; last `stale`, `shape` and the planned `shape-words`) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below); a root's checks are these plus its loaded profile's `checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
+                                `missing-index`; last `stale`, `shape` and the planned `shape-words`) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below), last core's `markdown`; a root's checks are these plus its loaded profile's `checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
                                 PRODUCER_ORDER: core's LINT_CODE_ORDER then `generated-at-drift`, the order of a file's findings in a report;
                                 rankOf(code, checkId): the load-time codes all rank -1, ahead of every producer, so a file's load findings lead
                                 it in the load's order; core's codes (and `generated-at-drift`) rank by code; the trailing checks (`verified-drift`,
@@ -556,7 +556,7 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   the full runtime closure this package's own code, plus core's and
   profiles' peers, needs: `@okfit/core`'s peers (`effect`,
   `@effected/config-file`, `@effected/glob`, `@effected/jsonc`,
-  `@effected/markdown`, `@effected/toml`, `@effected/walker`,
+  `@effected/markdown`, `@effected/markdown-lint`, `@effected/toml`, `@effected/walker`,
   `@effected/yaml`), `@okfit/profiles`'s peers (`@effected/git`,
   `@effected/glob`, `@effected/jsonc`, `@effected/markdown`, `@effected/walker`,
   `@okfit/core`), and the engine's own wiring

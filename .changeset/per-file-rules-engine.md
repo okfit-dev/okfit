@@ -4,7 +4,7 @@
 
 ## Features
 
-* The engine supplies `Facts.MarkdownSettings` to a check that reads it. An edit of the settings or of an override reruns its readers only for the files where a setting changes. No built-in check reads it yet, so no report changes
+* The engine supplies `Facts.MarkdownSettings` to a check that reads it. An edit of the settings or of an override reruns its readers only for the files where a setting changes
 
 ## Performance
 

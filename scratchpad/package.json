@@ -16,6 +16,7 @@
 		"@effected/jsonc": "catalog:effected",
 		"@effected/kit": "catalog:effected",
 		"@effected/markdown": "catalog:effected",
+		"@effected/markdown-lint": "catalog:effected",
 		"@effected/memfs": "catalog:effected",
 		"@effected/schemastore": "catalog:effected",
 		"@effected/source": "catalog:effected",

@@ -12,7 +12,8 @@ import { ENGINE_CHECKS } from "./engineChecks.js";
  * against the shape its type declares, and the planned `shape-words`), then provenance's two `generated-at-drift`
  * checks (the body digest per document, then git history per document, served by `GitFacts`), then profiles'
  * `verified-drift` (`Trust.check`, one per document, under every profile), then the engine's own lints: `resources`,
- * `untracked`, `surfaces` and `references`. Every code a core rule reports, and every code of the engine's four lints,
+ * `untracked`, `surfaces` and `references`, and last core's `markdown` (markdownlint's rules, a family of its own, whose
+ * findings a report ranks after every other). Every code a core rule reports, and every code of the engine's four lints,
  * is a code of a check here, so no rule runs outside the registry. The conformance tier is not a check. A profile adds
  * its own checks for the roots it governs (`LoadedProfile.checks`, such as the `software-project` profile's two); they are not listed here.
  *
@@ -52,6 +53,7 @@ export const BUILTIN_CHECKS: ReadonlyArray<AnyCheck> = [
 	Provenance.gitCheck,
 	Trust.check,
 	...ENGINE_CHECKS,
+	CoreChecks.markdown,
 ];
 
 const NONE: ReadonlyArray<AnyCheck> = [];
