@@ -81,6 +81,7 @@ pnpm vscode:install  # build, package, reinstall the extension locally
 
 A test that reads this repository's own `okf/` goes in a file of its own, named in
 `OKF_TESTS` (`lib/scripts/test-tiers.ts`): the other CI lanes run with `okf/` removed.
+For now those files also run in `fast` and `e2e` (see `vitest.config.ts`).
 
 Run one package's tests with `pnpm vitest run packages/core`. The tiers, the
 rules for adding a test file and the e2e children's built siblings are in
