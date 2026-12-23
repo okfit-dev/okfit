@@ -116,7 +116,8 @@ body, for the bundle you are writing in, and use its headings as given. A type w
 no `shape`, or an okfit that does not report one, asks for no sections: follow
 the type's `guidance` and a good existing concept of that type. Do not work
 from a remembered list; a project can change a type's shape. Sections the
-shape does not name are allowed. Never fill a section with invented text to
+shape does not name are allowed unless `extra_sections` is `forbid`. `okfit new` writes the required headings and
+leaves them empty: write each one. Never fill a section with invented text to
 satisfy it: say what is missing in your report.
 
 ## The twenty-three rules
