@@ -89,6 +89,9 @@
 * Added Routers point into bundles and import nothing from a mount
 * Added Run a review agent in CI over mounted bundles
 * Added The config marks a bundle private, and okfit never looks its visibility up
+* Updated A verification is bound to the content it covered
+* Updated An unknown status is not current knowledge
+* Updated stale --verify rolls stale_after forward, and plain verify never does
 
 ## 2026-12-22
 

@@ -3,16 +3,21 @@ import { ConfigValidationError } from "@effected/config-file";
 import { OkfitConfig } from "@okfit/core";
 import { Effect, Option, Runtime, Schema } from "effect";
 import { BundleSetConfigError, UnknownBundleError } from "../src/config/set.js";
+import { UnsupportedFrontmatterError } from "../src/edits/FrontmatterEdits.js";
 import {
 	ConfigMalformedError,
 	ConfigPathNotFoundError,
+	FixWriteError,
 	InitOverwriteError,
 	QueryConceptNotFoundError,
 	QuerySelectionError,
 	QueryUnknownVocabularyError,
+	SyncPlanStaleError,
 	TargetResolutionError,
 	VerifyConceptNotFoundError,
+	VerifyContentUnhashableError,
 	VerifyNotCurrentError,
+	VerifyNothingToRevokeError,
 	VerifySelectionError,
 	VerifyStatusUnknownError,
 	VerifyUnsupportedFrontmatterError,
@@ -27,9 +32,9 @@ describe("ConfigPathNotFoundError", () => {
 });
 
 describe("InitOverwriteError", () => {
-	it("carries exit code 3 and a fixed message; paths render separately", () => {
+	it("carries exit code 64 and a fixed message; paths render separately", () => {
 		const error = new InitOverwriteError({ paths: ["/root/okf/index.md"], cwd: "/root" });
-		assert.strictEqual(error[Runtime.errorExitCode], 3);
+		assert.strictEqual(error[Runtime.errorExitCode], 64);
 		assert.strictEqual(error.message, "refusing to overwrite existing files");
 	});
 });
@@ -56,13 +61,13 @@ describe("ConfigMalformedError with a validation cause", () => {
 });
 
 describe("VerifyConceptNotFoundError", () => {
-	it("carries exit code 3 and names the id and the reason", () => {
+	it("carries exit code 64 and names the id and the reason", () => {
 		const error = new VerifyConceptNotFoundError({
 			id: "decisions/no-such-thing",
 			root: "/abs/repo/okf",
 			reason: "not-a-concept",
 		});
-		assert.strictEqual(error[Runtime.errorExitCode], 3);
+		assert.strictEqual(error[Runtime.errorExitCode], 64);
 		assert.strictEqual(error.message, 'no concept "decisions/no-such-thing" in this bundle (not-a-concept)');
 	});
 
@@ -88,9 +93,9 @@ describe("VerifyConceptNotFoundError", () => {
 });
 
 describe("VerifyUnsupportedFrontmatterError", () => {
-	it("carries exit code 3 and tells the human to edit by hand (V-14)", () => {
+	it("carries exit code 64 and tells the human to edit by hand (V-14)", () => {
 		const error = new VerifyUnsupportedFrontmatterError({ id: "decisions/alias-case", shape: "alias" });
-		assert.strictEqual(error[Runtime.errorExitCode], 3);
+		assert.strictEqual(error[Runtime.errorExitCode], 64);
 		assert.strictEqual(
 			error.message,
 			'"decisions/alias-case"\'s verified value is a shape okfit verify cannot edit (alias); edit it by hand',
@@ -221,9 +226,9 @@ describe("TargetResolutionError", () => {
 });
 
 describe("VerifyStatusUnknownError", () => {
-	it("carries exit code 3 and names the raw status and the way out", () => {
+	it("carries exit code 64 and names the raw status and the way out", () => {
 		const error = new VerifyStatusUnknownError({ id: "metrics/margin", status: "bogus" });
-		assert.strictEqual(error[Runtime.errorExitCode], 3);
+		assert.strictEqual(error[Runtime.errorExitCode], 64);
 		assert.strictEqual(
 			error.message,
 			'"metrics/margin" has status "bogus", which is not draft, stable or deprecated; fix the status (or pass --stable or --draft) before verifying',
@@ -252,17 +257,51 @@ describe("VerifyNotCurrentError", () => {
 		);
 	});
 
-	it("carries exit code 3 and names both instants and the fix", () => {
+	it("carries exit code 64 and names both instants and the fix", () => {
 		const error = new VerifyNotCurrentError({
 			id: "metrics/margin",
 			at: "2026-09-16T11:59:59Z",
 			generatedAt: "2026-09-16T12:00:00Z",
 		});
-		assert.strictEqual(error[Runtime.errorExitCode], 3);
+		assert.strictEqual(error[Runtime.errorExitCode], 64);
 		assert.strictEqual(
 			error.message,
 			'"metrics/margin" was last changed at 2026-09-16T12:00:00Z, after the verification time 2026-09-16T11:59:59Z; a verification before the last change does not count (OKF 0.3 §5.3). Verify at or after 2026-09-16T12:00:00Z, or omit --at to verify now',
 		);
+	});
+});
+
+describe("a write that is refused is 64; a file that could not be read or written is 3", () => {
+	it("every refusal of verify, whatever its reason, carries exit code 64", () => {
+		const refusals = [
+			...(
+				[
+					"not-a-concept",
+					"reserved",
+					"undecodable",
+					"changed-during-read",
+					"symlinked",
+					"symlink-escape",
+					"changed-since-shown",
+				] as const
+			).map((reason) => new VerifyConceptNotFoundError({ id: "a", root: "/okf", reason })),
+			new VerifyUnsupportedFrontmatterError({ id: "a", shape: "alias" }),
+			new VerifyContentUnhashableError({ id: "a", path: ["title"], detail: "an unpaired surrogate" }),
+			new VerifyStatusUnknownError({ id: "a", status: "bogus" }),
+			new VerifyNothingToRevokeError({ id: "a", actor: "human:ada" }),
+			new UnsupportedFrontmatterError({ key: "x-okfit-renders", shape: "malformed" }),
+		];
+		for (const refusal of refusals) assert.strictEqual(refusal[Runtime.errorExitCode], 64, refusal.message);
+	});
+
+	it("a config that is missing or malformed, a stale sync plan and a write that failed stay 3", () => {
+		const failures = [
+			new ConfigPathNotFoundError({ path: "/a.toml" }),
+			new ConfigMalformedError({ path: "/a.toml", cause: new Error("bad") }),
+			new SyncPlanStaleError({ paths: ["/okf/index.md"] }),
+			new FixWriteError({ written: [], file: "a.md", reason: "disk full" }),
+		];
+		for (const failure of failures) assert.strictEqual(failure[Runtime.errorExitCode], 3, failure.message);
 	});
 });
 

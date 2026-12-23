@@ -100,7 +100,7 @@ validation on the file without any further setup.
   `actors.agent` is absent unless a config or profile sets it. An empty
   `humans` lets any resolved identity verify; a non-empty one is an
   allow-list that gates `okfit verify` and `--revoke`
-  (`HumanActorNotAllowedError`, exit 3). A person sets their own id with
+  (`HumanActorNotAllowedError`, exit 64). A person sets their own id with
   `git config okfit.actor human:<id>`, which is read before anything else.
 - `[lint]` -- one `LintLevel` (`off | info | warn | error`) per lint code,
   snake_case keys, sixty-three in all. The defaults, in `DEFAULT_LINT` order,

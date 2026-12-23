@@ -59,7 +59,7 @@ export const DECLARES_SCRAP = `${OWN_CONFIG}${REQUIRE_VERIFIED}\n[types.Scrap]\n
 /**
  * Three writable bundles that all hold a `Scrap`: `okf` and `vendor` declare the type, `team` does not, so
  * `verify --type Scrap` plans `team` as ready and its writer then fails with a usage error (exit 64). `over` replaces
- * any file, for example to make `vendor` refuse the user (exit 3).
+ * any file, for example to make `vendor` refuse the user (exit 64).
  */
 export const threeBundles = (over: ProjectSeed = {}): ProjectSeed => ({
 	...twoBundles(),

@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T23:39:32Z
+  at: 2026-12-23T23:51:30Z
 x-okfit-integrity:
   generated:
-    body: a7ed17ba7bfe5ed5
+    body: f09a6899bc6848a7
   verified:
     by: human:spencer
     at: 2026-12-23T22:36:54Z
@@ -139,7 +139,7 @@ bound entry is a current event by OKF v0.3 §5.3, so batch and the picker re-off
 its last change included. `stale --verify`'s candidates come from staleness
 alone (`selectStaleCandidates` never consults integrity). `runVerify` refuses a write that would not be current: `--at` before
 `generated.at`, or a `generated.at` in the future, fails with
-`VerifyNotCurrentError` (exit `3`); its `kind` is `blocked` (with `blockedBy`, the earliest verification dated between `now` and the stamp) when `generated.at` is more than five minutes later than the run's `now` and sync would skip the re-stamp, `future` when it is more than five minutes later and sync re-stamps it, `near-future` when it is later by less than that, and absent when `now` is not given or `generated.at` is not later than `now` (only `--at` is early), and the message differs for each. `runVerifyBatch`, `runVerifyIds` and both pickers do not fail on such a concept: `select.ts#notCurrentDetail` (which `runVerify`'s refusal also reads, so the `kind` and `blockedBy` are computed once) skips it with the reason `not-current` and a `notCurrent` detail (`VerifySkip`) (`skipped` of `runVerifyIds` is in the order the ids were given), `loadPickerCandidates` and `loadStaleCandidates` drop the row and return it in `leftOut` as a `VerifySkip` (`id`, `reason`, `notCurrent`), sorted by id, and an id list where every concept is not current writes nothing and succeeds (#470). `verify/revoke.ts` implements
+`VerifyNotCurrentError` (exit `64`); its `kind` is `blocked` (with `blockedBy`, the earliest verification dated between `now` and the stamp) when `generated.at` is more than five minutes later than the run's `now` and sync would skip the re-stamp, `future` when it is more than five minutes later and sync re-stamps it, `near-future` when it is later by less than that, and absent when `now` is not given or `generated.at` is not later than `now` (only `--at` is early), and the message differs for each. `runVerifyBatch`, `runVerifyIds` and both pickers do not fail on such a concept: `select.ts#notCurrentDetail` (which `runVerify`'s refusal also reads, so the `kind` and `blockedBy` are computed once) skips it with the reason `not-current` and a `notCurrent` detail (`VerifySkip`) (`skipped` of `runVerifyIds` is in the order the ids were given), `loadPickerCandidates` and `loadStaleCandidates` drop the row and return it in `leftOut` as a `VerifySkip` (`id`, `reason`, `notCurrent`), sorted by id, and an id list where every concept is not current writes nothing and succeeds (#470). `verify/revoke.ts` implements
 `--revoke`: it removes the current actor's own `verified` entries, clears
 `x-okfit-integrity.verified` when it was bound to one of them (and `x-okfit-integrity`
 when empty), removes the `verified` key when its list empties, and reports
@@ -166,8 +166,8 @@ not hold the current binding on, skips `status: draft` concepts and
 ones already verified by the caller, and fails closed (nothing written)
 if any selected concept's `verified` shape cannot be spliced safely. An
 empty or undeclared-type selection is a typed `VerifySelectionError`
-(exit `64`) -- a new usage tier the single-id path has no equivalent of;
-an unknown single id is exit `3`, not `64`. `render/*.ts`
+(exit `64`), as every refusal of `verify` is, an unknown single id
+included. `render/*.ts`
 gained `VerifyBatchEnvelope` alongside the single-concept
 `VerifyEnvelope` for `--format json`. `verify/select.ts#selectAttestable`
 holds the selection rules once (skip `draft`, `deprecated`, unknown-status and
@@ -466,7 +466,7 @@ concept at the end of a deprecated concept's `superseded_by` chain, or `null`.
 `okfit context` does not follow `superseded_by`.
 
 `verify` refuses a concept whose status is unknown: `prepareVerify` fails with
-`VerifyStatusUnknownError` (exit `3`) unless the call also sets the status
+`VerifyStatusUnknownError` (exit `64`) unless the call also sets the status
 (`--stable` or `--draft`), because that write repairs the status; the check
 runs before the drift diff and the confirm prompt. `runVerifyIds` does not
 refuse: it skips such an id as `unknown-status` (carrying the raw `status`,

@@ -4,7 +4,7 @@ import { relativeWithin } from "@effected/walker";
 import type { Digest, LoadedConcept, RepositoryLocation } from "@okfit/core";
 import { Actor, OkfitConfig } from "@okfit/core";
 import type { PlatformError } from "effect";
-import { DateTime, Duration, Effect, FileSystem, Option, Path, Schema } from "effect";
+import { DateTime, Duration, Effect, FileSystem, Option, Path, Runtime, Schema } from "effect";
 import { Digest as CoreDigest } from "effect/crypto";
 import type { BodyProvenance, UncommittedReason } from "./BodyProvenance.js";
 import type { ContentUnhashableError } from "./Canonical.js";
@@ -76,7 +76,7 @@ export class ActorConfigInvalidError extends Schema.TaggedError<ActorConfigInval
 
 /**
  * The resolved human is not on a non-empty `[actors].humans` allow-list, so it
- * may not verify or revoke (spec section 8).
+ * may not verify or revoke (spec section 8). Exit 64: a refused request.
  *
  * @public
  */
@@ -84,6 +84,7 @@ export class HumanActorNotAllowedError extends Schema.TaggedError<HumanActorNotA
 	"HumanActorNotAllowedError",
 	{ actor: Schema.String },
 ) {
+	override readonly [Runtime.errorExitCode] = 64;
 	override get message(): string {
 		return `${this.actor} is not in [actors].humans, so it cannot verify or revoke; set your id with git config --global okfit.actor human:<id> to a listed id, or add ${this.actor} to [actors].humans`;
 	}

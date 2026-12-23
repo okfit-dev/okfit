@@ -21,7 +21,7 @@ export class UnsupportedFrontmatterError extends Schema.TaggedError<UnsupportedF
 	"UnsupportedFrontmatterError",
 	{ key: Schema.String, shape: Schema.String },
 ) {
-	override readonly [Runtime.errorExitCode] = 3;
+	override readonly [Runtime.errorExitCode] = 64;
 	override get message(): string {
 		if (this.shape === "legacy-key") {
 			return `"${this.key}" is still spelled the older way in this file; run okfit sync to rename it, then retry`;
