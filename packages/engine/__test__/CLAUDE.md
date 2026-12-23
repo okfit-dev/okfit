@@ -80,7 +80,6 @@ __test__/
                         # read, its equality by text (an `okf_version` edit reruns its reader for the root index only) and its release;
                         # engine/shapes.test.ts: `Facts.Shapes`: a shape edit moves it and no `TypeRules` reader, so its readers rerun for every
                         # document, and an unrelated or equal config edit reruns none;
-                        # engine/shapeOf.test.ts: `Engine.shapeOf`: the shape and insertions of a given text, the refusal it keeps, and when it is `None`
                         # engine/parity.int.test.ts pins the engine's validate report to runSet's, with stored reports that raise every lint code (`SHAPES_TREE` has its own, `fixtures/json/engine-parity-shapes.json`, and so do the overrides, `engine-parity-overrides.json`)
                         # engine/parityRepository.int.test.ts smoke-tests this repository's own bundle (no conformance error, at least one concept); it is in `OKF_TESTS`, so only the `okf` tier runs it
                         # (fixtures/engine/codes.ts: the trees, and UNCOVERED_CODES for the two a fixture cannot raise; the coverage test
@@ -91,6 +90,9 @@ __test__/
                         # dispatched on failure or for an empty list, the run reads the buffer)
   external/            # external/ExternalReferences.ts
   init/                # init/scaffold.ts
+  fixes/               # fixes/plan.test.ts: the rounds of `planFixes` over fake checks; fixes/fixesIn.test.ts: `Engine.fixesIn` and `Engine.fixes`, and what
+                       # is admitted of a profile's fix; fixes/apply.test.ts: `applyFixes` over an engine and memfs (CRLF, BOM, links, a changed
+                       # file, a failed write). `utils/fixes.ts` has the profile whose check gives any fix
   migrate/             # migrate/characterization.test.ts pins today's root-fallback reading and report sources
                         # migrate/{findings,fix}.test.ts: the report and the two safe fixes
                         # (phase 4; Tasks 3, 5, 6, 8 flip the marked lines)

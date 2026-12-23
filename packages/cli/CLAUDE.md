@@ -234,6 +234,7 @@ src/
     printJson.ts                  -- printJson: the one way a command prints its JSON document (the kit's `CliFormat.printJson` on one
                                       line, `escape: "invisible"`): a bidi, zero-width or other invisible character in a path, title or
                                       config value is written as `\uXXXX`, and parses back to the same value
+    lint-fixes.ts                 -- fixLint: `lint --fix` over one bundle or a set (the engine's `applyFixes` per bundle, the text, the `lint_fixes` data); checkCodes: the `--code` refusal
     print-set.ts                  -- printSetText: validate/lint text over a set (a heading per bundle, the set's own
                                       findings under `project`, one line per not-mounted bundle); one bundle prints as before
     format.ts                     -- Format: the --format human|json GlobalFlag.Setting, attached with

@@ -21,7 +21,8 @@ src/
   index.ts          -- public barrel; never exports from internal/
   Actor.ts (Actor, ActorPattern, Actor.matches/allowed/isPattern) Timestamp.ts Source.ts Generated.ts Verification.ts Status.ts (Status, DerivedStatus) AttestedComputation.ts
   Concept.ts (Concept, EntryPaths, Concept.entryPath: a kept entry's YAML path, Concept.isAbsent: the OKF 0.3 §11.2 rule 1 absent test)
-  ConceptId.ts Diagnostic.ts (isLintCode: the one lint-code guard; codeSourceOf: a code's report source, reached as `Profile.reportSource`) IndexDocument.ts LogDocument.ts Derive.ts
+  DiagnosticFix.ts (DiagnosticFix: title, edits, safe, group; `fits`) MarkdownFixes.ts (the `markdown` group and the kit's way to compose it)
+  ConceptId.ts Diagnostic.ts (`fix?`; isLintCode: the one lint-code guard; codeSourceOf: a code's report source, reached as `Profile.reportSource`) IndexDocument.ts LogDocument.ts Derive.ts
   Validate.ts (Validate.conformance, ValidationReport; LINT_CODE_ORDER: the code order of core's lint checks; loadTimeLint: the
     load-coded diagnostics at the severity asked for: what the engine's two load-time checks give, for a caller with a bundle.
     The lint tier is `CoreChecks`, run by the engine; there is no `Validate.lint`)

@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T19:00:07Z
+  at: 2026-12-23T21:20:36Z
 tags:
   - architecture
 verified:
@@ -77,7 +77,7 @@ verified:
     at: 2026-12-23T20:32:26Z
 x-okfit-integrity:
   generated:
-    body: 35609aa9c906ec49
+    body: ee905674ee5c4117
   verified:
     by: human:spencer
     at: 2026-12-23T20:32:26Z
@@ -809,7 +809,7 @@ source was never stamped.
 ## okfit lint
 
 `okfit lint [targets...] [--root <dir>] [--config <file>] [--format human|json]
-[--skip-provenance] [--require-secrets]` shares `validate`'s whole handler (including its optional targets, which scope the reported diagnostics only, so link lints stay right) — the same config
+[--skip-provenance] [--require-secrets] [--fix [--code <code>]... [--dry-run]]` shares `validate`'s whole handler (including its optional targets, which scope the reported diagnostics only, so link lints stay right) — the same config
 resolution, the same engine `run` (both the conformance and lint tiers
 still run internally, and `--skip-provenance` still means exactly what it
 means for `validate`), the same human and JSON renderers — except the
@@ -820,6 +820,27 @@ in its JSON envelope is always `0`. Exit `1` on a lint or profile error,
 that fails only on conformance (frontmatter parsing, a missing required
 key at the OKF spec level) reports clean under `lint`, even though `okfit
 validate` would exit `2` against it.
+
+### okfit lint --fix
+
+`okfit lint --fix [--dry-run] [--code <code>]...` applies the [fixes the findings carry](../decisions/fixes-on-diagnostics.md),
+then reports what remains and exits with the code of what remains. Only safe fixes are applied. Today those are the ones the
+`markdown/<alias>` rules know, and any a profile's check marks safe. A suppressed finding and a code that is `off` are left alone.
+
+- `--dry-run` prints the plan and writes nothing; the report and the exit code are of the bundle as it is.
+- `--code` keeps to one code, or to every code of a namespace (`markdown`, or a loaded profile's name), and may be repeated.
+  One that no core code and no loaded profile of the run has is a usage error, exit `64`. So is `--code` or `--dry-run` without
+  `--fix`.
+- Positional targets narrow the fixes as they narrow the report.
+- It prints `Fixed <n> files` (or `Would fix`) and one line per file with the codes, then a `refused:` line for each file it did not
+  write and why (a link, or a file that changed after the plan), a line when the fixes had not settled after ten rounds, and the
+  verified concepts whose integrity the edits ended. It never touches `generated`, `verified` or a recorded digest.
+- A file that mixes line endings and has a markdown fix applied comes out with the one it uses most, as `markdownlint --fix` leaves it.
+- Over several bundles it acts on
+  [every writable one](../decisions/cli-acts-on-every-writable-bundle.md): a read-only bundle gets a note on stderr, and one whose
+  write fails is reported there and sets the exit code while the others go on. A read-only bundle named with `--bundle` is exit
+  `64`, except for a dry run. A write that fails exits `3` and names the files already written; nothing is rolled back.
+- `validate --fix` is the OKF migration and nothing else.
 
 ### Secrets that were not checked
 
@@ -1596,7 +1617,10 @@ fields plus `frontmatter`, `links` and `drift`); `query neighbors` prints
 `QueryNeighborsEnvelope` (same header, `id`, `outgoing`, `incoming`).
 `okfit lint --format json` reuses `JsonEnvelope` unchanged — same shape as
 `okfit validate`'s — with `summary.conformance_errors` always `0` and no
-`core.conformance`-sourced entry ever in `diagnostics`. `okfit graph
+`core.conformance`-sourced entry ever in `diagnostics`. With `--fix`, and only then,
+it has `lint_fixes`: `dry_run`, and `bundles`, one entry per bundle the run covered, each with `bundle`, `applied`
+(`path`, `codes`), `refused` (`file`, `codes`, `reason`), `drifts`, `settled`, and `failed` (`message`, `exit_code`, `written`) or
+`skipped: "read-only"` when it was not fixed. `okfit graph
 --format json` prints a distinct `GraphEnvelope` with `schema`,
 `okfit_version`, `engine_version`, `producer`, `distribution`,
 `okf_version`, `root`, `profile`, `summary` (`nodes`, `edges`), `nodes`,

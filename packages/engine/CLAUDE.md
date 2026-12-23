@@ -168,6 +168,8 @@ src/
     run.ts                 -- runContextTrust: the opt-in `context --trust` summary (loads the bundle; kept
                                out of context/ so run.ts stays bundle-free)
   edits/
+    confinedWrite.ts        -- makeConfinedWriter, readKeepingBom, linkedReason (all internal): the one writer of planned texts, shared by
+                                `fixes/apply.ts` and `migrate/fix.ts`: atomic, confined, never through a link, refused when the file moved on
     FrontmatterEdits.ts     -- FrontmatterEdits (Context-free facade), UnsupportedFrontmatterError:
                                MarkdownEdits for a concept's top-level `status` scalar and its
                                `verified` list, whole-file offsets into the source as passed (BOM
@@ -209,8 +211,6 @@ src/
     setStep.ts              -- makeSetSteps: the set step (once per folder per event; loads the bundles to validate and those
                                 their references point into), loadPinned (the same load for an event with a `pinnedSet`),
                                 reference contexts, refused checkouts, setRun
-    documentShape.ts        -- DocumentShape, MissingSection (public); documentShapeOf (internal): what `Engine.shapeOf` answers, the resolved
-                                shape of a text's type and, per missing required section, core's `Shape.fix` edit and `Shape.message` text
     documents.ts            -- makeDocuments, makeDocumentReads (internal): each bundle's walk and each Markdown file's text are
                                 sources (`walk[root]`, `text[root\0file]`), each parse is a fact (`parsed`, which also reads
                                 `rootFallback[root]`, the root index's declared version), the bundle a step validates is the
@@ -382,6 +382,11 @@ src/
   targets/
     resolve.ts               -- Targets.resolve/suggest, ResolvedTarget: the shared concept-target resolver
                                 (absolute, cwd-relative, id; all or nothing)
+  fixes/
+    plan.ts                 -- FixableFile, PlannedFix, FixRounds, planFixes: the rounds (at most ten) over texts and a `check` that judges them again;
+                                the `markdown` group by the kit's policy, the others by position, a loser waiting for the next round
+    apply.ts                -- ApplyFixesOptions, AppliedFixes, applyFixes: one bundle's safe fixes planned on an engine (`Engine.fixes`) and written;
+                                touches no stamp or digest and names the verified concepts that drift; a failed write is `FixWriteError`
   migrate/
     findings.ts             -- MigrationCode, MigrationFixKind, MigrationFinding, migrationFindings: what reads
                                 differently under a target OKF version (pure); `validate --target` tags them

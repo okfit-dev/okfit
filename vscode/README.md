@@ -32,6 +32,9 @@ Format](https://github.com/open-knowledge-format/open-knowledge-format/blob/main
   empty heading in its place. The default `software-project` profile ships
   shapes with their lints off: set `shape_section_missing = "warn"` under
   `[lint]` to see the diagnostic.
+- **Fix a finding.** A finding with a fix, such as most `markdown/<rule>` ones,
+  offers it as a quick fix. To apply the safe ones on save, set
+  `"editor.codeActionsOnSave": { "source.fixAll.okfit": "explicit" }`.
 - **Suppress a finding.** A lint diagnostic offers `Suppress <code> on this line`
   and `Suppress <code> in this file`, which write an `okfit-disable` comment.
 - **Language Status item.** Shows the active document's bundle and

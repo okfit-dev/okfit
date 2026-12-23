@@ -9,7 +9,7 @@ The `okfit` command line for [Open Knowledge Format (OKF)](https://github.com/op
 ```text
 okfit [--help] [--version]
 okfit validate [targets...] [--root <dir>] [--config <file>] [--format human|json] [--skip-provenance] [--require-secrets] [--document <bundle-path>] [--target 0.3 [--fix [--only okf-version|root-relative-path]... [--dry-run]]] [--help]
-okfit lint [targets...] [--root <dir>] [--config <file>] [--format human|json] [--skip-provenance] [--require-secrets] [--help]
+okfit lint [targets...] [--root <dir>] [--config <file>] [--format human|json] [--skip-provenance] [--require-secrets] [--fix [--code <code>]... [--dry-run]] [--help]
 okfit init [--root <dir>] [--profile <name>] [--bundle <dir>] [--config-location <name>] [--knowledge-repo | --add-bundle <name>] [--config <file>] [--help]
 okfit context [--root <dir>] [--trust] [--index-text] [--config <file>] [--format human|json] [--help]
 okfit verify [<target>...] [--root <dir>] [--all] [--type <Type>]... [--stable|--draft] [--revoke] [--no-diff] [--config <file>] [--at <iso>] [--dry-run] [--format human|json] [--help]

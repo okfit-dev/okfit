@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T17:53:41Z
+  at: 2026-12-23T21:20:36Z
 x-okfit-integrity:
   generated:
-    body: 624faee398352cd9
+    body: 2413d6451845574f
 ---
 
 # LSP
@@ -49,7 +49,7 @@ actions](../decisions/frontmatter-edits.md).
 offered since phase 3. `features/names.ts`'s `OKFIT_COMMANDS`
 (`okfit.lsp.setStatus`, `okfit.lsp.markVerified`,
 `okfit.lsp.verifyAndMarkStable`, `okfit.lsp.revalidate`, `okfit.lsp.refresh`, `okfit.lsp.applyMigrationFix`)
-and `OKFIT_CODE_ACTION_KINDS` (`quickfix`, `okfit.status`, `okfit.verify`)
+and `OKFIT_CODE_ACTION_KINDS` (`quickfix`, `source.fixAll.okfit`, `okfit.status`, `okfit.verify`)
 are the exact strings both `server.ts` and the VS Code extension agree on,
 without either importing the other. The command ids sit under `okfit.lsp.`
 because `vscode-languageclient` registers every advertised id as a VS Code
@@ -159,14 +159,14 @@ when the file then holds the comment and every block of it is as it was, so a li
 second action alone; so does a range in the frontmatter, a finding that names no place, and every finding of an `index.md`
 or a `log.md`. Both are disabled in a read-only bundle.
 
-On a `shape-section-missing` diagnostic it offers `Insert section "<Name>"`, which
-adds an empty section where the type's
-[shape](../interfaces/okfit-config-schema.md#typesnameshape) orders it. The edit
-is the engine's `shapeOf` over the current buffer, so a finding the buffer no
-longer has, or a section that has no place in it, gets no action. The section is
-empty on purpose: `shape-section-content` reports it until the author writes it.
-In a read-only bundle the action is disabled with the reason, as the migration
-quick fixes are.
+On each diagnostic whose finding [carries a fix](../decisions/fixes-on-diagnostics.md) it offers that fix under its own title, in any
+Markdown file of a bundle (`features/fixActions.ts`). A safe one is preferred. A suggestion is not: `Insert section "<Name>"`, on
+a `shape-section-missing`, adds an empty section where the type's
+[shape](../interfaces/okfit-config-schema.md#typesnameshape) orders it, and `shape-section-content` reports it until the author
+writes it. The fixes are the engine's `fixesIn` over the current buffer, matched to the diagnostics the client sent by code and
+message, and by where they start when several are alike. So a finding the buffer no longer has gets no action, and neither does
+one that moved and cannot be told from another. When `context.only` names it, `source.fixAll.okfit` applies every safe fix of the
+document in one edit. In a read-only bundle each is disabled with the reason, as the migration quick fixes are.
 A client that sent `textDocument.codeAction.disabledSupport: true` in
 `initialize` gets, in place of the omitted action, a disabled one for exactly
 two failures: an unknown status, and a `generated.at` the entry would not

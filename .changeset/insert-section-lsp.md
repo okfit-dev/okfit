@@ -4,8 +4,7 @@
 
 ## Breaking Changes
 
-* `EditTarget` gains a required `file`, the concept's bundle-relative path. Code building an `EditTarget` by hand must supply it
-* `RootSession` gains a required `shapeOf(file, text)`, which answers the document's shape and the edit that inserts each missing section. Code implementing a `RootSession` must supply it
+* `RootSession` gains a required `fixesIn(file, text)`, which answers the diagnostics of a text that carry a fix. Code implementing a `RootSession` must supply it
 
 ## Features
 
