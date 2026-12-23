@@ -2,7 +2,7 @@
 type: Decision
 title: Betterleaks alone judges secrets, by the project's rules in every bundle
 description: "okfit has no security rules of its own: one check, secret-detected, runs Betterleaks in process over a bundle's files. The project's Betterleaks config scans every bundle, a trusted mounted bundle's own config can only add findings, and a run that could not scan says so."
-status: draft
+status: stable
 tags:
   - security
   - config
@@ -26,6 +26,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: da55fb94963767b4
+  verified:
+    by: human:spencer
+    at: 2026-12-23T20:32:27Z
+    content: cd3a07535ccf81e8
+verified:
+  - by: human:spencer
+    at: 2026-12-23T20:32:27Z
 ---
 
 # Betterleaks alone judges secrets, by the project's rules in every bundle
