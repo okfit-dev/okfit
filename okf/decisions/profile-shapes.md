@@ -21,11 +21,13 @@ x-okfit-integrity:
     body: e0b914e1049a4499
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: 0cbd8655a90d700b
+    at: 2026-12-23T22:36:54Z
+    content: 8662e36178b7eaf3
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-23T22:36:54Z
 ---
 
 # The software-project profile ships ten document shapes with their lints off
