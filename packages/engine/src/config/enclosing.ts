@@ -33,6 +33,11 @@ export interface EnclosingCheckout {
 	readonly path: string;
 	/** What the project around it may do there: `read` when this checkout, or one around it, is mounted read-only. */
 	readonly access: Access;
+	/**
+	 * The checkout that makes `access` `read`: the outermost read-only one that holds the project root, which can be another
+	 * than `checkout`. Absent when `access` is `read-write`.
+	 */
+	readonly readOnlyBy?: ReadOnlyCheckout;
 	/** Every checkout that project mounts read-only, in declaration order, whether or not it holds the project root. */
 	readonly readOnly: ReadonlyArray<ReadOnlyCheckout>;
 	/**
@@ -90,19 +95,21 @@ const declaredIn = (directory: string, realRoot: string, noLocal: boolean) =>
 		const declares = (name: string) =>
 			overlay !== undefined && own(project, name) === undefined ? overlay.path : file.value;
 		const pathOf = (name: string) => path.resolve(directory, own(declared, name)?.path ?? ".");
+		const readOnly = Object.keys(declared.checkouts ?? {})
+			.filter((name) => (own(declared, name)?.access ?? "read") === "read")
+			.map((name) => ({
+				name,
+				path: pathOf(name),
+				config: overlay !== undefined && own(overlay.value, name)?.access !== undefined ? overlay.path : declares(name),
+			}));
+		const readOnlyBy = readOnly.find(({ name }) => name === placed.readOnlyBy[0]);
 		return Option.some<EnclosingCheckout>({
 			checkout,
 			config: declares(checkout),
 			path: pathOf(checkout),
 			access: placed.readOnlyBy.length > 0 ? "read" : "read-write",
-			readOnly: Object.keys(declared.checkouts ?? {})
-				.filter((name) => (own(declared, name)?.access ?? "read") === "read")
-				.map((name) => ({
-					name,
-					path: pathOf(name),
-					config:
-						overlay !== undefined && own(overlay.value, name)?.access !== undefined ? overlay.path : declares(name),
-				})),
+			...(readOnlyBy === undefined ? {} : { readOnlyBy }),
+			readOnly,
 			ownConfig: false,
 			sources: [file.value, ...(Option.isSome(local) ? [local.value.path] : [])],
 		});

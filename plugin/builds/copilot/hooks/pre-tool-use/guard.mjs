@@ -99,7 +99,7 @@ const readEnvelope = (value) => {
 const TTL_MS = 6e4;
 const isStringArray = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
 const isEnvelope = (value) => isRecord(value) && typeof value.projectRoot === "string" && typeof value.cliVersion === "string" && isStringArray(value.configFiles) && Array.isArray(value.roots) && value.roots.every((root) => isRecord(root) && typeof root.path === "string" && (root.kind === "checkout" || root.kind === "bundle") && typeof root.name === "string" && typeof root.where === "string");
-const isStored = (value) => isRecord(value) && value.version === 1 && typeof value.at === "number" && (value.envelope === null || isEnvelope(value.envelope)) && Array.isArray(value.stamps) && value.stamps.every((stamp) => isRecord(stamp) && typeof stamp.path === "string" && (stamp.mtimeMs === null || typeof stamp.mtimeMs === "number"));
+const isStored = (value) => isRecord(value) && value.version === 2 && typeof value.at === "number" && (value.envelope === null || isEnvelope(value.envelope)) && Array.isArray(value.stamps) && value.stamps.every((stamp) => isRecord(stamp) && typeof stamp.path === "string" && (stamp.mtimeMs === null || typeof stamp.mtimeMs === "number"));
 const mtimeOf = (path, link = false) => {
 	try {
 		return (link ? lstatSync(path) : statSync(path)).mtimeMs;
@@ -178,7 +178,7 @@ const loadSnapshot = (projectDir, deps) => {
 	if (usable) {
 		const cached = readCached(file);
 		if (cached !== void 0 && isFresh(cached, now)) return cached.envelope === null ? void 0 : {
-			version: 1,
+			version: 2,
 			envelope: cached.envelope,
 			stamps: cached.stamps,
 			at: cached.at
@@ -192,14 +192,14 @@ const loadSnapshot = (projectDir, deps) => {
 		envelope = void 0;
 	}
 	const stored = {
-		version: 1,
+		version: 2,
 		envelope: envelope ?? null,
 		stamps: stampsFor(projectDir, envelope ?? null),
 		at: now
 	};
 	if (usable) store(file, stored);
 	return envelope === void 0 ? void 0 : {
-		version: 1,
+		version: 2,
 		envelope,
 		stamps: stored.stamps,
 		at: now

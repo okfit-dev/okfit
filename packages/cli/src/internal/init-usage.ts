@@ -44,7 +44,7 @@ export class InitReadOnlyCheckoutError extends Schema.TaggedError<InitReadOnlyCh
 	"InitReadOnlyCheckoutError",
 	{
 		checkout: Schema.String,
-		/** The config file that declares the checkout (absolute). */
+		/** The config file that decides the checkout's access (absolute). */
 		config: Schema.String,
 	},
 ) {

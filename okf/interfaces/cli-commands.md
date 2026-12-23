@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T02:31:00Z
+  at: 2026-12-23T03:04:07Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: cc5fbb6b33eee076
+    body: c943b9f1c06631d6
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -214,7 +214,8 @@ Per command, over several bundles:
   `blocked: leftover-module` (git is asked only about that case; a failure to ask keeps the resolver's view).
 - **`context` names the checkout the project itself lies in** when a config above it declares one (`enclosing_checkout`
   in the JSON envelope, an `inside checkout:` line under the project root in human output): `name`, `path` (absolute),
-  `access`, `config` (the file that declares it), `read_only` (every checkout that project mounts read-only, each with its
+  `access`, `config` (the file that declares it), `read_only_by` (only when `access` is `read`: the checkout that makes it so, this one or
+  the outermost around it, with the file to change), `read_only` (every checkout that project mounts read-only, each with its
   `name`, `path` and the `config` that decides its access), `own_config` (whether a config lies between the project root
   and the checkout's root) and `sources` (every file read for the answer: the project config and
   its local file). `access` is `read` when that checkout, or one around it, is mounted read-only. The key is omitted when

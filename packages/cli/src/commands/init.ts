@@ -233,15 +233,15 @@ export const initProgram = (input: InitInput, cwd: string) =>
 				const enclosing = yield* enclosingCheckout({ projectRoot: anchoredRoot() });
 				if (
 					Option.isSome(enclosing) &&
-					enclosing.value.access === "read" &&
+					enclosing.value.readOnlyBy !== undefined &&
 					!enclosing.value.ownConfig &&
 					winner?.resolver !== "project" &&
 					Option.isNone(input.root) &&
 					Option.isNone(input.config)
 				) {
 					return yield* new InitReadOnlyCheckoutError({
-						checkout: enclosing.value.checkout,
-						config: enclosing.value.config,
+						checkout: enclosing.value.readOnlyBy.name,
+						config: enclosing.value.readOnlyBy.config,
 					});
 				}
 				yield* printEnclosingNote(anchoredRoot(), { cwd, noLocal: false });

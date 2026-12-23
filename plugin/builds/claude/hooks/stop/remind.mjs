@@ -11,7 +11,7 @@ const isRecord = (value) => typeof value === "object" && value !== null && !Arra
 const TTL_MS = 6e4;
 const isStringArray = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
 const isEnvelope = (value) => isRecord(value) && typeof value.projectRoot === "string" && typeof value.cliVersion === "string" && isStringArray(value.configFiles) && Array.isArray(value.roots) && value.roots.every((root) => isRecord(root) && typeof root.path === "string" && (root.kind === "checkout" || root.kind === "bundle") && typeof root.name === "string" && typeof root.where === "string");
-const isStored = (value) => isRecord(value) && value.version === 1 && typeof value.at === "number" && (value.envelope === null || isEnvelope(value.envelope)) && Array.isArray(value.stamps) && value.stamps.every((stamp) => isRecord(stamp) && typeof stamp.path === "string" && (stamp.mtimeMs === null || typeof stamp.mtimeMs === "number"));
+const isStored = (value) => isRecord(value) && value.version === 2 && typeof value.at === "number" && (value.envelope === null || isEnvelope(value.envelope)) && Array.isArray(value.stamps) && value.stamps.every((stamp) => isRecord(stamp) && typeof stamp.path === "string" && (stamp.mtimeMs === null || typeof stamp.mtimeMs === "number"));
 const mtimeOf = (path, link = false) => {
 	try {
 		return (link ? lstatSync(path) : statSync(path)).mtimeMs;
@@ -49,7 +49,7 @@ const cachedSnapshot = (projectDir, cacheDir, now = Date.now()) => {
 	const cached = readCached(fileFor(cacheDir, projectDir));
 	if (cached === void 0 || cached.envelope === null || !isFresh(cached, now)) return void 0;
 	return {
-		version: 1,
+		version: 2,
 		envelope: cached.envelope,
 		stamps: cached.stamps,
 		at: cached.at

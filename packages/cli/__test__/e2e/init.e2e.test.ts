@@ -897,6 +897,11 @@ describe("okfit init inside an existing project", () => {
 				assert.include(refused.stderr, `inside checkout "shared", which ${cwd}/okfit.toml mounts read-only`);
 				assert.deepStrictEqual(await readdir(`${cwd}/bundles/shared`), [".git"]);
 			}
+			// The local file decides the access here, so it is the one the message names.
+			await writeFile(`${cwd}/okfit.local.toml`, '[checkouts.shared]\naccess = "read"\n');
+			const local = await withServices(runOkfit(["init"], { cwd: `${cwd}/bundles/shared`, env: baseEnv(env) }));
+			assert.strictEqual(local.exitCode, 64, local.stderr);
+			assert.include(local.stderr, `which ${cwd}/okfit.local.toml mounts read-only`);
 			const result = await withServices(
 				runOkfit(["init", "--knowledge-repo", "--root", "."], { cwd: `${cwd}/bundles/shared`, env: baseEnv(env) }),
 			);

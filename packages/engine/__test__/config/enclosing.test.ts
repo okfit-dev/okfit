@@ -86,11 +86,26 @@ describe("enclosingCheckout", () => {
 						...shared,
 						access: "read",
 						// The local file is what makes `shared` read-only, so it is the one to change.
+						readOnlyBy: { name: "shared", path: shared.path, config: local },
 						readOnly: [{ name: "shared", path: shared.path, config: local }, inner],
 						sources: [project, local],
 					});
 					// An omitted access is read.
 					assert.strictEqual((yield* at("bundles/shared/inner", true)).access, "read");
+				}),
+		),
+	);
+
+	it.effect("names the outer read-only checkout for a writable one inside it", () =>
+		withTree(
+			{
+				"okfit.toml": `${CHECKOUT}\n[checkouts.rw]\nrepo = "acme/rw"\npath = "bundles/shared/rw"\naccess = "read-write"\n`,
+				"bundles/shared/rw/note.md": "",
+			},
+			(dir) =>
+				Effect.gen(function* () {
+					const at = Option.getOrThrow(yield* enclosingCheckout({ projectRoot: join(dir, "bundles/shared/rw") }));
+					assert.deepStrictEqual([at.checkout, at.access, at.readOnlyBy?.name], ["rw", "read", "shared"]);
 				}),
 		),
 	);

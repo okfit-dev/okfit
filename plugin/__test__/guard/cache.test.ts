@@ -133,7 +133,7 @@ describe("loadSnapshot", () => {
 		expect(state.calls).toBe(2);
 	});
 
-	it.each(["not json", "{}", '{ "version": 2 }', '{ "version": 1, "envelope": 5, "stamps": [] }'])(
+	it.each(["not json", "{}", '{ "version": 2 }', '{ "version": 2, "envelope": 5, "stamps": [] }'])(
 		"ignores and rewrites a bad cache file (%s)",
 		(content) => {
 			const { state, context } = counting(project);
@@ -142,9 +142,18 @@ describe("loadSnapshot", () => {
 			const snapshot = loadSnapshot(project, { cacheDir, context });
 			expect(snapshot).toBeDefined();
 			expect(state.calls).toBe(1);
-			expect(JSON.parse(readFileSync(cacheFile(project), "utf8")).version).toBe(1);
+			expect(JSON.parse(readFileSync(cacheFile(project), "utf8")).version).toBe(2);
 		},
 	);
+
+	it("does not take a snapshot an earlier guard wrote: it lacks what decides when it expires", () => {
+		const { state, context } = counting(project);
+		loadSnapshot(project, { cacheDir, context });
+		const file = cacheFile(project);
+		writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), version: 1 }));
+		loadSnapshot(project, { cacheDir, context });
+		expect(state.calls).toBe(2);
+	});
 
 	it("returns undefined when context gives nothing, and caches the failure", () => {
 		const state = { calls: 0 };

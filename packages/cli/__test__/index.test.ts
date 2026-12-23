@@ -14,6 +14,7 @@ const VALUES = [
 	"InitBundleDirError",
 	"InitLinkError",
 	"InitNestedError",
+	"InitReadOnlyCheckoutError",
 	"InitUsageError",
 	"ValidateUsageError",
 	"annotationDir",

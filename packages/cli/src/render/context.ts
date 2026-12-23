@@ -118,9 +118,13 @@ const bundleListLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 /** The `inside checkout:` line of a project another one mounts; nothing for any other. */
 const enclosingLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 	const at = envelope.enclosing_checkout;
-	return at === undefined
-		? []
-		: [`inside checkout: ${oneLine(at.name)}  ${at.access}  (declared in ${oneLine(at.config)})`];
+	if (at === undefined) return [];
+	const by = at.read_only_by;
+	const decided =
+		by === undefined || (by.name === at.name && by.config === at.config)
+			? ""
+			: `; read-only through checkout ${oneLine(by.name)} in ${oneLine(by.config)}`;
+	return [`inside checkout: ${oneLine(at.name)}  ${at.access}  (declared in ${oneLine(at.config)}${decided})`];
 };
 
 /**

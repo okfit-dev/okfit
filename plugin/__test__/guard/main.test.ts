@@ -22,7 +22,7 @@ mkdirSync(rootPath);
 const where = "the project config (/p/okfit.toml)";
 
 const snapshotWith = (roots: ReadonlyArray<ReadOnlyRoot>): Snapshot => ({
-	version: 1,
+	version: 2,
 	envelope: { projectRoot: base, cliVersion: "1", roots, configFiles: [] },
 	stamps: [],
 });
