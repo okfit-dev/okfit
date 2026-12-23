@@ -997,10 +997,13 @@ _full_envelope() {
 	[ "$shown" -lt 60 ]
 }
 
+# Only `pnpm test:bats:okf`, which `ci:okf` runs, has this one: the other CI lanes run without okf/. It fails, and does
+# not skip, when the bundle or the okfit CLI is missing, so that it cannot pass without having looked.
+# bats test_tags=okf
 @test "this repository's own bundle: the real hook output is a compact map of at least 1500 bytes and under the 6000-byte ceiling, with every section and the 100-character type tier" {
 	local cli="$REPO_ROOT/node_modules/.bin/okfit"
-	[ -x "$cli" ] || skip "no built okfit CLI at $cli"
-	[ -f "$REPO_ROOT/okf/index.md" ] || skip "no okf/ bundle in this checkout"
+	[ -x "$cli" ]
+	[ -f "$REPO_ROOT/okf/index.md" ]
 	for target in $TARGETS; do
 		HOOK_PROJECT_DIR="$REPO_ROOT" run_hook "$target" "$SCRIPT" "$(hook_fixture SessionStart "{\"source\":\"startup\",\"cwd\":\"$REPO_ROOT\"}")" OKFIT_CLI_CMD="$cli"
 		assert_hook_exit 0

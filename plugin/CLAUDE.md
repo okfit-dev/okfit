@@ -242,7 +242,8 @@ entry whose next step is a drop is advised as the user's call, never ordered: th
 (hook, monitor and Stop reminder), and every drop line in the hook and the monitor says first how to see why
 (`run okfit bundles settle <checkout> to see why, or`).
 
-Run the BATS suite with `pnpm test:bats` from the repo root, or one file
+Run the BATS suite with `pnpm test:bats` from the repo root (it leaves out
+the one case tagged `okf`, which `pnpm test:bats:okf` runs), or one file
 with `pnpm exec bats plugin/__test__/<file>`.
 
 Never write `verified`, `x-okfit-integrity.verified` or any `x-okfit-integrity` key from

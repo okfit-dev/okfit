@@ -39,10 +39,7 @@ const project = ({ name, dir, setupFiles }: (typeof PROJECTS)[number]): TestProj
 		files: testFilesOf(root, dir),
 		releaseOnly: ownedBy(RELEASE_ONLY_TESTS, dir),
 		depthAware: ownedBy(DEPTH_AWARE_TESTS, dir),
-		// TEMPORARY, until the Savvy Web bot's OKF lane runs `ci:okf` on every pull request: the okf files also stay in
-		// the `fast` and `e2e` tiers, so that a required check still runs them. Revert before the recipe ignores `okf/`,
-		// and write `ownedBy(OKF_TESTS, dir)` here again.
-		okf: tier === "okf" ? ownedBy(OKF_TESTS, dir) : [],
+		okf: ownedBy(OKF_TESTS, dir),
 	});
 	if (selection === null) return null;
 	return {
