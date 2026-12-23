@@ -1,3 +1,4 @@
+import type { Access } from "@okfit/core";
 import { OkfitConfig } from "@okfit/core";
 import { Effect, FileSystem, Option, Path } from "effect";
 import { PROJECT_CONFIG_NAMES } from "../init/scaffold.js";
@@ -14,6 +15,12 @@ export interface EnclosingCheckout {
 	readonly checkout: string;
 	/** Absolute path of the config file that declares it. */
 	readonly config: string;
+	/** Absolute path of the checkout's directory, as declared. */
+	readonly path: string;
+	/** What the project around it may do there: `read` when this checkout, or one around it, is mounted read-only. */
+	readonly access: Access;
+	/** Every config file read for the answer: the project config, then its local file when there is one. */
+	readonly sources: ReadonlyArray<string>;
 }
 
 /** Every directory strictly above `start`, nearest first. */
@@ -51,7 +58,13 @@ const declaredIn = (directory: string, realRoot: string, noLocal: boolean) =>
 		}
 		const config =
 			Option.isSome(local) && !Object.hasOwn(project.checkouts ?? {}, checkout) ? local.value.path : file.value;
-		return Option.some<EnclosingCheckout>({ checkout, config });
+		return Option.some<EnclosingCheckout>({
+			checkout,
+			config,
+			path: path.resolve(directory, declared.checkouts?.[checkout]?.path ?? "."),
+			access: placed.readOnlyBy.length > 0 ? "read" : "read-write",
+			sources: [file.value, ...(Option.isSome(local) ? [local.value.path] : [])],
+		});
 	});
 
 /**

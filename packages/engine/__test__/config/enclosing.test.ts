@@ -60,6 +60,52 @@ describe("enclosingCheckout", () => {
 		),
 	);
 
+	it.effect("answers the checkout's directory, its access and every config file it read", () =>
+		withTree(
+			{
+				...TREE,
+				"okfit.toml": `${CHECKOUT}access = "read-write"\n\n[checkouts.inner]\nrepo = "acme/inner"\npath = "bundles/shared/inner"\n`,
+				"okfit.local.toml": '[checkouts.shared]\naccess = "read"\n',
+				"bundles/shared/inner/note.md": "",
+			},
+			(dir) =>
+				Effect.gen(function* () {
+					const at = (root: string, noLocal: boolean) =>
+						Effect.map(enclosingCheckout({ projectRoot: join(dir, root), noLocal }), Option.getOrThrow);
+					const project = join(dir, "okfit.toml");
+					const shared = { checkout: "shared", config: project, path: join(dir, "bundles/shared") };
+					assert.deepStrictEqual(yield* at("bundles/shared/kit", true), {
+						...shared,
+						access: "read-write",
+						sources: [project],
+					});
+					assert.deepStrictEqual(yield* at("bundles/shared/kit", false), {
+						...shared,
+						access: "read",
+						sources: [project, join(dir, "okfit.local.toml")],
+					});
+					// An omitted access is read.
+					assert.strictEqual((yield* at("bundles/shared/inner", true)).access, "read");
+				}),
+		),
+	);
+
+	it.effect("answers read for a writable checkout inside a read-only one", () =>
+		withTree(
+			{
+				...TREE,
+				"okfit.toml": `${CHECKOUT}\n[checkouts.inner]\nrepo = "acme/inner"\npath = "bundles/shared/inner"\naccess = "read-write"\n`,
+				"bundles/shared/inner/note.md": "",
+			},
+			(dir) =>
+				Effect.gen(function* () {
+					const at = yield* enclosingCheckout({ projectRoot: join(dir, "bundles/shared/inner") });
+					assert.strictEqual(Option.getOrThrow(at).checkout, "inner");
+					assert.strictEqual(Option.getOrThrow(at).access, "read");
+				}),
+		),
+	);
+
 	it.effect("reads the local file, names it, and ignores it with noLocal", () =>
 		withTree({ ...TREE, "okfit.toml": 'repo = "acme/app"\n', "okfit.local.toml": CHECKOUT }, (dir) =>
 			Effect.gen(function* () {

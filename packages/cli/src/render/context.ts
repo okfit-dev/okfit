@@ -115,6 +115,14 @@ const bundleListLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 	];
 };
 
+/** The `inside checkout:` line of a project another one mounts; nothing for any other. */
+const enclosingLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
+	const at = envelope.enclosing_checkout;
+	return at === undefined
+		? []
+		: [`inside checkout: ${oneLine(at.name)}  ${at.access}  (declared in ${oneLine(at.config)})`];
+};
+
 /**
  * The `checkouts:` block: one line per declared checkout (name, state, access, path), then its purpose, layout and
  * start-here lines when set. Nothing when the config declares none. It describes the project, so it is printed whether
@@ -200,6 +208,7 @@ export const humanContext = (
  */
 const humanBundleSet = (envelope: ContextEnvelope, unloadable?: string, noBundles?: string): ReadonlyArray<string> => [
 	`project root: ${envelope.project_root}`,
+	...enclosingLines(envelope),
 	unloadable ?? "this project declares a bundle set with no bundle of its own",
 	...(noBundles === undefined ? [] : [noBundles]),
 	`config: ${envelope.config_path ?? "(none)"}`,
@@ -211,6 +220,7 @@ const humanBundleSet = (envelope: ContextEnvelope, unloadable?: string, noBundle
 
 const humanBundle = (envelope: ContextEnvelope, bundleRoot: string, notMounted?: string): ReadonlyArray<string> => [
 	`project root: ${envelope.project_root}`,
+	...enclosingLines(envelope),
 	...(notMounted === undefined ? [] : [notMounted]),
 	`bundle root: ${bundleRoot}`,
 	`config: ${envelope.config_path ?? "(none)"}`,

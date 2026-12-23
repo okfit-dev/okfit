@@ -85,6 +85,28 @@ describe("loadSnapshot", () => {
 		expect(state.calls).toBe(2);
 	});
 
+	it("refreshes when a config that declares the checkout around the project changes", () => {
+		const outer = join(tmp, "okfit.toml");
+		writeFileSync(outer, "x = 1\n");
+		let calls = 0;
+		const context = (): unknown => {
+			calls++;
+			return {
+				project_root: project,
+				cli_version: "1",
+				config_sources: [],
+				enclosing_checkout: { name: "up", path: project, access: "read", config: outer, sources: [outer] },
+			};
+		};
+		loadSnapshot(project, { cacheDir, context });
+		expect(loadSnapshot(project, { cacheDir, context })?.envelope.roots[0]?.enclosing).toBe(true);
+		expect(calls).toBe(1);
+		const future = new Date(Date.now() + 60_000);
+		utimesSync(outer, future, future);
+		loadSnapshot(project, { cacheDir, context });
+		expect(calls).toBe(2);
+	});
+
 	it("refreshes when a sibling file appears in the config's directory", () => {
 		const { state, context } = counting(project);
 		loadSnapshot(project, { cacheDir, context });

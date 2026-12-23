@@ -43,6 +43,16 @@ const whereText = (declaredIn, sources) => {
 	if (merged.length === 1 && merged[0] !== void 0) return `${label} (${merged[0].path})`;
 	return tiers.length > 1 ? `${label} (${merged.map((source) => source.path).join(", ")})` : label;
 };
+const readEnclosing = (value) => isRecord(value) && typeof value.name === "string" && typeof value.path === "string" && typeof value.config === "string" ? {
+	root: value.access === "read" ? {
+		path: value.path,
+		kind: "checkout",
+		name: value.name,
+		where: value.config,
+		enclosing: true
+	} : void 0,
+	sources: asArray(value.sources).filter((source) => typeof source === "string")
+} : void 0;
 const isInside = (path, root) => path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
 const readEnvelope = (value) => {
 	if (!isRecord(value) || typeof value.project_root !== "string") return void 0;
@@ -72,12 +82,14 @@ const readEnvelope = (value) => {
 			where: whereText(bundle.declaredIn, sources)
 		});
 	}
+	const enclosing = sources.some((source) => source.tier === "project" || source.tier === "local") ? void 0 : readEnclosing(value.enclosing_checkout);
+	if (enclosing?.root !== void 0) roots.push(enclosing.root);
 	return {
 		projectRoot,
 		writableCheckouts: asArray(value.checkouts).filter((entry) => isRecord(entry) && entry.access === "read-write" && entry.managed === true && entry.state === "present").length,
 		cliVersion: typeof value.cli_version === "string" ? value.cli_version : "",
 		roots,
-		configFiles: sources.map((source) => source.path)
+		configFiles: [...sources.map((source) => source.path), ...enclosing?.sources ?? []]
 	};
 };
 // src/guard/cache.ts
@@ -11087,8 +11099,8 @@ const CLI_FAILED = "okfit: could not ask the okfit CLI what is read-only; allowi
 const ALLOW = { decision: "allow" };
 const denyReason = (path, root) => [
 	`okfit: refusing to write ${path}.`,
-	`It is inside ${root.kind} "${root.name}", which this project mounts read-only (access = "read" in ${root.where}).`,
-	"Make the change in that repository itself, or ask the user to set access = \"read-write\" for it if this project should write there."
+	`It is inside ${root.kind} "${root.name}", which ${root.enclosing === true ? "the project around it" : "this project"} mounts read-only (access = "read" in ${root.where}).`,
+	root.enclosing === true ? "Make the change in a separate clone of that repository, or ask the user to set access = \"read-write\" for it there if it should be edited in place." : "Make the change in that repository itself, or ask the user to set access = \"read-write\" for it if this project should write there."
 ].join("\n");
 const TOO_COMPLEX_REASON = [
 	"okfit: refusing to run this command unchecked.",

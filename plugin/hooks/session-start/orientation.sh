@@ -539,7 +539,18 @@ if [ -n "$config_path" ]; then
 		*) config_outside_project=1 ;;
 	esac
 fi
+# A repository another project mounts read-only, with no config of its own: the guard denies writes in it, so
+# `okfit init` is never suggested here. The name and the path are config text, so both are cleaned.
+mounted_read_only=""
 if [ -z "$config_path" ] || [ "$config_outside_project" -eq 1 ]; then
+	mounted_read_only=$(jq_ctx '.enclosing_checkout | select(type == "object" and .access == "read")
+		| "This directory is inside checkout \"" + (.name | cstr(60)) + "\", which the project around it mounts read-only (declared in " + (.config | str) + "): do not edit files here."')
+fi
+if [ -n "$mounted_read_only" ]; then
+	tail_text="${tail_text}
+
+${mounted_read_only}"
+elif [ -z "$config_path" ] || [ "$config_outside_project" -eq 1 ]; then
 	tail_text="${tail_text}
 
 No okfit config found in this project.
@@ -898,6 +909,8 @@ ${index_note}"
 		budget_left=$((budget_left + index_reserve - $(byte_len "$index_section") + index_fitted_bytes))
 	elif [ "$index_unreadable" -eq 1 ]; then
 		index_section="index.md could not be read at ${index_display} (it is not a readable regular file); read the resource okf://index or fix it."
+	elif [ -n "$mounted_read_only" ]; then
+		index_section="No index.md at ${index_display}."
 	else
 		index_section="No index.md yet at ${index_display}. Run \`okfit init\` or write one."
 	fi
