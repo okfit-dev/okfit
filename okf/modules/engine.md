@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T19:58:02Z
+  at: 2026-12-23T21:03:12Z
 x-okfit-integrity:
   generated:
-    body: 6f458853c539797e
+    body: 465fb6f89a926d84
   verified:
     by: human:spencer
     at: 2026-12-23T20:32:26Z
@@ -1322,8 +1322,8 @@ and answer `checks` and `config_states`; the CLI and the MCP server stop on a ma
 before, so there a source is only ever `committed`. `describeProfile({ config, profile, profileProse })` (`render/context.ts`) is the same kind of pure function for the rest of
 what `okfit context` and `describe_vocabulary` say about a profile: `profile_source`, the profile's declared `codes` with their
 resolved severity, and per type and tag where it came from (`origin`: `profile`, `project` or `both`, by structural comparison with
-the profile's own config) and the type's `scaffold` (`scaffoldsOf`, the projection `Facts.Scaffolds` holds too). The profile's
-own words in it (version, description, a code's description, scaffold option text, a scaffold failure's message) leave it as one
+the profile's own config), the type's `scaffold` (`scaffoldsOf`, the projection `Facts.Scaffolds` holds too) and its `shape` (`Shape.resolve`, with what it set aside as `notes`). The profile's
+own words in it (version, description, a code's description, scaffold option text, a scaffold failure's message, a shape's headings and aliases) leave it as one
 `untrustedLine`; the project's own text is passed on as written. `contextEnvelope` takes it as `profileDescription`.
 `Engine.checkStatus(root)` adds `last_run`
 (`age_seconds` against the engine's clock and the stored refresh `reason`) for a check with a result;

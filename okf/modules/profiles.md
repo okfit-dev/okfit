@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T20:04:20Z
+  at: 2026-12-23T21:03:12Z
 x-okfit-integrity:
   generated:
-    body: df5771d2ca369672
+    body: f2eecd03ea5ef588
 ---
 
 # Profiles
@@ -35,7 +35,9 @@ plugin hook guard every other typeless `.md`.
 Ten of its types carry a document shape (`[types.<Name>.shape]`): Project, Module,
 Decision, Convention, Runbook, Glossary, Limitation, Roadmap, Surface and
 Publication. The profile sets the six codes core's `shape` check emits to `off`, so
-a project opts in by setting a `shape_*` key; see [the
+a project opts in by setting a `shape_*` key, as this repository does. `okfit new`
+gives a concept of these types the headings its shape requires whether or not the
+codes are on; see [the
 Decision](../decisions/profile-shapes.md).
 
 The `software-project` profile is written on core's public profile contract

@@ -82,6 +82,8 @@
 * Added Secrets are not checked on macOS
 * Added The Betterleaks SDK scans this bundle in about 20 ms after a start of about 260 ms, with no network
 * Added A project that adds the Betterleaks SDK can fail to install with npm ci or Yarn
+* Added Document shape
+* Updated Profiles
 
 ## 2026-12-22
 

@@ -11,12 +11,14 @@ sources:
     title: The ten shapes and the six keys set off.
   - resource: ../../packages/profiles/__test__/SoftwareProject.shapes.test.ts
     title: What each shape requires, and what the shapes report over this repository's own headings.
+  - resource: ../../.config/okfit.toml
+    title: The six codes turned on for this repository's own bundle.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T20:04:20Z
+  at: 2026-12-23T21:03:12Z
 x-okfit-integrity:
   generated:
-    body: c0dfa0c6f572bcd6
+    body: a3bff8e0d05dda12
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -48,6 +50,15 @@ Other surfaces. A Glossary concept needs only text under its title. An alias is 
 the section, here or in another bundle on this profile, such as "Rejected" for "Alternatives rejected". Sections a
 shape does not name are always allowed.
 
+**A shape is about depth-2 headings, and it is forgiving about them.** A heading counts by its slug, so letter case and
+punctuation do not matter; the order is relative, so other sections may stand between the declared ones; and a
+section's subsections count as its content. A draft is checked like any other concept, because a shape helps most
+while the body is being written.
+
+**A new concept starts in shape.** The body `okfit new` derives for a type is the title and the heading of each section
+the type's shape requires, in order, each left empty. A body the scaffold declares wins, so `okfit init` writes what it
+wrote before.
+
 **The six codes the `shape` check emits are `off` in the profile,** so a bundle reports what it reported before. A
 project opts in per code, in `[lint]` or for some files in an override, and may relax a section or switch one type's
 shape off. The profile does not set `shape_section_words`: the check behind it is planned and never runs, and a
@@ -61,13 +72,22 @@ setting for it would say something about a finding nobody has seen.
   whether the shape fits one.
 - **Alternatives optional in a Decision, since three of the 82 here leave the section out.** The rejected alternatives are half of
   what the type is for, and a reader looks for them under that heading.
+- **Placeholder text in a new concept's sections.** It would satisfy the check while saying nothing; an empty section is
+  reported until somebody writes it.
+- **The optional sections in a new concept too.** An empty optional section is reported like any other, so the author
+  would have to delete what nobody asked for.
 - **"Cost" as an alias of Consequences.** One Decision has both sections, so they are not two names for one thing.
 
 ## Consequences
 
-- With the codes on, this repository's bundle draws five `shape-section-missing` warnings, all on Decisions: two
-  without Consequences and three without Alternatives rejected. The Decisions are left as they are, and a test pins the
-  five over a copy of the bundle's headings.
+- This repository turns the six codes on at `warn` in `.config/okfit.toml`, so its own bundle is where a shape that no
+  longer fits shows first. A warning does not fail the bundle's check. When the codes went on, on 2026-12-23, every
+  finding was a missing section. Five Decisions draw one each: two have no Consequences and three no Alternatives
+  rejected. They are left as they are, since an edit voids their verification, and a test pins the five over a copy of
+  the bundle's headings. Three newer drafts draw the rest: two Limitations with no headings and a Roadmap whose section
+  is called "The gate".
+- A new concept that `okfit new` makes under these codes draws one `shape-section-content` warning for each section
+  still to be written.
 - A project that declares a shape of its own under this profile sees no finding until it also turns a code on: the
   profile's `off` covers the project's shapes too.
 - The profile's own output is in shape, held by a test: the `project.md` that `okfit init` writes and every Surface of

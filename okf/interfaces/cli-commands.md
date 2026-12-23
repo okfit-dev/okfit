@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T19:00:07Z
+  at: 2026-12-23T21:03:12Z
 tags:
   - architecture
 verified:
@@ -77,7 +77,7 @@ verified:
     at: 2026-12-23T20:32:26Z
 x-okfit-integrity:
   generated:
-    body: 35609aa9c906ec49
+    body: 8cbe9e4bc44abdcb
   verified:
     by: human:spencer
     at: 2026-12-23T20:32:26Z
@@ -468,12 +468,19 @@ nothing of it, `project` when only the project's files declare it or there is no
 changes what the profile declares), `scaffold` (how `okfit new` makes a concept of the type: `{ file, options }`, the
 file pattern relative to the bundle root and each option as `{ name, description, required, kind, values }` in the
 order the scaffold declares them; `null` when the type's scaffold does not fit its derived pieces) and
-`scaffold_error` (then one plain line saying why, else `null`). Each `tags[]` entry gains `origin`. A profile's own
-words in these fields (`version`, `description`, a code's description and a scaffold option's description) come back
+`scaffold_error` (then one plain line saying why, else `null`), and `shape` (what a concept body of the type holds;
+`null` for a type that declares no [shape](okfit-config-schema.md#typesnameshape)). `shape` is `{ lead,
+extra_sections, order, sections, notes }`, the declaration with its defaults filled in: each of `sections` is `{ id,
+heading, aliases, required, allow_empty, contains, min_links, min_words, role }` (the last two `null` when unset), those
+in `order` first, and `notes` says, one plain line each, what in the declaration has no effect. It is listed whether or
+not the config turns the `shape` check on; that check's entry in `checks` says so. Each `tags[]` entry gains `origin`. A profile's own
+words in these fields (`version`, `description`, a code's description, a scaffold option's description, and a section's
+heading and aliases) come back
 as one plain line of at most 500 characters in both formats, whichever bundle they are shown for; the project's own
-scaffold text is printed as written in JSON. The human output adds `profile source:` and `profile description:`
+scaffold and shape text is printed as written in JSON. The human output adds `profile source:` and `profile description:`
 lines under `profile:`, a `codes:` block after the checks, and a `scaffold: <file> (<option>*, ...)` line under each
-type (`*` marks a required option, and every string is one plain line); a type or tag the project's files declare or
+type (`*` marks a required option, and every string is one plain line), then for a type with a shape a
+`shape: <heading>*, <heading> (<what it must hold>)` line (`*` marks a required section) and a `shape note:` line for each note; a type or tag the project's files declare or
 change carries `(this project's)` or `(changed here)` when the bundle has a profile. The language server's `untracked` and `config-local-tracked` checks are
 not shown here: `context` lists what the CLI runs.
 
@@ -1016,7 +1023,8 @@ file pattern, the frontmatter, the body and the options `--set` fills). `--set` 
 name and a value are both required, a value may hold `=`, and a later `--set` of the same name replaces an
 earlier one. `<type>` must be a type the bundle's config declares; a type with no `[types.<Name>.scaffold]` of
 its own is made from the derived scaffold (`title`, `description`, every required key that is plain text,
-`status: draft`, the file `<directory>/{slug}.md`), and a type the config does not declare is exit `64` naming
+`status: draft`, the file `<directory>/{slug}.md`, and a body of the title and the heading of each section the type's
+[shape](okfit-config-schema.md#typesnameshape) requires, in order, each left empty), and a type the config does not declare is exit `64` naming
 the declared ones. The command takes no prompt: a missing required option is exit `64`.
 
 The bundle is the one `--bundle` names (it must be present), else the project's own bundle, else the only

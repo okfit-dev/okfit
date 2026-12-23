@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T17:53:41Z
+  at: 2026-12-23T21:03:12Z
 x-okfit-integrity:
   generated:
-    body: 41c0b01c8bb660b8
+    body: 0c91ffcc205d5536
 ---
 
 # Core
@@ -301,6 +301,9 @@ range. `Shape.insertion` and `Shape.fix` give the edit that adds a missing secti
 there is none; no finding carries a fix. `Shape.message` is the text the check reports for a finding, so a front end that
 offers a fix can tell which finding a diagnostic is about.
 
+- **A derived scaffold body comes from the shape.** `Scaffold.of` writes the title, then the heading of each required
+  section in the shape's order, for a type whose scaffold declares no body. A heading is written as text: its Markdown
+  is escaped and its braces open no placeholder. So a shape edit that changes a required heading moves `Facts.Scaffolds`.
 - **A declared heading holds no hidden character.** A `heading` or alias with a control character (a line break included), a
   bidi override, a zero-width space or another invisible character is refused at decode, since a message quotes it and a
   fix writes it. The refusal shows a marker and not the character. It is the rule for text and not the stricter one for
