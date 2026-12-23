@@ -13,7 +13,7 @@ const MAX_CONFIG_BYTES = 8 * 1024 * 1024;
 /**
  * Why a config gives no scanner, as a closed set: the text that failed is never repeated.
  *
- * @internal
+ * @public
  */
 export type SecretsConfigProblem = "unreadable" | "malformed" | "no-rules";
 

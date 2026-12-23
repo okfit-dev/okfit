@@ -4,7 +4,7 @@ import { DiagnosticRange } from "@okfit/core";
  * Where the scanner says a secret is: one-based lines, split at line feeds alone, and one-based UTF-8 byte columns, the
  * end one naming the last byte. Every member may be missing: the scanner's types say so.
  *
- * @internal
+ * @public
  */
 export interface ScannerLocation {
 	readonly start_line?: number;

@@ -46,7 +46,7 @@ import type { GitUsage, Outside } from "./outside.js";
 import { isWithoutGit, makeOutside } from "./outside.js";
 import { profileChecksOf, rankOf, withoutDisabled } from "./registry.js";
 import type { CodeScope } from "./severity.js";
-import { configuredScope, isConfigurableCode, offEverywhere } from "./severity.js";
+import { configuredScope, isConfigurableCode, mountedSecretScope, offEverywhere, scopesOf } from "./severity.js";
 
 /**
  * One run the engine owes: a check for a scope key. `file` is the bundle-relative path of the document of a
@@ -369,10 +369,12 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	 * What a bundle-relative path of the root's takes in front to be relative to its project root: `""` when the two are
 	 * one, or apart.
 	 */
-	const prefixOf = (projectRoot: string, root: string): string => {
-		if (projectRoot === "") return "";
+	const prefixOf = (projectRoot: string, root: string): string => insideOf(projectRoot, root) ?? "";
+	/** The same, but `undefined` for a root that is not inside the project. */
+	const insideOf = (projectRoot: string, root: string): string | undefined => {
+		if (projectRoot === "") return undefined;
 		const inside = relativeInside(Context.get(env.context, Path.Path), projectRoot, root);
-		return inside === undefined || inside === "" ? "" : `${inside}/`;
+		return inside === undefined || inside === "" ? inside : `${inside}/`;
 	};
 	const configFacts = makeConfigFacts(facts, env.inputsOf, prefixOf);
 	const references = facts.sourceFamily<ReferenceContext | undefined>("references", () => undefined, {
@@ -475,6 +477,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		[EngineFacts.ProjectRoot, (root) => configFacts.projectRoot(root)],
 		[EngineFacts.References, (root) => references.get(root)],
 		[EngineFacts.DeclaredReferences, (root) => configFacts.declaredReferences(root)],
+		[
+			EngineFacts.FileText,
+			(root, file) => {
+				if (file === undefined) throw new Error("EngineFacts.FileText is read for a document-scope run");
+				return documents.text(root, file);
+			},
+		],
 		[
 			EngineFacts.CitedReferences,
 			(root, file) => {
@@ -586,13 +595,16 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		return (read) =>
 			Option.match(read(inputs), {
 				onNone: (): CodeScope => ({ severity: "off", overrides: [], prefix: "" }),
-				onSome: ({ config, profile, projectRoot }): CodeScope => {
+				onSome: ({ config, profile, projectRoot, secretsPolicy }): CodeScope => {
 					const { severity, overrides } = configuredScope(
 						config,
 						code,
 						Option.getOrUndefined(profile)?.manifest.codes,
 					) ?? { severity: "error", overrides: [] };
-					return { severity, overrides, prefix: overrides.length === 0 ? "" : prefixOf(projectRoot, root) };
+					const own = { severity, overrides, prefix: overrides.length === 0 ? "" : prefixOf(projectRoot, root) };
+					return code !== "secret-detected" || secretsPolicy === undefined
+						? own
+						: mountedSecretScope(secretsPolicy, insideOf(secretsPolicy.projectRoot, root), own);
 				},
 			});
 	});
@@ -637,7 +649,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const readsConceptPaths = (root: string, check: AnyCheck): boolean =>
 		check.codes.some((code) => {
 			const scoped = scopeOf(root, code);
-			return scoped !== undefined && readsKinds(scoped.overrides);
+			return scoped !== undefined && scopesOf(scoped).some(({ overrides }) => readsKinds(overrides));
 		});
 
 	/** The fact (or source, for the clock) a key reads for one scope key (every key was checked to resolve when the runner was built). */

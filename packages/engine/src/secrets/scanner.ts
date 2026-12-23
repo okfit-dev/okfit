@@ -31,6 +31,8 @@ export interface SecretsRules {
 	/** The project whose Betterleaks config is used, and which the path given to the scanner is relative to. */
 	readonly projectRoot: string;
 	readonly markers: boolean;
+	/** Scan only with a config of its own: a project that has none adds nothing. */
+	readonly ownConfigOnly?: true;
 }
 
 /** @internal */
@@ -79,11 +81,18 @@ interface Slot {
 }
 
 const sameRules = (a: SecretsRules, b: SecretsRules | undefined): boolean =>
-	a.projectRoot === b?.projectRoot && a.markers === b.markers;
+	a.projectRoot === b?.projectRoot && a.markers === b.markers && a.ownConfigOnly === b.ownConfigOnly;
 
-/** The rules a root is scanned by: its own project's. */
-const rulesOf = (inputs: BundleInputs): ReadonlyArray<SecretsRules> =>
-	inputs.projectRoot === "" ? [] : [{ projectRoot: inputs.projectRoot, markers: true }];
+/**
+ * The rules a root is scanned by: its own project's, and for a bundle another project mounts, that project's first. The
+ * mounting project obeys no allow marker in another repository's files, and opens that repository's config only when it is
+ * trusted. The findings are joined, so a second scan adds and never takes away.
+ */
+const rulesOf = ({ projectRoot, secretsPolicy: policy }: BundleInputs): ReadonlyArray<SecretsRules> => {
+	if (policy === undefined) return projectRoot === "" ? [] : [{ projectRoot, markers: true }];
+	const project: SecretsRules = { projectRoot: policy.projectRoot, markers: policy.standing === "own" };
+	return policy.standing === "untrusted" ? [project] : [project, { projectRoot, markers: true, ownConfigOnly: true }];
+};
 
 const places = (found: ReadonlyArray<FoundSecret>): ReadonlyArray<FoundSecret> => {
 	const kept = new Map<string, FoundSecret>();
@@ -164,6 +173,8 @@ export const makeSecrets = (env: SecretsEnv): Secrets => {
 					key: kept,
 					problem: Option.some({ problem: config.problem, configPath: Option.some(config.path) }),
 				};
+			if (config._tag === "BuiltIn" && rules.ownConfigOnly === true)
+				return { rules, key: undefined, problem: Option.none() };
 			const key = yield* keyOf(config, rules.markers);
 			const made = yield* Effect.result(obtain(root, key, config, rules.markers));
 			if (Result.isSuccess(made)) return { rules, key, problem: Option.none() };

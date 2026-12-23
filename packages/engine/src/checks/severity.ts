@@ -1,5 +1,14 @@
-import type { FileKind, LintCode, MarkdownCode, ProfileCode, ProfileCodeDefaults, ScopedSeverity } from "@okfit/core";
+import type {
+	FileKind,
+	LintCode,
+	MarkdownCode,
+	ProfileCode,
+	ProfileCodeDefaults,
+	ResolvedSeverity,
+	ScopedSeverity,
+} from "@okfit/core";
 import { OkfitConfig, Profile, coreNamespaceOf, isLintCode, severitiesOf } from "@okfit/core";
+import type { SecretsPolicy } from "../secrets/policy.js";
 
 /**
  * A code whose severity the config sets: a core lint code, one of a family core owns, or one a profile owns.
@@ -40,15 +49,41 @@ export const configuredScope = (
  */
 export interface CodeScope extends ScopedSeverity {
 	readonly prefix: string;
+	/** A second scope that holds over the same files: a file's level is the higher of the two. */
+	readonly also?: CodeScope;
 }
+
+/** A scope and the one it is joined with. @internal */
+export const scopesOf = (scoped: CodeScope): ReadonlyArray<CodeScope> =>
+	scoped.also === undefined ? [scoped] : [scoped, ...scopesOf(scoped.also)];
+
+const RANK: Readonly<Record<ResolvedSeverity, number>> = { off: 0, info: 1, warning: 2, error: 3 };
+
+/** The higher of two levels. @internal */
+export const stricterOf = (a: ResolvedSeverity, b: ResolvedSeverity): ResolvedSeverity => (RANK[b] > RANK[a] ? b : a);
+
+/**
+ * What decides the level of `secret-detected` in a bundle another project mounts, from `own` (what the bundle's config
+ * gives it): the mounting project's level, joined with the bundle's when its checkout is trusted. The bundle's config can
+ * raise it and never lower it. `prefix` turns a bundle-relative path into the project's; `undefined` for a bundle outside
+ * the project, whose files no override of the project names.
+ *
+ * @internal
+ */
+export const mountedSecretScope = (policy: SecretsPolicy, prefix: string | undefined, own: CodeScope): CodeScope => {
+	if (policy.standing === "own") return own;
+	const { severity, overrides } = OkfitConfig.scopedSeverityFor(policy.config, "secret-detected");
+	const scope: CodeScope = { severity, overrides: prefix === undefined ? [] : overrides, prefix: prefix ?? "" };
+	return policy.standing === "trusted" ? { ...scope, also: own } : scope;
+};
 
 /**
  * Whether the code is `off` at its base and in every override that sets it: no file can have a finding of it.
  *
  * @internal
  */
-export const offEverywhere = (scoped: ScopedSeverity): boolean =>
-	severitiesOf(scoped).every((severity) => severity === "off");
+export const offEverywhere = (scoped: CodeScope): boolean =>
+	scopesOf(scoped).every((scope) => severitiesOf(scope).every((severity) => severity === "off"));
 
 /**
  * What a file of a bundle is, by its bundle-relative path. The reserved names come first, so a missing `index.md` has

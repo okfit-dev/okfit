@@ -5,7 +5,7 @@ import { markdownSettingsAt, severityAt } from "@okfit/core";
 import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
 import type { MarkdownScope } from "./configFacts.js";
 import type { CodeScope } from "./severity.js";
-import { kindOf } from "./severity.js";
+import { kindOf, scopesOf, stricterOf } from "./severity.js";
 
 /**
  * What a config says over some of a bundle's files: the overrides, and what turns a bundle-relative path into the one
@@ -52,9 +52,13 @@ export const severityAtFile = (
 	conceptPaths: () => Fact<ReadonlySet<string>>,
 	file: string,
 ): ResolvedSeverity =>
-	file === "" || scoped.overrides.length === 0
-		? scoped.severity
-		: severityAt(scoped, subjectOf(read, scoped, conceptPaths, file));
+	scopesOf(scoped)
+		.map((scope) =>
+			file === "" || scope.overrides.length === 0
+				? scope.severity
+				: severityAt(scope, subjectOf(read, scope, conceptPaths, file)),
+		)
+		.reduce(stricterOf);
 
 /** What the facts for one file are made from: facts of the root, none of them of the file itself. */
 interface FileFactsEnv {

@@ -232,12 +232,12 @@ export const EngineChecks = {
 		status: "implemented",
 		kind: "memoized",
 		requires: ["secrets"],
-		reads: { markdown: Facts.Markdown },
-		run: ({ file = "", values: { markdown } }) =>
+		reads: { read: EngineFacts.FileText },
+		run: ({ file = "", values: { read } }) =>
 			Effect.gen(function* () {
-				if (markdown === undefined) return [];
+				if (!("text" in read)) return [];
 				const secrets = yield* SecretFacts;
-				const scan = yield* secrets.scan(file, markdown.text);
+				const scan = yield* secrets.scan(file, read.text);
 				const at = (message: string, range?: Diagnostic["range"]) =>
 					Diagnostic.make({
 						file,

@@ -16,6 +16,7 @@ import type { LoadedProfile } from "../profiles/load.js";
 import { lintProfileOf } from "../profiles/load.js";
 import type { ProfileResolver } from "../profiles/resolver.js";
 import { untrustedLine } from "../render/plainLine.js";
+import type { SecretsPolicy } from "../secrets/policy.js";
 import { realOrAbsent, withinRoot } from "../validate/repository.js";
 import type { Boundary, BoundaryAnchor, KnownCheckout } from "./boundary.js";
 import { escapeText, resolveBoundary } from "./boundary.js";
@@ -113,6 +114,8 @@ export interface BundleEntry {
 	readonly declaredIn: "project" | "local";
 	/** The checkout the bundle sits in. */
 	readonly checkout: Option.Option<string>;
+	/** What the project that mounts the bundle says of the secrets in it; absent for the project's own `[bundle]` bundle. */
+	readonly secretsPolicy?: SecretsPolicy;
 	readonly purpose: Option.Option<string>;
 	readonly references: ReadonlyMap<string, ReferenceRoot>;
 	/** `config-misplaced-key` and `bundle-config-invalid`, at the severity of the bundle's own config. */
@@ -1720,6 +1723,13 @@ export const resolveBundleSetWith = (
 			}
 			const governing = governings.get(draft);
 			if (governing === undefined) continue;
+			// A bundle in no declared checkout is the project's own unless a repository of its own holds it, as for its code.
+			const elsewhere =
+				draft.within.length > 0 ||
+				(Option.isSome(draft.real) &&
+					(yield* nestedRepositoryOf(draft.real.value, resolved.workingRepository)) !== undefined);
+			const trusted = draft.within.length > 0 && draft.within.every((name) => resolved.trustedCheckouts.includes(name));
+			const standing = !elsewhere ? "own" : trusted ? "trusted" : "untrusted";
 			bundles.push({
 				name: draft.name,
 				root: draft.root,
@@ -1738,6 +1748,7 @@ export const resolveBundleSetWith = (
 				state: governing.state,
 				declaredIn: draft.declaredIn,
 				checkout: draft.checkout,
+				secretsPolicy: { projectRoot, config: consumerConfig, standing },
 				purpose: draft.purpose,
 				references: yield* referencesOf(governing.config, project, repo, presentCheckouts, known),
 				issues: governing.issues,

@@ -47,6 +47,12 @@ export const UNCOVERED_CODES: ReadonlyArray<UncoveredCode> = [
 		reason:
 			"its check, `shape-words`, is planned: it waits for the prose view of the markdown kit and never runs, so no report can raise it; core's test pins the code and its default severity",
 	},
+	{
+		code: "secret-detected",
+		test: "packages/engine/__test__/checks/secrets.test.ts",
+		reason:
+			"the reports are made with no secret scanner, which has no build for every platform they are made on; the engine's test finds secrets through a fake one",
+	},
 ];
 
 /** The pinned instant of the seeded commits (`seedRepo`): a concept stamped with it has no `generated-at-drift`. */

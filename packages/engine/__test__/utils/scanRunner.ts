@@ -243,6 +243,13 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		[EngineFacts.References, (root) => references.get(root)],
 		[EngineFacts.DeclaredReferences, (root) => configFacts.declaredReferences(root)],
 		[
+			EngineFacts.FileText,
+			(root, file) => {
+				if (file === undefined) throw new Error("EngineFacts.FileText is read for a document-scope run");
+				return documents.text(root, file);
+			},
+		],
+		[
 			EngineFacts.CitedReferences,
 			(root, file) => {
 				if (file === undefined) throw new Error("EngineFacts.CitedReferences is read for a document-scope run");

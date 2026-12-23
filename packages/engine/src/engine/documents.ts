@@ -1,4 +1,4 @@
-import type { Change, Fact, Read, Recomputed } from "@effected/facts";
+import type { Change, Fact, Read, Recomputed, Source } from "@effected/facts";
 import { FactGraph } from "@effected/facts";
 import type { OutlineShape } from "@effected/markdown";
 import { MarkdownOutline } from "@effected/markdown";
@@ -107,6 +107,8 @@ export interface Documents {
 	 * of it where they were.
 	 */
 	readonly outlineShape: (root: string, file: string) => Fact<OutlineShape | undefined>;
+	/** One Markdown file as the last read left it, its text or its refusal (`EngineFacts.FileText`): reading it parses nothing. */
+	readonly text: (root: string, file: string) => Source<BundleReadEntry>;
 	/**
 	 * The text and the parse of one Markdown file, concept or not (`Facts.Markdown`): `undefined` for a file whose read
 	 * was refused. A concept's document is the one its parse holds when the value is first made; a file that is no concept
@@ -336,6 +338,7 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		parsed: (root, file) => parsedFamily.get(memberKey(root, file)),
 		outline: (root, file) => outlineFamily.get(memberKey(root, file)),
 		outlineShape: (root, file) => outlineShapeFamily.get(memberKey(root, file)),
+		text: (root, file) => texts.get(memberKey(root, file)),
 		markdown: (root, file) => markdownFamily.get(memberKey(root, file)),
 		suppressions: (root, file) => suppressionsFamily.get(memberKey(root, file)),
 		bundle: (root) => bundleFamily.get(root),
