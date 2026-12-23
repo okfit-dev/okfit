@@ -998,7 +998,7 @@ _full_envelope() {
 }
 
 # Only `pnpm test:bats:okf`, which `ci:okf` runs, has this one: the other CI lanes run without okf/. It fails, and does
-# not skip, when the bundle or the built CLI is missing, so that it cannot pass without having looked.
+# not skip, when the bundle or the okfit CLI is missing, so that it cannot pass without having looked.
 # bats test_tags=okf
 @test "this repository's own bundle: the real hook output is a compact map of at least 1500 bytes and under the 6000-byte ceiling, with every section and the 100-character type tier" {
 	local cli="$REPO_ROOT/node_modules/.bin/okfit"

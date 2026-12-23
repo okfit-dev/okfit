@@ -47,7 +47,7 @@
 		"scratchpad:reset": "pnpm --filter scratchpad reset",
 		"test": "vitest run --passWithNoTests",
 		"test:bats": "bats --filter-tags '!okf' --recursive plugin/__test__",
-		"test:bats:okf": "bats --filter-tags okf plugin/__test__/session-start-orientation.bats",
+		"test:bats:okf": "bats --filter-tags okf --recursive plugin/__test__",
 		"test:coverage": "vitest run --coverage",
 		"test:e2e": "OKFIT_TEST_TIER=e2e vitest run --passWithNoTests",
 		"test:fast": "OKFIT_TEST_TIER=fast vitest run --passWithNoTests",
