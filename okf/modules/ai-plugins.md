@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T18:59:56Z
+  at: 2026-12-23T20:56:09Z
 x-okfit-integrity:
   generated:
-    body: 835f4adc453cdfa9
+    body: 219f18cdc6efe0ea
   verified:
     by: human:spencer
     at: 2026-12-23T20:32:26Z
@@ -59,7 +59,7 @@ preloads the seven `okf-*` skills; `okf-publisher` writes the published pages
 outside `okf/` (READMEs, `docs/`) from Surface and Publication concepts,
 preloads the five `docs-*` skills, and touches the bundle only through
 `okfit sync --publication` (`plugin/CLAUDE.md:20-42`; the skills table at
-`plugin/README.md:41-58`). `okf-config` lists the lint key `generated_at_future` and says a malformed config reports every bad key at once, and `okf-authoring` says a `generated.at` more than five minutes ahead is that lint and that `okfit sync` skips the re-stamp when it would make a verification count. Skill and agent bodies name tools and agents with
+`plugin/README.md:41-58`). `okf-config` lists the lint key `generated_at_future` and says a malformed config reports every bad key at once, and `okf-authoring` says a `generated.at` more than five minutes ahead is that lint and that `okfit sync` skips the re-stamp when it would make a verification count. `okf-authoring` also has an agent choose the bundle for a new concept and say which, and read a type's required sections from the `shape` that `okfit context` and `describe_vocabulary` report; `okf-context` carries the [router rule](../conventions/router-links.md). Skill and agent bodies name tools and agents with
 `{{tool ...}}` and `{{agent ...}}` tokens that render per host
 (`plugin/CLAUDE.md:78-86`). Four hooks
 (`hooks/session-start/orientation.sh`, `hooks/post-tool-use/validate.sh`,

@@ -82,6 +82,9 @@
 * Added Secrets are not checked on macOS
 * Added The Betterleaks SDK scans this bundle in about 20 ms after a start of about 260 ms, with no network
 * Added A project that adds the Betterleaks SDK can fail to install with npm ci or Yarn
+* Updated Mount bundles in CI
+* Added Routers point into bundles and import nothing from a mount
+* Added Run a review agent in CI over mounted bundles
 
 ## 2026-12-22
 

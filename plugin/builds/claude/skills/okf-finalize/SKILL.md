@@ -1,6 +1,6 @@
 ---
 name: okf-finalize
-description: "Branch-end sweep: reconcile every concept the branch's diff touches, run okfit validate and fix what it reports, check CLAUDE.md pointer coverage, and report what changed. Use at the end of a branch of work that touched the okf/ bundle or its context files, before handing off to a human for commit and changeset. Trigger phrases -- \"finalize the bundle\", \"wrap up the okf changes\", \"reconcile the docs before merging\", \"sweep the bundle\"."
+description: "Branch-end sweep: reconcile every concept the branch's diff touches, run okfit validate and fix what it reports, check CLAUDE.md and AGENTS.md pointer coverage, and report what changed. Use at the end of a branch of work that touched the okf/ bundle or its context files, before handing off to a human for commit and changeset. Trigger phrases -- \"finalize the bundle\", \"wrap up the okf changes\", \"reconcile the docs before merging\", \"sweep the bundle\"."
 allowed-tools: Read, Grep, Glob, Edit, Write, Bash(git diff:*), Bash(okfit validate:*), Bash(pnpm exec okfit validate:*), Bash(npx okfit validate:*), Bash(npx --no-install okfit validate:*), Bash(yarn run okfit validate:*), Bash(bunx --no-install okfit validate:*), Bash(node_modules/.bin/okfit validate:*), Bash(okfit context:*), Bash(pnpm exec okfit context:*), Bash(npx okfit context:*), Bash(npx --no-install okfit context:*), Bash(yarn run okfit context:*), Bash(bunx --no-install okfit context:*), Bash(node_modules/.bin/okfit context:*), Bash(okfit query:*), Bash(pnpm exec okfit query:*), Bash(npx okfit query:*), Bash(npx --no-install okfit query:*), Bash(yarn run okfit query:*), Bash(bunx --no-install okfit query:*), Bash(node_modules/.bin/okfit query:*), Bash(okfit sync:*), Bash(pnpm exec okfit sync:*), Bash(npx okfit sync:*), Bash(npx --no-install okfit sync:*), Bash(yarn run okfit sync:*), Bash(bunx --no-install okfit sync:*), Bash(node_modules/.bin/okfit sync:*), Bash(okfit bundles submit:*), Bash(pnpm exec okfit bundles submit:*), Bash(npx okfit bundles submit:*), Bash(npx --no-install okfit bundles submit:*), Bash(yarn run okfit bundles submit:*), Bash(bunx --no-install okfit bundles submit:*), Bash(node_modules/.bin/okfit bundles submit:*), Bash(okfit bundles settle:*), Bash(pnpm exec okfit bundles settle:*), Bash(npx okfit bundles settle:*), Bash(npx --no-install okfit bundles settle:*), Bash(yarn run okfit bundles settle:*), Bash(bunx --no-install okfit bundles settle:*), Bash(node_modules/.bin/okfit bundles settle:*)
 ---
 
@@ -52,9 +52,10 @@ Where a step says `okfit <command>`, the SessionStart context's `Run okfit as:` 
    To rename a concept file, run `okfit mv <from> <to>` and then `okfit sync`;
    `mv` rewrites every reference, and a sync regenerates `index.md` and the
    stamps. Never rename by hand.
-5. Check CLAUDE.md pointer coverage with `okf-context`'s checklist, in both
+5. Check CLAUDE.md and AGENTS.md pointer coverage with `okf-context`'s checklist, in both
    directions.
-6. Tell the user what changed. Separately, list any concept step 3's
+6. Tell the user what changed and, with several bundles, which bundle each
+   new concept went into and why. Separately, list any concept step 3's
    `okfit validate` reported as `require-verified-unmet` as "awaiting human
    verification" and stop there — this skill never runs `okfit verify`. Tell
    the human that once they have reviewed a draft, `okfit verify <id>
@@ -97,6 +98,16 @@ Where a step says `okfit <command>`, the SessionStart context's `Run okfit as:` 
    repository only. Never commit in the consumer repository. The
    command's flags and outcomes are in the okfit CLI's `bundles submit`
    help.
+
+   The knowledge repository's `[contribute]` decides how a change lands: a pull
+   request, perhaps through a merge queue, or a direct push. Assume none of
+   them, and never push, merge or approve by hand. A submitted pull request is not on the
+   followed branch until it lands, so report it as submitted, not as done. When it waits for a person
+   (`waiting on a review` on the submit line, `waiting` for a review from settle), give the user
+   its number and stop: submitting again does not help. When a merge queue rejects it, change nothing by hand:
+   `okfit bundles settle <checkout>` asks for the merge again (`requeued`), rebuilds
+   the change (`repaired`), or says what needs you, as below. `settle --check`
+   only reads.
 
    A session may also start with an `okfit settle:` line about an earlier pull
    request, and `okfit bundles settle` reports what became of each one. Act on
