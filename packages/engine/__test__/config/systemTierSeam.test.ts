@@ -8,12 +8,14 @@ import { Effect } from "effect";
 // exists for tests. A front end that named it could take it from a flag, a variable or a config, and lift that refusal.
 
 const ROOT = join(import.meta.dirname, "..", "..", "..", "..");
+// The scan leaves `.tsx` out unless asked, and the CLI has such files.
+const EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".mjs", ".cjs"];
 const RULE = { forbidTokens: ["systemConfigDir"] };
 
 /** The files under `src` that name the option. */
 const namedUnder = (src: ReadonlyArray<string>) =>
 	Effect.gen(function* () {
-		const scan = yield* SourceBoundary.scan({ root: join(ROOT, ...src), rules: [RULE] });
+		const scan = yield* SourceBoundary.scan({ root: join(ROOT, ...src), rules: [RULE], extensions: EXTENSIONS });
 		assert.isAbove(scan.files.length, 0, src.join("/"));
 		return [...new Set(scan.offences.map((offence) => offence.file))].sort();
 	});
@@ -28,6 +30,7 @@ describe("the option that moves the system config tier", () => {
 				["packages", "plugin", "src"],
 				["plugin", "src"],
 				["vscode", "src"],
+				["vscode", "server"],
 			]) {
 				assert.deepStrictEqual(yield* namedUnder(src), [], src.join("/"));
 			}

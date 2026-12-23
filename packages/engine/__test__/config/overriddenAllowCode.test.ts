@@ -1,4 +1,4 @@
-import { mkdir, symlink } from "node:fs/promises";
+import { link as hardLink, mkdir, symlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { GitHistory } from "@okfit/profiles";
@@ -188,6 +188,19 @@ describe("one file reached twice", { timeout: 60_000 }, () => {
 			);
 		}
 	}
+
+	// Two paths of one file whose real paths differ, as two letter cases of one path do on a case-insensitive disk.
+	it.effect("--config naming the user config by a path whose real path differs is still that file", () =>
+		withDir("okfit-overridden-", (dir) =>
+			Effect.gen(function* () {
+				const own = dirname(join(dir, USER));
+				yield* writeTree(own, { ...reloadTree(uniqueKey()), "config.toml": projectConfig("") + TRUE });
+				const named = join(own, "same.toml");
+				yield* Effect.promise(() => hardLink(join(dir, USER), named));
+				assert.deepStrictEqual(yield* misplacedIn(yield* resolveAt(dir, named, undefined, own)), []);
+			}),
+		),
+	);
 
 	it.effect("--config naming the user's config still reports the true of the system's, and its false still holds", () =>
 		withDir("okfit-overridden-", (dir) =>

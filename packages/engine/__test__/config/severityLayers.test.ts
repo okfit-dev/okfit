@@ -314,6 +314,8 @@ describe("a layer in a resolved project", { timeout: 60_000 }, () => {
 });
 
 const ROOT = join(import.meta.dirname, "..", "..", "..", "..");
+// The scan leaves `.tsx` out unless asked, and the CLI has such files.
+const EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".mjs", ".cjs"];
 
 describe("the seam that gives a test its own layers", () => {
 	it.effect("is named by no front end, no profile code and not by the engine's public entry", () =>
@@ -327,9 +329,10 @@ describe("the seam that gives a test its own layers", () => {
 				["packages", "plugin", "src"],
 				["plugin", "src"],
 				["vscode", "src"],
+				["vscode", "server"],
 			]) {
 				const root = join(ROOT, ...src);
-				const { files } = yield* SourceBoundary.scan({ root, rules: [] });
+				const { files } = yield* SourceBoundary.scan({ root, rules: [], extensions: EXTENSIONS });
 				assert.isAbove(files.length, 0, src.join("/"));
 				// Read as text, so the reference's key inside a string counts too.
 				const naming = files.filter((file) => /SeverityLayer/.test(readFileSync(join(root, file), "utf8")));
@@ -337,7 +340,7 @@ describe("the seam that gives a test its own layers", () => {
 			}
 			const engine = join(ROOT, "packages", "engine", "src");
 			assert.notMatch(readFileSync(join(engine, "index.ts"), "utf8"), /SeverityLayer/);
-			const { files } = yield* SourceBoundary.scan({ root: engine, rules: [] });
+			const { files } = yield* SourceBoundary.scan({ root: engine, rules: [], extensions: EXTENSIONS });
 			assert.deepStrictEqual(
 				files.filter((file) => /SeverityLayer/.test(readFileSync(join(engine, file), "utf8"))),
 				["config/severityLayers.ts"],

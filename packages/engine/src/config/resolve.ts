@@ -331,19 +331,26 @@ export interface ProjectConfigFile {
 const MACHINE_TIERS = machineConfigLayer();
 
 /**
- * The paths of `below` that are neither `governing` nor a file listed before them, by real path: a tier may reach a file through a
- * link, or be the same directory as another tier. A path that cannot be resolved stands for itself.
+ * The paths of `below` that are neither `governing` nor a file listed before them: a tier may reach a file through a link, be
+ * the same directory as another tier, or spell a path in another letter case. Files are the same by device and inode; without
+ * an inode by real path, and a path that cannot be resolved stands for itself.
  */
 const otherFiles = (governing: string, below: ReadonlyArray<string>) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
-		const realOf = (file: string) => fs.realPath(file).pipe(Effect.orElseSucceed(() => file));
-		const seen = new Set([yield* realOf(governing)]);
+		const identityOf = (file: string) =>
+			fs.stat(file).pipe(
+				Effect.flatMap(({ dev, ino }) =>
+					Option.isSome(ino) ? Effect.succeed(`${dev}:${ino.value}`) : fs.realPath(file),
+				),
+				Effect.orElseSucceed(() => file),
+			);
+		const seen = new Set([yield* identityOf(governing)]);
 		const others: Array<string> = [];
 		for (const file of below) {
-			const real = yield* realOf(file);
-			if (seen.has(real)) continue;
-			seen.add(real);
+			const identity = yield* identityOf(file);
+			if (seen.has(identity)) continue;
+			seen.add(identity);
 			others.push(file);
 		}
 		return others;
