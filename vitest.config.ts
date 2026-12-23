@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { AgentPlugin } from "@vitest-agent/plugin";
 import type { TestProjectConfiguration } from "vitest/config";
 import { configDefaults, defineConfig } from "vitest/config";
+import { ShardSequencer } from "./lib/scripts/test-sequencer.js";
 import {
 	DEPTH_AWARE_TESTS,
 	OKF_TESTS,
@@ -80,6 +81,8 @@ export default defineConfig({
 		// `e2e` carry the longer timeouts.
 		tags: [...AgentPlugin.TAGS],
 		pool: "forks",
+		// `--shard` splits the files by their measured time, not by count (lib/scripts/test-shards.ts).
+		sequence: { sequencer: ShardSequencer },
 		globalSetup: ["vitest.setup.ts"],
 		coverage: {
 			provider: "v8",
