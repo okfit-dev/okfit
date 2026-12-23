@@ -41,6 +41,7 @@ export { ConceptId } from "./ConceptId.js";
 export {
 	ConfinementError,
 	changedWhileRead,
+	notRegularFile,
 	readConfinedBytes,
 	readConfinedPrefix,
 	readConfinedString,

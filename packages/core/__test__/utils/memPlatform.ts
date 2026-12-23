@@ -1,6 +1,6 @@
 import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Effect, FileSystem, Layer, Path } from "effect";
+import { Effect, FileSystem, Layer, Option, Path } from "effect";
 
 /**
  * memfs over `seed` with `faults` registered on the volume, plus the POSIX `Path`. A race test passes a
@@ -26,3 +26,23 @@ export const overridePlatform = (
 		).pipe(Layer.provide(MemoryFileSystem.layerWith(seed))),
 		Path.layer,
 	);
+
+/**
+ * memfs over `seed` where the `open` of a `MemoryFileSystem.special` entry, itself or through a link, waits for ever, as a
+ * FIFO nobody writes to does (memfs itself fails it with `ENXIO`). `opened` records each such `open`.
+ */
+export const hangingSpecials = (
+	seed: MemoryFileSystemSeed,
+): { readonly layer: Layer.Layer<FileSystem.FileSystem | Path.Path>; readonly opened: ReadonlyArray<string> } => {
+	const opened: Array<string> = [];
+	const layer = overridePlatform(seed, (fs) => ({
+		open: (path, options) =>
+			Effect.gen(function* () {
+				const info = yield* Effect.option(fs.stat(path));
+				if (Option.isNone(info) || info.value.type === "File") return yield* fs.open(path, options);
+				opened.push(path);
+				return yield* Effect.never;
+			}),
+	}));
+	return { layer, opened };
+};

@@ -81,7 +81,10 @@ export const readMarkdownSources = Effect.fn("Move.sources")(function* (
 		const confined = yield* readConfinedString(bundle.root, path.join(bundle.root, file)).pipe(
 			Effect.map((text) => ({ text })),
 			Effect.catchTag("ConfinementError", (error) =>
-				Effect.succeed({ refused: error.reason === "changed" ? ("changed" as const) : ("escaped" as const) }),
+				Effect.succeed({
+					refused:
+						error.reason === "changed" || error.reason === "not-regular" ? ("changed" as const) : ("escaped" as const),
+				}),
 			),
 			Effect.catchTag("PlatformError", (error) =>
 				options.gone === "changed" && error.reason._tag === "NotFound"

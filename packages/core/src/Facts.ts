@@ -127,7 +127,7 @@ export interface BundleLayout {
 	readonly files: ReadonlyArray<string>;
 	/** Each directory that owes an `index.md`: one holding a concept, and its ancestors below the root. */
 	readonly indexDirs: ReadonlySet<string>;
-	/** The `index.md` paths a read refused as `read-changed`: left out of the load, so not missing. */
+	/** The `index.md` paths a read refused (`read-changed`, or `walk-unreadable` for no regular file): left out of the load, so not missing. */
 	readonly readChangedIndexes: ReadonlySet<string>;
 }
 
@@ -238,7 +238,7 @@ export const Facts = {
 	DeclaredVersion: key<Option.Option<string>>("DeclaredVersion", "bundle"),
 	/**
 	 * What the walk and the reads of the bundle's files found, in load order: the walk's own findings (`walk-unreadable`,
-	 * `symlink-escape`), then the finding of each read that was refused (`read-changed`, `symlink-escape`). The findings a
+	 * `symlink-escape`), then the finding of each read that was refused (`read-changed`, `symlink-escape`, `walk-unreadable`). The findings a
 	 * file's parse gives are the document's (`Facts.Document`).
 	 */
 	Walk: key<ReadonlyArray<Diagnostic>>("Walk", "bundle"),

@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import type { RunCollectError } from "@effected/commands";
 import { Run } from "@effected/commands"; // CMD/Run.d.ts:452
 import { ENGINE_VERSION } from "@okfit/engine";
+import type { Duration } from "effect";
 import { Effect, Stream } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
@@ -84,6 +85,11 @@ export const runOkfit = (
 		readonly stdin?: string;
 		/** Extra `node` arguments after the sibling import and before the bin, such as a test-owned `--import` preload. */
 		readonly nodeArgs?: ReadonlyArray<string>;
+		/**
+		 * End the child after this long, with `SIGKILL` a second after `SIGTERM`, and fail the run. For a run that may never
+		 * end: a child blocked in an `open` ignores `SIGTERM`, and the test's own timeout would leave it running.
+		 */
+		readonly timeout?: Duration.Input;
 	},
 ): Effect.Effect<OkfitRun, RunCollectError, ChildProcessSpawner.ChildProcessSpawner> =>
 	Run.collect(
@@ -97,4 +103,5 @@ export const runOkfit = (
 			}),
 			options.cwd,
 		),
+		options.timeout === undefined ? {} : { timeout: options.timeout, killGrace: "1 second" },
 	).pipe(Effect.map((run) => ({ ...run, stderr: run.stderr.replace(NO_BUILD, "") })));

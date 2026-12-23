@@ -4,13 +4,14 @@ import { DateTime, Effect, Option, Result } from "effect";
 import type { BundleLoadOptions, LoadedBundle } from "../src/Bundle.js";
 import { Bundle, BundleDepthExceededError, BundleReadError, BundleRootNotFoundError } from "../src/Bundle.js";
 import type { ConceptId } from "../src/ConceptId.js";
+import { Derive } from "../src/Derive.js";
 import type { Diagnostic } from "../src/Diagnostic.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
 import { OkfVersion } from "../src/OkfVersion.js";
 import { Validate } from "../src/Validate.js";
 import { MOUNT, badBundleAtRootPlatform, faultyPlatform, platform } from "./utils/fixtures.js";
 import { lintOf } from "./utils/lintChecks.js";
-import { platformWithFaults } from "./utils/memPlatform.js";
+import { hangingSpecials, platformWithFaults } from "./utils/memPlatform.js";
 
 const load = (name: string, options: Omit<BundleLoadOptions, "root"> = {}) =>
 	Bundle.load({ root: MOUNT, ...options }).pipe(Effect.provide(badBundleAtRootPlatform(name)));
@@ -229,6 +230,49 @@ describe("Bundle.load", () => {
 			assert.deepStrictEqual(Validate.conformance(bundle), []);
 		}).pipe(Effect.provide(layer));
 	});
+	it.effect("a FIFO at a concept, an index or a log is a finding, and the load ends without it (#704)", () => {
+		const note = "---\ntype: Note\n---\n";
+		const fifo = MemoryFileSystem.special("FIFO");
+		const special = hangingSpecials({
+			[`${MOUNT}/a.md`]: note,
+			[`${MOUNT}/sub/b.md`]: note,
+			[`${MOUNT}/index.md`]: fifo,
+			[`${MOUNT}/log.md`]: fifo,
+			[`${MOUNT}/pipe.md`]: fifo,
+			[`${MOUNT}/sub/index.md`]: fifo,
+			[`${MOUNT}/linked.md`]: MemoryFileSystem.symlink(`${MOUNT}/pipe.md`),
+			[`${MOUNT}/out.md`]: MemoryFileSystem.symlink("/outside/pipe"),
+			// Not Markdown, or a hidden name: the load reads neither, so neither is reported.
+			[`${MOUNT}/pipe`]: fifo,
+			[`${MOUNT}/to-pipe`]: MemoryFileSystem.symlink(`${MOUNT}/pipe`),
+			[`${MOUNT}/.hidden.md`]: fifo,
+			"/outside/pipe": fifo,
+		});
+		return Effect.gen(function* () {
+			const bundle = yield* Bundle.load({ root: MOUNT });
+			assert.deepStrictEqual([...bundle.concepts.keys()], ["a", "sub/b"]);
+			assert.deepStrictEqual(bundle.files, ["a.md", "sub/b.md"]);
+			assert.deepStrictEqual(codes(bundle.diagnostics), [
+				["index.md", "walk-unreadable", undefined],
+				["linked.md", "walk-unreadable", undefined],
+				["log.md", "walk-unreadable", undefined],
+				["out.md", "symlink-escape", undefined],
+				["pipe.md", "walk-unreadable", undefined],
+				["sub/index.md", "walk-unreadable", undefined],
+			]);
+			assert.strictEqual(
+				bundle.diagnostics[0]?.message,
+				'"index.md" is not a regular file (a FIFO, a socket or a device); it is not read and not part of the bundle',
+			);
+			assert.deepStrictEqual(special.opened, []);
+			// An index.md that is there and cannot be read is reported once, not as a missing one too.
+			assert.deepStrictEqual([...Derive.layout(bundle).readChangedIndexes], ["index.md", "sub/index.md"]);
+			assert.deepStrictEqual(yield* Bundle.readFile(MOUNT, "pipe.md"), {
+				file: "pipe.md",
+				refused: bundle.diagnostics[4],
+			});
+		}).pipe(Effect.provide(special.layer));
+	});
 	const dirLinkSeed = {
 		[`${MOUNT}/a.md`]: "---\ntype: Note\n---\n",
 		[`${MOUNT}/sub/b.md`]: "---\ntype: Note\n---\n",
@@ -274,23 +318,28 @@ describe("Bundle.load", () => {
 				assert.deepStrictEqual(Validate.conformance(bundle), []);
 			}).pipe(Effect.provide(platform(dirLinkSeed))),
 	);
-	it.effect("a link to a special file is silent and never read, in or out of the bundle (walker 0.32 special)", () =>
-		Effect.gen(function* () {
-			const bundle = yield* Bundle.load({ root: MOUNT });
-			assert.deepStrictEqual(codes(bundle.diagnostics), []);
-			assert.deepStrictEqual(bundle.files, ["a.md"]);
-			assert.deepStrictEqual([...bundle.concepts.keys()], ["a"]);
-		}).pipe(
-			Effect.provide(
-				platform({
-					[`${MOUNT}/a.md`]: "---\ntype: Note\n---\n",
-					[`${MOUNT}/notes.md`]: MemoryFileSystem.symlink("/dev/null"),
-					[`${MOUNT}/pipe.md`]: MemoryFileSystem.symlink(`${MOUNT}/fifo`),
-					[`${MOUNT}/fifo`]: MemoryFileSystem.special("FIFO"),
-					"/dev/null": MemoryFileSystem.special("CharacterDevice"),
-				}),
+	it.effect(
+		"a Markdown name that links to a special file is reported and never read, in or out of the bundle (#704)",
+		() =>
+			Effect.gen(function* () {
+				const bundle = yield* Bundle.load({ root: MOUNT });
+				assert.deepStrictEqual(codes(bundle.diagnostics), [
+					["notes.md", "symlink-escape", undefined],
+					["pipe.md", "walk-unreadable", undefined],
+				]);
+				assert.deepStrictEqual(bundle.files, ["a.md"]);
+				assert.deepStrictEqual([...bundle.concepts.keys()], ["a"]);
+			}).pipe(
+				Effect.provide(
+					platform({
+						[`${MOUNT}/a.md`]: "---\ntype: Note\n---\n",
+						[`${MOUNT}/notes.md`]: MemoryFileSystem.symlink("/dev/null"),
+						[`${MOUNT}/pipe.md`]: MemoryFileSystem.symlink(`${MOUNT}/fifo`),
+						[`${MOUNT}/fifo`]: MemoryFileSystem.special("FIFO"),
+						"/dev/null": MemoryFileSystem.special("CharacterDevice"),
+					}),
+				),
 			),
-		),
 	);
 	it.effect("a nested directory link out of the bundle is reported at its own path and never read (#458)", () =>
 		Effect.gen(function* () {

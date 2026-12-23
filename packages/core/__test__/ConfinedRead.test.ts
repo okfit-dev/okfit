@@ -10,7 +10,7 @@ import {
 	readConfinedString,
 } from "../src/ConfinedRead.js";
 import { MOUNT, platform } from "./utils/fixtures.js";
-import { overridePlatform, platformWithFaults } from "./utils/memPlatform.js";
+import { hangingSpecials, overridePlatform, platformWithFaults } from "./utils/memPlatform.js";
 
 const seed = {
 	[`${MOUNT}/real/a.md`]: "inside\n",
@@ -354,5 +354,83 @@ describe("changedWhileRead", () => {
 			new ConfinementError({ root: MOUNT, path: "/m/a.md", reason: "changed" }).message,
 			changedWhileRead("/m/a.md"),
 		);
+	});
+});
+
+describe("a file that is not a regular file (#704)", () => {
+	const pipe = `${MOUNT}/pipe.md`;
+	const seeded = (type: Parameters<typeof MemoryFileSystem.special>[0]) => ({
+		...seed,
+		[pipe]: MemoryFileSystem.special(type),
+		"/outside/pipe": MemoryFileSystem.special(type),
+		[`${MOUNT}/to-pipe.md`]: MemoryFileSystem.symlink(pipe),
+		[`${MOUNT}/to-outside-pipe.md`]: MemoryFileSystem.symlink("/outside/pipe"),
+	});
+
+	for (const type of ["FIFO", "Socket", "BlockDevice", "CharacterDevice"] as const) {
+		it.effect(`refuses a ${type} without opening it, directly and through a link inside the root`, () => {
+			const special = hangingSpecials(seeded(type));
+			return Effect.gen(function* () {
+				for (const relative of ["pipe.md", "to-pipe.md"]) {
+					const error = yield* Effect.flip(read(relative));
+					assert.instanceOf(error, ConfinementError);
+					assert.strictEqual((error as ConfinementError).reason, "not-regular");
+					assert.strictEqual(
+						error.message,
+						`"${MOUNT}/${relative}" is not a regular file (a FIFO, a socket or a device), so it is not read`,
+					);
+				}
+				assert.deepStrictEqual(special.opened, []);
+				// control: a regular file beside it is read through the same platform
+				assert.strictEqual(yield* read("real/a.md"), "inside\n");
+			}).pipe(Effect.provide(special.layer));
+		});
+	}
+
+	it.effect("a link out of the root to a FIFO is still an escape", () => {
+		const special = hangingSpecials(seeded("FIFO"));
+		return Effect.gen(function* () {
+			const error = yield* Effect.flip(read("to-outside-pipe.md"));
+			assert.strictEqual((error as ConfinementError).reason, "outside");
+			assert.deepStrictEqual(special.opened, []);
+		}).pipe(Effect.provide(special.layer));
+	});
+
+	it.effect("one put there after the check is refused by the open handle's own type, before a byte is read", () => {
+		const target = `${MOUNT}/real/a.md`;
+		return Effect.gen(function* () {
+			const error = yield* Effect.flip(read("real/a.md"));
+			assert.strictEqual((error as ConfinementError).reason, "not-regular");
+		}).pipe(
+			Effect.provide(
+				overridePlatform(seed, (fs) => ({
+					open: (path, options) =>
+						Effect.map(fs.open(path, options), (file) =>
+							path === target
+								? Object.create(file, {
+										stat: { value: Effect.map(file.stat, (info) => ({ ...info, type: "FIFO" as const })) },
+										readAlloc: { value: () => Effect.never },
+									})
+								: file,
+						),
+				})),
+			),
+		);
+	});
+
+	it.effect("one put there after the check, that the platform refuses to open, is the same refusal", () => {
+		const swap = MemoryFileSystem.interleave(
+			(fs) =>
+				Effect.gen(function* () {
+					yield* fs.remove(`${MOUNT}/real/a.md`);
+					yield* fs.rename(pipe, `${MOUNT}/real/a.md`);
+				}),
+			{ path: `${MOUNT}/real/a.md` },
+		);
+		return Effect.gen(function* () {
+			const error = yield* Effect.flip(read("real/a.md"));
+			assert.strictEqual(swap.ran, 1, "the swap must have run");
+			assert.strictEqual((error as ConfinementError).reason, "not-regular");
+		}).pipe(Effect.provide(platformWithFaults(seeded("FIFO"), { open: swap })));
 	});
 });

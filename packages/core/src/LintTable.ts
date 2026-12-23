@@ -184,7 +184,8 @@ export const LintTable = Schema.Struct({
 	walk_unreadable: Schema.optionalKey(
 		LintLevel.annotate({
 			title: "walk-unreadable",
-			description: 'A directory in the bundle could not be read while walking. Default "warn".',
+			description:
+				'A directory in the bundle could not be read while walking, or a .md file is not a regular file (a FIFO, a socket or a device), so it was left out. Default "warn".',
 			default: "warn",
 		}),
 	),

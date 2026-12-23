@@ -189,7 +189,8 @@ validation on the file without any further setup.
   `okfit sync --index` rewrites the file and drops the comment.
 
   `walk_unreadable` is a bundle directory the walk could not read (its
-  files are left out); a file is never `walk_unreadable`. `read_changed` is
+  files are left out), or a `.md` path that is a FIFO, a socket or a device,
+  which okfit never opens. `read_changed` is
   a file replaced or removed while it was being read, left out of that load
   and transient: read again. A load that reports it should not be used to
   write anything derived from the bundle, so `okfit sync` holds those

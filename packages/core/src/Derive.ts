@@ -255,7 +255,7 @@ export class Derive {
 
 	/**
 	 * What `missing-index` reads of a bundle: its files, the directories that owe an `index.md` ({@link Derive.indexDirectories})
-	 * and the `index.md` paths a read refused as `read-changed`.
+	 * and the `index.md` paths a read refused as `read-changed` or, being no regular file, as `walk-unreadable`.
 	 *
 	 * @internal
 	 */
@@ -265,7 +265,9 @@ export class Derive {
 		readChangedIndexes: new Set(
 			bundle.diagnostics
 				.filter(
-					(entry) => entry.code === "read-changed" && (entry.file === "index.md" || entry.file.endsWith("/index.md")),
+					(entry) =>
+						(entry.code === "read-changed" || entry.code === "walk-unreadable") &&
+						(entry.file === "index.md" || entry.file.endsWith("/index.md")),
 				)
 				.map((entry) => entry.file),
 		),

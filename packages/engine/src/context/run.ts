@@ -49,7 +49,7 @@ export interface ContextResult {
  * With `withIndexText` the file is also read, confined (`readConfinedPrefix`: at most the first 2,000,000 bytes are ever
  * held, however large the file is; its whole size comes from the open file's `stat`). A refusal that the path leaves the bundle (a link swapped in
  * after the check above that leaves it or dangles) leaves the index absent, as the check above does. Any other
- * failure of the read (permission denied, a directory, a file that changed under the read) is not "no index": the
+ * failure of the read (permission denied, a directory, a FIFO or a device, a file that changed under the read) is not "no index": the
  * index is reported present and no text is returned, so the session-start hook says it could not be read rather
  * than that there is none.
  *
@@ -73,7 +73,9 @@ export const runContext = (
 		if (!indexExists || options.withIndexText !== true) return { indexPath, indexExists };
 		const read = yield* Effect.result(readConfinedPrefix(options.bundleRoot, indexPath, INDEX_TEXT_LIMIT));
 		if (read._tag === "Failure") {
-			const leavesBundle = read.failure instanceof ConfinementError && read.failure.reason !== "changed";
+			const leavesBundle =
+				read.failure instanceof ConfinementError &&
+				(read.failure.reason === "outside" || read.failure.reason === "unresolvable");
 			return leavesBundle ? { indexPath, indexExists: false } : { indexPath, indexExists: true, indexUnreadable: true };
 		}
 		return {

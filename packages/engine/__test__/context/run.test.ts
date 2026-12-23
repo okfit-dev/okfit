@@ -130,6 +130,18 @@ describe("runContext --index-text: the index the hook prints is read confined (#
 		}),
 	);
 
+	it.effect(
+		"an index.md that is a FIFO is there and unreadable, itself or behind a link inside the bundle (#704)",
+		() =>
+			Effect.gen(function* () {
+				const pipe = MemoryFileSystem.special("FIFO");
+				const linked = { [INDEX]: MemoryFileSystem.symlink(`${BUNDLE}/pipe`), [`${BUNDLE}/pipe`]: pipe };
+				for (const seed of [{ [INDEX]: pipe }, linked]) {
+					assert.deepStrictEqual(yield* run(seed), { indexPath: INDEX, indexExists: true, indexUnreadable: true });
+				}
+			}),
+	);
+
 	it.effect("cuts the text at 2,000,000 bytes and reports the whole size", () =>
 		Effect.gen(function* () {
 			const big = `# Index\n${"x".repeat(2_100_000)}\n`;

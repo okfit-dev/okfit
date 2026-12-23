@@ -1,8 +1,9 @@
 import { GlobPattern, GlobPatternOptions } from "@effected/glob";
 import type { DescendError, SkippedLink } from "@effected/walker";
 import { descend } from "@effected/walker";
-import type { FileSystem, Path, PlatformError } from "effect";
-import { Effect } from "effect";
+import type { PlatformError } from "effect";
+import { Effect, FileSystem, Path } from "effect";
+import { isSpecial } from "../ConfinedRead.js";
 
 /**
  * Walker's default prune list (`walker/src/Descend.ts:64`), kept for D-8.
@@ -57,6 +58,8 @@ export interface WalkResult {
 	readonly files: ReadonlyArray<string>;
 	readonly links: ReadonlyArray<SkippedLink>;
 	readonly unreadable: ReadonlyArray<UnreadableDirectory>;
+	/** Every FIFO, socket and device in a directory the walk read, itself or (also in `links`) through a link. */
+	readonly specials: ReadonlyArray<string>;
 }
 
 /**
@@ -74,12 +77,25 @@ export const walk = (
 		const pattern = yield* GlobPattern.compile("**/*", GlobPatternOptions.make({ dot: options.includeHidden })).pipe(
 			Effect.orDie,
 		);
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		// The walker matches regular files only and reports nothing for an entry that is neither a file nor a directory, so
+		// the answers to its own `lstat` of each entry, and `stat` of each link, are where one is seen.
+		const specials = new Set<string>();
+		const seen =
+			(ask: FileSystem.FileSystem["stat"]): FileSystem.FileSystem["stat"] =>
+			(target) =>
+				Effect.map(ask(target), (info) => {
+					if (isSpecial(info.type)) specials.add(path.relative(options.root, target).split(path.sep).join("/"));
+					return info;
+				});
+		const watched: FileSystem.FileSystem = { ...fs, stat: seen(fs.stat), lstat: seen(fs.lstat) };
 		const result = yield* descend(pattern, {
 			cwd: options.root,
 			maxDepth: options.maxDepth,
 			prune: [...options.prune],
 			onUnreadable: "record",
-		});
+		}).pipe(Effect.provideService(FileSystem.FileSystem, watched));
 		const root = result.unreadable.find((entry) => entry.path === "");
 		if (root !== undefined) {
 			// W-2: "record" never fails an unreadable root; surface its recorded `PlatformError`.
@@ -88,5 +104,5 @@ export const walk = (
 		const unreadable = result.unreadable
 			.map((entry) => ({ path: entry.path, reason: entry.cause.reason._tag }))
 			.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-		return { files: result.matches, links: result.links, unreadable };
+		return { files: result.matches, links: result.links, unreadable, specials: [...specials].sort() };
 	});

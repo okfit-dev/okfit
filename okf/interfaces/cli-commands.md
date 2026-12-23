@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T22:14:04Z
+  at: 2026-12-23T23:39:32Z
 tags:
   - architecture
 verified:
@@ -79,7 +79,7 @@ verified:
     at: 2026-12-23T22:36:54Z
 x-okfit-integrity:
   generated:
-    body: e137aac0d9d00639
+    body: 04549e0a17fd211e
   verified:
     by: human:spencer
     at: 2026-12-23T22:36:54Z
@@ -766,8 +766,8 @@ error (`VerifyConceptNotFoundError`), the batch and revoke skips and the `sync -
 resolved, and `symlinked` for one that stays inside; the `symlink-escape` text does not tell you to verify, revoke or
 name the file the link points to. Each write is confined to the bundle root. A link swapped in after the plan is met first by the stale
 check, which reads every target as it now stands, following the link: when the link's destination holds different text
-than the plan was built from, sync fails `SyncPlanStaleError` (exit `3`, nothing written, re-run sync; the check opens
-the destination, so a FIFO or device there can block it). When the destination holds the very text the plan was built
+than the plan was built from, sync fails `SyncPlanStaleError` (exit `3`, nothing written, re-run sync; a FIFO or a
+device there is refused, not waited on). When the destination holds the very text the plan was built
 from, the write itself is refused and the file moves from `written` to `skipped` (`symlink-escape`, or `symlinked` for a
 link that stays inside), with the file it points to unchanged. A link swapped in between the kit's last check and its
 rename call can still redirect that one call, as for `mv`, `verify` and `sync --publication`.
@@ -1526,6 +1526,13 @@ not exist is a hard failure, exit `3` (the Config discovery section of
 | `2` | One or more conformance errors |
 | `1` | One or more lint or profile errors; for `okfit bundles`, a git failure on a checkout (an invalid checkout is `64`); for `okfit bundles submit`, a conflict, an invalid edited tree or a failed step; for `okfit lint` and `okfit validate` with `--require-secrets`, a bundle that was not checked for secrets |
 | `0` | Otherwise |
+
+okfit reads regular files only. A FIFO, a socket or a device at a path a command
+reads, itself or behind a link, never holds the command up. At a `.md` path of a
+bundle it is the finding `walk-unreadable` (`symlink-escape` when a link leads to
+it outside the bundle) and the file is left out; at a file the command cannot do
+without, such as the config or an index `sync` would write, the command ends
+with exit `3` and a message that names the file.
 
 A usage error (`64`) prints its help and parse errors on stderr and leaves
 stdout empty, so a hook that parses stdout as JSON never sees help text;

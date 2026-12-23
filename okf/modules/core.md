@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T22:14:04Z
+  at: 2026-12-23T23:39:32Z
 x-okfit-integrity:
   generated:
-    body: a253ec3e3c7f2323
+    body: eb5d2f13887b98f1
 ---
 
 # Core
@@ -78,7 +78,10 @@ fence; and `footnote-undefined` reads the parser's
 `internal/walk.ts` is now a thin adapter over `@effected/walker`'s
 `descend(pattern, { onUnreadable: "record" })` rather than a hand-rolled
 recursion (`packages/core/src/internal/walk.ts:62-92`): unreadable
-subdirectories still become sorted `walk-unreadable` diagnostics (a file that changed under the read is `read-changed`, never `walk-unreadable`), an
+subdirectories still become sorted `walk-unreadable` diagnostics (a file that changed under the read is `read-changed`, never `walk-unreadable`; a `.md` path that is a FIFO, a
+socket or a device is `walk-unreadable` and is never opened, and one behind a link out of the bundle is
+`symlink-escape`: the walker reports none of them, so the adapter sees them in the walker's own `lstat` and `stat`
+answers), an
 unreadable root fails with the `PlatformError` the walker recorded, which
 `Bundle.load` maps to `BundleReadError`, and the walker's `links` report
 (directory links it did not enter, dangling links) is passed through for
