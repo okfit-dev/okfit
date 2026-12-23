@@ -34,7 +34,7 @@ sources:
     title: "ci: run CLI e2e tests in their own job against a built CLI instead of tsx spawns"
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T07:04:20Z
+  at: 2026-12-23T07:26:01Z
 verified:
   - by: human:spencer
     at: 2026-12-10T03:07:45Z
@@ -44,7 +44,7 @@ verified:
     at: 2026-12-22T19:28:53Z
 x-okfit-integrity:
   generated:
-    body: cd7ea6a11692cac8
+    body: cf315fa523bc9aee
   verified:
     by: human:spencer
     at: 2026-12-22T19:28:53Z
@@ -105,17 +105,17 @@ reader, so the list is kept by hand: running the `fast` and `e2e` tiers with
 The tier holds Vitest files only. The one BATS case that reads the bundle, in
 `plugin/__test__/session-start-orientation.bats`, is tagged `okf`: `test:bats`
 leaves it out and `test:bats:okf` runs it. It fails, and does not skip, when the
-bundle or the built CLI is missing, so it cannot pass without having looked.
+bundle or the okfit CLI is missing, so it cannot pass without having looked.
 
 **The e2e and okf tiers run apart from the fast tier, and the release tier
 apart from all three.** The Savvy Web bot plans a pull request's checks from the recipe
 `npm-library@1` and dispatches `.github/workflows/silk.yml` on `main` once per
 lane. The lanes run side by side, so they cost the slowest and not their sum:
 `Quality` (Conventional Commits, PR Title, DCO, Markdown, Code Quality),
-`Build` (`ci:build`, then `test:bats` as Shell Tests), `Test` 1 to 3
-(`ci:test --shard=i/3`), `E2E` 1 to 3 (`ci:test:e2e --shard=i/3`) and the OKF
-lane (`ci:okf`), the one lane that runs okfit's checks of `okf/`. The shard
-counts are recipe settings the bot holds, not this repository. The bot reports
+`Build` (`ci:build`), `Shell Tests` (`test:bats`, with no build before it),
+`Test` 1 to 3 (`ci:test --shard=i/3`), `E2E` 1 to 3
+(`ci:test:e2e --shard=i/3`) and the OKF lane (`ci:okf`), the one lane that runs
+okfit's checks of `okf/`. The shard counts are recipe settings the bot holds, not this repository. The bot reports
 one summary check, `Savvy Web`, and also runs the recipe on each push to
 `main`; those runs fill the shared Turbo cache. The `Build` lane type-checks
 every package, test files included, and builds it, which the tiers do not do
@@ -193,8 +193,8 @@ TypeScript driver.[^built-siblings]
   `lib/scripts/test-tiers.ts`.
 - A test that reads this repository's own `okf/` goes in a file of its own,
   added to `OKF_TESTS` in the same script. A BATS case that does is tagged
-  `okf`; `test:bats:okf` in `package.json` names the files it runs, so a tagged
-  case in another file is added there.
+  `okf`; `test:bats:okf` searches every BATS file under `plugin/__test__/` for
+  the tag.
 - A new package whose bin an e2e file spawns, or a new `@okfit/*` dependency of one,
   is added to `E2E_BUILDS` in `lib/scripts/test-builds.ts`; a test fails when the
   list misses a package in the bins' dependency closure.

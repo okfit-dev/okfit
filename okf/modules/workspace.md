@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T07:04:20Z
+  at: 2026-12-23T07:26:01Z
 x-okfit-integrity:
   generated:
-    body: cf6114ead8750dea
+    body: 24199a9d50d4f7c0
   verified:
     by: human:spencer
     at: 2026-12-22T19:28:53Z
@@ -111,9 +111,10 @@ okfit's monorepo root holds the seven `packages/*` workspace packages (`core`,
     own `okf/`, named in `OKF_TESTS`. `ci:okf` is the bot's OKF lane, the one
     lane that runs okfit's checks of `okf/`.
   - `Build` is not a tier: the bot's `Build` lane runs `ci:build` on every pull
-    request, which type-checks and builds every package, and then `test:bats`
-    as Shell Tests, without the one case that reads `okf/`. The tiers build only what their tests read, so this lane is
-    what covers the rest.
+    request, which type-checks and builds every package. The tiers build only
+    what their tests read, so this lane is what covers the rest.
+  - `Shell Tests` is a lane of its own, beside `Build` with no build before it:
+    it runs `test:bats`, without the one case that reads `okf/`.
   - The bot's lanes are dispatches of `.github/workflows/silk.yml` on `main`,
     planned from the recipe `npm-library@1` and reported as one summary check,
     `Savvy Web`; see [Tests run in tiers](../decisions/test-tiers.md).
@@ -124,7 +125,7 @@ okfit's monorepo root holds the seven `packages/*` workspace packages (`core`,
 - `pnpm test:bats` -- BATS for the plugin's shell scripts, except the one case
   tagged `okf`, which reads `okf/`.
 - `pnpm test:bats:okf` -- that case alone; it fails when the bundle or the
-  built CLI is missing.
+  okfit CLI is missing.
 - `pnpm okf:check` -- the bundle gate (`lib/okf-check.mjs`): `okfit validate` over `okf/` (errors fail;
   warnings are reported only, as annotations) plus `okfit sync --dry-run`
   (fails when sync would write anything). Bundle content is gated here, not in
