@@ -10,10 +10,10 @@ tags:
   - release
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T04:04:26Z
+  at: 2026-12-23T01:07:39Z
 x-okfit-integrity:
   generated:
-    body: d2d65108d092e4a2
+    body: 884c87cae9ee790f
 ---
 
 # VS Code Extension
@@ -92,8 +92,9 @@ methods).
 - `src/resolve-server.ts` -- `resolveServer`: the pure, priority-ordered
   candidate-list builder plus the bundled launch's own host-Node check
   (Server resolution below).
-- `src/node-on-path.ts` -- `findNodeOnPath`: the pure walk that finds the `node` the
-  bundled server runs on when the host Node is too old (Server resolution below).
+- `src/node-on-path.ts` -- `findNodeOnPath`: finds, with the kit's `ExecutableLookup`, the `node` the
+  bundled server runs on when the host Node is too old (Server resolution below). `client.ts` imports it on
+  demand, so it is its own chunk (`dist/node-on-path.js`) and the Effect runtime it brings loads only on such a host.
 - `src/grant-action.ts` and `src/grant-terminal.ts` -- the quick fix on a
   `profile-code-skipped` diagnostic (Views and commands below): `grantActionFor` is the pure
   decision over the diagnostic's `data.held.remedy`, `registerGrantAction` registers the code
@@ -216,7 +217,7 @@ below it, it launches as `{ kind: "command", command: <absolute node>, args:
 Node `24.11+` outside every workspace folder, with a note explaining why. `node-on-path.ts#findNodeOnPath` walks the extension host's own
 `PATH` and keeps only absolute entries, because a bare `node` is resolved by the operating system and a workspace can shape what it
 finds (a relative or empty `PATH` entry, a `node` file beside the folder); it refuses a `node` whose own, directory or real path lies
-inside a workspace folder. The server is never started from the workspace folder as its working directory (`vscode-languageclient`
+inside a workspace folder, one below a directory with a workspace folder's identity (another spelling of it), one with no execute bit and one it cannot read. The server is never started from the workspace folder as its working directory (`vscode-languageclient`
 defaults to it), and in an untrusted workspace `PATH` is not read at all: with no safe `node` the extension starts no server and says so, until the
 workspace is trusted. The check is made once, before the spawn; a `PATH` entry outside the workspace that other users can write, and a swap
 between the check and the spawn, remain, and the `node` found is not version-checked.

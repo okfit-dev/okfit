@@ -9,11 +9,11 @@ const identityRealPath = (p: string) => p;
 // the pre-existing setting/workspace/bundled resolution order unchanged.
 const modernNode = "24.18.1";
 // A `node` outside every workspace folder; only an older-than-floor host asks for it.
-const safeNode = () => ({ node: "/usr/bin/node", rejected: 0 });
+const safeNode = async () => ({ node: "/usr/bin/node", rejected: 0 });
 
 describe("resolveServer", () => {
-	it("prefers the setting when the path exists", () => {
-		const { candidates, notes } = resolveServer({
+	it("prefers the setting when the path exists", async () => {
+		const { candidates, notes } = await resolveServer({
 			folders: [{ path: "/w", settingPath: "/opt/okfit-lsp" }],
 			bundledModule: bundled,
 			exists: existsIn(["/opt/okfit-lsp", "/w/node_modules/.bin/okfit-lsp"]),
@@ -28,8 +28,8 @@ describe("resolveServer", () => {
 		expect(notes).toEqual([]);
 	});
 
-	it("falls through a missing setting path with one note", () => {
-		const { candidates, notes } = resolveServer({
+	it("falls through a missing setting path with one note", async () => {
+		const { candidates, notes } = await resolveServer({
 			folders: [{ path: "/w", settingPath: "/nope" }],
 			bundledModule: bundled,
 			exists: existsIn(["/w/node_modules/.bin/okfit-lsp"]),
@@ -45,8 +45,8 @@ describe("resolveServer", () => {
 		expect(notes[0]).toContain("/nope");
 	});
 
-	it("uses every workspace folder that has a local okfit-lsp, in window order, before the bundled server", () => {
-		const { candidates } = resolveServer({
+	it("uses every workspace folder that has a local okfit-lsp, in window order, before the bundled server", async () => {
+		const { candidates } = await resolveServer({
 			folders: [
 				{ path: "/a", settingPath: undefined },
 				{ path: "/b", settingPath: undefined },
@@ -66,8 +66,8 @@ describe("resolveServer", () => {
 		]);
 	});
 
-	it("lists both folders' local servers in window order, then the bundled server", () => {
-		const { candidates } = resolveServer({
+	it("lists both folders' local servers in window order, then the bundled server", async () => {
+		const { candidates } = await resolveServer({
 			folders: [
 				{ path: "/a", settingPath: undefined },
 				{ path: "/b", settingPath: undefined },
@@ -88,8 +88,8 @@ describe("resolveServer", () => {
 		]);
 	});
 
-	it("outranks a first folder's local server with a second folder's setting", () => {
-		const { candidates } = resolveServer({
+	it("outranks a first folder's local server with a second folder's setting", async () => {
+		const { candidates } = await resolveServer({
 			folders: [
 				{ path: "/a", settingPath: undefined },
 				{ path: "/b", settingPath: "/opt/okfit-lsp" },
@@ -112,8 +112,8 @@ describe("resolveServer", () => {
 		});
 	});
 
-	it("adds a note for a missing setting path on one folder without blocking another folder's setting", () => {
-		const { candidates, notes } = resolveServer({
+	it("adds a note for a missing setting path on one folder without blocking another folder's setting", async () => {
+		const { candidates, notes } = await resolveServer({
 			folders: [
 				{ path: "/a", settingPath: "/nope" },
 				{ path: "/b", settingPath: "/opt/okfit-lsp" },
@@ -132,8 +132,8 @@ describe("resolveServer", () => {
 		expect(notes[0]).toContain("/nope");
 	});
 
-	it("dedupes two folders' identical serverPath settings, keeping the first folder's own path string", () => {
-		const { candidates } = resolveServer({
+	it("dedupes two folders' identical serverPath settings, keeping the first folder's own path string", async () => {
+		const { candidates } = await resolveServer({
 			folders: [
 				{ path: "/a", settingPath: "/opt/okfit-lsp" },
 				{ path: "/b", settingPath: "/opt/okfit-lsp" },
@@ -153,8 +153,8 @@ describe("resolveServer", () => {
 		]);
 	});
 
-	it("dedupes two folders' serverPath settings that resolve to the same real path", () => {
-		const { candidates } = resolveServer({
+	it("dedupes two folders' serverPath settings that resolve to the same real path", async () => {
+		const { candidates } = await resolveServer({
 			folders: [
 				{ path: "/a", settingPath: "/opt/okfit-lsp" },
 				{ path: "/b", settingPath: "/opt/link-to-okfit-lsp" },
@@ -174,8 +174,8 @@ describe("resolveServer", () => {
 		]);
 	});
 
-	it("dedupes two folders' local servers that resolve to the same real path", () => {
-		const { candidates } = resolveServer({
+	it("dedupes two folders' local servers that resolve to the same real path", async () => {
+		const { candidates } = await resolveServer({
 			folders: [
 				{ path: "/a", settingPath: undefined },
 				{ path: "/link-to-a", settingPath: undefined },
@@ -195,8 +195,8 @@ describe("resolveServer", () => {
 		]);
 	});
 
-	it("falls back to the bundled server when nothing else exists", () => {
-		const { candidates } = resolveServer({
+	it("falls back to the bundled server when nothing else exists", async () => {
+		const { candidates } = await resolveServer({
 			folders: [{ path: "/a", settingPath: undefined }],
 			bundledModule: bundled,
 			exists: () => false,
@@ -210,8 +210,8 @@ describe("resolveServer", () => {
 		expect(candidates).toEqual([{ kind: "module", module: bundled, source: "bundled" }]);
 	});
 
-	it("treats a whitespace-only setting as unset", () => {
-		const { candidates, notes } = resolveServer({
+	it("treats a whitespace-only setting as unset", async () => {
+		const { candidates, notes } = await resolveServer({
 			folders: [{ path: "/a", settingPath: "   " }],
 			bundledModule: bundled,
 			exists: () => false,
@@ -226,8 +226,8 @@ describe("resolveServer", () => {
 		expect(notes).toEqual([]);
 	});
 
-	it("never returns an empty candidate list", () => {
-		const { candidates } = resolveServer({
+	it("never returns an empty candidate list", async () => {
+		const { candidates } = await resolveServer({
 			folders: [],
 			bundledModule: bundled,
 			exists: () => false,
@@ -242,8 +242,8 @@ describe("resolveServer", () => {
 	});
 
 	describe("bundled launch vs. the host Node version (I6)", () => {
-		it("launches the bundled server in-process when the host Node satisfies the floor", () => {
-			const { candidates, notes } = resolveServer({
+		it("launches the bundled server in-process when the host Node satisfies the floor", async () => {
+			const { candidates, notes } = await resolveServer({
 				folders: [],
 				bundledModule: bundled,
 				exists: () => false,
@@ -258,8 +258,8 @@ describe("resolveServer", () => {
 			expect(notes).toEqual([]);
 		});
 
-		it("falls back to an absolute node outside the workspace, run from the extension's own directory, with a note", () => {
-			const { candidates, notes } = resolveServer({
+		it("falls back to an absolute node outside the workspace, run from the extension's own directory, with a note", async () => {
+			const { candidates, notes } = await resolveServer({
 				folders: [],
 				bundledModule: bundled,
 				exists: () => false,
@@ -283,9 +283,9 @@ describe("resolveServer", () => {
 			expect(notes[0]).toContain("22.15.0");
 		});
 
-		it("never asks for a node on a host that satisfies the floor", () => {
+		it("never asks for a node on a host that satisfies the floor", async () => {
 			let asked = 0;
-			resolveServer({
+			await resolveServer({
 				folders: [],
 				bundledModule: bundled,
 				exists: () => false,
@@ -293,7 +293,7 @@ describe("resolveServer", () => {
 				hostNode: modernNode,
 				readVersion: () => undefined,
 				minServerVersion: "0.0.0",
-				findNode: () => {
+				findNode: async () => {
 					asked += 1;
 					return safeNode();
 				},
@@ -302,8 +302,8 @@ describe("resolveServer", () => {
 			expect(asked).toBe(0);
 		});
 
-		it("starts nothing, with a note, when no node outside the workspace exists", () => {
-			const { candidates, notes } = resolveServer({
+		it("starts nothing, with a note, when no node outside the workspace exists", async () => {
+			const { candidates, notes } = await resolveServer({
 				folders: [],
 				bundledModule: bundled,
 				exists: () => false,
@@ -311,7 +311,7 @@ describe("resolveServer", () => {
 				hostNode: "22.15.0",
 				readVersion: () => undefined,
 				minServerVersion: "0.0.0",
-				findNode: () => ({ node: undefined, rejected: 0 }),
+				findNode: async () => ({ node: undefined, rejected: 0 }),
 				trusted: true,
 			});
 			expect(candidates).toEqual([]);
@@ -319,8 +319,8 @@ describe("resolveServer", () => {
 			expect(notes[1]).toContain("no node");
 		});
 
-		it("says how many nodes inside the workspace it refused", () => {
-			const { candidates, notes } = resolveServer({
+		it("says how many nodes inside the workspace it refused", async () => {
+			const { candidates, notes } = await resolveServer({
 				folders: [],
 				bundledModule: bundled,
 				exists: () => false,
@@ -328,15 +328,15 @@ describe("resolveServer", () => {
 				hostNode: "22.15.0",
 				readVersion: () => undefined,
 				minServerVersion: "0.0.0",
-				findNode: () => ({ node: undefined, rejected: 2 }),
+				findNode: async () => ({ node: undefined, rejected: 2 }),
 				trusted: true,
 			});
 			expect(candidates).toEqual([]);
 			expect(notes[1]).toContain("refused 2");
 		});
 
-		it("treats a host Node exactly at the floor as satisfying it", () => {
-			const { candidates, notes } = resolveServer({
+		it("treats a host Node exactly at the floor as satisfying it", async () => {
+			const { candidates, notes } = await resolveServer({
 				folders: [],
 				bundledModule: bundled,
 				exists: () => false,
@@ -353,8 +353,8 @@ describe("resolveServer", () => {
 	});
 
 	describe("version-gated workspace candidates", () => {
-		it("drops a workspace candidate whose version is older than minServerVersion and reports it", () => {
-			const { candidates, outdated } = resolveServer({
+		it("drops a workspace candidate whose version is older than minServerVersion and reports it", async () => {
+			const { candidates, outdated } = await resolveServer({
 				folders: [{ path: "/a", settingPath: undefined }],
 				bundledModule: bundled,
 				exists: existsIn(["/a/node_modules/.bin/okfit-lsp"]),
@@ -369,8 +369,8 @@ describe("resolveServer", () => {
 			expect(outdated).toEqual([{ folder: "/a", version: "0.1.0" }]);
 		});
 
-		it("keeps a workspace candidate whose version equals minServerVersion", () => {
-			const { candidates, outdated } = resolveServer({
+		it("keeps a workspace candidate whose version equals minServerVersion", async () => {
+			const { candidates, outdated } = await resolveServer({
 				folders: [{ path: "/a", settingPath: undefined }],
 				bundledModule: bundled,
 				exists: existsIn(["/a/node_modules/.bin/okfit-lsp"]),
@@ -385,8 +385,8 @@ describe("resolveServer", () => {
 			expect(outdated).toEqual([]);
 		});
 
-		it("keeps a workspace candidate whose version is newer than minServerVersion", () => {
-			const { candidates, outdated } = resolveServer({
+		it("keeps a workspace candidate whose version is newer than minServerVersion", async () => {
+			const { candidates, outdated } = await resolveServer({
 				folders: [{ path: "/a", settingPath: undefined }],
 				bundledModule: bundled,
 				exists: existsIn(["/a/node_modules/.bin/okfit-lsp"]),
@@ -401,8 +401,8 @@ describe("resolveServer", () => {
 			expect(outdated).toEqual([]);
 		});
 
-		it("keeps a workspace candidate whose version could not be determined (unknown)", () => {
-			const { candidates, outdated } = resolveServer({
+		it("keeps a workspace candidate whose version could not be determined (unknown)", async () => {
+			const { candidates, outdated } = await resolveServer({
 				folders: [{ path: "/a", settingPath: undefined }],
 				bundledModule: bundled,
 				exists: existsIn(["/a/node_modules/.bin/okfit-lsp"]),
@@ -417,8 +417,8 @@ describe("resolveServer", () => {
 			expect(outdated).toEqual([]);
 		});
 
-		it("exempts a setting candidate from the version gate even when its version is older", () => {
-			const { candidates, outdated } = resolveServer({
+		it("exempts a setting candidate from the version gate even when its version is older", async () => {
+			const { candidates, outdated } = await resolveServer({
 				folders: [{ path: "/a", settingPath: "/opt/okfit-lsp" }],
 				bundledModule: bundled,
 				exists: existsIn(["/opt/okfit-lsp"]),
@@ -438,9 +438,9 @@ describe("resolveServer", () => {
 			expect(outdated).toEqual([]);
 		});
 
-		it("calls readVersion with each folder's path, not the resolved bin path", () => {
+		it("calls readVersion with each folder's path, not the resolved bin path", async () => {
 			const seen: Array<string> = [];
-			resolveServer({
+			await resolveServer({
 				folders: [
 					{ path: "/a", settingPath: undefined },
 					{ path: "/b", settingPath: undefined },
@@ -460,8 +460,8 @@ describe("resolveServer", () => {
 			expect(seen).toEqual(["/a", "/b"]);
 		});
 
-		it("reports multiple outdated folders in window order", () => {
-			const { outdated } = resolveServer({
+		it("reports multiple outdated folders in window order", async () => {
+			const { outdated } = await resolveServer({
 				folders: [
 					{ path: "/a", settingPath: undefined },
 					{ path: "/b", settingPath: undefined },
@@ -495,16 +495,16 @@ describe("resolveServer", () => {
 			trusted: true,
 		};
 
-		it("resolves only the bundled server: no setting path and no workspace okfit-lsp", () => {
-			const { candidates, notes, outdated } = resolveServer({ ...hostile, trusted: false });
+		it("resolves only the bundled server: no setting path and no workspace okfit-lsp", async () => {
+			const { candidates, notes, outdated } = await resolveServer({ ...hostile, trusted: false });
 			expect(candidates).toEqual([{ kind: "module", module: bundled, source: "bundled" }]);
 			expect(notes).toEqual([]);
 			expect(outdated).toEqual([]);
 		});
 
-		it("never looks at the workspace: no existence check, no version read, no real path", () => {
+		it("never looks at the workspace: no existence check, no version read, no real path", async () => {
 			const touched: Array<string> = [];
-			resolveServer({
+			await resolveServer({
 				...hostile,
 				trusted: false,
 				exists: (path) => {
@@ -523,13 +523,13 @@ describe("resolveServer", () => {
 			expect(touched).toEqual([]);
 		});
 
-		it("never launches a PATH node on an older host: nothing starts until the workspace is trusted, and PATH is not read", () => {
+		it("never launches a PATH node on an older host: nothing starts until the workspace is trusted, and PATH is not read", async () => {
 			let asked = 0;
-			const { candidates, notes } = resolveServer({
+			const { candidates, notes } = await resolveServer({
 				...hostile,
 				trusted: false,
 				hostNode: "22.0.0",
-				findNode: () => {
+				findNode: async () => {
 					asked += 1;
 					return safeNode();
 				},
@@ -539,14 +539,14 @@ describe("resolveServer", () => {
 			expect(notes.join("\n")).toContain("trust the workspace");
 		});
 
-		it("is unchanged when the workspace is trusted: the setting, then the workspace bin, then the bundled server", () => {
-			const { candidates } = resolveServer({ ...hostile, trusted: true });
+		it("is unchanged when the workspace is trusted: the setting, then the workspace bin, then the bundled server", async () => {
+			const { candidates } = await resolveServer({ ...hostile, trusted: true });
 			expect(candidates.map((candidate) => candidate.source)).toEqual(["setting", "workspace", "bundled"]);
 		});
 	});
 
 	describe("outdatedNotice", () => {
-		it("pins the exact notice wording", () => {
+		it("pins the exact notice wording", async () => {
 			expect(outdatedNotice(1, "0.3.0")).toBe(
 				"okfit in 1 workspace folder(s) is older than this extension (needs @okfit/lsp 0.3.0); upgrade okfit there. Using the bundled server.",
 			);

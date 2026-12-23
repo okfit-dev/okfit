@@ -17,6 +17,9 @@ export default defineConfig([
 		// tsdown's platform:"node" default (fixedExtension: true) would otherwise force
 		// .mjs regardless, which does not match the "main": "./dist/extension.js" manifest.
 		fixedExtension: false,
+		// `client.ts` imports `node-on-path.ts` on demand (only an old host Node needs it), so it is a chunk of its own,
+		// here with a fixed name. .vscodeignore ships every `dist/*.js`.
+		outputOptions: { chunkFileNames: "[name].js" },
 		define: {
 			"process.env.__OKFIT_LSP_VERSION__": JSON.stringify(lspPkg.version),
 		},

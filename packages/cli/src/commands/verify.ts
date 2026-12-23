@@ -1,4 +1,4 @@
-import { CliFormat, CliInteractive, Doc } from "@effected/cli-kit";
+import { CliInteractive, Doc } from "@effected/cli-kit";
 import { Git } from "@effected/git";
 import { CurrentDistribution } from "@effected/kit";
 import { Bundle, GENERATED_AT_TOLERANCE_TEXT, Timestamp } from "@okfit/core";
@@ -24,6 +24,7 @@ import { Argument, Command, Flag } from "effect/cli";
 import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
 import { actingBundles, holdingBundle, printSources, printUnavailable, resolveSet } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
+import { printJson } from "../internal/printJson.js";
 import { rootFlag } from "../internal/root.js";
 import { dataRoot } from "../render/human.js";
 import { humanRevokeDoc, humanRevokeSkipped, humanVerifyDoc } from "../render/verify.js";
@@ -304,7 +305,7 @@ export const verifyCommand = Command.make(
 					);
 					if (input.format === "json") {
 						// R2: one target keeps the bare object; several are an array of the same envelopes.
-						yield* CliFormat.printJson(ids.length === 1 ? envelopes[0] : envelopes, { indent: 0 });
+						yield* printJson(ids.length === 1 ? envelopes[0] : envelopes);
 					} else {
 						for (const result of results) {
 							yield* Doc.print(
@@ -392,7 +393,7 @@ export const verifyCommand = Command.make(
 						// exactOptionalPropertyTypes: omit the key rather than set it to undefined.
 						...(Option.isSome(distribution) ? { distribution: distribution.value } : {}),
 					});
-					yield* CliFormat.printJson(Schema.encodeSync(VerifyEnvelope)(envelope), { indent: 0 });
+					yield* printJson(Schema.encodeSync(VerifyEnvelope)(envelope));
 				} else {
 					yield* Doc.print(
 						humanVerifyDoc({
@@ -425,9 +426,7 @@ export const verifyCommand = Command.make(
 			// third copy of an idiom already in validate.ts and context.ts.
 			if (input.format === "json") {
 				return yield* body.pipe(
-					Effect.tapError((error) =>
-						CliFormat.printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)), { indent: 0 }),
-					),
+					Effect.tapError((error) => printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)))),
 				);
 			}
 			return yield* body;

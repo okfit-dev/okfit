@@ -39,6 +39,12 @@ export const moduleText = (key: string, message = "a module"): string =>
 		"",
 	].join("\n");
 
+/**
+ * Written beside each profile module: the repository's tests run under tsx, which reads a `.js` file with no such marker as
+ * CommonJS, and Node then answers every later version of it from its cache. Node alone reads the module's own syntax.
+ */
+const MODULE_MARKER = '{ "type": "module" }\n';
+
 /** Makes the fixture project name a path profile `prof` whose module counts under `key`. */
 export const addPathProfile = (root: string, key: string, files: { readonly module?: string } = {}) =>
 	Effect.promise(async () => {
@@ -46,6 +52,7 @@ export const addPathProfile = (root: string, key: string, files: { readonly modu
 		await mkdir(join(root, "prof"), { recursive: true });
 		await writeFile(join(root, "prof", "okfit-profile.toml"), MANIFEST.replace("./checks.js", `./${module}`), "utf8");
 		await writeFile(join(root, "prof", module), moduleText(key), "utf8");
+		await writeFile(join(root, "prof", "package.json"), MODULE_MARKER, "utf8");
 		await appendFile(
 			join(root, ".okfit.toml"),
 			'\n[profiles]\nallow_code = true\n\n[bundle]\npath = "okf"\n\n[bundle.profile]\npath = "prof"\n',
@@ -58,6 +65,7 @@ export const linkProfileOutside = (root: string, key: string, outside: string) =
 		await mkdir(outside, { recursive: true });
 		await writeFile(join(outside, "okfit-profile.toml"), MANIFEST, "utf8");
 		await writeFile(join(outside, "checks.js"), moduleText(key), "utf8");
+		await writeFile(join(outside, "package.json"), MODULE_MARKER, "utf8");
 		await rm(join(root, "prof"), { recursive: true, force: true });
 		await symlink(outside, join(root, "prof"));
 		await appendFile(

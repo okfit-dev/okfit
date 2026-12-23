@@ -32,6 +32,7 @@
 	"dependencies": {
 		"@effect/platform-node": "catalog:effected:exact",
 		"@effected/app": "catalog:effected:exact",
+		"@effected/commands": "catalog:effected:exact",
 		"@effected/config-file": "catalog:effected:exact",
 		"@effected/facts": "catalog:effected:exact",
 		"@effected/files": "catalog:effected:exact",
@@ -41,6 +42,7 @@
 		"@effected/jsonc": "catalog:effected:exact",
 		"@effected/kit": "catalog:effected:exact",
 		"@effected/markdown": "catalog:effected:exact",
+		"@effected/package-json": "catalog:effected:exact",
 		"@effected/schemastore": "catalog:effected:exact",
 		"@effected/source": "catalog:effected:exact",
 		"@effected/store": "catalog:effected:exact",
@@ -54,7 +56,6 @@
 	},
 	"devDependencies": {
 		"@effect/vitest": "catalog:effected",
-		"@effected/commands": "catalog:effected",
 		"@effected/memfs": "catalog:effected",
 		"@effected/plugin": "catalog:effected",
 		"@effected/workspaces": "catalog:effected",

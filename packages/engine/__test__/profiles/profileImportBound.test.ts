@@ -15,7 +15,7 @@ import { writeTree } from "../utils/set.js";
 
 // Node never frees a module it has imported, so a process that imports every edit of a profile's module grows without
 // bound. The module's identity is the digest of its own text, and a manifest's edits import nothing; past a bound of
-// distinct versions per manifest the module is no longer imported, and the last good profile stays in force.
+// distinct versions the module is no longer imported, and the last good profile stays in force.
 
 const owned = (root: string): ProfileScope => ({
 	projectRoot: root,

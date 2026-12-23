@@ -12,7 +12,7 @@ import { DateTime, Duration, Effect, Layer, Option } from "effect";
 import { NO_PROFILE_PROSE } from "../../src/config/prose.js";
 import { selectBundles } from "../../src/config/set.js";
 import type { ExternalOutcome, ProfileRefusal, ProfileScope, ProfileSpec } from "../../src/profiles/external.js";
-import { MAX_MANIFEST_BYTES, PROFILE_IMPORT_TIMEOUT } from "../../src/profiles/external.js";
+import { MAX_MANIFEST_BYTES, MAX_MODULE_BYTES, PROFILE_IMPORT_TIMEOUT } from "../../src/profiles/external.js";
 import type { LoadedProfile } from "../../src/profiles/load.js";
 import type { ProfileResolverShape } from "../../src/profiles/resolver.js";
 import { ProfileResolver } from "../../src/profiles/resolver.js";
@@ -565,7 +565,7 @@ describe("a hostile module's answer is read defensively", { timeout: 60_000 }, (
 				const refusal = refusalOf(
 					yield* loadModule(
 						dir,
-						`export default () => { throw new Error("boom at /Users/jos\u00e9/\u00fcber/secret.txt and C:\\Users\\\u00e9l\\x"); };\n`,
+						`export default () => { throw new Error("boom at /Users/jos\u00e9/\u00fcber/secret.txt and C:\\\\Users\\\\\u00e9l\\\\x"); };\n`,
 					),
 				);
 				assert.include(refusal.message, "boom");
@@ -715,7 +715,7 @@ describe("what a profile path may name, and what its failures may say", { timeou
 				const refusal = refusalOf(yield* load(resolver, { path: "bad" }, owned(dir)));
 				assert.strictEqual(refusal.code, "profile-unloadable");
 				assert.include(refusal.message, "not valid TOML");
-				assert.match(refusal.message, /line 1, column 13/u);
+				assert.match(refusal.message, /InvalidValue at 1:13/u);
 				assert.notInclude(everything(refusal), SECRET);
 				assert.notInclude(everything(refusal), "API_TOKEN");
 			}),
@@ -745,6 +745,36 @@ describe("what a profile path may name, and what its failures may say", { timeou
 				assert.strictEqual(refusal.code, "profile-unloadable");
 				assert.notInclude(everything(refusal), SECRET);
 				assert.notInclude(everything(refusal), "token");
+			}),
+		),
+	);
+
+	it.effect("a package.json that is missing, too large, not JSON or not UTF-8 is refused with that reason", () =>
+		withDir("okfit-extprofile-", (dir) =>
+			Effect.gen(function* () {
+				const named = JSON.stringify({ name: "p", okfit: { profile: "./okfit-profile.toml" } });
+				yield* writeTree(dir, {
+					"node_modules/missing/README.md": "",
+					"node_modules/large/package.json": named + " ".repeat(MAX_MODULE_BYTES),
+					"node_modules/broken/package.json": "{",
+				});
+				const latin1 = join(dir, "node_modules", "latin1");
+				yield* Effect.promise(async () => {
+					await mkdir(latin1);
+					await writeFile(join(latin1, "package.json"), Buffer.from(named.replace('"p"', '"Jos\u00e9"'), "latin1"));
+				});
+				const resolver = yield* freshResolver;
+				for (const [name, reason] of [
+					["missing", "its package.json could not be read (missing)"],
+					["large", `its package.json is larger than ${MAX_MODULE_BYTES} bytes`],
+					["broken", "its package.json is not valid JSON in UTF-8"],
+					["latin1", "its package.json is not valid JSON in UTF-8"],
+				] as const) {
+					const refusal = refusalOf(yield* load(resolver, { package: name }, owned(dir)));
+					assert.strictEqual(refusal.code, "profile-unloadable", name);
+					assert.include(refusal.message, reason, name);
+					assert.notInclude(refusal.message, dir, name);
+				}
 			}),
 		),
 	);

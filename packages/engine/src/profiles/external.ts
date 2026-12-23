@@ -1,9 +1,11 @@
-import { pathToFileURL } from "node:url";
+import type { ModuleImportBudgetError, ModuleImportError } from "@effected/commands";
+import { ModuleImport } from "@effected/commands";
+import { PackageJsonFile } from "@effected/package-json";
 import { Toml } from "@effected/toml";
 import { Walker, confineReal } from "@effected/walker";
 import type { ProfileRegister } from "@okfit/core";
 import { Profile, readConfinedPrefix } from "@okfit/core";
-import { Duration, Effect, FileSystem, Option, Path, Result, Schema } from "effect";
+import { Duration, Effect, FileSystem, Option, Path, PlatformError, Redacted, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { countsAsUsers, ownerOf } from "../config/owner.js";
 import { scrubText } from "../failureText.js";
@@ -38,7 +40,7 @@ export const MAX_MODULE_BYTES = 1024 * 1024;
 export const PROFILE_IMPORT_TIMEOUT = Duration.seconds(5);
 
 /**
- * How many distinct versions of one profile's code module (by the digest of its text) a process imports, per manifest. Node
+ * How many distinct versions of one code module (by its real path and the digest of its text) a process imports. Node
  * never frees a module it has imported, so a process that imports every edit grows without bound; past this number the
  * module is not imported again (an earlier version still loads: it is already imported), the last good profile stays in
  * force when there is one, and the profile is refused with a reason that asks for a restart when there is not.
@@ -54,13 +56,13 @@ export const PROFILE_IMPORT_TIMEOUT = Duration.seconds(5);
 export const PROFILE_IMPORT_LIMIT = 64;
 
 /**
- * How many distinct manifests (by real path) a process counts imports for. The count behind {@link PROFILE_IMPORT_LIMIT} is
- * kept per manifest for the life of the process, so the number of manifests it holds is bounded too: a profile never
- * imported before is refused past this number, as the version bound refuses, and a manifest already counted still loads.
+ * How many distinct code modules (by real path) a process counts imports for. The count behind {@link PROFILE_IMPORT_LIMIT}
+ * is kept per module for the life of the process, so the number of modules it holds is bounded too: a module never
+ * imported before is refused past this number, as the version bound refuses, and one already counted still loads.
  *
  * @internal
  */
-export const PROFILE_IMPORT_MANIFEST_LIMIT = 256;
+export const PROFILE_IMPORT_MODULE_LIMIT = 256;
 
 /**
  * The file a profile directory holds.
@@ -222,13 +224,6 @@ const ENTRY_EXTENSIONS: ReadonlyArray<string> = [".js", ".mjs", ".ts", ".mts"];
 /** An npm package name, scoped or not: lowercase words, so nothing that reads as a URL, a path or a specifier. */
 const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/u;
 
-/** `package.json` as far as the loader reads it: the manifest it names under `okfit.profile`. */
-const PackageField = Schema.fromJsonString(
-	Schema.Struct({
-		okfit: Schema.optionalKey(Schema.Struct({ profile: Schema.optionalKey(Schema.String) })),
-	}),
-);
-
 /** A path, a message or a thrown value from a profile's own code, as one cleaned line with no absolute path in it. */
 const cleaned = (scope: ProfileScope, known: ReadonlyArray<string>, text: string): string => {
 	const labelled = scrubText(text, {
@@ -323,9 +318,27 @@ const locatePackage = (name: string, scope: ProfileScope) =>
 			const candidate = path.join(dir, "node_modules", name);
 			if (!(yield* fs.exists(candidate).pipe(Effect.orElseSucceed(() => false)))) continue;
 			const pkg = yield* confined(scope.confineRoot, candidate, "the package");
-			const text = yield* readText(pkg, path.join(pkg, "package.json"), MAX_MODULE_BYTES, "its package.json");
-			const decoded = Schema.decodeUnknownResult(PackageField)(text);
-			const manifestName = Result.isSuccess(decoded) ? decoded.success.okfit?.profile : undefined;
+			const field = yield* PackageJsonFile.readField(
+				path.join(pkg, "package.json"),
+				["okfit", "profile"],
+				Schema.String,
+				{ maxBytes: MAX_MODULE_BYTES, confineTo: pkg, links: "resolve" },
+			).pipe(
+				Effect.catchTags({
+					PackageJsonParseError: () => new Stop({ message: "its package.json is not valid JSON in UTF-8" }),
+					// A field that is not a string names no manifest.
+					PackageDecodeError: () => Effect.succeedNone,
+					PackageJsonNotFoundError: () => new Stop({ message: "its package.json could not be read (missing)" }),
+					PackageJsonReadError: (error) =>
+						new Stop({
+							message:
+								error.cause instanceof PlatformError.PlatformError && error.cause.reason._tag === "BadResource"
+									? `its package.json is larger than ${MAX_MODULE_BYTES} bytes`
+									: "its package.json could not be read",
+						}),
+				}),
+			);
+			const manifestName = Option.getOrUndefined(field);
 			if (manifestName === undefined || manifestName === "" || path.isAbsolute(manifestName)) {
 				return yield* new Stop({ message: 'its package.json names no manifest under "okfit": { "profile": ... }' });
 			}
@@ -402,57 +415,68 @@ const parseManifest = (text: string) =>
 		Effect.mapError((error) => {
 			const where = error.diagnostics
 				.slice(0, 3)
-				.map((d) => `${d.code} at line ${d.line + 1}, column ${d.character + 1}`)
+				.map((diagnostic) => diagnostic.describe({ content: false }))
 				.join("; ");
 			return new Stop({ message: `the manifest is not valid TOML (${where})`, soft: true });
 		}),
 	);
 
-/**
- * The digests of the module versions this process imported, per manifest real path: what {@link PROFILE_IMPORT_LIMIT} counts,
- * at most {@link PROFILE_IMPORT_MANIFEST_LIMIT} manifests of it.
- */
-const importedVersions = new Map<string, Set<string>>();
+/** What a refusal says when the process holds as many imported modules as it may ({@link ModuleImport.versioned}'s budget). */
+const importBudgetText = (limit: ModuleImportBudgetError["limit"]): string =>
+	limit === "versions"
+		? `this process has imported ${PROFILE_IMPORT_LIMIT} versions of the code module already, so this one is not imported: restart the process to load further edits`
+		: `this process has imported the code of ${PROFILE_IMPORT_MODULE_LIMIT} profiles already, so this one is not imported: restart the process to load it`;
 
-/**
- * Takes one import of the module version `moduleDigest` of the profile at `manifest`: `undefined` when it is already
- * imported or there is room for it, else why not (and nothing taken): the manifest has {@link PROFILE_IMPORT_LIMIT} other
- * versions, or the process counts {@link PROFILE_IMPORT_MANIFEST_LIMIT} other manifests.
- */
-const takeImport = (manifest: string, moduleDigest: string): "versions" | "manifests" | undefined => {
-	const counted = importedVersions.get(manifest);
-	if (counted?.has(moduleDigest) === true) return undefined;
-	if (counted === undefined && importedVersions.size >= PROFILE_IMPORT_MANIFEST_LIMIT) return "manifests";
-	if (counted !== undefined && counted.size >= PROFILE_IMPORT_LIMIT) return "versions";
-	importedVersions.set(manifest, (counted ?? new Set<string>()).add(moduleDigest));
-	return undefined;
+/** Why an import did not answer, in words; what the module threw is the author's own text, which the caller cleans. */
+const importFailureText = (error: ModuleImportError): string => {
+	if (error.reason === "timedOut") {
+		return `the code module did not finish importing within ${Duration.toSeconds(PROFILE_IMPORT_TIMEOUT)} seconds`;
+	}
+	return error.underlying === undefined
+		? "the code module could not be imported"
+		: `importing the code module threw: ${textOf(Redacted.value(error.underlying))}`;
 };
 
 /**
- * A profile code module's `register`, imported by a URL that carries the digest of the module's own text, so an edited
- * module is a new import and an edit of the manifest alone is not.
+ * A profile code module's `register`. The version is the digest of the module's own text, so an edited module is a new
+ * import and an edit of the manifest alone is not; the kit counts the versions, and one past the budget is not imported.
  */
-const importRegister = (real: string, moduleDigest: string) =>
-	Effect.tryPromise({
-		// The default export is read inside the guard: a module namespace's binding can throw (a binding read before it is set).
-		try: async () =>
-			((await import(`${pathToFileURL(real).href}?okfit=${moduleDigest}`)) as { readonly default?: unknown }).default,
-		catch: textOf,
+const importRegister = (
+	real: string,
+	moduleDigest: string,
+): Effect.Effect<
+	{ readonly register: ProfileRegister } | { readonly problem: string },
+	never,
+	FileSystem.FileSystem | Path.Path
+> =>
+	ModuleImport.versioned(real, {
+		digest: moduleDigest,
+		maxVersions: PROFILE_IMPORT_LIMIT,
+		maxModules: PROFILE_IMPORT_MODULE_LIMIT,
+		timeout: PROFILE_IMPORT_TIMEOUT,
 	}).pipe(
-		Effect.timeoutOption(PROFILE_IMPORT_TIMEOUT),
-		Effect.result,
-		Effect.map((result): { readonly register: ProfileRegister } | { readonly problem: string } => {
-			if (Result.isFailure(result)) return { problem: `importing the code module threw: ${result.failure}` };
-			if (Option.isNone(result.success)) {
-				return {
-					problem: `the code module did not finish importing within ${Duration.toSeconds(PROFILE_IMPORT_TIMEOUT)} seconds`,
-				};
-			}
-			const exported = result.success.value;
-			return typeof exported === "function"
+		Effect.flatMap((module) =>
+			// A module namespace's binding can throw when read (a binding read before it is set).
+			Effect.try({
+				try: () => (module as { readonly default?: unknown }).default,
+				catch: (cause) => `importing the code module threw: ${textOf(cause)}`,
+			}),
+		),
+		Effect.map((exported) =>
+			typeof exported === "function"
 				? { register: exported as ProfileRegister }
-				: { problem: "the code module has no default export that is a function" };
-		}),
+				: { problem: "the code module has no default export that is a function" },
+		),
+		Effect.catch((error) =>
+			Effect.succeed({
+				problem:
+					typeof error === "string"
+						? error
+						: error._tag === "ModuleImportBudgetError"
+							? importBudgetText(error.limit)
+							: importFailureText(error),
+			}),
+		),
 	);
 
 /**
@@ -466,7 +490,7 @@ export const loadTexts = (
 	scope: ProfileScope,
 	texts: ProfileTexts,
 	moduleDigest: string,
-): Effect.Effect<TextsOutcome> => {
+): Effect.Effect<TextsOutcome, never, FileSystem.FileSystem | Path.Path> => {
 	const refuse = (code: ProfileRefusal["code"], detail: string): TextsOutcome => ({
 		_tag: "Refused",
 		refusal: {
@@ -488,15 +512,6 @@ export const loadTexts = (
 		if (Result.isFailure(judged)) return rejected(judged.failure);
 		let register: ProfileRegister | undefined;
 		if (texts.entry !== undefined && scope.code === "run") {
-			const full = takeImport(texts.manifestReal, moduleDigest);
-			if (full !== undefined) {
-				return refuse(
-					"profile-unloadable",
-					full === "versions"
-						? `this process has imported ${PROFILE_IMPORT_LIMIT} versions of the code module already, so this one is not imported: restart the process to load further edits`
-						: `this process has imported the code of ${PROFILE_IMPORT_MANIFEST_LIMIT} profiles already, so this one is not imported: restart the process to load it`,
-				);
-			}
 			const imported = yield* importRegister(texts.entry.real, moduleDigest);
 			if ("problem" in imported) return refuse("profile-unloadable", imported.problem);
 			register = imported.register;

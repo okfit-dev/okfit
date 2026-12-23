@@ -1,4 +1,4 @@
-import { CliFormat, CliInteractive } from "@effected/cli-kit";
+import { CliInteractive } from "@effected/cli-kit";
 import { CliUi } from "@effected/cli-kit/ui";
 import { CurrentDistribution } from "@effected/kit";
 import type { LoadedConcept } from "@okfit/core";
@@ -45,6 +45,7 @@ import {
 	unavailableLines,
 } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
+import { printJson } from "../internal/printJson.js";
 import { rootFlag } from "../internal/root.js";
 import { displayRoot } from "../render/human.js";
 import { humanQueryGet, humanQueryList, humanQueryNeighbors, queryListSummary } from "../render/query.js";
@@ -149,9 +150,7 @@ const run = <A, E, R>(
 		// K-22: under --format json, an infrastructure failure ALSO gets a stdout envelope.
 		if (input.format === "json") {
 			return yield* body.pipe(
-				Effect.tapError((error) =>
-					CliFormat.printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)), { indent: 0 }),
-				),
+				Effect.tapError((error) => printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)))),
 			);
 		}
 		return yield* body;
@@ -234,9 +233,7 @@ export const queryListCommand = Command.make(
 							configSources: set.sources,
 							...distributionOf(distribution),
 						});
-						yield* CliFormat.printJson(Schema.encodeSync(QueryListEnvelope)({ ...envelope, ...setFindings.json }), {
-							indent: 0,
-						});
+						yield* printJson(Schema.encodeSync(QueryListEnvelope)({ ...envelope, ...setFindings.json }));
 						return;
 					}
 					for (const text of setFindings.lines) yield* Console.log(text);
@@ -307,7 +304,7 @@ export const queryGetCommand = Command.make(
 							}),
 						),
 					);
-					yield* CliFormat.printJson(encoded.length === 1 ? encoded[0] : encoded, { indent: 0 });
+					yield* printJson(encoded.length === 1 ? encoded[0] : encoded);
 				} else {
 					let first = true;
 					for (const { concept, links, replacement, signal, summary } of views) {
@@ -395,7 +392,7 @@ export const queryNeighborsCommand = Command.make(
 						configSources: set.sources,
 						...distributionOf(distribution),
 					});
-					yield* CliFormat.printJson(Schema.encodeSync(QueryNeighborsEnvelope)(envelope), { indent: 0 });
+					yield* printJson(Schema.encodeSync(QueryNeighborsEnvelope)(envelope));
 				} else {
 					for (const line of humanQueryNeighbors({ outgoing, incoming, bundle: entry.name })) yield* Console.log(line);
 				}

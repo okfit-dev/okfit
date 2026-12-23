@@ -14,6 +14,7 @@ import {
 	setLevel,
 	unavailableLines,
 } from "../internal/bundle-set.js";
+import { printJson } from "../internal/printJson.js";
 import { rootFlag } from "../internal/root.js";
 import { CLI_VERSION } from "../version.js";
 
@@ -106,9 +107,7 @@ export const graphCommand = Command.make(
 						// exactOptionalPropertyTypes: omit the key rather than set it to undefined.
 						...(Option.isSome(distribution) ? { distribution: distribution.value } : {}),
 					});
-					yield* CliFormat.printJson(Schema.encodeSync(GraphEnvelope)({ ...envelope, ...setFindings.json }), {
-						indent: 0,
-					});
+					yield* printJson(Schema.encodeSync(GraphEnvelope)({ ...envelope, ...setFindings.json }));
 					return;
 				}
 
@@ -144,9 +143,7 @@ export const graphCommand = Command.make(
 			// envelope; mermaid/dot failures do not — they render the usual way only.
 			if (input.format === "json") {
 				return yield* body.pipe(
-					Effect.tapError((error) =>
-						CliFormat.printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)), { indent: 0 }),
-					),
+					Effect.tapError((error) => printJson(jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)))),
 				);
 			}
 			return yield* body;

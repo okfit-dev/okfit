@@ -202,11 +202,12 @@ export class ProfileResolver extends Context.Service<ProfileResolver, ProfileRes
 							const { texts, revision, moduleDigest } = read;
 							const sources = sourcesOf(texts, revision);
 							// The texts go to the load alone and nothing holds them: the cache keeps outcomes.
+							const services = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
 							const outcome = yield* external.get(
 								texts.manifestReal,
 								revision,
 								scope.code,
-								loadTexts(scope, texts, moduleDigest),
+								loadTexts(scope, texts, moduleDigest).pipe(Effect.provideContext(services)),
 							);
 							if (outcome._tag === "Loaded") {
 								remember(scope.code, { profile: outcome.profile, sources });

@@ -1,5 +1,13 @@
 # Log
 
+## 2026-12-23
+
+* Updated A profile resolves from a path or a package, inside the repository that names it
+* Updated Engine
+* Updated Profile code runs only where the consumer's own config lets it, and false wins
+* Updated VS Code Extension
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+
 ## 2026-12-22
 
 * Updated Access is read or read-write, and okfit's own writers refuse a read-only bundle

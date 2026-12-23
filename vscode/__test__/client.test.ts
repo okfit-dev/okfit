@@ -120,8 +120,8 @@ describe("startClient with a host Node older than the bundled server's floor", (
 	const exe = process.platform === "win32" ? "node.exe" : "node";
 	mkdirSync(outsideBin, { recursive: true });
 	mkdirSync(insideBin, { recursive: true });
-	writeFileSync(join(outsideBin, exe), "");
-	writeFileSync(join(insideBin, exe), "");
+	writeFileSync(join(outsideBin, exe), "", { mode: 0o755 });
+	writeFileSync(join(insideBin, exe), "", { mode: 0o755 });
 
 	const hostNode = Object.getOwnPropertyDescriptor(process.versions, "node");
 	const pathEnv = process.env.PATH;

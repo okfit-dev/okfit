@@ -19,11 +19,11 @@ sources:
     title: The manifest, the module and the contract this resolution loads.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T04:11:00Z
+  at: 2026-12-23T01:07:39Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: bd7fd13db781c216
+    body: a928602b779f9480
 ---
 
 # A profile resolves from a path or a package, inside the repository that names it
@@ -74,14 +74,14 @@ needs a way to be named too, and it is data and code from outside the program.
   checkout, never unless the project's config trusts the checkout, and for a bundle in a
   nested repository no trusted checkout holds, never. A profile whose code is withheld has its manifest
   read and its checks listed as `profile-code-disallowed` or `checkout-untrusted`.
-- A module is imported with `?okfit=<digest>` where the digest covers the module text
+- A module is imported with the kit's `ModuleImport.versioned`, under a digest of the module text
   alone, so a changed module is imported again and an unchanged one never twice, whatever the
-  manifest says. A process imports at most 64 distinct digests per manifest real path
+  manifest says. A process imports at most 64 distinct digests per module real path
   (`PROFILE_IMPORT_LIMIT`, beside `PROFILE_IMPORT_TIMEOUT`): past it nothing is imported, the last
   good profile stays in force when there is one for the code state, else the profile is dropped,
   and either way `profile-unloadable` says to restart the process. The refusal comes with the 65th
   distinct version. An import that throws counts like one that works, because Node keeps what it
-  started. The map of counts holds at most 256 manifests (a profile never imported before is refused
+  started. The map of counts holds at most 256 modules (a module never imported before is refused
   past that, the same way). The load itself is cached under
   the digest of both texts (manifest and module), one per (manifest real path, code state), holding only the current
   revision: a changed manifest evicts the older revision, and nothing the loader read outlives
@@ -107,7 +107,7 @@ whose record holds the file resolve again, and the resolution reads the profile 
 loader as the first time: read again, confined again, and judged again against `allow_code`, the
 user's grant (read from the grants file at every resolution, so a grant made or taken back counts on the next one), the
 checkout's trust and the working-repository rule. No reload path imports a module the current
-config would hold. The module is imported as `?okfit=<digest>`, the entry module only: a file the
+config would hold. The module is imported under the digest of its text, the entry module only: a file the
 module imports is not read again, and Node keeps the module of every earlier revision in its
 cache, so code that was imported once cannot be unloaded (which is why the number of imports is bounded). Turning `allow_code` off therefore
 stops every later import, but the code already running in the process runs until the process ends.

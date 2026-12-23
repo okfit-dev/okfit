@@ -1,11 +1,9 @@
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import * as nodePath from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import * as vscode from "vscode";
 import type { LanguageClientOptions, ServerOptions } from "vscode-languageclient/node";
 import { LanguageClient, TransportKind } from "vscode-languageclient/node";
 import { CONFIG_GLOB, DOCUMENT_SELECTOR, LOCAL_CONFIG_GLOB } from "./config-glob.js";
 import { nextCandidate } from "./next-candidate.js";
-import { findNodeOnPath } from "./node-on-path.js";
 import type { ServerLaunch } from "./resolve-server.js";
 import { resolveServer } from "./resolve-server.js";
 import type { ServerVersionDeps } from "./server-version.js";
@@ -111,15 +109,6 @@ const realPath = (path: string): string => {
  * contract; `realpath` mirrors `realPath` above (best-effort, falls back to
  * its own input on failure).
  */
-/** Whether `path` is a regular file; a path that cannot be read is not one. */
-const isFile = (path: string): boolean => {
-	try {
-		return statSync(path).isFile();
-	} catch {
-		return false;
-	}
-};
-
 const serverVersionDeps: ServerVersionDeps = {
 	readFile: (path: string): string | undefined => {
 		try {
@@ -164,7 +153,7 @@ export const startClient = async (deps: ClientDeps): Promise<StartedClient> => {
 		settingPath: vscode.workspace.getConfiguration("okfit.lsp", folder.uri).get<string>("serverPath"),
 	}));
 	const bundledModule = vscode.Uri.joinPath(deps.extensionUri, "dist", "server.js").fsPath;
-	const { candidates, notes, outdated } = resolveServer({
+	const { candidates, notes, outdated } = await resolveServer({
 		trusted,
 		folders,
 		bundledModule,
@@ -173,16 +162,12 @@ export const startClient = async (deps: ClientDeps): Promise<StartedClient> => {
 		hostNode: process.versions.node,
 		readVersion: readWorkspaceServerVersion,
 		minServerVersion: MIN_SERVER_VERSION,
-		// A `node` from PATH is looked up here, never left to the operating system: see `node-on-path.ts`.
-		findNode: () =>
-			findNodeOnPath({
-				path: nodePath,
-				platform: process.platform,
-				pathEnv: process.env.PATH ?? process.env.Path,
-				workspaceFolders: folders.map((folder) => folder.path),
-				isFile,
-				realPath,
-			}),
+		// A `node` from PATH is looked up here, never left to the operating system: see `node-on-path.ts`. Imported on demand,
+		// because only a host Node older than the floor needs it and it brings the Effect runtime with it.
+		findNode: async () => {
+			const { findNodeOnPath } = await import("./node-on-path.js");
+			return findNodeOnPath({ env: process.env, workspaceFolders: folders.map((folder) => folder.path) });
+		},
 	});
 	for (const note of notes) deps.log(note);
 	if (candidates.length === 0) {

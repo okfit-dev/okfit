@@ -1,4 +1,4 @@
-import { CliExit, CliFormat, CliPath } from "@effected/cli-kit";
+import { CliExit, CliPath } from "@effected/cli-kit";
 import { Git } from "@effected/git";
 import type { Distribution } from "@effected/kit";
 import { CurrentDistribution, ErrorText } from "@effected/kit";
@@ -35,6 +35,7 @@ import { configFlag, noLocalFlag } from "../internal/bundle-flag.js";
 import { printEnclosingNote, resolveSet } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
 import { MountLayer } from "../internal/mount-layer.js";
+import { printJson } from "../internal/printJson.js";
 import { rootFlag } from "../internal/root.js";
 import type { ValidateUsageError } from "../internal/validate-usage.js";
 import { usageError } from "../internal/validate-usage.js";
@@ -164,11 +165,7 @@ const withJsonFailure = <A, E, R>(
 	distribution: Option.Option<Distribution>,
 	added?: Added,
 ): Effect.Effect<A, E, R> =>
-	json
-		? body.pipe(
-				Effect.tapError((error) => CliFormat.printJson(failureDocument(error, distribution, added), { indent: 0 })),
-			)
-		: body;
+	json ? body.pipe(Effect.tapError((error) => printJson(failureDocument(error, distribution, added)))) : body;
 
 /**
  * What `bundles add` says after the mount step, beyond the outcome lines: nothing when the checkout is there
@@ -295,11 +292,10 @@ const handle = (mode: BundlesMode, input: BundlesInput & { readonly fetch: boole
 			});
 			if (json) {
 				const encoded = Schema.encodeSync(BundlesEnvelope)(envelope);
-				yield* CliFormat.printJson(
+				yield* printJson(
 					input.added === undefined
 						? encoded
 						: Schema.encodeSync(BundlesAddEnvelope)(addedDocument(input.added, encoded)),
-					{ indent: 0 },
 				);
 			} else {
 				for (const text of humanBundles(reports, { mode })) yield* Console.log(text);
@@ -319,7 +315,7 @@ const handle = (mode: BundlesMode, input: BundlesInput & { readonly fetch: boole
 			Effect.catchTag("BundleSetConfigError", (error) =>
 				Effect.gen(function* () {
 					if (json) {
-						yield* CliFormat.printJson(failureDocument(error, distribution, input.added), { indent: 0 });
+						yield* printJson(failureDocument(error, distribution, input.added));
 					}
 					yield* Console.error(`error: ${oneLine(error.message)}`);
 					const hint = hintFor(error);
@@ -437,10 +433,7 @@ const failure = (error: { readonly message: string }, json: boolean, distributio
 	Effect.gen(function* () {
 		yield* Console.error(`error: ${oneLine(error.message)}`);
 		if (json) {
-			yield* CliFormat.printJson(
-				{ ...jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)), exit_code: 1 },
-				{ indent: 0 },
-			);
+			yield* printJson({ ...jsonError(error, CLI_VERSION, Option.getOrUndefined(distribution)), exit_code: 1 });
 		}
 		yield* CliExit.set(1);
 	});
@@ -563,7 +556,7 @@ export const handleAdd = (input: {
 			const addedLine = `added checkout ${oneLine(added.name)} to ${oneLine(path.relative(cwd, added.configPath))}`;
 			if (input.noMount) {
 				if (json) {
-					yield* CliFormat.printJson(Schema.encodeSync(BundlesAddEnvelope)(addedDocument(added, null)), { indent: 0 });
+					yield* printJson(Schema.encodeSync(BundlesAddEnvelope)(addedDocument(added, null)));
 				} else {
 					yield* Console.log(addedLine);
 				}
@@ -599,9 +592,7 @@ export const handleAdd = (input: {
 
 		return yield* body.pipe(
 			Effect.tapError((error) =>
-				json && !mountFailurePrinted
-					? CliFormat.printJson(failureDocument(error, distribution), { indent: 0 })
-					: Effect.void,
+				json && !mountFailurePrinted ? printJson(failureDocument(error, distribution)) : Effect.void,
 			),
 		);
 	});
@@ -734,12 +725,7 @@ const handleSubmit = (input: {
 						Option.getOrElse(CliPath.relative(project.set.projectRoot, entry.path), () => entry.path),
 					]),
 				);
-				yield* CliFormat.printJson(
-					Schema.encodeSync(SubmitEnvelope)(submitEnvelope(outcomes, (name) => dirs.get(name), view)),
-					{
-						indent: 0,
-					},
-				);
+				yield* printJson(Schema.encodeSync(SubmitEnvelope)(submitEnvelope(outcomes, (name) => dirs.get(name), view)));
 			} else {
 				for (const text of humanSubmit(outcomes, view)) yield* Console.log(text);
 			}
@@ -749,7 +735,7 @@ const handleSubmit = (input: {
 			// A set that cannot exist is a refused request (64): the error envelope under --format json, as `handle` prints it.
 			Effect.catchTag("BundleSetConfigError", (error) =>
 				Effect.gen(function* () {
-					if (json) yield* CliFormat.printJson(failureDocument(error, distribution), { indent: 0 });
+					if (json) yield* printJson(failureDocument(error, distribution));
 					yield* Console.error(`error: ${oneLine(error.message)}`);
 					const hint = hintFor(error);
 					if (hint !== undefined) yield* Console.error(hint);
@@ -897,7 +883,7 @@ const handleSettle = (input: {
 			const view = yield* settleViewOf(project.set);
 			const human = humanSettle(reports, view);
 			if (json) {
-				yield* CliFormat.printJson(Schema.encodeSync(SettleEnvelope)(settleEnvelope(reports, view)), { indent: 0 });
+				yield* printJson(Schema.encodeSync(SettleEnvelope)(settleEnvelope(reports, view)));
 			} else {
 				for (const text of human.stdout) yield* Console.log(text);
 			}
@@ -908,7 +894,7 @@ const handleSettle = (input: {
 			// A set that cannot exist is a refused request (64): the error envelope under --format json, as `handle` prints it.
 			Effect.catchTag("BundleSetConfigError", (error) =>
 				Effect.gen(function* () {
-					if (json) yield* CliFormat.printJson(failureDocument(error, distribution), { indent: 0 });
+					if (json) yield* printJson(failureDocument(error, distribution));
 					yield* Console.error(`error: ${oneLine(error.message)}`);
 					const hint = hintFor(error);
 					if (hint !== undefined) yield* Console.error(hint);
